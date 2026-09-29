@@ -1,0 +1,89 @@
+# Keys track
+
+This track owns `codeless-keymap`, the pure library that turns key
+events into command strings, and the shipped profile data files under
+`profiles/`. It does not own a terminal: the crate never reads a byte
+from a tty, and every behaviour it adds is provable with
+`codeless run` before a single key press is wired to it.
+
+The track builds in three steps. Milestone 1 is the model: notation,
+sequences with counts, contexts and layered resolution, all pure and
+testable without a terminal. Milestone 2 is the content: three shipped
+profiles (vi, emacs, less) that are usable with zero configuration, and
+a lint that keeps them honest about working inside a multiplexer.
+Milestone 3 is the user's own layer: bindings from the config file,
+reloadable without restarting, and a generated cheat sheet so
+documentation never drifts from what is actually bound.
+
+The track exists on its own because keys are consumed everywhere —
+every other track that adds a command also adds its default bindings
+here, in the same change, per `docs/execution-guide.md`'s "profiles are
+data" rule. Keeping the model and the shipped data in one track means
+that rule has one clear owner. Milestone 1 runs in phase 1, right after
+`codeless-core`'s own milestone 1, because the `tui` track's key
+handling depends on this model existing first. Milestones 2 and 3
+follow in phases 2 and 3 as later tracks add the commands whose
+bindings they need.
+
+Design stances:
+
+* **Bindings hold command strings.** A binding is `(sequence, context)
+  → command string`, the exact syntax `codeless ctl` accepts
+  (`docs/command-api.md`). There is nothing a key can do that a script
+  cannot do first, which is what makes every key binding testable
+  through `keys.feed` before it has a widget.
+* **Safe keys first.** The safe core — unmodified printable keys,
+  arrows, pgup/pgdn, home/end, enter, esc, tab, space, backspace — is
+  the only thing every terminal in the support matrix agrees on
+  (`docs/research/terminal-compatibility.md` section 0, "Safe core").
+  Ctrl and Alt chords are convenience aliases, never the only way to
+  reach a command; the kitty keyboard protocol, which would make more
+  chords reliable, ships off by default, so the keymap has to work
+  without it from day one.
+* **Ambiguous keys are the same key.** `ctrl-i` and `tab`, `ctrl-m` and
+  `enter`, and `ctrl-[` and `esc` are indistinguishable bytes in legacy
+  terminal mode (`docs/research/terminal-compatibility.md` section 0,
+  "Keys to avoid or double-bind"). Treating them as anything but one
+  canonical key would let a profile silently define two different
+  behaviours for input that arrives identically.
+* **Layers, later wins.** `base` → profile → user, resolved per
+  context, with an explicit unbind value. This is the layering scheme
+  recommended in `docs/research/web-and-navigator-ux.md` section B4
+  after surveying yazi, Helix and VS Code's approaches; it lets a
+  profile change one key without restating the rest, and lets
+  `keys.effective` show, for any binding, which layer put it there.
+* **Profiles are data files**, not code. A story elsewhere that adds a
+  command adds its default bindings to the shipped profiles in the
+  same change (`docs/execution-guide.md`), so the profiles never drift
+  behind the command catalogue the way a hand-maintained cheat sheet
+  would.
+* **A lint guards the defaults.** Andreas's own recurring failure —
+  the emacs undo chord not arriving inside zellij — traces to exactly
+  the kind of chord this track must never ship as a command's only
+  path (`docs/research/terminal-compatibility.md` section 0, "The undo
+  key case"). A lint that runs in CI, not a habit of remembering the
+  avoid-list by hand, is what keeps that from recurring with the next
+  chord nobody thought to check.
+
+## Milestones
+
+* [ ] **Milestone 1 — Key model** ([milestone-1-key-model.md](milestone-1-key-model.md)) — 18 pts
+  Keys, sequences, counts, contexts and layered resolution as a pure
+  library, with the runtime commands (`keys.effective`, `keys.bind`,
+  `keys.unbind`, `keys.profile`, `keys.feed`) that expose it.
+  Demo: print the effective document-context keymap with origins,
+  through `codeless run keys.effective`.
+* [ ] **Milestone 2 — Profiles** ([milestone-2-profiles.md](milestone-2-profiles.md)) — 18 pts
+  Three shipped profiles — vi, emacs, less — plus `keys.lint`, which
+  fails the build if a shipped profile leaves a command without an
+  unmodified-key path or depends on an unreliable chord as its only
+  binding.
+  Demo: `codeless --profile emacs README.md` inside zellij, in its
+  default mode, with every navigation command reachable.
+* [ ] **Milestone 3 — User keymaps** ([milestone-3-user-keymaps.md](milestone-3-user-keymaps.md)) — 8 pts
+  The user's own bindings, stacked on a profile, reloadable without
+  restarting, plus a cheat sheet generated from the effective map.
+  Demo: add a binding to the config file, run `codeless ctl
+  config.reload`, press the key.
+
+Total: 44 pts across 3 milestones.

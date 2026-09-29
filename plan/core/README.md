@@ -1,0 +1,93 @@
+# Core track
+
+The platform every other track builds on. This track owns the Cargo
+workspace itself, plus `codeless-text`, `codeless-model`,
+`codeless-command`, `codeless-core`, `codeless-rpc`, `codeless-config`
+and the `codeless` binary. It delivers text handling, the document
+model, the command dispatcher, the command line, sessions, the control
+socket, events, jobs and configuration. It builds no terminal UI and
+no markdown support; those belong to the `tui` and `markdown` tracks
+and consume what this track exposes as commands.
+
+This track exists on its own because everything else in the project
+calls into it. Keys, the prompt, scripts and later clients all reach
+the same dispatcher this track builds; if the command API is wrong,
+every other track inherits the mistake. Keeping it separate also lets
+the inside-out method start from the first commit: a script can open a
+file and query it before there is a single line of terminal code.
+
+Execution order: milestones 0 and 1 are the very first work in the
+whole project, ahead of every other track. Milestone 2 opens phase 2
+and is what makes the rest of the project testable from outside, over
+a socket, without a terminal. Milestone 3 lands in phase 3, alongside
+the tracks that start needing user-facing options.
+
+Design stances:
+
+* **The command API is the product's spine.** Keys, the prompt,
+  scripts, tests and later clients all call the same dispatcher.
+  Nothing user-facing exists outside it, so a feature is complete only
+  once it is a command (see `docs/command-api.md`, Layers).
+* **No embedded scripting language.** Scripts are external programs.
+  A process spawn from bash costs about 0.4 ms, measured locally,
+  while a persistent connection costs microseconds per request (see
+  `docs/research/external-scripting.md`, section 9). That gap is why
+  the command line client must be native and exit the moment its
+  reply arrives, rather than lean on an interpreter embedded in the
+  core.
+* **Structured data, not strings.** Kakoune's `%sh{}` model passes
+  everything as text, so every extension round-trips through nested
+  shell, kak and script quoting, and the kak-tree-sitter author
+  reports the design "shows its limit" once two integrations stream
+  real data over it (`docs/research/external-scripting.md`, section
+  1). codeless answers with JSON in and JSON out, with `--raw` kept
+  as a convenience for shell pipelines, not as the wire format.
+* **The dispatcher is synchronous and single-threaded.** State lives
+  on the main thread and commands execute one at a time, in arrival
+  order. This is what neovim and kakoune's own testing lessons
+  recommend: an in-process `dispatch(method, params)` is fast,
+  deterministic and needs no locks (`docs/research/external-scripting.md`,
+  section 4-5). Long work becomes a job instead of blocking a call.
+* **Self-describing.** `rpc.discover` is generated from the Rust
+  types behind the registry, not hand-maintained. The research survey
+  found no actively maintained Rust crate that already does this well
+  for a socket transport, which is why codeless generates its own
+  OpenRPC document from `schemars` (`docs/research/external-scripting.md`,
+  section 7). Documentation and any client bindings are generated
+  from that document.
+* **Licence hygiene is enforced by tooling** from the first commit.
+  Several attractive dependencies surveyed for later tracks carry
+  MPL-2.0 or GPL terms (`docs/research/code-intelligence.md`, section
+  9), so the allow-list has to reject the wrong licence automatically
+  rather than rely on a reviewer noticing.
+* **Hand-rolled wire layer.** `serde_json` over a line-delimited Unix
+  socket. The JSON-RPC crates surveyed are either HTTP/WebSocket
+  oriented with the IPC transport issue still open, or unmaintained
+  since 2021 (`docs/research/external-scripting.md`, section 7), so
+  the dispatcher, framing and client are written directly against
+  `serde_json` and a `UnixListener`.
+
+## Milestones
+
+* [ ] **Milestone 0 — Foundation** ([milestone-0-foundation.md](milestone-0-foundation.md)) — 11 pts
+  The workspace, the toolchain pin, `cargo xtask ci`, the licence
+  allow-list and the fixture corpus every later story's tests draw on.
+  Demo: `cargo xtask ci` passes on a walking skeleton, and fails the
+  moment a GPL-licensed crate is added to any `Cargo.toml`.
+* [ ] **Milestone 1 — Text, model and commands** ([milestone-1-text-model-commands.md](milestone-1-text-model-commands.md)) — 29 pts
+  The text store, the document model and the command dispatcher as
+  pure libraries, plus `codeless run` as the first client to reach
+  them.
+  Demo: `codeless run doc.parse path=prompt.md | jq '.document.blocks | length'`.
+* [ ] **Milestone 2 — Sessions and sockets** ([milestone-2-sessions-sockets.md](milestone-2-sessions-sockets.md)) — 31 pts
+  A long-lived session reachable over a control socket from any
+  language, with events and jobs.
+  Demo: a headless `codeless serve`, driven end to end by `codeless
+  ctl` from bash, including a live event subscription.
+* [ ] **Milestone 3 — Configuration** ([milestone-3-configuration.md](milestone-3-configuration.md)) — 13 pts
+  Typed, layered configuration that is never required and is always
+  inspectable.
+  Demo: start with no configuration file, add a profile, then run
+  `codeless run config.sources` to show where each value came from.
+
+Total: 84 pts across 4 milestones.

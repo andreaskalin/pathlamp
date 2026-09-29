@@ -1,0 +1,64 @@
+# Filter and find in panes
+
+As a keyboard user
+I want to filter and find within a pane's own list
+so that a long table of contents or directory listing narrows to
+what I am looking for without searching the document.
+
+## Refinement
+
+* `/` while a pane is focused searches the pane's own entries, not
+  the document (design note: "`/` in a pane searches the pane, not
+  the document") — unlike markless, where `/` always searches the
+  document even when a pane has focus (`research/markless.md`,
+  section 4: "No search in TOC / dir pane. `/` always searches the
+  document").
+* Distinguishes filter (narrows the visible list, persistent until
+  cleared) from find (jumps to the next match, incremental), following
+  yazi's split between `f` and `/`/`s`/`S` rather than conflating the
+  two (`research/web-and-navigator-ux.md`, B1).
+* Two commands, the same for every pane: `pane.filter text=…
+  mode=substring|fuzzy` and `pane.find text=… direction=next|prev`.
+  They act on the focused pane, or on the pane given by `name`.
+* For the directory pane they call `dir.filter` and `dir.find`. For
+  the table of contents, history, help and results panes they apply the
+  generic list functions of `codeless-nav` to the pane's list.
+* In a pane, `f` opens the filter prompt (`prompt.open kind=filter`)
+  and `/` the find prompt (`prompt.open kind=find`). Each keystroke in
+  the prompt calls `pane.filter` or `pane.find`. Until the prompt of
+  milestone 4 exists, the two commands are tested directly.
+* Clearing the filter (`esc`) restores the full list and returns the
+  selection to the entry nearest where it was before filtering
+  started.
+* Filtering never changes the underlying `doc.outline` or `dir.list`
+  result, only which entries the pane currently shows.
+* Out of scope: fuzzy matching — this is a plain substring filter. The
+  fuzzy file and heading finders are milestone 7's project-wide
+  feature, not a pane-local one.
+
+## Acceptance criteria
+
+- [ ] With the dir pane focused, `dispatch("pane.filter",
+      {text:"arch"})` calls `dir.filter` and narrows the rendered
+      listing to matching entries only.
+- [ ] With the toc pane focused, `dispatch("pane.filter",
+      {text:"risk"})` narrows the rendered heading list to headings
+      whose text contains the fragment, case-insensitively.
+- [ ] `dispatch("pane.find", {text:"doc", direction:"next"})` moves the
+      pane's cursor to the next matching entry and leaves the list
+      whole.
+- [ ] `pane.filter text=""` restores the full list, verified by
+      comparing `view.render` before filtering and after clearing.
+- [ ] `keys.feed keys="/"` with a pane focused dispatches
+      `prompt.open kind=find`; with the document focused it dispatches
+      `prompt.open kind=search direction=forward`.
+- [ ] Filtering the dir pane does not change what `dir.list` or
+      `doc.outline` return for the underlying directory or document,
+      only the pane's rendered subset.
+
+## Execution notes
+
+* **Crates:** codeless-tui, codeless-core.
+* **Commands:** pane.filter, pane.find.
+* **Depends on:** toc-pane, dir-pane.
+* **Model:** sonnet.

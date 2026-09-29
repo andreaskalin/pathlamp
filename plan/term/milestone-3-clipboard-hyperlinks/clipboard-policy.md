@@ -1,0 +1,65 @@
+# Clipboard policy
+
+As a user on a remote machine
+I want codeless to pick OSC 52 when I'm remote and the native
+clipboard when I'm local, without configuring anything
+so that `clip.copy` just works wherever I run codeless, and I can
+still force a specific mechanism when the default guesses wrong.
+
+## Refinement
+
+* `clip.policy` (layer 2, session state) reads and sets the policy:
+  `auto | osc52 | native | command:<cmd> | off`. `auto` is the
+  default: it resolves to OSC 52 in a detected remote session and to
+  the native clipboard otherwise. The resolved choice, not just the
+  configured policy, is what `clip.copy` actually uses, and is
+  reported back so a script can tell what happened.
+* Exactly one mechanism is used per `clip.copy` call. `auto` never
+  writes both OSC 52 and the native clipboard for the same copy —
+  double writes race and can leave the clipboard containing whichever
+  happened to finish last.
+* Remote detection must not rely on `SSH_CONNECTION` alone: whether
+  Eternal Terminal sets it for the session the way ssh does is
+  unverified in the research (`[U]`). Verifying this against a real
+  et session, and choosing a detection strategy that does not silently
+  break under et if it turns out not to set `SSH_CONNECTION`, is part
+  of this story. A reasonable starting signal set is
+  `SSH_CONNECTION`/`SSH_TTY` present, or no `DISPLAY`/`WAYLAND_DISPLAY`
+  — this must be checked against et specifically, not assumed.
+* `command:<cmd>` runs an external command with the copied text on
+  its stdin, for a mechanism not otherwise covered (for example a
+  remote-to-local bridge script); it does not go through the native
+  clipboard path from `native-clipboard`.
+* `off` disables `clip.copy` entirely; it returns error code 1004
+  (unavailable) rather than doing nothing silently.
+* Out of scope: implementing the native clipboard backends themselves
+  (`native-clipboard`) and the OSC 52 mechanism (`osc52`); this story
+  only decides which one a given `clip.copy` call uses.
+
+## Acceptance criteria
+
+- [ ] With policy `auto` and `SSH_TTY` set, `clip.copy` uses the OSC
+      52 path (verified by the harness seeing the OSC 52 sequence on
+      the PTY).
+- [ ] With policy `auto` and no remote signals present, `clip.copy`
+      uses the native clipboard path instead (verified by the harness
+      *not* seeing an OSC 52 sequence and instead invoking the
+      configured native backend).
+- [ ] With policy `off`, `clip.copy` returns error code 1004 and
+      writes nothing to the terminal.
+- [ ] `clip.policy` is reachable through `codeless ctl clip.policy
+      policy=osc52` and subsequently changes which mechanism
+      `clip.copy` uses.
+- [ ] A test against a harness-simulated Eternal Terminal environment
+      (the environment variables et is documented to set, per
+      research section 0) records whether `auto` currently detects it
+      as remote, so the `[U]` claim becomes a verified fact either
+      way.
+
+## Execution notes
+
+* **Crates:** codeless-term, codeless-platform (clipboard), codeless-core
+  (command registration).
+* **Commands:** clip.policy.
+* **Depends on:** osc52.
+* **Model:** sonnet.

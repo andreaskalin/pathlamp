@@ -1,0 +1,37 @@
+# Milestone 4 — Agent follow
+
+Goal: watch what an agent changes, as it changes it. A reviewer of
+agent-written code should be able to sit back and watch a long agent
+run unfold in codeless, without manually reopening each file the agent
+touches.
+
+Phase: 5
+Depends on: ext/milestone-1, markdown/milestone-5
+
+Demo:
+
+```
+$ codeless ctl user.follow state=start
+```
+
+Start an agent in one pane and codeless, run as above, in follow mode
+in another pane; each file the agent writes appears in codeless at the
+changed place; pressing any key pauses following.
+
+## Design notes (apply to all stories)
+
+* The change feed watches the project root, respecting ignore rules,
+  by reusing codeless-fs's existing watcher — this milestone does not
+  add a second one.
+* Follow mode jumps are history entries, so the reader can go back with
+  `nav.back` like any other move.
+* Any input from the reader pauses following. It resumes on command.
+* Bursts of changes are debounced, and the latest wins.
+
+## Stories
+
+* [ ] [Change feed](milestone-4-agent-follow/change-feed.md) — 5 pts
+* [ ] [Follow mode](milestone-4-agent-follow/follow-mode.md) — 5 pts
+* [ ] [Recipe: an agent hook that drives codeless](milestone-4-agent-follow/agent-hook-recipe.md) — 3 pts
+
+Total: 13 pts

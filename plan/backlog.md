@@ -1,0 +1,76 @@
+# Backlog
+
+Ideas that are part of the vision but not scheduled. An idea moves into
+a track when it earns a milestone. Each entry says why it waits.
+
+## Content
+
+* **Images** in the terminal (kitty graphics, sixel). Waits because
+  images need zellij 0.45.0 or later on the remote host, do not work
+  over mosh, and the usual library links a C library by default. The
+  first release shows `[image: alt]` with a link. The layout has an
+  image renderer interface so this can be added without redesign.
+* **Mermaid diagrams and mathematics.** markless carries typst, resvg
+  and a mermaid renderer as unconditional dependencies. They depend on
+  images, above.
+* **Notebooks** (`.ipynb`) and **manual pages** as document kinds.
+* **PDF text.** Better handed to another program (`open-with`, ext 2).
+
+## Editing
+
+* **Markdown editor.** The owner expects editing through an external
+  program first, and possibly plugins. Editor handoff (ext 2) covers the
+  first. A plugin that edits would be a client of the socket (ext 5)
+  that owns its own buffer; codeless itself stays read-only.
+* **Small edits in place** (tick a task list item, fix a typo). Waits
+  because it is the first step to becoming a worse Helix. If it is ever
+  done, it is a user command that rewrites the file and lets codeless
+  reload.
+
+## Code
+
+* **Debugger.** The Debug Adapter Protocol is the route. A large
+  subsystem, and far from navigation.
+* **SCIP provider.** The most precise offline index format. Waits
+  because the index is one large file that must be converted into a
+  lookup structure first.
+* **Warm language server daemon**, keeping servers alive between
+  invocations. Prior art: lspmux. Waits for code 4 and for evidence that
+  start-up time hurts.
+* **More language server requests**: call hierarchy, type hierarchy,
+  semantic tokens, folding ranges, document links.
+* **Tree-sitter highlighting**, per language, where it is clearly better
+  than syntect.
+* **Structural search** with ast-grep (MIT).
+* **GNU Global and cscope providers.**
+
+## Terminal
+
+* **Kitty keyboard protocol**, opt-in. Waits because a viewer does not
+  need it, zellij passes only its first level, tmux has no native
+  support, and it must be undone on every exit path.
+* **termina** as terminal back end. Helix has moved to it. It is young.
+* **Windows as a first-class platform.**
+* **GNU screen.** Its behaviour is unverified in the research.
+
+## Navigation
+
+* **Persistent sessions**: restore open documents and history after a
+  restart.
+* **Multi-line regular expressions** in search.
+* **Two documents side by side.**
+* **Miller columns** as an alternative directory view.
+
+## Agents
+
+* **Review queue**: a list of what an agent changed since the reader
+  last looked, ticked off as it is read.
+* **Annotations**: notes on a location, sent to the agent together.
+
+## Upstream
+
+* **File the markless issues** (link hints beyond nine, filter in
+  panes, Ctrl-Z, table reflow, history). The earlier idea review
+  recommended it. It costs little, but the project has had no commit
+  since 2026-05-17, and five issues and two pull requests are
+  unanswered since then.

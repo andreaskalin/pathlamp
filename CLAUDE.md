@@ -1,0 +1,90 @@
+# codeless
+
+A read-only terminal viewer and navigator for markdown and source code:
+`less` for agentic coding, where the human mostly reads. Rust, single
+binary, useful with zero configuration, scriptable from any language
+through one command API. See `plan/README.md` for the project plan and
+`docs/architecture.md` for the design.
+
+* Project language: English (code, docs, commits, plan, UI texts).
+* Process: TDD (Detroit school), **inside-out**: pure library →
+  command → CLI → key binding and widget. Demo → MVP → further
+  functionality.
+* There is no embedded scripting language. Every feature is a named
+  command (`docs/command-api.md`, with parameters in
+  `docs/command-signatures.md`), and is tested as a command before it
+  has a key or a widget.
+* Read-only, always. Editing is a handoff to an external program.
+
+## Definition of Done
+
+A story is done when all of the following hold:
+
+1. **Tests first.** New behaviour was driven by tests (Detroit-school
+   TDD); tests exist for every acceptance criterion. Property tests
+   named in acceptance criteria are mandatory.
+2. **All tests pass** — `cargo xtask ci`, the full suite, not just the
+   new tests.
+3. **Format and lint pass**: `cargo fmt --check` and
+   `cargo clippy --all-targets -- -D warnings`, zero warnings.
+4. **Command exposure.** User-facing functionality is reachable as a
+   command through the dispatcher, and so through `codeless run` and
+   `codeless ctl`. It is tested at that level. Key bindings and widgets
+   come after, and only call commands.
+5. **Acceptance criteria** in the story file are all checked off.
+6. **Licences pass**: `cargo deny check`. Every new dependency is
+   recorded in `THIRD-PARTY.md` with its licence.
+7. **Docs updated** where behaviour or setup changed. The command
+   reference is generated, never hand-written.
+8. **Plan updated.** The story checkbox in the milestone file is
+   ticked; the milestone checkbox in the track's README is ticked when
+   the whole milestone is done and demoed.
+9. **No dead code or commented-out leftovers**; code matches the style
+   of its surroundings.
+
+## Hard rules
+
+These are architectural. Breaking one is a contract change, not a
+shortcut (see `docs/execution-guide.md`).
+
+* **Only `codeless-term` writes escape sequences.**
+* **Only `codeless-platform` contains `cfg(unix)` or `cfg(windows)`.**
+* **Only `codeless-tui` depends on ratatui**, and only `codeless-tui`
+  and `codeless-term` on crossterm.
+* **Pure crates do no I/O**: text, model, markdown, source, highlight,
+  theme, layout, keymap.
+* **No C dependencies** in the default build.
+* **File content is sanitised before it reaches the terminal.** A
+  viewed file must never be able to emit an escape sequence.
+* **The core never assumes rows and columns.** Layout belongs to the
+  client.
+* **No command blocks the main loop** for longer than a frame. Long
+  work is a job.
+* **Default key bindings use safe keys.** Every command bound in a
+  shipped profile is reachable with unmodified keys; Ctrl and Alt
+  chords are aliases.
+* **Nothing is downloaded automatically**, and nothing listens on TCP
+  in the core.
+
+## Execution
+
+Working method details in `docs/execution-guide.md`. The
+non-negotiables:
+
+* One story per git worktree/branch, in the milestone's listed order.
+  Subagents implement; **only the orchestrator verifies and ticks** —
+  the full suite and the DoD checklist run in the orchestrator before
+  any checkbox is ticked.
+* **A story never exceeds 8 points.** If it proves larger during
+  execution: stop, split, update the plan — never grind through.
+* Subagents get a context pack (story + milestone goal + track README +
+  touched contract files), never a bare story file.
+* **Contracts** (`docs/architecture.md`, `docs/command-api.md`,
+  `docs/command-signatures.md`, the document model, the crate
+  dependency table) are never extended by a
+  subagent to solve its story — fail loudly and report up.
+* Use the cheapest model that fits the story. Each story file names
+  one.
+* Read milestone headers for ⚠️ (human dependencies) before starting a
+  milestone; surface them to Andreas immediately.
+* Never use `sudo`.

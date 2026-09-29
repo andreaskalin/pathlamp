@@ -1,0 +1,258 @@
+# Command signatures
+
+Status: proposed 2026-09-27 (Claude, planning session). A **contract**,
+and part of [`command-api.md`](command-api.md): that document gives the
+protocol and the command names; this one gives each command's
+parameters.
+
+It exists because the stories were written in parallel, and their
+authors had to guess parameter names and guessed differently. Where a
+story and this document disagree, this document wins and the story is
+corrected.
+
+Once code exists, `rpc.discover` is authoritative and this file is
+generated from it.
+
+## Conventions
+
+| Matter | Rule | Example |
+|---|---|---|
+| What a thing is called | `name` | `pane.toggle name=toc`, `config.set name=view.wrap value=true` |
+| Which file | `path` | `doc.open path=README.md` |
+| Stepping to the next or previous thing | `direction=next\|prev` | `view.goto target=heading direction=next` |
+| Direction of a search | `direction=forward\|backward` | `prompt.open kind=search direction=backward` |
+| Repetition | `count`, a signed integer, default 1 | `nav.back count=2` |
+| On or off | `enabled=true\|false`; omitted means toggle, where the command says so | `term.mouse enabled=false` |
+| A position | `line` and `col` (1-based), or `offset` (bytes) | `nav.goto path=a.md line=40` |
+| The document acted on | The session's current document. Commands of layer 1 take `path` instead, since they have no session. | |
+
+**Counts from the keyboard.** A count typed before a key (`5 j`) is
+passed to the bound command as `count`. If the binding already gives a
+`count`, the two are multiplied: with `k` bound to
+`view.scroll unit=line count=-1`, typing `5 k` scrolls up five lines.
+
+Two targets of `view.goto` take a position, not a repetition:
+`target=percent` and `target=line` read `value`. For these, a typed
+count replaces `value`. `target=line` with no `value` means the last
+line.
+
+| Binding | Bare key | With a count |
+|---|---|---|
+| `%` = `view.goto target=percent` | nothing to do (error 1002) | `50 %` goes to the middle |
+| `G` = `view.goto target=line` | the last line | `120 G` goes to line 120 |
+| `g g` = `view.goto target=line value=1` | the first line | `120 g g` goes to line 120 |
+
+**Key notation** in bindings and in `keys.feed` is lower case, with
+modifiers spelled out and a space between the keys of a sequence:
+`j`, `G`, `g g`, `space`, `enter`, `esc`, `tab`, `f1`, `ctrl-o`,
+`alt-left`, `ctrl-w w`. Not `Esc`, `C-o`, `gg` or `F1`.
+
+## Moving between things
+
+One command moves between things of a kind, whatever the kind:
+
+```
+view.goto target=<kind> direction=next|prev [count=N]
+```
+
+| `target` | Moves to | Added by |
+|---|---|---|
+| `top`, `bottom` | The ends of the document | tui 1 |
+| `line` | The line given by `value` | tui 1 |
+| `percent` | The position given by `value`, 0 to 100 | tui 1 |
+| `block` | The next or previous block (paragraph motion) | tui 1 |
+| `heading` | The next or previous heading | tui 1 |
+| `link` | The next or previous link in view; it becomes the focused link | tui 2 |
+| `match` | The next or previous search match; same as `search.next` and `search.prev` | tui 4 |
+| `result` | The next or previous result of the last project search | tui 7 |
+| `hunk` | The next or previous hunk of a diff | git 2 |
+
+`nav.jump` is not this. It moves to an entry of the history by index.
+
+## Layer 1: primitives
+
+No session. Each takes `path`.
+
+| Command | Parameters | Result | Owner |
+|---|---|---|---|
+| `rpc.ping` | — | — | core 1, run-cli |
+| `rpc.discover` | — | `methods[]`, `api_version` | core 1, discover |
+| `doc.parse` | `path` | the document | core 1, run-cli; kinds added by markdown 1 and code 1 |
+| `doc.blocks` | `path` | `blocks[]` | markdown 1, parse-command |
+| `doc.text` | `path`, `range` | sanitised text | core 1, run-cli |
+| `doc.outline` | `path?` | `headings[]`: `level`, `slug`, `text`, `location` | markdown 1, outline |
+| `doc.links` | `path?`, `check=false`, `range?` | `links[]`: `id`, `kind`, `target`, `broken?` | markdown 1, links |
+| `text.search` | `path`, `pattern`, `mode=plain\|regex`, `case=smart\|sensitive\|insensitive`, `word=false` | `ranges[]` | search 1, matcher |
+| `fs.list` | `path`, `hidden=false`, `ignore=false`, `sort?` | `entries[]` | nav 3, listing |
+| `fs.stat` | `path` | one entry | nav 3, listing |
+| `fs.classify` | `path` | `text`, `document_kind` | nav 3, classify |
+| `fs.resolve` | `target`, `from` | `path`, `exists`, `anchor`, `pos`, `outside_root` | nav 2, resolve |
+
+`doc.outline` and `doc.links` are also usable in a session without
+`path`, on the current document.
+
+## Layer 2: session
+
+| Command | Parameters | Result | Owner |
+|---|---|---|---|
+| `session.info` | — | name, documents, current document | core 2, session-state |
+| `session.list` | — | running sessions | core 2, ctl-client |
+| `session.close` | — | — | core 2, serve-headless |
+| `session.register` | `name`, `schema?` | — | ext 5, client-commands |
+| `session.unregister` | `name` | — | ext 5, client-commands |
+| `doc.open` | `path` (`-` for standard input) | the document's info | core 2, session-state |
+| `doc.close` | `path?` | — | core 2, session-state |
+| `doc.list` | — | open documents | core 2, session-state |
+| `doc.info` | `path?` | `path`, `kind`, `revision`, block count | core 2, session-state |
+| `doc.reload` | `path?` | new `revision` | markdown 5, reload |
+| `dir.open` | `path` | the directory document | nav 3, directory-document |
+| `dir.sort` | `by=name\|size\|mtime\|kind`, `reverse=false` | — | nav 3, directory-document |
+| `dir.toggle_hidden` | `enabled?` | — | nav 3, directory-document |
+| `dir.enter` | — | — | nav 3, cursor-memory |
+| `dir.up` | — | — | nav 3, cursor-memory |
+| `dir.expand`, `dir.collapse` | `path?` (default: the entry under the cursor) | — | nav 3, tree |
+| `dir.filter` | `text`, `mode=substring\|fuzzy` | — | nav 3, filter-and-find; `fuzzy` by search 3 |
+| `dir.find` | `text`, `direction=next\|prev` | — | nav 3, filter-and-find |
+| `dir.sibling` | `direction=next\|prev` | — | nav 5, sibling-step |
+| `dir.preview` | — | a job | nav 5, preview |
+| `nav.goto` | `path`, `line?`, `col?`, `offset?` | the location | nav 1, history |
+| `nav.follow` | `link` | the location | nav 2, follow |
+| `nav.back`, `nav.forward` | `count=1` | the location | nav 1, history |
+| `nav.history` | — | `entries[]`, `index` | nav 1, history-list |
+| `nav.jump` | `index` | the location | nav 1, history-list |
+| `nav.breadcrumbs` | — | `segments[]`, `heading_trail[]` | nav 3, breadcrumbs |
+| `nav.visited` | — | `entries[]` | nav 5, visited |
+| `mark.set` | `name`, `path?`, `line?`, `col?` | — | nav 1, marks |
+| `mark.get`, `mark.delete`, `mark.jump` | `name` | the location | nav 1, marks |
+| `mark.list` | — | marks | nav 1, marks |
+| `bookmark.set` | `name`, `path?` | — | nav 5, bookmarks |
+| `bookmark.delete`, `bookmark.jump` | `name` | — | nav 5, bookmarks |
+| `bookmark.list` | — | bookmarks | nav 5, bookmarks |
+| `search.start` | `pattern`, `mode`, `case`, `word`, `direction=forward\|backward` | first match | search 1, search-session |
+| `search.update` | `pattern` | `pattern_valid` | search 1, search-session |
+| `search.accept`, `search.abort` | — | the location | search 1, search-session |
+| `search.next`, `search.prev` | `count=1` | the location, `wrapped` | search 1, next-and-previous |
+| `search.matches` | `range?` | `matches[]` | search 1, matches |
+| `search.clear` | — | — | search 1, matches |
+| `search.filter_lines` | `pattern`, `mode`, `case`, `word` | a `results` document | search 1, filter-lines |
+| `search.tree` | `pattern`, `mode`, `case`, `word`, `scope=subtree\|types\|text\|visited`, `path?`, `types?`, `ignore=true` | a job; then a `results` document | search 2, tree-search |
+| `search.history` | — | queries, newest first | search 2, search-history |
+| `search.recall` | `index` | a job | search 2, search-history |
+| `search.files` | `pattern`, `scope=text` | `[path, score, positions]` | search 3, file-finder |
+| `search.headings` | `pattern` | headings with `score`, `positions` | search 3, heading-finder |
+| `clip.copy` | `text`, `truncate=false` | bytes sent | term 3, osc52 |
+| `clip.policy` | `policy?` | the mechanism in effect | term 3, clipboard-policy |
+| `config.get` | `name` | the value | core 3, options-registry |
+| `config.set` | `name`, `value` | — | core 3, options-registry |
+| `config.toggle` | `name` | the new value; error 1001 if the option is unknown, -32602 if it is not boolean | core 3, options-registry |
+| `config.list` | — | options | core 3, options-registry |
+| `config.reload` | — | failures per file | core 3, profiles |
+| `config.sources` | — | origin of each value | core 3, profiles |
+| `keys.effective` | `context?`, `format=json\|markdown` | `bindings[]`: `keys`, `command`, `origin` | keys 1, layers |
+| `keys.bind` | `context`, `keys`, `command` | — | keys 1, layers |
+| `keys.unbind` | `context`, `keys` | — | keys 1, layers |
+| `keys.profile` | `name` | — | keys 1, layers |
+| `keys.lint` | `profiles?` | problems | keys 2, keymap-lint |
+| `events.subscribe` | `patterns` | — | core 2, events-over-socket |
+| `events.unsubscribe` | `patterns?` | — | core 2, events-over-socket |
+| `job.status`, `job.cancel` | `job` | state | core 2, jobs |
+| `job.wait` | `job`, `timeout_ms?` | the job's result | core 2, jobs |
+| `job.list` | — | jobs | core 2, jobs |
+| `user.<name>` | as declared | as declared | ext 1, user-commands |
+
+A project search makes its `results` document the current document as
+soon as the job starts, and pushes history, so that going back returns
+to where the search was started. The document fills in as results
+arrive.
+
+## Layer 3: view
+
+These act on the calling client. In a session with no client they
+return error 1006.
+
+| Command | Parameters | Result | Owner |
+|---|---|---|---|
+| `view.scroll` | `unit=line\|half_page\|page`, `count=1` | top line | tui 1, motions |
+| `view.goto` | `target`, `direction?`, `value?`, `count=1` | the position | tui 1, motions |
+| `view.follow` | — | the location; error 1002 if no link is focused | tui 2, link-focus |
+| `view.cursor` | `line?` | the cursor line | tui 1, cursor-line |
+| `view.info` | — | size, top line, cursor, percent, panes | tui 1, document-view |
+| `view.render` | — | the screen as text | tui 1, document-view |
+| `view.redraw` | — | — | term 1, resize-and-redraw |
+| `view.resize` | `width`, `height` | — | core 2, serve-headless (the virtual client) |
+| `view.hscroll` | `count` (columns, signed), or `offset` | horizontal offset | tui 6, horizontal-scroll |
+| `view.wrap` | `enabled?` | — | tui 6, wrap-toggle |
+| `view.record` | `enabled?` | — | tui 6, record-view-ui |
+| `pane.toggle`, `pane.close` | `name` | — | tui 3, pane-framework |
+| `pane.open` | `name`, `focus=true` | — | tui 3, pane-framework |
+| `pane.focus` | `name`, or `direction=next\|prev` to cycle; `name=document` is the document view | — | tui 3, pane-framework |
+| `pane.resize` | `name`, `width` | — | tui 3, pane-framework |
+| `pane.list` | — | panes, focus | tui 3, pane-framework |
+| `pane.filter` | `text`, `mode=substring\|fuzzy`, `name?` | — | tui 3, pane-filter |
+| `pane.find` | `text`, `direction=next\|prev`, `name?` | — | tui 3, pane-filter |
+| `hints.show` | — | labels | tui 2, link-hints |
+| `hints.type` | `key` | — | tui 2, link-hints |
+| `hints.cancel` | — | — | tui 2, link-hints |
+| `prompt.open` | `kind=command\|search\|filter\|find\|files\|headings`, `direction?` for `search` | — | tui 4, command-prompt |
+| `prompt.edit` | `action`, `text?`, `direction?` | `text`, `cursor` | tui 4, line-editor |
+| `prompt.complete` | `line`, `cursor` | `prefix`, `candidates[]` | tui 4, completion |
+| `prompt.accept`, `prompt.abort` | — | — | tui 4, command-prompt |
+| `sel.start` | `mode=char\|line` | — | tui 5, select-mode |
+| `sel.extend` | `to` (a position) | the range | tui 5, select-mode |
+| `sel.set` | `range` | — | tui 5, select-mode |
+| `sel.get` | — | `range`, `text` | tui 5, select-mode |
+| `sel.clear` | — | — | tui 5, select-mode |
+| `sel.yank` | `target=selection\|line\|link\|location` | bytes sent | tui 5, yank |
+| `keys.feed` | `keys`, `wait=false` | the commands dispatched | keys 1, feed |
+| `term.caps` | — | capabilities, each with its source | term 1, env-caps |
+| `term.suspend` | — | error 1004 where suspending is impossible | term 1, suspend |
+| `term.mouse` | `enabled?` | the state | term 4, mouse-modes |
+
+Names of panes: `toc`, `dir`, `history`, `help`, `results`. The
+breadcrumbs bar is not a pane. It is the option `tui.breadcrumbs`, and
+its key is bound to `config.toggle name=tui.breadcrumbs`.
+
+## Later phases
+
+The namespaces `sym`, `lsp` and `git` arrive in phases 5 and 6.
+
+| Command | Parameters | Result | Owner |
+|---|---|---|---|
+| `sym.outline` | `path?` | `symbols[]`: `name`, `kind`, `location` | code 2, code-outline |
+| `sym.search` | `name`, `match=exact\|prefix` | `symbols[]` | code 2, symbol-index |
+| `sym.definition` | `name`, or a position (`path?`, `line`, `col`) | `followed`, `candidates[]` | code 2, goto-definition |
+| `sym.references` | `name`, or a position | a `results` document | code 2, find-references |
+| `sym.callers`, `sym.callees` | `name` | a `results` document | code 3, call-hierarchy |
+| `sym.declaration`, `sym.type_definition`, `sym.implementation` | a position (`path?`, `line`, `col`) | `followed`, `candidates[]`; error 1004 without a language server | code 4, lsp-navigation |
+| `lsp.servers` | — | the server table, and which were found | code 4, server-table |
+| `lsp.status` | — | servers running, and their indexing state | code 4, progress-and-upgrade |
+| `lsp.hover` | `path?`, `line`, `col` | a small markdown document | code 4, lsp-hover |
+| `git.blame` | `path?` | a job; then a `blame` document | git 1, blame-view |
+| `git.show` | `id` | a document | git 1, commit-show |
+| `git.status` | — | a `results` document of changed files | git 2, changed-files |
+| `git.diff` | `path?` | a `diff` document | git 2, diff-document |
+
+`doc.outline` on a document of kind `source` gives what `sym.outline`
+gives, in the shape of headings, so that the table of contents pane
+works for code without knowing the difference.
+
+Event `sym.upgraded`: a higher tier has improved an answer already
+given. It carries `command`, `query` and `result`.
+
+## Decisions recorded here
+
+| Question | Decision |
+|---|---|
+| `view.scroll lines=5` or `unit=line count=5` | `unit` and `count`. Half a page is `unit=half_page`, not `pages=0.5`. |
+| Paragraph and heading motion | `view.goto target=block\|heading`, not `nav.jump`. |
+| `/` and `?` | Bound to `prompt.open kind=search direction=…`. The prompt drives `search.start` and `search.update`. |
+| Filter and find in a pane | `pane.filter` and `pane.find`, the same for every pane. In a pane `f` opens the filter prompt and `/` the find prompt. |
+| The history view and the help screen | Panes, named `history` and `help`, opened with `pane.toggle`. |
+| Following the focused link | `view.follow`. The focused link is state of the client, so the command is in the view layer; it calls `nav.follow link=…`. |
+| Enter | `view.follow` in the vi and emacs profiles. In the `less` profile, `view.scroll unit=line`. There is no "follow, or else scroll". |
+| A generic toggle for options | `config.toggle name=…`, in the `config` namespace. There is no `view.toggle`. |
+| `enable` or `enabled` | `enabled`. |
+| Who owns `clip.copy` | term 3, osc52. The native, macOS and Windows stories add mechanisms behind it. |
+| A story that adds a mechanism behind a command it does not own | Its "Commands" line says so: `clip.copy (adds the native mechanism)`. It does not restate the signature. |
+| `dir.expand` with no `path` and no cursor yet | The cursor of a directory document starts on its first entry, so there is always one. |
+| `text.at`, `text.word_at` | Dropped. No story needs them yet. |

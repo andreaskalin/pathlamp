@@ -1,0 +1,130 @@
+# Execution guide
+
+Status: proposed 2026-09-27 (Claude, planning session), modelled on the
+web-shell execution guide. How the plan under `plan/` is executed. The
+Definition of Done lives in `CLAUDE.md`; this document is the working
+method around it.
+
+## Roles
+
+* **Orchestrator** — Opus with superpowers, in the main session. Owns
+  sequencing, context packing, verification, DoD ticking, commits, and
+  all contract decisions.
+* **Implementation subagents** — run in **git worktrees**, one story per
+  worktree/branch. They implement; they never tick. Each story file
+  names a model:
+  * `haiku` — mechanical, fully specified work: scaffolding, data
+    tables, profile files, documentation.
+  * `sonnet` — a well-specified story with clear acceptance criteria.
+    The usual default.
+  * `opus` — ambiguous design, cross-cutting changes, anything touching
+    terminal lifecycle, signals, the socket or sanitising.
+* **Architect** — Fable, escalation only; see the policy below. Used
+  deliberately, not habitually.
+
+## Story workflow
+
+1. **Context pack.** The orchestrator assembles what the subagent gets:
+   the story file + the milestone's goal section + the track README +
+   the contract sections the story touches (`docs/architecture.md`,
+   `docs/command-api.md`, `docs/command-signatures.md`) + the research
+   file the story cites, if any.
+   Never a bare story file.
+2. **Plan briefly** (writing-plans skill when the story is
+   non-trivial). Such plans are disposable how-documents; they never
+   carry product decisions.
+3. **TDD loop, inside-out** (test-driven-development skill, Detroit
+   school):
+   1. Pure function in the library crate, with unit and property tests.
+   2. The command that exposes it, tested through
+      `dispatch(method, params)`.
+   3. Where the story says so, a black-box test over the socket or
+      through `codeless run`.
+   4. Only then the key binding or widget, tested with `keys.feed` and
+      `view.render` on the virtual client, or a snapshot.
+   The refactor step is part of the loop, not a luxury.
+4. **Verify** (verification-before-completion skill): the orchestrator
+   runs `cargo xtask ci` itself — subagent claims are not evidence.
+5. **Review**: code-review pass on the diff before merge.
+6. **DoD checklist** (`CLAUDE.md`), tick the story checkbox, merge the
+   worktree, commit.
+
+Milestone end: run the demo from the milestone header (scripted as a
+snapshot or PTY test where possible), show Andreas, tick the milestone
+in the track README.
+
+## Test levels
+
+| Level | Tool | Used for |
+|---|---|---|
+| Unit and property | `cargo test`, `proptest` | Pure crates |
+| Command | In-process `dispatch` | Every command; the main body of tests |
+| Black box | The real binary: `codeless run`, or `serve --headless` with `ctl` | Framing, discovery, exit codes, events, jobs |
+| Script | `examples/scripts/*.sh` with expected output | Proof that bash is a first-class client |
+| Screen | `view.render` on the virtual client; ratatui `TestBackend`; `insta` snapshots | Layout and widgets |
+| Terminal | The PTY harness (`codeless-ptytest`) | Lifecycle, suspend, resize, queries, escape output |
+| Multiplexer | zellij and tmux smoke jobs | The primary chain |
+
+Test commands, not keys. A key binding gets one test that it maps to
+the right command; the behaviour is tested on the command.
+
+Determinism rules for screen and terminal tests: fixed size, explicit
+environment (`TERM`, `COLORTERM`, `LANG=C.UTF-8`, `TZ=UTC`, `HOME` in a
+temp directory), `--no-query`, wait for a screen predicate and never
+sleep, no wall-clock content in the UI.
+
+## Rules
+
+* **8 points is a hard story ceiling.** If a story proves larger during
+  execution: stop, split it, update the plan.
+* **Contracts are orchestrator territory.** Subagents never extend the
+  command API, the document model, the crate dependency table or the
+  hard rules in `CLAUDE.md` to solve their story — fail loudly and
+  report up.
+* **Story order within a milestone is dependency order.** Do not
+  parallelise stories that touch the same crate.
+* **Commands live in `codeless-core/src/commands/<namespace>.rs`**, one
+  file per namespace, owned by the track that owns the namespace. The
+  registration list in `commands/mod.rs` is the only shared file; a
+  one-line addition there is expected and is not a conflict.
+* **Profiles are data.** A story that adds a command adds its default
+  bindings to the shipped profile files in the same change, and the
+  keymap lint must still pass.
+* **⚠️ markers are human dependencies** (licence choice, hosting,
+  accounts, acceptance on the real terminal chain). Read milestone
+  headers for ⚠️ *before* starting the milestone and surface them to
+  Andreas immediately.
+* **Context budget**: track README + story + contract sections is
+  almost always enough. Never load the whole plan into an execution
+  session.
+* **New dependencies** need a line in `THIRD-PARTY.md` and must pass
+  `cargo deny check`. A dependency with a licence outside the allow-list
+  is an escalation, not a judgement call.
+* **Before executing a track planned long ago**, skim its stories
+  against what has been built since; adjusting a stale story is cheaper
+  than implementing it.
+
+## Acceptance on the real chain
+
+Automated tests cannot cover Andreas's everyday stack end to end:
+kitty → Eternal Terminal → zellij → bash. Milestones that change
+terminal behaviour carry a short manual checklist in their header. The
+orchestrator prepares the build and the checklist; Andreas runs it.
+
+## Escalation policy (architect / Fable)
+
+Escalate when — and only when:
+
+1. a story appears to require a **contract change**;
+2. **systematic-debugging has run and two fix attempts** on the same
+   bug have failed;
+3. **security-sensitive design** is touched (sanitising, the socket,
+   external commands, the web client);
+4. a story needs **redesign**, not just mechanical splitting;
+5. a dependency's **licence** is outside the allow-list.
+
+The brief must be self-contained (the architect has no session
+context): symptom or question, what was tried, files involved, the
+constraint that makes it hard, and the decision being asked for. The
+architect returns a decision with reasoning; the orchestrator executes
+it.

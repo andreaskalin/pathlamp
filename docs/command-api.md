@@ -1,0 +1,272 @@
+# Command API
+
+Status: proposed 2026-09-27 (Claude, planning session). A **contract**:
+stories implement it, they do not extend it (see `execution-guide.md`).
+
+Evidence is in `research/external-scripting.md`.
+
+## The idea
+
+codeless has no embedded scripting language. Everything it can do is a
+**named command** with JSON parameters and a JSON result. Four callers
+use the same commands through the same dispatcher:
+
+| Caller | How |
+|---|---|
+| Key bindings and the command prompt | In-process |
+| Tests | In-process, and over the socket |
+| Scripts in bash, Python, TypeScript, anything | `codeless ctl`, `codeless run`, or the socket directly |
+| Other clients (web, plugins) | The socket |
+
+So a script can do anything a key can, and a feature can be tested
+before it has a key.
+
+## Layers
+
+One namespace, one dispatcher, three layers. Lower layers are granular;
+higher layers are coarser and closer to what a user does.
+
+| Layer | What | State | Examples |
+|---|---|---|---|
+| 1. Primitives | Pure queries on files and documents | None | `doc.parse`, `doc.outline`, `doc.links`, `fs.list`, `text.search` |
+| 2. Session | Navigation and everything that remembers | Session | `doc.open`, `nav.follow`, `nav.back`, `dir.up`, `search.start`, `mark.set` |
+| 3. View | What a client shows | Client | `view.scroll`, `view.goto`, `pane.toggle`, `hints.show`, `prompt.open`, `view.render` |
+
+A layer-2 command is built from layer-1 functions; a layer-3 command
+calls layer-2 commands. User commands (see Extension) combine any of
+them.
+
+## Naming
+
+- `namespace.verb` or `namespace.verb_noun`, lower case, snake case:
+  `nav.back`, `doc.outline`, `search.next`.
+- Namespaces: `doc`, `text`, `fs`, `dir`, `nav`, `mark`, `bookmark`,
+  `search`,
+  `sel`, `clip`, `view`, `pane`, `hints`, `prompt`, `keys`, `config`,
+  `events`, `job`, `session`, `term`, `rpc`, `user`. Later: `sym`,
+  `lsp`, `git`.
+- `user.*` is reserved for commands defined in configuration or
+  registered by plugins.
+- Parameters are named, never positional.
+
+## Wire protocol
+
+- **JSON-RPC 2.0**, one JSON object per line (newline-delimited), UTF-8.
+- Named parameters. Batch arrays are supported.
+- Transport: a Unix stream socket. On Windows, a named pipe.
+- No TCP listener, ever, in the core.
+
+Request and response:
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"nav.back","params":{"count":1}}
+{"jsonrpc":"2.0","id":1,"result":{"location":{"path":"README.md","pos":{"offset":120,"line":7,"col":1}}}}
+```
+
+Error:
+
+```json
+{"jsonrpc":"2.0","id":1,"error":{"code":1002,"message":"history is empty","data":{"kind":"nav.no_history"}}}
+```
+
+### Error codes
+
+| Code | Meaning |
+|---|---|
+| -32700 … -32600 | JSON-RPC standard: parse error, invalid request |
+| -32601 | Unknown command |
+| -32602 | Invalid parameters |
+| 1000 | Internal error (a bug) |
+| 1001 | Not found: file, document, link, mark |
+| 1002 | Nothing to do: empty history, no match, no selection |
+| 1003 | Not permitted: outside the root, binary file, read-only |
+| 1004 | Unavailable: capability or tool missing |
+| 1005 | Cancelled or timed out |
+| 1006 | No client attached (a view command in a session without a client) |
+
+`data.kind` is a stable machine-readable string. `message` is for
+humans and may change.
+
+## Discovery
+
+| What | Where |
+|---|---|
+| Socket path | `$XDG_RUNTIME_DIR/codeless/<session>.sock`; else `$TMPDIR/codeless-<uid>/<session>.sock` (macOS); else `/tmp/codeless-<uid>/<session>.sock`. Directory mode 0700, socket mode 0600. A path too long for a socket address is an error, never truncated. |
+| Session name | `--session NAME`, else the process id |
+| For child processes | `CODELESS_SOCKET` and `CODELESS_SESSION` are exported to every program codeless starts |
+| For `codeless ctl` | `--socket`, then `--session`, then `$CODELESS_SOCKET`, then the only running session; otherwise an error listing the sessions |
+| Over ssh | `ssh host codeless ctl …`, or OpenSSH socket forwarding |
+
+## Self-description
+
+- `rpc.discover` returns an OpenRPC document generated from the Rust
+  types: every command, its parameter schema, result schema, layer and
+  stability.
+- `api_version` is in that document. It follows semantic versioning
+  from 1.0; before that, any release may break.
+- Each command has a stability: `stable`, `unstable` or `internal`.
+- The command reference in the user documentation is generated from
+  `rpc.discover`, never written by hand.
+
+## Command line
+
+```
+codeless ctl  [--socket P | --session S] [--raw] [--json JSON] COMMAND [KEY=VALUE …]
+codeless run  [--raw] [--json JSON] COMMAND [KEY=VALUE …]
+codeless ctl  --batch        # requests on stdin, one per line; responses on stdout
+codeless ctl  --stream       # stay connected; for coprocesses and event subscriptions
+```
+
+- `ctl` talks to a running session. `run` executes in a fresh core that
+  exists for one command (or one `--batch`), with no server.
+- `KEY=VALUE`: the value is parsed as JSON when it is valid JSON,
+  otherwise taken as a string. `count=3` is a number, `path=a.md` a
+  string, `path='"3"'` the string `3`.
+- `--json` supplies the whole parameter object.
+- The result is printed as JSON. `--raw` prints a string result without
+  quotes and an array of strings one per line.
+
+Exit status:
+
+| Status | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | The command returned an error (the error object goes to stderr) |
+| 2 | Usage error |
+| 3 | No session, or cannot connect |
+
+The same command string is what a key binding holds:
+
+```toml
+[keys.document]
+"H"      = "nav.back"
+"j"      = "view.scroll unit=line"
+"ctrl-j" = "view.scroll unit=line count=5"
+```
+
+A count typed before a key (`5 j`) is not part of the binding. It is
+passed to the bound command as its `count` parameter. If the binding
+already gives a `count`, the two are multiplied.
+
+## Events
+
+- `events.subscribe patterns=["nav.*","doc.reloaded"]` on a connection
+  turns it into an event stream.
+- Events are JSON-RPC notifications:
+
+```json
+{"jsonrpc":"2.0","method":"event","params":{"name":"nav.moved","seq":41,"data":{"location":{}}}}
+```
+
+- Use a dedicated connection for events. Ordering between replies and
+  events on one connection is not guaranteed.
+- `seq` increases by one per event in a session, so a client can detect
+  a gap.
+- Event names: past tense, same namespaces as commands: `doc.opened`,
+  `doc.reloaded`, `nav.moved`, `search.progressed`, `search.finished`,
+  `sel.changed`, `job.finished`, `session.closing`.
+
+## Jobs
+
+Work that can take longer than a frame returns at once:
+
+```json
+{"job":"j12","state":"running"}
+```
+
+- Progress and results arrive as events named by the command
+  (`search.progressed`, `search.finished`).
+- `job.status job=j12`, `job.cancel job=j12`, `job.wait job=j12
+  timeout_ms=5000`.
+- `codeless run` and `codeless ctl` accept `--wait`, which waits for the
+  job and prints its final result. This is what scripts normally want.
+
+## Extension
+
+User commands are external programs:
+
+```toml
+[commands.send_to_claude]
+run     = "~/.config/codeless/bin/send-to-claude"
+mode    = "async"         # async | filter | foreground
+stdin   = "selection"     # selection | document | none
+stdout  = "commands"      # commands | status | ignore
+timeout = "5s"
+```
+
+| Mode | Behaviour |
+|---|---|
+| `async` | Runs detached from the UI. Output is handled when it exits. |
+| `filter` | The caller (key, prompt or script) waits for the result, up to `timeout`. The main loop keeps running: the program is an ordinary job, and input typed meanwhile is queued. For quick transformations. |
+| `foreground` | codeless leaves the terminal to the program, then restores and redraws. For `$EDITOR`. |
+
+- Context is passed in the environment: `CODELESS_SOCKET`,
+  `CODELESS_SESSION`, `CODELESS_FILE`, `CODELESS_LINE`, `CODELESS_COL`,
+  `CODELESS_LANG`, `CODELESS_ROOT`.
+- Large data (selection, document text) goes on stdin, never in the
+  environment.
+- `stdout = "commands"` means each output line is a command string or a
+  JSON-RPC request, executed in order.
+- The command is then callable as `user.send_to_claude` from keys, the
+  prompt and scripts.
+- Hooks bind user commands to events: `[hooks."doc.opened"]`.
+
+## Initial catalogue
+
+The commands planned through phase 4. Their parameters are in
+[`command-signatures.md`](command-signatures.md). Stories add them; the
+generated reference is authoritative once code exists.
+
+| Namespace | Commands |
+|---|---|
+| `rpc` | `discover`, `ping` |
+| `session` | `info`, `close`, `list`; with plugins (ext 5): `register`, `unregister` |
+| `doc` | `parse`, `open`, `close`, `list`, `info`, `text`, `outline`, `links`, `blocks`, `reload` |
+| `text` | `search` |
+| `fs` | `list`, `stat`, `classify`, `resolve` |
+| `dir` | `open`, `enter`, `up`, `sibling`, `filter`, `find`, `sort`, `toggle_hidden`, `expand`, `collapse`, `preview` |
+| `nav` | `goto`, `follow`, `back`, `forward`, `history`, `jump`, `breadcrumbs`, `visited` |
+| `mark` | `set`, `get`, `list`, `delete`, `jump` |
+| `bookmark` | `set`, `list`, `delete`, `jump` |
+| `search` | `start`, `update`, `accept`, `abort`, `next`, `prev`, `matches`, `clear`, `filter_lines`, `tree`, `history`, `recall`, `files`, `headings` |
+| `sel` | `start`, `extend`, `get`, `set`, `clear`, `yank` |
+| `clip` | `copy`, `policy` |
+| `view` | `scroll`, `goto`, `follow`, `cursor`, `resize`, `redraw`, `render`, `info`, `wrap`, `hscroll`, `record` |
+| `pane` | `toggle`, `open`, `close`, `focus`, `list`, `resize`, `filter`, `find` |
+| `hints` | `show`, `type`, `cancel` |
+| `prompt` | `open`, `edit`, `complete`, `accept`, `abort` |
+| `keys` | `feed`, `effective`, `bind`, `unbind`, `profile`, `lint` |
+| `config` | `get`, `set`, `toggle`, `list`, `reload`, `sources` |
+| `events` | `subscribe`, `unsubscribe` |
+| `job` | `status`, `cancel`, `wait`, `list` |
+| `term` | `caps`, `suspend`, `mouse` |
+
+Reserved for later phases:
+
+| Namespace | Commands | Track |
+|---|---|---|
+| `sym` | `outline`, `definition`, `references`, `search`, `callers`, `callees`; with a language server: `declaration`, `type_definition`, `implementation` | code 2, code 3, code 4 |
+| `lsp` | `servers`, `status`, `hover` | code 4 |
+| `git` | `blame`, `show`, `status`, `diff` | git 1, git 2 |
+
+`keys.feed` takes a key sequence in key notation and processes it as if
+typed. It exists for end-to-end tests of key bindings; ordinary tests
+call commands directly.
+
+## Example session
+
+```bash
+codeless serve --headless --session t1 --size 100x30 &
+export CODELESS_SOCKET=$XDG_RUNTIME_DIR/codeless/t1.sock
+
+codeless ctl doc.open path=README.md
+codeless ctl doc.outline | jq -r '.headings[] | "\(.level) \(.text)"'
+codeless ctl nav.follow link=l3
+codeless ctl nav.back || echo "nothing to go back to"
+codeless ctl view.render --raw            # the screen, as text
+codeless ctl events.subscribe patterns='["nav.*"]' --stream |
+  while read -r event; do echo "$event" | jq -r .params.name; done
+
+# Without a server: one command, one process
+codeless run doc.links path=README.md | jq -r '.links[].target'
+```

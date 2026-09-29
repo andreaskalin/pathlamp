@@ -1,0 +1,3 @@
+//! Platform abstraction: signals, terminal control, clipboard, local IPC, and runtime directories.
+//!
+//! This crate contains all platform-specific code that differs between operating systems.

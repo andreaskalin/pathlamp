@@ -1,0 +1,49 @@
+# Cursor memory
+
+As a reader
+I want going up a directory to land on the entry I just came from
+so that I don't lose my place among dozens of siblings.
+
+## Refinement
+
+* Per-directory cursor memory lives in codeless-nav, keyed by path,
+  per the design stance "Going up lands on where you came from" —
+  this is a deliberate fix for a papercut the owner named directly in
+  `prompt.md` ("left arrow/h in dir view does not focus on the dir we
+  just left, but rather the 1st file").
+* `dir.enter {}` opens the directory entry currently under the
+  cursor in the open `directory` document (error 1001 if it is not a
+  directory entry), records the cursor's current entry against the
+  directory being left, and pushes history through the shared push
+  function from milestone 1 — entering a directory is a jump.
+* `dir.up {}` opens the parent directory and restores the cursor to
+  the entry recorded for the directory just left, if any.
+* Cursor position is stored by entry name, not index: a fresh
+  `fs.list` on re-entry may reorder or filter differently (for
+  example the hidden-files toggle changed in between), so matching by
+  name is more robust than matching by position.
+* When no memory exists for a directory (it was opened directly with
+  `dir.open`, never entered from a listing), `dir.up` lands on the
+  first entry — the markless behaviour, kept as the fallback.
+
+## Acceptance criteria
+
+- [ ] `dir.enter` on a directory entry opens it and pushes the
+      previous directory's location onto history.
+- [ ] `dir.up` from inside a subdirectory returns to the parent with
+      the cursor on the subdirectory's entry, not the first entry.
+- [ ] `dir.up` on a directory opened directly with `dir.open` (never
+      entered) lands the cursor on the first entry.
+- [ ] Entering `dir/hidden.txt` with the hidden-files toggle on, then
+      going up, then toggling hidden off and calling `dir.up` again
+      still lands the cursor back on `dir` in the parent listing.
+- [ ] Property test: for any directory tree, `dir.enter` followed by
+      `dir.up` returns the cursor to the entry it was on before
+      entering, at any nesting depth.
+
+## Execution notes
+
+* **Crates:** codeless-nav, codeless-core.
+* **Commands:** dir.enter, dir.up.
+* **Depends on:** directory-document, nav/milestone-1 (history).
+* **Model:** sonnet.

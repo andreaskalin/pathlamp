@@ -1,0 +1,50 @@
+# Milestone 5 — Tiers and platforms
+
+Goal: work on old terminals and on platforms other than Linux, to the
+levels set in `docs/architecture.md`'s support-tier and platform
+tables.
+
+Phase: 4
+Depends on: term/milestone-2, term/milestone-3, term/milestone-4.
+
+Demo:
+```
+codeless README.md | head            # not a terminal: plain output
+TERM=dumb codeless README.md         # the same
+TERM=vt100 codeless README.md        # mono, ASCII glyphs, keyboard only
+```
+
+⚠️ Andreas chooses how macOS and Windows are tested: a public mirror
+on GitHub under his private account, or GitLab's programme for open
+source projects (decision D3). There is no Mac for a runner of our
+own.
+
+⚠️ Windows is best-effort: it must build and pass a smoke test, not
+more.
+
+## Design notes (apply to all stories)
+
+* Tier D: when standard output is not a terminal or `TERM=dumb`,
+  behave like `cat` with rendering, no interaction.
+* Tier C: Linux console and vt100 class. 16 colours or mono, ASCII or
+  basic glyphs, keyboard only, no clipboard or hyperlinks. The Linux
+  console maps 256 and 24-bit colour to 16 and simulates italic and
+  underline with colour.
+* Behaviour on real vt100 hardware is not verified in the research.
+  The tests use `TERM=vt100` in the harness and assert on the bytes
+  sent: no colour sequences, no mouse modes, no OSC.
+* Windows: no SIGTSTP, so the suspend command reports that it is
+  unavailable. The control socket is a named pipe; the `interprocess`
+  crate (0BSD OR Apache-2.0) abstracts both.
+* Multiplexer smoke jobs run the binary inside zellij and tmux in CI
+  and assert on the captured screen.
+
+## Stories
+
+* [ ] [Plain output when not a terminal](milestone-5-tiers-platforms/tier-d.md) — 3 pts
+* [ ] [Old terminals](milestone-5-tiers-platforms/tier-c.md) — 5 pts
+* [ ] [zellij and tmux smoke tests](milestone-5-tiers-platforms/multiplexer-smoke.md) — 5 pts
+* [ ] [macOS](milestone-5-tiers-platforms/macos.md) — 3 pts
+* [ ] [Windows, best effort](milestone-5-tiers-platforms/windows.md) — 5 pts
+
+Total: 21 pts

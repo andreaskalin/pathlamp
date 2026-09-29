@@ -1,0 +1,351 @@
+# Architecture
+
+Status: proposed 2026-09-27 (Claude, planning session). This document
+and `command-api.md` are the project's **contracts**. Stories implement
+them; they do not extend them (see `execution-guide.md`).
+
+Evidence for the choices below is in `research/`.
+
+## What codeless is
+
+A read-only terminal viewer and navigator for markdown and source code:
+`less` for the age of agentic coding, where the human mostly reads.
+Useful with zero configuration, configurable when wanted, scriptable
+from any language.
+
+It is **not** an editor, a terminal, a multiplexer, an ssh client or an
+IDE. It hands off to those.
+
+## Principles
+
+1. **Navigation first.** Every design question is settled in favour of
+   moving through material quickly and getting back to where you were.
+2. **Read-only.** No buffer is ever written to disk. Editing is a
+   handoff to an external program (`$EDITOR`), or later a plugin.
+3. **One command API for everything.** Keys, the command prompt,
+   scripts, tests and the web client all call the same named commands.
+   There is no embedded scripting language; scripts are external
+   programs in any language.
+4. **Inside-out.** Pure library → command → CLI → key binding and
+   widget. A feature is tested at the command level before it has a UI.
+5. **Semantic model, client-side layout.** The core knows blocks, spans
+   and links. It does not know rows and columns. Each client lays out
+   for its own surface.
+6. **Progressive enhancement.** Every terminal capability is optional
+   and has a fallback. The keymap is complete using unmodified keys.
+7. **One thing well.** Each crate has one responsibility and a narrow
+   interface. Where a good external tool exists (git, ctags, language
+   servers, kitty remote control), invoke it; do not reimplement it.
+8. **Strict licence hygiene.** Enforced by tooling, not by memory.
+
+## Process model
+
+One process. `codeless FILE` starts the core and the terminal UI
+together, and opens a control socket.
+
+```
+            ┌──────────────────────── codeless process ───────────────────────┐
+ keys  ───► │ input thread ─┐                                                 │
+ socket ──► │ conn threads ─┤                       ┌────────────┐            │
+ signals ─► │ signal thread ┼─► event channel ────► │ main loop  │            │
+ fs watch ► │ watch thread ─┤                       │  Session   │──► TUI     │
+ workers ─► │ worker pool ──┘                       │ dispatcher │   render   │
+            │                                       └────────────┘            │
+            └─────────────────────────────────────────────────────────────────┘
+```
+
+- The **main thread owns all state** (`Session`) and runs the
+  dispatcher. Commands execute one at a time, in arrival order.
+  Behaviour is therefore deterministic and testable without locks.
+- Everything else is a thread that sends events into one channel:
+  terminal input, socket connections, signals, file watching, workers.
+- **Long-running work** (project search, indexing, language servers)
+  runs on workers. The command returns a job handle at once; progress
+  and results arrive as events. No command may block the main loop for
+  longer than a frame.
+- **No async runtime in v1.** Standard threads and channels. Revisit
+  when the LSP client arrives; it can own a runtime inside its own
+  thread without changing this model.
+
+Modes of the one binary:
+
+| Invocation | Core | UI | Socket |
+|---|---|---|---|
+| `codeless FILE` | yes | terminal UI | yes (unless `--no-socket`) |
+| `codeless serve --headless` | yes | virtual client | yes |
+| `codeless run CMD …` | yes, transient | none | no |
+| `codeless ctl CMD …` | no (client only) | none | connects |
+| `codeless render FILE` | yes, transient | none, writes to stdout | no |
+| `codeless caps` | no | none; prints what `term.caps` reports, readably | no |
+| stdout is not a tty, or `TERM=dumb` | same as `render` | | |
+
+## Crates
+
+A Cargo workspace under `crates/`. Dependencies point downwards only.
+
+| Crate | Responsibility | May depend on |
+|---|---|---|
+| `codeless-platform` | Everything that differs between operating systems: signals, the controlling terminal, clipboard programs, the local IPC endpoint (Unix socket or named pipe), runtime and state directories | — |
+| `codeless-text` | Text store: lossy UTF-8, line index, offset ↔ line/col, graphemes, display width, tab expansion, control-character sanitising | — |
+| `codeless-model` | Document model types: blocks, spans, links, anchors, token classes. Serialisable. No I/O. | text |
+| `codeless-markdown` | Markdown → model | model |
+| `codeless-source` | Source and plain text → model; language detection | model |
+| `codeless-highlight` | `Highlighter` trait and the syntect implementation; produces token classes, never colours | model |
+| `codeless-theme` | Element and token classes → abstract styles | model |
+| `codeless-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables | model, text |
+| `codeless-fs` | Directory listing, file classification, ignore rules, watching | — |
+| `codeless-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs |
+| `codeless-search` | In-document matching, project search, fuzzy matching | text, fs |
+| `codeless-command` | Command registry, dispatcher, parameter schemas, errors, event bus | — |
+| `codeless-config` | Options registry, TOML loading, profile layering | command |
+| `codeless-keymap` | Key notation, sequences, contexts, layered resolution | — |
+| `codeless-core` | `Session`: wires the libraries above into registered commands | all of the above |
+| `codeless-rpc` | Wire framing, socket server, client | command, platform |
+| `codeless-ext` | User commands as external programs, hooks | command |
+| `codeless-term` | Capabilities, queries, style degradation, terminal lifecycle, clipboard and hyperlink output | theme, platform |
+| `codeless-tui` | The terminal front-end | core, keymap, term, layout, theme |
+| `codeless` | The binary: argument parsing and mode selection | everything |
+| `xtask` | Developer tasks (`cargo xtask ci`) | — |
+
+Later tracks add four crates without changing the ones above:
+
+| Crate | Responsibility | May depend on |
+|---|---|---|
+| `codeless-index` | Tree-sitter grammars and queries; the symbol index; the provider interface; readers for external indexes | model, text, fs |
+| `codeless-lsp` | The language server client, as one more symbol provider | index |
+| `codeless-git` | Running `git` and parsing its output into `blame` and `diff` documents | model, text |
+| `codeless-web` | The web client: a separate program that talks to a session over the socket | rpc |
+
+`codeless-core` gains a dependency on index, lsp and git. It never
+depends on `codeless-web`, and `codeless-web` depends on nothing of the
+core but the wire protocol.
+
+Rules:
+
+- **Composition across domains happens in `codeless-core`.** A domain
+  crate never reaches into another domain. When search results must
+  become a document, or a search scope needs the list of visited files,
+  the command handler in `codeless-core` fetches from one crate and
+  hands to the other. Domain crates exchange plain data: paths, text,
+  ranges.
+- **Pure crates do no I/O**: text, model, markdown, source, highlight,
+  theme, layout, keymap. They take data and return data.
+- **Only `codeless-term` writes escape sequences.**
+- **Only `codeless-platform` contains `cfg(unix)` / `cfg(windows)`.**
+  It is a separate crate so that `codeless ctl`, which needs the IPC
+  endpoint, does not pull in the terminal stack. Its modules have
+  owners: `ipc` and `dirs` belong to the core track; `signals`, `tty`
+  and `clipboard` to the terminal track.
+- **Only `codeless-tui` depends on ratatui**, and only `codeless-tui`
+  and `codeless-term` on crossterm. A ratatui breaking release touches one
+  crate.
+- **No C dependencies** in the default build, so a static musl binary
+  stays trivial.
+
+## Document model
+
+A document is a tree of **blocks** containing **spans**.
+
+```
+Document
+├─ id, kind, path, revision
+├─ text: TextStore                 (the file's content, sanitised on output)
+└─ blocks: [Block]
+     Block { id, kind, source: Range, children | spans | rows }
+        kind: heading(level) | paragraph | list(ordered, start, tight)
+            | item(task?) | quote | alert(kind) | code(lang, fence)
+            | table(alignments) | rule | image | html | footnote | line
+     Span  { kind, source: Range, text, class?, link? }
+        kind: text | emphasis | strong | strike | code | link | image
+            | break | token
+     Link  { id, target, title, kind }
+        kind: explicit | reference | autolink | footnote | anchor
+            | implicit-path | implicit-symbol
+```
+
+- **Document kinds**: `markdown`, `source`, `text`, `table`,
+  `directory`, `results`. Later: `blame`, `diff`. A `table` document
+  is a delimited file (CSV, TSV): one table block. A directory listing and a search
+  result list are documents, so history, marks, search and selection
+  work in them without special cases.
+- **Every block and link has a stable id** within a revision. Ids are
+  index paths (`b3.1.2`, `l17`), so they are reproducible.
+- **Every block and span carries its source range.** Layout keeps a map
+  in both directions between source ranges and screen cells. This is
+  what markless lacks, and what makes precise link hit-testing,
+  character-level selection, table reflow and search highlighting
+  possible.
+- **Styling is by class** (`heading.1`, `code.inline`, `token.keyword`).
+  Colours exist only in themes.
+- **A source file is not a fenced code block.** It is a document of
+  `line` blocks with `token` spans, with line numbers as a layout
+  option.
+
+### Links come from providers
+
+`doc.links` does not know where links come from. It collects them from
+registered **link providers** and, when asked to check them, passes
+each to the registered **link resolver**.
+
+| Extension point | Registered by | Gives |
+|---|---|---|
+| Link provider | markdown | The links written in the document |
+| Link provider | navigation | File names and `path:line` in prose, verified |
+| Link provider | code | Identifiers verified against the symbol index |
+| Link resolver | navigation | Whether a target exists, and where it is |
+
+So a track adds a kind of link by registering a provider, not by
+editing another track's command.
+
+### Positions
+
+| Name | Meaning |
+|---|---|
+| `offset` | Byte offset into the file. The canonical internal position. |
+| `line`, `col` | 1-based line; 1-based column counted in Unicode scalar values. What users and other tools use (`file:12:5`). |
+| `Pos` | `{ offset, line, col }`. The API always returns all three and accepts either form. |
+| `Range` | `{ start: Pos, end: Pos }`, end exclusive. |
+| `Location` | `{ path, pos, anchor?, view? }`. What history, marks, search hits and links point at. |
+
+`anchor` is a hint for finding the place again after the file changed:
+the nearest heading's slug and a short text snippet. Files change under
+the viewer all the time in agentic work, so a location is re-anchored on
+reload instead of trusted blindly.
+
+`view` records what the client showed (top line, horizontal scroll), so
+"back" restores the screen and not just the cursor.
+
+## Views and clients
+
+- A **client** is a front-end attached to a session: the terminal UI,
+  the virtual client in headless mode, later the web client.
+- **View state belongs to a client**: size, scroll position, which panes
+  are open, focus. The core never assumes rows and columns.
+- **Navigation state belongs to the session**: open documents, history,
+  marks, search state, per-directory cursor memory.
+- The terminal UI is client 0, in-process. It registers its view
+  commands in the same dispatcher, so `view.scroll` from a script and
+  the `j` key take the same path.
+- **Headless mode has a virtual client** with a configurable size. View
+  commands work against it, and `view.render` returns the screen as
+  text. This is what makes UI behaviour testable without a terminal.
+
+## Layout
+
+`codeless-layout` is a pure function:
+
+```
+layout(document, width, options, glyphs) -> Layout
+Layout { lines: [Line], map: PositionMap }
+Line   { runs: [Run { text, class, link? }], source: Range, block: BlockId }
+```
+
+- The look matches markless (see `research/markless.md`, section 5):
+  heading prefixes and colours, framed code blocks, borderless tables.
+- **Wide tables** use a cascade: natural widths → proportional shrink
+  with wrapped cells → horizontal scroll with frozen header → record
+  view for one row. Cell text is never discarded.
+- Layout is incremental by block. A resize re-lays-out visible blocks
+  first.
+
+## Terminal
+
+All terminal knowledge lives in `codeless-term`.
+
+- One `Caps` struct: colour depth, italic, underline style,
+  strikethrough, mouse, alternate screen, bracketed paste, OSC 52,
+  OSC 8, unicode level, keyboard protocol, synchronised output.
+- Filled in order: user override → environment → terminal queries. The
+  first frame renders from the environment; query replies upgrade it.
+- Styles are degraded once, where a theme style meets `Caps`.
+- One restore routine serves quit, panic, SIGTERM, SIGHUP and suspend.
+- File content is sanitised before output. A viewed file must never be
+  able to send an escape sequence to the terminal.
+
+Test builds have a hidden flag `--debug-panic`, which panics after
+entering the terminal. It exists to test the restore routine and is
+compiled only with the `debug-hooks` feature.
+
+Support tiers:
+
+| Tier | Terminals | Gets |
+|---|---|---|
+| A | kitty and other modern terminals, direct or over ssh / et | Everything |
+| B | xterm-256color, tmux, zellij, mosh | 256 or true colour as detected, mouse, clipboard where permitted |
+| C | Linux console, vt100 / vt220, 16-colour | 16 colours or mono, ASCII glyphs, keyboard only |
+| D | dumb, or output is not a tty | Plain output like `cat` |
+
+**Primary acceptance target: kitty → Eternal Terminal → zellij → bash.**
+Secondary: tmux, mosh, plain ssh.
+
+Platforms:
+
+| Platform | Level |
+|---|---|
+| Linux x86_64 and aarch64 (glibc and static musl) | First-class, tested in CI |
+| macOS aarch64 | First-class, tested in CI |
+| Windows (Windows Terminal) | Best-effort: builds and passes a smoke test; no suspend |
+| FreeBSD, OpenBSD | Best-effort: builds |
+
+## Keys
+
+- A binding maps a key sequence, in a **context**, to a **command
+  string** in the same syntax `codeless ctl` accepts.
+- Contexts: `document`, `toc`, `dir`, `results`, `prompt`, `hints`,
+  `select`.
+- Layers, later wins: `base` → profile (`vi`, `emacs`, `less`) → user.
+- The base layer uses only safe keys: unmodified printable keys, arrows,
+  PgUp/PgDn, Home/End, Enter, Esc, Tab, Space, Backspace.
+- Every command bound in a profile is reachable with unmodified keys.
+  Ctrl and Alt chords are aliases. A test enforces this, and rejects the
+  chords listed as unreliable in `research/terminal-compatibility.md`.
+
+## Extension
+
+- **User commands** are external programs declared in config. Context
+  arrives in environment variables and on stdin; results return as
+  commands on stdout or through `codeless ctl`.
+- **Hooks** are user commands bound to events.
+- **Plugins** (later) are long-lived clients that register commands over
+  the socket. Any language that can write JSON to a socket can extend
+  codeless.
+- **Editing** is an extension: `$EDITOR` at the current line, then
+  reload.
+
+## Code intelligence tiers
+
+| Tier | Source | Available |
+|---|---|---|
+| 0 | No index: markdown outline, highlighting, text search, paths verified against the filesystem | Always |
+| 1 | Bundled tree-sitter grammars: code outline, name-based definition and reference pickers | Always, for supported languages |
+| 2 | External index found in the project: `tags`, `.codegraph/`, SCIP | When present |
+| 3 | Language server found on `$PATH` | When installed |
+
+Answers from a lower tier are shown at once and upgraded when a higher
+tier responds. Nothing is downloaded automatically.
+
+## Stack
+
+| Concern | Choice | Licence |
+|---|---|---|
+| Language | Rust, edition 2024, stable toolchain pinned in `rust-toolchain.toml`, MSRV 1.88 | |
+| Terminal UI | ratatui 0.30, crossterm 0.29 | MIT |
+| Markdown | comrak | BSD-2-Clause |
+| Highlighting | syntect (`default-fancy`) + two-face | MIT; MIT OR Apache-2.0 |
+| Search | `regex`, `grep-*`, `ignore` | MIT OR Apache-2.0; Unlicense OR MIT |
+| Fuzzy matching | frizbee | MIT |
+| Serialisation | serde, serde_json, schemars | MIT OR Apache-2.0; MIT |
+| Arguments | clap | MIT OR Apache-2.0 |
+| Config | toml | MIT OR Apache-2.0 |
+| Delimited files | csv | Unlicense OR MIT |
+| Signals | signal-hook | MIT OR Apache-2.0 |
+| File watching | notify | CC0-1.0 |
+| Width and graphemes | unicode-width, unicode-segmentation | MIT OR Apache-2.0 |
+| Snapshot tests | insta | Apache-2.0 |
+| PTY tests | portable-pty, vt100 | MIT |
+| Licence enforcement | cargo-deny | |
+
+codeless itself: **MIT** (decided 2026-09-27; see `decisions.md`).
+
+Code ported from markless (MIT) keeps its copyright notice in
+`THIRD-PARTY.md` and in a comment at the top of the ported function.
