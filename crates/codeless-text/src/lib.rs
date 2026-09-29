@@ -9,5 +9,9 @@
 //! the original byte offset and length.
 
 mod store;
+mod width;
 
 pub use store::{LineEnding, Pos, PosSpec, Range, RangeSpec, Replacement, TextError, TextStore};
+pub use width::{
+    AmbiguousWidth, WidthOptions, expand_tabs, grapheme_width, graphemes, next_tab_stop, width_of,
+};

@@ -1,0 +1,256 @@
+//! Grapheme iteration, display width and tab expansion.
+//!
+//! Display columns are 0-based: "placed at column 4" means four columns
+//! precede the item. This module only answers "how wide is this text" and
+//! "where is the next tab stop"; deciding when to wrap belongs to layout.
+
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
+
+/// The widest a single grapheme cluster can be, in columns.
+const MAX_GRAPHEME_WIDTH: usize = 2;
+
+/// How East Asian ambiguous-width characters are measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AmbiguousWidth {
+    /// One column (the default, matching most western terminals).
+    #[default]
+    Narrow,
+    /// Two columns (CJK-configured terminals).
+    Wide,
+}
+
+/// Options controlling how display width is measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WidthOptions {
+    /// Width of East Asian ambiguous-width characters.
+    pub ambiguous: AmbiguousWidth,
+}
+
+/// Iterates over the extended grapheme clusters of `text`.
+pub fn graphemes(text: &str) -> impl Iterator<Item = &str> {
+    text.graphemes(true)
+}
+
+/// Display width in columns of one grapheme cluster.
+///
+/// Never more than 2. A cluster that starts with a C0/C1 control character
+/// (including DEL, tab and the `\r\n` pair) has width 0: control characters
+/// are sanitised into visible forms before layout, and tabs are expanded by
+/// [`expand_tabs`] before measuring. Combining marks, zero-width joiners and
+/// variation selectors add nothing inside a cluster, so ZWJ emoji sequences,
+/// VS16 emoji, keycaps and regional-indicator flag pairs measure as one glyph.
+pub fn grapheme_width(grapheme: &str, options: WidthOptions) -> usize {
+    if grapheme.chars().next().is_none_or(char::is_control) {
+        return 0;
+    }
+    let width = match options.ambiguous {
+        AmbiguousWidth::Narrow => grapheme.width(),
+        AmbiguousWidth::Wide => grapheme.width_cjk(),
+    };
+    width.min(MAX_GRAPHEME_WIDTH)
+}
+
+/// Display width of `text`: the sum of the widths of its graphemes.
+pub fn width_of(text: &str, options: WidthOptions) -> usize {
+    graphemes(text).map(|g| grapheme_width(g, options)).sum()
+}
+
+/// The first tab stop strictly after `column`, for a tab every `tab_width`
+/// columns. A `tab_width` of 0 is treated as 1.
+pub fn next_tab_stop(column: usize, tab_width: usize) -> usize {
+    let tab_width = tab_width.max(1);
+    (column / tab_width + 1) * tab_width
+}
+
+/// Replaces each tab in `text` with spaces up to the next tab stop, counting
+/// columns from 0 at the start of `text`.
+pub fn expand_tabs(text: &str, tab_width: usize, options: WidthOptions) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut column = 0;
+    for g in graphemes(text) {
+        if g == "\t" {
+            let stop = next_tab_stop(column, tab_width);
+            out.extend(std::iter::repeat_n(' ', stop - column));
+            column = stop;
+        } else {
+            out.push_str(g);
+            column += grapheme_width(g, options);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    const NARROW: WidthOptions = WidthOptions {
+        ambiguous: AmbiguousWidth::Narrow,
+    };
+    const WIDE: WidthOptions = WidthOptions {
+        ambiguous: AmbiguousWidth::Wide,
+    };
+
+    const EMOJI: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/text/emoji.txt"
+    ));
+    const CJK: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/text/cjk.txt"
+    ));
+    const COMBINING: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/text/combining-chars.txt"
+    ));
+
+    const FAMILY: &str = "👨\u{200d}👩\u{200d}👧\u{200d}👦";
+
+    #[test]
+    fn zwj_family_is_one_grapheme() {
+        assert_eq!(graphemes(FAMILY).count(), 1);
+        assert!(EMOJI.contains(FAMILY), "fixture contains the family emoji");
+    }
+
+    #[test]
+    fn zwj_family_is_two_columns_not_the_sum_of_parts() {
+        assert_eq!(width_of(FAMILY, NARROW), 2);
+        assert_eq!(width_of(FAMILY, WIDE), 2);
+    }
+
+    #[test]
+    fn flag_pair_is_two_columns_not_four() {
+        assert_eq!(graphemes("🇸🇪").count(), 1);
+        assert_eq!(width_of("🇸🇪", NARROW), 2);
+    }
+
+    #[test]
+    fn vs16_forces_emoji_presentation_width() {
+        assert_eq!(width_of("❤", NARROW), 1);
+        assert_eq!(width_of("❤\u{fe0f}", NARROW), 2);
+        assert_eq!(width_of("❤\u{fe0f}", WIDE), 2);
+    }
+
+    #[test]
+    fn vs15_keeps_text_presentation_width() {
+        assert_eq!(width_of("❤\u{fe0e}", NARROW), 1);
+    }
+
+    #[test]
+    fn keycap_is_two_columns() {
+        assert_eq!(width_of("1\u{fe0f}\u{20e3}", NARROW), 2);
+    }
+
+    #[test]
+    fn combining_marks_add_no_width() {
+        assert_eq!(graphemes("e\u{301}").count(), 1);
+        assert_eq!(width_of("e\u{301}", NARROW), 1);
+    }
+
+    #[test]
+    fn cjk_is_two_columns_per_character() {
+        assert_eq!(width_of("世界", NARROW), 4);
+    }
+
+    #[test]
+    fn ambiguous_width_option_changes_width_and_matches_setting() {
+        let ambiguous = "①";
+        assert_eq!(width_of(ambiguous, NARROW), 1);
+        assert_eq!(width_of(ambiguous, WIDE), 2);
+        assert_eq!(width_of("a", WIDE), 1);
+    }
+
+    #[test]
+    fn default_options_are_narrow() {
+        assert_eq!(WidthOptions::default(), NARROW);
+    }
+
+    #[test]
+    fn control_characters_have_zero_width() {
+        for s in ["\u{7}", "\u{1b}", "\u{7f}", "\u{85}", "\t", "\r\n"] {
+            assert_eq!(width_of(s, NARROW), 0, "{s:?}");
+        }
+    }
+
+    #[test]
+    fn empty_text_has_zero_width() {
+        assert_eq!(width_of("", NARROW), 0);
+    }
+
+    #[test]
+    fn tab_stops_are_by_column() {
+        assert_eq!(next_tab_stop(0, 4), 4);
+        assert_eq!(next_tab_stop(1, 4), 4);
+        assert_eq!(next_tab_stop(3, 4), 4);
+        assert_eq!(next_tab_stop(4, 4), 8);
+        assert_eq!(next_tab_stop(2, 0), 3);
+    }
+
+    #[test]
+    fn tab_after_a_places_b_at_column_four_not_byte_two() {
+        let expanded = expand_tabs("a\tb", 4, NARROW);
+        assert_eq!(expanded, "a   b");
+        assert_eq!(width_of(expanded.split('b').next().unwrap(), NARROW), 4);
+    }
+
+    #[test]
+    fn tab_stop_counts_wide_characters_by_columns() {
+        // "世" is 2 columns and 3 bytes; the tab fills to column 4.
+        assert_eq!(expand_tabs("世\tb", 4, NARROW), "世  b");
+    }
+
+    #[test]
+    fn consecutive_tabs_and_tab_at_stop() {
+        assert_eq!(expand_tabs("\t\t", 4, NARROW), "        ");
+        assert_eq!(expand_tabs("abcd\te", 4, NARROW), "abcd    e");
+    }
+
+    #[test]
+    fn text_without_tabs_is_unchanged() {
+        assert_eq!(expand_tabs("héllo 世界", 8, NARROW), "héllo 世界");
+    }
+
+    fn corpus_lines() -> Vec<&'static str> {
+        [EMOJI, CJK, COMBINING]
+            .iter()
+            .flat_map(|f| f.lines())
+            .collect()
+    }
+
+    fn options() -> impl Strategy<Value = WidthOptions> {
+        prop_oneof![Just(NARROW), Just(WIDE)]
+    }
+
+    proptest! {
+        #[test]
+        fn width_is_sum_of_grapheme_widths_for_corpus_lines(
+            lines in prop::collection::vec(prop::sample::select(corpus_lines()), 0..6),
+            options in options(),
+        ) {
+            let s = lines.join("\n");
+            let sum: usize = graphemes(&s).map(|g| grapheme_width(g, options)).sum();
+            prop_assert_eq!(width_of(&s, options), sum);
+            prop_assert!(graphemes(&s).all(|g| grapheme_width(g, options) <= 2));
+        }
+
+        #[test]
+        fn width_is_sum_of_grapheme_widths_for_arbitrary_strings(s in any::<String>(), options in options()) {
+            let sum: usize = graphemes(&s).map(|g| grapheme_width(g, options)).sum();
+            prop_assert_eq!(width_of(&s, options), sum);
+            prop_assert!(graphemes(&s).all(|g| grapheme_width(g, options) <= 2));
+        }
+
+        #[test]
+        fn expanded_text_has_no_tabs_and_tab_free_prefix_widths_agree(s in "[a-z世\t ]{0,20}", tw in 1usize..9) {
+            let e = expand_tabs(&s, tw, NARROW);
+            prop_assert!(!e.contains('\t'));
+            let mut col = 0;
+            for g in graphemes(&s) {
+                col = if g == "\t" { next_tab_stop(col, tw) } else { col + grapheme_width(g, NARROW) };
+            }
+            prop_assert_eq!(width_of(&e, NARROW), col);
+        }
+    }
+}

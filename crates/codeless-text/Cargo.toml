@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 serde.workspace = true
 schemars.workspace = true
+unicode-segmentation.workspace = true
+unicode-width.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
