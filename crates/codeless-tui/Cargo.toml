@@ -1,0 +1,16 @@
+[package]
+name = "codeless-tui"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+codeless-core.workspace = true
+codeless-keymap.workspace = true
+codeless-term.workspace = true
+codeless-theme.workspace = true
+ratatui.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
