@@ -33,17 +33,17 @@ terminal width.
 
 ## Acceptance criteria
 
-- [ ] A fenced code block with a language info string renders a
+- [x] A fenced code block with a language info string renders a
       frame whose top border includes the language label.
-- [ ] A code line longer than the available width wraps onto a
+- [x] A code line longer than the available width wraps onto a
       continuation line inside the frame instead of being clipped:
       every character of the original line appears somewhere in the
       output.
-- [ ] The frame's width equals the layout `width` parameter, verified
+- [x] The frame's width equals the layout `width` parameter, verified
       by rendering the same fixture at two different widths.
-- [ ] Under the `ascii` glyph set the frame uses only `+`, `-` and
+- [x] Under the `ascii` glyph set the frame uses only `+`, `-` and
       `|`.
-- [ ] The ported frame-drawing function's doc comment carries
+- [x] The ported frame-drawing function's doc comment carries
       markless's MIT copyright notice and appears in
       `THIRD-PARTY.md`.
 
