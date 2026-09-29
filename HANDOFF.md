@@ -142,34 +142,57 @@ requests. The requests already made cannot be recalled.
 
 ## State of the repository
 
-Updated 2026-09-29, after core milestone 1.
+Updated 2026-09-29, end of the phase-1 implementation session.
 
-* **Core milestone 0 (Foundation) is done**: the workspace, the
-  toolchain pin (1.98.1, MSRV 1.88, with the musl target), `cargo xtask
-  ci` (fmt, clippy, test, deny, third-party, scripts), `deny.toml`,
-  `THIRD-PARTY.md`, `fixtures/` and `.gitlab-ci.yml`. `cargo xtask ci`
-  passes on glibc and musl; adding a GPL crate makes it fail.
-* Git: branch `main`, local identity `andreas.kalin@gmail.com`. **No
-  remote yet**: the GitLab project (⚠️ core 0) does not exist, so
-  `.gitlab-ci.yml` has never run on GitLab. Nothing has been pushed.
-* **Core milestone 1 (Text, model and commands) is done**: text store
-  and positions, width and tabs, sanitising, the document model, the
-  command registry and dispatcher, command strings, `codeless run`
-  (`rpc.ping`, `doc.parse`, `doc.text`, `--raw`, `--json`, `--batch`)
-  and `rpc.discover`. The milestone demo runs. Decisions taken on the
-  way are in the contract docs: error kinds `namespace.snake_case` and
-  the dispatcher's `rpc.*` kinds, unknown parameters rejected, JSON
-  output escapes C1 and bidi controls, offsets count bytes of the
-  decoded text.
-* Follow-ups:
-  * `xtask/src/licences.rs` carries a small hand-written JSON parser,
-    because xtask was kept dependency-free. The workspace now has
-    `serde_json`; replacing the parser with it is a small cleanup.
-  * `cargo xtask deny` fetches the RustSec advisory database over the
-    network (cargo-deny's normal behaviour). The scratch tests avoid it
-    with `--deny-checks licenses,bans`.
-* `prompt.md` and `idea-review.md` are untouched; copies live in
-  `fixtures/markdown/`.
+* **Phase 1 is implemented.** Done and ticked: core 0 and 1, keys 1,
+  markdown 1 and 2. All stories of term 1 and tui 1 are done; those two
+  milestones wait only on Andreas's checks on the real chain:
+  **`plan/phase-1-demo.md`** is the checklist (build, look, motions,
+  suspend/resize/reattach/reconnect, safety).
+* What exists: `codeless FILE` (the viewer: markless-like layout,
+  current line, status line, vi/emacs/less placeholder keys, Ctrl-Z,
+  resize), `codeless render FILE` (plain text; also `codeless FILE |
+  cat`), `codeless run CMD` (any command, JSON; `--batch`),
+  `codeless caps`. Commands: `rpc.*`, `doc.parse|blocks|text|links|
+  outline`, `keys.*` incl. `keys.feed`, `term.caps|suspend`,
+  `view.render|info|scroll|goto|cursor|redraw`, `session.close`.
+* Git: branch `main`, identity `andreas.kalin@gmail.com`. **No remote
+  yet** (GitLab project pending); `.gitlab-ci.yml` has never run.
+* `cargo xtask ci` passes on glibc; the musl leg is being fixed (a
+  property test found a table-cell range bug; see the last commit).
+* `deny.toml` duplicate exceptions, all approved by Andreas: bitflags 1
+  and syn 2 (portable-pty, ratatui), hashbrown 0.16 (ratatui),
+  thiserror 1 (filedescriptor). `Unicode-DFS-2016` allowed (comrak).
+
+### Decisions taken during implementation (all recorded in docs or plan)
+
+* Error kinds `namespace.snake_case`; unknown parameters rejected;
+  JSON output escapes C1/bidi; offsets count bytes of decoded text.
+* Spans nest (`children`); tables carry `widths`, footnotes a `label`,
+  documents `front_matter`.
+* Core may not depend on the terminal crate: client-side commands
+  (`term.*`, `view.*`) are registered by the client through
+  `Session::with_extensions`; view state lives in the client.
+* ratatui is used for buffers and diffing only; `codeless-term` writes
+  every escape byte (frame API, synchronised output, degradation).
+* Themes are foreground-only; `reverse` is an attribute (status line).
+* Keys: Ctrl-Z suspends (bound in the profiles, not base); the keys
+  milestone-2 lint will count the command prompt as the unmodified
+  path. Ctrl-L redraws. Profiles are a placeholder in core until keys
+  milestone 2 ships them as data.
+* Plan changes: several criteria that needed later work moved (ctl
+  checks to core 2, view.render equality to tui 1, `g g` scrolling to
+  motions); resize-and-redraw ran inside tui 1.
+
+### Known wrinkles
+
+* Tables render one cell per line until markdown milestone 3.
+* After a typed count, `q` does not quit until `esc`.
+* `xtask/src/licences.rs` has a hand-written JSON parser; replace with
+  `serde_json`.
+* Some agents skipped TDD's red step on parts of their stories; the
+  tests exist and pass.
+* Suspend tests use `/bin/sh -i` (verified with dash, not bash).
 
 ## How the plan was made, and what that means for trusting it
 
@@ -201,14 +224,8 @@ Updated 2026-09-29, after core milestone 1.
 
 ## Next step
 
-1. Create the GitLab project, add it as `origin`, push `main`, and
-   check that both CI jobs pass there.
-2. Continue phase 1: markdown 1 and 2, term 1 and keys 1 in parallel;
-   then tui 1. Term 1 and keys 1 have ⚠️ acceptance checks on the real
-   terminal chain.
-3. Phase 1 ends with a markdown file on screen in the real terminal
-   chain, rendered as markless would, with Ctrl-Z working. It tests the
-   three things most likely to disappoint: the look, the feel through
-   zellij, and testing through commands.
-4. Review the plan then. Phase 1 is the first measurement of what a
-   point costs.
+1. Andreas runs `plan/phase-1-demo.md` on the real chain (planned for
+   2026-09-30). Tick term 1 and tui 1 in their READMEs when it passes.
+2. Create the GitLab project; add `origin`; push; check both CI jobs.
+3. Review the plan with phase 1's measurements (the first real cost of a
+   point), then start phase 2: core 2, nav 1-3, keys 2, tui 2-3.

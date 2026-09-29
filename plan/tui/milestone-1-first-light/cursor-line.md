@@ -27,16 +27,16 @@ screen edge.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("view.cursor", {line:5})` then `view.info` reports
+- [x] `dispatch("view.cursor", {line:5})` then `view.info` reports
       cursor line 5.
-- [ ] With a scroll margin of 3 and the cursor at the viewport's top
+- [x] With a scroll margin of 3 and the cursor at the viewport's top
       edge, `view.scroll unit=line count=-1` scrolls the viewport up,
       verified by `view.info`'s top line changing rather than staying
       fixed.
-- [ ] `view.render` on the virtual client shows the current line with
+- [x] `view.render` on the virtual client shows the current line with
       the current-line style class, distinguishable from surrounding
       lines in an insta snapshot.
-- [ ] After `view.goto target=bottom`, `view.cursor` reports the last
+- [x] After `view.goto target=bottom`, `view.cursor` reports the last
       line as current.
 
 ## Execution notes

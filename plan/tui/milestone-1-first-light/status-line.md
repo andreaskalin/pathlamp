@@ -27,15 +27,15 @@ so that I always have my bearings without leaving the document.
 
 ## Acceptance criteria
 
-- [ ] `view.render` on a virtual client with a known fixture and
+- [x] `view.render` on a virtual client with a known fixture and
       cursor position shows the file path and `line/total`, with a
       percentage matching `view.info`'s reported percent.
-- [ ] `keys.feed keys="2"` shows `2` as pending keys in the status line
+- [x] `keys.feed keys="2"` shows `2` as pending keys in the status line
       before the motion completes; `keys.feed keys="j"` afterward
       clears the pending indicator.
-- [ ] The status line renders an empty message area when no message is
+- [x] The status line renders an empty message area when no message is
       set, and the set text when the message slot holds one.
-- [ ] Status-line output matches an insta snapshot for a fixed fixture
+- [x] Status-line output matches an insta snapshot for a fixed fixture
       and viewport size.
 
 ## Execution notes

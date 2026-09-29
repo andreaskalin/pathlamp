@@ -59,7 +59,7 @@ line, half page, page, paragraph and heading; jump to top, bottom and
 * [x] [Event loop](milestone-1-first-light/event-loop.md) — 5 pts
 * [x] [Document view](milestone-1-first-light/document-view.md) — 5 pts
 * [x] [Motions](milestone-1-first-light/motions.md) — 5 pts
-* [ ] [Current line](milestone-1-first-light/cursor-line.md) — 3 pts
-* [ ] [Status line](milestone-1-first-light/status-line.md) — 2 pts
+* [x] [Current line](milestone-1-first-light/cursor-line.md) — 3 pts
+* [x] [Status line](milestone-1-first-light/status-line.md) — 2 pts
 
 Total: 20 pts
