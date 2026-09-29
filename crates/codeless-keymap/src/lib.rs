@@ -2,10 +2,13 @@
 //!
 //! This is a pure crate that performs no I/O.
 
+mod context;
 mod key;
 mod sequence;
 
+pub use context::{Context, ContextParseError, ContextStack, ContextView, Keymap};
 pub use key::{Key, KeyCode, KeyParseError, Modifiers, format, parse};
 pub use sequence::{
-    BindError, Bindings, DEFAULT_TIMEOUT, Lookup, MAX_COUNT, Outcome, Resolution, Resolver,
+    BindError, Bindings, DEFAULT_TIMEOUT, KeyLookup, Lookup, MAX_COUNT, Outcome, Resolution,
+    Resolver,
 };

@@ -38,6 +38,19 @@ pub enum Lookup<'a> {
     Both(&'a str),
 }
 
+/// Something a key sequence can be looked up in: a single [`Bindings`]
+/// trie, or a [`ContextView`] that resolves through a fall-through chain.
+pub trait KeyLookup {
+    /// Classifies `keys`.
+    fn lookup(&self, keys: &[Key]) -> Lookup<'_>;
+}
+
+impl KeyLookup for Bindings {
+    fn lookup(&self, keys: &[Key]) -> Lookup<'_> {
+        Bindings::lookup(self, keys)
+    }
+}
+
 impl Bindings {
     pub fn new() -> Self {
         Self::default()
@@ -136,6 +149,13 @@ impl Resolver {
         }
     }
 
+    /// Drops any pending count and keys. The caller does this whenever
+    /// the active context changes, so a half-typed sequence from one
+    /// pane cannot complete in another.
+    pub fn reset(&mut self) {
+        self.clear();
+    }
+
     /// How long the event loop waits when [`Outcome::Pending`] asks for it.
     pub fn timeout_duration(&self) -> Duration {
         self.timeout
@@ -151,7 +171,7 @@ impl Resolver {
     /// the second is the result of processing `key` from the empty state
     /// (vi behaviour), so no keystroke is lost inside the timeout window.
     /// `esc` after such a pending sequence cancels without resolving.
-    pub fn feed(&mut self, bindings: &Bindings, key: Key) -> Vec<Outcome> {
+    pub fn feed(&mut self, bindings: &impl KeyLookup, key: Key) -> Vec<Outcome> {
         let esc = key.code == KeyCode::Esc && key.mods == Modifiers::default();
         if let Some(command) = self.fallback.take()
             && !esc
@@ -168,7 +188,7 @@ impl Resolver {
         vec![self.feed_one(bindings, key, esc)]
     }
 
-    fn feed_one(&mut self, bindings: &Bindings, key: Key, esc: bool) -> Outcome {
+    fn feed_one(&mut self, bindings: &impl KeyLookup, key: Key, esc: bool) -> Outcome {
         if !self.is_empty() && esc {
             self.clear();
             return Outcome::Cancelled;
