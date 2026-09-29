@@ -35,20 +35,20 @@ emacs user expects.
 
 ## Acceptance criteria
 
-- [ ] Feeding `g g` in a context where only `g g` (not bare `g`) is
+- [x] Feeding `g g` in a context where only `g g` (not bare `g`) is
       bound resolves to that command immediately, no timeout wait.
-- [ ] Feeding `5 j`, where `j` is bound to `view.scroll unit=line`,
+- [x] Feeding `5 j`, where `j` is bound to `view.scroll unit=line`,
       resolves to that command with `count=5`.
-- [ ] A key bound both directly and as a prefix resolves as the direct
+- [x] A key bound both directly and as a prefix resolves as the direct
       binding only after the configured timeout elapses with no
       continuation.
-- [ ] The pending-sequence state reads `"2g"` after `2` then `g` are
+- [x] The pending-sequence state reads `"2g"` after `2` then `g` are
       fed against an open `g …` prefix, before resolution.
-- [ ] `esc` clears an in-progress count and sequence, returning to the
+- [x] `esc` clears an in-progress count and sequence, returning to the
       empty pending state.
-- [ ] An unbound sequence (no match, no prefix) clears the pending
+- [x] An unbound sequence (no match, no prefix) clears the pending
       state without resolving to any command.
-- [ ] Property test: for any sequence of keys fed in, the trie never
+- [x] Property test: for any sequence of keys fed in, the trie never
       panics and always ends in either a resolved command or an empty
       pending state.
 

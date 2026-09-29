@@ -38,7 +38,7 @@ codeless run keys.effective context=document | jq -r '.bindings[] | "\(.keys)\t\
 ## Stories
 
 * [x] [Key notation](milestone-1-key-model/notation.md) — 3 pts
-* [ ] [Key sequences and counts](milestone-1-key-model/sequences.md) — 5 pts
+* [x] [Key sequences and counts](milestone-1-key-model/sequences.md) — 5 pts
 * [ ] [Contexts](milestone-1-key-model/contexts.md) — 3 pts
 * [ ] [Layers](milestone-1-key-model/layers.md) — 5 pts
 * [ ] [Feeding keys for tests](milestone-1-key-model/feed.md) — 2 pts
