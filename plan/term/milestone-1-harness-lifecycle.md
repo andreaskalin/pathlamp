@@ -70,6 +70,6 @@ Manual acceptance checklist (on kitty → et → zellij → bash):
 * [ ] [Style degradation](milestone-1-harness-lifecycle/degrade.md) — 5 pts
 * [ ] [Suspend and resume](milestone-1-harness-lifecycle/suspend.md) — 5 pts
 * [ ] [Resize and redraw](milestone-1-harness-lifecycle/resize-and-redraw.md) — 3 pts
-* [ ] [Keys from the terminal when input is a pipe](milestone-1-harness-lifecycle/tty-input.md) — 3 pts
+* [x] [Keys from the terminal when input is a pipe](milestone-1-harness-lifecycle/tty-input.md) — 3 pts
 
 Total: 30 pts

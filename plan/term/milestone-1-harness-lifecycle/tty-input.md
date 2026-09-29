@@ -36,17 +36,17 @@ not silently disable the keyboard.
 
 ## Acceptance criteria
 
-- [ ] Harness test: `echo body | codeless -` (document piped on
+- [x] Harness test: `echo body | codeless -` (document piped on
       stdin) still responds to a key sent through the PTY (for
       example `q` to quit), proving keys did not silently stop
       working.
-- [ ] The key-reading code path opens `/dev/tty` directly rather than
+- [x] The key-reading code path opens `/dev/tty` directly rather than
       polling file descriptor 0, verified by a unit test on the
       platform abstraction (not a real terminal).
-- [ ] A comment or doc-comment at the `use-dev-tty` call site records
+- [x] A comment or doc-comment at the `use-dev-tty` call site records
       crossterm issues #500 and #839 and states that #839 is
       unverified pending the macOS CI story.
-- [ ] Harness test: with stdin *not* piped (interactive), keys still
+- [x] Harness test: with stdin *not* piped (interactive), keys still
       work identically (no regression for the common case).
 
 ## Execution notes
