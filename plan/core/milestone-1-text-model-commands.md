@@ -41,7 +41,7 @@ codeless run rpc.discover | jq -r '.methods[].name'
 ## Stories
 
 * [x] [Text store and positions](milestone-1-text-model-commands/text-store.md) — 5 pts
-* [ ] [Display width, graphemes and tabs](milestone-1-text-model-commands/width-and-tabs.md) — 3 pts
+* [x] [Display width, graphemes and tabs](milestone-1-text-model-commands/width-and-tabs.md) — 3 pts
 * [ ] [Sanitise file content](milestone-1-text-model-commands/sanitise.md) — 3 pts
 * [ ] [Document model types](milestone-1-text-model-commands/model-types.md) — 5 pts
 * [x] [Command registry and dispatcher](milestone-1-text-model-commands/command-registry.md) — 5 pts

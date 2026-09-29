@@ -36,16 +36,16 @@ character is or where a tab stop falls.
 
 ## Acceptance criteria
 
-- [ ] Grapheme iteration over a ZWJ family emoji fixture yields one
+- [x] Grapheme iteration over a ZWJ family emoji fixture yields one
       grapheme, not one per codepoint.
-- [ ] `width_of` on a flag emoji (regional-indicator pair) returns 2,
+- [x] `width_of` on a flag emoji (regional-indicator pair) returns 2,
       not 4.
-- [ ] `width_of` with `ambiguous-width=1` and `ambiguous-width=2`
+- [x] `width_of` with `ambiguous-width=1` and `ambiguous-width=2`
       returns different results for an East Asian ambiguous-width
       fixture character, and each matches its configured value.
-- [ ] Tab expansion of `"a\tb"` with tab width 4 places `b` at display
+- [x] Tab expansion of `"a\tb"` with tab width 4 places `b` at display
       column 4, not byte offset 2.
-- [ ] Property test: for arbitrary strings from the fixture corpus,
+- [x] Property test: for arbitrary strings from the fixture corpus,
       `width_of(s)` equals the sum of `width_of(g)` over `s`'s
       graphemes.
 
