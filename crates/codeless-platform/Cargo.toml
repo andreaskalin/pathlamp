@@ -6,3 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+signal-hook.workspace = true

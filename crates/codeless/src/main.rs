@@ -15,6 +15,9 @@ use serde_json::Value;
 #[derive(Parser)]
 #[command(name = "codeless")]
 struct Cli {
+    /// Do not query the terminal; rely on the environment and overrides.
+    #[arg(long, global = true)]
+    no_query: bool,
     #[command(subcommand)]
     mode: Mode,
 }
@@ -76,7 +79,10 @@ fn main() -> ExitCode {
             return exit_code(written.map(|()| error.exit_code()));
         }
     };
-    let Mode::Run(args) = cli.mode;
+    // Nothing queries the terminal yet (term milestone 2), so there is
+    // nothing for --no-query to switch off.
+    let Cli { no_query: _, mode } = cli;
+    let Mode::Run(args) = mode;
     exit_code(run(args))
 }
 
@@ -185,4 +191,25 @@ fn batch() -> io::Result<i32> {
 fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {
     out.write_all(text.as_bytes())?;
     out.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_query_is_a_global_flag_accepted_before_and_after_the_mode() {
+        for argv in [
+            ["codeless", "--no-query", "run", "doc.lines"],
+            ["codeless", "run", "--no-query", "doc.lines"],
+        ] {
+            let cli = Cli::try_parse_from(argv).unwrap();
+            assert!(cli.no_query, "{argv:?}");
+        }
+        assert!(
+            !Cli::try_parse_from(["codeless", "run", "doc.lines"])
+                .unwrap()
+                .no_query
+        );
+    }
 }

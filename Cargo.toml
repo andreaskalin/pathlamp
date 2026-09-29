@@ -1,5 +1,5 @@
 [workspace]
-members = ["xtask", "crates/codeless-platform", "crates/codeless-text", "crates/codeless-model", "crates/codeless-command", "crates/codeless-core", "crates/codeless", "crates/codeless-keymap", "crates/codeless-markdown"]
+members = ["xtask", "crates/codeless-platform", "crates/codeless-text", "crates/codeless-model", "crates/codeless-command", "crates/codeless-core", "crates/codeless", "crates/codeless-keymap", "crates/codeless-markdown", "crates/codeless-ptytest"]
 resolver = "3"
 
 [workspace.package]
@@ -13,11 +13,13 @@ license = "MIT"
 [workspace.dependencies]
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
 comrak = { version = "0.55", default-features = false }
+libc = "0.2"
 portable-pty = "0.9"
 proptest = { version = "1", default-features = false, features = ["std"] }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+signal-hook = "0.4"
 unicode-segmentation = "1"
 unicode-width = "0.2"
 vt100 = "0.16"
@@ -28,3 +30,4 @@ codeless-core = { path = "crates/codeless-core" }
 codeless-platform = { path = "crates/codeless-platform" }
 codeless-keymap = { path = "crates/codeless-keymap" }
 codeless-markdown = { path = "crates/codeless-markdown" }
+codeless-ptytest = { path = "crates/codeless-ptytest" }

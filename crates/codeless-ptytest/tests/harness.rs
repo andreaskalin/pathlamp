@@ -1,0 +1,272 @@
+//! The pseudo-terminal harness, driving the real `codeless` binary and
+//! the `codeless-pty-probe` fixture.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use codeless_ptytest::{Error, Harness, Options, Screen, Signal, Size};
+
+/// Generous, so a loaded CI machine does not fail a test; every wait
+/// ends as soon as its predicate holds.
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+const SIZE: Size = Size { cols: 80, rows: 24 };
+
+fn probe() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_codeless-pty-probe"))
+}
+
+/// The real `codeless` binary, built on first use into the same target
+/// directory and profile as this test.
+fn codeless() -> &'static Path {
+    static BIN: OnceLock<PathBuf> = OnceLock::new();
+    BIN.get_or_init(|| {
+        let profile_dir = std::env::current_exe()
+            .unwrap()
+            .parent()
+            .and_then(Path::parent)
+            .unwrap()
+            .to_path_buf();
+        let target_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).parent().unwrap();
+        let mut build = Command::new(env!("CARGO"));
+        build.args(["build", "--quiet", "-p", "codeless", "--bin", "codeless"]);
+        build.arg("--target-dir").arg(target_dir);
+        if profile_dir
+            .file_name()
+            .is_some_and(|name| name == "release")
+        {
+            build.arg("--release");
+        }
+        if let Some(triple) = profile_dir
+            .parent()
+            .filter(|parent| *parent != target_dir)
+            .and_then(Path::file_name)
+        {
+            build.arg("--target").arg(triple);
+        }
+        assert!(
+            build.status().unwrap().success(),
+            "building codeless failed"
+        );
+        profile_dir.join(format!("codeless{}", std::env::consts::EXE_SUFFIX))
+    })
+}
+
+fn spawn_probe() -> Harness {
+    let harness = Harness::spawn(probe(), &[], SIZE, Options::default()).unwrap();
+    harness
+        .wait_for(|s| s.contains("size 80x24"), TIMEOUT)
+        .unwrap();
+    harness
+}
+
+/// The probe prints one line per event; a screen "has" an event when
+/// one of its rows is exactly that line.
+fn has_line(screen: &Screen, line: &str) -> bool {
+    screen.rows().iter().any(|row| row == line)
+}
+
+#[test]
+fn spawn_runs_the_real_codeless_binary_and_shows_its_help() {
+    let harness = Harness::spawn(codeless(), &["--help"], SIZE, Options::default()).unwrap();
+    let screen = harness
+        .wait_for(
+            |s| s.rows()[0].starts_with("A read-only terminal viewer"),
+            TIMEOUT,
+        )
+        .unwrap();
+    assert!(screen.contains("--no-query"), "{screen}");
+}
+
+#[test]
+fn the_child_sees_exactly_the_documented_environment() {
+    // `env` is not codeless, so it gets no --no-query.
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    let harness = Harness::spawn(Path::new("/usr/bin/env"), &[], SIZE, options).unwrap();
+    let screen = harness.wait_for(|s| s.contains("TZ="), TIMEOUT).unwrap();
+    let mut vars: Vec<&str> = screen
+        .rows()
+        .iter()
+        .filter_map(|row| row.split_once('=').map(|(name, _)| name))
+        .collect();
+    vars.sort_unstable();
+    assert_eq!(
+        vars,
+        ["COLORTERM", "HOME", "LANG", "SHELL", "TERM", "TZ"],
+        "{screen}"
+    );
+    for line in [
+        "COLORTERM=truecolor",
+        "LANG=C.UTF-8",
+        "SHELL=/bin/sh",
+        "TERM=xterm-256color",
+        "TZ=UTC",
+    ] {
+        assert!(has_line(&screen, line), "{line} missing:\n{screen}");
+    }
+    let home = screen
+        .rows()
+        .iter()
+        .find_map(|row| row.strip_prefix("HOME="))
+        .unwrap()
+        .to_string();
+    assert!(Path::new(&home).is_dir(), "HOME={home} is not a directory");
+    assert_ne!(Some(home.as_str()), std::env::var("HOME").ok().as_deref());
+}
+
+#[test]
+fn the_temporary_home_is_removed_when_the_harness_is_dropped() {
+    let harness = Harness::spawn(probe(), &[], SIZE, Options::default()).unwrap();
+    let home = harness.home().to_path_buf();
+    assert!(home.is_dir());
+    drop(harness);
+    assert!(!home.exists());
+}
+
+#[test]
+fn a_key_sent_is_observed_on_the_screen_without_sleeping() {
+    let harness = spawn_probe();
+    harness.send_keys("a").unwrap();
+    harness.wait_for(|s| has_line(s, "key a"), TIMEOUT).unwrap();
+}
+
+#[test]
+fn resize_changes_the_size_the_child_sees() {
+    let harness = spawn_probe();
+    harness
+        .resize(Size {
+            cols: 100,
+            rows: 30,
+        })
+        .unwrap();
+    let screen = harness
+        .wait_for(|s| has_line(s, "size 100x30"), TIMEOUT)
+        .unwrap();
+    assert_eq!(
+        screen.size(),
+        Size {
+            cols: 100,
+            rows: 30
+        }
+    );
+}
+
+#[test]
+fn a_wait_on_a_child_that_never_redraws_times_out_with_the_screen() {
+    // `run --batch` waits on its input and draws nothing, resize or not.
+    let harness =
+        Harness::spawn(codeless(), &["run", "--batch"], SIZE, Options::default()).unwrap();
+    harness
+        .resize(Size {
+            cols: 100,
+            rows: 30,
+        })
+        .unwrap();
+    let timeout = Duration::from_millis(300);
+    let started = Instant::now();
+    let error = harness
+        .wait_for(|s| s.contains("never drawn"), timeout)
+        .unwrap_err();
+    assert!(started.elapsed() < TIMEOUT, "the wait overran its timeout");
+    let Error::Timeout { screen, .. } = &error else {
+        panic!("expected a timeout, got {error}");
+    };
+    assert_eq!(
+        screen.size(),
+        Size {
+            cols: 100,
+            rows: 30
+        }
+    );
+    assert!(error.to_string().contains("screen"), "{error}");
+}
+
+#[test]
+fn a_wait_ends_with_an_error_when_the_child_exits_first() {
+    let harness = Harness::spawn(codeless(), &["--help"], SIZE, Options::default()).unwrap();
+    let error = harness
+        .wait_for(|s| s.contains("never drawn"), TIMEOUT)
+        .unwrap_err();
+    assert!(matches!(error, Error::Exited { .. }), "{error}");
+}
+
+#[test]
+fn tstp_stops_the_child_and_cont_resumes_it() {
+    let harness = spawn_probe();
+    harness.signal(Signal::Tstp).unwrap();
+    harness
+        .wait_for(|s| has_line(s, "tstp: stopping"), TIMEOUT)
+        .unwrap();
+    harness.wait_stopped(TIMEOUT).unwrap();
+    harness.signal(Signal::Cont).unwrap();
+    harness
+        .wait_for(|s| has_line(s, "resumed") && has_line(s, "cont"), TIMEOUT)
+        .unwrap();
+    harness.send_keys("b").unwrap();
+    harness.wait_for(|s| has_line(s, "key b"), TIMEOUT).unwrap();
+}
+
+#[test]
+fn the_byte_at_a_time_helper_reassembles_a_split_csi_like_a_whole_one() {
+    // Ctrl+Up: CSI 1;5A, then a plain key to mark the end.
+    let csi = b"\x1b[1;5A";
+    let whole = spawn_probe();
+    whole.send_raw(csi).unwrap();
+    whole.send_keys("z").unwrap();
+    let split = spawn_probe();
+    split.send_bytewise(csi).unwrap();
+    split.send_keys("z").unwrap();
+
+    let done = |s: &Screen| has_line(s, "key z");
+    let whole = whole.wait_for(done, TIMEOUT).unwrap();
+    let split = split.wait_for(done, TIMEOUT).unwrap();
+    assert!(has_line(&whole, "csi 1;5A"), "{whole}");
+    assert_eq!(split.to_string(), whole.to_string());
+}
+
+#[test]
+fn two_runs_of_the_same_script_give_byte_identical_snapshots() {
+    fn script() -> String {
+        let harness = spawn_probe();
+        harness.send_keys("hi").unwrap();
+        harness.send_raw(b"\x1b[A").unwrap();
+        // Input and signals reach the probe on different threads; wait
+        // so the resize report cannot overtake the key reports.
+        harness.wait_for(|s| has_line(s, "csi A"), TIMEOUT).unwrap();
+        harness.resize(Size { cols: 60, rows: 12 }).unwrap();
+        harness
+            .wait_for(|s| has_line(s, "size 60x12"), TIMEOUT)
+            .unwrap();
+        harness.send_keys("!").unwrap();
+        harness
+            .wait_for(|s| has_line(s, "key !"), TIMEOUT)
+            .unwrap()
+            .to_string()
+    }
+    let first = script();
+    let second = script();
+    assert_eq!(first.as_bytes(), second.as_bytes());
+    assert!(!first.contains(&std::process::id().to_string()));
+}
+
+#[test]
+fn q_ends_the_probe_and_the_harness_sees_the_exit() {
+    let harness = spawn_probe();
+    harness.send_keys("q").unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert!(status.success(), "{status:?}");
+}
+
+#[test]
+fn dropping_the_harness_kills_and_reaps_the_child() {
+    let harness = spawn_probe();
+    let pid = harness.pid();
+    drop(harness);
+    let error = codeless_platform::signals::send(pid, Signal::Cont).unwrap_err();
+    assert_eq!(error.raw_os_error(), Some(3), "expected ESRCH: {error}");
+}

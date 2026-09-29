@@ -1,0 +1,18 @@
+[package]
+name = "codeless-ptytest"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+codeless-platform.workspace = true
+portable-pty.workspace = true
+vt100.workspace = true
+
+# A test fixture, not a product: plain-text reports of what a program in
+# a terminal receives, for the harness's own tests.
+[[bin]]
+name = "codeless-pty-probe"
+path = "src/bin/probe.rs"
