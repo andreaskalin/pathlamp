@@ -65,7 +65,7 @@ Manual acceptance checklist (on kitty → et → zellij → bash):
 ## Stories
 
 * [x] [Pseudo-terminal test harness](milestone-1-harness-lifecycle/pty-harness.md) — 8 pts
-* [ ] [Entering and leaving the terminal](milestone-1-harness-lifecycle/lifecycle.md) — 3 pts
+* [x] [Entering and leaving the terminal](milestone-1-harness-lifecycle/lifecycle.md) — 3 pts
 * [x] [Capabilities from the environment](milestone-1-harness-lifecycle/env-caps.md) — 3 pts
 * [ ] [Style degradation](milestone-1-harness-lifecycle/degrade.md) — 5 pts
 * [ ] [Suspend and resume](milestone-1-harness-lifecycle/suspend.md) — 5 pts

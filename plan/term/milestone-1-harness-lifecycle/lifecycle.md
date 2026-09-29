@@ -33,15 +33,15 @@ so that my shell is never left broken after I close a file.
 
 ## Acceptance criteria
 
-- [ ] Harness test: after a normal `q` exit, the child's terminal
+- [x] Harness test: after a normal `q` exit, the child's terminal
       modes (as read back from the PTY) show raw mode off and the
       cursor visible.
-- [ ] Harness test: after `kill -TERM`, the same checks pass.
-- [ ] Harness test: after `kill -HUP`, the same checks pass.
-- [ ] Harness test: after `codeless --debug-panic` (a debug-only flag
+- [x] Harness test: after `kill -TERM`, the same checks pass.
+- [x] Harness test: after `kill -HUP`, the same checks pass.
+- [x] Harness test: after `codeless --debug-panic` (a debug-only flag
       that forces a panic), the same checks pass and the panic
       message still reaches stderr.
-- [ ] `enter()` followed immediately by `leave()`, called twice in a
+- [x] `enter()` followed immediately by `leave()`, called twice in a
       row, produces the same terminal state as once (idempotent
       leave).
 
