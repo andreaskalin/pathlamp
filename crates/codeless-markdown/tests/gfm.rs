@@ -370,6 +370,52 @@ fn wide_table_fixture_cells_are_exact() {
 
 // Properties
 
+/// Cell spans of every table: text-carrying spans have a non-empty range,
+/// and spans, cells and rows do not overlap and are in source order.
+fn check_table_spans(doc: &Document) -> Result<(), String> {
+    fn level(spans: &[codeless_model::Span], prev: &mut usize, tag: &str) -> Result<(), String> {
+        for s in spans {
+            let (a, e) = (s.source.start.offset, s.source.end.offset);
+            if a < *prev || e < a {
+                return Err(format!(
+                    "{tag}: overlap or order at {a}..{e} after {prev}: {s:?}"
+                ));
+            }
+            if !s.text.is_empty() && a == e {
+                return Err(format!("{tag}: empty range with text: {s:?}"));
+            }
+            let mut inner = a;
+            level(&s.children, &mut inner, tag)?;
+            if inner > e {
+                return Err(format!("{tag}: child outside parent: {s:?}"));
+            }
+            *prev = e;
+        }
+        Ok(())
+    }
+    let mut all_blocks = Vec::new();
+    all(&doc.blocks, &mut all_blocks);
+    for b in all_blocks {
+        let mut prev = 0;
+        for cell in b.rows.iter().flatten() {
+            level(cell, &mut prev, &format!("{:?}", doc.text.text()))?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn table_cell_spans_never_overlap_in_a_container_with_tab_and_nul() {
+    let md = "a\n\t\0    | a | b |\n|---|---|\n\\\n<b>\u{1F600}";
+    check_table_spans(&parse_str(md)).unwrap();
+}
+
+#[test]
+fn table_cell_spans_never_overlap_after_an_unclosed_code_fence_in_a_link() {
+    let md = "[```\n    | a | b |\n|---|---|\n| a | b |\n|---|---|\n";
+    check_table_spans(&parse_str(md)).unwrap();
+}
+
 mod props {
     use super::*;
     use proptest::prelude::*;
@@ -458,6 +504,41 @@ mod props {
             })
     }
 
+    /// Tables inside containers, with tabs, NULs and lazy lines: lines of
+    /// table-ish content, each with its own random prefix (indent, quote
+    /// or list markers, tab, NUL) or none, so the rows disagree on indent.
+    fn container_table() -> impl Strategy<Value = String> {
+        let prefix = prop_oneof![
+            4 => lit(""),
+            2 => lit("    "),
+            1 => lit("  "),
+            1 => lit("> "),
+            1 => lit(">"),
+            1 => lit("- "),
+            1 => lit("1. "),
+            1 => lit("\t"),
+            1 => lit("\t\0    "),
+            1 => lit("\0"),
+        ];
+        let body = prop_oneof![
+            4 => lit("| a | b |"),
+            4 => lit("|---|---|"),
+            2 => lit("| `x | y` | \\| |"),
+            2 => lit("a | b"),
+            1 => lit("| a |"),
+            1 => lit("\\"),
+            1 => lit("<b>😀"),
+            1 => lit("[```"),
+            1 => lit("```"),
+            1 => lit("`"),
+            1 => lit(""),
+            1 => "[a-z |]{0,6}",
+        ];
+        let eol = prop_oneof![5 => lit("\n"), 1 => lit("\r\n")];
+        prop::collection::vec((prefix, body, eol), 1..8)
+            .prop_map(|v| v.into_iter().map(|(p, b, e)| p + &b + &e).collect())
+    }
+
     fn check_cells(doc: &Document, bs: &[Block]) -> Result<(), TestCaseError> {
         let text = doc.text.text();
         for b in bs {
@@ -505,6 +586,11 @@ mod props {
             let unique: std::collections::HashSet<_> = links.iter().collect();
             prop_assert_eq!(unique.len(), links.len());
             prop_assert_eq!(parse_str(&md), doc);
+        }
+
+        #[test]
+        fn table_cell_spans_never_overlap_and_are_non_empty_for_text(md in container_table()) {
+            check_table_spans(&parse_str(&md)).map_err(TestCaseError::fail)?;
         }
 
         #[test]

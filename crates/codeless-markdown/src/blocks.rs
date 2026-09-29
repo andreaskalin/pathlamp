@@ -1,7 +1,7 @@
 //! Block structure: walks comrak's tree into model blocks with source
 //! ranges. See the crate docs for the range rules and repairs.
 
-use codeless_model::{AlertKind, Alignment, Block, BlockKind, Span};
+use codeless_model::{AlertKind, Alignment, Block, BlockKind, Span, SpanKind};
 use codeless_text::{Pos, PosSpec, Range, TextStore, WidthOptions, width_of};
 use comrak::nodes::{AlertType, NodeValue, TableAlignment};
 use comrak::{Arena, Node};
@@ -121,6 +121,56 @@ fn push_child(stack: &mut [(Block, Option<Node<'_>>)], top: &mut Vec<Block>, blo
 
 /// How many quotes (or alerts) enclose `node`: the most `>` markers a
 /// line of its source can carry that are not content.
+/// The cells of the table row on the source line `lo..hi`, as
+/// `(start, content end, led by a pipe)`: `start` is the first byte after
+/// the leading (or the previous) unescaped pipe, `content end` the next
+/// pipe or the end of the row. A leading pipe and a trailing pipe do not
+/// make an empty cell; without a leading pipe the first cell starts after
+/// the line's whitespace and quote markers.
+fn cell_bounds(s: &str, lo: usize, hi: usize) -> Vec<(usize, usize, bool)> {
+    let line = &s[lo..hi];
+    let bytes = line.as_bytes();
+    let mut pipes = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' if bytes.get(i + 1) == Some(&b'|') => i += 1,
+            b'|' => pipes.push(lo + i),
+            _ => {}
+        }
+        i += 1;
+    }
+    let indent = line.len() - line.trim_start_matches([' ', '\t', '>']).len();
+    let mut cells = Vec::new();
+    let mut start = lo + indent;
+    let mut led = false;
+    if pipes.first() == Some(&start) {
+        led = true;
+        start += 1;
+        pipes.remove(0);
+    }
+    for pipe in pipes {
+        cells.push((start.min(pipe), pipe, led));
+        start = pipe + 1;
+        led = true;
+    }
+    if !s[start..hi].trim().is_empty() {
+        cells.push((start, hi, led));
+    }
+    cells
+}
+
+/// No span with text has an empty range, and siblings are in order.
+fn sound(spans: &[Span]) -> bool {
+    let mut prev = 0;
+    spans.iter().all(|s| {
+        let (a, e) = (s.source.start.offset, s.source.end.offset);
+        let ok = a >= prev && (s.text.is_empty() || a < e) && sound(&s.children);
+        prev = e;
+        ok
+    })
+}
+
 fn quote_depth(node: Node<'_>) -> usize {
     node.ancestors()
         .skip(1)
@@ -263,41 +313,88 @@ impl Ctx<'_> {
 
     /// The rows of a table `node` covering `table`: header first, each cell
     /// the inline spans of its content. A cell has no block of its own; its
-    /// spans lie between its first source byte (comrak's, just after the
-    /// pipe) and the start of the next cell, or the end of the row.
+    /// spans lie between its first source byte (just after the pipe) and
+    /// the start of the next cell, or the end of the row.
+    ///
+    /// comrak's positions inside a table row are not trusted: it applies the
+    /// header row's indent to every row and is off after tabs and lazy
+    /// lines. The cells' bounds are found on the row's own source line (the
+    /// header, then one line per row after the delimiter row), split on
+    /// unescaped pipes. comrak's spans are used where its cell start agrees
+    /// with that line and the ranges come out sound; otherwise the cell is
+    /// one text span of its own source (`\|` read as `|`).
     fn rows(&self, node: Node<'_>, table: Range) -> Vec<Vec<Vec<Span>>> {
-        let quotes = quote_depth(node);
         node.children()
-            .map(|row| {
-                let sp = row.data.borrow().sourcepos;
-                let row_range = self.range(
-                    (sp.start.line, sp.start.column),
-                    (sp.end.line, sp.end.column),
-                    table,
-                    quotes,
-                );
-                let starts: Vec<usize> = row
-                    .children()
-                    .map(|cell| {
-                        let sp = cell.data.borrow().sourcepos;
-                        self.offsets((sp.start.line, sp.start.column), (sp.start.line, 1))
-                            .0
-                            .clamp(row_range.start.offset, row_range.end.offset)
-                    })
-                    .collect();
+            .enumerate()
+            .map(|(i, row)| {
+                let line = (table.start.line + if i == 0 { 0 } else { i + 1 }).min(table.end.line);
+                let (lo, hi) = self.row_bounds(line, table);
+                let cells = cell_bounds(self.text.text(), lo, hi);
                 row.children()
                     .enumerate()
-                    .map(|(i, cell)| {
-                        let end = starts.get(i + 1).map_or(row_range.end.offset, |&n| n);
+                    .map(|(c, cell)| {
+                        let Some(&(start, content_end, led)) = cells.get(c) else {
+                            return Vec::new();
+                        };
+                        let end = cells.get(c + 1).map_or(hi, |n| n.0);
                         let within = Range {
-                            start: self.pos(starts[i].min(end)),
+                            start: self.pos(start),
                             end: self.pos(end),
                         };
-                        self.cell_spans(cell, within, starts[i])
+                        let sp = cell.data.borrow().sourcepos;
+                        let claimed = self
+                            .offsets((sp.start.line, sp.start.column), (sp.start.line, 1))
+                            .0;
+                        let agrees = if led {
+                            claimed == start
+                        } else {
+                            (start..=content_end).contains(&claimed)
+                        };
+                        if agrees {
+                            let spans = self.cell_spans(cell, within, start);
+                            if sound(&spans) {
+                                return spans;
+                            }
+                        }
+                        self.literal_cell(start, content_end)
                     })
                     .collect()
             })
             .collect()
+    }
+
+    /// The part of `line` that lies inside `table`, as byte offsets.
+    fn row_bounds(&self, line: usize, table: Range) -> (usize, usize) {
+        let len = self.text.text().len();
+        let start = self
+            .text
+            .resolve(&PosSpec::at_line_col(line, 1))
+            .map_or(len, |p| p.offset);
+        let end = start + self.text.line_text(line).map_or(0, str::len);
+        let lo = start.max(table.start.offset).min(table.end.offset);
+        (lo, end.min(table.end.offset).max(lo))
+    }
+
+    /// A cell whose comrak positions are unusable: its trimmed source as
+    /// one text span, or nothing when it is blank.
+    fn literal_cell(&self, start: usize, end: usize) -> Vec<Span> {
+        let s = self.text.text();
+        let raw = &s[start..end];
+        let lead = raw.len() - raw.trim_start().len();
+        let a = start + lead;
+        let b = a + raw.trim().len();
+        if a == b {
+            return Vec::new();
+        }
+        let range = Range {
+            start: self.pos(a),
+            end: self.pos(b),
+        };
+        vec![Span::new(
+            SpanKind::Text,
+            range,
+            s[a..b].replace("\\|", "|"),
+        )]
     }
 
     /// Byte offset of 1-based `line`, `col` (clamped into the text).

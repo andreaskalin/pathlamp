@@ -48,7 +48,12 @@
 //!   holds per column the display width of the widest cell's plain text
 //!   (`WidthOptions::default()`), unwrapped. In a cell, comrak reduces
 //!   `\|` to `|` before parsing and reports later positions one byte too
-//!   early per escape; they are mapped back onto the source.
+//!   early per escape; they are mapped back onto the source. comrak's
+//!   positions inside a row are not trusted otherwise: the cells' bounds
+//!   come from the row's own source line, split on unescaped pipes, and a
+//!   cell whose comrak positions disagree with them, or are unusable, is
+//!   one text span of its source. Cell spans never overlap, and a span
+//!   with text never has an empty range.
 //! * `item` with `task`: `Some(true)` for `[x]` or `[X]`, `Some(false)`
 //!   for `[ ]`. The marker belongs to the item's range but to none of its
 //!   children: the item's paragraph starts after `[x] `.
