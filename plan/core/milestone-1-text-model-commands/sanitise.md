@@ -39,19 +39,19 @@ my terminal.
 
 ## Acceptance criteria
 
-- [ ] Sanitising a string containing ESC (0x1B) yields `^[` (or the
+- [x] Sanitising a string containing ESC (0x1B) yields `^[` (or the
       project's chosen caret form) in the output, and the raw ESC byte
       is absent from the result.
-- [ ] Sanitising a string containing a C1 control character (for
+- [x] Sanitising a string containing a C1 control character (for
       example 0x9B, CSI in the C1 range) yields a visible replacement,
       not the raw byte.
-- [ ] Sanitising a string containing `U+202E` (right-to-left override)
+- [x] Sanitising a string containing `U+202E` (right-to-left override)
       yields a visible replacement, not the raw character.
-- [ ] Tab (0x09) and newline (0x0A) pass through sanitising unchanged.
-- [ ] Sanitising the milestone-0 "hostile" fixture (escape sequences
+- [x] Tab (0x09) and newline (0x0A) pass through sanitising unchanged.
+- [x] Sanitising the milestone-0 "hostile" fixture (escape sequences
       and bidi overrides) produces output containing none of the
       targeted byte or character classes, checked programmatically.
-- [ ] Property test: for arbitrary byte input from the fixture
+- [x] Property test: for arbitrary byte input from the fixture
       corpus, the sanitised output contains no ESC, no C1 control and
       no bidi override character, run via `proptest`.
 
