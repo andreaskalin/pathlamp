@@ -1,5 +1,5 @@
 [workspace]
-members = ["xtask", "crates/codeless-platform", "crates/codeless-text", "crates/codeless-model", "crates/codeless-command", "crates/codeless-core", "crates/codeless"]
+members = ["xtask", "crates/codeless-platform", "crates/codeless-text", "crates/codeless-model", "crates/codeless-command", "crates/codeless-core", "crates/codeless", "crates/codeless-keymap"]
 resolver = "3"
 
 [workspace.package]
@@ -26,3 +26,4 @@ codeless-model = { path = "crates/codeless-model" }
 codeless-command = { path = "crates/codeless-command" }
 codeless-core = { path = "crates/codeless-core" }
 codeless-platform = { path = "crates/codeless-platform" }
+codeless-keymap = { path = "crates/codeless-keymap" }
