@@ -37,17 +37,17 @@ deterministic path.
 
 ## Acceptance criteria
 
-- [ ] Feeding 20 state-changing commands between two frames on the
+- [x] Feeding 20 state-changing commands between two frames on the
       virtual client produces exactly one recorded redraw, not 20.
-- [ ] `keys.feed keys="q"` on the virtual client closes the session,
+- [x] `keys.feed keys="q"` on the virtual client closes the session,
       the same outcome as calling `session.close` directly.
-- [ ] A command dispatched directly and the key bound to it produce
+- [x] A command dispatched directly and the key bound to it produce
       an identical resulting frame, proving both paths share the
       dispatcher. (The same check with `view.scroll` is in `motions`.)
-- [ ] On a virtual client whose `Caps` reports synchronised-output
+- [x] On a virtual client whose `Caps` reports synchronised-output
       support, a redraw is wrapped in the begin/end sequences; on one
       without it, no such sequence is emitted.
-- [ ] A resume event after a simulated suspend triggers a full
+- [x] A resume event after a simulated suspend triggers a full
       redraw rather than a partial one, verified by the redraw
       touching every line of the frame.
 
