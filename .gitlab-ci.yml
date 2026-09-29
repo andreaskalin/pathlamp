@@ -17,13 +17,13 @@ stages:
 linux-glibc:
   stage: check
   script:
-    - rustup show
+    - rustup toolchain install
     - cargo install --locked cargo-deny
     - cargo xtask ci
 
 linux-musl:
   stage: check
   script:
-    - rustup target add x86_64-unknown-linux-musl
+    - rustup toolchain install
     - cargo install --locked cargo-deny
     - cargo xtask ci --target x86_64-unknown-linux-musl
