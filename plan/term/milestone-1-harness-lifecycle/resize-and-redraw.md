@@ -39,17 +39,17 @@ reflow, which only exists from there.
 
 ## Acceptance criteria
 
-- [ ] Harness test: resizing the PTY changes the reported width and
+- [x] Harness test: resizing the PTY changes the reported width and
       the next frame reflows to it (a heading that wrapped at 80
       columns does not wrap at 120).
-- [ ] Harness test: a burst of raw bytes sent immediately after a
+- [x] Harness test: a burst of raw bytes sent immediately after a
       resize (simulating queued et reconnect input) does not corrupt
       the modelled screen; the final screen matches a normal,
       unfragmented resize.
-- [ ] `view.redraw` is registered and callable as a command. (Reaching
+- [x] `view.redraw` is registered and callable as a command. (Reaching
       it through `codeless ctl` against a headless session moved to
       core/milestone-2 `ctl-client`.)
-- [ ] Two consecutive resizes to the same size produce byte-identical
+- [x] Two consecutive resizes to the same size produce byte-identical
       output on the second (redraw is idempotent for an unchanged
       size).
 
