@@ -69,7 +69,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | serial2 | 0.2.38 | BSD-2-Clause OR Apache-2.0 |
 | shared_library | 0.1.9 | Apache-2.0/MIT |
 | shell-words | 1.1.1 | MIT/Apache-2.0 |
-| signal-hook | 0.4.4 | MIT OR Apache-2.0 |
+| signal-hook | 0.3.18 | Apache-2.0/MIT |
 | signal-hook-registry | 1.4.8 | MIT OR Apache-2.0 |
 | siphasher | 1.0.4 | MIT OR Apache-2.0 |
 | smallvec | 1.16.2 | MIT OR Apache-2.0 |
