@@ -11,7 +11,7 @@ license = "MIT"
 # with `name.workspace = true`; every resolved crate needs a line in
 # THIRD-PARTY.md.
 [workspace.dependencies]
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }

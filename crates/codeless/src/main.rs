@@ -4,7 +4,7 @@
 use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
-use clap::{ColorChoice, Parser, Subcommand};
+use clap::{Parser, Subcommand};
 use codeless_command::parse_command_args;
 use codeless_core::Session;
 use codeless_core::wire::{encode, handle_line};
@@ -13,7 +13,7 @@ use serde_json::Value;
 
 /// A read-only terminal viewer and navigator for markdown and source code.
 #[derive(Parser)]
-#[command(name = "codeless", color = ColorChoice::Never)]
+#[command(name = "codeless")]
 struct Cli {
     #[command(subcommand)]
     mode: Mode,
