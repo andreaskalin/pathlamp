@@ -100,7 +100,7 @@ fn a_successful_dispatch_reports_its_result() {
     );
     // Keys after it resolve against the new profile: `less` binds bare `g`.
     let dispatched = feed(&mut session, json!({"keys": "g", "wait": true}));
-    assert_eq!(commands(&dispatched), ["view.goto target=top"]);
+    assert_eq!(commands(&dispatched), ["view.goto target=line value=1"]);
 }
 
 #[test]

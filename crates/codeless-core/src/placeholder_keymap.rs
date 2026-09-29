@@ -44,8 +44,9 @@ pub(crate) fn base() -> Layer {
     ])
 }
 
-/// The profile layers, by name. Each binds `ctrl-z` to `term.suspend`,
-/// which has no unmodified key yet: the base layer takes safe keys only.
+/// The profile layers, by name. Each binds `ctrl-z` to `term.suspend`
+/// and `ctrl-l` to `view.redraw`, which have no unmodified key yet: the
+/// base layer takes safe keys only.
 pub(crate) fn profiles() -> Vec<(&'static str, Layer)> {
     use Context::Document;
     vec![
@@ -79,6 +80,7 @@ pub(crate) fn profiles() -> Vec<(&'static str, Layer)> {
                 (Document, "-", "pane.toggle name=dir"),
                 (Document, "ctrl-d", "view.scroll unit=half_page"),
                 (Document, "ctrl-u", "view.scroll unit=half_page count=-1"),
+                (Document, "ctrl-l", "view.redraw"),
                 (Document, "ctrl-z", "term.suspend"),
             ]),
         ),
@@ -109,6 +111,7 @@ pub(crate) fn profiles() -> Vec<(&'static str, Layer)> {
                     "prompt.open kind=search direction=forward",
                 ),
                 (Document, "ctrl-c t", "pane.toggle name=toc"),
+                (Document, "ctrl-l", "view.redraw"),
                 (Document, "ctrl-z", "term.suspend"),
             ]),
         ),
@@ -126,7 +129,7 @@ pub(crate) fn profiles() -> Vec<(&'static str, Layer)> {
                 (Document, "space", "view.scroll unit=page"),
                 (Document, "ctrl-f", "view.scroll unit=page"),
                 (Document, "ctrl-b", "view.scroll unit=page count=-1"),
-                (Document, "g", "view.goto target=top"),
+                (Document, "g", "view.goto target=line value=1"),
                 (Document, "G", "view.goto target=line"),
                 (Document, "%", "view.goto target=percent"),
                 (Document, "/", "prompt.open kind=search direction=forward"),
@@ -134,6 +137,7 @@ pub(crate) fn profiles() -> Vec<(&'static str, Layer)> {
                 (Document, "n", "search.next"),
                 (Document, "N", "search.prev"),
                 (Document, "enter", "view.scroll unit=line"),
+                (Document, "ctrl-l", "view.redraw"),
                 (Document, "ctrl-z", "term.suspend"),
             ]),
         ),

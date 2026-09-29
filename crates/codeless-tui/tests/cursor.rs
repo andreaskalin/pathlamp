@@ -438,3 +438,31 @@ fn a_resize_that_makes_the_screen_taller_pulls_the_view_back_from_the_end() {
     assert_eq!(rows[18], "Paragraph 30");
     assert_eq!(cursor(&mut view), 59);
 }
+
+#[test]
+fn in_the_less_profile_n_g_goes_to_line_n_and_g_alone_to_the_first_line() {
+    let mut view = viewing(&paragraphs(30));
+    ok(&mut view, "keys.profile", json!({"name": "less"}));
+    ok(&mut view, "keys.feed", json!({"keys": "1 5 g"}));
+    assert_eq!(cursor(&mut view), 15);
+    assert_eq!(top(&mut view), 14);
+    ok(&mut view, "keys.feed", json!({"keys": "g"}));
+    assert_eq!(cursor(&mut view), 1);
+    assert_eq!(top(&mut view), 0);
+}
+
+#[test]
+fn ctrl_l_is_a_full_redraw_in_every_profile() {
+    for profile in ["vi", "emacs", "less"] {
+        let mut view = viewing(&paragraphs(30));
+        ok(&mut view, "keys.profile", json!({ "name": profile }));
+        let before = view.client().redraws().len();
+        view.sender()
+            .send(Event::Key(codeless_keymap::parse("ctrl-l").unwrap()))
+            .unwrap();
+        view.turn().unwrap();
+        let redraws = view.client().redraws();
+        assert_eq!(redraws.len(), before + 1, "{profile}");
+        assert!(redraws.last().unwrap().full, "{profile}");
+    }
+}

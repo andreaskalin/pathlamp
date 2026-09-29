@@ -229,3 +229,26 @@ fn ctrl_z_suspends_in_every_placeholder_profile() {
         assert_eq!(origin, format!("profile:{profile}"));
     }
 }
+
+#[test]
+fn ctrl_l_redraws_in_every_placeholder_profile_and_is_not_in_base() {
+    let mut session = Session::new();
+    for profile in ["vi", "emacs", "less"] {
+        dispatch(&mut session, "keys.profile", json!({ "name": profile }));
+        let bindings = effective(&mut session, "document");
+        let (command, origin, _) = find(&bindings, "ctrl-l").unwrap_or_else(|| panic!("{profile}"));
+        assert_eq!(command, "view.redraw", "{profile}");
+        assert_eq!(origin, format!("profile:{profile}"));
+    }
+}
+
+#[test]
+fn the_less_profile_binds_g_to_line_1_so_a_count_goes_to_that_line() {
+    let mut session = Session::new();
+    dispatch(&mut session, "keys.profile", json!({"name": "less"}));
+    let bindings = effective(&mut session, "document");
+    assert_eq!(
+        find(&bindings, "g").unwrap().0,
+        "view.goto target=line value=1"
+    );
+}
