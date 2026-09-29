@@ -34,21 +34,21 @@ so that a command I type at the prompt, bind to a key, or pass to
 
 ## Acceptance criteria
 
-- [ ] `parse_command_string("nav.back count=2")` returns method
+- [x] `parse_command_string("nav.back count=2")` returns method
       `"nav.back"` and params `{"count": 2}` (a JSON number, not a
       string).
-- [ ] `parse_command_string("doc.open path=a.md")` returns params
+- [x] `parse_command_string("doc.open path=a.md")` returns params
       `{"path": "a.md"}` (a JSON string, since `a.md` is not valid
       JSON).
-- [ ] `parse_command_string(r#"doc.open path='"3"'"#)` returns params
+- [x] `parse_command_string(r#"doc.open path='"3"'"#)` returns params
       `{"path": "3"}` where `"3"` is the JSON string `"3"`, not the
       number 3.
-- [ ] `parse_command_string("view.scroll lines=5")` and a value
+- [x] `parse_command_string("view.scroll lines=5")` and a value
       containing a quoted space (`path="my file.md"`) both parse to a
       single key each, verified on the quoted-space case.
-- [ ] Malformed input (unterminated quote) returns an error rather
+- [x] Malformed input (unterminated quote) returns an error rather
       than panicking, with a message identifying the problem.
-- [ ] Property test: for randomly generated method names and JSON
+- [x] Property test: for randomly generated method names and JSON
       parameter objects, `parse(format(x)) == x` holds, run via
       `proptest`.
 

@@ -36,20 +36,20 @@ re-deriving line and column arithmetic.
 
 ## Acceptance criteria
 
-- [ ] `TextStore::from_bytes` on valid UTF-8 with CRLF line endings
+- [x] `TextStore::from_bytes` on valid UTF-8 with CRLF line endings
       reports the correct line count and per-line ending kind.
-- [ ] `TextStore::from_bytes` on invalid UTF-8 (from the milestone-0
+- [x] `TextStore::from_bytes` on invalid UTF-8 (from the milestone-0
       fixture corpus) does not panic, and reports at least one
       replacement location matching where the invalid bytes were.
-- [ ] `offset_to_pos` on a multi-line fixture returns 1-based `line`
+- [x] `offset_to_pos` on a multi-line fixture returns 1-based `line`
       and `col` matching a hand-checked table for at least five
       offsets, including a line start and a line end.
-- [ ] `pos_to_offset` given only `line`/`col` (no `offset`) returns
+- [x] `pos_to_offset` given only `line`/`col` (no `offset`) returns
       the same offset `offset_to_pos` produced for that position.
-- [ ] Property test: for arbitrary byte input (via `proptest`),
+- [x] Property test: for arbitrary byte input (via `proptest`),
       `pos_to_offset(offset_to_pos(o)) == o` for every valid offset
       `o` in the decoded text.
-- [ ] A lone `\r` (no following `\n`) is treated as a line break,
+- [x] A lone `\r` (no following `\n`) is treated as a line break,
       verified on a dedicated fixture.
 
 ## Execution notes
