@@ -75,6 +75,10 @@ struct RunArgs {
 const USAGE_ERROR: i32 = 2;
 
 fn main() -> ExitCode {
+    #[cfg(debug_assertions)]
+    if let Some(code) = debug_hooks::run() {
+        return code;
+    }
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(error) => {
@@ -230,6 +234,57 @@ fn batch() -> io::Result<i32> {
 fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {
     out.write_all(text.as_bytes())?;
     out.flush()
+}
+
+/// Test hooks for the terminal lifecycle, in debug builds only and not
+/// part of the command line clap knows, so never in `--help`:
+///
+/// * `--debug-hold` enters the terminal, shows one line, waits for `q`,
+///   leaves and exits 0;
+/// * `--debug-panic` enters the terminal and panics.
+///
+/// `--no-query` may come with either. The viewer (tui milestone 1)
+/// brings the real full-screen mode and may retire `--debug-hold`.
+#[cfg(debug_assertions)]
+mod debug_hooks {
+    use std::process::ExitCode;
+
+    use codeless_term::lifecycle;
+
+    /// Runs the hook the arguments name, or returns `None` when they
+    /// name none.
+    pub fn run() -> Option<ExitCode> {
+        // `args_os`: an argument that is not UTF-8 is clap's to report.
+        let args: Vec<_> = std::env::args_os()
+            .skip(1)
+            .filter(|arg| arg != "--no-query")
+            .collect();
+        match args.as_slice() {
+            [flag] if flag == "--debug-hold" => Some(hold()),
+            [flag] if flag == "--debug-panic" => {
+                // The panic hook `enter` installs restores the terminal.
+                if let Err(error) = lifecycle::enter() {
+                    eprintln!("codeless: {error}");
+                    return Some(ExitCode::FAILURE);
+                }
+                panic!("forced by --debug-panic");
+            }
+            _ => None,
+        }
+    }
+
+    fn hold() -> ExitCode {
+        let held =
+            lifecycle::enter().and_then(|()| lifecycle::hold("codeless: holding, q to quit", 'q'));
+        let left = lifecycle::leave();
+        match held.and(left) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("codeless: {error}");
+                ExitCode::FAILURE
+            }
+        }
+    }
 }
 
 #[cfg(test)]

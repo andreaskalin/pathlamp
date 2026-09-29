@@ -6,8 +6,17 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+codeless-platform.workspace = true
+crossterm.workspace = true
 schemars.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+codeless-ptytest.workspace = true
 serde_json.workspace = true
+
+# A test fixture, not a product: runs enter and leave in the order given,
+# for the lifecycle tests.
+[[bin]]
+name = "codeless-term-fixture"
+path = "src/bin/fixture.rs"

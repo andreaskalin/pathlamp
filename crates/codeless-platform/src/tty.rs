@@ -32,6 +32,31 @@ pub struct RawMode {
     _restore_on_drop: imp::RawMode,
 }
 
+/// The line discipline of a terminal: the three settings a shell needs
+/// on to be usable, and raw mode turns off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineDiscipline {
+    /// Canonical input: the kernel buffers and edits a line (`ICANON`).
+    pub canonical: bool,
+    /// Typed characters are echoed (`ECHO`).
+    pub echo: bool,
+    /// Ctrl-C, Ctrl-Z and Ctrl-\\ send signals (`ISIG`).
+    pub signals: bool,
+}
+
+/// The line discipline of the pseudo-terminal whose controlling side is
+/// `master`, as the program on the other side has left it.
+///
+/// Read through the master: on Linux `tcgetattr` on a PTY master reports
+/// the settings of its slave, and they stay readable after the slave's
+/// last user has exited, for as long as the master is open. Other Unix
+/// systems are untested. Windows has no line discipline to read and
+/// returns an [`io::ErrorKind::Unsupported`] error.
+#[cfg(feature = "pty")]
+pub fn pty_line_discipline(master: &dyn portable_pty::MasterPty) -> io::Result<LineDiscipline> {
+    imp::pty_line_discipline(master)
+}
+
 #[cfg(unix)]
 mod imp {
     use std::io;
@@ -56,6 +81,28 @@ mod imp {
         Ok(Size {
             cols: size.ws_col,
             rows: size.ws_row,
+        })
+    }
+
+    #[cfg(feature = "pty")]
+    pub fn pty_line_discipline(
+        master: &dyn portable_pty::MasterPty,
+    ) -> io::Result<super::LineDiscipline> {
+        let fd = master.as_raw_fd().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                "this pseudo-terminal has no file descriptor",
+            )
+        })?;
+        let mut termios = MaybeUninit::<libc::termios>::zeroed();
+        // SAFETY: tcgetattr writes one `termios` through the pointer.
+        check(unsafe { libc::tcgetattr(fd, termios.as_mut_ptr()) })?;
+        // SAFETY: zeroed is a valid `termios`, and tcgetattr succeeded.
+        let flags = unsafe { termios.assume_init() }.c_lflag;
+        Ok(super::LineDiscipline {
+            canonical: flags & libc::ICANON != 0,
+            echo: flags & libc::ECHO != 0,
+            signals: flags & libc::ISIG != 0,
         })
     }
 
@@ -99,6 +146,13 @@ mod imp {
     }
 
     pub fn size() -> io::Result<Size> {
+        Err(unsupported())
+    }
+
+    #[cfg(feature = "pty")]
+    pub fn pty_line_discipline(
+        _master: &dyn portable_pty::MasterPty,
+    ) -> io::Result<super::LineDiscipline> {
         Err(unsupported())
     }
 

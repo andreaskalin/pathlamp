@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use codeless_ptytest::{Error, Harness, Options, Screen, Signal, Size};
+use codeless_ptytest::{Error, Harness, Modes, Options, Screen, Signal, Size};
 
 /// Generous, so a loaded CI machine does not fail a test; every wait
 /// ends as soon as its predicate holds.
@@ -270,3 +270,74 @@ fn dropping_the_harness_kills_and_reaps_the_child() {
     let error = codeless_platform::signals::send(pid, Signal::Cont).unwrap_err();
     assert_eq!(error.raw_os_error(), Some(3), "expected ESRCH: {error}");
 }
+
+#[test]
+fn a_fresh_terminal_is_in_the_modes_a_shell_expects() {
+    // `sleep` changes no mode, and stays long enough to be read.
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    let harness = Harness::spawn(Path::new("/bin/sleep"), &["60"], SIZE, options).unwrap();
+    assert_eq!(harness.modes().unwrap(), COOKED);
+}
+
+#[test]
+fn raw_mode_set_by_the_child_is_read_back_from_the_pty() {
+    let harness = spawn_probe();
+    let modes = harness.modes().unwrap();
+    assert!(modes.raw, "{modes:?}");
+}
+
+#[test]
+fn raw_mode_is_read_back_after_the_child_restored_it_and_exited() {
+    let harness = spawn_probe();
+    harness.send_keys("q").unwrap();
+    harness.wait_exit(TIMEOUT).unwrap();
+    assert_eq!(harness.modes().unwrap(), COOKED);
+}
+
+#[test]
+fn raw_mode_left_behind_by_a_child_killed_mid_run_is_still_seen_after_exit() {
+    // The probe does not handle SIGTERM: it dies in raw mode. This is
+    // the control for every "modes restored" test: a mode left broken
+    // is observable after the child is gone, not reset by the kernel.
+    let harness = spawn_probe();
+    harness.signal(Signal::Term).unwrap();
+    harness.wait_exit(TIMEOUT).unwrap();
+    let modes = harness.modes().unwrap();
+    assert!(modes.raw, "{modes:?}");
+}
+
+#[test]
+fn screen_modes_are_read_from_what_the_child_wrote() {
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    let harness = Harness::spawn(
+        Path::new("/usr/bin/printf"),
+        &[r"\033[?1049h\033[?25l\033[?2004hdone"],
+        SIZE,
+        options,
+    )
+    .unwrap();
+    harness.wait_exit(TIMEOUT).unwrap();
+    let modes = harness.modes().unwrap();
+    assert_eq!(
+        modes,
+        Modes {
+            raw: false,
+            alternate_screen: true,
+            cursor_visible: false,
+            bracketed_paste: true,
+        }
+    );
+}
+
+const COOKED: Modes = Modes {
+    raw: false,
+    alternate_screen: false,
+    cursor_visible: true,
+    bracketed_paste: false,
+};

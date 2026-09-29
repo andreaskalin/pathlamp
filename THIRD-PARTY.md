@@ -24,6 +24,9 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | clap_derive | 4.6.7 | MIT OR Apache-2.0 |
 | clap_lex | 1.1.1 | MIT OR Apache-2.0 |
 | comrak | 0.55.0 | BSD-2-Clause |
+| crossterm | 0.29.0 | MIT |
+| crossterm_winapi | 0.9.1 | MIT |
+| document-features | 0.2.12 | MIT OR Apache-2.0 |
 | downcast-rs | 1.2.1 | MIT/Apache-2.0 |
 | dyn-clone | 1.0.20 | MIT OR Apache-2.0 |
 | entities | 1.0.1 | MIT |
@@ -37,10 +40,16 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | jetscii | 0.5.3 | MIT OR Apache-2.0 |
 | lazy_static | 1.5.0 | MIT OR Apache-2.0 |
 | libc | 0.2.189 | MIT OR Apache-2.0 |
+| linux-raw-sys | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| litrs | 1.0.0 | MIT OR Apache-2.0 |
+| lock_api | 0.4.14 | MIT OR Apache-2.0 |
 | log | 0.4.34 | MIT OR Apache-2.0 |
 | memchr | 2.8.3 | Unlicense OR MIT |
+| mio | 1.2.3 | MIT |
 | nix | 0.28.0 | MIT |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 |
+| parking_lot | 0.12.5 | MIT OR Apache-2.0 |
+| parking_lot_core | 0.9.12 | MIT OR Apache-2.0 |
 | phf | 0.13.1 | MIT |
 | phf_codegen | 0.13.1 | MIT |
 | phf_generator | 0.13.1 | MIT |
@@ -55,12 +64,15 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | rand_chacha | 0.9.0 | MIT OR Apache-2.0 |
 | rand_core | 0.9.5 | MIT OR Apache-2.0 |
 | rand_xorshift | 0.4.0 | MIT OR Apache-2.0 |
+| redox_syscall | 0.5.18 | MIT |
 | ref-cast | 1.0.27 | MIT OR Apache-2.0 |
 | ref-cast-impl | 1.0.27 | MIT OR Apache-2.0 |
 | regex-syntax | 0.8.11 | MIT OR Apache-2.0 |
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT |
+| rustix | 1.1.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | schemars | 1.2.2 | MIT |
 | schemars_derive | 1.2.2 | MIT |
+| scopeguard | 1.2.0 | MIT OR Apache-2.0 |
 | serde | 1.0.229 | MIT OR Apache-2.0 |
 | serde_core | 1.0.229 | MIT OR Apache-2.0 |
 | serde_derive | 1.0.229 | MIT OR Apache-2.0 |
@@ -70,6 +82,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | shared_library | 0.1.9 | Apache-2.0/MIT |
 | shell-words | 1.1.1 | MIT/Apache-2.0 |
 | signal-hook | 0.3.18 | Apache-2.0/MIT |
+| signal-hook-mio | 0.2.5 | MIT OR Apache-2.0 |
 | signal-hook-registry | 1.4.8 | MIT OR Apache-2.0 |
 | siphasher | 1.0.4 | MIT OR Apache-2.0 |
 | smallvec | 1.16.2 | MIT OR Apache-2.0 |
@@ -87,6 +100,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | unicode-width | 0.2.2 | MIT OR Apache-2.0 |
 | vt100 | 0.16.2 | MIT |
 | vte | 0.15.0 | Apache-2.0 OR MIT |
+| wasi | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | wasip2 | 1.0.4+wasi-0.2.12 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | winapi | 0.3.9 | MIT/Apache-2.0 |
 | winapi-i686-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 |

@@ -8,3 +8,4 @@ pub use caps::{
     Caps, CapsReport, ColorDepth, KeyboardProtocol, Multiplexer, Overrides, Source, Sources,
     UnderlineStyle, Unicode, detect,
 };
+pub mod lifecycle;

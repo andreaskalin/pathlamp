@@ -60,6 +60,23 @@ impl Default for Options {
     }
 }
 
+/// The terminal modes the child has set, as far as a shell after it
+/// would notice them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Modes {
+    /// The line discipline is not the one a shell needs: canonical
+    /// input, echo or signal keys is off. Read from the PTY itself (see
+    /// [`codeless_platform::tty::pty_line_discipline`]), not from the
+    /// output.
+    pub raw: bool,
+    /// The alternate screen is shown.
+    pub alternate_screen: bool,
+    /// The cursor is visible.
+    pub cursor_visible: bool,
+    /// Bracketed paste is on.
+    pub bracketed_paste: bool,
+}
+
 /// Why a harness operation failed. The screen at the time of failure
 /// is part of the message, for debugging.
 #[derive(Debug)]
@@ -258,6 +275,21 @@ impl Harness {
     /// The screen as drawn so far.
     pub fn screen(&self) -> Screen {
         Screen::of(self.output.lock().parser.screen())
+    }
+
+    /// The modes the terminal is in now. The screen modes come from the
+    /// output modelled so far, so wait for the child to draw (or exit)
+    /// first. Still readable after the child has exited.
+    pub fn modes(&self) -> Result<Modes, Error> {
+        let line = codeless_platform::tty::pty_line_discipline(self.master.as_ref())?;
+        let state = self.output.lock();
+        let screen = state.parser.screen();
+        Ok(Modes {
+            raw: !(line.canonical && line.echo && line.signals),
+            alternate_screen: screen.alternate_screen(),
+            cursor_visible: !screen.hide_cursor(),
+            bracketed_paste: screen.bracketed_paste(),
+        })
     }
 
     /// Waits until `predicate` holds for the screen, and returns that

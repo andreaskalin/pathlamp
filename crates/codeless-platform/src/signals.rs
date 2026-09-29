@@ -23,6 +23,15 @@ pub enum Signal {
     Winch,
 }
 
+impl Signal {
+    /// The exit status a shell reports for a process this signal ended:
+    /// 128 plus the signal's number. A program that handles the signal
+    /// to clean up first exits with it, so its caller sees the same.
+    pub fn exit_status(self) -> i32 {
+        imp::exit_status(self)
+    }
+}
+
 /// Sends `signal` to the process `pid`.
 ///
 /// `pid` 0 is refused: to `kill(2)` it means the caller's whole process
@@ -105,6 +114,10 @@ mod imp {
         .find(|&s| self::number(s) == number)
     }
 
+    pub fn exit_status(signal: Signal) -> i32 {
+        128 + number(signal)
+    }
+
     pub fn send(pid: u32, signal: Signal) -> io::Result<()> {
         let pid = libc::pid_t::try_from(pid)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "process id out of range"))?;
@@ -172,6 +185,11 @@ mod imp {
         )
     }
 
+    /// Never reached: no signal arrives on Windows. A generic failure.
+    pub fn exit_status(_signal: Signal) -> i32 {
+        1
+    }
+
     pub fn send(_pid: u32, _signal: Signal) -> io::Result<()> {
         Err(unsupported())
     }
@@ -207,6 +225,14 @@ mod tests {
         let mut listener = listen(&[Signal::Winch]).unwrap();
         send(std::process::id(), Signal::Winch).unwrap();
         assert_eq!(listener.next(), Some(Signal::Winch));
+    }
+
+    #[test]
+    #[cfg_attr(windows, ignore = "signals are unsupported on Windows")]
+    fn the_exit_status_for_a_signal_is_128_plus_its_number() {
+        assert_eq!(Signal::Hup.exit_status(), 129);
+        assert_eq!(Signal::Int.exit_status(), 130);
+        assert_eq!(Signal::Term.exit_status(), 143);
     }
 
     #[test]

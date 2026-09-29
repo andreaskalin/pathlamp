@@ -5,7 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# Reading back the modes of a pseudo-terminal opened with portable-pty.
+# For the test harness (codeless-ptytest) only; the product never needs it.
+pty = ["dep:portable-pty"]
+
 [dependencies]
+portable-pty = { workspace = true, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

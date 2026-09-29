@@ -7,7 +7,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-codeless-platform.workspace = true
+codeless-platform = { workspace = true, features = ["pty"] }
 portable-pty.workspace = true
 vt100.workspace = true
 
