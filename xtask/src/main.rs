@@ -1,18 +1,24 @@
 //! Developer tasks. `cargo xtask ci` runs every quality gate.
 
 mod fixtures;
+mod licences;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|scripts|ci> [--target <triple>] [--root <dir>]\n       xtask gen-large --bytes <N> [--out <path>]";
+const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|scripts|ci> \
+     [--target <triple>] [--root <dir>] [--deny-checks <check,...>]\n       \
+     xtask gen-large --bytes <N> [--out <path>]";
 
 /// Sub-tasks in the order `ci` runs them.
-const CI_ORDER: [&str; 5] = ["fmt", "clippy", "test", "deny", "scripts"];
+const CI_ORDER: [&str; 6] = ["fmt", "clippy", "test", "deny", "third-party", "scripts"];
 
 struct Options {
     target: Option<String>,
     root: PathBuf,
+    /// Restricts `deny` to these `cargo deny` checks (e.g. `licenses,bans`).
+    /// Unset means the full default set, including advisories.
+    deny_checks: Vec<String>,
 }
 
 fn main() -> ExitCode {
@@ -30,7 +36,9 @@ fn main() -> ExitCode {
     };
     let result = match task.as_str() {
         "ci" => ci(&options),
-        "fmt" | "clippy" | "test" | "deny" | "scripts" => run_named(&task, &options),
+        "fmt" | "clippy" | "test" | "deny" | "third-party" | "scripts" => {
+            run_named(&task, &options)
+        }
         _ => {
             eprintln!("unknown sub-command `{task}`\n{USAGE}");
             return ExitCode::FAILURE;
@@ -51,11 +59,15 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
         root: Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()?
             .to_path_buf(),
+        deny_checks: Vec::new(),
     };
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--target" => options.target = Some(args.next()?),
             "--root" => options.root = PathBuf::from(args.next()?),
+            "--deny-checks" => {
+                options.deny_checks = args.next()?.split(',').map(String::from).collect();
+            }
             _ => return None,
         }
     }
@@ -80,6 +92,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
         ),
         "test" => cargo(options, &["test", "--workspace"], true),
         "deny" => deny(options),
+        "third-party" => third_party(options),
         _ => scripts(),
     };
     if ok { Ok(()) } else { Err(name.to_string()) }
@@ -98,14 +111,21 @@ fn cargo(options: &Options, args: &[&str], takes_target: bool) -> bool {
     succeeded(&mut command)
 }
 
-// Until licence-policy adds deny.toml, `cargo deny` rejects every workspace
-// crate under its default config, so skip when the file is absent.
+/// `cargo deny check`, optionally restricted to the checks in `--deny-checks`.
 fn deny(options: &Options) -> bool {
-    if !options.root.join("deny.toml").exists() {
-        println!("xtask: deny skipped: no deny.toml yet");
-        return true;
+    let mut args = vec!["deny", "check"];
+    args.extend(options.deny_checks.iter().map(String::as_str));
+    cargo(options, &args, false)
+}
+
+fn third_party(options: &Options) -> bool {
+    match licences::check_third_party(&options.root) {
+        Ok(()) => true,
+        Err(problems) => {
+            eprintln!("{problems}");
+            false
+        }
     }
-    cargo(options, &["deny", "check"], false)
 }
 
 fn scripts() -> bool {

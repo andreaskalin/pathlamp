@@ -1,0 +1,40 @@
+# Dependency policy, enforced by `cargo xtask deny` (part of `cargo xtask ci`).
+
+[graph]
+all-features = true
+
+[licenses]
+# Only these licences are allowed. `Unicode-3.0` is the SPDX id for the
+# Unicode licence used by the unicode-ident family of crates.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Unlicense",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CC0-1.0",
+    "0BSD",
+]
+confidence-threshold = 0.93
+# The allow-list is a policy, not an inventory: do not warn about unused entries.
+unused-allowed-license = "allow"
+# MPL-2.0 (tree-house, syntastica, nucleo, ...) is allowed only as a named
+# per-crate exception, e.g. `{ allow = ["MPL-2.0"], crate = "nucleo" }`.
+# There are none yet.
+exceptions = []
+
+[bans]
+multiple-versions = "deny"
+wildcards = "allow"
+
+[advisories]
+# Defaults: vulnerabilities, unmaintained and yanked crates fail.
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

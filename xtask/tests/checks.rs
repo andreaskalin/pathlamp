@@ -20,10 +20,17 @@ impl Scratch {
         fs::create_dir_all(dir.join("src")).unwrap();
         fs::write(
             dir.join("Cargo.toml"),
-            "[package]\nname = \"scratch\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+            "[package]\nname = \"scratch\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\n",
         )
         .unwrap();
         fs::write(dir.join("src/lib.rs"), lib_rs).unwrap();
+        let real_root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        fs::copy(real_root.join("deny.toml"), dir.join("deny.toml")).unwrap();
+        fs::write(
+            dir.join("THIRD-PARTY.md"),
+            "# Third-party\n\n| Crate | Version | Licence |\n|---|---|---|\n",
+        )
+        .unwrap();
         Scratch(dir)
     }
 
@@ -54,10 +61,11 @@ fn stdout(out: &Output) -> String {
 #[test]
 fn ci_on_clean_workspace_passes_and_names_every_sub_task() {
     let scratch = Scratch::new(CLEAN);
-    let out = scratch.xtask(&["ci"]);
+    // Advisories need the RustSec database (network); the licence tests cover the rest.
+    let out = scratch.xtask(&["ci", "--deny-checks", "licenses,bans"]);
     assert!(out.status.success(), "{out:?}");
     let text = stdout(&out);
-    let positions: Vec<_> = ["fmt", "clippy", "test", "deny", "scripts"]
+    let positions: Vec<_> = ["fmt", "clippy", "test", "deny", "third-party", "scripts"]
         .iter()
         .map(|name| {
             text.find(&format!("xtask: {name}"))
