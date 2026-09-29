@@ -4,8 +4,9 @@
 all-features = true
 
 [licenses]
-# Only these licences are allowed. `Unicode-3.0` is the SPDX id for the
-# Unicode licence used by the unicode-ident family of crates.
+# Only these licences are allowed. "Unicode" in the policy means the
+# Unicode data licences: `Unicode-3.0` (unicode-ident and others) and its
+# predecessor `Unicode-DFS-2016` (finl_unicode, via comrak).
 allow = [
     "MIT",
     "Apache-2.0",
@@ -15,6 +16,7 @@ allow = [
     "ISC",
     "Zlib",
     "Unicode-3.0",
+    "Unicode-DFS-2016",
     "CC0-1.0",
     "0BSD",
 ]
