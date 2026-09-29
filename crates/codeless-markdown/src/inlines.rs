@@ -59,8 +59,7 @@
 //! Known limit: a tab in the indent of a lazy continuation line inside a
 //! nested container can make comrak report a column that is not the byte
 //! column; the span is then valid and inside its parent, but may start
-//! late. Also, a block's own range (see the crate docs) can end before a
-//! last line that holds only whitespace and `>`; spans are clamped to it.
+//! late.
 //!
 //! # Nesting cap
 //!
