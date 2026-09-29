@@ -96,7 +96,7 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — Parse and outline** ([milestone-1-parse-outline.md](milestone-1-parse-outline.md)) — 21 pts
+* [x] **Milestone 1 — Parse and outline** ([milestone-1-parse-outline.md](milestone-1-parse-outline.md)) — 21 pts
   Markdown files become documents in the model, with blocks, spans,
   links, GFM extras and a heading outline, reachable from the
   command line.

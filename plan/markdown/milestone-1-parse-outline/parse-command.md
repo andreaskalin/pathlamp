@@ -28,17 +28,17 @@ session.
 
 ## Acceptance criteria
 
-- [ ] `codeless run doc.parse path=FILE` for a markdown file returns
+- [x] `codeless run doc.parse path=FILE` for a markdown file returns
       a document with `kind: "markdown"` and a non-empty `blocks`
       list.
-- [ ] `codeless run doc.blocks path=FILE` returns the same blocks as
+- [x] `codeless run doc.blocks path=FILE` returns the same blocks as
       `doc.parse`'s `blocks` field for the same file.
-- [ ] A `.md` file and a `.markdown` file are both detected as kind
+- [x] A `.md` file and a `.markdown` file are both detected as kind
       `markdown`.
-- [ ] Property test: `doc.parse` never panics for arbitrary byte
+- [x] Property test: `doc.parse` never panics for arbitrary byte
       input treated as markdown, including invalid UTF-8, across a
       fuzz corpus of at least 1,000 generated inputs.
-- [ ] Parsing an empty file returns a document with an empty
+- [x] Parsing an empty file returns a document with an empty
       `blocks` list and no error.
 
 ## Execution notes
