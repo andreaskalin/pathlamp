@@ -26,13 +26,13 @@ prose at a glance.
 
 ## Acceptance criteria
 
-- [ ] A single-level quote's lines are prefixed with `│ ` under
+- [x] A single-level quote's lines are prefixed with `│ ` under
       `unicode` glyphs and `| ` under `ascii`.
-- [ ] A quote nested inside a quote stacks the prefix twice (`│ │ `),
+- [x] A quote nested inside a quote stacks the prefix twice (`│ │ `),
       one instance per level.
-- [ ] An alert block renders its kind as a label (e.g. `Note`) before
+- [x] An alert block renders its kind as a label (e.g. `Note`) before
       its content, styled with class `alert.note`.
-- [ ] Wrapping inside a quote keeps the `│ ` prefix on every wrapped
+- [x] Wrapping inside a quote keeps the `│ ` prefix on every wrapped
       continuation line.
 
 ## Execution notes

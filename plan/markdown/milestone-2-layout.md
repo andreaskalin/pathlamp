@@ -48,7 +48,7 @@ codeless render idea-review.md --width 40 --glyphs ascii
 * [x] [Wrapping](milestone-2-layout/wrapping.md) — 5 pts
 * [x] [Headings, rules and spacing](milestone-2-layout/headings-and-spacing.md) — 2 pts
 * [x] [Lists](milestone-2-layout/lists.md) — 3 pts
-* [ ] [Quotes and alerts](milestone-2-layout/quotes-and-alerts.md) — 2 pts
+* [x] [Quotes and alerts](milestone-2-layout/quotes-and-alerts.md) — 2 pts
 * [ ] [Code block frames](milestone-2-layout/code-frames.md) — 3 pts
 * [x] [Themes](milestone-2-layout/themes.md) — 5 pts
 * [ ] [Plain rendering](milestone-2-layout/render-plain.md) — 3 pts
