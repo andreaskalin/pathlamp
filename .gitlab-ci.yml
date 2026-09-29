@@ -1,0 +1,29 @@
+# Every check lives in `cargo xtask ci`; these jobs only install tooling
+# and call it, so hosted CI cannot drift from what a contributor runs.
+
+default:
+  image: rust:1
+  cache:
+    key: "$CI_JOB_NAME"
+    paths:
+      - .cargo-home/
+      - target/
+  variables:
+    CARGO_HOME: "$CI_PROJECT_DIR/.cargo-home"
+
+stages:
+  - check
+
+linux-glibc:
+  stage: check
+  script:
+    - rustup show
+    - cargo install --locked cargo-deny
+    - cargo xtask ci
+
+linux-musl:
+  stage: check
+  script:
+    - rustup target add x86_64-unknown-linux-musl
+    - cargo install --locked cargo-deny
+    - cargo xtask ci --target x86_64-unknown-linux-musl
