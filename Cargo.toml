@@ -6,3 +6,19 @@ resolver = "3"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
+
+# Versions from the Stack table in docs/architecture.md. A crate opts in
+# with `name.workspace = true`; every resolved crate needs a line in
+# THIRD-PARTY.md.
+[workspace.dependencies]
+clap = { version = "4", features = ["derive"] }
+proptest = { version = "1", default-features = false, features = ["std"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-segmentation = "1"
+unicode-width = "0.2"
+codeless-text = { path = "crates/codeless-text" }
+codeless-model = { path = "crates/codeless-model" }
+codeless-command = { path = "crates/codeless-command" }
+codeless-platform = { path = "crates/codeless-platform" }
