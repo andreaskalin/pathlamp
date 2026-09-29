@@ -37,7 +37,7 @@
 //!   and whose [`Link`] is of kind `footnote` with the footnote id as
 //!   target.
 //! * Any other inline node is a single literal `text` leaf whose `text`
-//!   is its raw source. The gfm-extras story replaces them.
+//!   is its raw source.
 //!
 //! # Ranges
 //!
@@ -82,10 +82,22 @@ impl Ctx<'_> {
     /// The inline spans of a paragraph or heading `node` whose block
     /// covers `block`.
     pub(crate) fn spans(&self, node: Node<'_>, block: Range) -> Vec<Span> {
-        self.level(node, block, 0)
+        self.level(node, block, 0, None)
     }
 
-    fn level(&self, parent: Node<'_>, within: Range, depth: usize) -> Vec<Span> {
+    /// The inline spans of a table cell `node` whose first source byte is
+    /// `start` (see the crate docs for the escaped pipe repair).
+    pub(crate) fn cell_spans(&self, node: Node<'_>, within: Range, start: usize) -> Vec<Span> {
+        self.level(node, within, 0, Some(start))
+    }
+
+    fn level(
+        &self,
+        parent: Node<'_>,
+        within: Range,
+        depth: usize,
+        cell: Option<usize>,
+    ) -> Vec<Span> {
         let mut out: Vec<Span> = Vec::new();
         // The last span came from a comrak `Text` node and may absorb the
         // next one.
@@ -101,6 +113,12 @@ impl Ctx<'_> {
                 (sp.start.line, sp.start.column),
                 (sp.end.line, sp.end.column),
             );
+            if let Some(start) = cell {
+                offsets = (
+                    self.unescape_pipes(offsets.0, start),
+                    self.unescape_pipes(offsets.1, start),
+                );
+            }
             match &ast.value {
                 NodeValue::Text(_) => offsets.0 = self.include_escape(offsets.0, lo),
                 NodeValue::SoftBreak => offsets = self.break_offsets(lo, false),
@@ -142,7 +160,12 @@ impl Ctx<'_> {
                     if depth >= MAX_SPAN_DEPTH {
                         Span::new(SpanKind::Text, range, plain_text(node))
                     } else {
-                        Span::new(kind, range, "").with_children(self.level(node, range, depth + 1))
+                        Span::new(kind, range, "").with_children(self.level(
+                            node,
+                            range,
+                            depth + 1,
+                            cell,
+                        ))
                     }
                 }
                 NodeValue::Link(l) => {
@@ -152,7 +175,7 @@ impl Ctx<'_> {
                         Span::new(SpanKind::Text, range, plain_text(node))
                     } else {
                         Span::new(SpanKind::Link, range, "")
-                            .with_children(self.level(node, range, depth + 1))
+                            .with_children(self.level(node, range, depth + 1, cell))
                             .with_link(link)
                     }
                 }
@@ -177,6 +200,32 @@ impl Ctx<'_> {
             out.push(span);
         }
         out
+    }
+
+    /// comrak parses a table cell with its `\|` escapes already reduced to
+    /// `|`, so every position after one in the cell is one byte too early.
+    /// `offset` counts bytes of the reduced cell from `start`, the cell's
+    /// first source byte; return the offset in the source.
+    fn unescape_pipes(&self, offset: usize, start: usize) -> usize {
+        let s = self.text.text();
+        let bytes = s.as_bytes();
+        let mut pos = start.min(s.len());
+        if offset <= pos {
+            return offset;
+        }
+        let mut reduced = pos;
+        while reduced < offset && pos < s.len() {
+            pos += if bytes[pos..].starts_with(b"\\|") {
+                2
+            } else {
+                1
+            };
+            reduced += 1;
+        }
+        while !s.is_char_boundary(pos) {
+            pos += 1;
+        }
+        pos
     }
 
     /// comrak starts the text of an escaped punctuation character

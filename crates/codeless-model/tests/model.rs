@@ -61,11 +61,12 @@ fn sample_blocks(r: Range) -> Vec<Block> {
         },
         BlockKind::Table {
             alignments: vec![Alignment::Left, Alignment::None, Alignment::Right],
+            widths: vec![3, 1, 12],
         },
         BlockKind::Rule,
         BlockKind::Image,
         BlockKind::Html,
-        BlockKind::Footnote,
+        BlockKind::Footnote { label: "1".into() },
         BlockKind::Line,
     ];
     kinds
@@ -106,6 +107,7 @@ fn table_rows_and_children_round_trip() {
     let mut table = block(
         BlockKind::Table {
             alignments: vec![Alignment::Center],
+            widths: vec![1],
         },
         r,
     );
@@ -194,6 +196,7 @@ fn links_get_unique_ids_in_document_order() {
     let mut table = block(
         BlockKind::Table {
             alignments: vec![Alignment::None],
+            widths: vec![1],
         },
         r,
     );
@@ -347,4 +350,59 @@ fn links_in_nested_spans_get_ids_depth_first_in_order() {
 fn schema_describes_span_children() {
     let v = serde_json::to_value(schemars::schema_for!(Document)).unwrap();
     assert!(v["$defs"]["Span"]["properties"]["children"].is_object());
+}
+
+#[test]
+fn table_widths_and_footnote_label_serialise() {
+    let store = TextStore::from_bytes(b"x");
+    let r = whole(&store);
+    let t = block(
+        BlockKind::Table {
+            alignments: vec![Alignment::Right],
+            widths: vec![4],
+        },
+        r,
+    );
+    let f = block(
+        BlockKind::Footnote {
+            label: "note".into(),
+        },
+        r,
+    );
+    let doc = Document::new("d", DocumentKind::Markdown, "a", 1, store, vec![t, f]);
+    let v = serde_json::to_value(&doc).unwrap();
+    assert_eq!(v["blocks"][0]["widths"], json!([4]));
+    assert_eq!(v["blocks"][1]["label"], "note");
+    let back: Document = serde_json::from_value(v).unwrap();
+    assert_eq!(back, doc);
+}
+
+#[test]
+fn front_matter_is_skipped_when_none_and_round_trips() {
+    let store = TextStore::from_bytes(b"---\na: 1\n---\nx");
+    let r = Range {
+        start: store.resolve(&PosSpec::at_offset(0)).unwrap(),
+        end: store.resolve(&PosSpec::at_offset(13)).unwrap(),
+    };
+    let plain = Document::new("d", DocumentKind::Markdown, "a", 1, store.clone(), vec![]);
+    assert_eq!(plain.front_matter, None);
+    assert!(
+        serde_json::to_value(&plain)
+            .unwrap()
+            .get("front_matter")
+            .is_none()
+    );
+    let doc = plain.with_front_matter(r);
+    let v = serde_json::to_value(&doc).unwrap();
+    assert_eq!(v["front_matter"]["end"]["offset"], 13);
+    let back: Document = serde_json::from_value(v).unwrap();
+    assert_eq!(back.front_matter, Some(r));
+}
+
+#[test]
+fn schema_has_front_matter_and_table_widths() {
+    let v = serde_json::to_value(schemars::schema_for!(Document)).unwrap();
+    assert!(v["properties"]["front_matter"].is_object());
+    let s = serde_json::to_string(&v).unwrap();
+    assert!(s.contains("\"widths\"") && s.contains("\"label\""));
 }

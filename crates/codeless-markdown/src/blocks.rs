@@ -1,15 +1,34 @@
 //! Block structure: walks comrak's tree into model blocks with source
 //! ranges. See the crate docs for the range rules and repairs.
 
-use codeless_model::{AlertKind, Alignment, Block, BlockKind};
-use codeless_text::{Pos, PosSpec, Range, TextStore};
+use codeless_model::{AlertKind, Alignment, Block, BlockKind, Span};
+use codeless_text::{Pos, PosSpec, Range, TextStore, WidthOptions, width_of};
 use comrak::nodes::{AlertType, NodeValue, TableAlignment};
 use comrak::{Arena, Node};
 
 use crate::{MAX_DEPTH, options};
 
-pub(crate) fn blocks(text: &TextStore) -> Vec<Block> {
-    let input = text.text().replace('\0', " ");
+/// What [`blocks`] found: the block tree and the front matter range.
+pub(crate) struct Parsed {
+    pub(crate) blocks: Vec<Block>,
+    pub(crate) front_matter: Option<Range>,
+}
+
+pub(crate) fn blocks(text: &TextStore) -> Parsed {
+    let mut input = text.text().replace('\0', " ");
+    let front_matter = front_matter_end(&input).inspect(|&end| {
+        // comrak would drop or shift positions after front matter, and
+        // picks a later closing line when line endings are mixed. Blank it
+        // out instead, byte for byte, so every position stays the store's.
+        let blank: String = input[..end]
+            .chars()
+            .map(|c| match c {
+                '\n' | '\r' => c.to_string(),
+                c => " ".repeat(c.len_utf8()),
+            })
+            .collect();
+        input.replace_range(..end, &blank);
+    });
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
     let ctx = Ctx { text };
@@ -47,7 +66,37 @@ pub(crate) fn blocks(text: &TextStore) -> Vec<Block> {
             break;
         }
     }
-    top
+    Parsed {
+        blocks: top,
+        front_matter: front_matter.map(|end| Range {
+            start: whole.start,
+            end: ctx.pos(end),
+        }),
+    }
+}
+
+/// The end of the front matter of `s`: a first line of exactly `---` up to
+/// the first later line of exactly `---`, whose end (before its line
+/// terminator) is returned. `None` if `s` has no closed front matter.
+fn front_matter_end(s: &str) -> Option<usize> {
+    let mut lines = s.split_inclusive('\n');
+    let first = lines.next()?;
+    if first.trim_end_matches(['\n', '\r']) != "---" || !first.ends_with('\n') {
+        return None;
+    }
+    let mut at = first.len();
+    for line in lines {
+        if line
+            .strip_suffix('\n')
+            .unwrap_or(line)
+            .trim_end_matches('\r')
+            == "---"
+        {
+            return Some(at + 3);
+        }
+        at += line.len();
+    }
+    None
 }
 
 /// comrak's end for a list can run into the next list (`* a` followed by
@@ -94,6 +143,38 @@ fn is_container(node: Node<'_>) -> bool {
             | NodeValue::TaskItem(_)
             | NodeValue::FootnoteDefinition(_)
     )
+}
+
+/// Number of columns of a table `node`.
+fn widths_len(node: Node<'_>) -> usize {
+    match &node.data.borrow().value {
+        NodeValue::Table(t) => t.alignments.len(),
+        _ => 0,
+    }
+}
+
+/// The unwrapped display width of the widest cell per column.
+fn natural_widths(rows: &[Vec<Vec<Span>>], columns: usize) -> Vec<usize> {
+    let mut widths = vec![0; columns];
+    for row in rows {
+        for (w, cell) in widths.iter_mut().zip(row) {
+            *w = (*w).max(width_of(&plain_text(cell), WidthOptions::default()));
+        }
+    }
+    widths
+}
+
+fn plain_text(spans: &[Span]) -> String {
+    spans
+        .iter()
+        .map(|s| {
+            if s.children.is_empty() {
+                s.text.clone()
+            } else {
+                plain_text(&s.children)
+            }
+        })
+        .collect()
 }
 
 pub(crate) struct Ctx<'t> {
@@ -147,10 +228,13 @@ impl Ctx<'_> {
                         TableAlignment::Right => Alignment::Right,
                     })
                     .collect(),
+                widths: Vec::new(),
             },
             NodeValue::ThematicBreak => BlockKind::Rule,
             NodeValue::HtmlBlock(_) => BlockKind::Html,
-            NodeValue::FootnoteDefinition(_) => BlockKind::Footnote,
+            NodeValue::FootnoteDefinition(f) => BlockKind::Footnote {
+                label: f.name.clone(),
+            },
             _ => return None,
         };
         let sp = ast.sourcepos;
@@ -170,7 +254,50 @@ impl Ctx<'_> {
         if inline {
             block.spans = self.spans(node, range);
         }
+        if let BlockKind::Table { widths, .. } = &mut block.kind {
+            block.rows = self.rows(node, range);
+            *widths = natural_widths(&block.rows, widths_len(node));
+        }
         Some(block)
+    }
+
+    /// The rows of a table `node` covering `table`: header first, each cell
+    /// the inline spans of its content. A cell has no block of its own; its
+    /// spans lie between its first source byte (comrak's, just after the
+    /// pipe) and the start of the next cell, or the end of the row.
+    fn rows(&self, node: Node<'_>, table: Range) -> Vec<Vec<Vec<Span>>> {
+        let quotes = quote_depth(node);
+        node.children()
+            .map(|row| {
+                let sp = row.data.borrow().sourcepos;
+                let row_range = self.range(
+                    (sp.start.line, sp.start.column),
+                    (sp.end.line, sp.end.column),
+                    table,
+                    quotes,
+                );
+                let starts: Vec<usize> = row
+                    .children()
+                    .map(|cell| {
+                        let sp = cell.data.borrow().sourcepos;
+                        self.offsets((sp.start.line, sp.start.column), (sp.start.line, 1))
+                            .0
+                            .clamp(row_range.start.offset, row_range.end.offset)
+                    })
+                    .collect();
+                row.children()
+                    .enumerate()
+                    .map(|(i, cell)| {
+                        let end = starts.get(i + 1).map_or(row_range.end.offset, |&n| n);
+                        let within = Range {
+                            start: self.pos(starts[i].min(end)),
+                            end: self.pos(end),
+                        };
+                        self.cell_spans(cell, within, starts[i])
+                    })
+                    .collect()
+            })
+            .collect()
     }
 
     /// Byte offset of 1-based `line`, `col` (clamped into the text).

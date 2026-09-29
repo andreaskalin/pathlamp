@@ -37,7 +37,7 @@ fn flat(doc: &Document) -> Vec<(String, String, String)> {
                 BlockKind::Table { .. } => "table".into(),
                 BlockKind::Rule => "rule".into(),
                 BlockKind::Html => "html".into(),
-                BlockKind::Footnote => "footnote".into(),
+                BlockKind::Footnote { .. } => "footnote".into(),
                 other => format!("{other:?}"),
             };
             out.push((b.id.clone(), name, source(doc, b).to_string()));
@@ -309,7 +309,7 @@ fn check_shape(doc: &Document) {
                     assert!(src.starts_with('>'), "{}", b.id)
                 }
                 BlockKind::Html => assert!(src.starts_with('<'), "{}: {src:?}", b.id),
-                BlockKind::Footnote => assert!(src.starts_with("[^"), "{}", b.id),
+                BlockKind::Footnote { .. } => assert!(src.starts_with("[^"), "{}", b.id),
                 _ => {}
             }
             if !matches!(b.kind, BlockKind::Code { fence: None, .. }) && !src.is_empty() {
@@ -397,10 +397,11 @@ fn unclosed_fence_runs_to_the_end_of_its_content() {
 }
 
 #[test]
-fn extension_blocks_have_structure_only() {
+fn extension_blocks_have_their_content() {
     let doc = parse_fixture("markdown/blocks.md");
     let table = find(&doc, "b12");
-    assert!(table.children.is_empty() && table.spans.is_empty() && table.rows.is_empty());
+    assert!(table.children.is_empty() && table.spans.is_empty());
+    assert_eq!(table.rows.len(), 2);
     assert_eq!(
         find(&doc, "b13").kind,
         BlockKind::Alert {
@@ -417,9 +418,9 @@ fn unreferenced_footnote_definition_stays_in_source_order() {
     assert_eq!(
         kinds,
         [
-            BlockKind::Footnote,
+            BlockKind::Footnote { label: "a".into() },
             BlockKind::Paragraph,
-            BlockKind::Footnote
+            BlockKind::Footnote { label: "b".into() }
         ]
     );
     check_shape(&doc);

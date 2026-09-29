@@ -138,9 +138,31 @@ pub fn decode(raw: &str) -> String {
 pub fn verify_ranges(doc: &Document, spans: &[Span], parent: (usize, usize)) -> Result<(), String> {
     // A heading's own syntax (`#`s, setext underline) lies before and
     // after its spans.
-    verify_level(doc.text.text(), spans, parent, &|c| {
-        c.is_whitespace() || c == '#' || c == '>'
-    })
+    verify_level(
+        doc.text.text(),
+        spans,
+        parent,
+        &|c| c.is_whitespace() || c == '#' || c == '>',
+        false,
+    )
+}
+
+/// Like [`verify_ranges`] for the spans of one table cell. `parent` runs
+/// from the cell's first source byte to the start of the next cell (or the
+/// end of the row), so only whitespace and pipes may lie around the spans,
+/// and an escaped pipe in code (`\|`) is a pipe in its text.
+pub fn verify_cell_ranges(
+    doc: &Document,
+    spans: &[Span],
+    parent: (usize, usize),
+) -> Result<(), String> {
+    verify_level(
+        doc.text.text(),
+        spans,
+        parent,
+        &|c| c.is_whitespace() || c == '|' || c == '>',
+        true,
+    )
 }
 
 fn verify_level(
@@ -148,6 +170,7 @@ fn verify_level(
     spans: &[Span],
     parent: (usize, usize),
     edge: &dyn Fn(char) -> bool,
+    cell: bool,
 ) -> Result<(), String> {
     let mut prev = parent.0;
     for (i, s) in spans.iter().enumerate() {
@@ -178,9 +201,13 @@ fn verify_level(
                 if !s.text.is_empty() || s.children.is_empty() || n == 0 || own.len() < 2 {
                     return Err(format!("container shape {s:?}"));
                 }
-                verify_level(text, &s.children, (a + 1, e - 1), &|c| {
-                    "*_~>".contains(c) || c.is_whitespace()
-                })?;
+                verify_level(
+                    text,
+                    &s.children,
+                    (a + 1, e - 1),
+                    &|c| "*_~>".contains(c) || c.is_whitespace(),
+                    cell,
+                )?;
                 let l = s.children.last().unwrap().source.end.offset;
                 if !text[l..e].chars().all(|c| "*_~".contains(c)) {
                     return Err(format!("closing delimiters {:?}", &text[l..e]));
@@ -195,6 +222,11 @@ fn verify_level(
                 let norm = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
                 // Quote prefixes inside a multi-line span are part of its source.
                 let unquote = |t: &str| t.replace('>', "");
+                let own = if cell {
+                    own.replace("\\|", "|")
+                } else {
+                    own.to_string()
+                };
                 if norm(&unquote(&s.text)) != norm(&unquote(own.trim_matches('`'))) {
                     return Err(format!("code text {:?} vs {own:?}", s.text));
                 }
@@ -215,7 +247,7 @@ fn verify_level(
                 if own.starts_with('[') {
                     // `[text](..)`, `[text][..]`, `[text]`: the text, then `]`.
                     let l = last.unwrap_or(a + 1);
-                    verify_level(text, &s.children, (a + 1, l), &|c| c.is_whitespace())?;
+                    verify_level(text, &s.children, (a + 1, l), &|c| c.is_whitespace(), cell)?;
                     if !text[l..e].starts_with(']') || !(own.ends_with(')') || own.ends_with(']')) {
                         return Err(format!("link syntax {own:?}"));
                     }
@@ -223,9 +255,15 @@ fn verify_level(
                     if !own.ends_with('>') {
                         return Err(format!("angle autolink {own:?}"));
                     }
-                    verify_level(text, &s.children, (a + 1, e - 1), &|c| c.is_whitespace())?;
+                    verify_level(
+                        text,
+                        &s.children,
+                        (a + 1, e - 1),
+                        &|c| c.is_whitespace(),
+                        cell,
+                    )?;
                 } else {
-                    verify_level(text, &s.children, (a, e), &|c| c.is_whitespace())?;
+                    verify_level(text, &s.children, (a, e), &|c| c.is_whitespace(), cell)?;
                 }
             }
             SpanKind::Image => {
@@ -269,9 +307,43 @@ fn verify_level(
     if parent.1 - prev > 0
         && !gap
             .chars()
-            .all(|c| c.is_whitespace() || "*_~#-=>".contains(c))
+            .all(|c| c.is_whitespace() || "*_~#-=>".contains(c) || (cell && c == '|'))
     {
         return Err(format!("trailing gap {gap:?}"));
+    }
+    Ok(())
+}
+
+/// Exactness of the cell spans of a table block: every cell's spans are
+/// exact and ordered, and only whitespace, pipes and quote markers lie
+/// between them and the row's line. The block covers one line per row,
+/// plus the delimiter row.
+pub fn verify_table(doc: &Document, table: &Block) -> Result<(), String> {
+    use codeless_text::PosSpec;
+    let first = table.source.start.line;
+    let lines = table.source.end.line - first + 1;
+    if lines != table.rows.len() + 1 {
+        return Err(format!("{lines} lines for {} rows", table.rows.len()));
+    }
+    for (i, row) in table.rows.iter().enumerate() {
+        let line = first + if i == 0 { 0 } else { i + 1 };
+        let start = doc
+            .text
+            .resolve(&PosSpec::at_line_col(line, 1))
+            .map_err(|e| format!("{e:?}"))?
+            .offset;
+        let end = start + doc.text.line_text(line).map_or(0, str::len);
+        let mut floor = start.max(table.source.start.offset);
+        let end = end.min(table.source.end.offset);
+        for (c, cell) in row.iter().enumerate() {
+            let Some(last) = cell.last() else { continue };
+            let next = row[c + 1..]
+                .iter()
+                .find_map(|x| x.first())
+                .map_or(end, |s| s.source.start.offset);
+            verify_cell_ranges(doc, cell, (floor, next))?;
+            floor = last.source.end.offset;
+        }
     }
     Ok(())
 }

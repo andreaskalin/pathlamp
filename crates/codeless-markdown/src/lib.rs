@@ -4,8 +4,8 @@
 //! whose blocks are the typed, source-ranged structure of the file:
 //! `heading`, `paragraph`, `list`, `item`, `quote`, `alert`, `code`,
 //! `table`, `rule`, `html` and `footnote`. Paragraphs and headings carry
-//! inline spans (see the `inlines` module docs for their rules); the spans
-//! of other blocks are still empty. [`outline`] lists a document's
+//! inline spans (see the `inlines` module docs for their rules), and the
+//! cells of a table carry theirs in `rows`. [`outline`] lists a document's
 //! headings with GitHub-style slugs. This crate is pure: it does no I/O.
 //!
 //! # Source ranges
@@ -36,6 +36,34 @@
 //!   slice of the store at this range; the parser never interprets it.
 //! * `table`: from the header row's first pipe or cell to the end of the
 //!   last row. `footnote`: from `[^` to the end of its last content.
+//!
+//! # GitHub-flavoured extras
+//!
+//! * `table`: `rows` holds the header row first, then the body rows, each
+//!   a list of cells and each cell the inline spans of its content (with
+//!   links numbered like any other). A cell has no block and no range of
+//!   its own: its spans carry exact ranges, and an empty or missing cell
+//!   is an empty list. Rows are padded to the column count and cut to it,
+//!   as GFM says. `alignments` come from the delimiter row and `widths`
+//!   holds per column the display width of the widest cell's plain text
+//!   (`WidthOptions::default()`), unwrapped. In a cell, comrak reduces
+//!   `\|` to `|` before parsing and reports later positions one byte too
+//!   early per escape; they are mapped back onto the source.
+//! * `item` with `task`: `Some(true)` for `[x]` or `[X]`, `Some(false)`
+//!   for `[ ]`. The marker belongs to the item's range but to none of its
+//!   children: the item's paragraph starts after `[x] `.
+//! * `alert`: `> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING` and `CAUTION`,
+//!   in any case. The `[!KIND] title` line is part of the alert's range
+//!   but not of its children.
+//! * `footnote`: `label` is the definition's label as comrak normalises
+//!   it, and the `target` of the footnote-reference links to it.
+//! * Front matter: a first line of exactly `---` up to the next line of
+//!   exactly `---` is [`Document::front_matter`], delimiters included
+//!   (empty allowed), and is not a block. It is found here rather than by
+//!   comrak, which drops or shifts positions after it and picks a later
+//!   closing line when line endings are mixed; the front matter is
+//!   blanked (same bytes, line endings kept) before comrak sees the text.
+//!   An unclosed `---` is an ordinary thematic break.
 //!
 //! A range never includes a trailing line terminator or trailing blank
 //! lines, and always lies inside its parent's range.
@@ -82,15 +110,19 @@ pub const MAX_DEPTH: usize = 100;
 /// so invalid UTF-8 has already become U+FFFD.
 pub fn parse(path: impl Into<String>, text: TextStore) -> Document {
     let path = path.into();
-    let blocks = blocks::blocks(&text);
-    Document::new(
+    let parsed = blocks::blocks(&text);
+    let doc = Document::new(
         path.clone(),
         DocumentKind::Markdown,
         path,
         INITIAL_REVISION,
         text,
-        blocks,
-    )
+        parsed.blocks,
+    );
+    match parsed.front_matter {
+        Some(range) => doc.with_front_matter(range),
+        None => doc,
+    }
 }
 
 pub(crate) fn options() -> Options<'static> {

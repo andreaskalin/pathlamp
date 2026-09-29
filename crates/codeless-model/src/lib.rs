@@ -41,6 +41,11 @@ pub struct Document {
     pub revision: u64,
     pub text: TextStore,
     pub blocks: Vec<Block>,
+    /// Source range of a leading `---` ... `---` front matter block,
+    /// delimiters included. The YAML is not parsed and the block is not
+    /// part of `blocks`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub front_matter: Option<Range>,
 }
 
 /// The revision a freshly built document starts at.
@@ -65,7 +70,14 @@ impl Document {
             revision,
             text,
             blocks,
+            front_matter: None,
         }
+    }
+
+    /// The document with its front matter range set.
+    pub fn with_front_matter(mut self, range: Range) -> Self {
+        self.front_matter = Some(range);
+        self
     }
 
     /// A document of kind `text`: one `line` block per line of `text`,
@@ -211,11 +223,19 @@ pub enum BlockKind {
     },
     Table {
         alignments: Vec<Alignment>,
+        /// Natural width per column: the display width of the column's
+        /// widest cell (plain text, narrow ambiguous width), unwrapped.
+        /// The layout may recompute it for other width options.
+        widths: Vec<usize>,
     },
     Rule,
     Image,
     Html,
-    Footnote,
+    Footnote {
+        /// The definition's label, `1` for `[^1]:`; equal to the `target`
+        /// of the footnote-reference links that point at it.
+        label: String,
+    },
     Line,
 }
 
