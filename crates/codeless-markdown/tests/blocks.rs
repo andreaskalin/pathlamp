@@ -512,3 +512,41 @@ fn nesting_below_the_cap_is_kept_whole() {
     let doc = parse_str(&src);
     assert_eq!(depth(&doc.blocks), 51);
 }
+
+#[test]
+fn a_paragraphs_trailing_quote_marker_text_is_kept() {
+    for (md, para) in [
+        ("a\n    >", "a\n    >"),
+        ("a\n    >\n", "a\n    >"),
+        ("- a\n      >", "a\n      >"),
+        ("> a\n>     >", "a\n>     >"),
+    ] {
+        let doc = parse_str(md);
+        let paras: Vec<String> = flat(&doc)
+            .into_iter()
+            .filter(|(_, k, _)| k == "paragraph")
+            .map(|(_, _, s)| s)
+            .collect();
+        assert_eq!(paras, [para], "{md:?}");
+        let last = paragraph(&doc.blocks).spans.last().unwrap();
+        assert_eq!(source_of(&doc, last.source), ">", "{md:?}");
+    }
+}
+
+fn paragraph(bs: &[Block]) -> &Block {
+    bs.iter()
+        .find_map(|b| {
+            if b.kind == BlockKind::Paragraph {
+                return Some(b);
+            }
+            b.children
+                .iter()
+                .any(|c| c.kind == BlockKind::Paragraph || !c.children.is_empty())
+                .then(|| paragraph(&b.children))
+        })
+        .expect("a paragraph")
+}
+
+fn source_of(doc: &Document, r: codeless_text::Range) -> &str {
+    &doc.text.text()[r.start.offset..r.end.offset]
+}

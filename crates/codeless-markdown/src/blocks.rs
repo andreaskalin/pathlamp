@@ -70,6 +70,20 @@ fn push_child(stack: &mut [(Block, Option<Node<'_>>)], top: &mut Vec<Block>, blo
     }
 }
 
+/// How many quotes (or alerts) enclose `node`: the most `>` markers a
+/// line of its source can carry that are not content.
+fn quote_depth(node: Node<'_>) -> usize {
+    node.ancestors()
+        .skip(1)
+        .filter(|n| {
+            matches!(
+                n.data.borrow().value,
+                NodeValue::BlockQuote | NodeValue::Alert(_)
+            )
+        })
+        .count()
+}
+
 fn is_container(node: Node<'_>) -> bool {
     matches!(
         node.data.borrow().value,
@@ -144,7 +158,11 @@ impl Ctx<'_> {
             (sp.start.line, sp.start.column),
             (sp.end.line, sp.end.column),
             parent,
-            !matches!(kind, BlockKind::Code { .. } | BlockKind::Html),
+            if matches!(kind, BlockKind::Code { .. } | BlockKind::Html) {
+                0
+            } else {
+                quote_depth(node)
+            },
         );
         let inline = matches!(kind, BlockKind::Paragraph | BlockKind::Heading { .. });
         drop(ast);
@@ -188,7 +206,7 @@ impl Ctx<'_> {
         start: (usize, usize),
         end: (usize, usize),
         parent: Range,
-        markers: bool,
+        markers: usize,
     ) -> Range {
         let s = self.text.text();
         let (mut a, mut b) = self.offsets(start, end);
@@ -209,19 +227,22 @@ impl Ctx<'_> {
 }
 
 /// Move `end` back over trailing line terminators and whitespace-only
-/// lines, never past `start`. With `markers`, a line holding only
-/// whitespace and `>` quote markers counts as blank too (comrak ends a
-/// list inside a quote on the quote's empty `>` line); code and html
-/// blocks keep such lines, as they are content there.
-fn trim_end(s: &str, start: usize, mut end: usize, markers: bool) -> usize {
+/// lines, never past `start`. A line holding only whitespace and at most
+/// `markers` `>` characters counts as blank too: they are the markers of
+/// the enclosing quotes (comrak ends a list inside a quote on the quote's
+/// empty `>` line). Code and html blocks pass 0, as such lines are
+/// content there; a `>` beyond the enclosing quotes is text and stays.
+fn trim_end(s: &str, start: usize, mut end: usize, markers: usize) -> usize {
     loop {
         let body = s[start..end].trim_end_matches(['\n', '\r']);
         end = start + body.len();
         let line_start = s[start..end]
             .rfind(['\n', '\r'])
             .map_or(start, |i| start + i + 1);
-        let blank = |c: char| c.is_whitespace() || (markers && c == '>');
-        if line_start > start && s[line_start..end].chars().all(blank) {
+        let line = &s[line_start..end];
+        let blank = line.chars().all(|c| c.is_whitespace() || c == '>')
+            && line.matches('>').count() <= markers;
+        if line_start > start && blank {
             end = line_start;
         } else {
             return end;
