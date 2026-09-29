@@ -148,13 +148,13 @@ A document is a tree of **blocks** containing **spans**.
 
 ```
 Document
-├─ id, kind, path, revision
+├─ id, kind, path, revision, front_matter?  (source range of a leading --- block; never a block)
 ├─ text: TextStore                 (the file's content; escaped in JSON, sanitised as raw text)
 └─ blocks: [Block]
      Block { id, kind, source: Range, children | spans | rows }
         kind: heading(level) | paragraph | list(ordered, start, tight)
             | item(task?) | quote | alert(kind) | code(lang, fence)
-            | table(alignments) | rule | image | html | footnote | line
+            | table(alignments, widths) | rule | image | html | footnote(label) | line
      Span  { kind, source: Range, text, class?, link?, children }
         kind: text | emphasis | strong | strike | code | link | image
             | break | token

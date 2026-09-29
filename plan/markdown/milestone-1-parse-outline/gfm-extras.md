@@ -36,19 +36,19 @@ render instead of stubs.
 
 ## Acceptance criteria
 
-- [ ] A GFM table fixture with `:--`, `:-:` and `--:` alignment
+- [x] A GFM table fixture with `:--`, `:-:` and `--:` alignment
       markers parses into a table block with rows, cells and
       per-column alignment matching the source.
-- [ ] A table's natural width per column equals the unicode-width of
+- [x] A table's natural width per column equals the unicode-width of
       its widest cell, verified against a fixture with wide (CJK)
       characters.
-- [ ] `- [x] done` and `- [ ] todo` parse with `task` set to checked
+- [x] `- [x] done` and `- [ ] todo` parse with `task` set to checked
       and unchecked respectively.
-- [ ] A `> [!NOTE] …` block parses into an `alert` block with
+- [x] A `> [!NOTE] …` block parses into an `alert` block with
       `kind: "note"`.
-- [ ] Front matter at the top of a file parses into a metadata block
+- [x] Front matter at the top of a file parses into a metadata block
       and does not appear in the document's regular blocks.
-- [ ] `[^1]: text` parses into a `footnote` block whose id matches
+- [x] `[^1]: text` parses into a `footnote` block whose id matches
       the corresponding `[^1]` reference link from the `links` story.
 
 ## Execution notes
