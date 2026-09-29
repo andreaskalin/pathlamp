@@ -34,14 +34,14 @@ representation of a key instead of re-parsing strings.
 
 ## Acceptance criteria
 
-- [ ] `parse("ctrl-i")` and `parse("tab")` return the same `Key`.
-- [ ] `format(parse("ctrl-i"))` returns `"tab"`, never `"ctrl-i"`.
-- [ ] `parse("ctrl-m") == parse("enter")` and
+- [x] `parse("ctrl-i")` and `parse("tab")` return the same `Key`.
+- [x] `format(parse("ctrl-i"))` returns `"tab"`, never `"ctrl-i"`.
+- [x] `parse("ctrl-m") == parse("enter")` and
       `parse("ctrl-[") == parse("esc")`.
-- [ ] `parse("ctrl-h") != parse("backspace")`.
-- [ ] `parse("ctl-j")` (unknown modifier spelling) returns an error,
+- [x] `parse("ctrl-h") != parse("backspace")`.
+- [x] `parse("ctl-j")` (unknown modifier spelling) returns an error,
       not a panic.
-- [ ] Property test: for every canonical `Key` k,
+- [x] Property test: for every canonical `Key` k,
       `parse(format(k)) == k`.
 
 ## Execution notes
