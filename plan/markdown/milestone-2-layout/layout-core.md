@@ -34,18 +34,18 @@ render a document and map screen cells back to source text.
 
 ## Acceptance criteria
 
-- [ ] `layout` on a single-paragraph document returns a `Layout`
+- [x] `layout` on a single-paragraph document returns a `Layout`
       whose `Run`s concatenate to the paragraph's plain text.
-- [ ] Property test: for a corpus of paragraph fixtures, every source
+- [x] Property test: for a corpus of paragraph fixtures, every source
       offset inside a rendered run maps through `PositionMap` to a
       `(line, column)` cell, and that cell maps back to the same
       source offset.
-- [ ] Calling `layout` twice on the same document, width, options and
+- [x] Calling `layout` twice on the same document, width, options and
       glyphs produces identical output.
-- [ ] Laying out only a subset of blocks (incremental mode) for a
+- [x] Laying out only a subset of blocks (incremental mode) for a
       multi-block document produces the same `Line`s for those
       blocks as laying out the whole document.
-- [ ] `layout` on an empty document returns an empty `Layout` without
+- [x] `layout` on an empty document returns an empty `Layout` without
       panicking, and performs no I/O (verified by a test double that
       fails on any file-system or network call).
 
