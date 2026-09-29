@@ -43,19 +43,19 @@ end to end instead of asserted from reading the code.
 
 ## Acceptance criteria
 
-- [ ] `Harness::spawn` starts `codeless --help` and `screen()` shows
+- [x] `Harness::spawn` starts `codeless --help` and `screen()` shows
       the expected first line within the timeout.
-- [ ] `send_keys` followed by `wait_for` observes a key's effect on
+- [x] `send_keys` followed by `wait_for` observes a key's effect on
       the modelled screen without any `sleep` in the test.
-- [ ] `resize` changes the reported terminal size inside the child
+- [x] `resize` changes the reported terminal size inside the child
       (verified through a probe command) and the harness does not
       hang if the child never redraws.
-- [ ] `signal(SIGTSTP)` is delivered to the child process and
+- [x] `signal(SIGTSTP)` is delivered to the child process and
       `signal(SIGCONT)` resumes it; both are observable through
       `wait_for`.
-- [ ] The byte-at-a-time helper reassembles a split CSI sequence
+- [x] The byte-at-a-time helper reassembles a split CSI sequence
       identically to sending it whole.
-- [ ] Two harness runs with the same script produce byte-identical
+- [x] Two harness runs with the same script produce byte-identical
       `screen()` snapshots (no wall-clock or PID leakage into output).
 
 ## Execution notes
