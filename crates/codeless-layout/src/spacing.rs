@@ -25,10 +25,12 @@ use crate::builder::Builder;
 use codeless_model::{Block, BlockKind};
 
 /// Blank lines above the top-level block of `kind` at document position
-/// `index` (0 for the first block).
+/// `index` (0 for the first block). The `line` blocks of a text document
+/// follow each other directly; a blank source line is its own block.
 pub fn blank_lines_above(kind: &BlockKind, index: usize) -> usize {
     match kind {
         _ if index == 0 => 0,
+        BlockKind::Line => 0,
         BlockKind::Heading { .. } => 2,
         _ => 1,
     }
