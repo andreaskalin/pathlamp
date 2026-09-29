@@ -40,9 +40,11 @@
 //! | `html.block` | the source lines of an HTML block (fallback) |
 //! | `heading.N`, `heading.N.prefix`, `heading.N.<class>` | a heading's text, its kept `#` prefix, and inline markup inside it (see `heading.rs`) |
 //! | `prefix` | generic indentation (a hanging indent) |
+//! | `quote.bar`, `alert.<kind>` | the bar of a quote, and of an alert of that kind (see `quote.rs`) |
+//! | `alert.<kind>.title` | an alert's label line |
 //! | `rule` | the run of a horizontal rule |
 //!
-//! Later stories add theirs (`alert.<kind>`, list markers, frames).
+//! Later stories add theirs (frames).
 //!
 //! # Block dispatch
 //!
@@ -97,6 +99,7 @@ mod inline;
 mod list;
 mod map;
 mod paragraph;
+mod quote;
 pub mod spacing;
 mod wrap;
 
@@ -256,8 +259,7 @@ pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
         // An item is laid out by its list (`list.rs`); the model has no
         // item outside one.
         BlockKind::Item { .. } => fallback::lay_out(b, text, block),
-        BlockKind::Quote => fallback::lay_out(b, text, block),
-        BlockKind::Alert { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Quote | BlockKind::Alert { .. } => quote::lay_out(b, text, block),
         BlockKind::Code { .. } => fallback::lay_out(b, text, block),
         BlockKind::Table { .. } => fallback::lay_out(b, text, block),
         BlockKind::Rule => heading::lay_out_rule(b, block),

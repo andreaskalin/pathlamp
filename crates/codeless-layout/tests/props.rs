@@ -85,7 +85,11 @@ fn nasty() -> impl Strategy<Value = String> {
 /// Text a container adds to the start of a line: list markers and
 /// indentation.
 fn is_prefix(class: &str) -> bool {
-    class == "prefix" || class.ends_with(".prefix") || class.starts_with("list.")
+    class == "prefix"
+        || class.ends_with(".prefix")
+        || class.starts_with("list.")
+        || class == "quote.bar"
+        || (class.starts_with("alert.") && !class.ends_with(".title"))
 }
 
 /// The text of a line without its leading prefix.
@@ -131,6 +135,64 @@ fn listish() -> impl Strategy<Value = String> {
         format!("{pad}{m}{t}\n{sep}")
     });
     prop::collection::vec(line, 1..8).prop_map(|v| v.concat())
+}
+
+/// Quotes and alerts nested in each other and in lists, built as a tree
+/// and rendered with the container prefix on every line (no lazy
+/// continuation lines, whose source ranges the parser gets wrong).
+fn quoteish() -> impl Strategy<Value = String> {
+    let text = prop_oneof![
+        4 => "[a-z]{1,6}( [a-z]{1,6}){0,5}".boxed(),
+        1 => lit("日本語 日本語 日本語"),
+        1 => lit("a  \nb"),
+        1 => lit("**bold** `code` \\* &amp;"),
+        1 => lit("\tx\x1b[31mred"),
+    ];
+    let leaf = prop_oneof![
+        5 => text,
+        1 => lit("```\ncode line\n```"),
+        1 => lit("# head"),
+    ];
+    let alert = prop_oneof![
+        Just("[!NOTE]"),
+        Just("[!tip]"),
+        Just("[!IMPORTANT]"),
+        Just("[!Warning]"),
+        Just("[!CAUTION]"),
+        Just("[!NOTE] title"),
+        Just("[!Warning] abc def ghi"),
+        Just("[!TIP]  日本 title \\* x "),
+    ];
+    let marker = prop_oneof![Just("- "), Just("1. "), Just("10. "), Just("- [ ] "),];
+    leaf.prop_recursive(4, 24, 3, move |inner| {
+        let kids = prop::collection::vec(inner, 1..3);
+        prop_oneof![
+            kids.clone()
+                .prop_map(|k| prefixed(&k.join("\n\n"), "> ", "> ")),
+            (alert.clone(), kids.clone())
+                .prop_map(|(a, k)| { prefixed(&format!("{a}\n{}", k.join("\n\n")), "> ", "> ") }),
+            (marker.clone(), kids)
+                .prop_map(|(m, k)| { prefixed(&k.join("\n\n"), m, &" ".repeat(m.len())) }),
+        ]
+    })
+    .prop_map(|s| format!("{s}\n"))
+}
+
+/// `text` with `first` before its first line and `rest` before the
+/// others (blank lines get the prefix without trailing space).
+fn prefixed(text: &str, first: &str, rest: &str) -> String {
+    text.lines()
+        .enumerate()
+        .map(|(i, l)| {
+            let p = if i == 0 { first } else { rest };
+            if l.is_empty() {
+                p.trim_end().to_string()
+            } else {
+                format!("{p}{l}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn paragraphs(blocks: &[Block], out: &mut Vec<Block>) {
@@ -211,19 +273,55 @@ fn runs_concatenate_to_plain_text(d: &Document, l: &Layout, w: usize) -> Result<
     Ok(())
 }
 
-/// The lines of the paragraph `p` itself: the blank lines above a
-/// top-level block are lines of its id, and are left out.
+/// The lines of the paragraph `p` itself: the blank lines above a block
+/// (top-level, or between the children of a quote or alert) are lines of
+/// its id, and are left out. (Those between the blocks of a list belong
+/// to the list.)
 fn own_lines<'l>(d: &Document, l: &'l Layout, p: &Block) -> Vec<&'l codeless_layout::Line> {
-    let gap = d
-        .blocks
-        .iter()
-        .position(|b| b.id == p.id)
-        .map_or(0, |i| spacing::blank_lines_above(&p.kind, i));
+    let gap = match d.blocks.iter().position(|b| b.id == p.id) {
+        Some(i) => spacing::blank_lines_above(&p.kind, i),
+        None => {
+            let parent = p.id.rsplit_once('.').map_or("", |(parent, _)| parent);
+            let parent = block(&d.blocks, parent).expect("parent exists");
+            let later = parent.children.first().is_some_and(|c| c.id != p.id);
+            match parent.kind {
+                BlockKind::Quote | BlockKind::Alert { .. } if later => {
+                    spacing::nested_blank_lines()
+                }
+                _ => 0,
+            }
+        }
+    };
     l.lines
         .iter()
         .filter(|line| line.block == p.id)
         .skip(gap)
         .collect()
+}
+
+/// No line, blank and label lines included, is wider than `w`, but for
+/// the documented overflow: a prefix as wide as the width leaves room for
+/// one unit, and a wide grapheme at width 1. Code, HTML and tables are
+/// not wrapped, and are left out.
+fn every_line_fits(d: &Document, l: &Layout, w: usize) -> Result<(), TestCaseError> {
+    for line in &l.lines {
+        let kind = &block(&d.blocks, &line.block)
+            .expect("line block exists")
+            .kind;
+        if matches!(
+            kind,
+            BlockKind::Code { .. } | BlockKind::Html | BlockKind::Table { .. } | BlockKind::Line
+        ) {
+            continue;
+        }
+        prop_assert!(
+            width(line) <= w || w < 2 || width(line) <= prefix_width(line) + 2,
+            "{:?} at {}",
+            text(line),
+            w
+        );
+    }
+    Ok(())
 }
 
 fn runs_are_sanitised(l: &Layout) -> Result<(), TestCaseError> {
@@ -352,6 +450,47 @@ fn letters_round_trip(md: &str, d: &Document, l: &Layout) -> Result<(), TestCase
     Ok(())
 }
 
+/// Every letter of an alert's title (after its `[!KIND]` marker) maps to
+/// a cell that shows it.
+fn alert_titles_round_trip(md: &str, d: &Document, l: &Layout) -> Result<(), TestCaseError> {
+    fn alerts<'a>(blocks: &'a [Block], out: &mut Vec<&'a Block>) {
+        for b in blocks {
+            if matches!(b.kind, BlockKind::Alert { .. }) {
+                out.push(b);
+            }
+            alerts(&b.children, out);
+        }
+    }
+    let mut all = Vec::new();
+    alerts(&d.blocks, &mut all);
+    for a in all {
+        let (s, e) = (a.source.start.offset, a.source.end.offset);
+        let line_end = md[s..e].find('\n').map_or(e, |n| s + n);
+        let Some(close) = md[s..line_end].find(']') else {
+            continue;
+        };
+        for o in s + close + 1..line_end {
+            let ch = md.as_bytes()[o];
+            if !ch.is_ascii_lowercase() {
+                continue;
+            }
+            let c = l.map.to_cell(o).expect("a letter has a cell");
+            prop_assert_eq!(l.map.to_source(c), Some(o), "title letter at {}", o);
+            let shown: Vec<String> = cells(&l.lines[c.line])
+                .into_iter()
+                .filter(|(col, _)| *col == c.col)
+                .map(|(_, g)| g)
+                .collect();
+            prop_assert!(
+                shown.iter().any(|g| g.starts_with(ch as char)),
+                "{:?}",
+                shown
+            );
+        }
+    }
+    Ok(())
+}
+
 fn top(id: &str) -> &str {
     id.split('.').next().unwrap()
 }
@@ -424,6 +563,21 @@ proptest! {
     }
 
     #[test]
+    fn quotes_and_alerts_lay_out_exactly(md in quoteish(), w in any_width(), glyphs in prop::sample::select(vec![Glyphs::Unicode, Glyphs::Basic, Glyphs::Ascii]), mask in prop::collection::vec(any::<bool>(), 1..4)) {
+        let d = doc(&md);
+        let l = layout(&d, w, &LayoutOptions::default(), glyphs);
+        runs_concatenate_to_plain_text(&d, &l, w)?;
+        runs_are_sanitised(&l)?;
+        cells_round_trip(&d, &l, true)?;
+        every_offset_maps_to_a_cell(&d, &l)?;
+        letters_round_trip(&md, &d, &l)?;
+        every_line_fits(&d, &l, w)?;
+        alert_titles_round_trip(&md, &d, &l)?;
+        prop_assert_eq!(&layout(&d, w, &LayoutOptions::default(), glyphs), &l, "deterministic");
+        incremental_agrees(&d, &l, &mask, w, glyphs)?;
+    }
+
+    #[test]
     fn anything_lays_out_validly(md in nasty(), w in any_width(), mask in prop::collection::vec(any::<bool>(), 1..4)) {
         let d = doc(&md);
         let l = lay(&d, w);
@@ -444,6 +598,7 @@ fn fixtures_lay_out_exactly() {
         include_str!("../../../fixtures/markdown/blocks.md"),
         include_str!("../../../fixtures/markdown/prompt.md"),
         include_str!("../../../fixtures/markdown/nested-lists.md"),
+        include_str!("../../../fixtures/markdown/gfm.md"),
         include_str!("../../../fixtures/text/cjk.txt"),
         include_str!("../../../fixtures/text/emoji.txt"),
         include_str!("../../../fixtures/text/combining-chars.txt"),

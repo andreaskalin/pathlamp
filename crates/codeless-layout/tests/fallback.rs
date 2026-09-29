@@ -31,12 +31,29 @@ fn source_lines_are_sanitised() {
 
 #[test]
 fn container_children_are_laid_out_with_their_own_ids() {
+    // A footnote has no layout of its own yet; its children keep their ids.
+    let l = lay(&doc("text[^1]\n\n[^1]: one\n\n    two"));
+    let ids: Vec<_> = l.lines.iter().map(|l| l.block.as_str()).collect();
+    assert!(ids.iter().any(|id| id.starts_with("b2.")), "{ids:?}");
+}
+
+#[test]
+fn quote_children_are_laid_out_with_their_own_ids_under_bars() {
     let l = lay(&doc(
         "> quoted *text*\n>\n> > inner one\n> >\n> > inner two",
     ));
-    assert_eq!(texts(&l), vec!["quoted text", "inner one", "inner two"]);
+    assert_eq!(
+        texts(&l),
+        vec![
+            "│ quoted text",
+            "│ ",
+            "│ │ inner one",
+            "│ │ ",
+            "│ │ inner two"
+        ]
+    );
     let ids: Vec<_> = l.lines.iter().map(|l| l.block.as_str()).collect();
-    assert_eq!(ids, vec!["b1.1", "b1.2.1", "b1.2.2"]);
+    assert_eq!(ids, vec!["b1.1", "b1.2", "b1.2.1", "b1.2.2", "b1.2.2"]);
 }
 
 #[test]
