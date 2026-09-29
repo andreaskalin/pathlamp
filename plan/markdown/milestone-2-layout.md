@@ -51,6 +51,6 @@ codeless render idea-review.md --width 40 --glyphs ascii
 * [x] [Quotes and alerts](milestone-2-layout/quotes-and-alerts.md) — 2 pts
 * [x] [Code block frames](milestone-2-layout/code-frames.md) — 3 pts
 * [x] [Themes](milestone-2-layout/themes.md) — 5 pts
-* [ ] [Plain rendering](milestone-2-layout/render-plain.md) — 3 pts
+* [x] [Plain rendering](milestone-2-layout/render-plain.md) — 3 pts
 
 Total: 28 pts

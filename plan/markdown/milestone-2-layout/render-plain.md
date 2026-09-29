@@ -31,18 +31,18 @@ terminal UI running.
 
 ## Acceptance criteria
 
-- [ ] `codeless render FILE --width 80` prints the laid-out document
+- [x] `codeless render FILE --width 80` prints the laid-out document
       as plain text to stdout with exit status 0.
-- [ ] `codeless render FILE --width 40 --glyphs ascii` uses only
+- [x] `codeless render FILE --width 40 --glyphs ascii` uses only
       ASCII box-drawing characters, verified against a fixture
       containing a code block.
-- [ ] The layout call behind `codeless render` is one function the
+- [x] The layout call behind `codeless render` is one function the
       virtual client can call too. (`view.render` returning the same
       text through the dispatcher moved to tui/milestone-1
       `document-view`, which owns `view.render`.)
-- [ ] Snapshot tests cover every milestone-2 fixture at widths 40,
+- [x] Snapshot tests cover every milestone-2 fixture at widths 40,
       80 and 120 columns.
-- [ ] Piping `codeless FILE` to a non-tty stdout produces the same
+- [x] Piping `codeless FILE` to a non-tty stdout produces the same
       output as `codeless render FILE` at the inherited width.
 
 ## Execution notes

@@ -103,7 +103,7 @@ Design stances:
   Demo: `codeless run doc.outline` and `doc.links` on a fixture,
   piped through `jq`.
 
-* [ ] **Milestone 2 — Layout** ([milestone-2-layout.md](milestone-2-layout.md)) — 28 pts
+* [x] **Milestone 2 — Layout** ([milestone-2-layout.md](milestone-2-layout.md)) — 28 pts
   The pure layout engine: headings, lists, quotes, alerts and framed
   code blocks laid out to look like markless, with a two-way
   position map, built-in dark and light themes, and plain-text
