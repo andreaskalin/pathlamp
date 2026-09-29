@@ -22,7 +22,19 @@ fn ping_returns_an_empty_object() {
 fn every_command_is_registered_once_in_the_session() {
     let session = Session::new();
     let names: Vec<&str> = session.registry().commands().map(|c| c.name()).collect();
-    assert_eq!(names, ["doc.parse", "doc.text", "rpc.discover", "rpc.ping"]);
+    assert_eq!(
+        names,
+        [
+            "doc.parse",
+            "doc.text",
+            "keys.bind",
+            "keys.effective",
+            "keys.profile",
+            "keys.unbind",
+            "rpc.discover",
+            "rpc.ping"
+        ]
+    );
 }
 
 #[test]

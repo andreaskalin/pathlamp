@@ -4,10 +4,12 @@
 
 mod context;
 mod key;
+mod layers;
 mod sequence;
 
 pub use context::{Context, ContextParseError, ContextStack, ContextView, Keymap};
 pub use key::{Key, KeyCode, KeyParseError, Modifiers, format, parse};
+pub use layers::{Effective, Entry, Layer, Layers, Origin, notation};
 pub use sequence::{
     BindError, Bindings, DEFAULT_TIMEOUT, KeyLookup, Lookup, MAX_COUNT, Outcome, Resolution,
     Resolver,

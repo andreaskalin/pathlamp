@@ -6,6 +6,7 @@
 
 mod commands;
 pub mod discovery;
+mod placeholder_keymap;
 mod session;
 pub mod wire;
 

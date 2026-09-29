@@ -39,7 +39,19 @@ fn methods_are_every_command_sorted_by_name() {
         .iter()
         .map(|m| m["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["doc.parse", "doc.text", "rpc.discover", "rpc.ping"]);
+    assert_eq!(
+        names,
+        [
+            "doc.parse",
+            "doc.text",
+            "keys.bind",
+            "keys.effective",
+            "keys.profile",
+            "keys.unbind",
+            "rpc.discover",
+            "rpc.ping"
+        ]
+    );
 }
 
 #[test]

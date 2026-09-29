@@ -1,0 +1,219 @@
+//! `keys.effective`, `keys.bind`, `keys.unbind` and `keys.profile`,
+//! through `Session::dispatch`.
+
+use codeless_command::code;
+use codeless_core::Session;
+use serde_json::{Value, json};
+
+fn effective(session: &mut Session, context: &str) -> Vec<(String, String, String, String)> {
+    let result = session
+        .dispatch("keys.effective", json!({ "context": context }))
+        .unwrap();
+    result["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| {
+            let s = |k: &str| b[k].as_str().unwrap().to_string();
+            (s("keys"), s("command"), s("origin"), s("context"))
+        })
+        .collect()
+}
+
+fn find(
+    bindings: &[(String, String, String, String)],
+    keys: &str,
+) -> Option<(String, String, String)> {
+    bindings
+        .iter()
+        .find(|b| b.0 == keys)
+        .map(|b| (b.1.clone(), b.2.clone(), b.3.clone()))
+}
+
+fn dispatch(session: &mut Session, method: &str, params: Value) -> Value {
+    session.dispatch(method, params).unwrap()
+}
+
+#[test]
+fn a_base_only_binding_is_listed_with_origin_base() {
+    let mut session = Session::new();
+    let bindings = effective(&mut session, "document");
+    assert_eq!(
+        find(&bindings, "pgdn"),
+        Some((
+            "view.scroll unit=page".into(),
+            "base".into(),
+            "document".into()
+        ))
+    );
+}
+
+#[test]
+fn the_default_profile_is_vi_and_omitted_context_means_document() {
+    let mut session = Session::new();
+    let all = dispatch(&mut session, "keys.effective", json!({}));
+    let with = dispatch(
+        &mut session,
+        "keys.effective",
+        json!({"context": "document"}),
+    );
+    assert_eq!(all, with);
+    let bindings = effective(&mut session, "document");
+    assert_eq!(find(&bindings, "j").unwrap().1, "profile:vi");
+}
+
+#[test]
+fn a_user_binding_overrides_base_and_is_reported_as_user() {
+    let mut session = Session::new();
+    let result = dispatch(
+        &mut session,
+        "keys.bind",
+        json!({"context": "document", "keys": "pgdn", "command": "view.goto target=bottom"}),
+    );
+    assert_eq!(result, json!({}));
+    let bindings = effective(&mut session, "document");
+    assert_eq!(
+        find(&bindings, "pgdn"),
+        Some((
+            "view.goto target=bottom".into(),
+            "user".into(),
+            "document".into()
+        ))
+    );
+}
+
+#[test]
+fn unbind_makes_a_base_key_absent_not_reset() {
+    let mut session = Session::new();
+    let result = dispatch(
+        &mut session,
+        "keys.unbind",
+        json!({"context": "document", "keys": "pgdn"}),
+    );
+    assert_eq!(result, json!({}));
+    assert_eq!(find(&effective(&mut session, "document"), "pgdn"), None);
+}
+
+#[test]
+fn unbind_removes_a_user_binding_and_reveals_the_lower_layer() {
+    let mut session = Session::new();
+    let params = json!({"context": "document", "keys": "pgdn"});
+    dispatch(
+        &mut session,
+        "keys.bind",
+        json!({"context": "document", "keys": "pgdn", "command": "x.y"}),
+    );
+    dispatch(&mut session, "keys.unbind", params);
+    assert_eq!(
+        find(&effective(&mut session, "document"), "pgdn")
+            .unwrap()
+            .1,
+        "base"
+    );
+}
+
+#[test]
+fn profile_swaps_the_profile_layer_for_every_context() {
+    let mut session = Session::new();
+    let before = effective(&mut session, "document");
+    assert!(find(&before, "ctrl-v").is_none());
+    let result = dispatch(&mut session, "keys.profile", json!({"name": "emacs"}));
+    assert_eq!(result, json!({}));
+    let after = effective(&mut session, "document");
+    assert_eq!(find(&after, "ctrl-v").unwrap().1, "profile:emacs");
+    assert!(find(&after, "j").is_none());
+    // Base bindings stay, the user layer survives a profile swap.
+    assert_eq!(find(&after, "pgdn").unwrap().1, "base");
+    dispatch(
+        &mut session,
+        "keys.bind",
+        json!({"context": "document", "keys": "z", "command": "a.b"}),
+    );
+    dispatch(&mut session, "keys.profile", json!({"name": "less"}));
+    assert_eq!(
+        find(&effective(&mut session, "document"), "z").unwrap().1,
+        "user"
+    );
+}
+
+#[test]
+fn a_falling_through_context_reports_document_bindings_with_their_context() {
+    let mut session = Session::new();
+    let toc = effective(&mut session, "toc");
+    assert_eq!(find(&toc, "pgdn").unwrap().2, "document");
+    let dir = effective(&mut session, "dir");
+    assert_eq!(
+        find(&dir, "enter").unwrap(),
+        ("dir.enter".into(), "base".into(), "dir".into())
+    );
+    // `enter` in dir hides document's `enter` (view.follow in vi).
+    assert_eq!(dir.iter().filter(|b| b.0 == "enter").count(), 1);
+    assert!(effective(&mut session, "prompt").is_empty());
+}
+
+#[test]
+fn malformed_notation_is_invalid_params_and_changes_nothing() {
+    let mut session = Session::new();
+    let before = effective(&mut session, "document");
+    for keys in ["", "Ctrl-O", "ctrl-", "gg-", "nope-x"] {
+        let err = session
+            .dispatch(
+                "keys.bind",
+                json!({"context": "document", "keys": keys, "command": "a.b"}),
+            )
+            .unwrap_err();
+        assert_eq!(err.code(), code::INVALID_PARAMS, "{keys:?}");
+        assert_eq!(err.kind(), "keys.invalid_notation", "{keys:?}");
+        let err = session
+            .dispatch("keys.unbind", json!({"context": "document", "keys": keys}))
+            .unwrap_err();
+        assert_eq!(err.kind(), "keys.invalid_notation", "{keys:?}");
+    }
+    assert_eq!(effective(&mut session, "document"), before);
+}
+
+#[test]
+fn unknown_context_and_profile_are_invalid_params_with_a_kind() {
+    let mut session = Session::new();
+    for (method, params, kind) in [
+        (
+            "keys.effective",
+            json!({"context": "nope"}),
+            "keys.unknown_context",
+        ),
+        (
+            "keys.bind",
+            json!({"context": "nope", "keys": "j", "command": "a.b"}),
+            "keys.unknown_context",
+        ),
+        (
+            "keys.unbind",
+            json!({"context": "nope", "keys": "j"}),
+            "keys.unknown_context",
+        ),
+        (
+            "keys.profile",
+            json!({"name": "nano"}),
+            "keys.unknown_profile",
+        ),
+    ] {
+        let err = session.dispatch(method, params).unwrap_err();
+        assert_eq!(err.code(), code::INVALID_PARAMS, "{method}");
+        assert_eq!(err.kind(), kind, "{method}");
+    }
+    let bindings = effective(&mut session, "document");
+    assert_eq!(find(&bindings, "j").unwrap().1, "profile:vi");
+}
+
+#[test]
+fn every_placeholder_layer_uses_only_safe_keys_in_base() {
+    let mut session = Session::new();
+    dispatch(&mut session, "keys.profile", json!({"name": "less"}));
+    for context in ["document", "dir", "toc", "results"] {
+        for (keys, _, origin, _) in effective(&mut session, context) {
+            if origin == "base" {
+                assert!(!keys.contains("ctrl-") && !keys.contains("alt-"), "{keys}");
+            }
+        }
+    }
+}

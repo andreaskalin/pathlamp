@@ -312,7 +312,76 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
         .iter()
         .map(|m| m["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["doc.parse", "doc.text", "rpc.discover", "rpc.ping"]);
+    assert_eq!(
+        names,
+        [
+            "doc.parse",
+            "doc.text",
+            "keys.bind",
+            "keys.effective",
+            "keys.profile",
+            "keys.unbind",
+            "rpc.discover",
+            "rpc.ping"
+        ]
+    );
     let parse = methods.iter().find(|m| m["name"] == "doc.parse").unwrap();
     assert_eq!(parse["x-params-schema"]["required"], json!(["path"]));
+}
+
+fn origins(response: &Value) -> Vec<(String, String)> {
+    response["result"]["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| {
+            (
+                b["keys"].as_str().unwrap().to_string(),
+                b["origin"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn keys_profile_then_effective_in_one_batch_reflects_the_emacs_profile() {
+    let input = [
+        r#"{"jsonrpc":"2.0","id":1,"method":"keys.effective","params":{"context":"document"}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"keys.profile","params":{"name":"emacs"}}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"keys.effective","params":{"context":"document"}}"#,
+        r#"{"jsonrpc":"2.0","id":4,"method":"keys.bind","params":{"context":"document","keys":"Ctrl-O","command":"a.b"}}"#,
+    ]
+    .join("\n");
+    let output = run_with_stdin(&["--batch"], &input);
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<Value> = stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 4, "{stdout}");
+    let vi = origins(&lines[0]);
+    assert!(vi.contains(&("j".into(), "profile:vi".into())));
+    assert_eq!(lines[1]["result"], json!({}));
+    let emacs = origins(&lines[2]);
+    assert!(emacs.contains(&("ctrl-v".into(), "profile:emacs".into())));
+    assert!(!emacs.iter().any(|(k, _)| k == "j"));
+    assert!(emacs.contains(&("pgdn".into(), "base".into())));
+    assert_eq!(lines[3]["error"]["code"], -32602);
+    assert_eq!(lines[3]["error"]["data"]["kind"], "keys.invalid_notation");
+}
+
+#[test]
+fn keys_effective_through_run_lists_base_bindings_with_their_origin() {
+    let output = run(&["keys.effective", "context=document"]);
+    assert_eq!(output.status.code(), Some(0));
+    let bindings = stdout_json(&output)["bindings"].clone();
+    let pgdn = bindings
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["keys"] == "pgdn")
+        .unwrap();
+    assert_eq!(pgdn["origin"], "base");
+    assert_eq!(pgdn["context"], "document");
 }

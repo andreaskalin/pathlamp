@@ -6,12 +6,13 @@ use codeless_command::{RegisterError, Registry};
 use crate::discovery::{self, Discovery};
 
 mod doc;
+mod keys;
 mod rpc;
 
 type Register = fn(&mut Registry) -> Result<(), RegisterError>;
 
 /// Each namespace's registration function.
-const NAMESPACES: [Register; 2] = [rpc::register, doc::register];
+const NAMESPACES: [Register; 3] = [rpc::register, doc::register, keys::register];
 
 /// Registers every command, then fills the [`Discovery`] slot that
 /// `rpc.discover` serves from the finished registry. This is the one

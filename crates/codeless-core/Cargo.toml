@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 codeless-command.workspace = true
+codeless-keymap.workspace = true
 codeless-model.workspace = true
 codeless-text.workspace = true
 schemars.workspace = true
