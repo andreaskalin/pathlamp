@@ -38,19 +38,19 @@ release.
 
 ## Acceptance criteria
 
-- [ ] `view.render` on a virtual client of a fixed size, for a known
+- [x] `view.render` on a virtual client of a fixed size, for a known
       markdown fixture, matches an insta snapshot with markless's
       heading, table and code-block layout.
-- [ ] Headings render with the class-based colours the active theme
+- [x] Headings render with the class-based colours the active theme
       resolves and `Caps` degrades, tested at two capability levels
       (true colour and 16-colour) with different expected output.
-- [ ] A `TestBackend` snapshot of a fenced code block shows the
+- [x] A `TestBackend` snapshot of a fenced code block shows the
       `┌ lang ─┐` / `└─┘` frame.
-- [ ] Resizing the virtual client's width triggers a re-render whose
+- [x] Resizing the virtual client's width triggers a re-render whose
       `view.render` output re-wraps to the new width.
-- [ ] Opening a fixture file containing a literal ESC byte and calling
+- [x] Opening a fixture file containing a literal ESC byte and calling
       `view.render` never emits that raw byte in the output.
-- [ ] `view.render` on a virtual client returns the same text as
+- [x] `view.render` on a virtual client returns the same text as
       `codeless render` for the same file, width and glyphs (moved here
       from markdown/milestone-2 `render-plain`).
 
