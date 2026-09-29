@@ -35,6 +35,7 @@ use codeless_layout::Glyphs;
 use codeless_term::suspend;
 use serde_json::Value;
 
+use crate::redraw::Requested;
 use crate::view::{self, ViewState};
 use crate::{Client, Size};
 
@@ -209,6 +210,7 @@ impl EventLoop {
                 let fed = self.session.feed_key(key);
                 self.key_deadline = fed.pending_timeout.map(|timeout| Instant::now() + timeout);
                 batch.changed = true;
+                self.take_redraw_request(batch);
             }
             Event::Command {
                 method,
@@ -221,12 +223,32 @@ impl EventLoop {
                     let _ = reply.send(result);
                 }
                 batch.changed = true;
+                self.take_redraw_request(batch);
             }
-            Event::Resize(size) => {
-                self.view_mut().attach(size);
-                batch.full = true;
-            }
+            Event::Resize(told) => self.reattach(told, batch),
             Event::Resumed => batch.full = true,
+        }
+    }
+
+    /// Attaches the size the client has now (`told` is only what the
+    /// event said, see [`Client::current_size`]) and asks for a full
+    /// redraw. Every resize takes this path, whatever the old size was.
+    fn reattach(&mut self, told: Size, batch: &mut Batch) {
+        let size = self.client.current_size(told);
+        self.view_mut().attach(size);
+        batch.full = true;
+    }
+
+    /// If `view.redraw` ran, does what a resize does at the size the
+    /// client has now.
+    fn take_redraw_request(&mut self, batch: &mut Batch) {
+        let requested = self
+            .session
+            .state_mut::<Requested>()
+            .is_some_and(Requested::take);
+        if requested {
+            let told = self.view_mut().size().expect("attached in EventLoop::new");
+            self.reattach(told, batch);
         }
     }
 

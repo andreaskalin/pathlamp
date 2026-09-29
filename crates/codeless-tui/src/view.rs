@@ -237,6 +237,7 @@ struct InfoResult {
 /// A client passes this to `Session::with_extensions`.
 pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(ViewState::default())?;
+    crate::redraw::register(registry)?;
     registry.register_with_state(
         CommandSpec::new(
             "view.render",

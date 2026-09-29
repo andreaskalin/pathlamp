@@ -28,6 +28,7 @@ use codeless_term::{Caps, degrade};
 use codeless_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
 
+use crate::Size;
 use crate::style::theme_style;
 
 /// One redraw of the virtual client.
@@ -90,6 +91,25 @@ impl Client {
     pub fn style_at(&self, x: u16, y: u16) -> Option<ThemeStyle> {
         let cell = self.shown.as_ref()?.cell((x, y))?;
         Some(degrade(&theme_style(cell), &self.caps).style)
+    }
+
+    /// The size this client has now. The terminal client asks the
+    /// terminal, never a size it was told earlier: resize events queue,
+    /// and after several quick resizes an event's size is already
+    /// stale. `told` is the size of the event, or the one attached, and
+    /// stands in when the terminal cannot be asked (and for the virtual
+    /// client, which has no terminal); a size of zero is not an answer.
+    pub fn current_size(&self, told: Size) -> Size {
+        match self.output {
+            Output::Terminal => codeless_term::size()
+                .ok()
+                .filter(|size| size.cols > 0 && size.rows > 0)
+                .map_or(told, |size| Size {
+                    width: size.cols,
+                    height: size.rows,
+                }),
+            Output::Virtual(_) => told,
+        }
     }
 
     /// Shows `next`. `full` asks for a full redraw, as after a resume;

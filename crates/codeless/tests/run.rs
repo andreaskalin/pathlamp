@@ -343,6 +343,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "term.caps",
             "term.suspend",
             "view.info",
+            "view.redraw",
             "view.render",
         ]
     );

@@ -198,7 +198,7 @@ fn ctrl_z_under_a_job_control_shell_suspends_and_fg_redraws() {
 
 #[test]
 fn view_commands_under_codeless_run_have_no_client() {
-    for command in ["view.render", "view.info"] {
+    for command in ["view.render", "view.info", "view.redraw"] {
         let output = Command::new(codeless())
             .args(["run", command])
             .output()

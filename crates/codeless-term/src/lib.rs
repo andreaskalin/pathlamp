@@ -13,3 +13,10 @@ pub use degrade::{Decoration, Degraded, degrade};
 pub mod frame;
 pub mod lifecycle;
 pub mod suspend;
+
+/// The size of the terminal on standard output, as the kernel reports
+/// it now; see [`suspend::Size`]. An error when standard output is not
+/// a terminal.
+pub fn size() -> std::io::Result<suspend::Size> {
+    codeless_platform::tty::size()
+}
