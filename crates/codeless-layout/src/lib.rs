@@ -52,10 +52,18 @@
 //! `list.rs`, `quote.rs`, `code.rs`, `table.rs`): the fallback keeps all
 //! text and adds nothing.
 //!
-//! The `width` is accepted but not used yet: lines break only at
-//! `break` spans and source line endings. Greedy wrapping is the
-//! `wrapping` story. The glyph set is likewise accepted for the stories
-//! that draw frames, bars and rules.
+//! # Wrapping
+//!
+//! Paragraphs (and every block laid out like one, headings through the
+//! fallback) are wrapped greedily at `width` display columns: see the
+//! `wrap` module for the rules (long words are broken at grapheme
+//! boundaries, whitespace at a wrap point is dropped, the one line that
+//! may exceed the width). A block may carry a prefix on its first line
+//! and another on the others (a list marker and its hanging indent, a
+//! quote bar): prefix text is a run of its own class, counts toward the
+//! width, and its cells map to no source offset. Code, tables and other
+//! source-line blocks are not wrapped. The glyph set is accepted for the
+//! stories that draw frames, bars and rules.
 //!
 //! # Incremental layout
 //!
@@ -77,6 +85,7 @@ mod fallback;
 mod inline;
 mod map;
 mod paragraph;
+mod wrap;
 
 pub use map::{Cell, PositionMap};
 
@@ -160,7 +169,7 @@ pub fn layout(
 /// document order.
 pub fn layout_blocks(
     document: &Document,
-    _width: usize,
+    width: usize,
     options: &LayoutOptions,
     _glyphs: Glyphs,
     previous: Option<&Layout>,
@@ -177,7 +186,7 @@ pub fn layout_blocks(
     let mut units = Vec::new();
     for block in &document.blocks {
         if wanted.contains(block.id.as_str()) {
-            let mut b = Builder::new(&document.text, *options);
+            let mut b = Builder::new(&document.text, *options, width);
             lay_out_block(&mut b, document.text.text(), block);
             lines.append(&mut b.lines);
             units.append(&mut b.units);

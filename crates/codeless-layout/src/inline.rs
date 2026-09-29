@@ -15,8 +15,8 @@
 //! * otherwise `text`.
 //!
 //! A leaf inside a link, or a link or image leaf itself, carries the
-//! link's id. A `break` span ends the line (soft and hard alike: joining
-//! soft-broken lines is the wrapping story's decision).
+//! link's id. A `break` span ends the line (soft and hard alike: wrapping
+//! does not join soft-broken lines, and wraps each on its own).
 //!
 //! # Aligning rendered text with its source
 //!

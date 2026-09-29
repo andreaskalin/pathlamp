@@ -24,12 +24,21 @@
 //!   source at all, the rest of the span maps to where alignment
 //!   stopped.
 //!
+//! * a prefix (a list marker, a quote bar, hanging-indent spaces): one
+//!   unit whose cells are not from the source at all.
+//!
+//! # Wrapping
+//!
+//! Units are what wrapping moves: a wrapped line holds the units that
+//! fit, and whitespace dropped at a wrap point is in no unit, so it
+//! renders nothing and its offsets map to the text that follows.
+//!
 //! # Directions
 //!
 //! * **Cell → source** ([`PositionMap::to_source`]): every cell of a unit
 //!   maps to the start of the unit's source range. A cell outside every
 //!   unit (past the end of a line, on an empty line, or on a line that
-//!   does not exist) maps to nothing. Source text that renders nothing
+//!   does not exist), and a cell of a prefix, map to nothing. Source text that renders nothing
 //!   (markup delimiters such as `**`, backticks, backslashes of escapes,
 //!   link destinations, break syntax) is never the result.
 //! * **Source → cell** ([`PositionMap::to_cell`]): an offset inside a
@@ -67,8 +76,9 @@ pub(crate) struct Unit {
     pub col: usize,
     /// Display cells covered; may be 0.
     pub width: usize,
-    /// Source byte range.
-    pub source: Range<usize>,
+    /// Source byte range; `None` for a prefix, text that is not from the
+    /// source.
+    pub source: Option<Range<usize>>,
 }
 
 /// One entry of the source-ordered index.
@@ -106,11 +116,14 @@ impl PositionMap {
             .iter()
             .enumerate()
             .flat_map(|(line, units)| {
-                units.iter().map(move |u| Entry {
-                    start: u.source.start,
-                    line,
-                    col: u.col,
-                    end: u.source.end,
+                units.iter().filter_map(move |u| {
+                    let source = u.source.as_ref()?;
+                    Some(Entry {
+                        start: source.start,
+                        line,
+                        col: u.col,
+                        end: source.end,
+                    })
                 })
             })
             .collect();
@@ -153,6 +166,7 @@ impl PositionMap {
         units
             .get(i)
             .filter(|u| u.col <= cell.col)
-            .map(|u| u.source.start)
+            .and_then(|u| u.source.as_ref())
+            .map(|source| source.start)
     }
 }

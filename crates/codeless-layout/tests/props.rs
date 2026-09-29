@@ -4,10 +4,10 @@
 
 mod common;
 
-use codeless_layout::{BlockId, Cell, Glyphs, Layout, LayoutOptions, layout_blocks};
+use codeless_layout::{BlockId, Cell, Glyphs, Layout, LayoutOptions, layout, layout_blocks};
 use codeless_model::{Block, BlockKind, Document, Span, SpanKind};
 use codeless_text::{expand_tabs, sanitise};
-use common::{block, cells, doc, lay, text, width};
+use common::{block, cells, doc, text, width};
 use proptest::prelude::*;
 
 fn lit(s: &'static str) -> BoxedStrategy<String> {
@@ -112,7 +112,23 @@ fn oracle(b: &Block) -> Vec<String> {
         .collect()
 }
 
-fn runs_concatenate_to_plain_text(d: &Document, l: &Layout) -> Result<(), TestCaseError> {
+/// The widths layout is checked at; `WIDE` is wider than any line, so
+/// nothing wraps and lines equal the oracle's exactly.
+const WIDTHS: [usize; 6] = [1, 2, 5, 20, 80, WIDE];
+const WIDE: usize = 100_000;
+
+fn lay(d: &Document, w: usize) -> Layout {
+    layout(d, w, &LayoutOptions::default(), Glyphs::Unicode)
+}
+
+fn strip_space(s: &str) -> String {
+    s.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+/// Unwrapped, a paragraph's lines are the oracle's. Wrapped, they hold
+/// the same text but for whitespace dropped at wraps, and no line is
+/// wider than `w`, unless `w` is 1 and a grapheme is 2 cells wide.
+fn runs_concatenate_to_plain_text(d: &Document, l: &Layout, w: usize) -> Result<(), TestCaseError> {
     let mut ps = Vec::new();
     paragraphs(&d.blocks, &mut ps);
     for p in &ps {
@@ -122,7 +138,20 @@ fn runs_concatenate_to_plain_text(d: &Document, l: &Layout) -> Result<(), TestCa
             .filter(|line| line.block == p.id)
             .map(text)
             .collect();
-        prop_assert_eq!(got, oracle(p), "paragraph {}", p.id);
+        if w == WIDE {
+            prop_assert_eq!(got, oracle(p), "paragraph {}", p.id);
+        } else {
+            prop_assert_eq!(
+                strip_space(&got.concat()),
+                strip_space(&oracle(p).concat()),
+                "paragraph {} at {}",
+                p.id,
+                w
+            );
+        }
+        for line in l.lines.iter().filter(|line| line.block == p.id) {
+            prop_assert!(width(line) <= w || w < 2, "{:?} at {}", text(line), w);
+        }
     }
     Ok(())
 }
@@ -270,7 +299,12 @@ fn lines_with_maps(l: &Layout, keep: &[BlockId]) -> Vec<(String, String, Vec<Opt
         .collect()
 }
 
-fn incremental_agrees(d: &Document, l: &Layout, mask: &[bool]) -> Result<(), TestCaseError> {
+fn incremental_agrees(
+    d: &Document,
+    l: &Layout,
+    mask: &[bool],
+    w: usize,
+) -> Result<(), TestCaseError> {
     let keep: Vec<BlockId> = d
         .blocks
         .iter()
@@ -280,7 +314,7 @@ fn incremental_agrees(d: &Document, l: &Layout, mask: &[bool]) -> Result<(), Tes
         .collect();
     let part = layout_blocks(
         d,
-        80,
+        w,
         &LayoutOptions::default(),
         Glyphs::Unicode,
         None,
@@ -291,32 +325,36 @@ fn incremental_agrees(d: &Document, l: &Layout, mask: &[bool]) -> Result<(), Tes
     Ok(())
 }
 
+fn any_width() -> impl Strategy<Value = usize> {
+    prop::sample::select(WIDTHS.to_vec())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
     #[test]
-    fn paragraphs_lay_out_exactly(md in paragraphish(), mask in prop::collection::vec(any::<bool>(), 1..4)) {
+    fn paragraphs_lay_out_exactly(md in paragraphish(), w in any_width(), mask in prop::collection::vec(any::<bool>(), 1..4)) {
         let d = doc(&md);
-        let l = lay(&d);
-        runs_concatenate_to_plain_text(&d, &l)?;
+        let l = lay(&d, w);
+        runs_concatenate_to_plain_text(&d, &l, w)?;
         runs_are_sanitised(&l)?;
         cells_round_trip(&d, &l, true)?;
         every_offset_maps_to_a_cell(&d, &l)?;
         letters_round_trip(&md, &d, &l)?;
-        prop_assert_eq!(&lay(&d), &l, "deterministic");
-        incremental_agrees(&d, &l, &mask)?;
+        prop_assert_eq!(&lay(&d, w), &l, "deterministic");
+        incremental_agrees(&d, &l, &mask, w)?;
     }
 
     #[test]
-    fn anything_lays_out_validly(md in nasty(), mask in prop::collection::vec(any::<bool>(), 1..4)) {
+    fn anything_lays_out_validly(md in nasty(), w in any_width(), mask in prop::collection::vec(any::<bool>(), 1..4)) {
         let d = doc(&md);
-        let l = lay(&d);
-        runs_concatenate_to_plain_text(&d, &l)?;
+        let l = lay(&d, w);
+        runs_concatenate_to_plain_text(&d, &l, w)?;
         runs_are_sanitised(&l)?;
         cells_round_trip(&d, &l, false)?;
         every_offset_maps_to_a_cell(&d, &l)?;
-        prop_assert_eq!(&lay(&d), &l, "deterministic");
-        incremental_agrees(&d, &l, &mask)?;
+        prop_assert_eq!(&lay(&d, w), &l, "deterministic");
+        incremental_agrees(&d, &l, &mask, w)?;
     }
 }
 
@@ -333,12 +371,14 @@ fn fixtures_lay_out_exactly() {
         include_str!("../../../fixtures/hostile/escape-sequences.txt"),
     ] {
         let d = doc(md);
-        let l = lay(&d);
-        assert!(!l.lines.is_empty());
-        runs_concatenate_to_plain_text(&d, &l).unwrap();
-        runs_are_sanitised(&l).unwrap();
-        cells_round_trip(&d, &l, true).unwrap();
-        every_offset_maps_to_a_cell(&d, &l).unwrap();
-        letters_round_trip(md, &d, &l).unwrap();
+        for w in WIDTHS {
+            let l = lay(&d, w);
+            assert!(!l.lines.is_empty());
+            runs_concatenate_to_plain_text(&d, &l, w).unwrap();
+            runs_are_sanitised(&l).unwrap();
+            cells_round_trip(&d, &l, true).unwrap();
+            every_offset_maps_to_a_cell(&d, &l).unwrap();
+            letters_round_trip(md, &d, &l).unwrap();
+        }
     }
 }

@@ -88,13 +88,6 @@ fn soft_and_hard_breaks_start_new_lines_with_their_source() {
 }
 
 #[test]
-fn width_does_not_wrap_yet() {
-    let d = doc("a long line of words that is wider than ten columns");
-    let l = layout(&d, 10, &LayoutOptions::default(), Glyphs::Ascii);
-    assert_eq!(l.lines.len(), 1);
-}
-
-#[test]
 fn control_characters_are_sanitised_in_runs() {
     let l = lay(&doc("a\x1b[31mb \u{202e}x\x7f"));
     assert_eq!(texts(&l), vec!["a^[[31mb \u{fffd}x^?"]);

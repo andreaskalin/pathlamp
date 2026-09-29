@@ -117,5 +117,14 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 
 Code copied or adapted from other projects, with its licence and origin.
 
-* markless (MIT), https://github.com/jvanderberg/markless. Placeholder:
-  nothing has been ported yet.
+* `wrap_spans` (greedy word wrap over styled tokens, with a prefix for
+  the first line and another for the others), from markless 0.9.29
+  (`src/document/parser.rs`), https://github.com/jvanderberg/markless,
+  MIT, Copyright (c) 2026 Josh V. Ported to
+  `crates/codeless-layout/src/wrap.rs` (`wrap_items`), with the notice
+  in the module docs there. Changes: it wraps units (a rendered grapheme
+  with its source range, class and link) instead of styled strings, so
+  the position map stays exact; a word longer than the line is broken at
+  grapheme boundaries instead of overflowing; whitespace that overflows
+  or ends a wrapped line is dropped without starting an empty line;
+  prefixes are applied by the layout builder as unmapped units.

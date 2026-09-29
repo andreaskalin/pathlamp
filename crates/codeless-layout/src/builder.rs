@@ -16,17 +16,48 @@
 //!   after it) is measured as the one grapheme the terminal shows.
 //!
 //! Consecutive units with the same class and link share one run.
+//!
+//! # Wrapping and prefixes
+//!
+//! Units are collected per *logical line* (up to a `break` or line
+//! ending). When the logical line ends, [`wrap_items`] splits it into
+//! physical lines at the layout width, and each becomes a [`Line`]. With
+//! no wrapping set (see [`Builder::set_wrap`]) a logical line is one
+//! physical line, as for the source lines of a code block.
+//!
+//! A [`Prefix`] is rendered text (a list marker, hanging-indent spaces, a
+//! quote bar) at the start of every physical line: the *first* prefix on
+//! the first line of the block, the *next* prefix on all others,
+//! including the first line after a `break`. Prefix text is a run of its
+//! own class, is counted in the width, and is one unit whose source is
+//! `None`: its cells map to no source offset. Tabs are expanded by column
+//! from the start of the text, after the prefix.
 
 use crate::map::Unit;
+use crate::wrap::{Item, wrap_items};
 use crate::{BlockId, LayoutOptions, Line, Run};
 use codeless_text::{Range, TextStore, graphemes, next_tab_stop, sanitise, width_of};
 
-/// A line being built.
+/// Text at the start of a wrapped line that is not from the source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Prefix {
+    pub text: String,
+    pub class: String,
+}
+
+/// The prefixes of the block being laid out.
+struct Wrapping {
+    first: Vec<Prefix>,
+    next: Vec<Prefix>,
+}
+
+/// A logical line being built.
 struct Open {
     block: BlockId,
     start: usize,
-    runs: Vec<Run>,
-    units: Vec<Unit>,
+    /// Whether this is the block's first logical line.
+    first: bool,
+    items: Vec<Item>,
     col: usize,
     /// The line's last grapheme so far.
     last: String,
@@ -36,30 +67,56 @@ struct Open {
 pub(crate) struct Builder<'a> {
     text: &'a TextStore,
     options: LayoutOptions,
+    width: usize,
+    wrapping: Option<Wrapping>,
     pub lines: Vec<Line>,
     pub units: Vec<Vec<Unit>>,
     open: Option<Open>,
 }
 
 impl<'a> Builder<'a> {
-    pub fn new(text: &'a TextStore, options: LayoutOptions) -> Self {
+    /// A builder that wraps at `width` where wrapping is set.
+    pub fn new(text: &'a TextStore, options: LayoutOptions, width: usize) -> Self {
         Builder {
             text,
             options,
+            width,
+            wrapping: None,
             lines: Vec::new(),
             units: Vec::new(),
             open: None,
         }
     }
 
+    /// Wrap the lines of the blocks that follow at the layout width, with
+    /// `first` at the start of the first line and `next` at the start of
+    /// every other. Between lines only.
+    pub fn set_wrap(&mut self, first: &[Prefix], next: &[Prefix]) {
+        debug_assert!(self.open.is_none(), "a line is open");
+        self.wrapping = Some(Wrapping {
+            first: first.to_vec(),
+            next: next.to_vec(),
+        });
+    }
+
+    /// Stop wrapping: a logical line is one line, without prefixes.
+    pub fn clear_wrap(&mut self) {
+        debug_assert!(self.open.is_none(), "a line is open");
+        self.wrapping = None;
+    }
+
     /// Start a line of `block` whose source starts at `start`.
     pub fn begin(&mut self, block: &str, start: usize) {
+        self.begin_line(block, start, true);
+    }
+
+    fn begin_line(&mut self, block: &str, start: usize, first: bool) {
         debug_assert!(self.open.is_none(), "a line is already open");
         self.open = Some(Open {
             block: block.to_string(),
             start,
-            runs: Vec::new(),
-            units: Vec::new(),
+            first,
+            items: Vec::new(),
             col: 0,
             last: String::new(),
         });
@@ -68,12 +125,30 @@ impl<'a> Builder<'a> {
     /// End the open line; its source ends at `end`.
     pub fn end(&mut self, end: usize) {
         let open = self.open.take().expect("a line is open");
-        self.lines.push(Line {
-            runs: open.runs,
-            source: self.range(open.start, end.max(open.start)),
-            block: open.block,
-        });
-        self.units.push(open.units);
+        let (width, first, next) = match &self.wrapping {
+            Some(w) => (self.width, w.first.clone(), w.next.clone()),
+            None => (usize::MAX, Vec::new(), Vec::new()),
+        };
+        let (first, next) = if open.first {
+            (first, next)
+        } else {
+            (next.clone(), next)
+        };
+        let widths = (self.prefix_width(&first), self.prefix_width(&next));
+        let wrapped = wrap_items(open.items, width, widths.0, widths.1);
+        let starts: Vec<usize> = wrapped
+            .iter()
+            .enumerate()
+            .map(|(i, line)| match line.first() {
+                Some(item) if i > 0 => item.source.start,
+                _ => open.start,
+            })
+            .collect();
+        for (i, items) in wrapped.into_iter().enumerate() {
+            let prefix = if i == 0 { &first } else { &next };
+            let line_end = starts.get(i + 1).copied().unwrap_or(end);
+            self.emit(&open.block, prefix, items, starts[i], line_end);
+        }
     }
 
     /// End the open line at `end` and start the next line of the same
@@ -81,7 +156,7 @@ impl<'a> Builder<'a> {
     pub fn break_line(&mut self, end: usize, next: usize) {
         let block = self.open.as_ref().expect("a line is open").block.clone();
         self.end(end);
-        self.begin(&block, next);
+        self.begin_line(&block, next, false);
     }
 
     /// Add one grapheme `g` that came from `source`, styled `class` and
@@ -110,22 +185,73 @@ impl<'a> Builder<'a> {
             open.last = graphemes(&joined).last().unwrap_or_default().to_string();
             (text, width)
         };
-        match open.runs.last_mut() {
-            Some(run) if run.class == class && run.link.as_deref() == link => {
-                run.text.push_str(&text)
-            }
-            _ => open.runs.push(Run {
-                text,
-                class: class.to_string(),
-                link: link.map(str::to_string),
-            }),
-        }
-        open.units.push(Unit {
-            col: open.col,
+        open.items.push(Item {
+            text,
             width,
             source,
+            class: class.to_string(),
+            link: link.map(str::to_string),
         });
         open.col += width;
+    }
+
+    fn prefix_width(&self, prefix: &[Prefix]) -> usize {
+        prefix
+            .iter()
+            .map(|p| width_of(&sanitise(&p.text), self.options.width))
+            .sum()
+    }
+
+    /// Add one physical line: `prefix`, then `items`, whose source runs
+    /// from `start` to `end`.
+    fn emit(&mut self, block: &str, prefix: &[Prefix], items: Vec<Item>, start: usize, end: usize) {
+        let mut runs: Vec<Run> = Vec::new();
+        let mut units: Vec<Unit> = Vec::new();
+        let mut col = 0;
+        for p in prefix {
+            let text = sanitise(&p.text).into_owned();
+            let width = width_of(&text, self.options.width);
+            if text.is_empty() {
+                continue;
+            }
+            runs.push(Run {
+                text,
+                class: p.class.clone(),
+                link: None,
+            });
+            units.push(Unit {
+                col,
+                width,
+                source: None,
+            });
+            col += width;
+        }
+        let text_start = runs.len();
+        for item in items {
+            let mergeable = runs.len() > text_start;
+            match runs.last_mut() {
+                Some(run) if mergeable && run.class == item.class && run.link == item.link => {
+                    run.text.push_str(&item.text)
+                }
+                _ => runs.push(Run {
+                    text: item.text,
+                    class: item.class,
+                    link: item.link,
+                }),
+            }
+            units.push(Unit {
+                col,
+                width: item.width,
+                source: Some(item.source),
+            });
+            col += item.width;
+        }
+        self.lines.push(Line {
+            runs,
+            source: self.range(start, end.max(start)),
+            block: block.to_string(),
+        });
+        self.units.push(units);
     }
 
     fn range(&self, start: usize, end: usize) -> Range {

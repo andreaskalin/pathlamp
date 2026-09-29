@@ -1,0 +1,192 @@
+//! Greedy word wrapping of one logical line of units.
+//!
+//! The [`Builder`](crate::builder::Builder) collects the units of a
+//! logical line (the text between two `break` spans or line endings) and
+//! calls [`wrap_items`] to split them into physical lines. Wrapping works
+//! on units, never on strings, so each unit keeps its source range and the
+//! position map stays exact: the map is built from the units of the
+//! physical lines that come out.
+//!
+//! # Rules
+//!
+//! * A *word* is a run of consecutive non-whitespace units, a *space* a
+//!   run of whitespace units (a no-break space is not whitespace). A
+//!   space is whitespace to the wrapper when every character of the
+//!   unit's text is, so an expanded tab is one space unit.
+//! * A word goes on the current line if it fits; otherwise, if the line
+//!   already holds a word, on a new line.
+//! * A word wider than a whole line is broken at unit (grapheme)
+//!   boundaries: the units that fit stay, the next unit starts a new line.
+//!   A unit too wide for the line moves to the next line whole.
+//! * The one case a line is wider than the width: a line's first unit
+//!   is placed even if it is wider than the room (a 2-wide grapheme at
+//!   width 1, or any text when the prefix is as wide as the width). Every
+//!   line then makes progress, so no text is dropped and layout ends.
+//! * Whitespace that would overflow a line is dropped, as is whitespace
+//!   at the start of a continuation line and whitespace at the end of a
+//!   line that wrapping ended. That is the only text wrapping drops.
+//!   Whitespace at the start of a logical line is kept
+//!   when the first word fits after it, and dropped when it does not.
+//! * `width` 0 behaves like 1.
+//! * Tabs were expanded by the builder by column from the start of the
+//!   logical line, before wrapping; a tab is never re-expanded on the
+//!   line it lands on.
+
+use std::ops::Range;
+
+/// One unit of a logical line: a rendered grapheme.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Item {
+    pub text: String,
+    /// Display cells.
+    pub width: usize,
+    pub source: Range<usize>,
+    pub class: String,
+    pub link: Option<String>,
+}
+
+impl Item {
+    fn is_space(&self) -> bool {
+        !self.text.is_empty()
+            && self
+                .text
+                .chars()
+                .all(|c| c.is_whitespace() && !matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}'))
+    }
+}
+
+struct Wrapper {
+    /// Room for units on the first line and on the other lines: the
+    /// width less the prefix.
+    room: [usize; 2],
+    lines: Vec<Vec<Item>>,
+    cur: Vec<Item>,
+    cur_width: usize,
+    has_word: bool,
+}
+
+impl Wrapper {
+    fn room(&self) -> usize {
+        self.room[usize::from(!self.lines.is_empty())]
+    }
+
+    /// End the line, without the whitespace that trails it.
+    fn new_line(&mut self) {
+        while self.cur.last().is_some_and(Item::is_space) {
+            self.cur.pop();
+        }
+        self.lines.push(std::mem::take(&mut self.cur));
+        self.cur_width = 0;
+        self.has_word = false;
+    }
+
+    fn place(&mut self, item: Item) {
+        self.cur_width += item.width;
+        self.cur.push(item);
+    }
+
+    fn space(&mut self, units: Vec<Item>) {
+        for item in units {
+            let continuation_start = !self.lines.is_empty() && !self.has_word;
+            if !continuation_start && self.cur_width + item.width <= self.room() {
+                self.place(item);
+            }
+        }
+    }
+
+    fn word(&mut self, units: Vec<Item>) {
+        let width: usize = units.iter().map(|u| u.width).sum();
+        if self.cur_width + width > self.room() {
+            if self.has_word {
+                self.new_line();
+            } else {
+                // Only the leading whitespace of a logical line is here.
+                self.cur.clear();
+                self.cur_width = 0;
+            }
+        }
+        if self.cur_width + width <= self.room() {
+            units.into_iter().for_each(|u| self.place(u));
+        } else {
+            for item in units {
+                if self.cur_width + item.width > self.room() && !self.cur.is_empty() {
+                    self.new_line();
+                }
+                self.place(item);
+            }
+        }
+        self.has_word = true;
+    }
+}
+
+/// Split the units of a logical line into physical lines, see the module
+/// docs.
+///
+/// # Attribution
+///
+/// Ported from `wrap_spans` in markless 0.9.29, `src/document/parser.rs`.
+///
+/// markless is MIT licensed: Copyright (c) 2026 Josh V. Permission is
+/// hereby granted, free of charge, to any person obtaining a copy of that
+/// software and associated documentation files, to deal in it without
+/// restriction, subject to the copyright notice and this permission
+/// notice being included in all copies or substantial portions of it. The
+/// software is provided "as is", without warranty of any kind. The full
+/// licence text is in the `LICENSE` file of the markless crate, and at
+/// <https://github.com/jvanderberg/markless>.
+///
+/// Modifications: it works on units (a rendered grapheme with its source
+/// range, class and link) instead of styled strings, so positions map
+/// back to the source; a word longer than the line is broken at grapheme
+/// boundaries instead of overflowing; whitespace at the end of a wrapped
+/// line is dropped; the prefixes are applied by the builder as unmapped
+/// units; whitespace that overflows a line is dropped without starting
+/// an empty line; leading whitespace of a
+/// logical line is kept when the first word fits after it.
+///
+/// # Parameters
+///
+/// `first_prefix` and `next_prefix` are the display widths of the
+/// prefixes of the logical line's first physical line and of the others.
+/// Always returns at least one line, empty for no units.
+pub(crate) fn wrap_items(
+    items: Vec<Item>,
+    width: usize,
+    first_prefix: usize,
+    next_prefix: usize,
+) -> Vec<Vec<Item>> {
+    let mut w = Wrapper {
+        room: [
+            width.saturating_sub(first_prefix),
+            width.saturating_sub(next_prefix),
+        ],
+        lines: Vec::new(),
+        cur: Vec::new(),
+        cur_width: 0,
+        has_word: false,
+    };
+    let mut token: Vec<Item> = Vec::new();
+    let mut token_space = false;
+    for item in items {
+        let space = item.is_space();
+        if !token.is_empty() && space != token_space {
+            let done = std::mem::take(&mut token);
+            if token_space {
+                w.space(done)
+            } else {
+                w.word(done)
+            }
+        }
+        token_space = space;
+        token.push(item);
+    }
+    if !token.is_empty() {
+        if token_space {
+            w.space(token)
+        } else {
+            w.word(token)
+        }
+    }
+    w.lines.push(w.cur);
+    w.lines
+}
