@@ -41,19 +41,19 @@ by construction, with no second code path to drift out of sync.
 
 ## Acceptance criteria
 
-- [ ] `dispatch` on an unregistered method returns error code
+- [x] `dispatch` on an unregistered method returns error code
       `-32601`.
-- [ ] `dispatch` on a registered command whose parameters fail its
+- [x] `dispatch` on a registered command whose parameters fail its
       schema (a missing required field) returns `-32602` with
       `data.kind` set.
-- [ ] `dispatch` on valid parameters calls the handler exactly once
+- [x] `dispatch` on valid parameters calls the handler exactly once
       and returns its result unchanged.
-- [ ] A handler returning each application error code (1000-1006) is
+- [x] A handler returning each application error code (1000-1006) is
       reflected in the returned `Error`'s `code` and `data.kind`.
-- [ ] Two commands with distinct state slot types can both be
+- [x] Two commands with distinct state slot types can both be
       dispatched in the same `Registry` without one seeing the
       other's state (two toy state types in a test).
-- [ ] Registering two commands under the same name is rejected at
+- [x] Registering two commands under the same name is rejected at
       registration time, not silently overwritten.
 
 ## Execution notes

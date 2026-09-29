@@ -44,7 +44,7 @@ codeless run rpc.discover | jq -r '.methods[].name'
 * [ ] [Display width, graphemes and tabs](milestone-1-text-model-commands/width-and-tabs.md) — 3 pts
 * [ ] [Sanitise file content](milestone-1-text-model-commands/sanitise.md) — 3 pts
 * [ ] [Document model types](milestone-1-text-model-commands/model-types.md) — 5 pts
-* [ ] [Command registry and dispatcher](milestone-1-text-model-commands/command-registry.md) — 5 pts
+* [x] [Command registry and dispatcher](milestone-1-text-model-commands/command-registry.md) — 5 pts
 * [x] [Command strings](milestone-1-text-model-commands/command-strings.md) — 3 pts
 * [ ] [The run command line](milestone-1-text-model-commands/run-cli.md) — 3 pts
 * [ ] [Self-description](milestone-1-text-model-commands/discover.md) — 2 pts
