@@ -46,6 +46,7 @@ fn methods_are_every_command_sorted_by_name() {
             "doc.text",
             "keys.bind",
             "keys.effective",
+            "keys.feed",
             "keys.profile",
             "keys.unbind",
             "rpc.discover",

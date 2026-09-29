@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
-use crate::{BindError, Context, Key, format};
+use crate::{BindError, Bindings, Context, Key, format};
 
 /// What a layer says about one key sequence.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,6 +190,19 @@ impl Layers {
         })
     }
 
+    /// The effective bindings of `context` as a trie, for
+    /// `Resolver::feed`: the same bindings [`effective`](Layers::effective)
+    /// lists, fall-through included.
+    pub fn bindings(&self, context: Context) -> Bindings {
+        let mut bindings = Bindings::new();
+        for e in self.effective(context) {
+            bindings
+                .insert(&e.keys, e.command)
+                .expect("a layer holds no empty sequence");
+        }
+        bindings
+    }
+
     /// The resolved bindings of `context`, sorted by key notation. Each
     /// context in the fall-through chain is resolved from its layers
     /// first; a sequence is then taken from the nearest context that
@@ -232,7 +245,7 @@ impl Layers {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parse;
+    use crate::{Lookup, parse};
     use proptest::prelude::*;
 
     fn ks(s: &str) -> Vec<Key> {
@@ -382,6 +395,21 @@ mod tests {
                 .effective(Context::Document)
                 .iter()
                 .any(|e| e.notation() == "q")
+        );
+    }
+
+    #[test]
+    fn bindings_are_the_effective_ones_as_a_lookup_trie() {
+        let mut layers = sample();
+        layers.unbind(Context::Toc, &ks("q")).unwrap();
+        let toc = layers.bindings(Context::Toc);
+        assert_eq!(toc.lookup(&ks("g")), Lookup::Prefix);
+        assert_eq!(toc.lookup(&ks("g g")), Lookup::Command("view.top"));
+        assert_eq!(toc.lookup(&ks("j")), Lookup::Command("view.line.vi"));
+        assert_eq!(toc.lookup(&ks("q")), Lookup::Unbound);
+        assert_eq!(
+            layers.bindings(Context::Document).lookup(&ks("q")),
+            Lookup::Command("app.quit")
         );
     }
 

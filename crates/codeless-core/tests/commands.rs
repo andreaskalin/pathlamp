@@ -29,6 +29,7 @@ fn every_command_is_registered_once_in_the_session() {
             "doc.text",
             "keys.bind",
             "keys.effective",
+            "keys.feed",
             "keys.profile",
             "keys.unbind",
             "rpc.discover",

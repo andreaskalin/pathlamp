@@ -319,6 +319,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "doc.text",
             "keys.bind",
             "keys.effective",
+            "keys.feed",
             "keys.profile",
             "keys.unbind",
             "rpc.discover",
@@ -384,4 +385,14 @@ fn keys_effective_through_run_lists_base_bindings_with_their_origin() {
         .unwrap();
     assert_eq!(pgdn["origin"], "base");
     assert_eq!(pgdn["context"], "document");
+}
+
+#[test]
+fn keys_feed_g_g_through_run_reports_the_dispatched_command() {
+    let output = run(&["keys.feed", "keys=g g"]);
+    assert_eq!(output.status.code(), Some(0));
+    let dispatched = stdout_json(&output)["dispatched"].clone();
+    assert_eq!(dispatched.as_array().unwrap().len(), 1);
+    assert_eq!(dispatched[0]["command"], "view.goto target=line value=1");
+    assert_eq!(dispatched[0]["error"]["code"], -32601);
 }

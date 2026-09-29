@@ -1,19 +1,27 @@
 //! `keys.*`: the layered keymap. `keys.effective` shows what every key
 //! does and where the binding comes from; `keys.bind` and `keys.unbind`
-//! change the `user` layer; `keys.profile` swaps the profile layer.
+//! change the `user` layer; `keys.profile` swaps the profile layer;
+//! `keys.feed` types keys as a terminal would and runs what they are
+//! bound to.
 
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_keymap::{Context, Key, Layers, parse};
+use codeless_command::{
+    CommandSpec, Context as CommandContext, Error, Layer, RegisterError, Registry, Stability,
+    format_command_string, parse_command_string,
+};
+use codeless_keymap::{Context, ContextStack, Key, Layers, Outcome, Resolution, Resolver, parse};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::placeholder_keymap;
 
 /// The keymap of a session: the layers plus the profiles that can be
-/// swapped in.
+/// swapped in, and the typing state `keys.feed` resolves keys with.
 struct KeysState {
     layers: Layers,
     profiles: Vec<(&'static str, codeless_keymap::Layer)>,
+    resolver: Resolver,
+    contexts: ContextStack,
 }
 
 impl KeysState {
@@ -25,7 +33,12 @@ impl KeysState {
             .find(|(name, _)| *name == placeholder_keymap::DEFAULT_PROFILE)
             .expect("the default profile exists");
         layers.set_profile(*name, layer.clone());
-        KeysState { layers, profiles }
+        KeysState {
+            layers,
+            profiles,
+            resolver: Resolver::new(),
+            contexts: ContextStack::new(),
+        }
     }
 }
 
@@ -107,6 +120,105 @@ fn sequence(notation: &str) -> Result<Vec<Key>, Error> {
         return Err(invalid("no keys".into()));
     }
     Ok(keys)
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct FeedParams {
+    /// The keys in notation, a space between keys: `g g`, `5 j`.
+    keys: String,
+    /// After the last key, let the pending-sequence timeout elapse, so a
+    /// binding that is also a prefix resolves. The timeout is simulated,
+    /// not slept.
+    #[serde(default)]
+    wait: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct FeedResult {
+    /// The commands the keys resolved to, in the order they ran.
+    dispatched: Vec<Dispatched>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Dispatched {
+    /// The command string that ran, with any typed count as `count`.
+    command: String,
+    #[serde(flatten)]
+    outcome: DispatchOutcome,
+}
+
+/// How a dispatched command went: its `result`, or its `error` object.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum DispatchOutcome {
+    Result(Value),
+    Error(Value),
+}
+
+/// The keys resolved by feeding `key` in the active context. The
+/// bindings are read afresh for each key, since a command dispatched
+/// by an earlier key may have changed them.
+fn resolve(state: &mut KeysState, key: Key) -> Vec<Resolution> {
+    let bindings = state.layers.bindings(state.contexts.active());
+    state
+        .resolver
+        .feed(&bindings, key)
+        .into_iter()
+        .filter_map(|outcome| match outcome {
+            Outcome::Resolved(resolution) => Some(resolution),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Sets a typed count as the `count` parameter. A binding that already
+/// has an integer `count` gets the product, so `5` then a key bound to
+/// `count=-1` gives `count=-5`; any other `count` is left for the
+/// command to reject.
+fn apply_count(params: &mut Value, count: u32) {
+    let Value::Object(map) = params else { return };
+    let count = i64::from(count);
+    match map.get("count") {
+        None => {
+            map.insert("count".into(), count.into());
+        }
+        Some(Value::Number(n)) => {
+            if let Some(bound) = n.as_i64() {
+                map.insert("count".into(), bound.saturating_mul(count).into());
+            }
+        }
+        Some(_) => {}
+    }
+}
+
+/// Runs the command a resolution is bound to, through the registry.
+fn run(ctx: &mut CommandContext<'_, KeysState>, resolution: Resolution) -> Dispatched {
+    let (method, mut params) = match parse_command_string(&resolution.command) {
+        Ok(parsed) => parsed,
+        Err(e) => {
+            let error = Error::invalid_params(
+                "keys.invalid_command",
+                format!("the bound command does not parse: {e}"),
+            );
+            return Dispatched {
+                command: resolution.command,
+                outcome: DispatchOutcome::Error(error_value(error)),
+            };
+        }
+    };
+    if let Some(count) = resolution.count {
+        apply_count(&mut params, count);
+    }
+    let command = format_command_string(&method, &params);
+    let outcome = match ctx.dispatch(&method, params) {
+        Ok(result) => DispatchOutcome::Result(result),
+        Err(error) => DispatchOutcome::Error(error_value(error)),
+    };
+    Dispatched { command, outcome }
+}
+
+fn error_value(error: Error) -> Value {
+    serde_json::to_value(error).expect("an error serialises")
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
@@ -194,6 +306,34 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             };
             state.layers.set_profile(*name, layer.clone());
             Ok(Empty {})
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "keys.feed",
+            Layer::Session,
+            Stability::Unstable,
+            "Feeds keys in notation (`g g`, `5 j`) as if typed, in the active \
+             context, and dispatches each command they resolve to, a typed \
+             count as its `count`. Returns every dispatched command string with \
+             its result or error; a sequence left pending dispatches nothing \
+             and is continued by the next `keys.feed`. `wait=true` then lets \
+             the pending-sequence timeout elapse, simulated rather than slept.",
+        ),
+        |ctx: &mut CommandContext<'_, KeysState>, p: FeedParams| {
+            let keys = sequence(&p.keys)?;
+            let mut dispatched = Vec::new();
+            for key in keys {
+                for resolution in resolve(ctx.state_mut(), key) {
+                    dispatched.push(run(ctx, resolution));
+                }
+            }
+            if p.wait
+                && let Some(resolution) = ctx.state_mut().resolver.timeout()
+            {
+                dispatched.push(run(ctx, resolution));
+            }
+            Ok::<_, Error>(FeedResult { dispatched })
         },
     )
 }
