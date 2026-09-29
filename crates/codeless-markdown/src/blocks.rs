@@ -82,8 +82,8 @@ fn is_container(node: Node<'_>) -> bool {
     )
 }
 
-struct Ctx<'t> {
-    text: &'t TextStore,
+pub(crate) struct Ctx<'t> {
+    pub(crate) text: &'t TextStore,
 }
 
 impl Ctx<'_> {
@@ -146,7 +146,13 @@ impl Ctx<'_> {
             parent,
             !matches!(kind, BlockKind::Code { .. } | BlockKind::Html),
         );
-        Some(Block::new(kind, range))
+        let inline = matches!(kind, BlockKind::Paragraph | BlockKind::Heading { .. });
+        drop(ast);
+        let mut block = Block::new(kind, range);
+        if inline {
+            block.spans = self.spans(node, range);
+        }
+        Some(block)
     }
 
     /// Byte offset of 1-based `line`, `col` (clamped into the text).
@@ -160,6 +166,23 @@ impl Ctx<'_> {
         (start + col.saturating_sub(1)).min(len)
     }
 
+    /// Byte offsets `[start, end)` of comrak's 1-based `(line, column)`
+    /// positions, the end being inclusive. Both are clamped into the text
+    /// and on a character boundary; nothing else is repaired.
+    pub(crate) fn offsets(&self, start: (usize, usize), end: (usize, usize)) -> (usize, usize) {
+        let s = self.text.text();
+        let mut a = self.offset(start.0, start.1);
+        // The end is inclusive: the last byte of the last character.
+        let mut b = (self.offset(end.0, 1) + end.1).min(s.len());
+        while !s.is_char_boundary(a) {
+            a -= 1;
+        }
+        while !s.is_char_boundary(b) {
+            b += 1;
+        }
+        (a, b)
+    }
+
     fn range(
         &self,
         start: (usize, usize),
@@ -168,16 +191,7 @@ impl Ctx<'_> {
         markers: bool,
     ) -> Range {
         let s = self.text.text();
-        // The end is inclusive: the last byte of the last character.
-        let mut a = self.offset(start.0, start.1);
-        let mut b = self.offset(end.0, 1) + end.1;
-        b = b.min(s.len());
-        while !s.is_char_boundary(a) {
-            a -= 1;
-        }
-        while !s.is_char_boundary(b) {
-            b += 1;
-        }
+        let (mut a, mut b) = self.offsets(start, end);
         a = a.max(parent.start.offset).min(parent.end.offset);
         b = b.max(a).min(parent.end.offset);
         b = trim_end(s, a, b, markers);
@@ -187,7 +201,7 @@ impl Ctx<'_> {
         }
     }
 
-    fn pos(&self, offset: usize) -> Pos {
+    pub(crate) fn pos(&self, offset: usize) -> Pos {
         self.text
             .offset_to_pos(offset)
             .expect("offset is a character boundary inside the text")

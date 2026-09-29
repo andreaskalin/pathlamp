@@ -1,0 +1,244 @@
+//! Shared helpers of the inline tests: the plain-text oracle.
+//!
+//! "Plain text" of a paragraph or heading is what comrak's own HTML
+//! renderer (a code path independent of the span builder) says the text
+//! content is: render the node with raw HTML escaped, drop the tags the
+//! renderer added (`<em>`, `<strong>`, `<del>`, `<code>`, `<br />`,
+//! `<p>`, `<hN>`), and decode the four escapes `&amp; &lt; &gt; &quot;`.
+//! A soft break renders as a newline, a hard break as `<br />` plus a
+//! newline; both are one `"\n"`. Links and images are outside the oracle
+//! until the links story replaces their literal leaves.
+
+#![allow(dead_code)]
+
+use codeless_model::{Block, Document, Span, SpanKind};
+use comrak::nodes::NodeValue;
+use comrak::{Arena, Options};
+
+fn options() -> Options<'static> {
+    let mut o = Options::default();
+    o.extension.strikethrough = true;
+    o.render.escape = true;
+    o
+}
+
+/// Plain text of every paragraph and heading of `md`, in tree order.
+pub fn oracle_plain_text(md: &str) -> Vec<String> {
+    let arena = Arena::new();
+    let o = options();
+    let root = comrak::parse_document(&arena, &md.replace('\0', " "), &o);
+    root.descendants()
+        .filter(|n| {
+            matches!(
+                n.data.borrow().value,
+                NodeValue::Paragraph | NodeValue::Heading(_)
+            )
+        })
+        .map(|n| {
+            let mut html = String::new();
+            comrak::format_html(n, &o, &mut html).unwrap();
+            strip(&html)
+        })
+        .collect()
+}
+
+fn strip(html: &str) -> String {
+    let mut out = String::new();
+    let mut rest = html;
+    while let Some(i) = rest.find('<') {
+        out.push_str(&rest[..i]);
+        // Tags added by the renderer; literal `<` is always `&lt;`.
+        let j = rest[i..].find('>').expect("renderer tags are closed") + i;
+        rest = &rest[j + 1..];
+    }
+    out.push_str(rest);
+    let out = out.trim_end_matches('\n').to_string();
+    out.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&amp;", "&")
+}
+
+/// Concatenated text of the leaf spans, depth first, in order.
+pub fn plain_text(spans: &[Span]) -> String {
+    spans
+        .iter()
+        .map(|s| {
+            if s.children.is_empty() {
+                s.text.clone()
+            } else {
+                plain_text(&s.children)
+            }
+        })
+        .collect()
+}
+
+/// Span lists of every block that has spans, in tree order (paragraphs
+/// and headings).
+pub fn spans_of(doc: &Document) -> Vec<Vec<Span>> {
+    fn go(bs: &[Block], out: &mut Vec<Vec<Span>>) {
+        for b in bs {
+            if matches!(
+                b.kind,
+                codeless_model::BlockKind::Paragraph | codeless_model::BlockKind::Heading { .. }
+            ) {
+                out.push(b.spans.clone());
+            }
+            go(&b.children, out);
+        }
+    }
+    let mut out = Vec::new();
+    go(&doc.blocks, &mut out);
+    out
+}
+
+/// Decode backslash escapes and the few entities the corpora use.
+pub fn decode(raw: &str) -> String {
+    let mut out = String::new();
+    let mut it = raw.chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            '\\' if it.peek().is_some_and(char::is_ascii_punctuation) => {
+                out.push(it.next().unwrap());
+            }
+            '&' => {
+                let rest: String = it.clone().take_while(|&c| c != ';').collect();
+                let ent = match rest.as_str() {
+                    "amp" => Some('&'),
+                    "lt" => Some('<'),
+                    "gt" => Some('>'),
+                    "quot" => Some('"'),
+                    "copy" => Some('\u{a9}'),
+                    "#35" => Some('#'),
+                    "#x1F600" => Some('\u{1F600}'),
+                    _ => None,
+                };
+                match ent {
+                    Some(e) => {
+                        for _ in 0..=rest.chars().count() {
+                            it.next();
+                        }
+                        out.push(e);
+                    }
+                    None => out.push('&'),
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Exactness of the ranges of `spans`, which sit inside `parent` (byte
+/// offsets). Each span's source slice must have the shape of its kind:
+/// delimiters around a container, backticks around code, a line ending
+/// after a break's `\\` or spaces, and for text a slice that decodes to the
+/// span's text. Siblings are ordered, do not overlap, and only whitespace
+/// lies between them; before the first child of a container only its
+/// delimiter characters may lie.
+pub fn verify_ranges(doc: &Document, spans: &[Span], parent: (usize, usize)) -> Result<(), String> {
+    // A heading's own syntax (`#`s, setext underline) lies before and
+    // after its spans.
+    verify_level(doc.text.text(), spans, parent, &|c| {
+        c.is_whitespace() || c == '#' || c == '>'
+    })
+}
+
+fn verify_level(
+    text: &str,
+    spans: &[Span],
+    parent: (usize, usize),
+    edge: &dyn Fn(char) -> bool,
+) -> Result<(), String> {
+    let mut prev = parent.0;
+    for (i, s) in spans.iter().enumerate() {
+        let (a, e) = (s.source.start.offset, s.source.end.offset);
+        if !(prev <= a && a <= e && e <= parent.1) {
+            return Err(format!(
+                "order or nesting: {prev} {a}..{e} {}: {s:?}",
+                parent.1
+            ));
+        }
+        let gap = &text[prev..a];
+        let ok = if i == 0 {
+            gap.chars().all(edge)
+        } else {
+            gap.chars().all(|c| c.is_whitespace() || c == '>')
+        };
+        if !ok {
+            return Err(format!("gap {gap:?} before {s:?}"));
+        }
+        let own = &text[a..e];
+        match s.kind {
+            SpanKind::Emphasis | SpanKind::Strong | SpanKind::Strike => {
+                let d = own.chars().next().ok_or("empty container")?;
+                let n = own.len() - own.trim_start_matches(d).len();
+                if !matches!(d, '*' | '_' | '~') || !own.ends_with(d) {
+                    return Err(format!("delimiters of {own:?}"));
+                }
+                if !s.text.is_empty() || s.children.is_empty() || n == 0 || own.len() < 2 {
+                    return Err(format!("container shape {s:?}"));
+                }
+                verify_level(text, &s.children, (a + 1, e - 1), &|c| {
+                    "*_~>".contains(c) || c.is_whitespace()
+                })?;
+                let l = s.children.last().unwrap().source.end.offset;
+                if !text[l..e].chars().all(|c| "*_~".contains(c)) {
+                    return Err(format!("closing delimiters {:?}", &text[l..e]));
+                }
+            }
+            SpanKind::Code => {
+                if !(own.starts_with('`') && own.ends_with('`') && s.children.is_empty()) {
+                    return Err(format!("code source {own:?}"));
+                }
+                // comrak turns a line ending into a space (a `\r` may stay) and drops
+                // the indent of continuation lines: compare modulo whitespace.
+                let norm = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+                // Quote prefixes inside a multi-line span are part of its source.
+                let unquote = |t: &str| t.replace('>', "");
+                if norm(&unquote(&s.text)) != norm(&unquote(own.trim_matches('`'))) {
+                    return Err(format!("code text {:?} vs {own:?}", s.text));
+                }
+            }
+            SpanKind::Break => {
+                let lead = own.trim_end_matches(['\n', '\r']);
+                let ending = &own[lead.len()..];
+                if s.text != "\n"
+                    || !matches!(ending, "\n" | "\r\n" | "\r")
+                    || !(lead.is_empty() || lead == "\\" || lead.chars().all(|c| c == ' '))
+                {
+                    return Err(format!("break {own:?}"));
+                }
+            }
+            SpanKind::Text if s.class.as_deref() == Some("html.inline") => {
+                if own != s.text {
+                    return Err(format!("html {own:?} vs {:?}", s.text));
+                }
+            }
+            SpanKind::Text => {
+                if decode(own) != s.text {
+                    return Err(format!(
+                        "text {own:?} decodes to {:?}, span {:?}",
+                        decode(own),
+                        s.text
+                    ));
+                }
+            }
+            _ => return Err(format!("unexpected kind {s:?}")),
+        }
+        prev = e;
+    }
+    if spans.is_empty() {
+        return Ok(());
+    }
+    // Trailing gap: the caller checks delimiters for containers.
+    let gap = &text[prev..parent.1];
+    if parent.1 - prev > 0
+        && !gap
+            .chars()
+            .all(|c| c.is_whitespace() || "*_~#-=>".contains(c))
+    {
+        return Err(format!("trailing gap {gap:?}"));
+    }
+    Ok(())
+}

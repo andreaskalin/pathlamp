@@ -3,8 +3,9 @@
 //! [`parse`] turns markdown text into a [`Document`] of kind `markdown`
 //! whose blocks are the typed, source-ranged structure of the file:
 //! `heading`, `paragraph`, `list`, `item`, `quote`, `alert`, `code`,
-//! `table`, `rule`, `html` and `footnote`. Spans are left empty (the
-//! inlines story fills them). This crate is pure: it does no I/O.
+//! `table`, `rule`, `html` and `footnote`. Paragraphs and headings carry
+//! inline spans (see the `inlines` module docs for their rules); the spans
+//! of other blocks are still empty. This crate is pure: it does no I/O.
 //!
 //! # Source ranges
 //!
@@ -60,6 +61,8 @@
 //! children. The walk itself is iterative.
 
 mod blocks;
+mod inlines;
+pub use inlines::MAX_SPAN_DEPTH;
 
 use codeless_model::INITIAL_REVISION;
 use codeless_model::{Document, DocumentKind};

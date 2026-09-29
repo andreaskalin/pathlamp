@@ -1,0 +1,234 @@
+//! Inline spans of paragraphs and headings.
+//!
+//! [`Ctx::spans`] turns the inline nodes of a comrak paragraph or heading
+//! into model [`Span`]s with exact source ranges.
+//!
+//! # Span rules
+//!
+//! * `text`: a run of ordinary text. `text` is the rendered text: backslash
+//!   escapes and entities are resolved as comrak resolves them, so the
+//!   `source` (which keeps the raw syntax) can be longer than the text.
+//!   Adjacent runs that touch in the source are merged into one span.
+//! * `emphasis`, `strong`, `strike`: containers with the nested spans in
+//!   `children` and an empty `text`. `source` covers the delimiters.
+//! * `code`: a leaf with class `code.inline`. `text` is the literal
+//!   content, never parsed further. comrak's rule applies: a line ending
+//!   inside becomes a space, and when the content both starts and ends
+//!   with a space (and is not all spaces) one space is stripped from each
+//!   end. `source` covers the backtick runs.
+//! * `break`: a soft break (a line ending) or a hard break (two or more
+//!   trailing spaces, or a backslash, then the line ending). `text` is
+//!   `"\n"` for both. `source` is the raw syntax including the line
+//!   ending (`"\n"`, `"\r\n"`, `"  \n"`, `"\\\n"`), which is how the two
+//!   are told apart. Container prefixes on the next line (`> `) and the
+//!   indent of the next line are not part of it.
+//! * Inline HTML (`<span>`, `</b>`) is never interpreted: one `text` leaf
+//!   per tag, `text` the literal tag, class `html.inline`.
+//! * Links, images, autolinks, footnote references and any other inline
+//!   node are, for now, a single literal `text` leaf whose `text` is its
+//!   raw source. The links and gfm-extras stories replace them.
+//!
+//! # Ranges
+//!
+//! comrak's inline positions are used and verified: every range is moved
+//! onto character boundaries and clamped into its parent's range (the
+//! block, or the enclosing span) and after the previous sibling, so no
+//! input yields an invalid range. Where comrak is wrong the ranges are
+//! repaired from the source text:
+//!
+//! * the text of an escaped punctuation character (`\*`) starts after
+//!   its backslash in comrak; the backslash is included;
+//! * a break is recomputed: its line ending is the first one after the
+//!   previous sibling, and a hard break reaches back over the backslash
+//!   or all trailing spaces (comrak's range is empty or a space short
+//!   after some inputs, notably with CRLF);
+//! * a code span that spans lines ends in comrak before its closing
+//!   backticks; it ends with the next backtick run of the same length.
+//!
+//! Known limit: a tab in the indent of a lazy continuation line inside a
+//! nested container can make comrak report a column that is not the byte
+//! column; the span is then valid and inside its parent, but may start
+//! late. Also, a block's own range (see the crate docs) can end before a
+//! last line that holds only whitespace and `>`; spans are clamped to it.
+//!
+//! # Nesting cap
+//!
+//! Containers nested deeper than [`MAX_SPAN_DEPTH`] levels are replaced by
+//! one literal `text` leaf that holds their plain text (breaks as `"\n"`),
+//! so recursion in the model stays bounded and no text is lost.
+
+use crate::blocks::Ctx;
+use codeless_model::{Span, SpanKind};
+use codeless_text::Range;
+use comrak::Node;
+use comrak::nodes::NodeValue;
+
+/// Containers nested this deep (the top level is 0) keep their own span
+/// but are flattened into a literal text leaf.
+pub const MAX_SPAN_DEPTH: usize = 16;
+
+impl Ctx<'_> {
+    /// The inline spans of a paragraph or heading `node` whose block
+    /// covers `block`.
+    pub(crate) fn spans(&self, node: Node<'_>, block: Range) -> Vec<Span> {
+        self.level(node, block, 0)
+    }
+
+    fn level(&self, parent: Node<'_>, within: Range, depth: usize) -> Vec<Span> {
+        let mut out: Vec<Span> = Vec::new();
+        // The last span came from a comrak `Text` node and may absorb the
+        // next one.
+        let mut mergeable = false;
+        for node in parent.children() {
+            let ast = node.data.borrow();
+            let sp = ast.sourcepos;
+            let floor = out
+                .last()
+                .map_or(within.start.offset, |s| s.source.end.offset);
+            let lo = floor.max(within.start.offset);
+            let mut offsets = self.offsets(
+                (sp.start.line, sp.start.column),
+                (sp.end.line, sp.end.column),
+            );
+            match &ast.value {
+                NodeValue::Text(_) => offsets.0 = self.include_escape(offsets.0, lo),
+                NodeValue::SoftBreak => offsets = self.break_offsets(lo, false),
+                NodeValue::LineBreak => offsets = self.break_offsets(lo, true),
+                NodeValue::Code(c) => {
+                    offsets.1 = self.code_end(offsets.0, c.num_backticks, offsets.1);
+                }
+                _ => {}
+            }
+            let range = self.fit(offsets, floor, within);
+            let span = match &ast.value {
+                NodeValue::Text(t) => {
+                    if let (true, Some(last)) = (mergeable, out.last_mut())
+                        && last.source.end.offset == range.start.offset
+                    {
+                        last.text.push_str(t);
+                        last.source.end = range.end;
+                        continue;
+                    }
+                    mergeable = true;
+                    out.push(Span::new(SpanKind::Text, range, t.as_ref()));
+                    continue;
+                }
+                NodeValue::SoftBreak | NodeValue::LineBreak => {
+                    Span::new(SpanKind::Break, range, "\n")
+                }
+                NodeValue::Code(c) => {
+                    Span::new(SpanKind::Code, range, c.literal.as_str()).with_class("code.inline")
+                }
+                NodeValue::HtmlInline(h) => {
+                    Span::new(SpanKind::Text, range, h.as_str()).with_class("html.inline")
+                }
+                NodeValue::Emph | NodeValue::Strong | NodeValue::Strikethrough => {
+                    let kind = match ast.value {
+                        NodeValue::Emph => SpanKind::Emphasis,
+                        NodeValue::Strong => SpanKind::Strong,
+                        _ => SpanKind::Strike,
+                    };
+                    if depth >= MAX_SPAN_DEPTH {
+                        Span::new(SpanKind::Text, range, plain_text(node))
+                    } else {
+                        Span::new(kind, range, "").with_children(self.level(node, range, depth + 1))
+                    }
+                }
+                // Replaced by the links and gfm-extras stories.
+                _ => {
+                    let raw = &self.text.text()[range.start.offset..range.end.offset];
+                    Span::new(SpanKind::Text, range, raw)
+                }
+            };
+            mergeable = false;
+            out.push(span);
+        }
+        out
+    }
+
+    /// comrak starts the text of an escaped punctuation character
+    /// (`\*`) after the backslash. Move `start` back over it.
+    fn include_escape(&self, start: usize, floor: usize) -> usize {
+        let s = self.text.text().as_bytes();
+        let escaped = start > floor
+            && s.get(start).is_some_and(u8::is_ascii_punctuation)
+            && s[start - 1] == b'\\';
+        if escaped { start - 1 } else { start }
+    }
+
+    /// The source of the break after the previous sibling, which ends at
+    /// `lo`: only trailing spaces or a backslash can lie before the line
+    /// ending. comrak's own break positions are off after some inputs
+    /// (an empty range, or a range one space short).
+    fn break_offsets(&self, lo: usize, hard: bool) -> (usize, usize) {
+        let s = self.text.text();
+        let nl = s[lo..].find(['\n', '\r']).map_or(s.len(), |i| lo + i);
+        let end = if s[nl..].starts_with("\r\n") {
+            nl + 2
+        } else {
+            (nl + 1).min(s.len())
+        };
+        let mut start = nl;
+        if hard {
+            if start > lo && s.as_bytes()[start - 1] == b'\\' {
+                start -= 1;
+            } else {
+                while start > lo && s.as_bytes()[start - 1] == b' ' {
+                    start -= 1;
+                }
+            }
+        }
+        (start, end)
+    }
+
+    /// comrak ends a code span that spans lines too early. The span ends
+    /// with the next backtick run of exactly `ticks` backticks after its
+    /// opening run at `start`; keep comrak's `end` if there is none.
+    fn code_end(&self, start: usize, ticks: usize, end: usize) -> usize {
+        let s = self.text.text();
+        let open = s[start..].bytes().take_while(|&b| b == b'`').count();
+        if open != ticks {
+            return end;
+        }
+        let mut at = start + open;
+        while let Some(i) = s[at..].find('`') {
+            let run_start = at + i;
+            let run = s[run_start..].bytes().take_while(|&b| b == b'`').count();
+            if run == ticks {
+                return run_start + run;
+            }
+            at = run_start + run;
+        }
+        end
+    }
+
+    /// Turn byte offsets into a range inside `within` and not before
+    /// `floor`.
+    fn fit(&self, (a, b): (usize, usize), floor: usize, within: Range) -> Range {
+        // `a`, `b`, `floor` and `within` are all on character boundaries,
+        // and so is any of them chosen by max or min.
+        let hi = within.end.offset;
+        let a = a.max(floor).max(within.start.offset).min(hi);
+        let b = b.max(a).min(hi);
+        Range {
+            start: self.pos(a),
+            end: self.pos(b),
+        }
+    }
+}
+
+/// The plain text below `node`: text and code literals, breaks as `"\n"`,
+/// inline HTML literally.
+fn plain_text(node: Node<'_>) -> String {
+    let mut out = String::new();
+    for n in node.descendants().skip(1) {
+        match &n.data.borrow().value {
+            NodeValue::Text(t) => out.push_str(t),
+            NodeValue::Code(c) => out.push_str(&c.literal),
+            NodeValue::HtmlInline(h) => out.push_str(h),
+            NodeValue::SoftBreak | NodeValue::LineBreak => out.push('\n'),
+            _ => {}
+        }
+    }
+    out
+}

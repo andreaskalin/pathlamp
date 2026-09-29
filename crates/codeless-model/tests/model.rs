@@ -297,3 +297,54 @@ proptest! {
         check(&bytes);
     }
 }
+
+fn nested_spans(r: Range) -> Vec<Span> {
+    let l = |t: &str| span(SpanKind::Link, r, "l").with_link(link(t, LinkKind::Explicit));
+    vec![
+        span(SpanKind::Strong, r, "").with_children(vec![
+            span(SpanKind::Emphasis, r, "").with_children(vec![l("a"), l("b")]),
+            l("c"),
+        ]),
+        l("d"),
+    ]
+}
+
+#[test]
+fn nested_spans_round_trip_and_leaf_json_has_no_children() {
+    let store = TextStore::from_bytes(b"x");
+    let r = whole(&store);
+    let mut p = block(BlockKind::Paragraph, r);
+    p.spans = nested_spans(r);
+    p.spans.push(span(SpanKind::Text, r, "x"));
+    let doc = Document::new("d", DocumentKind::Markdown, "a", 1, store, vec![p]);
+    let v = serde_json::to_value(&doc).unwrap();
+    let spans = &v["blocks"][0]["spans"];
+    assert_eq!(spans[0]["children"][0]["kind"], "emphasis");
+    assert!(spans[2].get("children").is_none());
+    let back: Document = serde_json::from_value(v).unwrap();
+    assert_eq!(back, doc);
+}
+
+#[test]
+fn links_in_nested_spans_get_ids_depth_first_in_order() {
+    let store = TextStore::from_bytes(b"x");
+    let r = whole(&store);
+    let mut p = block(BlockKind::Paragraph, r);
+    p.spans = nested_spans(r);
+    let doc = Document::new("d", DocumentKind::Markdown, "a", 1, store, vec![p]);
+    let got: Vec<(String, String)> = doc
+        .links()
+        .map(|l| (l.id.clone(), l.target.clone()))
+        .collect();
+    let want: Vec<(String, String)> = [("l1", "a"), ("l2", "b"), ("l3", "c"), ("l4", "d")]
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn schema_describes_span_children() {
+    let v = serde_json::to_value(schemars::schema_for!(Document)).unwrap();
+    assert!(v["$defs"]["Span"]["properties"]["children"].is_object());
+}

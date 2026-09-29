@@ -11,7 +11,8 @@
 //!   the third top-level block is `b3.2`;
 //! * a link's id is `l` plus its 1-based number in document order: blocks
 //!   depth-first, and within a block its own spans first (`spans`, then
-//!   the cells of `rows`), then its children.
+//!   the cells of `rows`), then its children. Spans are walked depth-first
+//!   in order: a span's link, then its nested `children`.
 //!
 //! Styling is by class name only; no colour or style value appears here.
 
@@ -103,16 +104,19 @@ impl Document {
     }
 }
 
+fn collect_span_links<'a>(spans: &'a [Span], out: &mut Vec<&'a Link>) {
+    for s in spans {
+        out.extend(s.link.as_ref());
+        collect_span_links(&s.children, out);
+    }
+}
+
 fn collect_links<'a>(blocks: &'a [Block], out: &mut Vec<&'a Link>) {
     for b in blocks {
-        out.extend(b.spans.iter().filter_map(|s| s.link.as_ref()));
-        out.extend(
-            b.rows
-                .iter()
-                .flatten()
-                .flatten()
-                .filter_map(|s| s.link.as_ref()),
-        );
+        collect_span_links(&b.spans, out);
+        for cell in b.rows.iter().flatten() {
+            collect_span_links(cell, out);
+        }
         collect_links(&b.children, out);
     }
 }
@@ -127,15 +131,21 @@ fn assign_level(blocks: &mut [Block], prefix: &str, next_link: &mut usize) {
     for (i, b) in blocks.iter_mut().enumerate() {
         let sep = if prefix == "b" { "" } else { "." };
         b.id = format!("{prefix}{sep}{}", i + 1);
-        let own = b
-            .spans
-            .iter_mut()
-            .chain(b.rows.iter_mut().flatten().flatten());
-        for link in own.filter_map(|s| s.link.as_mut()) {
+        assign_span_links(&mut b.spans, next_link);
+        for cell in b.rows.iter_mut().flatten() {
+            assign_span_links(cell, next_link);
+        }
+        assign_level(&mut b.children, &b.id, next_link);
+    }
+}
+
+fn assign_span_links(spans: &mut [Span], next_link: &mut usize) {
+    for s in spans {
+        if let Some(link) = s.link.as_mut() {
             link.id = format!("l{next_link}");
             *next_link += 1;
         }
-        assign_level(&mut b.children, &b.id, next_link);
+        assign_span_links(&mut s.children, next_link);
     }
 }
 
@@ -239,6 +249,10 @@ pub struct Span {
     pub class: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<Link>,
+    /// Nested spans of a container span (`emphasis`, `strong`, `strike`,
+    /// and later `link`); empty for leaf spans.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<Span>,
 }
 
 impl Span {
@@ -249,7 +263,13 @@ impl Span {
             text: text.into(),
             class: None,
             link: None,
+            children: Vec::new(),
         }
+    }
+
+    pub fn with_children(mut self, children: Vec<Span>) -> Self {
+        self.children = children;
+        self
     }
 
     pub fn with_class(mut self, class: impl Into<String>) -> Self {
