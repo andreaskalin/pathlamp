@@ -416,6 +416,29 @@ fn table_cell_spans_never_overlap_after_an_unclosed_code_fence_in_a_link() {
     check_table_spans(&parse_str(md)).unwrap();
 }
 
+#[test]
+fn table_cell_spans_never_overlap_with_a_lazy_row_after_a_backslash_line_in_a_list() {
+    let md = "- | a | b |\n    |---|---|\n    | a | b |\n    \\\n| a | b |\n";
+    check_table_spans(&parse_str(md)).unwrap();
+}
+
+#[test]
+fn a_table_block_covers_the_rows_comrak_places_past_its_own_end() {
+    let md = "- | a | b |\n    |---|---|\n    | a | b |\n    \\\n| a | b |\n";
+    let doc = parse_str(md);
+    let mut blocks = Vec::new();
+    all(&doc.blocks, &mut blocks);
+    for b in blocks {
+        for s in b.rows.iter().flatten().flatten() {
+            assert!(
+                s.source.end.offset <= b.source.end.offset,
+                "{s:?} in {:?}",
+                b.source
+            );
+        }
+    }
+}
+
 mod props {
     use super::*;
     use proptest::prelude::*;

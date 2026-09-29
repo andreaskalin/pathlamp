@@ -171,6 +171,20 @@ fn sound(spans: &[Span]) -> bool {
     })
 }
 
+/// Stretch a table's `source` to the last source byte any of its cells
+/// uses: comrak's table end can stop before its last rows.
+fn cover_rows(source: &mut Range, rows: &[Vec<Vec<Span>>]) {
+    let end = rows
+        .iter()
+        .flatten()
+        .flatten()
+        .map(|s| s.source.end)
+        .max_by_key(|p| p.offset);
+    if let Some(end) = end.filter(|e| e.offset > source.end.offset) {
+        source.end = end;
+    }
+}
+
 fn quote_depth(node: Node<'_>) -> usize {
     node.ancestors()
         .skip(1)
@@ -307,6 +321,7 @@ impl Ctx<'_> {
         if let BlockKind::Table { widths, .. } = &mut block.kind {
             block.rows = self.rows(node, range);
             *widths = natural_widths(&block.rows, widths_len(node));
+            cover_rows(&mut block.source, &block.rows);
         }
         Some(block)
     }
@@ -319,15 +334,27 @@ impl Ctx<'_> {
     /// comrak's positions inside a table row are not trusted: it applies the
     /// header row's indent to every row and is off after tabs and lazy
     /// lines. The cells' bounds are found on the row's own source line (the
-    /// header, then one line per row after the delimiter row), split on
-    /// unescaped pipes. comrak's spans are used where its cell start agrees
+    /// header, then the line each row's own source position names), split on
+    /// unescaped pipes. A row's line is taken from comrak when it lies after
+    /// the previous row's line and the delimiter row, which is how a row
+    /// after a lazy line or past the table's own (too short) end is found;
+    /// otherwise it is the line after the previous row. comrak's spans are used where its cell start agrees
     /// with that line and the ranges come out sound; otherwise the cell is
     /// one text span of its own source (`\|` read as `|`).
     fn rows(&self, node: Node<'_>, table: Range) -> Vec<Vec<Vec<Span>>> {
+        let mut prev = 0;
         node.children()
             .enumerate()
             .map(|(i, row)| {
-                let line = (table.start.line + if i == 0 { 0 } else { i + 1 }).min(table.end.line);
+                let own = row.data.borrow().sourcepos.start.line;
+                let line = if i == 0 {
+                    table.start.line
+                } else if own > prev.max(table.start.line + 1) {
+                    own
+                } else {
+                    prev.max(table.start.line + 1) + 1
+                };
+                prev = line;
                 let (lo, hi) = self.row_bounds(line, table);
                 let cells = cell_bounds(self.text.text(), lo, hi);
                 row.children()
@@ -363,7 +390,9 @@ impl Ctx<'_> {
             .collect()
     }
 
-    /// The part of `line` that lies inside `table`, as byte offsets.
+    /// The part of `line` that follows the start of `table`, as byte
+    /// offsets. comrak's table end can stop before its last rows, so it is
+    /// not a bound.
     fn row_bounds(&self, line: usize, table: Range) -> (usize, usize) {
         let len = self.text.text().len();
         let start = self
@@ -371,8 +400,8 @@ impl Ctx<'_> {
             .resolve(&PosSpec::at_line_col(line, 1))
             .map_or(len, |p| p.offset);
         let end = start + self.text.line_text(line).map_or(0, str::len);
-        let lo = start.max(table.start.offset).min(table.end.offset);
-        (lo, end.min(table.end.offset).max(lo))
+        let lo = start.max(table.start.offset).min(end);
+        (lo, end)
     }
 
     /// A cell whose comrak positions are unusable: its trimmed source as
