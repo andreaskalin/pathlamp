@@ -53,6 +53,9 @@ small command-line tool.
 - [ ] `codeless ctl --session t1 session.list` reports exactly the
       running sessions, checked against two headless servers under
       different names.
+- [ ] `codeless ctl term.suspend` and `codeless ctl view.redraw` reach
+      those commands in a headless session (moved here from
+      term/milestone-1 `suspend` and `resize-and-redraw`).
 
 ## Execution notes
 

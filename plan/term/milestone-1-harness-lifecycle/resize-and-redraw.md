@@ -33,6 +33,10 @@ leaves stale or corrupted content on screen.
   story is about correctness on resize and reconnect; optimising
   redraw cost is not a goal here.
 
+**Scheduled after tui/milestone-1 `event-loop` and `document-view`**
+(decided 2026-09-29): its harness tests need a rendered frame to
+reflow, which only exists from there.
+
 ## Acceptance criteria
 
 - [ ] Harness test: resizing the PTY changes the reported width and
@@ -42,8 +46,9 @@ leaves stale or corrupted content on screen.
       resize (simulating queued et reconnect input) does not corrupt
       the modelled screen; the final screen matches a normal,
       unfragmented resize.
-- [ ] `view.redraw` is reachable through `codeless ctl view.redraw`
-      against a headless session and returns success.
+- [ ] `view.redraw` is registered and callable as a command. (Reaching
+      it through `codeless ctl` against a headless session moved to
+      core/milestone-2 `ctl-client`.)
 - [ ] Two consecutive resizes to the same size produce byte-identical
       output on the second (redraw is idempotent for an unchanged
       size).
