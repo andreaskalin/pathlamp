@@ -1,0 +1,263 @@
+//! Capability detection from the environment: pure, table-driven.
+
+use codeless_term::{
+    CapsReport, ColorDepth, KeyboardProtocol, Multiplexer, Overrides, Source, UnderlineStyle,
+    Unicode, detect,
+};
+
+type Vars<'a> = &'a [(&'a str, &'a str)];
+
+fn report_with(vars: &[(&str, &str)], overrides: &Overrides) -> CapsReport {
+    let lookup = |name: &str| {
+        vars.iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| v.to_string())
+    };
+    detect(&lookup, overrides)
+}
+
+fn report(vars: &[(&str, &str)]) -> CapsReport {
+    report_with(vars, &Overrides::default())
+}
+
+#[test]
+fn colour_from_the_environment() {
+    use ColorDepth::*;
+    use Source::{Default as Def, Env};
+    let table: &[(Vars, ColorDepth, Source)] = &[
+        // AC: the allow-list wins with COLORTERM empty or absent.
+        (&[("TERM", "xterm-kitty"), ("COLORTERM", "")], Rgb, Env),
+        (&[("TERM", "xterm-kitty")], Rgb, Env),
+        (&[("TERM", "xterm-256color")], Ansi256, Env),
+        // NO_COLOR beats everything below it.
+        (&[("NO_COLOR", "1"), ("TERM", "xterm-kitty")], None, Env),
+        (
+            &[
+                ("NO_COLOR", "1"),
+                ("COLORTERM", "truecolor"),
+                ("TERM", "xterm-256color"),
+            ],
+            None,
+            Env,
+        ),
+        // Present but empty is not set (no-color.org).
+        (
+            &[("NO_COLOR", ""), ("TERM", "xterm-256color")],
+            Ansi256,
+            Env,
+        ),
+        (&[("COLORTERM", "truecolor"), ("TERM", "xterm")], Rgb, Env),
+        (&[("COLORTERM", "24bit"), ("TERM", "xterm")], Rgb, Env),
+        (
+            &[("COLORTERM", "yes"), ("TERM", "xterm-256color")],
+            Ansi256,
+            Env,
+        ),
+        // The allow-list.
+        (&[("TERM", "alacritty")], Rgb, Env),
+        (&[("TERM", "wezterm")], Rgb, Env),
+        (&[("TERM", "foot")], Rgb, Env),
+        (&[("TERM", "foot-extra")], Rgb, Env),
+        (&[("TERM", "xterm-ghostty")], Rgb, Env),
+        (&[("TERM", "xterm-direct")], Rgb, Env),
+        (&[("TERM", "konsole-direct")], Rgb, Env),
+        // 16 and mono.
+        (&[("TERM", "linux")], Ansi16, Env),
+        (&[("TERM", "ansi")], Ansi16, Env),
+        (&[("TERM", "vt100")], None, Env),
+        (&[("TERM", "vt220")], None, Env),
+        (&[("TERM", "dumb")], None, Env),
+        // A terminal we know nothing about.
+        (&[("TERM", "xterm")], Ansi16, Def),
+        (&[], Ansi16, Def),
+    ];
+    for (vars, color, source) in table {
+        let r = report(vars);
+        assert_eq!(
+            (r.caps.color, r.sources.color),
+            (*color, *source),
+            "{vars:?}"
+        );
+    }
+}
+
+#[test]
+fn a_colour_override_beats_term_and_colorterm() {
+    let overrides = Overrides {
+        color: Some(ColorDepth::Ansi16),
+        ..Overrides::default()
+    };
+    let r = report_with(
+        &[("TERM", "xterm-kitty"), ("COLORTERM", "truecolor")],
+        &overrides,
+    );
+    assert_eq!(r.caps.color, ColorDepth::Ansi16);
+    assert_eq!(r.sources.color, Source::Override);
+    assert_eq!(r.sources.italic, Source::Env, "other fields keep detecting");
+}
+
+#[test]
+fn a_colour_override_beats_no_color() {
+    let overrides = Overrides {
+        color: Some(ColorDepth::Rgb),
+        ..Overrides::default()
+    };
+    let r = report_with(&[("NO_COLOR", "1")], &overrides);
+    assert_eq!(r.caps.color, ColorDepth::Rgb);
+}
+
+#[test]
+fn every_field_is_overridable() {
+    let overrides = Overrides {
+        color: Some(ColorDepth::None),
+        italic: Some(true),
+        underline: Some(UnderlineStyle::Curly),
+        strikethrough: Some(true),
+        mouse: Some(true),
+        alternate_screen: Some(true),
+        bracketed_paste: Some(true),
+        osc52: Some(true),
+        osc8: Some(true),
+        unicode: Some(Unicode::Utf8),
+        keyboard: Some(KeyboardProtocol::Kitty),
+        synchronized_output: Some(true),
+        multiplexer: Some(Multiplexer::Tmux),
+        locale: Some("x".into()),
+    };
+    let r = report_with(&[("TERM", "dumb")], &overrides);
+    let json = serde_json::to_value(&r.sources).unwrap();
+    for (field, source) in json.as_object().unwrap() {
+        assert_eq!(source, "override", "{field}");
+    }
+    assert!(r.caps.italic && r.caps.mouse && r.caps.osc8 && r.caps.synchronized_output);
+    assert_eq!(r.caps.underline, UnderlineStyle::Curly);
+    assert_eq!(r.caps.locale, "x");
+}
+
+#[test]
+fn dumb_reports_no_colour_and_no_styling() {
+    let r = report(&[("TERM", "dumb")]);
+    let c = r.caps;
+    assert_eq!(c.color, ColorDepth::None);
+    assert!(!c.italic && !c.strikethrough);
+    assert_eq!(c.underline, UnderlineStyle::None);
+    assert!(!c.mouse && !c.alternate_screen && !c.bracketed_paste);
+    assert!(!c.osc52 && !c.osc8 && !c.synchronized_output);
+    assert_eq!(c.keyboard, KeyboardProtocol::Legacy);
+}
+
+#[test]
+fn kitty_gets_the_rich_attributes() {
+    let c = report(&[("TERM", "xterm-kitty")]).caps;
+    assert!(c.italic && c.strikethrough && c.osc8 && c.osc52 && c.synchronized_output);
+    assert_eq!(c.underline, UnderlineStyle::Curly);
+    assert!(c.mouse && c.alternate_screen && c.bracketed_paste);
+}
+
+#[test]
+fn a_plain_xterm_is_conservative() {
+    let r = report(&[("TERM", "xterm-256color")]);
+    let c = r.caps;
+    assert!(!c.italic && !c.strikethrough && !c.osc8 && !c.osc52 && !c.synchronized_output);
+    assert_eq!(c.underline, UnderlineStyle::Single);
+    assert!(c.mouse && c.alternate_screen && c.bracketed_paste);
+    assert_eq!(c.keyboard, KeyboardProtocol::Legacy);
+    assert_eq!(r.sources.italic, Source::Default);
+    assert_eq!(r.sources.mouse, Source::Env);
+}
+
+#[test]
+fn the_linux_console_has_no_alternate_screen_or_mouse() {
+    let c = report(&[("TERM", "linux")]).caps;
+    assert!(!c.alternate_screen && !c.mouse);
+}
+
+#[test]
+fn nothing_is_assumed_without_term() {
+    let r = report(&[]);
+    let c = r.caps;
+    assert!(!c.mouse && !c.alternate_screen && !c.bracketed_paste && !c.italic);
+    assert_eq!(c.underline, UnderlineStyle::None);
+    assert_eq!(r.sources.mouse, Source::Default);
+}
+
+#[test]
+fn multiplexers_are_noted_and_hold_back_what_they_drop() {
+    let tmux = report(&[
+        ("TERM", "xterm-kitty"),
+        ("TMUX", "/tmp/tmux-1000/default,1,0"),
+    ]);
+    assert_eq!(tmux.caps.multiplexer, Multiplexer::Tmux);
+    assert_eq!(tmux.sources.multiplexer, Source::Env);
+    assert_eq!(tmux.caps.underline, UnderlineStyle::Single, "needs Smulx");
+    assert!(!tmux.caps.osc8 && !tmux.caps.osc52 && !tmux.caps.synchronized_output);
+    let zellij = report(&[("TERM", "xterm-kitty"), ("ZELLIJ", "0")]);
+    assert_eq!(zellij.caps.multiplexer, Multiplexer::Zellij);
+    assert_eq!(zellij.caps.underline, UnderlineStyle::Curly);
+    assert!(zellij.caps.osc8 && zellij.caps.osc52);
+    let none = report(&[("TERM", "xterm-kitty")]);
+    assert_eq!(none.caps.multiplexer, Multiplexer::None);
+    assert_eq!(none.sources.multiplexer, Source::Default);
+}
+
+#[test]
+fn locale_is_lc_all_then_lc_ctype_then_lang() {
+    let table: &[(Vars, &str, Unicode, Source)] = &[
+        (
+            &[
+                ("LC_ALL", "C"),
+                ("LC_CTYPE", "en_US.UTF-8"),
+                ("LANG", "en_US.UTF-8"),
+            ],
+            "C",
+            Unicode::Ascii,
+            Source::Env,
+        ),
+        (
+            &[("LC_CTYPE", "sv_SE.utf8"), ("LANG", "C")],
+            "sv_SE.utf8",
+            Unicode::Utf8,
+            Source::Env,
+        ),
+        (
+            &[("LANG", "en_US.UTF-8")],
+            "en_US.UTF-8",
+            Unicode::Utf8,
+            Source::Env,
+        ),
+        (
+            &[("LC_ALL", ""), ("LANG", "de_DE.UTF-8@euro")],
+            "de_DE.UTF-8@euro",
+            Unicode::Utf8,
+            Source::Env,
+        ),
+        (
+            &[("LANG", "en_US.ISO-8859-1")],
+            "en_US.ISO-8859-1",
+            Unicode::Ascii,
+            Source::Env,
+        ),
+        (&[], "", Unicode::Ascii, Source::Default),
+    ];
+    for (vars, locale, unicode, source) in table {
+        let r = report(vars);
+        assert_eq!(r.caps.locale, *locale, "{vars:?}");
+        assert_eq!(r.caps.unicode, *unicode, "{vars:?}");
+        assert_eq!(r.sources.locale, *source, "{vars:?}");
+        assert_eq!(r.sources.unicode, *source, "{vars:?}");
+    }
+}
+
+#[test]
+fn colour_depth_parses_and_serialises_by_the_same_names() {
+    for (text, depth) in [
+        ("none", ColorDepth::None),
+        ("16", ColorDepth::Ansi16),
+        ("256", ColorDepth::Ansi256),
+        ("rgb", ColorDepth::Rgb),
+    ] {
+        assert_eq!(text.parse::<ColorDepth>().unwrap(), depth);
+        assert_eq!(serde_json::to_value(depth).unwrap(), text);
+    }
+    assert!("8".parse::<ColorDepth>().is_err());
+}

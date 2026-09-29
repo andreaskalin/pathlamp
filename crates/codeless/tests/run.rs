@@ -325,7 +325,8 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "keys.profile",
             "keys.unbind",
             "rpc.discover",
-            "rpc.ping"
+            "rpc.ping",
+            "term.caps"
         ]
     );
     let parse = methods.iter().find(|m| m["name"] == "doc.parse").unwrap();

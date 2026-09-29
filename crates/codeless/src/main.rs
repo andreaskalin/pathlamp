@@ -6,10 +6,12 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use codeless_command::parse_command_args;
-use codeless_core::Session;
 use codeless_core::wire::{encode, handle_line};
+use codeless_term::{ColorDepth, Overrides};
 use codeless_text::sanitise;
 use serde_json::Value;
+
+mod term_commands;
 
 /// A read-only terminal viewer and navigator for markdown and source code.
 #[derive(Parser)]
@@ -18,6 +20,9 @@ struct Cli {
     /// Do not query the terminal; rely on the environment and overrides.
     #[arg(long, global = true)]
     no_query: bool,
+    /// Use this colour depth whatever the environment says.
+    #[arg(long, global = true, value_name = "DEPTH", value_parser = str::parse::<ColorDepth>)]
+    color: Option<ColorDepth>,
     #[command(subcommand)]
     mode: Mode,
 }
@@ -28,6 +33,9 @@ enum Mode {
     /// and exit.
     #[command(after_help = RUN_HELP)]
     Run(RunArgs),
+    /// Show what the terminal can do and where each value came from:
+    /// `codeless run term.caps`, printed one field per line.
+    Caps,
 }
 
 const RUN_HELP: &str = "\
@@ -81,9 +89,19 @@ fn main() -> ExitCode {
     };
     // Nothing queries the terminal yet (term milestone 2), so there is
     // nothing for --no-query to switch off.
-    let Cli { no_query: _, mode } = cli;
-    let Mode::Run(args) = mode;
-    exit_code(run(args))
+    let Cli {
+        no_query: _,
+        color,
+        mode,
+    } = cli;
+    term_commands::set_overrides(Overrides {
+        color,
+        ..Overrides::default()
+    });
+    exit_code(match mode {
+        Mode::Run(args) => run(args),
+        Mode::Caps => caps(),
+    })
 }
 
 fn exit_code(result: io::Result<i32>) -> ExitCode {
@@ -119,7 +137,7 @@ fn run(args: RunArgs) -> io::Result<i32> {
         Ok(parsed) => parsed,
         Err(e) => return usage(&e.to_string()),
     };
-    match Session::new().dispatch(&method, params) {
+    match term_commands::session().dispatch(&method, params) {
         Ok(result) => {
             let text = match args.raw.then(|| raw_text(&result)).flatten() {
                 Some(text) => text,
@@ -133,6 +151,27 @@ fn run(args: RunArgs) -> io::Result<i32> {
             Ok(1)
         }
     }
+}
+
+/// `codeless caps`: `term.caps`, one `field: value (source)` line each.
+fn caps() -> io::Result<i32> {
+    let result = term_commands::session()
+        .dispatch("term.caps", Value::Null)
+        .expect("term.caps takes no parameters and cannot fail");
+    let mut text = String::new();
+    if let (Some(caps), Some(sources)) = (result["caps"].as_object(), result["sources"].as_object())
+    {
+        for (field, value) in caps {
+            let value = match value {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            let source = sources[field].as_str().unwrap_or("default");
+            text.push_str(&format!("{field}: {value} ({source})\n"));
+        }
+    }
+    write_text(&mut io::stdout(), &sanitise(&text))?;
+    Ok(0)
 }
 
 fn usage(message: &str) -> io::Result<i32> {
@@ -169,7 +208,7 @@ fn raw_line(text: &str) -> String {
 }
 
 fn batch() -> io::Result<i32> {
-    let mut session = Session::new();
+    let mut session = term_commands::session();
     let mut stdin = io::stdin().lock();
     let mut stdout = io::stdout().lock();
     let mut line = Vec::new();

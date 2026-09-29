@@ -105,7 +105,10 @@ dependencies = [
  "clap",
  "codeless-command",
  "codeless-core",
+ "codeless-term",
  "codeless-text",
+ "schemars",
+ "serde",
  "serde_json",
 ]
 
@@ -184,6 +187,11 @@ dependencies = [
 [[package]]
 name = "codeless-term"
 version = "0.1.0"
+dependencies = [
+ "schemars",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "codeless-text"
