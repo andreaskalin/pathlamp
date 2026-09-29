@@ -32,20 +32,20 @@ reaching into comrak's own AST.
 
 ## Acceptance criteria
 
-- [ ] Parsing a fixture covering every block kind returns blocks
+- [x] Parsing a fixture covering every block kind returns blocks
       with the correct kind and nesting for heading, paragraph,
       list/item, quote, code, rule and html.
-- [ ] Each block's source range, read back from the input file,
+- [x] Each block's source range, read back from the input file,
       equals exactly that block's own source text, across the fixture
       corpus.
-- [ ] Block ids are unique within a parse and identical across two
+- [x] Block ids are unique within a parse and identical across two
       parses of the same input.
-- [ ] A corpus of hostile and malformed fixtures (deep nesting, an
+- [x] A corpus of hostile and malformed fixtures (deep nesting, an
       empty file, invalid UTF-8, a very long single line) parses
       without panicking.
-- [ ] An HTML block's `kind` is `html` and its stored text equals the
+- [x] An HTML block's `kind` is `html` and its stored text equals the
       raw HTML from the source, not an interpreted form.
-- [ ] A fenced code block records both its language (from the fence
+- [x] A fenced code block records both its language (from the fence
       info string) and its fence style (backtick or tilde).
 
 ## Execution notes

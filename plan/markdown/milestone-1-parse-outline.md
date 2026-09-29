@@ -38,7 +38,7 @@ codeless run doc.links path=idea-review.md | jq -r '.links[] | "\(.id) \(.kind) 
 
 ## Stories
 
-* [ ] [Block structure](milestone-1-parse-outline/blocks.md) — 5 pts
+* [x] [Block structure](milestone-1-parse-outline/blocks.md) — 5 pts
 * [ ] [Inline spans](milestone-1-parse-outline/inlines.md) — 5 pts
 * [ ] [Links](milestone-1-parse-outline/links.md) — 3 pts
 * [ ] [GitHub-flavoured extras](milestone-1-parse-outline/gfm-extras.md) — 3 pts
