@@ -45,7 +45,7 @@ codeless render idea-review.md --width 40 --glyphs ascii
 ## Stories
 
 * [x] [Layout core and position map](milestone-2-layout/layout-core.md) — 5 pts
-* [ ] [Wrapping](milestone-2-layout/wrapping.md) — 5 pts
+* [x] [Wrapping](milestone-2-layout/wrapping.md) — 5 pts
 * [ ] [Headings, rules and spacing](milestone-2-layout/headings-and-spacing.md) — 2 pts
 * [ ] [Lists](milestone-2-layout/lists.md) — 3 pts
 * [ ] [Quotes and alerts](milestone-2-layout/quotes-and-alerts.md) — 2 pts

@@ -33,18 +33,18 @@ text markless would have clipped.
 
 ## Acceptance criteria
 
-- [ ] Wrapping a paragraph at a width narrower than its longest word
+- [x] Wrapping a paragraph at a width narrower than its longest word
       breaks that word across lines without losing any characters.
-- [ ] Property test: joining the wrapped lines' text, with prefixes
+- [x] Property test: joining the wrapped lines' text, with prefixes
       stripped, reproduces the paragraph's plain text exactly, for a
       corpus including CJK and emoji fixtures.
-- [ ] A wrapped item's first line uses `prefix_first` and its
+- [x] A wrapped item's first line uses `prefix_first` and its
       continuation lines use `prefix_next`, verified on the rendered
       `Line`s.
-- [ ] No wrapped line exceeds `width` display columns, measured with
+- [x] No wrapped line exceeds `width` display columns, measured with
       unicode-width, for a fixture containing wide East Asian
       characters.
-- [ ] The ported wrap function's doc comment carries markless's MIT
+- [x] The ported wrap function's doc comment carries markless's MIT
       copyright notice, and the function is listed in
       `THIRD-PARTY.md`.
 
