@@ -8,9 +8,11 @@
 //! U+FFFD, and a [`Replacement`] records its decoded offset together with
 //! the original byte offset and length.
 
+mod sanitise;
 mod store;
 mod width;
 
+pub use sanitise::{Piece, pieces, sanitise};
 pub use store::{LineEnding, Pos, PosSpec, Range, RangeSpec, Replacement, TextError, TextStore};
 pub use width::{
     AmbiguousWidth, WidthOptions, expand_tabs, grapheme_width, graphemes, next_tab_stop, width_of,
