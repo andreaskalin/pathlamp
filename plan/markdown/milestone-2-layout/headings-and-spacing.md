@@ -24,13 +24,13 @@ owner already likes.
 
 ## Acceptance criteria
 
-- [ ] A level-2 heading renders with its literal `## ` prefix
+- [x] A level-2 heading renders with its literal `## ` prefix
       retained, styled with class `heading.2`.
-- [ ] Two blank lines appear above a heading that is not the
+- [x] Two blank lines appear above a heading that is not the
       document's first block, and one blank line appears below it.
-- [ ] A heading as the very first block in the document has no blank
+- [x] A heading as the very first block in the document has no blank
       lines above it.
-- [ ] A horizontal rule renders as `─────` under `unicode`/`basic`
+- [x] A horizontal rule renders as `─────` under `unicode`/`basic`
       glyphs and as `-----` under `ascii`.
 
 ## Execution notes
