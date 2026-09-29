@@ -21,6 +21,7 @@ them to a terminal; inspect with `od -c` or `xxd`.
 | markdown/blocks.md | markdown | Every block kind, nested: ATX and setext headings, paragraphs, rule, ordered and bullet lists, task items, quotes with lazy continuation, fenced (backtick and tilde) and indented code, HTML block, table, alert, footnote | Synthetic, this project | MIT |
 | markdown/inlines.md | markdown | 25 paragraphs of inline markup: emphasis, strong and strike (nested, both delimiter styles), inline code (backtick runs, padding), escapes, entities, multibyte text, unmatched delimiters, soft and hard breaks, inline HTML | Synthetic, this project | MIT |
 | markdown/inlines-crlf.md | CRLF | Inline markup with soft and hard breaks (trailing spaces and backslash) on CRLF line endings | Synthetic, this project | MIT |
+| markdown/outline.md | markdown | Headings for slugs: punctuation, Unicode, emoji, inline code, underscores, a leading number, duplicates, a literal `foo-1` colliding with a generated one, setext, headings in a quote and a list | Synthetic, this project | MIT |
 | text/long-words.txt | long words | Unbreakable tokens: URLs, identifiers, a German compound, a 600-character token, a URL over 400 characters | Synthetic, this project | MIT |
 | text/emoji.txt | emoji | ZWJ sequences, VS16 and VS15 presentation, skin-tone modifiers, regional-indicator flags, keycap sequences | Synthetic, this project | MIT |
 | text/cjk.txt | CJK | Chinese, Japanese and Korean text mixed with ASCII | Synthetic, this project | MIT |

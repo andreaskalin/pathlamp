@@ -316,6 +316,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
         names,
         [
             "doc.links",
+            "doc.outline",
             "doc.parse",
             "doc.text",
             "keys.bind",
@@ -409,4 +410,25 @@ fn links_of_a_markdown_file_lists_id_kind_and_target() {
     assert_eq!(first["target"], "https://example.com/a");
     assert_eq!(links.as_array().unwrap().len(), 14);
     assert_eq!(links[11]["kind"], "footnote");
+}
+
+#[test]
+fn outline_of_idea_review_lists_headings_with_levels_in_order() {
+    let output = run(&["doc.outline", "path=idea-review.md"]);
+    assert_eq!(output.status.code(), Some(0));
+    let result = stdout_json(&output);
+    let headings = result["headings"].as_array().unwrap();
+    assert!(!headings.is_empty());
+    assert_eq!(headings[0]["level"], 1);
+    let text = std::fs::read_to_string(repo_root().join("idea-review.md")).unwrap();
+    let expected: Vec<usize> = text
+        .lines()
+        .filter(|l| l.starts_with('#'))
+        .map(|l| l.chars().take_while(|&c| c == '#').count())
+        .collect();
+    let levels: Vec<usize> = headings
+        .iter()
+        .map(|h| h["level"].as_u64().unwrap() as usize)
+        .collect();
+    assert_eq!(levels, expected);
 }

@@ -26,6 +26,7 @@ fn every_command_is_registered_once_in_the_session() {
         names,
         [
             "doc.links",
+            "doc.outline",
             "doc.parse",
             "doc.text",
             "keys.bind",
@@ -235,4 +236,66 @@ fn links_needs_a_path_and_rejects_unimplemented_parameters() {
         let error = dispatch("doc.links", params).unwrap_err();
         assert_eq!(error.code(), code::INVALID_PARAMS);
     }
+}
+
+#[test]
+fn outline_lists_headings_in_order_with_levels_slugs_and_locations() {
+    let path = fixture("markdown/outline.md");
+    let result = dispatch("doc.outline", json!({ "path": path })).unwrap();
+    let headings = result["headings"].as_array().unwrap();
+    assert_eq!(headings.len(), 20);
+    assert_eq!(headings[0]["level"], 1);
+    assert_eq!(headings[0]["slug"], "outline-fixture");
+    assert_eq!(headings[0]["text"], "Outline fixture");
+    assert_eq!(headings[0]["location"]["path"], path);
+    assert_eq!(
+        headings[0]["location"]["pos"],
+        json!({"offset": 0, "line": 1, "col": 1})
+    );
+    let slugs: Vec<&str> = headings
+        .iter()
+        .map(|h| h["slug"].as_str().unwrap())
+        .collect();
+    assert_eq!(&slugs[11..13], ["foo", "foo-1"]);
+    assert_eq!(slugs[18], "foo-3");
+}
+
+#[test]
+fn outline_locations_point_at_the_heading_source() {
+    let path = fixture("markdown/outline.md");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let result = dispatch("doc.outline", json!({ "path": path })).unwrap();
+    for h in result["headings"].as_array().unwrap() {
+        let pos = &h["location"]["pos"];
+        let offset = pos["offset"].as_u64().unwrap() as usize;
+        let rest = &text[offset..];
+        let text_of_h = h["text"].as_str().unwrap();
+        assert!(
+            rest.starts_with('#') || rest.starts_with(text_of_h),
+            "{h}: {:?}",
+            &rest[..20.min(rest.len())]
+        );
+        let line = text[..offset].matches('\n').count() + 1;
+        assert_eq!(pos["line"], line);
+    }
+}
+
+#[test]
+fn outline_parses_as_markdown_whatever_the_extension() {
+    let result = dispatch("doc.outline", json!({"path": fixture("text/crlf.txt")})).unwrap();
+    assert!(result["headings"].is_array());
+}
+
+#[test]
+fn outline_needs_a_path_for_now() {
+    let error = dispatch("doc.outline", json!({})).unwrap_err();
+    assert_eq!(error.code(), code::INVALID_PARAMS);
+}
+
+#[test]
+fn outline_of_a_missing_file_is_1001_and_of_a_directory_1003() {
+    let error = dispatch("doc.outline", json!({"path": fixture("nope.md")})).unwrap_err();
+    assert_eq!(error.kind(), "doc.not_found");
+    let error = dispatch("doc.outline", json!({"path": fixture("markdown")})).unwrap_err();
+    assert_eq!(error.kind(), "doc.unreadable");
 }

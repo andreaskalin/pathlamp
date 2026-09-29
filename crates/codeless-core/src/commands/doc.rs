@@ -4,7 +4,7 @@ use std::io;
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_model::{Block, Document, Link, LinkKind, Span};
-use codeless_text::{Range, RangeSpec, TextStore, sanitise};
+use codeless_text::{Pos, Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,37 @@ struct ParseParams {
 #[derive(Serialize, JsonSchema)]
 struct ParseResult {
     document: Document,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct OutlineParams {
+    /// The markdown file. Required until sessions have a current
+    /// document.
+    path: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct OutlineResult {
+    /// The document's headings in order, whatever their nesting.
+    headings: Vec<OutlineHeading>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct OutlineHeading {
+    /// 1 to 6.
+    level: u8,
+    /// The GitHub-style anchor, unique within the document.
+    slug: String,
+    /// The heading's plain text.
+    text: String,
+    /// Where the heading starts.
+    location: HeadingLocation,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct HeadingLocation {
+    path: String,
+    pos: Pos,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -96,6 +127,31 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let mut links = Vec::new();
             collect_blocks(&document.blocks, &mut links);
             Ok(LinksResult { links })
+        },
+    )?;
+    registry.register(
+        CommandSpec::new(
+            "doc.outline",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Returns the headings of a markdown file, in order: level, \
+             GitHub-style slug, plain text and location.",
+        ),
+        |p: OutlineParams| {
+            let doc = read_markdown(&p.path)?;
+            let headings = codeless_markdown::outline(&doc)
+                .into_iter()
+                .map(|h| OutlineHeading {
+                    level: h.level,
+                    slug: h.slug,
+                    text: h.text,
+                    location: HeadingLocation {
+                        path: p.path.clone(),
+                        pos: h.pos,
+                    },
+                })
+                .collect();
+            Ok(OutlineResult { headings })
         },
     )?;
     registry.register(

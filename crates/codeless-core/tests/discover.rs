@@ -43,6 +43,7 @@ fn methods_are_every_command_sorted_by_name() {
         names,
         [
             "doc.links",
+            "doc.outline",
             "doc.parse",
             "doc.text",
             "keys.bind",

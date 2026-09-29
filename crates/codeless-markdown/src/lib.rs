@@ -5,7 +5,8 @@
 //! `heading`, `paragraph`, `list`, `item`, `quote`, `alert`, `code`,
 //! `table`, `rule`, `html` and `footnote`. Paragraphs and headings carry
 //! inline spans (see the `inlines` module docs for their rules); the spans
-//! of other blocks are still empty. This crate is pure: it does no I/O.
+//! of other blocks are still empty. [`outline`] lists a document's
+//! headings with GitHub-style slugs. This crate is pure: it does no I/O.
 //!
 //! # Source ranges
 //!
@@ -63,7 +64,9 @@
 mod blocks;
 mod inlines;
 mod links;
+mod outline;
 pub use inlines::MAX_SPAN_DEPTH;
+pub use outline::{Heading, outline};
 
 use codeless_model::INITIAL_REVISION;
 use codeless_model::{Document, DocumentKind};
