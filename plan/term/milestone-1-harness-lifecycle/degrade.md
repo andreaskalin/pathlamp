@@ -36,16 +36,16 @@ not only on the one the theme was designed for.
 
 ## Acceptance criteria
 
-- [ ] An RGB style degrades to the correct nearest 256-colour cell for
+- [x] An RGB style degrades to the correct nearest 256-colour cell for
       a documented worked example (fixed input, fixed expected
       output).
-- [ ] The same RGB style degrades to the correct nearest one of the 16
+- [x] The same RGB style degrades to the correct nearest one of the 16
       ANSI colours when `caps.colour_depth` is `ansi16`.
-- [ ] Undercurl degrades to plain underline when
+- [x] Undercurl degrades to plain underline when
       `caps.underline_style` does not include undercurl.
-- [ ] Strikethrough text degrades to `~text~` when `caps.strikethrough`
+- [x] Strikethrough text degrades to `~text~` when `caps.strikethrough`
       is false.
-- [ ] Property test: for any style and any `Caps`, degrading twice
+- [x] Property test: for any style and any `Caps`, degrading twice
       gives the same result as degrading once (idempotent), and the
       result never uses a colour depth or attribute the `Caps` lacks.
 
