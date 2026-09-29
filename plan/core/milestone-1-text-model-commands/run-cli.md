@@ -33,20 +33,20 @@ managing a session.
 
 ## Acceptance criteria
 
-- [ ] `codeless run rpc.ping` exits 0 and prints a JSON result.
-- [ ] `codeless run doc.parse path=prompt.md` exits 0 and prints a
+- [x] `codeless run rpc.ping` exits 0 and prints a JSON result.
+- [x] `codeless run doc.parse path=prompt.md` exits 0 and prints a
       document whose `blocks` array has one entry per line of
       `prompt.md`.
-- [ ] `codeless run doc.text path=prompt.md range='{"start":{"line":1},"end":{"line":2}}' --raw`
+- [x] `codeless run doc.text path=prompt.md range='{"start":{"line":1},"end":{"line":2}}' --raw`
       prints the first line of `prompt.md` unquoted.
-- [ ] `codeless run doc.parse path=does-not-exist.md` exits 1 and
+- [x] `codeless run doc.parse path=does-not-exist.md` exits 1 and
       prints a JSON error with code 1001 on stderr.
-- [ ] `codeless run nav.back` (unregistered in this milestone) exits
+- [x] `codeless run nav.back` (unregistered in this milestone) exits
       2, or exits 1 with error `-32601`, consistently with the
       chosen behaviour for unknown methods, verified by a test.
-- [ ] `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"rpc.ping","params":{}}' | codeless run --batch`
+- [x] `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"rpc.ping","params":{}}' | codeless run --batch`
       prints one response line with `id` 1.
-- [ ] Running `doc.text` against the milestone-0 hostile fixture never
+- [x] Running `doc.text` against the milestone-0 hostile fixture never
       emits a raw ESC byte, verified on the raw stdout bytes.
 
 ## Execution notes
