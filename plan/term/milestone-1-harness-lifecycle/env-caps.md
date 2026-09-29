@@ -41,16 +41,16 @@ already correctly styled.
 
 ## Acceptance criteria
 
-- [ ] `TERM=xterm-kitty COLORTERM= codeless caps` reports RGB colour,
+- [x] `TERM=xterm-kitty COLORTERM= codeless caps` reports RGB colour,
       sourced from `env` (the allow-list), not `default`.
-- [ ] `TERM=xterm-256color` with no `COLORTERM` reports 256 colours.
-- [ ] `NO_COLOR=1` reports no colour regardless of `TERM`.
-- [ ] A CLI override (`--color=16`) reports that field sourced from
+- [x] `TERM=xterm-256color` with no `COLORTERM` reports 256 colours.
+- [x] `NO_COLOR=1` reports no colour regardless of `TERM`.
+- [x] A CLI override (`--color=16`) reports that field sourced from
       `override` and takes precedence over both `TERM` and
       `COLORTERM`.
-- [ ] `term.caps` is reachable through `codeless run term.caps` and
+- [x] `term.caps` is reachable through `codeless run term.caps` and
       returns valid JSON matching the `Caps` schema.
-- [ ] `TERM=dumb` reports no colour and no styling capability.
+- [x] `TERM=dumb` reports no colour and no styling capability.
 
 ## Execution notes
 

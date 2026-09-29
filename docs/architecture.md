@@ -122,6 +122,11 @@ core but the wire protocol.
 
 Rules:
 
+- **Client-side commands are registered by the client.** `term.*`
+  (and later client-owned `view.*`) need the terminal crate, which
+  `codeless-core` may not depend on. The client registers them into
+  the session through `Session::with_extensions`, before the
+  self-description is built, so they are commands like any other.
 - **Composition across domains happens in `codeless-core`.** A domain
   crate never reaches into another domain. When search results must
   become a document, or a search scope needs the list of visited files,
