@@ -2,3 +2,12 @@
 //! graphemes, display width, tab expansion, and control-character sanitising.
 //!
 //! This is a pure crate that performs no I/O.
+//!
+//! Offsets are byte offsets into the *decoded* (lossy UTF-8) text, which
+//! equals the file for valid UTF-8. Each invalid sequence becomes one
+//! U+FFFD, and a [`Replacement`] records its decoded offset together with
+//! the original byte offset and length.
+
+mod store;
+
+pub use store::{LineEnding, Pos, PosSpec, Range, RangeSpec, Replacement, TextError, TextStore};

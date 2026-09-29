@@ -1,0 +1,539 @@
+//! The text store and position types.
+
+use std::fmt;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// How a line was terminated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineEnding {
+    /// `\n`
+    Lf,
+    /// `\r\n`
+    CrLf,
+    /// A lone `\r`
+    Cr,
+    /// The last line, which has no terminator.
+    None,
+}
+
+impl LineEnding {
+    fn len(self) -> usize {
+        match self {
+            LineEnding::Lf | LineEnding::Cr => 1,
+            LineEnding::CrLf => 2,
+            LineEnding::None => 0,
+        }
+    }
+}
+
+/// Where an invalid byte sequence was replaced by U+FFFD.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Replacement {
+    /// Byte offset of the U+FFFD in the decoded text.
+    pub offset: usize,
+    /// Byte offset of the invalid sequence in the original bytes.
+    pub original_offset: usize,
+    /// Byte length of the invalid sequence in the original bytes.
+    pub original_len: usize,
+}
+
+/// A position: byte offset, 1-based line, 1-based column in scalar values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Pos {
+    pub offset: usize,
+    pub line: usize,
+    pub col: usize,
+}
+
+/// A range of text; `end` is exclusive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Range {
+    pub start: Pos,
+    pub end: Pos,
+}
+
+/// A position as given by a caller: an `offset`, or a `line` with an
+/// optional `col` (default 1). If `offset` and `line` are both given they
+/// must agree, otherwise resolving fails with [`TextError::Mismatch`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+pub struct PosSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub col: Option<usize>,
+}
+
+impl PosSpec {
+    pub fn at_offset(offset: usize) -> Self {
+        PosSpec {
+            offset: Some(offset),
+            line: None,
+            col: None,
+        }
+    }
+
+    pub fn at_line_col(line: usize, col: usize) -> Self {
+        PosSpec {
+            offset: None,
+            line: Some(line),
+            col: Some(col),
+        }
+    }
+}
+
+/// A range as given by a caller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RangeSpec {
+    pub start: PosSpec,
+    pub end: PosSpec,
+}
+
+/// Why a position could not be resolved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextError {
+    /// Offset is greater than the text length.
+    OffsetOutOfRange,
+    /// Offset is inside a multi-byte character.
+    NotCharBoundary,
+    /// Line is 0 or past the last line.
+    LineOutOfRange,
+    /// Column is 0 or past the end of the line.
+    ColOutOfRange,
+    /// Neither an offset nor a line was given, or `col` came without `line`.
+    Incomplete,
+    /// `offset` and `line`/`col` were both given and disagree.
+    Mismatch,
+    /// A range whose start is after its end.
+    ReversedRange,
+}
+
+impl fmt::Display for TextError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            TextError::OffsetOutOfRange => "offset is past the end of the text",
+            TextError::NotCharBoundary => "offset is not on a character boundary",
+            TextError::LineOutOfRange => "line is out of range",
+            TextError::ColOutOfRange => "column is out of range",
+            TextError::Incomplete => "position needs an offset or a line",
+            TextError::Mismatch => "offset and line/col disagree",
+            TextError::ReversedRange => "range start is after its end",
+        })
+    }
+}
+
+impl std::error::Error for TextError {}
+
+/// Decoded text with a line index.
+#[derive(Debug, Clone)]
+pub struct TextStore {
+    text: String,
+    replacements: Vec<Replacement>,
+    /// Byte offset of every line start. Always begins with 0. After a
+    /// trailing terminator it holds one more, empty, line.
+    line_starts: Vec<usize>,
+    /// Ending of each entry in `line_starts`.
+    endings: Vec<LineEnding>,
+}
+
+impl TextStore {
+    /// Decode `bytes` lossily and build the line index.
+    pub fn from_bytes(bytes: &[u8]) -> Self {
+        let mut text = String::with_capacity(bytes.len());
+        let mut replacements = Vec::new();
+        let mut original = 0;
+        for chunk in bytes.utf8_chunks() {
+            let valid = chunk.valid();
+            text.push_str(valid);
+            original += valid.len();
+            let invalid = chunk.invalid();
+            if !invalid.is_empty() {
+                replacements.push(Replacement {
+                    offset: text.len(),
+                    original_offset: original,
+                    original_len: invalid.len(),
+                });
+                text.push('\u{FFFD}');
+                original += invalid.len();
+            }
+        }
+
+        let raw = text.as_bytes();
+        let mut line_starts = vec![0];
+        let mut endings = Vec::new();
+        let mut i = 0;
+        while i < raw.len() {
+            let ending = match raw[i] {
+                b'\n' => LineEnding::Lf,
+                b'\r' if raw.get(i + 1) == Some(&b'\n') => LineEnding::CrLf,
+                b'\r' => LineEnding::Cr,
+                _ => {
+                    i += 1;
+                    continue;
+                }
+            };
+            i += ending.len();
+            endings.push(ending);
+            line_starts.push(i);
+        }
+        endings.push(LineEnding::None);
+
+        TextStore {
+            text,
+            replacements,
+            line_starts,
+            endings,
+        }
+    }
+
+    /// The decoded text.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Every place an invalid sequence was replaced, in order.
+    pub fn replacements(&self) -> &[Replacement] {
+        &self.replacements
+    }
+
+    /// Number of lines. A terminator at the very end does not start a new
+    /// line; empty text counts as one (empty) line.
+    pub fn line_count(&self) -> usize {
+        let n = self.line_starts.len();
+        if n > 1 && self.text.len() == self.line_starts[n - 1] {
+            n - 1
+        } else {
+            n
+        }
+    }
+
+    /// The ending of 1-based `line`, or `None` if out of range.
+    pub fn line_ending(&self, line: usize) -> Option<LineEnding> {
+        (1..=self.line_count())
+            .contains(&line)
+            .then(|| self.endings[line - 1])
+    }
+
+    /// The text of 1-based `line` without its terminator.
+    pub fn line_text(&self, line: usize) -> Option<&str> {
+        let ending = self.line_ending(line)?;
+        Some(&self.text[self.line_starts[line - 1]..self.line_end(line - 1) - ending.len()])
+    }
+
+    /// End (exclusive, terminator included) of 0-based line index `idx`.
+    fn line_end(&self, idx: usize) -> usize {
+        self.line_starts
+            .get(idx + 1)
+            .copied()
+            .unwrap_or(self.text.len())
+    }
+
+    /// Convert a byte offset to a full position.
+    pub fn offset_to_pos(&self, offset: usize) -> Result<Pos, TextError> {
+        if offset > self.text.len() {
+            return Err(TextError::OffsetOutOfRange);
+        }
+        if !self.text.is_char_boundary(offset) {
+            return Err(TextError::NotCharBoundary);
+        }
+        let idx = self.line_starts.partition_point(|&s| s <= offset) - 1;
+        let col = self.text[self.line_starts[idx]..offset].chars().count() + 1;
+        Ok(Pos {
+            offset,
+            line: idx + 1,
+            col,
+        })
+    }
+
+    /// Convert a position spec to a byte offset.
+    pub fn pos_to_offset(&self, spec: &PosSpec) -> Result<usize, TextError> {
+        self.resolve(spec).map(|p| p.offset)
+    }
+
+    /// Resolve a position spec to a full position.
+    pub fn resolve(&self, spec: &PosSpec) -> Result<Pos, TextError> {
+        match (spec.offset, spec.line) {
+            (Some(offset), None) if spec.col.is_none() => self.offset_to_pos(offset),
+            (Some(offset), Some(_)) => {
+                let pos = self.offset_to_pos(offset)?;
+                let other = self.line_col_to_pos(spec.line, spec.col)?;
+                if pos == other {
+                    Ok(pos)
+                } else {
+                    Err(TextError::Mismatch)
+                }
+            }
+            (None, Some(_)) => self.line_col_to_pos(spec.line, spec.col),
+            _ => Err(TextError::Incomplete),
+        }
+    }
+
+    fn line_col_to_pos(&self, line: Option<usize>, col: Option<usize>) -> Result<Pos, TextError> {
+        let line = line.ok_or(TextError::Incomplete)?;
+        let col = col.unwrap_or(1);
+        if line == 0 || line > self.line_starts.len() {
+            return Err(TextError::LineOutOfRange);
+        }
+        if col == 0 {
+            return Err(TextError::ColOutOfRange);
+        }
+        let start = self.line_starts[line - 1];
+        let end = self.line_end(line - 1);
+        let is_last = line == self.line_starts.len();
+        let mut offset = start;
+        let mut chars = self.text[start..end].chars();
+        for _ in 1..col {
+            offset += chars.next().ok_or(TextError::ColOutOfRange)?.len_utf8();
+        }
+        // Past the last character is only valid on the last line, where it
+        // is the end of the text; elsewhere that offset is the next line.
+        if offset == end && !is_last && col > 1 {
+            return Err(TextError::ColOutOfRange);
+        }
+        Ok(Pos { offset, line, col })
+    }
+
+    /// Resolve a range spec; the start must not be after the end.
+    pub fn resolve_range(&self, spec: &RangeSpec) -> Result<Range, TextError> {
+        let start = self.resolve(&spec.start)?;
+        let end = self.resolve(&spec.end)?;
+        if start.offset > end.offset {
+            return Err(TextError::ReversedRange);
+        }
+        Ok(Range { start, end })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    const CRLF: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/text/crlf.txt"
+    ));
+    const MIXED: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/text/mixed-line-endings.txt"
+    ));
+    const INVALID: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/hostile/invalid-utf8.txt"
+    ));
+
+    #[test]
+    fn crlf_line_count_and_endings() {
+        let s = TextStore::from_bytes(CRLF);
+        assert_eq!(s.line_count(), 3);
+        for l in 1..=3 {
+            assert_eq!(s.line_ending(l), Some(LineEnding::CrLf));
+        }
+        assert_eq!(s.line_ending(4), None);
+        assert_eq!(s.line_text(2), Some("Line 2"));
+    }
+
+    #[test]
+    fn invalid_utf8_reports_replacement_locations() {
+        let s = TextStore::from_bytes(INVALID);
+        assert!(!s.replacements().is_empty());
+        let first = s.replacements()[0];
+        let at = INVALID.iter().position(|&b| b == 0x80).unwrap();
+        assert_eq!(first.original_offset, at);
+        assert_eq!(first.original_len, 1);
+        assert_eq!(first.offset, at);
+        assert!(s.text()[first.offset..].starts_with('\u{FFFD}'));
+        for r in s.replacements() {
+            assert!(s.text()[r.offset..].starts_with('\u{FFFD}'));
+        }
+    }
+
+    #[test]
+    fn decoded_offsets_shift_after_multibyte_replacement() {
+        let s = TextStore::from_bytes(b"a\xC0\xAFb\xFFc");
+        assert_eq!(s.text(), "a\u{FFFD}\u{FFFD}b\u{FFFD}c");
+        let r = s.replacements();
+        assert_eq!(r.len(), 3);
+        assert_eq!(
+            (r[2].offset, r[2].original_offset, r[2].original_len),
+            (1 + 3 + 3 + 1, 4, 1)
+        );
+    }
+
+    #[test]
+    fn offset_to_pos_table() {
+        let s = TextStore::from_bytes("ab\nc\u{e9}d\n\nend".as_bytes());
+        // offsets: a0 b1 \n2 | c3 é4(2 bytes) d6 \n7 | \n8 | e9 n10 d11
+        let table = [
+            (0, 1, 1),
+            (2, 1, 3), // line end, before the terminator
+            (3, 2, 1), // line start
+            (6, 2, 3), // after a two-byte char: col counts scalars
+            (8, 3, 1), // empty line
+            (9, 4, 1),
+            (12, 4, 4), // end of text
+        ];
+        for (offset, line, col) in table {
+            assert_eq!(
+                s.offset_to_pos(offset),
+                Ok(Pos { offset, line, col }),
+                "offset {offset}"
+            );
+        }
+    }
+
+    #[test]
+    fn errors_never_panic() {
+        let s = TextStore::from_bytes("a\u{e9}\nb".as_bytes());
+        assert_eq!(s.offset_to_pos(99), Err(TextError::OffsetOutOfRange));
+        assert_eq!(s.offset_to_pos(2), Err(TextError::NotCharBoundary));
+        assert_eq!(
+            s.resolve(&PosSpec::at_line_col(0, 1)),
+            Err(TextError::LineOutOfRange)
+        );
+        assert_eq!(
+            s.resolve(&PosSpec::at_line_col(3, 1)),
+            Err(TextError::LineOutOfRange)
+        );
+        assert_eq!(
+            s.resolve(&PosSpec::at_line_col(1, 0)),
+            Err(TextError::ColOutOfRange)
+        );
+        assert_eq!(
+            s.resolve(&PosSpec::at_line_col(1, 9)),
+            Err(TextError::ColOutOfRange)
+        );
+        assert_eq!(
+            s.resolve(&PosSpec::at_line_col(1, 5)),
+            Err(TextError::ColOutOfRange)
+        );
+        assert_eq!(s.resolve(&PosSpec::default()), Err(TextError::Incomplete));
+        assert_eq!(
+            s.resolve(&PosSpec {
+                col: Some(1),
+                ..Default::default()
+            }),
+            Err(TextError::Incomplete)
+        );
+    }
+
+    #[test]
+    fn line_col_input_matches_offset_to_pos() {
+        let s = TextStore::from_bytes("ab\nc\u{e9}d\n\nend".as_bytes());
+        for o in [0, 2, 3, 6, 8, 9, 12] {
+            let pos = s.offset_to_pos(o).unwrap();
+            let spec = PosSpec::at_line_col(pos.line, pos.col);
+            assert_eq!(s.pos_to_offset(&spec), Ok(o));
+            assert_eq!(s.resolve(&spec), Ok(pos));
+        }
+    }
+
+    #[test]
+    fn line_only_defaults_col_to_one() {
+        let s = TextStore::from_bytes(b"one\ntwo\nthree\nfour\nfive");
+        let spec: RangeSpec =
+            serde_json::from_str(r#"{"start":{"line":1},"end":{"line":4}}"#).unwrap();
+        let r = s.resolve_range(&spec).unwrap();
+        assert_eq!((r.start.offset, r.end.offset), (0, 14));
+        let by_offset: PosSpec = serde_json::from_str(r#"{"offset":4}"#).unwrap();
+        assert_eq!(s.resolve(&by_offset).unwrap().line, 2);
+    }
+
+    #[test]
+    fn offset_and_line_must_agree() {
+        let s = TextStore::from_bytes(b"one\ntwo");
+        let ok = PosSpec {
+            offset: Some(4),
+            line: Some(2),
+            col: None,
+        };
+        assert_eq!(s.resolve(&ok).unwrap().offset, 4);
+        let bad = PosSpec {
+            offset: Some(4),
+            line: Some(1),
+            col: Some(1),
+        };
+        assert_eq!(s.resolve(&bad), Err(TextError::Mismatch));
+        let rev = RangeSpec {
+            start: PosSpec::at_offset(5),
+            end: PosSpec::at_offset(1),
+        };
+        assert_eq!(s.resolve_range(&rev), Err(TextError::ReversedRange));
+    }
+
+    #[test]
+    fn lone_cr_is_a_line_break() {
+        let s = TextStore::from_bytes(MIXED);
+        assert_eq!(s.line_count(), 7);
+        let expected = [
+            LineEnding::Lf,
+            LineEnding::CrLf,
+            LineEnding::Lf,
+            LineEnding::Cr,
+            LineEnding::CrLf,
+            LineEnding::Lf,
+            LineEnding::None,
+        ];
+        for (i, e) in expected.iter().enumerate() {
+            assert_eq!(s.line_ending(i + 1), Some(*e), "line {}", i + 1);
+        }
+        assert_eq!(s.line_text(4), Some("lone CR follows"));
+        assert_eq!(s.line_text(5), Some("after the lone CR"));
+        assert_eq!(s.line_ending(8), None);
+        let s = TextStore::from_bytes(b"a\rb");
+        assert_eq!(s.line_count(), 2);
+        assert_eq!(s.line_ending(2), Some(LineEnding::None));
+    }
+
+    #[test]
+    fn trailing_terminator_and_empty_text() {
+        let s = TextStore::from_bytes(b"a\n");
+        assert_eq!(s.line_count(), 1);
+        assert_eq!(
+            s.offset_to_pos(2),
+            Ok(Pos {
+                offset: 2,
+                line: 2,
+                col: 1
+            })
+        );
+        assert_eq!(s.pos_to_offset(&PosSpec::at_line_col(2, 1)), Ok(2));
+        let e = TextStore::from_bytes(b"");
+        assert_eq!(e.line_count(), 1);
+        assert_eq!(
+            e.offset_to_pos(0),
+            Ok(Pos {
+                offset: 0,
+                line: 1,
+                col: 1
+            })
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn round_trip_every_valid_offset(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
+            let s = TextStore::from_bytes(&bytes);
+            for o in 0..=s.text().len() {
+                if !s.text().is_char_boundary(o) { continue; }
+                let pos = s.offset_to_pos(o).unwrap();
+                prop_assert_eq!(pos.offset, o);
+                prop_assert_eq!(s.pos_to_offset(&PosSpec::at_offset(pos.offset)), Ok(o));
+                prop_assert_eq!(s.pos_to_offset(&PosSpec::at_line_col(pos.line, pos.col)), Ok(o));
+            }
+        }
+
+        #[test]
+        fn resolve_line_col_equals_offset_to_pos(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
+            let s = TextStore::from_bytes(&bytes);
+            for o in 0..=s.text().len() {
+                if !s.text().is_char_boundary(o) { continue; }
+                let pos = s.offset_to_pos(o).unwrap();
+                prop_assert_eq!(s.resolve(&PosSpec::at_line_col(pos.line, pos.col)), Ok(pos));
+            }
+        }
+    }
+}
