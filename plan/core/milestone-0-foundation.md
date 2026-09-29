@@ -47,7 +47,7 @@ orchestrator does not create projects or push on its own.
 
 * [x] [Workspace scaffold and toolchain](milestone-0-foundation/workspace-scaffold.md) — 3 pts
 * [x] [One command for all checks](milestone-0-foundation/xtask-ci.md) — 3 pts
-* [ ] [Licence policy enforced](milestone-0-foundation/licence-policy.md) — 3 pts
-* [ ] [Fixture corpus](milestone-0-foundation/fixture-corpus.md) — 2 pts
+* [x] [Licence policy enforced](milestone-0-foundation/licence-policy.md) — 3 pts
+* [x] [Fixture corpus](milestone-0-foundation/fixture-corpus.md) — 2 pts
 
 Total: 11 pts

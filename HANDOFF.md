@@ -142,12 +142,26 @@ requests. The requests already made cannot be recalled.
 
 ## State of the repository
 
-* **Not a git repository yet.** The first story (core 0,
-  `workspace-scaffold`) initialises it and makes the existing files the
-  first commit. Nothing has been committed or pushed.
-* No code exists. Nothing was built or run; every finding is from
-  reading.
-* `prompt.md` and `idea-review.md` are untouched.
+Updated 2026-09-29, after core milestone 0.
+
+* **Core milestone 0 (Foundation) is done**: the workspace, the
+  toolchain pin (1.98.1, MSRV 1.88, with the musl target), `cargo xtask
+  ci` (fmt, clippy, test, deny, third-party, scripts), `deny.toml`,
+  `THIRD-PARTY.md`, `fixtures/` and `.gitlab-ci.yml`. `cargo xtask ci`
+  passes on glibc and musl; adding a GPL crate makes it fail.
+* Git: branch `main`, local identity `andreas.kalin@gmail.com`. **No
+  remote yet**: the GitLab project (⚠️ core 0) does not exist, so
+  `.gitlab-ci.yml` has never run on GitLab. Nothing has been pushed.
+* No product code exists yet; the crates are empty skeletons.
+* Follow-ups:
+  * `xtask/src/licences.rs` carries a small hand-written JSON parser,
+    because xtask was kept dependency-free. Replace it with
+    `serde_json` once the workspace takes that dependency (core 1).
+  * `cargo xtask deny` fetches the RustSec advisory database over the
+    network (cargo-deny's normal behaviour). The scratch tests avoid it
+    with `--deny-checks licenses,bans`.
+* `prompt.md` and `idea-review.md` are untouched; copies live in
+  `fixtures/markdown/`.
 
 ## How the plan was made, and what that means for trusting it
 
@@ -179,11 +193,10 @@ requests. The requests already made cannot be recalled.
 
 ## Next step
 
-1. Read `docs/feasibility.md` and `docs/decisions.md`. Settle D1 and
-   D3.
-2. Run phase 1: `/implement plan/core/milestone-0-foundation.md`, then
-   core 1; then markdown 1 and 2, term 1 and keys 1 in parallel; then
-   tui 1.
+1. Create the GitLab project, add it as `origin`, push `main`, and
+   check that both CI jobs pass there.
+2. Continue phase 1: `/implement plan/core/milestone-1-text-model-commands.md`;
+   then markdown 1 and 2, term 1 and keys 1 in parallel; then tui 1.
 3. Phase 1 ends with a markdown file on screen in the real terminal
    chain, rendered as markless would, with Ctrl-Z working. It tests the
    three things most likely to disappoint: the look, the feel through

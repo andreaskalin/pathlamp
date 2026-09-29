@@ -32,19 +32,19 @@ against the same hard cases instead of each inventing their own.
 
 ## Acceptance criteria
 
-- [ ] `fixtures/` exists with at least one file for each category
+- [x] `fixtures/` exists with at least one file for each category
       named in the refinement (nested lists, wide tables, long words,
       emoji, CJK, combining characters, CRLF, invalid UTF-8, hostile
       escape/bidi content).
-- [ ] Every file under `fixtures/` has a corresponding entry in the
+- [x] Every file under `fixtures/` has a corresponding entry in the
       manifest, verified by a test that lists the directory and checks
       each path is mentioned.
-- [ ] The large-file generator produces a file of a configurable size
+- [x] The large-file generator produces a file of a configurable size
       (verified by running it for a small size in a test and checking
       the byte count) without committing that file to the repository.
-- [ ] `prompt.md` and `idea-review.md` are present under `fixtures/`
+- [x] `prompt.md` and `idea-review.md` are present under `fixtures/`
       (as copies or symlinks) and are non-empty.
-- [ ] `cargo deny check` and the manifest check both still pass after
+- [x] `cargo deny check` and the manifest check both still pass after
       the fixtures are added (no fixture introduces an undeclared
       licence).
 

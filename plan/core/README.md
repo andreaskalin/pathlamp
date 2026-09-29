@@ -69,7 +69,7 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 0 — Foundation** ([milestone-0-foundation.md](milestone-0-foundation.md)) — 11 pts
+* [x] **Milestone 0 — Foundation** ([milestone-0-foundation.md](milestone-0-foundation.md)) — 11 pts
   The workspace, the toolchain pin, `cargo xtask ci`, the licence
   allow-list and the fixture corpus every later story's tests draw on.
   Demo: `cargo xtask ci` passes on a walking skeleton, and fails the

@@ -33,18 +33,18 @@ accident, in this crate or any later track's.
 
 ## Acceptance criteria
 
-- [ ] `cargo deny check` passes against the milestone-0 workspace as
+- [x] `cargo deny check` passes against the milestone-0 workspace as
       it stands after `workspace-scaffold`.
-- [ ] `cargo xtask deny` (and therefore `cargo xtask ci`) fails with a
+- [x] `cargo xtask deny` (and therefore `cargo xtask ci`) fails with a
       message naming the crate and its licence when the GPL fixture
       manifest is checked.
-- [ ] `cargo deny check` fails when a crate whose only listed licence
+- [x] `cargo deny check` fails when a crate whose only listed licence
       is MPL-2.0 is added, unless it is named in an explicit exception
       list in `deny.toml`.
-- [ ] `THIRD-PARTY.md` lists every direct and transitive dependency of
+- [x] `THIRD-PARTY.md` lists every direct and transitive dependency of
       the milestone-0 workspace, verified by a test that diffs the
       file's crate names against `cargo metadata` output.
-- [ ] Removing a dependency from `THIRD-PARTY.md` while it is still in
+- [x] Removing a dependency from `THIRD-PARTY.md` while it is still in
       `Cargo.lock` fails a dedicated `cargo xtask` check (the file must
       stay complete, not merely present).
 
