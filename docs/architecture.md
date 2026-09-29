@@ -155,7 +155,7 @@ Document
         kind: heading(level) | paragraph | list(ordered, start, tight)
             | item(task?) | quote | alert(kind) | code(lang, fence)
             | table(alignments) | rule | image | html | footnote | line
-     Span  { kind, source: Range, text, class?, link? }
+     Span  { kind, source: Range, text, class?, link?, children }
         kind: text | emphasis | strong | strike | code | link | image
             | break | token
      Link  { id, target, title, kind }
@@ -170,6 +170,10 @@ Document
   work in them without special cases.
 - **Every block and link has a stable id** within a revision. Ids are
   index paths (`b3.1.2`, `l17`), so they are reproducible.
+- **Spans nest.** `emphasis`, `strong`, `strike` and `link` are
+  containers: their `children` hold the spans inside them and their
+  own `text` is empty. Leaf spans (`text`, `code`, `break`, `token`)
+  carry the text.
 - **Every block and span carries its source range.** Layout keeps a map
   in both directions between source ranges and screen cells. This is
   what markless lacks, and what makes precise link hit-testing,
