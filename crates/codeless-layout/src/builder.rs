@@ -35,7 +35,7 @@
 
 use crate::map::Unit;
 use crate::wrap::{Item, wrap_items};
-use crate::{BlockId, LayoutOptions, Line, Run};
+use crate::{BlockId, Glyphs, LayoutOptions, Line, Run};
 use codeless_text::{Range, TextStore, graphemes, next_tab_stop, sanitise, width_of};
 
 /// Text at the start of a wrapped line that is not from the source.
@@ -69,6 +69,13 @@ pub(crate) struct Builder<'a> {
     options: LayoutOptions,
     width: usize,
     wrapping: Option<Wrapping>,
+    glyphs: Glyphs,
+    /// Prefixes of the enclosing containers, outermost first.
+    context: Vec<Prefix>,
+    /// Replacements of context entries (by index) for the next line.
+    lead: Vec<(usize, Vec<Prefix>)>,
+    /// Lists enclosing the block being laid out.
+    pub list_depth: usize,
     pub lines: Vec<Line>,
     pub units: Vec<Vec<Unit>>,
     open: Option<Open>,
@@ -82,9 +89,83 @@ impl<'a> Builder<'a> {
             options,
             width,
             wrapping: None,
+            glyphs: Glyphs::Unicode,
+            context: Vec::new(),
+            lead: Vec::new(),
+            list_depth: 0,
             lines: Vec::new(),
             units: Vec::new(),
             open: None,
+        }
+    }
+
+    /// The glyph set markers, bars and frames are drawn with.
+    pub fn set_glyphs(&mut self, glyphs: Glyphs) {
+        self.glyphs = glyphs;
+    }
+
+    pub fn glyphs(&self) -> Glyphs {
+        self.glyphs
+    }
+
+    /// Start every line that follows with `prefix`, until [`pop_context`].
+    ///
+    /// [`pop_context`]: Builder::pop_context
+    pub fn push_context(&mut self, prefix: Prefix) {
+        self.context.push(prefix);
+    }
+
+    pub fn pop_context(&mut self) {
+        self.context.pop();
+        let depth = self.context.len();
+        self.lead.retain(|(i, _)| *i < depth);
+    }
+
+    /// On the next physical line, show `lead` in place of the innermost
+    /// context entry.
+    pub fn set_lead(&mut self, lead: Vec<Prefix>) {
+        let at = self.context.len().checked_sub(1).expect("a context entry");
+        self.lead.push((at, lead));
+    }
+
+    /// Whether a lead is still waiting for its line.
+    pub fn lead_pending(&self) -> bool {
+        !self.lead.is_empty()
+    }
+
+    /// The context prefixes, with the pending leads if `lead`.
+    fn context_prefixes(&mut self, lead: bool) -> Vec<Prefix> {
+        let leads = if lead {
+            std::mem::take(&mut self.lead)
+        } else {
+            Vec::new()
+        };
+        let mut out = Vec::new();
+        for (i, p) in self.context.iter().enumerate() {
+            match leads.iter().find(|(at, _)| *at == i) {
+                Some((_, l)) => out.extend(l.iter().cloned()),
+                None => out.push(p.clone()),
+            }
+        }
+        out
+    }
+
+    /// A line without text at source offset `at`: a blank line between
+    /// blocks. Indentation at its end is dropped, bars stay.
+    pub fn blank(&mut self, block: &str, at: usize) {
+        debug_assert!(self.open.is_none(), "a line is open");
+        let mut prefix = self.context_prefixes(false);
+        while prefix.last().is_some_and(|p| p.text.trim().is_empty()) {
+            prefix.pop();
+        }
+        self.emit(block, &prefix, Vec::new(), at, at);
+    }
+
+    /// Show any pending lead on a line of its own: an item with no text.
+    pub fn flush_lead(&mut self, block: &str, at: usize) {
+        if self.lead_pending() {
+            self.begin(block, at);
+            self.end(at);
         }
     }
 
@@ -129,11 +210,13 @@ impl<'a> Builder<'a> {
             Some(w) => (self.width, w.first.clone(), w.next.clone()),
             None => (usize::MAX, Vec::new(), Vec::new()),
         };
-        let (first, next) = if open.first {
-            (first, next)
-        } else {
-            (next.clone(), next)
+        let first = if open.first { first } else { next.clone() };
+        let with = |mut base: Vec<Prefix>, own: Vec<Prefix>| {
+            base.extend(own);
+            base
         };
+        let first = with(self.context_prefixes(true), first);
+        let next = with(self.context_prefixes(false), next);
         let widths = (self.prefix_width(&first), self.prefix_width(&next));
         let wrapped = wrap_items(open.items, width, widths.0, widths.1);
         let starts: Vec<usize> = wrapped

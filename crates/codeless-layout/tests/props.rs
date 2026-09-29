@@ -80,6 +80,57 @@ fn nasty() -> impl Strategy<Value = String> {
     prop::collection::vec(piece, 0..12).prop_map(|v| v.concat())
 }
 
+/// Text a container adds to the start of a line: list markers and
+/// indentation.
+fn is_prefix(class: &str) -> bool {
+    class == "prefix" || class.starts_with("list.")
+}
+
+/// The text of a line without its leading prefix.
+fn body(line: &codeless_layout::Line) -> String {
+    line.runs
+        .iter()
+        .skip_while(|r| is_prefix(&r.class))
+        .map(|r| r.text.as_str())
+        .collect()
+}
+
+/// The display width of a line's leading prefix.
+fn prefix_width(line: &codeless_layout::Line) -> usize {
+    line.runs
+        .iter()
+        .take_while(|r| is_prefix(&r.class))
+        .map(|r| codeless_text::width_of(&r.text, Default::default()))
+        .sum()
+}
+
+/// A nested list of paragraphish items: ordered, unordered and task,
+/// tight and loose, with code blocks and second paragraphs.
+fn listish() -> impl Strategy<Value = String> {
+    let item = prop_oneof![
+        4 => "[a-z]{1,6}( [a-z]{1,6}){0,5}".boxed(),
+        1 => lit("[ ] task"),
+        1 => lit("[x] task done"),
+        1 => lit("x\n\n  second paragraph here"),
+        1 => lit("x\n\n  ```\n  code\n  ```"),
+        1 => lit("日本語 日本語 日本語"),
+        1 => lit(""),
+    ];
+    let marker = prop_oneof![
+        Just("- ".to_string()),
+        Just("* ".to_string()),
+        Just("1. ".to_string()),
+        Just("9. ".to_string()),
+        Just("10) ".to_string()),
+    ];
+    let line = (0usize..4, marker, item, prop::bool::ANY).prop_map(|(depth, m, t, blank)| {
+        let pad = "   ".repeat(depth);
+        let sep = if blank { "\n" } else { "" };
+        format!("{pad}{m}{t}\n{sep}")
+    });
+    prop::collection::vec(line, 1..8).prop_map(|v| v.concat())
+}
+
 fn paragraphs(blocks: &[Block], out: &mut Vec<Block>) {
     for b in blocks {
         if b.kind == BlockKind::Paragraph {
@@ -136,7 +187,7 @@ fn runs_concatenate_to_plain_text(d: &Document, l: &Layout, w: usize) -> Result<
             .lines
             .iter()
             .filter(|line| line.block == p.id)
-            .map(text)
+            .map(body)
             .collect();
         if w == WIDE {
             prop_assert_eq!(got, oracle(p), "paragraph {}", p.id);
@@ -150,7 +201,13 @@ fn runs_concatenate_to_plain_text(d: &Document, l: &Layout, w: usize) -> Result<
             );
         }
         for line in l.lines.iter().filter(|line| line.block == p.id) {
-            prop_assert!(width(line) <= w || w < 2, "{:?} at {}", text(line), w);
+            // A prefix as wide as the width leaves room for one unit.
+            prop_assert!(
+                width(line) <= w || w < 2 || width(line) <= prefix_width(line) + 2,
+                "{:?} at {}",
+                text(line),
+                w
+            );
         }
     }
     Ok(())
@@ -173,7 +230,8 @@ fn runs_are_sanitised(l: &Layout) -> Result<(), TestCaseError> {
 fn cells_round_trip(d: &Document, l: &Layout, strict: bool) -> Result<(), TestCaseError> {
     for (i, line) in l.lines.iter().enumerate() {
         let b = block(&d.blocks, &line.block).expect("line block exists");
-        for col in 0..width(line) {
+        // Prefix cells (markers, indentation) map to no source offset.
+        for col in prefix_width(line)..width(line) {
             let at = Cell { line: i, col };
             let o = l.map.to_source(at);
             prop_assert!(o.is_some(), "cell {:?} maps nowhere", at);
@@ -304,6 +362,7 @@ fn incremental_agrees(
     l: &Layout,
     mask: &[bool],
     w: usize,
+    glyphs: Glyphs,
 ) -> Result<(), TestCaseError> {
     let keep: Vec<BlockId> = d
         .blocks
@@ -312,14 +371,7 @@ fn incremental_agrees(
         .filter(|(_, k)| **k)
         .map(|(b, _)| b.id.clone())
         .collect();
-    let part = layout_blocks(
-        d,
-        w,
-        &LayoutOptions::default(),
-        Glyphs::Unicode,
-        None,
-        &keep,
-    );
+    let part = layout_blocks(d, w, &LayoutOptions::default(), glyphs, None, &keep);
     prop_assert_eq!(lines_with_maps(&part, &keep), lines_with_maps(l, &keep));
     prop_assert_eq!(part.lines.len(), lines_with_maps(l, &keep).len());
     Ok(())
@@ -342,7 +394,20 @@ proptest! {
         every_offset_maps_to_a_cell(&d, &l)?;
         letters_round_trip(&md, &d, &l)?;
         prop_assert_eq!(&lay(&d, w), &l, "deterministic");
-        incremental_agrees(&d, &l, &mask, w)?;
+        incremental_agrees(&d, &l, &mask, w, Glyphs::Unicode)?;
+    }
+
+    #[test]
+    fn lists_lay_out_exactly(md in listish(), w in any_width(), glyphs in prop::sample::select(vec![Glyphs::Unicode, Glyphs::Basic, Glyphs::Ascii]), mask in prop::collection::vec(any::<bool>(), 1..4)) {
+        let d = doc(&md);
+        let l = layout(&d, w, &LayoutOptions::default(), glyphs);
+        runs_concatenate_to_plain_text(&d, &l, w)?;
+        runs_are_sanitised(&l)?;
+        cells_round_trip(&d, &l, true)?;
+        every_offset_maps_to_a_cell(&d, &l)?;
+        letters_round_trip(&md, &d, &l)?;
+        prop_assert_eq!(&layout(&d, w, &LayoutOptions::default(), glyphs), &l, "deterministic");
+        incremental_agrees(&d, &l, &mask, w, glyphs)?;
     }
 
     #[test]
@@ -354,7 +419,7 @@ proptest! {
         cells_round_trip(&d, &l, false)?;
         every_offset_maps_to_a_cell(&d, &l)?;
         prop_assert_eq!(&lay(&d, w), &l, "deterministic");
-        incremental_agrees(&d, &l, &mask, w)?;
+        incremental_agrees(&d, &l, &mask, w, Glyphs::Unicode)?;
     }
 }
 
@@ -365,6 +430,7 @@ fn fixtures_lay_out_exactly() {
         include_str!("../../../fixtures/markdown/inlines-crlf.md"),
         include_str!("../../../fixtures/markdown/blocks.md"),
         include_str!("../../../fixtures/markdown/prompt.md"),
+        include_str!("../../../fixtures/markdown/nested-lists.md"),
         include_str!("../../../fixtures/text/cjk.txt"),
         include_str!("../../../fixtures/text/emoji.txt"),
         include_str!("../../../fixtures/text/combining-chars.txt"),

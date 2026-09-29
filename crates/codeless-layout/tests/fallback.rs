@@ -38,10 +38,12 @@ fn source_lines_are_sanitised() {
 
 #[test]
 fn container_children_are_laid_out_with_their_own_ids() {
-    let l = lay(&doc("> quoted *text*\n>\n> - item one\n> - item two"));
-    assert_eq!(texts(&l), vec!["quoted text", "item one", "item two"]);
+    let l = lay(&doc(
+        "> quoted *text*\n>\n> > inner one\n> >\n> > inner two",
+    ));
+    assert_eq!(texts(&l), vec!["quoted text", "inner one", "inner two"]);
     let ids: Vec<_> = l.lines.iter().map(|l| l.block.as_str()).collect();
-    assert_eq!(ids, vec!["b1.1", "b1.2.1.1", "b1.2.2.1"]);
+    assert_eq!(ids, vec!["b1.1", "b1.2.1", "b1.2.2"]);
 }
 
 #[test]

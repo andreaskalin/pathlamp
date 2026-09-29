@@ -83,6 +83,7 @@
 mod builder;
 mod fallback;
 mod inline;
+mod list;
 mod map;
 mod paragraph;
 mod wrap;
@@ -171,7 +172,7 @@ pub fn layout_blocks(
     document: &Document,
     width: usize,
     options: &LayoutOptions,
-    _glyphs: Glyphs,
+    glyphs: Glyphs,
     previous: Option<&Layout>,
     blocks: &[BlockId],
 ) -> Layout {
@@ -187,6 +188,7 @@ pub fn layout_blocks(
     for block in &document.blocks {
         if wanted.contains(block.id.as_str()) {
             let mut b = Builder::new(&document.text, *options, width);
+            b.set_glyphs(glyphs);
             lay_out_block(&mut b, document.text.text(), block);
             lines.append(&mut b.lines);
             units.append(&mut b.units);
@@ -236,7 +238,9 @@ pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
         BlockKind::Paragraph => paragraph::lay_out(b, text, block),
         // Each arm below is replaced by its own story's module.
         BlockKind::Heading { .. } => fallback::lay_out(b, text, block),
-        BlockKind::List { .. } => fallback::lay_out(b, text, block),
+        BlockKind::List { .. } => list::lay_out(b, text, block),
+        // An item is laid out by its list (`list.rs`); the model has no
+        // item outside one.
         BlockKind::Item { .. } => fallback::lay_out(b, text, block),
         BlockKind::Quote => fallback::lay_out(b, text, block),
         BlockKind::Alert { .. } => fallback::lay_out(b, text, block),
