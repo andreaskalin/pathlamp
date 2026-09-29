@@ -1,0 +1,38 @@
+Combining Characters Test
+==========================
+
+This file contains decomposed Unicode characters with combining marks.
+
+Basic combining marks with Latin letters:
+á (a + acute) - é (e + acute) - í (i + acute) - ó (o + acute) - ú (u + acute)
+à (a + grave) - è (e + grave) - ì (i + grave) - ò (o + grave) - ù (u + grave)
+ä (a + diaeresis) - ë (e + diaeresis) - ï (i + diaeresis) - ö (o + diaeresis) - ü (u + diaeresis)
+
+Decomposed accents (using combining characters, not precomposed):
+a + ´ = á
+e + ´ = é
+o + ˜ = õ
+c + ¸ = ç
+
+Multiple combining marks on one base character:
+A + ´ + ˜ = ã́ (a with acute and tilde)
+
+Hangul Jamo (Korean combining characters):
+ㅈ + ㅏ + ㅅ = 작
+
+Greek with combining marks:
+α + ́ = ά (alpha with tonos)
+
+Combining diacritics stacked:
+e̊ (e with ring above)
+o̧ (o with cedilla)
+n̓ (n with apostrophe)
+
+Devanagari (Hindi) with combining marks:
+नमस्ते (Namaste in Hindi, with ligatures and combining marks)
+
+Hebrew with combining marks:
+שָׁלוֹם (Shalom with combining marks)
+
+Sanskrit / Devanagari complex combining:
+कुत्सुते (complex word with combining marks)

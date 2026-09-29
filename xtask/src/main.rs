@@ -1,10 +1,11 @@
 //! Developer tasks. `cargo xtask ci` runs every quality gate.
 
+mod fixtures;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-const USAGE: &str =
-    "usage: xtask <fmt|clippy|test|deny|scripts|ci> [--target <triple>] [--root <dir>]";
+const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|scripts|ci> [--target <triple>] [--root <dir>]\n       xtask gen-large --bytes <N> [--out <path>]";
 
 /// Sub-tasks in the order `ci` runs them.
 const CI_ORDER: [&str; 5] = ["fmt", "clippy", "test", "deny", "scripts"];
@@ -20,6 +21,9 @@ fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::FAILURE;
     };
+    if task == "gen-large" {
+        return fixtures::run_gen_large(args);
+    }
     let Some(options) = parse_options(args) else {
         eprintln!("{USAGE}");
         return ExitCode::FAILURE;

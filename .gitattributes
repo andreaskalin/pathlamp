@@ -1,0 +1,3 @@
+# Fixture files must never be normalized by git.
+# Line endings (CRLF, LF) and invalid UTF-8 bytes must be preserved byte-for-byte.
+fixtures/** -text

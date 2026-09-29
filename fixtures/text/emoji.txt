@@ -1,0 +1,41 @@
+Emoji Test Cases
+================
+
+This file tests various emoji, including those with special widths and encodings.
+
+Basic emoji:
+😀 😃 😄 😁 😆 😅 🤣 😂
+
+Emoji with Variation Selector 16 (VS16 - text variation):
+❤️ 💔 💕 💖 ✨ 🎉 🌟 ⭐
+
+Plain emoji without VS16 (may vary by terminal):
+❤ 💔 💕 💖 ✨
+
+Wide emoji (double-width):
+🎨 🎭 🎪 🎬 🎤 🎧 🎮 🎯
+
+ZWJ Sequences (family emoji):
+👨‍👩‍👧‍👦 👨‍👩‍👧 👨‍👩‍👦 👩‍👩‍👧‍👦
+
+ZWJ Sequences (profession emoji):
+👨‍⚕️ 👩‍⚕️ 👨‍🎓 👩‍🎓 👨‍💻 👩‍💻 👨‍🚀 👩‍🚀
+
+Skin tone modifiers (emoji with modifiers):
+👋 👋🏻 👋🏼 👋🏽 👋🏾 👋🏿
+
+Flag emoji:
+🇺🇸 🇬🇧 🇯🇵 🇩🇪 🇫🇷 🇪🇸 🇮🇹 🇧🇷
+
+Complex combinations:
+👨‍🏫 (man teacher) 👩‍🏫 (woman teacher)
+👨‍🍳 (man cook) 👩‍🍳 (woman cook)
+
+Mixed text and emoji:
+Hello 👋 World 🌍! Let's use emoji 🎉 in our text 📝.
+
+Number emoji:
+1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟
+
+Text presentation (VS15) versus emoji presentation (VS16):
+❤︎ ❤️ ✈︎ ✈️ ☺︎ ☺️

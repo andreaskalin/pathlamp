@@ -1,0 +1,37 @@
+Long Unbreakable Words and URLs
+================================
+
+This file tests how text layout handles very long words and URLs that cannot be broken.
+
+Example long URL:
+https://www.example.com/api/v1/users/search?query=something&limit=50&offset=100&sort=created_at&filter=active&include=metadata&exclude=password&format=json&callback=onDataReceived
+
+Very long word (compound in some languages):
+Supercalifragilisticexpialidocious
+
+German compound word:
+Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft
+
+Technical identifier:
+org.apache.commons.lang3.StringUtilsMethodCallExpressionWithVeryLongNamingConvention
+
+Function call with long name:
+calculate_fibonacci_sequence_for_very_large_numbers_with_memoization_and_optimization_strategies()
+
+Multiple long words in sequence:
+LoremIpsumDolorSitAmetConsecteturAdipisiingElitSedDoEiusmodTemporaIncididuntUtLaboreEtDolore
+
+URL with query parameters:
+https://api.github.com/repos/rust-lang/rust/issues?state=open&labels=regression&sort=updated&direction=desc&per_page=100&page=1&assignee=none&filter=all
+
+Path with many segments:
+/very/deep/nested/directory/structure/with/many/segments/that/goes/on/and/on/creating/a/path/that/is/incredibly/long
+
+Very long email-like string:
+this.is.a.very.long.email.address.with.many.dots.and.segments@subdomain.organization.institution.academic.domain.country.tld
+
+600-character token:
+abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzab
+
+Very long URL:
+https://example.com/segment00/segment01/segment02/segment03/segment04/segment05/segment06/segment07/segment08/segment09/segment10/segment11/segment12/segment13/segment14/segment15/segment16/segment17/segment18/segment19/segment20/segment21/segment22/segment23/segment24/segment25/segment26/segment27/segment28/segment29/segment30/segment31/segment32/segment33/segment34/segment35/segment36/segment37/segment38/segment39?token=A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4A1b2C3d4

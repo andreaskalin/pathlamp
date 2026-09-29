@@ -1,0 +1,10 @@
+lone continuation byte: [valid text before € valid text after]
+overlong slash 2-byte: [valid text before À¯ valid text after]
+overlong slash 3-byte: [valid text before à€¯ valid text after]
+truncated 3-byte then ascii: [valid text before â‚ valid text after]
+byte FF: [valid text before ÿ valid text after]
+byte FE: [valid text before ş valid text after]
+CESU surrogate D800: [valid text before í € valid text after]
+above U+10FFFF: [valid text before ô€€ valid text after]
+valid multibyte for contrast: [valid text before hÃ©llo wÃ¶rld ä¸–ç•Œ valid text after]
+truncated at end of file: valid text â‚

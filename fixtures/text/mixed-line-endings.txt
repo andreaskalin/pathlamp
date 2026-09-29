@@ -1,0 +1,6 @@
+LF line one
+CRLF line two
+LF line three
+lone CR followsafter the lone CR
+CRLF again
+final line without newline

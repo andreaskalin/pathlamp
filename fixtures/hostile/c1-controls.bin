@@ -1,0 +1,6 @@
+C1 controls as raw bytes (invalid UTF-8)
+CSI: before õ31m after
+OSC: before ù31m after
+DCS: before ê31m after
+ST: before ú31m after
+APC: before ü31m after
