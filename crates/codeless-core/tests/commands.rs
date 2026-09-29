@@ -25,6 +25,7 @@ fn every_command_is_registered_once_in_the_session() {
     assert_eq!(
         names,
         [
+            "doc.blocks",
             "doc.links",
             "doc.outline",
             "doc.parse",
@@ -298,4 +299,127 @@ fn outline_of_a_missing_file_is_1001_and_of_a_directory_1003() {
     assert_eq!(error.kind(), "doc.not_found");
     let error = dispatch("doc.outline", json!({"path": fixture("markdown")})).unwrap_err();
     assert_eq!(error.kind(), "doc.unreadable");
+}
+
+// Parsing on command: kind detection, doc.blocks, empty files.
+
+fn temp_file(name: &str, bytes: &[u8]) -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "codeless-parse-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+fn remove_temp(path: &std::path::Path) {
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+fn parse_kind(path: &str) -> Value {
+    dispatch("doc.parse", json!({ "path": path })).unwrap()["document"]["kind"].clone()
+}
+
+#[test]
+fn parse_of_a_markdown_file_gives_kind_markdown_and_blocks() {
+    let result = dispatch("doc.parse", json!({"path": fixture("markdown/prompt.md")})).unwrap();
+    assert_eq!(result["document"]["kind"], "markdown");
+    assert!(!result["document"]["blocks"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn blocks_equal_the_blocks_of_parse() {
+    for name in ["markdown/blocks.md", "markdown/gfm.md", "text/cjk.txt"] {
+        let path = fixture(name);
+        let parsed = dispatch("doc.parse", json!({ "path": path })).unwrap();
+        let blocks = dispatch("doc.blocks", json!({ "path": path })).unwrap();
+        assert_eq!(blocks["blocks"], parsed["document"]["blocks"], "{name}");
+    }
+}
+
+#[test]
+fn blocks_of_a_missing_file_is_1001_and_needs_a_path() {
+    let error = dispatch("doc.blocks", json!({"path": fixture("nope.md")})).unwrap_err();
+    assert_eq!(error.code(), code::NOT_FOUND);
+    let error = dispatch("doc.blocks", json!({})).unwrap_err();
+    assert_eq!(error.code(), code::INVALID_PARAMS);
+}
+
+#[test]
+fn md_and_markdown_extensions_are_markdown_in_any_case() {
+    for name in [
+        "a.md",
+        "a.markdown",
+        "A.MD",
+        "a.Markdown",
+        "a.mdown",
+        "a.mkd",
+        "a.mkdn",
+    ] {
+        let path = temp_file(name, b"# Title\n\ntext\n");
+        assert_eq!(parse_kind(path.to_str().unwrap()), "markdown", "{name}");
+        remove_temp(&path);
+    }
+}
+
+#[test]
+fn other_extensions_are_text_even_with_markdown_looking_content() {
+    let path = temp_file("a.txt", b"# Title\n");
+    assert_eq!(parse_kind(path.to_str().unwrap()), "text");
+    remove_temp(&path);
+}
+
+#[test]
+fn extensionless_files_are_sniffed() {
+    let cases: [(&[u8], &str); 6] = [
+        (b"---\ntitle: x\n---\nbody\n", "markdown"),
+        (b"\n\n## Heading\ntext\n", "markdown"),
+        (b"###### six\n", "markdown"),
+        (b"plain words\n# later heading\n", "text"),
+        (b"#!/bin/sh\necho\n", "text"),
+        (b"####### seven\n", "text"),
+    ];
+    for (bytes, expected) in cases {
+        let path = temp_file("NOTES", bytes);
+        assert_eq!(parse_kind(path.to_str().unwrap()), expected, "{bytes:?}");
+        remove_temp(&path);
+    }
+}
+
+#[test]
+fn an_empty_markdown_file_has_zero_blocks_and_no_error() {
+    let path = temp_file("empty.md", b"");
+    let result = dispatch("doc.parse", json!({"path": path.to_str().unwrap()})).unwrap();
+    assert_eq!(result["document"]["kind"], "markdown");
+    assert_eq!(result["document"]["blocks"], json!([]));
+    remove_temp(&path);
+}
+
+#[test]
+fn an_empty_text_file_has_one_empty_line_block_like_the_store() {
+    let path = temp_file("empty.txt", b"");
+    let result = dispatch("doc.parse", json!({"path": path.to_str().unwrap()})).unwrap();
+    assert_eq!(result["document"]["kind"], "text");
+    assert_eq!(result["document"]["blocks"].as_array().unwrap().len(), 1);
+    remove_temp(&path);
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(1000))]
+
+    #[test]
+    fn parse_of_arbitrary_bytes_as_markdown_never_panics(
+        bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..512)
+    ) {
+        let path = temp_file("fuzz.md", &bytes);
+        let result = dispatch("doc.parse", json!({"path": path.to_str().unwrap()}));
+        remove_temp(&path);
+        let result = result.unwrap();
+        proptest::prop_assert_eq!(&result["document"]["kind"], "markdown");
+    }
 }

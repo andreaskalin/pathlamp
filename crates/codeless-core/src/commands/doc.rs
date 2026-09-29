@@ -19,6 +19,12 @@ struct ParseResult {
     document: Document,
 }
 
+#[derive(Serialize, JsonSchema)]
+struct BlocksResult {
+    /// The document's top-level blocks, as in `doc.parse`.
+    blocks: Vec<Block>,
+}
+
 #[derive(Deserialize, JsonSchema)]
 struct OutlineParams {
     /// The markdown file. Required until sessions have a current
@@ -104,12 +110,27 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Primitive,
             Stability::Unstable,
             "Parses a file into a document: its text and a tree of blocks. \
-             Kind `text` gives one `line` block per line.",
+             Markdown files (by extension, or by content when the file has \
+             no extension) get kind `markdown` and their block tree; any \
+             other file is kind `text` and gets one `line` block per line.",
         ),
         |p: ParseParams| {
-            let text = read(&p.path)?;
             Ok(ParseResult {
-                document: Document::from_text(p.path, text),
+                document: parse(&p.path)?,
+            })
+        },
+    )?;
+    registry.register(
+        CommandSpec::new(
+            "doc.blocks",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Returns just the block list of `doc.parse` for a file: the same \
+             blocks, without the text and metadata.",
+        ),
+        |p: ParseParams| {
+            Ok(BlocksResult {
+                blocks: parse(&p.path)?.blocks,
             })
         },
     )?;
@@ -194,6 +215,58 @@ fn read(path: &str) -> Result<TextStore, Error> {
     Ok(TextStore::from_bytes(&bytes))
 }
 
+/// Reads a file and parses it by its detected kind: markdown or text.
+fn parse(path: &str) -> Result<Document, Error> {
+    let text = read(path)?;
+    Ok(if is_markdown(path, text.text()) {
+        codeless_markdown::parse(path, text)
+    } else {
+        Document::from_text(path, text)
+    })
+}
+
+/// Bytes of an extensionless file's text that are looked at when sniffing.
+const SNIFF_BYTES: usize = 4096;
+
+/// Extensions (lower case) that mean markdown: the common ones for
+/// CommonMark/GFM files.
+const MARKDOWN_EXTENSIONS: [&str; 5] = ["md", "markdown", "mdown", "mkd", "mkdn"];
+
+/// Whether a file is markdown. A known extension decides (case-insensitive);
+/// any other extension means text, for now. Only a file with no extension is
+/// sniffed: it is markdown if its text starts with a `---` front matter line,
+/// or its first non-blank line is an ATX heading (one to six `#`, then a
+/// space or tab). Only the first [`SNIFF_BYTES`] bytes are looked at.
+fn is_markdown(path: &str, text: &str) -> bool {
+    match std::path::Path::new(path).extension() {
+        Some(ext) => {
+            let ext = ext.to_string_lossy().to_lowercase();
+            MARKDOWN_EXTENSIONS.contains(&ext.as_str())
+        }
+        None => sniff_markdown(text),
+    }
+}
+
+fn sniff_markdown(text: &str) -> bool {
+    let mut end = text.len().min(SNIFF_BYTES);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let prefix = &text[..end];
+    let starts_with_front_matter = prefix.lines().next().is_some_and(|l| l.trim_end() == "---");
+    starts_with_front_matter
+        || prefix
+            .lines()
+            .find(|l| !l.trim().is_empty())
+            .is_some_and(is_atx_heading)
+}
+
+fn is_atx_heading(line: &str) -> bool {
+    let rest = line.trim_start_matches('#');
+    let hashes = line.len() - rest.len();
+    (1..=6).contains(&hashes) && rest.starts_with([' ', '\t'])
+}
+
 /// Reads a file and parses it as markdown, whatever its extension. The
 /// errors are those of [`read`].
 pub(crate) fn read_markdown(path: &str) -> Result<Document, Error> {
@@ -230,5 +303,24 @@ fn collect_spans(spans: &[Span], out: &mut Vec<LinkEntry>) {
             });
         }
         collect_spans(&s.children, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sniff_ignores_text_past_the_prefix() {
+        let late = format!("{}\n# late\n", "x".repeat(SNIFF_BYTES));
+        assert!(!sniff_markdown(&late));
+        assert!(!sniff_markdown(""));
+        assert!(!sniff_markdown("#nospace\n"));
+    }
+
+    #[test]
+    fn sniff_survives_a_multibyte_char_at_the_cut() {
+        let text = format!("{}\u{e9}\u{e9}", "x".repeat(SNIFF_BYTES - 1));
+        assert!(!sniff_markdown(&text));
     }
 }

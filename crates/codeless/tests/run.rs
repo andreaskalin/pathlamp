@@ -75,12 +75,24 @@ fn ping_exits_0_and_prints_a_json_result() {
 }
 
 #[test]
-fn parse_of_prompt_md_has_one_block_per_line() {
+fn parse_of_prompt_md_is_markdown_with_blocks() {
     let output = run(&["doc.parse", "path=prompt.md"]);
     assert_eq!(output.status.code(), Some(0));
     let result = stdout_json(&output);
+    assert_eq!(result["document"]["kind"], "markdown");
+    assert!(!result["document"]["blocks"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn parse_of_a_text_file_has_one_block_per_line() {
+    let path = "fixtures/text/cjk.txt";
+    let output = run(&["doc.parse", &format!("path={path}")]);
+    assert_eq!(output.status.code(), Some(0));
+    let result = stdout_json(&output);
+    assert_eq!(result["document"]["kind"], "text");
+    let text = std::fs::read_to_string(repo_root().join(path)).unwrap();
     let blocks = result["document"]["blocks"].as_array().unwrap();
-    assert_eq!(blocks.len(), prompt_lines().len());
+    assert_eq!(blocks.len(), text.lines().count());
 }
 
 #[test]
@@ -315,6 +327,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
     assert_eq!(
         names,
         [
+            "doc.blocks",
             "doc.links",
             "doc.outline",
             "doc.parse",

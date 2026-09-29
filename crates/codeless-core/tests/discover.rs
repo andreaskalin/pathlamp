@@ -42,6 +42,7 @@ fn methods_are_every_command_sorted_by_name() {
     assert_eq!(
         names,
         [
+            "doc.blocks",
             "doc.links",
             "doc.outline",
             "doc.parse",
