@@ -182,6 +182,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "codeless-term"
+version = "0.1.0"
+
+[[package]]
 name = "codeless-text"
 version = "0.1.0"
 dependencies = [
