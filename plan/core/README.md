@@ -74,7 +74,7 @@ Design stances:
   allow-list and the fixture corpus every later story's tests draw on.
   Demo: `cargo xtask ci` passes on a walking skeleton, and fails the
   moment a GPL-licensed crate is added to any `Cargo.toml`.
-* [ ] **Milestone 1 — Text, model and commands** ([milestone-1-text-model-commands.md](milestone-1-text-model-commands.md)) — 29 pts
+* [x] **Milestone 1 — Text, model and commands** ([milestone-1-text-model-commands.md](milestone-1-text-model-commands.md)) — 29 pts
   The text store, the document model and the command dispatcher as
   pure libraries, plus `codeless run` as the first client to reach
   them.

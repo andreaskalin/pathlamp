@@ -142,7 +142,7 @@ requests. The requests already made cannot be recalled.
 
 ## State of the repository
 
-Updated 2026-09-29, after core milestone 0.
+Updated 2026-09-29, after core milestone 1.
 
 * **Core milestone 0 (Foundation) is done**: the workspace, the
   toolchain pin (1.98.1, MSRV 1.88, with the musl target), `cargo xtask
@@ -152,11 +152,19 @@ Updated 2026-09-29, after core milestone 0.
 * Git: branch `main`, local identity `andreas.kalin@gmail.com`. **No
   remote yet**: the GitLab project (⚠️ core 0) does not exist, so
   `.gitlab-ci.yml` has never run on GitLab. Nothing has been pushed.
-* No product code exists yet; the crates are empty skeletons.
+* **Core milestone 1 (Text, model and commands) is done**: text store
+  and positions, width and tabs, sanitising, the document model, the
+  command registry and dispatcher, command strings, `codeless run`
+  (`rpc.ping`, `doc.parse`, `doc.text`, `--raw`, `--json`, `--batch`)
+  and `rpc.discover`. The milestone demo runs. Decisions taken on the
+  way are in the contract docs: error kinds `namespace.snake_case` and
+  the dispatcher's `rpc.*` kinds, unknown parameters rejected, JSON
+  output escapes C1 and bidi controls, offsets count bytes of the
+  decoded text.
 * Follow-ups:
   * `xtask/src/licences.rs` carries a small hand-written JSON parser,
-    because xtask was kept dependency-free. Replace it with
-    `serde_json` once the workspace takes that dependency (core 1).
+    because xtask was kept dependency-free. The workspace now has
+    `serde_json`; replacing the parser with it is a small cleanup.
   * `cargo xtask deny` fetches the RustSec advisory database over the
     network (cargo-deny's normal behaviour). The scratch tests avoid it
     with `--deny-checks licenses,bans`.
@@ -195,8 +203,9 @@ Updated 2026-09-29, after core milestone 0.
 
 1. Create the GitLab project, add it as `origin`, push `main`, and
    check that both CI jobs pass there.
-2. Continue phase 1: `/implement plan/core/milestone-1-text-model-commands.md`;
-   then markdown 1 and 2, term 1 and keys 1 in parallel; then tui 1.
+2. Continue phase 1: markdown 1 and 2, term 1 and keys 1 in parallel;
+   then tui 1. Term 1 and keys 1 have ⚠️ acceptance checks on the real
+   terminal chain.
 3. Phase 1 ends with a markdown file on screen in the real terminal
    chain, rendered as markless would, with Ctrl-Z working. It tests the
    three things most likely to disappoint: the look, the feel through

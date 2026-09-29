@@ -38,19 +38,19 @@ parameters, without reading Rust source.
 
 ## Acceptance criteria
 
-- [ ] `codeless run rpc.discover` exits 0 and prints a JSON document
+- [x] `codeless run rpc.discover` exits 0 and prints a JSON document
       containing a `methods` array and an `api_version` field.
-- [ ] The `methods` array contains an entry named `doc.parse` whose
+- [x] The `methods` array contains an entry named `doc.parse` whose
       parameter schema requires a `path` property.
-- [ ] Every entry in `methods` has a non-empty `description`, a
+- [x] Every entry in `methods` has a non-empty `description`, a
       `params` schema and a `result` schema, checked by iterating the
       array in a test rather than spot-checking one entry.
-- [ ] Registering a command with an empty description in a test
+- [x] Registering a command with an empty description in a test
       fixture registry causes the discover-completeness test to fail,
       proving the check is live.
-- [ ] `rpc.discover` itself appears as an entry in its own `methods`
+- [x] `rpc.discover` itself appears as an entry in its own `methods`
       array.
-- [ ] `codeless run rpc.discover | jq -r '.methods[].name'` (run as a
+- [x] `codeless run rpc.discover | jq -r '.methods[].name'` (run as a
       black-box subprocess test) prints `rpc.ping`, `doc.parse`,
       `doc.text` and `rpc.discover`, each on its own line.
 

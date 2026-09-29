@@ -84,8 +84,30 @@ Error:
 | 1005 | Cancelled or timed out |
 | 1006 | No client attached (a view command in a session without a client) |
 
-`data.kind` is a stable machine-readable string. `message` is for
-humans and may change.
+`data.kind` is a stable machine-readable string of the form
+`namespace.snake_case`, named by the namespace that raises it. `message`
+is for humans and may change. Extra fields may sit beside `kind` in
+`data` (for example `path`).
+
+The dispatcher's own kinds:
+
+| Kind | Code | When |
+|---|---|---|
+| `rpc.parse_error` | -32700 | A request line is not JSON |
+| `rpc.invalid_request` | -32600 | Not a JSON-RPC 2.0 request object |
+| `rpc.unknown_method` | -32601 | No command by that name |
+| `rpc.invalid_params` | -32602 | Parameters are not an object, or do not fit the command's types |
+| `rpc.unknown_param` | -32602 | A parameter the command does not take; `data.keys` lists them |
+| `rpc.invalid_result` | 1000 | A handler's result could not be serialised (a bug) |
+| `rpc.missing_state` | 1000 | A command's state slot is missing (a bug) |
+
+Unknown parameters are an error, never silently ignored, so a typo
+such as `cuont=3` fails loudly.
+
+JSON the core writes (results, responses, errors) escapes DEL, the C1
+controls and the bidi controls as `\uXXXX`, in addition to what JSON
+already escapes, so no output can move a terminal. A `--raw` string is
+sanitised.
 
 ## Discovery
 

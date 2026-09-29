@@ -75,11 +75,11 @@ No session. Each takes `path`.
 
 | Command | Parameters | Result | Owner |
 |---|---|---|---|
-| `rpc.ping` | — | — | core 1, run-cli |
+| `rpc.ping` | — | `{}` | core 1, run-cli |
 | `rpc.discover` | — | `methods[]`, `api_version` | core 1, discover |
-| `doc.parse` | `path` | the document | core 1, run-cli; kinds added by markdown 1 and code 1 |
+| `doc.parse` | `path` | `document` | core 1, run-cli; kinds added by markdown 1 and code 1 |
 | `doc.blocks` | `path` | `blocks[]` | markdown 1, parse-command |
-| `doc.text` | `path`, `range` | sanitised text | core 1, run-cli |
+| `doc.text` | `path`, `range?` (whole file when absent) | `text`, sanitised | core 1, run-cli |
 | `doc.outline` | `path?` | `headings[]`: `level`, `slug`, `text`, `location` | markdown 1, outline |
 | `doc.links` | `path?`, `check=false`, `range?` | `links[]`: `id`, `kind`, `target`, `broken?` | markdown 1, links |
 | `text.search` | `path`, `pattern`, `mode=plain\|regex`, `case=smart\|sensitive\|insensitive`, `word=false` | `ranges[]` | search 1, matcher |

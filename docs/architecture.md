@@ -149,7 +149,7 @@ A document is a tree of **blocks** containing **spans**.
 ```
 Document
 ├─ id, kind, path, revision
-├─ text: TextStore                 (the file's content, sanitised on output)
+├─ text: TextStore                 (the file's content; escaped in JSON, sanitised as raw text)
 └─ blocks: [Block]
      Block { id, kind, source: Range, children | spans | rows }
         kind: heading(level) | paragraph | list(ordered, start, tight)
@@ -201,7 +201,7 @@ editing another track's command.
 
 | Name | Meaning |
 |---|---|
-| `offset` | Byte offset into the file. The canonical internal position. |
+| `offset` | Byte offset into the decoded text, which is the file for valid UTF-8. The canonical internal position. Each invalid UTF-8 sequence becomes one U+FFFD, and the text store records its original byte offset and length. |
 | `line`, `col` | 1-based line; 1-based column counted in Unicode scalar values. What users and other tools use (`file:12:5`). |
 | `Pos` | `{ offset, line, col }`. The API always returns all three and accepts either form. |
 | `Range` | `{ start: Pos, end: Pos }`, end exclusive. |
