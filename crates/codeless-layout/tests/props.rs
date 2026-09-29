@@ -1,0 +1,344 @@
+//! Property tests: runs concatenate to the plain text, the position map
+//! round-trips, every cell maps into its block, layout is deterministic
+//! and incremental layout agrees with a full layout.
+
+mod common;
+
+use codeless_layout::{BlockId, Cell, Glyphs, Layout, LayoutOptions, layout_blocks};
+use codeless_model::{Block, BlockKind, Document, Span, SpanKind};
+use codeless_text::{expand_tabs, sanitise};
+use common::{block, cells, doc, lay, text, width};
+use proptest::prelude::*;
+
+fn lit(s: &'static str) -> BoxedStrategy<String> {
+    Just(s.to_string()).boxed()
+}
+
+/// Paragraph-ish markdown in the style of the markdown crate's
+/// generators, where text often differs from its source: delimiters,
+/// escapes, entities, code spans, breaks, inline HTML, wide and
+/// multibyte text, tabs and control characters.
+fn paragraphish() -> impl Strategy<Value = String> {
+    let piece = prop_oneof![
+        4 => "[a-z]{1,4}".boxed(),
+        3 => lit(" "),
+        2 => lit("*"),
+        2 => lit("_"),
+        2 => lit("**"),
+        1 => lit("__"),
+        2 => lit("~~"),
+        2 => lit("`"),
+        1 => lit("``"),
+        1 => lit("` "),
+        2 => lit("\\"),
+        1 => lit("\\*"),
+        1 => lit("&amp;"),
+        1 => lit("&copy;"),
+        1 => lit("<b>"),
+        1 => lit("</b>"),
+        1 => lit("  "),
+        3 => lit("\n"),
+        1 => lit("\r\n"),
+        1 => lit("  \n"),
+        1 => lit("\\\n"),
+        1 => lit("\n\n"),
+        1 => lit("é"),
+        1 => lit("e\u{301}"),
+        1 => lit("日本"),
+        1 => lit("😀"),
+        1 => lit("👨\u{200d}👩\u{200d}👧"),
+        1 => lit("\t"),
+        1 => lit("\x1b"),
+        1 => lit("\x7f"),
+        1 => lit("\u{202e}"),
+    ];
+    prop::collection::vec(piece, 0..30).prop_map(|v| v.concat())
+}
+
+/// Everything, links, block markup and arbitrary strings included, for
+/// validity only.
+fn nasty() -> impl Strategy<Value = String> {
+    let piece = prop_oneof![
+        3 => paragraphish().boxed(),
+        1 => lit("> "),
+        1 => lit("- "),
+        1 => lit("1. "),
+        1 => lit("# "),
+        1 => lit("```\n"),
+        1 => lit("    "),
+        1 => lit("| a | b |\n|---|---|\n"),
+        1 => lit("["),
+        1 => lit("](x)"),
+        1 => lit("![a](b)"),
+        1 => lit("<http://a.b>"),
+        1 => lit("www.x.com"),
+        1 => lit("[^1]\n\n[^1]: n\n"),
+        1 => lit("<div>\n"),
+        1 => lit("\0"),
+        1 => any::<String>().boxed(),
+    ];
+    prop::collection::vec(piece, 0..12).prop_map(|v| v.concat())
+}
+
+fn paragraphs(blocks: &[Block], out: &mut Vec<Block>) {
+    for b in blocks {
+        if b.kind == BlockKind::Paragraph {
+            out.push(b.clone());
+        }
+        paragraphs(&b.children, out);
+    }
+}
+
+/// Plain text of spans with each leaf sanitised on its own (a lone `\r`
+/// at the end of one leaf is not a line ending with the next), line
+/// endings inside a leaf and breaks as `"\n"`.
+fn sanitised_plain_text(spans: &[Span]) -> String {
+    spans
+        .iter()
+        .map(|s| match s.kind {
+            SpanKind::Break => "\n".to_string(),
+            _ if s.children.is_empty() => sanitise(&s.text).replace("\r\n", "\n"),
+            _ => sanitised_plain_text(&s.children),
+        })
+        .collect()
+}
+
+/// The paragraph's plain text as lines: sanitised, a line per break,
+/// tabs expanded.
+fn oracle(b: &Block) -> Vec<String> {
+    sanitised_plain_text(&b.spans)
+        .split('\n')
+        .map(|line| expand_tabs(line, LayoutOptions::default().tab_width, Default::default()))
+        .collect()
+}
+
+fn runs_concatenate_to_plain_text(d: &Document, l: &Layout) -> Result<(), TestCaseError> {
+    let mut ps = Vec::new();
+    paragraphs(&d.blocks, &mut ps);
+    for p in &ps {
+        let got: Vec<String> = l
+            .lines
+            .iter()
+            .filter(|line| line.block == p.id)
+            .map(text)
+            .collect();
+        prop_assert_eq!(got, oracle(p), "paragraph {}", p.id);
+    }
+    Ok(())
+}
+
+fn runs_are_sanitised(l: &Layout) -> Result<(), TestCaseError> {
+    for r in l.lines.iter().flat_map(|l| &l.runs) {
+        prop_assert!(!r.text.chars().any(char::is_control), "{:?}", r.text);
+        prop_assert_eq!(sanitise(&r.text), r.text.as_str());
+    }
+    Ok(())
+}
+
+/// Every cell maps to a source offset inside its line's block, and back
+/// to a cell that maps to the same offset. When `strict`, that cell is
+/// the first cell of the same unit: on the same line, at or before it,
+/// with every cell in between showing the same offset. Arbitrary input is
+/// not strict: the parser can give spans of a table cell empty or
+/// overlapping ranges, so one offset is shown on two lines.
+fn cells_round_trip(d: &Document, l: &Layout, strict: bool) -> Result<(), TestCaseError> {
+    for (i, line) in l.lines.iter().enumerate() {
+        let b = block(&d.blocks, &line.block).expect("line block exists");
+        for col in 0..width(line) {
+            let at = Cell { line: i, col };
+            let o = l.map.to_source(at);
+            prop_assert!(o.is_some(), "cell {:?} maps nowhere", at);
+            let o = o.unwrap();
+            prop_assert!(
+                b.source.start.offset <= o && o <= b.source.end.offset,
+                "cell {:?} -> {} outside block {}",
+                at,
+                o,
+                b.id
+            );
+            let first = l.map.to_cell(o).expect("mapped offsets map back");
+            prop_assert_eq!(l.map.to_source(first), Some(o));
+            if !strict {
+                continue;
+            }
+            prop_assert_eq!(first.line, i);
+            prop_assert!(first.col <= col);
+            for c in first.col..=col {
+                prop_assert_eq!(l.map.to_source(Cell { line: i, col: c }), Some(o));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every source offset maps to a cell on a line, at most at its end.
+fn every_offset_maps_to_a_cell(d: &Document, l: &Layout) -> Result<(), TestCaseError> {
+    let t = d.text.text();
+    for o in (0..=t.len()).filter(|&o| t.is_char_boundary(o)) {
+        let c = l.map.to_cell(o);
+        if l.lines.is_empty() {
+            prop_assert_eq!(c, None);
+            continue;
+        }
+        let c = c.expect("every offset maps somewhere");
+        prop_assert!(c.line < l.lines.len());
+        prop_assert!(c.col <= width(&l.lines[c.line]));
+    }
+    Ok(())
+}
+
+/// Byte ranges of everything in `md` shaped like an entity (`&name;`,
+/// `&#35;`), whose letters may render as one other character.
+fn entities(md: &str) -> Vec<std::ops::Range<usize>> {
+    md.match_indices('&')
+        .filter_map(|(i, _)| {
+            let name = md[i + 1..].split(';').next()?;
+            let ok = !name.is_empty()
+                && name.len() <= 32
+                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'#');
+            (ok && md[i + 1 + name.len()..].starts_with(';')).then(|| i..i + name.len() + 2)
+        })
+        .collect()
+}
+
+fn leaf_ranges(spans: &[Span], out: &mut Vec<std::ops::Range<usize>>) {
+    for s in spans {
+        if s.children.is_empty() {
+            out.push(s.source.start.offset..s.source.end.offset);
+        }
+        leaf_ranges(&s.children, out);
+    }
+}
+
+/// A letter of a paragraph renders as itself, and its offset and its
+/// cell map to each other.
+fn letters_round_trip(md: &str, d: &Document, l: &Layout) -> Result<(), TestCaseError> {
+    let mut ps = Vec::new();
+    paragraphs(&d.blocks, &mut ps);
+    let ents = entities(md);
+    for p in &ps {
+        let src = &md[p.source.start.offset..p.source.end.offset];
+        if p.id.contains('.') && src.contains('\t') {
+            // The parser's documented limit: a tab in a lazy continuation
+            // line inside a container can start a span late.
+            continue;
+        }
+        let mut leaves = Vec::new();
+        leaf_ranges(&p.spans, &mut leaves);
+        for o in p.source.start.offset..p.source.end.offset {
+            let ch = md.as_bytes()[o];
+            // A letter outside every leaf's range renders nothing (the
+            // destination of a link, say).
+            let covered = leaves.iter().any(|r| r.contains(&o));
+            if !ch.is_ascii_lowercase() || !covered || ents.iter().any(|e| e.contains(&o)) {
+                continue;
+            }
+            let c = l.map.to_cell(o).expect("a letter has a cell");
+            prop_assert_eq!(l.map.to_source(c), Some(o), "letter at {}", o);
+            // Zero-width graphemes share the column of what follows them.
+            let shown: Vec<String> = cells(&l.lines[c.line])
+                .into_iter()
+                .filter(|(col, _)| *col == c.col)
+                .map(|(_, g)| g)
+                .collect();
+            prop_assert!(
+                shown.iter().any(|g| g.starts_with(ch as char)),
+                "letter at {} shows {:?}",
+                o,
+                shown
+            );
+        }
+    }
+    Ok(())
+}
+
+fn top(id: &str) -> &str {
+    id.split('.').next().unwrap()
+}
+
+fn lines_with_maps(l: &Layout, keep: &[BlockId]) -> Vec<(String, String, Vec<Option<usize>>)> {
+    l.lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| keep.iter().any(|b| b == top(&line.block)))
+        .map(|(i, line)| {
+            let map = (0..width(line))
+                .map(|col| l.map.to_source(Cell { line: i, col }))
+                .collect();
+            (line.block.clone(), format!("{line:?}"), map)
+        })
+        .collect()
+}
+
+fn incremental_agrees(d: &Document, l: &Layout, mask: &[bool]) -> Result<(), TestCaseError> {
+    let keep: Vec<BlockId> = d
+        .blocks
+        .iter()
+        .zip(mask.iter().cycle())
+        .filter(|(_, k)| **k)
+        .map(|(b, _)| b.id.clone())
+        .collect();
+    let part = layout_blocks(
+        d,
+        80,
+        &LayoutOptions::default(),
+        Glyphs::Unicode,
+        None,
+        &keep,
+    );
+    prop_assert_eq!(lines_with_maps(&part, &keep), lines_with_maps(l, &keep));
+    prop_assert_eq!(part.lines.len(), lines_with_maps(l, &keep).len());
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    #[test]
+    fn paragraphs_lay_out_exactly(md in paragraphish(), mask in prop::collection::vec(any::<bool>(), 1..4)) {
+        let d = doc(&md);
+        let l = lay(&d);
+        runs_concatenate_to_plain_text(&d, &l)?;
+        runs_are_sanitised(&l)?;
+        cells_round_trip(&d, &l, true)?;
+        every_offset_maps_to_a_cell(&d, &l)?;
+        letters_round_trip(&md, &d, &l)?;
+        prop_assert_eq!(&lay(&d), &l, "deterministic");
+        incremental_agrees(&d, &l, &mask)?;
+    }
+
+    #[test]
+    fn anything_lays_out_validly(md in nasty(), mask in prop::collection::vec(any::<bool>(), 1..4)) {
+        let d = doc(&md);
+        let l = lay(&d);
+        runs_concatenate_to_plain_text(&d, &l)?;
+        runs_are_sanitised(&l)?;
+        cells_round_trip(&d, &l, false)?;
+        every_offset_maps_to_a_cell(&d, &l)?;
+        prop_assert_eq!(&lay(&d), &l, "deterministic");
+        incremental_agrees(&d, &l, &mask)?;
+    }
+}
+
+#[test]
+fn fixtures_lay_out_exactly() {
+    for md in [
+        include_str!("../../../fixtures/markdown/inlines.md"),
+        include_str!("../../../fixtures/markdown/inlines-crlf.md"),
+        include_str!("../../../fixtures/markdown/blocks.md"),
+        include_str!("../../../fixtures/markdown/prompt.md"),
+        include_str!("../../../fixtures/text/cjk.txt"),
+        include_str!("../../../fixtures/text/emoji.txt"),
+        include_str!("../../../fixtures/text/combining-chars.txt"),
+        include_str!("../../../fixtures/hostile/escape-sequences.txt"),
+    ] {
+        let d = doc(md);
+        let l = lay(&d);
+        assert!(!l.lines.is_empty());
+        runs_concatenate_to_plain_text(&d, &l).unwrap();
+        runs_are_sanitised(&l).unwrap();
+        cells_round_trip(&d, &l, true).unwrap();
+        every_offset_maps_to_a_cell(&d, &l).unwrap();
+        letters_round_trip(md, &d, &l).unwrap();
+    }
+}

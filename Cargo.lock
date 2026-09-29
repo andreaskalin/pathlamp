@@ -149,6 +149,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "codeless-layout"
+version = "0.1.0"
+dependencies = [
+ "codeless-markdown",
+ "codeless-model",
+ "codeless-text",
+ "proptest",
+]
+
+[[package]]
 name = "codeless-markdown"
 version = "0.1.0"
 dependencies = [

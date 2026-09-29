@@ -1,0 +1,242 @@
+//! Layout: a document model, a width and a glyph set become laid-out
+//! lines of styled runs, with a two-way position map.
+//!
+//! ```text
+//! layout(document, width, options, glyphs) -> Layout
+//! Layout { lines: [Line], map: PositionMap }
+//! Line   { runs: [Run { text, class, link? }], source: Range, block: BlockId }
+//! ```
+//!
+//! This is a pure crate: no I/O, no terminal, no colour. A run's `class`
+//! names what the text is; a theme, owned by another crate, decides how
+//! it looks.
+//!
+//! # Lines and runs
+//!
+//! A [`Line`] is one row of output. Its `block` is the id of the block
+//! that produced it (the innermost one: a paragraph in a list item gives
+//! lines of the paragraph's id, `b3.1.1`), and its `source` the range of
+//! source text the line shows, markup included. A [`Run`] is a stretch
+//! of a line with one class and one link.
+//!
+//! Run text is always sanitised: every grapheme passes through
+//! [`codeless_text::sanitise`], tabs are expanded to spaces, and line
+//! endings end lines, so a run never holds a control, escape or bidi
+//! character, a tab or a newline. The position map accounts for every
+//! replacement (see [`map`](PositionMap)).
+//!
+//! # Classes
+//!
+//! Classes emitted so far:
+//!
+//! | Class | For |
+//! |---|---|
+//! | `text` | plain inline text, and the source lines of `rule` and `line` blocks |
+//! | `emphasis`, `strong`, `strike` | text inside those spans (the innermost wins) |
+//! | `link` | link text, and a link leaf without its own class |
+//! | `image` | an image's alt text |
+//! | `code.inline`, `html.inline`, `footnote.ref`, … | a span's own class, passed through unchanged |
+//! | `code.block` | the source lines of a code block (fallback) |
+//! | `html.block` | the source lines of an HTML block (fallback) |
+//!
+//! Later stories add theirs (`heading.N`, `alert.<kind>`, list markers,
+//! frames).
+//!
+//! # Block dispatch
+//!
+//! `lay_out_block` is one `match` on [`BlockKind`] that calls one
+//! module per kind. This story lays out `paragraph` (`paragraph.rs`):
+//! its inline spans, split into runs at nested spans, with a new line at
+//! each `break` span. Every other kind goes to `fallback.rs` until its
+//! own story replaces its arm with its own module (`heading.rs`,
+//! `list.rs`, `quote.rs`, `code.rs`, `table.rs`): the fallback keeps all
+//! text and adds nothing.
+//!
+//! The `width` is accepted but not used yet: lines break only at
+//! `break` spans and source line endings. Greedy wrapping is the
+//! `wrapping` story. The glyph set is likewise accepted for the stories
+//! that draw frames, bars and rules.
+//!
+//! # Incremental layout
+//!
+//! Layout is by top-level block: a top-level block's lines depend only on
+//! that block, the document text, the width, the options and the glyph
+//! set. [`layout_blocks`] recomputes the listed top-level blocks, reuses
+//! the lines of every other top-level block from a previous layout, and
+//! leaves out blocks that are in neither. A line belongs to the top-level
+//! block whose id is the first segment of its `block` (`b3` for `b3.1.1`,
+//! by the model's id rule). Reuse is only valid when the previous layout
+//! was made from the same document text with the same width, options and
+//! glyph set; the caller lists every block that changed.
+//!
+//! Layout is deterministic: the same input always gives an equal
+//! [`Layout`].
+
+mod builder;
+mod fallback;
+mod inline;
+mod map;
+mod paragraph;
+
+pub use map::{Cell, PositionMap};
+
+use builder::Builder;
+use codeless_model::{Block, BlockKind, Document};
+use codeless_text::{Range, WidthOptions};
+use std::collections::{HashMap, HashSet};
+
+/// A block id, as the model assigns it: `b3`, `b3.1.1`.
+pub type BlockId = String;
+
+/// Laid-out lines and the map between their cells and the source.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Layout {
+    pub lines: Vec<Line>,
+    pub map: PositionMap,
+}
+
+/// One row of output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    pub runs: Vec<Run>,
+    /// The source text the line shows, markup included.
+    pub source: Range,
+    /// The innermost block the line belongs to.
+    pub block: BlockId,
+}
+
+/// Sanitised text with one class and one link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Run {
+    pub text: String,
+    pub class: String,
+    /// The id of the link the text belongs to, as the model assigns it.
+    pub link: Option<String>,
+}
+
+/// The characters frames, bars, rules and markers are drawn with. Every
+/// shape used under `Unicode` or `Basic` has an `Ascii` equivalent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Glyphs {
+    #[default]
+    Unicode,
+    Basic,
+    Ascii,
+}
+
+/// How text is measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LayoutOptions {
+    /// Columns between tab stops; 0 is treated as 1.
+    pub tab_width: usize,
+    /// Width of East Asian ambiguous characters.
+    pub width: WidthOptions,
+}
+
+impl Default for LayoutOptions {
+    /// Tab stops every 4 columns, as CommonMark counts them; narrow
+    /// ambiguous width.
+    fn default() -> Self {
+        LayoutOptions {
+            tab_width: 4,
+            width: WidthOptions::default(),
+        }
+    }
+}
+
+/// Lay out the whole document.
+pub fn layout(
+    document: &Document,
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+) -> Layout {
+    let all: Vec<BlockId> = document.blocks.iter().map(|b| b.id.clone()).collect();
+    layout_blocks(document, width, options, glyphs, None, &all)
+}
+
+/// Lay out the top-level `blocks`, reusing the lines of every other
+/// top-level block from `previous` (see the crate docs). Lines are in
+/// document order.
+pub fn layout_blocks(
+    document: &Document,
+    _width: usize,
+    options: &LayoutOptions,
+    _glyphs: Glyphs,
+    previous: Option<&Layout>,
+    blocks: &[BlockId],
+) -> Layout {
+    let wanted: HashSet<&str> = blocks.iter().map(String::as_str).collect();
+    let mut reusable: HashMap<&str, Vec<usize>> = HashMap::new();
+    if let Some(prev) = previous {
+        for (i, line) in prev.lines.iter().enumerate() {
+            reusable.entry(top_level(&line.block)).or_default().push(i);
+        }
+    }
+    let mut lines = Vec::new();
+    let mut units = Vec::new();
+    for block in &document.blocks {
+        if wanted.contains(block.id.as_str()) {
+            let mut b = Builder::new(&document.text, *options);
+            lay_out_block(&mut b, document.text.text(), block);
+            lines.append(&mut b.lines);
+            units.append(&mut b.units);
+        } else if let (Some(prev), Some(indices)) = (previous, reusable.get(block.id.as_str())) {
+            for &i in indices {
+                lines.push(prev.lines[i].clone());
+                units.push(prev.map.line(i).to_vec());
+            }
+        }
+    }
+    Layout {
+        lines,
+        map: PositionMap::new(units),
+    }
+}
+
+/// Lay out the top-level block at `index` alone: the same lines as it
+/// has in a full layout. Empty if there is no such block.
+pub fn layout_block(
+    document: &Document,
+    index: usize,
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+) -> Layout {
+    match document.blocks.get(index) {
+        Some(block) => layout_blocks(
+            document,
+            width,
+            options,
+            glyphs,
+            None,
+            std::slice::from_ref(&block.id),
+        ),
+        None => Layout::default(),
+    }
+}
+
+/// The top-level block id of a block id: its first segment.
+fn top_level(id: &str) -> &str {
+    id.split('.').next().unwrap_or(id)
+}
+
+/// Lay out one block, at any depth, into the builder: the dispatch.
+pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
+    match block.kind {
+        BlockKind::Paragraph => paragraph::lay_out(b, text, block),
+        // Each arm below is replaced by its own story's module.
+        BlockKind::Heading { .. } => fallback::lay_out(b, text, block),
+        BlockKind::List { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Item { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Quote => fallback::lay_out(b, text, block),
+        BlockKind::Alert { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Code { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Table { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Rule => fallback::lay_out(b, text, block),
+        BlockKind::Image => fallback::lay_out(b, text, block),
+        BlockKind::Html => fallback::lay_out(b, text, block),
+        BlockKind::Footnote { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Line => fallback::lay_out(b, text, block),
+    }
+}

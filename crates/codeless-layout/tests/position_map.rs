@@ -1,0 +1,149 @@
+//! Position map examples: both directions, including text that differs
+//! from its source.
+
+mod common;
+
+use codeless_layout::{Cell, Glyphs, LayoutOptions, layout};
+use common::{doc, lay};
+
+fn cell(line: usize, col: usize) -> Cell {
+    Cell { line, col }
+}
+
+#[test]
+fn plain_text_maps_both_ways_one_cell_per_byte() {
+    let l = lay(&doc("ab\ncd"));
+    assert_eq!(l.map.to_cell(0), Some(cell(0, 0)));
+    assert_eq!(l.map.to_cell(1), Some(cell(0, 1)));
+    assert_eq!(l.map.to_cell(3), Some(cell(1, 0)));
+    assert_eq!(l.map.to_source(cell(1, 1)), Some(4));
+}
+
+#[test]
+fn a_wide_grapheme_covers_two_cells_mapping_to_its_start() {
+    // "世" and "界" are three bytes and two columns each.
+    let l = lay(&doc("世界x"));
+    assert_eq!(l.map.to_source(cell(0, 0)), Some(0));
+    assert_eq!(l.map.to_source(cell(0, 1)), Some(0));
+    assert_eq!(l.map.to_source(cell(0, 2)), Some(3));
+    assert_eq!(l.map.to_source(cell(0, 3)), Some(3));
+    assert_eq!(l.map.to_source(cell(0, 4)), Some(6));
+    assert_eq!(l.map.to_cell(3), Some(cell(0, 2)));
+    // An offset inside a grapheme maps to the grapheme's first cell.
+    assert_eq!(l.map.to_cell(4), Some(cell(0, 2)));
+}
+
+#[test]
+fn a_sanitised_replacement_maps_all_its_cells_to_the_control_character() {
+    // ESC at offset 1 renders as `^[`, two cells.
+    let l = lay(&doc("a\x1b[b"));
+    assert_eq!(l.map.to_source(cell(0, 1)), Some(1));
+    assert_eq!(l.map.to_source(cell(0, 2)), Some(1));
+    assert_eq!(l.map.to_source(cell(0, 3)), Some(2));
+    assert_eq!(l.map.to_cell(1), Some(cell(0, 1)));
+    assert_eq!(l.map.to_cell(2), Some(cell(0, 3)));
+}
+
+#[test]
+fn an_expanded_tab_maps_all_its_cells_to_the_tab() {
+    let l = layout(&doc("a\tb"), 80, &LayoutOptions::default(), Glyphs::Unicode);
+    for col in 1..4 {
+        assert_eq!(l.map.to_source(cell(0, col)), Some(1));
+    }
+    assert_eq!(l.map.to_source(cell(0, 4)), Some(2));
+    assert_eq!(l.map.to_cell(2), Some(cell(0, 4)));
+}
+
+#[test]
+fn a_backslash_escape_maps_the_backslash_to_the_escaped_character() {
+    let l = lay(&doc("\\*x"));
+    assert_eq!(common::texts(&l), vec!["*x"]);
+    assert_eq!(l.map.to_source(cell(0, 0)), Some(1));
+    assert_eq!(l.map.to_cell(0), Some(cell(0, 0)));
+    assert_eq!(l.map.to_cell(1), Some(cell(0, 0)));
+    assert_eq!(l.map.to_cell(2), Some(cell(0, 1)));
+}
+
+#[test]
+fn an_entity_maps_as_one_unit_to_its_ampersand() {
+    let md = "a &copy; b";
+    let l = lay(&doc(md));
+    assert_eq!(common::texts(&l), vec!["a © b"]);
+    assert_eq!(l.map.to_source(cell(0, 2)), Some(2));
+    assert_eq!(l.map.to_cell(5), Some(cell(0, 2)));
+    assert_eq!(l.map.to_cell(md.find('b').unwrap()), Some(cell(0, 4)));
+}
+
+#[test]
+fn a_literal_ampersand_entity_keeps_following_text_aligned() {
+    let md = "&amp;a";
+    let l = lay(&doc(md));
+    assert_eq!(common::texts(&l), vec!["&a"]);
+    assert_eq!(l.map.to_source(cell(0, 1)), Some(5));
+}
+
+#[test]
+fn delimiters_map_to_the_following_rendered_text_and_are_never_hit() {
+    let md = "a **b** c";
+    let l = lay(&doc(md));
+    assert_eq!(common::texts(&l), vec!["a b c"]);
+    assert_eq!(l.map.to_cell(2), Some(cell(0, 2)));
+    assert_eq!(l.map.to_cell(3), Some(cell(0, 2)));
+    assert_eq!(l.map.to_cell(4), Some(cell(0, 2)));
+    // The closing `**` precede " c".
+    assert_eq!(l.map.to_cell(5), Some(cell(0, 3)));
+    let hits: Vec<_> = (0..5).map(|c| l.map.to_source(cell(0, c))).collect();
+    assert_eq!(hits, vec![Some(0), Some(1), Some(4), Some(7), Some(8)]);
+}
+
+#[test]
+fn a_break_maps_to_the_start_of_the_next_line() {
+    let l = lay(&doc("ab  \ncd"));
+    assert_eq!(l.map.to_cell(2), Some(cell(1, 0)));
+    assert_eq!(l.map.to_cell(4), Some(cell(1, 0)));
+}
+
+#[test]
+fn an_offset_after_all_text_maps_to_the_end_of_the_last_line() {
+    let l = lay(&doc("ab\n\n"));
+    assert_eq!(l.map.to_cell(3), Some(cell(0, 2)));
+}
+
+#[test]
+fn a_code_span_maps_its_content_past_backticks_and_stripped_spaces() {
+    let md = "x `` a ` b `` y";
+    let l = lay(&doc(md));
+    assert_eq!(common::texts(&l), vec!["x a ` b y"]);
+    assert_eq!(l.map.to_source(cell(0, 2)), Some(md.find('a').unwrap()));
+    assert_eq!(l.map.to_source(cell(0, 4)), Some(md.find("` b").unwrap()));
+    assert_eq!(l.map.to_source(cell(0, 6)), Some(md.find('b').unwrap()));
+    assert_eq!(l.map.to_source(cell(0, 8)), Some(md.find('y').unwrap()));
+}
+
+#[test]
+fn a_cell_past_the_end_of_a_line_maps_to_nothing() {
+    let l = lay(&doc("ab"));
+    assert_eq!(l.map.to_source(cell(0, 2)), None);
+    assert_eq!(l.map.to_source(cell(1, 0)), None);
+}
+
+#[test]
+fn text_after_an_earlier_block_maps_into_the_later_block() {
+    let md = "one\n\ntwo";
+    let l = lay(&doc(md));
+    assert_eq!(l.map.to_cell(5), Some(cell(1, 0)));
+    // The blank line between the blocks renders nothing: it maps to the
+    // following text.
+    assert_eq!(l.map.to_cell(4), Some(cell(1, 0)));
+}
+
+#[test]
+fn a_grapheme_split_by_markup_is_measured_as_one() {
+    // The spacing mark U+0B47 after `*世*` joins the wide `世` in one
+    // grapheme of two cells, although alone it is one cell wide.
+    let md = "*世*\u{b47}x";
+    let l = lay(&doc(md));
+    assert_eq!(common::texts(&l), vec!["世\u{b47}x"]);
+    assert_eq!(l.map.to_source(cell(0, 1)), Some(1));
+    assert_eq!(l.map.to_source(cell(0, 2)), Some(md.find('x').unwrap()));
+}

@@ -1,0 +1,16 @@
+[package]
+name = "codeless-layout"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Pure crate: the model and text crates only (a test checks the source
+# for I/O modules).
+[dependencies]
+codeless-model.workspace = true
+codeless-text.workspace = true
+
+[dev-dependencies]
+codeless-markdown.workspace = true
+proptest.workspace = true
