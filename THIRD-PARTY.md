@@ -24,11 +24,13 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | clap_derive | 4.6.7 | MIT OR Apache-2.0 |
 | clap_lex | 1.1.1 | MIT OR Apache-2.0 |
 | comrak | 0.55.0 | BSD-2-Clause |
+| console | 0.16.6 | MIT |
 | crossterm | 0.29.0 | MIT |
 | crossterm_winapi | 0.9.1 | MIT |
 | document-features | 0.2.12 | MIT OR Apache-2.0 |
 | downcast-rs | 1.2.1 | MIT/Apache-2.0 |
 | dyn-clone | 1.0.20 | MIT OR Apache-2.0 |
+| encode_unicode | 1.0.0 | Apache-2.0 OR MIT |
 | entities | 1.0.1 | MIT |
 | equivalent | 1.0.2 | Apache-2.0 OR MIT |
 | errno | 0.3.14 | MIT OR Apache-2.0 |
@@ -39,6 +41,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | hashbrown | 0.17.1 | MIT OR Apache-2.0 |
 | heck | 0.5.0 | MIT OR Apache-2.0 |
 | indexmap | 2.14.2 | Apache-2.0 OR MIT |
+| insta | 1.48.0 | Apache-2.0 |
 | itoa | 1.0.18 | MIT OR Apache-2.0 |
 | jetscii | 0.5.3 | MIT OR Apache-2.0 |
 | lazy_static | 1.5.0 | MIT OR Apache-2.0 |
@@ -51,6 +54,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | mio | 1.2.3 | MIT |
 | nix | 0.28.0 | MIT |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 |
+| once_cell | 1.21.4 | MIT OR Apache-2.0 |
 | parking_lot | 0.12.5 | MIT OR Apache-2.0 |
 | parking_lot_core | 0.9.12 | MIT OR Apache-2.0 |
 | phf | 0.13.1 | MIT |
@@ -88,11 +92,13 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | signal-hook | 0.3.18 | Apache-2.0/MIT |
 | signal-hook-mio | 0.2.5 | MIT OR Apache-2.0 |
 | signal-hook-registry | 1.4.8 | MIT OR Apache-2.0 |
+| similar | 2.7.0 | Apache-2.0 |
 | siphasher | 1.0.4 | MIT OR Apache-2.0 |
 | smallvec | 1.16.2 | MIT OR Apache-2.0 |
 | strsim | 0.11.1 | MIT |
 | syn | 2.0.119 | MIT OR Apache-2.0 |
 | syn | 3.0.6 | MIT OR Apache-2.0 |
+| tempfile | 3.27.0 | MIT OR Apache-2.0 |
 | thiserror | 1.0.69 | MIT OR Apache-2.0 |
 | thiserror-impl | 1.0.69 | MIT OR Apache-2.0 |
 | tinyvec | 1.13.3 | Zlib OR Apache-2.0 OR MIT |

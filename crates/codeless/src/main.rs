@@ -7,15 +7,21 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use codeless_command::parse_command_args;
 use codeless_core::wire::{encode, handle_line};
+use codeless_layout::Glyphs;
 use codeless_term::{ColorDepth, Overrides};
 use codeless_text::sanitise;
 use serde_json::Value;
 
+mod render;
 mod term_commands;
 
 /// A read-only terminal viewer and navigator for markdown and source code.
 #[derive(Parser)]
-#[command(name = "codeless")]
+#[command(
+    name = "codeless",
+    subcommand_precedence_over_arg = true,
+    arg_required_else_help = true
+)]
 struct Cli {
     /// Do not query the terminal; rely on the environment and overrides.
     #[arg(long, global = true)]
@@ -24,7 +30,11 @@ struct Cli {
     #[arg(long, global = true, value_name = "DEPTH", value_parser = str::parse::<ColorDepth>)]
     color: Option<ColorDepth>,
     #[command(subcommand)]
-    mode: Mode,
+    mode: Option<Mode>,
+    /// View FILE. Where there is no terminal to draw on (output piped
+    /// or redirected, or TERM=dumb) this is `codeless render FILE`.
+    #[arg(value_name = "FILE")]
+    file: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -36,6 +46,37 @@ enum Mode {
     /// Show what the terminal can do and where each value came from:
     /// `codeless run term.caps`, printed one field per line.
     Caps,
+    /// Print a file laid out as plain text: no colour, no escape
+    /// sequences, no terminal UI.
+    #[command(after_help = RENDER_HELP)]
+    Render(RenderArgs),
+}
+
+const RENDER_HELP: &str = "\
+Width, first that applies:
+  1. --width
+  2. the COLUMNS environment variable, when a positive integer
+  3. the width of the terminal on standard output, when it is one
+  4. 80
+
+Each line has its trailing whitespace removed and ends in a newline.
+
+Exit status:
+  0  success
+  1  the file could not be read (the error object goes to stderr as JSON)
+  2  usage error";
+
+#[derive(clap::Args)]
+struct RenderArgs {
+    /// The file to render; markdown is recognised as by `doc.parse`,
+    /// any other file is shown as text.
+    file: String,
+    /// Columns to lay out for.
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
+    width: Option<u16>,
+    /// The glyph set for frames, bars, rules and markers.
+    #[arg(long, value_enum, default_value = "unicode", value_name = "SET")]
+    glyphs: render::GlyphSet,
 }
 
 const RUN_HELP: &str = "\
@@ -97,15 +138,60 @@ fn main() -> ExitCode {
         no_query: _,
         color,
         mode,
+        file,
     } = cli;
     term_commands::set_overrides(Overrides {
         color,
         ..Overrides::default()
     });
-    exit_code(match mode {
-        Mode::Run(args) => run(args),
-        Mode::Caps => caps(),
+    exit_code(match (mode, file) {
+        (Some(Mode::Run(args)), _) => run(args),
+        (Some(Mode::Caps), _) => caps(),
+        (Some(Mode::Render(args)), _) => render_command(args),
+        (None, Some(file)) => view(file),
+        (None, None) => unreachable!("clap shows help when there is no argument"),
     })
+}
+
+/// `codeless render FILE`.
+fn render_command(args: RenderArgs) -> io::Result<i32> {
+    let width = render::resolve_width(args.width.map(usize::from));
+    print_rendered(&args.file, width, args.glyphs.into())
+}
+
+/// `codeless FILE`, with no subcommand.
+fn view(file: String) -> io::Result<i32> {
+    if render::stdout_is_interactive() {
+        // The viewer arrives with the terminal UI (tui milestone 1),
+        // which replaces this branch.
+        let text = format!(
+            "codeless: the viewer arrives with the terminal UI; \
+             for now use `codeless render {file}`\n"
+        );
+        write_text(&mut io::stderr(), &sanitise(&text))?;
+        return Ok(USAGE_ERROR);
+    }
+    print_rendered(&file, render::resolve_width(None), Glyphs::default())
+}
+
+/// Renders `path` to stdout; a failure is the command's JSON error on
+/// stderr and exit status 1, as for `codeless run`.
+fn print_rendered(path: &str, width: usize, glyphs: Glyphs) -> io::Result<i32> {
+    match render::render_file(&mut term_commands::session(), path, width, glyphs) {
+        Ok(lines) => {
+            let mut text = String::new();
+            for line in &lines {
+                text.push_str(line);
+                text.push('\n');
+            }
+            write_text(&mut io::stdout(), &text)?;
+            Ok(0)
+        }
+        Err(error) => {
+            write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
+            Ok(1)
+        }
+    }
 }
 
 fn exit_code(result: io::Result<i32>) -> ExitCode {

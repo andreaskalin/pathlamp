@@ -100,11 +100,13 @@ mod inline;
 mod list;
 mod map;
 mod paragraph;
+mod plain;
 mod quote;
 pub mod spacing;
 mod wrap;
 
 pub use map::{Cell, PositionMap};
+pub use plain::{plain_lines, render_plain};
 
 use builder::Builder;
 use codeless_model::{Block, BlockKind, Document};
