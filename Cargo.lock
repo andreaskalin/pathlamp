@@ -27,6 +27,10 @@ version = "0.1.0"
 [[package]]
 name = "codeless-command"
 version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde_json",
+]
 
 [[package]]
 name = "codeless-model"

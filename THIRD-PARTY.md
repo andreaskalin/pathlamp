@@ -9,7 +9,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 ## Dependencies
 
 | Crate | Version | Licence |
-|-------|---------|---------|
+|---|---|---|
 | autocfg | 1.5.1 | Apache-2.0 OR MIT |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 |
