@@ -48,17 +48,17 @@ override it without touching code.
 
 ## Acceptance criteria
 
-- [ ] The built-in `dark` theme maps `heading.1` to a style using
+- [x] The built-in `dark` theme maps `heading.1` to a style using
       cyan, bold and underline, matching markless's H1 treatment.
-- [ ] The built-in `dark` theme maps `heading.2` through `heading.5`
+- [x] The built-in `dark` theme maps `heading.2` through `heading.5`
       to green, yellow, blue and magenta respectively, each bold,
       matching markless.
-- [ ] No style in either built-in theme sets a background colour
+- [x] No style in either built-in theme sets a background colour
       field.
-- [ ] A user TOML theme file overriding one element class's style
+- [x] A user TOML theme file overriding one element class's style
       loads and produces that overridden style, leaving every other
       class at the built-in default.
-- [ ] The foreground adjustment applied to a dark-background style
+- [x] The foreground adjustment applied to a dark-background style
       compresses luma toward 175 at ratio 0.45, matching the ported
       formula, verified against known input/output pairs.
 
