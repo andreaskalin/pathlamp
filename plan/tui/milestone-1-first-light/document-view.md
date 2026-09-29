@@ -50,6 +50,9 @@ release.
       `view.render` output re-wraps to the new width.
 - [ ] Opening a fixture file containing a literal ESC byte and calling
       `view.render` never emits that raw byte in the output.
+- [ ] `view.render` on a virtual client returns the same text as
+      `codeless render` for the same file, width and glyphs (moved here
+      from markdown/milestone-2 `render-plain`).
 
 ## Execution notes
 

@@ -24,6 +24,7 @@ clap = { version = "4", default-features = false, features = ["std", "derive", "
 #   exercised by the macOS CI story (term milestone 5, `macos`).
 crossterm = { version = "0.29", default-features = false, features = ["bracketed-paste", "events", "use-dev-tty", "windows"] }
 comrak = { version = "0.55", default-features = false }
+insta = "1"
 libc = "0.2"
 portable-pty = "0.9"
 proptest = { version = "1", default-features = false, features = ["std"] }

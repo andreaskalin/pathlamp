@@ -36,9 +36,10 @@ terminal UI running.
 - [ ] `codeless render FILE --width 40 --glyphs ascii` uses only
       ASCII box-drawing characters, verified against a fixture
       containing a code block.
-- [ ] `view.render`, called through the dispatcher against a virtual
-      client of the same size, returns the same text as
-      `codeless render` for the same file and width.
+- [ ] The layout call behind `codeless render` is one function the
+      virtual client can call too. (`view.render` returning the same
+      text through the dispatcher moved to tui/milestone-1
+      `document-view`, which owns `view.render`.)
 - [ ] Snapshot tests cover every milestone-2 fixture at widths 40,
       80 and 120 columns.
 - [ ] Piping `codeless FILE` to a non-tty stdout produces the same
