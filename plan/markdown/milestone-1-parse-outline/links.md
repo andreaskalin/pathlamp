@@ -32,16 +32,16 @@ a terminal UI.
 
 ## Acceptance criteria
 
-- [ ] `codeless run doc.links path=FILE` returns every explicit,
+- [x] `codeless run doc.links path=FILE` returns every explicit,
       reference, autolink and footnote-reference link in the file
       with the correct `id`, `kind` and `target`.
-- [ ] A reference link with no matching definition produces no entry
+- [x] A reference link with no matching definition produces no entry
       in `doc.links`'s result.
-- [ ] An inline image produces a link whose target is the image
+- [x] An inline image produces a link whose target is the image
       source and whose title is the alt text.
-- [ ] An angle-bracket autolink and a bare GFM autolink both resolve
+- [x] An angle-bracket autolink and a bare GFM autolink both resolve
       to `kind: "autolink"`.
-- [ ] Link ids are unique within a single parse.
+- [x] Link ids are unique within a single parse.
 
 ## Execution notes
 
