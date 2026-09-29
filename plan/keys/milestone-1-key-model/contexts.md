@@ -30,16 +30,16 @@ every pane.
 
 ## Acceptance criteria
 
-- [ ] A binding present only in `document` resolves when looked up
+- [x] A binding present only in `document` resolves when looked up
       from `toc` (fall-through).
-- [ ] The same lookup from `prompt` does not fall through and reports
+- [x] The same lookup from `prompt` does not fall through and reports
       unbound.
-- [ ] Pushing `dir` then popping it restores `document` as the active
+- [x] Pushing `dir` then popping it restores `document` as the active
       context.
-- [ ] A binding present in both `dir` and `document` resolves to the
+- [x] A binding present in both `dir` and `document` resolves to the
       `dir` binding while `dir` is active (nearest wins, no
       fall-through needed).
-- [ ] Property test: for any balanced sequence of push/pop operations,
+- [x] Property test: for any balanced sequence of push/pop operations,
       the context stack returns to its starting state.
 
 ## Execution notes
