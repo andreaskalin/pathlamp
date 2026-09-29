@@ -1,0 +1,125 @@
+# Built-in `light` theme: foreground colours and modifiers only. These
+# colours are this project's own choice, not a port. Schema: see the crate docs.
+name = "light"
+
+[classes."emphasis"]
+italic = true
+
+[classes."strong"]
+bold = true
+
+[classes."strike"]
+strikethrough = true
+
+[classes."link"]
+fg = "blue"
+underline = "single"
+
+[classes."image"]
+fg = "magenta"
+italic = true
+
+[classes."code.inline"]
+fg = "red"
+bold = true
+
+[classes."html.inline"]
+fg = "bright-black"
+
+[classes."footnote.ref"]
+fg = "blue"
+
+[classes."heading.1"]
+fg = "blue"
+bold = true
+underline = "single"
+
+[classes."heading.2"]
+fg = "green"
+bold = true
+
+[classes."heading.3"]
+fg = "magenta"
+bold = true
+
+[classes."heading.4"]
+fg = "red"
+bold = true
+
+[classes."heading.5"]
+fg = "cyan"
+bold = true
+
+[classes."heading.6"]
+fg = "bright-black"
+bold = true
+
+[classes."rule"]
+fg = "bright-black"
+
+[classes."list.marker"]
+fg = "magenta"
+
+[classes."list.task.done"]
+fg = "green"
+
+[classes."list.task.todo"]
+fg = "red"
+
+[classes."quote.bar"]
+fg = "blue"
+
+[classes."alert.note"]
+fg = "blue"
+
+[classes."alert.tip"]
+fg = "green"
+
+[classes."alert.important"]
+fg = "magenta"
+
+[classes."alert.warning"]
+fg = "red"
+
+[classes."alert.caution"]
+fg = "red"
+
+[classes."alert.note.title"]
+fg = "blue"
+bold = true
+
+[classes."alert.tip.title"]
+fg = "green"
+bold = true
+
+[classes."alert.important.title"]
+fg = "magenta"
+bold = true
+
+[classes."alert.warning.title"]
+fg = "red"
+bold = true
+
+[classes."alert.caution.title"]
+fg = "red"
+bold = true
+underline = "single"
+
+[classes."code.block"]
+fg = "black"
+
+[classes."code.frame"]
+fg = "bright-black"
+
+[classes."code.lang"]
+fg = "bright-black"
+italic = true
+
+[classes."table.border"]
+fg = "bright-black"
+
+[classes."table.header"]
+bold = true
+
+[classes."html.block"]
+fg = "bright-black"

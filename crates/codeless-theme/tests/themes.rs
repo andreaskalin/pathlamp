@@ -1,0 +1,275 @@
+use codeless_theme::{
+    BackgroundMode, Color, ELEMENT_CLASSES, PLAIN_CLASSES, Theme, Underline,
+    adjust_fg_for_background,
+};
+
+fn dark() -> Theme {
+    Theme::builtin("dark").expect("dark is built in")
+}
+
+fn light() -> Theme {
+    Theme::builtin("light").expect("light is built in")
+}
+
+#[test]
+fn unknown_builtin_name_is_none() {
+    assert!(Theme::builtin("solarized").is_none());
+}
+
+#[test]
+fn dark_heading_1_is_cyan_bold_underlined() {
+    let s = dark().resolve("heading.1");
+    assert_eq!(s.fg, Some(Color::Cyan));
+    assert!(s.bold);
+    assert_eq!(s.underline, Underline::Single);
+}
+
+#[test]
+fn dark_headings_2_to_5_are_green_yellow_blue_magenta_bold() {
+    let want = [
+        ("heading.2", Color::Green),
+        ("heading.3", Color::Yellow),
+        ("heading.4", Color::Blue),
+        ("heading.5", Color::Magenta),
+    ];
+    for (class, colour) in want {
+        let s = dark().resolve(class);
+        assert_eq!(s.fg, Some(colour), "{class}");
+        assert!(s.bold, "{class}");
+        assert_eq!(s.underline, Underline::None, "{class}");
+    }
+}
+
+#[test]
+fn dark_inline_code_and_link_match_markless() {
+    let code = dark().resolve("code.inline");
+    assert_eq!(code.fg, Some(Color::Red));
+    assert!(code.bold);
+    let link = dark().resolve("link");
+    assert_eq!(link.fg, Some(Color::BrightBlue));
+    assert_eq!(link.underline, Underline::Single);
+}
+
+#[test]
+fn fallback_drops_last_segment_then_text() {
+    let t = dark();
+    assert_eq!(t.resolve("heading.1.prefix"), t.resolve("heading.1"));
+    assert_eq!(t.resolve("heading.2.emphasis"), t.resolve("heading.2"));
+    assert_eq!(t.resolve("alert.tip.extra.deep"), t.resolve("alert.tip"));
+    assert_eq!(t.resolve("no.such.class"), t.resolve("text"));
+    assert_eq!(t.resolve("text"), Default::default());
+}
+
+#[test]
+fn every_element_class_is_styled_except_the_plain_ones() {
+    for theme in [dark(), light()] {
+        for class in ELEMENT_CLASSES {
+            let plain = PLAIN_CLASSES.contains(class);
+            let is_default = theme.resolve(class) == Default::default();
+            assert_eq!(is_default, plain, "{class} in {}", theme.name());
+        }
+    }
+}
+
+#[test]
+fn plain_classes_are_part_of_the_vocabulary() {
+    for class in PLAIN_CLASSES {
+        assert!(ELEMENT_CLASSES.contains(class), "{class}");
+    }
+}
+
+#[test]
+fn vocabulary_has_no_duplicates() {
+    let mut seen = std::collections::BTreeSet::new();
+    for class in ELEMENT_CLASSES {
+        assert!(seen.insert(*class), "{class} listed twice");
+    }
+}
+
+#[test]
+fn builtin_files_contain_no_background_key() {
+    for src in [
+        include_str!("../themes/dark.toml"),
+        include_str!("../themes/light.toml"),
+    ] {
+        assert!(!src.contains("bg"), "built-in theme mentions a background");
+        assert!(!src.contains("background"));
+    }
+}
+
+#[test]
+fn schema_rejects_a_background_key() {
+    let err = Theme::from_toml("[classes.\"heading.1\"]\nbg = \"red\"\n").unwrap_err();
+    let msg = err.to_string();
+    assert!(msg.contains("bg"), "{msg}");
+    assert!(msg.contains("heading.1"), "{msg}");
+}
+
+#[test]
+fn schema_rejects_background_spelled_out() {
+    for key in ["background", "bg", "on"] {
+        let src = format!("[classes.link]\n{key} = \"blue\"\n");
+        assert!(Theme::from_toml(&src).is_err(), "{key}");
+    }
+}
+
+#[test]
+fn user_file_overrides_one_class_and_leaves_the_rest() {
+    let user = Theme::from_toml(
+        "[classes.\"heading.1\"]\nfg = \"#ff8800\"\nitalic = true\nunderline = \"curly\"\n",
+    )
+    .unwrap();
+    let base = dark();
+    let s = user.resolve("heading.1");
+    assert_eq!(s.fg, Some(Color::Rgb(255, 136, 0)));
+    assert!(s.italic);
+    assert!(!s.bold, "an overridden class is replaced, not merged");
+    assert_eq!(s.underline, Underline::Curly);
+    for class in ELEMENT_CLASSES
+        .iter()
+        .filter(|c| !c.starts_with("heading.1"))
+    {
+        assert_eq!(user.resolve(class), base.resolve(class), "{class}");
+    }
+}
+
+#[test]
+fn user_file_can_choose_the_light_base() {
+    let user = Theme::from_toml("base = \"light\"\n").unwrap();
+    for class in ELEMENT_CLASSES {
+        assert_eq!(user.resolve(class), light().resolve(class), "{class}");
+    }
+    assert_eq!(user.background_mode(), BackgroundMode::Light);
+}
+
+#[test]
+fn user_file_defaults_to_the_dark_base() {
+    let user = Theme::from_toml("").unwrap();
+    for class in ELEMENT_CLASSES {
+        assert_eq!(user.resolve(class), dark().resolve(class), "{class}");
+    }
+}
+
+#[test]
+fn user_file_may_define_new_classes() {
+    let user = Theme::from_toml("[classes.\"token.keyword\"]\nfg = \"magenta\"\n").unwrap();
+    assert_eq!(user.resolve("token.keyword").fg, Some(Color::Magenta));
+}
+
+#[test]
+fn errors_name_the_offending_key() {
+    let cases = [
+        ("[classes.link]\nfg = \"chartreuse\"\n", "chartreuse"),
+        ("[classes.link]\nbold = 3\n", "bold"),
+        ("[classes.link]\nunderline = \"wavy\"\n", "wavy"),
+        ("base = \"neon\"\n", "neon"),
+        ("colours = 1\n", "colours"),
+        ("[classes.link\n", "line"),
+    ];
+    for (src, needle) in cases {
+        let msg = Theme::from_toml(src).unwrap_err().to_string();
+        assert!(msg.contains(needle), "{needle} not in {msg}");
+    }
+    let msg = Theme::from_toml("[classes.link]\nfg = \"nope\"\n")
+        .unwrap_err()
+        .to_string();
+    assert!(msg.contains("link"), "{msg}");
+}
+
+#[test]
+fn colours_parse_by_name_and_hex() {
+    let src = "[classes.text]\nfg = \"bright-black\"\n[classes.link]\nfg = \"#0a0B0c\"\n";
+    let t = Theme::from_toml(src).unwrap();
+    assert_eq!(t.resolve("text").fg, Some(Color::BrightBlack));
+    assert_eq!(t.resolve("link").fg, Some(Color::Rgb(10, 11, 12)));
+}
+
+#[test]
+fn dark_adjustment_matches_the_ported_formula() {
+    // Expected values computed by hand from markless's formula:
+    // luma = .2126 r + .7152 g + .0722 b; luma < 1 unchanged;
+    // new = (luma - 175) * 0.45 + 175; channels scaled by new / luma.
+    let cases = [
+        ((200, 100, 50), (254, 127, 63)),
+        ((255, 255, 255), (211, 211, 211)),
+        ((30, 30, 30), (110, 110, 110)),
+        ((0, 0, 255), (0, 0, 255)),
+        ((0, 0, 0), (0, 0, 0)),
+        ((100, 200, 150), (100, 200, 150)),
+        ((255, 200, 0), (239, 188, 0)),
+    ];
+    for ((r, g, b), (er, eg, eb)) in cases {
+        let got = adjust_fg_for_background(Color::Rgb(r, g, b), BackgroundMode::Dark);
+        assert_eq!(got, Color::Rgb(er, eg, eb), "({r},{g},{b})");
+    }
+}
+
+#[test]
+fn light_adjustment_matches_the_ported_formula() {
+    // luma < 155 unchanged; otherwise every channel * 0.42, rounded.
+    let cases = [
+        ((200, 100, 50), (200, 100, 50)),
+        ((255, 255, 255), (107, 107, 107)),
+        ((255, 200, 0), (107, 84, 0)),
+        ((100, 200, 150), (42, 84, 63)),
+        ((30, 30, 30), (30, 30, 30)),
+    ];
+    for ((r, g, b), (er, eg, eb)) in cases {
+        let got = adjust_fg_for_background(Color::Rgb(r, g, b), BackgroundMode::Light);
+        assert_eq!(got, Color::Rgb(er, eg, eb), "({r},{g},{b})");
+    }
+}
+
+#[test]
+fn named_colours_pass_through_the_adjustment() {
+    for mode in [BackgroundMode::Dark, BackgroundMode::Light] {
+        assert_eq!(
+            adjust_fg_for_background(Color::BrightWhite, mode),
+            Color::BrightWhite
+        );
+    }
+}
+
+#[test]
+fn style_adjustment_touches_only_the_colour() {
+    let s = dark().resolve("heading.1");
+    assert_eq!(s.adjusted_for(BackgroundMode::Light), s);
+    let rgb = codeless_theme::Style {
+        fg: Some(Color::Rgb(255, 255, 255)),
+        bold: true,
+        ..Default::default()
+    };
+    let a = rgb.adjusted_for(BackgroundMode::Dark);
+    assert_eq!(a.fg, Some(Color::Rgb(211, 211, 211)));
+    assert!(a.bold);
+}
+
+#[test]
+fn builtin_modes() {
+    assert_eq!(dark().background_mode(), BackgroundMode::Dark);
+    assert_eq!(light().background_mode(), BackgroundMode::Light);
+}
+
+mod props {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn resolve_never_panics_and_is_deterministic(class in "[a-z.0-9]{0,24}") {
+            let t = dark();
+            prop_assert_eq!(t.resolve(&class), t.resolve(&class));
+        }
+
+        #[test]
+        fn adjustment_is_total_and_keeps_black_black(r: u8, g: u8, b: u8) {
+            for mode in [BackgroundMode::Dark, BackgroundMode::Light] {
+                let _ = adjust_fg_for_background(Color::Rgb(r, g, b), mode);
+            }
+            prop_assert_eq!(
+                adjust_fg_for_background(Color::Rgb(0, 0, 0), BackgroundMode::Dark),
+                Color::Rgb(0, 0, 0)
+            );
+        }
+    }
+}

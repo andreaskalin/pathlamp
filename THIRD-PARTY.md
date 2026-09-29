@@ -30,12 +30,15 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | downcast-rs | 1.2.1 | MIT/Apache-2.0 |
 | dyn-clone | 1.0.20 | MIT OR Apache-2.0 |
 | entities | 1.0.1 | MIT |
+| equivalent | 1.0.2 | Apache-2.0 OR MIT |
 | errno | 0.3.14 | MIT OR Apache-2.0 |
 | fastrand | 2.5.0 | Apache-2.0 OR MIT |
 | filedescriptor | 0.8.3 | MIT |
 | finl_unicode | 1.5.0 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 |
+| hashbrown | 0.17.1 | MIT OR Apache-2.0 |
 | heck | 0.5.0 | MIT OR Apache-2.0 |
+| indexmap | 2.14.2 | Apache-2.0 OR MIT |
 | itoa | 1.0.18 | MIT OR Apache-2.0 |
 | jetscii | 0.5.3 | MIT OR Apache-2.0 |
 | lazy_static | 1.5.0 | MIT OR Apache-2.0 |
@@ -78,6 +81,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | serde_derive | 1.0.229 | MIT OR Apache-2.0 |
 | serde_derive_internals | 0.30.0 | MIT OR Apache-2.0 |
 | serde_json | 1.0.151 | MIT OR Apache-2.0 |
+| serde_spanned | 1.1.1 | MIT OR Apache-2.0 |
 | serial2 | 0.2.38 | BSD-2-Clause OR Apache-2.0 |
 | shared_library | 0.1.9 | Apache-2.0/MIT |
 | shell-words | 1.1.1 | MIT/Apache-2.0 |
@@ -92,6 +96,10 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | thiserror | 1.0.69 | MIT OR Apache-2.0 |
 | thiserror-impl | 1.0.69 | MIT OR Apache-2.0 |
 | tinyvec | 1.13.3 | Zlib OR Apache-2.0 OR MIT |
+| toml | 1.1.6+spec-1.1.0 | MIT OR Apache-2.0 |
+| toml_datetime | 1.1.1+spec-1.1.0 | MIT OR Apache-2.0 |
+| toml_parser | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
+| toml_writer | 1.1.2+spec-1.1.0 | MIT OR Apache-2.0 |
 | typed-arena | 2.0.2 | MIT |
 | unarray | 0.1.4 | MIT OR Apache-2.0 |
 | unicode-ident | 1.0.26 | (MIT OR Apache-2.0) AND Unicode-3.0 |
@@ -107,6 +115,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | winapi-x86_64-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 |
 | windows-link | 0.2.1 | MIT OR Apache-2.0 |
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 |
+| winnow | 1.0.4 | MIT |
 | winreg | 0.10.1 | MIT |
 | wit-bindgen | 0.57.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | zerocopy | 0.8.59 | BSD-2-Clause OR Apache-2.0 OR MIT |
@@ -128,3 +137,12 @@ Code copied or adapted from other projects, with its licence and origin.
   grapheme boundaries instead of overflowing; whitespace that overflows
   or ends a wrapped line is dropped without starting an empty line;
   prefixes are applied by the layout builder as unmapped units.
+* `adjust_fg_for_background` (foreground readability adjustment: on dark
+  backgrounds luma is compressed toward 175 at ratio 0.45, on light
+  backgrounds bright colours are scaled by 0.42), from markless 0.9.29
+  (`src/highlight/mod.rs`), https://github.com/jvanderberg/markless,
+  MIT, Copyright (c) 2026 Josh V. Ported to
+  `crates/codeless-theme/src/adjust.rs`, with the notice in a comment
+  above the function. Changes: it takes and returns `Color` and adjusts
+  only `Rgb` (named colours pass through) instead of markless's
+  `InlineColor`.

@@ -1,0 +1,124 @@
+# Built-in `dark` theme: foreground colours and modifiers only.
+# Schema: see the crate docs of `codeless-theme`.
+name = "dark"
+
+[classes."emphasis"]
+italic = true
+
+[classes."strong"]
+bold = true
+
+[classes."strike"]
+strikethrough = true
+
+[classes."link"]
+fg = "bright-blue"
+underline = "single"
+
+[classes."image"]
+fg = "magenta"
+italic = true
+
+[classes."code.inline"]
+fg = "red"
+bold = true
+
+[classes."html.inline"]
+fg = "bright-black"
+
+[classes."footnote.ref"]
+fg = "cyan"
+
+[classes."heading.1"]
+fg = "cyan"
+bold = true
+underline = "single"
+
+[classes."heading.2"]
+fg = "green"
+bold = true
+
+[classes."heading.3"]
+fg = "yellow"
+bold = true
+
+[classes."heading.4"]
+fg = "blue"
+bold = true
+
+[classes."heading.5"]
+fg = "magenta"
+bold = true
+
+[classes."heading.6"]
+fg = "cyan"
+bold = true
+
+[classes."rule"]
+fg = "bright-black"
+
+[classes."list.marker"]
+fg = "yellow"
+
+[classes."list.task.done"]
+fg = "green"
+
+[classes."list.task.todo"]
+fg = "yellow"
+
+[classes."quote.bar"]
+fg = "blue"
+
+[classes."alert.note"]
+fg = "blue"
+
+[classes."alert.tip"]
+fg = "green"
+
+[classes."alert.important"]
+fg = "magenta"
+
+[classes."alert.warning"]
+fg = "yellow"
+
+[classes."alert.caution"]
+fg = "red"
+
+[classes."alert.note.title"]
+fg = "blue"
+bold = true
+
+[classes."alert.tip.title"]
+fg = "green"
+bold = true
+
+[classes."alert.important.title"]
+fg = "magenta"
+bold = true
+
+[classes."alert.warning.title"]
+fg = "yellow"
+bold = true
+
+[classes."alert.caution.title"]
+fg = "red"
+bold = true
+
+[classes."code.block"]
+fg = "white"
+
+[classes."code.frame"]
+fg = "bright-black"
+
+[classes."code.lang"]
+fg = "bright-black"
+italic = true
+
+[classes."table.border"]
+fg = "bright-black"
+
+[classes."table.header"]
+bold = true
+
+[classes."html.block"]
+fg = "bright-black"
