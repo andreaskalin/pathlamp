@@ -39,6 +39,10 @@ name = "codeless-model"
 version = "0.1.0"
 dependencies = [
  "codeless-text",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,299 @@
+use std::collections::HashSet;
+
+use codeless_model::*;
+use codeless_text::{PosSpec, Range, TextStore};
+use proptest::prelude::*;
+use serde_json::json;
+
+const CORPUS: &[&[u8]] = &[
+    include_bytes!("../../../fixtures/markdown/idea-review.md"),
+    include_bytes!("../../../fixtures/markdown/nested-lists.md"),
+    include_bytes!("../../../fixtures/markdown/prompt.md"),
+    include_bytes!("../../../fixtures/markdown/wide-tables.md"),
+    include_bytes!("../../../fixtures/text/cjk.txt"),
+    include_bytes!("../../../fixtures/text/combining-chars.txt"),
+    include_bytes!("../../../fixtures/text/crlf.txt"),
+    include_bytes!("../../../fixtures/text/emoji.txt"),
+    include_bytes!("../../../fixtures/text/long-words.txt"),
+    include_bytes!("../../../fixtures/text/mixed-line-endings.txt"),
+    include_bytes!("../../../fixtures/hostile/c1-controls.bin"),
+    include_bytes!("../../../fixtures/hostile/escape-sequences.txt"),
+    include_bytes!("../../../fixtures/hostile/invalid-utf8.txt"),
+];
+
+fn whole(store: &TextStore) -> Range {
+    let end = store.text().len();
+    Range {
+        start: store.resolve(&PosSpec::at_offset(0)).unwrap(),
+        end: store.resolve(&PosSpec::at_offset(end)).unwrap(),
+    }
+}
+
+fn block(kind: BlockKind, r: Range) -> Block {
+    Block::new(kind, r)
+}
+
+fn span(kind: SpanKind, r: Range, text: &str) -> Span {
+    Span::new(kind, r, text)
+}
+
+fn link(target: &str, kind: LinkKind) -> Link {
+    Link::new(target, kind)
+}
+
+fn sample_blocks(r: Range) -> Vec<Block> {
+    let kinds = vec![
+        BlockKind::Heading { level: 2 },
+        BlockKind::Paragraph,
+        BlockKind::List {
+            ordered: true,
+            start: Some(3),
+            tight: false,
+        },
+        BlockKind::Item { task: Some(true) },
+        BlockKind::Quote,
+        BlockKind::Alert {
+            alert: AlertKind::Warning,
+        },
+        BlockKind::Code {
+            lang: Some("rust".into()),
+            fence: Some("```".into()),
+        },
+        BlockKind::Table {
+            alignments: vec![Alignment::Left, Alignment::None, Alignment::Right],
+        },
+        BlockKind::Rule,
+        BlockKind::Image,
+        BlockKind::Html,
+        BlockKind::Footnote,
+        BlockKind::Line,
+    ];
+    kinds
+        .into_iter()
+        .map(|k| {
+            let mut b = block(k, r);
+            b.spans = vec![
+                span(SpanKind::Text, r, "t"),
+                span(SpanKind::Strong, r, "s").with_class("strong"),
+                span(SpanKind::Link, r, "l").with_link(link("x.md", LinkKind::Explicit)),
+            ];
+            b
+        })
+        .collect()
+}
+
+#[test]
+fn every_block_kind_round_trips() {
+    let store = TextStore::from_bytes(b"hello\nworld\n");
+    let doc = Document::new(
+        "d",
+        DocumentKind::Markdown,
+        "a.md",
+        1,
+        store.clone(),
+        sample_blocks(whole(&store)),
+    );
+    let v = serde_json::to_value(&doc).unwrap();
+    let back: Document = serde_json::from_value(v.clone()).unwrap();
+    assert_eq!(back, doc);
+    assert_eq!(serde_json::to_value(&back).unwrap(), v);
+}
+
+#[test]
+fn table_rows_and_children_round_trip() {
+    let store = TextStore::from_bytes(b"x");
+    let r = whole(&store);
+    let mut table = block(
+        BlockKind::Table {
+            alignments: vec![Alignment::Center],
+        },
+        r,
+    );
+    table.rows = vec![vec![vec![span(SpanKind::Text, r, "x")]]];
+    let mut quote = block(BlockKind::Quote, r);
+    quote.children = vec![table];
+    let doc = Document::new("d", DocumentKind::Markdown, "a", 1, store, vec![quote]);
+    let back: Document = serde_json::from_value(serde_json::to_value(&doc).unwrap()).unwrap();
+    assert_eq!(back, doc);
+}
+
+#[test]
+fn json_shape_reads_like_the_architecture_doc() {
+    let store = TextStore::from_bytes(b"hi");
+    let r = whole(&store);
+    let mut h = block(BlockKind::Heading { level: 1 }, r);
+    h.spans = vec![span(SpanKind::Text, r, "hi")];
+    let doc = Document::new("d", DocumentKind::Text, "p", 1, store, vec![h]);
+    let v = serde_json::to_value(&doc).unwrap();
+    assert_eq!(v["kind"], "text");
+    let b = &v["blocks"][0];
+    assert_eq!(b["id"], "b1");
+    assert_eq!(b["kind"], "heading");
+    assert_eq!(b["level"], 1);
+    assert_eq!(b["spans"][0]["kind"], "text");
+    assert!(b["spans"][0].get("class").is_none());
+    assert!(b["spans"][0].get("link").is_none());
+    assert!(b.get("children").is_none());
+    assert!(b.get("rows").is_none());
+    assert_eq!(
+        json!("implicit-path"),
+        serde_json::to_value(LinkKind::ImplicitPath).unwrap()
+    );
+    assert_eq!(
+        json!("implicit-symbol"),
+        serde_json::to_value(LinkKind::ImplicitSymbol).unwrap()
+    );
+}
+
+#[test]
+fn schema_has_blocks_array() {
+    let v = serde_json::to_value(schemars::schema_for!(Document)).unwrap();
+    assert_eq!(v["properties"]["blocks"]["type"], "array");
+}
+
+#[test]
+fn block_id_is_dotted_one_based_index_path() {
+    let store = TextStore::from_bytes(b"x");
+    let r = whole(&store);
+    let mut third = block(
+        BlockKind::List {
+            ordered: false,
+            start: None,
+            tight: true,
+        },
+        r,
+    );
+    third.children = vec![
+        block(BlockKind::Item { task: None }, r),
+        block(BlockKind::Item { task: None }, r),
+    ];
+    third.children[1].children = vec![block(BlockKind::Paragraph, r)];
+    let blocks = vec![block(BlockKind::Rule, r), block(BlockKind::Rule, r), third];
+    let doc = Document::new("d", DocumentKind::Markdown, "a", 1, store, blocks);
+    assert_eq!(doc.blocks[0].id, "b1");
+    assert_eq!(doc.blocks[2].id, "b3");
+    assert_eq!(doc.blocks[2].children[1].id, "b3.2");
+    assert_eq!(doc.blocks[2].children[1].children[0].id, "b3.2.1");
+}
+
+#[test]
+fn links_get_unique_ids_in_document_order() {
+    let store = TextStore::from_bytes(b"x");
+    let r = whole(&store);
+    let mk = |n: usize| {
+        let mut b = block(BlockKind::Paragraph, r);
+        b.spans = (0..n)
+            .map(|i| {
+                span(SpanKind::Link, r, "l").with_link(link(&format!("t{i}"), LinkKind::Autolink))
+            })
+            .collect();
+        b
+    };
+    let mut quote = block(BlockKind::Quote, r);
+    quote.children = vec![mk(2)];
+    let mut table = block(
+        BlockKind::Table {
+            alignments: vec![Alignment::None],
+        },
+        r,
+    );
+    table.rows = vec![vec![vec![
+        span(SpanKind::Link, r, "c").with_link(link("c", LinkKind::Reference)),
+    ]]];
+    let doc = Document::new(
+        "d",
+        DocumentKind::Markdown,
+        "a",
+        1,
+        store,
+        vec![mk(3), quote, table],
+    );
+    let ids: Vec<String> = doc.links().map(|l| l.id.clone()).collect();
+    assert_eq!(ids, ["l1", "l2", "l3", "l4", "l5", "l6"]);
+    assert_eq!(ids.iter().collect::<HashSet<_>>().len(), ids.len());
+}
+
+#[test]
+fn text_builder_makes_one_line_block_per_line() {
+    let doc = Document::from_text("a.txt", TextStore::from_bytes(b"ab\r\ncd\n\nlast"));
+    assert_eq!(doc.kind, DocumentKind::Text);
+    assert_eq!(doc.revision, 1);
+    assert_eq!(doc.blocks.len(), 4);
+    let b = &doc.blocks[0];
+    assert_eq!(b.kind, BlockKind::Line);
+    assert!(b.spans.is_empty());
+    assert_eq!((b.source.start.offset, b.source.end.offset), (0, 2));
+    assert_eq!((b.source.end.line, b.source.end.col), (1, 3));
+    assert_eq!(doc.blocks[2].source.start, doc.blocks[2].source.end);
+    assert_eq!(doc.blocks[3].id, "b4");
+}
+
+#[test]
+fn text_builder_handles_empty_text() {
+    let doc = Document::from_text("e", TextStore::from_bytes(b""));
+    assert_eq!(doc.blocks.len(), 1);
+}
+
+fn all_ids(doc: &Document) -> Vec<String> {
+    fn walk(bs: &[Block], out: &mut Vec<String>) {
+        for b in bs {
+            out.push(b.id.clone());
+            walk(&b.children, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(&doc.blocks, &mut out);
+    out.extend(doc.links().map(|l| l.id.clone()));
+    out
+}
+
+fn check(bytes: &[u8]) {
+    let a = Document::from_text("p", TextStore::from_bytes(bytes));
+    let b = Document::from_text("p", TextStore::from_bytes(bytes));
+    let ids = all_ids(&a);
+    assert_eq!(ids.iter().collect::<HashSet<_>>().len(), ids.len());
+    assert_eq!(ids, all_ids(&b));
+    assert_eq!(a, b);
+    for blk in &a.blocks {
+        let s = blk.source;
+        assert_eq!(
+            a.text.resolve(&PosSpec::at_offset(s.start.offset)).unwrap(),
+            s.start
+        );
+        assert_eq!(
+            a.text.resolve(&PosSpec::at_offset(s.end.offset)).unwrap(),
+            s.end
+        );
+        assert!(s.start.offset <= s.end.offset);
+    }
+}
+
+#[test]
+fn whole_corpus_is_consistent() {
+    for bytes in CORPUS {
+        check(bytes);
+    }
+}
+
+proptest! {
+    #[test]
+    fn corpus_mutations_have_unique_reproducible_ids(
+        idx in 0..CORPUS.len(),
+        cut in any::<prop::sample::Index>(),
+        flips in prop::collection::vec((any::<prop::sample::Index>(), any::<u8>()), 0..8),
+    ) {
+        let mut bytes = CORPUS[idx][..cut.index(CORPUS[idx].len() + 1)].to_vec();
+        for (i, v) in flips {
+            if !bytes.is_empty() {
+                let n = bytes.len();
+                bytes[i.index(n)] = v;
+            }
+        }
+        check(&bytes);
+    }
+
+    #[test]
+    fn arbitrary_bytes_have_unique_reproducible_ids(bytes in prop::collection::vec(any::<u8>(), 0..512)) {
+        check(&bytes);
+    }
+}

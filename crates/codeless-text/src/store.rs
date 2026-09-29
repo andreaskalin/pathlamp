@@ -29,7 +29,7 @@ impl LineEnding {
 }
 
 /// Where an invalid byte sequence was replaced by U+FFFD.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Replacement {
     /// Byte offset of the U+FFFD in the decoded text.
     pub offset: usize,
@@ -128,7 +128,11 @@ impl fmt::Display for TextError {
 impl std::error::Error for TextError {}
 
 /// Decoded text with a line index.
-#[derive(Debug, Clone)]
+///
+/// On the wire a store is `{ "text": ..., "replacements": [...] }`; the
+/// line index is rebuilt from the text on deserialisation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "TextStoreWire", into = "TextStoreWire")]
 pub struct TextStore {
     text: String,
     replacements: Vec<Replacement>,
@@ -137,6 +141,39 @@ pub struct TextStore {
     line_starts: Vec<usize>,
     /// Ending of each entry in `line_starts`.
     endings: Vec<LineEnding>,
+}
+
+/// The serialised form of a [`TextStore`].
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "TextStore")]
+struct TextStoreWire {
+    text: String,
+    replacements: Vec<Replacement>,
+}
+
+impl From<TextStoreWire> for TextStore {
+    fn from(wire: TextStoreWire) -> Self {
+        TextStore::index(wire.text, wire.replacements)
+    }
+}
+
+impl From<TextStore> for TextStoreWire {
+    fn from(store: TextStore) -> Self {
+        TextStoreWire {
+            text: store.text,
+            replacements: store.replacements,
+        }
+    }
+}
+
+impl JsonSchema for TextStore {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        TextStoreWire::schema_name()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        TextStoreWire::json_schema(generator)
+    }
 }
 
 impl TextStore {
@@ -161,6 +198,11 @@ impl TextStore {
             }
         }
 
+        Self::index(text, replacements)
+    }
+
+    /// Build the line index over already decoded text.
+    fn index(text: String, replacements: Vec<Replacement>) -> Self {
         let raw = text.as_bytes();
         let mut line_starts = vec![0];
         let mut endings = Vec::new();
@@ -311,6 +353,32 @@ impl TextStore {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn store_serialises_text_and_replacements() {
+        let s = TextStore::from_bytes(b"a\xffb\nc");
+        let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v["text"], "a\u{FFFD}b\nc");
+        assert_eq!(v["replacements"][0]["original_len"], 1);
+    }
+
+    #[test]
+    fn store_round_trips_with_line_index() {
+        let s = TextStore::from_bytes(b"one\r\ntwo\xff\rthree\n");
+        let back: TextStore = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
+        assert_eq!(back.text(), s.text());
+        assert_eq!(back.replacements(), s.replacements());
+        assert_eq!(back.line_count(), s.line_count());
+        assert_eq!(back.line_ending(1), s.line_ending(1));
+        assert_eq!(back.line_text(3), s.line_text(3));
+    }
+
+    #[test]
+    fn store_schema_has_text_and_replacements() {
+        let v = serde_json::to_value(schemars::schema_for!(TextStore)).unwrap();
+        assert!(v["properties"]["text"].is_object());
+        assert!(v["properties"]["replacements"].is_object());
+    }
 
     const CRLF: &[u8] = include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),

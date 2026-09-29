@@ -1,3 +1,311 @@
 //! Document model types: blocks, spans, links, anchors, token classes.
 //!
 //! Serialisable and pure; no I/O is performed.
+//!
+//! # Ids
+//!
+//! Ids are computed from tree position by [`Document::new`] (through
+//! [`assign_ids`]) and by nothing else:
+//!
+//! * a block's id is `b` plus its 1-based index path: the second child of
+//!   the third top-level block is `b3.2`;
+//! * a link's id is `l` plus its 1-based number in document order: blocks
+//!   depth-first, and within a block its own spans first (`spans`, then
+//!   the cells of `rows`), then its children.
+//!
+//! Styling is by class name only; no colour or style value appears here.
+
+use codeless_text::{Range, TextStore};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// What a document holds. This milestone only produces `text`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DocumentKind {
+    Markdown,
+    Source,
+    Text,
+    Table,
+    Directory,
+    Results,
+}
+
+/// A parsed file: its text and a tree of blocks over that text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Document {
+    pub id: String,
+    pub kind: DocumentKind,
+    pub path: String,
+    pub revision: u64,
+    pub text: TextStore,
+    pub blocks: Vec<Block>,
+}
+
+/// The revision a freshly built document starts at.
+pub const INITIAL_REVISION: u64 = 1;
+
+impl Document {
+    /// Build a document and assign every block and link id from tree
+    /// position, replacing any ids the given blocks carry.
+    pub fn new(
+        id: impl Into<String>,
+        kind: DocumentKind,
+        path: impl Into<String>,
+        revision: u64,
+        text: TextStore,
+        mut blocks: Vec<Block>,
+    ) -> Self {
+        assign_ids(&mut blocks);
+        Document {
+            id: id.into(),
+            kind,
+            path: path.into(),
+            revision,
+            text,
+            blocks,
+        }
+    }
+
+    /// A document of kind `text`: one `line` block per line of `text`,
+    /// with no spans. A block's `source` covers the line's text without
+    /// its terminator (an empty line gives an empty range). The document
+    /// id is the path and the revision is [`INITIAL_REVISION`].
+    pub fn from_text(path: impl Into<String>, text: TextStore) -> Self {
+        let path = path.into();
+        let blocks = (1..=text.line_count())
+            .map(|line| {
+                let start = text
+                    .resolve(&codeless_text::PosSpec::at_line_col(line, 1))
+                    .expect("line is within the store");
+                let len = text.line_text(line).map_or(0, str::len);
+                let end = text
+                    .offset_to_pos(start.offset + len)
+                    .expect("line end is a character boundary");
+                Block::new(BlockKind::Line, Range { start, end })
+            })
+            .collect();
+        Document::new(
+            path.clone(),
+            DocumentKind::Text,
+            path,
+            INITIAL_REVISION,
+            text,
+            blocks,
+        )
+    }
+
+    /// Every link in document order.
+    pub fn links(&self) -> impl Iterator<Item = &Link> {
+        let mut out = Vec::new();
+        collect_links(&self.blocks, &mut out);
+        out.into_iter()
+    }
+}
+
+fn collect_links<'a>(blocks: &'a [Block], out: &mut Vec<&'a Link>) {
+    for b in blocks {
+        out.extend(b.spans.iter().filter_map(|s| s.link.as_ref()));
+        out.extend(
+            b.rows
+                .iter()
+                .flatten()
+                .flatten()
+                .filter_map(|s| s.link.as_ref()),
+        );
+        collect_links(&b.children, out);
+    }
+}
+
+/// Assign block and link ids from tree position (see the crate docs).
+pub fn assign_ids(blocks: &mut [Block]) {
+    let mut next_link = 1;
+    assign_level(blocks, "b", &mut next_link);
+}
+
+fn assign_level(blocks: &mut [Block], prefix: &str, next_link: &mut usize) {
+    for (i, b) in blocks.iter_mut().enumerate() {
+        let sep = if prefix == "b" { "" } else { "." };
+        b.id = format!("{prefix}{sep}{}", i + 1);
+        let own = b
+            .spans
+            .iter_mut()
+            .chain(b.rows.iter_mut().flatten().flatten());
+        for link in own.filter_map(|s| s.link.as_mut()) {
+            link.id = format!("l{next_link}");
+            *next_link += 1;
+        }
+        assign_level(&mut b.children, &b.id, next_link);
+    }
+}
+
+/// A block of a document. Its content is `children`, `spans` or `rows`,
+/// whichever the kind uses; empty ones are left out of the JSON.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Block {
+    pub id: String,
+    #[serde(flatten)]
+    pub kind: BlockKind,
+    pub source: Range,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<Block>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spans: Vec<Span>,
+    /// Table rows: each row is a list of cells, each cell a list of spans.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<Vec<Vec<Span>>>,
+}
+
+impl Block {
+    /// A block without content and without an id; [`Document::new`]
+    /// assigns ids.
+    pub fn new(kind: BlockKind, source: Range) -> Self {
+        Block {
+            id: String::new(),
+            kind,
+            source,
+            children: Vec::new(),
+            spans: Vec::new(),
+            rows: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum BlockKind {
+    Heading {
+        level: u8,
+    },
+    Paragraph,
+    List {
+        ordered: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        start: Option<u64>,
+        tight: bool,
+    },
+    Item {
+        /// `Some(checked)` for a task list item.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        task: Option<bool>,
+    },
+    Quote,
+    Alert {
+        alert: AlertKind,
+    },
+    Code {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lang: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fence: Option<String>,
+    },
+    Table {
+        alignments: Vec<Alignment>,
+    },
+    Rule,
+    Image,
+    Html,
+    Footnote,
+    Line,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum AlertKind {
+    Note,
+    Tip,
+    Important,
+    Warning,
+    Caution,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Alignment {
+    None,
+    Left,
+    Center,
+    Right,
+}
+
+/// Inline content of a block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Span {
+    pub kind: SpanKind,
+    pub source: Range,
+    pub text: String,
+    /// Style class such as `code.inline` or `token.keyword`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<Link>,
+}
+
+impl Span {
+    pub fn new(kind: SpanKind, source: Range, text: impl Into<String>) -> Self {
+        Span {
+            kind,
+            source,
+            text: text.into(),
+            class: None,
+            link: None,
+        }
+    }
+
+    pub fn with_class(mut self, class: impl Into<String>) -> Self {
+        self.class = Some(class.into());
+        self
+    }
+
+    pub fn with_link(mut self, link: Link) -> Self {
+        self.link = Some(link);
+        self
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SpanKind {
+    Text,
+    Emphasis,
+    Strong,
+    Strike,
+    Code,
+    Link,
+    Image,
+    Break,
+    Token,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Link {
+    pub id: String,
+    pub target: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub kind: LinkKind,
+}
+
+impl Link {
+    /// A link without an id; [`Document::new`] assigns ids.
+    pub fn new(target: impl Into<String>, kind: LinkKind) -> Self {
+        Link {
+            id: String::new(),
+            target: target.into(),
+            title: None,
+            kind,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum LinkKind {
+    Explicit,
+    Reference,
+    Autolink,
+    Footnote,
+    Anchor,
+    ImplicitPath,
+    ImplicitSymbol,
+}
