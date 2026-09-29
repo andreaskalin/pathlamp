@@ -158,8 +158,7 @@ Updated 2026-09-29, end of the phase-1 implementation session.
   `view.render|info|scroll|goto|cursor|redraw`, `session.close`.
 * Git: branch `main`, identity `andreas.kalin@gmail.com`. **No remote
   yet** (GitLab project pending); `.gitlab-ci.yml` has never run.
-* `cargo xtask ci` passes on glibc; the musl leg is being fixed (a
-  property test found a table-cell range bug; see the last commit).
+* `cargo xtask ci` passes on glibc and on musl.
 * `deny.toml` duplicate exceptions, all approved by Andreas: bitflags 1
   and syn 2 (portable-pty, ratatui), hashbrown 0.16 (ratatui),
   thiserror 1 (filedescriptor). `Unicode-DFS-2016` allowed (comrak).
