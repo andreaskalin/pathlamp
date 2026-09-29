@@ -33,18 +33,18 @@ and hosted CI cannot drift from what a contributor runs by hand.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask ci` run against a clean workspace exits 0 and
+- [x] `cargo xtask ci` run against a clean workspace exits 0 and
       prints the name of each sub-task it ran.
-- [ ] `cargo xtask fmt` alone exits nonzero when a file is
+- [x] `cargo xtask fmt` alone exits nonzero when a file is
       misformatted, without running the other sub-tasks.
-- [ ] `cargo xtask clippy` alone exits nonzero on a clippy warning
+- [x] `cargo xtask clippy` alone exits nonzero on a clippy warning
       introduced in a scratch branch used only for this test.
-- [ ] `cargo xtask ci` exits nonzero and stops at the first failing
+- [x] `cargo xtask ci` exits nonzero and stops at the first failing
       sub-task when `fmt` is deliberately broken, without running
       `test` afterwards.
-- [ ] A `cargo build --target x86_64-unknown-linux-musl` invocation
+- [x] A `cargo build --target x86_64-unknown-linux-musl` invocation
       (as run by the musl CI leg) succeeds for the workspace.
-- [ ] The hosted CI configuration contains no shell steps that
+- [x] The hosted CI configuration contains no shell steps that
       duplicate a check `cargo xtask ci` already performs (reviewed by
       grep for `cargo fmt`, `cargo clippy`, `cargo test` outside of
       the `xtask` invocation).
