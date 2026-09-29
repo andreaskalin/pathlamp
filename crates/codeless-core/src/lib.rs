@@ -5,6 +5,7 @@
 //! This is where the pure crates meet I/O: commands read files here.
 
 mod commands;
+pub mod discovery;
 mod session;
 pub mod wire;
 

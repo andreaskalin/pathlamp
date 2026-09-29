@@ -300,3 +300,19 @@ fn help_documents_the_raw_rules() {
         "{help}"
     );
 }
+
+#[test]
+fn discover_lists_every_command_and_doc_parse_requires_path() {
+    let output = run(&["rpc.discover"]);
+    assert_eq!(output.status.code(), Some(0));
+    let document = stdout_json(&output);
+    assert!(document["api_version"].is_string());
+    let methods = document["methods"].as_array().unwrap();
+    let names: Vec<&str> = methods
+        .iter()
+        .map(|m| m["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["doc.parse", "doc.text", "rpc.discover", "rpc.ping"]);
+    let parse = methods.iter().find(|m| m["name"] == "doc.parse").unwrap();
+    assert_eq!(parse["x-params-schema"]["required"], json!(["path"]));
+}
