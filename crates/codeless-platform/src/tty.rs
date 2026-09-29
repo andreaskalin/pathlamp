@@ -4,6 +4,7 @@
 //! [`io::ErrorKind::Unsupported`] error.
 
 use std::io;
+use std::path::Path;
 
 /// A terminal size in character cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +17,15 @@ pub struct Size {
 /// it now. An error when standard output is not a terminal.
 pub fn size() -> io::Result<Size> {
     imp::size()
+}
+
+/// Where keys come from: the controlling terminal device (`/dev/tty` on
+/// Unix, `CONIN$` on Windows), never standard input. Standard input is
+/// reserved for a document piped in, so keys must keep working when it
+/// is a pipe or a file. `codeless-term` reads its events from exactly
+/// this device.
+pub fn input_device() -> &'static Path {
+    imp::INPUT_DEVICE.as_ref()
 }
 
 /// Puts the terminal on standard input into raw mode: no line
@@ -63,6 +73,8 @@ mod imp {
     use std::mem::MaybeUninit;
 
     use super::Size;
+
+    pub const INPUT_DEVICE: &str = "/dev/tty";
 
     fn check(result: libc::c_int) -> io::Result<()> {
         if result == -1 {
@@ -138,6 +150,8 @@ mod imp {
 
     use super::Size;
 
+    pub const INPUT_DEVICE: &str = "CONIN$";
+
     fn unsupported() -> io::Error {
         io::Error::new(
             io::ErrorKind::Unsupported,
@@ -162,5 +176,15 @@ mod imp {
 
     pub fn raw_mode() -> io::Result<RawMode> {
         Err(unsupported())
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_come_from_the_controlling_terminal_device_not_standard_input() {
+        assert_eq!(input_device(), Path::new("/dev/tty"));
     }
 }

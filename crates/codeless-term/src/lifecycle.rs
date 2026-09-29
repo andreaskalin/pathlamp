@@ -154,6 +154,12 @@ fn guard() -> io::Result<()> {
 /// left corner and reads keys until `quit` is pressed. Call it between
 /// [`enter`] and [`leave`]. `message` must be plain text; control
 /// characters are refused. The tui track's event loop replaces it.
+///
+/// Keys come from the controlling terminal
+/// ([`codeless_platform::tty::input_device`]), never from standard
+/// input, because crossterm's `use-dev-tty` feature is enabled in the
+/// workspace `Cargo.toml` (see the note there on crossterm #500 and the
+/// unverified #839). A piped standard input therefore does not affect it.
 pub fn hold(message: &str, quit: char) -> io::Result<()> {
     if message.chars().any(char::is_control) {
         return Err(io::Error::new(

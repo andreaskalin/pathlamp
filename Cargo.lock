@@ -237,6 +237,7 @@ dependencies = [
  "bitflags 2.13.2",
  "crossterm_winapi",
  "document-features",
+ "filedescriptor",
  "mio",
  "parking_lot",
  "rustix",

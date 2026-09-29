@@ -105,3 +105,45 @@ fn the_debug_hooks_are_not_shown_in_help() {
     assert!(screen.contains("--no-query"), "{screen}");
     assert!(!screen.contains("--debug"), "{screen}");
 }
+
+/// codeless in `--debug-hold` with `stdin` as a shell redirection or
+/// pipeline prefix, so that its standard input is not the terminal
+/// while its controlling terminal is the PTY. `after` runs once codeless
+/// has exited; the shell's exit status is codeless's.
+fn holding_with_stdin(before: &str, after: &str) -> Harness {
+    let script = format!(
+        "{before} '{}' --no-query --debug-hold; status=$?; {after}; exit $status",
+        codeless().display()
+    );
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    let harness = Harness::spawn("/bin/sh", &["-c", &script], SIZE, options).unwrap();
+    harness.wait_for(|s| s.contains(HOLDING), TIMEOUT).unwrap();
+    harness
+}
+
+fn assert_q_quits(harness: &Harness) {
+    harness.send_keys("q").unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert_eq!(status.exit_code(), 0, "{status:?}");
+    assert_eq!(harness.modes().unwrap(), RESTORED);
+}
+
+#[test]
+fn q_quits_when_standard_input_is_a_finished_pipe() {
+    assert_q_quits(&holding_with_stdin("echo body |", "true"));
+}
+
+#[test]
+fn q_quits_when_standard_input_is_a_pipe_that_stays_open() {
+    // A FIFO whose writer sleeps: standard input never has data and
+    // never reaches end of file while codeless runs. (A real pipeline
+    // would make the shell wait for the sleeper after codeless exits.)
+    let harness = holding_with_stdin(
+        "mkfifo in; /bin/sleep 30 >in & sleeper=$!; exec 0<in;",
+        "kill $sleeper",
+    );
+    assert_q_quits(&harness);
+}

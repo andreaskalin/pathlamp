@@ -12,7 +12,17 @@ license = "MIT"
 # THIRD-PARTY.md.
 [workspace.dependencies]
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
-crossterm = { version = "0.29", default-features = false, features = ["bracketed-paste", "events", "windows"] }
+# `use-dev-tty` makes crossterm read key events from the controlling
+# terminal (`/dev/tty`) instead of polling file descriptor 0, so keys keep
+# working when standard input is a pipe carrying the document. It is
+# enabled on every platform, so there is one reading path.
+# * crossterm #500 / mio #1377: `/dev/tty` cannot be polled with kqueue
+#   on macOS, so a poll-based reader silently loses keys when stdin is
+#   piped; `use-dev-tty` is crossterm's answer to that.
+# * crossterm #839: on macOS `poll(Duration::ZERO)` can wrongly return
+#   false. UNVERIFIED (known from the issue title only); it is to be
+#   exercised by the macOS CI story (term milestone 5, `macos`).
+crossterm = { version = "0.29", default-features = false, features = ["bracketed-paste", "events", "use-dev-tty", "windows"] }
 comrak = { version = "0.55", default-features = false }
 libc = "0.2"
 portable-pty = "0.9"
