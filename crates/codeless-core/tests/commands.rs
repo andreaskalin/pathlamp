@@ -1,0 +1,141 @@
+//! Every command of this crate, through `Session::dispatch`, on real
+//! files from `fixtures/`.
+
+use codeless_command::code;
+use codeless_core::Session;
+use serde_json::{Value, json};
+
+fn fixture(name: &str) -> String {
+    format!("{}/../../fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
+}
+
+fn dispatch(method: &str, params: Value) -> Result<Value, codeless_command::Error> {
+    Session::new().dispatch(method, params)
+}
+
+#[test]
+fn ping_returns_an_empty_object() {
+    assert_eq!(dispatch("rpc.ping", json!({})), Ok(json!({})));
+}
+
+#[test]
+fn every_command_is_registered_once_in_the_session() {
+    let session = Session::new();
+    let names: Vec<&str> = session.registry().commands().map(|c| c.name()).collect();
+    assert_eq!(names, ["doc.parse", "doc.text", "rpc.ping"]);
+}
+
+#[test]
+fn parse_gives_a_text_document_with_one_block_per_line() {
+    let path = fixture("text/crlf.txt");
+    let result = dispatch("doc.parse", json!({ "path": path })).unwrap();
+    let document = &result["document"];
+    assert_eq!(document["kind"], "text");
+    assert_eq!(document["path"], path);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(document["text"]["text"], text);
+    let lines = text.lines().count();
+    assert_eq!(document["blocks"].as_array().unwrap().len(), lines);
+    assert_eq!(document["blocks"][0]["kind"], "line");
+}
+
+#[test]
+fn parse_of_a_missing_file_is_1001_not_found() {
+    let error = dispatch("doc.parse", json!({"path": fixture("does-not-exist.md")})).unwrap_err();
+    assert_eq!(error.code(), code::NOT_FOUND);
+    assert_eq!(error.kind(), "doc.not_found");
+    assert!(error.message().contains("does-not-exist.md"), "{error}");
+}
+
+#[test]
+fn parse_of_a_directory_is_1003_unreadable() {
+    let error = dispatch("doc.parse", json!({"path": fixture("text")})).unwrap_err();
+    assert_eq!(error.code(), code::NOT_PERMITTED);
+    assert_eq!(error.kind(), "doc.unreadable");
+}
+
+#[test]
+fn parse_needs_a_path() {
+    let error = dispatch("doc.parse", json!({})).unwrap_err();
+    assert_eq!(error.code(), code::INVALID_PARAMS);
+}
+
+#[test]
+fn text_by_lines_gives_the_first_line_with_its_terminator() {
+    let path = fixture("text/crlf.txt");
+    let first = std::fs::read_to_string(&path).unwrap();
+    let first = &first[..first.find("\r\n").unwrap() + 2];
+    let result = dispatch(
+        "doc.text",
+        json!({"path": path, "range": {"start": {"line": 1}, "end": {"line": 2}}}),
+    );
+    assert_eq!(result, Ok(json!({ "text": first })));
+}
+
+#[test]
+fn text_by_offsets_and_by_line_col_agree() {
+    let path = fixture("text/cjk.txt");
+    let by_offset = dispatch(
+        "doc.text",
+        json!({"path": path, "range": {"start": {"offset": 0}, "end": {"offset": 3}}}),
+    );
+    let by_col = dispatch(
+        "doc.text",
+        json!({"path": path, "range": {"start": {"line": 1, "col": 1}, "end": {"line": 1, "col": 4}}}),
+    );
+    assert_eq!(by_offset, Ok(json!({"text": "CJK"})));
+    assert_eq!(by_col, by_offset);
+}
+
+#[test]
+fn text_without_range_is_the_whole_file() {
+    let path = fixture("text/emoji.txt");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        dispatch("doc.text", json!({ "path": path })),
+        Ok(json!({ "text": text }))
+    );
+}
+
+#[test]
+fn a_bad_range_is_minus_32602_invalid_range() {
+    let path = fixture("text/crlf.txt");
+    for range in [
+        json!({"start": {"line": 999}, "end": {"line": 1000}}),
+        json!({"start": {"line": 2}, "end": {"line": 1}}),
+        json!({"start": {}, "end": {"line": 1}}),
+        json!({"start": {"offset": 1_000_000}, "end": {"offset": 1_000_001}}),
+    ] {
+        let error = dispatch("doc.text", json!({"path": path, "range": range})).unwrap_err();
+        assert_eq!(error.code(), code::INVALID_PARAMS, "{range}");
+        assert_eq!(error.kind(), "doc.invalid_range", "{range}");
+    }
+}
+
+#[test]
+fn text_is_sanitised() {
+    for name in ["hostile/escape-sequences.txt", "hostile/c1-controls.bin"] {
+        let result = dispatch("doc.text", json!({"path": fixture(name)})).unwrap();
+        let text = result["text"].as_str().unwrap();
+        assert!(
+            !text.chars().any(|c| matches!(c,
+                '\u{1b}' | '\u{7f}' | '\u{80}'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')),
+            "{name}"
+        );
+    }
+    let escapes = dispatch(
+        "doc.text",
+        json!({"path": fixture("hostile/escape-sequences.txt")}),
+    );
+    assert!(escapes.unwrap()["text"].as_str().unwrap().contains("^["));
+}
+
+#[test]
+fn unknown_parameters_are_rejected() {
+    let error = dispatch(
+        "doc.text",
+        json!({"path": fixture("text/cjk.txt"), "rnage": {}}),
+    )
+    .unwrap_err();
+    assert_eq!(error.kind(), "rpc.unknown_param");
+}

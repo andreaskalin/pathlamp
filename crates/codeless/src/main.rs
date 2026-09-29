@@ -1,1 +1,188 @@
-fn main() {}
+//! The `codeless` binary. So far one mode: `codeless run`, which runs
+//! commands in a transient core and exits.
+
+use std::io::{self, BufRead, Write};
+use std::process::ExitCode;
+
+use clap::{ColorChoice, Parser, Subcommand};
+use codeless_command::parse_command_args;
+use codeless_core::Session;
+use codeless_core::wire::{encode, handle_line};
+use codeless_text::sanitise;
+use serde_json::Value;
+
+/// A read-only terminal viewer and navigator for markdown and source code.
+#[derive(Parser)]
+#[command(name = "codeless", color = ColorChoice::Never)]
+struct Cli {
+    #[command(subcommand)]
+    mode: Mode,
+}
+
+#[derive(Subcommand)]
+enum Mode {
+    /// Run one command (or one --batch) in a fresh core, with no server,
+    /// and exit.
+    #[command(after_help = RUN_HELP)]
+    Run(RunArgs),
+}
+
+const RUN_HELP: &str = "\
+Output:
+  The result is printed as one line of JSON. With --raw, a string result
+  is printed without quotes and an array of strings one per line; an
+  object with exactly one field whose value is a string or an array of
+  strings is unwrapped the same way (so `doc.text ... --raw` prints the
+  text). Any other result is printed as JSON. Raw text is sanitised:
+  control and bidi characters are shown as visible stand-ins.
+
+Exit status:
+  0  success
+  1  the command returned an error (the error object goes to stderr as JSON)
+  2  usage error";
+
+#[derive(clap::Args)]
+struct RunArgs {
+    /// Print a string result unquoted, an array of strings one per line.
+    #[arg(long)]
+    raw: bool,
+    /// The whole parameter object, instead of KEY=VALUE pairs.
+    #[arg(long, value_name = "JSON")]
+    json: Option<String>,
+    /// Read JSON-RPC 2.0 requests from stdin, one per line, and print one
+    /// response per line.
+    #[arg(long)]
+    batch: bool,
+    /// The command: namespace.verb.
+    command: Option<String>,
+    /// Parameters. VALUE is JSON when it is valid JSON, otherwise a
+    /// string: count=3 is a number, path=a.md a string.
+    #[arg(value_name = "KEY=VALUE")]
+    params: Vec<String>,
+}
+
+const USAGE_ERROR: i32 = 2;
+
+fn main() -> ExitCode {
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(error) => {
+            let text = sanitise(&error.render().to_string()).into_owned();
+            let written = if error.use_stderr() {
+                write_text(&mut io::stderr(), &text)
+            } else {
+                write_text(&mut io::stdout(), &text)
+            };
+            return exit_code(written.map(|()| error.exit_code()));
+        }
+    };
+    let Mode::Run(args) = cli.mode;
+    exit_code(run(args))
+}
+
+fn exit_code(result: io::Result<i32>) -> ExitCode {
+    // A closed stdout or stderr (`| head`) leaves nothing to report to.
+    let code = result.unwrap_or(1);
+    ExitCode::from(u8::try_from(code).unwrap_or(1))
+}
+
+fn run(args: RunArgs) -> io::Result<i32> {
+    if args.batch {
+        if args.command.is_some() || args.json.is_some() || args.raw {
+            return usage("--batch takes no command, parameters, --json or --raw");
+        }
+        return batch();
+    }
+    let Some(command) = args.command else {
+        return usage("a command is required, or --batch");
+    };
+    let parsed = match args.json {
+        Some(_) if !args.params.is_empty() => {
+            return usage("--json replaces KEY=VALUE parameters; give one or the other");
+        }
+        Some(json) => match serde_json::from_str::<Value>(&json) {
+            Ok(params @ Value::Object(_)) => {
+                parse_command_args(&command, &[] as &[&str]).map(|(method, _)| (method, params))
+            }
+            Ok(_) => return usage("--json must be a JSON object"),
+            Err(e) => return usage(&format!("--json is not valid JSON: {e}")),
+        },
+        None => parse_command_args(&command, &args.params),
+    };
+    let (method, params) = match parsed {
+        Ok(parsed) => parsed,
+        Err(e) => return usage(&e.to_string()),
+    };
+    match Session::new().dispatch(&method, params) {
+        Ok(result) => {
+            let text = match args.raw.then(|| raw_text(&result)).flatten() {
+                Some(text) => text,
+                None => encode(&result) + "\n",
+            };
+            write_text(&mut io::stdout(), &text)?;
+            Ok(0)
+        }
+        Err(error) => {
+            write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
+            Ok(1)
+        }
+    }
+}
+
+fn usage(message: &str) -> io::Result<i32> {
+    let text =
+        format!("codeless run: {message}\nFor more information, try 'codeless run --help'.\n");
+    write_text(&mut io::stderr(), &sanitise(&text))?;
+    Ok(USAGE_ERROR)
+}
+
+/// The `--raw` form of a result, or `None` when it is printed as JSON.
+fn raw_text(result: &Value) -> Option<String> {
+    let value = match result {
+        Value::Object(fields) if fields.len() == 1 => fields.values().next()?,
+        other => other,
+    };
+    match value {
+        Value::String(text) => Some(raw_line(text)),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| item.as_str().map(raw_line))
+            .collect(),
+        _ => None,
+    }
+}
+
+/// Sanitised text, ending in a newline unless it is empty or already
+/// ends in one.
+fn raw_line(text: &str) -> String {
+    let mut line = sanitise(text).into_owned();
+    if !line.is_empty() && !line.ends_with('\n') {
+        line.push('\n');
+    }
+    line
+}
+
+fn batch() -> io::Result<i32> {
+    let mut session = Session::new();
+    let mut stdin = io::stdin().lock();
+    let mut stdout = io::stdout().lock();
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if stdin.read_until(b'\n', &mut line)? == 0 {
+            return Ok(0);
+        }
+        if line.iter().all(u8::is_ascii_whitespace) {
+            continue;
+        }
+        if let Some(response) = handle_line(&mut session, &line) {
+            writeln!(stdout, "{response}")?;
+            stdout.flush()?;
+        }
+    }
+}
+
+fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {
+    out.write_all(text.as_bytes())?;
+    out.flush()
+}

@@ -1,0 +1,302 @@
+//! `codeless run`, as a black box: exit status, stdout and stderr.
+
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
+
+use serde_json::{Value, json};
+
+fn repo_root() -> &'static Path {
+    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+}
+
+fn run_with_stdin(args: &[&str], stdin: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_codeless"))
+        .arg("run")
+        .args(args)
+        .current_dir(repo_root())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(stdin.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+fn run(args: &[&str]) -> Output {
+    run_with_stdin(args, "")
+}
+
+fn stdout_json(output: &Output) -> Value {
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn stderr_json(output: &Output) -> Value {
+    serde_json::from_slice(&output.stderr).unwrap()
+}
+
+fn prompt_lines() -> Vec<String> {
+    std::fs::read_to_string(repo_root().join("prompt.md"))
+        .unwrap()
+        .lines()
+        .map(String::from)
+        .collect()
+}
+
+/// No byte a terminal would act on: ESC, DEL, a C1 control encoded as
+/// UTF-8, or a bidi embedding, override or isolate.
+fn assert_terminal_safe(bytes: &[u8], what: &str) {
+    assert!(!bytes.contains(&0x1b), "{what}: raw ESC");
+    assert!(!bytes.contains(&0x7f), "{what}: raw DEL");
+    let bad: Vec<char> = String::from_utf8_lossy(bytes)
+        .chars()
+        .filter(|&c| {
+            matches!(c,
+                '\u{80}'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        .collect();
+    assert!(bad.is_empty(), "{what}: {bad:?}");
+}
+
+// Acceptance criteria.
+
+#[test]
+fn ping_exits_0_and_prints_a_json_result() {
+    let output = run(&["rpc.ping"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(stdout_json(&output), json!({}));
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn parse_of_prompt_md_has_one_block_per_line() {
+    let output = run(&["doc.parse", "path=prompt.md"]);
+    assert_eq!(output.status.code(), Some(0));
+    let result = stdout_json(&output);
+    let blocks = result["document"]["blocks"].as_array().unwrap();
+    assert_eq!(blocks.len(), prompt_lines().len());
+}
+
+#[test]
+fn text_raw_prints_the_first_line_unquoted() {
+    let output = run(&[
+        "doc.text",
+        "path=prompt.md",
+        r#"range={"start":{"line":1},"end":{"line":2}}"#,
+        "--raw",
+    ]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("{}\n", prompt_lines()[0])
+    );
+}
+
+#[test]
+fn parse_of_a_missing_file_exits_1_with_error_1001_on_stderr() {
+    let output = run(&["doc.parse", "path=does-not-exist.md"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let error = stderr_json(&output);
+    assert_eq!(error["code"], 1001);
+    assert_eq!(error["data"]["kind"], "doc.not_found");
+}
+
+#[test]
+fn an_unknown_method_exits_1_with_error_minus_32601() {
+    let output = run(&["nav.back"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let error = stderr_json(&output);
+    assert_eq!(error["code"], -32601);
+    assert_eq!(error["data"]["kind"], "rpc.unknown_method");
+}
+
+#[test]
+fn batch_ping_prints_one_response_line_with_id_1() {
+    let output = run_with_stdin(
+        &["--batch"],
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"rpc.ping\",\"params\":{}}\n",
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 1, "{stdout}");
+    let response: Value = serde_json::from_str(lines[0]).unwrap();
+    assert_eq!(response, json!({"jsonrpc": "2.0", "id": 1, "result": {}}));
+}
+
+#[test]
+fn hostile_fixtures_never_reach_the_terminal_raw() {
+    for path in [
+        "fixtures/hostile/escape-sequences.txt",
+        "fixtures/hostile/c1-controls.bin",
+    ] {
+        let path_arg = format!("path={path}");
+        for args in [
+            ["doc.text", path_arg.as_str(), "--raw"].as_slice(),
+            &["doc.text", &path_arg],
+            &["doc.parse", &path_arg],
+            &["doc.parse", &path_arg, "--raw"],
+        ] {
+            let output = run(args);
+            assert_eq!(output.status.code(), Some(0), "{args:?}");
+            assert!(!output.stdout.is_empty(), "{args:?}");
+            assert_terminal_safe(&output.stdout, &format!("{args:?} stdout"));
+            assert_terminal_safe(&output.stderr, &format!("{args:?} stderr"));
+        }
+    }
+}
+
+// Further behaviour.
+
+#[test]
+fn json_output_of_hostile_text_is_lossless() {
+    let path = "fixtures/hostile/escape-sequences.txt";
+    let output = run(&["doc.parse", &format!("path={path}")]);
+    let raw = std::fs::read_to_string(repo_root().join(path)).unwrap();
+    assert_eq!(stdout_json(&output)["document"]["text"]["text"], raw);
+}
+
+#[test]
+fn an_error_quoting_a_hostile_path_is_escaped() {
+    let path = "no-such-\u{1b}]0;title\u{7}\u{9b}31m\u{202e}\u{2066}\u{7f}.md";
+    let output = run(&["doc.parse", &format!("path={path}")]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_terminal_safe(&output.stderr, "stderr");
+    assert_eq!(stderr_json(&output)["data"]["path"], path);
+}
+
+#[test]
+fn a_usage_error_quoting_a_hostile_token_is_sanitised() {
+    let output = run(&["rpc.ping", "\u{1b}[31m\u{9b}\u{202e}"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(!output.stderr.is_empty());
+    assert_terminal_safe(&output.stderr, "stderr");
+}
+
+#[test]
+fn a_value_with_spaces_needs_no_quotes_inside_the_argument() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("run-cli");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("my file.txt");
+    std::fs::write(&file, "one\ntwo\n").unwrap();
+    let output = run(&["doc.text", &format!("path={}", file.display()), "--raw"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(output.stdout, b"one\ntwo\n");
+}
+
+#[test]
+fn json_flag_supplies_the_parameter_object() {
+    let output = run(&[
+        "doc.text",
+        "--json",
+        r#"{"path":"prompt.md","range":{"start":{"line":1},"end":{"line":2}}}"#,
+    ]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        stdout_json(&output),
+        json!({"text": format!("{}\n", prompt_lines()[0])})
+    );
+}
+
+#[test]
+fn usage_errors_exit_2() {
+    for args in [
+        [].as_slice(),
+        &["--frobnicate", "rpc.ping"],
+        &["rpc.ping", "count"],
+        &["rpc.ping", "Count=1"],
+        &["rpc.ping", "x=1", "x=2"],
+        &["Nav.Back"],
+        &["rpc.ping", "--json", "[1]"],
+        &["rpc.ping", "--json", "{"],
+        &["doc.parse", "path=a.md", "--json", "{}"],
+        &["--batch", "rpc.ping"],
+        &["--batch", "--json", "{}"],
+    ] {
+        let output = run(args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        assert!(!output.stderr.is_empty(), "{args:?}");
+    }
+}
+
+#[test]
+fn bad_parameters_are_command_errors_exiting_1() {
+    let output = run(&["doc.text", "path=prompt.md", "rnage=1"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stderr_json(&output)["data"]["kind"], "rpc.unknown_param");
+    let output = run(&[
+        "doc.text",
+        "path=prompt.md",
+        r#"range={"start":{"line":0},"end":{"line":1}}"#,
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stderr_json(&output)["data"]["kind"], "doc.invalid_range");
+}
+
+#[test]
+fn raw_prints_a_non_string_result_as_json() {
+    let output = run(&["rpc.ping", "--raw"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"{}\n");
+}
+
+#[test]
+fn batch_answers_every_line_and_skips_blank_ones() {
+    let input = [
+        r#"{"jsonrpc":"2.0","id":1,"method":"rpc.ping"}"#,
+        "",
+        "not json",
+        "7",
+        r#"{"jsonrpc":"2.0","id":"x","method":"nav.back"}"#,
+        r#"{"jsonrpc":"2.0","method":"rpc.ping"}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"doc.text","params":{"path":"fixtures/hostile/escape-sequences.txt"}}"#,
+    ]
+    .join("\n");
+    let output = run_with_stdin(&["--batch"], &input);
+    assert_eq!(output.status.code(), Some(0));
+    assert_terminal_safe(&output.stdout, "batch stdout");
+    let responses: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(responses.len(), 5);
+    assert_eq!(responses[0]["result"], json!({}));
+    assert_eq!(responses[1]["error"]["code"], -32700);
+    assert_eq!(responses[1]["id"], Value::Null);
+    assert_eq!(responses[2]["error"]["code"], -32600);
+    assert_eq!(responses[3]["id"], "x");
+    assert_eq!(responses[3]["error"]["code"], -32601);
+    assert_eq!(responses[4]["id"], 2);
+    assert!(
+        responses[4]["result"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("^[")
+    );
+}
+
+#[test]
+fn help_documents_the_raw_rules() {
+    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+        .args(["run", "--help"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("one per line"), "{help}");
+    assert!(help.contains("exactly one field"), "{help}");
+    assert!(
+        help.contains("--batch") && help.contains("--json"),
+        "{help}"
+    );
+}

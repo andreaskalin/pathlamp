@@ -65,13 +65,7 @@ pub fn parse_command_string(input: &str) -> Result<(String, Value), CommandStrin
         return Err(error("empty command, expected a method name", 0, input));
     };
     let method = take_until_whitespace(input, start, &mut chars);
-    if !is_valid_method(method) {
-        return Err(error(
-            "invalid method, expected `namespace.verb` in lower-case snake case",
-            start,
-            method,
-        ));
-    }
+    check_method(method, start)?;
     let mut params = Map::new();
     loop {
         skip_whitespace(&mut chars);
@@ -89,20 +83,7 @@ pub fn parse_command_string(input: &str) -> Result<(String, Value), CommandStrin
             chars.next();
         }
         let key = &input[start..key_end];
-        if !has_equals {
-            return Err(error(
-                "expected `key=value`, the token has no `=`",
-                start,
-                key,
-            ));
-        }
-        if !is_valid_key(key) {
-            return Err(error(
-                "invalid key, expected lower-case snake case",
-                start,
-                key,
-            ));
-        }
+        check_key(key, has_equals, start)?;
         chars.next();
         let mut text = String::new();
         while let Some(&(_, c)) = chars.peek() {
@@ -136,13 +117,85 @@ pub fn parse_command_string(input: &str) -> Result<(String, Value), CommandStrin
                 c => text.push(c),
             }
         }
-        let value = serde_json::from_str(&text).unwrap_or(Value::String(text));
         let end = chars.peek().map_or(input.len(), |&(i, _)| i);
-        if params.insert(key.to_string(), value).is_some() {
-            return Err(error("duplicate key", start, &input[start..end]));
-        }
+        insert(&mut params, key, text, start, &input[start..end])?;
     }
     Ok((method.to_string(), Value::Object(params)))
+}
+
+/// Like [`parse_command_string`], for a command already split into
+/// tokens, as a shell passes it in `argv`: `args` are the `key=value`
+/// tokens after `method`. The same method, key and value rules apply;
+/// there is no quote processing, because the shell has removed the
+/// quotes already (`path=my file.md` is one token). A key ends at the
+/// first `=`. An error's [`position`](CommandStringError::position) is
+/// the index of the offending token: 0 for the method, 1 for the first
+/// of `args`.
+pub fn parse_command_args(
+    method: &str,
+    args: &[impl AsRef<str>],
+) -> Result<(String, Value), CommandStringError> {
+    if method.is_empty() {
+        return Err(error("empty command, expected a method name", 0, method));
+    }
+    check_method(method, 0)?;
+    let mut params = Map::new();
+    for (index, token) in args.iter().map(AsRef::as_ref).enumerate() {
+        let position = index + 1;
+        let (key, text) = match token.split_once('=') {
+            Some((key, text)) => (key, text),
+            None => (token, ""),
+        };
+        check_key(key, token.contains('='), position)?;
+        insert(&mut params, key, text.to_string(), position, token)?;
+    }
+    Ok((method.to_string(), Value::Object(params)))
+}
+
+fn check_method(method: &str, position: usize) -> Result<(), CommandStringError> {
+    if is_valid_method(method) {
+        Ok(())
+    } else {
+        Err(error(
+            "invalid method, expected `namespace.verb` in lower-case snake case",
+            position,
+            method,
+        ))
+    }
+}
+
+fn check_key(key: &str, has_equals: bool, position: usize) -> Result<(), CommandStringError> {
+    if !has_equals {
+        return Err(error(
+            "expected `key=value`, the token has no `=`",
+            position,
+            key,
+        ));
+    }
+    if !is_valid_key(key) {
+        return Err(error(
+            "invalid key, expected lower-case snake case",
+            position,
+            key,
+        ));
+    }
+    Ok(())
+}
+
+/// Adds `key` with the value read from `text` (JSON if it is valid
+/// JSON, otherwise the string itself); a key given twice is an error.
+fn insert(
+    params: &mut Map<String, Value>,
+    key: &str,
+    text: String,
+    position: usize,
+    token: &str,
+) -> Result<(), CommandStringError> {
+    let value = serde_json::from_str(&text).unwrap_or(Value::String(text));
+    if params.insert(key.to_string(), value).is_some() {
+        return Err(error("duplicate key", position, token));
+    }
+    Ok(())
 }
 
 type Chars<'a> = std::iter::Peekable<std::str::CharIndices<'a>>;
@@ -471,7 +524,74 @@ mod tests {
         })
     }
 
+    fn args(method: &str, args: &[&str]) -> Result<(String, Value), CommandStringError> {
+        parse_command_args(method, args)
+    }
+
+    #[test]
+    fn args_keep_spaces_without_quotes() {
+        assert_eq!(
+            args("doc.open", &["path=my file.md", "n=1"]),
+            Ok(("doc.open".into(), json!({"path": "my file.md", "n": 1})))
+        );
+    }
+
+    #[test]
+    fn args_do_no_quote_processing() {
+        assert_eq!(
+            args("a.b", &["k='x'", r#"j="3""#]).unwrap().1,
+            json!({"k": "'x'", "j": "3"})
+        );
+        assert_eq!(
+            args("a.b", &[r#"range={"start":{"line":1}}"#]).unwrap().1,
+            json!({"range": {"start": {"line": 1}}})
+        );
+    }
+
+    #[test]
+    fn args_errors_name_the_token_index() {
+        let e = args("a.b", &["x=1", "count"]).unwrap_err();
+        assert!(e.message().contains("="), "{e}");
+        assert_eq!((e.position(), e.token()), (2, "count"));
+        let e = args("a.b", &["x=1", "x=2"]).unwrap_err();
+        assert!(e.message().contains("duplicate"), "{e}");
+        assert_eq!((e.position(), e.token()), (2, "x=2"));
+        assert!(args("a.b", &["K=1"]).unwrap_err().message().contains("key"));
+        assert_eq!(args("Nav.back", &[] as &[&str]).unwrap_err().position(), 0);
+        assert!(
+            args("", &[] as &[&str])
+                .unwrap_err()
+                .message()
+                .contains("empty")
+        );
+    }
+
     proptest! {
+        /// On input without quotes or whitespace inside tokens, splitting
+        /// on whitespace and parsing the tokens gives what parsing the
+        /// joined string gives, success or failure.
+        #[test]
+        fn args_agree_with_the_string_parser(
+            method in prop_oneof!["[a-z][a-z0-9_]{0,4}\\.[a-z][a-z0-9_]{0,4}", "[a-zA-Z.=_]{1,6}"],
+            tokens in prop::collection::vec(
+                prop_oneof![
+                    ("[a-z][a-z0-9_]{0,3}", "[a-z0-9=,.:\\[\\]{}\\\\-]{0,8}")
+                        .prop_map(|(k, v)| format!("{k}={v}")),
+                    "[a-zA-Z0-9_=,.:\\[\\]{}\\\\-]{1,8}",
+                ],
+                0..5,
+            ),
+        ) {
+            let joined = std::iter::once(method.clone())
+                .chain(tokens.iter().cloned())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let from_string = parse_command_string(&joined);
+            let from_args = parse_command_args(&method, &tokens);
+            prop_assert_eq!(from_string.is_ok(), from_args.is_ok(), "{}", joined);
+            prop_assert_eq!(from_string.ok(), from_args.ok(), "{}", joined);
+        }
+
         #[test]
         fn parse_of_format_is_identity(
             ns in "[a-z][a-z0-9_]{0,6}",
