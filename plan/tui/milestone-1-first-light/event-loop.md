@@ -37,14 +37,13 @@ deterministic path.
 
 ## Acceptance criteria
 
-- [ ] Feeding 20 `view.scroll` commands between two `view.render`
-      polls on the virtual client produces exactly one recorded
-      redraw, not 20.
+- [ ] Feeding 20 state-changing commands between two frames on the
+      virtual client produces exactly one recorded redraw, not 20.
 - [ ] `keys.feed keys="q"` on the virtual client closes the session,
       the same outcome as calling `session.close` directly.
-- [ ] `dispatch("view.scroll", {unit:"line", count:1})` and the
-      equivalent key produce an identical resulting frame from
-      `view.render`, proving both paths share the dispatcher.
+- [ ] A command dispatched directly and the key bound to it produce
+      an identical resulting frame, proving both paths share the
+      dispatcher. (The same check with `view.scroll` is in `motions`.)
 - [ ] On a virtual client whose `Caps` reports synchronised-output
       support, a redraw is wrapped in the begin/end sequences; on one
       without it, no such sequence is emitted.
