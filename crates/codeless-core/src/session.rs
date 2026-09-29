@@ -3,7 +3,7 @@
 use codeless_command::{Error, Registry};
 use serde_json::Value;
 
-use crate::commands;
+use crate::commands::{self, Register};
 
 /// A core instance. `codeless run` builds one per process and drops it
 /// on exit; nothing in it outlives the process.
@@ -12,10 +12,19 @@ pub struct Session {
 }
 
 impl Session {
-    /// A session with every command registered.
+    /// A session with every core command registered.
     pub fn new() -> Self {
+        Self::with_extensions(&[])
+    }
+
+    /// A session with every core command and the commands the
+    /// `extensions` register. Clients use this for commands that belong
+    /// below core in the crate table (`term.*`, which needs
+    /// `codeless-term`); the discovery document is built after them, so
+    /// they are described and checked like any other command.
+    pub fn with_extensions(extensions: &[Register]) -> Self {
         let mut registry = Registry::new();
-        commands::register_all(&mut registry);
+        commands::register_all(&mut registry, extensions);
         Session { registry }
     }
 

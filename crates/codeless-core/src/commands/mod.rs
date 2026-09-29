@@ -9,7 +9,8 @@ mod doc;
 mod keys;
 mod rpc;
 
-type Register = fn(&mut Registry) -> Result<(), RegisterError>;
+/// A registration function: adds a group of commands to a registry.
+pub type Register = fn(&mut Registry) -> Result<(), RegisterError>;
 
 /// Each namespace's registration function.
 const NAMESPACES: [Register; 3] = [rpc::register, doc::register, keys::register];
@@ -19,12 +20,13 @@ const NAMESPACES: [Register; 3] = [rpc::register, doc::register, keys::register]
 /// place that does it: the refresh comes after the whole list, so the
 /// document includes every command, `rpc.discover` itself among them.
 /// A registration error is a bug in this crate (a bad or duplicate
-/// name), so it panics.
-pub(crate) fn register_all(registry: &mut Registry) {
+/// name), so it panics. `extensions` are a client's own commands,
+/// registered after core's so that they are in the document too.
+pub(crate) fn register_all(registry: &mut Registry, extensions: &[Register]) {
     registry
         .insert_state(Discovery::default())
         .expect("the discovery slot is inserted once");
-    for register in NAMESPACES {
+    for register in NAMESPACES.iter().chain(extensions) {
         register(registry).expect("command registration is valid");
     }
     let document = discovery::build(registry);
