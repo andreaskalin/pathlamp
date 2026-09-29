@@ -342,9 +342,11 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "session.close",
             "term.caps",
             "term.suspend",
+            "view.goto",
             "view.info",
             "view.redraw",
             "view.render",
+            "view.scroll",
         ]
     );
     let parse = methods.iter().find(|m| m["name"] == "doc.parse").unwrap();
@@ -415,7 +417,8 @@ fn keys_feed_g_g_through_run_reports_the_dispatched_command() {
     let dispatched = stdout_json(&output)["dispatched"].clone();
     assert_eq!(dispatched.as_array().unwrap().len(), 1);
     assert_eq!(dispatched[0]["command"], "view.goto target=line value=1");
-    assert_eq!(dispatched[0]["error"]["code"], -32601);
+    // The command exists; `codeless run` has no client, so no view.
+    assert_eq!(dispatched[0]["error"]["code"], 1006);
 }
 
 #[test]

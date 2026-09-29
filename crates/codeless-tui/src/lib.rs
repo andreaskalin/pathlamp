@@ -8,6 +8,7 @@
 //! * [`client`]: where frames go. The terminal client draws through
 //!   `codeless_term::frame`; the virtual client draws the same bytes into
 //!   memory and records every redraw, for tests and headless mode.
+//! * `motion`: the `view.scroll` and `view.goto` commands.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
 //! * `style`: theme styles into ratatui cell styles and back.
 //! * [`event_loop`]: one channel of [`Event`]s, applied in arrival
@@ -19,6 +20,7 @@
 pub mod client;
 pub mod event_loop;
 pub mod input;
+mod motion;
 mod redraw;
 mod style;
 pub mod view;

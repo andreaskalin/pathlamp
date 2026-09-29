@@ -36,8 +36,9 @@ pub struct Size {
     pub height: u16,
 }
 
-/// Lays the open document out at a width in columns.
-type Relayout = Box<dyn Fn(usize) -> Layout + Send>;
+/// Lays the open document out at a width in columns, and says how many
+/// lines its source text has.
+type Relayout = Box<dyn Fn(usize) -> (Layout, usize) + Send>;
 
 /// The view of the client attached to the session.
 pub struct ViewState {
@@ -47,10 +48,13 @@ pub struct ViewState {
     /// while no document is open.
     document: Option<Relayout>,
     /// The open document's layout at `size`'s width.
-    layout: Layout,
-    /// The first layout line on screen, counted from 0. Motions (tui
-    /// milestone 1, `motions`) move it; until then it stays 0.
-    top: usize,
+    pub(crate) layout: Layout,
+    /// The open document's line count in its source text, as
+    /// `codeless-text` counts it.
+    pub(crate) source_lines: usize,
+    /// The first layout line on screen, counted from 0. The motions of
+    /// [`crate::motion`] move it.
+    pub(crate) top: usize,
     theme: Theme,
 }
 
@@ -61,6 +65,7 @@ impl Default for ViewState {
             size: None,
             document: None,
             layout: Layout::default(),
+            source_lines: 0,
             top: 0,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
         }
@@ -106,7 +111,10 @@ impl ViewState {
         })?;
         let options = LayoutOptions::default();
         self.document = Some(Box::new(move |width| {
-            layout(&document, width, &options, glyphs)
+            (
+                layout(&document, width, &options, glyphs),
+                document.text.line_count(),
+            )
         }));
         self.top = 0;
         self.relayout();
@@ -120,14 +128,14 @@ impl ViewState {
 
     /// Lays the open document out at the attached client's width.
     fn relayout(&mut self) {
-        self.layout = match (&self.document, self.size) {
+        (self.layout, self.source_lines) = match (&self.document, self.size) {
             (Some(document), Some(size)) => document(usize::from(size.width)),
-            _ => Layout::default(),
+            _ => (Layout::default(), 0),
         };
     }
 
     /// The attached client's size, or error `1006` for a view command.
-    fn client_size(&self) -> Result<Size, Error> {
+    pub(crate) fn client_size(&self) -> Result<Size, Error> {
         self.size.ok_or_else(|| {
             Error::no_client(
                 "view.no_client",
@@ -237,6 +245,7 @@ struct InfoResult {
 /// A client passes this to `Session::with_extensions`.
 pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(ViewState::default())?;
+    crate::motion::register(registry)?;
     crate::redraw::register(registry)?;
     registry.register_with_state(
         CommandSpec::new(
