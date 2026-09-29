@@ -6,8 +6,7 @@
 //! renderer added (`<em>`, `<strong>`, `<del>`, `<code>`, `<br />`,
 //! `<p>`, `<hN>`), and decode the four escapes `&amp; &lt; &gt; &quot;`.
 //! A soft break renders as a newline, a hard break as `<br />` plus a
-//! newline; both are one `"\n"`. Links and images are outside the oracle
-//! until the links story replaces their literal leaves.
+//! newline; both are one `"\n"`. Links and images are outside the oracle.
 
 #![allow(dead_code)]
 
@@ -198,6 +197,40 @@ fn verify_level(
                 let unquote = |t: &str| t.replace('>', "");
                 if norm(&unquote(&s.text)) != norm(&unquote(own.trim_matches('`'))) {
                     return Err(format!("code text {:?} vs {own:?}", s.text));
+                }
+            }
+            SpanKind::Link if s.class.as_deref() == Some("footnote.ref") => {
+                if !(own.starts_with("[^") && own.ends_with(']') && s.text == own)
+                    || !s.children.is_empty()
+                    || s.link.is_none()
+                {
+                    return Err(format!("footnote reference {own:?}"));
+                }
+            }
+            SpanKind::Link => {
+                if s.link.is_none() || !s.text.is_empty() {
+                    return Err(format!("link shape {s:?}"));
+                }
+                let last = s.children.last().map(|c| c.source.end.offset);
+                if own.starts_with('[') {
+                    // `[text](..)`, `[text][..]`, `[text]`: the text, then `]`.
+                    let l = last.unwrap_or(a + 1);
+                    verify_level(text, &s.children, (a + 1, l), &|c| c.is_whitespace())?;
+                    if !text[l..e].starts_with(']') || !(own.ends_with(')') || own.ends_with(']')) {
+                        return Err(format!("link syntax {own:?}"));
+                    }
+                } else if own.starts_with('<') {
+                    if !own.ends_with('>') {
+                        return Err(format!("angle autolink {own:?}"));
+                    }
+                    verify_level(text, &s.children, (a + 1, e - 1), &|c| c.is_whitespace())?;
+                } else {
+                    verify_level(text, &s.children, (a, e), &|c| c.is_whitespace())?;
+                }
+            }
+            SpanKind::Image => {
+                if !(own.starts_with("![") && s.children.is_empty() && s.link.is_some()) {
+                    return Err(format!("image {own:?}"));
                 }
             }
             SpanKind::Break => {

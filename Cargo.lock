@@ -101,6 +101,7 @@ version = "0.1.0"
 dependencies = [
  "codeless-command",
  "codeless-keymap",
+ "codeless-markdown",
  "codeless-model",
  "codeless-text",
  "schemars",

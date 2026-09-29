@@ -25,6 +25,7 @@ fn every_command_is_registered_once_in_the_session() {
     assert_eq!(
         names,
         [
+            "doc.links",
             "doc.parse",
             "doc.text",
             "keys.bind",
@@ -151,4 +152,87 @@ fn unknown_parameters_are_rejected() {
     )
     .unwrap_err();
     assert_eq!(error.kind(), "rpc.unknown_param");
+}
+
+#[test]
+fn links_lists_every_link_of_a_markdown_file_in_document_order() {
+    let result = dispatch("doc.links", json!({"path": fixture("markdown/links.md")})).unwrap();
+    let links = result["links"].as_array().unwrap();
+    let got: Vec<(&str, &str, &str)> = links
+        .iter()
+        .map(|l| {
+            (
+                l["id"].as_str().unwrap(),
+                l["kind"].as_str().unwrap(),
+                l["target"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("l1", "explicit", "https://example.com/a"),
+            ("l2", "explicit", "docs/guide.md"),
+            ("l3", "reference", "https://example.com/ref"),
+            ("l4", "reference", "https://example.com/ref"),
+            ("l5", "reference", "https://example.com/ref"),
+            ("l6", "autolink", "https://example.com/angle"),
+            ("l7", "autolink", "https://example.com/bare"),
+            ("l8", "autolink", "http://www.example.com/www"),
+            ("l9", "explicit", "img/pic.png"),
+            ("l10", "explicit", "https://example.com/badge"),
+            ("l11", "explicit", "img/badge.svg"),
+            ("l12", "footnote", "note"),
+            ("l13", "explicit", "item.md"),
+            ("l14", "explicit", "quote.md"),
+        ]
+    );
+}
+
+#[test]
+fn links_carry_title_and_source_range() {
+    let result = dispatch("doc.links", json!({"path": fixture("markdown/links.md")})).unwrap();
+    let links = result["links"].as_array().unwrap();
+    assert_eq!(links[0]["title"], "A title");
+    assert_eq!(links[0]["source"]["start"]["line"], 3);
+    assert_eq!(links[0]["source"]["start"]["col"], 4);
+    assert!(links[1].get("title").is_none());
+    // The image's title is its alt text.
+    assert_eq!(links[8]["title"], "the alt text");
+}
+
+#[test]
+fn links_leave_out_an_undefined_reference() {
+    let result = dispatch("doc.links", json!({"path": fixture("markdown/links.md")})).unwrap();
+    let targets: Vec<&str> = result["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["target"].as_str().unwrap())
+        .collect();
+    assert!(!targets.contains(&"nope") && !targets.contains(&"gone"));
+}
+
+#[test]
+fn links_parse_any_file_as_markdown() {
+    let result = dispatch("doc.links", json!({"path": fixture("text/crlf.txt")})).unwrap();
+    assert_eq!(result, json!({"links": []}));
+}
+
+#[test]
+fn links_of_a_missing_file_is_1001_not_found() {
+    let error = dispatch("doc.links", json!({"path": "/no/such/file.md"})).unwrap_err();
+    assert_eq!(error.kind(), "doc.not_found");
+}
+
+#[test]
+fn links_needs_a_path_and_rejects_unimplemented_parameters() {
+    for params in [
+        json!({}),
+        json!({"path": "a.md", "check": true}),
+        json!({"path": "a.md", "range": {}}),
+    ] {
+        let error = dispatch("doc.links", params).unwrap_err();
+        assert_eq!(error.code(), code::INVALID_PARAMS);
+    }
 }

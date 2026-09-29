@@ -42,6 +42,7 @@ fn methods_are_every_command_sorted_by_name() {
     assert_eq!(
         names,
         [
+            "doc.links",
             "doc.parse",
             "doc.text",
             "keys.bind",

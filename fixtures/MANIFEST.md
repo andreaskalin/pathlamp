@@ -17,6 +17,7 @@ them to a terminal; inspect with `od -c` or `xxd`.
 | markdown/idea-review.md | markdown | Copy of the root idea-review.md, a realistic markdown sample | This project | MIT |
 | markdown/nested-lists.md | nested lists | Seven levels; ordered, unordered and task items mixed; paragraphs and fenced code inside items | Synthetic, this project | MIT |
 | markdown/wide-tables.md | wide tables | Tables with 10 and 16 columns, alignment markers, inline code, escaped pipes, wide characters, long unbreakable cells | Synthetic, this project | MIT |
+| markdown/links.md | markdown links | Explicit, reference (full, collapsed, shortcut), angle, bare and www autolinks, images, a linked image, a footnote reference, and an undefined reference and footnote | Synthetic, this project | MIT |
 | markdown/blocks.md | markdown | Every block kind, nested: ATX and setext headings, paragraphs, rule, ordered and bullet lists, task items, quotes with lazy continuation, fenced (backtick and tilde) and indented code, HTML block, table, alert, footnote | Synthetic, this project | MIT |
 | markdown/inlines.md | markdown | 25 paragraphs of inline markup: emphasis, strong and strike (nested, both delimiter styles), inline code (backtick runs, padding), escapes, entities, multibyte text, unmatched delimiters, soft and hard breaks, inline HTML | Synthetic, this project | MIT |
 | markdown/inlines-crlf.md | CRLF | Inline markup with soft and hard breaks (trailing spaces and backslash) on CRLF line endings | Synthetic, this project | MIT |

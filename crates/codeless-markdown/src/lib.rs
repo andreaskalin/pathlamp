@@ -62,6 +62,7 @@
 
 mod blocks;
 mod inlines;
+mod links;
 pub use inlines::MAX_SPAN_DEPTH;
 
 use codeless_model::INITIAL_REVISION;

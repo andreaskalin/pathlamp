@@ -24,9 +24,20 @@
 //!   indent of the next line are not part of it.
 //! * Inline HTML (`<span>`, `</b>`) is never interpreted: one `text` leaf
 //!   per tag, `text` the literal tag, class `html.inline`.
-//! * Links, images, autolinks, footnote references and any other inline
-//!   node are, for now, a single literal `text` leaf whose `text` is its
-//!   raw source. The links and gfm-extras stories replace them.
+//! * `link`: a container with the link text as `children` and an empty
+//!   `text`; `source` covers the whole `[text](url "title")`, `[text][id]`,
+//!   `[text][]`, `[text]`, `<url>` or bare URL. Its [`Link`] has the
+//!   resolved target and title and the kind (see [`crate::links`]).
+//! * `image`: a leaf whose `text` is the alt text and whose [`Link`] is of
+//!   kind `explicit`, target the image source and `title` the alt text
+//!   (plain text: markup in the alt text is dropped). The image's own
+//!   title attribute is not kept. `source` covers `![alt](src "t")`.
+//! * A footnote reference (`[^id]`, only when the footnote is defined) is
+//!   a `link` leaf of class `footnote.ref` whose `text` is its raw source
+//!   and whose [`Link`] is of kind `footnote` with the footnote id as
+//!   target.
+//! * Any other inline node is a single literal `text` leaf whose `text`
+//!   is its raw source. The gfm-extras story replaces them.
 //!
 //! # Ranges
 //!
@@ -58,6 +69,7 @@
 //! so recursion in the model stays bounded and no text is lost.
 
 use crate::blocks::Ctx;
+use crate::links;
 use codeless_model::{Span, SpanKind};
 use codeless_text::Range;
 use comrak::Node;
@@ -134,7 +146,29 @@ impl Ctx<'_> {
                         Span::new(kind, range, "").with_children(self.level(node, range, depth + 1))
                     }
                 }
-                // Replaced by the links and gfm-extras stories.
+                NodeValue::Link(l) => {
+                    let raw = &self.text.text()[range.start.offset..range.end.offset];
+                    let link = links::link(raw, &l.url, &l.title);
+                    if depth >= MAX_SPAN_DEPTH {
+                        Span::new(SpanKind::Text, range, plain_text(node))
+                    } else {
+                        Span::new(SpanKind::Link, range, "")
+                            .with_children(self.level(node, range, depth + 1))
+                            .with_link(link)
+                    }
+                }
+                NodeValue::Image(l) => {
+                    let alt = plain_text(node);
+                    let link = links::image(&l.url, &alt);
+                    Span::new(SpanKind::Image, range, alt).with_link(link)
+                }
+                NodeValue::FootnoteReference(r) => {
+                    let raw = &self.text.text()[range.start.offset..range.end.offset];
+                    Span::new(SpanKind::Link, range, raw)
+                        .with_class("footnote.ref")
+                        .with_link(links::footnote(&r.name))
+                }
+                // Replaced by the gfm-extras story.
                 _ => {
                     let raw = &self.text.text()[range.start.offset..range.end.offset];
                     Span::new(SpanKind::Text, range, raw)

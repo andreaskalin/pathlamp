@@ -158,15 +158,6 @@ fn inline_html_is_a_literal_text_leaf_with_a_class() {
 }
 
 #[test]
-fn links_and_images_stay_literal_text_for_now() {
-    let doc = parse_str("a [l *x*](u) ![i](v) <http://a.b> c");
-    let s = &doc.blocks[0].spans;
-    assert!(s.iter().all(|s| s.kind == SpanKind::Text));
-    let joined: String = s.iter().map(|s| s.text.as_str()).collect();
-    assert_eq!(joined, "a [l *x*](u) ![i](v) <http://a.b> c");
-}
-
-#[test]
 fn headings_get_spans_and_other_blocks_do_not() {
     let doc = parse_str("# Title *em*\n\n```\ncode *x*\n```\n\n---\n");
     assert_eq!(

@@ -3,8 +3,8 @@
 use std::io;
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_model::Document;
-use codeless_text::{RangeSpec, TextStore, sanitise};
+use codeless_model::{Block, Document, Link, LinkKind, Span};
+use codeless_text::{Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -36,6 +36,36 @@ struct TextResult {
     text: String,
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct LinksParams {
+    /// The markdown file whose links to list. Required for now: without a
+    /// session there is no "current document" to default to. The file is
+    /// parsed as markdown whatever its extension. `check` and `range` are
+    /// not implemented yet and are rejected as unknown parameters.
+    path: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct LinksResult {
+    /// Every link, image and footnote reference, in document order.
+    links: Vec<LinkEntry>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct LinkEntry {
+    /// Stable id of the link within this parse: `l1`, `l2`, ...
+    id: String,
+    kind: LinkKind,
+    /// The destination: a URL or path, or a footnote id. For an image, its
+    /// source.
+    target: String,
+    /// The link's title; for an image its alt text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    /// Where the link is written in the file.
+    source: Range,
+}
+
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.register(
         CommandSpec::new(
@@ -50,6 +80,22 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok(ParseResult {
                 document: Document::from_text(p.path, text),
             })
+        },
+    )?;
+    registry.register(
+        CommandSpec::new(
+            "doc.links",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Lists every link of a markdown file in document order: explicit, \
+             reference and autolinks, images and footnote references, each \
+             with its id, kind, target and source range.",
+        ),
+        |p: LinksParams| {
+            let document = read_markdown(&p.path)?;
+            let mut links = Vec::new();
+            collect_blocks(&document.blocks, &mut links);
+            Ok(LinksResult { links })
         },
     )?;
     registry.register(
@@ -90,4 +136,43 @@ fn read(path: &str) -> Result<TextStore, Error> {
         error.with_data("path", path.into())
     })?;
     Ok(TextStore::from_bytes(&bytes))
+}
+
+/// Reads a file and parses it as markdown, whatever its extension. The
+/// errors are those of [`read`].
+pub(crate) fn read_markdown(path: &str) -> Result<Document, Error> {
+    Ok(codeless_markdown::parse(path, read(path)?))
+}
+
+/// The links of `blocks` with their spans' ranges, in the order of
+/// [`Document::links`].
+fn collect_blocks(blocks: &[Block], out: &mut Vec<LinkEntry>) {
+    for b in blocks {
+        collect_spans(&b.spans, out);
+        for cell in b.rows.iter().flatten() {
+            collect_spans(cell, out);
+        }
+        collect_blocks(&b.children, out);
+    }
+}
+
+fn collect_spans(spans: &[Span], out: &mut Vec<LinkEntry>) {
+    for s in spans {
+        if let Some(Link {
+            id,
+            target,
+            title,
+            kind,
+        }) = &s.link
+        {
+            out.push(LinkEntry {
+                id: id.clone(),
+                kind: *kind,
+                target: target.clone(),
+                title: title.clone(),
+                source: s.source,
+            });
+        }
+        collect_spans(&s.children, out);
+    }
 }

@@ -315,6 +315,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
     assert_eq!(
         names,
         [
+            "doc.links",
             "doc.parse",
             "doc.text",
             "keys.bind",
@@ -395,4 +396,17 @@ fn keys_feed_g_g_through_run_reports_the_dispatched_command() {
     assert_eq!(dispatched.as_array().unwrap().len(), 1);
     assert_eq!(dispatched[0]["command"], "view.goto target=line value=1");
     assert_eq!(dispatched[0]["error"]["code"], -32601);
+}
+
+#[test]
+fn links_of_a_markdown_file_lists_id_kind_and_target() {
+    let output = run(&["doc.links", "path=fixtures/markdown/links.md"]);
+    assert_eq!(output.status.code(), Some(0));
+    let links = &stdout_json(&output)["links"];
+    let first = &links[0];
+    assert_eq!(first["id"], "l1");
+    assert_eq!(first["kind"], "explicit");
+    assert_eq!(first["target"], "https://example.com/a");
+    assert_eq!(links.as_array().unwrap().len(), 14);
+    assert_eq!(links[11]["kind"], "footnote");
 }
