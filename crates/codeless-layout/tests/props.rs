@@ -4,7 +4,9 @@
 
 mod common;
 
-use codeless_layout::{BlockId, Cell, Glyphs, Layout, LayoutOptions, layout, layout_blocks};
+use codeless_layout::{
+    BlockId, Cell, Glyphs, Layout, LayoutOptions, layout, layout_blocks, spacing,
+};
 use codeless_model::{Block, BlockKind, Document, Span, SpanKind};
 use codeless_text::{expand_tabs, sanitise};
 use common::{block, cells, doc, text, width};
@@ -83,7 +85,7 @@ fn nasty() -> impl Strategy<Value = String> {
 /// Text a container adds to the start of a line: list markers and
 /// indentation.
 fn is_prefix(class: &str) -> bool {
-    class == "prefix" || class.starts_with("list.")
+    class == "prefix" || class.ends_with(".prefix") || class.starts_with("list.")
 }
 
 /// The text of a line without its leading prefix.
@@ -183,12 +185,8 @@ fn runs_concatenate_to_plain_text(d: &Document, l: &Layout, w: usize) -> Result<
     let mut ps = Vec::new();
     paragraphs(&d.blocks, &mut ps);
     for p in &ps {
-        let got: Vec<String> = l
-            .lines
-            .iter()
-            .filter(|line| line.block == p.id)
-            .map(body)
-            .collect();
+        let own = own_lines(d, l, p);
+        let got: Vec<String> = own.iter().map(|line| body(line)).collect();
         if w == WIDE {
             prop_assert_eq!(got, oracle(p), "paragraph {}", p.id);
         } else {
@@ -200,7 +198,7 @@ fn runs_concatenate_to_plain_text(d: &Document, l: &Layout, w: usize) -> Result<
                 w
             );
         }
-        for line in l.lines.iter().filter(|line| line.block == p.id) {
+        for line in &own {
             // A prefix as wide as the width leaves room for one unit.
             prop_assert!(
                 width(line) <= w || w < 2 || width(line) <= prefix_width(line) + 2,
@@ -211,6 +209,21 @@ fn runs_concatenate_to_plain_text(d: &Document, l: &Layout, w: usize) -> Result<
         }
     }
     Ok(())
+}
+
+/// The lines of the paragraph `p` itself: the blank lines above a
+/// top-level block are lines of its id, and are left out.
+fn own_lines<'l>(d: &Document, l: &'l Layout, p: &Block) -> Vec<&'l codeless_layout::Line> {
+    let gap = d
+        .blocks
+        .iter()
+        .position(|b| b.id == p.id)
+        .map_or(0, |i| spacing::blank_lines_above(&p.kind, i));
+    l.lines
+        .iter()
+        .filter(|line| line.block == p.id)
+        .skip(gap)
+        .collect()
 }
 
 fn runs_are_sanitised(l: &Layout) -> Result<(), TestCaseError> {

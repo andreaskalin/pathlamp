@@ -131,10 +131,10 @@ fn a_cell_past_the_end_of_a_line_maps_to_nothing() {
 fn text_after_an_earlier_block_maps_into_the_later_block() {
     let md = "one\n\ntwo";
     let l = lay(&doc(md));
-    assert_eq!(l.map.to_cell(5), Some(cell(1, 0)));
+    assert_eq!(l.map.to_cell(5), Some(cell(2, 0)));
     // The blank line between the blocks renders nothing: it maps to the
     // following text.
-    assert_eq!(l.map.to_cell(4), Some(cell(1, 0)));
+    assert_eq!(l.map.to_cell(4), Some(cell(2, 0)));
 }
 
 #[test]

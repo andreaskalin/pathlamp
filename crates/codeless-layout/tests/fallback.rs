@@ -5,13 +5,6 @@ mod common;
 use common::{doc, lay, texts};
 
 #[test]
-fn a_heading_lays_out_its_spans() {
-    let l = lay(&doc("# A *b*"));
-    assert_eq!(texts(&l), vec!["A b"]);
-    assert_eq!(l.lines[0].block, "b1");
-}
-
-#[test]
 fn a_code_block_lays_out_its_source_lines() {
     let md = "```rust\nfn x() {\n\n}\n```";
     let l = lay(&doc(md));
@@ -54,11 +47,10 @@ fn table_cells_keep_their_text() {
 }
 
 #[test]
-fn html_and_rules_lay_out_their_source_lines() {
-    let l = lay(&doc("<div>\nx\n</div>\n\n---"));
-    assert_eq!(texts(&l), vec!["<div>", "x", "</div>", "---"]);
+fn html_lays_out_its_source_lines() {
+    let l = lay(&doc("<div>\nx\n</div>"));
+    assert_eq!(texts(&l), vec!["<div>", "x", "</div>"]);
     assert_eq!(l.lines[0].runs[0].class, "html.block");
-    assert_eq!(l.lines[3].runs[0].class, "text");
 }
 
 #[test]

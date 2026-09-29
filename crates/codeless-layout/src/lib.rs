@@ -38,19 +38,29 @@
 //! | `code.inline`, `html.inline`, `footnote.ref`, … | a span's own class, passed through unchanged |
 //! | `code.block` | the source lines of a code block (fallback) |
 //! | `html.block` | the source lines of an HTML block (fallback) |
+//! | `heading.N`, `heading.N.prefix`, `heading.N.<class>` | a heading's text, its kept `#` prefix, and inline markup inside it (see `heading.rs`) |
+//! | `prefix` | generic indentation (a hanging indent) |
+//! | `rule` | the run of a horizontal rule |
 //!
-//! Later stories add theirs (`heading.N`, `alert.<kind>`, list markers,
-//! frames).
+//! Later stories add theirs (`alert.<kind>`, list markers, frames).
 //!
 //! # Block dispatch
 //!
 //! `lay_out_block` is one `match` on [`BlockKind`] that calls one
-//! module per kind. This story lays out `paragraph` (`paragraph.rs`):
+//! module per kind. Paragraphs
+//! (`paragraph.rs`), headings and rules (`heading.rs`) have their own
+//! modules. A paragraph:
 //! its inline spans, split into runs at nested spans, with a new line at
 //! each `break` span. Every other kind goes to `fallback.rs` until its
 //! own story replaces its arm with its own module (`heading.rs`,
 //! `list.rs`, `quote.rs`, `code.rs`, `table.rs`): the fallback keeps all
 //! text and adds nothing.
+//!
+//! # Spacing
+//!
+//! Blank lines between blocks follow one rule, documented in
+//! [`spacing`]: two above a heading, one above any other block, none
+//! before the first block. Blank lines belong to the block they precede.
 //!
 //! # Wrapping
 //!
@@ -82,10 +92,12 @@
 
 mod builder;
 mod fallback;
+mod heading;
 mod inline;
 mod list;
 mod map;
 mod paragraph;
+pub mod spacing;
 mod wrap;
 
 pub use map::{Cell, PositionMap};
@@ -185,10 +197,12 @@ pub fn layout_blocks(
     }
     let mut lines = Vec::new();
     let mut units = Vec::new();
-    for block in &document.blocks {
+    for (index, block) in document.blocks.iter().enumerate() {
         if wanted.contains(block.id.as_str()) {
             let mut b = Builder::new(&document.text, *options, width);
             b.set_glyphs(glyphs);
+            let gap = spacing::blank_lines_above(&block.kind, index);
+            spacing::blank_lines(&mut b, block, gap);
             lay_out_block(&mut b, document.text.text(), block);
             lines.append(&mut b.lines);
             units.append(&mut b.units);
@@ -237,7 +251,7 @@ pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
     match block.kind {
         BlockKind::Paragraph => paragraph::lay_out(b, text, block),
         // Each arm below is replaced by its own story's module.
-        BlockKind::Heading { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Heading { .. } => heading::lay_out(b, text, block),
         BlockKind::List { .. } => list::lay_out(b, text, block),
         // An item is laid out by its list (`list.rs`); the model has no
         // item outside one.
@@ -246,7 +260,7 @@ pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
         BlockKind::Alert { .. } => fallback::lay_out(b, text, block),
         BlockKind::Code { .. } => fallback::lay_out(b, text, block),
         BlockKind::Table { .. } => fallback::lay_out(b, text, block),
-        BlockKind::Rule => fallback::lay_out(b, text, block),
+        BlockKind::Rule => heading::lay_out_rule(b, block),
         BlockKind::Image => fallback::lay_out(b, text, block),
         BlockKind::Html => fallback::lay_out(b, text, block),
         BlockKind::Footnote { .. } => fallback::lay_out(b, text, block),

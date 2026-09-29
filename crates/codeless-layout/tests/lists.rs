@@ -178,7 +178,8 @@ fn a_list_lays_out_alone_as_it_does_in_a_document() {
     let whole = layout(&d, 40, &LayoutOptions::default(), Glyphs::Unicode);
     let alone =
         codeless_layout::layout_block(&d, 1, 40, &LayoutOptions::default(), Glyphs::Unicode);
-    assert_eq!(texts(&alone), vec!["• a", "• b"]);
+    // The blank line above the list belongs to it.
+    assert_eq!(texts(&alone), vec!["", "• a", "• b"]);
     assert_eq!(alone.lines, whole.lines[1..].to_vec());
 }
 

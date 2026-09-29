@@ -34,7 +34,7 @@
 //! one place that decides, to be swapped for the shared spacing rules.
 
 use crate::builder::{Builder, Prefix};
-use crate::{Glyphs, lay_out_block, paragraph};
+use crate::{Glyphs, lay_out_block, paragraph, spacing};
 use codeless_model::{Block, BlockKind};
 
 pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, list: &Block) {
@@ -113,7 +113,9 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
 /// A blank line between blocks of a loose list.
 fn blank(b: &mut Builder<'_>, tight: bool, block: &str, at: usize) {
     if !tight {
-        b.blank(block, at);
+        for _ in 0..spacing::nested_blank_lines() {
+            b.blank(block, at);
+        }
     }
 }
 

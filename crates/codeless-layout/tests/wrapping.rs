@@ -211,9 +211,9 @@ fn no_line_exceeds_the_width_for_wide_characters() {
 }
 
 #[test]
-fn headings_wrap_too_through_the_fallback() {
+fn headings_wrap_too_with_a_hanging_indent() {
     let l = at("# aaa bbb ccc", 7);
-    assert_eq!(texts(&l).len(), 2);
+    assert_eq!(texts(&l), vec!["# aaa", "  bbb", "  ccc"]);
 }
 
 #[test]

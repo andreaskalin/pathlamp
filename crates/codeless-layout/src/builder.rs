@@ -169,6 +169,11 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// The layout width.
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
     /// Wrap the lines of the blocks that follow at the layout width, with
     /// `first` at the start of the first line and `next` at the start of
     /// every other. Between lines only.
