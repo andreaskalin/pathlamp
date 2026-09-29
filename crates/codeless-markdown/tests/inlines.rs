@@ -257,3 +257,19 @@ fn hostile_inline_nesting_is_capped_and_keeps_the_text() {
         oracle_plain_text(&md).remove(0)
     );
 }
+
+#[test]
+fn code_span_line_ending_is_one_space_for_lf_and_crlf() {
+    let text_of = |md: &str| {
+        let doc = parse_str(md);
+        let spans = &doc.blocks[0].spans;
+        let code = spans.iter().find(|s| s.kind == SpanKind::Code).unwrap();
+        (code.text.clone(), src(&doc, code).to_string())
+    };
+    let lf = text_of("x ``` a\nb ```");
+    let crlf = text_of("x ``` a\r\nb ```");
+    assert_eq!(lf.0, "a b");
+    assert_eq!(crlf.0, lf.0);
+    assert_eq!(crlf.1, "``` a\r\nb ```");
+    assert_eq!(text_of("`` ` \r\n``").0, "` ");
+}

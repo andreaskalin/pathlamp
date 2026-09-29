@@ -51,7 +51,9 @@ fn strip(html: &str) -> String {
         rest = &rest[j + 1..];
     }
     out.push_str(rest);
-    let out = out.trim_end_matches('\n').to_string();
+    // The renderer keeps the `\r` of a CRLF inside a code span, which
+    // CommonMark reads as one space, as the spans do.
+    let out = out.trim_end_matches('\n').replace('\r', "");
     out.replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")

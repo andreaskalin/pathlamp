@@ -15,7 +15,8 @@
 //!   content, never parsed further. comrak's rule applies: a line ending
 //!   inside becomes a space, and when the content both starts and ends
 //!   with a space (and is not all spaces) one space is stripped from each
-//!   end. `source` covers the backtick runs.
+//!   end. A CRLF is one space, like an LF: `text` never holds a `\r`.
+//!   `source` covers the backtick runs.
 //! * `break`: a soft break (a line ending) or a hard break (two or more
 //!   trailing spaces, or a backslash, then the line ending). `text` is
 //!   `"\n"` for both. `source` is the raw syntax including the line
@@ -146,7 +147,10 @@ impl Ctx<'_> {
                     Span::new(SpanKind::Break, range, "\n")
                 }
                 NodeValue::Code(c) => {
-                    Span::new(SpanKind::Code, range, c.literal.as_str()).with_class("code.inline")
+                    // comrak turns the `\n` of a CRLF into a space and keeps
+                    // the `\r`: the pair is one space, as a bare LF is.
+                    Span::new(SpanKind::Code, range, c.literal.replace('\r', ""))
+                        .with_class("code.inline")
                 }
                 NodeValue::HtmlInline(h) => {
                     Span::new(SpanKind::Text, range, h.as_str()).with_class("html.inline")

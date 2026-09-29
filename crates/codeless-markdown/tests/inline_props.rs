@@ -143,6 +143,18 @@ proptest! {
     }
 
     #[test]
+    fn no_span_text_holds_a_carriage_return_when_all_cr_are_in_crlf_pairs(md in inlineish()) {
+        let md = md.replace('\r', "").replace('\n', "\r\n");
+        let doc = valid_and_reproducible(&md)?;
+        fn go(spans: &[Span]) -> bool {
+            spans.iter().all(|s| !s.text.contains('\r') && go(&s.children))
+        }
+        for spans in spans_of(&doc) {
+            prop_assert!(go(&spans), "{:?}", spans);
+        }
+    }
+
+    #[test]
     fn span_text_concatenates_to_the_plain_text_of_the_paragraph(md in inlineish()) {
         let doc = valid_and_reproducible(&md)?;
         let got = spans_of(&doc);
