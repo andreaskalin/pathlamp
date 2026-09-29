@@ -31,6 +31,7 @@ use std::time::Instant;
 use codeless_core::Session;
 use codeless_core::command::Error;
 use codeless_keymap::Key;
+use codeless_layout::Glyphs;
 use codeless_term::suspend;
 use serde_json::Value;
 
@@ -103,6 +104,19 @@ impl EventLoop {
             events,
             key_deadline: None,
         }
+    }
+
+    /// Opens the file at `path` in the view, laid out with `glyphs`; see
+    /// [`view::open_file`]. The next frame shows it.
+    pub fn open(&mut self, path: &str, glyphs: Glyphs) -> Result<(), Error> {
+        view::open_file(&mut self.session, path, glyphs)
+    }
+
+    /// The view the client shows.
+    pub fn view_mut(&mut self) -> &mut ViewState {
+        self.session
+            .state_mut::<ViewState>()
+            .expect("checked in EventLoop::new")
     }
 
     /// A sender for another thread to deliver events with.
@@ -209,21 +223,15 @@ impl EventLoop {
                 batch.changed = true;
             }
             Event::Resize(size) => {
-                self.view().attach(size);
+                self.view_mut().attach(size);
                 batch.full = true;
             }
             Event::Resumed => batch.full = true,
         }
     }
 
-    fn view(&mut self) -> &mut ViewState {
-        self.session
-            .state_mut::<ViewState>()
-            .expect("checked in EventLoop::new")
-    }
-
     fn present(&mut self, full: bool) -> io::Result<()> {
-        let view = self.view();
+        let view = self.view_mut();
         let size = view.size().expect("attached in EventLoop::new");
         let buffer = view::render(view, size);
         self.client.present(buffer, full)

@@ -342,6 +342,8 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "session.close",
             "term.caps",
             "term.suspend",
+            "view.info",
+            "view.render",
         ]
     );
     let parse = methods.iter().find(|m| m["name"] == "doc.parse").unwrap();

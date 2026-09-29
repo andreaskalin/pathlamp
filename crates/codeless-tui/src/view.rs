@@ -7,15 +7,27 @@
 //! client attaches with its size, every view command is error `1006`,
 //! kind `view.no_client` (as under `codeless run`).
 //!
+//! The view shows one document: its layout (`codeless-layout`) at the
+//! client's width, laid out again whenever the width changes, from a top
+//! line on. Each run is drawn in the style the view's theme resolves for
+//! its class; degrading that style to the terminal is the client's, in
+//! `codeless_term::frame`. Nothing here wraps, styles or sanitises text
+//! itself: runs arrive sanitised from the layout.
+//!
 //! [`render`] is the one renderer: the terminal client and the virtual
 //! client both draw its buffer, and `view.render` returns its text.
 
+use codeless_core::Session;
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use ratatui::buffer::Buffer;
+use codeless_layout::{Glyphs, Layout, LayoutOptions, layout};
+use codeless_theme::Theme;
+use ratatui::buffer::{Buffer, CellWidth};
 use ratatui::layout::Rect;
-use ratatui::style::Style;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::style::cell_style;
 
 /// A client's size in character cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,15 +36,35 @@ pub struct Size {
     pub height: u16,
 }
 
+/// Lays the open document out at a width in columns.
+type Relayout = Box<dyn Fn(usize) -> Layout + Send>;
+
 /// The view of the client attached to the session.
-#[derive(Debug, Default)]
 pub struct ViewState {
     /// The attached client's size; `None` while no client is attached.
     size: Option<Size>,
-    /// PLACEHOLDER: the lines the view shows, one per screen row, until
-    /// the document view (tui milestone 1, `document-view`) shows the
-    /// current document's layout instead.
-    text: Vec<String>,
+    /// The open document, as the function that lays it out; `None`
+    /// while no document is open.
+    document: Option<Relayout>,
+    /// The open document's layout at `size`'s width.
+    layout: Layout,
+    /// The first layout line on screen, counted from 0. Motions (tui
+    /// milestone 1, `motions`) move it; until then it stays 0.
+    top: usize,
+    theme: Theme,
+}
+
+impl Default for ViewState {
+    /// Detached, with no document, in the built-in `dark` theme.
+    fn default() -> Self {
+        ViewState {
+            size: None,
+            document: None,
+            layout: Layout::default(),
+            top: 0,
+            theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
+        }
+    }
 }
 
 impl ViewState {
@@ -42,14 +74,56 @@ impl ViewState {
     }
 
     /// Attaches a client of `size`, or changes the size of the attached
-    /// one.
+    /// one. A new width lays the document out again.
     pub fn attach(&mut self, size: Size) {
+        let width_changed = self.size.is_none_or(|old| old.width != size.width);
         self.size = Some(size);
+        if width_changed {
+            self.relayout();
+        }
     }
 
-    /// PLACEHOLDER until `document-view`: sets the lines the view shows.
-    pub fn set_text(&mut self, lines: Vec<String>) {
-        self.text = lines;
+    /// Opens the document `doc.parse` returned (its whole result,
+    /// `{ document }`), to be laid out with `glyphs`, and shows it from
+    /// the top.
+    ///
+    /// Until documents are opened in the session (`doc.open`, core
+    /// milestone 2) this is how a client opens one; see [`open_file`].
+    ///
+    /// # Errors
+    ///
+    /// `1000 view.bad_document` when `parsed` holds no document.
+    pub fn open(&mut self, parsed: Value, glyphs: Glyphs) -> Result<(), Error> {
+        let mut parsed = parsed;
+        // The document's type is `codeless-model`'s, which the crate table
+        // does not let this crate name: it is inferred from `layout`'s
+        // parameter, and kept inside the function that lays it out.
+        let document = serde_json::from_value(parsed["document"].take()).map_err(|error| {
+            Error::internal(
+                "view.bad_document",
+                format!("not a document from doc.parse: {error}"),
+            )
+        })?;
+        let options = LayoutOptions::default();
+        self.document = Some(Box::new(move |width| {
+            layout(&document, width, &options, glyphs)
+        }));
+        self.top = 0;
+        self.relayout();
+        Ok(())
+    }
+
+    /// Shows every class in `theme`'s styles from the next frame on.
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
+    }
+
+    /// Lays the open document out at the attached client's width.
+    fn relayout(&mut self) {
+        self.layout = match (&self.document, self.size) {
+            (Some(document), Some(size)) => document(usize::from(size.width)),
+            _ => Layout::default(),
+        };
     }
 
     /// The attached client's size, or error `1006` for a view command.
@@ -61,26 +135,66 @@ impl ViewState {
             )
         })
     }
+
+    /// How much of the document is at or above the last row on screen,
+    /// in percent, rounded down; 100 when the rest of it fits.
+    fn percent(&self, size: Size) -> u8 {
+        let total = self.layout.lines.len();
+        let seen = self.top + usize::from(size.height);
+        if seen >= total {
+            return 100;
+        }
+        u8::try_from(seen * 100 / total).expect("below 100")
+    }
 }
 
-/// Renders the view at `size`. Pure: the same state gives the same
-/// buffer, whichever client draws it.
+/// Opens the file at `path` in the view of `session`: `doc.parse`, then
+/// [`ViewState::open`].
+///
+/// # Errors
+///
+/// `doc.parse`'s: `1001 doc.not_found`, `1003 doc.unreadable`.
+///
+/// # Panics
+///
+/// When `session` was built without [`register`].
+pub fn open_file(session: &mut Session, path: &str, glyphs: Glyphs) -> Result<(), Error> {
+    let parsed = session.dispatch("doc.parse", json!({ "path": path }))?;
+    session
+        .state_mut::<ViewState>()
+        .expect("the session has the view extension (codeless_tui::register)")
+        .open(parsed, glyphs)
+}
+
+/// Renders the view at `size`: the layout lines from the top line on,
+/// one per row, each run in its class's style. Pure: the same state
+/// gives the same buffer, whichever client draws it.
 pub fn render(view: &ViewState, size: Size) -> Buffer {
     let mut buffer = Buffer::empty(Rect::new(0, 0, size.width, size.height));
-    for (y, line) in (0..size.height).zip(&view.text) {
-        buffer.set_stringn(0, y, line, usize::from(size.width), Style::default());
+    let lines = view.layout.lines.iter().skip(view.top);
+    for (y, line) in (0..size.height).zip(lines) {
+        let mut x = 0;
+        for run in &line.runs {
+            let style = cell_style(&view.theme.resolve(&run.class));
+            (x, _) = buffer.set_stringn(x, y, &run.text, usize::from(size.width), style);
+        }
     }
     buffer
 }
 
-/// The text of each row of `buffer`, trailing blanks trimmed.
+/// The text of each row of `buffer`, trailing blanks trimmed. A wide
+/// character is taken once, not with the cells it covers.
 pub fn text_lines(buffer: &Buffer) -> Vec<String> {
     let area = buffer.area;
     (area.top()..area.bottom())
         .map(|y| {
-            let line: String = (area.left()..area.right())
-                .map(|x| buffer[(x, y)].symbol())
-                .collect();
+            let mut line = String::new();
+            let mut x = area.left();
+            while x < area.right() {
+                let cell = &buffer[(x, y)];
+                line.push_str(cell.symbol());
+                x = x.saturating_add(cell.cell_width().max(1));
+            }
             line.trim_end_matches(' ').to_owned()
         })
         .collect()
@@ -94,6 +208,29 @@ struct RenderResult {
     /// The screen, one string per row from the top, trailing blanks
     /// trimmed.
     lines: Vec<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct InfoSize {
+    /// Columns.
+    cols: u16,
+    /// Rows.
+    rows: u16,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct InfoResult {
+    /// The attached client's size in cells.
+    size: InfoSize,
+    /// The first line of the document's layout on screen, counted from 0.
+    top: usize,
+    /// The cursor line; null while the view has no cursor line.
+    cursor: Option<usize>,
+    /// How much of the document is at or above the last row on screen,
+    /// in percent, rounded down; 100 when the rest of it fits.
+    percent: u8,
+    /// The names of the open panes; none yet.
+    panes: Vec<String>,
 }
 
 /// Inserts the detached [`ViewState`] and registers the view commands.
@@ -113,6 +250,31 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let size = view.client_size()?;
             Ok::<_, Error>(RenderResult {
                 lines: text_lines(&render(view, size)),
+            })
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "view.info",
+            Layer::View,
+            Stability::Unstable,
+            "Returns the attached client's view: its size, the top line \
+             (counted from 0), the cursor line (null while there is none), \
+             how much of the document is at or above the last row in \
+             percent, and the open panes. Error 1006 (view.no_client) when \
+             no client is attached.",
+        ),
+        |view: &mut ViewState, _: NoParams| {
+            let size = view.client_size()?;
+            Ok::<_, Error>(InfoResult {
+                size: InfoSize {
+                    cols: size.width,
+                    rows: size.height,
+                },
+                top: view.top,
+                cursor: None,
+                percent: view.percent(size),
+                panes: Vec::new(),
             })
         },
     )

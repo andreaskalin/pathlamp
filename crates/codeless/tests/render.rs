@@ -149,22 +149,6 @@ fn term_dumb_takes_the_plain_path_too() {
 }
 
 #[test]
-fn on_a_tty_codeless_file_is_a_usage_error_until_the_viewer_exists() {
-    let harness = Harness::spawn(
-        env!("CARGO_BIN_EXE_codeless"),
-        &[repo_root().join("prompt.md").to_str().unwrap()],
-        Size { cols: 80, rows: 24 },
-        Options::default(),
-    )
-    .unwrap();
-    let status = harness.wait_exit(Duration::from_secs(10)).unwrap();
-    assert_eq!(status.exit_code(), 2, "{}", harness.screen());
-    let screen = harness.screen().to_string();
-    assert!(screen.contains("terminal UI"), "{screen}");
-    assert!(screen.contains("codeless render"), "{screen}");
-}
-
-#[test]
 fn a_tty_with_term_dumb_renders_plain() {
     let options = Options {
         term: "dumb".into(),

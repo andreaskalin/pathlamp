@@ -3,7 +3,10 @@
 //! in the crate table and core must not depend on it. Core's
 //! `Session::with_extensions` takes them in before it builds the
 //! discovery document, so they are described like every other command.
-//! The same holds for later client-side namespaces such as `view.*`.
+//! The view commands, `view.*`, are the terminal front-end's
+//! (`codeless_tui::register`); every session of the binary has them,
+//! so under `codeless run`, with no client attached, they are error
+//! 1006.
 
 use std::sync::OnceLock;
 
@@ -15,7 +18,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Every client-side registration function.
-const EXTENSIONS: [Register; 1] = [register];
+const EXTENSIONS: [Register; 2] = [register, codeless_tui::register];
 
 /// The user's overrides, set once by `main` from the command line
 /// before the session exists. Registration functions are plain `fn`s,
@@ -27,7 +30,8 @@ pub fn set_overrides(overrides: Overrides) {
     let _ = OVERRIDES.set(overrides);
 }
 
-/// A session with core's commands and the terminal commands.
+/// A session with core's commands, the terminal commands and the view
+/// commands.
 pub fn session() -> Session {
     Session::with_extensions(&EXTENSIONS)
 }
@@ -81,7 +85,9 @@ fn suspend_error(error: SuspendError) -> Error {
     }
 }
 
-fn caps() -> CapsReport {
+/// What the terminal can do, from the overrides and the environment:
+/// `term.caps`.
+pub fn caps() -> CapsReport {
     let overrides = OVERRIDES.get().cloned().unwrap_or_default();
     detect(&|name| std::env::var(name).ok(), &overrides)
 }

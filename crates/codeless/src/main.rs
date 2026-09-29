@@ -1,5 +1,6 @@
-//! The `codeless` binary. So far one mode: `codeless run`, which runs
-//! commands in a transient core and exits.
+//! The `codeless` binary: the viewer (`codeless FILE`), `codeless run`,
+//! which runs commands in a transient core and exits, `codeless caps`
+//! and `codeless render`.
 
 use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
@@ -14,6 +15,7 @@ use serde_json::Value;
 
 mod render;
 mod term_commands;
+mod viewer;
 
 /// A read-only terminal viewer and navigator for markdown and source code.
 #[derive(Parser)]
@@ -159,17 +161,11 @@ fn render_command(args: RenderArgs) -> io::Result<i32> {
     print_rendered(&args.file, width, args.glyphs.into())
 }
 
-/// `codeless FILE`, with no subcommand.
+/// `codeless FILE`, with no subcommand: the viewer on a terminal, the
+/// plain rendering anywhere else.
 fn view(file: String) -> io::Result<i32> {
     if render::stdout_is_interactive() {
-        // The viewer arrives with the terminal UI (tui milestone 1),
-        // which replaces this branch.
-        let text = format!(
-            "codeless: the viewer arrives with the terminal UI; \
-             for now use `codeless render {file}`\n"
-        );
-        write_text(&mut io::stderr(), &sanitise(&text))?;
-        return Ok(USAGE_ERROR);
+        return viewer::run(&file);
     }
     print_rendered(&file, render::resolve_width(None), Glyphs::default())
 }

@@ -3,11 +3,16 @@
 //! the same dispatcher, synchronised output from `Caps`, and a full
 //! redraw on resume.
 
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
-use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_core::command::{
+    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+};
 use codeless_keymap::parse;
+use codeless_layout::Glyphs;
 use codeless_term::{Caps, Overrides, detect};
 use codeless_tui::{Client, Event, EventLoop, Size, Turn, ViewState};
 use schemars::JsonSchema;
@@ -30,20 +35,33 @@ struct ShowParams {
 struct Empty {}
 
 /// `test.show text=…`: a state-changing command whose effect is visible
-/// in the frame, standing in for the view commands of later stories.
+/// in the frame, standing in for the view commands of later stories. It
+/// opens a text file holding `text`.
 fn show(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "test.show",
             Layer::View,
             Stability::Internal,
             "Shows `text` on the first line of the view.",
         ),
-        |view: &mut ViewState, p: ShowParams| {
-            view.set_text(vec![p.text]);
+        |context: &mut Context<'_, ViewState>, p: ShowParams| {
+            let path = text_file(&p.text);
+            let parsed = context.dispatch("doc.parse", json!({ "path": path }))?;
+            context.state_mut().open(parsed, Glyphs::Unicode)?;
             Ok::<_, Error>(Empty {})
         },
     )
+}
+
+/// A text file holding `text`, in a directory of this test process.
+fn text_file(text: &str) -> PathBuf {
+    static FILES: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("codeless-tui-event-loop-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("{}.txt", FILES.fetch_add(1, Ordering::Relaxed)));
+    std::fs::write(&path, text).unwrap();
+    path
 }
 
 fn caps(synchronized_output: bool) -> Caps {

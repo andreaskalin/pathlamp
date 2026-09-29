@@ -8,9 +8,14 @@ license.workspace = true
 [dependencies]
 codeless-core.workspace = true
 codeless-keymap.workspace = true
+codeless-layout.workspace = true
 codeless-term.workspace = true
 codeless-theme.workspace = true
+crossterm.workspace = true
 ratatui.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+insta.workspace = true

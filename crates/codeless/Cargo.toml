@@ -18,6 +18,7 @@ codeless-model.workspace = true
 codeless-platform.workspace = true
 codeless-term.workspace = true
 codeless-text.workspace = true
+codeless-tui.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

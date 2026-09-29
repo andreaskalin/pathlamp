@@ -93,3 +93,22 @@ fn a_wide_character_and_its_neighbour_form_one_run() {
     let out = text(&client.redraws()[0].bytes);
     assert!(out.contains("日x"), "{out:?}");
 }
+
+#[test]
+fn style_at_is_the_shown_cell_style_degraded_to_the_caps() {
+    let mut buffer = buffer(&[]);
+    let orange = Style::default()
+        .fg(Color::Rgb(250, 130, 10))
+        .add_modifier(Modifier::BOLD);
+    buffer.set_string(0, 0, "H", orange);
+    let mut client = Client::new_virtual(caps());
+    assert_eq!(client.style_at(0, 0), None);
+    client.present(buffer, false).unwrap();
+    let expected = codeless_theme::Style {
+        fg: Some(codeless_theme::Color::Indexed(208)),
+        bold: true,
+        ..codeless_theme::Style::default()
+    };
+    assert_eq!(client.style_at(0, 0), Some(expected));
+    assert_eq!(client.style_at(8, 0), None);
+}

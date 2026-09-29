@@ -23,11 +23,12 @@
 use std::collections::BTreeSet;
 use std::io;
 
-use codeless_term::Caps;
 use codeless_term::frame::{self, Frame};
-use codeless_theme::{Color as ThemeColor, Style as ThemeStyle, Underline};
+use codeless_term::{Caps, degrade};
+use codeless_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
-use ratatui::style::{Color, Modifier};
+
+use crate::style::theme_style;
 
 /// One redraw of the virtual client.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +81,15 @@ impl Client {
             Output::Terminal => &[],
             Output::Virtual(redraws) => redraws,
         }
+    }
+
+    /// The style the cell at column `x` of row `y` is drawn in: its
+    /// style in the frame on the screen, degraded to the client's
+    /// `Caps` as `codeless_term::frame` degrades it. `None` when nothing
+    /// is known to be on the screen, or the cell is outside it.
+    pub fn style_at(&self, x: u16, y: u16) -> Option<ThemeStyle> {
+        let cell = self.shown.as_ref()?.cell((x, y))?;
+        Some(degrade(&theme_style(cell), &self.caps).style)
     }
 
     /// Shows `next`. `full` asks for a full redraw, as after a resume;
@@ -171,48 +181,4 @@ fn runs(cells: Vec<(u16, u16, &Cell)>) -> Vec<Run> {
 
 fn cell_width(cell: &Cell) -> u16 {
     cell.cell_width().max(1)
-}
-
-/// A cell's style as the abstract style `codeless-term` degrades and
-/// draws. The theme has no background, so the cell's is not carried.
-fn theme_style(cell: &Cell) -> ThemeStyle {
-    let modifier = cell.modifier;
-    ThemeStyle {
-        fg: theme_color(cell.fg),
-        bold: modifier.contains(Modifier::BOLD),
-        italic: modifier.contains(Modifier::ITALIC),
-        underline: if modifier.contains(Modifier::UNDERLINED) {
-            Underline::Single
-        } else {
-            Underline::None
-        },
-        strikethrough: modifier.contains(Modifier::CROSSED_OUT),
-    }
-}
-
-/// ratatui's colour names are the ANSI ones, with the bright colours
-/// called `Light*` (bright black `DarkGray`, white `Gray`, bright white
-/// `White`).
-fn theme_color(color: Color) -> Option<ThemeColor> {
-    Some(match color {
-        Color::Reset => return None,
-        Color::Black => ThemeColor::Black,
-        Color::Red => ThemeColor::Red,
-        Color::Green => ThemeColor::Green,
-        Color::Yellow => ThemeColor::Yellow,
-        Color::Blue => ThemeColor::Blue,
-        Color::Magenta => ThemeColor::Magenta,
-        Color::Cyan => ThemeColor::Cyan,
-        Color::Gray => ThemeColor::White,
-        Color::DarkGray => ThemeColor::BrightBlack,
-        Color::LightRed => ThemeColor::BrightRed,
-        Color::LightGreen => ThemeColor::BrightGreen,
-        Color::LightYellow => ThemeColor::BrightYellow,
-        Color::LightBlue => ThemeColor::BrightBlue,
-        Color::LightMagenta => ThemeColor::BrightMagenta,
-        Color::LightCyan => ThemeColor::BrightCyan,
-        Color::White => ThemeColor::BrightWhite,
-        Color::Indexed(n) => ThemeColor::Indexed(n),
-        Color::Rgb(r, g, b) => ThemeColor::Rgb(r, g, b),
-    })
 }

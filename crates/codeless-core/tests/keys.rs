@@ -217,3 +217,15 @@ fn every_placeholder_layer_uses_only_safe_keys_in_base() {
         }
     }
 }
+
+#[test]
+fn ctrl_z_suspends_in_every_placeholder_profile() {
+    let mut session = Session::new();
+    for profile in ["vi", "emacs", "less"] {
+        dispatch(&mut session, "keys.profile", json!({ "name": profile }));
+        let bindings = effective(&mut session, "document");
+        let (command, origin, _) = find(&bindings, "ctrl-z").unwrap_or_else(|| panic!("{profile}"));
+        assert_eq!(command, "term.suspend", "{profile}");
+        assert_eq!(origin, format!("profile:{profile}"));
+    }
+}
