@@ -1,0 +1,152 @@
+//! Drawing frames: the one way a client puts cells on the screen.
+//!
+//! A client computes what the screen should show (codeless-tui does it
+//! with a ratatui buffer) and hands the changed cells to a [`Frame`]:
+//! [`Frame::put`] writes a run of text in one style at a cell,
+//! [`Frame::clear`] erases the screen. [`draw`] brackets the whole frame:
+//!
+//! * with synchronised output (DECSET/DECRST mode 2026) when
+//!   `caps.synchronized_output` is set, so the terminal shows the frame
+//!   at once rather than half-drawn (research, section 9: brackets are
+//!   frame boundaries); without it the frame is a plain redraw;
+//! * ending with attributes reset and the output flushed.
+//!
+//! Every style is degraded to `Caps` here, whatever the caller did
+//! already ([`degrade`] is idempotent), and every control character in
+//! the text is replaced by U+FFFD before it is written: the text is
+//! meant to arrive sanitised, and this is the last line of defence, so
+//! a viewed file can never send an escape sequence to the terminal.
+//!
+//! [`draw_terminal`] draws on standard output while holding the
+//! terminal lock of [`crate::lifecycle`], so a frame never interleaves
+//! with suspending, resuming or restoring, and draws nothing while the
+//! terminal is not entered (suspended, or given back).
+
+use std::io::{self, Write};
+
+use codeless_theme::{Color, Style, Underline};
+use crossterm::cursor::MoveTo;
+use crossterm::queue;
+use crossterm::style::{Attribute, Color as TermColor, Print, SetAttribute, SetForegroundColor};
+use crossterm::terminal::{BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate};
+
+use crate::{Caps, Decoration, degrade, lifecycle};
+
+/// A frame being drawn; see the module documentation.
+pub struct Frame<'w> {
+    out: &'w mut dyn Write,
+    caps: &'w Caps,
+}
+
+impl Frame<'_> {
+    /// Erases the whole screen.
+    pub fn clear(&mut self) -> io::Result<()> {
+        queue!(
+            &mut self.out,
+            SetAttribute(Attribute::Reset),
+            Clear(ClearType::All)
+        )
+    }
+
+    /// Writes `text` in `style`, degraded to the frame's `Caps`, starting
+    /// at column `x` of row `y` (both zero-based). Control characters in
+    /// `text` are written as U+FFFD. When the terminal lacks
+    /// strikethrough, the text is wrapped in `~...~` instead.
+    pub fn put(&mut self, x: u16, y: u16, text: &str, style: &Style) -> io::Result<()> {
+        let degraded = degrade(style, self.caps);
+        queue!(&mut self.out, MoveTo(x, y), SetAttribute(Attribute::Reset))?;
+        set_style(&mut *self.out, &degraded.style)?;
+        let text: String = text
+            .chars()
+            .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+            .collect();
+        match degraded.decoration {
+            Decoration::None => queue!(&mut self.out, Print(text)),
+            Decoration::Tilde => queue!(&mut self.out, Print(format!("~{text}~"))),
+        }
+    }
+}
+
+/// Draws one frame on `out`: `paint` puts its cells, and the frame is
+/// bracketed with synchronised output when `caps` allows, then ends
+/// with attributes reset and `out` flushed.
+pub fn draw<W: Write>(
+    out: &mut W,
+    caps: &Caps,
+    paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
+) -> io::Result<()> {
+    if caps.synchronized_output {
+        queue!(out, BeginSynchronizedUpdate)?;
+    }
+    let painted = paint(&mut Frame { out, caps });
+    // The frame is closed even when painting failed part way, so the
+    // terminal never stays in a synchronised update.
+    queue!(out, SetAttribute(Attribute::Reset))?;
+    if caps.synchronized_output {
+        queue!(out, EndSynchronizedUpdate)?;
+    }
+    out.flush()?;
+    painted
+}
+
+/// Draws one frame on standard output, as [`draw`], holding the
+/// terminal lock. Returns `false`, without calling `paint`, when the
+/// terminal is not entered: there is no screen to draw on, and the
+/// client redraws everything on resume.
+pub fn draw_terminal(
+    caps: &Caps,
+    paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
+) -> io::Result<bool> {
+    let state = lifecycle::lock();
+    if !state.entered {
+        return Ok(false);
+    }
+    draw(&mut io::stdout().lock(), caps, paint)?;
+    Ok(true)
+}
+
+fn set_style(mut out: &mut dyn Write, style: &Style) -> io::Result<()> {
+    if let Some(color) = style.fg {
+        queue!(&mut out, SetForegroundColor(term_color(color)))?;
+    }
+    if style.bold {
+        queue!(&mut out, SetAttribute(Attribute::Bold))?;
+    }
+    if style.italic {
+        queue!(&mut out, SetAttribute(Attribute::Italic))?;
+    }
+    match style.underline {
+        Underline::None => {}
+        Underline::Single => queue!(&mut out, SetAttribute(Attribute::Underlined))?,
+        Underline::Curly => queue!(&mut out, SetAttribute(Attribute::Undercurled))?,
+    }
+    if style.strikethrough {
+        queue!(&mut out, SetAttribute(Attribute::CrossedOut))?;
+    }
+    Ok(())
+}
+
+/// The theme's colour names are the ANSI ones; crossterm calls the
+/// normal ones `Dark*` (and white `Grey`) and the bright ones plain.
+fn term_color(color: Color) -> TermColor {
+    match color {
+        Color::Black => TermColor::Black,
+        Color::Red => TermColor::DarkRed,
+        Color::Green => TermColor::DarkGreen,
+        Color::Yellow => TermColor::DarkYellow,
+        Color::Blue => TermColor::DarkBlue,
+        Color::Magenta => TermColor::DarkMagenta,
+        Color::Cyan => TermColor::DarkCyan,
+        Color::White => TermColor::Grey,
+        Color::BrightBlack => TermColor::DarkGrey,
+        Color::BrightRed => TermColor::Red,
+        Color::BrightGreen => TermColor::Green,
+        Color::BrightYellow => TermColor::Yellow,
+        Color::BrightBlue => TermColor::Blue,
+        Color::BrightMagenta => TermColor::Magenta,
+        Color::BrightCyan => TermColor::Cyan,
+        Color::BrightWhite => TermColor::White,
+        Color::Indexed(n) => TermColor::AnsiValue(n),
+        Color::Rgb(r, g, b) => TermColor::Rgb { r, g, b },
+    }
+}
