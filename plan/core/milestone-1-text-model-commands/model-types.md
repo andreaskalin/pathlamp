@@ -39,17 +39,17 @@ serialisable model instead of each inventing its own.
 
 ## Acceptance criteria
 
-- [ ] `Document`, `Block`, `Span` and `Link` round-trip through
+- [x] `Document`, `Block`, `Span` and `Link` round-trip through
       `serde_json::to_value`/`from_value` without loss, for one
       hand-built example of each block kind.
-- [ ] `schemars::schema_for!(Document)` produces a schema with
+- [x] `schemars::schema_for!(Document)` produces a schema with
       `blocks` as an array property, checked by inspecting its shape.
-- [ ] A block's id is a dotted index path reflecting its position
+- [x] A block's id is a dotted index path reflecting its position
       (the second child of the third top-level block is `b3.2`, using
       the project's chosen indexing convention consistently).
-- [ ] Two `Link`s in the same document never share an id, checked on
+- [x] Two `Link`s in the same document never share an id, checked on
       a fixture with at least five links.
-- [ ] Property test: for documents built from the fixture corpus,
+- [x] Property test: for documents built from the fixture corpus,
       block and link ids are unique within a document, and identical
       across two independent constructions of the same input.
 
