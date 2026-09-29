@@ -3,10 +3,12 @@
 //! writes escape sequences.
 
 mod caps;
+mod degrade;
 
 pub use caps::{
     Caps, CapsReport, ColorDepth, KeyboardProtocol, Multiplexer, Overrides, Source, Sources,
     UnderlineStyle, Unicode, detect,
 };
+pub use degrade::{Decoration, Degraded, degrade};
 pub mod lifecycle;
 pub mod suspend;

@@ -203,7 +203,9 @@ version = "0.1.0"
 dependencies = [
  "codeless-platform",
  "codeless-ptytest",
+ "codeless-theme",
  "crossterm",
+ "proptest",
  "schemars",
  "serde",
  "serde_json",

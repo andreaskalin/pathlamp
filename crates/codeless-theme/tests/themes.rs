@@ -273,3 +273,37 @@ mod props {
         }
     }
 }
+
+#[test]
+fn indexed_colour_parses_and_displays_as_indexed_n() {
+    assert_eq!("indexed:208".parse::<Color>(), Ok(Color::Indexed(208)));
+    assert_eq!("indexed:0".parse::<Color>(), Ok(Color::Indexed(0)));
+    assert_eq!(Color::Indexed(208).to_string(), "indexed:208");
+}
+
+#[test]
+fn indexed_colour_rejects_bad_forms() {
+    for bad in [
+        "indexed:",
+        "indexed:256",
+        "indexed:-1",
+        "indexed:x",
+        "indexed 5",
+    ] {
+        assert!(bad.parse::<Color>().is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn indexed_colour_round_trips_through_display() {
+    for n in 0..=255u8 {
+        let c = Color::Indexed(n);
+        assert_eq!(c.to_string().parse::<Color>(), Ok(c));
+    }
+}
+
+#[test]
+fn indexed_colour_deserialises_in_a_theme_file() {
+    let t = Theme::from_toml("[classes.text]\nfg = \"indexed:33\"\n").unwrap();
+    assert_eq!(t.resolve("text").fg, Some(Color::Indexed(33)));
+}
