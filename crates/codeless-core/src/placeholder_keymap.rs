@@ -25,7 +25,8 @@ fn layer(rows: &[Row]) -> Layer {
     layer
 }
 
-/// Unmodified keys only: arrows, paging, home/end, enter, esc and so on.
+/// Safe keys only: unmodified printable keys, arrows, paging, home/end,
+/// enter, esc and so on.
 pub(crate) fn base() -> Layer {
     use Context::{Dir, Document};
     layer(&[
@@ -37,6 +38,7 @@ pub(crate) fn base() -> Layer {
         (Document, "end", "view.goto target=bottom"),
         (Document, "f1", "pane.toggle name=help"),
         (Document, "esc", "search.clear"),
+        (Document, "q", "session.close"),
         (Dir, "enter", "dir.enter"),
         (Dir, "backspace", "dir.up"),
     ])

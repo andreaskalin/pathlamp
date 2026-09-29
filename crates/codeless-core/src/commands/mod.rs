@@ -8,12 +8,22 @@ use crate::discovery::{self, Discovery};
 mod doc;
 mod keys;
 mod rpc;
+mod session;
+
+pub use keys::{KeyFeed, Ran};
+pub(crate) use keys::{feed_key, key_timeout};
+pub(crate) use session::Closed;
 
 /// A registration function: adds a group of commands to a registry.
 pub type Register = fn(&mut Registry) -> Result<(), RegisterError>;
 
 /// Each namespace's registration function.
-const NAMESPACES: [Register; 3] = [rpc::register, doc::register, keys::register];
+const NAMESPACES: [Register; 4] = [
+    rpc::register,
+    doc::register,
+    keys::register,
+    session::register,
+];
 
 /// Registers every command, then fills the [`Discovery`] slot that
 /// `rpc.discover` serves from the finished registry. This is the one

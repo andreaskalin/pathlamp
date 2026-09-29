@@ -10,5 +10,5 @@ mod placeholder_keymap;
 mod session;
 pub mod wire;
 
-pub use commands::Register;
+pub use commands::{KeyFeed, Ran, Register};
 pub use session::Session;

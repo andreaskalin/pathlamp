@@ -12,6 +12,7 @@ use codeless_keymap::{Context, ContextStack, Key, Layers, Outcome, Resolution, R
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::time::Duration;
 
 use crate::placeholder_keymap;
 
@@ -155,20 +156,30 @@ enum DispatchOutcome {
     Error(Value),
 }
 
-/// The keys resolved by feeding `key` in the active context. The
-/// bindings are read afresh for each key, since a command dispatched
-/// by an earlier key may have changed them.
-fn resolve(state: &mut KeysState, key: Key) -> Vec<Resolution> {
+/// What feeding one key gave: the bindings it resolved, in order, and
+/// the timeout to arm when the sequence left pending is also a binding.
+struct Fed {
+    resolutions: Vec<Resolution>,
+    pending_timeout: Option<Duration>,
+}
+
+/// Feeds `key` in the active context. The bindings are read afresh for
+/// each key, since a command dispatched by an earlier key may have
+/// changed them.
+fn resolve(state: &mut KeysState, key: Key) -> Fed {
     let bindings = state.layers.bindings(state.contexts.active());
-    state
-        .resolver
-        .feed(&bindings, key)
-        .into_iter()
-        .filter_map(|outcome| match outcome {
-            Outcome::Resolved(resolution) => Some(resolution),
-            _ => None,
-        })
-        .collect()
+    let mut fed = Fed {
+        resolutions: Vec::new(),
+        pending_timeout: None,
+    };
+    for outcome in state.resolver.feed(&bindings, key) {
+        match outcome {
+            Outcome::Resolved(resolution) => fed.resolutions.push(resolution),
+            Outcome::Pending { timeout } => fed.pending_timeout = timeout,
+            Outcome::Reset | Outcome::Cancelled => {}
+        }
+    }
+    fed
 }
 
 /// Sets a typed count as the `count` parameter. A binding that already
@@ -191,8 +202,15 @@ fn apply_count(params: &mut Value, count: u32) {
     }
 }
 
-/// Runs the command a resolution is bound to, through the registry.
-fn run(ctx: &mut CommandContext<'_, KeysState>, resolution: Resolution) -> Dispatched {
+/// A command a key resolved to, as it ran: its command string (with
+/// any typed count as `count`) and its result or error.
+pub type Ran = (String, Result<Value, Error>);
+
+/// Runs the command a resolution is bound to, through `dispatch`.
+fn run(
+    dispatch: &mut dyn FnMut(&str, Value) -> Result<Value, Error>,
+    resolution: Resolution,
+) -> Ran {
     let (method, mut params) = match parse_command_string(&resolution.command) {
         Ok(parsed) => parsed,
         Err(e) => {
@@ -200,21 +218,65 @@ fn run(ctx: &mut CommandContext<'_, KeysState>, resolution: Resolution) -> Dispa
                 "keys.invalid_command",
                 format!("the bound command does not parse: {e}"),
             );
-            return Dispatched {
-                command: resolution.command,
-                outcome: DispatchOutcome::Error(error_value(error)),
-            };
+            return (resolution.command, Err(error));
         }
     };
     if let Some(count) = resolution.count {
         apply_count(&mut params, count);
     }
     let command = format_command_string(&method, &params);
-    let outcome = match ctx.dispatch(&method, params) {
-        Ok(result) => DispatchOutcome::Result(result),
-        Err(error) => DispatchOutcome::Error(error_value(error)),
-    };
-    Dispatched { command, outcome }
+    (command, dispatch(&method, params))
+}
+
+impl From<Ran> for Dispatched {
+    fn from((command, result): Ran) -> Self {
+        let outcome = match result {
+            Ok(result) => DispatchOutcome::Result(result),
+            Err(error) => DispatchOutcome::Error(error_value(error)),
+        };
+        Dispatched { command, outcome }
+    }
+}
+
+/// What [`feed_key`] did: the commands the key ran, and the timeout the
+/// caller arms when the key left a sequence pending that is also a
+/// binding. When it elapses with no further key, the caller calls
+/// [`key_timeout`].
+pub struct KeyFeed {
+    pub dispatched: Vec<Ran>,
+    pub pending_timeout: Option<Duration>,
+}
+
+/// Feeds one key to the session's keys state, as `keys.feed` does for
+/// each of its keys, and runs what it resolves to through `registry`.
+pub(crate) fn feed_key(registry: &mut Registry, key: Key) -> KeyFeed {
+    let fed = resolve(keys_state(registry), key);
+    let mut dispatch = |method: &str, params| registry.dispatch(method, params);
+    KeyFeed {
+        dispatched: fed
+            .resolutions
+            .into_iter()
+            .map(|resolution| run(&mut dispatch, resolution))
+            .collect(),
+        pending_timeout: fed.pending_timeout,
+    }
+}
+
+/// The pending-sequence timeout elapsed: resolves the pending binding,
+/// if any, and runs it through `registry`.
+pub(crate) fn key_timeout(registry: &mut Registry) -> Vec<Ran> {
+    let resolution = keys_state(registry).resolver.timeout();
+    let mut dispatch = |method: &str, params| registry.dispatch(method, params);
+    resolution
+        .into_iter()
+        .map(|resolution| run(&mut dispatch, resolution))
+        .collect()
+}
+
+fn keys_state(registry: &mut Registry) -> &mut KeysState {
+    registry
+        .state_mut::<KeysState>()
+        .expect("the keys slot is inserted at registration")
 }
 
 fn error_value(error: Error) -> Value {
@@ -324,14 +386,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let keys = sequence(&p.keys)?;
             let mut dispatched = Vec::new();
             for key in keys {
-                for resolution in resolve(ctx.state_mut(), key) {
-                    dispatched.push(run(ctx, resolution));
+                for resolution in resolve(ctx.state_mut(), key).resolutions {
+                    dispatched.push(run(&mut |m, p| ctx.dispatch(m, p), resolution).into());
                 }
             }
             if p.wait
                 && let Some(resolution) = ctx.state_mut().resolver.timeout()
             {
-                dispatched.push(run(ctx, resolution));
+                dispatched.push(run(&mut |m, p| ctx.dispatch(m, p), resolution).into());
             }
             Ok::<_, Error>(FeedResult { dispatched })
         },

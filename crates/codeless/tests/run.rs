@@ -339,6 +339,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "keys.unbind",
             "rpc.discover",
             "rpc.ping",
+            "session.close",
             "term.caps",
             "term.suspend",
         ]

@@ -53,7 +53,8 @@ fn methods_are_every_command_sorted_by_name() {
             "keys.profile",
             "keys.unbind",
             "rpc.discover",
-            "rpc.ping"
+            "rpc.ping",
+            "session.close"
         ]
     );
 }

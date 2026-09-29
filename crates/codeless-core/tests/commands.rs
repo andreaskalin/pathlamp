@@ -36,7 +36,8 @@ fn every_command_is_registered_once_in_the_session() {
             "keys.profile",
             "keys.unbind",
             "rpc.discover",
-            "rpc.ping"
+            "rpc.ping",
+            "session.close"
         ]
     );
 }
