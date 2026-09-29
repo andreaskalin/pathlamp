@@ -1,0 +1,258 @@
+//! The status line: the last row of the screen.
+//!
+//! From left to right it shows the path the document was opened with,
+//! the keys pending (`2`, `g`), and the message slot, and right-aligned
+//! the cursor's position, `line/total percent%`: the cursor's source
+//! line and the number of source lines, and the percent `view.info`
+//! reports (see [`crate::motion::percent_of_line`]: what
+//! `view.goto target=percent` goes back to). It is a function of the
+//! view state and nothing else.
+//!
+//! The row is drawn in the `status` class, reversed by the built-in
+//! themes; the pending keys in `status.pending`, the message in
+//! `status.message` and the position in `status.position`. One blank
+//! column is kept at each end of the row.
+//!
+//! When the row is too narrow for everything, the position is kept whole
+//! and the pending keys next; the path loses its beginning to an
+//! ellipsis (`…`, `...` with the ASCII glyph set) and the message its
+//! end, the message keeping at least half of what the path leaves free.
+//! The path and the message come from outside: control characters and
+//! the like are replaced before they are drawn.
+
+use codeless_layout::Glyphs;
+use ratatui::buffer::Buffer;
+use ratatui::style::Style;
+use ratatui::text::Span;
+
+use crate::style::cell_style;
+use crate::view::ViewState;
+
+/// Two blank columns between the parts.
+const SEPARATOR: &str = "  ";
+
+/// Draws the status line of `view` on row `y` of `buffer`.
+pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
+    let width = usize::from(buffer.area.width);
+    let style = |class: &str| cell_style(&view.theme.resolve(class));
+    let base = style("status");
+    buffer.set_string(0, y, " ".repeat(width), base);
+
+    let position = view.cursor_source_line().map(|line| {
+        let percent = view.percent();
+        format!("{line}/{} {percent}%", view.source_lines)
+    });
+    let position_width = position.as_deref().map_or(0, text_width);
+    let x = width.saturating_sub(position_width + 1);
+    if let Some(position) = &position {
+        put(buffer, x, y, position, style("status.position"));
+    }
+
+    let path = view.path.as_deref().map(clean).unwrap_or_default();
+    let message = view.message.as_deref().map(clean).unwrap_or_default();
+    let parts = fit(
+        &path,
+        &view.pending,
+        &message,
+        x.saturating_sub(2),
+        ellipsis(view.glyphs),
+    );
+    let mut x = 1;
+    for (text, class) in [
+        (&parts.path, "status"),
+        (&parts.pending, "status.pending"),
+        (&parts.message, "status.message"),
+    ] {
+        put(buffer, x, y, text, style(class));
+        x += text_width(text);
+    }
+}
+
+fn put(buffer: &mut Buffer, x: usize, y: u16, text: &str, style: Style) {
+    let Ok(x) = u16::try_from(x) else { return };
+    let room = usize::from(buffer.area.width.saturating_sub(x));
+    buffer.set_stringn(x, y, text, room, style);
+}
+
+/// What is drawn of the left part of the status line.
+#[derive(Debug, PartialEq, Eq)]
+struct Parts {
+    path: String,
+    /// With its separator, or empty.
+    pending: String,
+    /// With its separator, or empty.
+    message: String,
+}
+
+/// Fits the path, the pending keys and the message in `room` columns.
+fn fit(path: &str, pending: &str, message: &str, room: usize, ellipsis: &str) -> Parts {
+    let pending = if pending.is_empty() {
+        String::new()
+    } else {
+        truncate_right(&format!("{SEPARATOR}{pending}"), room, "")
+    };
+    let room = room.saturating_sub(text_width(&pending));
+    let message = if message.is_empty() {
+        String::new()
+    } else {
+        format!("{SEPARATOR}{message}")
+    };
+    let message_room = room
+        .saturating_sub(text_width(path))
+        .max(room / 2)
+        .min(text_width(&message));
+    let path_room = room - message_room;
+    let message = if message_room > text_width(SEPARATOR) {
+        truncate_right(&message, message_room, ellipsis)
+    } else {
+        String::new()
+    };
+    Parts {
+        path: truncate_left(path, path_room, ellipsis),
+        pending,
+        message,
+    }
+}
+
+fn ellipsis(glyphs: Glyphs) -> &'static str {
+    match glyphs {
+        Glyphs::Ascii => "...",
+        Glyphs::Unicode | Glyphs::Basic => "\u{2026}",
+    }
+}
+
+fn text_width(text: &str) -> usize {
+    Span::raw(text).width()
+}
+
+fn char_width(c: char) -> usize {
+    Span::raw(c.to_string()).width()
+}
+
+/// `text` cut to `room` columns, its end replaced by `ellipsis`.
+fn truncate_right(text: &str, room: usize, ellipsis: &str) -> String {
+    if text_width(text) <= room {
+        return text.to_owned();
+    }
+    let keep = room.saturating_sub(text_width(ellipsis));
+    let mut out = String::new();
+    let mut used = 0;
+    for c in text.chars() {
+        let width = char_width(c);
+        if used + width > keep {
+            break;
+        }
+        used += width;
+        out.push(c);
+    }
+    if room >= text_width(ellipsis) {
+        out.push_str(ellipsis);
+    }
+    out
+}
+
+/// `text` cut to `room` columns, its beginning replaced by `ellipsis`.
+fn truncate_left(text: &str, room: usize, ellipsis: &str) -> String {
+    if text_width(text) <= room {
+        return text.to_owned();
+    }
+    if room < text_width(ellipsis) {
+        return String::new();
+    }
+    let keep = room - text_width(ellipsis);
+    let mut tail: Vec<char> = Vec::new();
+    let mut used = 0;
+    for c in text.chars().rev() {
+        let width = char_width(c);
+        if used + width > keep {
+            break;
+        }
+        used += width;
+        tail.push(c);
+    }
+    // A combining mark cut from its base would start the tail.
+    while tail.last().is_some_and(|&c| char_width(c) == 0) {
+        tail.pop();
+    }
+    format!("{ellipsis}{}", tail.iter().rev().collect::<String>())
+}
+
+/// `text` with every control and bidirectional-control character
+/// replaced by U+FFFD: it is drawn on the screen, and it must not be
+/// able to write to the terminal.
+fn clean(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            let bidi = matches!(
+                c,
+                '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+            );
+            if c.is_control() || bidi { '\u{fffd}' } else { c }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_path_is_cut_from_the_left_and_never_past_its_room() {
+        assert_eq!(
+            truncate_left("docs/architecture.md", 12, "…"),
+            "…itecture.md"
+        );
+        assert_eq!(
+            truncate_left("docs/architecture.md", 13, "..."),
+            "...tecture.md"
+        );
+        assert_eq!(truncate_left("a.md", 12, "…"), "a.md");
+        assert_eq!(truncate_left("docs/architecture.md", 0, "…"), "");
+        for room in 0..25 {
+            assert!(text_width(&truncate_left("docs/日本語/architecture.md", room, "…")) <= room);
+        }
+    }
+
+    #[test]
+    fn the_message_is_cut_at_the_end() {
+        assert_eq!(truncate_right("  file not found", 9, "…"), "  file n…");
+    }
+
+    #[test]
+    fn everything_fits_when_there_is_room() {
+        let parts = fit("a.md", "2", "saved", 40, "…");
+        assert_eq!(
+            parts,
+            Parts {
+                path: "a.md".into(),
+                pending: "  2".into(),
+                message: "  saved".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn the_path_gives_way_before_the_pending_keys_and_the_message() {
+        let parts = fit("very/long/path/to/file.md", "2g", "oops", 20, "…");
+        assert_eq!(text_width(&parts.pending), 4);
+        assert_eq!(parts.message, "  oops");
+        assert!(text_width(&parts.path) <= 10, "{parts:?}");
+        assert!(parts.path.starts_with('…'));
+    }
+
+    #[test]
+    fn a_long_message_leaves_the_path_half_of_the_room() {
+        let parts = fit("dir/file.md", "", &"x".repeat(100), 30, "…");
+        assert_eq!(parts.path, "dir/file.md");
+        assert!(parts.message.ends_with('…'));
+        assert!(text_width(&parts.path) + text_width(&parts.message) <= 30);
+    }
+
+    #[test]
+    fn control_characters_are_replaced() {
+        assert_eq!(
+            clean("a\u{1b}[31mb\u{202e}c\u{9b}"),
+            "a\u{fffd}[31mb\u{fffd}c\u{fffd}"
+        );
+    }
+}

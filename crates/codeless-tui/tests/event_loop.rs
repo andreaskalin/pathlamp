@@ -274,7 +274,8 @@ fn a_change_redraws_only_the_lines_it_touches() {
     event_loop.turn().unwrap();
     let redraw = event_loop.client().redraws().last().unwrap();
     assert!(!redraw.full);
-    assert_eq!(redraw.lines.iter().copied().collect::<Vec<_>>(), [0]);
+    // The row of the text, and the status line's position.
+    assert_eq!(redraw.lines.iter().copied().collect::<Vec<_>>(), [0, 3]);
 }
 
 #[test]
@@ -364,7 +365,11 @@ fn view_render_returns_the_screen_as_text_lines() {
     let mut event_loop = started(false);
     send(&event_loop, [command("test.show", json!({"text": "hi"}))]);
     event_loop.turn().unwrap();
-    assert_eq!(render(&mut event_loop), ["hi", "", "", ""]);
+    // The last row is the status line: no path here, the position.
+    assert_eq!(
+        render(&mut event_loop),
+        ["hi", "", "", "           1/1 100%"]
+    );
 }
 
 #[test]

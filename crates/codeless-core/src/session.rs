@@ -60,6 +60,13 @@ impl Session {
         commands::key_timeout(&mut self.registry)
     }
 
+    /// The count and keys typed so far and not yet resolved, as the
+    /// keymap displays them (`2`, `2g`, `gg`); empty when nothing is
+    /// pending. What a status line shows.
+    pub fn pending_keys(&self) -> String {
+        commands::pending(&self.registry)
+    }
+
     /// A client's own state slot, for changing between dispatches (the
     /// view's size, say). `None` when no extension inserted it.
     pub fn state_mut<S: 'static>(&mut self) -> Option<&mut S> {

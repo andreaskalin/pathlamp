@@ -1,0 +1,28 @@
+---
+source: crates/codeless-tui/tests/status.rs
+expression: "screen(&mut view).join(\"\\n\")"
+---
+We've discussed a tool for viewing files while doing agentic coding. Summary by
+fable here:
+@idea-review.md
+
+I want a detailed plan for the project. You may make independent decisions on
+the way.
+Humans do not like to make big planning upfront these days, but you are an AI
+and can do it in less time.
+I will use the plan not just for implementation, but also as a feasibility study
+of sorts.
+You may use web search freely.
+There is no need to use brainstorming, but do chat with me to clarify intents or
+other issues.
+
+What I like with markless:
+
+• Excellent formatting
+• Excellent dyntax highlighting not only of md, but also of code
+• Navigating links and directories
+• Open side pane with TOC or directories with a simple key press
+• Mouse support. In terminal!
+• Edit mode
+• ...
+ prompt.md  1                                                         10/127 7%

@@ -273,6 +273,16 @@ pub(crate) fn key_timeout(registry: &mut Registry) -> Vec<Ran> {
         .collect()
 }
 
+/// The count and keys typed so far and not yet resolved, for display
+/// (`2g`, `gg`); empty when nothing is pending.
+pub(crate) fn pending(registry: &Registry) -> String {
+    registry
+        .state::<KeysState>()
+        .expect("the keys slot is inserted at registration")
+        .resolver
+        .pending()
+}
+
 fn keys_state(registry: &mut Registry) -> &mut KeysState {
     registry
         .state_mut::<KeysState>()

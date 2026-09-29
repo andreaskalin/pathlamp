@@ -215,3 +215,53 @@ fn view_commands_under_codeless_run_have_no_client() {
         assert_eq!(error["data"]["kind"], "view.no_client", "{command}");
     }
 }
+
+/// The last row of the screen: the status line.
+fn status_line(screen: &Screen) -> String {
+    screen.rows().last().unwrap().clone()
+}
+
+#[test]
+fn the_status_line_shows_the_position_and_j_and_g_update_it() {
+    let file = fixture("prompt.md");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let lines = text.lines().count();
+    let all: Vec<&str> = text.lines().collect();
+    let last = all.iter().rposition(|l| !l.trim().is_empty()).unwrap() + 1;
+    let harness = viewing(&file);
+    let first = format!("1/{lines} 0%");
+    let screen = harness
+        .wait_for(|s| status_line(s).ends_with(&first), TIMEOUT)
+        .unwrap();
+    assert!(status_line(&screen).contains("prompt.md"), "{screen}");
+
+    harness.send_keys("j").unwrap();
+    let screen = harness
+        .wait_for(|s| !status_line(s).ends_with(&first), TIMEOUT)
+        .unwrap();
+    assert!(
+        status_line(&screen).contains(&format!("/{lines} ")),
+        "{screen}"
+    );
+
+    harness.send_keys("G").unwrap();
+    let screen = harness
+        .wait_for(
+            |s| status_line(s).contains(&format!("{last}/{lines} ")),
+            TIMEOUT,
+        )
+        .unwrap();
+    assert!(status_line(&screen).contains("prompt.md"), "{screen}");
+
+    harness.send_keys("2").unwrap();
+    harness
+        .wait_for(|s| status_line(s).contains("prompt.md  2"), TIMEOUT)
+        .unwrap();
+    // A motion completes the count: nothing is pending any more.
+    harness.send_keys("k").unwrap();
+    harness
+        .wait_for(|s| !status_line(s).contains("prompt.md  2"), TIMEOUT)
+        .unwrap();
+    harness.send_keys("q").unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+}

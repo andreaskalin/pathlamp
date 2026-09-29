@@ -11,7 +11,7 @@ mod rpc;
 mod session;
 
 pub use keys::{KeyFeed, Ran};
-pub(crate) use keys::{feed_key, key_timeout};
+pub(crate) use keys::{feed_key, key_timeout, pending};
 pub(crate) use session::Closed;
 
 /// A registration function: adds a group of commands to a registry.

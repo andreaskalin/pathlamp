@@ -10,6 +10,7 @@
 //!   memory and records every redraw, for tests and headless mode.
 //! * `motion`: the `view.scroll` and `view.goto` commands.
 //! * `cursor`: `view.cursor`, the current line.
+//! * `status`: the status line, the last row of the screen.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
 //! * `style`: theme styles into ratatui cell styles and back.
 //! * [`event_loop`]: one channel of [`Event`]s, applied in arrival
@@ -24,6 +25,7 @@ pub mod event_loop;
 pub mod input;
 mod motion;
 mod redraw;
+mod status;
 mod style;
 pub mod view;
 

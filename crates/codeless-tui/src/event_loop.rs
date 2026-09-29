@@ -174,6 +174,7 @@ impl EventLoop {
             None => {
                 self.key_deadline = None;
                 self.session.key_timeout();
+                self.sync_pending();
                 batch.changed = true;
             }
         }
@@ -209,6 +210,7 @@ impl EventLoop {
             Event::Key(key) => {
                 let fed = self.session.feed_key(key);
                 self.key_deadline = fed.pending_timeout.map(|timeout| Instant::now() + timeout);
+                self.sync_pending();
                 batch.changed = true;
                 self.take_redraw_request(batch);
             }
@@ -222,12 +224,20 @@ impl EventLoop {
                     // A caller that stopped waiting does not stop the loop.
                     let _ = reply.send(result);
                 }
+                self.sync_pending();
                 batch.changed = true;
                 self.take_redraw_request(batch);
             }
             Event::Resize(told) => self.reattach(told, batch),
             Event::Resumed => batch.full = true,
         }
+    }
+
+    /// Gives the view the keys pending in the keymap, for its status
+    /// line.
+    fn sync_pending(&mut self) {
+        let pending = self.session.pending_keys();
+        self.view_mut().set_pending(pending);
     }
 
     /// Attaches the size the client has now (`told` is only what the

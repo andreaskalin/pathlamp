@@ -14,8 +14,8 @@
 //! `codeless_term::frame`. Nothing here wraps, styles or sanitises text
 //! itself: runs arrive sanitised from the layout.
 //!
-//! The last row of the screen is kept for the status line; the rows
-//! above it, `height - 1` of them, show the document. The view has
+//! The last row of the screen is the status line ([`crate::status`]); the
+//! rows above it, `height - 1` of them, show the document. The view has
 //! a cursor line ([`crate::cursor`]) in the layout, separate from the
 //! top line, drawn with the `cursor.line` overlay of the theme: its
 //! modifiers are merged on top of the style each run of the line has.
@@ -68,6 +68,13 @@ pub struct ViewState {
     /// How many lines the cursor keeps from the top and the bottom of
     /// the document rows, while the viewport can still scroll.
     margin: usize,
+    /// The path the document was opened with, for the status line.
+    pub(crate) path: Option<String>,
+    pub(crate) glyphs: Glyphs,
+    /// The keys typed and not yet resolved, as the keymap shows them.
+    pub(crate) pending: String,
+    /// The message the status line shows; sanitised when drawn.
+    pub(crate) message: Option<String>,
     pub(crate) theme: Theme,
 }
 
@@ -86,6 +93,10 @@ impl Default for ViewState {
             top: 0,
             cursor: 0,
             margin: DEFAULT_MARGIN,
+            path: None,
+            glyphs: Glyphs::default(),
+            pending: String::new(),
+            message: None,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
         }
     }
@@ -114,6 +125,25 @@ impl ViewState {
     /// below half of its document rows.
     pub fn set_margin(&mut self, margin: usize) {
         self.margin = margin;
+    }
+
+    /// Sets the path the status line shows, or none. [`open_file`] sets
+    /// the path it opened; a client that opens a document itself, with
+    /// [`ViewState::open`], says what to show.
+    pub fn set_path(&mut self, path: Option<String>) {
+        self.path = path;
+    }
+
+    /// Sets the message the status line shows, or clears it. One
+    /// message at a time; the text is sanitised when drawn.
+    pub fn set_message(&mut self, message: Option<String>) {
+        self.message = message;
+    }
+
+    /// The keys pending, as shown in the status line. The loop sets it
+    /// after every key and command.
+    pub(crate) fn set_pending(&mut self, pending: String) {
+        self.pending = pending;
     }
 
     /// The rows the document has on the attached client's screen: all
@@ -197,6 +227,7 @@ impl ViewState {
                 document.text.line_count(),
             )
         }));
+        self.glyphs = glyphs;
         self.top = 0;
         self.cursor = 0;
         self.relayout();
@@ -248,16 +279,18 @@ impl ViewState {
 /// When `session` was built without [`register`].
 pub fn open_file(session: &mut Session, path: &str, glyphs: Glyphs) -> Result<(), Error> {
     let parsed = session.dispatch("doc.parse", json!({ "path": path }))?;
-    session
+    let view = session
         .state_mut::<ViewState>()
-        .expect("the session has the view extension (codeless_tui::register)")
-        .open(parsed, glyphs)
+        .expect("the session has the view extension (codeless_tui::register)");
+    view.open(parsed, glyphs)?;
+    view.set_path(Some(path.to_owned()));
+    Ok(())
 }
 
 /// Renders the view at `size`: the layout lines from the top line on,
-/// one per row above the last, which is kept for the status line, each
-/// run in its class's style (the cursor line with the `cursor.line`
-/// overlay on top). Pure: the same state gives the same
+/// one per row above the status line, each run in its class's style
+/// (the cursor line with the `cursor.line` overlay on top), and the
+/// status line on the last row. Pure: the same state gives the same
 /// buffer, whichever client draws it.
 pub fn render(view: &ViewState, size: Size) -> Buffer {
     let mut buffer = Buffer::empty(Rect::new(0, 0, size.width, size.height));
@@ -274,6 +307,9 @@ pub fn render(view: &ViewState, size: Size) -> Buffer {
             let style = cell_style(&style);
             (x, _) = buffer.set_stringn(x, y, &run.text, usize::from(size.width), style);
         }
+    }
+    if size.height > 0 {
+        crate::status::draw(view, &mut buffer, size.height - 1);
     }
     buffer
 }

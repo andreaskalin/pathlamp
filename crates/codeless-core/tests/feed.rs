@@ -139,3 +139,15 @@ fn malformed_notation_is_minus_32602() {
     assert_eq!(error.code(), code::INVALID_PARAMS);
     assert_eq!(error.kind(), "keys.invalid_notation");
 }
+
+#[test]
+fn pending_keys_show_the_count_and_keys_typed_so_far() {
+    let mut session = Session::new();
+    assert_eq!(session.pending_keys(), "");
+    feed(&mut session, json!({"keys": "2"}));
+    assert_eq!(session.pending_keys(), "2");
+    feed(&mut session, json!({"keys": "g"}));
+    assert_eq!(session.pending_keys(), "2g");
+    feed(&mut session, json!({"keys": "g"}));
+    assert_eq!(session.pending_keys(), "");
+}
