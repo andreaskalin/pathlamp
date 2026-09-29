@@ -389,3 +389,52 @@ fn a_registry_can_move_to_the_thread_that_owns_the_main_loop() {
     fn assert_send<T: Send>() {}
     assert_send::<Registry>();
 }
+
+#[test]
+fn unknown_parameters_are_minus_32602_naming_the_keys() {
+    let mut registry = echo_registry();
+    let error = registry
+        .dispatch("test.echo", json!({"text": "a", "cuont": 3, "zap": 1}))
+        .unwrap_err();
+    assert_eq!(error.code(), code::INVALID_PARAMS);
+    assert_eq!(error.kind(), "rpc.unknown_param");
+    assert!(error.message().contains("cuont"), "{}", error.message());
+    assert!(error.message().contains("zap"), "{}", error.message());
+    assert_eq!(error.data("keys"), Some(&json!(["cuont", "zap"])));
+}
+
+#[test]
+fn unknown_parameters_do_not_call_the_handler() {
+    let mut registry = Registry::new();
+    registry.insert_state(Calls::default()).unwrap();
+    registry
+        .register_with_state(spec("test.count"), |calls: &mut Calls, _: NoParams| {
+            calls.0 += 1;
+            Ok(())
+        })
+        .unwrap();
+    let error = registry
+        .dispatch("test.count", json!({"count": 2}))
+        .unwrap_err();
+    assert_eq!(error.kind(), "rpc.unknown_param");
+    assert_eq!(registry.state::<Calls>().unwrap().0, 0);
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct OptionalParams {
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+#[test]
+fn optional_parameters_are_known() {
+    let mut registry = Registry::new();
+    registry
+        .register(spec("test.opt"), |p: OptionalParams| Ok(p.limit))
+        .unwrap();
+    assert_eq!(
+        registry.dispatch("test.opt", json!({"limit": 3})),
+        Ok(json!(3))
+    );
+    assert_eq!(registry.dispatch("test.opt", json!({})), Ok(json!(null)));
+}

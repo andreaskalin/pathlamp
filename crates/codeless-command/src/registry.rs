@@ -18,7 +18,7 @@
 //! Stateless (layer 1) commands use [`Registry::register`].
 
 use std::any::{Any, TypeId, type_name};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 
 use schemars::{JsonSchema, schema_for};
@@ -151,6 +151,9 @@ type Handler = Box<dyn Fn(&mut Slots, Value) -> Result<Value, Error> + Send>;
 
 struct Command {
     info: CommandInfo,
+    /// The parameter names the params schema declares, or `None` when
+    /// the schema admits any key.
+    known_params: Option<BTreeSet<String>>,
     handler: Handler,
 }
 
@@ -237,7 +240,9 @@ impl Registry {
     /// Runs one command. `params` must be an object; `null` (omitted
     /// params) means an empty object. Returns the handler's result, or
     /// `-32601` for an unknown method, `-32602` for params that do not
-    /// fit the command's parameter type, or the handler's own error.
+    /// fit the command's parameter type (kind `rpc.unknown_param` for
+    /// keys the parameter type does not declare, listed in `data.keys`),
+    /// or the handler's own error.
     pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {
         let command = self
             .commands
@@ -253,6 +258,20 @@ impl Registry {
                 ));
             }
         };
+        if let (Some(known), Value::Object(map)) = (&command.known_params, &params) {
+            let unknown: Vec<&String> = map.keys().filter(|k| !known.contains(*k)).collect();
+            if !unknown.is_empty() {
+                let names: Vec<String> = unknown.iter().map(|k| format!("`{k}`")).collect();
+                return Err(Error::invalid_params(
+                    "rpc.unknown_param",
+                    format!("`{method}` has no parameter {}", names.join(", ")),
+                )
+                .with_data(
+                    "keys",
+                    Value::from(unknown.into_iter().cloned().collect::<Vec<_>>()),
+                ));
+            }
+        }
         (command.handler)(&mut self.slots, params)
     }
 
@@ -272,8 +291,15 @@ impl Registry {
             result_schema: schema_for!(R).to_value(),
             spec,
         };
-        self.commands
-            .insert(info.spec.name.clone(), Command { info, handler });
+        let known_params = declared_params(&info.params_schema);
+        self.commands.insert(
+            info.spec.name.clone(),
+            Command {
+                info,
+                known_params,
+                handler,
+            },
+        );
         Ok(())
     }
 }
@@ -288,6 +314,23 @@ where
         .map_err(|e| Error::invalid_params("rpc.invalid_params", e.to_string()))?;
     let result = handler(params)?;
     serde_json::to_value(result).map_err(|e| Error::internal("rpc.invalid_result", e.to_string()))
+}
+
+/// The keys an object schema declares, or `None` when the schema admits
+/// any key: it is not an object schema, or it allows additional
+/// properties.
+fn declared_params(schema: &Value) -> Option<BTreeSet<String>> {
+    if schema
+        .get("additionalProperties")
+        .is_some_and(|a| a != &Value::Bool(false))
+    {
+        return None;
+    }
+    match schema.get("properties") {
+        Some(Value::Object(properties)) => Some(properties.keys().cloned().collect()),
+        _ if schema.get("type") == Some(&Value::from("object")) => Some(BTreeSet::new()),
+        _ => None,
+    }
 }
 
 fn slot_mut<S: 'static>(slots: &mut Slots) -> Option<&mut S> {
