@@ -16,10 +16,40 @@
 //! `RefCell`, no async, no globals. A new stateful domain is one more
 //! slot and more handlers; the registry's shape does not change.
 //! Stateless (layer 1) commands use [`Registry::register`].
+//!
+//! **Handlers that dispatch.** A command built from other commands (a
+//! layer-3 command calling layer-2 ones, `keys.feed` running what a key
+//! is bound to) is registered with [`Registry::register_with_context`].
+//! Its handler gets a [`Context`]: [`Context::state_mut`] for its own
+//! slot, and [`Context::dispatch`], which runs another command through
+//! [`Registry::dispatch`] with the same validation as an external call.
+//! Both take `&mut` of the context, so the borrow checker refuses a
+//! handler that holds its state across a nested dispatch:
+//!
+//! ```compile_fail
+//! # use codeless_command::{CommandSpec, Context, Error, Layer, Registry, Stability};
+//! # #[derive(serde::Deserialize, schemars::JsonSchema)] struct NoParams {}
+//! # let mut registry = Registry::new();
+//! # registry.insert_state(0u32).unwrap();
+//! # let spec = CommandSpec::new("test.held", Layer::Session, Stability::Internal, "x");
+//! registry.register_with_context(spec, |ctx: &mut Context<'_, u32>, _: NoParams| {
+//!     let count = ctx.state_mut();
+//!     ctx.dispatch("test.other", serde_json::json!({}))?;
+//!     *count += 1; // the state borrow outlives the nested dispatch
+//!     Ok::<_, Error>(())
+//! });
+//! ```
+//!
+//! Such handlers are stored behind an `Arc`; `dispatch` clones the
+//! handle out of the command table before lending the handler the
+//! registry, so the registry is never aliased. Nesting deeper than
+//! [`MAX_DISPATCH_DEPTH`] is error `1000`, kind `rpc.recursion_limit`.
 
 use std::any::{Any, TypeId, type_name};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
+use std::marker::PhantomData;
+use std::sync::Arc;
 
 use schemars::{JsonSchema, schema_for};
 use serde::Serialize;
@@ -148,13 +178,56 @@ impl std::error::Error for RegisterError {}
 
 type Slots = HashMap<TypeId, Box<dyn Any + Send>>;
 type Handler = Box<dyn Fn(&mut Slots, Value) -> Result<Value, Error> + Send>;
+type ContextHandler = Arc<dyn Fn(&mut Registry, Value) -> Result<Value, Error> + Send + Sync>;
+
+/// How deep handlers may nest dispatches through [`Context::dispatch`].
+pub const MAX_DISPATCH_DEPTH: usize = 16;
+
+/// What a handler registered with [`Registry::register_with_context`]
+/// is given: its own state slot of type `S`, and dispatch of other
+/// commands through the same registry.
+pub struct Context<'r, S> {
+    registry: &'r mut Registry,
+    state: PhantomData<fn() -> S>,
+}
+
+impl<S: 'static> Context<'_, S> {
+    /// The handler's own state slot.
+    pub fn state_mut(&mut self) -> &mut S {
+        slot_mut(&mut self.registry.slots).expect("the slot was checked before the call")
+    }
+
+    /// Runs another command, exactly as [`Registry::dispatch`] would.
+    /// A nested call that would exceed [`MAX_DISPATCH_DEPTH`] is error
+    /// `1000`, kind `rpc.recursion_limit`.
+    pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {
+        if self.registry.depth >= MAX_DISPATCH_DEPTH {
+            return Err(Error::internal(
+                "rpc.recursion_limit",
+                format!("dispatching `{method}` would nest deeper than {MAX_DISPATCH_DEPTH}"),
+            ));
+        }
+        self.registry.depth += 1;
+        let result = self.registry.dispatch(method, params);
+        self.registry.depth -= 1;
+        result
+    }
+}
+
+/// A handler sees either its state slots only, or the whole registry
+/// through a [`Context`]. The latter is shared, so `dispatch` can clone
+/// it out of the command table before lending the handler the registry.
+enum Handlers {
+    Slots(Handler),
+    Registry(ContextHandler),
+}
 
 struct Command {
     info: CommandInfo,
     /// The parameter names the params schema declares, or `None` when
     /// the schema admits any key.
     known_params: Option<BTreeSet<String>>,
-    handler: Handler,
+    handler: Handlers,
 }
 
 /// Every command, and the state slots their handlers work on.
@@ -162,6 +235,8 @@ struct Command {
 pub struct Registry {
     commands: BTreeMap<String, Command>,
     slots: Slots,
+    /// How many [`Context::dispatch`] calls are in progress.
+    depth: usize,
 }
 
 impl Registry {
@@ -176,7 +251,10 @@ impl Registry {
         R: Serialize + JsonSchema,
         F: Fn(P) -> Result<R, Error> + Send + 'static,
     {
-        self.insert_command::<P, R>(spec, Box::new(move |_, params| call(&handler, params)))
+        self.insert_command::<P, R>(
+            spec,
+            Handlers::Slots(Box::new(move |_, params| call(&handler, params))),
+        )
     }
 
     /// Registers a command whose handler works on the state slot of
@@ -200,7 +278,7 @@ impl Registry {
         }
         self.insert_command::<P, R>(
             spec,
-            Box::new(move |slots, params| {
+            Handlers::Slots(Box::new(move |slots, params| {
                 let state = slot_mut::<S>(slots).ok_or_else(|| {
                     Error::internal(
                         "rpc.missing_state",
@@ -208,7 +286,38 @@ impl Registry {
                     )
                 })?;
                 call(|p| handler(state, p), params)
-            }),
+            })),
+        )
+    }
+
+    /// Registers a command whose handler works on the state slot of
+    /// type `S` and may dispatch other commands through its [`Context`].
+    pub fn register_with_context<S, P, R, F>(
+        &mut self,
+        spec: CommandSpec,
+        handler: F,
+    ) -> Result<(), RegisterError>
+    where
+        S: Send + 'static,
+        P: DeserializeOwned + JsonSchema,
+        R: Serialize + JsonSchema,
+        F: Fn(&mut Context<'_, S>, P) -> Result<R, Error> + Send + Sync + 'static,
+    {
+        if !self.slots.contains_key(&TypeId::of::<S>()) {
+            return Err(RegisterError::MissingState {
+                method: spec.name,
+                state: type_name::<S>(),
+            });
+        }
+        self.insert_command::<P, R>(
+            spec,
+            Handlers::Registry(Arc::new(move |registry, params| {
+                let mut context = Context {
+                    registry,
+                    state: PhantomData,
+                };
+                call(|p| handler(&mut context, p), params)
+            })),
         )
     }
 
@@ -272,13 +381,19 @@ impl Registry {
                 ));
             }
         }
-        (command.handler)(&mut self.slots, params)
+        match &command.handler {
+            Handlers::Slots(handler) => handler(&mut self.slots, params),
+            Handlers::Registry(handler) => {
+                let handler = Arc::clone(handler);
+                handler(self, params)
+            }
+        }
     }
 
     fn insert_command<P: JsonSchema, R: JsonSchema>(
         &mut self,
         spec: CommandSpec,
-        handler: Handler,
+        handler: Handlers,
     ) -> Result<(), RegisterError> {
         if !is_valid_name(&spec.name) {
             return Err(RegisterError::InvalidName(spec.name));

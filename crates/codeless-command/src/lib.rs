@@ -27,7 +27,10 @@ mod registry;
 mod string;
 
 pub use error::{Error, code};
-pub use registry::{CommandInfo, CommandSpec, Layer, RegisterError, Registry, Stability};
+pub use registry::{
+    CommandInfo, CommandSpec, Context, Layer, MAX_DISPATCH_DEPTH, RegisterError, Registry,
+    Stability,
+};
 pub use string::{
     CommandStringError, format_command_string, parse_command_args, parse_command_string,
 };

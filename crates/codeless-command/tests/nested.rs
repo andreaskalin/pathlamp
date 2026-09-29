@@ -1,0 +1,152 @@
+//! Handlers that dispatch other commands: `register_with_context`.
+
+use codeless_command::{
+    CommandSpec, Context, Error, Layer, MAX_DISPATCH_DEPTH, RegisterError, Registry, Stability,
+    code,
+};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize, JsonSchema)]
+struct NoParams {}
+
+#[derive(Deserialize, JsonSchema)]
+struct CallParams {
+    method: String,
+}
+
+#[derive(Default)]
+struct Outer(Vec<String>);
+
+#[derive(Default)]
+struct Inner(u32);
+
+fn spec(name: &str) -> CommandSpec {
+    CommandSpec::new(name, Layer::Session, Stability::Stable, "A test command.")
+}
+
+/// `inner.bump` counts in `Inner`; `outer.call` dispatches `method`
+/// and records each result in `Outer`.
+fn registry() -> Registry {
+    let mut registry = Registry::new();
+    registry.insert_state(Outer::default()).unwrap();
+    registry.insert_state(Inner::default()).unwrap();
+    registry
+        .register_with_state(spec("inner.bump"), |inner: &mut Inner, _: NoParams| {
+            inner.0 += 1;
+            Ok::<_, Error>(inner.0)
+        })
+        .unwrap();
+    registry
+        .register_with_context(
+            spec("outer.call"),
+            |ctx: &mut Context<'_, Outer>, p: CallParams| {
+                let result = ctx.dispatch(&p.method, json!({}))?;
+                ctx.state_mut().0.push(result.to_string());
+                Ok::<_, Error>(result)
+            },
+        )
+        .unwrap();
+    registry
+}
+
+#[test]
+fn a_handler_dispatches_another_command_and_gets_its_result() {
+    let mut registry = registry();
+    assert_eq!(
+        registry.dispatch("outer.call", json!({"method": "inner.bump"})),
+        Ok(json!(1))
+    );
+    assert_eq!(
+        registry.dispatch("outer.call", json!({"method": "inner.bump"})),
+        Ok(json!(2))
+    );
+}
+
+#[test]
+fn state_slots_stay_isolated_across_a_nested_dispatch() {
+    let mut registry = registry();
+    registry
+        .dispatch("outer.call", json!({"method": "inner.bump"}))
+        .unwrap();
+    assert_eq!(registry.state::<Inner>().unwrap().0, 1);
+    assert_eq!(registry.state::<Outer>().unwrap().0, ["1"]);
+}
+
+#[test]
+fn a_nested_call_to_an_unknown_method_surfaces_its_error() {
+    let mut registry = registry();
+    let error = registry
+        .dispatch("outer.call", json!({"method": "view.scroll"}))
+        .unwrap_err();
+    assert_eq!(error.code(), code::UNKNOWN_METHOD);
+    assert!(registry.state::<Outer>().unwrap().0.is_empty());
+}
+
+#[test]
+fn a_nested_call_is_validated_like_an_external_one() {
+    let mut registry = Registry::new();
+    registry.insert_state(Outer::default()).unwrap();
+    registry
+        .register(spec("test.echo"), |p: CallParams| Ok::<_, Error>(p.method))
+        .unwrap();
+    registry
+        .register_with_context(
+            spec("test.bad"),
+            |ctx: &mut Context<'_, Outer>, _: NoParams| {
+                ctx.dispatch("test.echo", json!({"method": "x", "zap": 1}))
+            },
+        )
+        .unwrap();
+    let error = registry.dispatch("test.bad", json!({})).unwrap_err();
+    assert_eq!(error.kind(), "rpc.unknown_param");
+}
+
+#[test]
+fn nesting_deeper_than_the_limit_is_error_1000() {
+    let mut registry = Registry::new();
+    registry.insert_state(Inner::default()).unwrap();
+    registry
+        .register_with_context(
+            spec("test.recurse"),
+            |ctx: &mut Context<'_, Inner>, _: NoParams| {
+                ctx.state_mut().0 += 1;
+                ctx.dispatch("test.recurse", json!({}))
+            },
+        )
+        .unwrap();
+    let error = registry.dispatch("test.recurse", json!({})).unwrap_err();
+    assert_eq!(error.code(), code::INTERNAL);
+    assert_eq!(error.kind(), "rpc.recursion_limit");
+    let calls = registry.state::<Inner>().unwrap().0;
+    assert_eq!(calls as usize, MAX_DISPATCH_DEPTH + 1);
+}
+
+#[test]
+fn the_depth_is_restored_after_the_limit_is_hit() {
+    let mut registry = registry();
+    registry
+        .register_with_context(
+            spec("test.recurse"),
+            |ctx: &mut Context<'_, Inner>, _: NoParams| ctx.dispatch("test.recurse", json!({})),
+        )
+        .unwrap();
+    registry.dispatch("test.recurse", json!({})).unwrap_err();
+    assert_eq!(
+        registry.dispatch("outer.call", json!({"method": "inner.bump"})),
+        Ok(json!(1))
+    );
+}
+
+#[test]
+fn a_context_command_needs_its_state_slot_first() {
+    let mut registry = Registry::new();
+    let error = registry
+        .register_with_context(
+            spec("outer.call"),
+            |_: &mut Context<'_, Outer>, _: NoParams| Ok::<_, Error>(Value::Null),
+        )
+        .unwrap_err();
+    assert!(matches!(error, RegisterError::MissingState { .. }));
+}
