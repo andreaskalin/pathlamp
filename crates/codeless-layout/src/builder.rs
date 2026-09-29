@@ -260,19 +260,13 @@ impl<'a> Builder<'a> {
             self.break_line(source.start, source.end);
             return;
         }
-        let open = self.open.as_mut().expect("a line is open");
-        let (text, width) = if g == "\t" {
-            let width = next_tab_stop(open.col, self.options.tab_width) - open.col;
-            open.last = " ".to_string();
-            (" ".repeat(width), width)
-        } else {
-            let text = sanitise(g).into_owned();
-            let joined = format!("{}{text}", open.last);
-            let measure = |s: &str| width_of(s, self.options.width);
-            let width = measure(&joined).saturating_sub(measure(&open.last));
-            open.last = graphemes(&joined).last().unwrap_or_default().to_string();
-            (text, width)
+        let (col, last) = {
+            let open = self.open.as_ref().expect("a line is open");
+            (open.col, open.last.clone())
         };
+        let (text, width, last) = self.measure(g, col, &last);
+        let open = self.open.as_mut().expect("a line is open");
+        open.last = last;
         open.items.push(Item {
             text,
             width,
@@ -283,18 +277,83 @@ impl<'a> Builder<'a> {
         open.col += width;
     }
 
-    fn prefix_width(&self, prefix: &[Prefix]) -> usize {
-        prefix
-            .iter()
-            .map(|p| width_of(&sanitise(&p.text), self.options.width))
-            .sum()
+    /// The text and display width `g` adds at column `col` of a line
+    /// whose last grapheme so far is `last`, and the new last grapheme.
+    fn measure(&self, g: &str, col: usize, last: &str) -> (String, usize, String) {
+        if g == "\t" {
+            let width = next_tab_stop(col, self.options.tab_width) - col;
+            return (" ".repeat(width), width, " ".to_string());
+        }
+        let text = sanitise(g).into_owned();
+        let joined = format!("{last}{text}");
+        let measure = |s: &str| width_of(s, self.options.width);
+        let width = measure(&joined).saturating_sub(measure(last));
+        let last = graphemes(&joined).last().unwrap_or_default().to_string();
+        (text, width, last)
     }
 
-    /// Add one physical line: `prefix`, then `items`, whose source runs
-    /// from `start` to `end`.
-    fn emit(&mut self, block: &str, prefix: &[Prefix], items: Vec<Item>, start: usize, end: usize) {
-        let mut runs: Vec<Run> = Vec::new();
-        let mut units: Vec<Unit> = Vec::new();
+    /// The graphemes of `s` as `push` would add them to a new line, with
+    /// the text and display width of each. `s` holds no line ending.
+    pub fn cells(&self, s: &str) -> Vec<(String, usize)> {
+        let (mut col, mut last) = (0, String::new());
+        graphemes(s)
+            .map(|g| {
+                let (text, width, next) = self.measure(g, col, &last);
+                col += width;
+                last = next;
+                (text, width)
+            })
+            .collect()
+    }
+
+    /// The width of the context prefixes on any line, the widest of the
+    /// plain and the lead versions.
+    pub fn context_width(&self) -> usize {
+        let plain: usize = self.prefix_width(&self.context);
+        let led = self
+            .lead
+            .iter()
+            .map(|(at, lead)| {
+                self.prefix_width(&self.context[..*at])
+                    + self.prefix_width(lead)
+                    + self.prefix_width(&self.context[*at + 1..])
+            })
+            .max()
+            .unwrap_or(0);
+        plain.max(led)
+    }
+
+    /// Add a finished physical line: the context prefixes, then `runs`
+    /// with their `units` (columns counted from the end of the prefix),
+    /// whose source runs from `start` to `end`.
+    pub fn line(
+        &mut self,
+        block: &str,
+        mut runs: Vec<Run>,
+        units: Vec<Unit>,
+        start: usize,
+        end: usize,
+    ) {
+        debug_assert!(self.open.is_none(), "a line is open");
+        let prefix = self.context_prefixes(true);
+        let (mut all_runs, mut all_units, offset) = self.prefix_parts(&prefix);
+        all_runs.append(&mut runs);
+        all_units.extend(units.into_iter().map(|u| Unit {
+            col: u.col + offset,
+            ..u
+        }));
+        self.lines.push(Line {
+            runs: all_runs,
+            source: self.range(start, end.max(start)),
+            block: block.to_string(),
+        });
+        self.units.push(all_units);
+    }
+
+    /// The runs and units of `prefix`, and its width.
+    fn prefix_parts(&self, prefix: &[Prefix]) -> (Vec<Run>, Vec<Unit>, usize) {
+        let mut runs = Vec::new();
+        let mut units = Vec::new();
         let mut col = 0;
         for p in prefix {
             let text = sanitise(&p.text).into_owned();
@@ -314,6 +373,20 @@ impl<'a> Builder<'a> {
             });
             col += width;
         }
+        (runs, units, col)
+    }
+
+    fn prefix_width(&self, prefix: &[Prefix]) -> usize {
+        prefix
+            .iter()
+            .map(|p| width_of(&sanitise(&p.text), self.options.width))
+            .sum()
+    }
+
+    /// Add one physical line: `prefix`, then `items`, whose source runs
+    /// from `start` to `end`.
+    fn emit(&mut self, block: &str, prefix: &[Prefix], items: Vec<Item>, start: usize, end: usize) {
+        let (mut runs, mut units, mut col) = self.prefix_parts(prefix);
         let text_start = runs.len();
         for item in items {
             let mergeable = runs.len() > text_start;

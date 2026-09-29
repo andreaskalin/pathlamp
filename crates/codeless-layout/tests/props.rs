@@ -119,6 +119,8 @@ fn listish() -> impl Strategy<Value = String> {
         1 => lit("[x] task done"),
         1 => lit("x\n\n  second paragraph here"),
         1 => lit("x\n\n  ```\n  code\n  ```"),
+        1 => lit("x\n\n  ```rust\n  a rather long line of code\n\tx\n  ```"),
+        1 => lit("x\n\n      indented code\n      more"),
         1 => lit("日本語 日本語 日本語"),
         1 => lit(""),
     ];
@@ -151,6 +153,8 @@ fn quoteish() -> impl Strategy<Value = String> {
     let leaf = prop_oneof![
         5 => text,
         1 => lit("```\ncode line\n```"),
+        1 => lit("```rust\na rather long line of code\n\n\tx\x1b\n```"),
+        1 => lit("    indented code\n    more"),
         1 => lit("# head"),
     ];
     let alert = prop_oneof![
@@ -230,7 +234,7 @@ fn oracle(b: &Block) -> Vec<String> {
 /// The widths layout is checked at; `WIDE` is wider than any line, so
 /// nothing wraps and lines equal the oracle's exactly.
 const WIDTHS: [usize; 6] = [1, 2, 5, 20, 80, WIDE];
-const WIDE: usize = 100_000;
+const WIDE: usize = 5_000;
 
 fn lay(d: &Document, w: usize) -> Layout {
     layout(d, w, &LayoutOptions::default(), Glyphs::Unicode)
@@ -345,6 +349,12 @@ fn cells_round_trip(d: &Document, l: &Layout, strict: bool) -> Result<(), TestCa
         for col in prefix_width(line)..width(line) {
             let at = Cell { line: i, col };
             let o = l.map.to_source(at);
+            if matches!(b.kind, BlockKind::Code { .. }) {
+                // A code frame's borders and padding map to nothing.
+                if o.is_none() {
+                    continue;
+                }
+            }
             prop_assert!(o.is_some(), "cell {:?} maps nowhere", at);
             let o = o.unwrap();
             prop_assert!(

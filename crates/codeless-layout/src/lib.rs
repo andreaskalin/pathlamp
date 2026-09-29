@@ -36,7 +36,7 @@
 //! | `link` | link text, and a link leaf without its own class |
 //! | `image` | an image's alt text |
 //! | `code.inline`, `html.inline`, `footnote.ref`, … | a span's own class, passed through unchanged |
-//! | `code.block` | the source lines of a code block (fallback) |
+//! | `code.block`, `code.frame`, `code.lang` | a code block's code, its border glyphs, and its language label (see `code.rs`) |
 //! | `html.block` | the source lines of an HTML block (fallback) |
 //! | `heading.N`, `heading.N.prefix`, `heading.N.<class>` | a heading's text, its kept `#` prefix, and inline markup inside it (see `heading.rs`) |
 //! | `prefix` | generic indentation (a hanging indent) |
@@ -44,14 +44,14 @@
 //! | `alert.<kind>.title` | an alert's label line |
 //! | `rule` | the run of a horizontal rule |
 //!
-//! Later stories add theirs (frames).
+//! Later stories add theirs.
 //!
 //! # Block dispatch
 //!
 //! `lay_out_block` is one `match` on [`BlockKind`] that calls one
 //! module per kind. Paragraphs
-//! (`paragraph.rs`), headings and rules (`heading.rs`) have their own
-//! modules. A paragraph:
+//! (`paragraph.rs`), headings and rules (`heading.rs`) and code
+//! (`code.rs`) have their own modules. A paragraph:
 //! its inline spans, split into runs at nested spans, with a new line at
 //! each `break` span. Every other kind goes to `fallback.rs` until its
 //! own story replaces its arm with its own module (`heading.rs`,
@@ -93,6 +93,7 @@
 //! [`Layout`].
 
 mod builder;
+mod code;
 mod fallback;
 mod heading;
 mod inline;
@@ -260,7 +261,7 @@ pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
         // item outside one.
         BlockKind::Item { .. } => fallback::lay_out(b, text, block),
         BlockKind::Quote | BlockKind::Alert { .. } => quote::lay_out(b, text, block),
-        BlockKind::Code { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Code { .. } => code::lay_out(b, text, block),
         BlockKind::Table { .. } => fallback::lay_out(b, text, block),
         BlockKind::Rule => heading::lay_out_rule(b, block),
         BlockKind::Image => fallback::lay_out(b, text, block),

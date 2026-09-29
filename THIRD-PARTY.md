@@ -146,3 +146,12 @@ Code copied or adapted from other projects, with its licence and origin.
   above the function. Changes: it takes and returns `Color` and adjusts
   only `Rgb` (named colours pass through) instead of markless's
   `InlineColor`.
+* `emit_code_block` (the shape of a framed code block: `┌ lang ───┐`,
+  `│ code │`, `└───┘`), from markless 0.9.29
+  (`src/document/parser.rs`), https://github.com/jvanderberg/markless,
+  MIT, Copyright (c) 2026 Josh V. Ported to
+  `crates/codeless-layout/src/code.rs` (`frame_line`), with the notice
+  in its doc comment. Changes: the frame is exactly the layout width
+  instead of the longest line plus three columns, long lines wrap inside
+  it instead of being clipped, a label too long is cut, an ASCII glyph
+  set, and a source mapping for the border lines.

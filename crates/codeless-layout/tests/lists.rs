@@ -139,7 +139,7 @@ fn non_paragraph_children_are_laid_out_under_the_hanging_indent() {
     let t = texts(&l);
     assert_eq!(t[0], "• a");
     assert!(t[2..].iter().all(|s| s.starts_with("  ")), "{t:?}");
-    assert!(t.iter().any(|s| s.trim() == "x"));
+    assert!(t.iter().any(|s| s.trim_start().starts_with("│ x")), "{t:?}");
 }
 
 #[test]

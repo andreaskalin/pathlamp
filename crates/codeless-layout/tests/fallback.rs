@@ -5,31 +5,6 @@ mod common;
 use common::{doc, lay, texts};
 
 #[test]
-fn a_code_block_lays_out_its_source_lines() {
-    let md = "```rust\nfn x() {\n\n}\n```";
-    let l = lay(&doc(md));
-    assert_eq!(texts(&l), vec!["```rust", "fn x() {", "", "}", "```"]);
-    assert!(
-        l.lines
-            .iter()
-            .flat_map(|l| &l.runs)
-            .all(|r| r.class == "code.block")
-    );
-    let src: Vec<_> = l
-        .lines
-        .iter()
-        .map(|line| &md[line.source.start.offset..line.source.end.offset])
-        .collect();
-    assert_eq!(src, vec!["```rust", "fn x() {", "", "}", "```"]);
-}
-
-#[test]
-fn source_lines_are_sanitised() {
-    let l = lay(&doc("```\na\x1bb\tc\n```"));
-    assert_eq!(texts(&l)[1], "a^[b    c");
-}
-
-#[test]
 fn container_children_are_laid_out_with_their_own_ids() {
     // A footnote has no layout of its own yet; its children keep their ids.
     let l = lay(&doc("text[^1]\n\n[^1]: one\n\n    two"));
