@@ -342,6 +342,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "session.close",
             "term.caps",
             "term.suspend",
+            "view.cursor",
             "view.goto",
             "view.info",
             "view.redraw",

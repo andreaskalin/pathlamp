@@ -133,4 +133,7 @@ pub struct Style {
     pub italic: bool,
     pub underline: Underline,
     pub strikethrough: bool,
+    /// Swaps the foreground and the background the terminal has. An
+    /// attribute, not a colour: themes still set no background.
+    pub reverse: bool,
 }

@@ -43,7 +43,7 @@ fn document() -> PathBuf {
 }
 
 /// The rows `codeless render` gives `file` at `size`, padded with blank
-/// rows to the screen's height.
+/// rows to the document's height: the screen's, less the status line.
 fn expected(file: &Path, size: Size) -> Vec<String> {
     let output = Command::new(codeless())
         .args(["render", "--width", &size.cols.to_string()])
@@ -54,15 +54,21 @@ fn expected(file: &Path, size: Size) -> Vec<String> {
     let text = String::from_utf8(output.stdout).unwrap();
     let mut rows: Vec<String> = text
         .lines()
-        .take(usize::from(size.rows))
+        .take(usize::from(size.rows) - 1)
         .map(str::to_owned)
         .collect();
-    rows.resize(usize::from(size.rows), String::new());
+    rows.resize(usize::from(size.rows) - 1, String::new());
     rows
 }
 
 fn showing(expected: &[String]) -> impl Fn(&Screen) -> bool + '_ {
-    move |screen| screen.rows() == expected
+    move |screen| document_rows(screen) == expected
+}
+
+/// The rows of the screen above the status line.
+fn document_rows(screen: &Screen) -> &[String] {
+    let rows = screen.rows();
+    &rows[..rows.len() - 1]
 }
 
 fn viewing(file: &Path) -> Harness {
@@ -131,7 +137,7 @@ fn a_burst_of_bytes_right_after_a_resize_leaves_the_same_screen_as_a_settled_res
         harness.wait_for(showing(&want), TIMEOUT).unwrap();
     }
     assert_eq!(settled.screen(), queued.screen());
-    assert_eq!(queued.screen().rows(), want);
+    assert_eq!(document_rows(&queued.screen()), want);
 }
 
 #[test]
@@ -142,7 +148,7 @@ fn a_burst_delivered_bytewise_after_a_resize_is_not_misread() {
     harness.resize(WIDE).unwrap();
     harness.send_bytewise(b"\x1b[Ajk\x1b[B").unwrap();
     let screen = harness.wait_for(showing(&want), TIMEOUT).unwrap();
-    assert_eq!(screen.rows(), want);
+    assert_eq!(document_rows(&screen), want);
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
 }

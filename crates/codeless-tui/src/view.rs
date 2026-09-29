@@ -14,6 +14,12 @@
 //! `codeless_term::frame`. Nothing here wraps, styles or sanitises text
 //! itself: runs arrive sanitised from the layout.
 //!
+//! The last row of the screen is kept for the status line; the rows
+//! above it, `height - 1` of them, show the document. The view has
+//! a cursor line ([`crate::cursor`]) in the layout, separate from the
+//! top line, drawn with the `cursor.line` overlay of the theme: its
+//! modifiers are merged on top of the style each run of the line has.
+//!
 //! [`render`] is the one renderer: the terminal client and the virtual
 //! client both draw its buffer, and `view.render` returns its text.
 
@@ -27,7 +33,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::style::cell_style;
+use crate::motion::percent_of_line;
+use crate::style::{cell_style, overlaid};
 
 /// A client's size in character cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,8 +62,18 @@ pub struct ViewState {
     /// The first layout line on screen, counted from 0. The motions of
     /// [`crate::motion`] move it.
     pub(crate) top: usize,
-    theme: Theme,
+    /// The current line, as a layout line counted from 0. The cursor
+    /// commands and the motions move it.
+    pub(crate) cursor: usize,
+    /// How many lines the cursor keeps from the top and the bottom of
+    /// the document rows, while the viewport can still scroll.
+    margin: usize,
+    pub(crate) theme: Theme,
 }
+
+/// How many lines a cursor keeps from the edges of the viewport unless
+/// a client says otherwise.
+pub const DEFAULT_MARGIN: usize = 2;
 
 impl Default for ViewState {
     /// Detached, with no document, in the built-in `dark` theme.
@@ -67,6 +84,8 @@ impl Default for ViewState {
             layout: Layout::default(),
             source_lines: 0,
             top: 0,
+            cursor: 0,
+            margin: DEFAULT_MARGIN,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
         }
     }
@@ -86,6 +105,68 @@ impl ViewState {
         if width_changed {
             self.relayout();
         }
+        self.settle();
+    }
+
+    /// Sets how many lines the cursor keeps from the top and the bottom
+    /// of the viewport (the client option `margin`, default
+    /// [`DEFAULT_MARGIN`]). A margin too big for the screen is kept
+    /// below half of its document rows.
+    pub fn set_margin(&mut self, margin: usize) {
+        self.margin = margin;
+    }
+
+    /// The rows the document has on the attached client's screen: all
+    /// but the status line.
+    pub(crate) fn doc_rows(&self) -> Result<usize, Error> {
+        let height = usize::from(self.client_size()?.height);
+        Ok(height.saturating_sub(1))
+    }
+
+    /// The margin in effect on `rows` rows of document.
+    pub(crate) fn effective_margin(&self, rows: usize) -> usize {
+        self.margin.min(rows.saturating_sub(1) / 2)
+    }
+
+    /// The last top line that fills the document rows.
+    pub(crate) fn last_top(&self, rows: usize) -> usize {
+        self.layout.lines.len().saturating_sub(rows)
+    }
+
+    /// Scrolls the viewport just far enough for the cursor to be `margin`
+    /// lines from its edges, but not past the last full screen; a top
+    /// already past it (a heading near the end) is left where it is.
+    pub(crate) fn reveal_cursor(&mut self, rows: usize) {
+        let margin = self.effective_margin(rows);
+        let highest = self.cursor.saturating_sub(margin);
+        let lowest = (self.cursor + margin + 1)
+            .saturating_sub(rows)
+            .min(self.last_top(rows));
+        self.top = self.top.min(highest).max(lowest);
+    }
+
+    /// Brings the top and the cursor back inside the document and the
+    /// document rows, after the layout or the screen changed: the view
+    /// never shows past the end of the document.
+    fn settle(&mut self) {
+        let Some(size) = self.size else { return };
+        let rows = usize::from(size.height).saturating_sub(1);
+        let lines = self.layout.lines.len();
+        self.top = self.top.min(self.last_top(rows));
+        let last = self
+            .top
+            .saturating_add(rows.max(1) - 1)
+            .min(lines.saturating_sub(1));
+        self.cursor = self.cursor.clamp(self.top, last.max(self.top));
+    }
+
+    /// The source line, from 1, that the cursor's layout line starts on;
+    /// `None` while there is no document.
+    pub(crate) fn cursor_source_line(&self) -> Option<usize> {
+        self.layout
+            .lines
+            .get(self.cursor)
+            .map(|line| line.source.start.line)
     }
 
     /// Opens the document `doc.parse` returned (its whole result,
@@ -117,7 +198,9 @@ impl ViewState {
             )
         }));
         self.top = 0;
+        self.cursor = 0;
         self.relayout();
+        self.settle();
         Ok(())
     }
 
@@ -144,15 +227,12 @@ impl ViewState {
         })
     }
 
-    /// How much of the document is at or above the last row on screen,
-    /// in percent, rounded down; 100 when the rest of it fits.
-    fn percent(&self, size: Size) -> u8 {
-        let total = self.layout.lines.len();
-        let seen = self.top + usize::from(size.height);
-        if seen >= total {
-            return 100;
-        }
-        u8::try_from(seen * 100 / total).expect("below 100")
+    /// The cursor's position in the document in percent: what
+    /// `view.goto target=percent` would go back to; see
+    /// [`crate::motion::percent_of_line`]. 0 with no document.
+    pub(crate) fn percent(&self) -> u8 {
+        self.cursor_source_line()
+            .map_or(0, |line| percent_of_line(line, self.source_lines))
     }
 }
 
@@ -175,15 +255,23 @@ pub fn open_file(session: &mut Session, path: &str, glyphs: Glyphs) -> Result<()
 }
 
 /// Renders the view at `size`: the layout lines from the top line on,
-/// one per row, each run in its class's style. Pure: the same state
-/// gives the same buffer, whichever client draws it.
+/// one per row above the last, which is kept for the status line, each
+/// run in its class's style (the cursor line with the `cursor.line`
+/// overlay on top). Pure: the same state gives the same
+/// buffer, whichever client draws it.
 pub fn render(view: &ViewState, size: Size) -> Buffer {
     let mut buffer = Buffer::empty(Rect::new(0, 0, size.width, size.height));
-    let lines = view.layout.lines.iter().skip(view.top);
-    for (y, line) in (0..size.height).zip(lines) {
+    let rows = size.height.saturating_sub(1);
+    let overlay = view.theme.resolve("cursor.line");
+    let lines = view.layout.lines.iter().enumerate().skip(view.top);
+    for (y, (index, line)) in (0..rows).zip(lines) {
         let mut x = 0;
         for run in &line.runs {
-            let style = cell_style(&view.theme.resolve(&run.class));
+            let mut style = view.theme.resolve(&run.class);
+            if index == view.cursor {
+                style = overlaid(style, &overlay);
+            }
+            let style = cell_style(&style);
             (x, _) = buffer.set_stringn(x, y, &run.text, usize::from(size.width), style);
         }
     }
@@ -232,10 +320,12 @@ struct InfoResult {
     size: InfoSize,
     /// The first line of the document's layout on screen, counted from 0.
     top: usize,
-    /// The cursor line; null while the view has no cursor line.
+    /// The cursor line, the source line from 1 that the current layout
+    /// line starts on; null while no document is open.
     cursor: Option<usize>,
-    /// How much of the document is at or above the last row on screen,
-    /// in percent, rounded down; 100 when the rest of it fits.
+    /// The cursor's position in percent of the document, as
+    /// `view.goto target=percent` would go back to it: 0 on the first
+    /// line, 100 on the last.
     percent: u8,
     /// The names of the open panes; none yet.
     panes: Vec<String>,
@@ -247,6 +337,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(ViewState::default())?;
     crate::motion::register(registry)?;
     crate::redraw::register(registry)?;
+    crate::cursor::register(registry)?;
     registry.register_with_state(
         CommandSpec::new(
             "view.render",
@@ -269,10 +360,11 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::View,
             Stability::Unstable,
             "Returns the attached client's view: its size, the top line \
-             (counted from 0), the cursor line (null while there is none), \
-             how much of the document is at or above the last row in \
-             percent, and the open panes. Error 1006 (view.no_client) when \
-             no client is attached.",
+             (counted from 0), the cursor's source line (from 1; null \
+             while no document is open), the cursor's position in percent \
+             (what `view.goto target=percent` goes back to), and the open \
+             panes. Error 1006 (view.no_client) when no client is \
+             attached.",
         ),
         |view: &mut ViewState, _: NoParams| {
             let size = view.client_size()?;
@@ -282,8 +374,8 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     rows: size.height,
                 },
                 top: view.top,
-                cursor: None,
-                percent: view.percent(size),
+                cursor: view.cursor_source_line(),
+                percent: view.percent(),
                 panes: Vec::new(),
             })
         },

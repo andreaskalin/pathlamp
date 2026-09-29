@@ -62,15 +62,21 @@ fn expected_screen(file: &Path) -> Vec<String> {
     let text = String::from_utf8(output.stdout).unwrap();
     let mut rows: Vec<String> = text
         .lines()
-        .take(usize::from(SIZE.rows))
+        .take(usize::from(SIZE.rows) - 1)
         .map(|line| line.chars().filter(|c| !UNSEEN.contains(c)).collect())
         .collect();
-    rows.resize(usize::from(SIZE.rows), String::new());
+    rows.resize(usize::from(SIZE.rows) - 1, String::new());
     rows
 }
 
 fn showing(expected: &[String]) -> impl Fn(&Screen) -> bool + '_ {
-    move |screen| screen.rows() == expected
+    move |screen| document_rows(screen) == expected
+}
+
+/// The rows of the screen above the status line.
+fn document_rows(screen: &Screen) -> &[String] {
+    let rows = screen.rows();
+    &rows[..rows.len() - 1]
 }
 
 /// codeless viewing `file` as the direct child of the harness, once the

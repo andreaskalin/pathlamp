@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 
 const WIDTH: u16 = 40;
 const HEIGHT: u16 = 10;
+/// The rows of document: the last row is the status line.
+const DOC: u16 = HEIGHT - 1;
 
 fn caps() -> Caps {
     detect(
@@ -117,7 +119,7 @@ fn plain_line_count(text: &str) -> usize {
 
 /// The last position that still fills the screen.
 fn last_top(text: &str) -> u64 {
-    (plain_line_count(text) - usize::from(HEIGHT)) as u64
+    (plain_line_count(text) - usize::from(DOC)) as u64
 }
 
 const MIXED: &str = "# Title
@@ -169,15 +171,15 @@ fn scroll_page_and_half_page_move_by_the_height_and_half_of_it() {
     let path = temp_file("scroll-page.md", &paragraphs(30));
     let mut view = viewing(&path);
     ok(&mut view, "view.scroll", json!({"unit": "page"}));
-    assert_eq!(top(&mut view), u64::from(HEIGHT));
+    assert_eq!(top(&mut view), u64::from(DOC));
     ok(&mut view, "view.scroll", json!({"unit": "half_page"}));
-    assert_eq!(top(&mut view), u64::from(HEIGHT) + u64::from(HEIGHT) / 2);
+    assert_eq!(top(&mut view), u64::from(DOC) + u64::from(DOC) / 2);
     ok(
         &mut view,
         "view.scroll",
         json!({"unit": "half_page", "count": -1}),
     );
-    assert_eq!(top(&mut view), u64::from(HEIGHT));
+    assert_eq!(top(&mut view), u64::from(DOC));
     ok(
         &mut view,
         "view.scroll",
@@ -206,7 +208,7 @@ fn goto_top_bottom_and_percent_land_on_line_1_the_last_line_and_the_midpoint() {
     assert_eq!(top(&mut view), last_top(&text));
     assert_eq!(result["top"], last_top(&text));
     let rows = ok(&mut view, "view.render", json!({}))["lines"].clone();
-    assert_eq!(rows[usize::from(HEIGHT) - 1], "Paragraph 61");
+    assert_eq!(rows[usize::from(DOC) - 1], "Paragraph 61");
 
     let result = ok(&mut view, "view.goto", json!({"target": "top"}));
     assert_eq!(top(&mut view), 0);
@@ -295,11 +297,11 @@ fn a_typed_count_multiplies_a_bound_scroll_count() {
     feed(&mut view, "3 k");
     assert_eq!(top(&mut view), 2);
     feed(&mut view, "space");
-    assert_eq!(top(&mut view), 2 + u64::from(HEIGHT));
+    assert_eq!(top(&mut view), 2 + u64::from(DOC));
     feed(&mut view, "b");
     assert_eq!(top(&mut view), 2);
     feed(&mut view, "d");
-    assert_eq!(top(&mut view), 2 + u64::from(HEIGHT) / 2);
+    assert_eq!(top(&mut view), 2 + u64::from(DOC) / 2);
     feed(&mut view, "u");
     assert_eq!(top(&mut view), 2);
 }
@@ -403,7 +405,7 @@ fn scrolling_past_either_end_stops_at_the_boundary() {
     let info = ok(&mut view, "view.info", json!({}));
     assert_eq!(info["percent"], 100);
     let rows = ok(&mut view, "view.render", json!({}))["lines"].clone();
-    assert_eq!(rows[usize::from(HEIGHT) - 1], "Paragraph 30");
+    assert_eq!(rows[usize::from(DOC) - 1], "Paragraph 30");
 }
 
 #[test]

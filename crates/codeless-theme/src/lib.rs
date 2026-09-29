@@ -6,7 +6,8 @@
 //!
 //! A [`Style`] is a foreground [`Color`] (16 named ANSI colours or
 //! `Rgb`) plus bold, italic, underline (none, single, curly) and
-//! strikethrough. There is deliberately no background field: colours
+//! strikethrough and reverse (an attribute: the terminal swaps its own
+//! colours, so themes still set no background). There is deliberately no background field: colours
 //! exist only as foregrounds, and degradation to the terminal happens
 //! later, once, in `codeless-term`.
 //!
@@ -17,6 +18,15 @@
 //! repeatedly (`heading.1.prefix` -> `heading.1` -> `heading`), then
 //! falls back to `text`.
 //!
+//! # Overlay classes
+//!
+//! `cursor.line` is not the class of any run: it is an overlay for the
+//! run classes of the current line. A client merges its modifiers on
+//! top of the style each run resolves to (bold is added, a colour the
+//! overlay sets replaces the run's, nothing is taken away), so the
+//! current line keeps every colour and modifier of its runs. The
+//! built-in themes make it bold and set no colour.
+//!
 //! # Theme file schema (TOML)
 //!
 //! ```toml
@@ -25,7 +35,7 @@
 //!
 //! [classes."heading.1"]    # one table per class; replaces that class
 //! fg = "bright-blue"       # name, or "#rrggbb"
-//! bold = true              # bold / italic / strikethrough: default false
+//! bold = true              # bold / italic / strikethrough / reverse: default false
 //! underline = "curly"      # "none" (default) | "single" | "curly"
 //! ```
 //!

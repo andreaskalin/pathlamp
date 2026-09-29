@@ -307,3 +307,43 @@ fn indexed_colour_deserialises_in_a_theme_file() {
     let t = Theme::from_toml("[classes.text]\nfg = \"indexed:33\"\n").unwrap();
     assert_eq!(t.resolve("text").fg, Some(Color::Indexed(33)));
 }
+
+#[test]
+fn reverse_is_an_attribute_a_theme_file_can_set() {
+    let user = Theme::from_toml("[classes.link]\nreverse = true\n").unwrap();
+    let style = user.resolve("link");
+    assert!(style.reverse);
+    assert_eq!(style.fg, None);
+    assert!(!dark().resolve("link").reverse);
+}
+
+#[test]
+fn the_cursor_line_overlay_is_bold_and_changes_no_colour() {
+    for theme in [dark(), light()] {
+        let style = theme.resolve("cursor.line");
+        assert!(style.bold, "{}", theme.name());
+        assert_eq!(
+            style,
+            codeless_theme::Style {
+                bold: true,
+                ..Default::default()
+            }
+        );
+    }
+}
+
+#[test]
+fn the_status_classes_are_reverse_and_the_position_is_kept_apart() {
+    for theme in [dark(), light()] {
+        for class in [
+            "status",
+            "status.pending",
+            "status.message",
+            "status.position",
+        ] {
+            assert!(ELEMENT_CLASSES.contains(&class), "{class}");
+            assert!(theme.resolve(class).reverse, "{class} in {}", theme.name());
+        }
+        assert!(theme.resolve("status.position").bold);
+    }
+}

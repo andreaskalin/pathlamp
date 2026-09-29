@@ -50,12 +50,17 @@ fn viewing(path: &str, size: Size, color: ColorDepth, glyphs: Glyphs) -> EventLo
 
 /// Dispatches `method` through the loop, as a client would.
 fn call(event_loop: &mut EventLoop, method: &str) -> Value {
+    dispatch(event_loop, method, json!({}))
+}
+
+/// Dispatches `method` with `params` through the loop.
+fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
     let (reply, answer) = mpsc::channel();
     event_loop
         .sender()
         .send(Event::Command {
             method: method.into(),
-            params: json!({}),
+            params,
             reply: Some(reply),
         })
         .unwrap();
@@ -63,8 +68,13 @@ fn call(event_loop: &mut EventLoop, method: &str) -> Value {
     answer.try_recv().unwrap().unwrap()
 }
 
+/// The rows of document `view.render` returns: all but the status line
+/// on the last row.
 fn render(event_loop: &mut EventLoop) -> Vec<String> {
-    serde_json::from_value(call(event_loop, "view.render")["lines"].clone()).unwrap()
+    let mut rows: Vec<String> =
+        serde_json::from_value(call(event_loop, "view.render")["lines"].clone()).unwrap();
+    rows.pop();
+    rows
 }
 
 /// What `codeless render` prints for `path`: `doc.parse`, then
@@ -93,7 +103,7 @@ fn temp_file(name: &str, text: &str) -> PathBuf {
 #[test]
 fn view_render_of_the_blocks_fixture_matches_the_snapshot() {
     let path = fixture("fixtures/markdown/blocks.md");
-    let mut event_loop = viewing(&path, size(40, 80), ColorDepth::Rgb, Glyphs::Unicode);
+    let mut event_loop = viewing(&path, size(40, 81), ColorDepth::Rgb, Glyphs::Unicode);
     insta::assert_snapshot!("blocks_40x80", render(&mut event_loop).join("\n"));
 }
 
@@ -112,7 +122,7 @@ fn view_render_equals_codeless_render_for_the_same_file_width_and_glyphs() {
             for glyphs in [Glyphs::Unicode, Glyphs::Ascii] {
                 let path = fixture(file);
                 let expected = plain(&path, usize::from(width), glyphs);
-                let height = u16::try_from(expected.len()).unwrap();
+                let height = u16::try_from(expected.len()).unwrap() + 1;
                 let mut event_loop = viewing(&path, size(width, height), ColorDepth::Rgb, glyphs);
                 let shown = render(&mut event_loop);
                 assert_eq!(shown.len(), expected.len());
@@ -211,7 +221,7 @@ fn a_true_colour_heading_degrades_to_the_nearest_named_colour_on_16_colours() {
 #[test]
 fn a_fenced_code_block_is_framed_in_the_test_backend() {
     let path = temp_file("fenced.md", "```rust\nfn main() {}\n```\n");
-    let size = size(24, 4);
+    let size = size(24, 5);
     let mut event_loop = viewing(
         path.to_str().unwrap(),
         size,
@@ -219,11 +229,17 @@ fn a_fenced_code_block_is_framed_in_the_test_backend() {
         Glyphs::Unicode,
     );
     let buffer = view::render(event_loop.view_mut(), size);
-    let mut backend = TestBackend::new(size.width, size.height);
-    let cells = buffer.content().iter().enumerate().map(|(i, cell)| {
-        let (x, y) = buffer.pos_of(i);
-        (x, y, cell)
-    });
+    // The rows of document: the status line has the path in it.
+    let mut backend = TestBackend::new(size.width, size.height - 1);
+    let cells = buffer
+        .content()
+        .iter()
+        .enumerate()
+        .map(|(i, cell)| {
+            let (x, y) = buffer.pos_of(i);
+            (x, y, cell)
+        })
+        .filter(|&(_, y, _)| y < size.height - 1);
     backend.draw(cells).unwrap();
     insta::assert_snapshot!("fenced_code_block", backend.to_string());
 }
@@ -231,12 +247,12 @@ fn a_fenced_code_block_is_framed_in_the_test_backend() {
 #[test]
 fn resizing_the_width_re_wraps_the_document() {
     let path = fixture("prompt.md");
-    let mut event_loop = viewing(&path, size(80, 20), ColorDepth::Rgb, Glyphs::Unicode);
+    let mut event_loop = viewing(&path, size(80, 21), ColorDepth::Rgb, Glyphs::Unicode);
     let wide = render(&mut event_loop);
     assert_eq!(wide, plain(&path, 80, Glyphs::Unicode)[..20]);
     event_loop
         .sender()
-        .send(Event::Resize(size(40, 20)))
+        .send(Event::Resize(size(40, 21)))
         .unwrap();
     event_loop.turn().unwrap();
     let narrow = render(&mut event_loop);
@@ -284,22 +300,21 @@ fn a_literal_escape_byte_never_reaches_the_rendered_text_or_the_frame() {
 #[test]
 fn view_info_reports_size_top_cursor_percent_and_panes() {
     let path = fixture("fixtures/markdown/blocks.md");
-    let total = plain(&path, 40, Glyphs::Unicode).len();
     let mut event_loop = viewing(&path, size(40, 10), ColorDepth::Rgb, Glyphs::Unicode);
     assert_eq!(
         call(&mut event_loop, "view.info"),
         json!({
             "size": {"cols": 40, "rows": 10},
             "top": 0,
-            "cursor": null,
-            "percent": 10 * 100 / total,
+            "cursor": 1,
+            "percent": 0,
             "panes": [],
         })
     );
 }
 
 #[test]
-fn view_info_percent_is_100_when_the_whole_document_fits() {
+fn view_info_percent_is_the_cursor_s_position_0_on_the_first_line_and_100_on_the_last() {
     let path = temp_file("short.md", "# Short\n\nOne paragraph.\n");
     let mut event_loop = viewing(
         path.to_str().unwrap(),
@@ -307,6 +322,9 @@ fn view_info_percent_is_100_when_the_whole_document_fits() {
         ColorDepth::Rgb,
         Glyphs::Unicode,
     );
+    assert_eq!(call(&mut event_loop, "view.info")["percent"], 0);
+    let last = json!({"target": "bottom"});
+    dispatch(&mut event_loop, "view.goto", last);
     assert_eq!(call(&mut event_loop, "view.info")["percent"], 100);
 }
 
@@ -337,7 +355,7 @@ fn a_wide_character_is_rendered_once() {
     let path = temp_file("wide.txt", "日本語 text\n");
     let mut event_loop = viewing(
         path.to_str().unwrap(),
-        size(20, 1),
+        size(20, 2),
         ColorDepth::Rgb,
         Glyphs::Unicode,
     );

@@ -17,9 +17,8 @@
 //!   and named colours pass.
 //! * `16`: `Rgb` and `Indexed` become the nearest named colour; named
 //!   colours pass.
-//! * `none`: the foreground is dropped. `Style` has no reverse
-//!   attribute, so mono keeps only bold and underline (and italic and
-//!   strikethrough where `Caps` allows them).
+//! * `none`: the foreground is dropped. Mono keeps bold, reverse and
+//!   underline (and italic and strikethrough where `Caps` allows them).
 //!
 //! # Palettes and metric
 //!
@@ -64,7 +63,7 @@
 //!   map.
 //! * Italic: dropped when `caps.italic` is false. The text stays plain;
 //!   there is no underline substitute.
-//! * Bold is always kept.
+//! * Bold and reverse are always kept.
 //!
 //! # Idempotence
 //!
@@ -114,6 +113,7 @@ pub fn degrade(style: &Style, caps: &Caps) -> Degraded {
             italic: style.italic && caps.italic,
             underline,
             strikethrough: style.strikethrough && caps.strikethrough,
+            reverse: style.reverse,
         },
         decoration: if tilde {
             Decoration::Tilde
@@ -372,6 +372,23 @@ mod tests {
     }
 
     #[test]
+    fn reverse_is_kept_at_every_capability_level_mono_included() {
+        let s = Style {
+            reverse: true,
+            ..Style::default()
+        };
+        for depth in [
+            ColorDepth::None,
+            ColorDepth::Ansi16,
+            ColorDepth::Ansi256,
+            ColorDepth::Rgb,
+        ] {
+            let c = caps(depth, false, UnderlineStyle::None, false);
+            assert!(degrade(&s, &c).style.reverse, "{depth:?}");
+        }
+    }
+
+    #[test]
     fn a_second_pass_finds_nothing_left_to_decorate() {
         let s = Style {
             strikethrough: true,
@@ -404,14 +421,18 @@ mod tests {
                 Just(Underline::Curly)
             ],
             any::<bool>(),
+            any::<bool>(),
         )
-            .prop_map(|(fg, bold, italic, underline, strikethrough)| Style {
-                fg,
-                bold,
-                italic,
-                underline,
-                strikethrough,
-            })
+            .prop_map(
+                |(fg, bold, italic, underline, strikethrough, reverse)| Style {
+                    fg,
+                    bold,
+                    italic,
+                    underline,
+                    strikethrough,
+                    reverse,
+                },
+            )
     }
 
     fn any_caps() -> impl Strategy<Value = Caps> {

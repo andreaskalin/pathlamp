@@ -145,3 +145,20 @@ proptest! {
         prop_assert!(!out.chars().any(|c| c.is_control() && c != '\x1b'));
     }
 }
+
+#[test]
+fn put_draws_reverse_at_every_colour_depth() {
+    let style = Style {
+        reverse: true,
+        ..Style::default()
+    };
+    for depth in [ColorDepth::None, ColorDepth::Ansi16, ColorDepth::Rgb] {
+        let caps = caps(Overrides {
+            color: Some(depth),
+            synchronized_output: Some(false),
+            ..Overrides::default()
+        });
+        let out = bytes(&caps, |f| f.put(0, 0, "x", &style));
+        assert!(out.contains("\x1b[7m"), "{depth:?}: {out:?}");
+    }
+}

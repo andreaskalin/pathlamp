@@ -1,10 +1,22 @@
 //! The motions: `view.scroll` and `view.goto`.
 //!
 //! Both are client-side commands on the [`ViewState`]: they change the
-//! top layout line and nothing else, and are error `1006` without a
+//! top layout line and the cursor line, and are error `1006` without a
 //! client. Both answer `{ top, line }`: the new top, counted from 0 in
-//! layout lines, and the source line (from 1) that top line shows.
+//! layout lines, and the source line (from 1) that top line shows. The
+//! document rows are all but the last row of the screen, which is the
+//! status line.
 //!
+//! * **The cursor.** A scroll moves the viewport and the cursor rides
+//!   along on its screen row; when that puts it inside the scroll margin
+//!   it is pushed out to the margin (the margin does not apply at the
+//!   ends of the document, where the viewport cannot move). What the
+//!   viewport could not scroll, because it is at the end, the cursor
+//!   moves instead, so holding `j` walks it to the last line. A goto
+//!   puts the cursor on the line it goes to: the top of the screen, as
+//!   the top line always was, for `top`, `line`, `percent`, `block` and
+//!   `heading`, and the last line for `bottom`. Block and heading motion
+//!   start from the cursor.
 //! * **Clamping.** Motions never fail at the ends of the document: the
 //!   top stays between 0 and the last position that still fills the
 //!   screen, as in `less` (the last line ends up on the last row). A
@@ -16,7 +28,13 @@
 //!   them (`TextStore::line_count`), so they do not depend on the wrap
 //!   width. Source line N shows at the first layout line whose source
 //!   range holds the start of N; a percent P is source line
-//!   `1 + (lines - 1) * P / 100`. A typed count replaces `value`.
+//!   `1 + (lines - 1) * P / 100` ([`line_of_percent`]). A typed count
+//!   replaces `value`. The status line and `view.info` give the
+//!   percent of the cursor's source line L as the smallest P that goes
+//!   to L, and when L is skipped (a document of more than 101 lines has
+//!   fewer percents than lines) the largest P that goes before it
+//!   ([`percent_of_line`]): `N%` goes back to the cursor's line, or to
+//!   the line just before it, and 0 is the first line, 100 the last.
 //! * **Blocks** are the top-level blocks: the first segment of a layout
 //!   line's block id. A block starts at its first line with text, not
 //!   at the blank lines the layout puts above it, so a code block with
@@ -111,7 +129,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              Error 1006 (view.no_client) when no client is attached.",
         ),
         |view: &mut ViewState, p: ScrollParams| {
-            let height = usize::from(view.client_size()?.height);
+            let height = view.doc_rows()?;
             let step = match p.unit {
                 Unit::Line => 1,
                 Unit::HalfPage => (height / 2).max(1),
@@ -119,7 +137,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             };
             let count = p.count.unwrap_or(1);
             let delta = i128::from(count) * i128::try_from(step).expect("a step fits");
-            view.top = scrolled(view.top, delta, view.layout.lines.len(), height);
+            let top = scrolled(view.top, delta, view.layout.lines.len(), height);
+            let moved = i128::try_from(top).expect("a line fits")
+                - i128::try_from(view.top).expect("a line fits");
+            let row = view.cursor.saturating_sub(view.top);
+            let cursor = i128::try_from(top + row).expect("a line fits") + (delta - moved);
+            view.top = top;
+            view.cursor = usize::try_from(cursor.max(0)).unwrap_or(usize::MAX);
+            keep_cursor_in_margin(view, height);
             Ok::<_, Error>(result(view))
         },
     )?;
@@ -138,17 +163,25 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (view.no_client) when no client is attached.",
         ),
         |view: &mut ViewState, p: GotoParams| {
-            let height = usize::from(view.client_size()?.height);
-            let last_top = view.layout.lines.len().saturating_sub(height);
+            let height = view.doc_rows()?;
+            let last_top = view.last_top(height);
             match p.target {
-                Target::Top => view.top = 0,
-                Target::Bottom => view.top = last_top,
+                Target::Top => {
+                    view.top = 0;
+                    view.cursor = 0;
+                }
+                Target::Bottom => {
+                    view.top = last_top;
+                    view.cursor = first_layout_line(&view.layout, view.source_lines.max(1));
+                }
                 Target::Line => {
                     let line = match p.count.or(p.value) {
                         Some(line) => clamp_to(line, 1, view.source_lines.max(1)),
                         None => view.source_lines.max(1),
                     };
-                    view.top = first_layout_line(&view.layout, line).min(last_top);
+                    let target = first_layout_line(&view.layout, line);
+                    view.top = target.min(last_top);
+                    view.cursor = target;
                 }
                 Target::Percent => {
                     let Some(percent) = p.count.or(p.value) else {
@@ -164,8 +197,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                         ));
                     }
                     let percent = usize::try_from(percent).expect("checked");
-                    let line = 1 + view.source_lines.saturating_sub(1) * percent / 100;
-                    view.top = first_layout_line(&view.layout, line).min(last_top);
+                    let line = line_of_percent(percent, view.source_lines);
+                    let target = first_layout_line(&view.layout, line);
+                    view.top = target.min(last_top);
+                    view.cursor = target;
                 }
                 Target::Block | Target::Heading => {
                     let Some(direction) = p.direction else {
@@ -182,12 +217,59 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     if matches!(direction, Direction::Prev) {
                         count = count.saturating_neg();
                     }
-                    view.top = stepped(&starts, view.top, count);
+                    let target = stepped(&starts, view.cursor, count);
+                    if target != view.cursor {
+                        view.top = target;
+                        view.cursor = target;
+                    }
                 }
             }
             Ok::<_, Error>(result(view))
         },
     )
+}
+
+/// Puts the cursor inside the scroll margin of the viewport, and inside
+/// the viewport, where the viewport still has somewhere to scroll to:
+/// at the top and at the end of the document the cursor may reach the
+/// edge.
+fn keep_cursor_in_margin(view: &mut ViewState, rows: usize) {
+    let lines = view.layout.lines.len();
+    let margin = view.effective_margin(rows);
+    let low = if view.top == 0 { 0 } else { view.top + margin };
+    let last_row = (view.top + rows.max(1) - 1).min(lines.saturating_sub(1));
+    let high = if view.top + rows >= lines {
+        last_row
+    } else {
+        last_row.saturating_sub(margin)
+    };
+    view.cursor = view.cursor.min(high).max(low.min(high));
+    view.cursor = view.cursor.min(lines.saturating_sub(1));
+}
+
+/// The source line P percent of a document of `lines` source lines goes
+/// to: `1 + (lines - 1) * P / 100`.
+pub(crate) fn line_of_percent(percent: usize, lines: usize) -> usize {
+    1 + lines.saturating_sub(1) * percent / 100
+}
+
+/// The percent of the position of source line `line` in a document of
+/// `lines` source lines: the smallest P for which [`line_of_percent`]
+/// is at least `line`; or, when that skips over `line`, the P before.
+/// So `line_of_percent(percent_of_line(L))` is L, or the last line
+/// before L that a percent goes to, and percent 0 is line 1 and 100 the
+/// last line. A document of one line is at 100.
+pub(crate) fn percent_of_line(line: usize, lines: usize) -> u8 {
+    let steps = lines.saturating_sub(1);
+    if steps == 0 {
+        return 100;
+    }
+    let line = line.clamp(1, lines);
+    let mut percent = (100 * (line - 1)).div_ceil(steps);
+    if line_of_percent(percent, lines) > line {
+        percent -= 1;
+    }
+    u8::try_from(percent).expect("at most 100")
 }
 
 fn result(view: &ViewState) -> MotionResult {
@@ -219,7 +301,7 @@ fn scrolled(top: usize, delta: i128, total: usize, height: usize) -> usize {
 /// first with text whose source range holds the line's start, or else
 /// the last line that starts at or before it. Blank spacing lines do
 /// not count: their source is the point where the next block starts.
-fn first_layout_line(layout: &Layout, line: usize) -> usize {
+pub(crate) fn first_layout_line(layout: &Layout, line: usize) -> usize {
     let shows = |l: &Line| {
         let (start, end) = (l.source.start, l.source.end);
         // An end at column 1 is the start of the next line, not on it.
@@ -301,4 +383,48 @@ fn stepped(starts: &[usize], top: usize, count: i64) -> usize {
         }
     }
     top
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{line_of_percent, percent_of_line};
+
+    #[test]
+    fn a_percent_goes_back_to_the_line_it_was_read_from() {
+        for lines in 1..=400 {
+            for line in 1..=lines {
+                let percent = usize::from(percent_of_line(line, lines));
+                let back = line_of_percent(percent, lines);
+                assert!(percent <= 100);
+                assert!(back <= line, "{percent}% of {lines} from {line}: {back}");
+                if lines <= 101 {
+                    assert_eq!(back, line, "{percent}% of {lines}: every line is reachable");
+                }
+                // Reading it again gives the same percent: a fixed point.
+                assert_eq!(usize::from(percent_of_line(back, lines)), percent);
+            }
+        }
+    }
+
+    #[test]
+    fn a_skipped_line_reads_as_the_percent_that_goes_to_the_line_before_it() {
+        // 1001 lines: 10 lines per percent, so 1% is line 11.
+        assert_eq!(percent_of_line(11, 1001), 1);
+        assert_eq!(percent_of_line(12, 1001), 1);
+        assert_eq!(percent_of_line(20, 1001), 1);
+        assert_eq!(percent_of_line(21, 1001), 2);
+        assert_eq!(percent_of_line(2, 1001), 0);
+    }
+
+    #[test]
+    fn the_ends_are_0_and_100_and_the_percent_never_goes_down() {
+        for lines in 2..=300 {
+            assert_eq!(percent_of_line(1, lines), 0, "{lines}");
+            assert_eq!(percent_of_line(lines, lines), 100, "{lines}");
+            let percents: Vec<u8> = (1..=lines).map(|l| percent_of_line(l, lines)).collect();
+            assert!(percents.windows(2).all(|w| w[0] <= w[1]), "{lines}");
+        }
+        assert_eq!(percent_of_line(1, 1), 100, "a one-line document");
+        assert_eq!(percent_of_line(1, 0), 100, "no lines");
+    }
 }

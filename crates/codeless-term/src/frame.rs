@@ -123,6 +123,9 @@ fn set_style(mut out: &mut dyn Write, style: &Style) -> io::Result<()> {
     if style.strikethrough {
         queue!(&mut out, SetAttribute(Attribute::CrossedOut))?;
     }
+    if style.reverse {
+        queue!(&mut out, SetAttribute(Attribute::Reverse))?;
+    }
     Ok(())
 }
 

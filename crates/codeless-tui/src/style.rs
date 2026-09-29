@@ -18,6 +18,7 @@ pub fn cell_style(style: &ThemeStyle) -> Style {
     modifier.set(Modifier::ITALIC, style.italic);
     modifier.set(Modifier::UNDERLINED, style.underline != Underline::None);
     modifier.set(Modifier::CROSSED_OUT, style.strikethrough);
+    modifier.set(Modifier::REVERSED, style.reverse);
     Style::default()
         .fg(style.fg.map_or(Color::Reset, cell_color))
         .add_modifier(modifier)
@@ -37,6 +38,26 @@ pub fn theme_style(cell: &Cell) -> ThemeStyle {
             Underline::None
         },
         strikethrough: modifier.contains(Modifier::CROSSED_OUT),
+        reverse: modifier.contains(Modifier::REVERSED),
+    }
+}
+
+/// `style` with the modifiers of `overlay` merged on top: an overlay
+/// adds attributes and never takes one away, and its colour, if it has
+/// one, replaces the style's. An overlay without a colour (the
+/// `cursor.line` class) leaves every run's own colour as it is.
+pub fn overlaid(style: ThemeStyle, overlay: &ThemeStyle) -> ThemeStyle {
+    ThemeStyle {
+        fg: overlay.fg.or(style.fg),
+        bold: style.bold || overlay.bold,
+        italic: style.italic || overlay.italic,
+        underline: if overlay.underline == Underline::None {
+            style.underline
+        } else {
+            overlay.underline
+        },
+        strikethrough: style.strikethrough || overlay.strikethrough,
+        reverse: style.reverse || overlay.reverse,
     }
 }
 
@@ -90,6 +111,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_overlay_adds_attributes_and_keeps_the_colour_of_the_style() {
+        let style = ThemeStyle {
+            fg: Some(ThemeColor::Red),
+            italic: true,
+            underline: Underline::Single,
+            ..ThemeStyle::default()
+        };
+        let overlay = ThemeStyle {
+            bold: true,
+            ..ThemeStyle::default()
+        };
+        let merged = overlaid(style, &overlay);
+        assert_eq!(
+            merged,
+            ThemeStyle {
+                bold: true,
+                ..style
+            }
+        );
+        assert_eq!(overlaid(ThemeStyle::default(), &overlay), overlay);
+        let coloured = ThemeStyle {
+            fg: Some(ThemeColor::Blue),
+            ..ThemeStyle::default()
+        };
+        assert_eq!(overlaid(style, &coloured).fg, Some(ThemeColor::Blue));
+    }
+
+    #[test]
     fn every_theme_colour_and_modifier_survives_a_round_trip_through_a_cell() {
         let colors = NAMED.iter().map(|(theme, _)| Some(*theme)).chain([
             None,
@@ -97,7 +146,7 @@ mod tests {
             Some(ThemeColor::Rgb(250, 130, 10)),
         ]);
         for fg in colors {
-            for bits in 0..16u8 {
+            for bits in 0..32u8 {
                 let style = ThemeStyle {
                     fg,
                     bold: bits & 1 != 0,
@@ -108,6 +157,7 @@ mod tests {
                         Underline::None
                     },
                     strikethrough: bits & 8 != 0,
+                    reverse: bits & 16 != 0,
                 };
                 let mut cell = Cell::default();
                 cell.set_style(cell_style(&style));

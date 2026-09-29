@@ -2,6 +2,13 @@
 
 /// Every element class a reader sees, in document order of introduction.
 ///
+/// The last five are the client's, not layout's: `cursor.line` is an
+/// overlay, not a class of its own: the cursor line's runs keep the style
+/// of their own class, and the modifiers of `cursor.line` (bold) are
+/// merged on top of each. It sets no colour, so it never hides what a
+/// run means. `status`, `status.pending`, `status.message` and
+/// `status.position` style the parts of the status line (reverse).
+///
 /// Token classes (`token.keyword`, ...) are not here; milestone 4 adds
 /// them by extending the built-in theme files.
 pub const ELEMENT_CLASSES: &[&str] = &[
@@ -48,6 +55,11 @@ pub const ELEMENT_CLASSES: &[&str] = &[
     "table.header",
     "prefix",
     "html.block",
+    "cursor.line",
+    "status",
+    "status.pending",
+    "status.message",
+    "status.position",
 ];
 
 /// Classes that are intentionally unstyled in the built-in themes: they

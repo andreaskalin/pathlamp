@@ -123,3 +123,20 @@ bold = true
 
 [classes."html.block"]
 fg = "bright-black"
+
+[classes."cursor.line"]
+bold = true
+
+[classes.status]
+reverse = true
+
+[classes."status.pending"]
+reverse = true
+bold = true
+
+[classes."status.message"]
+reverse = true
+
+[classes."status.position"]
+reverse = true
+bold = true
