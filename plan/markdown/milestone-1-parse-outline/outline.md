@@ -25,13 +25,13 @@ section, the way I would on GitHub.
 
 ## Acceptance criteria
 
-- [ ] `codeless run doc.outline path=FILE` returns headings in
+- [x] `codeless run doc.outline path=FILE` returns headings in
       document order with the correct `level` for each.
-- [ ] Two headings with identical text produce slugs `foo` and
+- [x] Two headings with identical text produce slugs `foo` and
       `foo-1`, in order of appearance.
-- [ ] A heading slug for a plain-ASCII heading matches GitHub's own
+- [x] A heading slug for a plain-ASCII heading matches GitHub's own
       slug for the same text, spot-checked against a fixture set.
-- [ ] Each heading's `location.pos` points at the heading's own
+- [x] Each heading's `location.pos` points at the heading's own
       source offset, not an approximation.
 
 ## Execution notes
