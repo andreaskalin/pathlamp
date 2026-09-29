@@ -32,15 +32,15 @@ build from the first commit.
 
 ## Acceptance criteria
 
-- [ ] `cargo build --workspace` succeeds from a clean checkout.
-- [ ] `cargo metadata` lists exactly `xtask`, `codeless-platform`,
+- [x] `cargo build --workspace` succeeds from a clean checkout.
+- [x] `cargo metadata` lists exactly `xtask`, `codeless-platform`,
       `codeless-text`, `codeless-model`, `codeless-command` and
       `codeless` as workspace members.
-- [ ] `rustc --version` inside the checkout matches the pin in
+- [x] `rustc --version` inside the checkout matches the pin in
       `rust-toolchain.toml`.
-- [ ] `git log` shows one commit on `main` containing `prompt.md`,
+- [x] `git log` shows one commit on `main` containing `prompt.md`,
       `idea-review.md`, `docs/` and `plan/`.
-- [ ] `cargo build` fails with a readable error when
+- [x] `cargo build` fails with a readable error when
       `rust-version` in the workspace manifest is temporarily raised
       above the pinned toolchain (verifies the MSRV declaration is
       live, not decorative).
