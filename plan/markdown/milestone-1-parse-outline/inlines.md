@@ -32,21 +32,21 @@ screen cells back to exact source text.
 
 ## Acceptance criteria
 
-- [ ] A fixture with emphasis, strong, strikethrough and inline code
+- [x] A fixture with emphasis, strong, strikethrough and inline code
       parses into correctly typed and, where applicable, nested
       spans.
-- [ ] Property test: concatenating the text of all spans of a
+- [x] Property test: concatenating the text of all spans of a
       paragraph gives the paragraph's plain text, for a corpus of at
       least twenty paragraph fixtures.
-- [ ] Every span's source range, read back from the input, matches
+- [x] Every span's source range, read back from the input, matches
       the span's own source text for a corpus including nested
       emphasis.
-- [ ] Inline code spans preserve literal text unprocessed: a code
+- [x] Inline code spans preserve literal text unprocessed: a code
       span containing `*` produces no nested emphasis span.
-- [ ] A fixture with both a hard break and a soft break parses to two
+- [x] A fixture with both a hard break and a soft break parses to two
       `break` spans whose source ranges match the raw break syntax
       (backslash-plus-newline for hard, single newline for soft).
-- [ ] `**bold *and italic***` parses as a `strong` span containing a
+- [x] `**bold *and italic***` parses as a `strong` span containing a
       nested `emphasis` child span.
 
 ## Execution notes
