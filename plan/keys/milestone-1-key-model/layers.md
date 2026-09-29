@@ -40,19 +40,19 @@ bindings without editing a profile file.
 
 ## Acceptance criteria
 
-- [ ] `keys.effective context=document` lists a binding present only
+- [x] `keys.effective context=document` lists a binding present only
       in `base` with `origin="base"`.
-- [ ] After `keys.bind` adds a binding in `user`, `keys.effective`
+- [x] After `keys.bind` adds a binding in `user`, `keys.effective`
       shows it with `origin="user"`, overriding an identically-keyed
       `base` binding.
-- [ ] `keys.unbind` on a key that exists only in `base` makes it
+- [x] `keys.unbind` on a key that exists only in `base` makes it
       absent from the effective map, not merely reset to `base`.
-- [ ] `codeless run keys.profile name=emacs` followed by
+- [x] `codeless run keys.profile name=emacs` followed by
       `codeless run keys.effective context=document` reflects the
       emacs profile's bindings, exercised through `codeless run`.
-- [ ] `keys.bind` with malformed key notation returns error code
+- [x] `keys.bind` with malformed key notation returns error code
       -32602 (invalid parameters) and leaves the layer unchanged.
-- [ ] Property test: binding then immediately unbinding the same key
+- [x] Property test: binding then immediately unbinding the same key
       in `user` returns the effective map to its pre-bind state.
 
 ## Execution notes

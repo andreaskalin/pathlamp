@@ -148,7 +148,7 @@ No session. Each takes `path`.
 | `config.list` | — | options | core 3, options-registry |
 | `config.reload` | — | failures per file | core 3, profiles |
 | `config.sources` | — | origin of each value | core 3, profiles |
-| `keys.effective` | `context?`, `format=json\|markdown` | `bindings[]`: `keys`, `command`, `origin` | keys 1, layers |
+| `keys.effective` | `context?` (default `document`); `format=markdown` later | `bindings[]`: `keys`, `command`, `origin`, `context` (where a fall-through binding comes from) | keys 1, layers |
 | `keys.bind` | `context`, `keys`, `command` | — | keys 1, layers |
 | `keys.unbind` | `context`, `keys` | — | keys 1, layers |
 | `keys.profile` | `name` | — | keys 1, layers |
