@@ -42,17 +42,17 @@ exactly where I was.
 
 ## Acceptance criteria
 
-- [ ] Harness test: sending SIGTSTP to the child (simulating the
+- [x] Harness test: sending SIGTSTP to the child (simulating the
       suspend key path) is followed by the terminal leaving raw mode
       and the alternate screen, observed on the modelled screen.
-- [ ] Harness test: sending SIGCONT afterwards restores raw mode, the
+- [x] Harness test: sending SIGCONT afterwards restores raw mode, the
       alternate screen, and produces a full redraw.
-- [ ] Harness test: sending SIGCONT with no prior suspend does not
+- [x] Harness test: sending SIGCONT with no prior suspend does not
       corrupt the screen (idempotent resume).
-- [ ] `term.suspend` is registered and callable as a command. (Reaching
+- [x] `term.suspend` is registered and callable as a command. (Reaching
       it through `codeless ctl` against a headless session moved to
       core/milestone-2 `ctl-client`: there was no `ctl` yet.)
-- [ ] When the harness spawns codeless with no job-control parent,
+- [x] When the harness spawns codeless with no job-control parent,
       `term.suspend` returns error code 1004 (unavailable) instead of
       stopping the process.
 

@@ -205,7 +205,7 @@ return error 1006.
 | `sel.yank` | `target=selection\|line\|link\|location` | bytes sent | tui 5, yank |
 | `keys.feed` | `keys`, `wait=false` (true: let the pending timeout elapse at once; never sleeps) | `dispatched[]`: `command`, and `result` or `error`; a typed count sets `count`, or multiplies a bound integer `count` | keys 1, feed |
 | `term.caps` | — | capabilities, each with its source | term 1, env-caps |
-| `term.suspend` | — | error 1004 where suspending is impossible | term 1, suspend |
+| `term.suspend` | — | `{}` once continued; 1004 `term.no_job_control` when there is no job-control shell to return to; 1006 `term.no_terminal` when no terminal is in use | term 1, suspend |
 | `term.mouse` | `enabled?` | the state | term 4, mouse-modes |
 
 Names of panes: `toc`, `dir`, `history`, `help`, `results`. The
