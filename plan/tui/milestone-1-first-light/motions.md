@@ -51,6 +51,10 @@ so that I can read a long file the way I read it in less or markless.
       order; at the last heading it is a no-op.
 - [ ] Scrolling past the top or the bottom of the document leaves the
       viewport at the boundary rather than returning an error.
+- [ ] `codeless run keys.feed keys="g g"` in a fresh document session
+      dispatches its bound command and the document scrolls accordingly
+      (moved here from keys/milestone-1 `feed`, whose view commands did
+      not exist yet).
 
 ## Execution notes
 

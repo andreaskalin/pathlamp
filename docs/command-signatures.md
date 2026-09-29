@@ -203,7 +203,7 @@ return error 1006.
 | `sel.get` | — | `range`, `text` | tui 5, select-mode |
 | `sel.clear` | — | — | tui 5, select-mode |
 | `sel.yank` | `target=selection\|line\|link\|location` | bytes sent | tui 5, yank |
-| `keys.feed` | `keys`, `wait=false` | the commands dispatched | keys 1, feed |
+| `keys.feed` | `keys`, `wait=false` (true: let the pending timeout elapse at once; never sleeps) | `dispatched[]`: `command`, and `result` or `error`; a typed count sets `count`, or multiplies a bound integer `count` | keys 1, feed |
 | `term.caps` | — | capabilities, each with its source | term 1, env-caps |
 | `term.suspend` | — | error 1004 where suspending is impossible | term 1, suspend |
 | `term.mouse` | `enabled?` | the state | term 4, mouse-modes |

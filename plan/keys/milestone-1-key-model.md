@@ -41,6 +41,6 @@ codeless run keys.effective context=document | jq -r '.bindings[] | "\(.keys)\t\
 * [x] [Key sequences and counts](milestone-1-key-model/sequences.md) — 5 pts
 * [x] [Contexts](milestone-1-key-model/contexts.md) — 3 pts
 * [x] [Layers](milestone-1-key-model/layers.md) — 5 pts
-* [ ] [Feeding keys for tests](milestone-1-key-model/feed.md) — 2 pts
+* [x] [Feeding keys for tests](milestone-1-key-model/feed.md) — 2 pts
 
 Total: 18 pts

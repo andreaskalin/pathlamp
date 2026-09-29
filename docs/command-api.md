@@ -100,6 +100,7 @@ The dispatcher's own kinds:
 | `rpc.unknown_param` | -32602 | A parameter the command does not take; `data.keys` lists them |
 | `rpc.invalid_result` | 1000 | A handler's result could not be serialised (a bug) |
 | `rpc.missing_state` | 1000 | A command's state slot is missing (a bug) |
+| `rpc.recursion_limit` | 1000 | Commands dispatching commands nested deeper than 16 |
 
 Unknown parameters are an error, never silently ignored, so a typo
 such as `cuont=3` fails loudly.

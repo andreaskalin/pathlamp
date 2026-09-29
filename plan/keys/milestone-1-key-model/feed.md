@@ -30,16 +30,16 @@ terminal.
 
 ## Acceptance criteria
 
-- [ ] `codeless run keys.feed keys="g g"` in a fresh document session
-      returns the command `g g` resolves to and the document scrolls
-      accordingly.
-- [ ] `keys.feed keys="g"` alone, where `g g` is bound but bare `g` is
+- [x] `codeless run keys.feed keys="g g"` in a fresh document session
+      returns the command `g g` resolves to. (The scrolling half moved
+      to tui/milestone-1 `motions`: no view commands existed yet.)
+- [x] `keys.feed keys="g"` alone, where `g g` is bound but bare `g` is
       not, returns no dispatched command without `wait=true`.
-- [ ] `keys.feed keys="g" wait=true` blocks for the pending-sequence
+- [x] `keys.feed keys="g" wait=true` blocks for the pending-sequence
       timeout, then reports no dispatched command.
-- [ ] `keys.feed keys="5 j"` dispatches the command bound to `j` with
+- [x] `keys.feed keys="5 j"` dispatches the command bound to `j` with
       `count=5`, matching the `sequences` story's count handling.
-- [ ] Feeding an unbound key returns success with an empty dispatched
+- [x] Feeding an unbound key returns success with an empty dispatched
       list, not an error.
 
 ## Execution notes
