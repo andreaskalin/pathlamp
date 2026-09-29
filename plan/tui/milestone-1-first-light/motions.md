@@ -34,24 +34,24 @@ so that I can read a long file the way I read it in less or markless.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("view.scroll", {unit:"line", count:5})` moves the
+- [x] `dispatch("view.scroll", {unit:"line", count:5})` moves the
       viewport down 5 lines, observed via `view.info`'s reported top
       line.
-- [ ] `dispatch("view.scroll", {unit:"page"})` and
+- [x] `dispatch("view.scroll", {unit:"page"})` and
       `{unit:"half_page"}` move by the viewport height and half of it
       respectively.
-- [ ] `dispatch("view.goto", {target:"top"})`,
+- [x] `dispatch("view.goto", {target:"top"})`,
       `{target:"bottom"}` and `{target:"percent", value:50}` land at
       line 1, the last line, and the midpoint line of a fixed fixture
       file.
-- [ ] `keys.feed keys="}"` in the vi profile moves to the start of the
+- [x] `keys.feed keys="}"` in the vi profile moves to the start of the
       next block on a fixture with adjacent paragraphs, matching block
       boundaries rather than blank lines.
-- [ ] `keys.feed keys="] ]"` moves to the next heading in `doc.outline`
+- [x] `keys.feed keys="] ]"` moves to the next heading in `doc.outline`
       order; at the last heading it is a no-op.
-- [ ] Scrolling past the top or the bottom of the document leaves the
+- [x] Scrolling past the top or the bottom of the document leaves the
       viewport at the boundary rather than returning an error.
-- [ ] `codeless run keys.feed keys="g g"` in a fresh document session
+- [x] `codeless run keys.feed keys="g g"` in a fresh document session
       dispatches its bound command and the document scrolls accordingly
       (moved here from keys/milestone-1 `feed`, whose view commands did
       not exist yet).
