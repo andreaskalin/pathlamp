@@ -67,6 +67,26 @@ pub fn pty_line_discipline(master: &dyn portable_pty::MasterPty) -> io::Result<L
     imp::pty_line_discipline(master)
 }
 
+/// Sets the line discipline of the pseudo-terminal whose controlling
+/// side is `master`, as a shell does when it takes the terminal back;
+/// every other setting stays as it is. Linux applies settings made
+/// through the master to its slave; other Unix systems are untested.
+#[cfg(feature = "pty")]
+pub fn set_pty_line_discipline(
+    master: &dyn portable_pty::MasterPty,
+    line: LineDiscipline,
+) -> io::Result<()> {
+    imp::set_pty_line_discipline(master, line)
+}
+
+/// The process group in the foreground of the pseudo-terminal whose
+/// controlling side is `master`: the one the terminal sends Ctrl-Z and
+/// Ctrl-C to.
+#[cfg(feature = "pty")]
+pub fn pty_foreground_process_group(master: &dyn portable_pty::MasterPty) -> io::Result<u32> {
+    imp::pty_foreground_process_group(master)
+}
+
 #[cfg(unix)]
 mod imp {
     use std::io;
@@ -97,20 +117,58 @@ mod imp {
     }
 
     #[cfg(feature = "pty")]
-    pub fn pty_line_discipline(
-        master: &dyn portable_pty::MasterPty,
-    ) -> io::Result<super::LineDiscipline> {
-        let fd = master.as_raw_fd().ok_or_else(|| {
+    fn master_fd(master: &dyn portable_pty::MasterPty) -> io::Result<libc::c_int> {
+        master.as_raw_fd().ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::Unsupported,
                 "this pseudo-terminal has no file descriptor",
             )
-        })?;
+        })
+    }
+
+    #[cfg(feature = "pty")]
+    fn termios(fd: libc::c_int) -> io::Result<libc::termios> {
         let mut termios = MaybeUninit::<libc::termios>::zeroed();
         // SAFETY: tcgetattr writes one `termios` through the pointer.
         check(unsafe { libc::tcgetattr(fd, termios.as_mut_ptr()) })?;
         // SAFETY: zeroed is a valid `termios`, and tcgetattr succeeded.
-        let flags = unsafe { termios.assume_init() }.c_lflag;
+        Ok(unsafe { termios.assume_init() })
+    }
+
+    #[cfg(feature = "pty")]
+    pub fn set_pty_line_discipline(
+        master: &dyn portable_pty::MasterPty,
+        line: super::LineDiscipline,
+    ) -> io::Result<()> {
+        let fd = master_fd(master)?;
+        let mut termios = termios(fd)?;
+        for (flag, on) in [
+            (libc::ICANON, line.canonical),
+            (libc::ECHO, line.echo),
+            (libc::ISIG, line.signals),
+        ] {
+            if on {
+                termios.c_lflag |= flag;
+            } else {
+                termios.c_lflag &= !flag;
+            }
+        }
+        // SAFETY: `termios` is a valid, initialised `termios`.
+        check(unsafe { libc::tcsetattr(fd, libc::TCSANOW, &termios) })
+    }
+
+    #[cfg(feature = "pty")]
+    pub fn pty_foreground_process_group(master: &dyn portable_pty::MasterPty) -> io::Result<u32> {
+        // SAFETY: tcgetpgrp has no memory-safety preconditions.
+        let group = unsafe { libc::tcgetpgrp(master_fd(master)?) };
+        u32::try_from(group).map_err(|_| io::Error::last_os_error())
+    }
+
+    #[cfg(feature = "pty")]
+    pub fn pty_line_discipline(
+        master: &dyn portable_pty::MasterPty,
+    ) -> io::Result<super::LineDiscipline> {
+        let flags = termios(master_fd(master)?)?.c_lflag;
         Ok(super::LineDiscipline {
             canonical: flags & libc::ICANON != 0,
             echo: flags & libc::ECHO != 0,
@@ -167,6 +225,19 @@ mod imp {
     pub fn pty_line_discipline(
         _master: &dyn portable_pty::MasterPty,
     ) -> io::Result<super::LineDiscipline> {
+        Err(unsupported())
+    }
+
+    #[cfg(feature = "pty")]
+    pub fn set_pty_line_discipline(
+        _master: &dyn portable_pty::MasterPty,
+        _line: super::LineDiscipline,
+    ) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    #[cfg(feature = "pty")]
+    pub fn pty_foreground_process_group(_master: &dyn portable_pty::MasterPty) -> io::Result<u32> {
         Err(unsupported())
     }
 

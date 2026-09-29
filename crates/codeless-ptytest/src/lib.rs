@@ -272,6 +272,30 @@ impl Harness {
         Ok(codeless_platform::signals::send(self.pid, signal)?)
     }
 
+    /// Sends `signal` to the terminal's foreground process group, as
+    /// the terminal itself does for Ctrl-Z or Ctrl-C: the job a shell
+    /// in the harness runs in the foreground, or the child when no
+    /// shell has handed the terminal on.
+    pub fn signal_foreground(&self, signal: Signal) -> Result<(), Error> {
+        let group = codeless_platform::tty::pty_foreground_process_group(self.master.as_ref())?;
+        Ok(codeless_platform::signals::send_to_group(group, signal)?)
+    }
+
+    /// Switches canonical input, echo and signal keys back on, as a
+    /// job-control shell does when it takes the terminal back from a
+    /// stopped job. What the child set is lost; it must set it again.
+    pub fn set_cooked(&self) -> Result<(), Error> {
+        let cooked = codeless_platform::tty::LineDiscipline {
+            canonical: true,
+            echo: true,
+            signals: true,
+        };
+        Ok(codeless_platform::tty::set_pty_line_discipline(
+            self.master.as_ref(),
+            cooked,
+        )?)
+    }
+
     /// The screen as drawn so far.
     pub fn screen(&self) -> Screen {
         Screen::of(self.output.lock().parser.screen())

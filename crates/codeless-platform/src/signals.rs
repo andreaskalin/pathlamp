@@ -46,6 +46,20 @@ pub fn send(pid: u32, signal: Signal) -> io::Result<()> {
     imp::send(pid, signal)
 }
 
+/// Sends `signal` to every process in the process group `group`.
+///
+/// Groups 0 and 1 are refused: to `kill(2)` a negated 0 is the caller's
+/// own group and a negated 1 is every process there is.
+pub fn send_to_group(group: u32, signal: Signal) -> io::Result<()> {
+    if group <= 1 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "process groups 0 and 1 are not single groups",
+        ));
+    }
+    imp::send_to_group(group, signal)
+}
+
 /// Starts receiving `signals` in this process. Until the listener is
 /// dropped they no longer have their default effect; they are queued
 /// for [`Listener`] instead.
@@ -71,6 +85,71 @@ impl Iterator for Listener {
 /// continued (`SIGCONT`).
 pub fn stop_self() -> io::Result<()> {
     imp::stop_self()
+}
+
+/// Stops this process's whole process group with `SIGSTOP`, and returns
+/// once this process is continued (`SIGCONT`).
+///
+/// The whole group, not only this process: a program that started
+/// codeless and waits for it (`git commit` running an editor) is in the
+/// same job and must stop too, or the shell never learns that the job
+/// stopped and never takes the terminal back (signal-hook issue #132;
+/// Helix does the same). `SIGSTOP`, not `SIGTSTP`: a `SIGTSTP` raised
+/// while a [`Listener`] handles it would only reach the listener again.
+///
+/// Check [`job_control`] first. `SIGSTOP` cannot be ignored: without a
+/// job-control shell to continue it, the process stays stopped.
+pub fn stop_process_group() -> io::Result<()> {
+    imp::stop_process_group()
+}
+
+/// Whether a job-control shell can take the terminal back if this
+/// process stops, and continue it later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobControl {
+    /// This process runs in a job of its own, below a session leader
+    /// that is not in that job: an interactive shell with job control.
+    Available,
+    /// This process leads its session: it was started directly in a new
+    /// terminal (the command of a multiplexer pane, `setsid`), and no
+    /// shell is there to return to.
+    SessionLeader,
+    /// This process is in its session leader's own process group: the
+    /// leader started it without job control (`sh -c`, a script), and
+    /// would wait for a stopped process forever.
+    LeadersGroup,
+    /// The platform has no job control.
+    Unsupported,
+}
+
+impl JobControl {
+    /// Why suspending is impossible, for a message; `None` when it is
+    /// possible.
+    pub fn refusal(self) -> Option<&'static str> {
+        match self {
+            JobControl::Available => None,
+            JobControl::SessionLeader => {
+                Some("no shell to return to: codeless leads its terminal session")
+            }
+            JobControl::LeadersGroup => {
+                Some("no shell to return to: codeless was started without job control")
+            }
+            JobControl::Unsupported => Some("no job control on this platform"),
+        }
+    }
+}
+
+/// Whether this process can be suspended to a shell.
+///
+/// The rule, from POSIX job control: a job-control shell leads its
+/// session and starts every job in a process group of its own. So when
+/// this process leads its session, or shares its process group with the
+/// session leader, nothing above it does job control. The rule was
+/// inferred, then verified in a pseudo-terminal for a direct child, a
+/// child of `sh -c` and a job of `sh -i`; it is not verified against a
+/// real multiplexer pane.
+pub fn job_control() -> JobControl {
+    imp::job_control()
 }
 
 /// Blocks until the child process `pid` is stopped (by `SIGSTOP`,
@@ -126,6 +205,41 @@ mod imp {
             Ok(())
         } else {
             Err(io::Error::last_os_error())
+        }
+    }
+
+    pub fn send_to_group(group: u32, signal: Signal) -> io::Result<()> {
+        let group = libc::pid_t::try_from(group).map_err(|_| {
+            io::Error::new(io::ErrorKind::InvalidInput, "process group out of range")
+        })?;
+        // SAFETY: kill(2) has no memory-safety preconditions.
+        if unsafe { libc::kill(-group, number(signal)) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    pub fn stop_process_group() -> io::Result<()> {
+        // SAFETY: kill(2) has no memory-safety preconditions. The stop
+        // takes effect before the call returns to this thread.
+        if unsafe { libc::kill(0, libc::SIGSTOP) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    pub fn job_control() -> super::JobControl {
+        // SAFETY: getpid, getsid and getpgrp have no preconditions, and
+        // getsid(0) cannot fail for the calling process.
+        let (pid, session, group) = unsafe { (libc::getpid(), libc::getsid(0), libc::getpgrp()) };
+        if session == pid {
+            super::JobControl::SessionLeader
+        } else if group == session {
+            super::JobControl::LeadersGroup
+        } else {
+            super::JobControl::Available
         }
     }
 
@@ -210,6 +324,18 @@ mod imp {
         Err(unsupported())
     }
 
+    pub fn send_to_group(_group: u32, _signal: Signal) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub fn stop_process_group() -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub fn job_control() -> super::JobControl {
+        super::JobControl::Unsupported
+    }
+
     pub fn wait_until_stopped(_pid: u32) -> io::Result<()> {
         Err(unsupported())
     }
@@ -239,6 +365,27 @@ mod tests {
     fn process_id_zero_is_refused_rather_than_signalling_the_whole_group() {
         let error = send(0, Signal::Cont).unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn process_groups_0_and_1_are_refused_rather_than_signalling_everything() {
+        for group in [0, 1] {
+            let error = send_to_group(group, Signal::Cont).unwrap_err();
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput, "{group}");
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_signal_sent_to_a_process_group_reaches_its_members() {
+        use std::os::unix::process::{CommandExt, ExitStatusExt};
+        let mut child = std::process::Command::new("/bin/sh")
+            .args(["-c", "sleep 60 & wait"])
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        send_to_group(child.id(), Signal::Term).unwrap();
+        assert_eq!(child.wait().unwrap().signal(), Some(libc::SIGTERM));
     }
 
     #[test]

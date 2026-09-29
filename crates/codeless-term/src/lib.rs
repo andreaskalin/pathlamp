@@ -9,3 +9,4 @@ pub use caps::{
     UnderlineStyle, Unicode, detect,
 };
 pub mod lifecycle;
+pub mod suspend;

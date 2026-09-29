@@ -341,3 +341,45 @@ const COOKED: Modes = Modes {
     cursor_visible: true,
     bracketed_paste: false,
 };
+
+/// `/bin/sh` as an interactive shell with job control, line editing
+/// off (so the shell reads in canonical mode), once it shows a prompt.
+fn spawn_job_control_shell() -> Harness {
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    let harness = Harness::spawn(
+        Path::new("/bin/sh"),
+        &["+o", "emacs", "+o", "vi", "-i"],
+        SIZE,
+        options,
+    )
+    .unwrap();
+    harness
+        .wait_for(|s| s.rows().iter().any(|row| row.ends_with('$')), TIMEOUT)
+        .unwrap();
+    harness
+}
+
+#[test]
+fn a_signal_reaches_the_foreground_job_of_a_job_control_shell() {
+    let harness = spawn_job_control_shell();
+    harness
+        .send_keys(&format!("'{}'\r", probe().display()))
+        .unwrap();
+    harness
+        .wait_for(|s| has_line(s, "size 80x24"), TIMEOUT)
+        .unwrap();
+    harness.signal_foreground(Signal::Cont).unwrap();
+    harness.wait_for(|s| has_line(s, "cont"), TIMEOUT).unwrap();
+    harness.send_keys("q").unwrap();
+}
+
+#[test]
+fn the_line_discipline_can_be_reset_from_outside_as_a_shell_would() {
+    let harness = spawn_probe();
+    assert!(harness.modes().unwrap().raw);
+    harness.set_cooked().unwrap();
+    assert!(!harness.modes().unwrap().raw);
+}

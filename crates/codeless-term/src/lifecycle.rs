@@ -14,7 +14,10 @@
 //!   which restores the terminal and exits with 128 plus the signal's
 //!   number, as if the signal had ended the process.
 //!
-//! The suspend story reuses [`leave`] and adds the matching resume.
+//! Suspending (Ctrl-Z) gives the terminal back through the same
+//! restore routine and takes it over again through the same sequence
+//! as [`enter`]; see [`crate::suspend`]. The signal thread also receives
+//! `SIGTSTP` and `SIGCONT` for it.
 //!
 //! # One writer at a time
 //!
@@ -42,22 +45,27 @@ use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 
-/// Whether the terminal is entered, and whether the panic hook and the
-/// signal thread exist yet (they are set up once, by the first
-/// [`enter`], and stay for the life of the process).
-struct State {
-    entered: bool,
+use crate::suspend;
+
+/// Whether the terminal is entered, whether it was given back by a
+/// suspend and is to be taken back on resume, and whether the panic
+/// hook and the signal thread exist yet (they are set up once, by the
+/// first [`enter`], and stay for the life of the process).
+pub(crate) struct State {
+    pub(crate) entered: bool,
+    pub(crate) suspended: bool,
     guarded: bool,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     entered: false,
+    suspended: false,
     guarded: false,
 });
 
 /// The flag stays meaningful after a panic elsewhere, so a poisoned
 /// lock is used as it is.
-fn lock() -> MutexGuard<'static, State> {
+pub(crate) fn lock() -> MutexGuard<'static, State> {
     STATE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -79,6 +87,16 @@ pub fn enter() -> io::Result<()> {
     if state.entered {
         return Ok(());
     }
+    take_over(&mut state)
+}
+
+/// The one take-over routine, for [`enter`] and for resuming. It sets
+/// every mode even if it was set before: after a stop the shell has set
+/// its own, whatever codeless last set.
+pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
+    // crossterm skips enabling raw mode while it believes raw mode is
+    // on, so it is switched off (to the saved mode) first.
+    disable_raw_mode()?;
     enable_raw_mode()?;
     state.entered = true;
     execute!(
@@ -94,11 +112,14 @@ pub fn enter() -> io::Result<()> {
 /// flushed. Calling it when not entered does nothing, so calling it
 /// twice is harmless.
 pub fn leave() -> io::Result<()> {
-    restore(&mut lock())
+    let mut state = lock();
+    state.suspended = false;
+    restore(&mut state)
 }
 
-/// The one restore routine. Every exit path reaches it holding the lock.
-fn restore(state: &mut State) -> io::Result<()> {
+/// The one restore routine. Every exit path, and suspending, reaches it
+/// holding the lock.
+pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     if !state.entered {
         return Ok(());
     }
@@ -118,19 +139,30 @@ fn restore(state: &mut State) -> io::Result<()> {
 
 /// Installs the chained panic hook and starts the signal thread.
 fn guard() -> io::Result<()> {
-    let listener = match signals::listen(&[Signal::Term, Signal::Hup]) {
+    let signals = [Signal::Term, Signal::Hup, Signal::Tstp, Signal::Cont];
+    let listener = match signals::listen(&signals) {
         Ok(listener) => Some(listener),
         // No such signals on this platform: nothing to guard against.
         Err(error) if error.kind() == io::ErrorKind::Unsupported => None,
         Err(error) => return Err(error),
     };
-    if let Some(mut listener) = listener {
+    if let Some(listener) = listener {
         std::thread::Builder::new()
             .name("codeless-term-signals".into())
             .spawn(move || {
-                if let Some(signal) = listener.next() {
-                    let _ = leave();
-                    std::process::exit(signal.exit_status());
+                for signal in listener {
+                    match signal {
+                        Signal::Tstp => suspend::on_tstp(),
+                        // Nobody to report a failure to; the next
+                        // SIGCONT or key tries again.
+                        Signal::Cont => {
+                            let _ = suspend::resume();
+                        }
+                        _ => {
+                            let _ = leave();
+                            std::process::exit(signal.exit_status());
+                        }
+                    }
                 }
             })?;
     }
@@ -160,6 +192,10 @@ fn guard() -> io::Result<()> {
 /// input, because crossterm's `use-dev-tty` feature is enabled in the
 /// workspace `Cargo.toml` (see the note there on crossterm #500 and the
 /// unverified #839). A piped standard input therefore does not affect it.
+///
+/// Ctrl-Z suspends through [`suspend::suspend`]; a refusal is shown on
+/// the second line. After every resume the message is drawn again with
+/// ` (resumed N)` appended, so a test can tell a redraw happened.
 pub fn hold(message: &str, quit: char) -> io::Result<()> {
     if message.chars().any(char::is_control) {
         return Err(io::Error::new(
@@ -167,19 +203,44 @@ pub fn hold(message: &str, quit: char) -> io::Result<()> {
             "the message contains a control character",
         ));
     }
-    let mut stdout = io::stdout();
-    execute!(stdout, MoveTo(0, 0), Print(message))?;
-    stdout.flush()?;
+    let line = message.to_owned();
+    let mut resumes = 0;
+    suspend::set_redraw(Some(Box::new(move |_size| {
+        resumes += 1;
+        draw(0, &format!("{line} (resumed {resumes})"))
+    })));
+    let held = hold_keys(message, quit);
+    suspend::set_redraw(None);
+    held
+}
+
+fn hold_keys(message: &str, quit: char) -> io::Result<()> {
+    draw(0, message)?;
     loop {
-        if let Event::Key(KeyEvent {
+        let Event::Key(KeyEvent {
             code: KeyCode::Char(key),
-            modifiers: KeyModifiers::NONE,
+            modifiers,
             kind: KeyEventKind::Press,
             ..
         }) = event::read()?
-            && key == quit
-        {
+        else {
+            continue;
+        };
+        if modifiers == KeyModifiers::NONE && key == quit {
             return Ok(());
         }
+        if modifiers == KeyModifiers::CONTROL
+            && key == 'z'
+            && let Err(error) = suspend::suspend()
+        {
+            draw(1, &format!("codeless: cannot suspend: {error}"))?;
+        }
     }
+}
+
+/// Writes `text` at the start of `row`.
+fn draw(row: u16, text: &str) -> io::Result<()> {
+    let mut stdout = io::stdout();
+    execute!(stdout, MoveTo(0, row), Print(text))?;
+    stdout.flush()
 }
