@@ -45,6 +45,11 @@ method around it.
    The refactor step is part of the loop, not a luxury.
 4. **Verify** (verification-before-completion skill): the orchestrator
    runs `cargo xtask ci` itself — subagent claims are not evidence.
+   For a story that touches the terminal lifecycle, signals, sockets,
+   the main loop or threads, it also runs `cargo xtask stress`: the
+   timing-sensitive tests, ten times, pinned to one CPU. A fast
+   machine wins every race; the hosted runners do not, and phase 1's
+   lost-resize bug was found there first.
 5. **Review**: code-review pass on the diff before merge.
 6. **DoD checklist** (`CLAUDE.md`), tick the story checkbox, merge the
    worktree, commit.

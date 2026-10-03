@@ -114,3 +114,24 @@ fn unknown_sub_command_prints_usage_and_fails() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("usage"));
 }
+
+const PASSING_TEST: &str = "#[test]\nfn passes() {\n    assert_eq!(1 + 1, 2);\n}\n";
+const FAILING_TEST: &str = "#[test]\nfn fails() {\n    assert_eq!(1 + 1, 3);\n}\n";
+
+#[test]
+fn stress_repeats_the_tests_and_passes_when_every_run_passes() {
+    let scratch = Scratch::new(&format!("{CLEAN}{PASSING_TEST}"));
+    let out = scratch.xtask(&["stress", "--runs", "3", "--packages", "scratch"]);
+    assert!(out.status.success(), "{out:?}");
+    let text = stdout(&out);
+    assert!(text.contains("xtask: stress"), "{text}");
+    assert!(text.contains("3 of 3 runs passed"), "{text}");
+}
+
+#[test]
+fn stress_fails_and_counts_the_failed_runs() {
+    let scratch = Scratch::new(&format!("{CLEAN}{FAILING_TEST}"));
+    let out = scratch.xtask(&["stress", "--runs", "2", "--packages", "scratch"]);
+    assert!(!out.status.success());
+    assert!(stdout(&out).contains("0 of 2 runs passed"), "{out:?}");
+}

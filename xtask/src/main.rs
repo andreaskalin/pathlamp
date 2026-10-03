@@ -1,14 +1,28 @@
 //! Developer tasks. `cargo xtask ci` runs every quality gate.
+//! `cargo xtask stress` repeats the timing-sensitive tests pinned to one
+//! CPU, where races that a fast machine always wins show up.
 
 mod fixtures;
 mod licences;
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 
 const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|scripts|ci> \
      [--target <triple>] [--root <dir>] [--deny-checks <check,...>]\n       \
+     xtask stress [--runs <N>] [--packages <name,...>] [--root <dir>]\n       \
      xtask gen-large --bytes <N> [--out <path>]";
+
+/// Packages whose tests depend on timing: pseudo-terminals, signals,
+/// sockets and the main loop.
+const STRESS_PACKAGES: [&str; 6] = [
+    "codeless",
+    "codeless-core",
+    "codeless-platform",
+    "codeless-ptytest",
+    "codeless-rpc",
+    "codeless-term",
+];
 
 /// Sub-tasks in the order `ci` runs them.
 const CI_ORDER: [&str; 6] = ["fmt", "clippy", "test", "deny", "third-party", "scripts"];
@@ -19,6 +33,10 @@ struct Options {
     /// Restricts `deny` to these `cargo deny` checks (e.g. `licenses,bans`).
     /// Unset means the full default set, including advisories.
     deny_checks: Vec<String>,
+    /// How often `stress` runs the tests.
+    runs: usize,
+    /// The packages `stress` tests.
+    packages: Vec<String>,
 }
 
 fn main() -> ExitCode {
@@ -36,6 +54,7 @@ fn main() -> ExitCode {
     };
     let result = match task.as_str() {
         "ci" => ci(&options),
+        "stress" => stress(&options),
         "fmt" | "clippy" | "test" | "deny" | "third-party" | "scripts" => {
             run_named(&task, &options)
         }
@@ -60,6 +79,8 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
             .parent()?
             .to_path_buf(),
         deny_checks: Vec::new(),
+        runs: 10,
+        packages: STRESS_PACKAGES.map(String::from).to_vec(),
     };
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -67,6 +88,10 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
             "--root" => options.root = PathBuf::from(args.next()?),
             "--deny-checks" => {
                 options.deny_checks = args.next()?.split(',').map(String::from).collect();
+            }
+            "--runs" => options.runs = args.next()?.parse().ok()?,
+            "--packages" => {
+                options.packages = args.next()?.split(',').map(String::from).collect();
             }
             _ => return None,
         }
@@ -100,7 +125,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
 
 /// Runs cargo in the workspace root. The target flag goes before any `--`.
 fn cargo(options: &Options, args: &[&str], takes_target: bool) -> bool {
-    let mut command = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+    let mut command = Command::new(cargo_program());
     command.current_dir(&options.root);
     let split = args.iter().position(|a| *a == "--").unwrap_or(args.len());
     command.args(&args[..split]);
@@ -131,6 +156,61 @@ fn third_party(options: &Options) -> bool {
 fn scripts() -> bool {
     println!("xtask: scripts: no scripts yet");
     true
+}
+
+/// Builds the tests of the stress packages once, then runs them
+/// `options.runs` times, pinned to one CPU with `taskset` where it exists.
+/// Every run must pass.
+fn stress(options: &Options) -> Result<(), String> {
+    println!("xtask: stress");
+    let mut test = vec!["test", "-q"];
+    for package in &options.packages {
+        test.extend(["-p", package.as_str()]);
+    }
+    let build = [test.as_slice(), &["--no-run"]].concat();
+    if !cargo(options, &build, true) {
+        return Err("stress".into());
+    }
+    let pinned = succeeded(
+        Command::new("taskset")
+            .arg("--version")
+            .stdout(Stdio::null()),
+    );
+    let mut passed = 0;
+    for _ in 0..options.runs {
+        let mut command = if pinned {
+            let mut taskset = Command::new("taskset");
+            taskset.args(["-c", "0"]).arg(cargo_program());
+            taskset
+        } else {
+            Command::new(cargo_program())
+        };
+        command.current_dir(&options.root).args(&test);
+        if let Some(target) = &options.target {
+            command.args(["--target", target]);
+        }
+        if succeeded(&mut command) {
+            passed += 1;
+        }
+    }
+    let how = if pinned {
+        "pinned to one CPU"
+    } else {
+        "not pinned: taskset not found"
+    };
+    println!(
+        "xtask: stress: {passed} of {} runs passed, {how}",
+        options.runs
+    );
+    if passed == options.runs {
+        Ok(())
+    } else {
+        Err("stress".into())
+    }
+}
+
+fn cargo_program() -> String {
+    std::env::var("CARGO").unwrap_or_else(|_| "cargo".into())
 }
 
 fn succeeded(command: &mut Command) -> bool {
