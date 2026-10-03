@@ -53,7 +53,8 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     }
     for (i, child) in block.children.iter().enumerate() {
         if i > 0 {
-            spacing::blank_lines(b, child, spacing::nested_blank_lines());
+            let previous = Some(&block.children[i - 1]);
+            spacing::blank_lines(b, &child.id, previous, child, spacing::nested_blank_lines());
         }
         lay_out_block(b, text, child);
     }

@@ -208,7 +208,8 @@ pub fn layout_blocks(
             let mut b = Builder::new(&document.text, *options, width);
             b.set_glyphs(glyphs);
             let gap = spacing::blank_lines_above(&block.kind, index);
-            spacing::blank_lines(&mut b, block, gap);
+            let previous = index.checked_sub(1).map(|i| &document.blocks[i]);
+            spacing::blank_lines(&mut b, &block.id, previous, block, gap);
             lay_out_block(&mut b, document.text.text(), block);
             lines.append(&mut b.lines);
             units.append(&mut b.units);

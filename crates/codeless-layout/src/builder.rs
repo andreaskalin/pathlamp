@@ -108,6 +108,11 @@ impl<'a> Builder<'a> {
         self.glyphs
     }
 
+    /// The text being laid out.
+    pub fn text(&self) -> &TextStore {
+        self.text
+    }
+
     /// Start every line that follows with `prefix`, until [`pop_context`].
     ///
     /// [`pop_context`]: Builder::pop_context

@@ -299,8 +299,8 @@ fn scrolled(top: usize, delta: i128, total: usize, height: usize) -> usize {
 
 /// The first layout line that shows source line `line` (from 1): the
 /// first with text whose source range holds the line's start, or else
-/// the last line that starts at or before it. Blank spacing lines do
-/// not count: their source is the point where the next block starts.
+/// the last line that starts at or before it, which for a blank source
+/// line is the blank spacing line that stands for it.
 pub(crate) fn first_layout_line(layout: &Layout, line: usize) -> usize {
     let shows = |l: &Line| {
         let (start, end) = (l.source.start, l.source.end);

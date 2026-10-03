@@ -324,8 +324,8 @@ fn goto_line_top_and_percent_move_the_cursor_to_the_target() {
         "view.goto",
         json!({"target": "percent", "value": 50}),
     );
-    // Line 30 is a blank line between paragraphs: the one before it.
-    assert_eq!(cursor(&mut view), 29);
+    // Line 30 is a blank line between paragraphs: the blank line.
+    assert_eq!(cursor(&mut view), 30);
     ok(&mut view, "view.goto", json!({"target": "line"}));
     assert_eq!(cursor(&mut view), 59, "no value: the last line");
 }

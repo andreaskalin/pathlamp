@@ -51,7 +51,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, list: &Block) {
     b.list_depth += 1;
     for (i, item) in list.children.iter().enumerate() {
         if i > 0 {
-            blank(b, tight, &list.id, list.children[i - 1].source.end.offset);
+            blank(b, tight, &list.id, &list.children[i - 1], item);
         }
         let marker = if ordered {
             format!(
@@ -93,7 +93,7 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
     }
     for (j, child) in item.children.iter().enumerate() {
         if j > 0 {
-            blank(b, tight, &item.id, item.children[j - 1].source.end.offset);
+            blank(b, tight, &item.id, &item.children[j - 1], child);
         }
         match (&checkbox, j) {
             (Some(c), 0) if text_first => {
@@ -111,11 +111,15 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
 }
 
 /// A blank line between blocks of a loose list.
-fn blank(b: &mut Builder<'_>, tight: bool, block: &str, at: usize) {
+fn blank(b: &mut Builder<'_>, tight: bool, owner: &str, previous: &Block, next: &Block) {
     if !tight {
-        for _ in 0..spacing::nested_blank_lines() {
-            b.blank(block, at);
-        }
+        spacing::blank_lines(
+            b,
+            owner,
+            Some(previous),
+            next,
+            spacing::nested_blank_lines(),
+        );
     }
 }
 

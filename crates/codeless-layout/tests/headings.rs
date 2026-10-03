@@ -113,13 +113,19 @@ fn blank_lines_have_no_runs_no_cells_and_belong_to_the_block_they_precede() {
         .filter(|&i| l.lines[i].runs.is_empty())
         .collect();
     assert_eq!(blanks, vec![1, 2]);
-    for i in blanks {
+    for &i in &blanks {
         assert_eq!(l.lines[i].block, "b2");
         assert_eq!(l.map.to_source(Cell { line: i, col: 0 }), None);
         let s = l.lines[i].source;
         assert_eq!(s.start, s.end);
-        assert_eq!(s.start.offset, d.blocks[1].source.start.offset);
     }
+    // The first stands for the blank source line, the second for the
+    // heading: there is no second blank line in the source.
+    assert_eq!(l.lines[1].source.start.offset, "first\n".len());
+    assert_eq!(
+        l.lines[2].source.start.offset,
+        d.blocks[1].source.start.offset
+    );
 }
 
 #[test]
