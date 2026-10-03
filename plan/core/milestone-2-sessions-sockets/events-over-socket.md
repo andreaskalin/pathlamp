@@ -34,22 +34,22 @@ being opened, navigation happening — without polling.
 
 ## Acceptance criteria
 
-- [ ] A connection subscribed to `patterns=["doc.*"]` receives a
+- [x] A connection subscribed to `patterns=["doc.*"]` receives a
       notification with `params.name: "doc.opened"` after a second
       connection triggers `doc.open`.
-- [ ] A subscription for `nav.*` does not receive that event.
-- [ ] `events.unsubscribe` stops further notifications, verified by
+- [x] A subscription for `nav.*` does not receive that event.
+- [x] `events.unsubscribe` stops further notifications, verified by
       another `doc.open` and a bounded wait.
-- [ ] Closing the subscribing connection does not error the server on
+- [x] Closing the subscribing connection does not error the server on
       the next published event, verified by `rpc.ping` on a new
       connection.
-- [ ] Two events arrive with `seq` values one apart, and a subscriber
+- [x] Two events arrive with `seq` values one apart, and a subscriber
       registered after an earlier event can detect the gap from its
       first `seq`.
-- [ ] `codeless run events.subscribe patterns='["doc.*"]'` returns 1004.
-- [ ] `events.subscribe` and `events.unsubscribe` are in
+- [x] `codeless run events.subscribe patterns='["doc.*"]'` returns 1004.
+- [x] `events.subscribe` and `events.unsubscribe` are in
       `rpc.discover`.
-- [ ] A subscriber that never reads does not delay `rpc.ping` on
+- [x] A subscriber that never reads does not delay `rpc.ping` on
       another connection.
 
 ## Execution notes
