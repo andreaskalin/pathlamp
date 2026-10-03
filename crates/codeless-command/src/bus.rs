@@ -1,0 +1,229 @@
+//! The in-process event bus.
+//!
+//! **How a handler reaches it.** The [`Registry`](crate::Registry) owns
+//! one [`Bus`]; [`Registry::bus`](crate::Registry::bus) lends it out.
+//! `Bus` is a cheap `Clone + Send + Sync` handle, so a registration
+//! function clones it into the closure of each handler that publishes
+//! (`let bus = registry.bus().clone();`). That keeps the one-state-slot
+//! rule of `register_with_state` intact, needs no new handler kind, and
+//! keeps this crate free of I/O.
+//!
+//! `seq` starts at [`FIRST_SEQ`] and increases by exactly one per
+//! published event, whether or not anyone subscribes. Delivery is to
+//! every subscriber whose pattern matches, in subscription order, over
+//! an unbounded channel; a subscriber whose receiver was dropped is
+//! forgotten on the next publish. There is no back-pressure: a client
+//! detects loss from gaps in `seq`.
+
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use serde_json::Value;
+
+/// The `seq` of the first event of a session.
+pub const FIRST_SEQ: u64 = 1;
+
+/// One published event.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Event {
+    /// Past tense and namespaced like commands: `doc.opened`.
+    pub name: String,
+    /// Increases by one per event in a session.
+    pub seq: u64,
+    pub data: Value,
+}
+
+struct Subscriber {
+    pattern: String,
+    sender: Sender<Event>,
+}
+
+struct Inner {
+    next_seq: u64,
+    subscribers: Vec<Subscriber>,
+}
+
+/// A handle to the event bus; clones share it.
+#[derive(Clone)]
+pub struct Bus {
+    inner: Arc<Mutex<Inner>>,
+}
+
+impl Default for Bus {
+    fn default() -> Self {
+        Bus {
+            inner: Arc::new(Mutex::new(Inner {
+                next_seq: FIRST_SEQ,
+                subscribers: Vec::new(),
+            })),
+        }
+    }
+}
+
+impl Bus {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        // A poisoned bus is still consistent: no method leaves it half-updated.
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Publishes an event and returns its `seq`. Never fails: a
+    /// subscriber that cannot receive is dropped.
+    pub fn publish(&self, name: &str, data: Value) -> u64 {
+        let mut inner = self.lock();
+        let seq = inner.next_seq;
+        inner.next_seq += 1;
+        let event = Event {
+            name: name.to_string(),
+            seq,
+            data,
+        };
+        inner
+            .subscribers
+            .retain(|s| !matches(&s.pattern, name) || s.sender.send(event.clone()).is_ok());
+        seq
+    }
+
+    /// Subscribes to the events whose name [`matches`] `pattern`. Only
+    /// events published after this call are received.
+    pub fn subscribe(&self, pattern: &str) -> Receiver<Event> {
+        let (sender, receiver) = channel();
+        self.lock().subscribers.push(Subscriber {
+            pattern: pattern.to_string(),
+            sender,
+        });
+        receiver
+    }
+}
+
+/// Whether event `name` matches `pattern`: an exact name, or a glob in
+/// which `*` stands for any run of characters (dots included), so
+/// `doc.*` matches `doc.opened` and `*` matches everything.
+pub fn matches(pattern: &str, name: &str) -> bool {
+    let mut parts = pattern.split('*');
+    let first = parts.next().unwrap_or("");
+    let Some(mut rest) = name.strip_prefix(first) else {
+        return false;
+    };
+    let mut parts: Vec<&str> = parts.collect();
+    let Some(last) = parts.pop() else {
+        return rest.is_empty();
+    };
+    for part in parts {
+        match rest.find(part) {
+            Some(i) => rest = &rest[i + part.len()..],
+            None => return false,
+        }
+    }
+    rest.ends_with(last)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+    use serde_json::json;
+
+    #[test]
+    fn seq_increases_by_one_per_event() {
+        let bus = Bus::new();
+        let rx = bus.subscribe("*");
+        for _ in 0..3 {
+            bus.publish("doc.opened", json!({}));
+        }
+        let seqs: Vec<u64> = rx.try_iter().map(|e| e.seq).collect();
+        assert_eq!(seqs, [FIRST_SEQ, FIRST_SEQ + 1, FIRST_SEQ + 2]);
+    }
+
+    #[test]
+    fn seq_counts_events_nobody_received() {
+        let bus = Bus::new();
+        assert_eq!(bus.publish("a.b", json!(null)), FIRST_SEQ);
+        assert_eq!(bus.publish("a.b", json!(null)), FIRST_SEQ + 1);
+    }
+
+    #[test]
+    fn a_glob_subscriber_gets_matching_names_only() {
+        let bus = Bus::new();
+        let rx = bus.subscribe("doc.*");
+        bus.publish("doc.opened", json!({"path": "/a"}));
+        bus.publish("nav.moved", json!({}));
+        let got: Vec<Event> = rx.try_iter().collect();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].name, "doc.opened");
+        assert_eq!(got[0].data, json!({"path": "/a"}));
+    }
+
+    #[test]
+    fn an_exact_subscriber_gets_only_that_name() {
+        let bus = Bus::new();
+        let rx = bus.subscribe("doc.opened");
+        bus.publish("doc.closed", json!({}));
+        bus.publish("doc.opened", json!({}));
+        let names: Vec<String> = rx.try_iter().map(|e| e.name).collect();
+        assert_eq!(names, ["doc.opened"]);
+    }
+
+    #[test]
+    fn subscribers_fan_out_with_the_same_seq() {
+        let bus = Bus::new();
+        let a = bus.subscribe("doc.*");
+        let b = bus.subscribe("doc.opened");
+        bus.publish("doc.opened", json!({}));
+        assert_eq!(a.try_recv().unwrap(), b.try_recv().unwrap());
+    }
+
+    #[test]
+    fn a_dropped_receiver_neither_fails_publish_nor_receives() {
+        let bus = Bus::new();
+        let gone = bus.subscribe("*");
+        let kept = bus.subscribe("*");
+        drop(gone);
+        bus.publish("doc.opened", json!({}));
+        bus.publish("doc.closed", json!({}));
+        assert_eq!(kept.try_iter().count(), 2);
+        assert_eq!(bus.lock().subscribers.len(), 1);
+    }
+
+    #[test]
+    fn clones_share_one_bus() {
+        let bus = Bus::new();
+        let rx = bus.subscribe("*");
+        let other = bus.clone();
+        bus.publish("a.b", json!(null));
+        assert_eq!(other.publish("a.c", json!(null)), FIRST_SEQ + 1);
+        assert_eq!(rx.try_iter().count(), 2);
+    }
+
+    #[test]
+    fn glob_forms() {
+        assert!(matches("doc.opened", "doc.opened"));
+        assert!(!matches("doc.opened", "doc.opened2"));
+        assert!(matches("*", "anything.at.all"));
+        assert!(matches("doc.*", "doc.opened"));
+        assert!(!matches("doc.*", "docs.opened"));
+        assert!(matches("*.opened", "doc.opened"));
+        assert!(matches("d*.o*d", "doc.opened"));
+        assert!(!matches("*.opened", "doc.closed"));
+        assert!(matches("a*b*c", "aXbYc"));
+        assert!(!matches("a*b*c", "acb"));
+        assert!(matches("doc.*", "doc."));
+    }
+
+    proptest! {
+        #[test]
+        fn suffix_star_agrees_with_prefix_check(
+            name in "[a-z]{1,6}(\\.[a-z]{1,6}){0,2}",
+            cut in 0usize..20,
+            other in "[a-z]{1,6}(\\.[a-z]{1,6}){0,2}",
+        ) {
+            let cut = cut.min(name.len());
+            let pattern = format!("{}*", &name[..cut]);
+            prop_assert!(matches(&pattern, &name));
+            prop_assert_eq!(matches(&pattern, &other), other.starts_with(&name[..cut]));
+        }
+    }
+}

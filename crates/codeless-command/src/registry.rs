@@ -56,7 +56,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-use crate::Error;
+use crate::{Bus, Error};
 
 /// The layer of a command, per the Layers table of `docs/command-api.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -237,11 +237,18 @@ pub struct Registry {
     slots: Slots,
     /// How many [`Context::dispatch`] calls are in progress.
     depth: usize,
+    bus: Bus,
 }
 
 impl Registry {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The session's event bus. A registration function clones it into
+    /// the handlers that publish; see [`Bus`].
+    pub fn bus(&self) -> &Bus {
+        &self.bus
     }
 
     /// Registers a stateless command.

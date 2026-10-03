@@ -8,6 +8,7 @@ use codeless_model::{Block, Document, DocumentKind, Link, LinkKind, Span};
 use codeless_text::{Pos, Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use super::open::Open;
 
@@ -156,6 +157,7 @@ struct LinkEntry {
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    let bus = registry.bus().clone();
     registry.insert_state(Open::default())?;
     registry.register(
         CommandSpec::new(
@@ -268,26 +270,35 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Opens a file and makes it the current document, moving the \
              current location to its start. A path that is open already \
              keeps its document. The path is resolved to an absolute one, \
-             which identifies the document; `-` reads standard input.",
+             which identifies the document; `-` reads standard input. \
+             Publishes `doc.opened` with the path.",
         ),
-        |open: &mut Open, p: OpenParams| {
-            let key = if p.path == STDIN {
-                STDIN.to_string()
-            } else {
-                resolve(&p.path)?
-            };
-            let document = match open.get(&key) {
-                Some(existing) => existing.clone(),
-                None if key == STDIN => {
-                    let mut bytes = Vec::new();
-                    io::Read::read_to_end(&mut io::stdin(), &mut bytes).map_err(|e| {
-                        Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
-                    })?;
-                    parse_bytes(&key, &bytes)
-                }
-                None => parse(&key)?,
-            };
-            Ok(DocInfo::of(open.open(document)))
+        {
+            let bus = bus.clone();
+            move |open: &mut Open, p: OpenParams| {
+                let key = if p.path == STDIN {
+                    STDIN.to_string()
+                } else {
+                    resolve(&p.path)?
+                };
+                let document = match open.get(&key) {
+                    Some(existing) => existing.clone(),
+                    None if key == STDIN => {
+                        let mut bytes = Vec::new();
+                        io::Read::read_to_end(&mut io::stdin(), &mut bytes).map_err(|e| {
+                            Error::not_permitted(
+                                "doc.unreadable",
+                                format!("cannot read stdin: {e}"),
+                            )
+                        })?;
+                        parse_bytes(&key, &bytes)
+                    }
+                    None => parse(&key)?,
+                };
+                let info = DocInfo::of(open.open(document));
+                bus.publish("doc.opened", json!({"path": info.path}));
+                Ok(info)
+            }
         },
     )?;
     registry.register_with_state(
@@ -297,14 +308,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Closes an open document; without `path`, the current one. If it \
              was current, the most recently opened remaining document becomes \
-             current, or none.",
+             current, or none. Publishes `doc.closed` with the path.",
         ),
-        |open: &mut Open, p: OptionalPath| {
+        move |open: &mut Open, p: OptionalPath| {
             let path = match p.path {
                 Some(path) => resolve_lenient(&path),
                 None => current(open)?.path.clone(),
             };
             if open.close(&path) {
+                bus.publish("doc.closed", json!({"path": path}));
                 Ok(Empty {})
             } else {
                 Err(not_open(&path))
