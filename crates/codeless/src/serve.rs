@@ -86,7 +86,7 @@ fn fail(error: &dyn std::fmt::Display) -> io::Result<i32> {
 }
 
 /// Delivers socket lines to the loop.
-struct LoopSink(Sender<LoopEvent<Size>>);
+pub struct LoopSink(pub Sender<LoopEvent<Size>>);
 
 impl Sink for LoopSink {
     fn deliver(&self, line: String, reply: Sender<String>) -> bool {

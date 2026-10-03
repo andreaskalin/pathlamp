@@ -33,6 +33,12 @@ struct Cli {
     /// Use this colour depth whatever the environment says.
     #[arg(long, global = true, value_name = "DEPTH", value_parser = str::parse::<ColorDepth>)]
     color: Option<ColorDepth>,
+    /// Open no control socket.
+    #[arg(long)]
+    no_socket: bool,
+    /// Session name (default: the process id).
+    #[arg(long, value_name = "NAME", conflicts_with = "no_socket")]
+    session: Option<String>,
     #[command(subcommand)]
     mode: Option<Mode>,
     /// View FILE. Where there is no terminal to draw on (output piped
@@ -162,6 +168,8 @@ fn main() -> ExitCode {
     let Cli {
         no_query: _,
         color,
+        no_socket,
+        session,
         mode,
         file,
     } = cli;
@@ -175,7 +183,7 @@ fn main() -> ExitCode {
         (Some(Mode::Render(args)), _) => render_command(args),
         (Some(Mode::Serve(args)), _) => serve::run(args.session, args.size.0),
         (Some(Mode::Ctl(args)), _) => ctl::run(args),
-        (None, Some(file)) => view(file),
+        (None, Some(file)) => view(file, viewer::Socket::new(no_socket, session)),
         (None, None) => unreachable!("clap shows help when there is no argument"),
     })
 }
@@ -188,9 +196,9 @@ fn render_command(args: RenderArgs) -> io::Result<i32> {
 
 /// `codeless FILE`, with no subcommand: the viewer on a terminal, the
 /// plain rendering anywhere else.
-fn view(file: String) -> io::Result<i32> {
+fn view(file: String, socket: viewer::Socket) -> io::Result<i32> {
     if render::stdout_is_interactive() {
-        return viewer::run(&file);
+        return viewer::run(&file, socket);
     }
     print_rendered(&file, render::resolve_width(None), Glyphs::default())
 }
