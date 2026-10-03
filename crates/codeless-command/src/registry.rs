@@ -15,6 +15,9 @@
 //! exclusive access is proven by the borrow checker: no locks, no
 //! `RefCell`, no async, no globals. A new stateful domain is one more
 //! slot and more handlers; the registry's shape does not change.
+//! The one exception is the event bus ([`Registry::bus`]): a shared
+//! handle, behind a mutex, that publishing handlers clone at
+//! registration, since events must reach subscribers on other threads.
 //! Stateless (layer 1) commands use [`Registry::register`].
 //!
 //! **Handlers that dispatch.** A command built from other commands (a
