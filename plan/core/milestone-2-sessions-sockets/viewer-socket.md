@@ -15,7 +15,8 @@ looking at.
   server and the line sink, with the terminal client as the loop's
   front end in place of the virtual one. Requests from the socket run in the same loop as keys.
 * `CODELESS_SOCKET` and `CODELESS_SESSION` are exported to programs
-  codeless starts.
+  codeless starts. Nothing starts a program yet: ext 1,
+  context-passing, does the export.
 * The socket is removed on every exit path the viewer already restores
   the terminal on: `q`, SIGTERM, and a panic.
 * If the socket cannot be bound (path too long, directory not
