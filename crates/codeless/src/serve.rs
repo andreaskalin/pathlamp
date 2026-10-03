@@ -10,10 +10,8 @@
 
 use std::io;
 use std::str::FromStr;
-use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex};
-use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::sync::mpsc::Sender;
+use std::thread;
 
 use codeless_core::runtime::Event as LoopEvent;
 use codeless_platform::signals::{self, Signal};
@@ -42,9 +40,6 @@ impl FromStr for SizeArg {
     }
 }
 
-/// How long to wait for a response to be written once the loop is over.
-const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
-
 /// Runs the headless server until the session is closed; the exit status.
 pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
     let name = session_name.unwrap_or_else(|| std::process::id().to_string());
@@ -59,12 +54,8 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
     let bus = session.registry().bus().clone();
     let event_loop = EventLoop::new(session, Client::new_virtual(caps), size);
 
-    let owed = Arc::new(Mutex::new(Vec::new()));
-    let sink = LoopSink {
-        sender: event_loop.sender(),
-        owed: Arc::clone(&owed),
-    };
-    let server = match Server::bind_with_events(&path, sink, bus) {
+    let sink = LoopSink(event_loop.sender());
+    let mut server = match Server::bind_with_events(&path, sink, bus) {
         Ok(server) => server,
         Err(error) => return fail(&error),
     };
@@ -83,13 +74,9 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
     });
 
     let ran = event_loop.run();
-    // Stops accepting and removes the socket file; then every response
-    // handed out is written before the process ends.
-    drop(server);
-    let owed = std::mem::take(&mut *owed.lock().expect("no panic holds the lock"));
-    for forwarder in owed {
-        let _ = forwarder.join();
-    }
+    // Stops accepting, removes the socket file and returns once the
+    // responses owed are written.
+    server.shutdown();
     ran.map(|_| 0)
 }
 
@@ -98,50 +85,12 @@ fn fail(error: &dyn std::fmt::Display) -> io::Result<i32> {
     Ok(1)
 }
 
-/// Delivers socket lines to the loop, and keeps track of the responses
-/// the loop gives, until the connection has written them.
-struct LoopSink {
-    sender: Sender<LoopEvent<Size>>,
-    owed: Arc<Mutex<Vec<JoinHandle<()>>>>,
-}
+/// Delivers socket lines to the loop.
+struct LoopSink(Sender<LoopEvent<Size>>);
 
 impl Sink for LoopSink {
     fn deliver(&self, line: String, reply: Sender<String>) -> bool {
-        let (answer, response) = mpsc::channel();
-        if self
-            .sender
-            .send(LoopEvent::Line {
-                line,
-                reply: answer,
-            })
-            .is_err()
-        {
-            return false;
-        }
-        let forwarder = thread::spawn(move || {
-            // Disconnected without a response: a notification, or the
-            // loop ended first.
-            if let Ok(response) = response.recv()
-                && reply.send(response).is_ok()
-            {
-                written(&reply);
-            }
-        });
-        let mut owed = self.owed.lock().expect("no panic holds the lock");
-        owed.retain(|forwarder| !forwarder.is_finished());
-        owed.push(forwarder);
-        true
-    }
-}
-
-/// Returns once the connection has written the response sent to
-/// `reply`. The connection drops its end of the channel after writing,
-/// or on failing to; until then a send succeeds, and what such a send
-/// leaves in the channel is never read.
-fn written(reply: &Sender<String>) {
-    let give_up = Instant::now() + DRAIN_TIMEOUT;
-    while reply.send(String::new()).is_ok() && Instant::now() < give_up {
-        thread::yield_now();
+        self.0.send(LoopEvent::Line { line, reply }).is_ok()
     }
 }
 

@@ -300,3 +300,46 @@ fn ten_parallel_connections_each_get_their_own_responses_in_order() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn shutdown_writes_the_response_owed_before_it_returns() {
+    let dir = runtime_dir("owed");
+    let path = socket(&dir, "owed");
+    let (held, delivered) = mpsc::channel::<Sender<String>>();
+    let held = std::sync::Mutex::new(held);
+    let mut server = Server::bind(&path, move |_: String, reply: Sender<String>| {
+        held.lock().unwrap().send(reply).is_ok()
+    })
+    .unwrap();
+    let mut client = Client::connect(&path);
+    client.send("ping");
+    let reply = delivered.recv().unwrap();
+    // A connection with nothing in flight must not hold shutdown up.
+    let _idle = Client::connect(&path);
+
+    let shutting_down = thread::spawn(move || {
+        server.shutdown();
+        server
+    });
+    reply.send("owed".to_owned()).unwrap();
+    let server = shutting_down.join().unwrap();
+    assert!(!path.exists());
+    assert_eq!(client.line(), "owed\n");
+    drop(server);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn shutdown_ends_the_connections_so_clients_read_end_of_file() {
+    let dir = runtime_dir("eof");
+    let path = socket(&dir, "eof");
+    let mut server = Server::bind(&path, echo).unwrap();
+    let mut client = Client::connect(&path);
+    client.send("a");
+    assert_eq!(client.line(), "echo:a\n");
+    server.shutdown();
+    let mut rest = String::new();
+    client.reader.read_to_string(&mut rest).unwrap();
+    assert_eq!(rest, "");
+    fs::remove_dir_all(&dir).unwrap();
+}

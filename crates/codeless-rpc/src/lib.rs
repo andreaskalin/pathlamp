@@ -42,8 +42,9 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use codeless_command::{Bus, Error as CommandError};
 use codeless_platform::dirs;
@@ -144,6 +145,40 @@ pub struct Server {
     path: PathBuf,
     stop: Arc<AtomicBool>,
     accept: Option<JoinHandle<()>>,
+    connections: Arc<Connections>,
+}
+
+/// How long [`Server::shutdown`] waits for connections to finish the
+/// line they are handling.
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The open connections: a handle on each stream, to end its reading,
+/// and its thread, to wait for.
+#[derive(Default)]
+struct Connections {
+    open: Mutex<Vec<Connection>>,
+    /// How many connection threads have not ended; `ended` is notified
+    /// when it falls.
+    live: Mutex<usize>,
+    ended: Condvar,
+}
+
+struct Connection {
+    stream: Stream,
+    thread: JoinHandle<()>,
+}
+
+/// Counts a connection thread out when it ends, however it ends, and
+/// ends the connection: the registry's handle on the stream would
+/// otherwise keep it open for the client.
+struct Live(Arc<Connections>, Stream);
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        let _ = self.1.shutdown_write();
+        *self.0.live.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+        self.0.ended.notify_all();
+    }
 }
 
 impl Server {
@@ -182,14 +217,17 @@ impl Server {
             },
         })?;
         let stop = Arc::new(AtomicBool::new(false));
+        let connections = Arc::new(Connections::default());
         let accept = {
             let stop = Arc::clone(&stop);
-            thread::spawn(move || accept(&listener, &stop, &sink, bus.as_ref()))
+            let connections = Arc::clone(&connections);
+            thread::spawn(move || accept(&listener, &stop, &sink, bus.as_ref(), &connections))
         };
         Ok(Server {
             path: path.to_owned(),
             stop,
             accept: Some(accept),
+            connections,
         })
     }
 
@@ -199,34 +237,88 @@ impl Server {
     }
 }
 
-impl Drop for Server {
-    fn drop(&mut self) {
+impl Server {
+    /// Shuts the server down, once the lines in hand are answered:
+    ///
+    /// 1. stops accepting and removes the socket file;
+    /// 2. ends the reading of every open connection, so each ends after
+    ///    the line it is handling;
+    /// 3. waits, for a bounded time, for those connections to write
+    ///    and flush the responses they owe.
+    ///
+    /// A line not yet read is not answered; the client reads end of
+    /// file. Event streams stop with their connection: a notification
+    /// being written finishes first. Does nothing after the first call.
+    pub fn shutdown(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         // Wakes the accepting thread, which then sees `stop` and drops
         // the listener, removing the socket file. If no connection can
         // be made the thread is left blocked: joining it would hang.
-        if Stream::connect(&self.path).is_ok()
-            && let Some(accept) = self.accept.take()
+        if let Some(accept) = self.accept.take()
+            && Stream::connect(&self.path).is_ok()
         {
             let _ = accept.join();
+        }
+        let open = std::mem::take(&mut *lock_plain(&self.connections.open));
+        for connection in &open {
+            let _ = connection.stream.shutdown_read();
+        }
+        let live = lock_plain(&self.connections.live);
+        let (live, waited) = self
+            .connections
+            .ended
+            .wait_timeout_while(live, SHUTDOWN_TIMEOUT, |live| *live > 0)
+            .unwrap_or_else(|e| e.into_inner());
+        drop(live);
+        if !waited.timed_out() {
+            for connection in open {
+                let _ = connection.thread.join();
+            }
         }
     }
 }
 
+fn lock_plain<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
 /// Accepts connections until `stop`, each served on a thread of its own.
-fn accept(listener: &Listener, stop: &AtomicBool, sink: &Arc<dyn Sink>, bus: Option<&Bus>) {
+fn accept(
+    listener: &Listener,
+    stop: &AtomicBool,
+    sink: &Arc<dyn Sink>,
+    bus: Option<&Bus>,
+    connections: &Arc<Connections>,
+) {
     loop {
         let stream = listener.accept();
         if stop.load(Ordering::SeqCst) {
             return;
         }
-        if let Ok(stream) = stream {
-            let sink = Arc::clone(sink);
-            let bus = bus.cloned();
-            thread::spawn(move || {
-                let _ = serve(stream, &*sink, bus);
-            });
-        }
+        let Ok(stream) = stream else { continue };
+        let (Ok(handle), Ok(closer)) = (stream.try_clone(), stream.try_clone()) else {
+            continue;
+        };
+        let sink = Arc::clone(sink);
+        let bus = bus.cloned();
+        *lock_plain(&connections.live) += 1;
+        let live = Live(Arc::clone(connections), closer);
+        let thread = thread::spawn(move || {
+            let _live = live;
+            let _ = serve(stream, &*sink, bus);
+        });
+        let mut open = lock_plain(&connections.open);
+        open.retain(|connection| !connection.thread.is_finished());
+        open.push(Connection {
+            stream: handle,
+            thread,
+        });
     }
 }
 

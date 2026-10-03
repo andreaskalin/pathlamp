@@ -82,6 +82,12 @@ impl Stream {
         self.0.try_clone().map(Stream)
     }
 
+    /// Ends reading: a read on any handle of this connection returns
+    /// end of file once what was already received is read.
+    pub fn shutdown_read(&self) -> io::Result<()> {
+        self.0.shutdown_read()
+    }
+
     /// Ends writing: the peer reads end of file once it has read
     /// everything written so far.
     pub fn shutdown_write(&self) -> io::Result<()> {
@@ -175,6 +181,10 @@ mod imp {
             self.0.try_clone().map(Stream)
         }
 
+        pub fn shutdown_read(&self) -> io::Result<()> {
+            self.0.shutdown(Shutdown::Read)
+        }
+
         pub fn shutdown_write(&self) -> io::Result<()> {
             self.0.shutdown(Shutdown::Write)
         }
@@ -233,6 +243,10 @@ mod imp {
         }
 
         pub fn try_clone(&self) -> io::Result<Stream> {
+            match self.0 {}
+        }
+
+        pub fn shutdown_read(&self) -> io::Result<()> {
             match self.0 {}
         }
 
