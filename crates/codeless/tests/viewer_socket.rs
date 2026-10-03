@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
+use codeless_platform::signals::Signal;
 use codeless_ptytest::{Harness, Options, Screen, Size};
 use serde_json::{Value, json};
 
@@ -209,6 +210,38 @@ fn quitting_removes_the_socket() {
     until("the socket", || socket.exists().then_some(()));
     quit(&harness);
     assert!(!socket.exists());
+}
+
+#[test]
+fn sigterm_removes_the_socket() {
+    let runtime = RuntimeDir::new();
+    let harness = view(
+        &runtime,
+        "--session t",
+        &fixture("fixtures/markdown/blocks.md"),
+    );
+    let socket = runtime.socket("t");
+    until("the socket", || socket.exists().then_some(()));
+    harness.signal(Signal::Term).unwrap();
+    harness.wait_exit(TIMEOUT).unwrap();
+    assert!(!socket.exists());
+}
+
+#[test]
+fn ctl_against_a_no_socket_viewer_exits_3() {
+    let runtime = RuntimeDir::new();
+    let harness = view(
+        &runtime,
+        "--no-socket",
+        &fixture("fixtures/markdown/blocks.md"),
+    );
+    let output = Command::new(codeless())
+        .args(["ctl", "--session", "n", "rpc.ping"])
+        .env("XDG_RUNTIME_DIR", &runtime.0)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(3));
+    quit(&harness);
 }
 
 #[test]

@@ -137,6 +137,18 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     written.and(cooked)
 }
 
+/// Cleanup to run when `SIGTERM` or `SIGHUP` ends the process.
+static ON_SIGNAL_EXIT: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
+
+/// Registers `cleanup` to run on the signal thread once the terminal is
+/// restored and before the process exits for `SIGTERM` or `SIGHUP`, so
+/// that what a normal exit removes (a socket file) is removed on this
+/// path too and not left to a race with another thread. One cleanup at
+/// a time; a later call replaces the earlier.
+pub fn on_signal_exit(cleanup: impl Fn() + Send + 'static) {
+    *ON_SIGNAL_EXIT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(cleanup));
+}
+
 /// Installs the chained panic hook and starts the signal thread.
 fn guard() -> io::Result<()> {
     let signals = [Signal::Term, Signal::Hup, Signal::Tstp, Signal::Cont];
@@ -160,6 +172,13 @@ fn guard() -> io::Result<()> {
                         }
                         _ => {
                             let _ = leave();
+                            if let Some(cleanup) = ON_SIGNAL_EXIT
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .as_ref()
+                            {
+                                cleanup();
+                            }
                             std::process::exit(signal.exit_status());
                         }
                     }

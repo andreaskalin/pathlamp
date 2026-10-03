@@ -20,12 +20,10 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::thread;
 
 use codeless_command::Bus;
 use codeless_core::wire::encode;
 use codeless_layout::Glyphs;
-use codeless_platform::signals::{self, Signal};
 use codeless_platform::tty::Size as TtySize;
 use codeless_rpc::{Error as SocketError, Server, socket_path};
 use codeless_term::suspend;
@@ -106,7 +104,7 @@ pub fn run(path: &str, socket: Socket) -> io::Result<i32> {
     };
     let mut bound = match bound {
         Binding::Bound(bound) => {
-            guard_removal(&bound.path)?;
+            guard_removal(&bound.path);
             Some(bound)
         }
         Binding::Off => None,
@@ -140,27 +138,17 @@ fn bind(socket: &Socket, event_loop: &EventLoop, bus: Bus) -> Result<Option<Boun
 }
 
 /// Removes the socket file on the exits that do not return here: a
-/// panic, and `SIGTERM`, which `codeless_term::lifecycle` answers by
-/// restoring the terminal and exiting. The two signal threads race, so
-/// for `SIGTERM` this is best effort: a socket left behind is a stale
-/// one, which binding replaces.
-fn guard_removal(path: &Path) -> io::Result<()> {
-    let signals = signals::listen(&[Signal::Term])?;
+/// panic, and `SIGTERM` or `SIGHUP`, which `codeless_term::lifecycle`
+/// answers by restoring the terminal, running this cleanup and exiting.
+fn guard_removal(path: &Path) {
     let socket = path.to_owned();
-    thread::Builder::new()
-        .name("codeless-socket-signals".into())
-        .spawn(move || {
-            if signals.into_iter().any(|signal| signal == Signal::Term) {
-                remove(&socket);
-            }
-        })?;
+    lifecycle::on_signal_exit(move || remove(&socket));
     let previous = std::panic::take_hook();
     let socket = path.to_owned();
     std::panic::set_hook(Box::new(move |info| {
         remove(&socket);
         previous(info);
     }));
-    Ok(())
 }
 
 fn remove(socket: &Path) {
