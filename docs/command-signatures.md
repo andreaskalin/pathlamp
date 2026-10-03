@@ -25,11 +25,13 @@ generated from it.
 | On or off | `enabled=true\|false`; omitted means toggle, where the command says so | `term.mouse enabled=false` |
 | A position | `line` and `col` (1-based), or `offset` (bytes) | `nav.goto path=a.md line=40` |
 | The document acted on | The session's current document. Commands of layer 1 take `path` instead, since they have no session. | |
+| The position acted on | The session's cursor (the current location), which the client reports with `nav.update`. | `dir.enter`, `nav.breadcrumbs` |
 
 **Counts from the keyboard.** A count typed before a key (`5 j`) is
 passed to the bound command as `count`. If the binding already gives a
 `count`, the two are multiplied: with `k` bound to
 `view.scroll unit=line count=-1`, typing `5 k` scrolls up five lines.
+A command whose parameters have no `count` gets none: `5 q` quits.
 
 Two targets of `view.goto` take a position, not a repetition:
 `target=percent` and `target=line` read `value`. For these, a typed
@@ -108,7 +110,7 @@ No session. Each takes `path`.
 | `dir.open` | `path` | the directory document | nav 3, directory-document |
 | `dir.sort` | `by=name\|size\|mtime\|kind`, `reverse=false` | — | nav 3, directory-document |
 | `dir.toggle_hidden` | `enabled?` | — | nav 3, directory-document |
-| `dir.enter` | — | — | nav 3, cursor-memory |
+| `dir.enter` | — (the entry under the cursor) | — | nav 3, cursor-memory |
 | `dir.up` | — | — | nav 3, cursor-memory |
 | `dir.expand`, `dir.collapse` | `path?` (default: the entry under the cursor) | — | nav 3, tree |
 | `dir.filter` | `text`, `mode=substring\|fuzzy` | — | nav 3, filter-and-find; `fuzzy` by search 3 |
@@ -116,7 +118,8 @@ No session. Each takes `path`.
 | `dir.sibling` | `direction=next\|prev` | — | nav 5, sibling-step |
 | `dir.preview` | — | a job | nav 5, preview |
 | `nav.goto` | `path`, `line?`, `col?`, `offset?` | the location | nav 1, history |
-| `nav.follow` | `link` | the location | nav 2, follow |
+| `nav.follow` | `link` | `kind`, and `location` or `url` | nav 2, follow |
+| `nav.update` | `line?`, `col?`, `offset?`, `top_line?`, `hscroll?` | — | nav 1, history (the client reports its cursor and view; no history entry) |
 | `nav.back`, `nav.forward` | `count=1` | the location | nav 1, history |
 | `nav.history` | — | `entries[]`, `index` | nav 1, history-list |
 | `nav.jump` | `index` | the location | nav 1, history-list |
@@ -153,7 +156,7 @@ No session. Each takes `path`.
 | `keys.unbind` | `context`, `keys` | — | keys 1, layers |
 | `keys.profile` | `name` | — | keys 1, layers |
 | `keys.lint` | `profiles?` | problems | keys 2, keymap-lint |
-| `events.subscribe` | `patterns` | — | core 2, events-over-socket |
+| `events.subscribe` | `patterns` (on a socket connection only; elsewhere 1004) | — | core 2, events-over-socket |
 | `events.unsubscribe` | `patterns?` | — | core 2, events-over-socket |
 | `job.status`, `job.cancel` | `job` | state | core 2, jobs |
 | `job.wait` | `job`, `timeout_ms?` | the job's result | core 2, jobs |
@@ -176,7 +179,7 @@ return error 1006.
 | `view.goto` | `target`, `direction?`, `value?`, `count=1` | the position | tui 1, motions |
 | `view.follow` | — | the location; error 1002 if no link is focused | tui 2, link-focus |
 | `view.cursor` | `line?` | the cursor line | tui 1, cursor-line |
-| `view.info` | — | size, top line, cursor, percent, panes | tui 1, document-view |
+| `view.info` | — | size, top line, cursor, percent, panes; `document`: the rows and columns the document is shown in (tui 2) | tui 1, document-view |
 | `view.render` | — | the screen as text | tui 1, document-view |
 | `view.redraw` | — | — | term 1, resize-and-redraw |
 | `view.resize` | `width`, `height` | — | core 2, serve-headless (the virtual client) |
@@ -188,10 +191,11 @@ return error 1006.
 | `pane.focus` | `name`, or `direction=next\|prev` to cycle; `name=document` is the document view | — | tui 3, pane-framework |
 | `pane.resize` | `name`, `width` | — | tui 3, pane-framework |
 | `pane.list` | — | panes, focus | tui 3, pane-framework |
+| `toc.expand`, `toc.collapse` | `slug?` (default: the heading under the pane's cursor) | — | tui 3, toc-pane |
 | `pane.filter` | `text`, `mode=substring\|fuzzy`, `name?` | — | tui 3, pane-filter |
 | `pane.find` | `text`, `direction=next\|prev`, `name?` | — | tui 3, pane-filter |
 | `hints.show` | — | labels | tui 2, link-hints |
-| `hints.type` | `key` | — | tui 2, link-hints |
+| `hints.type` | `key` (one key per call) | — | tui 2, link-hints |
 | `hints.cancel` | — | — | tui 2, link-hints |
 | `prompt.open` | `kind=command\|search\|filter\|find\|files\|headings`, `direction?` for `search` | — | tui 4, command-prompt |
 | `prompt.edit` | `action`, `text?`, `direction?` | `text`, `cursor` | tui 4, line-editor |
@@ -210,7 +214,8 @@ return error 1006.
 
 Names of panes: `toc`, `dir`, `history`, `help`, `results`. The
 breadcrumbs bar is not a pane. It is the option `tui.breadcrumbs`, and
-its key is bound to `config.toggle name=tui.breadcrumbs`.
+its key is bound to `config.toggle name=tui.breadcrumbs`. Until core 3
+brings options, the bar is always shown.
 
 ## Later phases
 
@@ -256,3 +261,6 @@ given. It carries `command`, `query` and `result`.
 | A story that adds a mechanism behind a command it does not own | Its "Commands" line says so: `clip.copy (adds the native mechanism)`. It does not restate the signature. |
 | `dir.expand` with no `path` and no cursor yet | The cursor of a directory document starts on its first entry, so there is always one. |
 | `text.at`, `text.word_at` | Dropped. No story needs them yet. |
+| Who holds the cursor | The session (`nav.update`); see `docs/decisions.md`, P1. A directory document has no cursor of its own. |
+| `nav.follow` on an external URL | Returns `kind=external` and the `url`, and does nothing else until term 3 brings copying and the open policy. |
+| Documents are keyed by | Their resolved absolute path. |

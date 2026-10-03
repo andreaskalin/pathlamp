@@ -127,6 +127,10 @@ Rules:
   `codeless-core` may not depend on. The client registers them into
   the session through `Session::with_extensions`, before the
   self-description is built, so they are commands like any other.
+- **Socket traffic reaches the main loop as lines.** `codeless-rpc`
+  hands each received line, with a reply channel, to a sink the binary
+  supplies; the main loop runs it through the core's wire layer. So
+  `codeless-rpc` depends on neither the core nor the terminal UI.
 - **Composition across domains happens in `codeless-core`.** A domain
   crate never reaches into another domain. When search results must
   become a document, or a search scope needs the list of visited files,
@@ -221,8 +225,10 @@ the nearest heading's slug and a short text snippet. Files change under
 the viewer all the time in agentic work, so a location is re-anchored on
 reload instead of trusted blindly.
 
-`view` records what the client showed (top line, horizontal scroll), so
-"back" restores the screen and not just the cursor.
+`view` records what the client showed, `{ top_line, hscroll }`, so
+"back" restores the screen and not just the cursor. `top_line` is a
+1-based source line, not a screen row, so a location survives a resize.
+`Location` lives in `codeless-model`.
 
 ## Views and clients
 
@@ -230,8 +236,18 @@ reload instead of trusted blindly.
   the virtual client in headless mode, later the web client.
 - **View state belongs to a client**: size, scroll position, which panes
   are open, focus. The core never assumes rows and columns.
-- **Navigation state belongs to the session**: open documents, history,
-  marks, search state, per-directory cursor memory.
+- **Navigation state belongs to the session**: open documents, the
+  current location, history, marks, search state, per-directory cursor
+  memory.
+- **The current location** is the current document with the cursor
+  `pos` and the `view`, in source terms. The client moves the cursor
+  and reports it with `nav.update`, which pushes no history. Commands
+  that move (`nav.*`, `mark.jump`, `dir.enter`, `dir.up`, `doc.open`)
+  set it and raise its generation. After every dispatched command the
+  client compares the generation and, if it changed, shows the current
+  document at the location. So a jump made from a script moves the
+  screen, and "the entry under the cursor" of a directory is the
+  session's cursor. With several clients, the last report wins.
 - The terminal UI is client 0, in-process. It registers its view
   commands in the same dispatcher, so `view.scroll` from a script and
   the `j` key take the same path.
@@ -303,6 +319,11 @@ Platforms:
 - Contexts: `document`, `toc`, `dir`, `results`, `prompt`, `hints`,
   `select`.
 - Layers, later wins: `base` → profile (`vi`, `emacs`, `less`) → user.
+- Profiles are data: TOML files in `crates/codeless-keymap/profiles/`,
+  embedded in the binary.
+- A binding may end in the pseudo-key `<char>`, which matches any
+  printable key; `{char}` in its command is replaced by that key
+  (`m <char>` → `mark.set name={char}`).
 - The base layer uses only safe keys: unmodified printable keys, arrows,
   PgUp/PgDn, Home/End, Enter, Esc, Tab, Space, Backspace.
 - Every command bound in a profile is reachable with unmodified keys.

@@ -160,3 +160,34 @@ These stand unless Andreas disagrees. Each has its evidence in
 | The web client is a separate program | A web server in the core | The core never listens on TCP. |
 | Native clipboard through external programs | A clipboard library | Keeps the dependency tree small and free of C. |
 | Our own pseudo-terminal test harness | microsoft/tui-test, termlens, testty | Those are young or mid-rewrite; ours is about 200 lines. |
+
+## Taken after phase 1 (2026-10-03)
+
+Phase 1 settled where things live (the main loop, view state and the
+virtual client are in `codeless-tui`; client commands are registered
+through `Session::with_extensions`). A review of the phase-2 stories
+against that code found the questions below. They were decided by the
+orchestrator, recorded in the contracts, and the stories were
+corrected. They stand unless Andreas disagrees.
+
+| Id | Question | Decision |
+|---|---|---|
+| P1 | Who holds the cursor and the view that history, marks, the directory cursor and breadcrumbs need | **The session holds the current location** (document, cursor `pos`, `view`), in source terms. The client moves the cursor and reports it with `nav.update`, which pushes no history. Commands that move (`nav.*`, `mark.jump`, `dir.enter`, `dir.up`, `doc.open`) set the location and raise its generation; after every dispatched command the client compares the generation and, if it changed, shows the current document at the location. With several clients the last report wins. |
+| P2 | `Location.view` | `{ top_line, hscroll }`: the top as a 1-based source line, so it survives a resize. |
+| P3 | Two holders of the open document (the client's `open_file`, the session's `doc.open`) | One: the view shows the session's current document. The client opens files with `doc.open`. Story "view follows the session" in core 2. |
+| P4 | Documents keyed by id or path | By resolved absolute path, as the signatures say. |
+| P5 | How socket traffic reaches the main loop without `codeless-rpc` depending on core or tui | The server hands each line to a sink the binary supplies; `codeless-tui`'s loop gains an event that carries a line and a reply channel and runs `wire::handle_line`. The crate table is unchanged. `codeless-platform`'s `ipc` exports its own listener and stream types. Story "main-loop seam" split out of "socket server". |
+| P6 | Does `codeless FILE` open a socket in phase 2 | Yes (D5); story "viewer socket" in core 2, with `--no-socket`. |
+| P7 | `events.*`: registry commands or connection-level | Connection-level, handled by `codeless-rpc`. They are also registered, so that `rpc.discover` lists them; dispatched without a socket they return 1004. |
+| P8 | A typed count before a command that takes no `count` (`5 q` did not quit) | The count is dropped when the bound command's schema has no `count`. |
+| P9 | Where key profiles live before `codeless-config` (core 3) exists | TOML data in `crates/codeless-keymap/profiles/`, embedded with `include_str!`, parsed in `codeless-keymap` (pure: it parses a string). The loader keeps raw entries so that the lint sees duplicates. New story "profile data and loader" in keys 2. |
+| P10 | Bindings that take the typed key as a parameter (`m a` sets mark `a`) | A binding may end in the pseudo-key `<char>`; `{char}` in its command is replaced by the key typed there. |
+| P11 | A new bare `z` for suspend; emacs `ctrl-c` and `ctrl-h` prefixes | No bare `z`; Ctrl-Z stays suspend, and the lint counts `:` (the command prompt) as its unmodified path, as for Ctrl-L. No `ctrl-c` or `ctrl-h` prefixes in the emacs profile. |
+| P12 | The breadcrumbs toggle needs `config.toggle` (core 3, phase 3) | In phase 2 the bar is always shown. The option and its key arrive with core 3. |
+| P13 | External URLs need `clip.copy` (term 3) and `config` (core 3) | In phase 2 `nav.follow` on an external URL returns it and does nothing else; the client shows it in the message line. Copying and the open policy move to term 3. |
+| P14 | `nav.follow`'s result for targets that are not a location | `{ kind, location?, url? }`. |
+| P15 | Link checking | `doc.links check=true` asks the registered link resolver, as the architecture says. Link-check creates that extension point; navigation registers the resolver. |
+| P16 | Where `Location` lives | `codeless-model`, with `codeless_text::Pos`. |
+| P17 | A cursor for directory documents (`dir.next`, `dir.select` exist nowhere) | The session cursor of P1. A directory is a document; the cursor moves with `view.*` like in any document. |
+| P18 | Commands the stories need that the signatures lack | Added: `nav.update`; `toc.expand` and `toc.collapse`; `view.info` reports the document area. `hints.type key` is one key per call. `nav.follow` takes no "other pane" flag. |
+| P19 | Jobs | The long-running test command is registered by tests through `with_extensions`, never shipped. `job.wait` waits in the connection thread on the job's completion event, never in the main loop. A finished job is kept until a hundred newer jobs have finished. Timeout and cancellation are both 1005. |
