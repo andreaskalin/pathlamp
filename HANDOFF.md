@@ -144,11 +144,10 @@ requests. The requests already made cannot be recalled.
 
 Updated 2026-09-29, end of the phase-1 implementation session.
 
-* **Phase 1 is implemented.** Done and ticked: core 0 and 1, keys 1,
-  markdown 1 and 2. All stories of term 1 and tui 1 are done; those two
-  milestones wait only on Andreas's checks on the real chain:
-  **`plan/phase-1-demo.md`** is the checklist (build, look, motions,
-  suspend/resize/reattach/reconnect, safety).
+* **Phase 1 is done** (2026-10-03). Andreas ran
+  `plan/phase-1-demo.md` on the real chain; every check passed, and
+  term 1 and tui 1 are ticked. One bug it found is fixed: blank lines
+  between blocks reported the line number of the block below them.
 * What exists: `codeless FILE` (the viewer: markless-like layout,
   current line, status line, vi/emacs/less placeholder keys, Ctrl-Z,
   resize), `codeless render FILE` (plain text; also `codeless FILE |
@@ -186,6 +185,7 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 ### Known wrinkles
 
 * Tables render one cell per line until markdown milestone 3.
+* No highlighting in code blocks until markdown milestone 4.
 * After a typed count, `q` does not quit until `esc`.
 * `xtask/src/licences.rs` has a hand-written JSON parser; replace with
   `serde_json`.
@@ -223,8 +223,10 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
-1. Andreas runs `plan/phase-1-demo.md` on the real chain (planned for
-   2026-09-30). Tick term 1 and tui 1 in their READMEs when it passes.
-2. Create the GitLab project; add `origin`; push; check both CI jobs.
-3. Review the plan with phase 1's measurements (the first real cost of a
+1. Create the GitLab project (gitlab.com: crates.io trusted publishing
+   only works from there); add `origin`; push; check both CI jobs.
+2. Review the plan with phase 1's measurements (the first real cost of a
    point), then start phase 2: core 2, nav 1-3, keys 2, tui 2-3.
+3. crates.io, not urgent: login is GitHub-only (use the private
+   account, never `andreaskalin-rs`); publish from GitLab CI with
+   trusted publishing.

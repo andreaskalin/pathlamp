@@ -21,12 +21,12 @@ Automated tests cannot cover it.
 
 Manual acceptance checklist (on kitty → et → zellij → bash):
 
-- [ ] Ctrl-Z suspends; `fg` resumes with a correct screen.
-- [ ] Resizing the kitty window redraws correctly.
-- [ ] Detaching and reattaching zellij leaves a correct screen.
-- [ ] Dropping and restoring the network (et reconnect) leaves a
+- [x] Ctrl-Z suspends; `fg` resumes with a correct screen.
+- [x] Resizing the kitty window redraws correctly.
+- [x] Detaching and reattaching zellij leaves a correct screen.
+- [x] Dropping and restoring the network (et reconnect) leaves a
       correct screen and no stray characters.
-- [ ] After `q`, after `kill -TERM`, and after a forced panic
+- [x] After `q`, after `kill -TERM`, and after a forced panic
       (`codeless --debug-panic`), the shell prompt behaves normally:
       echo on, cursor visible, no mouse reporting.
 

@@ -84,7 +84,7 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — Harness and lifecycle** ([milestone-1-harness-lifecycle.md](milestone-1-harness-lifecycle.md)) — 30 pts
+* [x] **Milestone 1 — Harness and lifecycle** ([milestone-1-harness-lifecycle.md](milestone-1-harness-lifecycle.md)) — 30 pts
   The test harness that proves terminal behaviour, environment-based
   capabilities, style degradation, and a single lifecycle that enters
   and leaves the terminal correctly on quit, panic, signal and

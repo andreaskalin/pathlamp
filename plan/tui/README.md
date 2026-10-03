@@ -95,7 +95,7 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — First light** ([milestone-1-first-light.md](milestone-1-first-light.md)) — 20 pts
+* [x] **Milestone 1 — First light** ([milestone-1-first-light.md](milestone-1-first-light.md)) — 20 pts
   The first demonstrable product: open a markdown file, see it
   rendered as markless would, move through it by line, page,
   paragraph and heading, suspend and quit.
