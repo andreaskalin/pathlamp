@@ -133,11 +133,19 @@ fn a_burst_of_bytes_right_after_a_resize_leaves_the_same_screen_as_a_settled_res
     queued.resize(WIDE).unwrap();
     queued.send_raw(burst).unwrap();
 
-    for harness in [&settled, &queued] {
-        harness.wait_for(showing(&want), TIMEOUT).unwrap();
-    }
-    assert_eq!(settled.screen(), queued.screen());
-    assert_eq!(document_rows(&queued.screen()), want);
+    // A frame reaches the PTY in more than one write: the rows above
+    // the status line can match before the status line is drawn, so
+    // the whole screen is waited for, not compared once.
+    let settled = settled
+        .wait_for(
+            |screen| showing(&want)(screen) && !screen.rows()[screen.rows().len() - 1].is_empty(),
+            TIMEOUT,
+        )
+        .unwrap();
+    let queued = queued
+        .wait_for(|screen| *screen == settled, TIMEOUT)
+        .unwrap();
+    assert_eq!(document_rows(&queued), want);
 }
 
 #[test]
@@ -151,4 +159,24 @@ fn a_burst_delivered_bytewise_after_a_resize_is_not_misread() {
     assert_eq!(document_rows(&screen), want);
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+}
+
+/// A resize as soon as the first frame is on the screen is not lost,
+/// however late the viewer starts reading its input: it listens for
+/// resizes before its first frame. Viewers start in parallel, so that
+/// some are slow to start.
+#[test]
+fn a_resize_right_after_the_first_frame_is_not_lost() {
+    let file = document();
+    let want = expected(&file, WIDE);
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                let harness = viewing(&file);
+                harness.resize(WIDE).unwrap();
+                let screen = harness.wait_for(showing(&want), TIMEOUT).unwrap();
+                assert_eq!(screen.rows()[0], HEADING, "{screen}");
+            });
+        }
+    });
 }

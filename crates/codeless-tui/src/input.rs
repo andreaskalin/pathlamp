@@ -11,6 +11,7 @@
 use std::io;
 use std::sync::mpsc::Sender;
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use codeless_keymap::{Key, KeyCode, Modifiers, parse};
 use crossterm::event::{
@@ -82,7 +83,13 @@ pub fn event(event: TermEvent) -> Option<Event> {
 /// the loop behind `sender` exists and sends it every one it uses. If
 /// the terminal can no longer be read it asks the loop to close the
 /// session, since no key could quit it any more, and ends.
+///
+/// The terminal is listened to before this returns, however late the
+/// thread gets to run: a resize after it returns is never lost.
+/// (crossterm installs its `SIGWINCH` handler with its event source,
+/// on the first poll or read.)
 pub fn spawn(sender: Sender<Event>) -> io::Result<JoinHandle<()>> {
+    event::poll(Duration::ZERO)?;
     thread::Builder::new()
         .name("codeless-tui-input".into())
         .spawn(move || {
