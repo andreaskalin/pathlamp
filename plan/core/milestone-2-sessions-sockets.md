@@ -73,6 +73,6 @@ codeless ctl --session demo session.close
 * [x] [Events over the socket](milestone-2-sessions-sockets/events-over-socket.md) — 4 pts
 * [x] [Jobs](milestone-2-sessions-sockets/jobs.md) — 6 pts
 * [x] [Viewer socket](milestone-2-sessions-sockets/viewer-socket.md) — 2 pts
-* [ ] [Script examples as tests](milestone-2-sessions-sockets/script-examples.md) — 3 pts
+* [x] [Script examples as tests](milestone-2-sessions-sockets/script-examples.md) — 3 pts
 
 Total: 46 pts

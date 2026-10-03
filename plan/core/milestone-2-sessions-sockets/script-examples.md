@@ -33,22 +33,22 @@ not a claim in a document.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask scripts` on a clean checkout exits 0 and reports
+- [x] `cargo xtask scripts` on a clean checkout exits 0 and reports
       each script's name as passed.
-- [ ] Editing one expected file to a wrong value makes `cargo xtask
+- [x] Editing one expected file to a wrong value makes `cargo xtask
       scripts` fail, naming that script.
-- [ ] `cargo xtask ci` fails when `cargo xtask scripts` would fail
+- [x] `cargo xtask ci` fails when `cargo xtask scripts` would fail
       (same broken-expectation fixture, through the full `ci` entry).
-- [ ] At least one script exercises `events.subscribe --stream` and
+- [x] At least one script exercises `events.subscribe --stream` and
       asserts an event line appears after a triggering command.
-- [ ] The job script is not written yet: no shipped command starts a
+- [x] The job script is not written yet: no shipped command starts a
       job (the test job is never shipped, P19). search 2, tree-search,
       adds a `--wait` script with its first real job. The suite's
       report says so.
-- [ ] At least one script opens a document and prints `view.render`.
-- [ ] A script whose server hangs fails by timeout, and leaves no
+- [x] At least one script opens a document and prints `view.render`.
+- [x] A script whose server hangs fails by timeout, and leaves no
       process or socket behind.
-- [ ] Running the suite twice in a row succeeds both times, with no
+- [x] Running the suite twice in a row succeeds both times, with no
       leftover socket file or session.
 
 ## Execution notes
