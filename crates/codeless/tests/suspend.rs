@@ -43,14 +43,15 @@ fn only_line(screen: &Screen, first: &str) -> bool {
     screen.rows()[0] == first && screen.rows()[1..].iter().all(String::is_empty)
 }
 
-/// Whether the shell's prompt is the last line with anything on it.
+/// Whether the shell's prompt (`$`, or `#` for root, as in a CI
+/// container) is the last line with anything on it.
 fn prompt_last(screen: &Screen) -> bool {
     screen
         .rows()
         .iter()
         .rev()
         .find(|row| !row.is_empty())
-        .is_some_and(|row| row.ends_with('$'))
+        .is_some_and(|row| row.ends_with(['$', '#']))
 }
 
 /// codeless in `--debug-hold` as the direct child of the harness: the

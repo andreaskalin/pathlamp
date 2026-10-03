@@ -360,7 +360,10 @@ fn spawn_job_control_shell() -> Harness {
     )
     .unwrap();
     harness
-        .wait_for(|s| s.rows().iter().any(|row| row.ends_with('$')), TIMEOUT)
+        .wait_for(
+            |s| s.rows().iter().any(|row| row.ends_with(['$', '#'])),
+            TIMEOUT,
+        )
         .unwrap();
     harness
 }

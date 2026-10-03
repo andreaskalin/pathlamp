@@ -160,7 +160,8 @@ fn job_control_shell() -> Harness {
     harness.wait_for(prompt_last, TIMEOUT).unwrap();
     harness
 }
-
+/// Whether the shell's prompt (`$`, or `#` for root, as in a CI
+/// container) is the last line with anything on it.
 /// Whether the shell's prompt is the last line with anything on it.
 fn prompt_last(screen: &Screen) -> bool {
     screen
@@ -168,7 +169,7 @@ fn prompt_last(screen: &Screen) -> bool {
         .iter()
         .rev()
         .find(|row| !row.is_empty())
-        .is_some_and(|row| row.ends_with('$'))
+        .is_some_and(|row| row.ends_with(['$', '#']))
 }
 
 #[test]
