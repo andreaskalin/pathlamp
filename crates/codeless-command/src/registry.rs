@@ -105,6 +105,11 @@ impl CommandSpec {
             description: description.into(),
         }
     }
+
+    /// The command's name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
 }
 
 /// A registered command's metadata, as read by self-description.

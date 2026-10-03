@@ -10,11 +10,12 @@
 use std::io;
 use std::path::PathBuf;
 
+use codeless_core::jobs::handle_job;
 use codeless_core::wire::encode;
 use codeless_platform::dirs;
 use codeless_rpc::client::{self, Client, Selection};
 use codeless_text::sanitise;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::{raw_text, request, usage_for, write_text};
 
@@ -25,9 +26,12 @@ Finding the session, first that applies:
   3. the CODELESS_SOCKET environment variable
   4. the only running session
 
-Output is as for `codeless run`. With --stream, the connection stays open
-after the response and each line the session sends (events) is printed as
-it arrives, until the session closes it.
+Output is as for `codeless run`. With --wait, a result that is a job
+handle ({\"job\":\"j12\",\"state\":\"running\"}) is followed by job.wait on the
+same connection, and the job's result or error is printed instead. With
+--stream, the connection stays open after the response and each line the
+session sends (events) is printed as it arrives, until the session closes
+it.
 
 Exit status:
   0  success
@@ -56,6 +60,10 @@ pub struct CtlArgs {
     /// Stay connected after the response, printing what the session sends.
     #[arg(long)]
     stream: bool,
+    /// When the result is a job handle, wait for the job and print its
+    /// result instead.
+    #[arg(long, conflicts_with = "batch")]
+    wait: bool,
     /// The command: namespace.verb.
     command: Option<String>,
     /// Parameters. VALUE is JSON when it is valid JSON, otherwise a
@@ -120,7 +128,14 @@ pub fn run(args: CtlArgs) -> io::Result<i32> {
             Ok(0)
         }
         Some((method, params)) => {
-            let status = match client.call(&method, params)? {
+            let mut outcome = client.call(&method, params)?;
+            if args.wait
+                && let Ok(result) = &outcome
+                && let Some(job) = handle_job(result)
+            {
+                outcome = client.call("job.wait", json!({ "job": job }))?;
+            }
+            let status = match outcome {
                 Ok(result) => print_result(&result, args.raw)?,
                 Err(error) => {
                     write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;

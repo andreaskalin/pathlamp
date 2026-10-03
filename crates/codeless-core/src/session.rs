@@ -1,5 +1,7 @@
 //! The session: the registry and every command in it.
 
+use std::time::Duration;
+
 use codeless_command::{Error, Registry};
 use serde_json::Value;
 
@@ -8,6 +10,7 @@ use codeless_keymap::Key;
 use codeless_model::{Document, Location};
 
 use crate::commands::{self, Closed, KeyFeed, Open, Ran, Register};
+use crate::jobs::Jobs;
 
 /// A core instance. `codeless run` builds one per process and drops it
 /// on exit; nothing in it outlives the process.
@@ -98,6 +101,35 @@ impl Session {
     /// view's size, say). `None` when no extension inserted it.
     pub fn state_mut<S: 'static>(&mut self) -> Option<&mut S> {
         self.registry.state_mut()
+    }
+
+    /// Sets what a job's worker calls once it has finished: the main
+    /// loop posts itself an event and then calls
+    /// [`collect_jobs`](Session::collect_jobs). Workers call it from
+    /// their own threads.
+    pub fn set_job_waker(&mut self, waker: impl Fn() + Send + 'static) {
+        self.jobs().set_waker(Box::new(waker));
+    }
+
+    /// Applies the outcomes of the jobs whose workers have finished, and
+    /// publishes their `job.finished` events.
+    pub fn collect_jobs(&mut self) {
+        self.jobs().collect();
+    }
+
+    /// Waits on this thread until job `job` finishes, for at most
+    /// `timeout` (`None`: no limit), and returns what `job.wait` would:
+    /// its result, its error, or 1005 when it was cancelled or time ran
+    /// out; 1001 for an unknown job. Only for an owner with no loop to
+    /// keep serving, such as `codeless run --wait`.
+    pub fn wait_job(&mut self, job: &str, timeout: Option<Duration>) -> Result<Value, Error> {
+        self.jobs().wait(job, timeout)
+    }
+
+    fn jobs(&mut self) -> &mut Jobs {
+        self.registry
+            .state_mut::<Jobs>()
+            .expect("the jobs slot is inserted at registration")
     }
 
     /// The registry, for introspection.

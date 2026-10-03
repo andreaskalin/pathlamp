@@ -12,3 +12,5 @@ serde_json.workspace = true
 
 [dev-dependencies]
 codeless-core.workspace = true
+schemars.workspace = true
+serde.workspace = true

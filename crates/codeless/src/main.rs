@@ -6,6 +6,8 @@ use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use codeless_core::Session;
+use codeless_core::jobs::handle_job;
 use codeless_core::wire::{encode, handle_line};
 use codeless_layout::Glyphs;
 use codeless_term::{ColorDepth, Overrides};
@@ -112,7 +114,9 @@ struct RenderArgs {
 
 const RUN_HELP: &str = "\
 Output:
-  The result is printed as one line of JSON. With --raw, a string result
+  The result is printed as one line of JSON. With --wait, a result that is
+  a job handle ({\"job\":\"j1\",\"state\":\"running\"}) is waited for in the
+  process, and the job's result or error is printed instead. With --raw, a string result
   is printed without quotes and an array of strings one per line; an
   object with exactly one field whose value is a string or an array of
   strings is unwrapped the same way (so `doc.text ... --raw` prints the
@@ -136,6 +140,10 @@ struct RunArgs {
     /// response per line.
     #[arg(long)]
     batch: bool,
+    /// When the result is a job handle, wait for the job and print its
+    /// result instead.
+    #[arg(long, conflicts_with = "batch")]
+    wait: bool,
     /// The command: namespace.verb.
     command: Option<String>,
     /// Parameters. VALUE is JSON when it is valid JSON, otherwise a
@@ -243,7 +251,7 @@ fn run(args: RunArgs) -> io::Result<i32> {
         Ok(parsed) => parsed,
         Err(message) => return usage(&message),
     };
-    match term_commands::session().dispatch(&method, params) {
+    match call(&mut term_commands::session(), &method, params, args.wait) {
         Ok(result) => {
             let text = match args.raw.then(|| raw_text(&result)).flatten() {
                 Some(text) => text,
@@ -256,6 +264,24 @@ fn run(args: RunArgs) -> io::Result<i32> {
             write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
             Ok(1)
         }
+    }
+}
+
+/// Runs `method`; with `wait`, a job handle it returns is waited for
+/// here, in the process, which has no loop to keep serving.
+fn call(
+    session: &mut Session,
+    method: &str,
+    params: Value,
+    wait: bool,
+) -> Result<Value, codeless_command::Error> {
+    let result = session.dispatch(method, params)?;
+    match handle_job(&result) {
+        Some(job) if wait => {
+            let job = job.to_owned();
+            session.wait_job(&job, None)
+        }
+        _ => Ok(result),
     }
 }
 
@@ -398,6 +424,34 @@ mod debug_hooks {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+    use serde_json::json;
+
+    #[derive(serde::Deserialize, schemars::JsonSchema)]
+    struct NoParams {}
+
+    /// `test.job`: a test-only job (never shipped, P19) whose worker
+    /// returns `{"worked": true}`.
+    fn test_job(registry: &mut Registry) -> Result<(), RegisterError> {
+        codeless_core::jobs::register(
+            registry,
+            CommandSpec::new("test.job", Layer::Primitive, Stability::Internal, "Works."),
+            |_: NoParams| {
+                Ok::<_, Error>(|_: &codeless_core::jobs::Worker| Ok(json!({"worked": true})))
+            },
+        )
+    }
+
+    #[test]
+    fn run_wait_waits_in_process_for_a_job_and_returns_its_result() {
+        let mut session = Session::with_extensions(&[test_job]);
+        let handle = call(&mut session, "test.job", json!({}), false).unwrap();
+        assert_eq!(handle, json!({"job": "j1", "state": "running"}));
+        let result = call(&mut session, "test.job", json!({}), true).unwrap();
+        assert_eq!(result, json!({"worked": true}));
+        let ping = call(&mut session, "rpc.ping", json!({}), true).unwrap();
+        assert_eq!(ping, json!({}));
+    }
 
     #[test]
     fn no_query_is_a_global_flag_accepted_before_and_after_the_mode() {

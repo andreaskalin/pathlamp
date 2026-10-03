@@ -1,0 +1,266 @@
+//! Jobs: commands whose work takes longer than a frame
+//! (`docs/command-api.md`, Jobs; `docs/decisions.md`, P19).
+//!
+//! A job command is registered with [`register`]. Its handler runs on
+//! the main thread like any other: it checks its parameters and returns
+//! the work to do, which runs on a worker thread of its own while the
+//! command returns `{"job":"j12","state":"running"}` at once.
+//!
+//! **How completion reaches the loop.** The worker never touches the
+//! session. It sends its outcome down a channel the [`Jobs`] slot owns,
+//! then calls the slot's waker, which the main loop sets to post an
+//! event into its own channel (`docs/architecture.md`, Process model).
+//! The loop then [collects](Jobs::collect) the outcomes on the main
+//! thread: the table is updated, and `job.finished` and
+//! `<namespace>.finished` are published on the bus with the job's
+//! status, in that order, so a client that sees the event and asks
+//! `job.status` sees the job finished. `job.*` handlers collect too,
+//! so a session without a loop (`codeless run`) sees completions when
+//! it asks.
+//!
+//! Cancellation is cooperative: `job.cancel` sets a flag the worker
+//! reads with [`Worker::is_cancelled`] and marks the job `cancelled` at
+//! once; whatever the worker returns afterwards is dropped.
+
+mod table;
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use codeless_command::{Bus, CommandSpec, Error, RegisterError, Registry};
+use schemars::JsonSchema;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+pub use table::Status;
+pub use table::{KEPT_NEWER, State};
+pub(crate) use table::{Table, id, number};
+
+/// What a job command returns at once.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Handle {
+    /// The job's id, for `job.status`, `job.wait` and `job.cancel`.
+    pub job: String,
+    /// Always `running`.
+    pub state: State,
+}
+
+/// The id of the job a command's result is the handle of, or `None`
+/// when the result is not a job handle.
+pub fn handle_job(result: &Value) -> Option<&str> {
+    result.get("state")?.as_str()?;
+    result.get("job")?.as_str()
+}
+
+/// What a worker is given: the cancellation flag, and the bus to report
+/// progress on.
+pub struct Worker {
+    job: String,
+    namespace: String,
+    cancel: Arc<AtomicBool>,
+    bus: Bus,
+}
+
+impl Worker {
+    /// The job's id.
+    pub fn job(&self) -> &str {
+        &self.job
+    }
+
+    /// Whether `job.cancel` was called: the worker should stop soon.
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+
+    /// Publishes `<namespace>.progressed` with the job's id and
+    /// `progress`.
+    pub fn progress(&self, progress: Value) {
+        self.bus.publish(
+            &format!("{}.progressed", self.namespace),
+            json!({"job": self.job, "progress": progress}),
+        );
+    }
+}
+
+/// The work a job command hands to its worker.
+type Work = Box<dyn FnOnce(&Worker) -> Result<Value, Error> + Send>;
+
+/// Called by a worker after it sends its outcome.
+type Waker = Box<dyn Fn() + Send>;
+
+/// A worker's outcome.
+struct Completion {
+    number: u64,
+    outcome: Result<Value, Error>,
+}
+
+/// The session's jobs: the table, and the channel workers report on.
+pub(crate) struct Jobs {
+    table: Table,
+    completions: Receiver<Completion>,
+    sender: Sender<Completion>,
+    waker: Arc<Mutex<Option<Waker>>>,
+    bus: Bus,
+}
+
+impl Jobs {
+    pub(crate) fn new(bus: Bus) -> Self {
+        let (sender, completions) = mpsc::channel();
+        Jobs {
+            table: Table::default(),
+            completions,
+            sender,
+            waker: Arc::default(),
+            bus,
+        }
+    }
+
+    pub(crate) fn table(&self) -> &Table {
+        &self.table
+    }
+
+    pub(crate) fn table_mut(&mut self) -> &mut Table {
+        &mut self.table
+    }
+
+    /// Sets what a worker calls once it has reported: the main loop
+    /// posts itself an event, and then [`collect`](Jobs::collect)s.
+    pub(crate) fn set_waker(&mut self, waker: Waker) {
+        *self.waker.lock().unwrap_or_else(|e| e.into_inner()) = Some(waker);
+    }
+
+    /// Starts `work` for a job of `command` on a worker thread.
+    fn spawn(&mut self, command: &str, work: Work) -> Handle {
+        let (number, cancel) = self.table.start(command);
+        let worker = Worker {
+            job: id(number),
+            namespace: command.split('.').next().unwrap_or(command).to_owned(),
+            cancel,
+            bus: self.bus.clone(),
+        };
+        let sender = self.sender.clone();
+        let waker = Arc::clone(&self.waker);
+        thread::spawn(move || {
+            let outcome = catch_unwind(AssertUnwindSafe(|| work(&worker))).unwrap_or_else(|_| {
+                Err(Error::internal("job.panicked", "the job's worker panicked"))
+            });
+            if sender.send(Completion { number, outcome }).is_ok()
+                && let Some(wake) = &*waker.lock().unwrap_or_else(|e| e.into_inner())
+            {
+                wake();
+            }
+        });
+        Handle {
+            job: id(number),
+            state: State::Running,
+        }
+    }
+
+    /// Applies every outcome workers have reported.
+    pub(crate) fn collect(&mut self) {
+        while let Ok(completion) = self.completions.try_recv() {
+            self.apply(completion);
+        }
+    }
+
+    fn apply(&mut self, completion: Completion) {
+        if let Some(status) = self.table.finish(completion.number, completion.outcome) {
+            self.publish_finished(&status);
+        }
+    }
+
+    /// Publishes `job.finished` and `<namespace>.finished`.
+    pub(crate) fn publish_finished(&self, status: &Status) {
+        let namespace = status.command.split('.').next().unwrap_or_default();
+        let data = serde_json::to_value(status).expect("a status serialises");
+        self.bus.publish("job.finished", data.clone());
+        self.bus.publish(&format!("{namespace}.finished"), data);
+    }
+
+    /// Waits on this thread for job `job` to finish, applying outcomes
+    /// as they arrive, for at most `timeout` (`None`: no limit). For a
+    /// session with no loop and no socket (`codeless run --wait`), whose
+    /// process may block.
+    pub(crate) fn wait(&mut self, job: &str, timeout: Option<Duration>) -> Result<Value, Error> {
+        let number = known(&self.table, job)?;
+        let deadline = timeout.map(|t| Instant::now() + t);
+        loop {
+            self.collect();
+            let status = self.table.status(number).ok_or_else(|| not_found(job))?;
+            if let Some(outcome) = outcome(&status) {
+                return outcome;
+            }
+            let completion = match deadline {
+                None => self.completions.recv().map_err(|_| timed_out(job)),
+                Some(deadline) => self
+                    .completions
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .map_err(|e| match e {
+                        RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected => {
+                            timed_out(job)
+                        }
+                    }),
+            }?;
+            self.apply(completion);
+        }
+    }
+}
+
+/// The number of the known job `job`, or 1001.
+pub(crate) fn known(table: &Table, job: &str) -> Result<u64, Error> {
+    number(job)
+        .filter(|n| table.state(*n).is_some())
+        .ok_or_else(|| not_found(job))
+}
+
+pub(crate) fn not_found(job: &str) -> Error {
+    Error::not_found("job.not_found", format!("no job `{job}`")).with_data("job", job.into())
+}
+
+fn timed_out(job: &str) -> Error {
+    Error::cancelled("job.timeout", format!("job `{job}` did not finish in time"))
+        .with_data("job", job.into())
+}
+
+/// What waiting on a job with this status gives: its result, its
+/// error, 1005 when it was cancelled; `None` while it runs.
+pub(crate) fn outcome(status: &Status) -> Option<Result<Value, Error>> {
+    let job = &status.job;
+    match status.state {
+        State::Running => None,
+        State::Done => Some(Ok(status.result.clone().unwrap_or_default())),
+        State::Error => Some(Err(status.error.clone().unwrap_or_else(|| {
+            Error::internal("job.missing_error", format!("job `{job}` failed"))
+        }))),
+        State::Cancelled => Some(Err(Error::cancelled(
+            "job.cancelled",
+            format!("job `{job}` was cancelled"),
+        )
+        .with_data("job", job.as_str().into()))),
+    }
+}
+
+/// Registers a job command. `start` runs on the main thread with the
+/// checked parameters and returns the work, or an error that the
+/// command returns instead of a handle; the work runs on a worker.
+pub fn register<P, F, W>(
+    registry: &mut Registry,
+    spec: CommandSpec,
+    start: F,
+) -> Result<(), RegisterError>
+where
+    P: DeserializeOwned + JsonSchema,
+    F: Fn(P) -> Result<W, Error> + Send + 'static,
+    W: FnOnce(&Worker) -> Result<Value, Error> + Send + 'static,
+{
+    let command = spec.name().to_owned();
+    registry.register_with_state(spec, move |jobs: &mut Jobs, params: P| {
+        let work = start(params)?;
+        Ok::<_, Error>(jobs.spawn(&command, Box::new(work)))
+    })
+}

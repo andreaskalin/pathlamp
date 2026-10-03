@@ -240,6 +240,8 @@ dependencies = [
  "codeless-command",
  "codeless-core",
  "codeless-platform",
+ "schemars",
+ "serde",
  "serde_json",
 ]
 

@@ -7,6 +7,7 @@ use crate::discovery::{self, Discovery};
 
 mod doc;
 mod events;
+mod job;
 mod keys;
 mod open;
 mod rpc;
@@ -21,10 +22,11 @@ pub(crate) use session::Closed;
 pub type Register = fn(&mut Registry) -> Result<(), RegisterError>;
 
 /// Each namespace's registration function.
-const NAMESPACES: [Register; 5] = [
+const NAMESPACES: [Register; 6] = [
     rpc::register,
     doc::register,
     events::register,
+    job::register,
     keys::register,
     session::register,
 ];

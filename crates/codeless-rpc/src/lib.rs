@@ -23,6 +23,13 @@
 //! [`Server::bind_with_events`]; anywhere else they reach the sink and
 //! the dispatcher answers `1004`.
 //!
+//! # Waiting for a job
+//!
+//! `job.wait` is connection-level too (`docs/decisions.md`, P19, P20)
+//! and intercepted under the same conditions: the connection thread
+//! waits on the bus for the job's `job.finished` event, so the main loop
+//! never waits and every other connection is served meanwhile.
+//!
 //! The bus is passed in by the binary: this crate depends on
 //! `codeless-command` (which owns [`Bus`]) but not on the core. A
 //! subscription is one [`Bus::subscribe`] receiver per pattern, drained
@@ -38,6 +45,7 @@
 //! matching publish.
 
 pub mod client;
+mod wait;
 
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
@@ -293,7 +301,7 @@ impl Drop for Server {
 /// Accepts connections until `stop`, each served on a thread of its own.
 fn accept(
     listener: &Listener,
-    stop: &AtomicBool,
+    stop: &Arc<AtomicBool>,
     sink: &Arc<dyn Sink>,
     bus: Option<&Bus>,
     connections: &Arc<Connections>,
@@ -309,11 +317,12 @@ fn accept(
         };
         let sink = Arc::clone(sink);
         let bus = bus.cloned();
+        let stop = Arc::clone(stop);
         *lock_plain(&connections.live) += 1;
         let live = Live(Arc::clone(connections), closer);
         let thread = thread::spawn(move || {
             let _live = live;
-            let _ = serve(stream, &*sink, bus);
+            let _ = serve(stream, &*sink, bus, &stop);
         });
         let mut open = lock_plain(&connections.open);
         open.retain(|connection| !connection.thread.is_finished());
@@ -345,7 +354,7 @@ fn write_line(writer: &mut Stream, line: &str) -> io::Result<()> {
 /// or writing fails. Blank lines are skipped. A line that is not UTF-8
 /// is delivered with its invalid bytes replaced, so it still gets the
 /// parse error the wire layer gives.
-fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>) -> io::Result<()> {
+fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>, stop: &AtomicBool) -> io::Result<()> {
     let writer: Writer = Arc::new(Mutex::new(stream.try_clone()?));
     let mut reader = BufReader::new(stream);
     let mut events = bus.map(|bus| Events::new(bus, Arc::clone(&writer)));
@@ -361,7 +370,15 @@ fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>) -> io::Result<()> {
         let text = String::from_utf8_lossy(&line)
             .trim_end_matches(['\n', '\r'])
             .to_owned();
-        let handled = events.as_mut().and_then(|events| events.handle(&text));
+        let request: Option<serde_json::Value> = serde_json::from_str(&text).ok();
+        let handled = request
+            .as_ref()
+            .zip(events.as_mut())
+            .and_then(|(request, events)| {
+                events
+                    .handle(request)
+                    .or_else(|| wait::handle(request, &events.bus, sink, stop))
+            });
         let response = match handled {
             Some(response) => response,
             None => {
@@ -404,8 +421,7 @@ impl Events {
     /// Handles `line` if it is a single `events.*` request. The outer
     /// `Option` is whether it was handled; the inner is the response
     /// line, absent for a notification.
-    fn handle(&mut self, line: &str) -> Option<Option<String>> {
-        let request: serde_json::Value = serde_json::from_str(line).ok()?;
+    fn handle(&mut self, request: &serde_json::Value) -> Option<Option<String>> {
         let method = request.get("method")?.as_str()?;
         if method != "events.subscribe" && method != "events.unsubscribe" {
             return None;

@@ -16,7 +16,8 @@
 //!    and its result sent back; a request line goes through
 //!    [`wire::handle_line`] and its response line, if any, is sent back;
 //!    a resize is passed to the front end, and it and a resume ask for a
-//!    full present.
+//!    full present; a job's worker finishing collects the finished jobs
+//!    (`job.finished` is published then).
 //! 3. If `session.close` ran, stop: the loop ends after the batch in
 //!    hand. Otherwise the front end presents the session once.
 //!
@@ -78,6 +79,9 @@ pub enum Event<S> {
     /// The client was taken back after a suspend: nothing on its screen
     /// survived.
     Resumed,
+    /// A job's worker finished; the loop collects its outcome. Workers
+    /// post this through the waker [`Runtime::new`] gives the session.
+    JobFinished,
 }
 
 /// How a [`turn`](Runtime::turn) ended.
@@ -111,9 +115,17 @@ pub struct Runtime<F: FrontEnd> {
 impl<F: FrontEnd> Runtime<F> {
     /// A loop over `session`, shown by `front_end`, which is told its
     /// `size` first.
-    pub fn new(mut session: Session, mut front_end: F, size: F::Size) -> Self {
+    pub fn new(mut session: Session, mut front_end: F, size: F::Size) -> Self
+    where
+        F::Size: Send + 'static,
+    {
         front_end.resize(&mut session, size);
         let (sender, events) = mpsc::channel();
+        let waker = sender.clone();
+        session.set_job_waker(move || {
+            // A worker that outlives the loop has nobody to tell.
+            let _ = waker.send(Event::JobFinished);
+        });
         Runtime {
             session,
             front_end,
@@ -233,6 +245,10 @@ impl<F: FrontEnd> Runtime<F> {
                 batch.full = true;
             }
             Event::Resumed => batch.full = true,
+            Event::JobFinished => {
+                self.session.collect_jobs();
+                self.dispatched(batch);
+            }
         }
     }
 
