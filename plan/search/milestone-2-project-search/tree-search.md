@@ -36,6 +36,11 @@ so that I can find matches across a large project without blocking.
 
 ## Acceptance criteria
 
+- [ ] A script in `examples/scripts/` runs `search.tree` with
+      `codeless ctl --wait` against a headless server and checks the
+      final result, not a bare handle (moved here from core 2,
+      script-examples: the first shipped job).
+
 - [ ] `search.tree pattern='fn main' path=crates` returns a job handle
       (`{job, state: "running"}`) immediately, before the walk
       finishes.

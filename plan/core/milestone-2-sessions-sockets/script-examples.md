@@ -41,8 +41,10 @@ not a claim in a document.
       (same broken-expectation fixture, through the full `ci` entry).
 - [ ] At least one script exercises `events.subscribe --stream` and
       asserts an event line appears after a triggering command.
-- [ ] At least one script exercises a job with `--wait` and asserts
-      the final result, not a bare handle.
+- [ ] The job script is not written yet: no shipped command starts a
+      job (the test job is never shipped, P19). search 2, tree-search,
+      adds a `--wait` script with its first real job. The suite's
+      report says so.
 - [ ] At least one script opens a document and prints `view.render`.
 - [ ] A script whose server hangs fails by timeout, and leaves no
       process or socket behind.
