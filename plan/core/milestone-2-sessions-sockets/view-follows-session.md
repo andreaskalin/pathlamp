@@ -30,19 +30,19 @@ holder of the open document, not two.
 
 ## Acceptance criteria
 
-- [ ] On a virtual client, `doc.open path=a.md` followed by
+- [x] On a virtual client, `doc.open path=a.md` followed by
       `view.render` shows `a.md`; a second `doc.open path=b.md` shows
       `b.md`.
-- [ ] `doc.open` of an already open path shows that document again at
+- [x] `doc.open` of an already open path shows that document again at
       the location's top.
-- [ ] A command that does not change the generation (`view.scroll`)
+- [x] A command that does not change the generation (`view.scroll`)
       does not reset the top line.
-- [ ] `doc.close` of the current document shows the new current
+- [x] `doc.close` of the current document shows the new current
       document, or an empty view when none remains.
-- [ ] `codeless FILE` and `codeless render FILE` output is
+- [x] `codeless FILE` and `codeless render FILE` output is
       byte-identical to before this story, checked with the existing
       viewer and render tests.
-- [ ] The view holds no document of its own: opening a file only
+- [x] The view holds no document of its own: opening a file only
       through `doc.open` is enough for every `view.*` command to work.
 
 ## Execution notes
