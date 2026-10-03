@@ -1,0 +1,112 @@
+//! The view's clients as front ends of the core's main loop
+//! (`codeless_core::runtime`): the loop owns the session and applies
+//! every event; the client is told sizes, catches up after each
+//! dispatch, and presents the view.
+//!
+//! * A resize attaches the size the client has now (`told` is only
+//!   what the event said, see [`Client::current_size`]); every resize
+//!   takes this path, whatever the old size was.
+//! * After a dispatch the view is given the keys pending in the keymap,
+//!   for its status line; and if `view.redraw` ran, the client does
+//!   what a resize does at the size it has now, and the next present is
+//!   a full one.
+//! * A present renders the view once and hands it to the client, which
+//!   writes only what changed, or everything after a resume or resize.
+//!
+//! [`EventLoop`] and [`Event`] are the core's loop and events with the
+//! view's client and size.
+
+use std::io;
+
+use codeless_core::Session;
+use codeless_core::command::Error;
+use codeless_core::runtime::{self, FrontEnd, Runtime};
+use codeless_layout::Glyphs;
+use codeless_term::suspend;
+
+use crate::redraw::Requested;
+use crate::view::{self, ViewState};
+use crate::{Client, Size};
+
+/// The main loop, showing the view on a [`Client`].
+pub type EventLoop = Runtime<Client>;
+
+/// Everything the loop reacts to, with the view's [`Size`].
+pub type Event = runtime::Event<Size>;
+
+impl FrontEnd for Client {
+    type Size = Size;
+
+    /// # Panics
+    ///
+    /// When `session` was built without [`crate::register`] among its
+    /// extensions: there is no view to show.
+    fn resize(&mut self, session: &mut Session, told: Size) {
+        let size = self.current_size(told);
+        view_of(session).attach(size);
+    }
+
+    fn dispatched(&mut self, session: &mut Session) -> bool {
+        let pending = session.pending_keys();
+        view_of(session).set_pending(pending);
+        let requested = session
+            .state_mut::<Requested>()
+            .is_some_and(Requested::take);
+        if requested {
+            let told = view_of(session).size().expect("attached in resize");
+            FrontEnd::resize(self, session, told);
+        }
+        requested
+    }
+
+    fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()> {
+        let view = view_of(session);
+        let size = view.size().expect("attached in resize");
+        let buffer = view::render(view, size);
+        Client::present(self, buffer, full)
+    }
+}
+
+fn view_of(session: &mut Session) -> &mut ViewState {
+    session
+        .state_mut::<ViewState>()
+        .expect("the session has the view extension (codeless_tui::register)")
+}
+
+/// What a client of the view does with its loop before running it.
+pub trait Viewing {
+    /// Opens the file at `path` in the view, laid out with `glyphs`; see
+    /// [`view::open_file`]. The next frame shows it.
+    fn open(&mut self, path: &str, glyphs: Glyphs) -> Result<(), Error>;
+
+    /// The view the client shows.
+    fn view_mut(&mut self) -> &mut ViewState;
+
+    /// Makes every resume from a suspend a [`runtime::Event::Resize`]
+    /// with the size read again, then a [`runtime::Event::Resumed`]: a
+    /// full redraw at the current size. For the terminal client.
+    fn redraw_on_resume(&self);
+}
+
+impl Viewing for EventLoop {
+    fn open(&mut self, path: &str, glyphs: Glyphs) -> Result<(), Error> {
+        view::open_file(self.session_mut(), path, glyphs)
+    }
+
+    fn view_mut(&mut self) -> &mut ViewState {
+        view_of(self.session_mut())
+    }
+
+    fn redraw_on_resume(&self) {
+        let sender = self.sender();
+        suspend::set_redraw(Some(Box::new(move |size| {
+            // The loop is gone when sending fails: nothing to redraw.
+            let _ = sender.send(Event::Resize(Size {
+                width: size.cols,
+                height: size.rows,
+            }));
+            let _ = sender.send(Event::Resumed);
+            Ok(())
+        })));
+    }
+}

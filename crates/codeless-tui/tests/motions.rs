@@ -9,7 +9,7 @@ use std::sync::mpsc;
 use codeless_core::Session;
 use codeless_layout::{Glyphs, LayoutOptions, render_plain};
 use codeless_term::{Caps, Overrides, detect};
-use codeless_tui::{Client, Event, EventLoop, Size};
+use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
 const WIDTH: u16 = 40;

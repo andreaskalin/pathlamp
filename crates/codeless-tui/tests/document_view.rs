@@ -9,7 +9,7 @@ use codeless_core::Session;
 use codeless_layout::{Glyphs, LayoutOptions, render_plain};
 use codeless_term::{Caps, ColorDepth, Overrides, UnderlineStyle, detect};
 use codeless_theme::{Color, Style, Theme, Underline};
-use codeless_tui::{Client, Event, EventLoop, Size, view};
+use codeless_tui::{Client, Event, EventLoop, Size, Viewing, view};
 use ratatui::backend::{Backend, TestBackend};
 use serde_json::{Value, json};
 
@@ -144,7 +144,7 @@ fn view_render_equals_codeless_render_for_the_same_file_width_and_glyphs() {
 
 /// The style of the cell at `x`, `y` as the client draws it.
 fn drawn(event_loop: &EventLoop, x: u16, y: u16) -> Style {
-    event_loop.client().style_at(x, y).unwrap()
+    event_loop.front_end().style_at(x, y).unwrap()
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn a_true_colour_heading_is_drawn_in_true_colour_on_a_true_colour_terminal() {
             ..Style::default()
         }
     );
-    let bytes = &event_loop.client().redraws()[0].bytes;
+    let bytes = &event_loop.front_end().redraws()[0].bytes;
     assert!(contains(bytes, b"\x1b[38;2;250;130;10m"), "{bytes:?}");
 }
 
@@ -213,7 +213,7 @@ fn a_true_colour_heading_degrades_to_the_nearest_named_colour_on_16_colours() {
             ..Style::default()
         }
     );
-    let bytes = &event_loop.client().redraws()[0].bytes;
+    let bytes = &event_loop.front_end().redraws()[0].bytes;
     assert!(!contains(bytes, b"38;2;"), "{bytes:?}");
     assert!(contains(bytes, b"\x1b[38;5;3m"), "{bytes:?}");
 }
@@ -259,7 +259,7 @@ fn resizing_the_width_re_wraps_the_document() {
     assert_eq!(narrow, plain(&path, 40, Glyphs::Unicode)[..20]);
     assert_ne!(narrow, wide);
     assert!(narrow.iter().all(|line| line.chars().count() <= 40));
-    assert!(event_loop.client().redraws().last().unwrap().full);
+    assert!(event_loop.front_end().redraws().last().unwrap().full);
 }
 
 #[test]
@@ -281,7 +281,7 @@ fn a_literal_escape_byte_never_reaches_the_rendered_text_or_the_frame() {
         }
         // Only codeless's own sequences are in the frame: cursor moves,
         // SGR and the clear, never the file's.
-        let bytes = &event_loop.client().redraws()[0].bytes;
+        let bytes = &event_loop.front_end().redraws()[0].bytes;
         for forbidden in [
             &b"\x1b]"[..],
             b"\x1bP",

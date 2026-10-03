@@ -18,7 +18,7 @@ use codeless_core::wire::encode;
 use codeless_layout::Glyphs;
 use codeless_term::suspend;
 use codeless_term::{Unicode, lifecycle};
-use codeless_tui::{Client, EventLoop, Size, input};
+use codeless_tui::{Client, EventLoop, Size, Viewing, input};
 
 use crate::term_commands;
 

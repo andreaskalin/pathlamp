@@ -1,0 +1,247 @@
+//! The main loop: it owns the [`Session`] (and so the dispatcher) and a
+//! [`FrontEnd`], and receives everything through one channel of
+//! [`Event`]s (`docs/architecture.md`, "Process model"). Input, socket
+//! connections, signals, file watching and workers are threads that
+//! hold a [`Sender`] from [`Runtime::sender`].
+//!
+//! One [`turn`](Runtime::turn):
+//!
+//! 1. Block until the first event arrives, or until the pending key
+//!    sequence's timeout elapses, whichever is first. A key whose
+//!    sequence is both a binding and a prefix arms that timeout; when it
+//!    elapses first, the pending binding runs.
+//! 2. Drain every event already queued, applying each in arrival order:
+//!    a key goes through the session's keymap and dispatches what it
+//!    resolves to, exactly as `keys.feed` does; a command is dispatched
+//!    and its result sent back; a request line goes through
+//!    [`wire::handle_line`] and its response line, if any, is sent back;
+//!    a resize is passed to the front end, and it and a resume ask for a
+//!    full present.
+//! 3. If `session.close` ran, stop: the loop ends after the batch in
+//!    hand. Otherwise the front end presents the session once.
+//!
+//! So many events between two frames give one present. No event is
+//! handled by anything but the dispatcher: a key bound to
+//! `session.close` and `codeless ctl session.close` take the same path.
+//!
+//! The front end is the client's: drawing, sizes and anything a
+//! terminal needs live behind [`FrontEnd`]. The loop never looks inside
+//! a size; it passes it through.
+
+use std::io;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::Instant;
+
+use codeless_command::Error;
+use codeless_keymap::Key;
+use serde_json::Value;
+
+use crate::Session;
+use crate::wire;
+
+/// What the loop needs from the client that shows the session.
+pub trait FrontEnd {
+    /// The client's size, as its events report it; opaque to the loop.
+    type Size;
+
+    /// The client's size changed to `size` (or is first told it, from
+    /// [`Runtime::new`]). The next present is a full one.
+    fn resize(&mut self, session: &mut Session, size: Self::Size);
+
+    /// A key, a command, a request line or the key timeout ran: bring
+    /// the client's state up to date with the session. Returns whether
+    /// the next present must be a full one.
+    fn dispatched(&mut self, session: &mut Session) -> bool;
+
+    /// Shows the session. `full` asks for a full redraw: nothing on the
+    /// client's screen may be assumed.
+    fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()>;
+}
+
+/// Everything the loop reacts to. `S` is the front end's size.
+#[derive(Debug)]
+pub enum Event<S> {
+    /// A key, as typed.
+    Key(Key),
+    /// A command to dispatch; its result is sent to `reply`, if any.
+    Command {
+        method: String,
+        params: Value,
+        reply: Option<Sender<Result<Value, Error>>>,
+    },
+    /// A JSON-RPC request line (an object or a batch array); the
+    /// response line is sent to `reply`, and nothing when every request
+    /// in it was a notification.
+    Line { line: String, reply: Sender<String> },
+    /// The client's size changed.
+    Resize(S),
+    /// The client was taken back after a suspend: nothing on its screen
+    /// survived.
+    Resumed,
+}
+
+/// How a [`turn`](Runtime::turn) ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Turn {
+    /// The loop goes on.
+    Continue,
+    /// `session.close` ran: the loop is over.
+    Closed,
+}
+
+/// What a batch of events asks of the next frame.
+#[derive(Default)]
+struct Batch {
+    /// Something ran that may have changed what is shown.
+    changed: bool,
+    /// Nothing on the screen may be assumed.
+    full: bool,
+}
+
+/// The main loop; see the module documentation.
+pub struct Runtime<F: FrontEnd> {
+    session: Session,
+    front_end: F,
+    sender: Sender<Event<F::Size>>,
+    events: Receiver<Event<F::Size>>,
+    /// When the pending key sequence resolves without another key.
+    key_deadline: Option<Instant>,
+}
+
+impl<F: FrontEnd> Runtime<F> {
+    /// A loop over `session`, shown by `front_end`, which is told its
+    /// `size` first.
+    pub fn new(mut session: Session, mut front_end: F, size: F::Size) -> Self {
+        front_end.resize(&mut session, size);
+        let (sender, events) = mpsc::channel();
+        Runtime {
+            session,
+            front_end,
+            sender,
+            events,
+            key_deadline: None,
+        }
+    }
+
+    /// A sender for another thread to deliver events with. Sending fails
+    /// once the loop is gone.
+    pub fn sender(&self) -> Sender<Event<F::Size>> {
+        self.sender.clone()
+    }
+
+    /// The session the loop owns, for changing between turns.
+    pub fn session_mut(&mut self) -> &mut Session {
+        &mut self.session
+    }
+
+    /// The front end showing the session.
+    pub fn front_end(&self) -> &F {
+        &self.front_end
+    }
+
+    /// The front end, for changing between turns.
+    pub fn front_end_mut(&mut self) -> &mut F {
+        &mut self.front_end
+    }
+
+    /// When the pending key sequence resolves if no key comes first;
+    /// `None` when no timeout is armed.
+    pub fn key_deadline(&self) -> Option<Instant> {
+        self.key_deadline
+    }
+
+    /// Presents in full, as for the first frame.
+    pub fn draw(&mut self) -> io::Result<()> {
+        self.front_end.present(&mut self.session, true)
+    }
+
+    /// Draws the first frame, then turns until the session is closed.
+    /// Returns the front end.
+    pub fn run(mut self) -> io::Result<F> {
+        self.draw()?;
+        while self.turn()? == Turn::Continue {}
+        Ok(self.front_end)
+    }
+
+    /// Waits for events, applies every one queued, and presents once;
+    /// see the module documentation.
+    pub fn turn(&mut self) -> io::Result<Turn> {
+        let mut batch = Batch::default();
+        match self.next_event() {
+            Some(event) => self.apply(event, &mut batch),
+            None => {
+                self.key_deadline = None;
+                self.session.key_timeout();
+                self.dispatched(&mut batch);
+            }
+        }
+        while let Ok(event) = self.events.try_recv() {
+            self.apply(event, &mut batch);
+        }
+        if self.session.is_closed() {
+            return Ok(Turn::Closed);
+        }
+        if batch.changed || batch.full {
+            self.front_end.present(&mut self.session, batch.full)?;
+        }
+        Ok(Turn::Continue)
+    }
+
+    /// The next event, or `None` when the key timeout elapsed first.
+    fn next_event(&mut self) -> Option<Event<F::Size>> {
+        let Some(deadline) = self.key_deadline else {
+            return Some(self.events.recv().expect("the loop holds a sender"));
+        };
+        match self
+            .events
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        {
+            Ok(event) => Some(event),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => unreachable!("the loop holds a sender"),
+        }
+    }
+
+    fn apply(&mut self, event: Event<F::Size>, batch: &mut Batch) {
+        match event {
+            Event::Key(key) => {
+                let fed = self.session.feed_key(key);
+                self.key_deadline = fed.pending_timeout.map(|timeout| Instant::now() + timeout);
+                self.dispatched(batch);
+            }
+            Event::Command {
+                method,
+                params,
+                reply,
+            } => {
+                let result = self.session.dispatch(&method, params);
+                if let Some(reply) = reply {
+                    // A caller that stopped waiting does not stop the loop.
+                    let _ = reply.send(result);
+                }
+                self.dispatched(batch);
+            }
+            Event::Line { line, reply } => {
+                if let Some(response) = wire::handle_line(&mut self.session, line) {
+                    // A caller that stopped waiting does not stop the loop.
+                    let _ = reply.send(response);
+                }
+                self.dispatched(batch);
+            }
+            Event::Resize(size) => {
+                self.front_end.resize(&mut self.session, size);
+                batch.full = true;
+            }
+            Event::Resumed => batch.full = true,
+        }
+    }
+
+    /// Something ran: the front end catches up, and the next present
+    /// happens.
+    fn dispatched(&mut self, batch: &mut Batch) {
+        batch.changed = true;
+        if self.front_end.dispatched(&mut self.session) {
+            batch.full = true;
+        }
+    }
+}

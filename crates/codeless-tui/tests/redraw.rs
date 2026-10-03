@@ -33,7 +33,13 @@ fn command(method: &str) -> Event {
 }
 
 fn last_bytes(event_loop: &EventLoop) -> Vec<u8> {
-    event_loop.client().redraws().last().unwrap().bytes.clone()
+    event_loop
+        .front_end()
+        .redraws()
+        .last()
+        .unwrap()
+        .bytes
+        .clone()
 }
 
 #[test]
@@ -41,7 +47,7 @@ fn view_redraw_repaints_every_line_after_clearing() {
     let mut event_loop = started();
     event_loop.sender().send(command("view.redraw")).unwrap();
     event_loop.turn().unwrap();
-    let redraws = event_loop.client().redraws();
+    let redraws = event_loop.front_end().redraws();
     assert_eq!(redraws.len(), 2);
     let redraw = redraws.last().unwrap();
     assert!(redraw.full);
@@ -116,7 +122,7 @@ fn two_resizes_to_the_same_size_give_identical_bytes() {
     sender.send(Event::Resize(size)).unwrap();
     event_loop.turn().unwrap();
     let second = last_bytes(&event_loop);
-    assert!(event_loop.client().redraws().last().unwrap().full);
+    assert!(event_loop.front_end().redraws().last().unwrap().full);
     assert_eq!(first, second);
 }
 
@@ -125,7 +131,7 @@ fn a_resize_to_the_current_size_still_redraws_in_full() {
     let mut event_loop = started();
     event_loop.sender().send(Event::Resize(SIZE)).unwrap();
     event_loop.turn().unwrap();
-    let redraws = event_loop.client().redraws();
+    let redraws = event_loop.front_end().redraws();
     assert_eq!(redraws.len(), 2);
     assert!(redraws[1].full);
     assert_eq!(redraws[0].bytes, redraws[1].bytes);

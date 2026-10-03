@@ -1,5 +1,5 @@
-//! The terminal front-end: the event loop that owns the session, the
-//! view commands, and the clients that show the view.
+//! The terminal front-end: the view commands, and the clients that show
+//! the view as front ends of the core's main loop.
 //!
 //! * [`view`]: the view state, a slot in the session's registry that
 //!   the `view.*` commands work on, registered with [`register`] through
@@ -13,15 +13,16 @@
 //! * `status`: the status line, the last row of the screen.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
 //! * `style`: theme styles into ratatui cell styles and back.
-//! * [`event_loop`]: one channel of [`Event`]s, applied in arrival
-//!   order, with one redraw per batch.
+//! * [`front_end`]: the clients plugged into the core's main loop
+//!   (`codeless_core::runtime`), and [`EventLoop`], that loop with a
+//!   client.
 //!
 //! ratatui is used for its buffer and its diffing only, never for a
 //! backend: only `codeless-term` writes escape sequences.
 
 pub mod client;
 mod cursor;
-pub mod event_loop;
+pub mod front_end;
 pub mod input;
 mod motion;
 mod redraw;
@@ -30,5 +31,6 @@ mod style;
 pub mod view;
 
 pub use client::{Client, Redraw};
-pub use event_loop::{Event, EventLoop, Turn};
+pub use codeless_core::runtime::Turn;
+pub use front_end::{Event, EventLoop, Viewing};
 pub use view::{Size, ViewState, register};

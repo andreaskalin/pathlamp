@@ -1,9 +1,8 @@
 //! `view.redraw`: a full redraw of the current frame, on demand.
 //!
 //! A command cannot reach the client that draws, so it leaves a request
-//! in a slot of the session's registry and the event loop, which owns
-//! the client, takes it after dispatching (see
-//! [`EventLoop`](crate::EventLoop)). The request is a full redraw at the
+//! in a slot of the session's registry, and the client takes it after
+//! each dispatch of the main loop (see [`front_end`](crate::front_end)). The request is a full redraw at the
 //! size the client reads from its terminal at that moment: the same
 //! path every resize takes.
 

@@ -9,7 +9,7 @@ use std::sync::mpsc;
 use codeless_core::Session;
 use codeless_layout::Glyphs;
 use codeless_term::{Caps, ColorDepth, Overrides, UnderlineStyle, detect};
-use codeless_tui::{Client, Event, EventLoop, Size};
+use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
 fn caps(color: ColorDepth) -> Caps {
@@ -204,7 +204,7 @@ fn a_message_is_sanitised_before_it_reaches_the_terminal() {
     let row = status(&mut view);
     assert!(row.contains("bad \u{fffd}[31m red"), "{row:?}");
     assert!(!row.contains('\u{1b}') && !row.contains('\u{202e}') && !row.contains('\u{9b}'));
-    let bytes = &view.client().redraws().last().unwrap().bytes;
+    let bytes = &view.front_end().redraws().last().unwrap().bytes;
     assert!(!bytes.windows(5).any(|w| w == b"\x1b[31m"), "{bytes:?}");
 }
 
@@ -251,13 +251,13 @@ fn a_pending_key_and_a_message_are_kept_when_the_path_gives_way() {
 #[test]
 fn the_row_is_the_status_class_and_the_position_the_position_class() {
     let view = viewing(&paragraphs(30), 40, 10);
-    let path = view.client().style_at(2, 9).unwrap();
+    let path = view.front_end().style_at(2, 9).unwrap();
     assert!(path.reverse && !path.bold, "{path:?}");
-    let blank = view.client().style_at(20, 9).unwrap();
+    let blank = view.front_end().style_at(20, 9).unwrap();
     assert!(blank.reverse, "the whole row is drawn: {blank:?}");
-    let position = view.client().style_at(38, 9).unwrap();
+    let position = view.front_end().style_at(38, 9).unwrap();
     assert!(position.reverse && position.bold, "{position:?}");
-    let document = view.client().style_at(0, 0).unwrap();
+    let document = view.front_end().style_at(0, 0).unwrap();
     assert!(!document.reverse);
 }
 
@@ -274,8 +274,8 @@ fn reverse_survives_a_terminal_without_colour() {
         .open(path.to_str().unwrap(), Glyphs::Ascii)
         .unwrap();
     event_loop.draw().unwrap();
-    assert!(event_loop.client().style_at(0, 3).unwrap().reverse);
-    let bytes = &event_loop.client().redraws()[0].bytes;
+    assert!(event_loop.front_end().style_at(0, 3).unwrap().reverse);
+    let bytes = &event_loop.front_end().redraws()[0].bytes;
     assert!(bytes.windows(4).any(|w| w == b"\x1b[7m"), "{bytes:?}");
 }
 

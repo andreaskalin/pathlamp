@@ -13,7 +13,7 @@ use std::sync::mpsc;
 use codeless_core::Session;
 use codeless_layout::Glyphs;
 use codeless_term::{Caps, ColorDepth, Overrides, UnderlineStyle, detect};
-use codeless_tui::{Client, Event, EventLoop, Size};
+use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
 const WIDTH: u16 = 40;
@@ -358,7 +358,7 @@ fn bold_rows(view: &mut EventLoop) -> Vec<String> {
         .enumerate()
         .map(|(y, row)| {
             let bold = view
-                .client()
+                .front_end()
                 .style_at(0, u16::try_from(y).unwrap())
                 .is_some_and(|style| style.bold);
             format!("{}|{row}", if bold { 'B' } else { ' ' })
@@ -377,12 +377,12 @@ fn view_render_shows_the_current_line_in_the_cursor_style() {
 fn the_cursor_line_keeps_the_colours_and_styles_of_its_runs() {
     let view = viewing("*emph* plain `code`\n");
     let dark = codeless_theme::Theme::builtin("dark").unwrap();
-    let emphasis = view.client().style_at(0, 0).unwrap();
+    let emphasis = view.front_end().style_at(0, 0).unwrap();
     assert!(emphasis.italic && emphasis.bold, "{emphasis:?}");
     assert_eq!(emphasis.fg, dark.resolve("emphasis").fg);
-    let plain = view.client().style_at(5, 0).unwrap();
+    let plain = view.front_end().style_at(5, 0).unwrap();
     assert!(plain.bold && !plain.italic, "{plain:?}");
-    let code = view.client().style_at(11, 0).unwrap();
+    let code = view.front_end().style_at(11, 0).unwrap();
     assert!(code.bold);
     assert_eq!(code.fg, dark.resolve("code.inline").fg);
     assert_ne!(code.fg, None);
@@ -456,12 +456,12 @@ fn ctrl_l_is_a_full_redraw_in_every_profile() {
     for profile in ["vi", "emacs", "less"] {
         let mut view = viewing(&paragraphs(30));
         ok(&mut view, "keys.profile", json!({ "name": profile }));
-        let before = view.client().redraws().len();
+        let before = view.front_end().redraws().len();
         view.sender()
             .send(Event::Key(codeless_keymap::parse("ctrl-l").unwrap()))
             .unwrap();
         view.turn().unwrap();
-        let redraws = view.client().redraws();
+        let redraws = view.front_end().redraws();
         assert_eq!(redraws.len(), before + 1, "{profile}");
         assert!(redraws.last().unwrap().full, "{profile}");
     }

@@ -1,7 +1,8 @@
-//! The event loop on the virtual client: one channel, commands applied
-//! in arrival order, one redraw per batch, keys and direct commands on
-//! the same dispatcher, synchronised output from `Caps`, and a full
-//! redraw on resume.
+//! The core's main loop with the virtual client as its front end: one
+//! redraw per batch, only the lines a change touches, keys and direct
+//! commands giving the same frame, synchronised output from `Caps`, and
+//! a full redraw on resume and resize. What needs only the loop is
+//! tested in `codeless-core` (`tests/runtime.rs`).
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -132,28 +133,14 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 #[test]
 fn twenty_commands_between_two_frames_give_one_redraw() {
     let mut event_loop = started(false);
-    assert_eq!(event_loop.client().redraws().len(), 1);
+    assert_eq!(event_loop.front_end().redraws().len(), 1);
     send(
         &event_loop,
         (1..=20).map(|n| command("test.show", json!({"text": n.to_string()}))),
     );
     assert_eq!(event_loop.turn().unwrap(), Turn::Continue);
-    assert_eq!(event_loop.client().redraws().len(), 2);
+    assert_eq!(event_loop.front_end().redraws().len(), 2);
     assert_eq!(render(&mut event_loop)[0], "20");
-}
-
-#[test]
-fn commands_run_in_arrival_order() {
-    let mut event_loop = started(false);
-    send(
-        &event_loop,
-        [
-            command("test.show", json!({"text": "first"})),
-            command("test.show", json!({"text": "second"})),
-        ],
-    );
-    event_loop.turn().unwrap();
-    assert_eq!(render(&mut event_loop)[0], "second");
 }
 
 #[test]
@@ -161,60 +148,7 @@ fn a_command_that_changes_nothing_draws_nothing() {
     let mut event_loop = started(false);
     send(&event_loop, [command("rpc.ping", json!({}))]);
     event_loop.turn().unwrap();
-    assert_eq!(event_loop.client().redraws().len(), 1);
-}
-
-#[test]
-fn a_command_reply_carries_its_result_or_error() {
-    let mut event_loop = started(false);
-    let (reply, answer) = mpsc::channel();
-    send(
-        &event_loop,
-        [
-            Event::Command {
-                method: "rpc.ping".into(),
-                params: json!({}),
-                reply: Some(reply.clone()),
-            },
-            Event::Command {
-                method: "no.such".into(),
-                params: json!({}),
-                reply: Some(reply),
-            },
-        ],
-    );
-    event_loop.turn().unwrap();
-    assert_eq!(answer.try_recv().unwrap(), Ok(json!({})));
-    assert_eq!(answer.try_recv().unwrap().unwrap_err().code(), -32601);
-}
-
-#[test]
-fn keys_feed_q_closes_the_session() {
-    let mut event_loop = started(false);
-    send(&event_loop, [command("keys.feed", json!({"keys": "q"}))]);
-    assert_eq!(event_loop.turn().unwrap(), Turn::Closed);
-}
-
-#[test]
-fn session_close_closes_the_session() {
-    let mut event_loop = started(false);
-    send(&event_loop, [command("session.close", json!({}))]);
-    assert_eq!(event_loop.turn().unwrap(), Turn::Closed);
-}
-
-#[test]
-fn the_q_key_closes_the_session() {
-    let mut event_loop = started(false);
-    send(&event_loop, [key("q")]);
-    assert_eq!(event_loop.turn().unwrap(), Turn::Closed);
-}
-
-#[test]
-fn run_draws_the_first_frame_and_returns_when_the_session_closes() {
-    let event_loop = EventLoop::new(session(), Client::new_virtual(caps(false)), SIZE);
-    send(&event_loop, [key("q")]);
-    let client = event_loop.run().unwrap();
-    assert_eq!(client.redraws().len(), 1);
+    assert_eq!(event_loop.front_end().redraws().len(), 1);
 }
 
 /// The frame after `event`, on a fresh loop with `x` bound to
@@ -232,7 +166,13 @@ fn frame_after(event: Event) -> (Vec<u8>, Vec<String>) {
     event_loop.turn().unwrap();
     send(&event_loop, [event]);
     event_loop.turn().unwrap();
-    let bytes = event_loop.client().redraws().last().unwrap().bytes.clone();
+    let bytes = event_loop
+        .front_end()
+        .redraws()
+        .last()
+        .unwrap()
+        .bytes
+        .clone();
     (bytes, render(&mut event_loop))
 }
 
@@ -249,8 +189,8 @@ fn a_redraw_is_bracketed_when_caps_report_synchronised_output() {
     let mut event_loop = started(true);
     send(&event_loop, [command("test.show", json!({"text": "hi"}))]);
     event_loop.turn().unwrap();
-    assert_eq!(event_loop.client().redraws().len(), 2);
-    for redraw in event_loop.client().redraws() {
+    assert_eq!(event_loop.front_end().redraws().len(), 2);
+    for redraw in event_loop.front_end().redraws() {
         assert!(redraw.bytes.starts_with(BEGIN), "{:?}", redraw.bytes);
         assert!(redraw.bytes.ends_with(END), "{:?}", redraw.bytes);
     }
@@ -261,8 +201,8 @@ fn a_redraw_is_not_bracketed_without_synchronised_output() {
     let mut event_loop = started(false);
     send(&event_loop, [command("test.show", json!({"text": "hi"}))]);
     event_loop.turn().unwrap();
-    assert_eq!(event_loop.client().redraws().len(), 2);
-    for redraw in event_loop.client().redraws() {
+    assert_eq!(event_loop.front_end().redraws().len(), 2);
+    for redraw in event_loop.front_end().redraws() {
         assert!(!contains(&redraw.bytes, b"2026"), "{:?}", redraw.bytes);
     }
 }
@@ -272,7 +212,7 @@ fn a_change_redraws_only_the_lines_it_touches() {
     let mut event_loop = started(false);
     send(&event_loop, [command("test.show", json!({"text": "hi"}))]);
     event_loop.turn().unwrap();
-    let redraw = event_loop.client().redraws().last().unwrap();
+    let redraw = event_loop.front_end().redraws().last().unwrap();
     assert!(!redraw.full);
     // The row of the text, and the status line's position.
     assert_eq!(redraw.lines.iter().copied().collect::<Vec<_>>(), [0, 3]);
@@ -285,7 +225,7 @@ fn a_resume_redraws_every_line() {
     event_loop.turn().unwrap();
     send(&event_loop, [Event::Resumed]);
     event_loop.turn().unwrap();
-    let redraws = event_loop.client().redraws();
+    let redraws = event_loop.front_end().redraws();
     assert_eq!(redraws.len(), 3);
     let redraw = redraws.last().unwrap();
     assert!(redraw.full);
@@ -306,58 +246,10 @@ fn a_resize_redraws_every_line_at_the_new_size() {
     };
     send(&event_loop, [Event::Resize(size)]);
     event_loop.turn().unwrap();
-    let redraw = event_loop.client().redraws().last().unwrap();
+    let redraw = event_loop.front_end().redraws().last().unwrap();
     assert!(redraw.full);
     assert_eq!(redraw.lines.len(), 6);
     assert_eq!(render(&mut event_loop).len(), 6);
-}
-
-#[test]
-fn a_pending_key_resolves_when_its_timeout_elapses() {
-    let mut event_loop = started(false);
-    send(
-        &event_loop,
-        [
-            command(
-                "keys.bind",
-                json!({"context": "document", "keys": "z", "command": "test.show text=z"}),
-            ),
-            command(
-                "keys.bind",
-                json!({"context": "document", "keys": "z z", "command": "test.show text=zz"}),
-            ),
-            key("z"),
-        ],
-    );
-    event_loop.turn().unwrap();
-    assert!(event_loop.key_deadline().is_some());
-    // Nothing else arrives: this turn waits out the timeout.
-    event_loop.turn().unwrap();
-    assert!(event_loop.key_deadline().is_none());
-    assert_eq!(render(&mut event_loop)[0], "z");
-}
-
-#[test]
-fn a_key_before_the_timeout_continues_the_sequence() {
-    let mut event_loop = started(false);
-    send(
-        &event_loop,
-        [
-            command(
-                "keys.bind",
-                json!({"context": "document", "keys": "z", "command": "test.show text=z"}),
-            ),
-            command(
-                "keys.bind",
-                json!({"context": "document", "keys": "z z", "command": "test.show text=zz"}),
-            ),
-            key("z"),
-            key("z"),
-        ],
-    );
-    event_loop.turn().unwrap();
-    assert!(event_loop.key_deadline().is_none());
-    assert_eq!(render(&mut event_loop)[0], "zz");
 }
 
 #[test]
