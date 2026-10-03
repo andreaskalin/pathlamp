@@ -31,7 +31,7 @@ use ratatui::buffer::{Buffer, CellWidth};
 use ratatui::layout::Rect;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::motion::percent_of_line;
 use crate::style::{cell_style, overlaid};
@@ -239,6 +239,22 @@ impl ViewState {
         Ok(())
     }
 
+    /// Makes `document` the one shown, laid out by `lay_out`, from the
+    /// top. The document's type is `codeless-model`'s, which the crate
+    /// table does not let this crate name: it is inferred from
+    /// `lay_out`'s use of `layout`.
+    fn install<D: Send + 'static>(
+        &mut self,
+        document: D,
+        lay_out: impl Fn(&D, usize) -> (Layout, usize) + Send + 'static,
+    ) {
+        self.document = Some(Box::new(move |width| lay_out(&document, width)));
+        self.top = 0;
+        self.cursor = 0;
+        self.relayout();
+        self.settle();
+    }
+
     /// Shows an empty document.
     fn clear(&mut self) {
         self.document = None;
@@ -295,47 +311,40 @@ impl ViewState {
 }
 
 /// Brings the view up to date with the session's current location: if
-/// its generation (`session.info`) differs from the one the view last
-/// showed, the current document is laid out (`doc.parse` of the
-/// location's path) and its top and cursor are put at the location;
+/// its generation (`Session::generation`) differs from the one the view last
+/// showed, the session's current document is laid out and its top and cursor are put at the location;
 /// with no current document the view is empty. Otherwise the view is
 /// untouched. The document itself belongs to the session (`doc.open`).
 ///
-/// A document that cannot be read leaves an empty view and its error
-/// message in the status line.
+/// The document is the session's (`Session::current_document`): it is
+/// not read again, so a deleted file or standard input still shows.
 ///
 /// # Panics
 ///
 /// When `session` was built without [`register`].
 pub fn follow(session: &mut Session) {
-    let info = session
-        .dispatch("session.info", json!({}))
-        .expect("session.info takes no parameters");
-    let generation = info["generation"].as_u64().unwrap_or(0);
+    let generation = session.generation();
     if view_state(session).shown == generation {
         return;
     }
-    let location = &info["location"];
-    let shown = match location["path"].as_str() {
-        None => Ok(()),
-        Some(path) => session
-            .dispatch("doc.parse", json!({ "path": path }))
-            .and_then(|parsed| {
-                let line = location["pos"]["line"].as_u64().unwrap_or(1);
-                let view = view_state(session);
-                view.open(parsed, view.glyphs)?;
-                view.set_path(Some(path.to_owned()));
-                view.show_line(usize::try_from(line).unwrap_or(1));
-                Ok(())
-            }),
-    };
+    let document = session.current_document().cloned();
+    let line = session.current_location().map_or(1, |l| l.pos.line);
     let view = view_state(session);
     view.shown = generation;
-    if let Err(error) = shown {
-        view.clear();
-        view.set_message(Some(error.message().to_owned()));
-    } else if location.is_null() {
-        view.clear();
+    match document {
+        Some(document) => {
+            let options = LayoutOptions::default();
+            let glyphs = view.glyphs;
+            view.path = Some(document.path.clone());
+            view.install(document, move |document, width| {
+                (
+                    layout(document, width, &options, glyphs),
+                    document.text.line_count(),
+                )
+            });
+            view.show_line(line);
+        }
+        None => view.clear(),
     }
 }
 

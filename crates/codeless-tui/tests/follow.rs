@@ -16,7 +16,16 @@ const SIZE: Size = Size {
     height: 6,
 };
 
-fn files() -> (String, String) {
+/// A directory of this test, removed when dropped.
+struct Dir(PathBuf);
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn files() -> (Dir, String, String) {
     static RUNS: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
         "codeless-tui-follow-{}-{}",
@@ -33,7 +42,7 @@ fn files() -> (String, String) {
         a.to_str().unwrap().to_owned(),
         b.to_str().unwrap().to_owned(),
     );
-    (a, b)
+    (Dir(dir), a, b)
 }
 
 /// A loop on a virtual client with nothing opened, first frame drawn.
@@ -70,7 +79,7 @@ fn first_row(event_loop: &mut EventLoop) -> String {
 
 #[test]
 fn doc_open_changes_what_view_render_shows() {
-    let (a, b) = files();
+    let (_dir, a, b) = files();
     let mut event_loop = started();
     call(&mut event_loop, "doc.open", json!({ "path": a })).unwrap();
     assert_eq!(first_row(&mut event_loop), "a1");
@@ -80,7 +89,7 @@ fn doc_open_changes_what_view_render_shows() {
 
 #[test]
 fn opening_an_open_path_shows_it_again_at_the_top() {
-    let (a, b) = files();
+    let (_dir, a, b) = files();
     let mut event_loop = started();
     call(&mut event_loop, "doc.open", json!({ "path": a })).unwrap();
     call(
@@ -105,7 +114,7 @@ fn opening_an_open_path_shows_it_again_at_the_top() {
 
 #[test]
 fn a_command_that_keeps_the_generation_keeps_the_top() {
-    let (a, _b) = files();
+    let (_dir, a, _b) = files();
     let mut event_loop = started();
     call(&mut event_loop, "doc.open", json!({ "path": a })).unwrap();
     call(
@@ -120,7 +129,7 @@ fn a_command_that_keeps_the_generation_keeps_the_top() {
 
 #[test]
 fn closing_the_current_document_shows_the_next_or_nothing() {
-    let (a, b) = files();
+    let (_dir, a, b) = files();
     let mut event_loop = started();
     call(&mut event_loop, "doc.open", json!({ "path": a })).unwrap();
     call(&mut event_loop, "doc.open", json!({ "path": b })).unwrap();
@@ -140,11 +149,28 @@ fn a_view_with_no_document_is_empty_not_an_error() {
 
 #[test]
 fn opening_only_through_doc_open_is_enough_for_the_view_commands() {
-    let (a, _b) = files();
+    let (_dir, a, _b) = files();
     let mut event_loop = started();
     call(&mut event_loop, "doc.open", json!({ "path": a })).unwrap();
     call(&mut event_loop, "view.goto", json!({ "target": "bottom" })).unwrap();
     let info = call(&mut event_loop, "view.info", json!({})).unwrap();
     assert_eq!(info["cursor"], 40);
     assert_eq!(info["percent"], 100);
+}
+
+#[test]
+fn the_view_shows_the_sessions_document_not_the_file() {
+    let (_dir, a, _b) = files();
+    let mut event_loop = started();
+    call(&mut event_loop, "doc.open", json!({ "path": a })).unwrap();
+    fs::remove_file(&a).unwrap();
+    call(
+        &mut event_loop,
+        "view.scroll",
+        json!({ "unit": "line", "count": 2 }),
+    )
+    .unwrap();
+    assert_eq!(first_row(&mut event_loop), "a3");
+    call(&mut event_loop, "rpc.ping", json!({})).unwrap();
+    assert_eq!(first_row(&mut event_loop), "a3");
 }

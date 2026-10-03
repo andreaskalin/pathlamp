@@ -5,7 +5,9 @@ use serde_json::Value;
 
 use codeless_keymap::Key;
 
-use crate::commands::{self, Closed, KeyFeed, Ran, Register};
+use codeless_model::{Document, Location};
+
+use crate::commands::{self, Closed, KeyFeed, Open, Ran, Register};
 
 /// A core instance. `codeless run` builds one per process and drops it
 /// on exit; nothing in it outlives the process.
@@ -65,6 +67,31 @@ impl Session {
     /// pending. What a status line shows.
     pub fn pending_keys(&self) -> String {
         commands::pending(&self.registry)
+    }
+
+    /// The current document, as `doc.open` holds it; `None` when no
+    /// document is open. What a client shows: it never reads the file
+    /// again.
+    pub fn current_document(&self) -> Option<&Document> {
+        self.open().current()
+    }
+
+    /// The current location, or `None` when no document is open.
+    pub fn current_location(&self) -> Option<&Location> {
+        self.open().location()
+    }
+
+    /// Raised each time a command moves the current location (the
+    /// `generation` of `session.info`); a client that sees it change
+    /// shows the current document at the location.
+    pub fn generation(&self) -> u64 {
+        self.open().generation()
+    }
+
+    fn open(&self) -> &Open {
+        self.registry
+            .state::<Open>()
+            .expect("the session slot is inserted at registration")
     }
 
     /// A client's own state slot, for changing between dispatches (the
