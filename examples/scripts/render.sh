@@ -5,7 +5,9 @@
 start_server
 
 ctl doc.open path=fixtures/markdown/blocks.md >/dev/null
-ctl view.render --raw
+# The status line (the last row) shows the absolute path, cut to fit:
+# it depends on where the repository is checked out, so mask it.
+ctl view.render --raw | sed '$ s/^ [^ ]* / <path> /'
 
 echo "--- without a server"
 codeless run doc.open path=fixtures/markdown/links.md | plain
