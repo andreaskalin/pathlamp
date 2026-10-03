@@ -63,7 +63,7 @@ codeless ctl --session demo session.close
 
 ## Stories
 
-* [ ] [Main loop in the core](milestone-2-sessions-sockets/main-loop-in-core.md) — 5 pts
+* [x] [Main loop in the core](milestone-2-sessions-sockets/main-loop-in-core.md) — 5 pts
 * [x] [Session state](milestone-2-sessions-sockets/session-state.md) — 5 pts
 * [ ] [Event bus](milestone-2-sessions-sockets/event-bus.md) — 3 pts
 * [ ] [View follows the session](milestone-2-sessions-sockets/view-follows-session.md) — 3 pts

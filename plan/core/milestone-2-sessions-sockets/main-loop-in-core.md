@@ -44,23 +44,23 @@ new event source is a core matter, not a terminal UI one.
 
 ## Acceptance criteria
 
-- [ ] The loop lives in `codeless-core`; `codeless-tui` has no loop of
+- [x] The loop lives in `codeless-core`; `codeless-tui` has no loop of
       its own, only the front-end implementations.
-- [ ] `codeless-core`'s dependency tree has no `codeless-term`,
+- [x] `codeless-core`'s dependency tree has no `codeless-term`,
       `codeless-tui`, ratatui or crossterm (a test over `cargo
       metadata`, or the existing licence/dependency check).
-- [ ] With a fake front end in `codeless-core`'s tests: a key event
+- [x] With a fake front end in `codeless-core`'s tests: a key event
       dispatches its binding; a command event's result reaches its
       reply channel; many events between two frames give one present;
       `session.close` ends the loop after the batch in hand; a pending
       key sequence runs its binding when the timeout elapses.
-- [ ] A request line sent from a second thread gets the same response
+- [x] A request line sent from a second thread gets the same response
       line `handle_line` gives for it; a batch line gets a batch
       response in order; a notification gets none and the loop goes on.
-- [ ] A line that runs `session.close` still gets its response before
+- [x] A line that runs `session.close` still gets its response before
       the loop ends.
-- [ ] A dropped reply receiver does not stop the loop.
-- [ ] Every phase-1 test passes unchanged in what it checks:
+- [x] A dropped reply receiver does not stop the loop.
+- [x] Every phase-1 test passes unchanged in what it checks:
       `cargo xtask ci`, including the pseudo-terminal tests of the
       viewer (suspend, resize, redraw).
 
