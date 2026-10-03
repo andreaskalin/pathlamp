@@ -43,7 +43,11 @@ fn methods_are_every_command_sorted_by_name() {
         names,
         [
             "doc.blocks",
+            "doc.close",
+            "doc.info",
             "doc.links",
+            "doc.list",
+            "doc.open",
             "doc.outline",
             "doc.parse",
             "doc.text",
@@ -54,7 +58,8 @@ fn methods_are_every_command_sorted_by_name() {
             "keys.unbind",
             "rpc.discover",
             "rpc.ping",
-            "session.close"
+            "session.close",
+            "session.info"
         ]
     );
 }

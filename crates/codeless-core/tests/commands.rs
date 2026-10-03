@@ -26,7 +26,11 @@ fn every_command_is_registered_once_in_the_session() {
         names,
         [
             "doc.blocks",
+            "doc.close",
+            "doc.info",
             "doc.links",
+            "doc.list",
+            "doc.open",
             "doc.outline",
             "doc.parse",
             "doc.text",
@@ -37,7 +41,8 @@ fn every_command_is_registered_once_in_the_session() {
             "keys.unbind",
             "rpc.discover",
             "rpc.ping",
-            "session.close"
+            "session.close",
+            "session.info"
         ]
     );
 }
@@ -229,9 +234,8 @@ fn links_of_a_missing_file_is_1001_not_found() {
 }
 
 #[test]
-fn links_needs_a_path_and_rejects_unimplemented_parameters() {
+fn links_rejects_unimplemented_parameters() {
     for params in [
-        json!({}),
         json!({"path": "a.md", "check": true}),
         json!({"path": "a.md", "range": {}}),
     ] {
@@ -289,9 +293,9 @@ fn outline_parses_as_markdown_whatever_the_extension() {
 }
 
 #[test]
-fn outline_needs_a_path_for_now() {
+fn outline_without_a_path_needs_a_current_document() {
     let error = dispatch("doc.outline", json!({})).unwrap_err();
-    assert_eq!(error.code(), code::INVALID_PARAMS);
+    assert_eq!(error.code(), code::NOT_FOUND);
 }
 
 #[test]
@@ -344,11 +348,11 @@ fn blocks_equal_the_blocks_of_parse() {
 }
 
 #[test]
-fn blocks_of_a_missing_file_is_1001_and_needs_a_path() {
+fn blocks_of_a_missing_file_is_1001_and_without_a_path_needs_a_current_document() {
     let error = dispatch("doc.blocks", json!({"path": fixture("nope.md")})).unwrap_err();
     assert_eq!(error.code(), code::NOT_FOUND);
     let error = dispatch("doc.blocks", json!({})).unwrap_err();
-    assert_eq!(error.code(), code::INVALID_PARAMS);
+    assert_eq!(error.code(), code::NOT_FOUND);
 }
 
 #[test]

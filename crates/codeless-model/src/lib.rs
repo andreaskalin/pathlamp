@@ -16,7 +16,7 @@
 //!
 //! Styling is by class name only; no colour or style value appears here.
 
-use codeless_text::{Range, TextStore};
+use codeless_text::{Pos, Range, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -348,4 +348,48 @@ pub enum LinkKind {
     Anchor,
     ImplicitPath,
     ImplicitSymbol,
+}
+
+/// A place in a document: what history, marks, search hits and links
+/// point at, and what a session holds as its current location.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Location {
+    pub path: String,
+    pub pos: Pos,
+    /// A hint for finding the place again after the file changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<Anchor>,
+    /// What the client showed, so that going back restores the screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<View>,
+}
+
+impl Location {
+    /// A location with neither anchor nor view.
+    pub fn new(path: impl Into<String>, pos: Pos) -> Self {
+        Location {
+            path: path.into(),
+            pos,
+            anchor: None,
+            view: None,
+        }
+    }
+}
+
+/// How to find a place again after its file changed: the nearest
+/// heading's slug and a short text snippet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Anchor {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slug: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snippet: Option<String>,
+}
+
+/// What a client showed: a 1-based source line (not a screen row, so it
+/// survives a resize) and the horizontal scroll.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct View {
+    pub top_line: usize,
+    pub hscroll: usize,
 }

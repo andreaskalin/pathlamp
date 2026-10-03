@@ -406,3 +406,30 @@ fn schema_has_front_matter_and_table_widths() {
     let s = serde_json::to_string(&v).unwrap();
     assert!(s.contains("\"widths\"") && s.contains("\"label\""));
 }
+
+#[test]
+fn a_location_serialises_without_its_absent_hints() {
+    let pos = codeless_text::Pos {
+        offset: 0,
+        line: 1,
+        col: 1,
+    };
+    let location = Location::new("/a/b.md", pos);
+    assert_eq!(
+        serde_json::to_value(&location).unwrap(),
+        json!({"path": "/a/b.md", "pos": {"offset": 0, "line": 1, "col": 1}})
+    );
+    let full = Location {
+        anchor: Some(Anchor {
+            slug: Some("intro".into()),
+            snippet: Some("Hello".into()),
+        }),
+        view: Some(View {
+            top_line: 3,
+            hscroll: 0,
+        }),
+        ..location
+    };
+    let back: Location = serde_json::from_value(serde_json::to_value(&full).unwrap()).unwrap();
+    assert_eq!(back, full);
+}

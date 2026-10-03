@@ -7,6 +7,7 @@ use crate::discovery::{self, Discovery};
 
 mod doc;
 mod keys;
+mod open;
 mod rpc;
 mod session;
 

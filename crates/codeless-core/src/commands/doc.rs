@@ -1,12 +1,15 @@
-//! `doc.*`: queries on one file, given by `path`.
+//! `doc.*`: queries on one file, given by `path` or, without one, the
+//! session's current document; and the open documents themselves.
 
 use std::io;
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_model::{Block, Document, Link, LinkKind, Span};
+use codeless_model::{Block, Document, DocumentKind, Link, LinkKind, Span};
 use codeless_text::{Pos, Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+use super::open::Open;
 
 #[derive(Deserialize, JsonSchema)]
 struct ParseParams {
@@ -19,6 +22,52 @@ struct ParseResult {
     document: Document,
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct OpenParams {
+    /// The file to open; `-` reads standard input.
+    path: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct OptionalPath {
+    /// An open document. Omitted: the current document.
+    #[serde(default)]
+    path: Option<String>,
+}
+
+/// What `doc.open`, `doc.info`, `doc.list` and `session.info` say about
+/// an open document.
+#[derive(Serialize, JsonSchema)]
+pub(super) struct DocInfo {
+    /// The resolved absolute path, which identifies the document.
+    path: String,
+    kind: DocumentKind,
+    revision: u64,
+    /// The number of top-level blocks.
+    blocks: usize,
+}
+
+impl DocInfo {
+    pub(super) fn of(document: &Document) -> Self {
+        DocInfo {
+            path: document.path.clone(),
+            kind: document.kind,
+            revision: document.revision,
+            blocks: document.blocks.len(),
+        }
+    }
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ListResult {
+    /// The open documents, the most recently opened last.
+    documents: Vec<DocInfo>,
+}
+
+/// `doc.close` returns an empty object.
+#[derive(Serialize, JsonSchema)]
+struct Empty {}
+
 #[derive(Serialize, JsonSchema)]
 struct BlocksResult {
     /// The document's top-level blocks, as in `doc.parse`.
@@ -27,9 +76,10 @@ struct BlocksResult {
 
 #[derive(Deserialize, JsonSchema)]
 struct OutlineParams {
-    /// The markdown file. Required until sessions have a current
-    /// document.
-    path: String,
+    /// The markdown file. Omitted: the current document, parsed as
+    /// markdown.
+    #[serde(default)]
+    path: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -58,8 +108,9 @@ struct HeadingLocation {
 
 #[derive(Deserialize, JsonSchema)]
 struct TextParams {
-    /// The file to read.
-    path: String,
+    /// The file to read. Omitted: the current document.
+    #[serde(default)]
+    path: Option<String>,
     /// The range to return, by `offset` or `line`/`col` bounds; `end` is
     /// exclusive. Omitted: the whole file.
     #[serde(default)]
@@ -75,11 +126,12 @@ struct TextResult {
 
 #[derive(Deserialize, JsonSchema)]
 struct LinksParams {
-    /// The markdown file whose links to list. Required for now: without a
-    /// session there is no "current document" to default to. The file is
-    /// parsed as markdown whatever its extension. `check` and `range` are
-    /// not implemented yet and are rejected as unknown parameters.
-    path: String,
+    /// The markdown file whose links to list. Omitted: the current
+    /// document. Parsed as markdown whatever the extension. `check` and
+    /// `range` are not implemented yet and are rejected as unknown
+    /// parameters.
+    #[serde(default)]
+    path: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -104,6 +156,7 @@ struct LinkEntry {
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.insert_state(Open::default())?;
     registry.register(
         CommandSpec::new(
             "doc.parse",
@@ -120,46 +173,51 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             })
         },
     )?;
-    registry.register(
+    registry.register_with_state(
         CommandSpec::new(
             "doc.blocks",
             Layer::Primitive,
             Stability::Unstable,
-            "Returns just the block list of `doc.parse` for a file: the same \
-             blocks, without the text and metadata.",
+            "Returns just the block list of `doc.parse` for a file, or for \
+             the current document when `path` is omitted: the same blocks, \
+             without the text and metadata.",
         ),
-        |p: ParseParams| {
-            Ok(BlocksResult {
-                blocks: parse(&p.path)?.blocks,
-            })
+        |open: &mut Open, p: OptionalPath| {
+            let blocks = match p.path {
+                Some(path) => parse(&path)?.blocks,
+                None => current(open)?.blocks.clone(),
+            };
+            Ok(BlocksResult { blocks })
         },
     )?;
-    registry.register(
+    registry.register_with_state(
         CommandSpec::new(
             "doc.links",
             Layer::Primitive,
             Stability::Unstable,
-            "Lists every link of a markdown file in document order: explicit, \
-             reference and autolinks, images and footnote references, each \
-             with its id, kind, target and source range.",
+            "Lists every link of a markdown file, or of the current document \
+             when `path` is omitted, in document order: explicit, reference \
+             and autolinks, images and footnote references, each with its \
+             id, kind, target and source range.",
         ),
-        |p: LinksParams| {
-            let document = read_markdown(&p.path)?;
+        |open: &mut Open, p: LinksParams| {
+            let document = markdown_of(open, p.path.as_deref())?;
             let mut links = Vec::new();
             collect_blocks(&document.blocks, &mut links);
             Ok(LinksResult { links })
         },
     )?;
-    registry.register(
+    registry.register_with_state(
         CommandSpec::new(
             "doc.outline",
             Layer::Primitive,
             Stability::Unstable,
-            "Returns the headings of a markdown file, in order: level, \
-             GitHub-style slug, plain text and location.",
+            "Returns the headings of a markdown file, or of the current \
+             document when `path` is omitted, in order: level, GitHub-style \
+             slug, plain text and location.",
         ),
-        |p: OutlineParams| {
-            let doc = read_markdown(&p.path)?;
+        |open: &mut Open, p: OutlineParams| {
+            let doc = markdown_of(open, p.path.as_deref())?;
             let headings = codeless_markdown::outline(&doc)
                 .into_iter()
                 .map(|h| OutlineHeading {
@@ -167,7 +225,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     slug: h.slug,
                     text: h.text,
                     location: HeadingLocation {
-                        path: p.path.clone(),
+                        path: p.path.clone().unwrap_or_else(|| doc.path.clone()),
                         pos: h.pos,
                     },
                 })
@@ -175,15 +233,19 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok(OutlineResult { headings })
         },
     )?;
-    registry.register(
+    registry.register_with_state(
         CommandSpec::new(
             "doc.text",
             Layer::Primitive,
             Stability::Unstable,
-            "Returns the sanitised text of a file in a range, or all of it.",
+            "Returns the sanitised text of a file, or of the current document \
+             when `path` is omitted, in a range, or all of it.",
         ),
-        |p: TextParams| {
-            let store = read(&p.path)?;
+        |open: &mut Open, p: TextParams| {
+            let store = match p.path {
+                Some(path) => read(&path)?,
+                None => current(open)?.text.clone(),
+            };
             let text = match p.range {
                 None => store.text(),
                 Some(spec) => {
@@ -197,32 +259,166 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 text: sanitise(text).into_owned(),
             })
         },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "doc.open",
+            Layer::Session,
+            Stability::Unstable,
+            "Opens a file and makes it the current document, moving the \
+             current location to its start. A path that is open already \
+             keeps its document. The path is resolved to an absolute one, \
+             which identifies the document; `-` reads standard input.",
+        ),
+        |open: &mut Open, p: OpenParams| {
+            let key = if p.path == STDIN {
+                STDIN.to_string()
+            } else {
+                resolve(&p.path)?
+            };
+            let document = match open.get(&key) {
+                Some(existing) => existing.clone(),
+                None if key == STDIN => {
+                    let mut bytes = Vec::new();
+                    io::Read::read_to_end(&mut io::stdin(), &mut bytes).map_err(|e| {
+                        Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
+                    })?;
+                    parse_bytes(&key, &bytes)
+                }
+                None => parse(&key)?,
+            };
+            Ok(DocInfo::of(open.open(document)))
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "doc.close",
+            Layer::Session,
+            Stability::Unstable,
+            "Closes an open document; without `path`, the current one. If it \
+             was current, the most recently opened remaining document becomes \
+             current, or none.",
+        ),
+        |open: &mut Open, p: OptionalPath| {
+            let path = match p.path {
+                Some(path) => resolve_lenient(&path),
+                None => current(open)?.path.clone(),
+            };
+            if open.close(&path) {
+                Ok(Empty {})
+            } else {
+                Err(not_open(&path))
+            }
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "doc.list",
+            Layer::Session,
+            Stability::Unstable,
+            "Lists the open documents, the most recently opened last.",
+        ),
+        |open: &mut Open, _: super::session::NoParams| {
+            Ok(ListResult {
+                documents: open.documents().iter().map(DocInfo::of).collect(),
+            })
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "doc.info",
+            Layer::Session,
+            Stability::Unstable,
+            "Returns the path, kind, revision and block count of an open \
+             document; without `path`, the current one.",
+        ),
+        |open: &mut Open, p: OptionalPath| {
+            let document = match p.path {
+                Some(path) => {
+                    let path = resolve_lenient(&path);
+                    open.get(&path).ok_or_else(|| not_open(&path))?
+                }
+                None => current(open)?,
+            };
+            Ok(DocInfo::of(document))
+        },
     )
+}
+
+/// The path standing for standard input.
+const STDIN: &str = "-";
+
+/// The current document, or `1001 doc.no_current`.
+fn current(open: &Open) -> Result<&Document, Error> {
+    open.current()
+        .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))
+}
+
+fn not_open(path: &str) -> Error {
+    Error::not_found("doc.not_open", format!("`{path}` is not open")).with_data("path", path.into())
+}
+
+/// The document of `path` read from disk as markdown, or the current
+/// document as markdown when there is no path.
+fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, Error> {
+    match path {
+        Some(path) => read_markdown(path),
+        None => {
+            let document = current(open)?;
+            Ok(codeless_markdown::parse(
+                &document.path,
+                document.text.clone(),
+            ))
+        }
+    }
+}
+
+/// The absolute path of an existing file, symlinks resolved. Errors as
+/// [`read`] does.
+fn resolve(path: &str) -> Result<String, Error> {
+    std::fs::canonicalize(path)
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| io_error(path, &e))
+}
+
+/// Like [`resolve`], but a path that cannot be resolved stays as given:
+/// for naming a document that is open, whatever became of its file.
+fn resolve_lenient(path: &str) -> String {
+    resolve(path).unwrap_or_else(|_| path.to_string())
 }
 
 /// Reads and decodes a file. Missing is `1001 doc.not_found`; present
 /// but unreadable (a directory, no permission) is `1003 doc.unreadable`.
 fn read(path: &str) -> Result<TextStore, Error> {
-    let bytes = std::fs::read(path).map_err(|e| {
-        let message = format!("cannot read `{path}`: {e}");
-        let error = if e.kind() == io::ErrorKind::NotFound {
-            Error::not_found("doc.not_found", message)
-        } else {
-            Error::not_permitted("doc.unreadable", message)
-        };
-        error.with_data("path", path.into())
-    })?;
+    let bytes = std::fs::read(path).map_err(|e| io_error(path, &e))?;
     Ok(TextStore::from_bytes(&bytes))
+}
+
+fn io_error(path: &str, e: &io::Error) -> Error {
+    let message = format!("cannot read `{path}`: {e}");
+    let error = if e.kind() == io::ErrorKind::NotFound {
+        Error::not_found("doc.not_found", message)
+    } else {
+        Error::not_permitted("doc.unreadable", message)
+    };
+    error.with_data("path", path.into())
 }
 
 /// Reads a file and parses it by its detected kind: markdown or text.
 fn parse(path: &str) -> Result<Document, Error> {
-    let text = read(path)?;
-    Ok(if is_markdown(path, text.text()) {
+    Ok(parse_text(path, read(path)?))
+}
+
+fn parse_bytes(path: &str, bytes: &[u8]) -> Document {
+    parse_text(path, TextStore::from_bytes(bytes))
+}
+
+fn parse_text(path: &str, text: TextStore) -> Document {
+    if is_markdown(path, text.text()) {
         codeless_markdown::parse(path, text)
     } else {
         Document::from_text(path, text)
-    })
+    }
 }
 
 /// Bytes of an extensionless file's text that are looked at when sniffing.
