@@ -223,6 +223,25 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+Core 2 (sessions and sockets) is done, 2026-10-03: eleven stories,
+46 points, in one session. The main loop now lives in codeless-core;
+`codeless serve --headless`, `codeless ctl`, a socket in the viewer,
+events, jobs, and bash example scripts run by `cargo xtask scripts`.
+GitLab CI is green on both legs (glibc, musl) since c00581f.
+
+What GitLab found that local runs did not (all fixed, each with a
+test): a resize lost during startup (crossterm listens only after its
+first read); a musl heap corruption from concurrent `getpwuid` in the
+test harness when `SHELL` is unset; root's `#` prompt; `term.suspend`
+answering 1004 before 1006 (P23); `cargo metadata --offline` on a fresh
+checkout. Tools added: `cargo xtask stress` (timing-sensitive tests
+pinned to one CPU; part of verifying socket, signal, loop and terminal
+stories) and a container run of both legs as GitLab does (rust:1,
+root, no SHELL, 2 CPUs).
+
+Next: the rest of phase 2 — nav 1-3, keys 2, tui 2-3 (stories already
+corrected against the code, P1-P23).
+
 Phase-2 plan review done 2026-10-03: four reviewers checked the
 phase-2 stories against phase 1's code; decisions P1-P20 in
 `docs/decisions.md` (central: the session holds the current location,
@@ -233,10 +252,13 @@ loop moves into the core first (P21); one position per session (P22);
 the whole workspace goes to crates.io at 0.1 (D4). Phase 1's 157 points took about 4.5 hours of
 agent time.
 
-1. Create the GitLab project (gitlab.com: crates.io trusted publishing
-   only works from there); add `origin`; push; check both CI jobs.
-2. Start phase 2 with core 2 (main loop in the core first); then nav 1-3,
-   keys 2, tui 2-3.
-3. crates.io, not urgent: login is GitHub-only (use the private
-   account, never `andreaskalin-rs`); publish from GitLab CI with
-   trusted publishing.
+1. Done: GitLab project `andreas.kalin/codeless` (public), `origin`
+   set; Andreas pushes (his key needs its passphrase; the agent cannot
+   push).
+2. Done: core 2. Next: nav 1-3, keys 2, tui 2-3. ⚠️ keys 2 ends with
+   Andreas trying the vi and emacs profiles on the real chain.
+3. crates.io, at release 2 (D4): login is GitHub-only (the private
+   account, never `andreaskalin-rs`); publish the whole workspace from
+   GitLab CI with trusted publishing.
+4. Offered, not yet decided: `cargo xtask ci-container`, the GitLab-like
+   container run as one command.

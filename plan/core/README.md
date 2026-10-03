@@ -79,7 +79,7 @@ Design stances:
   pure libraries, plus `codeless run` as the first client to reach
   them.
   Demo: `codeless run doc.parse path=prompt.md | jq '.document.blocks | length'`.
-* [ ] **Milestone 2 — Sessions and sockets** ([milestone-2-sessions-sockets.md](milestone-2-sessions-sockets.md)) — 46 pts
+* [x] **Milestone 2 — Sessions and sockets** ([milestone-2-sessions-sockets.md](milestone-2-sessions-sockets.md)) — 46 pts
   A long-lived session reachable over a control socket from any
   language, with events and jobs.
   Demo: a headless `codeless serve`, driven end to end by `codeless
