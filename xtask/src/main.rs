@@ -128,7 +128,13 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
             &["clippy", "--all-targets", "--", "-D", "warnings"],
             true,
         ),
-        "test" => cargo(options, &["test", "--workspace"], true),
+        // Fetch every platform's crates first: tests read the whole
+        // dependency graph offline (`cargo metadata --offline`), which a
+        // fresh checkout has only partly downloaded.
+        "test" => {
+            cargo(options, &["fetch", "--locked"], false)
+                && cargo(options, &["test", "--workspace"], true)
+        }
         "deny" => deny(options),
         "third-party" => third_party(options),
         _ => scripts::run(options),

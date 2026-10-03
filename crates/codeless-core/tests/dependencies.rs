@@ -15,7 +15,8 @@ const TERMINAL_LIBRARY: &str = concat!("cross", "term");
 
 const FORBIDDEN: [&str; 4] = ["codeless-term", "codeless-tui", "ratatui", TERMINAL_LIBRARY];
 
-/// The workspace's `cargo metadata`, from the lock file, offline.
+/// The workspace's `cargo metadata`, from the lock file, offline. Needs
+/// every platform's crates downloaded: `cargo xtask test` fetches them.
 fn metadata() -> Value {
     let output = Command::new(env!("CARGO"))
         .args(["metadata", "--format-version", "1", "--offline", "--locked"])
