@@ -36,21 +36,21 @@ to what the session does without polling it.
 
 ## Acceptance criteria
 
-- [ ] Publishing three events in a row assigns `seq` values that
+- [x] Publishing three events in a row assigns `seq` values that
       increase by exactly one each time.
-- [ ] A subscriber registered for pattern `doc.*` receives an event
+- [x] A subscriber registered for pattern `doc.*` receives an event
       named `doc.opened` and does not receive one named `nav.moved`.
-- [ ] A subscriber registered for the exact name `doc.opened`
+- [x] A subscriber registered for the exact name `doc.opened`
       receives only that name, not `doc.closed`.
-- [ ] `dispatch("doc.open", {"path": "prompt.md"})` causes a
+- [x] `dispatch("doc.open", {"path": "prompt.md"})` causes a
       `doc.opened` event to be published, observed by a test
       subscriber attached before the call; `doc.close` publishes
       `doc.closed`.
-- [ ] Two independent subscribers both receive the same event with
+- [x] Two independent subscribers both receive the same event with
       the same `seq`, proving the bus fans out rather than consuming.
-- [ ] A subscriber whose receiver was dropped does not make a later
+- [x] A subscriber whose receiver was dropped does not make a later
       publish fail, and receives nothing afterwards.
-- [ ] A property test: for any pattern built from a name by replacing
+- [x] A property test: for any pattern built from a name by replacing
       a suffix with `*`, `matches` agrees with a plain prefix check.
 
 ## Execution notes
