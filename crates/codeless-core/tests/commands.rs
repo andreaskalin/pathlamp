@@ -34,6 +34,8 @@ fn every_command_is_registered_once_in_the_session() {
             "doc.outline",
             "doc.parse",
             "doc.text",
+            "events.subscribe",
+            "events.unsubscribe",
             "keys.bind",
             "keys.effective",
             "keys.feed",
@@ -427,4 +429,22 @@ proptest::proptest! {
         let result = result.unwrap();
         proptest::prop_assert_eq!(&result["document"]["kind"], "markdown");
     }
+}
+
+#[test]
+fn events_commands_without_a_socket_are_1004() {
+    for (method, params) in [
+        ("events.subscribe", json!({"patterns": ["doc.*"]})),
+        ("events.unsubscribe", json!({})),
+    ] {
+        let error = dispatch(method, params).unwrap_err();
+        assert_eq!(error.code(), code::UNAVAILABLE, "{method}");
+        assert_eq!(error.kind(), "events.no_connection", "{method}");
+    }
+}
+
+#[test]
+fn events_subscribe_requires_patterns() {
+    let error = dispatch("events.subscribe", json!({})).unwrap_err();
+    assert_eq!(error.code(), code::INVALID_PARAMS);
 }

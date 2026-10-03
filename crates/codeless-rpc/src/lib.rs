@@ -12,15 +12,40 @@
 //!
 //! Each connection has its own thread and is served in order: one line
 //! is read, delivered, and answered before the next is read.
+//!
+//! # Events
+//!
+//! `events.subscribe` and `events.unsubscribe` are connection-level
+//! (`docs/decisions.md`, P7): the dispatcher cannot know the connection,
+//! so the connection thread answers them itself and never delivers them
+//! to the sink. They are intercepted only for a single request object
+//! (not inside a batch) and only on a server bound with
+//! [`Server::bind_with_events`]; anywhere else they reach the sink and
+//! the dispatcher answers `1004`.
+//!
+//! The bus is passed in by the binary: this crate depends on
+//! `codeless-command` (which owns [`Bus`]) but not on the core. A
+//! subscription is one [`Bus::subscribe`] receiver per pattern, drained
+//! by a forwarder thread of the connection that writes `event`
+//! notifications; the main loop only ever pushes into an unbounded
+//! channel, so a subscriber that never reads cannot block it. Replies
+//! and notifications share the connection's writer, so their relative
+//! order is not promised; clients use a dedicated connection for events
+//! (`docs/command-api.md`, Events). A pattern subscribed twice counts
+//! once; two different patterns that both match an event deliver it
+//! twice. A forwarder ends when its subscription is dropped or the
+//! connection closes, and the bus forgets its sender on the next
+//! matching publish.
 
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 
+use codeless_command::{Bus, Error as CommandError};
 use codeless_platform::dirs;
 use codeless_platform::ipc::{self, Listener, Stream};
 
@@ -125,7 +150,21 @@ impl Server {
     /// Binds the socket at `path` (see [`ipc::Listener::bind`]: mode
     /// 0600, a stale socket replaced, a live one refused) and starts
     /// serving connections, handing their lines to `sink`.
+    ///
+    /// `events.*` requests reach the sink like any other line; use
+    /// [`Server::bind_with_events`] to serve event streams.
     pub fn bind(path: &Path, sink: impl Sink) -> Result<Server, Error> {
+        Server::bind_inner(path, Arc::new(sink), None)
+    }
+
+    /// Like [`Server::bind`], and also answers `events.subscribe` and
+    /// `events.unsubscribe` on the connection, streaming the events
+    /// published on `bus` (the session's own: `Registry::bus`).
+    pub fn bind_with_events(path: &Path, sink: impl Sink, bus: Bus) -> Result<Server, Error> {
+        Server::bind_inner(path, Arc::new(sink), Some(bus))
+    }
+
+    fn bind_inner(path: &Path, sink: Arc<dyn Sink>, bus: Option<Bus>) -> Result<Server, Error> {
         let limit = ipc::max_path_len();
         if path.as_os_str().len() > limit {
             return Err(Error::PathTooLong {
@@ -145,8 +184,7 @@ impl Server {
         let stop = Arc::new(AtomicBool::new(false));
         let accept = {
             let stop = Arc::clone(&stop);
-            let sink: Arc<dyn Sink> = Arc::new(sink);
-            thread::spawn(move || accept(&listener, &stop, &sink))
+            thread::spawn(move || accept(&listener, &stop, &sink, bus.as_ref()))
         };
         Ok(Server {
             path: path.to_owned(),
@@ -176,7 +214,7 @@ impl Drop for Server {
 }
 
 /// Accepts connections until `stop`, each served on a thread of its own.
-fn accept(listener: &Listener, stop: &AtomicBool, sink: &Arc<dyn Sink>) {
+fn accept(listener: &Listener, stop: &AtomicBool, sink: &Arc<dyn Sink>, bus: Option<&Bus>) {
     loop {
         let stream = listener.accept();
         if stop.load(Ordering::SeqCst) {
@@ -184,20 +222,39 @@ fn accept(listener: &Listener, stop: &AtomicBool, sink: &Arc<dyn Sink>) {
         }
         if let Ok(stream) = stream {
             let sink = Arc::clone(sink);
+            let bus = bus.cloned();
             thread::spawn(move || {
-                let _ = serve(stream, &*sink);
+                let _ = serve(stream, &*sink, bus);
             });
         }
     }
+}
+
+/// The connection's writer, shared by the serving thread (replies) and
+/// the event forwarders (notifications). Whole lines are written under
+/// the lock, so they never interleave.
+type Writer = Arc<Mutex<Stream>>;
+
+fn lock(writer: &Writer) -> MutexGuard<'_, Stream> {
+    writer.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn write_line(writer: &mut Stream, line: &str) -> io::Result<()> {
+    let mut bytes = Vec::with_capacity(line.len() + 1);
+    bytes.extend_from_slice(line.as_bytes());
+    bytes.push(b'\n');
+    writer.write_all(&bytes)?;
+    writer.flush()
 }
 
 /// Serves one connection until it closes, the sink is gone, or reading
 /// or writing fails. Blank lines are skipped. A line that is not UTF-8
 /// is delivered with its invalid bytes replaced, so it still gets the
 /// parse error the wire layer gives.
-fn serve(stream: Stream, sink: &dyn Sink) -> io::Result<()> {
-    let mut writer = stream.try_clone()?;
+fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>) -> io::Result<()> {
+    let writer: Writer = Arc::new(Mutex::new(stream.try_clone()?));
     let mut reader = BufReader::new(stream);
+    let mut events = bus.map(|bus| Events::new(bus, Arc::clone(&writer)));
     let mut line = Vec::new();
     loop {
         line.clear();
@@ -210,14 +267,138 @@ fn serve(stream: Stream, sink: &dyn Sink) -> io::Result<()> {
         let text = String::from_utf8_lossy(&line)
             .trim_end_matches(['\n', '\r'])
             .to_owned();
-        let (reply, response) = mpsc::channel();
-        if !sink.deliver(text, reply) {
-            return Ok(());
-        }
-        if let Ok(mut response) = response.recv() {
-            response.push('\n');
-            writer.write_all(response.as_bytes())?;
-            writer.flush()?;
+        let handled = events.as_mut().and_then(|events| events.handle(&text));
+        let response = match handled {
+            Some(response) => response,
+            None => {
+                let (reply, response) = mpsc::channel();
+                if !sink.deliver(text, reply) {
+                    return Ok(());
+                }
+                response.recv().ok()
+            }
+        };
+        if let Some(response) = response {
+            write_line(&mut lock(&writer), &response)?;
         }
     }
+}
+
+/// One connection's event subscriptions.
+struct Events {
+    bus: Bus,
+    writer: Writer,
+    /// The subscribed patterns, each with the flag its forwarder checks.
+    active: Vec<(String, Arc<AtomicBool>)>,
+}
+
+impl Drop for Events {
+    fn drop(&mut self) {
+        self.stop(|_| true);
+    }
+}
+
+impl Events {
+    fn new(bus: Bus, writer: Writer) -> Events {
+        Events {
+            bus,
+            writer,
+            active: Vec::new(),
+        }
+    }
+
+    /// Handles `line` if it is a single `events.*` request. The outer
+    /// `Option` is whether it was handled; the inner is the response
+    /// line, absent for a notification.
+    fn handle(&mut self, line: &str) -> Option<Option<String>> {
+        let request: serde_json::Value = serde_json::from_str(line).ok()?;
+        let method = request.get("method")?.as_str()?;
+        if method != "events.subscribe" && method != "events.unsubscribe" {
+            return None;
+        }
+        let result = if method == "events.subscribe" {
+            self.subscribe(request.get("params"))
+        } else {
+            self.unsubscribe(request.get("params"))
+        };
+        let Some(id) = request.get("id").cloned() else {
+            return Some(None);
+        };
+        let response = match result {
+            Ok(()) => serde_json::json!({"jsonrpc": "2.0", "id": id, "result": {}}),
+            Err(error) => serde_json::json!({"jsonrpc": "2.0", "id": id, "error": error}),
+        };
+        Some(Some(response.to_string()))
+    }
+
+    fn subscribe(&mut self, params: Option<&serde_json::Value>) -> Result<(), CommandError> {
+        let patterns = patterns(params)?.ok_or_else(|| {
+            CommandError::invalid_params("events.invalid_params", "`patterns` is required")
+        })?;
+        for pattern in patterns {
+            if self.active.iter().any(|(p, _)| *p == pattern) {
+                continue;
+            }
+            let receiver = self.bus.subscribe(&pattern);
+            let live = Arc::new(AtomicBool::new(true));
+            let writer = Arc::clone(&self.writer);
+            let flag = Arc::clone(&live);
+            thread::spawn(move || {
+                while let Ok(event) = receiver.recv() {
+                    let notification = serde_json::json!({
+                        "jsonrpc": "2.0",
+                        "method": "event",
+                        "params": {"name": event.name, "seq": event.seq, "data": event.data},
+                    });
+                    let mut writer = lock(&writer);
+                    // Checked under the writer lock: once `events.unsubscribe`
+                    // has replied, nothing more is written for it.
+                    if !flag.load(Ordering::SeqCst)
+                        || write_line(&mut writer, &notification.to_string()).is_err()
+                    {
+                        return;
+                    }
+                }
+            });
+            self.active.push((pattern, live));
+        }
+        Ok(())
+    }
+
+    fn unsubscribe(&mut self, params: Option<&serde_json::Value>) -> Result<(), CommandError> {
+        match patterns(params)? {
+            None => self.stop(|_| true),
+            Some(patterns) => self.stop(|p| patterns.iter().any(|q| q == p)),
+        }
+        Ok(())
+    }
+
+    /// Ends the subscriptions whose pattern satisfies `which`. Under the
+    /// writer lock, so a forwarder mid-write finishes first.
+    fn stop(&mut self, which: impl Fn(&str) -> bool) {
+        let _writing = lock(&self.writer);
+        self.active.retain(|(pattern, live)| {
+            let stop = which(pattern);
+            if stop {
+                live.store(false, Ordering::SeqCst);
+            }
+            !stop
+        });
+    }
+}
+
+/// The `patterns` parameter: absent, or an array of strings.
+fn patterns(params: Option<&serde_json::Value>) -> Result<Option<Vec<String>>, CommandError> {
+    let invalid = |message: &str| CommandError::invalid_params("events.invalid_params", message);
+    let Some(value) = params.and_then(|p| p.get("patterns")) else {
+        return Ok(None);
+    };
+    let Some(list) = value.as_array() else {
+        return Err(invalid("`patterns` must be an array of strings"));
+    };
+    list.iter()
+        .map(|p| p.as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()
+        .map(Some)
+        .ok_or_else(|| invalid("`patterns` must be an array of strings"))
 }

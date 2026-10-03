@@ -51,6 +51,8 @@ fn methods_are_every_command_sorted_by_name() {
             "doc.outline",
             "doc.parse",
             "doc.text",
+            "events.subscribe",
+            "events.unsubscribe",
             "keys.bind",
             "keys.effective",
             "keys.feed",
@@ -198,4 +200,15 @@ fn every_ref_resolves_within_its_own_schema() {
         with_refs += m.to_string().matches("\"$ref\"").count();
     }
     assert!(with_refs > 0, "the check must meet at least one $ref");
+}
+
+#[test]
+fn events_commands_are_listed_with_their_parameters() {
+    let document = discover();
+    let subscribe = method(&document, "events.subscribe");
+    assert_eq!(subscribe["params"][0]["name"], "patterns");
+    assert_eq!(subscribe["params"][0]["required"], true);
+    let unsubscribe = method(&document, "events.unsubscribe");
+    assert_eq!(unsubscribe["params"][0]["name"], "patterns");
+    assert_eq!(unsubscribe["params"][0]["required"], false);
 }

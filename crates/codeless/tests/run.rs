@@ -336,6 +336,8 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "doc.outline",
             "doc.parse",
             "doc.text",
+            "events.subscribe",
+            "events.unsubscribe",
             "keys.bind",
             "keys.effective",
             "keys.feed",

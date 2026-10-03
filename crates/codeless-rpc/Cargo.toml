@@ -6,8 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+codeless-command.workspace = true
 codeless-platform.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 codeless-core.workspace = true
-serde_json.workspace = true
