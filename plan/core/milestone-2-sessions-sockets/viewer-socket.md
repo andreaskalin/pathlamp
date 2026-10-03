@@ -28,16 +28,16 @@ looking at.
 
 ## Acceptance criteria
 
-- [ ] In the pty harness, `codeless --session v1 FILE` shows the file,
+- [x] In the pty harness, `codeless --session v1 FILE` shows the file,
       and `codeless ctl --session v1 doc.open path=other.md` changes
       the screen on the modelled terminal.
-- [ ] `codeless ctl --session v1 view.scroll unit=page` scrolls the
+- [x] `codeless ctl --session v1 view.scroll unit=page` scrolls the
       same view the `j` key does.
-- [ ] `--no-socket` leaves no socket file and `ctl` exits 3.
-- [ ] After `q`, the socket file is gone.
-- [ ] An unwritable socket directory leaves a working viewer with a
+- [x] `--no-socket` leaves no socket file and `ctl` exits 3.
+- [x] After `q`, the socket file is gone.
+- [x] An unwritable socket directory leaves a working viewer with a
       message.
-- [ ] `codeless FILE | cat` opens no socket.
+- [x] `codeless FILE | cat` opens no socket.
 
 ## Execution notes
 
