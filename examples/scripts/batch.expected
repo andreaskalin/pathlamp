@@ -1,0 +1,3 @@
+{"id":1,"jsonrpc":"2.0","result":{}}
+{"id":2,"jsonrpc":"2.0","result":{"blocks":15,"kind":"markdown","path":"<root>/fixtures/markdown/blocks.md","revision":1}}
+{"error":{"code":-32601,"data":{"kind":"rpc.unknown_method"},"message":"unknown command `no.such.command`"},"id":3,"jsonrpc":"2.0"}

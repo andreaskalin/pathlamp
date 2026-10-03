@@ -138,3 +138,129 @@ fn stress_fails_and_counts_the_failed_runs() {
     assert!(!out.status.success());
     assert!(stdout(&out).contains("0 of 2 runs passed"), "{out:?}");
 }
+
+/// Adds a script and its expected output to the scratch workspace, plus a
+/// stand-in for the `codeless` binary so `scripts` skips the build.
+fn add_script(scratch: &Scratch, name: &str, body: &str, expected: &str) -> PathBuf {
+    let dir = scratch.0.join("examples/scripts");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(format!("{name}.sh")), body).unwrap();
+    fs::write(dir.join(format!("{name}.expected")), expected).unwrap();
+    let bin = scratch.0.join("bin/codeless");
+    fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    fs::write(&bin, "").unwrap();
+    bin
+}
+
+fn scripts(scratch: &Scratch, bin: &Path, extra: &[&str]) -> Output {
+    let mut args = vec!["scripts", "--bin", bin.to_str().unwrap()];
+    args.extend(extra);
+    scratch.xtask(&args)
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+const HELLO: &str = "echo hello\n";
+
+#[test]
+fn scripts_pass_when_output_matches_and_say_the_job_script_is_pending() {
+    let scratch = Scratch::new(CLEAN);
+    let bin = add_script(&scratch, "greet", HELLO, "hello\n");
+    let out = scripts(&scratch, &bin, &[]);
+    assert!(out.status.success(), "{out:?}");
+    let text = stdout(&out);
+    assert!(text.contains("xtask: scripts: greet passed"), "{text}");
+    assert!(text.contains("search 2"), "{text}");
+}
+
+#[test]
+fn scripts_run_with_the_given_binary_first_on_the_path() {
+    let scratch = Scratch::new(CLEAN);
+    let bin = add_script(
+        &scratch,
+        "which",
+        "basename \"$(command -v codeless)\"\n",
+        "codeless\n",
+    );
+    let out = scripts(&scratch, &bin, &[]);
+    assert!(out.status.success(), "{out:?}");
+}
+
+#[test]
+fn a_wrong_expected_file_fails_naming_the_script() {
+    let scratch = Scratch::new(CLEAN);
+    let bin = add_script(&scratch, "greet", HELLO, "goodbye\n");
+    add_script(&scratch, "fine", HELLO, "hello\n");
+    let out = scripts(&scratch, &bin, &[]);
+    assert!(!out.status.success());
+    let text = stdout(&out);
+    assert!(text.contains("xtask: scripts: greet FAILED"), "{text}");
+    assert!(text.contains("xtask: scripts: fine passed"), "{text}");
+    assert!(stderr(&out).contains("scripts failed"), "{}", stderr(&out));
+}
+
+#[test]
+fn ci_fails_at_scripts_when_an_expected_file_is_wrong() {
+    let scratch = Scratch::new(CLEAN);
+    let bin = add_script(&scratch, "greet", HELLO, "goodbye\n");
+    let out = scratch.xtask(&[
+        "ci",
+        "--deny-checks",
+        "licenses,bans",
+        "--bin",
+        bin.to_str().unwrap(),
+    ]);
+    assert!(!out.status.success());
+    assert!(stdout(&out).contains("greet FAILED"), "{out:?}");
+    assert!(stderr(&out).contains("scripts failed"), "{}", stderr(&out));
+}
+
+fn alive(pid: &str) -> bool {
+    Command::new("kill")
+        .args(["-0", pid])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[test]
+fn a_hung_script_fails_by_timeout_and_leaves_no_process_behind() {
+    let scratch = Scratch::new(CLEAN);
+    let pidfile = scratch.0.join("child.pid");
+    let body = format!("sleep 600 &\necho $! > '{}'\nwait\n", pidfile.display());
+    let bin = add_script(&scratch, "hang", &body, "");
+    let out = scripts(&scratch, &bin, &["--script-timeout", "1"]);
+    assert!(!out.status.success());
+    let text = stdout(&out);
+    assert!(text.contains("xtask: scripts: hang FAILED"), "{text}");
+    assert!(text.contains("timed out"), "{text}");
+    let pid = fs::read_to_string(&pidfile).unwrap().trim().to_string();
+    let give_up = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while alive(&pid) {
+        assert!(std::time::Instant::now() < give_up, "child {pid} survived");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn a_script_that_leaves_a_socket_behind_fails() {
+    let scratch = Scratch::new(CLEAN);
+    let body = "mkdir -p \"$XDG_RUNTIME_DIR/codeless\"\n: > \"$XDG_RUNTIME_DIR/codeless/x.sock\"\n";
+    let bin = add_script(&scratch, "leaky", body, "");
+    let out = scripts(&scratch, &bin, &[]);
+    assert!(!out.status.success());
+    let text = stdout(&out);
+    assert!(text.contains("xtask: scripts: leaky FAILED"), "{text}");
+    assert!(text.contains("left behind"), "{text}");
+}
+
+#[test]
+fn a_failing_script_fails_even_when_its_output_matches() {
+    let scratch = Scratch::new(CLEAN);
+    let bin = add_script(&scratch, "bad", "echo hello\nexit 3\n", "hello\n");
+    let out = scripts(&scratch, &bin, &[]);
+    assert!(!out.status.success());
+    assert!(stdout(&out).contains("xtask: scripts: bad FAILED"));
+}

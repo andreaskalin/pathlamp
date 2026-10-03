@@ -4,12 +4,15 @@
 
 mod fixtures;
 mod licences;
+mod scripts;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::time::Duration;
 
 const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|scripts|ci> \
-     [--target <triple>] [--root <dir>] [--deny-checks <check,...>]\n       \
+     [--target <triple>] [--root <dir>] [--deny-checks <check,...>] \
+     [--bin <codeless>] [--script-timeout <secs>]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--root <dir>]\n       \
      xtask gen-large --bytes <N> [--out <path>]";
 
@@ -37,6 +40,10 @@ struct Options {
     runs: usize,
     /// The packages `stress` tests.
     packages: Vec<String>,
+    /// A ready `codeless` binary for `scripts`; unset means build one.
+    bin: Option<PathBuf>,
+    /// How long one script may run before it is killed.
+    script_timeout: Duration,
 }
 
 fn main() -> ExitCode {
@@ -81,6 +88,8 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
         deny_checks: Vec::new(),
         runs: 10,
         packages: STRESS_PACKAGES.map(String::from).to_vec(),
+        bin: None,
+        script_timeout: Duration::from_secs(60),
     };
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -92,6 +101,10 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
             "--runs" => options.runs = args.next()?.parse().ok()?,
             "--packages" => {
                 options.packages = args.next()?.split(',').map(String::from).collect();
+            }
+            "--bin" => options.bin = Some(PathBuf::from(args.next()?)),
+            "--script-timeout" => {
+                options.script_timeout = Duration::from_secs(args.next()?.parse().ok()?);
             }
             _ => return None,
         }
@@ -118,7 +131,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
         "test" => cargo(options, &["test", "--workspace"], true),
         "deny" => deny(options),
         "third-party" => third_party(options),
-        _ => scripts(),
+        _ => scripts::run(options),
     };
     if ok { Ok(()) } else { Err(name.to_string()) }
 }
@@ -151,11 +164,6 @@ fn third_party(options: &Options) -> bool {
             false
         }
     }
-}
-
-fn scripts() -> bool {
-    println!("xtask: scripts: no scripts yet");
-    true
 }
 
 /// Builds the tests of the stress packages once, then runs them
