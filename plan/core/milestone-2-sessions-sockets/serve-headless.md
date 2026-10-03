@@ -9,10 +9,11 @@ future terminal UI would, without needing a tty.
 ## Refinement
 
 * `codeless serve --headless --session NAME --size WxH` builds
-  `term_commands::session()`, an `EventLoop` over it with
-  `Client::new_virtual(caps)` at the given size (`Caps` are the
-  defaults, not detected), and the socket server from `socket-server`,
-  with the sink of `main-loop-seam`. This is the "virtual client" of
+  `term_commands::session()`, the core's main loop over it with the
+  virtual client (`Client::new_virtual(caps)`) as its front end at the
+  given size (`Caps` are the defaults, not detected), and the socket
+  server from `socket-server`, with the line sink of
+  `main-loop-in-core`. This is the "virtual client" of
   `docs/architecture.md`; it already exists in `codeless-tui`.
 * `--size WxH` is required, since headless mode has no terminal to
   query.

@@ -12,8 +12,8 @@ looking at.
   unless `--no-socket` is given. The session name is `--session NAME`,
   else the process id (`docs/command-api.md`, Discovery).
 * The viewer builds the same pieces as `serve --headless`: the socket
-  server and the sink, with the terminal `EventLoop` in place of the
-  virtual one. Requests from the socket run in the same loop as keys.
+  server and the line sink, with the terminal client as the loop's
+  front end in place of the virtual one. Requests from the socket run in the same loop as keys.
 * `CODELESS_SOCKET` and `CODELESS_SESSION` are exported to programs
   codeless starts.
 * The socket is removed on every exit path the viewer already restores

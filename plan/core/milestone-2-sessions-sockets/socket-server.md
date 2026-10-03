@@ -13,8 +13,9 @@ forward — can drive a codeless session safely.
   `/tmp/codeless-<uid>/`. Directory mode 0700, socket mode 0600.
 * `codeless-platform` gains `ipc` and `dirs`, which export their own
   listener and stream types (P5), so `codeless-rpc` contains no `cfg`.
-  `codeless-rpc` is the crate created by `main-loop-seam`; it takes no
-  new third-party dependency.
+  This story creates `codeless-rpc` (workspace member; depends on
+  `codeless-command` and `codeless-platform` only); it takes no new
+  third-party dependency.
 * Path length is checked before binding against the limit of the
   platform (108 on Linux, 104 on macOS; `docs/research/terminal-
   compatibility.md`, section 11); a longer path fails to start with a
@@ -23,7 +24,8 @@ forward — can drive a codeless session safely.
   connecting; no listener means it is stale and is replaced; a live
   listener fails startup with "session already running".
 * Framing and batch handling are `wire::handle_line`'s, reached through
-  the sink of `main-loop-seam`. This story owns reading lines,
+  a sink built from the core loop's sender and its line event
+  (`main-loop-in-core`). This story owns reading lines,
   writing response lines and the connection threads, which never touch
   the `Session`.
 * Malformed input never crashes the server; it gets the error
@@ -57,5 +59,5 @@ forward — can drive a codeless session safely.
 
 * **Crates:** codeless-rpc, codeless-platform (`ipc` and `dirs`).
 * **Commands:** none (transport only).
-* **Depends on:** main-loop-seam.
+* **Depends on:** main-loop-in-core.
 * **Model:** opus.

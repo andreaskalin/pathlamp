@@ -28,8 +28,9 @@ codeless ctl --session demo session.close
   (`docs/research/terminal-compatibility.md`, section 11): a socket
   path that would exceed it fails with a clear message rather than
   being silently truncated.
-* The main loop is `codeless-tui`'s `EventLoop`, which owns the
-  `Session` and a client (terminal or virtual). Connection threads
+* The main loop lives in `codeless-core` after the first story (P21);
+  it owns the `Session`, and the terminal or virtual client plugs in
+  as a front end. Connection threads
   never touch session state: the server hands each request line to a
   sink the binary supplies (`docs/decisions.md`, P5), the loop gets an
   event carrying the line and a reply channel and runs
@@ -62,9 +63,9 @@ codeless ctl --session demo session.close
 
 ## Stories
 
+* [ ] [Main loop in the core](milestone-2-sessions-sockets/main-loop-in-core.md) — 5 pts
 * [ ] [Session state](milestone-2-sessions-sockets/session-state.md) — 5 pts
 * [ ] [Event bus](milestone-2-sessions-sockets/event-bus.md) — 3 pts
-* [ ] [Main-loop seam](milestone-2-sessions-sockets/main-loop-seam.md) — 2 pts
 * [ ] [View follows the session](milestone-2-sessions-sockets/view-follows-session.md) — 3 pts
 * [ ] [Socket server](milestone-2-sessions-sockets/socket-server.md) — 5 pts
 * [ ] [Headless server](milestone-2-sessions-sockets/serve-headless.md) — 5 pts
@@ -74,4 +75,4 @@ codeless ctl --session demo session.close
 * [ ] [Viewer socket](milestone-2-sessions-sockets/viewer-socket.md) — 2 pts
 * [ ] [Script examples as tests](milestone-2-sessions-sockets/script-examples.md) — 3 pts
 
-Total: 43 pts
+Total: 46 pts

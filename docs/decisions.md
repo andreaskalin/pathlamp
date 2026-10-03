@@ -13,7 +13,7 @@ disagrees.
 | D1 | Licence of codeless | **Decided 2026-09-27: MIT** | — | core 0 |
 | D2 | Allow MPL-2.0 dependencies | No, for now | Choice of fuzzy matcher and language server table | search 3, code 4 |
 | D3 | Where the repository and CI are hosted | **Decided 2026-09-27: GitLab, public from the start.** macOS testing is open until term 5. | macOS and Windows testing in term 5 | term 5 |
-| D4 | Reserve the crate name `codeless` | Yes, now | Publishing | release 2 |
+| D4 | Reserve the crate name `codeless` | **Decided 2026-10-03:** a name cannot be reserved without publishing code. Publish the whole workspace at 0.1 (about twenty `codeless-*` crates, each described as an internal crate with no stable API); test-only crates stay unpublished. crates.io login is GitHub-only: use the private account. | Publishing | release 2 |
 | D5 | Control socket open by default | Yes | Nothing | core 2 |
 | D6 | Bundled grammar set and binary size budget | Twelve languages; budget set after measuring | The grammar story | code 2 |
 | D7 | Allow generated C for tree-sitter grammars | Yes, as the one exception to "no C" | The tree-sitter tier | code 2 |
@@ -176,7 +176,7 @@ corrected. They stand unless Andreas disagrees.
 | P2 | `Location.view` | `{ top_line, hscroll }`: the top as a 1-based source line, so it survives a resize. |
 | P3 | Two holders of the open document (the client's `open_file`, the session's `doc.open`) | One: the view shows the session's current document. The client opens files with `doc.open`. Story "view follows the session" in core 2. |
 | P4 | Documents keyed by id or path | By resolved absolute path, as the signatures say. |
-| P5 | How socket traffic reaches the main loop without `codeless-rpc` depending on core or tui | The server hands each line to a sink the binary supplies; `codeless-tui`'s loop gains an event that carries a line and a reply channel and runs `wire::handle_line`. The crate table is unchanged. `codeless-platform`'s `ipc` exports its own listener and stream types. Story "main-loop seam" split out of "socket server". |
+| P5 | How socket traffic reaches the main loop without `codeless-rpc` depending on core or tui | The server hands each line to a sink the binary supplies; the main loop gains an event that carries a line and a reply channel and runs `wire::handle_line`. The crate table is unchanged. `codeless-platform`'s `ipc` exports its own listener and stream types. The line event is added by the story "main loop in the core" (P21). |
 | P6 | Does `codeless FILE` open a socket in phase 2 | Yes (D5); story "viewer socket" in core 2, with `--no-socket`. |
 | P7 | `events.*`: registry commands or connection-level | Connection-level, handled by `codeless-rpc`. They are also registered, so that `rpc.discover` lists them; dispatched without a socket they return 1004. |
 | P8 | A typed count before a command that takes no `count` (`5 q` did not quit) | The count is dropped when the bound command's schema has no `count`. |
@@ -192,3 +192,5 @@ corrected. They stand unless Andreas disagrees.
 | P18 | Commands the stories need that the signatures lack | Added: `nav.update`; `toc.expand` and `toc.collapse`; `view.info` reports the document area. `hints.type key` is one key per call. `nav.follow` takes no "other pane" flag. |
 | P19 | Jobs | The long-running test command is registered by tests through `with_extensions`, never shipped. `job.wait` waits in the connection thread on the job's completion event, never in the main loop. A finished job is kept until a hundred newer jobs have finished. Timeout and cancellation are both 1005. |
 | P20 | Small points the story edits raised | `nav.update` does not raise the generation. A specific key binding wins over `<char>`. Panes use existing key contexts (history: `results`; help: `document`). `doc.text` and `doc.blocks` default to the current document too. `nav.follow` on an image returns `path`, `width`, `height`. `session.list` and `job.wait` are answered outside the dispatcher, like `events.*`. If `codeless FILE` cannot bind its socket, it shows a message and runs without one. |
+| P21 | Phase 1 put the main loop in `codeless-tui` | **Moved to `codeless-core`** (Andreas, 2026-10-03), as the first story of core 2. The terminal and virtual clients plug in through a front-end trait; the core still depends on no terminal crate. Sockets, jobs, events and file watching are then core matters, tested without a terminal. |
+| P22 | Two viewers that want their own position | **One position per session; separate positions mean separate sessions** (Andreas, 2026-10-03), as in screen, tmux and zellij. The client reports its cursor to `nav.update` as a byte `offset`, so a cursor on a wrapped row comes back to that row. |

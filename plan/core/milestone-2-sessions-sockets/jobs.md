@@ -58,8 +58,8 @@ whole session for everyone else connected to it.
 
 ## Execution notes
 
-* **Crates:** codeless-core, codeless-rpc, codeless-tui (the loop
-  receives completion), codeless.
+* **Crates:** codeless-core (the loop receives completion),
+  codeless-rpc, codeless.
 * **Commands:** job.status, job.cancel, job.wait, job.list.
 * **Depends on:** session-state, event-bus, events-over-socket.
 * **Model:** opus.

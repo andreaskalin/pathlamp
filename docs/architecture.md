@@ -55,7 +55,8 @@ together, and opens a control socket.
 ```
 
 - The **main thread owns all state** (`Session`) and runs the
-  dispatcher. Commands execute one at a time, in arrival order.
+  dispatcher. The main loop lives in `codeless-core`; the terminal UI
+  and the virtual client plug into it as front ends. Commands execute one at a time, in arrival order.
   Behaviour is therefore deterministic and testable without locks.
 - Everything else is a thread that sends events into one channel:
   terminal input, socket connections, signals, file watching, workers.
@@ -241,13 +242,16 @@ reload instead of trusted blindly.
   memory.
 - **The current location** is the current document with the cursor
   `pos` and the `view`, in source terms. The client moves the cursor
-  and reports it with `nav.update`, which pushes no history. Commands
+  and reports it with `nav.update` (as a byte `offset`, exact even on
+  a wrapped row), which pushes no history. Commands
   that move (`nav.*`, `mark.jump`, `dir.enter`, `dir.up`, `doc.open`)
   set it and raise its generation. After every dispatched command the
   client compares the generation and, if it changed, shows the current
   document at the location. So a jump made from a script moves the
   screen, and "the entry under the cursor" of a directory is the
-  session's cursor. With several clients, the last report wins.
+  session's cursor. With several clients, the last report wins; two
+  readers who want their own positions use two sessions, as with
+  screen, tmux and zellij.
   `nav.update` itself does not raise the generation, so a client's own
   report never makes it redraw.
 - The terminal UI is client 0, in-process. It registers its view

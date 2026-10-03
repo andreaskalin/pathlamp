@@ -20,7 +20,8 @@ so that I can follow a train of thought without losing my place.
   yet a jump. This story adds that call to `doc.open`; it is the only
   edit to core 2's command.
 * `nav.update { line?, col?, offset?, top_line?, hscroll? }`: the
-  client reports where its cursor and view are. It stores them in the
+  client reports where its cursor and view are. The terminal client
+  sends `offset` (P22), so a cursor on a wrapped row returns to it. It stores them in the
   current location, pushes nothing, does not raise the generation and
   returns `{}`. Position parameters follow `codeless_text::PosSpec`
   (offset and line must agree, else `-32602`). With no current

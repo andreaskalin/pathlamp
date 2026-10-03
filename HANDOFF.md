@@ -227,13 +227,15 @@ Phase-2 plan review done 2026-10-03: four reviewers checked the
 phase-2 stories against phase 1's code; decisions P1-P20 in
 `docs/decisions.md` (central: the session holds the current location,
 the client reports it with `nav.update`); stories corrected; phase 2 is
-now 43 stories, 172 points (was 39, 142). The plan now totals 233
-stories, 898 points. Phase 1's 157 points took about 4.5 hours of
+now 43 stories, 175 points (was 39, 142). The plan now totals 233
+stories, 901 points. Andreas confirmed the recommendations: the main
+loop moves into the core first (P21); one position per session (P22);
+the whole workspace goes to crates.io at 0.1 (D4). Phase 1's 157 points took about 4.5 hours of
 agent time.
 
 1. Create the GitLab project (gitlab.com: crates.io trusted publishing
    only works from there); add `origin`; push; check both CI jobs.
-2. Start phase 2 with core 2 (session-state first); then nav 1-3,
+2. Start phase 2 with core 2 (main loop in the core first); then nav 1-3,
    keys 2, tui 2-3.
 3. crates.io, not urgent: login is GitHub-only (use the private
    account, never `andreaskalin-rs`); publish from GitLab CI with
