@@ -347,6 +347,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "rpc.ping",
             "session.close",
             "session.info",
+            "session.list",
             "term.caps",
             "term.suspend",
             "view.cursor",

@@ -44,7 +44,8 @@ fn every_command_is_registered_once_in_the_session() {
             "rpc.discover",
             "rpc.ping",
             "session.close",
-            "session.info"
+            "session.info",
+            "session.list"
         ]
     );
 }
@@ -447,4 +448,11 @@ fn events_commands_without_a_socket_are_1004() {
 fn events_subscribe_requires_patterns() {
     let error = dispatch("events.subscribe", json!({})).unwrap_err();
     assert_eq!(error.code(), code::INVALID_PARAMS);
+}
+
+#[test]
+fn session_list_without_a_socket_is_1004() {
+    let error = dispatch("session.list", json!({})).unwrap_err();
+    assert_eq!(error.code(), code::UNAVAILABLE);
+    assert_eq!(error.kind(), "session.no_socket");
 }

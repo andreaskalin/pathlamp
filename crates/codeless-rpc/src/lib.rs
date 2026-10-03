@@ -37,6 +37,8 @@
 //! connection closes, and the bus forgets its sender on the next
 //! matching publish.
 
+pub mod client;
+
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};

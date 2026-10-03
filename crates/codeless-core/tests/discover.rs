@@ -61,7 +61,8 @@ fn methods_are_every_command_sorted_by_name() {
             "rpc.discover",
             "rpc.ping",
             "session.close",
-            "session.info"
+            "session.info",
+            "session.list"
         ]
     );
 }

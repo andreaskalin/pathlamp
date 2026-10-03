@@ -22,6 +22,21 @@ pub(super) struct NoParams {}
 #[derive(Serialize, JsonSchema)]
 struct Empty {}
 
+/// `session.list` lists the sessions running for this user.
+#[derive(Serialize, JsonSchema)]
+struct ListResult {
+    /// The running sessions, by name.
+    sessions: Vec<ListedSession>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ListedSession {
+    /// The session's name.
+    name: String,
+    /// The path of its socket.
+    socket: String,
+}
+
 #[derive(Serialize, JsonSchema)]
 struct InfoResult {
     /// `--session NAME`, else the process id.
@@ -69,6 +84,22 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 location: open.location().cloned(),
                 generation: open.generation(),
             })
+        },
+    )?;
+    registry.register(
+        CommandSpec::new(
+            "session.list",
+            Layer::Session,
+            Stability::Unstable,
+            "Lists the running sessions: the sockets in the runtime directory \
+             that accept a connection. Answered by the client (`codeless ctl`), \
+             which enumerates the directory; without a socket, 1004.",
+        ),
+        |_: NoParams| {
+            Err::<ListResult, _>(Error::unavailable(
+                "session.no_socket",
+                "session.list needs a socket client to enumerate the sessions",
+            ))
         },
     )
 }

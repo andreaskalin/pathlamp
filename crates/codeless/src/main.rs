@@ -6,14 +6,15 @@ use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use codeless_command::parse_command_args;
 use codeless_core::wire::{encode, handle_line};
 use codeless_layout::Glyphs;
 use codeless_term::{ColorDepth, Overrides};
 use codeless_text::sanitise;
 use serde_json::Value;
 
+mod ctl;
 mod render;
+mod request;
 mod serve;
 mod term_commands;
 mod viewer;
@@ -56,6 +57,10 @@ enum Mode {
     /// Run a session with no terminal attached, controlled through its
     /// socket.
     Serve(ServeArgs),
+    /// Run one command in a running session, through its socket, and
+    /// exit.
+    #[command(after_help = ctl::HELP)]
+    Ctl(ctl::CtlArgs),
 }
 
 #[derive(clap::Args)]
@@ -169,6 +174,7 @@ fn main() -> ExitCode {
         (Some(Mode::Caps), _) => caps(),
         (Some(Mode::Render(args)), _) => render_command(args),
         (Some(Mode::Serve(args)), _) => serve::run(args.session, args.size.0),
+        (Some(Mode::Ctl(args)), _) => ctl::run(args),
         (None, Some(file)) => view(file),
         (None, None) => unreachable!("clap shows help when there is no argument"),
     })
@@ -225,22 +231,9 @@ fn run(args: RunArgs) -> io::Result<i32> {
     let Some(command) = args.command else {
         return usage("a command is required, or --batch");
     };
-    let parsed = match args.json {
-        Some(_) if !args.params.is_empty() => {
-            return usage("--json replaces KEY=VALUE parameters; give one or the other");
-        }
-        Some(json) => match serde_json::from_str::<Value>(&json) {
-            Ok(params @ Value::Object(_)) => {
-                parse_command_args(&command, &[] as &[&str]).map(|(method, _)| (method, params))
-            }
-            Ok(_) => return usage("--json must be a JSON object"),
-            Err(e) => return usage(&format!("--json is not valid JSON: {e}")),
-        },
-        None => parse_command_args(&command, &args.params),
-    };
-    let (method, params) = match parsed {
+    let (method, params) = match request::parse(&command, args.json.as_deref(), &args.params) {
         Ok(parsed) => parsed,
-        Err(e) => return usage(&e.to_string()),
+        Err(message) => return usage(&message),
     };
     match term_commands::session().dispatch(&method, params) {
         Ok(result) => {
@@ -280,8 +273,14 @@ fn caps() -> io::Result<i32> {
 }
 
 fn usage(message: &str) -> io::Result<i32> {
-    let text =
-        format!("codeless run: {message}\nFor more information, try 'codeless run --help'.\n");
+    usage_for("run", message)
+}
+
+/// A usage error of the subcommand `mode`, on stderr; status 2.
+fn usage_for(mode: &str, message: &str) -> io::Result<i32> {
+    let text = format!(
+        "codeless {mode}: {message}\nFor more information, try 'codeless {mode} --help'.\n"
+    );
     write_text(&mut io::stderr(), &sanitise(&text))?;
     Ok(USAGE_ERROR)
 }
