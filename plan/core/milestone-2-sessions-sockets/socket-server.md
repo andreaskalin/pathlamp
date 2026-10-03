@@ -35,24 +35,24 @@ forward — can drive a codeless session safely.
 
 ## Acceptance criteria
 
-- [ ] One request followed by a newline gets exactly one JSON-RPC
+- [x] One request followed by a newline gets exactly one JSON-RPC
       response line, with the sink stubbed.
-- [ ] A batch line gets one batch response line, in order.
-- [ ] Invalid JSON on a connection yields a parse-error response, and
+- [x] A batch line gets one batch response line, in order.
+- [x] Invalid JSON on a connection yields a parse-error response, and
       the same connection still answers a subsequent valid request.
-- [ ] A second server bound to the same session name while the first
+- [x] A second server bound to the same session name while the first
       runs fails clearly, without disturbing the first server's
       socket.
-- [ ] A server started after a prior instance was killed without
+- [x] A server started after a prior instance was killed without
       cleanup succeeds, replacing the stale socket file.
-- [ ] The bound socket has mode 0600 and its directory mode 0700,
+- [x] The bound socket has mode 0600 and its directory mode 0700,
       checked with a filesystem stat.
-- [ ] A session name long enough to push the path past the limit fails
+- [x] A session name long enough to push the path past the limit fails
       at startup, naming the path; the test sets `XDG_RUNTIME_DIR` so
       the limit is deterministic.
-- [ ] With `XDG_RUNTIME_DIR` unset the directory is
+- [x] With `XDG_RUNTIME_DIR` unset the directory is
       `/tmp/codeless-<uid>/` with mode 0700.
-- [ ] Ten connections in parallel each get their own responses in
+- [x] Ten connections in parallel each get their own responses in
       order.
 
 ## Execution notes
