@@ -139,6 +139,7 @@ dependencies = [
  "codeless-model",
  "codeless-platform",
  "codeless-ptytest",
+ "codeless-rpc",
  "codeless-term",
  "codeless-text",
  "codeless-tui",

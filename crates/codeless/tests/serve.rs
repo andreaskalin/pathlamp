@@ -1,0 +1,308 @@
+//! `codeless serve --headless`, as a black box: the real binary with
+//! its socket in a private runtime directory, spoken to by a raw client.
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use codeless_platform::ipc::Stream;
+use codeless_platform::signals::{self, Signal};
+use serde_json::{Value, json};
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+fn repo_root() -> &'static Path {
+    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+}
+
+fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
+    let give_up = Instant::now() + TIMEOUT;
+    loop {
+        if let Some(found) = condition() {
+            return found;
+        }
+        assert!(Instant::now() < give_up, "timed out waiting for {what}");
+        std::thread::yield_now();
+    }
+}
+
+/// A private runtime directory, removed on drop.
+struct RuntimeDir(PathBuf);
+
+impl RuntimeDir {
+    fn new() -> RuntimeDir {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "cl-serve-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        RuntimeDir(dir)
+    }
+
+    fn socket(&self, session: &str) -> PathBuf {
+        self.0.join("codeless").join(format!("{session}.sock"))
+    }
+}
+
+impl Drop for RuntimeDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A running `serve --headless`, killed on drop if still running.
+struct Server {
+    child: Child,
+    socket: PathBuf,
+}
+
+impl Server {
+    fn start(runtime: &RuntimeDir, session: &str, size: &str) -> Server {
+        let child = command(
+            runtime,
+            &["--headless", "--session", session, "--size", size],
+        )
+        .stdin(Stdio::null())
+        .spawn()
+        .unwrap();
+        let socket = runtime.socket(session);
+        let mut server = Server { child, socket };
+        let path = server.socket.clone();
+        until("the socket to accept connections", || {
+            assert!(
+                server.child.try_wait().unwrap().is_none(),
+                "the server exited early"
+            );
+            Stream::connect(&path).ok()
+        });
+        server
+    }
+
+    fn connect(&self) -> Client {
+        let stream = Stream::connect(&self.socket).unwrap();
+        Client {
+            reader: BufReader::new(stream.try_clone().unwrap()),
+            writer: stream,
+            next: 1,
+        }
+    }
+
+    fn wait(&mut self) -> ExitStatus {
+        until("the server to exit", || self.child.try_wait().unwrap())
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        if self.child.try_wait().unwrap().is_none() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+fn command(runtime: &RuntimeDir, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+    command
+        .arg("serve")
+        .args(args)
+        .env("XDG_RUNTIME_DIR", &runtime.0)
+        .current_dir(repo_root())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    command
+}
+
+/// A raw JSON-RPC client: one request line out, one response line in.
+struct Client {
+    reader: BufReader<Stream>,
+    writer: Stream,
+    next: u64,
+}
+
+impl Client {
+    fn send(&mut self, method: &str, params: Value) -> u64 {
+        let id = self.next;
+        self.next += 1;
+        let request = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        writeln!(self.writer, "{request}").unwrap();
+        self.writer.flush().unwrap();
+        id
+    }
+
+    fn receive(&mut self) -> Value {
+        let mut line = String::new();
+        self.reader.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap_or_else(|e| panic!("{e}: {line:?}"))
+    }
+
+    fn call(&mut self, method: &str, params: Value) -> Value {
+        let id = self.send(method, params);
+        let response = self.receive();
+        assert_eq!(response["id"], id, "{response}");
+        response
+    }
+
+    /// The result of a call that must succeed.
+    fn result(&mut self, method: &str, params: Value) -> Value {
+        let response = self.call(method, params);
+        assert!(response.get("error").is_none(), "{method}: {response}");
+        response["result"].clone()
+    }
+}
+
+#[test]
+fn a_headless_server_answers_rpc_ping_on_its_socket() {
+    let runtime = RuntimeDir::new();
+    let server = Server::start(&runtime, "t1", "100x30");
+    let response = server.connect().call("rpc.ping", json!({}));
+    assert!(response["result"].is_object(), "{response}");
+    assert!(response.get("error").is_none(), "{response}");
+}
+
+#[test]
+fn sigterm_ends_the_server_with_status_0_and_removes_the_socket() {
+    let runtime = RuntimeDir::new();
+    let mut server = Server::start(&runtime, "t1", "100x30");
+    signals::send(server.child.id(), Signal::Term).unwrap();
+    let status = server.wait();
+    assert_eq!(status.code(), Some(0));
+    assert!(!server.socket.exists());
+}
+
+#[test]
+fn session_close_is_answered_then_the_server_exits_0_and_removes_the_socket() {
+    let runtime = RuntimeDir::new();
+    let mut server = Server::start(&runtime, "t1", "100x30");
+    let response = server.connect().call("session.close", json!({}));
+    assert!(response.get("error").is_none(), "{response}");
+    assert_eq!(server.wait().code(), Some(0));
+    assert!(!server.socket.exists());
+}
+
+#[test]
+fn a_request_queued_before_session_close_is_answered() {
+    let runtime = RuntimeDir::new();
+    let mut server = Server::start(&runtime, "t1", "100x30");
+    // Several connections, each with a request in flight at once.
+    let mut clients: Vec<_> = (0..8).map(|_| server.connect()).collect();
+    let ids: Vec<_> = clients
+        .iter_mut()
+        .map(|client| client.send("rpc.ping", json!({})))
+        .collect();
+    let mut closer = server.connect();
+    let closed = closer.call("session.close", json!({}));
+    assert!(closed.get("error").is_none(), "{closed}");
+    for (client, id) in clients.iter_mut().zip(ids) {
+        let response = client.receive();
+        assert_eq!(response["id"], id, "{response}");
+        assert!(response["result"].is_object(), "{response}");
+    }
+    assert_eq!(server.wait().code(), Some(0));
+}
+
+#[test]
+fn serving_without_a_size_is_a_usage_error() {
+    let runtime = RuntimeDir::new();
+    let output = command(&runtime, &["--headless", "--session", "t1"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("--size"), "{stderr}");
+    assert!(!runtime.socket("t1").exists());
+}
+
+#[test]
+fn serving_without_headless_or_with_a_bad_size_is_a_usage_error() {
+    let runtime = RuntimeDir::new();
+    for args in [
+        &["--session", "t1", "--size", "80x24"][..],
+        &["--headless", "--size", "80"],
+        &["--headless", "--size", "0x24"],
+    ] {
+        let output = command(&runtime, args).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+    }
+}
+
+#[test]
+fn a_second_server_on_the_same_session_is_refused() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1", "100x30");
+    let output = command(
+        &runtime,
+        &["--headless", "--session", "t1", "--size", "80x24"],
+    )
+    .output()
+    .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("already running"), "{stderr}");
+}
+
+#[test]
+fn after_sigkill_the_next_start_replaces_the_stale_socket() {
+    let runtime = RuntimeDir::new();
+    let mut first = Server::start(&runtime, "t1", "100x30");
+    first.child.kill().unwrap();
+    first.child.wait().unwrap();
+    assert!(first.socket.exists());
+    let second = Server::start(&runtime, "t1", "100x30");
+    let response = second.connect().call("rpc.ping", json!({}));
+    assert!(response["result"].is_object(), "{response}");
+}
+
+#[test]
+fn the_virtual_client_has_the_size_given_and_view_resize_changes_it() {
+    let runtime = RuntimeDir::new();
+    let server = Server::start(&runtime, "t1", "100x30");
+    let mut client = server.connect();
+    let info = client.result("view.info", json!({}));
+    assert_eq!(info["size"], json!({"cols": 100, "rows": 30}));
+    client.result("view.resize", json!({"width": 80, "height": 24}));
+    let info = client.result("view.info", json!({}));
+    assert_eq!(info["size"], json!({"cols": 80, "rows": 24}));
+    let render = client.result("view.render", json!({}));
+    assert_eq!(render["lines"].as_array().unwrap().len(), 24);
+}
+
+#[test]
+fn view_render_shows_the_document_after_doc_open() {
+    let runtime = RuntimeDir::new();
+    let server = Server::start(&runtime, "t1", "100x30");
+    let mut client = server.connect();
+    client.result("doc.open", json!({"path": "fixtures/markdown/blocks.md"}));
+    let render = client.result("view.render", json!({}));
+    assert_eq!(render["lines"][0], "# ATX heading", "{render}");
+}
+
+#[test]
+fn view_resize_under_codeless_run_is_1006() {
+    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+        .args(["run", "view.resize", "width=80", "height=24"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["code"], 1006);
+    assert_eq!(error["data"]["kind"], "view.no_client");
+}
+
+#[test]
+fn a_subscriber_gets_doc_opened_when_another_connection_opens_a_document() {
+    let runtime = RuntimeDir::new();
+    let server = Server::start(&runtime, "t1", "100x30");
+    let mut subscriber = server.connect();
+    subscriber.result("events.subscribe", json!({"patterns": ["doc.*"]}));
+    let mut other = server.connect();
+    other.result("doc.open", json!({"path": "fixtures/markdown/blocks.md"}));
+    let event = subscriber.receive();
+    assert_eq!(event["method"], "event", "{event}");
+    assert_eq!(event["params"]["name"], "doc.opened", "{event}");
+}

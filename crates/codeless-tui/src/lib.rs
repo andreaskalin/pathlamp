@@ -12,6 +12,7 @@
 //! * `cursor`: `view.cursor`, the current line.
 //! * `status`: the status line, the last row of the screen.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
+//! * `resize`: `view.resize`, the virtual client's size.
 //! * `style`: theme styles into ratatui cell styles and back.
 //! * [`front_end`]: the clients plugged into the core's main loop
 //!   (`codeless_core::runtime`), and [`EventLoop`], that loop with a
@@ -26,6 +27,7 @@ pub mod front_end;
 pub mod input;
 mod motion;
 mod redraw;
+mod resize;
 mod status;
 mod style;
 pub mod view;

@@ -54,6 +54,7 @@ impl FrontEnd for Client {
         let requested = session
             .state_mut::<Requested>()
             .is_some_and(Requested::take);
+        let requested = view_of(session).take_resized() || requested;
         if requested {
             let told = view_of(session).size().expect("attached in resize");
             FrontEnd::resize(self, session, told);

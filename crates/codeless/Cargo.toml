@@ -16,6 +16,7 @@ codeless-core.workspace = true
 codeless-layout.workspace = true
 codeless-model.workspace = true
 codeless-platform.workspace = true
+codeless-rpc.workspace = true
 codeless-term.workspace = true
 codeless-text.workspace = true
 codeless-tui.workspace = true

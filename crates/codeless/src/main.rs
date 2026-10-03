@@ -1,6 +1,6 @@
 //! The `codeless` binary: the viewer (`codeless FILE`), `codeless run`,
 //! which runs commands in a transient core and exits, `codeless caps`
-//! and `codeless render`.
+//! `codeless render` and `codeless serve --headless`.
 
 use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
@@ -14,6 +14,7 @@ use codeless_text::sanitise;
 use serde_json::Value;
 
 mod render;
+mod serve;
 mod term_commands;
 mod viewer;
 
@@ -52,6 +53,23 @@ enum Mode {
     /// sequences, no terminal UI.
     #[command(after_help = RENDER_HELP)]
     Render(RenderArgs),
+    /// Run a session with no terminal attached, controlled through its
+    /// socket.
+    Serve(ServeArgs),
+}
+
+#[derive(clap::Args)]
+struct ServeArgs {
+    /// Serve without a terminal: the session's client is virtual.
+    #[arg(long, required = true)]
+    headless: bool,
+    /// The session's name, which names its socket
+    /// (`<runtime dir>/codeless/NAME.sock`). Default: the process id.
+    #[arg(long, value_name = "NAME")]
+    session: Option<String>,
+    /// The virtual client's size in cells, as WIDTHxHEIGHT.
+    #[arg(long, required = true, value_name = "WxH")]
+    size: serve::SizeArg,
 }
 
 const RENDER_HELP: &str = "\
@@ -150,6 +168,7 @@ fn main() -> ExitCode {
         (Some(Mode::Run(args)), _) => run(args),
         (Some(Mode::Caps), _) => caps(),
         (Some(Mode::Render(args)), _) => render_command(args),
+        (Some(Mode::Serve(args)), _) => serve::run(args.session, args.size.0),
         (None, Some(file)) => view(file),
         (None, None) => unreachable!("clap shows help when there is no argument"),
     })

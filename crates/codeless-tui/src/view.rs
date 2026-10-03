@@ -79,6 +79,9 @@ pub struct ViewState {
     /// The generation of the session's location the view last showed;
     /// see [`follow`].
     shown: u64,
+    /// Whether `view.resize` ran since the front end last looked; it
+    /// asks for a full redraw.
+    pub(crate) resized: bool,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -102,6 +105,7 @@ impl Default for ViewState {
             message: None,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
             shown: 0,
+            resized: false,
         }
     }
 }
@@ -121,6 +125,12 @@ impl ViewState {
             self.relayout();
         }
         self.settle();
+    }
+
+    /// Whether a resize was asked for by `view.resize` since the last
+    /// call; clears the flag.
+    pub(crate) fn take_resized(&mut self) -> bool {
+        std::mem::take(&mut self.resized)
     }
 
     /// Sets how many lines the cursor keeps from the top and the bottom
@@ -441,6 +451,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::motion::register(registry)?;
     crate::redraw::register(registry)?;
     crate::cursor::register(registry)?;
+    crate::resize::register(registry)?;
     registry.register_with_state(
         CommandSpec::new(
             "view.render",
