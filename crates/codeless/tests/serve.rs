@@ -136,9 +136,17 @@ impl Client {
     }
 
     fn receive(&mut self) -> Value {
+        self.receive_or_end()
+            .expect("a response line, not end of file")
+    }
+
+    /// The next line, or `None` at end of file.
+    fn receive_or_end(&mut self) -> Option<Value> {
         let mut line = String::new();
-        self.reader.read_line(&mut line).unwrap();
-        serde_json::from_str(&line).unwrap_or_else(|e| panic!("{e}: {line:?}"))
+        if self.reader.read_line(&mut line).unwrap() == 0 {
+            return None;
+        }
+        Some(serde_json::from_str(&line).unwrap_or_else(|e| panic!("{e}: {line:?}")))
     }
 
     fn call(&mut self, method: &str, params: Value) -> Value {
@@ -185,8 +193,17 @@ fn session_close_is_answered_then_the_server_exits_0_and_removes_the_socket() {
     assert!(!server.socket.exists());
 }
 
+/// Requests in flight on other connections when `session.close` runs
+/// race it: a connection thread may not have read its line, or handed
+/// it to the loop, before the loop ends. Those were never accepted and
+/// end in end of file. One the loop did accept is answered before the
+/// server exits (shown deterministically by
+/// `shutdown_writes_the_response_owed_before_it_returns` in
+/// codeless-rpc, and here by `session.close`'s own response). What a
+/// client sees is therefore its own response or a clean end of file,
+/// never another response, an error or a torn line.
 #[test]
-fn a_request_queued_before_session_close_is_answered() {
+fn requests_in_flight_at_session_close_get_their_response_or_end_of_file() {
     let runtime = RuntimeDir::new();
     let mut server = Server::start(&runtime, "t1", "100x30");
     // Several connections, each with a request in flight at once.
@@ -199,9 +216,11 @@ fn a_request_queued_before_session_close_is_answered() {
     let closed = closer.call("session.close", json!({}));
     assert!(closed.get("error").is_none(), "{closed}");
     for (client, id) in clients.iter_mut().zip(ids) {
-        let response = client.receive();
-        assert_eq!(response["id"], id, "{response}");
-        assert!(response["result"].is_object(), "{response}");
+        if let Some(response) = client.receive_or_end() {
+            assert_eq!(response["id"], id, "{response}");
+            assert!(response["result"].is_object(), "{response}");
+            assert_eq!(client.receive_or_end(), None);
+        }
     }
     assert_eq!(server.wait().code(), Some(0));
 }
