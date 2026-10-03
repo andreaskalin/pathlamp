@@ -105,14 +105,16 @@ impl std::error::Error for SuspendError {}
 /// Refused, without touching the terminal, when there is no job-control
 /// shell to return to or the terminal is not entered.
 pub fn suspend() -> Result<(), SuspendError> {
-    let job_control = signals::job_control();
-    if job_control != JobControl::Available {
-        return Err(SuspendError::NoJobControl(job_control));
-    }
     {
         let mut state = lifecycle::lock();
+        // No terminal is the more basic answer: a headless session has
+        // none, whether or not a shell could continue it.
         if !state.entered {
             return Err(SuspendError::NotEntered);
+        }
+        let job_control = signals::job_control();
+        if job_control != JobControl::Available {
+            return Err(SuspendError::NoJobControl(job_control));
         }
         give_back(&mut state).map_err(SuspendError::Io)?;
     }

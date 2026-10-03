@@ -468,3 +468,21 @@ fn outline_of_idea_review_lists_headings_with_levels_in_order() {
         .collect();
     assert_eq!(levels, expected);
 }
+
+#[test]
+fn suspend_without_a_terminal_is_1006_even_without_job_control() {
+    // `setsid` leaves the process with no controlling terminal and no
+    // job-control shell, as on a CI runner: having no terminal is the
+    // more basic answer.
+    let output = Command::new("setsid")
+        .arg(env!("CARGO_BIN_EXE_codeless"))
+        .args(["run", "term.suspend"])
+        .current_dir(repo_root())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr_json(&output);
+    assert_eq!(error["code"], 1006, "{error}");
+    assert_eq!(error["data"]["kind"], "term.no_terminal");
+}

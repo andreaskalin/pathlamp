@@ -216,7 +216,10 @@ fn joined(screen: &Screen) -> String {
 }
 
 #[test]
-fn term_suspend_as_the_direct_command_of_a_terminal_returns_1004() {
+fn term_suspend_as_the_direct_command_of_a_terminal_returns_1006() {
+    // `codeless run` never enters the terminal: no terminal is the
+    // answer, before the missing job-control shell. The entered viewer's
+    // refusal (1004) is `ctrl_z_without_a_job_control_shell_is_refused…`.
     let harness = Harness::spawn(
         codeless(),
         &["run", "term.suspend"],
@@ -227,12 +230,12 @@ fn term_suspend_as_the_direct_command_of_a_terminal_returns_1004() {
     let status = harness.wait_exit(TIMEOUT).unwrap();
     assert_eq!(status.exit_code(), 1, "{status:?}");
     let text = joined(&harness.screen());
-    assert!(text.contains("\"code\":1004"), "{text}");
-    assert!(text.contains("term.no_job_control"), "{text}");
+    assert!(text.contains("\"code\":1006"), "{text}");
+    assert!(text.contains("term.no_terminal"), "{text}");
 }
 
 #[test]
-fn term_suspend_under_a_shell_without_job_control_returns_1004() {
+fn term_suspend_under_a_shell_without_job_control_returns_1006() {
     let options = Options {
         no_query: false,
         ..Options::default()
@@ -242,8 +245,8 @@ fn term_suspend_under_a_shell_without_job_control_returns_1004() {
     harness.wait_exit(TIMEOUT).unwrap();
     let text = joined(&harness.screen());
     assert!(text.contains("status 1"), "{text}");
-    assert!(text.contains("\"code\":1004"), "{text}");
-    assert!(text.contains("term.no_job_control"), "{text}");
+    assert!(text.contains("\"code\":1006"), "{text}");
+    assert!(text.contains("term.no_terminal"), "{text}");
 }
 
 #[test]
