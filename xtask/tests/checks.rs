@@ -50,6 +50,9 @@ fn run_xtask(root: &Path, args: &[&str]) -> Output {
         .args(args)
         .arg("--root")
         .arg(root)
+        // Each scratch workspace builds into its own target, even when the
+        // caller shares one: the scratch crates all have the same name.
+        .env("CARGO_TARGET_DIR", root.join("target"))
         .output()
         .unwrap()
 }
