@@ -36,22 +36,22 @@ future terminal UI would, without needing a tty.
 
 ## Acceptance criteria
 
-- [ ] `codeless serve --headless --session t1 --size 100x30` binds a
+- [x] `codeless serve --headless --session t1 --size 100x30` binds a
       socket reachable by `rpc.ping` through a raw client in the test,
       which returns a successful result.
-- [ ] SIGTERM makes the server exit 0 within a bounded time, and the
+- [x] SIGTERM makes the server exit 0 within a bounded time, and the
       socket file no longer exists.
-- [ ] `session.close` over the socket returns a success result, and the
+- [x] `session.close` over the socket returns a success result, and the
       server process then exits 0.
-- [ ] A request queued before `session.close` is answered before the
+- [x] A request queued before `session.close` is answered before the
       socket disappears.
-- [ ] Starting the server without `--size` fails with a usage error
+- [x] Starting the server without `--size` fails with a usage error
       (exit 2).
-- [ ] `view.resize width=80 height=24` returns success and `view.info`
+- [x] `view.resize width=80 height=24` returns success and `view.info`
       then reports 80x24; `view.render` has 24 rows.
-- [ ] After `doc.open`, `view.render` over the socket shows the
+- [x] After `doc.open`, `view.render` over the socket shows the
       document (relies on `view-follows-session`).
-- [ ] `view.resize` under `codeless run` returns 1006.
+- [x] `view.resize` under `codeless run` returns 1006.
 
 ## Execution notes
 

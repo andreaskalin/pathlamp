@@ -68,7 +68,7 @@ codeless ctl --session demo session.close
 * [x] [Event bus](milestone-2-sessions-sockets/event-bus.md) — 3 pts
 * [x] [View follows the session](milestone-2-sessions-sockets/view-follows-session.md) — 3 pts
 * [x] [Socket server](milestone-2-sessions-sockets/socket-server.md) — 5 pts
-* [ ] [Headless server](milestone-2-sessions-sockets/serve-headless.md) — 5 pts
+* [x] [Headless server](milestone-2-sessions-sockets/serve-headless.md) — 5 pts
 * [ ] [The ctl client](milestone-2-sessions-sockets/ctl-client.md) — 5 pts
 * [x] [Events over the socket](milestone-2-sessions-sockets/events-over-socket.md) — 4 pts
 * [ ] [Jobs](milestone-2-sessions-sockets/jobs.md) — 6 pts
