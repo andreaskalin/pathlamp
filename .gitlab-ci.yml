@@ -8,8 +8,9 @@ default:
     paths:
       - .cargo-home/
       - target/
-  variables:
-    CARGO_HOME: "$CI_PROJECT_DIR/.cargo-home"
+
+variables:
+  CARGO_HOME: "$CI_PROJECT_DIR/.cargo-home"
 
 stages:
   - check
