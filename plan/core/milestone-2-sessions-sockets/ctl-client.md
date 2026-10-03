@@ -35,24 +35,24 @@ small command-line tool.
 
 ## Acceptance criteria
 
-- [ ] `codeless ctl --session t1 rpc.ping` against a running headless
+- [x] `codeless ctl --session t1 rpc.ping` against a running headless
       server exits 0 and finishes well within 0.5 s, verified by
       timing the call.
-- [ ] `CODELESS_SOCKET=<path> codeless ctl rpc.ping`, with no other
+- [x] `CODELESS_SOCKET=<path> codeless ctl rpc.ping`, with no other
       flag, succeeds.
-- [ ] With no session running, `codeless ctl rpc.ping` exits 3, naming
+- [x] With no session running, `codeless ctl rpc.ping` exits 3, naming
       the problem as no session found.
-- [ ] With two sessions running and no `--session`/`--socket`,
+- [x] With two sessions running and no `--session`/`--socket`,
       `codeless ctl rpc.ping` fails, listing both session names.
-- [ ] `codeless ctl --session t1 doc.text path=prompt.md --raw` prints
+- [x] `codeless ctl --session t1 doc.text path=prompt.md --raw` prints
       the same text `codeless run doc.text path=prompt.md --raw`
       prints.
-- [ ] A batched `rpc.ping` request piped to `codeless ctl --session t1
+- [x] A batched `rpc.ping` request piped to `codeless ctl --session t1
       --batch` prints one response line with the matching `id`.
-- [ ] `codeless ctl --session t1 session.list` reports exactly the
+- [x] `codeless ctl --session t1 session.list` reports exactly the
       running sessions, checked against two headless servers.
-- [ ] `session.list` is in `rpc.discover`.
-- [ ] `codeless ctl --session t1 view.redraw` succeeds in a headless
+- [x] `session.list` is in `rpc.discover`.
+- [x] `codeless ctl --session t1 view.redraw` succeeds in a headless
       session, and `codeless ctl --session t1 term.suspend` returns
       1006 `term.no_terminal` (exit 1): there is no terminal. (Moved
       here from term/milestone-1 `suspend` and `resize-and-redraw`.)
