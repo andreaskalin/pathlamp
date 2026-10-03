@@ -174,6 +174,15 @@ impl Harness {
         let pair = native_pty_system()
             .openpty(pty_size(size))
             .map_err(pty_error)?;
+        // `portable-pty` reads the password database (`getpwuid`) while
+        // building a command when this process has no `SHELL`, as in a
+        // CI job. musl's lookup shares unlocked static buffers, so two
+        // harnesses spawning at once can corrupt the heap: build and
+        // spawn one command at a time.
+        static SPAWN: Mutex<()> = Mutex::new(());
+        let spawning = SPAWN
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut command = CommandBuilder::new(bin.as_ref());
         if options.no_query {
             command.arg("--no-query");
@@ -192,6 +201,7 @@ impl Harness {
         command.env("HOME", home.path());
         command.cwd(home.path());
         let child = pair.slave.spawn_command(command).map_err(pty_error)?;
+        drop(spawning);
         // Only the child holds the slave now, so the master reads end
         // of file once the child is gone.
         drop(pair.slave);

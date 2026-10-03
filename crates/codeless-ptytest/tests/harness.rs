@@ -386,3 +386,43 @@ fn the_line_discipline_can_be_reset_from_outside_as_a_shell_would() {
     harness.set_cooked().unwrap();
     assert!(!harness.modes().unwrap().raw);
 }
+
+/// Set in the copy of this test binary that
+/// [`harnesses_spawn_concurrently_when_the_test_process_has_no_shell`]
+/// starts, to make that copy do the spawning.
+const SPAWN_CONCURRENTLY: &str = "CODELESS_PTYTEST_SPAWN_CONCURRENTLY";
+
+/// A CI job usually has no `SHELL`, and then building a
+/// `portable-pty` command consults the password database, whose
+/// lookup is not thread-safe under musl. Tests start harnesses from
+/// many threads at once; that must not corrupt the test process.
+/// The test runs itself again without `SHELL`, as CI does, and the
+/// copy spawns harnesses from many threads.
+#[test]
+fn harnesses_spawn_concurrently_when_the_test_process_has_no_shell() {
+    if std::env::var_os(SPAWN_CONCURRENTLY).is_some() {
+        for _ in 0..4 {
+            std::thread::scope(|scope| {
+                for _ in 0..16 {
+                    scope.spawn(|| Harness::spawn(probe(), &[], SIZE, Options::default()).unwrap());
+                }
+            });
+        }
+        return;
+    }
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "harnesses_spawn_concurrently_when_the_test_process_has_no_shell",
+            "--exact",
+        ])
+        .env_remove("SHELL")
+        .env(SPAWN_CONCURRENTLY, "1")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{:?}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout)
+    );
+}
