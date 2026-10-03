@@ -2,5 +2,7 @@
 //!
 //! This crate contains all platform-specific code that differs between operating systems.
 
+pub mod dirs;
+pub mod ipc;
 pub mod signals;
 pub mod tty;

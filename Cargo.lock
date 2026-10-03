@@ -233,6 +233,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "codeless-rpc"
+version = "0.1.0"
+dependencies = [
+ "codeless-core",
+ "codeless-platform",
+ "serde_json",
+]
+
+[[package]]
 name = "codeless-term"
 version = "0.1.0"
 dependencies = [

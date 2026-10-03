@@ -1,0 +1,216 @@
+//! Runtime directories: where a session's socket lives.
+//!
+//! The directory is private to the user: created with mode 0700, and
+//! refused when it exists but belongs to someone else or is not a
+//! directory. On Windows none of this exists yet; every function
+//! returns an [`io::ErrorKind::Unsupported`] error.
+
+use std::ffi::OsString;
+use std::io;
+use std::path::PathBuf;
+
+/// The directory for this user's session sockets, created if missing:
+/// `$XDG_RUNTIME_DIR/codeless`; else, on macOS, `$TMPDIR/codeless-<uid>`;
+/// else `/tmp/codeless-<uid>`. Reads the process environment; see
+/// [`runtime_dir_in`].
+pub fn runtime_dir() -> io::Result<PathBuf> {
+    runtime_dir_in(|name| std::env::var_os(name))
+}
+
+/// [`runtime_dir`], reading the environment variables through `var`.
+///
+/// A variable that is empty or not an absolute path counts as unset,
+/// as the XDG base directory specification asks. `$XDG_RUNTIME_DIR`
+/// itself must exist; its `codeless` subdirectory is created.
+pub fn runtime_dir_in(var: impl Fn(&str) -> Option<OsString>) -> io::Result<PathBuf> {
+    let absolute = |name| {
+        var(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    let dir = match absolute("XDG_RUNTIME_DIR") {
+        Some(runtime) => runtime.join("codeless"),
+        None => {
+            let base = imp::TEMP_DIR_FROM_ENV
+                .then(|| absolute("TMPDIR"))
+                .flatten()
+                .unwrap_or_else(|| PathBuf::from("/tmp"));
+            base.join(format!("codeless-{}", imp::uid()?))
+        }
+    };
+    imp::create_private(&dir)?;
+    Ok(dir)
+}
+
+#[cfg(unix)]
+mod imp {
+    use std::fs::{self, DirBuilder};
+    use std::io;
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    use std::path::Path;
+
+    /// Whether `$TMPDIR` is consulted: on macOS it is per user.
+    pub const TEMP_DIR_FROM_ENV: bool = cfg!(target_os = "macos");
+
+    pub fn uid() -> io::Result<u32> {
+        // SAFETY: getuid(2) has no preconditions and cannot fail.
+        Ok(unsafe { libc::getuid() })
+    }
+
+    pub fn create_private(dir: &Path) -> io::Result<()> {
+        match DirBuilder::new().mode(0o700).create(dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => {
+                return Err(io::Error::new(
+                    e.kind(),
+                    format!("cannot create {}: {e}", dir.display()),
+                ));
+            }
+        }
+        let metadata = fs::symlink_metadata(dir)?;
+        if !metadata.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("{} exists and is not a directory", dir.display()),
+            ));
+        }
+        if metadata.uid() != uid()? {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("{} belongs to another user", dir.display()),
+            ));
+        }
+        // The umask may have narrowed the mode, or an older directory
+        // may be wider: either way it ends up exactly 0700.
+        if metadata.mode() & 0o777 != 0o700 {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+mod imp {
+    use std::io;
+    use std::path::Path;
+
+    pub const TEMP_DIR_FROM_ENV: bool = false;
+
+    fn unsupported() -> io::Error {
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            "runtime directories are not supported on Windows yet",
+        )
+    }
+
+    pub fn uid() -> io::Result<u32> {
+        Err(unsupported())
+    }
+
+    pub fn create_private(_dir: &Path) -> io::Result<()> {
+        Err(unsupported())
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::ffi::OsString;
+    use std::fs;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+
+    /// A fresh directory under the system temporary directory.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("codeless-dirs-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn env<'a>(vars: &'a [(&'a str, &'a Path)]) -> impl Fn(&str) -> Option<OsString> + 'a {
+        move |name| {
+            vars.iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, value)| value.as_os_str().to_owned())
+        }
+    }
+
+    fn mode(path: &Path) -> u32 {
+        fs::symlink_metadata(path).unwrap().mode() & 0o777
+    }
+
+    #[test]
+    fn under_xdg_runtime_dir_the_directory_is_its_codeless_subdirectory_with_mode_0700() {
+        let runtime = scratch("xdg");
+        let dir = runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &runtime)])).unwrap();
+        assert_eq!(dir, runtime.join("codeless"));
+        assert_eq!(mode(&dir), 0o700);
+        fs::remove_dir_all(runtime).unwrap();
+    }
+
+    #[test]
+    fn without_xdg_runtime_dir_the_directory_is_tmp_codeless_uid_with_mode_0700() {
+        let dir = runtime_dir_in(|_| None).unwrap();
+        let uid = unsafe { libc::getuid() };
+        assert_eq!(dir, Path::new("/tmp").join(format!("codeless-{uid}")));
+        assert_eq!(mode(&dir), 0o700);
+        assert_eq!(fs::metadata(&dir).unwrap().uid(), uid);
+    }
+
+    #[test]
+    fn a_relative_or_empty_xdg_runtime_dir_counts_as_unset() {
+        let fallback = runtime_dir_in(|_| None).unwrap();
+        for value in ["", "relative/dir"] {
+            let dir =
+                runtime_dir_in(|name| (name == "XDG_RUNTIME_DIR").then(|| OsString::from(value)))
+                    .unwrap();
+            assert_eq!(dir, fallback, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn an_existing_directory_with_a_wider_mode_is_narrowed_to_0700() {
+        let runtime = scratch("wide");
+        let dir = runtime.join("codeless");
+        fs::create_dir(&dir).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &runtime)])).unwrap();
+        assert_eq!(mode(&dir), 0o700);
+        fs::remove_dir_all(runtime).unwrap();
+    }
+
+    #[test]
+    fn a_file_where_the_directory_belongs_is_refused() {
+        let runtime = scratch("file");
+        fs::write(runtime.join("codeless"), "").unwrap();
+        let error = runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &runtime)])).unwrap_err();
+        assert!(error.to_string().contains("not a directory"), "{error}");
+        fs::remove_dir_all(runtime).unwrap();
+    }
+
+    #[test]
+    fn a_symlink_where_the_directory_belongs_is_refused() {
+        let runtime = scratch("link");
+        let target = runtime.join("elsewhere");
+        fs::create_dir(&target).unwrap();
+        std::os::unix::fs::symlink(&target, runtime.join("codeless")).unwrap();
+        let error = runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &runtime)])).unwrap_err();
+        assert!(error.to_string().contains("not a directory"), "{error}");
+        fs::remove_dir_all(runtime).unwrap();
+    }
+
+    #[test]
+    fn a_missing_xdg_runtime_dir_fails_naming_the_directory() {
+        let scratch = scratch("missing");
+        let missing = scratch.join("gone");
+        let error = runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &missing)])).unwrap_err();
+        assert!(
+            error.to_string().contains(&*missing.to_string_lossy()),
+            "{error}"
+        );
+        fs::remove_dir_all(scratch).unwrap();
+    }
+}
