@@ -39,25 +39,25 @@ file path every time.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("doc.open", {"path": "prompt.md"})` followed by
+- [x] `dispatch("doc.open", {"path": "prompt.md"})` followed by
       `dispatch("session.info", {})` reports one open document and
       `prompt.md` (as an absolute path) as current.
-- [ ] Opening the same path twice, once relative and once absolute,
+- [x] Opening the same path twice, once relative and once absolute,
       leaves one entry in `doc.list`.
-- [ ] `doc.list` after opening two distinct files returns both, each
+- [x] `doc.list` after opening two distinct files returns both, each
       with its path.
-- [ ] `doc.close` on the current document, with one other document
+- [x] `doc.close` on the current document, with one other document
       still open, leaves `session.info` reporting the remaining one as
       current.
-- [ ] `doc.close` on the last open document leaves `session.info`
+- [x] `doc.close` on the last open document leaves `session.info`
       reporting no current document, not an error.
-- [ ] `doc.info path=...` on a path that is not open returns error
+- [x] `doc.info path=...` on a path that is not open returns error
       1001.
-- [ ] `doc.outline`, `doc.text` and `doc.blocks` without `path` act on the current
+- [x] `doc.outline`, `doc.text` and `doc.blocks` without `path` act on the current
       document, and return 1001 when there is none.
-- [ ] `doc.open` raises the current location's generation; a second
+- [x] `doc.open` raises the current location's generation; a second
       `doc.open` of the same path also does.
-- [ ] A property test: any sequence of `doc.open` and `doc.close` over
+- [x] A property test: any sequence of `doc.open` and `doc.close` over
       a few fixture paths leaves a current document that is open, or
       none when nothing is open.
 
