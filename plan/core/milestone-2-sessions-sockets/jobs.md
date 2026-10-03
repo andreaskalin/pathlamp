@@ -39,21 +39,21 @@ whole session for everyone else connected to it.
 
 ## Acceptance criteria
 
-- [ ] The test job returns at once with a `job` field and `state:
+- [x] The test job returns at once with a `job` field and `state:
       "running"`, well before the work completes.
-- [ ] `job.status` goes from `running` to `done`, observed by polling.
-- [ ] `job.cancel` on an unfinished job makes `job.status` report
+- [x] `job.status` goes from `running` to `done`, observed by polling.
+- [x] `job.cancel` on an unfinished job makes `job.status` report
       `cancelled` promptly, and `job.wait` on it returns 1005.
-- [ ] `job.wait timeout_ms=...` below the job's duration returns 1005
+- [x] `job.wait timeout_ms=...` below the job's duration returns 1005
       before completion, without blocking.
-- [ ] `codeless ctl --session t1 <test-job> --wait` prints the final
+- [x] `codeless ctl --session t1 <test-job> --wait` prints the final
       result, not the handle; `codeless run <test-job> --wait` does the
       same.
-- [ ] `job.list` includes the job while it runs and after it finishes;
+- [x] `job.list` includes the job while it runs and after it finishes;
       the hundred-and-first newer finished job drops it.
-- [ ] An unrelated command on another connection completes while the
+- [x] An unrelated command on another connection completes while the
       job runs and while another connection is in `job.wait`.
-- [ ] The test job is not registered in the shipped binary
+- [x] The test job is not registered in the shipped binary
       (`codeless run rpc.discover` does not list it).
 
 ## Execution notes
