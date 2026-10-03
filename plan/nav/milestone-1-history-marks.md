@@ -8,7 +8,9 @@ the screen it left is restored, and named marks work the way they do
 in vi and `less`.
 
 Phase: 2
-Depends on: core/milestone-2.
+Depends on: core/milestone-2 (session-state: `doc.open` and the current
+document are prerequisites; the "view follows the session" story
+there decides how a client shows what these commands change).
 
 Demo:
 ```
@@ -26,20 +28,34 @@ codeless ctl nav.history | jq -r '.entries[] | "\(.index) \(.location.path):\(.l
   bottom, opening a document. Scrolling and moving the cursor by
   lines do not. Only `nav.goto` exists in this milestone; the other
   jump sources are wired to the same push function by the stories
-  that add them in later milestones.
-* Before a jump, the current location is recorded with its view, so
-  that going back restores what was on screen, not just the cursor.
+  that add them in later milestones. `doc.open` sets the current
+  location (it seeds the history when empty) but is not a jump.
+* Paths in locations and marks are normalised as `doc.open` keys
+  documents (resolved absolute path, P4).
+* The session holds the current location: document, cursor `pos` and
+  `view`, in source terms (`docs/decisions.md`, P1). The client moves
+  the cursor and reports it with `nav.update`, which pushes no
+  history. Every command that moves sets the location and raises its
+  generation; the client shows the document at the location when the
+  generation changed.
+* History entries include the current one, at `index`. A jump first
+  rewrites the entry at `index` with the location being left (cursor
+  and view as last reported), so that going back restores what was on
+  screen, not just the cursor.
 * Consecutive identical locations are stored once. The stack is
-  capped (default 1000), evicting the oldest entry.
+  capped (default 1000, a constant until core 3 brings options),
+  evicting the oldest entry.
 * Marks follow `less` and vi: lower-case marks belong to a document,
-  upper-case marks are global. `''` is the position before the last
+  upper-case marks are global. `'` is the position before the last
   jump.
+* `Location` lives in `codeless-model` (P16); `codeless-nav` holds the
+  logic.
 
 ## Stories
 
 * [ ] [Locations](milestone-1-history-marks/locations.md) — 3 pts
-* [ ] [History stack](milestone-1-history-marks/history.md) — 5 pts
+* [ ] [History stack](milestone-1-history-marks/history.md) — 6 pts
 * [ ] [History list](milestone-1-history-marks/history-list.md) — 2 pts
 * [ ] [Marks](milestone-1-history-marks/marks.md) — 3 pts
 
-Total: 13 pts
+Total: 14 pts

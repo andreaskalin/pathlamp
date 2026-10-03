@@ -90,15 +90,16 @@ No session. Each takes `path`.
 | `fs.classify` | `path` | `text`, `document_kind` | nav 3, classify |
 | `fs.resolve` | `target`, `from` | `path`, `exists`, `anchor`, `pos`, `outside_root` | nav 2, resolve |
 
-`doc.outline` and `doc.links` are also usable in a session without
-`path`, on the current document.
+`doc.outline`, `doc.links`, `doc.text` and `doc.blocks` are also
+usable in a session without `path`, on the current document (core 2,
+session-state).
 
 ## Layer 2: session
 
 | Command | Parameters | Result | Owner |
 |---|---|---|---|
 | `session.info` | — | name, documents, current document | core 2, session-state |
-| `session.list` | — | running sessions | core 2, ctl-client |
+| `session.list` | — | running sessions; answered by the client from the runtime directory, without a socket 1004 | core 2, ctl-client |
 | `session.close` | — | — | core 2, serve-headless |
 | `session.register` | `name`, `schema?` | — | ext 5, client-commands |
 | `session.unregister` | `name` | — | ext 5, client-commands |
@@ -118,7 +119,7 @@ No session. Each takes `path`.
 | `dir.sibling` | `direction=next\|prev` | — | nav 5, sibling-step |
 | `dir.preview` | — | a job | nav 5, preview |
 | `nav.goto` | `path`, `line?`, `col?`, `offset?` | the location | nav 1, history |
-| `nav.follow` | `link` | `kind`, and `location` or `url` | nav 2, follow |
+| `nav.follow` | `link` | `kind`, and `location`, `url`, or for an image `path`, `width`, `height` | nav 2, follow |
 | `nav.update` | `line?`, `col?`, `offset?`, `top_line?`, `hscroll?` | — | nav 1, history (the client reports its cursor and view; no history entry) |
 | `nav.back`, `nav.forward` | `count=1` | the location | nav 1, history |
 | `nav.history` | — | `entries[]`, `index` | nav 1, history-list |
@@ -159,7 +160,7 @@ No session. Each takes `path`.
 | `events.subscribe` | `patterns` (on a socket connection only; elsewhere 1004) | — | core 2, events-over-socket |
 | `events.unsubscribe` | `patterns?` | — | core 2, events-over-socket |
 | `job.status`, `job.cancel` | `job` | state | core 2, jobs |
-| `job.wait` | `job`, `timeout_ms?` | the job's result | core 2, jobs |
+| `job.wait` | `job`, `timeout_ms?` | the job's result; on a socket the connection thread waits, in `codeless run` the process does | core 2, jobs |
 | `job.list` | — | jobs | core 2, jobs |
 | `user.<name>` | as declared | as declared | ext 1, user-commands |
 

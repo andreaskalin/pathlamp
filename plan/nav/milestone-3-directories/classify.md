@@ -9,15 +9,21 @@ can all decide what to do with a file the same way.
 ## Refinement
 
 * `fs.classify { path }` returns `{ text: bool, document_kind:
-  markdown | source | text | binary }`, matching the document kinds
-  in `docs/architecture.md`'s document model, plus `binary` for
-  non-text files.
+  markdown | source | text | binary }`: the document kinds a file can
+  open as (`DocumentKind` in `codeless-model`), plus `binary`, which
+  is not a document kind but a refusal.
+* It must agree with `doc.parse`. Today `doc.parse` makes a document
+  `markdown` by extension (or content when there is no extension) and
+  `text` otherwise; `source` arrives with code 1. Until then
+  `fs.classify` reports `source` for recognised source extensions and
+  `doc.parse` still opens them as `text`. This is deliberate and
+  noted in the command's description; the extension table lives in
+  `codeless-fs` and code 1 consumes it, so there is one table.
 * Decision order, per the milestone's design note: extension first —
   a short built-in table of known text extensions (`.md`, `.rs`,
   `.toml`, …) and known binary extensions (`.png`, `.o`, `.so`, …).
   When the extension is unrecognised, content is sniffed: a NUL byte
-  in the first block of the file (matching `grep-searcher`'s binary
-  heuristic, already in the approved stack for search) marks it
+  in the first block of the file marks it
   binary; its absence marks it text.
 * `document_kind` for a text file is `markdown` for `.md`, `source`
   for a recognised source extension, `text` otherwise. This story

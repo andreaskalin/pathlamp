@@ -7,15 +7,22 @@ so that I can see what is there before I decide where to go.
 
 ## Refinement
 
+* This story adds the directory part of `codeless-fs` (the crate
+  exists from nav 2's `resolve`). The `ignore` crate and, if used, a
+  natural-sort crate are new dependencies: `THIRD-PARTY.md` and
+  `cargo deny check`.
 * `fs.list { path, hidden: bool = false, ignore: bool = false, sort?
   }` returns `{ entries: [Entry] }`. `fs.stat { path }` returns one
   `Entry` for a single path, same shape.
 * `Entry { name, path, kind: file | dir | symlink | other, size:
-  Option<u64>, mtime: Option<SystemTime>, error: Option<{code,
+  Option<u64>, mtime: Option<i64>, error: Option<{code,
   message}> }`.
 * Sorting: directories first, then natural order (numeric-aware, so
   `file2` sorts before `file10`), case-insensitive. `sort` selects an
-  alternative key (name, size, mtime); the default is name.
+  alternative key (name, size, mtime, kind, the same set as
+  `dir.sort`); the default is name. `mtime` is seconds since the Unix
+  epoch (JSON-friendly and sortable); `size` and `mtime` are absent
+  for directories and entries that failed.
 * Hidden entries (dotfiles) are excluded unless `hidden = true`. This
   is a toggle, not a hard rule, unlike markless, which hides
   dotfiles unconditionally (`docs/research/markless.md`, section 4).
@@ -38,9 +45,13 @@ so that I can see what is there before I decide where to go.
       included with `hidden=true`.
 - [ ] A file matched by `.gitignore` is included by default
       (`ignore=false`) and excluded with `ignore=true`.
-- [ ] A subdirectory unreadable due to permissions appears in the
-      result as an entry with `error` set, and `fs.list` still
-      returns successfully.
+- [ ] An entry whose metadata cannot be read (a broken symbolic link)
+      appears in the result with `error` set, and `fs.list` still
+      returns successfully. A subdirectory without read permission
+      is listed as an ordinary entry.
+- [ ] `fs.list` of a path that does not exist is error 1001, and of
+      a directory it may not read is error 1003: the per-entry rule
+      does not apply to the listed directory itself.
 - [ ] `fs.stat path=…` on a single entry returns the same shape as
       the matching element of `fs.list`.
 
@@ -48,5 +59,5 @@ so that I can see what is there before I decide where to go.
 
 * **Crates:** codeless-fs, codeless-core.
 * **Commands:** fs.list, fs.stat.
-* **Depends on:** nav/milestone-1.
+* **Depends on:** resolve (nav 2; creates `codeless-fs`).
 * **Model:** sonnet.

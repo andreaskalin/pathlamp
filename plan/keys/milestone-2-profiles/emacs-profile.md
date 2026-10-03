@@ -39,41 +39,56 @@ stops failing.
   `pane.filter` and `pane.find` (`pane-filter`, tui/milestone-3). In
   the document, `f` and `/` keep their document meaning; the context
   decides.
-* Base-layer bindings are inherited and not repeated here.
+* No `ctrl-c` and no `ctrl-h` prefix sequences (decision P11):
+  `ctrl-c` is reserved for interrupt, and `ctrl-h` must mean the same
+  as `backspace`, which pages up here. B4's `ctrl-c t`, `ctrl-c b`,
+  `ctrl-x ctrl-c` and `ctrl-h m` are not bound; `t`, `q` and `f1` are
+  the paths. `ctrl-x o` and `ctrl-x d` stay as aliases (`ctrl-x` is
+  not a reserved chord).
+* Line N: a bare `g` is not bound, since `view.goto target=line` with
+  no `value` means the last line. `G` is bound as in the vi profile
+  (bare: last line; `<N> G`: line N), and `alt-g g` is its alias.
+* No bare `z` for suspend (decision P11): `ctrl-z` suspends and the
+  lint counts `:` as its unmodified path. The breadcrumbs toggle is
+  not bound (decision P12).
+* The placeholder emacs keys in the code (`n`/`p` for line, `r` for
+  forward, `alt-n`/`alt-p`, `ctrl-s`) change here. Tests that use them
+  are updated in the same change; see `profile-loader`.
+* Base-layer bindings, including `f1` for help, are inherited and not
+  repeated here.
 
 Binding table (context `document` unless noted; † = intercepted by
 zellij's default configuration, alias only):
 
 | Action | Keys (primary; alias) | Command |
 |---|---|---|
-| Line down / up | `down` / `up` (†ctrl-n / †ctrl-p) | view.scroll unit=line / view.scroll unit=line count=-1 |
+| Line down / up | `down` / `up` (base; †ctrl-n / †ctrl-p) | view.scroll unit=line / view.scroll unit=line count=-1 |
 | Half page down / up | `d` / `u` (ctrl-d / ctrl-u) | view.scroll unit=half_page / view.scroll unit=half_page count=-1 |
 | Page down / up | `space` (ctrl-v) / `backspace` (`pgup`, alt-v) | view.scroll unit=page / view.scroll unit=page count=-1 |
 | Block down / up | `}` / `{` (alt-} / alt-{) | view.goto target=block direction=next / view.goto target=block direction=prev |
 | Heading down / up | `]` / `[` (†alt-n / †alt-p) | view.goto target=heading direction=next / view.goto target=heading direction=prev |
 | Percent | `<N> %` | view.goto target=percent (the count is the value) |
 | Top / bottom | `<` / `>` (`home` / `end`, alt-&lt; / alt-&gt;) | view.goto target=top / view.goto target=bottom |
-| Line N | `<N> g` (alt-g g) | view.goto target=line |
+| Last line, or line N | `G` (`<N> G`, alt-g g) | view.goto target=line |
 | Next / prev link | `tab` / `F` (shift-tab) | view.goto target=link direction=next / view.goto target=link direction=prev |
 | Search forward / back | `/` / `?` | prompt.open kind=search direction=forward / prompt.open kind=search direction=backward |
 | Next / prev match | `n` / `N` | search.next / search.prev |
 | Link hints | `o` | hints.show |
 | Follow link | `enter` | view.follow |
 | Back / forward | `l` / `L` | nav.back / nav.forward |
-| TOC toggle / focus | `t` / `T` (ctrl-c t) | pane.toggle name="toc" / pane.focus name="toc" |
+| TOC toggle / focus | `t` / `T` | pane.toggle name="toc" / pane.focus name="toc" |
 | Directory toggle | `-` (ctrl-x d) | pane.toggle name="dir" |
 | Cycle pane focus | `w` (ctrl-x o) | pane.focus direction=next |
 | Filter / find in a pane | `f` / `/` (contexts toc, dir, history, help, results) | prompt.open kind=filter / prompt.open kind=find |
-| Breadcrumbs toggle | `b` (ctrl-c b) | config.toggle name="tui.breadcrumbs" |
 | History view | `H` | pane.toggle name="history" |
 | Select by character / by line | `v` / `V` | sel.start mode="char" / sel.start mode="line" |
 | Yank selection (context select) | `y` (alt-w) | sel.yank target=selection |
 | Yank line / location | `Y` / `c` | sel.yank target=line / sel.yank target=location |
 | Command prompt | `:` (alt-x) | prompt.open kind=command |
-| Suspend | `z` (ctrl-z) | term.suspend |
-| Quit | `q` (ctrl-x ctrl-c) | session.close |
+| Suspend | `ctrl-z` (no bare key) | term.suspend |
+| Quit | `q` (base) | session.close |
 | Redraw | `r` (ctrl-l) | view.redraw |
-| Help | `f1` (`?` is search; ctrl-h m) | pane.toggle name="help" |
+| Help | `f1` (base; `?` is search) | pane.toggle name="help" |
 
 ## Acceptance criteria
 
@@ -89,6 +104,13 @@ zellij's default configuration, alias only):
       profile, confirming `ctrl-s` is not bound at all.
 - [ ] `keys.feed keys="r"` dispatches `view.redraw`, not a navigation
       command.
+- [ ] `keys.feed keys="G"` dispatches `view.goto target=line`;
+      `keys.feed keys="g"` dispatches nothing; `keys.feed keys="ctrl-z"`
+      dispatches `term.suspend`.
+- [ ] No binding in the emacs profile starts with `ctrl-c` or
+      `ctrl-h`.
+- [ ] The phase-1 tests that used the placeholder emacs keys are
+      migrated and pass.
 - [ ] `codeless run keys.lint` reports zero errors for the emacs
       profile.
 - [ ] `codeless run keys.effective context=document` origin-tags every
@@ -96,7 +118,9 @@ zellij's default configuration, alias only):
 
 ## Execution notes
 
-* **Crates:** codeless-config; `profiles/emacs.toml` (data file).
+* **Crates:** codeless-keymap (`profiles/emacs.toml`, data file);
+  tests in codeless-core, codeless-tui and codeless that used the
+  placeholder keys.
 * **Commands:** none new — binds existing catalogue commands.
-* **Depends on:** base-layer, keys/milestone-1.
+* **Depends on:** profile-loader, base-layer, keys/milestone-1.
 * **Model:** sonnet.

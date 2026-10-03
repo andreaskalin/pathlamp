@@ -12,43 +12,50 @@ being opened, navigation happening — without polling.
   reply, that connection receives JSON-RPC notifications shaped per
   `docs/command-api.md`
   (`{"method":"event","params":{"name":...,"seq":...,"data":...}}`)
-  for every published event whose name matches a given pattern.
+  for every published event whose name matches.
+* `events.*` are connection-level (`docs/decisions.md`, P7): the
+  dispatcher does not know the connection, so `codeless-rpc` handles
+  them on the connection thread. They are also registered in the
+  registry, with schemas, so `rpc.discover` lists them; dispatched
+  without a socket (`codeless run`, a key binding) they return 1004.
 * `events.unsubscribe`, with no patterns or a subset, ends or narrows
-  the stream without closing the connection, so a script can
-  unsubscribe and then issue an ordinary request on it.
-* Per this milestone's design notes, a client is expected to use a
-  dedicated connection for `events.subscribe`, since ordering between
-  ordinary replies and events on one connection is not guaranteed;
-  this story does not try to promise an order the design notes rule
-  out.
-* A client detects a missed event by a `seq` jump of more than one.
-  This story only guarantees `seq` is always the bus's true sequence
-  number, making that check possible; it does not implement replay.
-* Subscribing a connection registers it with `event-bus`'s in-process
-  delivery mechanism, translated into the wire notification shape by
-  `codeless-rpc`; unsubscribing or the connection closing removes the
-  registration so the bus never delivers to a dead connection.
+  the stream without closing the connection.
+* A client uses a dedicated connection for events; ordering between
+  replies and events on one connection is not promised
+  (`docs/command-api.md`, Events).
+* A client detects a missed event by a `seq` jump; `seq` is always the
+  bus's true number. No replay.
+* Subscribing registers a channel sender with the `event-bus`; a
+  closed connection is dropped on the next publish. Translation to the
+  wire shape is `codeless-rpc`'s. Publishing goes from the main loop;
+  writing to the socket is on the connection thread, so a slow reader
+  never blocks the loop.
+* The `--stream` side of `ctl` belongs to `ctl-client`.
 
 ## Acceptance criteria
 
 - [ ] A connection subscribed to `patterns=["doc.*"]` receives a
       notification with `params.name: "doc.opened"` after a second
       connection triggers `doc.open`.
-- [ ] A subscription for `nav.*` does not receive that `doc.opened`
-      event, on the same fixture.
+- [ ] A subscription for `nav.*` does not receive that event.
 - [ ] `events.unsubscribe` stops further notifications, verified by
-      triggering another `doc.open` and observing none within a
-      bounded wait.
+      another `doc.open` and a bounded wait.
 - [ ] Closing the subscribing connection does not error the server on
-      the next published event, verified by a fresh `rpc.ping` on a
-      new connection afterward.
-- [ ] Two events published in sequence arrive with `seq` values one
-      apart, and a subscriber registered after an earlier event can
-      detect the gap from its first received `seq`.
+      the next published event, verified by `rpc.ping` on a new
+      connection.
+- [ ] Two events arrive with `seq` values one apart, and a subscriber
+      registered after an earlier event can detect the gap from its
+      first `seq`.
+- [ ] `codeless run events.subscribe patterns='["doc.*"]'` returns 1004.
+- [ ] `events.subscribe` and `events.unsubscribe` are in
+      `rpc.discover`.
+- [ ] A subscriber that never reads does not delay `rpc.ping` on
+      another connection.
 
 ## Execution notes
 
-* **Crates:** codeless-rpc, codeless-command.
+* **Crates:** codeless-rpc, codeless-command, codeless-core
+  (registration with schemas).
 * **Commands:** events.subscribe, events.unsubscribe.
-* **Depends on:** socket-server, event-bus.
+* **Depends on:** socket-server, event-bus, session-state.
 * **Model:** sonnet.

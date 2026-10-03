@@ -11,7 +11,10 @@ places already visited, and the chrome — breadcrumbs and a history
 list — that shows where those places were.
 
 Phase: 2
-Depends on: tui/milestone-1, nav/milestone-2, keys/milestone-2.
+Depends on: tui/milestone-1, core/milestone-2 (the view follows the
+session's current document), nav/milestone-1 (back, forward, `nav.update`),
+nav/milestone-2 (`nav.follow`), nav/milestone-3 (`nav.breadcrumbs`),
+keys/milestone-2 (profiles as data).
 
 Demo: open `idea-review.md`, press the hints key, type a label,
 arrive at the target, press back, and be at the same place on screen
@@ -31,13 +34,21 @@ as before.
 * Going back restores the view recorded in the location (top line,
   horizontal scroll), not just the cursor.
 * Messages never block input.
+* The session holds the current location; the client reports its cursor
+  and top line with `nav.update` (decisions P1) and shows the session's
+  current document after any command that raises its generation (P3).
+  Back, forward and jump therefore need no view code of their own,
+  beyond saving the view before the jump. The top line only: horizontal
+  scroll arrives with tui 6.
+* In phase 2 the breadcrumbs bar is always shown (P12); its option and
+  key arrive with core 3.
 
 ## Stories
 
 * [ ] [Moving between links](milestone-2-navigation-ui/link-focus.md) — 3 pts
 * [ ] [Link hints](milestone-2-navigation-ui/link-hints.md) — 5 pts
-* [ ] [Back and forward](milestone-2-navigation-ui/back-and-forward.md) — 2 pts
+* [ ] [Back and forward](milestone-2-navigation-ui/back-and-forward.md) — 3 pts
 * [ ] [Breadcrumbs bar](milestone-2-navigation-ui/breadcrumbs-bar.md) — 3 pts
 * [ ] [Messages and errors](milestone-2-navigation-ui/messages.md) — 2 pts
 
-Total: 15 pts
+Total: 16 pts

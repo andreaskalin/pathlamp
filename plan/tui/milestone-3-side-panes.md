@@ -12,7 +12,10 @@ small framework (`pane.toggle`, `pane.open`, `pane.close`,
 navigation track already computes.
 
 Phase: 2
-Depends on: tui/milestone-2, nav/milestone-3.
+Depends on: tui/milestone-2, nav/milestone-3 (directory model, cursor
+memory, filter and find), keys/milestone-2 (profiles as data), and
+core/milestone-2 (the view follows the session, which dir.enter and
+history jumps rely on).
 
 Demo: toggle the table of contents; move in it; the document follows.
 Toggle the directory pane; the current file is selected; go up; the
@@ -30,13 +33,21 @@ directory just left is selected; type to filter.
   views, but the effect is guarded by `model.browse_mode`.
 * `/` in a pane searches the pane, not the document.
 * The panes draw the models from the navigation track.
+* Panes are client state. An open pane takes columns from the document
+  area, which is laid out again at the smaller width; `view.info`
+  reports the document area as `document` (rows and columns) and the
+  open panes in `panes`.
+* Key contexts: the keymap knows `document`, `toc`, `dir`, `results`,
+  `prompt`, `hints` and `select` (architecture). The history and help
+  panes use the `results` context (a list one moves in and picks from)
+  until a contract adds their own; this is an open gap.
 
 ## Stories
 
-* [ ] [Pane framework](milestone-3-side-panes/pane-framework.md) — 5 pts
+* [ ] [Pane framework](milestone-3-side-panes/pane-framework.md) — 8 pts
 * [ ] [Table of contents pane](milestone-3-side-panes/toc-pane.md) — 5 pts
 * [ ] [Directory pane](milestone-3-side-panes/dir-pane.md) — 5 pts
 * [ ] [Filter and find in panes](milestone-3-side-panes/pane-filter.md) — 5 pts
 * [ ] [History view](milestone-3-side-panes/history-view.md) — 3 pts
 
-Total: 23 pts
+Total: 26 pts

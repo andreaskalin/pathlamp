@@ -13,14 +13,18 @@ immediately before it.
   returns them, with the current entry marked.
 * `enter` on an entry calls `nav.jump index=<N>` and restores the view
   from the returned location, the same way `nav.back` does in the
-  back-and-forward story.
-* Bound in each profile: `g h` in vi, `H` in emacs. `esc` closes the
+  back-and-forward story: the session's generation changes and the loop
+  shows the document at the location (core 2).
+* Bound in each profile: `g h` in vi and an unmodified key in emacs (keys 2's data decides it;
+  vi's `H` is back). In the keymap the pane uses the `results` context
+  until a contract adds `history` (open gap). `esc` closes the
   pane without navigating.
 * Distinct from the breadcrumbs bar: this shows the whole history, not
   the chain to the current document. The pane imposes no cap beyond
   what `nav.history` returns.
-* Moving within the pane uses the same motions as the document, and
-  filter and find work in it as in the other panes.
+* Moving within the pane uses the same motions as the document. Filter
+  and find work in it as in the other panes once pane-filter is in; no
+  acceptance criterion here depends on them.
 
 ## Acceptance criteria
 
@@ -40,5 +44,7 @@ immediately before it.
 
 * **Crates:** codeless-tui.
 * **Commands:** none new (uses pane.toggle, nav.history, nav.jump).
-* **Depends on:** pane-framework, pane-filter, tui/milestone-2.
+* **Depends on:** pane-framework, tui/milestone-2; nav/milestone-1
+  (`nav.history`, `nav.jump`); keys/milestone-2. Filter and find come
+  free from pane-filter if it is done, but are not required here.
 * **Model:** sonnet.

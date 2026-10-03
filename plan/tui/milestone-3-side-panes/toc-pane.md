@@ -21,6 +21,9 @@ jump anywhere in it.
   keys act only in the directory view ("browse mode"), despite its
   documentation (`research/markless.md`, section 4; confirmed in its
   source, where the effect is guarded by `model.browse_mode`).
+* Collapse and expand are the commands `toc.collapse` and
+  `toc.expand` (`slug?`, default the heading under the pane's cursor;
+  signatures, tui 3), bound to the pane's keys.
 * Collapsing a heading hides its descendant headings from the pane's
   list without altering the document; collapse state is toc-pane
   client state, not part of `doc.outline`.
@@ -38,8 +41,8 @@ jump anywhere in it.
 - [ ] Selecting a toc entry (moving to it, then `enter` while the pane
       is focused) moves the document viewport to that heading, matching
       `view.goto target=heading`.
-- [ ] Collapsing a heading with children hides its descendant entries
-      from the rendered pane; expanding restores them, verified with
+- [ ] `toc.collapse` on a heading with children hides its descendant entries
+      from the rendered pane; `toc.expand` restores them, verified with
       `view.render` snapshots before and after.
 - [ ] Closing and reopening the pane on the same document preserves
       the collapse state set before closing.
@@ -47,6 +50,7 @@ jump anywhere in it.
 ## Execution notes
 
 * **Crates:** codeless-tui.
-* **Commands:** none new (uses pane.*, doc.outline, view.goto).
+* **Commands:** toc.expand, toc.collapse (uses pane.*, doc.outline,
+  view.goto).
 * **Depends on:** pane-framework.
 * **Model:** sonnet.

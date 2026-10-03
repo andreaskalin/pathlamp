@@ -24,15 +24,18 @@ what I am looking for without searching the document.
   the table of contents, history, help and results panes they apply the
   generic list functions of `codeless-nav` to the pane's list.
 * In a pane, `f` opens the filter prompt (`prompt.open kind=filter`)
-  and `/` the find prompt (`prompt.open kind=find`). Each keystroke in
-  the prompt calls `pane.filter` or `pane.find`. Until the prompt of
-  milestone 4 exists, the two commands are tested directly.
+  and `/` the find prompt (`prompt.open kind=find`). The prompt is
+  milestone 4's, so those bindings and their tests live there (the
+  search-ui story); this story tests the two commands directly.
+* `mode=fuzzy` is part of the signature but the fuzzy matcher is search
+  3's: until then it returns an error, and only `substring` works.
 * Clearing the filter (`esc`) restores the full list and returns the
   selection to the entry nearest where it was before filtering
   started.
-* Filtering never changes the underlying `doc.outline` or `dir.list`
+* Filtering never changes the underlying `doc.outline` or the directory document
   result, only which entries the pane currently shows.
-* Out of scope: fuzzy matching — this is a plain substring filter. The
+* Out of scope: fuzzy matching — this is a plain substring filter;
+  `mode=fuzzy` is rejected. The
   fuzzy file and heading finders are milestone 7's project-wide
   feature, not a pane-local one.
 
@@ -49,16 +52,15 @@ what I am looking for without searching the document.
       whole.
 - [ ] `pane.filter text=""` restores the full list, verified by
       comparing `view.render` before filtering and after clearing.
-- [ ] `keys.feed keys="/"` with a pane focused dispatches
-      `prompt.open kind=find`; with the document focused it dispatches
-      `prompt.open kind=search direction=forward`.
+- [ ] `pane.filter` with `mode=fuzzy` returns an error until search 3.
 - [ ] Filtering the dir pane does not change what `dir.list` or
       `doc.outline` return for the underlying directory or document,
       only the pane's rendered subset.
 
 ## Execution notes
 
-* **Crates:** codeless-tui, codeless-core.
+* **Crates:** codeless-tui.
 * **Commands:** pane.filter, pane.find.
-* **Depends on:** toc-pane, dir-pane.
+* **Depends on:** toc-pane, dir-pane; nav/milestone-3
+  (`dir.filter`, `dir.find`, the generic list functions).
 * **Model:** sonnet.

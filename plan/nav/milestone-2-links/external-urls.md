@@ -8,52 +8,38 @@ display that is not there.
 
 ## Refinement
 
+* Scope per `docs/decisions.md`, P13: in phase 2 `nav.follow` on an
+  external URL returns it and does nothing else. `clip.copy` (term 3)
+  and the `config` options (core 3) do not exist yet; copying, the
+  open policy `copy | command | ask` and the OSC 8 hyperlink belong to
+  term 3's story `external-url-policy`.
 * A link whose target is an external URL (an autolink or explicit
-  link whose target scheme is not a filesystem path, for example
-  `https://…`) is never opened as a browser navigation. A viewer
-  running on a remote machine cannot open a browser on the local one
-  anyway.
-* Policy option `nav.external_open`, read through the existing
-  `config` namespace (`config.get name=…`, `config.set name=…
-  value=…`, `docs/command-api.md`), one of `copy | command | ask`.
-  Default: `copy`.
-* `copy`: `nav.follow` copies the URL via `clip.copy` (already in the
-  command catalogue) and returns it in the result so a client can
-  show it. It is also carried in the result as the target text for
-  `codeless-term` to emit as an OSC 8 terminal hyperlink; emitting the
-  escape sequence itself is out of this track's scope.
-* `command`: `nav.follow` invokes the external command configured for
-  this purpose (the same user-command mechanism described in
-  `docs/command-api.md`'s Extension section) with the URL, and does
-  not touch the clipboard.
-* `ask`: `nav.follow` returns a result indicating confirmation is
-  needed and performs no clipboard or command action; prompting the
-  reader and re-invoking with confirmation is a client concern, out
-  of scope here.
-* Whatever the policy, `nav.follow` on an external URL never spawns a
-  browser process directly; only the explicitly configured `command`
-  policy spawns anything at all, and only what the reader configured.
+  link whose target has a URL scheme such as `https:`, `http:`,
+  `mailto:` or `ftp:`, not a filesystem path) is never opened as a
+  browser navigation, and nothing is copied, spawned or written.
+* The result is `{ kind: "external", url }` (P14), an ordinary
+  result, not an error. No location is set, no history is pushed.
+* The client shows the URL in its message line. That is tui 2's
+  `messages` story; this story only returns the data.
+* A target that looks like a Windows path (`C:\x`) or `file.md:12` is
+  not a URL: only a known scheme list followed by `:` counts.
+  The list is a constant of this story.
 
 ## Acceptance criteria
 
-- [ ] `nav.follow` on an external URL link with the default policy
-      returns a result with `data.kind = "nav.external_url"` and
-      copies the URL, observed the same way a `clip.copy` call is
-      observed.
-- [ ] With `config.set name=nav.external_open value=ask`, following
-      the same link returns a result requiring confirmation and
-      performs no clipboard or command action.
-- [ ] With `config.set name=nav.external_open value=command`,
-      following the link invokes the configured external command with
-      the URL and does not touch the clipboard.
-- [ ] For all three policy values, following an external URL link
-      never spawns any process other than the one configured under
-      the `command` policy.
+- [ ] `nav.follow` on an `https://…` link returns `kind = "external"`
+      and `url` equal to the target, and sets no location.
+- [ ] After following an external link, `nav.history` has the same
+      entries as before.
+- [ ] `nav.follow` on a `mailto:` link returns `kind = "external"`;
+      on `docs/a.md:12` it does not.
+- [ ] Following an external link spawns no process and touches no
+      clipboard (a test registers no `clip.copy` and the call still
+      succeeds).
 
 ## Execution notes
 
 * **Crates:** codeless-nav, codeless-core.
-* **Commands:** nav.follow (extended), config.get, config.set,
-  clip.copy.
+* **Commands:** nav.follow (extended).
 * **Depends on:** follow.
 * **Model:** sonnet.

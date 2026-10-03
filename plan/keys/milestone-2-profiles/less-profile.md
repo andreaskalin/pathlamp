@@ -28,10 +28,21 @@ emacs conventions.
   ambiguous with an `alt-u` binding, per the `sequences` story's
   esc/alt timeout. It is kept anyway because less users expect it, and
   it is the only esc-prefixed sequence this profile defines.
-* Marks: `m` then a letter sets a mark, `'` then a letter jumps to it,
-  mapped to `mark.set name=<letter>` / `mark.jump name=<letter>`,
-  matching `mark`'s catalogued signature.
-* Base-layer bindings are inherited and not repeated here.
+* Marks: `m` then a letter sets a mark, `'` then a letter jumps to it.
+  Decision P10: the bindings are `m <char>` → `mark.set name={char}`
+  and `' <char>` → `mark.jump name={char}`, matching `mark`'s
+  catalogued signature.
+* `esc u` needs `esc` to be a prefix; base leaves `esc` unbound, so it
+  is one. A lone `esc` then does nothing, which the resolver treats as
+  an unbound key.
+* There is no bare `z` for suspend (decision P11): `ctrl-z` suspends,
+  and the lint counts the command prompt as its unmodified path.
+  Capital `H` is an alias of `h` for help, not history as in the vi
+  profile.
+* Top and bottom: less has `g`/`G`, so a keypad without home/end loses
+  nothing.
+* Base-layer bindings, including `f1` for help, are inherited and not
+  repeated here.
 
 Binding table (context `document` unless noted; † = intercepted by
 zellij's default configuration, alias only):
@@ -48,13 +59,13 @@ zellij's default configuration, alias only):
 | Search forward / back | `/` / `?` | prompt.open kind=search direction=forward / prompt.open kind=search direction=backward |
 | Next / prev match | `n` / `N` | search.next / search.prev |
 | Filter lines | `&` | search.filter_lines |
-| Set / jump mark | `m` &lt;a-z&gt; / `'` &lt;a-z&gt; | mark.set name=&lt;x&gt; / mark.jump name=&lt;x&gt; |
+| Set / jump mark | `m <char>` / `' <char>` | mark.set name={char} / mark.jump name={char} |
 | Clear search highlight | `esc u` | search.clear |
 | Command prompt | `:` | prompt.open kind=command |
-| Help | `h` (`H`, f1) | pane.toggle name="help" |
+| Help | `h` (`H`; base: `f1`) | pane.toggle name="help" |
 | Quit | `q` | session.close |
 | Redraw | `r` (ctrl-l) | view.redraw |
-| Suspend | `z` (ctrl-z) | term.suspend |
+| Suspend | `ctrl-z` (no bare key) | term.suspend |
 
 ## Acceptance criteria
 
@@ -64,7 +75,11 @@ zellij's default configuration, alias only):
       `keys.feed keys="f"` both dispatch `view.scroll unit=page`.
 - [ ] `keys.feed keys="&"` dispatches `search.filter_lines`.
 - [ ] `keys.feed keys="m a"` dispatches `mark.set name="a"`;
-      `keys.feed keys="' a"` dispatches `mark.jump name="a"`.
+      `keys.feed keys="' a"` dispatches `mark.jump name="a"`; `m 7`
+      dispatches `mark.set name="7"`.
+- [ ] `keys.feed keys="esc u"` dispatches `search.clear`; with
+      `wait=true`, a lone `esc` dispatches nothing.
+- [ ] `keys.feed keys="ctrl-z"` dispatches `term.suspend`.
 - [ ] `codeless run keys.effective context=document` shows no binding
       for `t`, `T` or `v`.
 - [ ] `codeless run keys.lint` reports zero errors for the less
@@ -72,7 +87,7 @@ zellij's default configuration, alias only):
 
 ## Execution notes
 
-* **Crates:** codeless-config; `profiles/less.toml` (data file).
+* **Crates:** codeless-keymap (`profiles/less.toml`, data file).
 * **Commands:** none new — binds existing catalogue commands.
-* **Depends on:** base-layer, keys/milestone-1.
+* **Depends on:** profile-loader, base-layer, keys/milestone-1.
 * **Model:** sonnet.

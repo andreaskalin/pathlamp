@@ -28,9 +28,23 @@ codeless ctl --session demo session.close
   (`docs/research/terminal-compatibility.md`, section 11): a socket
   path that would exceed it fails with a clear message rather than
   being silently truncated.
-* Connection threads never touch session state directly. They forward
-  requests to the main loop over a channel and wait for the reply,
-  keeping the dispatcher single-threaded per milestone 1's design.
+* The main loop is `codeless-tui`'s `EventLoop`, which owns the
+  `Session` and a client (terminal or virtual). Connection threads
+  never touch session state: the server hands each request line to a
+  sink the binary supplies (`docs/decisions.md`, P5), the loop gets an
+  event carrying the line and a reply channel and runs
+  `wire::handle_line`, and the thread waits for the reply. The
+  dispatcher stays single-threaded, per milestone 1's design.
+  `codeless-rpc` depends on neither core nor tui.
+* One `Session` constructor for every mode: the binary's
+  `term_commands::session()` (core, `term.*`, `view.*`), so
+  `rpc.discover` and the commands available are the same under `run`,
+  the viewer and `serve --headless`.
+* Documents are keyed by resolved absolute path (P4). The session holds
+  the current location; the view shows the session's current document
+  (P1, P3).
+* `events.*` are connection-level, handled by `codeless-rpc`, and also
+  registered so that `rpc.discover` lists them (P7).
 * Events belong on a dedicated connection; ordering between replies
   and events on one connection is not guaranteed, per the i3 lesson
   recorded in `docs/research/external-scripting.md`, section 3.
@@ -41,19 +55,23 @@ codeless ctl --session demo session.close
 * Platform code for the socket lives in the `ipc` and `dirs` modules
   of `codeless-platform`, per the hard rule in `CLAUDE.md` that only
   that crate contains `cfg(unix)`/`cfg(windows)`. The core track owns
-  those two modules. `codeless-rpc` depends on `codeless-platform` and
-  not on `codeless-term`, so `codeless ctl` does not pull in the
-  terminal stack.
+  those two modules, which export their own listener and stream types
+  so that `codeless-rpc` contains no `cfg`. `codeless-rpc` depends on
+  `codeless-platform` and not on `codeless-term`, so `codeless ctl`
+  does not pull in the terminal stack.
 
 ## Stories
 
 * [ ] [Session state](milestone-2-sessions-sockets/session-state.md) — 5 pts
 * [ ] [Event bus](milestone-2-sessions-sockets/event-bus.md) — 3 pts
+* [ ] [Main-loop seam](milestone-2-sessions-sockets/main-loop-seam.md) — 2 pts
+* [ ] [View follows the session](milestone-2-sessions-sockets/view-follows-session.md) — 3 pts
 * [ ] [Socket server](milestone-2-sessions-sockets/socket-server.md) — 5 pts
-* [ ] [Headless server](milestone-2-sessions-sockets/serve-headless.md) — 3 pts
+* [ ] [Headless server](milestone-2-sessions-sockets/serve-headless.md) — 5 pts
 * [ ] [The ctl client](milestone-2-sessions-sockets/ctl-client.md) — 5 pts
-* [ ] [Events over the socket](milestone-2-sessions-sockets/events-over-socket.md) — 3 pts
-* [ ] [Jobs](milestone-2-sessions-sockets/jobs.md) — 5 pts
-* [ ] [Script examples as tests](milestone-2-sessions-sockets/script-examples.md) — 2 pts
+* [ ] [Events over the socket](milestone-2-sessions-sockets/events-over-socket.md) — 4 pts
+* [ ] [Jobs](milestone-2-sessions-sockets/jobs.md) — 6 pts
+* [ ] [Viewer socket](milestone-2-sessions-sockets/viewer-socket.md) — 2 pts
+* [ ] [Script examples as tests](milestone-2-sessions-sockets/script-examples.md) — 3 pts
 
-Total: 31 pts
+Total: 43 pts

@@ -32,8 +32,20 @@ later all work the same way.
 * Focus cycles between open panes and the document view with one
   binding, dispatching `pane.focus direction=next|prev` (`ctrl-w w` /
   `ctrl-w h`/`ctrl-w l` vi-style, `ctrl-x o` emacs, per
-  `research/web-and-navigator-ux.md`, B4); cycling never lands on a
+  `research/web-and-navigator-ux.md`, B4; each profile also gives
+  cycling an unmodified key, in keys 2's data, because the shipped
+  profiles may bind only keys reachable without modifiers); cycling never lands on a
   closed pane.
+* Panes are client (`codeless-tui`) state, not session state; the
+  `pane.*` commands are registered by `codeless-tui` with the other
+  client commands.
+* An open pane takes columns from the document area, so the document is
+  laid out again at the smaller width (`ViewState::attach` relayouts on
+  width change today; opening and resizing a pane must trigger it too).
+  `view.info` reports `document` rows and columns (decisions P18) and
+  lists the open panes in `panes`; `pane.list` is the same data.
+* While a pane has focus the keys resolve in its context (`toc`, `dir`,
+  `results`); `history` and `help` use `results` for now (open gap).
 * Panes are client (`codeless-tui`) state, not session state. Closing
   a pane does not by itself restore its prior scroll position on
   reopen unless a specific pane's story adds that.
@@ -51,8 +63,9 @@ later all work the same way.
 - [ ] `pane.open name="toc" focus=false` opens the pane without
       changing `pane.list`'s reported focus.
 - [ ] `pane.resize name="toc" width=30` changes both `pane.list`'s
-      reported width for that pane and `view.info`'s document viewport
-      width by a corresponding amount.
+      reported width for that pane and `view.info`'s `document` columns
+      by a corresponding amount, and the document is laid out again at
+      that width.
 - [ ] Cycling focus (`keys.feed keys="ctrl-w w"`) with one pane open
       alternates focus between the pane and the document, never
       landing on a closed pane.
@@ -62,8 +75,8 @@ later all work the same way.
 
 ## Execution notes
 
-* **Crates:** codeless-tui, codeless-core (pane.* command plumbing).
+* **Crates:** codeless-tui.
 * **Commands:** pane.toggle, pane.open, pane.close, pane.focus,
   pane.list, pane.resize.
-* **Depends on:** tui/milestone-2.
+* **Depends on:** tui/milestone-2; keys/milestone-2 (cycling bindings).
 * **Model:** sonnet.

@@ -81,16 +81,16 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — History and marks** ([milestone-1-history-marks.md](milestone-1-history-marks.md)) — 13 pts
+* [ ] **Milestone 1 — History and marks** ([milestone-1-history-marks.md](milestone-1-history-marks.md)) — 14 pts
   Go back. A location stack with browser semantics, and vi-style
   marks.
   Demo: open a file, jump elsewhere, go back and forward, and list
   the history stack.
-* [ ] **Milestone 2 — Links** ([milestone-2-links.md](milestone-2-links.md)) — 13 pts
+* [ ] **Milestone 2 — Links** ([milestone-2-links.md](milestone-2-links.md)) — 15 pts
   Follow any link in a document to its target, including anchors,
   line numbers and directories, and come back.
   Demo: follow a link, go back, and list broken links in a file.
-* [ ] **Milestone 3 — Directories** ([milestone-3-directories.md](milestone-3-directories.md)) — 29 pts
+* [ ] **Milestone 3 — Directories** ([milestone-3-directories.md](milestone-3-directories.md)) — 32 pts
   Directory navigation that behaves like a file manager: listing,
   classification, a tree view, filter and find, and breadcrumbs.
   Demo: open a directory, find an entry, enter and go back up, filter
@@ -107,4 +107,4 @@ Design stances:
   Demo: step to the next file without opening the directory pane,
   bookmark a directory, and list the files visited in the project.
 
-Total: 84 pts across 5 milestones.
+Total: 90 pts across 5 milestones.

@@ -8,43 +8,34 @@ forward — can drive a codeless session safely.
 
 ## Refinement
 
-* A Unix stream socket at `$XDG_RUNTIME_DIR/codeless/<session>.sock`,
-  falling back to `/tmp/codeless-<uid>/`; directory mode 0700, socket
-  mode 0600.
-* Path length is checked before binding: a path exceeding the
-  `sun_path` limit of roughly 104-108 bytes
-  (`docs/research/terminal-compatibility.md`, section 11) fails to
-  start with a message naming the path, rather than being truncated.
-* Stale socket detection: on startup, an existing socket file is
-  probed by connecting to it; no listener means it is stale and is
-  replaced; a live listener means startup fails with "session already
-  running" instead of stealing the socket.
-* Framing: one JSON object per line, matching
-  `docs/command-api.md`'s wire protocol; batch requests (a JSON array
-  on one line) produce a JSON array of responses.
-* Each connection runs on its own thread but never touches `Session`
-  state directly: it forwards the parsed request to the main loop
-  over a channel and blocks on the reply, keeping the dispatcher
-  single-threaded regardless of connection count.
-* Malformed input (invalid JSON, a non-object value, missing
-  `jsonrpc`/`method`) never crashes the server: it gets a JSON-RPC
-  parse or invalid-request error, and the connection keeps serving.
-* This story's shutdown scope is the listener only (removing the
-  bound socket file on normal exit); SIGTERM handling is
-  `serve-headless`'s job.
-* Platform-specific code — the socket path, its permissions, the
-  path length limit — lives in `codeless-platform`'s `ipc` and `dirs`
-  modules, per this milestone's design notes. The listener and framing
-  live in `codeless-rpc`.
-* Socket directory: `$XDG_RUNTIME_DIR/codeless/`; else
-  `$TMPDIR/codeless-<uid>/` (macOS); else `/tmp/codeless-<uid>/`.
+* A Unix stream socket at `$XDG_RUNTIME_DIR/codeless/<session>.sock`;
+  else `$TMPDIR/codeless-<uid>/` (macOS); else
+  `/tmp/codeless-<uid>/`. Directory mode 0700, socket mode 0600.
+* `codeless-platform` gains `ipc` and `dirs`, which export their own
+  listener and stream types (P5), so `codeless-rpc` contains no `cfg`.
+  `codeless-rpc` is the crate created by `main-loop-seam`; it takes no
+  new third-party dependency.
+* Path length is checked before binding against the limit of the
+  platform (108 on Linux, 104 on macOS; `docs/research/terminal-
+  compatibility.md`, section 11); a longer path fails to start with a
+  message naming the path, never truncated.
+* Stale socket detection: an existing socket file is probed by
+  connecting; no listener means it is stale and is replaced; a live
+  listener fails startup with "session already running".
+* Framing and batch handling are `wire::handle_line`'s, reached through
+  the sink of `main-loop-seam`. This story owns reading lines,
+  writing response lines and the connection threads, which never touch
+  the `Session`.
+* Malformed input never crashes the server; it gets the error
+  `handle_line` gives and the connection keeps serving.
+* Shutdown scope here is the listener: removing the socket file on
+  normal exit. SIGTERM is `serve-headless`'s.
 
 ## Acceptance criteria
 
 - [ ] One request followed by a newline gets exactly one JSON-RPC
-      response line.
-- [ ] A batch of two requests on one line gets a JSON array of two
-      responses, in order.
+      response line, with the sink stubbed.
+- [ ] A batch line gets one batch response line, in order.
 - [ ] Invalid JSON on a connection yields a parse-error response, and
       the same connection still answers a subsequent valid request.
 - [ ] A second server bound to the same session name while the first
@@ -54,12 +45,17 @@ forward — can drive a codeless session safely.
       cleanup succeeds, replacing the stale socket file.
 - [ ] The bound socket has mode 0600 and its directory mode 0700,
       checked with a filesystem stat.
-- [ ] A session name long enough to push the path past the
-      `sun_path` limit fails at startup, naming the path.
+- [ ] A session name long enough to push the path past the limit fails
+      at startup, naming the path; the test sets `XDG_RUNTIME_DIR` so
+      the limit is deterministic.
+- [ ] With `XDG_RUNTIME_DIR` unset the directory is
+      `/tmp/codeless-<uid>/` with mode 0700.
+- [ ] Ten connections in parallel each get their own responses in
+      order.
 
 ## Execution notes
 
 * **Crates:** codeless-rpc, codeless-platform (`ipc` and `dirs`).
 * **Commands:** none (transport only).
-* **Depends on:** session-state, event-bus.
+* **Depends on:** main-loop-seam.
 * **Model:** opus.

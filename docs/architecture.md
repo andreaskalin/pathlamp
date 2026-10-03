@@ -248,6 +248,8 @@ reload instead of trusted blindly.
   document at the location. So a jump made from a script moves the
   screen, and "the entry under the cursor" of a directory is the
   session's cursor. With several clients, the last report wins.
+  `nav.update` itself does not raise the generation, so a client's own
+  report never makes it redraw.
 - The terminal UI is client 0, in-process. It registers its view
   commands in the same dispatcher, so `view.scroll` from a script and
   the `j` key take the same path.
@@ -323,7 +325,11 @@ Platforms:
   embedded in the binary.
 - A binding may end in the pseudo-key `<char>`, which matches any
   printable key; `{char}` in its command is replaced by that key
-  (`m <char>` → `mark.set name={char}`).
+  (`m <char>` → `mark.set name={char}`). A binding for a specific key
+  wins over `<char>` at the same place in a sequence.
+- Panes use the existing contexts: the directory pane `dir`, the table
+  of contents `toc`, the history pane `results`, the help screen
+  `document`.
 - The base layer uses only safe keys: unmodified printable keys, arrows,
   PgUp/PgDn, Home/End, Enter, Esc, Tab, Space, Backspace.
 - Every command bound in a profile is reachable with unmodified keys.

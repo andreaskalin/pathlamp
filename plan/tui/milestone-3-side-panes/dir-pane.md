@@ -9,9 +9,10 @@ place.
 ## Refinement
 
 * `pane.toggle name="dir"` opens and closes it identically to the toc
-  pane (pane-framework). Content comes from `dir.open`, `dir.enter`
-  and `dir.up`, plus the per-directory cursor memory already provided
-  by `codeless-nav` (`nav/milestone-3`) — this story draws that model,
+  pane (pane-framework). Content comes from the directory document
+  `dir.open` returns, `dir.enter` and `dir.up`, plus the session's
+  cursor and the per-directory cursor memory of `codeless-nav`
+  (`nav/milestone-3`; decisions P1, P17) — this story draws that model,
   it does not implement cursor memory itself.
 * The current file is selected the moment the directory pane opens,
   by opening the current file's containing directory and letting the
@@ -23,7 +24,7 @@ place.
   but rather the 1st file"). Per-directory cursor memory in
   `codeless-nav` is what makes this automatic once `dir.up` is called.
 * Entering a directory or opening a file from the pane follows the
-  same `nav.follow`/`doc.open` path as any other navigation, so
+  same `nav.goto`/`nav.follow` path as any other navigation, so
   history and back/forward work from inside the directory pane too.
 * Sort order and hidden-file visibility come from `dir.sort` and
   `dir.toggle_hidden`, not a hardcoded rule — unlike markless, which
@@ -54,5 +55,6 @@ place.
 * **Crates:** codeless-tui.
 * **Commands:** none new (uses pane.*, dir.open, dir.enter, dir.up,
   dir.sort, dir.toggle_hidden).
-* **Depends on:** pane-framework; nav/milestone-3.
+* **Depends on:** pane-framework; nav/milestone-3;
+  core/milestone-2 (the view follows the session).
 * **Model:** sonnet.

@@ -101,12 +101,12 @@ Design stances:
   paragraph and heading, suspend and quit.
   Demo: `codeless idea-review.md` in kitty → et → zellij; scroll,
   jump to top, bottom and 50 %; `ctrl-z` and `fg`; `q`.
-* [ ] **Milestone 2 — Navigation UI** ([milestone-2-navigation-ui.md](milestone-2-navigation-ui.md)) — 15 pts
+* [ ] **Milestone 2 — Navigation UI** ([milestone-2-navigation-ui.md](milestone-2-navigation-ui.md)) — 16 pts
   Follow links and come back from the keyboard, with hints beyond
   nine, a breadcrumbs bar and a history view.
   Demo: press the hints key, type a label, arrive at the target,
   press back, and land at the same place on screen as before.
-* [ ] **Milestone 3 — Side panes** ([milestone-3-side-panes.md](milestone-3-side-panes.md)) — 23 pts
+* [ ] **Milestone 3 — Side panes** ([milestone-3-side-panes.md](milestone-3-side-panes.md)) — 26 pts
   Table of contents and directory panes that open, close and take
   focus with one consistent key each.
   Demo: toggle the table of contents and move in it while the
@@ -137,4 +137,4 @@ Design stances:
   Demo: search the project for a word, results stream in, open one,
   step to the next result without returning to the list.
 
-Total: 124 pts across 7 milestones.
+Total: 128 pts across 7 milestones.

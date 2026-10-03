@@ -7,10 +7,15 @@ sensibly instead of erroring or showing garbage.
 
 ## Refinement
 
+* `nav.follow`'s result is `{ kind, location?, url? }` (P14). This
+  story adds the kinds `directory` (with `location`) and `image`
+  (with `location`-less `path`, `width?`, `height?` beside `kind`; an
+  extension of P14's shape to flag if the contract text must change).
 * A link resolving to a directory opens as a document of kind
-  `directory` (`docs/architecture.md`'s document kinds), using the
-  same open path the `directory-document` story builds. This story's
-  own scope is wiring `nav.follow` to call it.
+  `directory`, using the open path `directory-document` builds, sets
+  the current location and pushes history. A directory-listing link
+  to a subdirectory (the `directory-document` entries) is the same
+  case. This story's own scope is wiring `nav.follow` to call it.
 * A link resolving to a binary file is refused: `nav.follow` returns
   error 1003 (`docs/command-api.md`'s "not permitted" code), with
   `data.kind = "fs.binary_file"` and the file's classification (from

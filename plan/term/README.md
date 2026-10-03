@@ -97,7 +97,7 @@ Design stances:
   plus glyph sets and background detection.
   Demo: `codeless caps` shows what was detected and from where, and a
   forced `TERM=vt100` render degrades correctly.
-* [ ] **Milestone 3 — Clipboard and hyperlinks** ([milestone-3-clipboard-hyperlinks.md](milestone-3-clipboard-hyperlinks.md)) — 13 pts
+* [ ] **Milestone 3 — Clipboard and hyperlinks** ([milestone-3-clipboard-hyperlinks.md](milestone-3-clipboard-hyperlinks.md)) — 16 pts
   Copying text from a remote host to the local clipboard over OSC 52,
   a clipboard policy that chooses OSC 52 or the native clipboard, and
   terminal hyperlinks.
@@ -114,4 +114,4 @@ Design stances:
   Demo: `TERM=vt100 codeless README.md` renders mono, ASCII, keyboard
   only.
 
-Total: 88 pts across 5 milestones.
+Total: 91 pts across 5 milestones.

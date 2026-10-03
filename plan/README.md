@@ -75,12 +75,12 @@ their `Depends on:` lines allow.
 | Phase | Name | Ends with | Stories | Points |
 |---|---|---|---|---|
 | 1 | First light | A markdown file rendered as markless would, scrolled by keyboard, suspended with Ctrl-Z | 43 | 157 |
-| 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 39 | 142 |
-| 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 46 | 161 |
+| 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 43 | 172 |
+| 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 47 | 164 |
 | 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; packages | 56 | 206 |
 | 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 25 | 107 |
 | 6 | Servers and web | Language servers, plugins, web client | 19 | 92 |
-| | **Total** | | **228** | **865** |
+| | **Total** | | **233** | **898** |
 
 The MVP is phases 1 to 3: 128 stories, 460 points.
 
@@ -106,24 +106,24 @@ All tracks are fully broken out to story files.
 * [**Core**](core/README.md) — workspace and quality gates, text
   handling, the document model, the command dispatcher, the command
   line, sessions, the control socket, events, jobs, configuration.
-  4 milestones (0–3), 84 pts.
+  4 milestones (0–3), 96 pts.
 * [**Markdown**](markdown/README.md) — markdown to model, the layout
   engine, tables that reflow, highlighting, themes, live documents.
   5 milestones, 102 pts.
 * [**Navigation**](nav/README.md) — history with positions, marks,
   links, directories with cursor memory, file names in prose,
-  file-manager conveniences. 5 milestones, 84 pts.
+  file-manager conveniences. 5 milestones, 90 pts.
 * [**Search**](search/README.md) — in-document and incremental search,
   project search with scopes, fuzzy finding. 3 milestones, 54 pts.
 * [**Terminal**](term/README.md) — capabilities, lifecycle, suspend,
   clipboard, hyperlinks, mouse, old terminals, other platforms, and the
-  pseudo-terminal test harness. 5 milestones, 88 pts.
+  pseudo-terminal test harness. 5 milestones, 91 pts.
 * [**Keys**](keys/README.md) — key model, contexts, stacked profiles
   (vi, emacs, less), user key maps, and the lint that keeps defaults
-  safe inside a multiplexer. 3 milestones, 44 pts.
+  safe inside a multiplexer. 3 milestones, 52 pts.
 * [**Terminal UI**](tui/README.md) — the document view, motions, link
   hints, panes, prompt with completion, selection, mouse, wide content,
-  pickers. 7 milestones, 124 pts.
+  pickers. 7 milestones, 128 pts.
 * [**Extension**](ext/README.md) — user commands as external programs,
   hooks, editor handoff, send to a terminal running an agent, follow an
   agent's changes, plugins. 5 milestones, 71 pts.

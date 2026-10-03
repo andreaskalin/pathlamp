@@ -8,7 +8,8 @@ filtered, searchable, expandable into a tree, and it remembers where
 the reader was in it.
 
 Phase: 2
-Depends on: nav/milestone-1, nav/milestone-2.
+Depends on: nav/milestone-1, nav/milestone-2 (and through them
+core/milestone-2 session-state).
 
 Demo:
 ```
@@ -33,6 +34,16 @@ codeless ctl nav.breadcrumbs
   one directory. Both are views of the same listing data.
 * The list filter and find are generic. The table of contents uses
   the same functions.
+* A directory is a document, so it has no cursor of its own: the
+  cursor is the session's (`docs/decisions.md`, P1, P17). The client
+  moves it with `view.*` and reports it with `nav.update`; "the entry
+  under the cursor" is the entry on the session's current line. No
+  `dir.next` or `dir.select` command exists.
+* The directory pane (tui 3) and breadcrumbs (tui 2) draw these
+  commands; they do not exist before this milestone's stories, so
+  order: listing, classify, directory-document, cursor-memory, tree,
+  filter-and-find, breadcrumbs, target-kinds (the last needs
+  `nav.follow` from nav 2).
 * Text or binary is decided by extension first, then by content (NUL
   byte heuristic on the first block).
 
@@ -40,11 +51,11 @@ codeless ctl nav.breadcrumbs
 
 * [ ] [Directory listing](milestone-3-directories/listing.md) — 5 pts
 * [ ] [File classification](milestone-3-directories/classify.md) — 3 pts
-* [ ] [Directories as documents](milestone-3-directories/directory-document.md) — 3 pts
+* [ ] [Directories as documents](milestone-3-directories/directory-document.md) — 5 pts
 * [ ] [Cursor memory](milestone-3-directories/cursor-memory.md) — 3 pts
 * [ ] [Tree view model](milestone-3-directories/tree.md) — 5 pts
 * [ ] [Filter and find](milestone-3-directories/filter-and-find.md) — 5 pts
-* [ ] [Breadcrumbs](milestone-3-directories/breadcrumbs.md) — 2 pts
+* [ ] [Breadcrumbs](milestone-3-directories/breadcrumbs.md) — 3 pts
 * [ ] [Kinds of target](milestone-3-directories/target-kinds.md) — 3 pts
 
-Total: 29 pts
+Total: 32 pts

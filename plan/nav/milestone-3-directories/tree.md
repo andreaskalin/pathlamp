@@ -12,7 +12,9 @@ so that I can see more of the tree without losing context.
   `directory` document: it fetches that entry's children with
   `fs.list` and inserts them as nested `line` blocks under the entry's
   block, using the block tree's `children` (`docs/architecture.md`'s
-  document model).
+  document model). The synthetic text of `directory-document` is
+  extended with the children's lines, indented, and ranges are
+  recomputed. The cursor stays on the expanded entry.
 * `dir.collapse { path? }` removes an expanded entry's nested blocks,
   leaving the entry itself as a single line again; `path` defaults to
   the entry under the cursor, the same as `dir.expand`.
@@ -26,6 +28,9 @@ so that I can see more of the tree without losing context.
   starts flat, and becomes a tree only through `dir.expand` calls —
   "both are views of the same listing data" with no separate mode to
   switch.
+* With a filter active (`filter-and-find`), expanded children are
+  filtered by the same text; an expanded directory with no matching
+  children stays visible.
 * An entry that no longer exists when `dir.expand` is called (removed
   after the document was opened) is marked with an error, matching
   `listing`'s "errors as entries" rule, rather than failing the whole

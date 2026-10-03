@@ -11,13 +11,21 @@ so that I don't lose my place among dozens of siblings.
   this is a deliberate fix for a papercut the owner named directly in
   `prompt.md` ("left arrow/h in dir view does not focus on the dir we
   just left, but rather the 1st file").
-* `dir.enter {}` opens the directory entry currently under the
-  cursor in the open `directory` document (error 1001 if it is not a
-  directory entry), records the cursor's current entry against the
-  directory being left, and pushes history through the shared push
-  function from milestone 1 — entering a directory is a jump.
-* `dir.up {}` opens the parent directory and restores the cursor to
-  the entry recorded for the directory just left, if any.
+* The cursor is the session's (P1, P17): the entry on the current
+  location's line in the open `directory` document, as last reported
+  by `nav.update` or set by a command. This story adds no cursor
+  command.
+* `dir.enter {}` opens the directory entry under the cursor (error
+  1001 if there is none or it is not a directory; a file entry is
+  `nav.follow`'s), records the entry name against the directory being
+  left, and pushes history through the shared push function from
+  milestone 1 — entering a directory is a jump. The new directory's
+  cursor is its remembered entry, else its first.
+* `dir.up {}` opens the parent directory (a jump, pushed like
+  `dir.enter`) and puts the cursor on the entry recorded for the
+  directory just left, if any. At the filesystem root it is error
+  1002, `data.kind = "dir.at_root"`. Both commands set the current
+  location and raise its generation.
 * Cursor position is stored by entry name, not index: a fresh
   `fs.list` on re-entry may reorder or filter differently (for
   example the hidden-files toggle changed in between), so matching by
@@ -28,6 +36,9 @@ so that I don't lose my place among dozens of siblings.
 
 ## Acceptance criteria
 
+- [ ] The base layer binds `enter` → `dir.enter` and `backspace` →
+      `dir.up` in the `dir` context (keys 2 left them out until these
+      commands exist); `keys.effective context=dir` shows both.
 - [ ] `dir.enter` on a directory entry opens it and pushes the
       previous directory's location onto history.
 - [ ] `dir.up` from inside a subdirectory returns to the parent with

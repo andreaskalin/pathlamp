@@ -51,6 +51,11 @@ commit to it.
 - [ ] `view.render` highlights every match in the visible range
       distinctly from unmatched text, checked against `search.matches`
       for that range, in an insta snapshot.
+- [ ] `keys.feed keys="/"` with a pane focused dispatches
+      `prompt.open kind=find`; with the document focused it dispatches
+      `prompt.open kind=search direction=forward`. (Moved from tui 3's
+      pane-filter; `f` likewise opens `prompt.open kind=filter` in a
+      pane.)
 - [ ] `keys.feed keys="n"` after a completed search calls `search.next`,
       observed as a changed cursor location without reopening the
       prompt (no `prompt.open` call recorded).

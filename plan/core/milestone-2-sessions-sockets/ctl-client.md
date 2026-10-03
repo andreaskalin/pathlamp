@@ -8,58 +8,58 @@ small command-line tool.
 
 ## Refinement
 
-* Discovery order, per `docs/command-api.md`: `--socket PATH`
-  explicitly; else `--session NAME` resolved to the standard socket
-  path; else `$CODELESS_SOCKET`; else, if exactly one session is
-  running, that one; otherwise an error listing the running sessions.
+* Discovery order, per `docs/command-api.md`: `--socket PATH`; else
+  `--session NAME` resolved to the standard socket path; else
+  `$CODELESS_SOCKET`; else, if exactly one session is running, that
+  one; otherwise an error listing the running sessions.
+* `KEY=VALUE`, `--json`, `--raw` and the output rules are those of
+  `codeless run`; the parameter parsing and `raw_text` are shared, not
+  copied. The client code in `codeless-rpc` must not pull in the
+  terminal stack.
 * `--batch` reads JSON-RPC requests from stdin, one per line, writes
-  one response per line, and exits once stdin closes — the same
-  behaviour `codeless run --batch` has, sent to a running server.
+  one response per line, and exits once stdin closes.
 * `--stream` keeps the connection open after the first response,
-  printing further notification lines as they arrive; this is the
-  one mode that does not exit immediately, used for coprocesses and
-  `events.subscribe`.
-* `--raw` behaves as in `codeless run`: an unquoted string, or one
-  line per element for an array-of-strings result.
-* Exit statuses per `docs/command-api.md`: 0 success, 1 command error
-  (error to stderr), 2 usage error, 3 no session found or cannot
-  connect — the status `run` never needs, since it always has its own
-  session.
+  printing notification lines as they arrive; the one mode that does
+  not exit immediately.
+* Exit statuses per `docs/command-api.md`: 0, 1 (error object to
+  stderr), 2 usage, 3 no session found or cannot connect.
 * The client sends its request(s), reads the matching response(s) by
-  `id`, and closes immediately outside `--stream` mode — avoiding the
-  roughly 0.5 s per-call cost a generic tool such as `socat` pays
-  against a server that keeps the connection open
-  (`docs/research/external-scripting.md`, section 9).
-* `session.list` is added here, not in `session-state`, since it
-  enumerates sessions at the socket-discovery level rather than
-  documents within one session; it is what an ambiguous `codeless
-  ctl` invocation reports.
+  `id`, and closes at once outside `--stream`, avoiding the `socat`
+  cost (`docs/research/external-scripting.md`, section 9).
+* `session.list` is answered by the client side (`codeless-rpc`),
+  which lists the socket directory and probes each socket, not by the
+  `Session`, since it enumerates sessions. It is registered in the
+  registry for `rpc.discover` (as `events.*` are) and returns 1004
+  when dispatched without a socket.
+* `--wait` is added by `jobs`.
 
 ## Acceptance criteria
 
 - [ ] `codeless ctl --session t1 rpc.ping` against a running headless
-      server exits 0 and returns well within the 0.5 s `socat`
-      baseline, verified by timing the call.
+      server exits 0 and finishes well within 0.5 s, verified by
+      timing the call.
 - [ ] `CODELESS_SOCKET=<path> codeless ctl rpc.ping`, with no other
-      flag, resolves the socket from the environment and succeeds.
+      flag, succeeds.
 - [ ] With no session running, `codeless ctl rpc.ping` exits 3, naming
       the problem as no session found.
 - [ ] With two sessions running and no `--session`/`--socket`,
       `codeless ctl rpc.ping` fails, listing both session names.
-- [ ] `codeless ctl --session t1 doc.parse path=prompt.md --raw`
-      prints one line per array element, matching `run`'s behaviour.
+- [ ] `codeless ctl --session t1 doc.text path=prompt.md --raw` prints
+      the same text `codeless run doc.text path=prompt.md --raw`
+      prints.
 - [ ] A batched `rpc.ping` request piped to `codeless ctl --session t1
       --batch` prints one response line with the matching `id`.
 - [ ] `codeless ctl --session t1 session.list` reports exactly the
-      running sessions, checked against two headless servers under
-      different names.
-- [ ] `codeless ctl term.suspend` and `codeless ctl view.redraw` reach
-      those commands in a headless session (moved here from
-      term/milestone-1 `suspend` and `resize-and-redraw`).
+      running sessions, checked against two headless servers.
+- [ ] `session.list` is in `rpc.discover`.
+- [ ] `codeless ctl --session t1 view.redraw` succeeds in a headless
+      session, and `codeless ctl --session t1 term.suspend` returns
+      1006 `term.no_terminal` (exit 1): there is no terminal. (Moved
+      here from term/milestone-1 `suspend` and `resize-and-redraw`.)
 
 ## Execution notes
 
-* **Crates:** codeless-rpc, codeless.
+* **Crates:** codeless-rpc (client, `session.list`), codeless.
 * **Commands:** session.list.
-* **Depends on:** socket-server.
+* **Depends on:** serve-headless.
 * **Model:** sonnet.

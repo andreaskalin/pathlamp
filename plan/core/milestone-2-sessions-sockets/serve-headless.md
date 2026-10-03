@@ -8,66 +8,53 @@ future terminal UI would, without needing a tty.
 
 ## Refinement
 
-* `codeless serve --headless --session NAME --size WxH` starts a
-  `Session`, the socket listener from `socket-server`, and a virtual
-  client of the given size, matching the mode table in
-  `docs/architecture.md` ("codeless serve --headless: core yes, UI
-  virtual client, socket yes").
-* The virtual client is the minimal thing that makes `Session` valid
-  to operate on: a client id and a size, with no rendering behaviour
-  required yet (view commands and `view.render` are a later track's
-  concern; this story only provides the client the session can be
-  attached to).
-* `--size WxH` (for example `100x30`) sets the virtual client's
-  width and height; it is required, since headless mode has no
-  terminal to query a size from.
-* `view.resize width=... height=...` changes the virtual client's size
-  after startup, since a script may want to test behaviour at more
-  than one size without restarting the server. It is a layer-3 (view)
-  command scoped to the calling client, per `docs/command-api.md`; in
-  headless mode the virtual client is the only client, so it always
-  has one to act on and never returns error 1006 here.
-* Clean shutdown on two triggers: receiving SIGTERM, and receiving a
-  `session.close` command over the socket. Both run the same shutdown
-  path: stop accepting new connections, let in-flight requests
-  finish, remove the bound socket file, and exit process code 0.
-* `session.close` is dispatched like any other command and returns a
-  response before the process exits, so a client issuing it gets
-  confirmation rather than a broken pipe.
-* On unclean termination (the process killed with SIGKILL, which
-  cannot be caught), the socket file is left behind; `socket-server`'s
-  stale-socket detection is what makes the next `serve --headless`
-  recover from that, not this story.
-* Out of scope: SIGHUP, suspend/resume and any other terminal
-  lifecycle signal — those belong to the terminal UI's own lifecycle
-  handling in a later track, since a headless server has no terminal
-  to suspend.
+* `codeless serve --headless --session NAME --size WxH` builds
+  `term_commands::session()`, an `EventLoop` over it with
+  `Client::new_virtual(caps)` at the given size (`Caps` are the
+  defaults, not detected), and the socket server from `socket-server`,
+  with the sink of `main-loop-seam`. This is the "virtual client" of
+  `docs/architecture.md`; it already exists in `codeless-tui`.
+* `--size WxH` is required, since headless mode has no terminal to
+  query.
+* `view.resize width=... height=...` is a `view.*` command registered
+  by `codeless-tui`, which owns `ViewState`. It calls
+  `ViewState::attach` with the new size (the same path a terminal
+  resize takes, so the document is laid out again and a full redraw is
+  asked for). In headless mode the virtual client always exists, so it
+  is never 1006 here; under `codeless run` it is 1006 as other `view.*`
+  commands are.
+* Clean shutdown on two triggers: SIGTERM (via
+  `codeless_platform::signals::listen`) and `session.close` over the
+  socket (the loop's `Turn::Closed`). Both stop accepting connections,
+  let the queued requests finish, remove the socket file and exit 0.
+* `session.close` already exists as a command; its response must reach
+  the client before the process exits.
+* After SIGKILL the socket file stays; `socket-server`'s stale-socket
+  detection is what lets the next start recover.
+* Out of scope: SIGHUP and suspend, which belong to the terminal UI.
 
 ## Acceptance criteria
 
 - [ ] `codeless serve --headless --session t1 --size 100x30` binds a
-      socket reachable by `codeless ctl --session t1 rpc.ping`, which
-      returns a successful result.
-- [ ] Sending SIGTERM to the server process causes it to exit 0
-      within a bounded time, and the socket file at
-      `$XDG_RUNTIME_DIR/codeless/t1.sock` no longer exists afterward.
-- [ ] `codeless ctl --session t1 session.close` returns a success
-      result and the server process exits 0 shortly after.
-- [ ] A request in flight when `session.close` is received (issued
-      concurrently in the test) receives its response before the
+      socket reachable by `rpc.ping` through a raw client in the test,
+      which returns a successful result.
+- [ ] SIGTERM makes the server exit 0 within a bounded time, and the
+      socket file no longer exists.
+- [ ] `session.close` over the socket returns a success result, and the
+      server process then exits 0.
+- [ ] A request queued before `session.close` is answered before the
       socket disappears.
 - [ ] Starting the server without `--size` fails with a usage error
-      (exit 2) rather than starting with an undefined virtual client
-      size.
-- [ ] `codeless ctl --session t1 view.resize width=80 height=24`
-      returns success, and a subsequent `view.info` (once the view
-      track adds it) or, within this story's own test, an internal
-      query of the virtual client's size reports 80x24.
+      (exit 2).
+- [ ] `view.resize width=80 height=24` returns success and `view.info`
+      then reports 80x24; `view.render` has 24 rows.
+- [ ] After `doc.open`, `view.render` over the socket shows the
+      document (relies on `view-follows-session`).
+- [ ] `view.resize` under `codeless run` returns 1006.
 
 ## Execution notes
 
-* **Crates:** codeless, codeless-core.
-* **Commands:** session.close (dispatch handling; the CLI invocation
-  itself is not a dispatcher command), view.resize (new).
-* **Depends on:** socket-server, session-state.
+* **Crates:** codeless, codeless-tui (`view.resize`).
+* **Commands:** view.resize (new); session.close is existing.
+* **Depends on:** socket-server, view-follows-session.
 * **Model:** sonnet.

@@ -18,9 +18,13 @@ nine.
   currently focused in the calling client by calling the existing
   `nav.follow link=<id>` with that link's id, and returns error 1002
   when no link is focused.
-* Only links with a visible source range, per `codeless-layout`'s
-  position map, are candidates — a link scrolled off-screen is skipped
-  until the user scrolls to it, so focus movement stays predictable.
+* Only links with a run on a visible layout line are candidates
+  (`Run.link` carries the link id; no position map is needed) — a link
+  scrolled off-screen is skipped until the user scrolls to it, so focus
+  movement stays predictable. A link wrapped over several lines is one
+  link. Focus is cleared when the document changes or relayouts.
+* `view.goto target=link` extends tui 1's `view.goto` in `motion.rs`
+  (the signatures already list it; owner tui 2).
 * `tab` / `shift-tab` and `enter` are bindings in both the vi and
   emacs profiles (`research/web-and-navigator-ux.md`, B4). `tab` and
   `ctrl-i` are the same byte without the kitty keyboard protocol, and
@@ -48,15 +52,18 @@ nine.
       link=<id>` for that link and returns the changed location;
       called with no link focused, it returns error 1002.
 - [ ] A link outside the current viewport is not selected by next/prev
-      focus, checked against `doc.links` filtered by the viewport's
-      source range.
+      focus, checked against the `Run.link` ids of the
+      visible layout lines.
 - [ ] `view.render` shows the focused link in a visually distinct
       style from unfocused links, in an insta snapshot.
 
 ## Execution notes
 
-* **Crates:** codeless-core, codeless-tui, codeless-keymap.
+* **Crates:** codeless-tui (`view.follow` is registered with
+  `register_with_context`, so it can call `nav.follow`); the bindings
+  are keys 2's profile data.
 * **Commands:** view.goto (extended with target=link), view.follow
   (new).
-* **Depends on:** tui/milestone-1.
+* **Depends on:** tui/milestone-1; nav/milestone-2 (`nav.follow`);
+  keys/milestone-2.
 * **Model:** sonnet.

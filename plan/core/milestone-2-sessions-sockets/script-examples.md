@@ -7,53 +7,52 @@ not a claim in a document.
 
 ## Refinement
 
-* `examples/scripts/*.sh`: small, realistic bash scripts using
-  `codeless serve --headless`, `codeless ctl` and `codeless run`
-  against the fixture corpus from milestone 0 — for example, opening
-  a file and printing its outline-equivalent block count, or
-  subscribing to events and asserting one arrives after a triggering
-  command.
-* Each script's expected output is recorded alongside it (for
-  example `name.sh` and `name.expected`), and a `cargo xtask scripts`
-  sub-task (the placeholder left by `xtask-ci` in milestone 0) runs
-  every script and diffs its actual output against the expected file.
-* `cargo xtask ci` calls `cargo xtask scripts` as one of its
-  sub-tasks, so a script regressing is a CI failure, not something
-  noticed later.
-* Scripts start their own headless server on a session name unique to
-  the test run (to avoid colliding with a developer's own running
-  session) and clean it up (`session.close`) at the end, succeeding or
-  failing.
-* These scripts double as the seed of the scripting guide mentioned in
-  `CLAUDE.md`'s Definition of Done ("docs updated where behaviour or
-  setup changed"): each script is written to be readable on its own,
-  with a comment explaining what it demonstrates, not just to pass.
-* Out of scope: exhaustive coverage of every command; four or five
-  scripts covering `doc.open`/`doc.text`, `events.subscribe`, `--wait`
-  on a job, and `--batch` are enough to prove the mechanism for this
-  milestone. Later tracks add their own scripts as they add commands.
+* `examples/scripts/*.sh` (the directory does not exist yet): small,
+  realistic bash scripts using `codeless serve --headless`,
+  `codeless ctl` and `codeless run` against the fixture corpus from
+  milestone 0 — for example, opening a file and printing its block
+  count, or subscribing to events and asserting one arrives after a
+  triggering command.
+* Each script's expected output is recorded alongside it (`name.sh`,
+  `name.expected`). `cargo xtask scripts` already exists as a stub that
+  prints "no scripts yet" and is already in `cargo xtask ci`'s order;
+  this story replaces the stub. It builds the binary first, runs every
+  script and diffs actual output against the expected file, with a
+  timeout per script so a hung server fails the run rather than CI.
+* Each script starts its own headless server with `XDG_RUNTIME_DIR`
+  pointed at a fresh temporary directory (unique per run, short enough
+  for `sun_path`, no collision with a developer's own session) and
+  cleans it up with `session.close` in a trap, succeeding or failing.
+* Scripts double as the seed of the scripting guide: each has a comment
+  saying what it demonstrates.
+* Out of scope: exhaustive coverage. Four or five scripts covering
+  `doc.open`/`doc.text`, `events.subscribe`, `--wait` on a job
+  (against a build that registers the test job, or skipped with a clear
+  note), `--batch`, and `doc.open` then `view.render`. Later tracks add
+  their own.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask scripts` run against a clean checkout exits 0 and
-      reports each script's name as passed.
-- [ ] Deliberately editing one script's expected output file to a
-      wrong value makes `cargo xtask scripts` fail, naming that
-      script.
+- [ ] `cargo xtask scripts` on a clean checkout exits 0 and reports
+      each script's name as passed.
+- [ ] Editing one expected file to a wrong value makes `cargo xtask
+      scripts` fail, naming that script.
 - [ ] `cargo xtask ci` fails when `cargo xtask scripts` would fail
-      (verified by the same broken-expectation fixture as above, run
-      through the full `ci` entry point).
+      (same broken-expectation fixture, through the full `ci` entry).
 - [ ] At least one script exercises `events.subscribe --stream` and
       asserts an event line appears after a triggering command.
 - [ ] At least one script exercises a job with `--wait` and asserts
-      the final result, not a bare job handle, appears in its output.
-- [ ] Running the full script suite twice in a row (simulating CI
-      re-runs) succeeds both times, with no leftover socket file or
-      session preventing the second run.
+      the final result, not a bare handle.
+- [ ] At least one script opens a document and prints `view.render`.
+- [ ] A script whose server hangs fails by timeout, and leaves no
+      process or socket behind.
+- [ ] Running the suite twice in a row succeeds both times, with no
+      leftover socket file or session.
 
 ## Execution notes
 
 * **Crates:** xtask.
 * **Commands:** none (exercises existing commands only).
-* **Depends on:** ctl-client, serve-headless, events-over-socket, jobs.
-* **Model:** haiku.
+* **Depends on:** ctl-client, events-over-socket, jobs,
+  view-follows-session.
+* **Model:** sonnet.

@@ -6,7 +6,9 @@ plus a lint that keeps them that way as later tracks add commands and
 bindings.
 
 Phase: 2
-Depends on: keys/milestone-1.
+Depends on: keys/milestone-1. The profiles are data embedded in
+`codeless-keymap` (decision P9); this milestone does not wait for
+`codeless-config` (core 3).
 
 Demo:
 ```
@@ -52,6 +54,17 @@ On kitty → et → zellij → bash:
   reliable, but `shift-tab` does not survive every terminal, so each
   profile also gives "previous link" an unmodified alternative.
 * A manual redraw is bound to `ctrl-l` and `r` in every profile.
+* Suspend is `ctrl-z` in every profile and has no bare key (decision
+  P11; the user's habit stays, and a bare `z` would take a common
+  key). The lint counts the command prompt (`:`) as its unmodified
+  path, as it does for `ctrl-l`.
+* The breadcrumbs toggle needs `config.toggle`, which arrives with
+  core 3 (decision P12): no profile binds it in this milestone.
+* The emacs profile has no `ctrl-c` or `ctrl-h` prefix sequences
+  (decision P11): `ctrl-c` is reserved for interrupt, and `ctrl-h`
+  must mean the same as `backspace`.
+* A binding that takes the typed key (marks) uses `<char>` and
+  `{char}` (decision P10).
 * The profiles start small and grow: later stories in other tracks add
   bindings for the commands they introduce, in the same change that
   adds the command.
@@ -60,10 +73,11 @@ On kitty → et → zellij → bash:
 
 ## Stories
 
-* [ ] [Base layer](milestone-2-profiles/base-layer.md) — 2 pts
+* [ ] [Profile data and loader](milestone-2-profiles/profile-loader.md) — 5 pts
+* [ ] [Base layer](milestone-2-profiles/base-layer.md) — 3 pts
 * [ ] [vi profile](milestone-2-profiles/vi-profile.md) — 5 pts
 * [ ] [emacs profile](milestone-2-profiles/emacs-profile.md) — 5 pts
 * [ ] [less profile](milestone-2-profiles/less-profile.md) — 3 pts
-* [ ] [Keymap lint](milestone-2-profiles/keymap-lint.md) — 3 pts
+* [ ] [Keymap lint](milestone-2-profiles/keymap-lint.md) — 5 pts
 
-Total: 18 pts
+Total: 26 pts

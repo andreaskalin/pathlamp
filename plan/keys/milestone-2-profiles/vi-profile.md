@@ -20,7 +20,7 @@ learning a second set of chords.
   select, yank, sequence prefix, TOC) rather than less's meaning; the
   `less-profile` story keeps the less meaning instead.
 * `g` is never bound to a command by itself, only as a sequence
-  prefix (`g g`, `g b`, `g h`, `g y`, `g ?`) — nothing is lost by waiting for
+  prefix (`g g`, `g h`, `g y`, `g ?`) — nothing is lost by waiting for
   the second key, so the pending-sequence timeout never triggers on
   ordinary use.
 * `enter` follows the focused link via `view.follow`.
@@ -34,8 +34,16 @@ learning a second set of chords.
   `pane.filter` and `pane.find` (`pane-filter`, tui/milestone-3). In
   the document, `f` and `/` keep their document meaning; the context
   decides.
-* Base-layer bindings (arrows, pgup/pgdn, home/end, `q`, `esc`, `f1`)
-  are inherited and not repeated here.
+* `H` and `L` are history back and forward, which takes them from vi's
+  screen-top and screen-bottom; a deliberate choice for a reader.
+* There is no bare `z` for suspend (decision P11): `ctrl-z` suspends,
+  and the lint counts the command prompt as its unmodified path.
+* The breadcrumbs toggle is not bound (decision P12; `config.toggle`
+  arrives with core 3).
+* Base-layer bindings (arrows, pgup/pgdn, home/end, `q`, `f1`) are
+  inherited and not repeated here, and so is `f1` for help.
+* Every top, bottom and page movement here has a letter or punctuation
+  key, so a keypad without home/end/pgup/pgdn loses nothing.
 
 Binding table (context `document` unless noted; † = intercepted by
 zellij's default configuration, alias only):
@@ -43,7 +51,7 @@ zellij's default configuration, alias only):
 | Action | Keys (primary; alias) | Command |
 |---|---|---|
 | Line down / up | `j` / `k` | view.scroll unit=line / view.scroll unit=line count=-1 |
-| Half page down / up | `d` / `u` (†ctrl-d / †ctrl-u) | view.scroll unit=half_page / view.scroll unit=half_page count=-1 |
+| Half page down / up | `d` / `u` (ctrl-d / ctrl-u) | view.scroll unit=half_page / view.scroll unit=half_page count=-1 |
 | Page down / up | `space` / `b` (ctrl-f / †ctrl-b) | view.scroll unit=page / view.scroll unit=page count=-1 |
 | Block down / up | `}` / `{` | view.goto target=block direction=next / view.goto target=block direction=prev |
 | Heading down / up | `] ]` / `[ [` | view.goto target=heading direction=next / view.goto target=heading direction=prev |
@@ -59,24 +67,27 @@ zellij's default configuration, alias only):
 | Directory toggle | `-` | pane.toggle name="dir" |
 | Cycle pane focus | `w` (ctrl-w w) | pane.focus direction=next |
 | Filter / find in a pane | `f` / `/` (contexts toc, dir, history, help, results) | prompt.open kind=filter / prompt.open kind=find |
-| Breadcrumbs toggle | `g b` | config.toggle name="tui.breadcrumbs" |
 | History view | `g h` | pane.toggle name="history" |
 | Select by character / by line | `v` / `V` | sel.start mode="char" / sel.start mode="line" |
 | Yank selection (context select) | `y` | sel.yank target=selection |
 | Yank line / location | `Y` / `g y` | sel.yank target=line / sel.yank target=location |
 | Command prompt | `:` | prompt.open kind=command |
-| Suspend | `z` (ctrl-z) | term.suspend |
+| Suspend | `ctrl-z` (no bare key) | term.suspend |
 | Quit | `q` (`Z Z`) | session.close |
 | Redraw | `r` (ctrl-l) | view.redraw |
-| Help | `f1` (`g ?`) | pane.toggle name="help" |
+| Help | `g ?` (base: `f1`) | pane.toggle name="help" |
 
 ## Acceptance criteria
 
 - [ ] `codeless run keys.profile name=vi` then
       `codeless run keys.feed keys="j"` dispatches
       `view.scroll unit=line`.
-- [ ] `keys.feed keys="g g"` dispatches `view.goto target=top`;
-      `keys.feed keys="G"` dispatches `view.goto target=bottom`.
+- [ ] `keys.feed keys="g g"` dispatches `view.goto target=line
+      value=1`; `keys.feed keys="G"` dispatches `view.goto
+      target=line`; `keys.feed keys="1 2 0 G"` dispatches
+      `view.goto target=line value=120` (the count replaces `value`).
+- [ ] `keys.feed keys="ctrl-z"` dispatches `term.suspend`, and no
+      unmodified key is bound to it.
 - [ ] `keys.feed keys="f"` dispatches `hints.show`; `keys.feed
       keys="L"` dispatches `nav.forward`.
 - [ ] `keys.feed keys="tab"` dispatches `view.goto target=link
@@ -90,11 +101,13 @@ zellij's default configuration, alias only):
 - [ ] `codeless run keys.lint` reports zero errors for the vi profile.
 - [ ] `codeless run keys.effective context=document` origin-tags every
       row of the table above as `profile:vi`, and the inherited rows
-      as `base`.
+      (including `f1`) as `base`.
+- [ ] The vi profile lives in `profiles/vi.toml`; the phase-1 tests
+      that use vi keys still pass.
 
 ## Execution notes
 
-* **Crates:** codeless-config; `profiles/vi.toml` (data file).
+* **Crates:** codeless-keymap (`profiles/vi.toml`, data file).
 * **Commands:** none new — binds existing catalogue commands.
-* **Depends on:** base-layer, keys/milestone-1.
+* **Depends on:** profile-loader, base-layer, keys/milestone-1.
 * **Model:** sonnet.
