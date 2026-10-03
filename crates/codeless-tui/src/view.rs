@@ -76,6 +76,9 @@ pub struct ViewState {
     /// The message the status line shows; sanitised when drawn.
     pub(crate) message: Option<String>,
     pub(crate) theme: Theme,
+    /// The generation of the session's location the view last showed;
+    /// see [`follow`].
+    shown: u64,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -98,6 +101,7 @@ impl Default for ViewState {
             pending: String::new(),
             message: None,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
+            shown: 0,
         }
     }
 }
@@ -127,7 +131,7 @@ impl ViewState {
         self.margin = margin;
     }
 
-    /// Sets the path the status line shows, or none. [`open_file`] sets
+    /// Sets the path the status line shows, or none. [`follow`] sets
     /// the path it opened; a client that opens a document itself, with
     /// [`ViewState::open`], says what to show.
     pub fn set_path(&mut self, path: Option<String>) {
@@ -203,8 +207,8 @@ impl ViewState {
     /// `{ document }`), to be laid out with `glyphs`, and shows it from
     /// the top.
     ///
-    /// Until documents are opened in the session (`doc.open`, core
-    /// milestone 2) this is how a client opens one; see [`open_file`].
+    /// This is the layout step of [`follow`], which opens what the
+    /// session's `doc.open` made current.
     ///
     /// # Errors
     ///
@@ -233,6 +237,29 @@ impl ViewState {
         self.relayout();
         self.settle();
         Ok(())
+    }
+
+    /// Shows an empty document.
+    fn clear(&mut self) {
+        self.document = None;
+        self.path = None;
+        self.top = 0;
+        self.cursor = 0;
+        self.relayout();
+    }
+
+    /// Puts the top and the cursor on the first layout line that starts
+    /// at or after source line `line` (from 1).
+    fn show_line(&mut self, line: usize) {
+        let index = self
+            .layout
+            .lines
+            .iter()
+            .position(|l| l.source.start.line >= line)
+            .unwrap_or(0);
+        self.top = index;
+        self.cursor = index;
+        self.settle();
     }
 
     /// Shows every class in `theme`'s styles from the next frame on.
@@ -267,24 +294,55 @@ impl ViewState {
     }
 }
 
-/// Opens the file at `path` in the view of `session`: `doc.parse`, then
-/// [`ViewState::open`].
+/// Brings the view up to date with the session's current location: if
+/// its generation (`session.info`) differs from the one the view last
+/// showed, the current document is laid out (`doc.parse` of the
+/// location's path) and its top and cursor are put at the location;
+/// with no current document the view is empty. Otherwise the view is
+/// untouched. The document itself belongs to the session (`doc.open`).
 ///
-/// # Errors
-///
-/// `doc.parse`'s: `1001 doc.not_found`, `1003 doc.unreadable`.
+/// A document that cannot be read leaves an empty view and its error
+/// message in the status line.
 ///
 /// # Panics
 ///
 /// When `session` was built without [`register`].
-pub fn open_file(session: &mut Session, path: &str, glyphs: Glyphs) -> Result<(), Error> {
-    let parsed = session.dispatch("doc.parse", json!({ "path": path }))?;
-    let view = session
+pub fn follow(session: &mut Session) {
+    let info = session
+        .dispatch("session.info", json!({}))
+        .expect("session.info takes no parameters");
+    let generation = info["generation"].as_u64().unwrap_or(0);
+    if view_state(session).shown == generation {
+        return;
+    }
+    let location = &info["location"];
+    let shown = match location["path"].as_str() {
+        None => Ok(()),
+        Some(path) => session
+            .dispatch("doc.parse", json!({ "path": path }))
+            .and_then(|parsed| {
+                let line = location["pos"]["line"].as_u64().unwrap_or(1);
+                let view = view_state(session);
+                view.open(parsed, view.glyphs)?;
+                view.set_path(Some(path.to_owned()));
+                view.show_line(usize::try_from(line).unwrap_or(1));
+                Ok(())
+            }),
+    };
+    let view = view_state(session);
+    view.shown = generation;
+    if let Err(error) = shown {
+        view.clear();
+        view.set_message(Some(error.message().to_owned()));
+    } else if location.is_null() {
+        view.clear();
+    }
+}
+
+fn view_state(session: &mut Session) -> &mut ViewState {
+    session
         .state_mut::<ViewState>()
-        .expect("the session has the view extension (codeless_tui::register)");
-    view.open(parsed, glyphs)?;
-    view.set_path(Some(path.to_owned()));
-    Ok(())
+        .expect("the session has the view extension (codeless_tui::register)")
 }
 
 /// Renders the view at `size`: the layout lines from the top line on,

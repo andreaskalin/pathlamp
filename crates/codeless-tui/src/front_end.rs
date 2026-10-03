@@ -23,6 +23,7 @@ use codeless_core::command::Error;
 use codeless_core::runtime::{self, FrontEnd, Runtime};
 use codeless_layout::Glyphs;
 use codeless_term::suspend;
+use serde_json::json;
 
 use crate::redraw::Requested;
 use crate::view::{self, ViewState};
@@ -47,6 +48,7 @@ impl FrontEnd for Client {
     }
 
     fn dispatched(&mut self, session: &mut Session) -> bool {
+        view::follow(session);
         let pending = session.pending_keys();
         view_of(session).set_pending(pending);
         let requested = session
@@ -75,8 +77,8 @@ fn view_of(session: &mut Session) -> &mut ViewState {
 
 /// What a client of the view does with its loop before running it.
 pub trait Viewing {
-    /// Opens the file at `path` in the view, laid out with `glyphs`; see
-    /// [`view::open_file`]. The next frame shows it.
+    /// Opens the file at `path` in the session (`doc.open`) and has the
+    /// view, laid out with `glyphs`, follow it. The next frame shows it.
     fn open(&mut self, path: &str, glyphs: Glyphs) -> Result<(), Error>;
 
     /// The view the client shows.
@@ -90,7 +92,11 @@ pub trait Viewing {
 
 impl Viewing for EventLoop {
     fn open(&mut self, path: &str, glyphs: Glyphs) -> Result<(), Error> {
-        view::open_file(self.session_mut(), path, glyphs)
+        let session = self.session_mut();
+        session.dispatch("doc.open", json!({ "path": path }))?;
+        view_of(session).glyphs = glyphs;
+        view::follow(session);
+        Ok(())
     }
 
     fn view_mut(&mut self) -> &mut ViewState {
