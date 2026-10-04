@@ -56,6 +56,13 @@ document = [
 ]
 
 toc = [
+    ["left", "toc.collapse"],
+    ["right", "toc.expand"],
+    ["enter", "pane.focus name=document"],
+    ["j", "view.goto target=heading direction=next"],
+    ["k", "view.goto target=heading direction=prev"],
+    ["h", "toc.collapse"],
+    ["l", "toc.expand"],
     ["f", "prompt.open kind=filter"],
     ["/", "prompt.open kind=find"],
 ]

@@ -1,0 +1,333 @@
+//! The table of contents pane: its entries, following the reading
+//! position, selecting, and `toc.collapse` and `toc.expand`.
+//!
+//! The viewer is 80 columns by 14 rows; the pane takes the first 32
+//! columns, 31 of them for entries.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
+
+use codeless_core::Session;
+use codeless_layout::Glyphs;
+use codeless_term::{Caps, Overrides, detect};
+use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
+use serde_json::{Value, json};
+
+const DOC: &str = "\
+# One
+
+intro
+
+## Two
+
+two text
+
+### Three
+
+three text
+
+### Three B
+
+three b text
+
+## Four
+
+four text
+
+# Five
+
+five text
+
+#### Six
+
+six text
+";
+
+/// The source line the first paragraph under `# Five` is on.
+const FIVE_TEXT: u64 = 21;
+/// The source line of the paragraph under `### Three`.
+const THREE_TEXT: u64 = 10;
+
+fn caps() -> Caps {
+    detect(&|_| None, &Overrides::default()).caps
+}
+
+fn temp_file(text: &str) -> PathBuf {
+    static FILES: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("codeless-tui-toc-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("{}.md", FILES.fetch_add(1, Ordering::Relaxed)));
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+fn viewing_with(text: &str, glyphs: Glyphs) -> EventLoop {
+    let session = Session::with_extensions(&[codeless_tui::register]);
+    let size = Size {
+        width: 80,
+        height: 14,
+    };
+    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
+    let path = temp_file(text);
+    event_loop.open(path.to_str().unwrap(), glyphs).unwrap();
+    event_loop.draw().unwrap();
+    event_loop
+}
+
+fn viewing() -> EventLoop {
+    viewing_with(DOC, Glyphs::Unicode)
+}
+
+fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
+    let (reply, answer) = mpsc::channel();
+    event_loop
+        .sender()
+        .send(Event::Command {
+            method: method.into(),
+            params,
+            reply: Some(reply),
+        })
+        .unwrap();
+    event_loop.turn().unwrap();
+    answer
+        .try_recv()
+        .unwrap()
+        .map_err(|error| serde_json::to_value(error).unwrap())
+}
+
+fn ok(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
+    dispatch(event_loop, method, params).unwrap()
+}
+
+fn screen(view: &mut EventLoop) -> Vec<String> {
+    serde_json::from_value(ok(view, "view.render", json!({}))["lines"].clone()).unwrap()
+}
+
+/// The pane's entries: the first 31 columns of each document row below
+/// the title, trailing blanks trimmed, and no empty rows.
+fn entries(view: &mut EventLoop) -> Vec<String> {
+    screen(view)
+        .iter()
+        .skip(1)
+        .take(12)
+        .map(|row| {
+            let pane: String = row.chars().take(31).collect();
+            pane.trim_end().to_owned()
+        })
+        .filter(|row| !row.is_empty())
+        .collect()
+}
+
+/// The pane's columns of the whole screen, for snapshots: the status
+/// line holds a path.
+fn pane_text(view: &mut EventLoop) -> String {
+    screen(view)
+        .iter()
+        .take(13)
+        .map(|row| {
+            let pane: String = row.chars().take(31).collect();
+            pane.trim_end().to_owned()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn selected(view: &mut EventLoop) -> Vec<String> {
+    entries(view)
+        .into_iter()
+        .filter(|row| row.starts_with('>'))
+        .collect()
+}
+
+fn open_toc(view: &mut EventLoop) {
+    ok(view, "pane.toggle", json!({"name": "toc"}));
+}
+
+#[test]
+fn the_pane_lists_every_heading_indented_by_level() {
+    let mut view = viewing();
+    open_toc(&mut view);
+    insta::assert_snapshot!("all_headings", pane_text(&mut view));
+}
+
+#[test]
+fn the_pane_lists_the_headings_with_ascii_glyphs() {
+    let mut view = viewing_with(DOC, Glyphs::Ascii);
+    open_toc(&mut view);
+    insta::assert_snapshot!("all_headings_ascii", pane_text(&mut view));
+}
+
+#[test]
+fn a_document_without_headings_has_an_empty_pane() {
+    let mut view = viewing_with("just text\n", Glyphs::Unicode);
+    open_toc(&mut view);
+    assert!(entries(&mut view).is_empty());
+    assert!(selected(&mut view).is_empty());
+}
+
+#[test]
+fn the_selection_follows_the_cursor_without_any_toc_command() {
+    let mut view = viewing();
+    open_toc(&mut view);
+    assert_eq!(selected(&mut view), [">▾ One"]);
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": THREE_TEXT}),
+    );
+    assert_eq!(selected(&mut view), [">      Three"]);
+    ok(&mut view, "view.goto", json!({"target": "bottom"}));
+    assert_eq!(selected(&mut view), [">        Six"]);
+    ok(&mut view, "view.goto", json!({"target": "top"}));
+    assert_eq!(selected(&mut view), [">▾ One"]);
+}
+
+#[test]
+fn the_selection_follows_while_the_pane_is_closed_and_opened() {
+    let mut view = viewing();
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": FIVE_TEXT}),
+    );
+    open_toc(&mut view);
+    assert_eq!(selected(&mut view), [">▾ Five"]);
+}
+
+#[test]
+fn enter_in_the_focused_pane_confirms_the_heading_view_goto_moved_to() {
+    let mut reference = viewing();
+    ok(
+        &mut reference,
+        "view.goto",
+        json!({"target": "heading", "direction": "next", "count": 2}),
+    );
+    let expected = ok(&mut reference, "view.info", json!({}));
+
+    let mut view = viewing();
+    open_toc(&mut view);
+    ok(&mut view, "keys.feed", json!({"keys": "j j enter"}));
+    let info = ok(&mut view, "view.info", json!({}));
+    assert_eq!(info["top"], expected["top"]);
+    assert_eq!(info["cursor"], expected["cursor"]);
+    assert_eq!(selected(&mut view), [">      Three"]);
+    assert_eq!(ok(&mut view, "pane.list", json!({}))["focus"], "document");
+}
+
+#[test]
+fn collapsing_hides_the_descendants_and_expanding_restores_them() {
+    let mut view = viewing();
+    open_toc(&mut view);
+    let before = screen(&mut view);
+    ok(&mut view, "toc.collapse", json!({"slug": "two"}));
+    insta::assert_snapshot!("two_collapsed", pane_text(&mut view));
+    assert!(!entries(&mut view).iter().any(|e| e.contains("Three")));
+    ok(&mut view, "toc.expand", json!({"slug": "two"}));
+    assert_eq!(screen(&mut view), before);
+}
+
+#[test]
+fn collapse_without_a_slug_takes_the_selected_heading() {
+    let mut view = viewing();
+    open_toc(&mut view);
+    ok(&mut view, "toc.collapse", json!({}));
+    let rows = entries(&mut view);
+    assert_eq!(rows[0], ">▸ One");
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert!(rows[1].ends_with("Five"));
+    assert!(rows[2].ends_with("Six"));
+    ok(&mut view, "toc.expand", json!({}));
+    assert_eq!(entries(&mut view).len(), 7);
+}
+
+#[test]
+fn a_selection_inside_a_collapsed_heading_shows_on_the_heading() {
+    let mut view = viewing();
+    open_toc(&mut view);
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": THREE_TEXT}),
+    );
+    ok(&mut view, "toc.collapse", json!({"slug": "one"}));
+    assert_eq!(selected(&mut view), [">▸ One"]);
+}
+
+#[test]
+fn collapsing_a_heading_without_children_changes_nothing() {
+    let mut view = viewing();
+    open_toc(&mut view);
+    let before = screen(&mut view);
+    ok(&mut view, "toc.collapse", json!({"slug": "four"}));
+    assert_eq!(screen(&mut view), before);
+}
+
+#[test]
+fn collapsing_does_not_change_the_document() {
+    let mut view = viewing();
+    open_toc(&mut view);
+    let outline = ok(&mut view, "doc.outline", json!({}));
+    let info = ok(&mut view, "view.info", json!({}));
+    ok(&mut view, "toc.collapse", json!({"slug": "one"}));
+    assert_eq!(ok(&mut view, "doc.outline", json!({})), outline);
+    assert_eq!(ok(&mut view, "view.info", json!({})), info);
+}
+
+#[test]
+fn closing_and_reopening_the_pane_keeps_what_is_collapsed() {
+    let mut view = viewing();
+    open_toc(&mut view);
+    ok(&mut view, "toc.collapse", json!({"slug": "two"}));
+    let collapsed = screen(&mut view);
+    open_toc(&mut view);
+    assert_eq!(ok(&mut view, "pane.list", json!({}))["panes"], json!([]));
+    open_toc(&mut view);
+    assert_eq!(screen(&mut view), collapsed);
+}
+
+#[test]
+fn an_unknown_slug_is_an_error() {
+    let mut view = viewing();
+    for method in ["toc.collapse", "toc.expand"] {
+        let error = dispatch(&mut view, method, json!({"slug": "nope"})).unwrap_err();
+        assert_eq!(error["data"]["kind"], "toc.unknown_heading", "{error}");
+    }
+}
+
+#[test]
+fn with_no_heading_selected_a_default_target_is_an_error() {
+    let mut view = viewing_with("text\n\n# Late\n", Glyphs::Unicode);
+    let error = dispatch(&mut view, "toc.collapse", json!({})).unwrap_err();
+    assert_eq!(error["data"]["kind"], "toc.no_heading", "{error}");
+}
+
+#[test]
+fn the_collapse_keys_of_the_pane_run_the_commands() {
+    let mut view = viewing();
+    open_toc(&mut view);
+    ok(&mut view, "keys.feed", json!({"keys": "h"}));
+    assert_eq!(entries(&mut view)[0], ">▸ One");
+    ok(&mut view, "keys.feed", json!({"keys": "l"}));
+    assert_eq!(entries(&mut view).len(), 7);
+}
+
+#[test]
+fn the_collapse_state_is_kept_per_document() {
+    let mut view = viewing();
+    open_toc(&mut view);
+    ok(&mut view, "toc.collapse", json!({"slug": "one"}));
+    let first = ok(&mut view, "doc.info", json!({}))["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let other = temp_file(DOC);
+    ok(
+        &mut view,
+        "doc.open",
+        json!({"path": other.to_str().unwrap()}),
+    );
+    assert_eq!(entries(&mut view).len(), 7, "a document of its own");
+    ok(&mut view, "doc.open", json!({"path": first}));
+    assert_eq!(entries(&mut view).len(), 3, "back on the first");
+}

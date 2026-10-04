@@ -468,7 +468,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// Draws the open panes on the `rows` rows above the status line, left
 /// to right: the title (the pane's name, in the `status` class while the
 /// pane has focus) on the first row, and a divider on the pane's last
-/// column. The body is blank; the stories of the panes draw into it.
+/// column. The body is the pane's own: the table of contents draws its entries,
+/// the others are blank until their stories.
 pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, rows: u16) {
     let divider = match view.glyphs {
         Glyphs::Unicode => "│",
@@ -486,6 +487,9 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, rows: u16) {
             let style = if focused { title } else { plain };
             buffer.set_string(x, 0, " ".repeat(room), style);
             buffer.set_stringn(x, 0, name, room, style);
+        }
+        if name == "toc" {
+            crate::toc::draw(view, buffer, x, width, rows);
         }
         for y in 0..rows {
             buffer.set_string(x + width - 1, y, divider, plain);

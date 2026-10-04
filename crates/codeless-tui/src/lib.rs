@@ -14,6 +14,7 @@
 //! * `cursor`: `view.cursor`, the current line.
 //! * `status`: the status line, the last row of the screen.
 //! * [`pane`]: side panes, `pane.toggle` and the other `pane.*` commands.
+//! * `toc`: the table of contents pane, `toc.collapse` and `toc.expand`.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
 //! * `resize`: `view.resize`, the virtual client's size.
 //! * `style`: theme styles into ratatui cell styles and back.
@@ -36,6 +37,7 @@ mod redraw;
 mod resize;
 mod status;
 mod style;
+mod toc;
 pub mod view;
 
 pub use client::{Client, Redraw};

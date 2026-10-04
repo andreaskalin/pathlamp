@@ -105,6 +105,20 @@ fn unbound_keys_dispatch_nothing() {
 }
 
 #[test]
+fn the_table_of_contents_folds_and_returns_to_the_document() {
+    let table = [
+        ("left", "toc.collapse"),
+        ("right", "toc.expand"),
+        ("enter", "pane.focus name=document"),
+    ];
+    for (keys, command) in table {
+        assert_eq!(resolve(Context::Toc, keys), [command], "{keys}");
+    }
+    // The rest is less's own.
+    assert_eq!(resolve(Context::Toc, "j"), ["view.scroll unit=line"]);
+}
+
+#[test]
 fn esc_is_only_a_prefix() {
     let bindings = less_layers().bindings(Context::Document);
     assert_eq!(bindings.lookup(&ks("esc")), Lookup::Prefix);

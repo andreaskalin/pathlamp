@@ -96,8 +96,27 @@ fn f_and_slash_open_the_pane_prompts_in_panes() {
         assert_eq!(resolve(context, "f"), ["prompt.open kind=filter"]);
         assert_eq!(resolve(context, "/"), ["prompt.open kind=find"]);
         // The rest falls through to the document.
-        assert_eq!(resolve(context, "j"), ["view.scroll unit=line"]);
+        assert_eq!(resolve(context, "d"), ["view.scroll unit=half_page"]);
     }
+    assert_eq!(resolve(Context::Dir, "j"), ["view.scroll unit=line"]);
+}
+
+#[test]
+fn the_table_of_contents_moves_by_heading_and_folds() {
+    let table = [
+        ("j", "view.goto target=heading direction=next"),
+        ("k", "view.goto target=heading direction=prev"),
+        ("h", "toc.collapse"),
+        ("l", "toc.expand"),
+        ("left", "toc.collapse"),
+        ("right", "toc.expand"),
+        ("enter", "pane.focus name=document"),
+    ];
+    for (keys, command) in table {
+        assert_eq!(resolve(Context::Toc, keys), [command], "{keys}");
+    }
+    // The arrows still move the document line by line.
+    assert_eq!(resolve(Context::Toc, "down"), ["view.scroll unit=line"]);
 }
 
 #[test]

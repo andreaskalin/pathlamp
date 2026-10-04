@@ -140,6 +140,22 @@ fn f_and_slash_open_the_pane_prompts_in_panes() {
 }
 
 #[test]
+fn the_table_of_contents_moves_by_heading_and_folds() {
+    let table = [
+        ("j", "view.goto target=heading direction=next"),
+        ("k", "view.goto target=heading direction=prev"),
+        ("tab", "toc.expand"),
+        ("shift-tab", "toc.collapse"),
+        ("left", "toc.collapse"),
+        ("right", "toc.expand"),
+        ("enter", "pane.focus name=document"),
+    ];
+    for (keys, command) in table {
+        assert_eq!(resolve(Context::Toc, keys), [command], "{keys}");
+    }
+}
+
+#[test]
 fn y_yanks_the_selection_in_select_context() {
     assert_eq!(resolve(Context::Select, "y"), ["sel.yank target=selection"]);
     assert_eq!(

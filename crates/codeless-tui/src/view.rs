@@ -31,12 +31,13 @@ use ratatui::buffer::{Buffer, CellWidth};
 use ratatui::layout::Rect;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::motion::percent_of_line;
 use crate::pane::{PaneInfo, Panes};
 use crate::style::{cell_style, overlaid};
+use crate::toc::Toc;
 
 /// A client's size in character cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +76,8 @@ pub struct ViewState {
     pub(crate) glyphs: Glyphs,
     /// The open side panes and which has focus.
     pub(crate) panes: Panes,
+    /// The outline of the open document, for the `toc` pane.
+    pub(crate) toc: Toc,
     /// The keys typed and not yet resolved, as the keymap shows them.
     pub(crate) pending: String,
     /// The id of the focused link, as `Run.link` carries it; cleared
@@ -119,6 +122,7 @@ impl Default for ViewState {
             path: None,
             glyphs: Glyphs::default(),
             panes: Panes::default(),
+            toc: Toc::default(),
             pending: String::new(),
             focus: None,
             hints: None,
@@ -416,6 +420,9 @@ pub fn follow(session: &mut Session) {
         None => view.clear(),
     }
     view.reported = view.position();
+    let path = view.path.clone();
+    let outline = session.dispatch("doc.outline", json!({})).ok();
+    view_state(session).toc.load(path, outline.as_ref());
 }
 
 fn view_state(session: &mut Session) -> &mut ViewState {
@@ -551,6 +558,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::hints::register(registry)?;
     crate::resize::register(registry)?;
     crate::pane::register(registry)?;
+    crate::toc::register(registry)?;
     registry.register_with_state(
         CommandSpec::new(
             "view.render",

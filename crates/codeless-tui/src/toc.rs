@@ -1,0 +1,246 @@
+//! The table of contents pane: the headings of the open document as
+//! `doc.outline` gives them, indented by level, with the selection on
+//! the heading the reading position is under, and `toc.collapse` and
+//! `toc.expand`.
+//!
+//! The outline is read when the view follows the session to a new
+//! document ([`Toc::load`]); it is not part of the layout. What is
+//! collapsed is client state kept per document, so it survives closing
+//! and reopening the pane and moving away from the document and back.
+//!
+//! * **Following.** The selected entry is the last heading that starts
+//!   at or before the cursor's source line, or, when that heading is
+//!   hidden by a collapsed ancestor, the ancestor. Nothing is stored:
+//!   moving the cursor (any command, `view.goto` included) is all it
+//!   takes.
+//! * **Moving in the pane** is moving the document: in the `toc`
+//!   context the keys go to `view.goto target=heading`, the one code
+//!   path to a heading, and the selection follows.
+//! * **Collapsing** a heading hides the headings below it, those that
+//!   follow it up to the next of its own level or a higher one.
+
+use std::collections::{BTreeSet, HashMap};
+
+use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_layout::Glyphs;
+use ratatui::buffer::Buffer;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::style::{cell_style, overlaid};
+use crate::view::ViewState;
+
+/// One heading of the outline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Entry {
+    level: u8,
+    slug: String,
+    text: String,
+    /// The source line, from 1, the heading starts on.
+    line: usize,
+}
+
+/// The outline of the open document and what is collapsed in it.
+#[derive(Debug, Default)]
+pub(crate) struct Toc {
+    /// The path of the document `entries` belong to.
+    path: Option<String>,
+    entries: Vec<Entry>,
+    /// The slugs collapsed, by the path of the document.
+    collapsed: HashMap<String, BTreeSet<String>>,
+}
+
+impl Toc {
+    /// Takes the headings of a `doc.outline` result for the document at
+    /// `path`; none for a result that is not one (a document with no
+    /// outline).
+    pub(crate) fn load(&mut self, path: Option<String>, outline: Option<&Value>) {
+        self.path = path;
+        self.entries = outline
+            .and_then(|o| o["headings"].as_array())
+            .map(|headings| {
+                headings
+                    .iter()
+                    .filter_map(|h| {
+                        Some(Entry {
+                            level: u8::try_from(h["level"].as_u64()?).ok()?,
+                            slug: h["slug"].as_str()?.to_owned(),
+                            text: h["text"].as_str()?.to_owned(),
+                            line: usize::try_from(h["location"]["pos"]["line"].as_u64()?).ok()?,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    }
+
+    fn collapsed(&self) -> Option<&BTreeSet<String>> {
+        self.collapsed.get(self.path.as_deref()?)
+    }
+
+    fn is_collapsed(&self, entry: &Entry) -> bool {
+        self.collapsed()
+            .is_some_and(|set| set.contains(&entry.slug))
+    }
+
+    /// Whether the heading at `index` has headings below it.
+    fn has_children(&self, index: usize) -> bool {
+        self.entries
+            .get(index + 1)
+            .is_some_and(|next| next.level > self.entries[index].level)
+    }
+
+    /// The indices of the entries the pane lists: all but those below a
+    /// collapsed heading.
+    fn visible(&self) -> Vec<usize> {
+        let mut shown = Vec::new();
+        let mut hidden_below: Option<u8> = None;
+        for (index, entry) in self.entries.iter().enumerate() {
+            if let Some(level) = hidden_below {
+                if entry.level > level {
+                    continue;
+                }
+                hidden_below = None;
+            }
+            shown.push(index);
+            if self.is_collapsed(entry) && self.has_children(index) {
+                hidden_below = Some(entry.level);
+            }
+        }
+        shown
+    }
+
+    /// The entry the reading position at source line `line` is under:
+    /// the nearest heading at or before it, or the collapsed ancestor
+    /// that hides it. `None` before the first heading.
+    fn selected(&self, line: usize) -> Option<usize> {
+        let at = self.entries.iter().rposition(|e| e.line <= line)?;
+        self.visible().into_iter().rfind(|&index| index <= at)
+    }
+
+    fn set_collapsed(&mut self, slug: &str, collapse: bool) {
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        let set = self.collapsed.entry(path).or_default();
+        if collapse {
+            set.insert(slug.to_owned());
+        } else {
+            set.remove(slug);
+        }
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct SlugParams {
+    /// The heading, by its slug in `doc.outline`; default the heading
+    /// the pane has selected.
+    slug: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Empty {}
+
+fn change(view: &mut ViewState, slug: Option<String>, collapse: bool) -> Result<Empty, Error> {
+    let slug = match slug {
+        Some(slug) => {
+            if !view.toc.entries.iter().any(|e| e.slug == slug) {
+                return Err(Error::invalid_params(
+                    "toc.unknown_heading",
+                    format!("the document has no heading with the slug `{slug}`"),
+                )
+                .with_data("slug", slug.into()));
+            }
+            slug
+        }
+        None => {
+            let line = view.cursor_source_line().unwrap_or(1);
+            let selected = view.toc.selected(line).ok_or_else(|| {
+                Error::nothing_to_do("toc.no_heading", "no heading is selected in the outline")
+            })?;
+            view.toc.entries[selected].slug.clone()
+        }
+    };
+    view.toc.set_collapsed(&slug, collapse);
+    Ok(Empty {})
+}
+
+/// Registers `toc.collapse` and `toc.expand`.
+pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register_with_state(
+        CommandSpec::new(
+            "toc.collapse",
+            Layer::View,
+            Stability::Unstable,
+            "Collapses the heading `slug` in the table of contents, default \
+             the heading selected in the pane: the headings below it are \
+             not listed until it is expanded. The document is not changed, \
+             and the state is kept for the document while it is closed and \
+             opened again. Error 1005 (toc.unknown_heading) for a slug the \
+             document has no heading for; error 1002 (toc.no_heading) with \
+             no slug and no heading at or before the cursor.",
+        ),
+        |view: &mut ViewState, p: SlugParams| change(view, p.slug, true),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "toc.expand",
+            Layer::View,
+            Stability::Unstable,
+            "Expands the heading `slug` in the table of contents, default \
+             the heading selected in the pane, showing the headings below \
+             it again. Errors as `toc.collapse`.",
+        ),
+        |view: &mut ViewState, p: SlugParams| change(view, p.slug, false),
+    )
+}
+
+/// Draws the entries into the body of a pane `width` columns wide (the
+/// last is the divider) starting at column `x`, on the rows `1..rows`:
+/// a marker column for the selection, the indent, a fold glyph for a
+/// heading with children, and the text.
+pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, rows: u16) {
+    let room = usize::from(width.saturating_sub(1));
+    let body = usize::from(rows.saturating_sub(1));
+    if room == 0 || body == 0 {
+        return;
+    }
+    let toc = &view.toc;
+    let visible = toc.visible();
+    let selected = view
+        .cursor_source_line()
+        .and_then(|line| toc.selected(line));
+    let at = selected.and_then(|s| visible.iter().position(|&i| i == s));
+    let first = at
+        .map_or(0, |at| at.saturating_sub(body / 2))
+        .min(visible.len().saturating_sub(body));
+    let (open, closed) = match view.glyphs {
+        Glyphs::Unicode => ("▾ ", "▸ "),
+        Glyphs::Basic | Glyphs::Ascii => ("- ", "+ "),
+    };
+    let plain = view.theme.resolve("text");
+    let overlay = view.theme.resolve("cursor.line");
+    for (row, &index) in (1..rows).zip(visible.iter().skip(first)) {
+        let entry = &toc.entries[index];
+        let on = selected == Some(index);
+        let style = if on { overlaid(plain, &overlay) } else { plain };
+        let style = cell_style(&style);
+        let fold = if !toc.has_children(index) {
+            "  "
+        } else if toc.is_collapsed(entry) {
+            closed
+        } else {
+            open
+        };
+        let indent = " ".repeat(2 * usize::from(entry.level.saturating_sub(1)));
+        let text: String = entry
+            .text
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
+        let line = format!("{}{indent}{fold}{text}", if on { '>' } else { ' ' });
+        buffer.set_string(x, row, " ".repeat(room), style);
+        buffer.set_stringn(x, row, line, room, style);
+    }
+}

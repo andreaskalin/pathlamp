@@ -46,6 +46,14 @@ document = [
     ["ctrl-z", "term.suspend"],
 ]
 
+# The table of contents: fold the heading selected, and back to the
+# document. The rest falls through to `document`.
+toc = [
+    ["left", "toc.collapse"],
+    ["right", "toc.expand"],
+    ["enter", "pane.focus name=document"],
+]
+
 # A directory document: enter a directory, go up to its parent.
 dir = [
     ["enter", "dir.enter"],
