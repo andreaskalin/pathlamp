@@ -106,7 +106,7 @@ Design stances:
   nine, a breadcrumbs bar and a history view.
   Demo: press the hints key, type a label, arrive at the target,
   press back, and land at the same place on screen as before.
-* [ ] **Milestone 3 — Side panes** ([milestone-3-side-panes.md](milestone-3-side-panes.md)) — 33 pts
+* [x] **Milestone 3 — Side panes** ([milestone-3-side-panes.md](milestone-3-side-panes.md)) — 31 pts
   Table of contents and directory panes that open, close and take
   focus with one consistent key each.
   Demo: toggle the table of contents and move in it while the
