@@ -221,7 +221,7 @@ fn relist(open: &mut Open, mut view: DirView) -> Result<Empty, Error> {
 /// Opens the directory `path` as a jump, its cursor on the entry `left`
 /// names when it is listed, else the entry remembered for `path`, else the first, and returns the new location. Its
 /// listing keeps the hidden and sort state of an open document of it.
-fn go(open: &mut Open, path: &str, left: Option<&str>) -> Result<Location, Error> {
+pub(super) fn go(open: &mut Open, path: &str, left: Option<&str>) -> Result<Location, Error> {
     let mut view = open
         .directory_view(path)
         .map_or(DirView::default(), DirView::fresh);

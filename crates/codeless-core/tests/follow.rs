@@ -183,3 +183,95 @@ fn a_mailto_link_is_external_and_a_line_suffix_is_not() {
     assert_eq!(r["kind"], "location");
     assert_eq!(at(&r["location"]), (p(&base, "other.md"), 2));
 }
+
+/// A project whose `main.md` links to a directory, a binary, a PNG, a
+/// JPEG the header parser cannot read, and a PNG with no header at all.
+fn kinds(name: &str) -> (Session, PathBuf) {
+    let base = fs::canonicalize(std::env::temp_dir())
+        .unwrap()
+        .join(format!("codeless-kinds-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(base.join(".git")).unwrap();
+    fs::create_dir_all(base.join("sub")).unwrap();
+    fs::write(base.join("sub/inner.md"), "# Inner\n").unwrap();
+    fs::write(
+        base.join("main.md"),
+        "[dir](sub) [bin](blob.bin) [png](pic.png) [jpg](odd.jpg) [empty](empty.png)\n",
+    )
+    .unwrap();
+    fs::write(base.join("blob.bin"), [0u8, 1, 2, 3]).unwrap();
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    png.extend(640u32.to_be_bytes());
+    png.extend(480u32.to_be_bytes());
+    png.extend([8, 6, 0, 0, 0]);
+    fs::write(base.join("pic.png"), png).unwrap();
+    fs::write(base.join("odd.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]).unwrap();
+    fs::write(base.join("empty.png"), b"").unwrap();
+    let mut session = Session::new();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": base.join("main.md")}),
+    );
+    (session, base)
+}
+
+#[test]
+fn a_link_to_a_directory_opens_it_as_a_directory_document_and_pushes_history() {
+    let (mut s, base) = kinds("dir");
+    let r = follow(&mut s, "l1");
+    assert_eq!(r["kind"], "directory");
+    assert_eq!(r["location"]["path"], base.join("sub").to_str().unwrap());
+    let doc = s.current_document().unwrap();
+    assert_eq!(doc.kind, codeless_model::DocumentKind::Directory);
+    assert_eq!(doc.path, base.join("sub").to_str().unwrap());
+    let history = call(&mut s, "nav.history", json!({}));
+    assert_eq!(history["entries"].as_array().unwrap().len(), 2);
+    let back = call(&mut s, "nav.back", json!({}));
+    assert_eq!(back["path"], base.join("main.md").to_str().unwrap());
+}
+
+#[test]
+fn a_link_to_a_binary_file_is_refused_with_its_classification() {
+    let (mut s, base) = kinds("binary");
+    let e = s.dispatch("nav.follow", json!({"link": "l2"})).unwrap_err();
+    assert_eq!(e.code(), code::NOT_PERMITTED);
+    assert_eq!(e.kind(), "fs.binary_file");
+    let data = serde_json::to_value(&e).unwrap();
+    assert_eq!(data["data"]["text"], false);
+    assert_eq!(data["data"]["document_kind"], "binary");
+    assert_eq!(
+        data["data"]["path"],
+        base.join("blob.bin").to_str().unwrap()
+    );
+    assert_eq!(s.current_document().unwrap().path, p(&base, "main.md"));
+}
+
+#[test]
+fn a_link_to_a_png_reports_its_path_and_size_and_opens_nothing() {
+    let (mut s, base) = kinds("png");
+    let r = follow(&mut s, "l3");
+    assert_eq!(
+        r,
+        json!({"kind": "image", "path": base.join("pic.png").to_str().unwrap(),
+               "width": 640, "height": 480})
+    );
+    assert_eq!(s.current_document().unwrap().path, p(&base, "main.md"));
+}
+
+#[test]
+fn an_image_whose_header_cannot_be_parsed_has_a_path_and_no_dimensions() {
+    let (mut s, base) = kinds("jpg");
+    for link in ["l4", "l5"] {
+        let r = follow(&mut s, link);
+        assert_eq!(r["kind"], "image");
+        assert!(
+            r["path"]
+                .as_str()
+                .unwrap()
+                .starts_with(base.to_str().unwrap())
+        );
+        assert!(r.get("width").is_none());
+        assert!(r.get("height").is_none());
+    }
+}

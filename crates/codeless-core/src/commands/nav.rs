@@ -86,15 +86,39 @@ struct FollowParams {
 /// What `nav.follow` did, by `kind` (P14).
 #[derive(Serialize, JsonSchema)]
 struct FollowResult {
-    /// `location`: the target was opened; `external`: the target is a URL,
+    /// `location`: the target was opened; `directory`: the target is a
+    /// directory, opened as a directory document; `image`: the target is
+    /// an image, reported and not opened; `external`: the target is a URL,
     /// returned and not opened.
     kind: &'static str,
-    /// The new current location, for `kind = location`.
+    /// The new current location, for `kind = location` and `directory`.
     #[serde(skip_serializing_if = "Option::is_none")]
     location: Option<Location>,
     /// The URL, for `kind = external`.
     #[serde(skip_serializing_if = "Option::is_none")]
     url: Option<String>,
+    /// The image file, for `kind = image`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
+    /// The image's pixel width, for `kind = image`, when its header says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    width: Option<u32>,
+    /// The image's pixel height, for `kind = image`, when its header says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    height: Option<u32>,
+}
+
+impl FollowResult {
+    fn new(kind: &'static str) -> Self {
+        FollowResult {
+            kind,
+            location: None,
+            url: None,
+            path: None,
+            width: None,
+            height: None,
+        }
+    }
 }
 
 /// `nav.history` takes no parameters.
@@ -166,8 +190,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              target in the current document moves within it without \
              reloading. An id not in the current document, a target that \
              does not exist, or a slug with no such heading: error 1001 \
-             (`nav.no_anchor` for the slug). Returns `kind` (`location`) and \
-             the `location`.",
+             (`nav.no_anchor` for the slug). By what the target is: a \
+             directory is opened as a directory document (as `dir.enter` \
+             does) and returns `kind` `directory` and the `location`; an \
+             image (by extension) is not opened and returns `kind` `image`, \
+             its `path`, and `width` and `height` in pixels when its \
+             header (PNG, JPEG or GIF; only a bounded prefix is read) \
+             gives them, else omitted; a binary file is refused, error \
+             1003 `fs.binary_file`, with `path`, `text` and \
+             `document_kind` in the error data; any other file returns \
+             `kind` `location` and the `location`.",
         ),
         |open: &mut Open, p: FollowParams| follow(open, &p.link),
     )?;
@@ -376,9 +408,8 @@ fn follow(open: &mut Open, id: &str) -> Result<FollowResult, Error> {
     })?;
     if codeless_nav::is_external_url(&link.target) {
         return Ok(FollowResult {
-            kind: "external",
-            location: None,
             url: Some(link.target.clone()),
+            ..FollowResult::new("external")
         });
     }
     let resolved = resolve_target(&link.target, std::path::Path::new(&current.path));
@@ -389,6 +420,24 @@ fn follow(open: &mut Open, id: &str) -> Result<FollowResult, Error> {
             format!("the target `{}` does not exist", link.target),
         ));
     }
+    if resolved.path.is_dir() {
+        let directory = std::fs::canonicalize(&resolved.path)
+            .map_or(path, |p| p.to_string_lossy().into_owned());
+        return Ok(FollowResult {
+            location: Some(super::dir::go(open, &directory, None)?),
+            ..FollowResult::new("directory")
+        });
+    }
+    if codeless_fs::is_image(&resolved.path) {
+        let size = codeless_fs::image_size_of(&resolved.path).ok().flatten();
+        return Ok(FollowResult {
+            path: Some(path),
+            width: size.map(|s| s.0),
+            height: size.map(|s| s.1),
+            ..FollowResult::new("image")
+        });
+    }
+    refuse_binary(&resolved.path, &path)?;
     let document = load(open, &path)?;
     let pos = match (&resolved.anchor, resolved.pos) {
         (Some(slug), _) => {
@@ -410,10 +459,25 @@ fn follow(open: &mut Open, id: &str) -> Result<FollowResult, Error> {
         (None, None) => START,
     };
     Ok(FollowResult {
-        kind: "location",
         location: Some(open.jump(document, pos).clone()),
-        url: None,
+        ..FollowResult::new("location")
     })
+}
+
+/// Error 1003 `fs.binary_file` when the file at `path` classifies as
+/// binary; its classification, as `fs.classify` reports it, is in `data`.
+fn refuse_binary(file: &std::path::Path, path: &str) -> Result<(), Error> {
+    match codeless_fs::classify(file) {
+        Ok(class) if class.is_text() => Ok(()),
+        Ok(_) => Err(
+            Error::not_permitted("fs.binary_file", format!("`{path}` is a binary file"))
+                .with_data("path", path.into())
+                .with_data("text", false.into())
+                .with_data("document_kind", "binary".into()),
+        ),
+        // Unreadable: loading the file reports it as the document would.
+        Err(_) => Ok(()),
+    }
 }
 
 /// `nav.back` and `nav.forward`: move `delta` entries (negative: back),

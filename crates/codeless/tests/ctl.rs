@@ -445,6 +445,41 @@ fn follow_and_back_round_trip_over_ctl() {
 }
 
 #[test]
+fn follow_opens_a_directory_link_over_ctl() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    let project = std::env::temp_dir().join(format!("codeless-ctl-dirlink-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&project);
+    fs::create_dir_all(project.join("sub")).unwrap();
+    let project = fs::canonicalize(&project).unwrap();
+    fs::write(project.join("sub/inner.md"), "# Inner\n").unwrap();
+    let a = project.join("a.md");
+    fs::write(&a, "[folder](sub)\n").unwrap();
+    ctl(&["doc.open", &format!("path={}", a.display())]);
+    let followed = ctl(&["nav.follow", "link=l1"]);
+    assert_eq!(followed["kind"], "directory");
+    assert_eq!(
+        followed["location"]["path"],
+        project.join("sub").to_str().unwrap()
+    );
+    let document = ctl(&["doc.info"]);
+    assert_eq!(document["kind"], "directory");
+    fs::remove_dir_all(project).unwrap();
+}
+
+#[test]
 fn marks_work_over_ctl_including_the_quoted_previous_mark() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
