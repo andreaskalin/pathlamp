@@ -179,15 +179,15 @@ fn pending_keys_show_the_count_and_keys_typed_so_far() {
 #[test]
 fn char_binding_takes_the_typed_key_as_a_parameter() {
     let mut session = Session::new();
-    bind(&mut session, "m <char>", "mark.set name={char}");
+    bind(&mut session, "m <char>", "test.mark name={char}");
     let dispatched = feed(&mut session, json!({"keys": "m a"}));
-    // `mark.set` does not exist yet; the command string shows the filled
-    // in key, as a string.
-    assert_eq!(commands(&dispatched), ["mark.set name=a"]);
+    // An unregistered command, so only the substitution is tested: the
+    // command string shows the filled in key, as a string.
+    assert_eq!(commands(&dispatched), ["test.mark name=a"]);
     assert_eq!(dispatched[0]["error"]["code"], code::UNKNOWN_METHOD);
     // A digit stays a string.
     let dispatched = feed(&mut session, json!({"keys": "m 1"}));
-    assert_eq!(commands(&dispatched), [r#"mark.set name='"1"'"#]);
+    assert_eq!(commands(&dispatched), [r#"test.mark name='"1"'"#]);
 }
 
 #[test]

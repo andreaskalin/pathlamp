@@ -127,7 +127,8 @@ session-state).
 | `nav.breadcrumbs` | — | `segments[]`, `heading_trail[]` | nav 3, breadcrumbs |
 | `nav.visited` | — | `entries[]` | nav 5, visited |
 | `mark.set` | `name`, `path?`, `line?`, `col?` | — | nav 1, marks |
-| `mark.get`, `mark.delete`, `mark.jump` | `name` | the location | nav 1, marks |
+| `mark.get`, `mark.jump` | `name` | the location | nav 1, marks |
+| `mark.delete` | `name` | — | nav 1, marks |
 | `mark.list` | — | marks | nav 1, marks |
 | `bookmark.set` | `name`, `path?` | — | nav 5, bookmarks |
 | `bookmark.delete`, `bookmark.jump` | `name` | — | nav 5, bookmarks |
