@@ -121,7 +121,7 @@ fn profile_swaps_the_profile_layer_for_every_context() {
     assert_eq!(result, json!({}));
     let after = effective(&mut session, "document");
     assert_eq!(find(&after, "ctrl-v").unwrap().1, "profile:emacs");
-    assert!(find(&after, "j").is_none());
+    assert!(find(&after, "b").is_none());
     // Base bindings stay, the user layer survives a profile swap.
     assert_eq!(find(&after, "pgdn").unwrap().1, "base");
     dispatch(

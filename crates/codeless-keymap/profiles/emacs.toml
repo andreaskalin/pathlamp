@@ -11,6 +11,8 @@
 # key: the command prompt (`:`) is its unmodified path.
 
 document = [
+    ["j", "view.scroll unit=line"],
+    ["k", "view.scroll unit=line count=-1"],
     ["ctrl-n", "view.scroll unit=line"],
     ["ctrl-p", "view.scroll unit=line count=-1"],
     ["d", "view.scroll unit=half_page"],

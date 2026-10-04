@@ -62,7 +62,7 @@ zellij's default configuration, alias only):
 
 | Action | Keys (primary; alias) | Command |
 |---|---|---|
-| Line down / up | `down` / `up` (base; †ctrl-n / †ctrl-p) | view.scroll unit=line / view.scroll unit=line count=-1 |
+| Line down / up | `j` / `k` (base: `down` / `up`; †ctrl-n / †ctrl-p) (P24) | view.scroll unit=line / view.scroll unit=line count=-1 |
 | Half page down / up | `d` / `u` (ctrl-d / ctrl-u) | view.scroll unit=half_page / view.scroll unit=half_page count=-1 |
 | Page down / up | `space` (ctrl-v) / `backspace` (`pgup`, alt-v) | view.scroll unit=page / view.scroll unit=page count=-1 |
 | Block down / up | `}` / `{` (alt-} / alt-{) | view.goto target=block direction=next / view.goto target=block direction=prev |

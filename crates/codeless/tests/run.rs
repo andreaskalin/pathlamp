@@ -405,11 +405,11 @@ fn keys_profile_then_effective_in_one_batch_reflects_the_emacs_profile() {
         .collect();
     assert_eq!(lines.len(), 4, "{stdout}");
     let vi = origins(&lines[0]);
-    assert!(vi.contains(&("j".into(), "profile:vi".into())));
+    assert!(vi.contains(&("b".into(), "profile:vi".into())));
     assert_eq!(lines[1]["result"], json!({}));
     let emacs = origins(&lines[2]);
     assert!(emacs.contains(&("ctrl-v".into(), "profile:emacs".into())));
-    assert!(!emacs.iter().any(|(k, _)| k == "j"));
+    assert!(!emacs.iter().any(|(k, _)| k == "b"));
     assert!(emacs.contains(&("pgdn".into(), "base".into())));
     assert_eq!(lines[3]["error"]["code"], -32602);
     assert_eq!(lines[3]["error"]["data"]["kind"], "keys.invalid_notation");

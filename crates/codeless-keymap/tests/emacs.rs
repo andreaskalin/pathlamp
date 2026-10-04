@@ -33,6 +33,8 @@ fn resolve(context: Context, keys: &str) -> Vec<String> {
 #[test]
 fn the_table_resolves_in_the_document() {
     let table = [
+        ("j", "view.scroll unit=line"),
+        ("k", "view.scroll unit=line count=-1"),
         ("down", "view.scroll unit=line"),
         ("ctrl-n", "view.scroll unit=line"),
         ("up", "view.scroll unit=line count=-1"),
