@@ -61,6 +61,7 @@ fn methods_are_every_command_sorted_by_name() {
             "keys.bind",
             "keys.effective",
             "keys.feed",
+            "keys.lint",
             "keys.profile",
             "keys.unbind",
             "mark.delete",

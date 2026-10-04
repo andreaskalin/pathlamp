@@ -5,12 +5,14 @@
 mod context;
 mod key;
 mod layers;
+mod lint;
 mod profile;
 mod sequence;
 
 pub use context::{Context, ContextParseError, ContextStack, ContextView, Keymap};
 pub use key::{Key, KeyCode, KeyParseError, Modifiers, format, parse};
 pub use layers::{Effective, Entry, Layer, Layers, Origin, notation};
+pub use lint::{LintError, Problem, Report, lint, lint_shipped, lint_text};
 pub use profile::{
     DEFAULT_PROFILE, LoadError, LoadErrorKind, Loaded, PROFILE_NAMES, RawEntry, base, load,
     profile, shipped_files,

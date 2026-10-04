@@ -1,6 +1,4 @@
-//! The shipped emacs profile: what its keys resolve to in each context,
-//! and a stand-in for the lint's "every command has an unmodified
-//! path" rule until `keys.lint` exists.
+//! The shipped emacs profile: what its keys resolve to in each context.
 
 use codeless_keymap::{
     Context, Key, Layers, Lookup, Outcome, Resolver, base, load, notation, parse, profile,
@@ -159,47 +157,6 @@ fn no_unmodified_key_is_bound_to_suspend() {
         .filter(|e| e.command == "term.suspend")
     {
         assert_eq!(e.notation, "ctrl-z");
-    }
-}
-
-fn is_chord(keys: &[Key]) -> bool {
-    keys.iter().any(|k| k.mods.ctrl || k.mods.alt)
-}
-
-/// Stand-in for the lint (story keymap-lint replaces it): every command
-/// the profile binds has a binding without ctrl or alt, in the same
-/// context or one it falls through to. `term.suspend`
-/// is reached through the command prompt, which `:` opens.
-#[test]
-fn every_bound_command_has_an_unmodified_path() {
-    let loaded = load("emacs.toml", include_str!("../profiles/emacs.toml")).unwrap();
-    let base = base();
-    let all: Vec<_> = loaded.entries.iter().chain(base.entries.iter()).collect();
-    assert!(
-        all.iter().any(|e| e.context == Context::Document
-            && e.command == "prompt.open kind=command"
-            && !is_chord(&e.keys)),
-        "`:` must open the command prompt"
-    );
-    for e in &loaded.entries {
-        if e.command == "term.suspend" {
-            continue;
-        }
-        let mut context = Some(e.context);
-        let mut found = false;
-        while let Some(c) = context {
-            found |= all
-                .iter()
-                .any(|o| o.context == c && o.command == e.command && !is_chord(&o.keys));
-            context = c.fallback();
-        }
-        assert!(
-            found,
-            "`{}` ({}) has only chords: {}",
-            e.command,
-            e.context,
-            notation(&e.keys)
-        );
     }
 }
 

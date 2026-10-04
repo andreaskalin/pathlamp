@@ -44,6 +44,7 @@ fn every_command_is_registered_once_in_the_session() {
             "keys.bind",
             "keys.effective",
             "keys.feed",
+            "keys.lint",
             "keys.profile",
             "keys.unbind",
             "mark.delete",

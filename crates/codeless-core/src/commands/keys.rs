@@ -2,15 +2,15 @@
 //! does and where the binding comes from; `keys.bind` and `keys.unbind`
 //! change the `user` layer; `keys.profile` swaps the profile layer;
 //! `keys.feed` types keys as a terminal would and runs what they are
-//! bound to.
+//! bound to; `keys.lint` checks the shipped profiles.
 
 use codeless_command::{
     CommandInfo, CommandSpec, Context as CommandContext, Error, Layer, RegisterError, Registry,
     Stability, format_command_string, parse_command_string,
 };
 use codeless_keymap::{
-    Context, ContextStack, DEFAULT_PROFILE, Key, Layers, Outcome, PROFILE_NAMES, Resolution,
-    Resolver, parse,
+    Context, ContextStack, DEFAULT_PROFILE, Key, Layers, LintError, Outcome, PROFILE_NAMES,
+    Problem, Report, Resolution, Resolver, lint_shipped, parse,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -92,6 +92,48 @@ struct UnbindParams {
 struct ProfileParams {
     /// The profile to activate: `vi`, `emacs` or `less`.
     name: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct LintParams {
+    /// The shipped profiles to check: `vi`, `emacs`, `less`. Omitted:
+    /// all of them.
+    #[serde(default)]
+    profiles: Option<Vec<String>>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct LintResult {
+    /// The problems that fail the lint. Always empty in a result: with
+    /// any, the command fails (error 1000, kind `keys.lint_failed`) and
+    /// the error's `data` carries this report.
+    errors: Vec<LintProblem>,
+    /// Chords that zellij's or tmux's default configuration takes,
+    /// listed for information only.
+    info: Vec<LintProblem>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct LintProblem {
+    /// The profile the problem is in.
+    profile: String,
+    /// The context it is in.
+    context: String,
+    /// The command it concerns.
+    command: String,
+    /// What is wrong.
+    problem: String,
+}
+
+impl From<Problem> for LintProblem {
+    fn from(p: Problem) -> Self {
+        LintProblem {
+            profile: p.profile,
+            context: p.context.to_string(),
+            command: p.command,
+            problem: p.problem,
+        }
+    }
 }
 
 /// The commands with no result return an empty object.
@@ -335,6 +377,28 @@ fn error_value(error: Error) -> Value {
     serde_json::to_value(error).expect("an error serialises")
 }
 
+/// The result of a lint with no errors; with any, the command's error,
+/// which carries the whole report in its `data`.
+fn lint_result(report: Report) -> Result<LintResult, Error> {
+    let convert = |problems: Vec<Problem>| -> Vec<LintProblem> {
+        problems.into_iter().map(Into::into).collect()
+    };
+    let result = LintResult {
+        errors: convert(report.errors),
+        info: convert(report.info),
+    };
+    if result.errors.is_empty() {
+        return Ok(result);
+    }
+    let data = serde_json::to_value(&result).expect("a report serialises");
+    Err(Error::internal(
+        "keys.lint_failed",
+        format!("{} keymap lint error(s)", result.errors.len()),
+    )
+    .with_data("errors", data["errors"].clone())
+    .with_data("info", data["info"].clone()))
+}
+
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(KeysState::new())?;
     registry.register_with_state(
@@ -425,6 +489,33 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok(Empty {})
         },
     )?;
+    registry.register(
+        CommandSpec::new(
+            "keys.lint",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Checks the shipped profiles, each layered on `base`, against the \
+             key rules: every command has a path without Ctrl or Alt, the \
+             movements one off the navigation cluster, no forbidden chord as a \
+             sole binding, `ctrl-h` and `backspace` agree, no duplicate keys. \
+             Returns the informational list of chords zellij and tmux take; \
+             fails with kind `keys.lint_failed` and the report in `data` when \
+             there are errors.",
+        ),
+        |p: LintParams| {
+            let names = p.profiles.unwrap_or_default();
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            let report = lint_shipped(&names).map_err(|e| match e {
+                LintError::UnknownProfile(name) => Error::invalid_params(
+                    "keys.unknown_profile",
+                    format!("{}", LintError::UnknownProfile(name.clone())),
+                )
+                .with_data("name", name.into()),
+                LintError::Load(e) => Error::internal("keys.lint_failed", e.to_string()),
+            })?;
+            lint_result(report)
+        },
+    )?;
     registry.register_with_context(
         CommandSpec::new(
             "keys.feed",
@@ -453,4 +544,42 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok::<_, Error>(FeedResult { dispatched })
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn problem(command: &str) -> Problem {
+        Problem {
+            profile: "vi".into(),
+            context: Context::Document,
+            command: command.into(),
+            problem: "no path without ctrl or alt".into(),
+        }
+    }
+
+    #[test]
+    fn a_report_with_errors_is_an_error_carrying_the_report() {
+        let report = Report {
+            errors: vec![problem("search.next")],
+            info: vec![problem("nav.back")],
+        };
+        let error = lint_result(report).err().expect("errors fail the command");
+        assert_eq!(error.kind(), "keys.lint_failed");
+        assert_eq!(error.data("errors").unwrap()[0]["command"], "search.next");
+        assert_eq!(error.data("errors").unwrap()[0]["context"], "document");
+        assert_eq!(error.data("info").unwrap()[0]["command"], "nav.back");
+    }
+
+    #[test]
+    fn a_report_with_only_information_is_a_result() {
+        let report = Report {
+            errors: vec![],
+            info: vec![problem("nav.back")],
+        };
+        let result = lint_result(report).ok().unwrap();
+        assert!(result.errors.is_empty());
+        assert_eq!(result.info.len(), 1);
+    }
 }

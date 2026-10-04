@@ -1,4 +1,5 @@
-//! `keys.effective`, `keys.bind`, `keys.unbind` and `keys.profile`,
+//! `keys.effective`, `keys.bind`, `keys.unbind`, `keys.profile` and
+//! `keys.lint`,
 //! through `Session::dispatch`.
 
 use codeless_command::code;
@@ -469,4 +470,34 @@ fn less_rows_are_tagged_profile_less_and_inherited_rows_base() {
             .all(|b| b.2 == "base" || b.2 == "profile:less"),
         "{bindings:?}"
     );
+}
+
+#[test]
+fn keys_lint_passes_the_shipped_profiles_and_lists_the_intercepted_chords() {
+    let mut session = Session::new();
+    let all = dispatch(&mut session, "keys.lint", json!({}));
+    assert_eq!(all["errors"], json!([]));
+    let info = all["info"].as_array().unwrap();
+    assert!(info.iter().any(|p| p["profile"] == "vi"
+        && p["context"] == "document"
+        && p["problem"].as_str().unwrap().contains("`ctrl-o`")));
+    let one = dispatch(&mut session, "keys.lint", json!({"profiles": ["emacs"]}));
+    assert_eq!(one["errors"], json!([]));
+    assert!(
+        one["info"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["profile"] == "emacs")
+    );
+}
+
+#[test]
+fn keys_lint_refuses_an_unknown_profile() {
+    let mut session = Session::new();
+    let error = session
+        .dispatch("keys.lint", json!({"profiles": ["nano"]}))
+        .unwrap_err();
+    assert_eq!(error.code(), code::INVALID_PARAMS);
+    assert_eq!(error.kind(), "keys.unknown_profile");
 }

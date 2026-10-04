@@ -346,6 +346,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "keys.bind",
             "keys.effective",
             "keys.feed",
+            "keys.lint",
             "keys.profile",
             "keys.unbind",
             "mark.delete",
@@ -434,6 +435,24 @@ fn keys_effective_through_run_lists_base_bindings_with_their_origin() {
         .unwrap();
     assert_eq!(pgdn["origin"], "base");
     assert_eq!(pgdn["context"], "document");
+}
+
+#[test]
+fn keys_lint_through_run_exits_zero_with_an_empty_error_list() {
+    let output = run(&["keys.lint"]);
+    assert_eq!(output.status.code(), Some(0));
+    let report = stdout_json(&output);
+    assert_eq!(report["errors"], json!([]));
+    assert!(!report["info"].as_array().unwrap().is_empty());
+    let output = run(&["keys.lint", r#"profiles=["less"]"#]);
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn keys_lint_through_run_fails_for_a_profile_it_cannot_check() {
+    let output = run(&["keys.lint", r#"profiles=["nano"]"#]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stderr_json(&output)["data"]["kind"], "keys.unknown_profile");
 }
 
 #[test]
