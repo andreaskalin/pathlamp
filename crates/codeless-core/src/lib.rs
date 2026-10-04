@@ -8,7 +8,6 @@
 mod commands;
 pub mod discovery;
 pub mod jobs;
-mod placeholder_keymap;
 pub mod runtime;
 mod session;
 pub mod wire;

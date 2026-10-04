@@ -1,0 +1,27 @@
+# Base layer: safe keys only (unmodified keys, arrows, paging).
+#
+# Schema (shared by every profile file and checked by the loader in
+# `codeless-keymap`): one array per key context, named after it
+# (`document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`).
+# Each row is `[keys, command]`: a key sequence in the notation of
+# docs/command-signatures.md, and a command string. A binding may end in
+# the pseudo-key `<char>`, and `{char}` in its command stands for the
+# key typed there. Rows keep their order; a sequence given twice in one
+# context is reported by the lint, and the later row wins.
+
+document = [
+    ["up", "view.scroll unit=line count=-1"],
+    ["down", "view.scroll unit=line"],
+    ["pgup", "view.scroll unit=page count=-1"],
+    ["pgdn", "view.scroll unit=page"],
+    ["home", "view.goto target=top"],
+    ["end", "view.goto target=bottom"],
+    ["f1", "pane.toggle name=help"],
+    ["esc", "search.clear"],
+    ["q", "session.close"],
+]
+
+dir = [
+    ["enter", "dir.enter"],
+    ["backspace", "dir.up"],
+]

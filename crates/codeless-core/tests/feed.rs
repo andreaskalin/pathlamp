@@ -1,4 +1,4 @@
-//! `keys.feed`, through `Session::dispatch`. The placeholder `vi`
+//! `keys.feed`, through `Session::dispatch`. The shipped `vi`
 //! profile binds `g g` and `j` but not bare `g`; the `view.*` commands
 //! it binds to do not exist yet, so their dispatch reports `-32601`.
 
@@ -150,4 +150,39 @@ fn pending_keys_show_the_count_and_keys_typed_so_far() {
     assert_eq!(session.pending_keys(), "2g");
     feed(&mut session, json!({"keys": "g"}));
     assert_eq!(session.pending_keys(), "");
+}
+
+#[test]
+fn char_binding_takes_the_typed_key_as_a_parameter() {
+    let mut session = Session::new();
+    bind(&mut session, "m <char>", "mark.set name={char}");
+    let dispatched = feed(&mut session, json!({"keys": "m a"}));
+    // `mark.set` does not exist yet; the command string shows the filled
+    // in key, as a string.
+    assert_eq!(commands(&dispatched), ["mark.set name=a"]);
+    assert_eq!(dispatched[0]["error"]["code"], code::UNKNOWN_METHOD);
+    // A digit stays a string.
+    let dispatched = feed(&mut session, json!({"keys": "m 1"}));
+    assert_eq!(commands(&dispatched), [r#"mark.set name='"1"'"#]);
+}
+
+#[test]
+fn a_specific_binding_wins_over_char() {
+    let mut session = Session::new();
+    bind(&mut session, "m <char>", "mark.set name={char}");
+    bind(&mut session, "m x", "mark.special");
+    let dispatched = feed(&mut session, json!({"keys": "m x m y"}));
+    assert_eq!(commands(&dispatched), ["mark.special", "mark.set name=y"]);
+}
+
+#[test]
+fn effective_shows_char_as_written() {
+    let mut session = Session::new();
+    bind(&mut session, "m <char>", "mark.set name={char}");
+    let result = session
+        .dispatch("keys.effective", json!({"context": "document"}))
+        .unwrap();
+    assert!(result["bindings"].as_array().unwrap().iter().any(|b| {
+        b["keys"] == "m <char>" && b["command"] == "mark.set name={char}" && b["origin"] == "user"
+    }));
 }

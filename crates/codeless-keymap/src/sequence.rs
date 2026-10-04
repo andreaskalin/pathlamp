@@ -69,11 +69,18 @@ impl Bindings {
         Ok(())
     }
 
-    /// Classifies `keys` against the trie.
+    /// Classifies `keys` against the trie. At each position a binding
+    /// of the exact key wins; failing that, a `<char>` binding matches
+    /// any printable character typed without ctrl or alt.
     pub fn lookup(&self, keys: &[Key]) -> Lookup<'_> {
         let mut node = &self.root;
         for key in keys {
-            match node.children.get(key) {
+            let child = node.children.get(key).or_else(|| {
+                matches_any_char(key)
+                    .then(|| node.children.get(&ANY_CHAR))
+                    .flatten()
+            });
+            match child {
                 Some(n) => node = n,
                 None => return Lookup::Unbound,
             }
@@ -85,6 +92,45 @@ impl Bindings {
             (None, true) => Lookup::Unbound,
         }
     }
+}
+
+const ANY_CHAR: Key = Key {
+    code: KeyCode::AnyChar,
+    mods: Modifiers {
+        ctrl: false,
+        alt: false,
+        shift: false,
+    },
+};
+
+/// The text `{char}` stands for in a command bound to a sequence that
+/// ends in `<char>`.
+const CHAR_PLACEHOLDER: &str = "{char}";
+
+fn matches_any_char(key: &Key) -> bool {
+    matches!(key.code, KeyCode::Char(c) if !c.is_whitespace() && !c.is_control())
+        && !key.mods.ctrl
+        && !key.mods.alt
+}
+
+/// `command` with `{char}` replaced by the character `key` types, as a
+/// command-string token that always reads back as that one-character
+/// string (never as a number or boolean).
+fn substitute_char(command: String, key: Option<&Key>) -> String {
+    let Some(KeyCode::Char(c)) = key.map(|k| k.code) else {
+        return command;
+    };
+    if !command.contains(CHAR_PLACEHOLDER) {
+        return command;
+    }
+    let json = match c {
+        '"' | '\\' => format!("\"\\{c}\""),
+        c => format!("\"{c}\""),
+    };
+    // Double quotes for the command-string syntax, where `\"` and `\\`
+    // are the only escapes.
+    let token = format!("\"{}\"", json.replace('\\', "\\\\").replace('"', "\\\""));
+    command.replace(CHAR_PLACEHOLDER, &token)
 }
 
 /// A completed sequence.
@@ -276,7 +322,7 @@ impl Resolver {
 
     fn take(&mut self, command: String) -> Resolution {
         let resolution = Resolution {
-            command,
+            command: substitute_char(command, self.keys.last()),
             count: self.count,
             keys: std::mem::take(&mut self.keys),
         };

@@ -8,35 +8,34 @@ use codeless_command::{
     CommandSpec, Context as CommandContext, Error, Layer, RegisterError, Registry, Stability,
     format_command_string, parse_command_string,
 };
-use codeless_keymap::{Context, ContextStack, Key, Layers, Outcome, Resolution, Resolver, parse};
+use codeless_keymap::{
+    Context, ContextStack, DEFAULT_PROFILE, Key, Layers, Outcome, PROFILE_NAMES, Resolution,
+    Resolver, parse,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;
 
-use crate::placeholder_keymap;
-
 /// The keymap of a session: the layers plus the profiles that can be
 /// swapped in, and the typing state `keys.feed` resolves keys with.
 struct KeysState {
     layers: Layers,
-    profiles: Vec<(&'static str, codeless_keymap::Layer)>,
     resolver: Resolver,
     contexts: ContextStack,
 }
 
 impl KeysState {
     fn new() -> Self {
-        let profiles = placeholder_keymap::profiles();
-        let mut layers = Layers::new(placeholder_keymap::base());
-        let (name, layer) = profiles
-            .iter()
-            .find(|(name, _)| *name == placeholder_keymap::DEFAULT_PROFILE)
-            .expect("the default profile exists");
-        layers.set_profile(*name, layer.clone());
+        let mut layers = Layers::new(codeless_keymap::base().layer);
+        layers.set_profile(
+            DEFAULT_PROFILE,
+            codeless_keymap::profile(DEFAULT_PROFILE)
+                .expect("the default profile is shipped")
+                .layer,
+        );
         KeysState {
             layers,
-            profiles,
             resolver: Resolver::new(),
             contexts: ContextStack::new(),
         }
@@ -368,15 +367,18 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              at once. `base` and `user` are unchanged.",
         ),
         |state: &mut KeysState, p: ProfileParams| {
-            let Some((name, layer)) = state.profiles.iter().find(|(n, _)| *n == p.name) else {
-                let names: Vec<_> = state.profiles.iter().map(|(n, _)| *n).collect();
+            let Some(loaded) = codeless_keymap::profile(&p.name) else {
                 return Err(Error::invalid_params(
                     "keys.unknown_profile",
-                    format!("unknown profile `{}`; one of {}", p.name, names.join(", ")),
+                    format!(
+                        "unknown profile `{}`; one of {}",
+                        p.name,
+                        PROFILE_NAMES.join(", ")
+                    ),
                 )
                 .with_data("name", p.name.into()));
             };
-            state.layers.set_profile(*name, layer.clone());
+            state.layers.set_profile(p.name, loaded.layer);
             Ok(Empty {})
         },
     )?;

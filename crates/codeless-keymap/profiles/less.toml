@@ -1,0 +1,26 @@
+# The less profile.
+# Schema: see base.toml.
+
+document = [
+    ["j", "view.scroll unit=line"],
+    ["k", "view.scroll unit=line count=-1"],
+    ["e", "view.scroll unit=line"],
+    ["y", "view.scroll unit=line count=-1"],
+    ["d", "view.scroll unit=half_page"],
+    ["u", "view.scroll unit=half_page count=-1"],
+    ["f", "view.scroll unit=page"],
+    ["b", "view.scroll unit=page count=-1"],
+    ["space", "view.scroll unit=page"],
+    ["ctrl-f", "view.scroll unit=page"],
+    ["ctrl-b", "view.scroll unit=page count=-1"],
+    ["g", "view.goto target=line value=1"],
+    ["G", "view.goto target=line"],
+    ["%", "view.goto target=percent"],
+    ["/", "prompt.open kind=search direction=forward"],
+    ["?", "prompt.open kind=search direction=backward"],
+    ["n", "search.next"],
+    ["N", "search.prev"],
+    ["enter", "view.scroll unit=line"],
+    ["ctrl-l", "view.redraw"],
+    ["ctrl-z", "term.suspend"],
+]

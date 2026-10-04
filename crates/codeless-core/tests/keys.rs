@@ -206,7 +206,7 @@ fn unknown_context_and_profile_are_invalid_params_with_a_kind() {
 }
 
 #[test]
-fn every_placeholder_layer_uses_only_safe_keys_in_base() {
+fn every_shipped_layer_uses_only_safe_keys_in_base() {
     let mut session = Session::new();
     dispatch(&mut session, "keys.profile", json!({"name": "less"}));
     for context in ["document", "dir", "toc", "results"] {
@@ -219,7 +219,7 @@ fn every_placeholder_layer_uses_only_safe_keys_in_base() {
 }
 
 #[test]
-fn ctrl_z_suspends_in_every_placeholder_profile() {
+fn ctrl_z_suspends_in_every_shipped_profile() {
     let mut session = Session::new();
     for profile in ["vi", "emacs", "less"] {
         dispatch(&mut session, "keys.profile", json!({ "name": profile }));
@@ -231,7 +231,7 @@ fn ctrl_z_suspends_in_every_placeholder_profile() {
 }
 
 #[test]
-fn ctrl_l_redraws_in_every_placeholder_profile_and_is_not_in_base() {
+fn ctrl_l_redraws_in_every_shipped_profile_and_is_not_in_base() {
     let mut session = Session::new();
     for profile in ["vi", "emacs", "less"] {
         dispatch(&mut session, "keys.profile", json!({ "name": profile }));

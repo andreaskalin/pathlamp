@@ -1,0 +1,27 @@
+# The emacs profile.
+# Schema: see base.toml.
+
+document = [
+    ["n", "view.scroll unit=line"],
+    ["p", "view.scroll unit=line count=-1"],
+    ["d", "view.scroll unit=half_page"],
+    ["u", "view.scroll unit=half_page count=-1"],
+    ["space", "view.scroll unit=page"],
+    ["/", "prompt.open kind=search direction=forward"],
+    ["enter", "view.follow"],
+    ["o", "hints.show"],
+    ["l", "nav.back"],
+    ["r", "nav.forward"],
+    ["ctrl-n", "view.scroll unit=line"],
+    ["ctrl-p", "view.scroll unit=line count=-1"],
+    ["ctrl-v", "view.scroll unit=page"],
+    ["alt-}", "view.goto target=block direction=next"],
+    ["alt-{", "view.goto target=block direction=prev"],
+    ["alt-n", "view.goto target=heading direction=next"],
+    ["alt-p", "view.goto target=heading direction=prev"],
+    ["alt-v", "view.scroll unit=page count=-1"],
+    ["ctrl-s", "prompt.open kind=search direction=forward"],
+    ["ctrl-c t", "pane.toggle name=toc"],
+    ["ctrl-l", "view.redraw"],
+    ["ctrl-z", "term.suspend"],
+]

@@ -19,6 +19,8 @@
 //!   `G`, never `shift-g`, which is an error.
 //! * Terminals cannot tell `ctrl-a` from `ctrl-A`, so `ctrl-<ASCII
 //!   uppercase>` is accepted and normalised to lowercase.
+//! * `<char>` is a pseudo-key for bindings (never typed): it matches any
+//!   printable character, with no modifier. It takes no modifiers.
 //! * `ctrl-i`, `ctrl-m` and `ctrl-[` are the same bytes as `tab`,
 //!   `enter` and `esc`; parsing yields those keys (keeping `alt`) and
 //!   they are never formatted with the ctrl spelling. `ctrl-h` stays a
@@ -50,6 +52,9 @@ pub enum KeyCode {
     Right,
     /// A function key, `1..=24`.
     F(u8),
+    /// The pseudo-key `<char>`: in a binding, matches any printable
+    /// character typed at that position. Never produced by a terminal.
+    AnyChar,
 }
 
 /// Held modifiers. `shift` is only meaningful for non-character keys.
@@ -103,6 +108,9 @@ impl fmt::Display for KeyParseError {
 
 impl std::error::Error for KeyParseError {}
 
+/// The notation of [`KeyCode::AnyChar`].
+const ANY_CHAR: &str = "<char>";
+
 const NAMED: &[(&str, KeyCode)] = &[
     ("space", KeyCode::Char(' ')),
     ("enter", KeyCode::Enter),
@@ -126,6 +134,9 @@ fn is_printable(c: char) -> bool {
 }
 
 fn parse_code(text: &str) -> Result<KeyCode, KeyParseError> {
+    if text == ANY_CHAR {
+        return Ok(KeyCode::AnyChar);
+    }
     let mut chars = text.chars();
     if let (Some(c), None) = (chars.next(), chars.next()) {
         return if is_printable(c) {
@@ -161,6 +172,7 @@ impl Key {
                             && (c.is_ascii_uppercase() || matches!(c, 'i' | 'm' | '[')))
             }
             KeyCode::F(n) => (1..=24).contains(&n),
+            KeyCode::AnyChar => self.mods == Modifiers::default(),
             _ => true,
         }
     }
@@ -192,6 +204,9 @@ pub fn parse(s: &str) -> Result<Key, KeyParseError> {
             return Err(KeyParseError::DanglingModifier(name.to_string()));
         }
     };
+    if code == KeyCode::AnyChar && mods != Modifiers::default() {
+        return Err(KeyParseError::UnknownKey(s.to_string()));
+    }
     let mut code = code;
     if let KeyCode::Char(c) = code {
         if mods.shift {
@@ -233,6 +248,7 @@ impl fmt::Display for Key {
                 None => write!(f, "{c}"),
             },
             KeyCode::F(n) => write!(f, "f{n}"),
+            KeyCode::AnyChar => f.write_str(ANY_CHAR),
             code => {
                 let (name, _) = NAMED
                     .iter()
