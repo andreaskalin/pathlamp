@@ -27,13 +27,13 @@ display that is not there.
 
 ## Acceptance criteria
 
-- [ ] `nav.follow` on an `https://…` link returns `kind = "external"`
+- [x] `nav.follow` on an `https://…` link returns `kind = "external"`
       and `url` equal to the target, and sets no location.
-- [ ] After following an external link, `nav.history` has the same
+- [x] After following an external link, `nav.history` has the same
       entries as before.
-- [ ] `nav.follow` on a `mailto:` link returns `kind = "external"`;
+- [x] `nav.follow` on a `mailto:` link returns `kind = "external"`;
       on `docs/a.md:12` it does not.
-- [ ] Following an external link spawns no process and touches no
+- [x] Following an external link spawns no process and touches no
       clipboard (a test registers no `clip.copy` and the call still
       succeeds).
 
