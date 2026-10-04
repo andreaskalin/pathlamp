@@ -17,8 +17,9 @@ use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
 const WIDTH: u16 = 40;
-const HEIGHT: u16 = 10;
-/// The rows of document: the last row is the status line.
+const HEIGHT: u16 = 11;
+/// The rows of document: the first row is the breadcrumbs bar and the
+/// last is the status line.
 const DOC: usize = 9;
 
 fn caps() -> Caps {
@@ -354,12 +355,13 @@ fn bold_rows(view: &mut EventLoop) -> Vec<String> {
     let rows: Vec<String> =
         serde_json::from_value(ok(view, "view.render", json!({}))["lines"].clone()).unwrap();
     rows.iter()
+        .skip(1)
         .take(DOC)
         .enumerate()
         .map(|(y, row)| {
             let bold = view
                 .front_end()
-                .style_at(0, u16::try_from(y).unwrap())
+                .style_at(0, u16::try_from(y + 1).unwrap())
                 .is_some_and(|style| style.bold);
             format!("{}|{row}", if bold { 'B' } else { ' ' })
         })
@@ -377,12 +379,12 @@ fn view_render_shows_the_current_line_in_the_cursor_style() {
 fn the_cursor_line_keeps_the_colours_and_styles_of_its_runs() {
     let view = viewing("*emph* plain `code`\n");
     let dark = codeless_theme::Theme::builtin("dark").unwrap();
-    let emphasis = view.front_end().style_at(0, 0).unwrap();
+    let emphasis = view.front_end().style_at(0, 1).unwrap();
     assert!(emphasis.italic && emphasis.bold, "{emphasis:?}");
     assert_eq!(emphasis.fg, dark.resolve("emphasis").fg);
-    let plain = view.front_end().style_at(5, 0).unwrap();
+    let plain = view.front_end().style_at(5, 1).unwrap();
     assert!(plain.bold && !plain.italic, "{plain:?}");
-    let code = view.front_end().style_at(11, 0).unwrap();
+    let code = view.front_end().style_at(11, 1).unwrap();
     assert!(code.bold);
     assert_eq!(code.fg, dark.resolve("code.inline").fg);
     assert_ne!(code.fg, None);
@@ -407,7 +409,7 @@ fn a_resize_that_shortens_the_document_keeps_the_view_from_showing_past_the_end(
     let rows: Vec<String> =
         serde_json::from_value(ok(&mut view, "view.render", json!({}))["lines"].clone()).unwrap();
     assert!(
-        rows[DOC - 1].starts_with("Paragraph 20"),
+        rows[DOC].starts_with("Paragraph 20"),
         "the last line is on the last row of the document: {rows:?}"
     );
     let index = ok(&mut view, "view.cursor", json!({}))["index"]
@@ -427,7 +429,7 @@ fn a_resize_that_makes_the_screen_taller_pulls_the_view_back_from_the_end() {
     view.sender()
         .send(Event::Resize(Size {
             width: WIDTH,
-            height: 20,
+            height: 21,
         }))
         .unwrap();
     view.turn().unwrap();
@@ -435,7 +437,7 @@ fn a_resize_that_makes_the_screen_taller_pulls_the_view_back_from_the_end() {
     assert_eq!(top(&mut view), 59 - 19);
     let rows: Vec<String> =
         serde_json::from_value(ok(&mut view, "view.render", json!({}))["lines"].clone()).unwrap();
-    assert_eq!(rows[18], "Paragraph 30");
+    assert_eq!(rows[19], "Paragraph 30");
     assert_eq!(cursor(&mut view), 59);
 }
 

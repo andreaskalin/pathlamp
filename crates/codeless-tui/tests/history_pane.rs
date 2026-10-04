@@ -39,7 +39,7 @@ fn viewing() -> EventLoop {
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 80,
-        height: 14,
+        height: 15,
     };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
     event_loop
@@ -99,11 +99,12 @@ fn screen(event_loop: &mut EventLoop) -> Vec<String> {
     serde_json::from_value(ok(event_loop, "view.render", json!({}))["lines"].clone()).unwrap()
 }
 
-/// The pane's rows: the first 31 columns below the title, trimmed.
+/// The pane's rows: the first 31 columns below the title (itself below
+/// the breadcrumbs bar), trimmed.
 fn rows(event_loop: &mut EventLoop) -> Vec<String> {
     screen(event_loop)
         .iter()
-        .skip(1)
+        .skip(2)
         .take(12)
         .map(|row| {
             row.chars()
@@ -265,7 +266,7 @@ fn selecting_an_entry_jumps_to_it_and_restores_its_stored_view() {
         stored["view"]["top_line"].as_u64().unwrap() - 1
     );
     assert_eq!(focus(&mut view), "document");
-    assert!(screen(&mut view)[0].contains("row"), "the document shows");
+    assert!(screen(&mut view)[1].contains("row"), "the document shows");
     // The pane stays open and follows the jump.
     let panes = ok(&mut view, "pane.list", json!({}));
     assert_eq!(panes["panes"][0]["name"], "history");
@@ -326,9 +327,10 @@ fn the_history_pane_open_and_focused_matches_the_snapshot() {
     let mut view = viewing();
     open(&mut view);
     ok(&mut view, "pane.move", json!({"index": 1}));
-    // The status line holds the fixture's path, which differs per run.
+    // The bar and the status line hold the fixture's path, which differs
+    // per run.
     let lines = screen(&mut view);
-    insta::assert_snapshot!("history_pane_focused", lines[..13].join("\n"));
+    insta::assert_snapshot!("history_pane_focused", lines[1..14].join("\n"));
 }
 
 #[test]

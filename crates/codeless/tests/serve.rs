@@ -298,7 +298,7 @@ fn view_render_shows_the_document_after_doc_open() {
     let mut client = server.connect();
     client.result("doc.open", json!({"path": "fixtures/markdown/blocks.md"}));
     let render = client.result("view.render", json!({}));
-    assert_eq!(render["lines"][0], "# ATX heading", "{render}");
+    assert_eq!(render["lines"][1], "# ATX heading", "{render}");
 }
 
 #[test]

@@ -54,7 +54,7 @@ fn viewing(text: &str) -> EventLoop {
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 40,
-        height: 6,
+        height: 8,
     };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
     event_loop
@@ -198,7 +198,7 @@ fn view_follow_changes_the_location_and_the_view_shows_it() {
     let info = ok(&mut view, "doc.info", json!({}));
     assert!(info["path"].as_str().unwrap().ends_with("b.md"), "{info}");
     let screen = ok(&mut view, "view.render", json!({}));
-    assert_eq!(screen["lines"][0], "# b");
+    assert_eq!(screen["lines"][1], "# b");
 }
 
 #[test]
@@ -230,7 +230,7 @@ fn an_external_link_is_shown_in_the_message_line_and_nothing_is_opened() {
     assert!(fed.to_string().contains("external"), "{fed}");
     assert_eq!(ok(&mut view, "doc.info", json!({})), before);
     let screen = ok(&mut view, "view.render", json!({}));
-    let status = screen["lines"][5].as_str().unwrap();
+    let status = screen["lines"][7].as_str().unwrap();
     assert!(status.contains("https://"), "{status}");
 }
 
@@ -241,11 +241,11 @@ fn style_rows(view: &mut EventLoop) -> Vec<String> {
         serde_json::from_value(ok(view, "view.render", json!({}))["lines"].clone()).unwrap();
     (0..DOC)
         .map(|y| {
-            let marks: String = (0..rows[y].chars().count())
+            let marks: String = (0..rows[y + 1].chars().count())
                 .map(|x| {
                     let style = view
                         .front_end()
-                        .style_at(u16::try_from(x).unwrap(), u16::try_from(y).unwrap())
+                        .style_at(u16::try_from(x).unwrap(), u16::try_from(y + 1).unwrap())
                         .unwrap();
                     if style.reverse {
                         'R'
@@ -256,7 +256,7 @@ fn style_rows(view: &mut EventLoop) -> Vec<String> {
                     }
                 })
                 .collect();
-            format!("{marks}|{}", rows[y])
+            format!("{marks}|{}", rows[y + 1])
         })
         .collect()
 }

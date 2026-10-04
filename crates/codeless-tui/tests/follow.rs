@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 const SIZE: Size = Size {
     width: 30,
-    height: 6,
+    height: 7,
 };
 
 /// A directory of this test, removed when dropped.
@@ -71,10 +71,10 @@ fn call(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value
         .map_err(|e| e.message().to_owned())
 }
 
-/// The first row of the screen.
+/// The first row of the document, below the breadcrumbs bar.
 fn first_row(event_loop: &mut EventLoop) -> String {
     let result = call(event_loop, "view.render", json!({})).unwrap();
-    result["lines"][0].as_str().unwrap().to_owned()
+    result["lines"][1].as_str().unwrap().to_owned()
 }
 
 #[test]

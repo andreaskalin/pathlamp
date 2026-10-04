@@ -13,9 +13,10 @@ use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
 const WIDTH: u16 = 40;
-const HEIGHT: u16 = 10;
-/// The rows of document: the last row is the status line.
-const DOC: u16 = HEIGHT - 1;
+const HEIGHT: u16 = 11;
+/// The rows of document: the first row is the breadcrumbs bar, the last
+/// the status line.
+const DOC: u16 = HEIGHT - 2;
 
 fn caps() -> Caps {
     detect(
@@ -79,8 +80,9 @@ fn top(event_loop: &mut EventLoop) -> u64 {
         .unwrap()
 }
 
+/// The first row of the document: the row below the breadcrumbs bar.
 fn first_row(event_loop: &mut EventLoop) -> String {
-    ok(event_loop, "view.render", json!({}))["lines"][0]
+    ok(event_loop, "view.render", json!({}))["lines"][1]
         .as_str()
         .unwrap()
         .to_owned()
@@ -208,7 +210,7 @@ fn goto_top_bottom_and_percent_land_on_line_1_the_last_line_and_the_midpoint() {
     assert_eq!(top(&mut view), last_top(&text));
     assert_eq!(result["top"], last_top(&text));
     let rows = ok(&mut view, "view.render", json!({}))["lines"].clone();
-    assert_eq!(rows[usize::from(DOC) - 1], "Paragraph 61");
+    assert_eq!(rows[usize::from(DOC)], "Paragraph 61");
 
     let result = ok(&mut view, "view.goto", json!({"target": "top"}));
     assert_eq!(top(&mut view), 0);
@@ -413,7 +415,7 @@ fn scrolling_past_either_end_stops_at_the_boundary() {
     let info = ok(&mut view, "view.info", json!({}));
     assert_eq!(info["percent"], 100);
     let rows = ok(&mut view, "view.render", json!({}))["lines"].clone();
-    assert_eq!(rows[usize::from(DOC) - 1], "Paragraph 30");
+    assert_eq!(rows[usize::from(DOC)], "Paragraph 30");
 }
 
 #[test]

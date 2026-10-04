@@ -66,7 +66,7 @@ fn viewing_with(text: &str, glyphs: Glyphs) -> EventLoop {
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 80,
-        height: 14,
+        height: 15,
     };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
     let path = temp_file(text);
@@ -105,11 +105,12 @@ fn screen(view: &mut EventLoop) -> Vec<String> {
 }
 
 /// The pane's entries: the first 31 columns of each document row below
-/// the title, trailing blanks trimmed, and no empty rows.
+/// the title (below the breadcrumbs bar), trailing blanks trimmed, and
+/// no empty rows.
 fn entries(view: &mut EventLoop) -> Vec<String> {
     screen(view)
         .iter()
-        .skip(1)
+        .skip(2)
         .take(12)
         .map(|row| {
             let pane: String = row.chars().take(31).collect();
@@ -119,11 +120,12 @@ fn entries(view: &mut EventLoop) -> Vec<String> {
         .collect()
 }
 
-/// The pane's columns of the whole screen, for snapshots: the status
-/// line holds a path.
+/// The pane's columns of the whole screen, for snapshots: the
+/// breadcrumbs bar and the status line hold a path.
 fn pane_text(view: &mut EventLoop) -> String {
     screen(view)
         .iter()
+        .skip(1)
         .take(13)
         .map(|row| {
             let pane: String = row.chars().take(31).collect();

@@ -24,7 +24,7 @@ const BEGIN: &[u8] = b"\x1b[?2026h";
 const END: &[u8] = b"\x1b[?2026l";
 const SIZE: Size = Size {
     width: 20,
-    height: 4,
+    height: 5,
 };
 
 #[derive(Deserialize, JsonSchema)]
@@ -140,7 +140,7 @@ fn twenty_commands_between_two_frames_give_one_redraw() {
     );
     assert_eq!(event_loop.turn().unwrap(), Turn::Continue);
     assert_eq!(event_loop.front_end().redraws().len(), 2);
-    assert_eq!(render(&mut event_loop)[0], "20");
+    assert_eq!(render(&mut event_loop)[1], "20");
 }
 
 #[test]
@@ -180,7 +180,7 @@ fn frame_after(event: Event) -> (Vec<u8>, Vec<String>) {
 fn a_command_and_the_key_bound_to_it_give_the_same_frame() {
     let direct = frame_after(command("test.show", json!({"text": "hello"})));
     let by_key = frame_after(key("x"));
-    assert_eq!(direct.1[0], "hello");
+    assert_eq!(direct.1[1], "hello");
     assert_eq!(direct, by_key);
 }
 
@@ -214,8 +214,9 @@ fn a_change_redraws_only_the_lines_it_touches() {
     event_loop.turn().unwrap();
     let redraw = event_loop.front_end().redraws().last().unwrap();
     assert!(!redraw.full);
-    // The row of the text, and the status line's position.
-    assert_eq!(redraw.lines.iter().copied().collect::<Vec<_>>(), [0, 3]);
+    // The first row of the text (below the breadcrumbs bar), and the
+    // status line's position.
+    assert_eq!(redraw.lines.iter().copied().collect::<Vec<_>>(), [1, 4]);
 }
 
 #[test]
@@ -257,10 +258,12 @@ fn view_render_returns_the_screen_as_text_lines() {
     let mut event_loop = started(false);
     send(&event_loop, [command("test.show", json!({"text": "hi"}))]);
     event_loop.turn().unwrap();
-    // The last row is the status line: no path here, the position.
+    // The first row is the breadcrumbs bar, empty here: the document was
+    // not opened in the session. The last is the status line: no path
+    // here, the position.
     assert_eq!(
         render(&mut event_loop),
-        ["hi", "", "", "           1/1 100%"]
+        ["", "hi", "", "", "           1/1 100%"]
     );
 }
 

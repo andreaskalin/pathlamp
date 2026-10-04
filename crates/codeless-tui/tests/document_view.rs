@@ -68,12 +68,14 @@ fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
     answer.try_recv().unwrap().unwrap()
 }
 
-/// The rows of document `view.render` returns: all but the status line
-/// on the last row.
+/// The rows of document `view.render` returns: all but the breadcrumbs
+/// bar on the first row (its text depends on where the checkout is) and
+/// the status line on the last.
 fn render(event_loop: &mut EventLoop) -> Vec<String> {
     let mut rows: Vec<String> =
         serde_json::from_value(call(event_loop, "view.render")["lines"].clone()).unwrap();
     rows.pop();
+    rows.remove(0);
     rows
 }
 
@@ -103,7 +105,7 @@ fn temp_file(name: &str, text: &str) -> PathBuf {
 #[test]
 fn view_render_of_the_blocks_fixture_matches_the_snapshot() {
     let path = fixture("fixtures/markdown/blocks.md");
-    let mut event_loop = viewing(&path, size(40, 81), ColorDepth::Rgb, Glyphs::Unicode);
+    let mut event_loop = viewing(&path, size(40, 82), ColorDepth::Rgb, Glyphs::Unicode);
     insta::assert_snapshot!("blocks_40x80", render(&mut event_loop).join("\n"));
 }
 
@@ -122,7 +124,7 @@ fn view_render_equals_codeless_render_for_the_same_file_width_and_glyphs() {
             for glyphs in [Glyphs::Unicode, Glyphs::Ascii] {
                 let path = fixture(file);
                 let expected = plain(&path, usize::from(width), glyphs);
-                let height = u16::try_from(expected.len()).unwrap() + 1;
+                let height = u16::try_from(expected.len()).unwrap() + 2;
                 let mut event_loop = viewing(&path, size(width, height), ColorDepth::Rgb, glyphs);
                 let shown = render(&mut event_loop);
                 assert_eq!(shown.len(), expected.len());
@@ -150,10 +152,10 @@ fn drawn(event_loop: &EventLoop, x: u16, y: u16) -> Style {
 #[test]
 fn headings_take_the_builtin_theme_styles() {
     let path = fixture("fixtures/markdown/blocks.md");
-    let event_loop = viewing(&path, size(40, 20), ColorDepth::Rgb, Glyphs::Unicode);
-    // Row 0 is `# ATX heading`: column 2 is heading text.
+    let event_loop = viewing(&path, size(40, 21), ColorDepth::Rgb, Glyphs::Unicode);
+    // Row 1 is `# ATX heading`: column 2 is heading text.
     assert_eq!(
-        drawn(&event_loop, 2, 0),
+        drawn(&event_loop, 2, 1),
         Style {
             fg: Some(Color::Cyan),
             bold: true,
@@ -173,7 +175,7 @@ bold = true
 fn orange_heading(color: ColorDepth) -> EventLoop {
     let path = fixture("fixtures/markdown/blocks.md");
     let session = Session::with_extensions(&[codeless_tui::register]);
-    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps(color)), size(40, 20));
+    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps(color)), size(40, 21));
     event_loop
         .view_mut()
         .set_theme(Theme::from_toml(ORANGE_H1).unwrap());
@@ -190,7 +192,7 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 fn a_true_colour_heading_is_drawn_in_true_colour_on_a_true_colour_terminal() {
     let event_loop = orange_heading(ColorDepth::Rgb);
     assert_eq!(
-        drawn(&event_loop, 2, 0),
+        drawn(&event_loop, 2, 1),
         Style {
             fg: Some(Color::Rgb(250, 130, 10)),
             bold: true,
@@ -206,7 +208,7 @@ fn a_true_colour_heading_degrades_to_the_nearest_named_colour_on_16_colours() {
     let event_loop = orange_heading(ColorDepth::Ansi16);
     // `#fa820a` is nearest to yellow (codeless-term's worked example).
     assert_eq!(
-        drawn(&event_loop, 2, 0),
+        drawn(&event_loop, 2, 1),
         Style {
             fg: Some(Color::Yellow),
             bold: true,
@@ -221,7 +223,7 @@ fn a_true_colour_heading_degrades_to_the_nearest_named_colour_on_16_colours() {
 #[test]
 fn a_fenced_code_block_is_framed_in_the_test_backend() {
     let path = temp_file("fenced.md", "```rust\nfn main() {}\n```\n");
-    let size = size(24, 5);
+    let size = size(24, 6);
     let mut event_loop = viewing(
         path.to_str().unwrap(),
         size,
@@ -229,8 +231,9 @@ fn a_fenced_code_block_is_framed_in_the_test_backend() {
         Glyphs::Unicode,
     );
     let buffer = view::render(event_loop.view_mut(), size);
-    // The rows of document: the status line has the path in it.
-    let mut backend = TestBackend::new(size.width, size.height - 1);
+    // The rows of document: the bar and the status line have the path in
+    // them.
+    let mut backend = TestBackend::new(size.width, size.height - 2);
     let cells = buffer
         .content()
         .iter()
@@ -239,7 +242,8 @@ fn a_fenced_code_block_is_framed_in_the_test_backend() {
             let (x, y) = buffer.pos_of(i);
             (x, y, cell)
         })
-        .filter(|&(_, y, _)| y < size.height - 1);
+        .filter(|&(_, y, _)| (1..size.height - 1).contains(&y))
+        .map(|(x, y, cell)| (x, y - 1, cell));
     backend.draw(cells).unwrap();
     insta::assert_snapshot!("fenced_code_block", backend.to_string());
 }
@@ -247,12 +251,12 @@ fn a_fenced_code_block_is_framed_in_the_test_backend() {
 #[test]
 fn resizing_the_width_re_wraps_the_document() {
     let path = fixture("prompt.md");
-    let mut event_loop = viewing(&path, size(80, 21), ColorDepth::Rgb, Glyphs::Unicode);
+    let mut event_loop = viewing(&path, size(80, 22), ColorDepth::Rgb, Glyphs::Unicode);
     let wide = render(&mut event_loop);
     assert_eq!(wide, plain(&path, 80, Glyphs::Unicode)[..20]);
     event_loop
         .sender()
-        .send(Event::Resize(size(40, 21)))
+        .send(Event::Resize(size(40, 22)))
         .unwrap();
     event_loop.turn().unwrap();
     let narrow = render(&mut event_loop);
@@ -308,7 +312,7 @@ fn view_info_reports_size_top_cursor_percent_and_panes() {
             "top": 0,
             "cursor": 1,
             "percent": 0,
-            "document": {"cols": 40, "rows": 9},
+            "document": {"cols": 40, "rows": 8},
             "panes": [],
         })
     );
@@ -356,7 +360,7 @@ fn a_wide_character_is_rendered_once() {
     let path = temp_file("wide.txt", "日本語 text\n");
     let mut event_loop = viewing(
         path.to_str().unwrap(),
-        size(20, 2),
+        size(20, 3),
         ColorDepth::Rgb,
         Glyphs::Unicode,
     );

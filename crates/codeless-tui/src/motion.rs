@@ -4,8 +4,8 @@
 //! top layout line and the cursor line, and are error `1006` without a
 //! client. Both answer `{ top, line }`: the new top, counted from 0 in
 //! layout lines, and the source line (from 1) that top line shows. The
-//! document rows are all but the last row of the screen, which is the
-//! status line.
+//! document rows are all but the first row of the screen, which is the
+//! breadcrumbs bar, and the last, which is the status line.
 //!
 //! * **The cursor.** A scroll moves the viewport and the cursor rides
 //!   along on its screen row; when that puts it inside the scroll margin

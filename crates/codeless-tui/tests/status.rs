@@ -102,12 +102,13 @@ fn feed(event_loop: &mut EventLoop, keys: &str) {
 
 #[test]
 fn view_render_returns_every_row_and_the_last_is_the_status_line() {
-    let mut view = viewing(&paragraphs(30), 40, 10);
+    let mut view = viewing(&paragraphs(30), 40, 11);
     let rows = screen(&mut view);
-    assert_eq!(rows.len(), 10);
-    assert_eq!(rows[0], "Paragraph 1");
-    assert_eq!(rows[8], "Paragraph 5");
-    assert!(rows[9].contains("story.md"), "{rows:?}");
+    assert_eq!(rows.len(), 11);
+    assert!(rows[0].contains("doc.md"), "the breadcrumbs bar: {rows:?}");
+    assert_eq!(rows[1], "Paragraph 1");
+    assert_eq!(rows[9], "Paragraph 5");
+    assert!(rows[10].contains("story.md"), "{rows:?}");
 }
 
 #[test]
@@ -250,14 +251,14 @@ fn a_pending_key_and_a_message_are_kept_when_the_path_gives_way() {
 
 #[test]
 fn the_row_is_the_status_class_and_the_position_the_position_class() {
-    let view = viewing(&paragraphs(30), 40, 10);
-    let path = view.front_end().style_at(2, 9).unwrap();
+    let view = viewing(&paragraphs(30), 40, 11);
+    let path = view.front_end().style_at(2, 10).unwrap();
     assert!(path.reverse && !path.bold, "{path:?}");
-    let blank = view.front_end().style_at(20, 9).unwrap();
+    let blank = view.front_end().style_at(20, 10).unwrap();
     assert!(blank.reverse, "the whole row is drawn: {blank:?}");
-    let position = view.front_end().style_at(38, 9).unwrap();
+    let position = view.front_end().style_at(38, 10).unwrap();
     assert!(position.reverse && position.bold, "{position:?}");
-    let document = view.front_end().style_at(0, 0).unwrap();
+    let document = view.front_end().style_at(0, 1).unwrap();
     assert!(!document.reverse);
 }
 
@@ -292,9 +293,9 @@ fn a_view_without_a_document_has_an_empty_status_line() {
 }
 
 #[test]
-fn a_screen_of_one_row_is_only_the_status_line() {
-    let mut view = viewing(&paragraphs(30), 30, 1);
-    assert_eq!(screen(&mut view).len(), 1);
+fn a_screen_of_two_rows_is_only_the_bar_and_the_status_line() {
+    let mut view = viewing(&paragraphs(30), 30, 2);
+    assert_eq!(screen(&mut view).len(), 2);
     ok(&mut view, "view.scroll", json!({"unit": "page"}));
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     assert!(status(&mut view).ends_with("59/59 100%"));
@@ -306,12 +307,13 @@ fn the_status_line_of_the_prompt_fixture_matches_the_snapshot() {
         &repo_file("prompt.md"),
         "prompt.md",
         80,
-        24,
+        25,
         Glyphs::Unicode,
     );
     ok(&mut view, "view.cursor", json!({"line": 10}));
     feed(&mut view, "1");
-    insta::assert_snapshot!(screen(&mut view).join("\n"));
+    // Without the breadcrumbs bar, which holds the checkout's path.
+    insta::assert_snapshot!(screen(&mut view)[1..].join("\n"));
 }
 
 #[test]

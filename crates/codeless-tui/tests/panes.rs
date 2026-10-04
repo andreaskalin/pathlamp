@@ -32,7 +32,7 @@ fn viewing() -> EventLoop {
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 80,
-        height: 10,
+        height: 11,
     };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
     event_loop.open(&temp_file(TEXT), Glyphs::Unicode).unwrap();
@@ -141,7 +141,7 @@ fn a_pane_opens_32_columns_wide_and_takes_them_from_the_document() {
     assert_eq!(list(&mut event_loop)["panes"][0]["width"], 32);
     let info = dispatch(&mut event_loop, "view.info", json!({}));
     assert_eq!(info["document"], json!({"cols": 48, "rows": 9}));
-    assert_eq!(info["size"], json!({"cols": 80, "rows": 10}));
+    assert_eq!(info["size"], json!({"cols": 80, "rows": 11}));
     assert_eq!(
         info["panes"],
         json!([{"name": "toc", "width": 32, "focused": true}])
@@ -156,14 +156,14 @@ fn a_pane_is_never_wider_than_40_percent_of_the_terminal() {
     dispatch(
         &mut event_loop,
         "view.resize",
-        json!({"width": 60, "height": 10}),
+        json!({"width": 60, "height": 11}),
     );
     dispatch(&mut event_loop, "pane.open", json!({"name": "toc"}));
     assert_eq!(list(&mut event_loop)["panes"][0]["width"], 24);
     dispatch(
         &mut event_loop,
         "view.resize",
-        json!({"width": 80, "height": 10}),
+        json!({"width": 80, "height": 11}),
     );
     dispatch(
         &mut event_loop,
@@ -205,12 +205,12 @@ fn resize_changes_the_pane_s_width_and_the_document_s_columns_and_lays_it_out_ag
     let rows = screen(&mut event_loop);
     assert_ne!(rows, rows_before);
     let cols = usize::try_from(before + 2).unwrap();
-    for row in &rows[..rows.len() - 1] {
+    for row in &rows[1..rows.len() - 1] {
         let body: String = row.chars().skip(30).collect();
         assert!(body.chars().count() <= cols, "{row:?}");
     }
     assert!(
-        rows[0]
+        rows[1]
             .chars()
             .skip(30)
             .collect::<String>()
@@ -354,10 +354,10 @@ fn a_pane_is_drawn_with_its_title_and_a_divider_beside_the_document() {
     let mut event_loop = viewing();
     dispatch(&mut event_loop, "pane.open", json!({"name": "toc"}));
     let rows = screen(&mut event_loop);
-    assert!(rows[0].starts_with("toc"), "{:?}", rows[0]);
-    assert_eq!(rows[0].chars().nth(31), Some('│'));
-    assert_eq!(rows[3].chars().nth(31), Some('│'));
-    let body: String = rows[0].chars().skip(32).collect();
+    assert!(rows[1].starts_with("toc"), "{:?}", rows[1]);
+    assert_eq!(rows[1].chars().nth(31), Some('│'));
+    assert_eq!(rows[4].chars().nth(31), Some('│'));
+    let body: String = rows[1].chars().skip(32).collect();
     assert!(body.starts_with("one two"), "{rows:?}");
 }
 

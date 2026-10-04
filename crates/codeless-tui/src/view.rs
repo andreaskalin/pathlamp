@@ -17,8 +17,10 @@
 //! `codeless_term::frame`. Nothing here wraps, styles or sanitises text
 //! itself: runs arrive sanitised from the layout.
 //!
-//! The last row of the screen is the status line ([`crate::status`]); the
-//! rows above it, `height - 1` of them, show the document. The view has
+//! The first row of the screen is the breadcrumbs bar
+//! ([`crate::breadcrumbs`]) and the last the status line
+//! ([`crate::status`]); the rows between, `height - 2` of them, show
+//! the document. The view has
 //! a cursor line ([`crate::cursor`]) in the layout, separate from the
 //! top line, drawn with the `cursor.line` overlay of the theme: its
 //! modifiers are merged on top of the style each run of the line has.
@@ -36,6 +38,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::breadcrumbs::Crumbs;
 use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
@@ -236,6 +239,10 @@ impl DocView {
     }
 }
 
+/// The rows of the screen that are not the document's: the breadcrumbs
+/// bar on top and the status line at the bottom.
+const CHROME_ROWS: usize = 2;
+
 /// The view of the client attached to the session.
 pub struct ViewState {
     /// The attached client's size; `None` while no client is attached.
@@ -254,6 +261,8 @@ pub struct ViewState {
     pub(crate) toc: Toc,
     /// The entries of `nav.history`, for the `history` pane.
     pub(crate) history: History,
+    /// What the breadcrumbs bar shows ([`crate::breadcrumbs`]).
+    pub(crate) crumbs: Crumbs,
     /// The keys typed and not yet resolved, as the keymap shows them.
     pub(crate) pending: String,
     /// Whether the `hints` context is on the session's key stack.
@@ -295,6 +304,7 @@ impl Default for ViewState {
             panes: Panes::default(),
             toc: Toc::default(),
             history: History::default(),
+            crumbs: Crumbs::default(),
             pending: String::new(),
             hints_applied: false,
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
@@ -456,10 +466,10 @@ impl ViewState {
     }
 
     /// The rows the document has on the attached client's screen: all
-    /// but the status line.
+    /// but the breadcrumbs bar and the status line.
     pub(crate) fn doc_rows(&self) -> Result<usize, Error> {
         let height = usize::from(self.client_size()?.height);
-        Ok(height.saturating_sub(1))
+        Ok(height.saturating_sub(CHROME_ROWS))
     }
 
     /// The rows the active view has: the document rows, less the
@@ -492,7 +502,7 @@ impl ViewState {
     /// below the pane's title.
     fn settle(&mut self) {
         let Some(size) = self.size else { return };
-        let rows = usize::from(size.height).saturating_sub(1);
+        let rows = usize::from(size.height).saturating_sub(CHROME_ROWS);
         self.area.settle(rows);
         self.dir.settle(rows.saturating_sub(1));
     }
@@ -618,12 +628,35 @@ fn view_state(session: &mut Session) -> &mut ViewState {
         .expect("the session has the view extension (codeless_tui::register)")
 }
 
-/// Renders the view at `size`: the layout lines from the top line on,
-/// one per row above the status line, each run in its class's style
+/// Renders the view at `size`: the breadcrumbs bar on the first row, the
+/// layout lines from the top line on, one per row between it and the
+/// status line, each run in its class's style
 /// (the cursor line with the `cursor.line` overlay on top), and the
 /// status line on the last row. Pure: the same state gives the same
 /// buffer, whichever client draws it.
 pub fn render(view: &ViewState, size: Size) -> Buffer {
+    let mut buffer = Buffer::empty(Rect::new(0, 0, size.width, size.height));
+    if size.height > 0 {
+        crate::breadcrumbs::draw(view, &mut buffer, 0);
+    }
+    let body = render_body(
+        view,
+        Size {
+            height: size.height.saturating_sub(1),
+            ..size
+        },
+    );
+    for (y, row) in (1..size.height).zip(0..body.area.height) {
+        for x in 0..size.width {
+            buffer[(x, y)] = body[(x, row)].clone();
+        }
+    }
+    buffer
+}
+
+/// The screen below the breadcrumbs bar: the panes and the document on
+/// all rows but the last, the status line on the last.
+fn render_body(view: &ViewState, size: Size) -> Buffer {
     let mut buffer = Buffer::empty(Rect::new(0, 0, size.width, size.height));
     let rows = size.height.saturating_sub(1);
     let overlay = view.theme.resolve("cursor.line");
@@ -729,7 +762,7 @@ struct InfoResult {
     /// line, 100 on the last.
     percent: u8,
     /// The rows and columns the document is shown in: the screen less the
-    /// status line and the open panes.
+    /// breadcrumbs bar, the status line and the open panes.
     document: InfoSize,
     /// The open panes, left to right, as `pane.list` reports them.
     panes: Vec<PaneInfo>,
@@ -772,8 +805,8 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (counted from 0), the cursor's source line (from 1; null \
              while no document is open), the cursor's position in percent \
              (what `view.goto target=percent` goes back to), the rows and \
-             columns the document is shown in (`document`: less the status \
-             line and the open panes), and the open panes (`panes`, as \
+             columns the document is shown in (`document`: less the breadcrumbs \
+             bar, the status line and the open panes), and the open panes (`panes`, as \
              `pane.list` reports them). Error 1006 (view.no_client) when no client is \
              attached.",
         ),

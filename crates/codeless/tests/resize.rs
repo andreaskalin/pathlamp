@@ -43,7 +43,7 @@ fn document() -> PathBuf {
 }
 
 /// The rows `codeless render` gives `file` at `size`, padded with blank
-/// rows to the document's height: the screen's, less the status line.
+/// rows to the document's height: the screen's, less the breadcrumbs bar and the status line.
 fn expected(file: &Path, size: Size) -> Vec<String> {
     let output = Command::new(codeless())
         .args(["render", "--width", &size.cols.to_string()])
@@ -54,10 +54,10 @@ fn expected(file: &Path, size: Size) -> Vec<String> {
     let text = String::from_utf8(output.stdout).unwrap();
     let mut rows: Vec<String> = text
         .lines()
-        .take(usize::from(size.rows) - 1)
+        .take(usize::from(size.rows) - 2)
         .map(str::to_owned)
         .collect();
-    rows.resize(usize::from(size.rows) - 1, String::new());
+    rows.resize(usize::from(size.rows) - 2, String::new());
     rows
 }
 
@@ -65,10 +65,11 @@ fn showing(expected: &[String]) -> impl Fn(&Screen) -> bool + '_ {
     move |screen| document_rows(screen) == expected
 }
 
-/// The rows of the screen above the status line.
+/// The rows of the screen between the breadcrumbs bar and the status
+/// line.
 fn document_rows(screen: &Screen) -> &[String] {
     let rows = screen.rows();
-    &rows[..rows.len() - 1]
+    &rows[1..rows.len() - 1]
 }
 
 fn viewing(file: &Path) -> Harness {
@@ -91,16 +92,16 @@ fn resizing_the_pty_reflows_the_next_frame_to_the_new_width() {
     let harness = viewing(&file);
     let narrow = harness.screen();
     assert_eq!(narrow.size(), NARROW);
-    assert_ne!(narrow.rows()[0], HEADING, "wraps at 80: {narrow}");
-    assert!(!narrow.rows()[1].is_empty(), "{narrow}");
+    assert_ne!(narrow.rows()[1], HEADING, "wraps at 80: {narrow}");
+    assert!(!narrow.rows()[2].is_empty(), "{narrow}");
 
     harness.resize(WIDE).unwrap();
     let wide = harness
         .wait_for(showing(&expected(&file, WIDE)), TIMEOUT)
         .unwrap();
     assert_eq!(wide.size(), WIDE);
-    assert_eq!(wide.rows()[0], HEADING, "{wide}");
-    assert_eq!(wide.rows()[1], "", "{wide}");
+    assert_eq!(wide.rows()[1], HEADING, "{wide}");
+    assert_eq!(wide.rows()[2], "", "{wide}");
 }
 
 #[test]
@@ -114,7 +115,7 @@ fn several_quick_resizes_end_on_the_last_size() {
     let screen = harness
         .wait_for(showing(&expected(&file, WIDE)), TIMEOUT)
         .unwrap();
-    assert_eq!(screen.rows()[0], HEADING, "{screen}");
+    assert_eq!(screen.rows()[1], HEADING, "{screen}");
 }
 
 #[test]
@@ -175,7 +176,7 @@ fn a_resize_right_after_the_first_frame_is_not_lost() {
                 let harness = viewing(&file);
                 harness.resize(WIDE).unwrap();
                 let screen = harness.wait_for(showing(&want), TIMEOUT).unwrap();
-                assert_eq!(screen.rows()[0], HEADING, "{screen}");
+                assert_eq!(screen.rows()[1], HEADING, "{screen}");
             });
         }
     });

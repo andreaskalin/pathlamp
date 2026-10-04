@@ -12,6 +12,7 @@
 //! * `link`: link focus, `view.goto target=link` and `view.follow`.
 //! * `hints`: link hints, `hints.show`, `hints.type` and `hints.cancel`.
 //! * `cursor`: `view.cursor`, the current line.
+//! * `breadcrumbs`: the breadcrumbs bar, the first row of the screen.
 //! * `status`: the status line, the last row of the screen.
 //! * [`pane`]: side panes, `pane.toggle` and the other `pane.*` commands.
 //! * `toc`: the table of contents pane, `toc.collapse` and `toc.expand`.
@@ -28,6 +29,7 @@
 //! ratatui is used for its buffer and its diffing only, never for a
 //! backend: only `codeless-term` writes escape sequences.
 
+mod breadcrumbs;
 pub mod client;
 mod cursor;
 mod dir_pane;

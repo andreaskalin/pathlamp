@@ -5,9 +5,10 @@
 start_server
 
 ctl doc.open path=fixtures/markdown/blocks.md >/dev/null
-# The status line (the last row) shows the absolute path, cut to fit:
-# it depends on where the repository is checked out, so mask it.
-ctl view.render --raw | sed '$ s/^ [^ ]* / <path> /'
+# The breadcrumbs bar (the first row) and the status line (the last)
+# show the absolute path, cut to fit: it depends on where the repository
+# is checked out, so mask both.
+ctl view.render --raw | sed -e '1 s/.*/<bar>/' -e '$ s/^ [^ ]* / <path> /'
 
 echo "--- without a server"
 codeless run doc.open path=fixtures/markdown/links.md | plain

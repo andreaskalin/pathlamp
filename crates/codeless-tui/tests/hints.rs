@@ -29,11 +29,16 @@ fn files(text: &str) -> PathBuf {
     start
 }
 
+/// A viewer with `height` rows for the document, plus the breadcrumbs
+/// bar and the status line.
 fn viewing(text: &str, height: u16) -> EventLoop {
     let path = files(text);
     let caps = detect(&|_| None, &Overrides::default()).caps;
     let session = Session::with_extensions(&[codeless_tui::register]);
-    let size = Size { width: 40, height };
+    let size = Size {
+        width: 40,
+        height: height + 2,
+    };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps), size);
     event_loop
         .open(path.to_str().unwrap(), Glyphs::Unicode)
@@ -229,11 +234,12 @@ fn view_render_draws_each_label_over_its_link() {
     let mut view = viewing("[pearl](a.md)\n\n[beta](b.md)\n\n[gamma](c.md)\n", 8);
     ok(&mut view, "hints.show", json!({}));
     let lines = ok(&mut view, "view.render", json!({}))["lines"].clone();
-    // Without the status line, which holds the temporary path.
+    // Without the bar and the status line, which hold the temporary path.
     let document: Vec<&str> = lines
         .as_array()
         .unwrap()
         .iter()
+        .skip(1)
         .map(|l| l.as_str().unwrap())
         .take(7)
         .collect();

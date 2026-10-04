@@ -115,14 +115,14 @@ fn fit(path: &str, pending: &str, message: &str, room: usize, ellipsis: &str) ->
     }
 }
 
-fn ellipsis(glyphs: Glyphs) -> &'static str {
+pub(crate) fn ellipsis(glyphs: Glyphs) -> &'static str {
     match glyphs {
         Glyphs::Ascii => "...",
         Glyphs::Unicode | Glyphs::Basic => "\u{2026}",
     }
 }
 
-fn text_width(text: &str) -> usize {
+pub(crate) fn text_width(text: &str) -> usize {
     Span::raw(text).width()
 }
 
@@ -153,7 +153,7 @@ fn truncate_right(text: &str, room: usize, ellipsis: &str) -> String {
 }
 
 /// `text` cut to `room` columns, its beginning replaced by `ellipsis`.
-fn truncate_left(text: &str, room: usize, ellipsis: &str) -> String {
+pub(crate) fn truncate_left(text: &str, room: usize, ellipsis: &str) -> String {
     if text_width(text) <= room {
         return text.to_owned();
     }
@@ -181,7 +181,7 @@ fn truncate_left(text: &str, room: usize, ellipsis: &str) -> String {
 /// `text` with every control and bidirectional-control character
 /// replaced by U+FFFD: it is drawn on the screen, and it must not be
 /// able to write to the terminal.
-fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     text.chars()
         .map(|c| {
             let bidi = matches!(

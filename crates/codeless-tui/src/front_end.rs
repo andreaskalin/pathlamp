@@ -68,6 +68,7 @@ impl FrontEnd for Client {
     fn dispatched(&mut self, session: &mut Session) -> bool {
         view::follow(session);
         report_view(session);
+        crate::breadcrumbs::refresh(session);
         // Hints sit on top of the pane layer's entry, which pops only its
         // own: lift them off while the panes sync, put them back after.
         crate::hints::release(session);
@@ -152,6 +153,7 @@ impl Viewing for EventLoop {
         session.dispatch("doc.open", json!({ "path": path }))?;
         view_of(session).glyphs = glyphs;
         view::follow(session);
+        crate::breadcrumbs::refresh(session);
         Ok(())
     }
 

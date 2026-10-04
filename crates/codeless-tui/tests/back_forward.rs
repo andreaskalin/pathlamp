@@ -1,7 +1,7 @@
 //! Back and forward on the virtual client: `nav.back` and `nav.forward`,
 //! by command and by key, restoring the view the location recorded.
 //!
-//! The viewer is 40 columns by 6 rows: 5 rows of document and the status
+//! The viewer is 40 columns by 7 rows: the breadcrumbs bar, 5 rows of document and the status
 //! line. Every document links to files that exist in a directory of its
 //! own.
 
@@ -52,7 +52,7 @@ fn viewing(text: &str) -> EventLoop {
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 40,
-        height: 6,
+        height: 7,
     };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
     event_loop

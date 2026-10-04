@@ -53,7 +53,7 @@ fn viewing(path: &Path) -> EventLoop {
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 80,
-        height: 14,
+        height: 15,
     };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
     if path.is_dir() {
@@ -108,11 +108,12 @@ fn screen(event_loop: &mut EventLoop) -> Vec<String> {
 }
 
 /// The pane's listing: the first 31 columns of the rows below its
-/// title, trailing blanks trimmed, empty rows left out.
+/// title (which sits below the breadcrumbs bar), trailing blanks
+/// trimmed, empty rows left out.
 fn listing(event_loop: &mut EventLoop) -> Vec<String> {
     screen(event_loop)
         .iter()
-        .skip(1)
+        .skip(2)
         .take(12)
         .map(|row| row.chars().take(31).collect::<String>().trim().to_owned())
         .filter(|row| !row.is_empty())
@@ -120,10 +121,11 @@ fn listing(event_loop: &mut EventLoop) -> Vec<String> {
 }
 
 /// The document area's text: the columns right of the pane on the rows
-/// above the status line.
+/// between the breadcrumbs bar and the status line.
 fn area(event_loop: &mut EventLoop) -> String {
     screen(event_loop)
         .iter()
+        .skip(1)
         .take(13)
         .map(|row| row.chars().skip(32).collect::<String>())
         .collect::<Vec<_>>()
@@ -335,7 +337,7 @@ fn hidden_files_are_listed_while_toggled_on() {
 fn started_on_a_directory_the_document_has_no_file_and_closing_returns_the_listing() {
     let root = tree();
     let mut view = viewing(&root);
-    assert!(screen(&mut view)[0].starts_with("alpha/"));
+    assert!(screen(&mut view)[1].starts_with("alpha/"));
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     assert_eq!(listing(&mut view)[0], "alpha/");
     assert!(area(&mut view).trim().is_empty(), "no file in the area");
@@ -346,7 +348,7 @@ fn started_on_a_directory_the_document_has_no_file_and_closing_returns_the_listi
 
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     assert_eq!(focus(&mut view), "document");
-    assert!(screen(&mut view)[0].starts_with("alpha/"));
+    assert!(screen(&mut view)[1].starts_with("alpha/"));
     assert_eq!(current_path(&mut view), path_of(&root));
 }
 
@@ -355,7 +357,8 @@ fn the_dir_pane_open_and_focused_matches_the_snapshot() {
     let root = tree();
     let mut view = viewing(&root.join("b.md"));
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
-    // The status line holds the fixture's path, which differs per run.
+    // The bar and the status line hold the fixture's path, which differs
+    // per run.
     let rows = screen(&mut view);
-    insta::assert_snapshot!("dir_pane_focused", rows[..13].join("\n"));
+    insta::assert_snapshot!("dir_pane_focused", rows[1..14].join("\n"));
 }

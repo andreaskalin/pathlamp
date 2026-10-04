@@ -62,10 +62,10 @@ fn expected_screen(file: &Path) -> Vec<String> {
     let text = String::from_utf8(output.stdout).unwrap();
     let mut rows: Vec<String> = text
         .lines()
-        .take(usize::from(SIZE.rows) - 1)
+        .take(usize::from(SIZE.rows) - 2)
         .map(|line| line.chars().filter(|c| !UNSEEN.contains(c)).collect())
         .collect();
-    rows.resize(usize::from(SIZE.rows) - 1, String::new());
+    rows.resize(usize::from(SIZE.rows) - 2, String::new());
     rows
 }
 
@@ -73,10 +73,11 @@ fn showing(expected: &[String]) -> impl Fn(&Screen) -> bool + '_ {
     move |screen| document_rows(screen) == expected
 }
 
-/// The rows of the screen above the status line.
+/// The rows of the screen between the breadcrumbs bar and the status
+/// line.
 fn document_rows(screen: &Screen) -> &[String] {
     let rows = screen.rows();
-    &rows[..rows.len() - 1]
+    &rows[1..rows.len() - 1]
 }
 
 /// codeless viewing `file` as the direct child of the harness, once the
@@ -99,7 +100,7 @@ fn viewing(file: &Path) -> Harness {
 fn codeless_file_shows_the_rendered_document_full_screen() {
     let harness = viewing(&fixture("fixtures/markdown/blocks.md"));
     let screen = harness.screen();
-    assert_eq!(screen.rows()[0], "# ATX heading", "{screen}");
+    assert_eq!(screen.rows()[1], "# ATX heading", "{screen}");
     assert!(screen.contains("┌ rust ─"), "{screen}");
     assert_eq!(harness.modes().unwrap(), ENTERED);
 }
