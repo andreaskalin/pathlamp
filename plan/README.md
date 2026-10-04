@@ -75,14 +75,14 @@ their `Depends on:` lines allow.
 | Phase | Name | Ends with | Stories | Points |
 |---|---|---|---|---|
 | 1 | First light | A markdown file rendered as markless would, scrolled by keyboard, suspended with Ctrl-Z | 43 | 157 |
-| 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 43 | 175 |
+| 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 45 | 182 |
 | 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 47 | 164 |
 | 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; packages | 56 | 206 |
 | 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 25 | 107 |
 | 6 | Servers and web | Language servers, plugins, web client | 19 | 92 |
-| | **Total** | | **233** | **901** |
+| | **Total** | | **235** | **908** |
 
-The MVP is phases 1 to 3: 128 stories, 460 points.
+The MVP is phases 1 to 3: 130 stories, 467 points.
 
 Milestones per phase:
 
@@ -112,7 +112,7 @@ All tracks are fully broken out to story files.
   5 milestones, 102 pts.
 * [**Navigation**](nav/README.md) — history with positions, marks,
   links, directories with cursor memory, file names in prose,
-  file-manager conveniences. 5 milestones, 90 pts.
+  file-manager conveniences. 5 milestones, 92 pts.
 * [**Search**](search/README.md) — in-document and incremental search,
   project search with scopes, fuzzy finding. 3 milestones, 54 pts.
 * [**Terminal**](term/README.md) — capabilities, lifecycle, suspend,
@@ -123,7 +123,7 @@ All tracks are fully broken out to story files.
   safe inside a multiplexer. 3 milestones, 52 pts.
 * [**Terminal UI**](tui/README.md) — the document view, motions, link
   hints, panes, prompt with completion, selection, mouse, wide content,
-  pickers. 7 milestones, 128 pts.
+  pickers. 7 milestones, 133 pts.
 * [**Extension**](ext/README.md) — user commands as external programs,
   hooks, editor handoff, send to a terminal running an agent, follow an
   agent's changes, plugins. 5 milestones, 71 pts.

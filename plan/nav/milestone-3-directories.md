@@ -57,5 +57,6 @@ codeless ctl nav.breadcrumbs
 * [x] [Filter and find](milestone-3-directories/filter-and-find.md) — 5 pts
 * [x] [Breadcrumbs](milestone-3-directories/breadcrumbs.md) — 3 pts
 * [x] [Kinds of target](milestone-3-directories/target-kinds.md) — 3 pts
+* [ ] [Up and enter from a file](milestone-3-directories/up-and-enter.md) — 2 pts (added by P29)
 
-Total: 32 pts
+Total: 34 pts

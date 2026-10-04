@@ -10,8 +10,17 @@ immediately before it.
 * The history view is a pane, named `history`, opened and closed with
   `pane.toggle name=history` like every other pane.
 * It lists the entries of `nav.history` in the order that command
-  returns them, with the current entry marked.
-* `enter` on an entry calls `nav.jump index=<N>` and restores the view
+  returns them, with the current entry marked. The list is the
+  client's, reloaded whenever the session's generation changes, and
+  has a client cursor (`docs/decisions.md`, P29) that starts on the
+  current entry.
+* `pane.move direction=next|prev count=N` (or `index=N`) moves the
+  cursor; `pane.pick` acts on it. Both take `name?`, default the
+  focused pane, and are new here; `pane.pick` also covers `dir`
+  (`dir.enter`) and `toc` (focus to the document), and is error 1002
+  for `help`. On `toc` and `dir`, `pane.move` is error 1002
+  `pane.no_cursor`.
+* `enter` (`pane.pick`) on an entry calls `nav.jump index=<N>` and restores the view
   from the returned location, the same way `nav.back` does in the
   back-and-forward story: the session's generation changes and the loop
   shows the document at the location (core 2).
@@ -22,7 +31,8 @@ immediately before it.
 * Distinct from the breadcrumbs bar: this shows the whole history, not
   the chain to the current document. The pane imposes no cap beyond
   what `nav.history` returns.
-* Moving within the pane uses the same motions as the document. Filter
+* In the `results` context `down`/`up`/`home`/`end`/`enter`/`esc` go in
+  the base profile, `j`/`k` in vi and emacs. Filter
   and find work in it as in the other panes once pane-filter is in; no
   acceptance criterion here depends on them.
 
@@ -43,8 +53,10 @@ immediately before it.
 ## Execution notes
 
 * **Crates:** codeless-tui.
-* **Commands:** none new (uses pane.toggle, nav.history, nav.jump).
+* **Commands:** pane.move, pane.pick (new); uses pane.toggle,
+  nav.history, nav.jump.
 * **Depends on:** pane-framework, tui/milestone-2; nav/milestone-1
   (`nav.history`, `nav.jump`); keys/milestone-2. Filter and find come
   free from pane-filter if it is done, but are not required here.
-* **Model:** sonnet.
+* **Model:** sonnet. Re-estimated 3 → 5: the pane cursor and its two
+  commands (P29).

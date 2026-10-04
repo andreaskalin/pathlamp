@@ -7,9 +7,11 @@ opening the full history view.
 
 ## Refinement
 
-* Drawn from `nav.breadcrumbs` (already catalogued) — a read-only
-  strip listing the chain of locations from some root to the current
-  one, updated on every `nav.follow` and `nav.goto`.
+* Drawn from `nav.breadcrumbs` — a read-only strip: the path segments
+  from the project root to the current document, then its heading
+  trail at the cursor (`docs/decisions.md`, P30), updated whenever the
+  session's generation changes or the cursor moves under another
+  heading.
 * In phase 2 the bar is always shown (decisions P12): the option
   `tui.breadcrumbs`, its `config.toggle` key and the hidden state need
   `config` (core 3, phase 3) and arrive with it. Until then there is
@@ -21,7 +23,8 @@ opening the full history view.
   (decisions P18). Long chains truncate with an ellipsis rather than pushing the
   document off-screen.
 * Out of scope: this is not the history view (its own story) — it
-  shows the current chain to the root, not the full navigation stack.
+  shows the path from the project root and the heading trail, not the
+  navigation history (P30).
 
 ## Acceptance criteria
 
@@ -31,9 +34,9 @@ opening the full history view.
 - [ ] `view.info`'s `document` rows equal the screen rows minus the
       bar and the status line, and motions and the cursor margin use
       that count.
-- [ ] Following three links in sequence updates the breadcrumbs strip
-      to three entries in order, matching `nav.breadcrumbs`'s own
-      list.
+- [ ] After each of three link follows in sequence, the strip shows
+      exactly the segments and heading trail `nav.breadcrumbs` returns
+      for the then current document.
 
 ## Execution notes
 

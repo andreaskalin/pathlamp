@@ -104,7 +104,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `codeless-rpc` | Wire framing, socket server, client | command, platform |
 | `codeless-ext` | User commands as external programs, hooks | command |
 | `codeless-term` | Capabilities, queries, style degradation, terminal lifecycle, clipboard and hyperlink output | theme, platform |
-| `codeless-tui` | The terminal front-end | core, keymap, term, layout, theme |
+| `codeless-tui` | The terminal front-end | core, keymap, term, layout, theme, nav |
 | `codeless` | The binary: argument parsing and mode selection | everything |
 | `xtask` | Developer tasks (`cargo xtask ci`) | — |
 
@@ -254,6 +254,11 @@ reload instead of trusted blindly.
   screen, tmux and zellij.
   `nav.update` itself does not raise the generation, so a client's own
   report never makes it redraw.
+- The client draws the current document in the document area, except
+  that a `directory` document is drawn in the directory pane while that
+  pane is open; the document area then keeps showing the last file. A
+  directory is current exactly while the directory pane has focus
+  (`docs/decisions.md`, P29).
 - The terminal UI is client 0, in-process. It registers its view
   commands in the same dispatcher, so `view.scroll` from a script and
   the `j` key take the same path.

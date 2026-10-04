@@ -20,9 +20,15 @@ what I am looking for without searching the document.
 * Two commands, the same for every pane: `pane.filter text=…
   mode=substring|fuzzy` and `pane.find text=… direction=next|prev`.
   They act on the focused pane, or on the pane given by `name`.
-* For the directory pane they call `dir.filter` and `dir.find`. For
-  the table of contents, history, help and results panes they apply the
-  generic list functions of `codeless-nav` to the pane's list.
+* For the directory pane they call `dir.filter` and `dir.find`; the
+  pane must have focus, since the directory is current only then
+  (`docs/decisions.md`, P29), else error 1002 `pane.not_current`. For
+  the table of contents, history and help panes they apply the generic
+  list functions of `codeless-nav` to the pane's list (the crate table
+  allows `codeless-tui` → `codeless-nav`). In the table of contents,
+  which has no cursor (P28), find moves the document to the matching
+  heading and filter keeps the selection on the nearest visible
+  preceding heading. In the history pane find moves the pane cursor.
 * In a pane, `f` opens the filter prompt (`prompt.open kind=filter`)
   and `/` the find prompt (`prompt.open kind=find`). The prompt is
   milestone 4's, so those bindings and their tests live there (the
@@ -53,14 +59,15 @@ what I am looking for without searching the document.
 - [ ] `pane.filter text=""` restores the full list, verified by
       comparing `view.render` before filtering and after clearing.
 - [ ] `pane.filter` with `mode=fuzzy` returns an error until search 3.
-- [ ] Filtering the dir pane does not change what `dir.list` or
+- [ ] Filtering the dir pane does not change what `fs.list` or
       `doc.outline` return for the underlying directory or document,
-      only the pane's rendered subset.
+      only the pane's rendered subset (the directory's listing through
+      `fs.list`).
 
 ## Execution notes
 
 * **Crates:** codeless-tui.
 * **Commands:** pane.filter, pane.find.
-* **Depends on:** toc-pane, dir-pane; nav/milestone-3
+* **Depends on:** toc-pane, dir-pane, history-view; nav/milestone-3
   (`dir.filter`, `dir.find`, the generic list functions).
 * **Model:** sonnet.

@@ -111,8 +111,8 @@ session-state).
 | `dir.open` | `path` | the directory document | nav 3, directory-document |
 | `dir.sort` | `by=name\|size\|mtime\|kind`, `reverse=false` | — | nav 3, directory-document |
 | `dir.toggle_hidden` | `enabled?` | — | nav 3, directory-document |
-| `dir.enter` | — (the entry under the cursor) | — | nav 3, cursor-memory |
-| `dir.up` | — | — | nav 3, cursor-memory |
+| `dir.enter` | — (the entry under the cursor; a file entry opens the file) | the location | nav 3, cursor-memory; files: nav 3, up-and-enter |
+| `dir.up` | — (from a file: its directory, cursor on the file) | the location | nav 3, cursor-memory; files: nav 3, up-and-enter |
 | `dir.expand`, `dir.collapse` | `path?` (default: the entry under the cursor) | — | nav 3, tree |
 | `dir.filter` | `text`, `mode=substring\|fuzzy` | — | nav 3, filter-and-find; `fuzzy` by search 3 |
 | `dir.find` | `text`, `direction=next\|prev` | — | nav 3, filter-and-find |
@@ -173,7 +173,8 @@ arrive.
 ## Layer 3: view
 
 These act on the calling client. In a session with no client they
-return error 1006.
+return error 1006. `view.*` act on the view of the session's current
+document, wherever the client draws it (P29).
 
 | Command | Parameters | Result | Owner |
 |---|---|---|---|
@@ -193,6 +194,8 @@ return error 1006.
 | `pane.focus` | `name`, or `direction=next\|prev` to cycle; `name=document` is the document view | — | tui 3, pane-framework |
 | `pane.resize` | `name`, `width` | — | tui 3, pane-framework |
 | `pane.list` | — | panes, focus | tui 3, pane-framework |
+| `pane.move` | `direction=next\|prev`, `count=1`, or `index` (from 0); `name?` (default: the focused pane) | `index` | tui 3, history-view |
+| `pane.pick` | `name?` | what the pane did: `nav.jump`'s location for `history`, `dir.enter`'s for `dir`, focus to the document for `toc`; 1002 for `help` | tui 3, history-view |
 | `toc.expand`, `toc.collapse` | `slug?` (default: the heading under the pane's cursor) | — | tui 3, toc-pane |
 | `pane.filter` | `text`, `mode=substring\|fuzzy`, `name?` | — | tui 3, pane-filter |
 | `pane.find` | `text`, `direction=next\|prev`, `name?` | — | tui 3, pane-filter |
@@ -263,6 +266,6 @@ given. It carries `command`, `query` and `result`.
 | A story that adds a mechanism behind a command it does not own | Its "Commands" line says so: `clip.copy (adds the native mechanism)`. It does not restate the signature. |
 | `dir.expand` with no `path` and no cursor yet | The cursor of a directory document starts on its first entry, so there is always one. |
 | `text.at`, `text.word_at` | Dropped. No story needs them yet. |
-| Who holds the cursor | The session (`nav.update`); see `docs/decisions.md`, P1. A directory document has no cursor of its own. |
+| Who holds the cursor | The session (`nav.update`); see `docs/decisions.md`, P1. A pane showing a session document (`dir`, `results`) has no selection of its own: the session cursor, moved with `view.*`. A pane listing what the client fetched (`history`, `help`) has a client cursor: `pane.move`, `pane.pick`. The `toc` has none (P28, P29). |
 | `nav.follow` on an external URL | Returns `kind=external` and the `url`, and does nothing else until term 3 brings copying and the open policy. |
 | Documents are keyed by | Their resolved absolute path. |

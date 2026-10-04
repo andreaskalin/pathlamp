@@ -9,15 +9,29 @@ place.
 ## Refinement
 
 * `pane.toggle name="dir"` opens and closes it identically to the toc
-  pane (pane-framework). Content comes from the directory document
-  `dir.open` returns, `dir.enter` and `dir.up`, plus the session's
-  cursor and the per-directory cursor memory of `codeless-nav`
-  (`nav/milestone-3`; decisions P1, P17) — this story draws that model,
-  it does not implement cursor memory itself.
-* The current file is selected the moment the directory pane opens,
-  by opening the current file's containing directory and letting the
-  already-implemented cursor memory select it — fixing markless, which
-  opens on the first entry (`prompt.md`).
+  pane (pane-framework). The model is `docs/decisions.md`, P29: **the
+  directory is the session's current document exactly while the
+  directory pane has focus**, and the pane is where the client draws
+  it; the document area keeps showing the last file (the second
+  `DocView` of two-document-views).
+* Focusing the pane while a file is current dispatches `dir.up`, which
+  from a file opens its directory with the cursor on the file
+  (up-and-enter): the current file is selected the moment the pane
+  opens — fixing markless, which opens on the first entry
+  (`prompt.md`).
+* Leaving the pane (`esc`, `pane.focus name=document`, closing it)
+  while the directory is current dispatches `nav.goto` back to the
+  area's file at its line, then `nav.update` with its top line: a jump,
+  so history stays lossless and `nav.back` re-enters the listing with
+  the pane focused. Never `doc.open`. With no file in the area (started
+  on a directory), `pane.focus name=document` is error 1002 and closing
+  the pane returns the directory to the area.
+* In the `dir` context: `j`/`k`/arrows fall through to the document
+  bindings and move the session cursor in the directory; `enter` and
+  `l`/`right` are `dir.enter` (a file entry opens the file, and focus
+  returns to the document); `h`/`left`/`backspace` are `dir.up`; `esc`
+  is `pane.focus name=document`.
+* An open but unfocused directory pane shows its last listing.
 * Going up (`dir.up`) lands the selection on the directory just left,
   not the first entry — the other half of the same fix (`prompt.md`:
   "left arrow/h in dir view does not focus on the dir we just left,
@@ -33,18 +47,23 @@ place.
   section 4).
 * Out of scope: filtering or typing to narrow the list (`pane-filter`)
   and a recursive tree — the directory pane is a flat per-directory
-  listing with `..`, matching the nav track's model.
+  listing; `dir.up` goes up.
 
 ## Acceptance criteria
 
-- [ ] Opening the dir pane while viewing a known file selects that
-      file in the listing at once, without extra input.
+- [ ] Opening the dir pane while viewing a file makes its directory
+      current with the cursor on that file (`view.info`'s cursor;
+      `nav.history` shows the jump), without extra input, while the
+      document area still shows the file.
 - [ ] From a subdirectory listing, `dir.up` returns to the parent with
       the subdirectory just left selected, not the first entry,
       verified against a fixture tree with at least three siblings.
-- [ ] Opening a file from the dir pane (`enter` on a selection) opens
-      that document and records a `nav.history` entry, exercised
-      through the dispatcher.
+- [ ] `enter` on a file entry (`dir.enter`) opens that document,
+      pushes one `nav.history` entry and returns focus to the
+      document, exercised through the dispatcher.
+- [ ] `esc` in the pane returns to the file at its previous cursor
+      line and top line; `nav.back` then re-enters the listing with the
+      pane focused.
 - [ ] Toggling hidden files (`dir.toggle_hidden`) changes the rendered
       listing to include or exclude dotfiles.
 - [ ] `view.render` with the dir pane open and focused matches an
@@ -53,8 +72,8 @@ place.
 ## Execution notes
 
 * **Crates:** codeless-tui.
-* **Commands:** none new (uses pane.*, dir.open, dir.enter, dir.up,
-  dir.sort, dir.toggle_hidden).
-* **Depends on:** pane-framework; nav/milestone-3;
+* **Commands:** none new (uses pane.*, dir.up, dir.enter, dir.sort,
+  dir.toggle_hidden, nav.goto, nav.update).
+* **Depends on:** two-document-views; nav/milestone-3 (up-and-enter);
   core/milestone-2 (the view follows the session).
 * **Model:** sonnet.
