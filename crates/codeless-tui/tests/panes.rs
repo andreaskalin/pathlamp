@@ -371,3 +371,49 @@ fn the_view_still_scrolls_inside_the_smaller_document_area() {
         9
     );
 }
+
+fn fed(event_loop: &mut EventLoop, keys: &str) -> String {
+    let result = dispatch(event_loop, "keys.feed", json!({"keys": keys}));
+    result["dispatched"][0]["command"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn keys_resolve_in_the_focused_pane_s_context_and_back_in_the_document_s() {
+    let mut event_loop = viewing();
+    dispatch(&mut event_loop, "pane.open", json!({"name": "toc"}));
+    assert_eq!(fed(&mut event_loop, "f"), "prompt.open kind=filter");
+    dispatch(&mut event_loop, "pane.focus", json!({"name": "document"}));
+    assert_eq!(fed(&mut event_loop, "f"), "hints.show");
+    dispatch(&mut event_loop, "pane.focus", json!({"direction": "next"}));
+    assert_eq!(fed(&mut event_loop, "f"), "prompt.open kind=filter");
+    dispatch(&mut event_loop, "pane.toggle", json!({"name": "toc"}));
+    assert_eq!(fed(&mut event_loop, "f"), "hints.show");
+}
+
+#[test]
+fn a_key_event_resolves_in_the_focused_pane_s_context() {
+    let mut event_loop = viewing();
+    dispatch(
+        &mut event_loop,
+        "keys.bind",
+        json!({"context": "toc", "keys": "x", "command": "pane.close name=toc"}),
+    );
+    dispatch(&mut event_loop, "pane.open", json!({"name": "toc"}));
+    dispatch(&mut event_loop, "pane.focus", json!({"name": "document"}));
+    event_loop
+        .sender()
+        .send(Event::Key(codeless_keymap::parse("x").unwrap()))
+        .unwrap();
+    event_loop.turn().unwrap();
+    assert_eq!(names(&list(&mut event_loop)), ["toc"]);
+    dispatch(&mut event_loop, "pane.focus", json!({"name": "toc"}));
+    event_loop
+        .sender()
+        .send(Event::Key(codeless_keymap::parse("x").unwrap()))
+        .unwrap();
+    event_loop.turn().unwrap();
+    assert!(names(&list(&mut event_loop)).is_empty());
+}

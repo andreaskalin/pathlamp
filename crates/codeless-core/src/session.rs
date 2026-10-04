@@ -103,6 +103,14 @@ impl Session {
         self.registry.state_mut()
     }
 
+    /// The active key contexts, innermost last, for the client to push
+    /// and pop (a focused pane's context, a prompt's). Keys resolve in
+    /// the innermost one. Taking it drops any half-typed key sequence, so
+    /// call it only when the context is about to change.
+    pub fn key_contexts_mut(&mut self) -> &mut codeless_keymap::ContextStack {
+        commands::contexts_mut(&mut self.registry)
+    }
+
     /// Sets what a job's worker calls once it has finished: the main
     /// loop posts itself an event and then calls
     /// [`collect_jobs`](Session::collect_jobs). Workers call it from

@@ -15,6 +15,7 @@
 //! decided here: the framework draws a title and a divider, and later
 //! stories draw the body.
 
+use codeless_core::Session;
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -65,6 +66,10 @@ pub struct Panes {
     focus: Option<String>,
     default_width: u16,
     max_percent: u16,
+    /// Whether the focused pane's context is on the session's key
+    /// context stack, as [`Panes::sync_context`] last left it.
+    applied: bool,
+    applied_context: Option<&'static str>,
 }
 
 impl Default for Panes {
@@ -74,6 +79,8 @@ impl Default for Panes {
             focus: None,
             default_width: DEFAULT_WIDTH,
             max_percent: DEFAULT_MAX_PERCENT,
+            applied: false,
+            applied_context: None,
         }
     }
 }
@@ -82,6 +89,32 @@ impl Panes {
     pub(crate) fn set_options(&mut self, default_width: u16, max_percent: u16) {
         self.default_width = default_width;
         self.max_percent = max_percent.min(100);
+    }
+
+    /// Makes the session's key contexts follow focus: the focused pane's
+    /// context is the one above `document`, none while the document has
+    /// focus. Contexts a later layer pushed on top of it (a prompt) are
+    /// not touched; only a change of focus changes the stack, and this
+    /// does nothing when it has not.
+    pub(crate) fn sync_context(&mut self, session: &mut Session) {
+        let wanted = self.focus.as_deref().map(context_of);
+        let changed = match (self.applied, wanted) {
+            (false, None) => false,
+            (true, Some(c)) => self.applied_context != Some(c),
+            _ => true,
+        };
+        if !changed {
+            return;
+        }
+        let contexts = session.key_contexts_mut();
+        if self.applied {
+            contexts.pop();
+        }
+        if let Some(name) = wanted {
+            contexts.push(name.parse().expect("a pane's context is a known one"));
+        }
+        self.applied = wanted.is_some();
+        self.applied_context = wanted;
     }
 
     fn is_open(&self, name: &str) -> bool {

@@ -17,7 +17,7 @@ mod rpc;
 mod session;
 
 pub use keys::{KeyFeed, Ran};
-pub(crate) use keys::{feed_key, key_timeout, pending};
+pub(crate) use keys::{contexts_mut, feed_key, key_timeout, pending};
 pub(crate) use open::Open;
 pub(crate) use session::Closed;
 

@@ -367,6 +367,14 @@ pub(crate) fn pending(registry: &Registry) -> String {
         .pending()
 }
 
+/// The active key contexts, for the client to change; the typing state
+/// is reset, so a half-typed sequence cannot complete in another context.
+pub(crate) fn contexts_mut(registry: &mut Registry) -> &mut ContextStack {
+    let state = keys_state(registry);
+    state.resolver.reset();
+    &mut state.contexts
+}
+
 fn keys_state(registry: &mut Registry) -> &mut KeysState {
     registry
         .state_mut::<KeysState>()

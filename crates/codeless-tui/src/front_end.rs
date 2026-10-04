@@ -65,6 +65,9 @@ impl FrontEnd for Client {
 
     fn dispatched(&mut self, session: &mut Session) -> bool {
         view::follow(session);
+        let mut panes = std::mem::take(&mut view_of(session).panes);
+        panes.sync_context(session);
+        view_of(session).panes = panes;
         let pending = session.pending_keys();
         view_of(session).set_pending(pending);
         let requested = session
