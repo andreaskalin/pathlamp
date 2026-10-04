@@ -79,30 +79,30 @@ zellij's default configuration, alias only):
 
 ## Acceptance criteria
 
-- [ ] `codeless run keys.profile name=vi` then
+- [x] `codeless run keys.profile name=vi` then
       `codeless run keys.feed keys="j"` dispatches
       `view.scroll unit=line`.
-- [ ] `keys.feed keys="g g"` dispatches `view.goto target=line
+- [x] `keys.feed keys="g g"` dispatches `view.goto target=line
       value=1`; `keys.feed keys="G"` dispatches `view.goto
       target=line`; `keys.feed keys="1 2 0 G"` dispatches
       `view.goto target=line value=120` (the count replaces `value`).
-- [ ] `keys.feed keys="ctrl-z"` dispatches `term.suspend`, and no
+- [x] `keys.feed keys="ctrl-z"` dispatches `term.suspend`, and no
       unmodified key is bound to it.
-- [ ] `keys.feed keys="f"` dispatches `hints.show`; `keys.feed
+- [x] `keys.feed keys="f"` dispatches `hints.show`; `keys.feed
       keys="L"` dispatches `nav.forward`.
-- [ ] `keys.feed keys="tab"` dispatches `view.goto target=link
+- [x] `keys.feed keys="tab"` dispatches `view.goto target=link
       direction=next`; `keys.feed keys="F"` and `keys.feed
       keys="shift-tab"` both dispatch `view.goto target=link
       direction=prev`.
-- [ ] `keys.feed keys="/"` in context `dir` dispatches
+- [x] `keys.feed keys="/"` in context `dir` dispatches
       `prompt.open kind=find`, and `keys.feed keys="f"` dispatches
       `prompt.open kind=filter`; in context `document` the same keys
       dispatch the search prompt and `hints.show`.
-- [ ] `codeless run keys.lint` reports zero errors for the vi profile.
-- [ ] `codeless run keys.effective context=document` origin-tags every
+- [x] `codeless run keys.lint` reports zero errors for the vi profile.
+- [x] `codeless run keys.effective context=document` origin-tags every
       row of the table above as `profile:vi`, and the inherited rows
       (including `f1`) as `base`.
-- [ ] The vi profile lives in `profiles/vi.toml`; the phase-1 tests
+- [x] The vi profile lives in `profiles/vi.toml`; the phase-1 tests
       that use vi keys still pass.
 
 ## Execution notes
