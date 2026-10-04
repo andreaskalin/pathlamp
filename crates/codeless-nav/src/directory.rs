@@ -1,0 +1,185 @@
+//! A directory as a document: one `line` block per entry, each carrying a
+//! link to the entry, over synthetic text with one entry name per line.
+//! Pure: the entries come from `codeless-fs`'s listing, already read.
+
+use codeless_fs::{Entry, SortKey};
+use codeless_model::{Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Span, SpanKind};
+use codeless_text::{Pos, TextStore, sanitise};
+
+/// The directory document of `path` for `entries`, in the order given.
+/// The text is the entries' names, one per line and without a final
+/// newline, a directory's with a trailing `/`; control characters in a
+/// name (a newline included) are replaced, so a name stays on its line. Each line's block has one `link`
+/// span over the whole line, an explicit link to the entry's path.
+pub fn directory_document(path: &str, entries: &[Entry]) -> Document {
+    let names: Vec<String> = entries
+        .iter()
+        .map(|e| {
+            let flat: String = e
+                .name
+                .chars()
+                .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+                .collect();
+            let name = sanitise(&flat);
+            if e.is_dir_like {
+                format!("{name}/")
+            } else {
+                name.into_owned()
+            }
+        })
+        .collect();
+    let text = TextStore::from_bytes(names.join("\n").as_bytes());
+    let mut blocks = Document::from_text(path, text.clone()).blocks;
+    blocks.truncate(entries.len());
+    for ((block, entry), name) in blocks.iter_mut().zip(entries).zip(names) {
+        let link = Link::new(entry.path.to_string_lossy(), LinkKind::Explicit);
+        block
+            .spans
+            .push(Span::new(SpanKind::Link, block.source, name).with_link(link));
+    }
+    Document::new(
+        path,
+        DocumentKind::Directory,
+        path,
+        INITIAL_REVISION,
+        text,
+        blocks,
+    )
+}
+
+/// Sorts `entries` by `key` as a listing does (directories first), then,
+/// with `reverse`, reverses the whole order.
+pub fn sort_entries(entries: &mut [Entry], key: SortKey, reverse: bool) {
+    codeless_fs::sort(entries, key);
+    if reverse {
+        entries.reverse();
+    }
+}
+
+/// Where the cursor goes when a directory document's entries are replaced
+/// by `new`: on the entry that `old` had at `line` (1-based) when it is
+/// still there, else on the nearest line. `new` has at least one entry or
+/// the result is line 1.
+pub fn cursor_after_relist(old: &Document, new: &Document, line: usize) -> usize {
+    let name_at = |document: &Document, line: usize| {
+        document
+            .text
+            .line_text(line)
+            .map(str::to_owned)
+            .filter(|_| line <= document.blocks.len())
+    };
+    let count = new.blocks.len().max(1);
+    let Some(name) = name_at(old, line) else {
+        return line.clamp(1, count);
+    };
+    (1..=new.blocks.len())
+        .find(|&l| name_at(new, l).as_deref() == Some(name.as_str()))
+        .unwrap_or_else(|| line.clamp(1, count))
+}
+
+/// The position of the start of `line` in `document`, or its start.
+pub fn line_start(document: &Document, line: usize) -> Pos {
+    document
+        .text
+        .resolve(&codeless_text::PosSpec::at_line_col(line, 1))
+        .unwrap_or(Pos {
+            offset: 0,
+            line: 1,
+            col: 1,
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use codeless_fs::Kind;
+
+    use super::*;
+
+    fn entry(name: &str, dir: bool, size: Option<u64>) -> Entry {
+        Entry {
+            name: name.into(),
+            path: PathBuf::from("/d").join(name),
+            kind: if dir { Kind::Dir } else { Kind::File },
+            size,
+            mtime: None,
+            error: None,
+            is_dir_like: dir,
+        }
+    }
+
+    fn sample() -> Vec<Entry> {
+        vec![
+            entry("sub", true, None),
+            entry("a.md", false, Some(30)),
+            entry("b.rs", false, Some(10)),
+        ]
+    }
+
+    #[test]
+    fn one_line_block_per_entry_with_directories_marked() {
+        let document = directory_document("/d", &sample());
+        assert_eq!(document.kind, DocumentKind::Directory);
+        assert_eq!(document.text.text(), "sub/\na.md\nb.rs");
+        assert_eq!(document.blocks.len(), 3);
+        assert!(
+            document
+                .blocks
+                .iter()
+                .all(|b| matches!(b.kind, codeless_model::BlockKind::Line))
+        );
+    }
+
+    #[test]
+    fn each_block_links_to_its_entry() {
+        let document = directory_document("/d", &sample());
+        let targets: Vec<&str> = document.links().map(|l| l.target.as_str()).collect();
+        assert_eq!(targets, ["/d/sub", "/d/a.md", "/d/b.rs"]);
+        assert!(document.links().all(|l| l.kind == LinkKind::Explicit));
+        let block = &document.blocks[1];
+        assert_eq!(block.spans[0].source, block.source);
+        assert_eq!(block.spans[0].kind, SpanKind::Link);
+    }
+
+    #[test]
+    fn an_empty_directory_has_no_blocks() {
+        let document = directory_document("/d", &[]);
+        assert!(document.blocks.is_empty());
+        assert_eq!(document.text.text(), "");
+    }
+
+    #[test]
+    fn a_newline_in_a_name_does_not_split_the_line() {
+        let document = directory_document("/d", &[entry("a\nb", false, Some(1))]);
+        assert_eq!(document.blocks.len(), 1);
+        assert_eq!(document.text.line_count(), 1);
+    }
+
+    #[test]
+    fn sorting_by_size_and_reversing() {
+        let mut entries = sample();
+        sort_entries(&mut entries, SortKey::Size, false);
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["sub", "b.rs", "a.md"]);
+        sort_entries(&mut entries, SortKey::Size, true);
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["a.md", "b.rs", "sub"]);
+    }
+
+    #[test]
+    fn the_cursor_follows_its_entry_or_the_nearest_line() {
+        let old = directory_document("/d", &sample());
+        let reordered = directory_document(
+            "/d",
+            &[entry("b.rs", false, None), entry("a.md", false, None)],
+        );
+        assert_eq!(cursor_after_relist(&old, &reordered, 2), 2);
+        assert_eq!(cursor_after_relist(&old, &reordered, 3), 1);
+        assert_eq!(cursor_after_relist(&old, &reordered, 1), 1);
+        let one = directory_document("/d", &[entry("x", false, None)]);
+        assert_eq!(cursor_after_relist(&old, &one, 3), 1);
+        let none = directory_document("/d", &[]);
+        assert_eq!(cursor_after_relist(&old, &none, 2), 1);
+    }
+}

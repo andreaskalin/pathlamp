@@ -9,7 +9,9 @@ use std::path::Path;
 /// How many bytes of a file are sniffed for a NUL byte.
 const SNIFF_BLOCK: usize = 8192;
 
-const MARKDOWN: &[&str] = &["md", "markdown", "mdown", "mkd", "mkdn"];
+/// Extensions (lower case) that mean markdown: the common ones for
+/// CommonMark/GFM files.
+pub const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd", "mkdn"];
 
 const SOURCE: &[&str] = &[
     "rs", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "cs", "go", "java", "kt", "kts", "scala",
@@ -57,7 +59,7 @@ pub fn classify(path: &Path) -> io::Result<Class> {
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         let ext = ext.to_ascii_lowercase();
         let ext = ext.as_str();
-        if MARKDOWN.contains(&ext) {
+        if MARKDOWN_EXTENSIONS.contains(&ext) {
             return Ok(Class::Markdown);
         }
         if SOURCE.contains(&ext) {

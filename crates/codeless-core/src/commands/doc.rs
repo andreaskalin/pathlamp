@@ -406,12 +406,16 @@ fn not_open(path: &str) -> Error {
 }
 
 /// The document of `path` read from disk as markdown, or the current
-/// document as markdown when there is no path.
+/// document as markdown when there is no path. A directory document is
+/// returned as it is: its links are its own, not parsed from its text.
 pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, Error> {
     match path {
         Some(path) => read_markdown(path),
         None => {
             let document = current(open)?;
+            if document.kind == DocumentKind::Directory {
+                return Ok(document.clone());
+            }
             Ok(codeless_markdown::parse(
                 &document.path,
                 document.text.clone(),
@@ -471,10 +475,6 @@ fn parse_text(path: &str, text: TextStore) -> Document {
 /// Bytes of an extensionless file's text that are looked at when sniffing.
 const SNIFF_BYTES: usize = 4096;
 
-/// Extensions (lower case) that mean markdown: the common ones for
-/// CommonMark/GFM files.
-const MARKDOWN_EXTENSIONS: [&str; 5] = ["md", "markdown", "mdown", "mkd", "mkdn"];
-
 /// Whether a file is markdown. A known extension decides (case-insensitive);
 /// any other extension means text, for now. Only a file with no extension is
 /// sniffed: it is markdown if its text starts with a `---` front matter line,
@@ -484,7 +484,7 @@ fn is_markdown(path: &str, text: &str) -> bool {
     match std::path::Path::new(path).extension() {
         Some(ext) => {
             let ext = ext.to_string_lossy().to_lowercase();
-            MARKDOWN_EXTENSIONS.contains(&ext.as_str())
+            codeless_fs::MARKDOWN_EXTENSIONS.contains(&ext.as_str())
         }
         None => sniff_markdown(text),
     }

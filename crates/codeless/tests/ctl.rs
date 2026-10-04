@@ -479,3 +479,39 @@ fn marks_work_over_ctl_including_the_quoted_previous_mark() {
     let jumped = ctl(&["mark.jump", "name=a"]);
     assert_eq!((jumped["path"].as_str().unwrap(), line(&jumped)), (a, 5));
 }
+
+#[test]
+fn a_directory_opens_and_is_sorted_and_filtered_over_ctl() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    let opened = ctl(&["dir.open", "path=."]);
+    assert_eq!(opened["document"]["kind"], "directory");
+    let blocks = ctl(&["doc.blocks"]);
+    let count = blocks["blocks"].as_array().unwrap().len();
+    assert_eq!(
+        count,
+        opened["document"]["blocks"].as_array().unwrap().len()
+    );
+    assert!(count > 0);
+    assert_eq!(blocks["blocks"][0]["kind"], "line");
+    ctl(&["dir.sort", "by=mtime"]);
+    assert_eq!(
+        ctl(&["doc.blocks"])["blocks"].as_array().unwrap().len(),
+        count
+    );
+    ctl(&["dir.toggle_hidden"]);
+    let with_hidden = ctl(&["doc.blocks"])["blocks"].as_array().unwrap().len();
+    assert!(with_hidden > count, "the repository root has dotfiles");
+}

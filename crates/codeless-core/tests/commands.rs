@@ -25,6 +25,9 @@ fn every_command_is_registered_once_in_the_session() {
     assert_eq!(
         names,
         [
+            "dir.open",
+            "dir.sort",
+            "dir.toggle_hidden",
             "doc.blocks",
             "doc.close",
             "doc.info",

@@ -16,10 +16,12 @@
 //! [`Marks`] are named locations with vi scoping: lower-case local to a
 //! document, upper-case global, `'` the position before the last jump.
 
+mod directory;
 mod marks;
 
 use codeless_model::Location;
 
+pub use directory::{cursor_after_relist, directory_document, line_start, sort_entries};
 pub use marks::{InvalidName, Marks, PREVIOUS};
 
 /// The URL schemes a link target may have to count as an external URL

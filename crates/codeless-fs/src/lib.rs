@@ -9,7 +9,7 @@
 mod classify;
 mod list;
 
-pub use classify::{Class, classify};
+pub use classify::{Class, MARKDOWN_EXTENSIONS, classify};
 
 pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp, sort, stat};
 

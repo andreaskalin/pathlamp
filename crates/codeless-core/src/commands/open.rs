@@ -3,6 +3,9 @@
 //! Pure; the commands that read files and report it are in `doc`,
 //! `nav` and `session`.
 
+use std::collections::HashMap;
+
+use codeless_fs::SortKey;
 use codeless_model::{Document, Link, Location, View};
 use codeless_nav::{HistoryStack, Marks};
 use codeless_text::Pos;
@@ -18,6 +21,17 @@ pub(crate) struct Resolution {
 /// in to what its target is.
 pub(crate) type LinkResolver = Box<dyn Fn(&Link, &Document) -> Resolution + Send>;
 
+/// What a directory document was built from and how: the session state
+/// `dir.sort` and `dir.toggle_hidden` change.
+pub(crate) struct DirView {
+    /// Dotfiles are listed.
+    pub(crate) hidden: bool,
+    pub(crate) sort: SortKey,
+    pub(crate) reverse: bool,
+    /// The entries, in the order of the document's blocks.
+    pub(crate) entries: Vec<codeless_fs::Entry>,
+}
+
 /// The open documents, keyed by resolved absolute path (`docs/decisions.md`,
 /// P4: there are no ids), the current one, the current location, and
 /// the history of jumps between locations.
@@ -32,9 +46,47 @@ pub(crate) struct Open {
     generation: u64,
     history: HistoryStack,
     marks: Marks,
+    /// The view state of each open directory document, by path.
+    directories: HashMap<String, DirView>,
 }
 
 impl Open {
+    /// Opens a directory document as [`open`](Open::open) does, but a
+    /// directory already open is replaced by the fresh listing and its
+    /// view state by `view`: opening takes a new snapshot.
+    pub(crate) fn open_directory(&mut self, document: Document, view: DirView) -> &Document {
+        self.documents.retain(|d| d.path != document.path);
+        self.directories.insert(document.path.clone(), view);
+        self.open(document)
+    }
+
+    /// The view state of the open directory document at `path`.
+    pub(crate) fn directory_view(&self, path: &str) -> Option<&DirView> {
+        self.directories.get(path)
+    }
+
+    /// Replaces the entries of the open directory document at
+    /// `document.path` in place, with the new `view`, raising its
+    /// revision; the document keeps its place among the open ones. When
+    /// it is the current document, the location moves to the start of
+    /// `line` and the generation is raised.
+    pub(crate) fn replace_directory(&mut self, mut document: Document, view: DirView, line: usize) {
+        let Some(slot) = self.documents.iter_mut().find(|d| d.path == document.path) else {
+            return;
+        };
+        document.revision = slot.revision + 1;
+        let moves = self.current.as_deref() == Some(document.path.as_str());
+        let location = Location::new(
+            document.path.clone(),
+            codeless_nav::line_start(&document, line),
+        );
+        self.directories.insert(document.path.clone(), view);
+        *slot = document;
+        if moves {
+            self.move_to(location);
+        }
+    }
+
     /// Adds `document` unless its path is open already, makes it current
     /// and sets the location to its start, raising the generation.
     /// Opening an open path keeps the document it has, and counts as
@@ -167,6 +219,7 @@ impl Open {
             return false;
         };
         self.documents.remove(index);
+        self.directories.remove(path);
         if self.current.as_deref() == Some(path) {
             let fallback = self.documents.last().map(|d| d.path.clone());
             self.make_current(fallback);
