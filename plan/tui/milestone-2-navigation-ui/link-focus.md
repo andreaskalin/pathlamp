@@ -41,20 +41,20 @@ nine.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("view.goto", {target:"link", direction:"next"})` on a
+- [x] `dispatch("view.goto", {target:"link", direction:"next"})` on a
       fixture with three visible links moves focus 1 → 2 → 3 and stops
       at the third rather than wrapping.
-- [ ] `keys.feed keys="tab"` then `keys.feed keys="enter"` follows the
+- [x] `keys.feed keys="tab"` then `keys.feed keys="enter"` follows the
       focused link, observed as a call to `view.follow` (which calls
       `nav.follow link=<id>` with that link's id) and a changed
       `doc.info` location.
-- [ ] `dispatch("view.follow")` with a link focused calls `nav.follow
+- [x] `dispatch("view.follow")` with a link focused calls `nav.follow
       link=<id>` for that link and returns the changed location;
       called with no link focused, it returns error 1002.
-- [ ] A link outside the current viewport is not selected by next/prev
+- [x] A link outside the current viewport is not selected by next/prev
       focus, checked against the `Run.link` ids of the
       visible layout lines.
-- [ ] `view.render` shows the focused link in a visually distinct
+- [x] `view.render` shows the focused link in a visually distinct
       style from unfocused links, in an insta snapshot.
 
 ## Execution notes
