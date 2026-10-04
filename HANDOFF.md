@@ -222,61 +222,75 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
-Updated 2026-10-04, end of the phase-2 implementation session.
+Updated 2026-10-04, second phase-2 session (after the codegraph
+restart).
 
-**Phase 2 is 26 of 32 stories in** (one session, 2026-10-04; every
-story verified by the orchestrator with `cargo xtask ci`, plus
-`cargo xtask stress` for loop, key-path and view stories; linear
-history on `main`, no worktrees left).
+**Phase 2's stories are all in: 45 of 45** (two were added, see P29).
+Every story was verified by the orchestrator with `cargo xtask ci` and
+`cargo xtask stress`; linear history on `main`, no worktrees left.
 
 | Milestone | State |
 |---|---|
-| core 2 | done (2026-10-03) |
-| nav 1 history and marks | **done**, ticked; demo runs over ctl |
-| nav 2 links | **done**, ticked; demo runs over ctl and run |
-| nav 3 directories | 6 of 8: listing, classify, directory-document, cursor-memory, tree, filter-and-find. **Open: breadcrumbs, target-kinds** |
-| keys 2 profiles | all 6 stories done; `keys.lint` clean. **Milestone not ticked: ⚠️ Andreas's real-chain check** (see below) |
-| tui 2 navigation UI | 4 of 5: messages, link-focus, link-hints, back-and-forward; demo runs as a test. **Open: breadcrumbs-bar** (needs nav 3 breadcrumbs) |
-| tui 3 side panes | 2 of 5: pane-framework, toc-pane. **Open: dir-pane, history-view, pane-filter** |
+| core 2, nav 1, nav 2 | done, ticked |
+| nav 3 directories | **done, ticked**: breadcrumbs, target-kinds, and the added up-and-enter. Demo runs over ctl (its find step now names `docs`, not `arch`) |
+| tui 2 navigation UI | **done, ticked**: breadcrumbs bar added; demo runs as a test |
+| tui 3 side panes | **done, ticked**: two-document-views (added), dir pane, history view, pane filter. Demo runs over ctl; typing to filter waits for the prompt (tui 4) |
+| keys 2 profiles | stories done; **milestone not ticked: ⚠️ Andreas's real-chain check** |
 
-Remaining order: nav breadcrumbs ‖ tui dir-pane → nav target-kinds ‖
-tui history-view → tui breadcrumbs-bar → tui pane-filter. Then tick
-nav 3, tui 2, tui 3, and hand Andreas the keys 2 checklist.
+⚠️ **keys 2 real-chain check** (kitty → et → zellij → bash), now
+ready: vi and emacs profiles — scroll, follow a link (`tab`/`enter`,
+hints `f` in vi, `o` in emacs), go back, open and close each pane
+(toc, dir, history: `g h` in vi, `H` in emacs), move in the history
+and pick with `enter`, `esc` out of each pane, quit, without unlocking
+zellij. "Search" cannot be tried until search 1 (phase 3). When it
+passes, tick keys 2 and phase 2 is done.
 
-⚠️ **keys 2 real-chain check** (kitty → et → zellij → bash), once tui
-3 is in: vi and emacs profiles — scroll, follow a link (`tab`/`enter`,
-hints `f` in vi, `o` in emacs), go back, open and close each pane, quit,
-without unlocking zellij. "Search" in that checklist cannot be tried
-until search 1 (phase 3).
+Decisions this session (all in `docs/decisions.md`; Andreas may
+revisit):
 
-Decisions taken this session (all in `docs/decisions.md`): P24 emacs
-gets `j`/`k` for line movement (lint needs a letter); P25 error 1007
-"check failed" for `keys.lint`; P26 the client sets the core's
-key-context stack through `Session::key_contexts_mut`; P27 `dir.up`
-always lands on the directory just left; P28 the TOC has no cursor of
-its own. Also: the strict ctrl-h = backspace lint rule (emacs binds
-both); `codeless-fs` resolves link targets and `codeless-nav` may use
-`codeless-text` (crate table updated); `nav.back` says "nothing to go
-back to"; `mark.delete` returns nothing.
+* **P29, two kinds of pane** (architect, accepted). The directory is
+  the session's current document exactly while the dir pane has focus:
+  focusing it runs `dir.up` (from a file: its directory, cursor on the
+  file), leaving it jumps back to the file at its line and top. History
+  stays lossless, but **each visit to the dir pane adds two history
+  entries**. History and help panes have a client cursor:
+  `pane.move`, `pane.pick` (new). The client keeps two document views.
+  `codeless-tui` may depend on `codeless-nav`. Added stories: nav 3
+  up-and-enter (2), tui 3 two-document-views (3); history-view 3 → 5.
+* **P30**: the breadcrumbs bar draws `nav.breadcrumbs` (path from the
+  project root, then the heading trail), not a chain of follows.
+* **P31**: `pane.close` takes `name?` (the focused pane), so `esc`
+  closes the history pane; `pane.move index` may be negative (`end` is
+  `index=-1`).
+* Smaller: `dir.enter` on an image entry is 1003 `fs.image`; a
+  document outside the project root has breadcrumbs from `/`; the
+  breadcrumbs bar takes the first row, so the document area is the
+  screen less two rows.
 
-Fixed wrinkles: after a typed count, `q` now quits (P8). Still open:
-`xtask/src/licences.rs` hand-written JSON parser.
+Wrinkles found and left:
 
-Lessons for the orchestrator: agents must not build with their
-worktree's target dir elsewhere (xtask and tests bake
-`CARGO_MANIFEST_DIR` in; a stale path fails CI silently — `cargo
-clean` in the worktree fixes it). Stand-ins for not-yet-built commands
-collide when the real command lands; check after each merge. New
-dependency this session: `ignore` (plus ten small crates), for
-`.gitignore` in `fs.list`.
+* In the less profile `esc` is also the prefix of `esc u`, so leaving
+  the dir pane with `esc` waits for the key-sequence timeout.
+* After `dir.up` the jump scrolls the selected entry to the pane's top
+  row, hiding the entries above it.
+* Several subagents skipped TDD's red step again (tests exist and pass).
+* Still open: `xtask/src/licences.rs` hand-written JSON parser.
+
+Fixed in passing: a racy PTY test (`--help` checked text before it had
+arrived; stress hit it once in ten); pane command descriptions named
+error 1005 where the code returns -32602.
 
 Standing items:
 
 1. GitLab project `andreas.kalin/codeless` (public); Andreas pushes
    (his key needs its passphrase; the agent cannot push). This
-   session's commits are not pushed yet.
+   session's commits and the previous session's are not pushed yet.
 2. crates.io, at release 2 (D4): login is GitHub-only (the private
    account, never `andreaskalin-rs`); publish the whole workspace from
    GitLab CI with trusted publishing.
 3. Offered, not yet decided: `cargo xtask ci-container`, the GitLab-like
    container run as one command.
+
+Next after keys 2: phase 3 (daily driver, version 0.1), starting with
+the milestones whose dependencies are met; read the phase-3 milestone
+headers for ⚠️ first.
