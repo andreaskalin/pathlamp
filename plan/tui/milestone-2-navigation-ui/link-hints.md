@@ -43,22 +43,22 @@ so that I can jump straight to any link, not just the first nine.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("hints.show")` on a fixture with 3 visible links
+- [x] `dispatch("hints.show")` on a fixture with 3 visible links
       assigns single-character labels; on a fixture with 30 visible
       links, labels are one or two characters at a uniform minimum
       length for that count.
-- [ ] Property test: for any number of links from 0 up to a bound, the
+- [x] Property test: for any number of links from 0 up to a bound, the
       labels `hints.show` assigns are unique and no label is a prefix
       of another.
-- [ ] Typing a unique label with `hints.type key=<char>`, one call per
+- [x] Typing a unique label with `hints.type key=<char>`, one call per
       key, follows that link at once, without a following `enter`.
-- [ ] Two links pointing at the same target location receive the same
+- [x] Two links pointing at the same target location receive the same
       label.
-- [ ] `hints.cancel` after `hints.show` leaves `view.info`'s viewport
+- [x] `hints.cancel` after `hints.show` leaves `view.info`'s viewport
       unchanged from before hints were shown.
-- [ ] An uppercase final key is accepted by `hints.type` and follows
+- [x] An uppercase final key is accepted by `hints.type` and follows
       the same link as the lowercase one.
-- [ ] `view.render` with hints active shows each label over its link,
+- [x] `view.render` with hints active shows each label over its link,
       in an insta snapshot.
 
 ## Execution notes
