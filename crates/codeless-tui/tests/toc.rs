@@ -291,6 +291,7 @@ fn an_unknown_slug_is_an_error() {
     let mut view = viewing();
     for method in ["toc.collapse", "toc.expand"] {
         let error = dispatch(&mut view, method, json!({"slug": "nope"})).unwrap_err();
+        assert_eq!(error["code"], 1001, "{error}");
         assert_eq!(error["data"]["kind"], "toc.unknown_heading", "{error}");
     }
 }

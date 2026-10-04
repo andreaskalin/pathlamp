@@ -146,7 +146,7 @@ fn change(view: &mut ViewState, slug: Option<String>, collapse: bool) -> Result<
     let slug = match slug {
         Some(slug) => {
             if !view.toc.entries.iter().any(|e| e.slug == slug) {
-                return Err(Error::invalid_params(
+                return Err(Error::not_found(
                     "toc.unknown_heading",
                     format!("the document has no heading with the slug `{slug}`"),
                 )
@@ -177,7 +177,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the heading selected in the pane: the headings below it are \
              not listed until it is expanded. The document is not changed, \
              and the state is kept for the document while it is closed and \
-             opened again. Error 1005 (toc.unknown_heading) for a slug the \
+             opened again. Error 1001 (toc.unknown_heading) for a slug the \
              document has no heading for; error 1002 (toc.no_heading) with \
              no slug and no heading at or before the cursor.",
         ),
