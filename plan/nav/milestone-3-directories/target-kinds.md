@@ -32,18 +32,18 @@ sensibly instead of erroring or showing garbage.
 
 ## Acceptance criteria
 
-- [ ] Following a link that targets a directory results in a
+- [x] Following a link that targets a directory results in a
       document of kind `directory` at that path.
-- [ ] Following a link that targets a binary file returns error 1003
+- [x] Following a link that targets a binary file returns error 1003
       with `data.kind = "fs.binary_file"` and the classification in
       `data`.
-- [ ] Following a link that targets a PNG file returns a result
+- [x] Following a link that targets a PNG file returns a result
       reporting its path and pixel width and height, read from the
       file header only, without decoding the image.
-- [ ] Following a link that targets a JPEG file whose header this
+- [x] Following a link that targets a JPEG file whose header this
       code cannot parse returns a result with the path and no
       dimensions, not an error.
-- [ ] `codeless ctl nav.follow link=…` on a directory-target link
+- [x] `codeless ctl nav.follow link=…` on a directory-target link
       exercises the full behaviour through the command line.
 
 ## Execution notes
