@@ -14,7 +14,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::open::{DirView, Open};
+use super::open::{DirView, Filter, Open};
 
 #[derive(Deserialize, JsonSchema)]
 struct OpenParams {
@@ -75,8 +75,44 @@ struct TreeParams {
     path: Option<String>,
 }
 
-/// `dir.sort`, `dir.toggle_hidden`, `dir.expand` and `dir.collapse`
-/// return an empty object.
+/// How `dir.filter` matches.
+#[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
+#[serde(rename_all = "snake_case")]
+enum Mode {
+    #[default]
+    Substring,
+    Fuzzy,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct FilterParams {
+    /// What an entry name must contain, ignoring case. Empty or omitted:
+    /// clear the filter.
+    #[serde(default)]
+    text: String,
+    /// `substring` (default). `fuzzy` is not available yet: error 1004.
+    #[serde(default)]
+    mode: Mode,
+}
+
+/// Which way `dir.find` steps.
+#[derive(Deserialize, JsonSchema, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum Way {
+    Next,
+    Prev,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct FindParams {
+    /// What an entry name must contain, ignoring case.
+    text: String,
+    /// `next` or `prev`.
+    direction: Way,
+}
+
+/// `dir.sort`, `dir.toggle_hidden`, `dir.expand`, `dir.collapse` and
+/// `dir.filter` return an empty object.
 #[derive(Serialize, JsonSchema)]
 struct Empty {}
 
@@ -152,7 +188,7 @@ fn grow(entries: Vec<codeless_fs::Entry>, view: &mut DirView) -> Vec<TreeNode> {
 fn build(path: &str, view: &mut DirView) -> Result<Document, Error> {
     let entries = list_sorted(Path::new(path), view).map_err(|e| list_error(path, &e))?;
     view.nodes = grow(entries, view);
-    Ok(codeless_nav::tree_document(path, &view.nodes))
+    Ok(codeless_nav::tree_document(path, &view.visible()))
 }
 
 /// The current document's path, view state and document, when it is a
@@ -189,6 +225,7 @@ fn go(open: &mut Open, path: &str, left: Option<&str>) -> Result<Location, Error
     let mut view = open
         .directory_view(path)
         .map_or(DirView::default(), DirView::fresh);
+    view.filter = None;
     let document = build(path, &mut view)?;
     let line = left
         .into_iter()
@@ -248,11 +285,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |open: &mut Open, p: SortParams| {
             let (_, view) = current_directory(open)?;
             let view = DirView {
-                hidden: view.hidden,
                 sort: key(p.by),
                 reverse: p.reverse,
-                nodes: Vec::new(),
-                expanded: view.expanded.clone(),
+                ..view.fresh()
             };
             relist(open, view)
         },
@@ -273,10 +308,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let (_, view) = current_directory(open)?;
             let view = DirView {
                 hidden: p.enabled.unwrap_or(!view.hidden),
-                sort: view.sort,
-                reverse: view.reverse,
-                nodes: Vec::new(),
-                expanded: view.expanded.clone(),
+                ..view.fresh()
             };
             relist(open, view)
         },
@@ -299,9 +331,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let (document, view) = current_directory(open)?;
             let directory = document.path.clone();
             let line = open.location().map_or(1, |l| l.pos.line);
+            let visible = view.visible();
             let entry = line
                 .checked_sub(1)
-                .and_then(|i| codeless_nav::rows(&view.nodes).get(i).map(|r| r.1))
+                .and_then(|i| codeless_nav::rows(&visible).get(i).map(|r| r.1))
                 .filter(|e| e.is_dir_like)
                 .ok_or_else(|| {
                     Error::not_found("dir.no_entry", "the cursor is not on a directory entry")
@@ -377,7 +410,134 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              directory entry: error 1001.",
         ),
         |open: &mut Open, p: TreeParams| resize(open, p.path.as_deref(), false),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "dir.filter",
+            Layer::Session,
+            Stability::Unstable,
+            "Narrows the open directory document to the entries whose name \
+             contains `text` (case-insensitive substring), and keeps it \
+             narrowed: the document's blocks and text are the visible \
+             entries, the listing underneath is unchanged. In an expanded \
+             tree an entry stays when it matches or when an entry below it \
+             does, so a match inside an expanded directory keeps its \
+             parents for context; the filter applies to everything \
+             expanded. Calling it again replaces the filter. The cursor \
+             stays on its entry when still visible, else on the nearest \
+             line. An empty or omitted `text` clears the filter and puts the \
+             cursor back on the entry it was on before filtering began, or \
+             the nearest line when that is gone. Navigating to another \
+             directory with `dir.enter` or `dir.up` lists it unfiltered. \
+             `mode` `fuzzy` is not available yet: error 1004. The current \
+             document is not a directory: error 1001.",
+        ),
+        |open: &mut Open, p: FilterParams| filter(open, &p.text, p.mode),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "dir.find",
+            Layer::Session,
+            Stability::Unstable,
+            "Moves the cursor to the next (`direction` `next`) or previous \
+             (`prev`) visible entry whose name contains `text` \
+             (case-insensitive substring), wrapping around from the last \
+             match to the first, or the first to the last. Unlike \
+             `dir.filter` it leaves the listing alone; with a filter active \
+             only the filtered entries are considered, and entries inside \
+             expanded directories count. Not a jump: no history entry. \
+             Empty `text`: error -32602. No match: error 1002, `data.kind` \
+             `dir.no_match`. The current document is not a directory: \
+             error 1001. Returns the new `location`.",
+        ),
+        |open: &mut Open, p: FindParams| {
+            if p.text.is_empty() {
+                return Err(Error::invalid_params(
+                    "dir.empty_text",
+                    "`text` must not be empty",
+                ));
+            }
+            let (document, view) = current_directory(open)?;
+            let path = document.path.clone();
+            let visible = view.visible();
+            let names: Vec<&str> = codeless_nav::rows(&visible)
+                .iter()
+                .map(|r| r.1.name.as_str())
+                .collect();
+            let from = open.location().map_or(0, |l| l.pos.line.saturating_sub(1));
+            let direction = match p.direction {
+                Way::Next => codeless_nav::Direction::Next,
+                Way::Prev => codeless_nav::Direction::Prev,
+            };
+            let hit = codeless_nav::find(&names, from, &p.text, direction).ok_or_else(|| {
+                Error::nothing_to_do("dir.no_match", "no visible entry matches")
+                    .with_data("text", p.text.clone().into())
+            })?;
+            let document = open.get(&path).expect("the directory is open");
+            let location = Location::new(path, codeless_nav::line_start(document, hit + 1));
+            open.move_cursor(location.clone());
+            Ok::<GoResult, Error>(GoResult { location })
+        },
     )
+}
+
+/// `dir.filter`: applies, replaces or (empty `text`) clears the filter of
+/// the open directory document, without listing it afresh.
+fn filter(open: &mut Open, text: &str, mode: Mode) -> Result<Empty, Error> {
+    if matches!(mode, Mode::Fuzzy) {
+        return Err(Error::unavailable(
+            "dir.fuzzy_unavailable",
+            "fuzzy filtering is not available yet",
+        ));
+    }
+    let (document, view) = current_directory(open)?;
+    let directory = document.path.clone();
+    let line = open.location().map_or(1, |l| l.pos.line);
+    let before_rows = codeless_nav::rows(&view.nodes);
+    let visible = view.visible();
+    let cursor_path = line.checked_sub(1).and_then(|i| {
+        codeless_nav::rows(&visible)
+            .get(i)
+            .map(|r| r.1.path.clone())
+    });
+    let mut view = DirView {
+        nodes: view.nodes.clone(),
+        ..view.fresh()
+    };
+    let remembered = view.filter.as_ref().map(|f| f.before.clone());
+    let line_in = |nodes: &[TreeNode], path: &Path| {
+        codeless_nav::rows(nodes)
+            .iter()
+            .position(|(_, e)| e.path == path)
+            .map(|i| i + 1)
+    };
+    let (shown, line) = if text.is_empty() {
+        view.filter = None;
+        let shown = view.nodes.clone();
+        let before = remembered.flatten();
+        let line = before
+            .as_ref()
+            .and_then(|(path, _)| line_in(&shown, path))
+            .or(before.map(|(_, l)| l))
+            .unwrap_or(line);
+        (shown, line.clamp(1, before_rows.len().max(1)))
+    } else {
+        let before = remembered.unwrap_or_else(|| cursor_path.clone().map(|p| (p, line)));
+        view.filter = Some(Filter {
+            text: text.to_owned(),
+            before,
+        });
+        let shown = view.visible();
+        let line = cursor_path
+            .as_deref()
+            .and_then(|p| line_in(&shown, p))
+            .unwrap_or(line);
+        let count = codeless_nav::rows(&shown).len();
+        (shown, line.clamp(1, count.max(1)))
+    };
+    let document = codeless_nav::tree_document(&directory, &shown);
+    open.replace_directory(document, view, line);
+    Ok(Empty {})
 }
 
 /// `dir.expand` (`expand`) and `dir.collapse` of the entry `path` names
@@ -391,7 +551,8 @@ fn resize(open: &mut Open, path: Option<&str>, expand: bool) -> Result<Empty, Er
     };
     let (document, view) = current_directory(open)?;
     let line = open.location().map_or(1, |l| l.pos.line);
-    let rows = codeless_nav::rows(&view.nodes);
+    let visible = view.visible();
+    let rows = codeless_nav::rows(&visible);
     let target = match path {
         Some(p) => Path::new(&document.path).join(p),
         None => line
@@ -409,11 +570,8 @@ fn resize(open: &mut Open, path: Option<&str>, expand: bool) -> Result<Empty, Er
         .map(|r| r.1.path.clone());
     let key = target.to_string_lossy().into_owned();
     let mut view = DirView {
-        hidden: view.hidden,
-        sort: view.sort,
-        reverse: view.reverse,
         nodes: view.nodes.clone(),
-        expanded: view.expanded.clone(),
+        ..view.fresh()
     };
     let directory = document.path.clone();
     let mut nodes = std::mem::take(&mut view.nodes);
@@ -433,9 +591,10 @@ fn resize(open: &mut Open, path: Option<&str>, expand: bool) -> Result<Empty, Er
         view.expanded.remove(&key);
     }
     view.nodes = nodes;
-    let document = codeless_nav::tree_document(&directory, &view.nodes);
+    let visible = view.visible();
+    let document = codeless_nav::tree_document(&directory, &visible);
     let line_of = |p: &Path| {
-        codeless_nav::rows(&view.nodes)
+        codeless_nav::rows(&visible)
             .iter()
             .position(|(_, e)| e.path == p)
             .map(|i| i + 1)

@@ -41,6 +41,23 @@ pub fn rows(nodes: &[TreeNode]) -> Vec<(usize, &Entry)> {
     out
 }
 
+/// The tree `nodes` narrowed to the entries whose name matches `text`
+/// (see [`crate::matches`]). An entry stays when it matches or when an
+/// entry below it does, so a match inside an expanded directory keeps
+/// its parents for context; a kept entry's children are the kept ones.
+pub fn filter_tree(nodes: &[TreeNode], text: &str) -> Vec<TreeNode> {
+    nodes
+        .iter()
+        .filter_map(|node| {
+            let children = filter_tree(&node.children, text);
+            (crate::matches(&node.entry.name, text) || !children.is_empty()).then(|| TreeNode {
+                entry: node.entry.clone(),
+                children,
+            })
+        })
+        .collect()
+}
+
 /// The node of the entry at `path` anywhere in `nodes`.
 pub fn find_node_mut<'a>(nodes: &'a mut [TreeNode], path: &Path) -> Option<&'a mut TreeNode> {
     for node in nodes {
@@ -239,6 +256,24 @@ mod tests {
             entry("a.md", false, Some(30)),
             entry("b.rs", false, Some(10)),
         ]
+    }
+
+    #[test]
+    fn filter_tree_keeps_matches_and_the_parents_of_nested_matches() {
+        let mut sub = TreeNode::new(entry("sub", true, None));
+        sub.children = vec![
+            TreeNode::new(entry("x.rs", false, None)),
+            TreeNode::new(entry("y.md", false, None)),
+        ];
+        let nodes = vec![
+            sub,
+            TreeNode::new(entry("a.md", false, None)),
+            TreeNode::new(entry("b.rs", false, None)),
+        ];
+        let kept = filter_tree(&nodes, ".MD");
+        let names: Vec<_> = rows(&kept).iter().map(|r| r.1.name.clone()).collect();
+        assert_eq!(names, ["sub", "y.md", "a.md"]);
+        assert_eq!(rows(&filter_tree(&nodes, "")).len(), 5);
     }
 
     #[test]

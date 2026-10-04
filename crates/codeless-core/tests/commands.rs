@@ -28,6 +28,8 @@ fn every_command_is_registered_once_in_the_session() {
             "dir.collapse",
             "dir.enter",
             "dir.expand",
+            "dir.filter",
+            "dir.find",
             "dir.open",
             "dir.sort",
             "dir.toggle_hidden",

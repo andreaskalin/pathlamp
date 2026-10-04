@@ -579,3 +579,36 @@ fn up_from_a_directory_lands_on_the_entry_it_was_entered_from_over_ctl() {
     let up = ctl(&["dir.up"]);
     assert_eq!(up["location"]["pos"]["line"], line);
 }
+
+#[test]
+fn filter_and_find_a_directory_over_ctl() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    let lines = |ctl: &dyn Fn(&[&str]) -> Value| -> Vec<String> {
+        let text = ctl(&["doc.text"])["text"].as_str().unwrap().to_owned();
+        text.lines().map(str::to_owned).collect()
+    };
+    ctl(&["dir.open", "path=docs"]);
+    let all = lines(&ctl);
+    ctl(&["dir.filter", "text=.md"]);
+    let narrowed = lines(&ctl);
+    assert!(!narrowed.is_empty() && narrowed.len() < all.len());
+    assert!(narrowed.iter().all(|n| n.ends_with(".md")));
+    ctl(&["dir.filter", "text="]);
+    assert_eq!(lines(&ctl), all);
+    let found = ctl(&["dir.find", "text=arch", "direction=next"]);
+    let line = found["location"]["pos"]["line"].as_u64().unwrap() as usize;
+    assert!(all[line - 1].contains("arch"));
+}

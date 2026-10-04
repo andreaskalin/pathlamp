@@ -45,6 +45,8 @@ fn methods_are_every_command_sorted_by_name() {
             "dir.collapse",
             "dir.enter",
             "dir.expand",
+            "dir.filter",
+            "dir.find",
             "dir.open",
             "dir.sort",
             "dir.toggle_hidden",

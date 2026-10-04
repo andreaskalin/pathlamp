@@ -730,3 +730,199 @@ mod props {
         picks.iter().map(|(a, b)| format!("{a}{b}")).collect()
     }
 }
+
+/// `README` (no extension), `arch.md`, `architecture.md`, `notes.txt`,
+/// `readme.md` and `docs/` holding `march.md` and `x.rs`.
+fn mixed(name: &str) -> (Session, PathBuf) {
+    let base = fs::canonicalize(std::env::temp_dir())
+        .unwrap()
+        .join(format!("codeless-find-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(base.join("docs")).unwrap();
+    for f in [
+        "README",
+        "arch.md",
+        "architecture.md",
+        "notes.txt",
+        "readme.md",
+    ] {
+        fs::write(base.join(f), "x").unwrap();
+    }
+    fs::write(base.join("docs/march.md"), "x").unwrap();
+    fs::write(base.join("docs/x.rs"), "x").unwrap();
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": base}));
+    (session, base)
+}
+
+fn at(session: &mut Session, line: u64) {
+    call(session, "nav.update", json!({"line": line}));
+}
+
+#[test]
+fn filter_leaves_only_matching_entries_in_the_document() {
+    let (mut session, _) = mixed("filter");
+    call(&mut session, "dir.filter", json!({"text": ".MD"}));
+    assert_eq!(
+        names(&mut session),
+        ["arch.md", "architecture.md", "readme.md"]
+    );
+    let blocks = call(&mut session, "doc.blocks", json!({}));
+    assert_eq!(blocks["blocks"].as_array().unwrap().len(), 3);
+    call(&mut session, "dir.filter", json!({"text": "arch"}));
+    assert_eq!(names(&mut session), ["arch.md", "architecture.md"]);
+}
+
+#[test]
+fn clearing_the_filter_restores_entries_and_the_cursor_before_filtering() {
+    let (mut session, _) = mixed("clear");
+    let all = names(&mut session);
+    let line = all.iter().position(|n| n == "notes.txt").unwrap() as u64 + 1;
+    at(&mut session, line);
+    call(&mut session, "dir.filter", json!({"text": "arch"}));
+    call(&mut session, "dir.filter", json!({"text": "readme"}));
+    assert_eq!(cursor_line(&mut session), 2);
+    call(&mut session, "dir.filter", json!({"text": ""}));
+    assert_eq!(names(&mut session), all);
+    assert_eq!(cursor_line(&mut session), line);
+    call(&mut session, "dir.filter", json!({"text": "md"}));
+    call(&mut session, "dir.filter", json!({}));
+    assert_eq!(names(&mut session), all);
+}
+
+#[test]
+fn the_cursor_stays_on_its_entry_while_it_is_visible() {
+    let (mut session, _) = mixed("keep");
+    let line = names(&mut session)
+        .iter()
+        .position(|n| n == "readme.md")
+        .unwrap() as u64
+        + 1;
+    at(&mut session, line);
+    call(&mut session, "dir.filter", json!({"text": ".md"}));
+    assert_eq!(cursor_line(&mut session), 3);
+}
+
+#[test]
+fn fuzzy_mode_is_unavailable_and_filter_needs_a_directory() {
+    let (mut session, base) = mixed("fuzzy");
+    let e = session
+        .dispatch("dir.filter", json!({"text": "a", "mode": "fuzzy"}))
+        .unwrap_err();
+    assert_eq!(e.code(), 1004);
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": base.join("notes.txt")}),
+    );
+    for (method, params) in [
+        ("dir.filter", json!({"text": "a"})),
+        ("dir.find", json!({"text": "a", "direction": "next"})),
+    ] {
+        let e = session.dispatch(method, params).unwrap_err();
+        assert_eq!(e.code(), 1001, "{method}");
+    }
+}
+
+#[test]
+fn find_moves_the_cursor_to_the_next_match_and_leaves_the_list() {
+    let (mut session, _) = mixed("find");
+    let all = names(&mut session);
+    let generation = call(&mut session, "session.info", json!({}))["generation"]
+        .as_u64()
+        .unwrap();
+    let r = call(
+        &mut session,
+        "dir.find",
+        json!({"text": "arch", "direction": "next"}),
+    );
+    let line = all.iter().position(|n| n == "arch.md").unwrap() as u64 + 1;
+    assert_eq!(r["location"]["pos"]["line"], line);
+    assert_eq!(cursor_line(&mut session), line);
+    assert_eq!(names(&mut session), all);
+    let info = call(&mut session, "session.info", json!({}));
+    assert!(info["generation"].as_u64().unwrap() > generation);
+    assert_eq!(
+        call(&mut session, "nav.history", json!({}))["entries"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn find_wraps_around_in_both_directions() {
+    let (mut session, _) = mixed("wrap");
+    let all = names(&mut session);
+    let line_of = |n: &str| all.iter().position(|x| x == n).unwrap() as u64 + 1;
+    let find = |s: &mut Session, d: &str| {
+        call(s, "dir.find", json!({"text": "arch", "direction": d}));
+        cursor_line(s)
+    };
+    assert_eq!(find(&mut session, "next"), line_of("arch.md"));
+    assert_eq!(find(&mut session, "next"), line_of("architecture.md"));
+    assert_eq!(find(&mut session, "next"), line_of("arch.md"));
+    assert_eq!(find(&mut session, "prev"), line_of("architecture.md"));
+    at(&mut session, line_of("arch.md"));
+    assert_eq!(find(&mut session, "prev"), line_of("architecture.md"));
+}
+
+#[test]
+fn find_after_filter_only_considers_visible_entries() {
+    let (mut session, _) = mixed("both");
+    let all = names(&mut session);
+    call(&mut session, "dir.filter", json!({"text": ".md"}));
+    let r = call(
+        &mut session,
+        "dir.find",
+        json!({"text": "readme", "direction": "next"}),
+    );
+    assert_eq!(r["location"]["pos"]["line"], 3);
+    assert_eq!(names(&mut session)[2], "readme.md");
+    assert!(all.contains(&"README".to_owned()));
+    let e = session
+        .dispatch("dir.find", json!({"text": "notes", "direction": "next"}))
+        .unwrap_err();
+    assert_eq!(e.code(), 1002);
+    assert_eq!(e.kind(), "dir.no_match");
+}
+
+#[test]
+fn find_needs_text() {
+    let (mut session, _) = mixed("empty");
+    let e = session
+        .dispatch("dir.find", json!({"text": "", "direction": "next"}))
+        .unwrap_err();
+    assert_eq!(e.code(), -32602);
+}
+
+#[test]
+fn filter_over_an_expanded_tree_keeps_parents_of_matches_and_survives_relists() {
+    let (mut session, _) = mixed("tree");
+    call(&mut session, "dir.expand", json!({"path": "docs"}));
+    call(&mut session, "dir.filter", json!({"text": "march"}));
+    assert_eq!(names(&mut session), ["docs/", "  march.md"]);
+    call(
+        &mut session,
+        "dir.find",
+        json!({"text": "march", "direction": "next"}),
+    );
+    assert_eq!(cursor_line(&mut session), 2);
+    call(&mut session, "dir.toggle_hidden", json!({}));
+    assert_eq!(names(&mut session), ["docs/", "  march.md"]);
+    call(&mut session, "dir.collapse", json!({"path": "docs"}));
+    assert!(names(&mut session).is_empty());
+    call(&mut session, "dir.filter", json!({"text": ""}));
+    assert_eq!(names(&mut session).len(), 6);
+}
+
+#[test]
+fn entering_a_directory_lists_it_unfiltered() {
+    let (mut session, _) = mixed("enter");
+    call(&mut session, "dir.filter", json!({"text": "doc"}));
+    call(&mut session, "dir.enter", json!({}));
+    assert_eq!(names(&mut session), ["march.md", "x.rs"]);
+    call(&mut session, "dir.up", json!({}));
+    assert_eq!(names(&mut session).len(), 6);
+}

@@ -330,6 +330,8 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "dir.collapse",
             "dir.enter",
             "dir.expand",
+            "dir.filter",
+            "dir.find",
             "dir.open",
             "dir.sort",
             "dir.toggle_hidden",

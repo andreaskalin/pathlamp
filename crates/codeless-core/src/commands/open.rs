@@ -4,6 +4,7 @@
 //! `nav` and `session`.
 
 use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
 
 use codeless_fs::SortKey;
 use codeless_model::{Document, Link, Location, View};
@@ -35,6 +36,17 @@ pub(crate) struct DirView {
     /// The paths of the expanded directories, kept when the document is
     /// listed afresh.
     pub(crate) expanded: BTreeSet<String>,
+    /// The filter `dir.filter` applied, if any.
+    pub(crate) filter: Option<Filter>,
+}
+
+/// An active `dir.filter`: the text, and where the cursor was before
+/// the first filter was applied, for when it is cleared.
+#[derive(Clone)]
+pub(crate) struct Filter {
+    pub(crate) text: String,
+    /// The path of the entry the cursor was on and its line.
+    pub(crate) before: Option<(PathBuf, usize)>,
 }
 
 impl Default for DirView {
@@ -46,6 +58,7 @@ impl Default for DirView {
             reverse: false,
             nodes: Vec::new(),
             expanded: BTreeSet::new(),
+            filter: None,
         }
     }
 }
@@ -59,6 +72,15 @@ impl DirView {
             reverse: self.reverse,
             nodes: Vec::new(),
             expanded: self.expanded.clone(),
+            filter: self.filter.clone(),
+        }
+    }
+
+    /// The entries the document shows: `nodes`, narrowed by the filter.
+    pub(crate) fn visible(&self) -> Vec<codeless_nav::TreeNode> {
+        match &self.filter {
+            Some(f) => codeless_nav::filter_tree(&self.nodes, &f.text),
+            None => self.nodes.clone(),
         }
     }
 }
@@ -101,6 +123,12 @@ impl Open {
         self.directories.insert(document.path.clone(), view);
         let pos = codeless_nav::line_start(&document, line);
         self.jump(document, pos);
+    }
+
+    /// Moves the cursor within the current document to `location`
+    /// without a history entry, raising the generation.
+    pub(crate) fn move_cursor(&mut self, location: Location) {
+        self.move_to(location);
     }
 
     pub(crate) fn cursor_memory(&self) -> &CursorMemory {

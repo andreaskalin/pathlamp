@@ -18,14 +18,16 @@
 
 mod directory;
 mod marks;
+mod matching;
 
 use codeless_model::Location;
 
 pub use directory::{
-    CursorMemory, TreeNode, cursor_after_relist, directory_document, entry_line, find_node_mut,
-    line_start, parent_directory, rows, sort_entries, tree_document,
+    CursorMemory, TreeNode, cursor_after_relist, directory_document, entry_line, filter_tree,
+    find_node_mut, line_start, parent_directory, rows, sort_entries, tree_document,
 };
 pub use marks::{InvalidName, Marks, PREVIOUS};
+pub use matching::{Direction, filter_indices, find, matches};
 
 /// The URL schemes a link target may have to count as an external URL
 /// rather than a path.
