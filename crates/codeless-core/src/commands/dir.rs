@@ -7,8 +7,9 @@ use std::io;
 use std::path::Path;
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_fs::{ListOptions, SortKey};
+use codeless_fs::{EntryError, ListOptions, SortKey};
 use codeless_model::{Document, DocumentKind, Location};
+use codeless_nav::TreeNode;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -66,7 +67,16 @@ struct GoResult {
 #[derive(Deserialize, JsonSchema)]
 struct NoParams {}
 
-/// `dir.sort` and `dir.toggle_hidden` return an empty object.
+#[derive(Deserialize, JsonSchema)]
+struct TreeParams {
+    /// The entry: absolute, or relative to the open directory. Omitted:
+    /// the entry under the cursor.
+    #[serde(default)]
+    path: Option<String>,
+}
+
+/// `dir.sort`, `dir.toggle_hidden`, `dir.expand` and `dir.collapse`
+/// return an empty object.
 #[derive(Serialize, JsonSchema)]
 struct Empty {}
 
@@ -89,20 +99,60 @@ fn list_error(path: &str, e: &io::Error) -> Error {
     error.with_data("path", path.into())
 }
 
-/// Lists `path` as `view` says, in `view`'s order.
-fn build(path: &str, view: &mut DirView) -> Result<Document, Error> {
+fn list_sorted(path: &Path, view: &DirView) -> io::Result<Vec<codeless_fs::Entry>> {
     let mut entries = codeless_fs::list(
-        Path::new(path),
+        path,
         ListOptions {
             hidden: view.hidden,
             ignore: false,
             sort: SortKey::Name,
         },
-    )
-    .map_err(|e| list_error(path, &e))?;
+    )?;
     codeless_nav::sort_entries(&mut entries, view.sort, view.reverse);
-    view.entries = entries;
-    Ok(codeless_nav::directory_document(path, &view.entries))
+    Ok(entries)
+}
+
+fn entry_error(e: &io::Error) -> EntryError {
+    let code = if e.kind() == io::ErrorKind::NotFound {
+        1001
+    } else {
+        1003
+    };
+    EntryError {
+        code,
+        message: e.to_string(),
+    }
+}
+
+/// The nodes for `entries`, with the expanded directories listed (lazily:
+/// only those in `view.expanded`). A directory that cannot be listed is
+/// marked with the error and dropped from the expanded set.
+fn grow(entries: Vec<codeless_fs::Entry>, view: &mut DirView) -> Vec<TreeNode> {
+    entries
+        .into_iter()
+        .map(|entry| {
+            let mut node = TreeNode::new(entry);
+            if node.entry.is_dir_like && view.expanded.contains(&*node.entry.path.to_string_lossy())
+            {
+                match list_sorted(&node.entry.path, view) {
+                    Ok(children) => node.children = grow(children, view),
+                    Err(e) => {
+                        node.entry.error = Some(entry_error(&e));
+                        view.expanded.remove(&*node.entry.path.to_string_lossy());
+                    }
+                }
+            }
+            node
+        })
+        .collect()
+}
+
+/// Lists `path` as `view` says, in `view`'s order, its expanded
+/// directories listed too.
+fn build(path: &str, view: &mut DirView) -> Result<Document, Error> {
+    let entries = list_sorted(Path::new(path), view).map_err(|e| list_error(path, &e))?;
+    view.nodes = grow(entries, view);
+    Ok(codeless_nav::tree_document(path, &view.nodes))
 }
 
 /// The current document's path, view state and document, when it is a
@@ -143,7 +193,7 @@ fn go(open: &mut Open, path: &str, left: Option<&str>) -> Result<Location, Error
     let line = left
         .into_iter()
         .chain(open.cursor_memory().recall(path))
-        .find_map(|name| codeless_nav::entry_line(&view.entries, name))
+        .find_map(|name| codeless_nav::entry_line(&view.nodes, name))
         .unwrap_or(1);
     open.jump_directory(document, view, line);
     Ok(open.location().expect("a jump sets the location").clone())
@@ -201,7 +251,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 hidden: view.hidden,
                 sort: key(p.by),
                 reverse: p.reverse,
-                entries: Vec::new(),
+                nodes: Vec::new(),
+                expanded: view.expanded.clone(),
             };
             relist(open, view)
         },
@@ -224,7 +275,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 hidden: p.enabled.unwrap_or(!view.hidden),
                 sort: view.sort,
                 reverse: view.reverse,
-                entries: Vec::new(),
+                nodes: Vec::new(),
+                expanded: view.expanded.clone(),
             };
             relist(open, view)
         },
@@ -249,7 +301,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let line = open.location().map_or(1, |l| l.pos.line);
             let entry = line
                 .checked_sub(1)
-                .and_then(|i| view.entries.get(i))
+                .and_then(|i| codeless_nav::rows(&view.nodes).get(i).map(|r| r.1))
                 .filter(|e| e.is_dir_like)
                 .ok_or_else(|| {
                     Error::not_found("dir.no_entry", "the cursor is not on a directory entry")
@@ -288,5 +340,111 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let location = go(open, &parent, left.as_deref())?;
             Ok::<GoResult, Error>(GoResult { location })
         },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "dir.expand",
+            Layer::Session,
+            Stability::Unstable,
+            "Expands the directory entry at `path` (absolute, or relative to \
+             the open directory; default: the entry under the cursor) in \
+             place in the open directory document: its listing, in the \
+             document's sort and hidden state, is fetched now and only for \
+             this directory, and inserted as nested `line` blocks in the \
+             entry's block `children`, with the text extended by their \
+             names, indented two spaces per level. The cursor stays on the \
+             same entry. Expanded directories stay expanded when the \
+             document is listed afresh by `dir.sort` or `dir.toggle_hidden`. \
+             An entry that cannot be listed (removed since the document \
+             was opened) is marked with its error in the text, not failed \
+             on. Already expanded: nothing changes. The current document \
+             is not a directory, or `path` is no visible directory entry: \
+             error 1001.",
+        ),
+        |open: &mut Open, p: TreeParams| resize(open, p.path.as_deref(), true),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "dir.collapse",
+            Layer::Session,
+            Stability::Unstable,
+            "Collapses the expanded directory entry at `path` (default: the \
+             entry under the cursor) back to a single line, removing its \
+             nested blocks. Directories expanded inside it are restored \
+             when it is expanded again. A cursor inside the collapsed \
+             entry moves to the entry. Not expanded: nothing changes. The \
+             current document is not a directory, or `path` is no visible \
+             directory entry: error 1001.",
+        ),
+        |open: &mut Open, p: TreeParams| resize(open, p.path.as_deref(), false),
     )
+}
+
+/// `dir.expand` (`expand`) and `dir.collapse` of the entry `path` names
+/// or, without, the one under the cursor.
+fn resize(open: &mut Open, path: Option<&str>, expand: bool) -> Result<Empty, Error> {
+    let no_entry = || {
+        Error::not_found(
+            "dir.no_entry",
+            "no visible directory entry there to expand or collapse",
+        )
+    };
+    let (document, view) = current_directory(open)?;
+    let line = open.location().map_or(1, |l| l.pos.line);
+    let rows = codeless_nav::rows(&view.nodes);
+    let target = match path {
+        Some(p) => Path::new(&document.path).join(p),
+        None => line
+            .checked_sub(1)
+            .and_then(|i| rows.get(i))
+            .map(|r| r.1.path.clone())
+            .ok_or_else(no_entry)?,
+    };
+    if !rows.iter().any(|(_, e)| e.path == target && e.is_dir_like) {
+        return Err(no_entry());
+    }
+    let cursor_path = line
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .map(|r| r.1.path.clone());
+    let key = target.to_string_lossy().into_owned();
+    let mut view = DirView {
+        hidden: view.hidden,
+        sort: view.sort,
+        reverse: view.reverse,
+        nodes: view.nodes.clone(),
+        expanded: view.expanded.clone(),
+    };
+    let directory = document.path.clone();
+    let mut nodes = std::mem::take(&mut view.nodes);
+    let node = codeless_nav::find_node_mut(&mut nodes, &target).ok_or_else(no_entry)?;
+    if expand {
+        if !view.expanded.contains(&key) {
+            match list_sorted(&target, &view) {
+                Ok(children) => {
+                    node.children = grow(children, &mut view);
+                    view.expanded.insert(key);
+                }
+                Err(e) => node.entry.error = Some(entry_error(&e)),
+            }
+        }
+    } else {
+        node.children.clear();
+        view.expanded.remove(&key);
+    }
+    view.nodes = nodes;
+    let document = codeless_nav::tree_document(&directory, &view.nodes);
+    let line_of = |p: &Path| {
+        codeless_nav::rows(&view.nodes)
+            .iter()
+            .position(|(_, e)| e.path == p)
+            .map(|i| i + 1)
+    };
+    let line = cursor_path
+        .as_deref()
+        .and_then(line_of)
+        .or_else(|| line_of(&target))
+        .unwrap_or(1);
+    open.replace_directory(document, view, line);
+    Ok(Empty {})
 }

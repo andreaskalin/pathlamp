@@ -6,40 +6,121 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use codeless_fs::{Entry, SortKey};
-use codeless_model::{Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Span, SpanKind};
+use codeless_model::{
+    Block, Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Span, SpanKind,
+};
 use codeless_text::{Pos, TextStore, sanitise};
 
-/// The directory document of `path` for `entries`, in the order given.
-/// The text is the entries' names, one per line and without a final
-/// newline, a directory's with a trailing `/`; control characters in a
-/// name (a newline included) are replaced, so a name stays on its line. Each line's block has one `link`
-/// span over the whole line, an explicit link to the entry's path.
+/// An entry of a directory tree: its children are the listing of the
+/// directory when it is expanded, else empty.
+#[derive(Debug, Clone)]
+pub struct TreeNode {
+    pub entry: Entry,
+    pub children: Vec<TreeNode>,
+}
+
+impl TreeNode {
+    pub fn new(entry: Entry) -> Self {
+        TreeNode {
+            entry,
+            children: Vec::new(),
+        }
+    }
+}
+
+/// The visible rows of `nodes` in line order: each entry with its depth.
+pub fn rows(nodes: &[TreeNode]) -> Vec<(usize, &Entry)> {
+    fn walk<'a>(nodes: &'a [TreeNode], depth: usize, out: &mut Vec<(usize, &'a Entry)>) {
+        for node in nodes {
+            out.push((depth, &node.entry));
+            walk(&node.children, depth + 1, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(nodes, 0, &mut out);
+    out
+}
+
+/// The node of the entry at `path` anywhere in `nodes`.
+pub fn find_node_mut<'a>(nodes: &'a mut [TreeNode], path: &Path) -> Option<&'a mut TreeNode> {
+    for node in nodes {
+        if node.entry.path == path {
+            return Some(node);
+        }
+        if let Some(found) = find_node_mut(&mut node.children, path) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// The directory document of `path` for `entries`, in the order given:
+/// the tree of [`tree_document`] with nothing expanded.
 pub fn directory_document(path: &str, entries: &[Entry]) -> Document {
-    let names: Vec<String> = entries
-        .iter()
-        .map(|e| {
-            let flat: String = e
-                .name
-                .chars()
-                .map(|c| if c.is_control() { '\u{fffd}' } else { c })
-                .collect();
-            let name = sanitise(&flat);
-            if e.is_dir_like {
-                format!("{name}/")
-            } else {
-                name.into_owned()
-            }
-        })
+    let nodes: Vec<TreeNode> = entries.iter().cloned().map(TreeNode::new).collect();
+    tree_document(path, &nodes)
+}
+
+fn display_line(entry: &Entry, depth: usize) -> String {
+    let flat: String = entry
+        .name
+        .chars()
+        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
         .collect();
-    let text = TextStore::from_bytes(names.join("\n").as_bytes());
-    let mut blocks = Document::from_text(path, text.clone()).blocks;
-    blocks.truncate(entries.len());
-    for ((block, entry), name) in blocks.iter_mut().zip(entries).zip(names) {
+    let name = sanitise(&flat);
+    let mut line = "  ".repeat(depth);
+    line.push_str(&name);
+    if entry.is_dir_like {
+        line.push('/');
+    }
+    if let Some(error) = &entry.error {
+        let message: String = error
+            .message
+            .chars()
+            .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+            .collect();
+        line.push_str(&format!(" [error: {}]", sanitise(&message)));
+    }
+    line
+}
+
+fn nest(
+    rest: &mut std::iter::Peekable<std::vec::IntoIter<(usize, Block)>>,
+    depth: usize,
+) -> Vec<Block> {
+    let mut out = Vec::new();
+    while rest.peek().is_some_and(|(d, _)| *d >= depth) {
+        let (_, mut block) = rest.next().expect("peeked");
+        block.children = nest(rest, depth + 1);
+        out.push(block);
+    }
+    out
+}
+
+/// The directory document of `path` for the tree `nodes`. The text is
+/// the visible entries' names in line order, one per line and without a
+/// final newline, a directory's with a trailing `/`, each indented two
+/// spaces per level of depth, an entry that failed followed by its
+/// error; control characters in a name (a newline included) are
+/// replaced, so a name stays on its line. Each entry has a `line` block;
+/// an expanded entry's children are nested in its block's `children`.
+/// Each block has one `link` span over the whole line, an explicit link
+/// to the entry's path.
+pub fn tree_document(path: &str, nodes: &[TreeNode]) -> Document {
+    let visible = rows(nodes);
+    let lines: Vec<String> = visible.iter().map(|(d, e)| display_line(e, *d)).collect();
+    let text = TextStore::from_bytes(lines.join("\n").as_bytes());
+    let mut flat = Document::from_text(path, text.clone()).blocks;
+    flat.truncate(visible.len());
+    let mut with_depth = Vec::new();
+    for (((depth, entry), line), mut block) in visible.into_iter().zip(lines).zip(flat) {
         let link = Link::new(entry.path.to_string_lossy(), LinkKind::Explicit);
         block
             .spans
-            .push(Span::new(SpanKind::Link, block.source, name).with_link(link));
+            .push(Span::new(SpanKind::Link, block.source, line).with_link(link));
+        with_depth.push((depth, block));
     }
+    let blocks = nest(&mut with_depth.into_iter().peekable(), 0);
     Document::new(
         path,
         DocumentKind::Directory,
@@ -69,13 +150,13 @@ pub fn cursor_after_relist(old: &Document, new: &Document, line: usize) -> usize
             .text
             .line_text(line)
             .map(str::to_owned)
-            .filter(|_| line <= document.blocks.len())
+            .filter(|_| line <= document.text.line_count())
     };
-    let count = new.blocks.len().max(1);
+    let count = new.text.line_count().max(1);
     let Some(name) = name_at(old, line) else {
         return line.clamp(1, count);
     };
-    (1..=new.blocks.len())
+    (1..=new.text.line_count())
         .find(|&l| name_at(new, l).as_deref() == Some(name.as_str()))
         .unwrap_or_else(|| line.clamp(1, count))
 }
@@ -100,9 +181,16 @@ impl CursorMemory {
     }
 }
 
-/// The 1-based line of the entry called `name` in `entries`.
-pub fn entry_line(entries: &[Entry], name: &str) -> Option<usize> {
-    entries.iter().position(|e| e.name == name).map(|i| i + 1)
+/// The 1-based line of the top-level entry called `name` in `nodes`.
+pub fn entry_line(nodes: &[TreeNode], name: &str) -> Option<usize> {
+    let mut line = 1;
+    for node in nodes {
+        if node.entry.name == name {
+            return Some(line);
+        }
+        line += rows(std::slice::from_ref(node)).len();
+    }
+    None
 }
 
 /// The parent directory of `path`; `None` at the filesystem root.
@@ -232,9 +320,50 @@ mod tests {
 
     #[test]
     fn an_entry_is_found_by_name_whatever_its_place() {
-        let entries = sample();
-        assert_eq!(entry_line(&entries, "a.md"), Some(2));
-        assert_eq!(entry_line(&entries, "nope"), None);
+        let nodes: Vec<TreeNode> = sample().into_iter().map(TreeNode::new).collect();
+        assert_eq!(entry_line(&nodes, "a.md"), Some(2));
+        assert_eq!(entry_line(&nodes, "nope"), None);
+    }
+
+    fn tree() -> Vec<TreeNode> {
+        let mut nodes: Vec<TreeNode> = sample().into_iter().map(TreeNode::new).collect();
+        nodes[0].children = vec![
+            TreeNode::new(entry("inner", true, None)),
+            TreeNode::new(entry("c.txt", false, Some(1))),
+        ];
+        nodes[0].children[0].children = vec![TreeNode::new(entry("deep", false, Some(1)))];
+        nodes
+    }
+
+    #[test]
+    fn children_are_nested_blocks_over_indented_text() {
+        let document = tree_document("/d", &tree());
+        assert_eq!(
+            document.text.text(),
+            "sub/\n  inner/\n    deep\n  c.txt\na.md\nb.rs"
+        );
+        assert_eq!(document.blocks.len(), 3);
+        let sub = &document.blocks[0];
+        assert_eq!(sub.children.len(), 2);
+        assert_eq!(sub.children[0].children.len(), 1);
+        assert_eq!(sub.children[1].children.len(), 0);
+        assert_eq!(document.links().count(), 6);
+    }
+
+    #[test]
+    fn an_entry_after_an_expansion_is_found_below_the_children() {
+        assert_eq!(entry_line(&tree(), "b.rs"), Some(6));
+    }
+
+    #[test]
+    fn a_failed_entry_shows_its_error() {
+        let mut failed = entry("gone", true, None);
+        failed.error = Some(codeless_fs::EntryError {
+            code: 1001,
+            message: "no such directory".into(),
+        });
+        let document = directory_document("/d", &[failed]);
+        assert_eq!(document.text.text(), "gone/ [error: no such directory]");
     }
 
     #[test]

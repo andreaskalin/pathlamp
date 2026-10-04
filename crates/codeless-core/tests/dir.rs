@@ -453,6 +453,235 @@ fn reentering_a_directory_restores_its_remembered_entry() {
     );
 }
 
+/// `project` with `sub/{a.txt,b.txt,inner/}` and `other/z.txt`.
+fn tree_project(name: &str) -> (Session, PathBuf) {
+    let base = project(name);
+    fs::create_dir_all(base.join("sub").join("inner")).unwrap();
+    fs::write(base.join("sub").join("a.txt"), "a").unwrap();
+    fs::write(base.join("sub").join("b.txt"), "b").unwrap();
+    fs::write(base.join("other").join("z.txt"), "z").unwrap();
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": base}));
+    (session, base)
+}
+
+fn top_blocks(session: &mut Session) -> Vec<Value> {
+    call(session, "doc.blocks", json!({}))["blocks"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+fn children_of(block: &Value) -> usize {
+    block["children"].as_array().map_or(0, Vec::len)
+}
+
+#[test]
+fn expand_nests_one_block_per_child_under_the_entry() {
+    let (mut session, base) = tree_project("tree-expand");
+    call(
+        &mut session,
+        "dir.expand",
+        json!({"path": base.join("sub")}),
+    );
+    let blocks = top_blocks(&mut session);
+    assert_eq!(blocks.len(), 5, "top level unchanged");
+    let sub = &blocks[1];
+    assert_eq!(children_of(sub), 3);
+    assert!(
+        sub["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|b| b["kind"] == "line")
+    );
+    assert_eq!(
+        names(&mut session)[..6],
+        [
+            "other/", "sub/", "  inner/", "  a.txt", "  b.txt", "big.txt"
+        ]
+    );
+}
+
+#[test]
+fn a_relative_path_is_relative_to_the_open_directory() {
+    let (mut session, _) = tree_project("tree-relative");
+    call(&mut session, "dir.expand", json!({"path": "sub"}));
+    assert_eq!(children_of(&top_blocks(&mut session)[1]), 3);
+}
+
+#[test]
+fn collapse_removes_the_nested_blocks() {
+    let (mut session, base) = tree_project("tree-collapse");
+    let sub = json!({"path": base.join("sub")});
+    call(&mut session, "dir.expand", sub.clone());
+    call(&mut session, "dir.collapse", sub);
+    assert_eq!(children_of(&top_blocks(&mut session)[1]), 0);
+    assert_eq!(
+        names(&mut session),
+        ["other/", "sub/", "big.txt", "mid.rs", "small.md"]
+    );
+}
+
+#[test]
+fn expanding_one_directory_leaves_its_sibling_unexpanded() {
+    let (mut session, base) = tree_project("tree-sibling");
+    call(
+        &mut session,
+        "dir.expand",
+        json!({"path": base.join("sub")}),
+    );
+    let blocks = top_blocks(&mut session);
+    assert_eq!(children_of(&blocks[0]), 0, "other/ has no children shown");
+    assert!(!names(&mut session).iter().any(|n| n.contains("z.txt")));
+}
+
+#[test]
+fn expand_collapse_and_reexpand_restore_children_without_disturbing_the_other() {
+    let (mut session, base) = tree_project("tree-two");
+    let sub = json!({"path": base.join("sub")});
+    let other = json!({"path": base.join("other")});
+    call(&mut session, "dir.expand", sub.clone());
+    call(&mut session, "dir.expand", other);
+    call(&mut session, "dir.collapse", sub.clone());
+    let blocks = top_blocks(&mut session);
+    assert_eq!((children_of(&blocks[0]), children_of(&blocks[1])), (1, 0));
+    call(&mut session, "dir.expand", sub);
+    let blocks = top_blocks(&mut session);
+    assert_eq!((children_of(&blocks[0]), children_of(&blocks[1])), (1, 3));
+}
+
+#[test]
+fn expanding_a_directory_removed_since_opening_marks_the_entry() {
+    let (mut session, base) = tree_project("tree-gone");
+    fs::remove_dir_all(base.join("sub")).unwrap();
+    call(
+        &mut session,
+        "dir.expand",
+        json!({"path": base.join("sub")}),
+    );
+    assert_eq!(children_of(&top_blocks(&mut session)[1]), 0);
+    let names = names(&mut session);
+    assert!(names[1].starts_with("sub/ [error: "), "{names:?}");
+    assert_eq!(names.len(), 5);
+}
+
+#[test]
+fn without_a_path_the_entry_under_the_cursor_is_used() {
+    let (mut session, _) = tree_project("tree-cursor");
+    cursor_on(&mut session, "sub/");
+    call(&mut session, "dir.expand", json!({}));
+    assert_eq!(children_of(&top_blocks(&mut session)[1]), 3);
+    assert_eq!(
+        cursor_line(&mut session),
+        2,
+        "the cursor stays on the entry"
+    );
+    call(&mut session, "dir.collapse", json!({}));
+    assert_eq!(children_of(&top_blocks(&mut session)[1]), 0);
+    assert_eq!(cursor_line(&mut session), 2);
+}
+
+#[test]
+fn a_cursor_inside_a_collapsed_entry_moves_to_the_entry() {
+    let (mut session, base) = tree_project("tree-inside");
+    call(
+        &mut session,
+        "dir.expand",
+        json!({"path": base.join("sub")}),
+    );
+    cursor_on(&mut session, "  a.txt");
+    call(
+        &mut session,
+        "dir.collapse",
+        json!({"path": base.join("sub")}),
+    );
+    assert_eq!(cursor_line(&mut session), 2);
+}
+
+#[test]
+fn the_cursor_stays_on_its_entry_when_another_expands_above_it() {
+    let (mut session, base) = tree_project("tree-above");
+    cursor_on(&mut session, "big.txt");
+    call(
+        &mut session,
+        "dir.expand",
+        json!({"path": base.join("sub")}),
+    );
+    assert_eq!(
+        names(&mut session)[cursor_line(&mut session) as usize - 1],
+        "big.txt"
+    );
+}
+
+#[test]
+fn nested_directories_expand_and_expansion_survives_sort_and_hidden() {
+    let (mut session, base) = tree_project("tree-nested");
+    fs::write(base.join("sub").join("inner").join("deep.txt"), "d").unwrap();
+    call(
+        &mut session,
+        "dir.expand",
+        json!({"path": base.join("sub")}),
+    );
+    call(
+        &mut session,
+        "dir.expand",
+        json!({"path": base.join("sub").join("inner")}),
+    );
+    assert!(names(&mut session).contains(&"    deep.txt".to_owned()));
+    call(&mut session, "dir.sort", json!({"by": "size"}));
+    call(&mut session, "dir.toggle_hidden", json!({}));
+    assert!(names(&mut session).contains(&"    deep.txt".to_owned()));
+    call(
+        &mut session,
+        "dir.collapse",
+        json!({"path": base.join("sub")}),
+    );
+    call(
+        &mut session,
+        "dir.expand",
+        json!({"path": base.join("sub")}),
+    );
+    assert!(names(&mut session).contains(&"    deep.txt".to_owned()));
+}
+
+#[test]
+fn enter_works_on_an_expanded_directory_below_the_top_level() {
+    let (mut session, base) = tree_project("tree-enter");
+    call(
+        &mut session,
+        "dir.expand",
+        json!({"path": base.join("sub")}),
+    );
+    cursor_on(&mut session, "  inner/");
+    call(&mut session, "dir.enter", json!({}));
+    assert_eq!(
+        current_path(&mut session),
+        base.join("sub").join("inner").to_string_lossy()
+    );
+}
+
+#[test]
+fn expand_and_collapse_need_a_directory_entry() {
+    let (mut session, base) = tree_project("tree-errors");
+    for method in ["dir.expand", "dir.collapse"] {
+        for params in [
+            json!({"path": base.join("big.txt")}),
+            json!({"path": base.join("nope")}),
+        ] {
+            assert_eq!(session.dispatch(method, params).unwrap_err().code(), 1001);
+        }
+    }
+    call(&mut session, "doc.close", json!({}));
+    assert_eq!(
+        session
+            .dispatch("dir.expand", json!({}))
+            .unwrap_err()
+            .code(),
+        1001
+    );
+}
+
 mod props {
     use proptest::prelude::*;
 

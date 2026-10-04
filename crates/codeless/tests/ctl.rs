@@ -517,6 +517,32 @@ fn a_directory_opens_and_is_sorted_and_filtered_over_ctl() {
 }
 
 #[test]
+fn expand_and_collapse_a_directory_in_place_over_ctl() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    ctl(&["dir.open", "path=."]);
+    let flat = ctl(&["doc.text"])["text"].as_str().unwrap().to_owned();
+    ctl(&["dir.expand", "path=docs"]);
+    let tree = ctl(&["doc.text"])["text"].as_str().unwrap().to_owned();
+    assert!(tree.lines().count() > flat.lines().count());
+    assert!(tree.contains("\n  architecture.md"));
+    ctl(&["dir.collapse", "path=docs"]);
+    assert_eq!(ctl(&["doc.text"])["text"].as_str().unwrap(), flat);
+}
+
+#[test]
 fn up_from_a_directory_lands_on_the_entry_it_was_entered_from_over_ctl() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");

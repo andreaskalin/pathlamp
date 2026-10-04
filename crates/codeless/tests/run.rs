@@ -327,7 +327,9 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
     assert_eq!(
         names,
         [
+            "dir.collapse",
             "dir.enter",
+            "dir.expand",
             "dir.open",
             "dir.sort",
             "dir.toggle_hidden",

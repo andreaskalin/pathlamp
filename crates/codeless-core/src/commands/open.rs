@@ -3,7 +3,7 @@
 //! Pure; the commands that read files and report it are in `doc`,
 //! `nav` and `session`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use codeless_fs::SortKey;
 use codeless_model::{Document, Link, Location, View};
@@ -22,14 +22,19 @@ pub(crate) struct Resolution {
 pub(crate) type LinkResolver = Box<dyn Fn(&Link, &Document) -> Resolution + Send>;
 
 /// What a directory document was built from and how: the session state
-/// `dir.sort` and `dir.toggle_hidden` change.
+/// `dir.sort`, `dir.toggle_hidden`, `dir.expand` and
+/// `dir.collapse` change.
 pub(crate) struct DirView {
     /// Dotfiles are listed.
     pub(crate) hidden: bool,
     pub(crate) sort: SortKey,
     pub(crate) reverse: bool,
-    /// The entries, in the order of the document's blocks.
-    pub(crate) entries: Vec<codeless_fs::Entry>,
+    /// The listing as a tree: the top-level entries, each with its
+    /// children when expanded.
+    pub(crate) nodes: Vec<codeless_nav::TreeNode>,
+    /// The paths of the expanded directories, kept when the document is
+    /// listed afresh.
+    pub(crate) expanded: BTreeSet<String>,
 }
 
 impl Default for DirView {
@@ -39,7 +44,8 @@ impl Default for DirView {
             hidden: false,
             sort: SortKey::Name,
             reverse: false,
-            entries: Vec::new(),
+            nodes: Vec::new(),
+            expanded: BTreeSet::new(),
         }
     }
 }
@@ -51,7 +57,8 @@ impl DirView {
             hidden: self.hidden,
             sort: self.sort,
             reverse: self.reverse,
-            entries: Vec::new(),
+            nodes: Vec::new(),
+            expanded: self.expanded.clone(),
         }
     }
 }

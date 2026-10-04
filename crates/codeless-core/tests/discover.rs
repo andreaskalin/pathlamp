@@ -42,7 +42,9 @@ fn methods_are_every_command_sorted_by_name() {
     assert_eq!(
         names,
         [
+            "dir.collapse",
             "dir.enter",
+            "dir.expand",
             "dir.open",
             "dir.sort",
             "dir.toggle_hidden",

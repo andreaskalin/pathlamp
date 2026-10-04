@@ -22,8 +22,8 @@ mod marks;
 use codeless_model::Location;
 
 pub use directory::{
-    CursorMemory, cursor_after_relist, directory_document, entry_line, line_start,
-    parent_directory, sort_entries,
+    CursorMemory, TreeNode, cursor_after_relist, directory_document, entry_line, find_node_mut,
+    line_start, parent_directory, rows, sort_entries, tree_document,
 };
 pub use marks::{InvalidName, Marks, PREVIOUS};
 
