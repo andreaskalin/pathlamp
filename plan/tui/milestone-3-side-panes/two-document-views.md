@@ -23,11 +23,11 @@ document area keeps showing the last file.
 
 ## Acceptance criteria
 
-- [ ] The full suite passes unchanged: no snapshot, `view.info` or
+- [x] The full suite passes unchanged: no snapshot, `view.info` or
       `view.render` output changes.
-- [ ] A unit test lays out a second `DocView` at a pane's width while
+- [x] A unit test lays out a second `DocView` at a pane's width while
       the area's view keeps its own layout, top and cursor.
-- [ ] No per-document field remains directly on `ViewState`.
+- [x] No per-document field remains directly on `ViewState`.
 
 ## Execution notes
 

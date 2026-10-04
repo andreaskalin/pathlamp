@@ -46,7 +46,7 @@ directory just left is selected; type to filter.
 
 * [x] [Pane framework](milestone-3-side-panes/pane-framework.md) — 8 pts
 * [x] [Table of contents pane](milestone-3-side-panes/toc-pane.md) — 5 pts
-* [ ] [Two document views](milestone-3-side-panes/two-document-views.md) — 3 pts (added by P29)
+* [x] [Two document views](milestone-3-side-panes/two-document-views.md) — 3 pts (added by P29)
 * [ ] [Directory pane](milestone-3-side-panes/dir-pane.md) — 5 pts
 * [ ] [History view](milestone-3-side-panes/history-view.md) — 5 pts
 * [ ] [Filter and find in panes](milestone-3-side-panes/pane-filter.md) — 5 pts
