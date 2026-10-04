@@ -425,3 +425,48 @@ fn no_emacs_binding_starts_with_ctrl_c_or_ctrl_h_and_no_unmodified_key_suspends(
         }
     }
 }
+
+#[test]
+fn less_rows_are_tagged_profile_less_and_inherited_rows_base() {
+    let mut session = Session::new();
+    dispatch(&mut session, "keys.profile", json!({"name": "less"}));
+    let bindings = effective(&mut session, "document");
+    let less = [
+        ("enter", "view.scroll unit=line"),
+        ("y", "view.scroll unit=line count=-1"),
+        ("f", "view.scroll unit=page"),
+        ("ctrl-b", "view.scroll unit=page count=-1"),
+        ("g", "view.goto target=line value=1"),
+        ("G", "view.goto target=line"),
+        ("p", "view.goto target=percent"),
+        ("&", "search.filter_lines"),
+        ("m <char>", "mark.set name={char}"),
+        ("' <char>", "mark.jump name={char}"),
+        ("esc u", "search.clear"),
+        (":", "prompt.open kind=command"),
+        ("h", "pane.toggle name=help"),
+        ("H", "pane.toggle name=help"),
+        ("r", "view.redraw"),
+        ("ctrl-z", "term.suspend"),
+    ];
+    for (keys, command) in less {
+        let (bound, origin, _) = find(&bindings, keys).unwrap_or_else(|| panic!("{keys}"));
+        assert_eq!(
+            (bound.as_str(), origin.as_str()),
+            (command, "profile:less"),
+            "{keys}"
+        );
+    }
+    for keys in ["f1", "down", "pgdn", "q"] {
+        assert_eq!(find(&bindings, keys).unwrap().1, "base", "{keys}");
+    }
+    for keys in ["t", "T", "v", "z"] {
+        assert!(find(&bindings, keys).is_none(), "{keys}");
+    }
+    assert!(
+        bindings
+            .iter()
+            .all(|b| b.2 == "base" || b.2 == "profile:less"),
+        "{bindings:?}"
+    );
+}

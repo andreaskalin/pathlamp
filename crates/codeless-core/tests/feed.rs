@@ -414,3 +414,58 @@ mod emacs_profile {
         assert!(fed("p").is_empty());
     }
 }
+
+mod less_profile {
+    use super::*;
+
+    fn fed(keys: &str) -> Vec<String> {
+        let mut session = Session::new();
+        session
+            .dispatch("keys.profile", json!({"name": "less"}))
+            .unwrap();
+        let dispatched = feed(&mut session, json!({"keys": keys}));
+        commands(&dispatched)
+            .into_iter()
+            .map(String::from)
+            .collect()
+    }
+
+    #[test]
+    fn y_scrolls_a_line_up_and_space_and_f_a_page_down() {
+        assert_eq!(fed("y"), ["view.scroll count=-1 unit=line"]);
+        assert_eq!(fed("space"), ["view.scroll unit=page"]);
+        assert_eq!(fed("f"), ["view.scroll unit=page"]);
+        assert_eq!(fed("enter"), ["view.scroll unit=line"]);
+    }
+
+    #[test]
+    fn ampersand_filters_lines() {
+        assert_eq!(fed("&"), ["search.filter_lines"]);
+    }
+
+    #[test]
+    fn marks_are_set_and_jumped_to_by_letter_or_digit() {
+        assert_eq!(fed("m a"), ["mark.set name=a"]);
+        assert_eq!(fed("' a"), ["mark.jump name=a"]);
+        assert_eq!(fed("m 7"), [r#"mark.set name='"7"'"#]);
+    }
+
+    #[test]
+    fn esc_u_clears_the_search_and_a_lone_esc_does_nothing() {
+        assert_eq!(fed("esc u"), ["search.clear"]);
+        let mut session = Session::new();
+        session
+            .dispatch("keys.profile", json!({"name": "less"}))
+            .unwrap();
+        let dispatched = feed(&mut session, json!({"keys": "esc", "wait": true}));
+        assert!(dispatched.is_empty());
+    }
+
+    #[test]
+    fn ctrl_z_suspends_and_the_editor_and_tag_keys_are_unbound() {
+        assert_eq!(fed("ctrl-z"), ["term.suspend"]);
+        for keys in ["t", "T", "v", "z"] {
+            assert!(fed(keys).is_empty(), "{keys}");
+        }
+    }
+}

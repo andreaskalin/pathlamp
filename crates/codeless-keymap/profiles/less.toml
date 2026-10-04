@@ -1,26 +1,47 @@
-# The less profile.
+# The less profile: less's own keys, unchanged.
 # Schema: see base.toml.
+#
+# `f`, `y`, `g` keep their less meaning here (page forward, line up,
+# go to line 1; with a count, go to line N), the opposite choice from the
+# vi and emacs profiles. `v` (editor) and `t`/`T` (tags) are left unbound
+# until the commands exist. `esc u` clears the search highlight; it is the
+# only esc-prefixed sequence, and a lone `esc` does nothing. `ctrl-z` has
+# no bare key: the command prompt (`:`) is its unmodified path. Quit
+# (`q`) and `f1` for help come from the base layer.
 
 document = [
+    ["enter", "view.scroll unit=line"],
     ["j", "view.scroll unit=line"],
-    ["k", "view.scroll unit=line count=-1"],
     ["e", "view.scroll unit=line"],
+    ["ctrl-e", "view.scroll unit=line"],
     ["y", "view.scroll unit=line count=-1"],
+    ["k", "view.scroll unit=line count=-1"],
+    ["ctrl-y", "view.scroll unit=line count=-1"],
+    ["space", "view.scroll unit=page"],
+    ["f", "view.scroll unit=page"],
+    ["ctrl-f", "view.scroll unit=page"],
+    ["b", "view.scroll unit=page count=-1"],
+    ["ctrl-b", "view.scroll unit=page count=-1"],
     ["d", "view.scroll unit=half_page"],
     ["u", "view.scroll unit=half_page count=-1"],
-    ["f", "view.scroll unit=page"],
-    ["b", "view.scroll unit=page count=-1"],
-    ["space", "view.scroll unit=page"],
-    ["ctrl-f", "view.scroll unit=page"],
-    ["ctrl-b", "view.scroll unit=page count=-1"],
+    ["ctrl-d", "view.scroll unit=half_page"],
+    ["ctrl-u", "view.scroll unit=half_page count=-1"],
     ["g", "view.goto target=line value=1"],
     ["G", "view.goto target=line"],
     ["%", "view.goto target=percent"],
+    ["p", "view.goto target=percent"],
     ["/", "prompt.open kind=search direction=forward"],
     ["?", "prompt.open kind=search direction=backward"],
     ["n", "search.next"],
     ["N", "search.prev"],
-    ["enter", "view.scroll unit=line"],
+    ["&", "search.filter_lines"],
+    ["m <char>", "mark.set name={char}"],
+    ["' <char>", "mark.jump name={char}"],
+    ["esc u", "search.clear"],
+    [":", "prompt.open kind=command"],
+    ["h", "pane.toggle name=help"],
+    ["H", "pane.toggle name=help"],
+    ["r", "view.redraw"],
     ["ctrl-l", "view.redraw"],
     ["ctrl-z", "term.suspend"],
 ]

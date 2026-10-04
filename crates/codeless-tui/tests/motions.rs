@@ -499,3 +499,28 @@ fn a_typed_count_before_percent_goes_to_that_percent() {
     assert_eq!(dispatched[0]["result"]["line"], 61);
     assert_eq!(first_row(&mut view), "Paragraph 31");
 }
+
+#[test]
+fn the_less_profile_takes_a_typed_count_with_g_and_percent() {
+    let path = temp_file("less-count.md", &paragraphs(100));
+    let mut view = viewing(&path);
+    ok(&mut view, "keys.profile", json!({"name": "less"}));
+    let dispatched = feed(&mut view, "1 2 0 g");
+    assert_eq!(
+        dispatched[0]["command"],
+        "view.goto count=120 target=line value=1"
+    );
+    assert_eq!(dispatched[0]["result"]["line"], 120);
+    let dispatched = feed(&mut view, "5 0 p");
+    assert_eq!(
+        dispatched[0]["command"],
+        "view.goto count=50 target=percent"
+    );
+    assert_eq!(dispatched[0]["result"]["line"], 100);
+    feed(&mut view, "g");
+    assert_eq!(top(&mut view), 0);
+    feed(&mut view, "enter enter");
+    assert_eq!(top(&mut view), 2);
+    feed(&mut view, "y");
+    assert_eq!(top(&mut view), 1);
+}
