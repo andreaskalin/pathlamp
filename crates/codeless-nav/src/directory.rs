@@ -2,6 +2,9 @@
 //! link to the entry, over synthetic text with one entry name per line.
 //! Pure: the entries come from `codeless-fs`'s listing, already read.
 
+use std::collections::HashMap;
+use std::path::Path;
+
 use codeless_fs::{Entry, SortKey};
 use codeless_model::{Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Span, SpanKind};
 use codeless_text::{Pos, TextStore, sanitise};
@@ -75,6 +78,39 @@ pub fn cursor_after_relist(old: &Document, new: &Document, line: usize) -> usize
     (1..=new.blocks.len())
         .find(|&l| name_at(new, l).as_deref() == Some(name.as_str()))
         .unwrap_or_else(|| line.clamp(1, count))
+}
+
+/// Which entry the cursor was on in each directory the reader entered a
+/// subdirectory from, by directory path and entry name (not index: a
+/// fresh listing may order or filter differently).
+#[derive(Debug, Default)]
+pub struct CursorMemory {
+    entries: HashMap<String, String>,
+}
+
+impl CursorMemory {
+    /// Records that the reader left `directory` through its entry `name`.
+    pub fn remember(&mut self, directory: &str, name: &str) {
+        self.entries.insert(directory.to_owned(), name.to_owned());
+    }
+
+    /// The entry recorded for `directory`, if any.
+    pub fn recall(&self, directory: &str) -> Option<&str> {
+        self.entries.get(directory).map(String::as_str)
+    }
+}
+
+/// The 1-based line of the entry called `name` in `entries`.
+pub fn entry_line(entries: &[Entry], name: &str) -> Option<usize> {
+    entries.iter().position(|e| e.name == name).map(|i| i + 1)
+}
+
+/// The parent directory of `path`; `None` at the filesystem root.
+pub fn parent_directory(path: &str) -> Option<String> {
+    Path::new(path)
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(|p| p.to_string_lossy().into_owned())
 }
 
 /// The position of the start of `line` in `document`, or its start.
@@ -181,5 +217,30 @@ mod tests {
         assert_eq!(cursor_after_relist(&old, &one, 3), 1);
         let none = directory_document("/d", &[]);
         assert_eq!(cursor_after_relist(&old, &none, 2), 1);
+    }
+
+    #[test]
+    fn memory_is_by_directory_and_entry_name() {
+        let mut memory = CursorMemory::default();
+        assert_eq!(memory.recall("/d"), None);
+        memory.remember("/d", "sub");
+        memory.remember("/d", "other");
+        memory.remember("/e", "x");
+        assert_eq!(memory.recall("/d"), Some("other"));
+        assert_eq!(memory.recall("/e"), Some("x"));
+    }
+
+    #[test]
+    fn an_entry_is_found_by_name_whatever_its_place() {
+        let entries = sample();
+        assert_eq!(entry_line(&entries, "a.md"), Some(2));
+        assert_eq!(entry_line(&entries, "nope"), None);
+    }
+
+    #[test]
+    fn the_root_has_no_parent() {
+        assert_eq!(parent_directory("/a/b").as_deref(), Some("/a"));
+        assert_eq!(parent_directory("/a").as_deref(), Some("/"));
+        assert_eq!(parent_directory("/"), None);
     }
 }

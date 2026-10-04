@@ -21,7 +21,10 @@ mod marks;
 
 use codeless_model::Location;
 
-pub use directory::{cursor_after_relist, directory_document, line_start, sort_entries};
+pub use directory::{
+    CursorMemory, cursor_after_relist, directory_document, entry_line, line_start,
+    parent_directory, sort_entries,
+};
 pub use marks::{InvalidName, Marks, PREVIOUS};
 
 /// The URL schemes a link target may have to count as an external URL

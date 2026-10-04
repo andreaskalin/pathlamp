@@ -142,16 +142,37 @@ fn a_falling_through_context_reports_document_bindings_with_their_context() {
     let mut session = Session::new();
     let toc = effective(&mut session, "toc");
     assert_eq!(find(&toc, "pgdn").unwrap().2, "document");
-    // The vi profile gives dir only the pane prompts `f` and `/` (nav 3
-    // adds `enter` and `backspace`); the rest is document's.
+    // The vi profile gives dir the pane prompts `f` and `/` and the
+    // directory commands; the rest is document's.
     let dir = effective(&mut session, "dir");
     assert_eq!(find(&dir, "pgdn").unwrap().2, "document");
     assert!(
-        dir.iter()
-            .all(|b| b.3 == "document" || matches!(b.0.as_str(), "f" | "/")),
+        dir.iter().all(|b| b.3 == "document"
+            || matches!(b.0.as_str(), "f" | "/" | "enter" | "backspace" | "ctrl-h")),
         "{dir:?}"
     );
     assert!(effective(&mut session, "prompt").is_empty());
+}
+
+#[test]
+fn dir_binds_enter_and_backspace_to_the_directory_commands_in_every_profile() {
+    for profile in ["vi", "emacs", "less"] {
+        let mut session = Session::new();
+        dispatch(&mut session, "keys.profile", json!({"name": profile}));
+        let dir = effective(&mut session, "dir");
+        for (keys, command) in [
+            ("enter", "dir.enter"),
+            ("backspace", "dir.up"),
+            ("ctrl-h", "dir.up"),
+        ] {
+            let (found, _, from) = find(&dir, keys).unwrap_or_else(|| panic!("{profile} {keys}"));
+            assert_eq!(
+                (found.as_str(), from.as_str()),
+                (command, "dir"),
+                "{profile}"
+            );
+        }
+    }
 }
 
 #[test]

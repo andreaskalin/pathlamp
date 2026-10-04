@@ -292,3 +292,197 @@ fn closing_the_directory_forgets_its_state() {
     call(&mut session, "dir.open", json!({"path": base}));
     assert_eq!(names(&mut session).len(), 5);
 }
+
+fn current_path(session: &mut Session) -> String {
+    call(session, "session.info", json!({}))["location"]["path"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn cursor_on(session: &mut Session, name: &str) {
+    let line = names(session)
+        .iter()
+        .position(|n| n == name)
+        .unwrap_or_else(|| panic!("no entry {name}"))
+        + 1;
+    call(session, "nav.update", json!({"line": line}));
+}
+
+#[test]
+fn enter_opens_the_directory_under_the_cursor_and_pushes_history() {
+    let (mut session, base) = opened("enter");
+    fs::write(base.join("sub").join("inner.txt"), "i").unwrap();
+    cursor_on(&mut session, "sub/");
+    let before = call(&mut session, "session.info", json!({}))["generation"]
+        .as_u64()
+        .unwrap();
+    let result = call(&mut session, "dir.enter", json!({}));
+    assert_eq!(result["location"]["path"], json!(base.join("sub")));
+    assert_eq!(names(&mut session), ["inner.txt"]);
+    assert_eq!(cursor_line(&mut session), 1);
+    let after = call(&mut session, "session.info", json!({}))["generation"]
+        .as_u64()
+        .unwrap();
+    assert!(after > before);
+    let history = call(&mut session, "nav.history", json!({}));
+    let paths: Vec<&Value> = history["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| &e["location"]["path"])
+        .collect();
+    assert_eq!(paths, [&json!(base), &json!(base.join("sub"))]);
+    let back = call(&mut session, "nav.back", json!({}));
+    assert_eq!(back["path"], json!(base));
+    assert_eq!(cursor_line(&mut session), 2);
+}
+
+#[test]
+fn enter_needs_a_directory_entry_under_the_cursor() {
+    let (mut session, base) = opened("enter-bad");
+    cursor_on(&mut session, "big.txt");
+    assert_eq!(
+        session.dispatch("dir.enter", json!({})).unwrap_err().code(),
+        1001
+    );
+    assert_eq!(current_path(&mut session), base.to_string_lossy());
+    let empty = base.join("sub");
+    call(&mut session, "dir.open", json!({"path": empty}));
+    assert_eq!(
+        session.dispatch("dir.enter", json!({})).unwrap_err().code(),
+        1001
+    );
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": base.join("small.md")}),
+    );
+    for method in ["dir.enter", "dir.up"] {
+        assert_eq!(
+            session.dispatch(method, json!({})).unwrap_err().code(),
+            1001
+        );
+    }
+}
+
+#[test]
+fn up_lands_on_the_entry_just_left() {
+    let (mut session, base) = opened("up");
+    cursor_on(&mut session, "sub/");
+    call(&mut session, "dir.enter", json!({}));
+    let result = call(&mut session, "dir.up", json!({}));
+    assert_eq!(result["location"]["path"], json!(base));
+    assert_eq!(cursor_line(&mut session), 2);
+    let history = call(&mut session, "nav.history", json!({}));
+    assert_eq!(history["entries"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn up_from_a_directory_opened_directly_lands_on_the_first_entry() {
+    let base = project("up-direct");
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": base.join("sub")}));
+    let result = call(&mut session, "dir.up", json!({}));
+    assert_eq!(result["location"]["path"], json!(base));
+    assert_eq!(cursor_line(&mut session), 1);
+}
+
+#[test]
+fn up_at_the_filesystem_root_is_error_1002() {
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": "/"}));
+    let error = session.dispatch("dir.up", json!({})).unwrap_err();
+    assert_eq!(error.code(), 1002);
+    assert_eq!(error.kind(), "dir.at_root");
+    assert_eq!(current_path(&mut session), "/");
+}
+
+#[test]
+fn memory_is_by_name_so_a_toggled_listing_still_finds_the_entry() {
+    let (mut session, base) = opened("memory-hidden");
+    fs::write(base.join("sub").join(".hidden.txt"), "h").unwrap();
+    call(&mut session, "dir.toggle_hidden", json!({"enabled": true}));
+    cursor_on(&mut session, "sub/");
+    call(&mut session, "dir.enter", json!({}));
+    call(&mut session, "dir.toggle_hidden", json!({"enabled": true}));
+    call(&mut session, "dir.up", json!({}));
+    assert_eq!(cursor_line(&mut session), 3);
+    call(&mut session, "dir.toggle_hidden", json!({"enabled": false}));
+    assert_eq!(cursor_line(&mut session), 2);
+    call(&mut session, "dir.enter", json!({}));
+    call(&mut session, "dir.toggle_hidden", json!({"enabled": false}));
+    call(&mut session, "dir.up", json!({}));
+    assert_eq!(
+        names(&mut session)[cursor_line(&mut session) as usize - 1],
+        "sub/"
+    );
+}
+
+#[test]
+fn reentering_a_directory_restores_its_remembered_entry() {
+    let (mut session, base) = opened("reenter");
+    fs::create_dir_all(base.join("sub").join("deep")).unwrap();
+    fs::write(base.join("sub").join("f.txt"), "f").unwrap();
+    cursor_on(&mut session, "sub/");
+    call(&mut session, "dir.enter", json!({}));
+    cursor_on(&mut session, "deep/");
+    call(&mut session, "dir.enter", json!({}));
+    call(&mut session, "dir.up", json!({}));
+    call(&mut session, "dir.up", json!({}));
+    cursor_on(&mut session, "sub/");
+    call(&mut session, "dir.enter", json!({}));
+    assert_eq!(
+        names(&mut session)[cursor_line(&mut session) as usize - 1],
+        "deep/"
+    );
+}
+
+mod props {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(24))]
+
+        /// Enter then up, down a chain of directories and back, returns
+        /// the cursor to the entry it was on before each entering.
+        #[test]
+        fn enter_then_up_restores_the_cursor_at_any_depth(
+            picks in proptest::collection::vec((1usize..5, 0usize..5), 1..5),
+        ) {
+            let base = project(&format!("prop-{}", rand_tag(&picks)));
+            let mut session = Session::new();
+            call(&mut session, "dir.open", json!({"path": base}));
+            let mut path = base.clone();
+            let mut visited = Vec::new();
+            for (depth, (dirs, extra)) in picks.iter().enumerate() {
+                for i in 0..*dirs {
+                    fs::create_dir_all(path.join(format!("d{i}"))).unwrap();
+                }
+                for i in 0..*extra {
+                    fs::write(path.join(format!("f{i}")), "x").unwrap();
+                }
+                call(&mut session, "dir.open", json!({"path": path}));
+                let choice = depth % dirs;
+                let line = names(&mut session)
+                    .iter()
+                    .position(|n| *n == format!("d{choice}/"))
+                    .unwrap() + 1;
+                call(&mut session, "nav.update", json!({"line": line}));
+                call(&mut session, "dir.enter", json!({}));
+                visited.push(line as u64);
+                path = path.join(format!("d{choice}"));
+            }
+            for line in visited.into_iter().rev() {
+                call(&mut session, "dir.up", json!({}));
+                prop_assert_eq!(cursor_line(&mut session), line);
+            }
+        }
+    }
+
+    fn rand_tag(picks: &[(usize, usize)]) -> String {
+        picks.iter().map(|(a, b)| format!("{a}{b}")).collect()
+    }
+}

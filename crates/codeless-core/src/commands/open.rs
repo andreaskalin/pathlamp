@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use codeless_fs::SortKey;
 use codeless_model::{Document, Link, Location, View};
-use codeless_nav::{HistoryStack, Marks};
+use codeless_nav::{CursorMemory, HistoryStack, Marks};
 use codeless_text::Pos;
 
 /// What a link resolver says about a link's target.
@@ -32,6 +32,30 @@ pub(crate) struct DirView {
     pub(crate) entries: Vec<codeless_fs::Entry>,
 }
 
+impl Default for DirView {
+    /// The listing `dir.open` makes: no dotfiles, by name.
+    fn default() -> Self {
+        DirView {
+            hidden: false,
+            sort: SortKey::Name,
+            reverse: false,
+            entries: Vec::new(),
+        }
+    }
+}
+
+impl DirView {
+    /// The same listing state, to be listed afresh.
+    pub(crate) fn fresh(&self) -> DirView {
+        DirView {
+            hidden: self.hidden,
+            sort: self.sort,
+            reverse: self.reverse,
+            entries: Vec::new(),
+        }
+    }
+}
+
 /// The open documents, keyed by resolved absolute path (`docs/decisions.md`,
 /// P4: there are no ids), the current one, the current location, and
 /// the history of jumps between locations.
@@ -48,6 +72,8 @@ pub(crate) struct Open {
     marks: Marks,
     /// The view state of each open directory document, by path.
     directories: HashMap<String, DirView>,
+    /// The entry each directory was left through by `dir.enter`.
+    cursor_memory: CursorMemory,
 }
 
 impl Open {
@@ -58,6 +84,24 @@ impl Open {
         self.documents.retain(|d| d.path != document.path);
         self.directories.insert(document.path.clone(), view);
         self.open(document)
+    }
+
+    /// A jump to the directory document `document`, listed as `view` says,
+    /// with the cursor at the start of `line`: [`open_directory`] and
+    /// [`jump`](Open::jump) in one. Raises the generation.
+    pub(crate) fn jump_directory(&mut self, document: Document, view: DirView, line: usize) {
+        self.documents.retain(|d| d.path != document.path);
+        self.directories.insert(document.path.clone(), view);
+        let pos = codeless_nav::line_start(&document, line);
+        self.jump(document, pos);
+    }
+
+    pub(crate) fn cursor_memory(&self) -> &CursorMemory {
+        &self.cursor_memory
+    }
+
+    pub(crate) fn cursor_memory_mut(&mut self) -> &mut CursorMemory {
+        &mut self.cursor_memory
     }
 
     /// The view state of the open directory document at `path`.

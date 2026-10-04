@@ -76,6 +76,9 @@ toc = [
 dir = [
     ["f", "prompt.open kind=filter"],
     ["/", "prompt.open kind=find"],
+    ["enter", "dir.enter"],
+    ["backspace", "dir.up"],
+    ["ctrl-h", "dir.up"],
 ]
 
 results = [

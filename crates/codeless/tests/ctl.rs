@@ -515,3 +515,41 @@ fn a_directory_opens_and_is_sorted_and_filtered_over_ctl() {
     let with_hidden = ctl(&["doc.blocks"])["blocks"].as_array().unwrap().len();
     assert!(with_hidden > count, "the repository root has dotfiles");
 }
+
+#[test]
+fn up_from_a_directory_lands_on_the_entry_it_was_entered_from_over_ctl() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    ctl(&["dir.open", "path=."]);
+    let text = ctl(&["doc.text"]);
+    let line = text["text"]
+        .as_str()
+        .unwrap()
+        .split('\n')
+        .position(|name| name == "docs/")
+        .expect("the repository root has docs/")
+        + 1;
+    assert!(line > 1, "docs/ is not the first entry");
+    ctl(&["nav.update", &format!("line={line}")]);
+    let entered = ctl(&["dir.enter"]);
+    assert!(
+        entered["location"]["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("/docs")
+    );
+    let up = ctl(&["dir.up"]);
+    assert_eq!(up["location"]["pos"]["line"], line);
+}

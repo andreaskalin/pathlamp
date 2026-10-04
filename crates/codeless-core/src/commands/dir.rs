@@ -8,7 +8,7 @@ use std::path::Path;
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_fs::{ListOptions, SortKey};
-use codeless_model::{Document, DocumentKind};
+use codeless_model::{Document, DocumentKind, Location};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -54,6 +54,17 @@ struct HiddenParams {
     #[serde(default)]
     enabled: Option<bool>,
 }
+
+/// What `dir.enter` and `dir.up` return.
+#[derive(Serialize, JsonSchema)]
+struct GoResult {
+    /// The new current location, in the directory opened.
+    location: Location,
+}
+
+/// `dir.enter` and `dir.up` take no parameters.
+#[derive(Deserialize, JsonSchema)]
+struct NoParams {}
 
 /// `dir.sort` and `dir.toggle_hidden` return an empty object.
 #[derive(Serialize, JsonSchema)]
@@ -121,6 +132,23 @@ fn relist(open: &mut Open, mut view: DirView) -> Result<Empty, Error> {
     Ok(Empty {})
 }
 
+/// Opens the directory `path` as a jump, its cursor on the entry
+/// remembered for it, else the first, and returns the new location. Its
+/// listing keeps the hidden and sort state of an open document of it.
+fn go(open: &mut Open, path: &str) -> Result<Location, Error> {
+    let mut view = open
+        .directory_view(path)
+        .map_or(DirView::default(), DirView::fresh);
+    let document = build(path, &mut view)?;
+    let line = open
+        .cursor_memory()
+        .recall(path)
+        .and_then(|name| codeless_nav::entry_line(&view.entries, name))
+        .unwrap_or(1);
+    open.jump_directory(document, view, line);
+    Ok(open.location().expect("a jump sets the location").clone())
+}
+
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     let bus = registry.bus().clone();
     registry.register_with_state(
@@ -147,12 +175,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .map_err(|e| list_error(&p.path, &e))?
                 .to_string_lossy()
                 .into_owned();
-            let mut view = DirView {
-                hidden: false,
-                sort: SortKey::Name,
-                reverse: false,
-                entries: Vec::new(),
-            };
+            let mut view = DirView::default();
             let document = build(&resolved, &mut view)?;
             let opened = open.open_directory(document, view).clone();
             open.seed_history();
@@ -204,6 +227,62 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 entries: Vec::new(),
             };
             relist(open, view)
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "dir.enter",
+            Layer::Session,
+            Stability::Unstable,
+            "Opens the directory entry under the cursor (the entry on the \
+             current location's line) as the current document, and records \
+             the entry against the directory left, for `dir.up`. A jump: it \
+             is pushed onto the history like `nav.goto`. The cursor goes to \
+             the entry remembered for the directory opened, else the first. \
+             The current document is not a directory, or the cursor is on \
+             no entry or on a file (which `nav.follow` opens): error 1001. \
+             Returns the new `location`.",
+        ),
+        |open: &mut Open, _: NoParams| {
+            let (document, view) = current_directory(open)?;
+            let directory = document.path.clone();
+            let line = open.location().map_or(1, |l| l.pos.line);
+            let entry = line
+                .checked_sub(1)
+                .and_then(|i| view.entries.get(i))
+                .filter(|e| e.is_dir_like)
+                .ok_or_else(|| {
+                    Error::not_found("dir.no_entry", "the cursor is not on a directory entry")
+                })?;
+            let name = entry.name.clone();
+            let target = std::fs::canonicalize(&entry.path)
+                .map_err(|e| list_error(&entry.path.to_string_lossy(), &e))?
+                .to_string_lossy()
+                .into_owned();
+            let location = go(open, &target)?;
+            open.cursor_memory_mut().remember(&directory, &name);
+            Ok::<GoResult, Error>(GoResult { location })
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "dir.up",
+            Layer::Session,
+            Stability::Unstable,
+            "Opens the parent of the open directory document as the current \
+             document, a jump pushed onto the history. The cursor goes to \
+             the entry `dir.enter` last left that parent through, if any, \
+             else the first entry. At the filesystem root: error 1002, \
+             `data.kind` `dir.at_root`. The current document is not a \
+             directory: error 1001. Returns the new `location`.",
+        ),
+        |open: &mut Open, _: NoParams| {
+            let (document, _) = current_directory(open)?;
+            let parent = codeless_nav::parent_directory(&document.path).ok_or_else(|| {
+                Error::nothing_to_do("dir.at_root", "the directory is the filesystem root")
+            })?;
+            let location = go(open, &parent)?;
+            Ok::<GoResult, Error>(GoResult { location })
         },
     )
 }

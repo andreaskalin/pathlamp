@@ -46,6 +46,13 @@ document = [
     ["ctrl-z", "term.suspend"],
 ]
 
+# A directory document: enter a directory, go up to its parent.
+dir = [
+    ["enter", "dir.enter"],
+    ["backspace", "dir.up"],
+    ["ctrl-h", "dir.up"],
+]
+
 # Link hints: every key typed is one key of a label; `esc` ends them.
 hints = [
     ["<char>", "hints.type key={char}"],
