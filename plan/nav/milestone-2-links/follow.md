@@ -42,22 +42,22 @@ so that I can chase a reference without losing where I was.
 
 ## Acceptance criteria
 
-- [ ] `nav.follow link=l1` on an explicit link to another file opens
+- [x] `nav.follow link=l1` on an explicit link to another file opens
       that file at the link's target position and returns `kind =
       "location"` with the location.
-- [ ] `nav.follow` on a link to `other.md#no-such-heading` returns
+- [x] `nav.follow` on a link to `other.md#no-such-heading` returns
       error 1001, `data.kind = "nav.no_anchor"`.
-- [ ] Following a link to an anchor (`#slug`) within the currently
+- [x] Following a link to an anchor (`#slug`) within the currently
       open document moves the current location to the heading without
       changing the document's revision (no reload).
-- [ ] `nav.follow` leaves the location it was called from in the
+- [x] `nav.follow` leaves the location it was called from in the
       history (with the cursor last reported by `nav.update`);
       `nav.back` afterwards returns to it.
-- [ ] `nav.follow link=l99` on an id absent from the current
+- [x] `nav.follow link=l99` on an id absent from the current
       document's link table returns error 1001.
-- [ ] `nav.follow` on a link whose target does not resolve returns
+- [x] `nav.follow` on a link whose target does not resolve returns
       error 1001.
-- [ ] `codeless ctl nav.follow link=l1` followed by `codeless ctl
+- [x] `codeless ctl nav.follow link=l1` followed by `codeless ctl
       nav.back` round-trips through the command line, matching the
       milestone demo.
 
