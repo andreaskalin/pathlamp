@@ -10,6 +10,7 @@
 //!   memory and records every redraw, for tests and headless mode.
 //! * `motion`: the `view.scroll` and `view.goto` commands.
 //! * `link`: link focus, `view.goto target=link` and `view.follow`.
+//! * `hints`: link hints, `hints.show`, `hints.type` and `hints.cancel`.
 //! * `cursor`: `view.cursor`, the current line.
 //! * `status`: the status line, the last row of the screen.
 //! * [`pane`]: side panes, `pane.toggle` and the other `pane.*` commands.
@@ -26,6 +27,7 @@
 pub mod client;
 mod cursor;
 pub mod front_end;
+mod hints;
 pub mod input;
 mod link;
 mod motion;
@@ -39,4 +41,5 @@ pub mod view;
 pub use client::{Client, Redraw};
 pub use codeless_core::runtime::Turn;
 pub use front_end::{Event, EventLoop, Viewing};
+pub use hints::DEFAULT_ALPHABET;
 pub use view::{Size, ViewState, register};

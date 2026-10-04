@@ -33,6 +33,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::motion::percent_of_line;
 use crate::pane::{PaneInfo, Panes};
 use crate::style::{cell_style, overlaid};
@@ -79,6 +80,13 @@ pub struct ViewState {
     /// The id of the focused link, as `Run.link` carries it; cleared
     /// when the document is laid out again.
     pub(crate) focus: Option<String>,
+    /// The link hints shown, if any; they end when the document is laid
+    /// out again.
+    pub(crate) hints: Option<Hints>,
+    /// Whether the `hints` context is on the session's key stack.
+    pub(crate) hints_applied: bool,
+    /// The keys hint labels are made of.
+    pub(crate) hint_alphabet: Vec<char>,
     /// The message the status line shows; sanitised when drawn.
     pub(crate) message: Option<String>,
     pub(crate) theme: Theme,
@@ -110,6 +118,9 @@ impl Default for ViewState {
             panes: Panes::default(),
             pending: String::new(),
             focus: None,
+            hints: None,
+            hints_applied: false,
+            hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
             message: None,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
             shown: 0,
@@ -320,6 +331,7 @@ impl ViewState {
     /// Lays the open document out at the attached client's width.
     fn relayout(&mut self) {
         self.focus = None;
+        self.hints = None;
         (self.layout, self.source_lines) = match (&self.document, self.size) {
             (Some(document), Some(_)) => document(usize::from(self.document_width())),
             _ => (Layout::default(), 0),
@@ -405,6 +417,12 @@ pub fn render(view: &ViewState, size: Size) -> Buffer {
     };
     let lines = view.layout.lines.iter().enumerate().skip(view.top);
     let left = size.width - view.panes.document_width(size.width);
+    let hint_style = cell_style(&Style {
+        bold: true,
+        reverse: true,
+        ..Style::default()
+    });
+    let mut labelled: Vec<&str> = Vec::new();
     crate::pane::draw(view, &mut buffer, rows);
     for (y, (index, line)) in (0..rows).zip(lines) {
         let mut x = left;
@@ -417,7 +435,24 @@ pub fn render(view: &ViewState, size: Size) -> Buffer {
                 style = overlaid(style, &overlay);
             }
             let style = cell_style(&style);
+            let start = x;
             (x, _) = buffer.set_stringn(x, y, &run.text, usize::from(size.width - x), style);
+            let hint = run
+                .link
+                .as_deref()
+                .filter(|id| !labelled.contains(id))
+                .and_then(|id| Some((id, view.hints.as_ref()?.remaining(id)?)));
+            if let Some((id, label)) = hint {
+                labelled.push(id);
+                let room = usize::from(x - start).max(label.chars().count());
+                buffer.set_stringn(
+                    start,
+                    y,
+                    label,
+                    room.min(usize::from(size.width - start)),
+                    hint_style,
+                );
+            }
         }
     }
     if size.height > 0 {
@@ -490,6 +525,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::redraw::register(registry)?;
     crate::cursor::register(registry)?;
     crate::link::register(registry)?;
+    crate::hints::register(registry)?;
     crate::resize::register(registry)?;
     crate::pane::register(registry)?;
     registry.register_with_state(

@@ -45,3 +45,9 @@ document = [
     ["ctrl-l", "view.redraw"],
     ["ctrl-z", "term.suspend"],
 ]
+
+# Link hints: every key typed is one key of a label; `esc` ends them.
+hints = [
+    ["<char>", "hints.type key={char}"],
+    ["esc", "hints.cancel"],
+]

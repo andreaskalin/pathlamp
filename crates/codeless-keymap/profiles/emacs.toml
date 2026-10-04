@@ -87,3 +87,9 @@ select = [
     ["y", "sel.yank target=selection"],
     ["alt-w", "sel.yank target=selection"],
 ]
+
+# Link hints: every key typed is one key of a label; `esc` ends them.
+hints = [
+    ["<char>", "hints.type key={char}"],
+    ["esc", "hints.cancel"],
+]

@@ -330,6 +330,7 @@ dependencies = [
  "codeless-theme",
  "crossterm",
  "insta",
+ "proptest",
  "ratatui",
  "schemars",
  "serde",

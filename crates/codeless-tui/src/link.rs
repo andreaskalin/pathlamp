@@ -24,7 +24,7 @@ use crate::view::{NoParams, ViewState};
 
 /// The links with a run on a visible layout line, each once, in the
 /// order of their first visible run, with the layout line of it.
-fn visible_links(view: &ViewState, rows: usize) -> Vec<(&str, usize)> {
+pub(crate) fn visible_links(view: &ViewState, rows: usize) -> Vec<(&str, usize)> {
     let mut links: Vec<(&str, usize)> = Vec::new();
     for (index, line) in view
         .layout
