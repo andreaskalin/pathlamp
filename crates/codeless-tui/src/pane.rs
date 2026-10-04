@@ -504,7 +504,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Opens the pane `name` and focuses it when it is closed, focuses \
              it when it is open without focus, and closes it when it is open \
-             and has focus. Error 1005 (pane.unknown) for a name that is no \
+             and has focus. Error -32602 (pane.unknown) for a name that is no \
              pane; error 1006 (view.no_client) when no client is attached.",
         ),
         |context: &mut Context<'_, ViewState>, p: NameParams| {
@@ -526,7 +526,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Opens the pane `name`, taking columns from the document, and \
              focuses it unless `focus` is false; an open pane is only \
-             focused. Error 1005 (pane.unknown) for a name that is no pane; \
+             focused. Error -32602 (pane.unknown) for a name that is no pane; \
              error 1006 (view.no_client) when no client is attached.",
         ),
         |context: &mut Context<'_, ViewState>, p: OpenParams| {
@@ -543,7 +543,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Closes the pane `name`, default the focused one; the document \
              gets its columns back, and focus returns to the document if the \
              pane had it. Closing a named pane that is not open does \
-             nothing. Error 1005 (pane.unknown) for a name that is no pane; \
+             nothing. Error -32602 (pane.unknown) for a name that is no pane; \
              error 1002 (pane.no_focus) with no `name` while the document \
              has focus.",
         ),
@@ -566,7 +566,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Moves focus to the open pane `name`, or to the document view \
              with `name=document`, or with `direction=next|prev` one step \
              through the document view and the open panes, in the order \
-             they were opened. Nothing is opened or closed. Error 1005 \
+             they were opened. Nothing is opened or closed. Error -32602 \
              (pane.unknown, pane.not_open, pane.bad_focus) for a name that \
              is no pane, a pane that is not open, or neither `name` nor \
              `direction`. Focus moving onto the `dir` pane makes the \
@@ -610,7 +610,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              Returns the entry it is on, `index`. Only the `history` pane \
              has a cursor of its own: error 1002 (pane.no_cursor) for the \
              others, and (pane.no_focus) with no `name` while the document \
-             has focus. Error 1005 (pane.unknown, pane.not_open, \
+             has focus. Error -32602 (pane.unknown, pane.not_open, \
              pane.bad_move) for a name that is no pane, a pane that is not \
              open, or neither `direction` nor `index`.",
         ),
@@ -627,7 +627,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `dir.enter`, returning what it returns. `toc`: focus goes to \
              the document, returning an empty object. Any other pane: error \
              1002 (pane.no_pick); with no `name` while the document has \
-             focus, error 1002 (pane.no_focus). Error 1005 (pane.unknown, \
+             focus, error 1002 (pane.no_focus). Error -32602 (pane.unknown, \
              pane.not_open) for a name that is no pane or a pane that is \
              not open.",
         ),
@@ -652,7 +652,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Sets the width of the open pane `name` to `width` columns, at \
              most its share of the terminal; the document is laid out again \
-             at the columns that remain. Error 1005 (pane.unknown, \
+             at the columns that remain. Error -32602 (pane.unknown, \
              pane.not_open, pane.bad_width) for a name that is no pane, a \
              pane that is not open, or a width of zero; error 1006 \
              (view.no_client) when no client is attached.",

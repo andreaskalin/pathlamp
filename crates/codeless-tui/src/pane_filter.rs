@@ -155,7 +155,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              yet: error 1004 (pane.fuzzy_unavailable). Error 1002 \
              (pane.not_current) for the `dir` pane without focus, \
              (pane.no_list) for a pane with no list, (pane.no_focus) with \
-             no `name` while the document has focus. Error 1005 \
+             no `name` while the document has focus. Error -32602 \
              (pane.unknown, pane.not_open) for a name that is no pane or a \
              pane that is not open.",
         ),
