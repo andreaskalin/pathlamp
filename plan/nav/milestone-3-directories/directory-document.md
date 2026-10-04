@@ -54,27 +54,27 @@ special cases.
 
 ## Acceptance criteria
 
-- [ ] `dir.open path=.` returns a document of kind `directory` with
+- [x] `dir.open path=.` returns a document of kind `directory` with
       one `line` block per entry from `fs.list path=.`.
-- [ ] Each block's line span carries a link whose target is that
+- [x] Each block's line span carries a link whose target is that
       entry's path.
-- [ ] `nav.follow` on one of these links to a file opens that file
+- [x] `nav.follow` on one of these links to a file opens that file
       as a document.
-- [ ] The directory document's blocks are in the same order `fs.list`
+- [x] The directory document's blocks are in the same order `fs.list`
       returns (directories first, natural order).
-- [ ] `codeless ctl dir.open path=.` followed by `codeless ctl
+- [x] `codeless ctl dir.open path=.` followed by `codeless ctl
       doc.blocks` (no `path`, the current document) shows the directory's entries through the command
       line.
-- [ ] `dir.sort by=size` on an open directory document reorders its
+- [x] `dir.sort by=size` on an open directory document reorders its
       blocks by entry size, ascending; `dir.sort by=size reverse=true`
       reverses that order.
-- [ ] `dir.toggle_hidden enabled=true` on an open directory document
+- [x] `dir.toggle_hidden enabled=true` on an open directory document
       adds dotfile entries to its blocks; `dir.toggle_hidden
       enabled=false` removes them.
-- [ ] `dir.toggle_hidden` called with no `enabled` parameter flips the
+- [x] `dir.toggle_hidden` called with no `enabled` parameter flips the
       current state: called twice in a row restores the original set
       of visible entries.
-- [ ] `codeless ctl dir.open path=.` followed by `codeless ctl
+- [x] `codeless ctl dir.open path=.` followed by `codeless ctl
       dir.sort by=mtime` and `codeless ctl dir.toggle_hidden` exercises
       both commands through the command line.
 

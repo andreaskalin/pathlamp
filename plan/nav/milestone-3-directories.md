@@ -51,7 +51,7 @@ codeless ctl nav.breadcrumbs
 
 * [x] [Directory listing](milestone-3-directories/listing.md) — 5 pts
 * [x] [File classification](milestone-3-directories/classify.md) — 3 pts
-* [ ] [Directories as documents](milestone-3-directories/directory-document.md) — 5 pts
+* [x] [Directories as documents](milestone-3-directories/directory-document.md) — 5 pts
 * [ ] [Cursor memory](milestone-3-directories/cursor-memory.md) — 3 pts
 * [ ] [Tree view model](milestone-3-directories/tree.md) — 5 pts
 * [ ] [Filter and find](milestone-3-directories/filter-and-find.md) — 5 pts
