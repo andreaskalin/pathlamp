@@ -370,6 +370,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "mark.list",
             "mark.set",
             "nav.back",
+            "nav.breadcrumbs",
             "nav.follow",
             "nav.forward",
             "nav.goto",

@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc::{load, markdown_of, parse};
-use super::fs::resolve_target;
+use super::fs::{project_root, resolve_target};
 use super::open::{Open, Resolution};
 
 #[derive(Deserialize, JsonSchema)]
@@ -100,6 +100,31 @@ struct FollowResult {
 /// `nav.history` takes no parameters.
 #[derive(Deserialize, JsonSchema)]
 struct NoParams {}
+
+/// One step of the path from the project root, as `nav.breadcrumbs`
+/// lists it.
+#[derive(Serialize, JsonSchema)]
+struct PathSegment {
+    name: String,
+    path: String,
+}
+
+/// One enclosing heading, as `nav.breadcrumbs` lists it.
+#[derive(Serialize, JsonSchema)]
+struct TrailHeading {
+    /// 1 to 6.
+    level: u8,
+    text: String,
+    slug: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Breadcrumbs {
+    /// The project root first, the current document or directory last.
+    segments: Vec<PathSegment>,
+    /// The headings enclosing the cursor, outermost first.
+    heading_trail: Vec<TrailHeading>,
+}
 
 /// `nav.update` returns an empty object.
 #[derive(Serialize, JsonSchema)]
@@ -221,6 +246,24 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )?;
     registry.register_with_state(
         CommandSpec::new(
+            "nav.breadcrumbs",
+            Layer::Session,
+            Stability::Unstable,
+            "Where the cursor is, as a path and a heading trail. `segments` \
+             runs from the project root (as `fs.resolve` defines it) down to \
+             the current document or directory, one per path component, each \
+             with its `name` and `path`; a document outside the project \
+             root runs from the filesystem root instead. `heading_trail` is \
+             the chain of headings enclosing the cursor as last reported \
+             with `nav.update`, outermost first, each with `level`, `text` \
+             and `slug`; it is empty for a directory, a source document, or \
+             a cursor above the first heading. With no document open, error \
+             1001.",
+        ),
+        |open: &mut Open, _: NoParams| breadcrumbs(open),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
             "nav.update",
             Layer::Session,
             Stability::Unstable,
@@ -279,6 +322,47 @@ fn has_heading(path: &std::path::Path, current: &Document, slug: &str) -> bool {
         Ok(target) if target.kind == DocumentKind::Markdown => headings_of(&target),
         _ => true,
     }
+}
+
+/// `nav.breadcrumbs`: the path to the current document and the headings
+/// enclosing the cursor.
+fn breadcrumbs(open: &Open) -> Result<Breadcrumbs, Error> {
+    let document = open
+        .current()
+        .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
+    let path = std::path::absolute(&document.path).unwrap_or_else(|_| document.path.clone().into());
+    let segments = codeless_nav::segments(&project_root(&path), &path)
+        .into_iter()
+        .map(|s| PathSegment {
+            name: s.name,
+            path: s.path.to_string_lossy().into_owned(),
+        })
+        .collect();
+    let cursor = open.location().map_or(0, |l| l.pos.offset);
+    let mut heading_trail: Vec<TrailHeading> = Vec::new();
+    if document.kind == DocumentKind::Markdown {
+        let parsed = codeless_markdown::parse(&document.path, document.text.clone());
+        for heading in codeless_markdown::outline(&parsed)
+            .into_iter()
+            .take_while(|h| h.pos.offset <= cursor)
+        {
+            while heading_trail
+                .last()
+                .is_some_and(|t| t.level >= heading.level)
+            {
+                heading_trail.pop();
+            }
+            heading_trail.push(TrailHeading {
+                level: heading.level,
+                text: heading.text,
+                slug: heading.slug,
+            });
+        }
+    }
+    Ok(Breadcrumbs {
+        segments,
+        heading_trail,
+    })
 }
 
 /// `nav.follow`: opens the target of the current document's link `id`.

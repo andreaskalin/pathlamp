@@ -16,12 +16,14 @@
 //! [`Marks`] are named locations with vi scoping: lower-case local to a
 //! document, upper-case global, `'` the position before the last jump.
 
+mod breadcrumbs;
 mod directory;
 mod marks;
 mod matching;
 
 use codeless_model::Location;
 
+pub use breadcrumbs::{Segment, segments};
 pub use directory::{
     CursorMemory, TreeNode, cursor_after_relist, directory_document, entry_line, filter_tree,
     find_node_mut, line_start, parent_directory, rows, sort_entries, tree_document,

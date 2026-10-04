@@ -612,3 +612,38 @@ fn filter_and_find_a_directory_over_ctl() {
     let line = found["location"]["pos"]["line"].as_u64().unwrap() as usize;
     assert!(all[line - 1].contains("arch"));
 }
+
+#[test]
+fn breadcrumbs_over_ctl_give_the_path_and_the_heading_trail() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    ctl(&["doc.open", "path=docs/command-api.md"]);
+    ctl(&["nav.update", "line=9"]);
+    let crumbs = ctl(&["nav.breadcrumbs"]);
+    let names: Vec<&str> = crumbs["segments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(&names[names.len() - 2..], ["docs", "command-api.md"]);
+    let trail: Vec<&str> = crumbs["heading_trail"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(trail, ["Command API", "The idea"]);
+}

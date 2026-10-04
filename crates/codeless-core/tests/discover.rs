@@ -82,6 +82,7 @@ fn methods_are_every_command_sorted_by_name() {
             "mark.list",
             "mark.set",
             "nav.back",
+            "nav.breadcrumbs",
             "nav.follow",
             "nav.forward",
             "nav.goto",

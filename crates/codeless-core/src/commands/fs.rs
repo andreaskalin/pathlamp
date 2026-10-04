@@ -45,15 +45,23 @@ struct ResolveResult {
     outside_root: bool,
 }
 
+/// The project root of the document at `path`, as `fs.resolve` defines it.
+pub(super) fn project_root(path: &Path) -> std::path::PathBuf {
+    codeless_fs::project_root_of(path, &fallback_root())
+}
+
+fn fallback_root() -> std::path::PathBuf {
+    std::env::var_os(ROOT_VARIABLE)
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_default()
+}
+
 /// Resolves `target` written in `from` against the project root as
 /// `fs.resolve` does: `CODELESS_ROOT`, else the working directory, is
 /// the root when `from` is in no git work tree.
 pub(super) fn resolve_target(target: &str, from: &Path) -> codeless_fs::Resolved {
-    let root = std::env::var_os(ROOT_VARIABLE)
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::current_dir().ok())
-        .unwrap_or_default();
-    codeless_fs::resolve(target, from, &root)
+    codeless_fs::resolve(target, from, &fallback_root())
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {

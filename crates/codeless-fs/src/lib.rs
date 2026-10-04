@@ -151,6 +151,17 @@ fn hex(byte: u8) -> Option<u8> {
     (byte as char).to_digit(16).map(|d| d as u8)
 }
 
+/// The project root of `path`, as [`resolve`] takes it: the nearest
+/// ancestor of `path` that contains `.git` (`path` itself, when it is a
+/// directory that does), else `fallback_root`.
+pub fn project_root_of(path: &Path, fallback_root: &Path) -> PathBuf {
+    let path = absolute(path);
+    if path.is_dir() && path.join(".git").exists() {
+        return path;
+    }
+    project_root(&path).unwrap_or_else(|| absolute(fallback_root))
+}
+
 /// The nearest ancestor directory of `from` that contains `.git` (a
 /// directory, or a file as in worktrees and submodules).
 fn project_root(from: &Path) -> Option<PathBuf> {
