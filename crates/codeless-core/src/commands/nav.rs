@@ -132,12 +132,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 fn step(open: &mut Open, delta: i64) -> Result<Location, Error> {
     let Some(entry) = open.history_entry(delta) else {
         let count = delta.unsigned_abs();
-        let plural = if count == 1 { "entry" } else { "entries" };
-        let direction = if delta < 0 { "back" } else { "ahead" };
-        return Err(Error::nothing_to_do(
-            "nav.no_history",
-            format!("the history has no {count} {plural} {direction}"),
-        ));
+        let direction = if delta < 0 { "back" } else { "forward" };
+        let message = if count == 1 {
+            format!("nothing to go {direction} to")
+        } else {
+            format!("the history has fewer than {count} entries {direction}")
+        };
+        return Err(Error::nothing_to_do("nav.no_history", message));
     };
     let document = load(open, &entry.path)?;
     Ok(open

@@ -341,25 +341,6 @@ fn bind(event_loop: &mut EventLoop, keys: &str, command: &str) {
 }
 
 /// Stands in for `nav.back` with an empty history, which nav provides.
-fn nothing_to_go_back_to(
-    registry: &mut codeless_core::command::Registry,
-) -> Result<(), codeless_core::command::RegisterError> {
-    registry.register(
-        codeless_core::command::CommandSpec::new(
-            "nav.back",
-            codeless_core::command::Layer::Primitive,
-            codeless_core::command::Stability::Unstable,
-            "Stand-in.",
-        ),
-        |_: Value| -> Result<Value, codeless_core::command::Error> {
-            Err(codeless_core::command::Error::nothing_to_do(
-                "nav.no_history",
-                "nothing to go back to: the history is empty",
-            ))
-        },
-    )
-}
-
 #[test]
 fn a_failing_key_command_shows_its_message_and_the_session_goes_on() {
     let mut view = viewing(&paragraphs(30), 120, 10);
@@ -377,7 +358,7 @@ fn a_failing_key_command_shows_its_message_and_the_session_goes_on() {
 
 #[test]
 fn nav_back_with_nothing_to_go_back_to_shows_that() {
-    let session = Session::with_extensions(&[codeless_tui::register, nothing_to_go_back_to]);
+    let session = Session::with_extensions(&[codeless_tui::register]);
     let mut view = EventLoop::new(
         session,
         Client::new_virtual(caps(ColorDepth::Rgb)),
