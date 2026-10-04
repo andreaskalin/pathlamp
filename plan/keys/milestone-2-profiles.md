@@ -74,7 +74,7 @@ On kitty → et → zellij → bash:
 ## Stories
 
 * [x] [Profile data and loader](milestone-2-profiles/profile-loader.md) — 5 pts
-* [ ] [Base layer](milestone-2-profiles/base-layer.md) — 3 pts
+* [x] [Base layer](milestone-2-profiles/base-layer.md) — 3 pts
 * [ ] [vi profile](milestone-2-profiles/vi-profile.md) — 5 pts
 * [ ] [emacs profile](milestone-2-profiles/emacs-profile.md) — 5 pts
 * [ ] [less profile](milestone-2-profiles/less-profile.md) — 3 pts

@@ -51,27 +51,27 @@ configuration and no profile chosen.
 
 ## Acceptance criteria
 
-- [ ] With the default profile (`vi`) active, `codeless run
+- [x] With the default profile (`vi`) active, `codeless run
       keys.effective context=document` lists `down`, `up`, `pgdn`,
       `pgup`, `home`, `end`, `left`, `right`, `q` and `f1`, all with
       `origin="base"`; the same holds after `keys.profile name=emacs`
       and `name=less`.
-- [ ] `codeless run keys.feed keys="down"` dispatches
+- [x] `codeless run keys.feed keys="down"` dispatches
       `view.scroll unit=line`.
-- [ ] `codeless run keys.feed keys="q"` dispatches `session.close`.
-- [ ] `keys.feed keys="5 q"` dispatches `session.close` with no
+- [x] `codeless run keys.feed keys="q"` dispatches `session.close`.
+- [x] `keys.feed keys="5 q"` dispatches `session.close` with no
       `count` parameter and closes the session; `keys.feed keys="5 j"`
       still dispatches `view.scroll unit=line count=5`.
-- [ ] Property test: for every command bound in the shipped profiles
+- [x] Property test: for every command bound in the shipped profiles
       and any typed count 1..=MAX_COUNT, `keys.feed` never returns an
       unknown-parameter error caused by the count; a command without a
       `count` parameter receives none.
-- [ ] A PTY or virtual-client test: type `5`, then `q`; the viewer
+- [x] A PTY or virtual-client test: type `5`, then `q`; the viewer
       exits without an `esc` in between.
-- [ ] `codeless run keys.lint` reports zero errors against the base
+- [x] `codeless run keys.lint` reports zero errors against the base
       layer alone (once `keymap-lint` exists; until then the
       "no `ctrl-`/`alt-`" check below stands in).
-- [ ] No binding in the base layer's data file uses `ctrl-` or `alt-`.
+- [x] No binding in the base layer's data file uses `ctrl-` or `alt-`.
 
 ## Execution notes
 
