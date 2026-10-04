@@ -49,6 +49,6 @@ codeless run doc.links path=README.md check=true | jq '.links[] | select(.broken
 * [x] [Link resolution](milestone-2-links/resolve.md) — 5 pts
 * [x] [Following links](milestone-2-links/follow.md) — 5 pts
 * [x] [External URLs](milestone-2-links/external-urls.md) — 2 pts
-* [ ] [Broken links](milestone-2-links/link-check.md) — 3 pts
+* [x] [Broken links](milestone-2-links/link-check.md) — 3 pts
 
 Total: 15 pts

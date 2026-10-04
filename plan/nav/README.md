@@ -86,7 +86,7 @@ Design stances:
   marks.
   Demo: open a file, jump elsewhere, go back and forward, and list
   the history stack.
-* [ ] **Milestone 2 — Links** ([milestone-2-links.md](milestone-2-links.md)) — 15 pts
+* [x] **Milestone 2 — Links** ([milestone-2-links.md](milestone-2-links.md)) — 15 pts
   Follow any link in a document to its target, including anchors,
   line numbers and directories, and come back.
   Demo: follow a link, go back, and list broken links in a file.

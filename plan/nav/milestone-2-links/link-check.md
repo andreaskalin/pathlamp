@@ -41,18 +41,18 @@ so that I can catch a stale reference before it misleads someone.
 
 ## Acceptance criteria
 
-- [ ] `doc.links check=true` on a document with a link to an existing
+- [x] `doc.links check=true` on a document with a link to an existing
       file and a link to a nonexistent file reports `broken: false`
       and `broken: true` respectively.
-- [ ] `doc.links` without `check` (or `check=false`) omits `broken`
+- [x] `doc.links` without `check` (or `check=false`) omits `broken`
       from every link and performs no filesystem resolution.
-- [ ] An anchor-only link to a heading absent from its target document
+- [x] An anchor-only link to a heading absent from its target document
       is reported `broken: true` under `check=true`.
-- [ ] An external URL link is reported `broken: false` under
+- [x] An external URL link is reported `broken: false` under
       `check=true` even when it cannot be reached.
-- [ ] In a session with no resolver registered, `doc.links check=true`
+- [x] In a session with no resolver registered, `doc.links check=true`
       returns error 1004.
-- [ ] `codeless run doc.links path=README.md check=true | jq '.links[]
+- [x] `codeless run doc.links path=README.md check=true | jq '.links[]
       | select(.broken)'` lists only the broken links, matching the
       milestone demo.
 
