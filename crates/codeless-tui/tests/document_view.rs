@@ -308,6 +308,7 @@ fn view_info_reports_size_top_cursor_percent_and_panes() {
             "top": 0,
             "cursor": 1,
             "percent": 0,
+            "document": {"cols": 40, "rows": 9},
             "panes": [],
         })
     );

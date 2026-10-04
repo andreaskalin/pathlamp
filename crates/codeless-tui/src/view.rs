@@ -34,6 +34,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::motion::percent_of_line;
+use crate::pane::{PaneInfo, Panes};
 use crate::style::{cell_style, overlaid};
 
 /// A client's size in character cells.
@@ -71,6 +72,8 @@ pub struct ViewState {
     /// The path the document was opened with, for the status line.
     pub(crate) path: Option<String>,
     pub(crate) glyphs: Glyphs,
+    /// The open side panes and which has focus.
+    pub(crate) panes: Panes,
     /// The keys typed and not yet resolved, as the keymap shows them.
     pub(crate) pending: String,
     /// The message the status line shows; sanitised when drawn.
@@ -101,6 +104,7 @@ impl Default for ViewState {
             margin: DEFAULT_MARGIN,
             path: None,
             glyphs: Glyphs::default(),
+            panes: Panes::default(),
             pending: String::new(),
             message: None,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
@@ -119,12 +123,28 @@ impl ViewState {
     /// Attaches a client of `size`, or changes the size of the attached
     /// one. A new width lays the document out again.
     pub fn attach(&mut self, size: Size) {
-        let width_changed = self.size.is_none_or(|old| old.width != size.width);
+        let old = self.size.map(|_| self.document_width());
         self.size = Some(size);
-        if width_changed {
+        if old != Some(self.document_width()) {
             self.relayout();
         }
         self.settle();
+    }
+
+    /// The columns the document is laid out in: the client's width less
+    /// the open panes'; 0 while no client is attached.
+    pub(crate) fn document_width(&self) -> u16 {
+        self.size
+            .map_or(0, |size| self.panes.document_width(size.width))
+    }
+
+    /// Lays the document out again after a pane opened, closed or
+    /// changed its width.
+    pub(crate) fn panes_changed(&mut self) {
+        if self.size.is_some() {
+            self.relayout();
+            self.settle();
+        }
     }
 
     /// Whether a resize was asked for by `view.resize` since the last
@@ -296,7 +316,7 @@ impl ViewState {
     /// Lays the open document out at the attached client's width.
     fn relayout(&mut self) {
         (self.layout, self.source_lines) = match (&self.document, self.size) {
-            (Some(document), Some(size)) => document(usize::from(size.width)),
+            (Some(document), Some(_)) => document(usize::from(self.document_width())),
             _ => (Layout::default(), 0),
         };
     }
@@ -374,15 +394,17 @@ pub fn render(view: &ViewState, size: Size) -> Buffer {
     let rows = size.height.saturating_sub(1);
     let overlay = view.theme.resolve("cursor.line");
     let lines = view.layout.lines.iter().enumerate().skip(view.top);
+    let left = size.width - view.panes.document_width(size.width);
+    crate::pane::draw(view, &mut buffer, rows);
     for (y, (index, line)) in (0..rows).zip(lines) {
-        let mut x = 0;
+        let mut x = left;
         for run in &line.runs {
             let mut style = view.theme.resolve(&run.class);
             if index == view.cursor {
                 style = overlaid(style, &overlay);
             }
             let style = cell_style(&style);
-            (x, _) = buffer.set_stringn(x, y, &run.text, usize::from(size.width), style);
+            (x, _) = buffer.set_stringn(x, y, &run.text, usize::from(size.width - x), style);
         }
     }
     if size.height > 0 {
@@ -410,7 +432,7 @@ pub fn text_lines(buffer: &Buffer) -> Vec<String> {
 }
 
 #[derive(Deserialize, JsonSchema)]
-struct NoParams {}
+pub(crate) struct NoParams {}
 
 #[derive(Serialize, JsonSchema)]
 struct RenderResult {
@@ -440,8 +462,11 @@ struct InfoResult {
     /// `view.goto target=percent` would go back to it: 0 on the first
     /// line, 100 on the last.
     percent: u8,
-    /// The names of the open panes; none yet.
-    panes: Vec<String>,
+    /// The rows and columns the document is shown in: the screen less the
+    /// status line and the open panes.
+    document: InfoSize,
+    /// The open panes, left to right, as `pane.list` reports them.
+    panes: Vec<PaneInfo>,
 }
 
 /// Inserts the detached [`ViewState`] and registers the view commands.
@@ -452,6 +477,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::redraw::register(registry)?;
     crate::cursor::register(registry)?;
     crate::resize::register(registry)?;
+    crate::pane::register(registry)?;
     registry.register_with_state(
         CommandSpec::new(
             "view.render",
@@ -476,8 +502,10 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Returns the attached client's view: its size, the top line \
              (counted from 0), the cursor's source line (from 1; null \
              while no document is open), the cursor's position in percent \
-             (what `view.goto target=percent` goes back to), and the open \
-             panes. Error 1006 (view.no_client) when no client is \
+             (what `view.goto target=percent` goes back to), the rows and \
+             columns the document is shown in (`document`: less the status \
+             line and the open panes), and the open panes (`panes`, as \
+             `pane.list` reports them). Error 1006 (view.no_client) when no client is \
              attached.",
         ),
         |view: &mut ViewState, _: NoParams| {
@@ -490,7 +518,11 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 top: view.top,
                 cursor: view.cursor_source_line(),
                 percent: view.percent(),
-                panes: Vec::new(),
+                document: InfoSize {
+                    cols: view.document_width(),
+                    rows: u16::try_from(view.doc_rows()?).unwrap_or(u16::MAX),
+                },
+                panes: view.pane_infos(),
             })
         },
     )

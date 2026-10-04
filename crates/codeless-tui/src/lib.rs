@@ -11,6 +11,7 @@
 //! * `motion`: the `view.scroll` and `view.goto` commands.
 //! * `cursor`: `view.cursor`, the current line.
 //! * `status`: the status line, the last row of the screen.
+//! * [`pane`]: side panes, `pane.toggle` and the other `pane.*` commands.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
 //! * `resize`: `view.resize`, the virtual client's size.
 //! * `style`: theme styles into ratatui cell styles and back.
@@ -26,6 +27,7 @@ mod cursor;
 pub mod front_end;
 pub mod input;
 mod motion;
+pub mod pane;
 mod redraw;
 mod resize;
 mod status;
