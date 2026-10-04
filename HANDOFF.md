@@ -117,8 +117,7 @@ later.
 | Action | Why |
 |---|---|
 | Reserve the crate name `codeless` on crates.io | It was free on 2026-09-27 |
-| Upgrade zellij on remote hosts to 0.45.1 or later | Fixes for fragmented key input; a likely cause of the undo key failing |
-| Test the undo key: `kitten show-key -m kitty` outside zellij, `cat -v` inside, press Ctrl-/ and Ctrl-_ | The cause was inferred from zellij's source, not observed |
+| ~~Upgrade zellij to 0.45.1~~ | Done (2026-10-04). Ctrl-_ still fails inside zellij, in a local session too; not caused by et. Outside codeless; the profiles never rely on it |
 | Leave `copy_command` unset in the remote zellij configuration | Otherwise copying never reaches the local clipboard |
 
 ### Milestones that wait on Andreas (⚠️)
