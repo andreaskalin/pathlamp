@@ -222,42 +222,61 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
-Core 2 (sessions and sockets) is done, 2026-10-03: eleven stories,
-46 points, in one session. The main loop now lives in codeless-core;
-`codeless serve --headless`, `codeless ctl`, a socket in the viewer,
-events, jobs, and bash example scripts run by `cargo xtask scripts`.
-GitLab CI is green on both legs (glibc, musl) since c00581f.
+Updated 2026-10-04, end of the phase-2 implementation session.
 
-What GitLab found that local runs did not (all fixed, each with a
-test): a resize lost during startup (crossterm listens only after its
-first read); a musl heap corruption from concurrent `getpwuid` in the
-test harness when `SHELL` is unset; root's `#` prompt; `term.suspend`
-answering 1004 before 1006 (P23); `cargo metadata --offline` on a fresh
-checkout. Tools added: `cargo xtask stress` (timing-sensitive tests
-pinned to one CPU; part of verifying socket, signal, loop and terminal
-stories) and a container run of both legs as GitLab does (rust:1,
-root, no SHELL, 2 CPUs).
+**Phase 2 is 26 of 32 stories in** (one session, 2026-10-04; every
+story verified by the orchestrator with `cargo xtask ci`, plus
+`cargo xtask stress` for loop, key-path and view stories; linear
+history on `main`, no worktrees left).
 
-Next: the rest of phase 2 — nav 1-3, keys 2, tui 2-3 (stories already
-corrected against the code, P1-P23).
+| Milestone | State |
+|---|---|
+| core 2 | done (2026-10-03) |
+| nav 1 history and marks | **done**, ticked; demo runs over ctl |
+| nav 2 links | **done**, ticked; demo runs over ctl and run |
+| nav 3 directories | 6 of 8: listing, classify, directory-document, cursor-memory, tree, filter-and-find. **Open: breadcrumbs, target-kinds** |
+| keys 2 profiles | all 6 stories done; `keys.lint` clean. **Milestone not ticked: ⚠️ Andreas's real-chain check** (see below) |
+| tui 2 navigation UI | 4 of 5: messages, link-focus, link-hints, back-and-forward; demo runs as a test. **Open: breadcrumbs-bar** (needs nav 3 breadcrumbs) |
+| tui 3 side panes | 2 of 5: pane-framework, toc-pane. **Open: dir-pane, history-view, pane-filter** |
 
-Phase-2 plan review done 2026-10-03: four reviewers checked the
-phase-2 stories against phase 1's code; decisions P1-P20 in
-`docs/decisions.md` (central: the session holds the current location,
-the client reports it with `nav.update`); stories corrected; phase 2 is
-now 43 stories, 175 points (was 39, 142). The plan now totals 233
-stories, 901 points. Andreas confirmed the recommendations: the main
-loop moves into the core first (P21); one position per session (P22);
-the whole workspace goes to crates.io at 0.1 (D4). Phase 1's 157 points took about 4.5 hours of
-agent time.
+Remaining order: nav breadcrumbs ‖ tui dir-pane → nav target-kinds ‖
+tui history-view → tui breadcrumbs-bar → tui pane-filter. Then tick
+nav 3, tui 2, tui 3, and hand Andreas the keys 2 checklist.
 
-1. Done: GitLab project `andreas.kalin/codeless` (public), `origin`
-   set; Andreas pushes (his key needs its passphrase; the agent cannot
-   push).
-2. Done: core 2. Next: nav 1-3, keys 2, tui 2-3. ⚠️ keys 2 ends with
-   Andreas trying the vi and emacs profiles on the real chain.
-3. crates.io, at release 2 (D4): login is GitHub-only (the private
+⚠️ **keys 2 real-chain check** (kitty → et → zellij → bash), once tui
+3 is in: vi and emacs profiles — scroll, follow a link (`tab`/`enter`,
+hints `f` in vi, `o` in emacs), go back, open and close each pane, quit,
+without unlocking zellij. "Search" in that checklist cannot be tried
+until search 1 (phase 3).
+
+Decisions taken this session (all in `docs/decisions.md`): P24 emacs
+gets `j`/`k` for line movement (lint needs a letter); P25 error 1007
+"check failed" for `keys.lint`; P26 the client sets the core's
+key-context stack through `Session::key_contexts_mut`; P27 `dir.up`
+always lands on the directory just left; P28 the TOC has no cursor of
+its own. Also: the strict ctrl-h = backspace lint rule (emacs binds
+both); `codeless-fs` resolves link targets and `codeless-nav` may use
+`codeless-text` (crate table updated); `nav.back` says "nothing to go
+back to"; `mark.delete` returns nothing.
+
+Fixed wrinkles: after a typed count, `q` now quits (P8). Still open:
+`xtask/src/licences.rs` hand-written JSON parser.
+
+Lessons for the orchestrator: agents must not build with their
+worktree's target dir elsewhere (xtask and tests bake
+`CARGO_MANIFEST_DIR` in; a stale path fails CI silently — `cargo
+clean` in the worktree fixes it). Stand-ins for not-yet-built commands
+collide when the real command lands; check after each merge. New
+dependency this session: `ignore` (plus ten small crates), for
+`.gitignore` in `fs.list`.
+
+Standing items:
+
+1. GitLab project `andreas.kalin/codeless` (public); Andreas pushes
+   (his key needs its passphrase; the agent cannot push). This
+   session's commits are not pushed yet.
+2. crates.io, at release 2 (D4): login is GitHub-only (the private
    account, never `andreaskalin-rs`); publish the whole workspace from
    GitLab CI with trusted publishing.
-4. Offered, not yet decided: `cargo xtask ci-container`, the GitLab-like
+3. Offered, not yet decided: `cargo xtask ci-container`, the GitLab-like
    container run as one command.
