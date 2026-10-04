@@ -409,3 +409,39 @@ fn the_history_demo_runs_over_ctl() {
     let jumped = ctl(&["nav.jump", "index=0"]);
     assert_eq!((jumped["path"].as_str().unwrap(), line(&jumped)), (a, 1));
 }
+
+#[test]
+fn marks_work_over_ctl_including_the_quoted_previous_mark() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    let line = |location: &Value| location["pos"]["line"].as_u64().unwrap();
+    let a = fs::canonicalize(repo_root().join("fixtures/markdown/prompt.md")).unwrap();
+    let b = fs::canonicalize(repo_root().join("fixtures/markdown/idea-review.md")).unwrap();
+    let (a, b) = (a.to_str().unwrap(), b.to_str().unwrap());
+    ctl(&["doc.open", &format!("path={a}")]);
+    ctl(&["nav.update", "line=5"]);
+    ctl(&["mark.set", "name=a"]);
+    ctl(&["nav.goto", &format!("path={b}"), "line=40"]);
+    let previous = ctl(&["mark.get", "name='"]);
+    assert_eq!(
+        (previous["path"].as_str().unwrap(), line(&previous)),
+        (a, 5)
+    );
+    let marks = ctl(&["mark.list"]);
+    assert_eq!(marks["marks"], serde_json::json!([]));
+    ctl(&["nav.goto", &format!("path={a}"), "line=1"]);
+    let jumped = ctl(&["mark.jump", "name=a"]);
+    assert_eq!((jumped["path"].as_str().unwrap(), line(&jumped)), (a, 5));
+}

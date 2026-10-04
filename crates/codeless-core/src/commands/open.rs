@@ -4,7 +4,7 @@
 //! `nav` and `session`.
 
 use codeless_model::{Document, Location, View};
-use codeless_nav::HistoryStack;
+use codeless_nav::{HistoryStack, Marks};
 use codeless_text::Pos;
 
 /// The open documents, keyed by resolved absolute path (`docs/decisions.md`,
@@ -18,6 +18,7 @@ pub(crate) struct Open {
     location: Option<Location>,
     generation: u64,
     history: HistoryStack,
+    marks: Marks,
 }
 
 impl Open {
@@ -42,13 +43,25 @@ impl Open {
 
     /// A jump: adds `document` as [`open`](Open::open) does, makes it
     /// current at `pos`, and pushes the destination onto the history,
-    /// leaving the current location there. Raises the generation.
+    /// leaving the current location there, and making that location the
+    /// `'` mark. Raises the generation.
     pub(crate) fn jump(&mut self, document: Document, pos: Pos) -> &Location {
         let path = self.insert(document);
         let destination = Location::new(path, pos);
+        if let Some(leaving) = &self.location {
+            self.marks.set_previous(leaving.clone());
+        }
         self.history
             .push(self.location.clone(), destination.clone());
         self.move_to(destination)
+    }
+
+    pub(crate) fn marks(&self) -> &Marks {
+        &self.marks
+    }
+
+    pub(crate) fn marks_mut(&mut self) -> &mut Marks {
+        &mut self.marks
     }
 
     /// The history entry `delta` steps away (negative: back), if any.

@@ -223,7 +223,7 @@ fn step(open: &mut Open, delta: i64) -> Result<Location, Error> {
 }
 
 /// The start of a document.
-const START: Pos = Pos {
+pub(super) const START: Pos = Pos {
     offset: 0,
     line: 1,
     col: 1,
@@ -232,7 +232,7 @@ const START: Pos = Pos {
 /// The position the parameters give in `text`, as `PosSpec` resolves
 /// it; `None` when none is given. One that does not resolve (out of
 /// range, or `offset` and `line` disagreeing) is `-32602`.
-fn position(
+pub(super) fn position(
     text: &TextStore,
     offset: Option<usize>,
     line: Option<usize>,

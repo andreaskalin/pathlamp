@@ -10,8 +10,17 @@
 //! Each move first rewrites that entry with the location being left, as
 //! the client last reported it, so going back restores what was on
 //! screen and not just the cursor.
+//!
+//! # Marks
+//!
+//! [`Marks`] are named locations with vi scoping: lower-case local to a
+//! document, upper-case global, `'` the position before the last jump.
+
+mod marks;
 
 use codeless_model::Location;
+
+pub use marks::{InvalidName, Marks, PREVIOUS};
 
 /// How many entries a [`HistoryStack`] keeps; the oldest is evicted
 /// first. A constant until options exist.
