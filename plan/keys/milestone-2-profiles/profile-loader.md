@@ -49,26 +49,26 @@ in `codeless-core` can go, and the lint sees exactly what ships.
 
 ## Acceptance criteria
 
-- [ ] `codeless run keys.profile name=vi`, `emacs` and `less` still
+- [x] `codeless run keys.profile name=vi`, `emacs` and `less` still
       load, and `codeless run keys.effective context=document` shows
       `base` and `profile:<name>` origins as before.
-- [ ] `crates/codeless-core/src/placeholder_keymap.rs` no longer
+- [x] `crates/codeless-core/src/placeholder_keymap.rs` no longer
       exists, and `grep -r placeholder_keymap crates` finds nothing.
-- [ ] A property test: for any generated list of bindings, writing it
+- [x] A property test: for any generated list of bindings, writing it
       as TOML and loading it yields the same `Layer`, and the raw
       entries come back in file order.
-- [ ] A TOML file with the same sequence twice in one context loads,
+- [x] A TOML file with the same sequence twice in one context loads,
       and the raw entries contain both rows.
-- [ ] A malformed key, an unknown context or an empty sequence is an
+- [x] A malformed key, an unknown context or an empty sequence is an
       error naming the file, context and row; it is never skipped for
       a shipped file (a build-time test loads every embedded file).
-- [ ] `keys.feed keys="m a"` against a test profile with `m <char>` →
+- [x] `keys.feed keys="m a"` against a test profile with `m <char>` →
       `mark.set name={char}` dispatches `mark.set name="a"`; with a
       more specific binding `m x` also present, `m x` dispatches that
       one.
-- [ ] All phase-1 tests pass after migration, with no test deleted
+- [x] All phase-1 tests pass after migration, with no test deleted
       and none loosened.
-- [ ] `THIRD-PARTY.md` lists the new dependency and `cargo deny check`
+- [x] `THIRD-PARTY.md` lists the new dependency and `cargo deny check`
       passes.
 
 ## Execution notes
