@@ -387,9 +387,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              document open: error 1001. Returns the new `location`.",
         ),
         |open: &mut Open, _: NoParams| {
-            let document = open.current().ok_or_else(|| {
-                Error::not_found("dir.no_directory", "no document is open")
-            })?;
+            let document = open
+                .current()
+                .ok_or_else(|| Error::not_found("dir.no_directory", "no document is open"))?;
             let parent = codeless_nav::parent_directory(&document.path).ok_or_else(|| {
                 Error::nothing_to_do("dir.at_root", "the directory is the filesystem root")
             })?;
