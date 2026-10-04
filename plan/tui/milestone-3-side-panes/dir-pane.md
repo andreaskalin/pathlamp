@@ -51,22 +51,22 @@ place.
 
 ## Acceptance criteria
 
-- [ ] Opening the dir pane while viewing a file makes its directory
+- [x] Opening the dir pane while viewing a file makes its directory
       current with the cursor on that file (`view.info`'s cursor;
       `nav.history` shows the jump), without extra input, while the
       document area still shows the file.
-- [ ] From a subdirectory listing, `dir.up` returns to the parent with
+- [x] From a subdirectory listing, `dir.up` returns to the parent with
       the subdirectory just left selected, not the first entry,
       verified against a fixture tree with at least three siblings.
-- [ ] `enter` on a file entry (`dir.enter`) opens that document,
+- [x] `enter` on a file entry (`dir.enter`) opens that document,
       pushes one `nav.history` entry and returns focus to the
       document, exercised through the dispatcher.
-- [ ] `esc` in the pane returns to the file at its previous cursor
+- [x] `esc` in the pane returns to the file at its previous cursor
       line and top line; `nav.back` then re-enters the listing with the
       pane focused.
-- [ ] Toggling hidden files (`dir.toggle_hidden`) changes the rendered
+- [x] Toggling hidden files (`dir.toggle_hidden`) changes the rendered
       listing to include or exclude dotfiles.
-- [ ] `view.render` with the dir pane open and focused matches an
+- [x] `view.render` with the dir pane open and focused matches an
       insta snapshot for a fixture directory.
 
 ## Execution notes
