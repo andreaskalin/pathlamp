@@ -90,7 +90,7 @@ Design stances:
   Follow any link in a document to its target, including anchors,
   line numbers and directories, and come back.
   Demo: follow a link, go back, and list broken links in a file.
-* [ ] **Milestone 3 — Directories** ([milestone-3-directories.md](milestone-3-directories.md)) — 32 pts
+* [x] **Milestone 3 — Directories** ([milestone-3-directories.md](milestone-3-directories.md)) — 32 pts
   Directory navigation that behaves like a file manager: listing,
   classification, a tree view, filter and find, and breadcrumbs.
   Demo: open a directory, find an entry, enter and go back up, filter
