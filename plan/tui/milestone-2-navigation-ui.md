@@ -49,6 +49,6 @@ as before.
 * [ ] [Link hints](milestone-2-navigation-ui/link-hints.md) — 5 pts
 * [ ] [Back and forward](milestone-2-navigation-ui/back-and-forward.md) — 3 pts
 * [ ] [Breadcrumbs bar](milestone-2-navigation-ui/breadcrumbs-bar.md) — 3 pts
-* [ ] [Messages and errors](milestone-2-navigation-ui/messages.md) — 2 pts
+* [x] [Messages and errors](milestone-2-navigation-ui/messages.md) — 2 pts
 
 Total: 16 pts

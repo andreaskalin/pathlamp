@@ -27,20 +27,20 @@ so that a problem or a confirmation never freezes the keyboard.
 
 ## Acceptance criteria
 
-- [ ] A key-fed command that fails (tested with a failing view command,
+- [x] A key-fed command that fails (tested with a failing view command,
       so the story does not depend on nav) produces a message in
       `view.render`'s status area with the error's `message`, without
       the command aborting the session.
-- [ ] Calling `nav.back` with empty history produces a message shown
+- [x] Calling `nav.back` with empty history produces a message shown
       in `view.render`'s status area with text describing that there
       is nothing to go back to, without the command aborting the
       session.
-- [ ] Setting a message does not block subsequent key input: a
+- [x] Setting a message does not block subsequent key input: a
       `keys.feed` motion right after a message is set still moves the
       viewport as expected.
-- [ ] A second message replaces the first in the status area rather
+- [x] A second message replaces the first in the status area rather
       than stacking.
-- [ ] `view.render` shows an empty message area when nothing has been
+- [x] `view.render` shows an empty message area when nothing has been
       set, matching the empty case from the status-line story.
 
 ## Execution notes

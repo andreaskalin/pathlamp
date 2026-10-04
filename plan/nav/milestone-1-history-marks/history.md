@@ -58,28 +58,28 @@ so that I can follow a train of thought without losing my place.
 
 ## Acceptance criteria
 
-- [ ] `nav.goto path=… line=N` leaves the location it came from in
+- [x] `nav.goto path=… line=N` leaves the location it came from in
       the history and moves the session to the new location,
       observed via `nav.history`.
-- [ ] `nav.back` returns to the previous location; `nav.back` then
+- [x] `nav.back` returns to the previous location; `nav.back` then
       `nav.forward` returns to the location `nav.goto` had reached,
       both observed through the command dispatcher.
-- [ ] `nav.update line=30 top_line=25` followed by `nav.goto`: a later
+- [x] `nav.update line=30 top_line=25` followed by `nav.goto`: a later
       `nav.back` returns to line 30 with `view.top_line = 25`.
-- [ ] `nav.update` pushes no history entry and does not change the
+- [x] `nav.update` pushes no history entry and does not change the
       generation; with no document open it returns 1001.
-- [ ] After `doc.open path=a.md`, `nav.goto path=b.md`, `nav.back`
+- [x] After `doc.open path=a.md`, `nav.goto path=b.md`, `nav.back`
       returns `a.md` (the demo), so `doc.open` has seeded the history.
-- [ ] `nav.back count=2` moves back two entries in one call; calling
+- [x] `nav.back count=2` moves back two entries in one call; calling
       it when fewer entries remain than `count` returns error 1002
       with `data.kind = "nav.no_history"` and moves nothing.
-- [ ] A `nav.goto` call made after `nav.back` discards the forward
+- [x] A `nav.goto` call made after `nav.back` discards the forward
       entries: `nav.forward` afterwards returns error 1002.
-- [ ] Pushing the same path and line twice in a row leaves the stack
+- [x] Pushing the same path and line twice in a row leaves the stack
       with one entry for it, not two.
-- [ ] Pushing more than 1000 entries evicts the oldest; the 1000 most
+- [x] Pushing more than 1000 entries evicts the oldest; the 1000 most
       recent remain.
-- [ ] Property test: for any sequence of `nav.goto`/`nav.back`/
+- [x] Property test: for any sequence of `nav.goto`/`nav.back`/
       `nav.forward` calls within bounds, `nav.back` followed by the
       same number of `nav.forward` calls returns to the location held
       before those calls, and any `nav.goto` after a `nav.back`

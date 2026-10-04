@@ -54,7 +54,7 @@ codeless ctl nav.history | jq -r '.entries[] | "\(.index) \(.location.path):\(.l
 ## Stories
 
 * [x] [Locations](milestone-1-history-marks/locations.md) — 3 pts
-* [ ] [History stack](milestone-1-history-marks/history.md) — 6 pts
+* [x] [History stack](milestone-1-history-marks/history.md) — 6 pts
 * [ ] [History list](milestone-1-history-marks/history-list.md) — 2 pts
 * [ ] [Marks](milestone-1-history-marks/marks.md) — 3 pts
 
