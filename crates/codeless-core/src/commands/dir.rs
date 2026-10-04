@@ -381,9 +381,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Opens the parent of the current document, a directory or a \
              file, as the current document, a jump pushed onto the history. \
              The cursor goes to the directory or file just left; when that \
-             is not listed (hidden, hidden off), the entry `dir.enter` last left the parent \
-             through, else the first entry. At the filesystem root: error 1002, \
-             `data.kind` `dir.at_root`. With no document open: error 1001. Returns the new `location`.",
+             is not listed (hidden, hidden off), the entry `dir.enter` last \
+             left the parent through, else the first entry. At the \
+             filesystem root: error 1002, `data.kind` `dir.at_root`. With no \
+             document open: error 1001. Returns the new `location`.",
         ),
         |open: &mut Open, _: NoParams| {
             let document = open.current().ok_or_else(|| {
