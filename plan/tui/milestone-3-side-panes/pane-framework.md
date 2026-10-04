@@ -55,21 +55,21 @@ later all work the same way.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("pane.toggle", {name:"toc"})` twice returns the pane
+- [x] `dispatch("pane.toggle", {name:"toc"})` twice returns the pane
       to closed, verified via `pane.list` before, between and after.
-- [ ] `pane.toggle name="toc"` when the pane is open but unfocused
+- [x] `pane.toggle name="toc"` when the pane is open but unfocused
       focuses it rather than closing it; toggle only closes when the
       pane is both open and focused.
-- [ ] `pane.open name="toc" focus=false` opens the pane without
+- [x] `pane.open name="toc" focus=false` opens the pane without
       changing `pane.list`'s reported focus.
-- [ ] `pane.resize name="toc" width=30` changes both `pane.list`'s
+- [x] `pane.resize name="toc" width=30` changes both `pane.list`'s
       reported width for that pane and `view.info`'s `document` columns
       by a corresponding amount, and the document is laid out again at
       that width.
-- [ ] Cycling focus (`keys.feed keys="ctrl-w w"`) with one pane open
+- [x] Cycling focus (`keys.feed keys="ctrl-w w"`) with one pane open
       alternates focus between the pane and the document, never
       landing on a closed pane.
-- [ ] `dispatch("pane.focus", {direction:"next"})` with a pane open
+- [x] `dispatch("pane.focus", {direction:"next"})` with a pane open
       and the document focused moves focus to the pane; `pane.focus
       name="document"` afterward returns focus to the document view.
 
