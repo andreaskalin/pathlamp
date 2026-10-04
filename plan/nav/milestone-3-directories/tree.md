@@ -38,20 +38,20 @@ so that I can see more of the tree without losing context.
 
 ## Acceptance criteria
 
-- [ ] `dir.expand path=docs` inserts one nested block per entry of
+- [x] `dir.expand path=docs` inserts one nested block per entry of
       `docs`, under the `docs` entry's block.
-- [ ] `dir.collapse path=docs` removes those nested blocks, leaving
+- [x] `dir.collapse path=docs` removes those nested blocks, leaving
       the single `docs` entry.
-- [ ] Expanding one directory does not fetch the contents of any
+- [x] Expanding one directory does not fetch the contents of any
       sibling directory: a sibling remains unexpanded with no
       children present.
-- [ ] Expanding two directories, collapsing one, then re-expanding it
+- [x] Expanding two directories, collapsing one, then re-expanding it
       restores its children without disturbing the other's expansion
       state.
-- [ ] Expanding a directory removed from disk after the document was
+- [x] Expanding a directory removed from disk after the document was
       opened marks that entry with an error instead of failing
       `dir.expand`.
-- [ ] `dir.expand` called with no `path` expands the entry currently
+- [x] `dir.expand` called with no `path` expands the entry currently
       under the cursor; `dir.collapse` called with no `path` collapses
       it the same way.
 
