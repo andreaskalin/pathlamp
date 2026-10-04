@@ -27,7 +27,7 @@ On kitty → et → zellij → bash:
 - [ ] vi profile: scroll, search, follow a link, go back, open and
       close each pane, quit, all without unlocking zellij.
 - [ ] emacs profile: the same.
-- [ ] `codeless run keys.lint` reports no errors for either.
+- [x] `codeless run keys.lint` reports no errors for either.
 
 ## Design notes (apply to all stories)
 
