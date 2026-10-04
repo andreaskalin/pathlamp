@@ -314,8 +314,8 @@ impl<'a> Cx<'a> {
         }
     }
 
-    /// `ctrl-h` and `backspace` must not mean different things in a
-    /// context that binds both.
+    /// `ctrl-h` and `backspace` must mean the same in every context that
+    /// binds either.
     fn backspace(&mut self) {
         let ctrl_h = parse("ctrl-h").expect("a valid key");
         let backspace = parse("backspace").expect("a valid key");
@@ -335,14 +335,19 @@ impl<'a> Cx<'a> {
                     .find(|e| e.keys == [*k])
                     .map(|e| e.command.clone())
             };
-            if let (Some(a), Some(b)) = (command(&ctrl_h), command(&backspace))
-                && a != b
-            {
+            let (a, b) = (command(&ctrl_h), command(&backspace));
+            if a != b {
+                let show = |c: &Option<String>| {
+                    c.as_ref()
+                        .map_or("nothing".to_string(), |c| format!("`{c}`"))
+                };
                 self.error(
                     context,
-                    &a,
+                    a.as_deref().or(b.as_deref()).unwrap_or_default(),
                     format!(
-                        "`ctrl-h` is bound to `{a}` but `backspace` to `{b}`; they must mean the same"
+                        "`ctrl-h` is bound to {} but `backspace` to {}; they must mean the same",
+                        show(&a),
+                        show(&b)
                     ),
                 );
             }

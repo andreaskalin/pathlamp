@@ -105,7 +105,7 @@ struct LintParams {
 #[derive(Serialize, JsonSchema)]
 struct LintResult {
     /// The problems that fail the lint. Always empty in a result: with
-    /// any, the command fails (error 1000, kind `keys.lint_failed`) and
+    /// any, the command fails (error 1007, kind `keys.lint_failed`) and
     /// the error's `data` carries this report.
     errors: Vec<LintProblem>,
     /// Chords that zellij's or tmux's default configuration takes,
@@ -391,7 +391,7 @@ fn lint_result(report: Report) -> Result<LintResult, Error> {
         return Ok(result);
     }
     let data = serde_json::to_value(&result).expect("a report serialises");
-    Err(Error::internal(
+    Err(Error::check_failed(
         "keys.lint_failed",
         format!("{} keymap lint error(s)", result.errors.len()),
     )
@@ -566,6 +566,7 @@ mod tests {
             info: vec![problem("nav.back")],
         };
         let error = lint_result(report).err().expect("errors fail the command");
+        assert_eq!(error.code(), 1007);
         assert_eq!(error.kind(), "keys.lint_failed");
         assert_eq!(error.data("errors").unwrap()[0]["command"], "search.next");
         assert_eq!(error.data("errors").unwrap()[0]["context"], "document");

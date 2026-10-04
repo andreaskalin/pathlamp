@@ -22,6 +22,7 @@ document = [
     ["space", "view.scroll unit=page"],
     ["ctrl-v", "view.scroll unit=page"],
     ["backspace", "view.scroll unit=page count=-1"],
+    ["ctrl-h", "view.scroll unit=page count=-1"],
     ["alt-v", "view.scroll unit=page count=-1"],
     ["}", "view.goto target=block direction=next"],
     ["{", "view.goto target=block direction=prev"],

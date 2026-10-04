@@ -35,6 +35,8 @@ pub mod code {
     pub const CANCELLED: i32 = 1005;
     /// No client attached.
     pub const NO_CLIENT: i32 = 1006;
+    /// Check failed: a lint or validation found problems.
+    pub const CHECK_FAILED: i32 = 1007;
 }
 
 /// A command error: code, human message and machine-readable data.
@@ -122,6 +124,11 @@ impl Error {
     /// `1006`: a view command in a session without a client.
     pub fn no_client(kind: impl Into<String>, message: impl Into<String>) -> Self {
         Self::new(code::NO_CLIENT, kind, message)
+    }
+
+    /// `1007`: a check found problems; `data` lists them.
+    pub fn check_failed(kind: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::new(code::CHECK_FAILED, kind, message)
     }
 
     /// Adds a field to `data` beside `kind`. The key `kind` itself is

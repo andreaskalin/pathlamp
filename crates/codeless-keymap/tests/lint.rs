@@ -173,6 +173,17 @@ fn ctrl_h_and_backspace_must_mean_the_same() {
 }
 
 #[test]
+fn ctrl_h_without_backspace_is_an_error_and_so_is_the_reverse() {
+    for row in [
+        "[\"ctrl-h\", \"nav.back\"]",
+        "[\"backspace\", \"nav.back\"]",
+    ] {
+        let report = lint(&format!("document = [{MOVES} {row}]"));
+        assert!(mentions(&report, "nav.back", "must mean the same"), "{row}");
+    }
+}
+
+#[test]
 fn ctrl_h_as_a_prefix_is_an_error() {
     let report = lint(&format!(
         "document = [{MOVES} [\"ctrl-h m\", \"pane.toggle name=help\"], [\"m\", \"pane.toggle name=help\"], [\"backspace\", \"nav.back\"]]"
@@ -271,7 +282,9 @@ fn zellij_intercepted_chords_are_listed_as_information() {
             )
         })
         .collect();
-    let report = lint(&format!("document = [{MOVES} {rows}]"));
+    let report = lint(&format!(
+        "document = [{MOVES} {rows} [\"backspace\", \"x.c5\"]]"
+    ));
     assert!(report.errors.is_empty(), "{:?}", report.errors);
     for chord in aliases {
         assert!(

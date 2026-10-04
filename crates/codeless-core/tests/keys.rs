@@ -417,7 +417,7 @@ fn no_emacs_binding_starts_with_ctrl_c_or_ctrl_h_and_no_unmodified_key_suspends(
     ] {
         for (keys, command, _, _) in effective(&mut session, context) {
             assert!(
-                !keys.starts_with("ctrl-c") && !keys.starts_with("ctrl-h"),
+                !keys.starts_with("ctrl-c") && !keys.starts_with("ctrl-h "),
                 "{keys}"
             );
             if command == "term.suspend" {

@@ -29,7 +29,9 @@ instead of relying on someone remembering the avoid-list by hand.
   through from, carries no Ctrl or Alt modifier. "That command" is
   string equality of the bound command string, parameters included:
   `view.scroll unit=line` and `view.scroll unit=line count=-1` are two
-  commands, each needing its own unmodified path. Bindings ending in
+  commands, each needing its own unmodified path, except that top
+  (`target=top`, `target=line value=1`) and bottom (`target=bottom`,
+  `target=line` with no value) are each one movement for check (a). Bindings ending in
   `<char>` compare as written.
 * Exempt from (a): `term.suspend` and `view.redraw`, whose unmodified
   path is the command prompt (`:` → `prompt.open kind=command`,

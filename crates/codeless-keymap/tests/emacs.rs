@@ -108,12 +108,13 @@ fn unbound_keys_dispatch_nothing() {
 }
 
 #[test]
-fn nothing_starts_with_ctrl_c_or_ctrl_h() {
+fn no_sequence_starts_with_ctrl_c_or_ctrl_h() {
     let loaded = load("emacs.toml", include_str!("../profiles/emacs.toml")).unwrap();
     for e in &loaded.entries {
         let first = e.keys[0];
         assert!(
-            !(first == parse("ctrl-c").unwrap() || first == parse("ctrl-h").unwrap()),
+            !(first == parse("ctrl-c").unwrap()
+                || e.keys.len() > 1 && first == parse("ctrl-h").unwrap()),
             "{}",
             notation(&e.keys)
         );

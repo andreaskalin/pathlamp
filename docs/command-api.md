@@ -83,6 +83,7 @@ Error:
 | 1004 | Unavailable: capability or tool missing |
 | 1005 | Cancelled or timed out |
 | 1006 | No client attached (a view command in a session without a client) |
+| 1007 | Check failed: a lint or validation found problems; `data` lists them |
 
 `data.kind` is a stable machine-readable string of the form
 `namespace.snake_case`, named by the namespace that raises it. `message`
