@@ -33,18 +33,18 @@ jump anywhere in it.
 
 ## Acceptance criteria
 
-- [ ] `pane.toggle name="toc"` shows all headings from `doc.outline`
+- [x] `pane.toggle name="toc"` shows all headings from `doc.outline`
       for the open document, indented by level, in an insta snapshot.
-- [ ] Moving the document cursor under heading 3 (via `view.goto`) and
+- [x] Moving the document cursor under heading 3 (via `view.goto`) and
       re-rendering the pane shows heading 3 selected, without any
       direct toc command being called.
-- [ ] Selecting a toc entry (moving to it, then `enter` while the pane
+- [x] Selecting a toc entry (moving to it, then `enter` while the pane
       is focused) moves the document viewport to that heading, matching
       `view.goto target=heading`.
-- [ ] `toc.collapse` on a heading with children hides its descendant entries
+- [x] `toc.collapse` on a heading with children hides its descendant entries
       from the rendered pane; `toc.expand` restores them, verified with
       `view.render` snapshots before and after.
-- [ ] Closing and reopening the pane on the same document preserves
+- [x] Closing and reopening the pane on the same document preserves
       the collapse state set before closing.
 
 ## Execution notes
