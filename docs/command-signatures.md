@@ -189,12 +189,13 @@ document, wherever the client draws it (P29).
 | `view.hscroll` | `count` (columns, signed), or `offset` | horizontal offset | tui 6, horizontal-scroll |
 | `view.wrap` | `enabled?` | — | tui 6, wrap-toggle |
 | `view.record` | `enabled?` | — | tui 6, record-view-ui |
-| `pane.toggle`, `pane.close` | `name` | — | tui 3, pane-framework |
+| `pane.toggle` | `name` | — | tui 3, pane-framework |
+| `pane.close` | `name?` (default: the focused pane) | — | tui 3, pane-framework; `name?`: tui 3, history-view |
 | `pane.open` | `name`, `focus=true` | — | tui 3, pane-framework |
 | `pane.focus` | `name`, or `direction=next\|prev` to cycle; `name=document` is the document view | — | tui 3, pane-framework |
 | `pane.resize` | `name`, `width` | — | tui 3, pane-framework |
 | `pane.list` | — | panes, focus | tui 3, pane-framework |
-| `pane.move` | `direction=next\|prev`, `count=1`, or `index` (from 0); `name?` (default: the focused pane) | `index` | tui 3, history-view |
+| `pane.move` | `direction=next\|prev`, `count=1`, or `index` (from 0; negative counts from the end, `-1` the last); `name?` (default: the focused pane) | `index` | tui 3, history-view |
 | `pane.pick` | `name?` | what the pane did: `nav.jump`'s location for `history`, `dir.enter`'s for `dir`, focus to the document for `toc`; 1002 for `help` | tui 3, history-view |
 | `toc.expand`, `toc.collapse` | `slug?` (default: the heading under the pane's cursor) | — | tui 3, toc-pane |
 | `pane.filter` | `text`, `mode=substring\|fuzzy`, `name?` | — | tui 3, pane-filter |
