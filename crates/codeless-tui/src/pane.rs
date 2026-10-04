@@ -21,11 +21,13 @@ use codeless_core::command::{
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use codeless_layout::Glyphs;
 use ratatui::buffer::Buffer;
 
 use crate::dir_pane;
+use crate::history;
 use crate::style::cell_style;
 use crate::view::ViewState;
 
@@ -218,6 +220,12 @@ struct NameParams {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct CloseParams {
+    /// The pane; default the focused one.
+    name: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct OpenParams {
     /// The pane: `toc`, `dir`, `history`, `help` or `results`.
     name: String,
@@ -253,6 +261,32 @@ struct ResizeParams {
     /// Columns, at least 1; at most the share of the terminal a pane may
     /// take.
     width: u16,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct MoveParams {
+    /// The pane; default the focused one.
+    name: Option<String>,
+    /// `next` or `prev`: move `count` entries from the cursor.
+    direction: Option<Direction>,
+    /// How many entries `direction` moves; default 1.
+    count: Option<usize>,
+    /// Put the cursor on this entry instead, from 0; negative counts
+    /// from the end, -1 the last. Stops at the first and the last.
+    index: Option<i64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct PickParams {
+    /// The pane; default the focused one.
+    name: Option<String>,
+}
+
+/// What `pane.move` returns.
+#[derive(Serialize, JsonSchema)]
+struct MoveResult {
+    /// The entry the cursor is on, from 0.
+    index: usize,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -346,10 +380,15 @@ fn refocus(
     let view = context.state_mut();
     let was = view.panes.is_focused(dir_pane::NAME);
     let opened = view.panes.opened.clone();
+    let had_history = view.panes.is_open(history::NAME);
     change(&mut view.panes);
     let now = view.panes.is_focused(dir_pane::NAME);
     if view.panes.opened != opened {
         view.panes_changed();
+    }
+    if !had_history && context.state_mut().panes.is_open(history::NAME) {
+        let list = context.dispatch("nav.history", json!({})).ok();
+        context.state_mut().history.load(list.as_ref());
     }
     match (was, now) {
         (false, true) => dir_pane::enter(context),
@@ -357,6 +396,87 @@ fn refocus(
         _ => {}
     }
     Ok(Empty {})
+}
+
+/// The open pane `name`, or the focused one with no name.
+fn target(view: &ViewState, name: Option<String>) -> Result<String, Error> {
+    match name {
+        Some(name) => {
+            open_pane_check(view, &name)?;
+            Ok(name)
+        }
+        None => view.panes.focus.clone().ok_or_else(|| {
+            Error::nothing_to_do("pane.no_focus", "no pane has focus: name one with `name`")
+        }),
+    }
+}
+
+fn open_pane_check(view: &ViewState, name: &str) -> Result<(), Error> {
+    known(name)?;
+    if view.panes.is_open(name) {
+        Ok(())
+    } else {
+        Err(
+            Error::invalid_params("pane.not_open", format!("the pane `{name}` is not open"))
+                .with_data("name", name.into()),
+        )
+    }
+}
+
+fn no_cursor(name: &str) -> Error {
+    Error::nothing_to_do(
+        "pane.no_cursor",
+        format!("the pane `{name}` has no cursor of its own to move"),
+    )
+    .with_data("name", name.into())
+}
+
+fn pane_move(view: &mut ViewState, p: MoveParams) -> Result<MoveResult, Error> {
+    let name = target(view, p.name)?;
+    if name != history::NAME {
+        return Err(no_cursor(&name));
+    }
+    let at = view.history.cursor();
+    let to = match (p.index, p.direction) {
+        (Some(index), _) if index < 0 => {
+            let from_end = usize::try_from(index.unsigned_abs()).unwrap_or(usize::MAX);
+            view.history.len().saturating_sub(from_end)
+        }
+        (Some(index), _) => usize::try_from(index).unwrap_or(usize::MAX),
+        (None, Some(Direction::Next)) => at.saturating_add(p.count.unwrap_or(1)),
+        (None, Some(Direction::Prev)) => at.saturating_sub(p.count.unwrap_or(1)),
+        (None, None) => {
+            return Err(Error::invalid_params(
+                "pane.bad_move",
+                "pane.move needs `direction` or `index`",
+            ));
+        }
+    };
+    Ok(MoveResult {
+        index: view.history.set_cursor(to),
+    })
+}
+
+fn pick(context: &mut Context<'_, ViewState>, name: Option<String>) -> Result<Value, Error> {
+    let name = target(context.state_mut(), name)?;
+    match name.as_str() {
+        history::NAME => {
+            let index = context.state_mut().history.cursor();
+            let location = context.dispatch("nav.jump", json!({ "index": index }))?;
+            refocus(context, |panes| panes.set_focus(None))?;
+            Ok(location)
+        }
+        dir_pane::NAME => context.dispatch("dir.enter", json!({})),
+        "toc" => {
+            refocus(context, |panes| panes.set_focus(None))?;
+            Ok(json!({}))
+        }
+        _ => Err(Error::nothing_to_do(
+            "pane.no_pick",
+            format!("there is nothing to pick in the pane `{name}`"),
+        )
+        .with_data("name", name.into())),
+    }
 }
 
 fn list(view: &ViewState) -> ListResult {
@@ -412,14 +532,22 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "pane.close",
             Layer::View,
             Stability::Unstable,
-            "Closes the pane `name`; the document gets its columns back, and \
-             focus returns to the document if the pane had it. Closing a \
-             pane that is not open does nothing. Error 1005 (pane.unknown) \
-             for a name that is no pane.",
+            "Closes the pane `name`, default the focused one; the document \
+             gets its columns back, and focus returns to the document if the \
+             pane had it. Closing a named pane that is not open does \
+             nothing. Error 1005 (pane.unknown) for a name that is no pane; \
+             error 1002 (pane.no_focus) with no `name` while the document \
+             has focus.",
         ),
-        |context: &mut Context<'_, ViewState>, p: NameParams| {
-            known(&p.name)?;
-            refocus(context, |panes| panes.close(&p.name))
+        |context: &mut Context<'_, ViewState>, p: CloseParams| {
+            let name = match p.name {
+                Some(name) => {
+                    known(&name)?;
+                    name
+                }
+                None => target(context.state_mut(), None)?,
+            };
+            refocus(context, |panes| panes.close(&name))
         },
     )?;
     registry.register_with_context(
@@ -460,6 +588,42 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 )),
             }
         },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "pane.move",
+            Layer::View,
+            Stability::Unstable,
+            "Moves the cursor of the pane `name`, default the focused one: \
+             `count` entries (default 1) in `direction` `next` or `prev`, or \
+             to the entry `index`, from 0, or from the end when negative \
+             (-1 the last). The cursor stops at the first and the last \
+             entry. \
+             Returns the entry it is on, `index`. Only the `history` pane \
+             has a cursor of its own: error 1002 (pane.no_cursor) for the \
+             others, and (pane.no_focus) with no `name` while the document \
+             has focus. Error 1005 (pane.unknown, pane.not_open, \
+             pane.bad_move) for a name that is no pane, a pane that is not \
+             open, or neither `direction` nor `index`.",
+        ),
+        pane_move,
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "pane.pick",
+            Layer::View,
+            Stability::Unstable,
+            "Acts on the entry the pane `name` (default the focused one) is \
+             on. `history`: `nav.jump` to its entry, returning the location; \
+             the pane stays open and focus goes to the document. `dir`: \
+             `dir.enter`, returning what it returns. `toc`: focus goes to \
+             the document, returning an empty object. Any other pane: error \
+             1002 (pane.no_pick); with no `name` while the document has \
+             focus, error 1002 (pane.no_focus). Error 1005 (pane.unknown, \
+             pane.not_open) for a name that is no pane or a pane that is \
+             not open.",
+        ),
+        |context: &mut Context<'_, ViewState>, p: PickParams| pick(context, p.name),
     )?;
     registry.register_with_state(
         CommandSpec::new(
@@ -504,7 +668,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// pane has focus) on the first row, and a divider on the pane's last
 /// column. The body is the pane's own: the table of contents draws its
 /// entries, the directory pane its listing, the others are blank until
-/// their stories.
+/// their stories; the history pane its entries.
 pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, rows: u16) {
     let divider = match view.glyphs {
         Glyphs::Unicode => "│",
@@ -526,6 +690,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, rows: u16) {
         match name {
             "toc" => crate::toc::draw(view, buffer, x, width, rows),
             dir_pane::NAME => dir_pane::draw(view, buffer, x, width, rows),
+            history::NAME => history::draw(view, buffer, x, width, rows),
             _ => {}
         }
         for y in 0..rows {

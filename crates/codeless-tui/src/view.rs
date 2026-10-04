@@ -37,6 +37,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::hints::{DEFAULT_ALPHABET, Hints};
+use crate::history::History;
 use crate::motion::percent_of_line;
 use crate::pane::{PaneInfo, Panes};
 use crate::style::{cell_style, overlaid};
@@ -251,6 +252,8 @@ pub struct ViewState {
     pub(crate) panes: Panes,
     /// The outline of the area's document, for the `toc` pane.
     pub(crate) toc: Toc,
+    /// The entries of `nav.history`, for the `history` pane.
+    pub(crate) history: History,
     /// The keys typed and not yet resolved, as the keymap shows them.
     pub(crate) pending: String,
     /// Whether the `hints` context is on the session's key stack.
@@ -291,6 +294,7 @@ impl Default for ViewState {
             glyphs: Glyphs::default(),
             panes: Panes::default(),
             toc: Toc::default(),
+            history: History::default(),
             pending: String::new(),
             hints_applied: false,
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
@@ -559,6 +563,10 @@ pub fn follow(session: &mut Session) {
     let generation = session.generation();
     if view_state(session).shown == Some(generation) {
         return;
+    }
+    if view_state(session).panes.is_open(crate::history::NAME) {
+        let list = session.dispatch("nav.history", json!({})).ok();
+        view_state(session).history.load(list.as_ref());
     }
     let document = session.current_document().cloned();
     let location = session.current_location();

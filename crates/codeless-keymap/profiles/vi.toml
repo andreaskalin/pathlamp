@@ -81,6 +81,14 @@ dir = [
 ]
 
 results = [
+    ["up", "pane.move direction=prev"],
+    ["down", "pane.move direction=next"],
+    ["j", "pane.move direction=next"],
+    ["k", "pane.move direction=prev"],
+    ["home", "pane.move index=0"],
+    ["end", "pane.move index=-1"],
+    ["enter", "pane.pick"],
+    ["esc", "pane.close"],
     ["f", "prompt.open kind=filter"],
     ["/", "prompt.open kind=find"],
 ]

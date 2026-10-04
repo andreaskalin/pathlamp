@@ -17,6 +17,7 @@
 //! * `toc`: the table of contents pane, `toc.collapse` and `toc.expand`.
 //! * `dir_pane`: the directory pane, where the current directory is
 //!   drawn while the pane has focus.
+//! * `history`: the history pane, with a cursor of its own.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
 //! * `resize`: `view.resize`, the virtual client's size.
 //! * `style`: theme styles into ratatui cell styles and back.
@@ -32,6 +33,7 @@ mod cursor;
 mod dir_pane;
 pub mod front_end;
 mod hints;
+mod history;
 pub mod input;
 mod link;
 mod motion;
