@@ -41,16 +41,16 @@ can all decide what to do with a file the same way.
 
 ## Acceptance criteria
 
-- [ ] `fs.classify path=README.md` returns `document_kind =
+- [x] `fs.classify path=README.md` returns `document_kind =
       "markdown"`.
-- [ ] `fs.classify path=main.rs` returns `document_kind = "source"`
+- [x] `fs.classify path=main.rs` returns `document_kind = "source"`
       and `text = true`.
-- [ ] `fs.classify` on a file with a NUL byte within the first block
+- [x] `fs.classify` on a file with a NUL byte within the first block
       and an unrecognised extension returns `document_kind = "binary"`
       and `text = false`.
-- [ ] `fs.classify path=icon.png` returns `binary` from the extension
+- [x] `fs.classify path=icon.png` returns `binary` from the extension
       alone, without the file being read.
-- [ ] `fs.classify` on an empty file with an unrecognised extension
+- [x] `fs.classify` on an empty file with an unrecognised extension
       returns `text = true`.
 
 ## Execution notes
