@@ -33,16 +33,16 @@ so that following a link is never a one-way trip.
 
 ## Acceptance criteria
 
-- [ ] After `nav.follow` changes the location and the viewport is then
+- [x] After `nav.follow` changes the location and the viewport is then
       scrolled, `nav.back` restores both the document and the
       view (top line) recorded before the follow,
       verified via `view.info` (top line).
-- [ ] `nav.forward` after a `nav.back` returns to the location and view
+- [x] `nav.forward` after a `nav.back` returns to the location and view
       that was left, round-tripping exactly.
-- [ ] `keys.feed keys="H"` and `keys.feed keys="ctrl-o"` both invoke
+- [x] `keys.feed keys="H"` and `keys.feed keys="ctrl-o"` both invoke
       `nav.back` in the vi profile (`ctrl-o` is an alias of `H`), producing identical resulting
       locations.
-- [ ] Calling `nav.back` with empty history returns error code 1002
+- [x] Calling `nav.back` with empty history returns error code 1002
       (`data.kind` `nav.no_history`), not a panic or a silent no-op.
 
 ## Execution notes
