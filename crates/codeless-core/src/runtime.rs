@@ -37,8 +37,8 @@ use codeless_command::Error;
 use codeless_keymap::Key;
 use serde_json::Value;
 
-use crate::Session;
 use crate::wire;
+use crate::{Ran, Session};
 
 /// What the loop needs from the client that shows the session.
 pub trait FrontEnd {
@@ -48,6 +48,11 @@ pub trait FrontEnd {
     /// The client's size changed to `size` (or is first told it, from
     /// [`Runtime::new`]). The next present is a full one.
     fn resize(&mut self, session: &mut Session, size: Self::Size);
+
+    /// Keys or the key timeout resolved to commands, which ran with
+    /// these outcomes, in order; called before [`dispatched`](Self::dispatched).
+    /// A front end shows failures here; the default ignores them.
+    fn keys_ran(&mut self, _session: &mut Session, _ran: &[Ran]) {}
 
     /// A key, a command, a request line or the key timeout ran: bring
     /// the client's state up to date with the session. Returns whether
@@ -183,7 +188,8 @@ impl<F: FrontEnd> Runtime<F> {
             Some(event) => self.apply(event, &mut batch),
             None => {
                 self.key_deadline = None;
-                self.session.key_timeout();
+                let ran = self.session.key_timeout();
+                self.front_end.keys_ran(&mut self.session, &ran);
                 self.dispatched(&mut batch);
             }
         }
@@ -219,6 +225,7 @@ impl<F: FrontEnd> Runtime<F> {
             Event::Key(key) => {
                 let fed = self.session.feed_key(key);
                 self.key_deadline = fed.pending_timeout.map(|timeout| Instant::now() + timeout);
+                self.front_end.keys_ran(&mut self.session, &fed.dispatched);
                 self.dispatched(batch);
             }
             Event::Command {

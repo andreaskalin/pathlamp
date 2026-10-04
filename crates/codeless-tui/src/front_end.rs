@@ -10,6 +10,8 @@
 //!   for its status line; and if `view.redraw` ran, the client does
 //!   what a resize does at the size it has now, and the next present is
 //!   a full one.
+//! * Keys that resolve to commands report how those ran: a failure
+//!   sets the status line's message, a success clears it.
 //! * A present renders the view once and hands it to the client, which
 //!   writes only what changed, or everything after a resume or resize.
 //!
@@ -18,9 +20,9 @@
 
 use std::io;
 
-use codeless_core::Session;
 use codeless_core::command::Error;
 use codeless_core::runtime::{self, FrontEnd, Runtime};
+use codeless_core::{Ran, Session};
 use codeless_layout::Glyphs;
 use codeless_term::suspend;
 use serde_json::json;
@@ -45,6 +47,20 @@ impl FrontEnd for Client {
     fn resize(&mut self, session: &mut Session, told: Size) {
         let size = self.current_size(told);
         view_of(session).attach(size);
+    }
+
+    /// A command a key ran that failed shows its message; the next
+    /// one that succeeds clears it. Nothing ran, nothing changes.
+    fn keys_ran(&mut self, session: &mut Session, ran: &[Ran]) {
+        let failed = ran
+            .iter()
+            .rev()
+            .find_map(|(_, result)| result.as_ref().err());
+        if let Some(error) = failed {
+            view_of(session).set_message(Some(error.message().to_owned()));
+        } else if !ran.is_empty() {
+            view_of(session).set_message(None);
+        }
     }
 
     fn dispatched(&mut self, session: &mut Session) -> bool {

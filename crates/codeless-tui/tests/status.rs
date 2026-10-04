@@ -323,3 +323,129 @@ fn a_typed_key_is_pending_in_the_status_line() {
     view.turn().unwrap();
     assert!(status(&mut view).starts_with(" story.md  2"));
 }
+
+fn key(event_loop: &mut EventLoop, notation: &str) {
+    event_loop
+        .sender()
+        .send(Event::Key(codeless_keymap::parse(notation).unwrap()))
+        .unwrap();
+    event_loop.turn().unwrap();
+}
+
+fn bind(event_loop: &mut EventLoop, keys: &str, command: &str) {
+    ok(
+        event_loop,
+        "keys.bind",
+        json!({"context": "document", "keys": keys, "command": command}),
+    );
+}
+
+/// Stands in for `nav.back` with an empty history, which nav provides.
+fn nothing_to_go_back_to(
+    registry: &mut codeless_core::command::Registry,
+) -> Result<(), codeless_core::command::RegisterError> {
+    registry.register(
+        codeless_core::command::CommandSpec::new(
+            "nav.back",
+            codeless_core::command::Layer::Primitive,
+            codeless_core::command::Stability::Unstable,
+            "Stand-in.",
+        ),
+        |_: Value| -> Result<Value, codeless_core::command::Error> {
+            Err(codeless_core::command::Error::nothing_to_do(
+                "nav.no_history",
+                "nothing to go back to: the history is empty",
+            ))
+        },
+    )
+}
+
+#[test]
+fn a_failing_key_command_shows_its_message_and_the_session_goes_on() {
+    let mut view = viewing(&paragraphs(30), 120, 10);
+    bind(&mut view, "x", "view.goto target=nowhere");
+    assert!(!status(&mut view).contains("target"));
+    key(&mut view, "x");
+    let row = status(&mut view);
+    let message =
+        dispatch(&mut view, "view.goto", json!({"target": "nowhere"})).unwrap_err()["message"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+    assert!(row.contains(&message), "{row}");
+}
+
+#[test]
+fn nav_back_with_nothing_to_go_back_to_shows_that() {
+    let session = Session::with_extensions(&[codeless_tui::register, nothing_to_go_back_to]);
+    let mut view = EventLoop::new(
+        session,
+        Client::new_virtual(caps(ColorDepth::Rgb)),
+        Size {
+            width: 60,
+            height: 10,
+        },
+    );
+    view.open(
+        temp_file("doc.md", &paragraphs(30)).to_str().unwrap(),
+        Glyphs::Unicode,
+    )
+    .unwrap();
+    view.draw().unwrap();
+    bind(&mut view, "b", "nav.back");
+    key(&mut view, "b");
+    assert!(status(&mut view).contains("nothing to go back to"));
+}
+
+#[test]
+fn a_message_does_not_block_the_next_key() {
+    let mut view = viewing(&paragraphs(30), 60, 10);
+    bind(&mut view, "x", "view.goto target=nowhere");
+    key(&mut view, "x");
+    let before = ok(&mut view, "view.info", json!({}))["cursor"]
+        .as_u64()
+        .unwrap();
+    key(&mut view, "j");
+    let after = ok(&mut view, "view.info", json!({}))["cursor"]
+        .as_u64()
+        .unwrap();
+    assert!(after > before);
+}
+
+#[test]
+fn a_second_message_replaces_the_first() {
+    let mut view = viewing(&paragraphs(30), 80, 10);
+    bind(&mut view, "x", "view.goto target=nowhere");
+    bind(&mut view, "y", "view.cursor line=9999");
+    key(&mut view, "x");
+    let first = status(&mut view);
+    key(&mut view, "y");
+    let second = status(&mut view);
+    assert_ne!(first, second);
+    let message =
+        dispatch(&mut view, "view.goto", json!({"target": "nowhere"})).unwrap_err()["message"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+    assert!(!second.contains(&message), "{second}");
+}
+
+#[test]
+fn a_successful_key_command_clears_the_message() {
+    let mut view = viewing(&paragraphs(30), 60, 10);
+    let clean = status(&mut view);
+    bind(&mut view, "x", "view.goto target=nowhere");
+    key(&mut view, "x");
+    assert_ne!(status(&mut view), clean);
+    key(&mut view, "j");
+    assert!(!status(&mut view).contains("nowhere"));
+}
+
+#[test]
+fn without_a_message_the_message_area_is_empty() {
+    let mut view = viewing(&paragraphs(30), 40, 10);
+    assert_eq!(
+        status(&mut view),
+        format!(" story.md{}1/59 0%", " ".repeat(23))
+    );
+}
