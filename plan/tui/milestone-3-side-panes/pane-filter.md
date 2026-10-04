@@ -47,19 +47,19 @@ what I am looking for without searching the document.
 
 ## Acceptance criteria
 
-- [ ] With the dir pane focused, `dispatch("pane.filter",
+- [x] With the dir pane focused, `dispatch("pane.filter",
       {text:"arch"})` calls `dir.filter` and narrows the rendered
       listing to matching entries only.
-- [ ] With the toc pane focused, `dispatch("pane.filter",
+- [x] With the toc pane focused, `dispatch("pane.filter",
       {text:"risk"})` narrows the rendered heading list to headings
       whose text contains the fragment, case-insensitively.
-- [ ] `dispatch("pane.find", {text:"doc", direction:"next"})` moves the
+- [x] `dispatch("pane.find", {text:"doc", direction:"next"})` moves the
       pane's cursor to the next matching entry and leaves the list
       whole.
-- [ ] `pane.filter text=""` restores the full list, verified by
+- [x] `pane.filter text=""` restores the full list, verified by
       comparing `view.render` before filtering and after clearing.
-- [ ] `pane.filter` with `mode=fuzzy` returns an error until search 3.
-- [ ] Filtering the dir pane does not change what `fs.list` or
+- [x] `pane.filter` with `mode=fuzzy` returns an error until search 3.
+- [x] Filtering the dir pane does not change what `fs.list` or
       `doc.outline` return for the underlying directory or document,
       only the pane's rendered subset (the directory's listing through
       `fs.list`).
