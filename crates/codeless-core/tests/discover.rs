@@ -53,6 +53,7 @@ fn methods_are_every_command_sorted_by_name() {
             "doc.text",
             "events.subscribe",
             "events.unsubscribe",
+            "fs.classify",
             "fs.list",
             "fs.resolve",
             "fs.stat",

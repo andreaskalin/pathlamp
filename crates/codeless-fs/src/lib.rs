@@ -6,7 +6,10 @@
 //! This crate does I/O (it asks the filesystem whether paths exist) but
 //! reads no environment: the project root's fallback is an argument.
 
+mod classify;
 mod list;
+
+pub use classify::{Class, classify};
 
 pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp, sort, stat};
 

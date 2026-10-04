@@ -87,7 +87,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             })
         },
     )?;
-    register_listing(registry)
+    register_listing(registry)?;
+    register_classify(registry)
 }
 
 /// The key `fs.list` sorts by after directories.
@@ -252,6 +253,69 @@ fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
                 return Err(error.with_data("path", p.path.clone().into()));
             }
             Ok(Entry::from(entry))
+        },
+    )
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ClassifyParams {
+    /// The file to classify.
+    path: String,
+}
+
+/// The document kind a file opens as, or `binary`.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum DocumentKind {
+    Markdown,
+    Source,
+    Text,
+    Binary,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ClassifyResult {
+    /// False only for `binary`.
+    text: bool,
+    document_kind: DocumentKind,
+}
+
+fn register_classify(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register(
+        CommandSpec::new(
+            "fs.classify",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Says whether the file `path` is text or binary and which \
+             document kind it would open as: `markdown`, `source`, `text`, \
+             or `binary` (a refusal, not a document kind). A known \
+             extension decides without the file being read; for any other \
+             extension a NUL byte in the first block of the file makes it \
+             `binary`, and an empty file is `text`. `source` is reported \
+             for recognised source extensions although `doc.parse` still \
+             opens them as `text` until source documents arrive. A `path` \
+             that has to be read and does not exist is error 1001, one \
+             that cannot be read is error 1003.",
+        ),
+        |p: ClassifyParams| {
+            let class = codeless_fs::classify(Path::new(&p.path)).map_err(|e| {
+                let message = format!("cannot classify `{}`: {e}", p.path);
+                let error = if e.kind() == io::ErrorKind::NotFound {
+                    Error::not_found("fs.not_found", message)
+                } else {
+                    Error::not_permitted("fs.unreadable", message)
+                };
+                error.with_data("path", p.path.clone().into())
+            })?;
+            Ok::<ClassifyResult, Error>(ClassifyResult {
+                text: class.is_text(),
+                document_kind: match class {
+                    codeless_fs::Class::Markdown => DocumentKind::Markdown,
+                    codeless_fs::Class::Source => DocumentKind::Source,
+                    codeless_fs::Class::Text => DocumentKind::Text,
+                    codeless_fs::Class::Binary => DocumentKind::Binary,
+                },
+            })
         },
     )
 }

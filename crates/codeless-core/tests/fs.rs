@@ -1,4 +1,4 @@
-//! `fs.resolve`, `fs.list` and `fs.stat` through `Session::dispatch`.
+//! `fs.resolve`, `fs.list`, `fs.stat` and `fs.classify` through `Session::dispatch`.
 
 use std::fs;
 
@@ -208,5 +208,43 @@ fn stat_returns_the_listing_element() {
     assert_eq!(stat, listed["entries"][0]);
     let missing = dispatch("fs.stat", json!({"path": s(&d.join("nope"))})).unwrap_err();
     assert_eq!(missing.code(), 1001);
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn classify_buckets_by_extension_then_content() {
+    let d = listing("classify");
+    fs::write(d.join("README.md"), "# x\n").unwrap();
+    fs::write(d.join("main.rs"), "fn main() {}\n").unwrap();
+    fs::write(d.join("notes.txt"), "hi\n").unwrap();
+    fs::write(d.join("blob.xyz"), b"a\0b").unwrap();
+    fs::write(d.join("empty.xyz"), "").unwrap();
+    let classify = |name: &str| dispatch("fs.classify", json!({"path": s(&d.join(name))}));
+    assert_eq!(
+        classify("README.md").unwrap(),
+        json!({"text": true, "document_kind": "markdown"})
+    );
+    assert_eq!(
+        classify("main.rs").unwrap(),
+        json!({"text": true, "document_kind": "source"})
+    );
+    assert_eq!(
+        classify("notes.txt").unwrap(),
+        json!({"text": true, "document_kind": "text"})
+    );
+    assert_eq!(
+        classify("blob.xyz").unwrap(),
+        json!({"text": false, "document_kind": "binary"})
+    );
+    assert_eq!(
+        classify("empty.xyz").unwrap(),
+        json!({"text": true, "document_kind": "text"})
+    );
+    // A known binary extension is decided without reading: no such file.
+    assert_eq!(
+        classify("icon.png").unwrap(),
+        json!({"text": false, "document_kind": "binary"})
+    );
+    assert_eq!(classify("nope.xyz").unwrap_err().code(), 1001);
     fs::remove_dir_all(d).unwrap();
 }
