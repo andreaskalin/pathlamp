@@ -399,7 +399,7 @@ fn refocus(
 }
 
 /// The open pane `name`, or the focused one with no name.
-fn target(view: &ViewState, name: Option<String>) -> Result<String, Error> {
+pub(crate) fn target(view: &ViewState, name: Option<String>) -> Result<String, Error> {
     match name {
         Some(name) => {
             open_pane_check(view, &name)?;
@@ -436,11 +436,18 @@ fn pane_move(view: &mut ViewState, p: MoveParams) -> Result<MoveResult, Error> {
     if name != history::NAME {
         return Err(no_cursor(&name));
     }
-    let at = view.history.cursor();
+    let visible = view.history.visible();
+    let Some(&last) = visible.last() else {
+        return Ok(MoveResult {
+            index: view.history.cursor(),
+        });
+    };
+    let cursor = view.history.cursor();
+    let at = visible.iter().position(|&i| i == cursor).unwrap_or(0);
     let to = match (p.index, p.direction) {
         (Some(index), _) if index < 0 => {
             let from_end = usize::try_from(index.unsigned_abs()).unwrap_or(usize::MAX);
-            view.history.len().saturating_sub(from_end)
+            visible.len().saturating_sub(from_end)
         }
         (Some(index), _) => usize::try_from(index).unwrap_or(usize::MAX),
         (None, Some(Direction::Next)) => at.saturating_add(p.count.unwrap_or(1)),
@@ -452,8 +459,9 @@ fn pane_move(view: &mut ViewState, p: MoveParams) -> Result<MoveResult, Error> {
             ));
         }
     };
+    let index = visible.get(to).copied().unwrap_or(last);
     Ok(MoveResult {
-        index: view.history.set_cursor(to),
+        index: view.history.set_cursor(index),
     })
 }
 
@@ -625,6 +633,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |context: &mut Context<'_, ViewState>, p: PickParams| pick(context, p.name),
     )?;
+    crate::pane_filter::register(registry)?;
     registry.register_with_state(
         CommandSpec::new(
             "pane.list",

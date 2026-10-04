@@ -378,6 +378,8 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "nav.jump",
             "nav.update",
             "pane.close",
+            "pane.filter",
+            "pane.find",
             "pane.focus",
             "pane.list",
             "pane.move",

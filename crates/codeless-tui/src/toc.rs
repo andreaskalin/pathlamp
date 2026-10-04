@@ -49,6 +49,8 @@ pub(crate) struct Toc {
     entries: Vec<Entry>,
     /// The slugs collapsed, by the path of the document.
     collapsed: HashMap<String, BTreeSet<String>>,
+    /// The text `pane.filter` narrows the headings to; empty for none.
+    filter: String,
 }
 
 impl Toc {
@@ -57,6 +59,7 @@ impl Toc {
     /// outline).
     pub(crate) fn load(&mut self, path: Option<String>, outline: Option<&Value>) {
         self.path = path;
+        self.filter.clear();
         self.entries = outline
             .and_then(|o| o["headings"].as_array())
             .map(|headings| {
@@ -91,9 +94,14 @@ impl Toc {
             .is_some_and(|next| next.level > self.entries[index].level)
     }
 
-    /// The indices of the entries the pane lists: all but those below a
-    /// collapsed heading.
+    /// The indices of the entries the pane lists: with a filter the
+    /// headings that match it, else all but those below a collapsed
+    /// heading.
     fn visible(&self) -> Vec<usize> {
+        if !self.filter.is_empty() {
+            let texts: Vec<&str> = self.entries.iter().map(|e| e.text.as_str()).collect();
+            return codeless_nav::filter_indices(&texts, &self.filter);
+        }
         let mut shown = Vec::new();
         let mut hidden_below: Option<u8> = None;
         for (index, entry) in self.entries.iter().enumerate() {
@@ -117,6 +125,36 @@ impl Toc {
     fn selected(&self, line: usize) -> Option<usize> {
         let at = self.entries.iter().rposition(|e| e.line <= line)?;
         self.visible().into_iter().rfind(|&index| index <= at)
+    }
+
+    /// Narrows the listed headings to those containing `text`, ignoring
+    /// case; the empty text lists them all again.
+    pub(crate) fn set_filter(&mut self, text: &str) {
+        self.filter = text.to_owned();
+    }
+
+    /// The source line of the listed heading matching `text` after (or,
+    /// for `Prev`, before) the one the reading position at source line
+    /// `line` is under, wrapping around; the first (last) match when
+    /// the position is above every listed heading.
+    pub(crate) fn find(
+        &self,
+        line: usize,
+        text: &str,
+        direction: codeless_nav::Direction,
+    ) -> Option<usize> {
+        let visible = self.visible();
+        let texts: Vec<&str> = visible
+            .iter()
+            .map(|&i| self.entries[i].text.as_str())
+            .collect();
+        let from = match (self.selected(line), direction) {
+            (Some(s), _) => visible.iter().position(|&i| i == s)?,
+            (None, codeless_nav::Direction::Next) => texts.len().checked_sub(1)?,
+            (None, codeless_nav::Direction::Prev) => 0,
+        };
+        let hit = codeless_nav::find(&texts, from, text, direction)?;
+        Some(self.entries[visible[hit]].line)
     }
 
     fn set_collapsed(&mut self, slug: &str, collapse: bool) {

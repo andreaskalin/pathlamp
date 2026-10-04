@@ -327,6 +327,7 @@ dependencies = [
  "codeless-core",
  "codeless-keymap",
  "codeless-layout",
+ "codeless-nav",
  "codeless-term",
  "codeless-theme",
  "crossterm",

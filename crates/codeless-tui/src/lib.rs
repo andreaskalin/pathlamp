@@ -15,6 +15,7 @@
 //! * `breadcrumbs`: the breadcrumbs bar, the first row of the screen.
 //! * `status`: the status line, the last row of the screen.
 //! * [`pane`]: side panes, `pane.toggle` and the other `pane.*` commands.
+//! * `pane_filter`: `pane.filter` and `pane.find` on a pane's own list.
 //! * `toc`: the table of contents pane, `toc.collapse` and `toc.expand`.
 //! * `dir_pane`: the directory pane, where the current directory is
 //!   drawn while the pane has focus.
@@ -40,6 +41,7 @@ pub mod input;
 mod link;
 mod motion;
 pub mod pane;
+mod pane_filter;
 mod redraw;
 mod resize;
 mod status;

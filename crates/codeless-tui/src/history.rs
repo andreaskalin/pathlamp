@@ -34,12 +34,18 @@ pub(crate) struct History {
     /// The entry the session is at.
     current: usize,
     cursor: usize,
+    /// The text `pane.filter` narrows the rows to; empty for none.
+    filter: String,
+    /// Where the cursor was when the filter began.
+    before: Option<usize>,
 }
 
 impl History {
     /// Takes a `nav.history` result; with none (the command failed) the
     /// list is empty. The cursor goes to the current entry.
     pub(crate) fn load(&mut self, list: Option<&Value>) {
+        self.filter.clear();
+        self.before = None;
         self.rows = list
             .and_then(|l| l["entries"].as_array())
             .map(|entries| {
@@ -67,8 +73,51 @@ impl History {
         self.cursor = self.current;
     }
 
-    pub(crate) fn len(&self) -> usize {
-        self.rows.len()
+    /// The indices of the rows the pane lists: those matching the
+    /// filter.
+    pub(crate) fn visible(&self) -> Vec<usize> {
+        let names: Vec<&str> = self.rows.iter().map(|r| r.name.as_str()).collect();
+        codeless_nav::filter_indices(&names, &self.filter)
+    }
+
+    /// Narrows the rows to those whose file name contains `text`,
+    /// ignoring case, and moves the cursor to the nearest row left. The
+    /// empty text lists every row and puts the cursor back where it was
+    /// when the filter began.
+    pub(crate) fn set_filter(&mut self, text: &str) {
+        if text.is_empty() {
+            self.filter.clear();
+            if let Some(before) = self.before.take() {
+                self.cursor = before.min(self.rows.len().saturating_sub(1));
+            }
+            return;
+        }
+        if self.filter.is_empty() {
+            self.before = Some(self.cursor);
+        }
+        self.filter = text.to_owned();
+        let visible = self.visible();
+        if let Some(&at) = visible
+            .iter()
+            .find(|&&i| i >= self.cursor)
+            .or(visible.last())
+        {
+            self.cursor = at;
+        }
+    }
+
+    /// Moves the cursor to the listed row matching `text` after (before)
+    /// it, wrapping around; `None` when no listed row matches.
+    pub(crate) fn find(&mut self, text: &str, direction: codeless_nav::Direction) -> Option<usize> {
+        let visible = self.visible();
+        let names: Vec<&str> = visible
+            .iter()
+            .map(|&i| self.rows[i].name.as_str())
+            .collect();
+        let from = visible.iter().position(|&i| i == self.cursor).unwrap_or(0);
+        let hit = codeless_nav::find(&names, from, text, direction)?;
+        self.cursor = visible[hit];
+        Some(self.cursor)
     }
 
     pub(crate) fn cursor(&self) -> usize {
@@ -94,13 +143,19 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
         return;
     }
     let history = &view.history;
-    let first = history
-        .cursor
+    let visible = history.visible();
+    let at = visible
+        .iter()
+        .position(|&i| i == history.cursor)
+        .unwrap_or(0);
+    let first = at
         .saturating_sub(body / 2)
-        .min(history.rows.len().saturating_sub(body));
+        .min(visible.len().saturating_sub(body));
     let plain = view.theme.resolve("text");
     let overlay = view.theme.resolve("cursor.line");
-    for (y, (index, row)) in (1..rows).zip(history.rows.iter().enumerate().skip(first)) {
+    for (y, (index, row)) in
+        (1..rows).zip(visible.iter().map(|&i| (i, &history.rows[i])).skip(first))
+    {
         let style = if index == history.cursor {
             overlaid(plain, &overlay)
         } else {
