@@ -101,7 +101,7 @@ Design stances:
   paragraph and heading, suspend and quit.
   Demo: `codeless idea-review.md` in kitty → et → zellij; scroll,
   jump to top, bottom and 50 %; `ctrl-z` and `fg`; `q`.
-* [ ] **Milestone 2 — Navigation UI** ([milestone-2-navigation-ui.md](milestone-2-navigation-ui.md)) — 16 pts
+* [x] **Milestone 2 — Navigation UI** ([milestone-2-navigation-ui.md](milestone-2-navigation-ui.md)) — 16 pts
   Follow links and come back from the keyboard, with hints beyond
   nine, a breadcrumbs bar and a history view.
   Demo: press the hints key, type a label, arrive at the target,
