@@ -26,7 +26,7 @@
 use codeless_core::Session;
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_layout::{Glyphs, Layout, LayoutOptions, layout};
-use codeless_theme::Theme;
+use codeless_theme::{Style, Theme};
 use ratatui::buffer::{Buffer, CellWidth};
 use ratatui::layout::Rect;
 use schemars::JsonSchema;
@@ -76,6 +76,9 @@ pub struct ViewState {
     pub(crate) panes: Panes,
     /// The keys typed and not yet resolved, as the keymap shows them.
     pub(crate) pending: String,
+    /// The id of the focused link, as `Run.link` carries it; cleared
+    /// when the document is laid out again.
+    pub(crate) focus: Option<String>,
     /// The message the status line shows; sanitised when drawn.
     pub(crate) message: Option<String>,
     pub(crate) theme: Theme,
@@ -106,6 +109,7 @@ impl Default for ViewState {
             glyphs: Glyphs::default(),
             panes: Panes::default(),
             pending: String::new(),
+            focus: None,
             message: None,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
             shown: 0,
@@ -315,6 +319,7 @@ impl ViewState {
 
     /// Lays the open document out at the attached client's width.
     fn relayout(&mut self) {
+        self.focus = None;
         (self.layout, self.source_lines) = match (&self.document, self.size) {
             (Some(document), Some(_)) => document(usize::from(self.document_width())),
             _ => (Layout::default(), 0),
@@ -393,6 +398,11 @@ pub fn render(view: &ViewState, size: Size) -> Buffer {
     let mut buffer = Buffer::empty(Rect::new(0, 0, size.width, size.height));
     let rows = size.height.saturating_sub(1);
     let overlay = view.theme.resolve("cursor.line");
+    // The focused link is its `link` class, reversed.
+    let focused = Style {
+        reverse: true,
+        ..Style::default()
+    };
     let lines = view.layout.lines.iter().enumerate().skip(view.top);
     let left = size.width - view.panes.document_width(size.width);
     crate::pane::draw(view, &mut buffer, rows);
@@ -400,6 +410,9 @@ pub fn render(view: &ViewState, size: Size) -> Buffer {
         let mut x = left;
         for run in &line.runs {
             let mut style = view.theme.resolve(&run.class);
+            if run.link.is_some() && run.link == view.focus {
+                style = overlaid(style, &focused);
+            }
             if index == view.cursor {
                 style = overlaid(style, &overlay);
             }
@@ -476,6 +489,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::motion::register(registry)?;
     crate::redraw::register(registry)?;
     crate::cursor::register(registry)?;
+    crate::link::register(registry)?;
     crate::resize::register(registry)?;
     crate::pane::register(registry)?;
     registry.register_with_state(

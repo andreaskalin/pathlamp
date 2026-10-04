@@ -86,11 +86,13 @@ enum Target {
     Block,
     /// The next or previous heading.
     Heading,
+    /// The next or previous link among the visible ones.
+    Link,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-enum Direction {
+pub(crate) enum Direction {
     Next,
     Prev,
 }
@@ -98,7 +100,7 @@ enum Direction {
 #[derive(Deserialize, JsonSchema)]
 struct GotoParams {
     target: Target,
-    /// For `block` and `heading`.
+    /// For `block`, `heading` and `link`.
     direction: Option<Direction>,
     /// For `line` (from 1) and `percent`. A typed `count` replaces it.
     value: Option<i64>,
@@ -157,7 +159,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `value`, the last one without), `percent` (`value` 0 to 100; \
              error 1002 without one), or the next or previous `block` or \
              `heading` by `direction` (`count` times; at the last one it \
-             does nothing). A typed `count` is `value` for `line` and \
+             does nothing), or `link`: the focus moves to the next or \
+             previous link among the visible ones and stops at the last. A typed `count` is `value` for `line` and \
              `percent`. Stops at the ends of the document. Returns the new \
              top layout line (from 0) and its source line. Error 1006 \
              (view.no_client) when no client is attached.",
@@ -201,6 +204,15 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let target = first_layout_line(&view.layout, line);
                     view.top = target.min(last_top);
                     view.cursor = target;
+                }
+                Target::Link => {
+                    let Some(direction) = p.direction else {
+                        return Err(Error::invalid_params(
+                            "view.no_direction",
+                            "link motion needs `direction=next|prev`",
+                        ));
+                    };
+                    crate::link::move_focus(view, direction, height);
                 }
                 Target::Block | Target::Heading => {
                     let Some(direction) = p.direction else {

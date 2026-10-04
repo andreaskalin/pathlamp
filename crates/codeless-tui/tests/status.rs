@@ -343,7 +343,7 @@ fn bind(event_loop: &mut EventLoop, keys: &str, command: &str) {
 /// Stands in for `nav.back` with an empty history, which nav provides.
 #[test]
 fn a_failing_key_command_shows_its_message_and_the_session_goes_on() {
-    let mut view = viewing(&paragraphs(30), 120, 10);
+    let mut view = viewing(&paragraphs(30), 200, 10);
     bind(&mut view, "x", "view.goto target=nowhere");
     assert!(!status(&mut view).contains("target"));
     key(&mut view, "x");

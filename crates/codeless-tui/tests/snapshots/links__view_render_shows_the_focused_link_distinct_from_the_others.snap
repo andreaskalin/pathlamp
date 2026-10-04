@@ -1,0 +1,9 @@
+---
+source: crates/codeless-tui/tests/links.rs
+expression: "style_rows(&mut view).join(\"\\n\")"
+---
+_|a
+|
+R|b
+|
+_|c

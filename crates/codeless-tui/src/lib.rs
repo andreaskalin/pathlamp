@@ -9,6 +9,7 @@
 //!   `codeless_term::frame`; the virtual client draws the same bytes into
 //!   memory and records every redraw, for tests and headless mode.
 //! * `motion`: the `view.scroll` and `view.goto` commands.
+//! * `link`: link focus, `view.goto target=link` and `view.follow`.
 //! * `cursor`: `view.cursor`, the current line.
 //! * `status`: the status line, the last row of the screen.
 //! * [`pane`]: side panes, `pane.toggle` and the other `pane.*` commands.
@@ -26,6 +27,7 @@ pub mod client;
 mod cursor;
 pub mod front_end;
 pub mod input;
+mod link;
 mod motion;
 pub mod pane;
 mod redraw;

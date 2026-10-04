@@ -58,6 +58,8 @@ impl FrontEnd for Client {
             .find_map(|(_, result)| result.as_ref().err());
         if let Some(error) = failed {
             view_of(session).set_message(Some(error.message().to_owned()));
+        } else if let Some(url) = external(ran) {
+            view_of(session).set_message(Some(url));
         } else if !ran.is_empty() {
             view_of(session).set_message(None);
         }
@@ -87,6 +89,17 @@ impl FrontEnd for Client {
         let buffer = view::render(view, size);
         Client::present(self, buffer, full)
     }
+}
+
+/// The URL a key's last command followed, when it was an external one:
+/// shown, not opened.
+fn external(ran: &[Ran]) -> Option<String> {
+    let (_, Ok(result)) = ran.last()? else {
+        return None;
+    };
+    (result["kind"] == "external")
+        .then(|| result["url"].as_str().map(str::to_owned))
+        .flatten()
 }
 
 fn view_of(session: &mut Session) -> &mut ViewState {
