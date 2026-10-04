@@ -48,7 +48,7 @@ use codeless_layout::{Layout, Line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::view::ViewState;
+use crate::view::{DocView, ViewState};
 
 /// How far `view.scroll` moves for one count.
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
@@ -139,6 +139,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             };
             let count = p.count.unwrap_or(1);
             let delta = i128::from(count) * i128::try_from(step).expect("a step fits");
+            let margin = view.effective_margin(height);
+            let view = view.active_mut();
             let top = scrolled(view.top, delta, view.layout.lines.len(), height);
             let moved = i128::try_from(top).expect("a line fits")
                 - i128::try_from(view.top).expect("a line fits");
@@ -146,7 +148,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let cursor = i128::try_from(top + row).expect("a line fits") + (delta - moved);
             view.top = top;
             view.cursor = usize::try_from(cursor.max(0)).unwrap_or(usize::MAX);
-            keep_cursor_in_margin(view, height);
+            keep_cursor_in_margin(view, height, margin);
             Ok::<_, Error>(result(view))
         },
     )?;
@@ -167,6 +169,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |view: &mut ViewState, p: GotoParams| {
             let height = view.doc_rows()?;
+            let view = view.active_mut();
             let last_top = view.last_top(height);
             match p.target {
                 Target::Top => {
@@ -245,9 +248,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// the viewport, where the viewport still has somewhere to scroll to:
 /// at the top and at the end of the document the cursor may reach the
 /// edge.
-fn keep_cursor_in_margin(view: &mut ViewState, rows: usize) {
+fn keep_cursor_in_margin(view: &mut DocView, rows: usize, margin: usize) {
     let lines = view.layout.lines.len();
-    let margin = view.effective_margin(rows);
     let low = if view.top == 0 { 0 } else { view.top + margin };
     let last_row = (view.top + rows.max(1) - 1).min(lines.saturating_sub(1));
     let high = if view.top + rows >= lines {
@@ -284,7 +286,7 @@ pub(crate) fn percent_of_line(line: usize, lines: usize) -> u8 {
     u8::try_from(percent).expect("at most 100")
 }
 
-fn result(view: &ViewState) -> MotionResult {
+fn result(view: &DocView) -> MotionResult {
     MotionResult {
         top: view.top,
         line: view

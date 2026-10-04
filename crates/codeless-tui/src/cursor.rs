@@ -49,13 +49,15 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let rows = view.doc_rows()?;
             if let Some(line) = p.line {
                 let line = usize::try_from(line.max(1)).unwrap_or(usize::MAX);
-                let line = line.min(view.source_lines.max(1));
-                view.cursor = first_layout_line(&view.layout, line);
+                let shown = view.active_mut();
+                let line = line.min(shown.source_lines.max(1));
+                shown.cursor = first_layout_line(&shown.layout, line);
                 view.reveal_cursor(rows);
             }
+            let shown = view.active();
             Ok::<_, Error>(CursorResult {
-                line: view.cursor_source_line().unwrap_or(1),
-                index: view.cursor,
+                line: shown.cursor_source_line().unwrap_or(1),
+                index: shown.cursor,
             })
         },
     )

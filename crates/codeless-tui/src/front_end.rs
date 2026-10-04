@@ -104,7 +104,7 @@ impl FrontEnd for Client {
 /// that reports for itself is not overwritten.
 fn report_view(session: &mut Session) {
     let view = view_of(session);
-    let Some(position @ (line, top_line)) = view.position() else {
+    let Some(position @ (line, top_line)) = view.active().position() else {
         return;
     };
     if view.reported == Some(position) {

@@ -105,7 +105,7 @@ pub(crate) fn release(session: &mut Session) {
 /// active: after the pane layer synced.
 pub(crate) fn apply(session: &mut Session) {
     let view = view_of(session);
-    if view.hints.is_some() {
+    if view.active().hints.is_some() {
         view.hints_applied = true;
         session
             .key_contexts_mut()
@@ -181,7 +181,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, ViewState>, _: NoParams| {
             let view = context.state_mut();
             let rows = view.doc_rows()?;
-            let ids: Vec<String> = visible_links(view, rows)
+            let ids: Vec<String> = visible_links(view.active(), rows)
                 .into_iter()
                 .map(|(id, _)| id.to_owned())
                 .collect();
@@ -224,7 +224,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     target,
                 });
             }
-            context.state_mut().hints = Some(Hints {
+            context.state_mut().active_mut().hints = Some(Hints {
                 labels,
                 typed: String::new(),
             });
@@ -254,7 +254,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     "`key` is one key per call",
                 ));
             };
-            let Some(mut hints) = view.hints.take() else {
+            let Some(mut hints) = view.active_mut().hints.take() else {
                 return Err(inactive());
             };
             let key = if view.hint_alphabet.contains(&typed) {
@@ -283,17 +283,17 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .min();
             let Some(link) = chosen else {
                 let typed = hints.typed.clone();
-                context.state_mut().hints = Some(hints);
+                context.state_mut().active_mut().hints = Some(hints);
                 return Ok::<Value, Error>(json!(Pending {
                     kind: "pending",
                     typed,
                     candidates,
                 }));
             };
-            let before = context.state_mut().focus.replace(link);
+            let before = context.state_mut().active_mut().focus.replace(link);
             let result = context.dispatch("view.follow", json!({}));
             if result.is_err() {
-                context.state_mut().focus = before;
+                context.state_mut().active_mut().focus = before;
             }
             result
         },
@@ -308,7 +308,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              hints are shown.",
         ),
         |view: &mut ViewState, _: NoParams| {
-            view.hints.take().ok_or_else(inactive)?;
+            view.active_mut().hints.take().ok_or_else(inactive)?;
             Ok::<_, Error>(Cancelled {})
         },
     )

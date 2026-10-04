@@ -155,7 +155,7 @@ fn change(view: &mut ViewState, slug: Option<String>, collapse: bool) -> Result<
             slug
         }
         None => {
-            let line = view.cursor_source_line().unwrap_or(1);
+            let line = view.area().cursor_source_line().unwrap_or(1);
             let selected = view.toc.selected(line).ok_or_else(|| {
                 Error::nothing_to_do("toc.no_heading", "no heading is selected in the outline")
             })?;
@@ -209,6 +209,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
     let toc = &view.toc;
     let visible = toc.visible();
     let selected = view
+        .area()
         .cursor_source_line()
         .and_then(|line| toc.selected(line));
     let at = selected.and_then(|s| visible.iter().position(|&i| i == s));

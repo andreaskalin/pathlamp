@@ -38,9 +38,10 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     let base = style("status");
     buffer.set_string(0, y, " ".repeat(width), base);
 
-    let position = view.cursor_source_line().map(|line| {
-        let percent = view.percent();
-        format!("{line}/{} {percent}%", view.source_lines)
+    let area = view.area();
+    let position = area.cursor_source_line().map(|line| {
+        let percent = area.percent();
+        format!("{line}/{} {percent}%", area.source_lines)
     });
     let position_width = position.as_deref().map_or(0, text_width);
     let x = width.saturating_sub(position_width + 1);
@@ -48,7 +49,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
         put(buffer, x, y, position, style("status.position"));
     }
 
-    let path = view.path.as_deref().map(clean).unwrap_or_default();
+    let path = area.path.as_deref().map(clean).unwrap_or_default();
     let message = view.message.as_deref().map(clean).unwrap_or_default();
     let parts = fit(
         &path,

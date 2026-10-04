@@ -1,6 +1,6 @@
 //! Link focus: `view.goto target=link` and `view.follow`.
 //!
-//! Which link has focus is state of the view ([`ViewState::focus`]), the
+//! Which link has focus is state of the view ([`DocView::focus`]), the
 //! id of a link as the layout's runs carry it (`Run.link`). Only links
 //! with a run on a visible layout line are candidates, in the order
 //! their first visible run appears; a link wrapped over several lines
@@ -20,11 +20,11 @@ use codeless_core::command::{
 use serde_json::{Value, json};
 
 use crate::motion::Direction;
-use crate::view::{NoParams, ViewState};
+use crate::view::{DocView, NoParams, ViewState};
 
 /// The links with a run on a visible layout line, each once, in the
 /// order of their first visible run, with the layout line of it.
-pub(crate) fn visible_links(view: &ViewState, rows: usize) -> Vec<(&str, usize)> {
+pub(crate) fn visible_links(view: &DocView, rows: usize) -> Vec<(&str, usize)> {
     let mut links: Vec<(&str, usize)> = Vec::new();
     for (index, line) in view
         .layout
@@ -46,7 +46,7 @@ pub(crate) fn visible_links(view: &ViewState, rows: usize) -> Vec<(&str, usize)>
 /// Moves the focus one visible link on, or back. Without a focus on a
 /// visible link, `next` takes the first and `prev` the last; at the
 /// end nothing moves. Puts the cursor on the link's line.
-pub(crate) fn move_focus(view: &mut ViewState, direction: Direction, rows: usize) {
+pub(crate) fn move_focus(view: &mut DocView, direction: Direction, rows: usize) {
     let links = visible_links(view, rows);
     let current = view
         .focus
@@ -83,14 +83,15 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, ViewState>, _: NoParams| {
             let view = context.state_mut();
             view.client_size()?;
-            let Some(link) = view.focus.clone() else {
+            let shown = view.active();
+            let Some(link) = shown.focus.clone() else {
                 return Err(Error::nothing_to_do(
                     "view.no_link",
                     "no link is focused: move to one with `view.goto target=link`",
                 ));
             };
-            let line = view.cursor_source_line().unwrap_or(1);
-            let top_line = view.top_source_line();
+            let line = shown.cursor_source_line().unwrap_or(1);
+            let top_line = shown.top_source_line();
             context.dispatch("nav.update", json!({ "line": line, "top_line": top_line }))?;
             let result = context.dispatch("nav.follow", json!({ "link": link }))?;
             if result["kind"] == "external" {
