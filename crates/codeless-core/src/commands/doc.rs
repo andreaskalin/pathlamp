@@ -380,7 +380,7 @@ fn not_open(path: &str) -> Error {
 
 /// The document of `path` read from disk as markdown, or the current
 /// document as markdown when there is no path.
-fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, Error> {
+pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, Error> {
     match path {
         Some(path) => read_markdown(path),
         None => {

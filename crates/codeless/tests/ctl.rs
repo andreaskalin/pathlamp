@@ -411,6 +411,40 @@ fn the_history_demo_runs_over_ctl() {
 }
 
 #[test]
+fn follow_and_back_round_trip_over_ctl() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    let project = std::env::temp_dir().join(format!("codeless-ctl-follow-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&project);
+    fs::create_dir_all(&project).unwrap();
+    let project = fs::canonicalize(&project).unwrap();
+    let (a, b) = (project.join("a.md"), project.join("b.md"));
+    fs::write(&a, "# A\n\n[to b](b.md)\n").unwrap();
+    fs::write(&b, "# B\n").unwrap();
+    ctl(&["doc.open", &format!("path={}", a.display())]);
+    let links = ctl(&["doc.links"]);
+    assert_eq!(links["links"][0]["id"], "l1");
+    let followed = ctl(&["nav.follow", "link=l1"]);
+    assert_eq!(followed["kind"], "location");
+    assert_eq!(followed["location"]["path"], b.to_str().unwrap());
+    let back = ctl(&["nav.back"]);
+    assert_eq!(back["path"], a.to_str().unwrap());
+    fs::remove_dir_all(project).unwrap();
+}
+
+#[test]
 fn marks_work_over_ctl_including_the_quoted_previous_mark() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");

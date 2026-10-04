@@ -8,7 +8,8 @@ use codeless_text::{Pos, PosSpec, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::load;
+use super::doc::{load, markdown_of};
+use super::fs::resolve_target;
 use super::open::Open;
 
 #[derive(Deserialize, JsonSchema)]
@@ -75,6 +76,26 @@ struct HistoryList {
     index: usize,
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct FollowParams {
+    /// The link to follow, by id (`l1`), from `doc.links` of the current
+    /// document.
+    link: String,
+}
+
+/// What `nav.follow` did, by `kind` (P14).
+#[derive(Serialize, JsonSchema)]
+struct FollowResult {
+    /// `location`: the target was opened.
+    kind: &'static str,
+    /// The new current location, for `kind = location`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    location: Option<Location>,
+    /// The URL, for `kind = external`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+}
+
 /// `nav.history` takes no parameters.
 #[derive(Deserialize, JsonSchema)]
 struct NoParams {}
@@ -101,6 +122,24 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let pos = position(&document.text, p.offset, p.line, p.col)?.unwrap_or(START);
             Ok::<Location, Error>(open.jump(document, pos).clone())
         },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "nav.follow",
+            Layer::Session,
+            Stability::Unstable,
+            "Follows the link `link` (an id from `doc.links`) of the current \
+             document: resolves its target as `fs.resolve` does, opens the \
+             file if it is not open, and jumps there as `nav.goto` does, \
+             recording the jump in the history. A `#slug` becomes the \
+             heading's position, `#L10` or `:12:5` a line and column; a \
+             target in the current document moves within it without \
+             reloading. An id not in the current document, a target that \
+             does not exist, or a slug with no such heading: error 1001 \
+             (`nav.no_anchor` for the slug). Returns `kind` (`location`) and \
+             the `location`.",
+        ),
+        |open: &mut Open, p: FollowParams| follow(open, &p.link),
     )?;
     registry.register_with_state(
         CommandSpec::new(
@@ -200,6 +239,50 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok(Empty {})
         },
     )
+}
+
+/// `nav.follow`: opens the target of the current document's link `id`.
+fn follow(open: &mut Open, id: &str) -> Result<FollowResult, Error> {
+    let current = markdown_of(open, None)?;
+    let link = current.links().find(|l| l.id == id).ok_or_else(|| {
+        Error::not_found(
+            "nav.no_link",
+            format!("the current document has no link `{id}`"),
+        )
+    })?;
+    let resolved = resolve_target(&link.target, std::path::Path::new(&current.path));
+    let path = resolved.path.to_string_lossy().into_owned();
+    if !resolved.exists {
+        return Err(Error::not_found(
+            "nav.no_target",
+            format!("the target `{}` does not exist", link.target),
+        ));
+    }
+    let document = load(open, &path)?;
+    let pos = match (&resolved.anchor, resolved.pos) {
+        (Some(slug), _) => {
+            let headings = codeless_markdown::outline(&codeless_markdown::parse(
+                &document.path,
+                document.text.clone(),
+            ));
+            let heading = headings.into_iter().find(|h| &h.slug == slug);
+            heading.map(|h| h.pos).ok_or_else(|| {
+                Error::not_found(
+                    "nav.no_anchor",
+                    format!("`{}` has no heading `#{slug}`", document.path),
+                )
+            })?
+        }
+        (None, Some(p)) => {
+            position(&document.text, None, Some(p.line), Some(p.col))?.expect("a line was given")
+        }
+        (None, None) => START,
+    };
+    Ok(FollowResult {
+        kind: "location",
+        location: Some(open.jump(document, pos).clone()),
+        url: None,
+    })
 }
 
 /// `nav.back` and `nav.forward`: move `delta` entries (negative: back),

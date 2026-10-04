@@ -44,6 +44,17 @@ struct ResolveResult {
     outside_root: bool,
 }
 
+/// Resolves `target` written in `from` against the project root as
+/// `fs.resolve` does: `CODELESS_ROOT`, else the working directory, is
+/// the root when `from` is in no git work tree.
+pub(super) fn resolve_target(target: &str, from: &Path) -> codeless_fs::Resolved {
+    let root = std::env::var_os(ROOT_VARIABLE)
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_default();
+    codeless_fs::resolve(target, from, &root)
+}
+
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.register(
         CommandSpec::new(
@@ -62,11 +73,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              not an error: `exists` is false.",
         ),
         |p: ResolveParams| {
-            let root = std::env::var_os(ROOT_VARIABLE)
-                .map(std::path::PathBuf::from)
-                .or_else(|| std::env::current_dir().ok())
-                .unwrap_or_default();
-            let resolved = codeless_fs::resolve(&p.target, Path::new(&p.from), &root);
+            let resolved = resolve_target(&p.target, Path::new(&p.from));
             Ok::<ResolveResult, Error>(ResolveResult {
                 path: resolved.path.to_string_lossy().into_owned(),
                 exists: resolved.exists,
