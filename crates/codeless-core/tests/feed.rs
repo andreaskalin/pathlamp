@@ -357,3 +357,60 @@ mod vi_profile {
         assert_eq!(fed("f"), ["hints.show"]);
     }
 }
+
+mod emacs_profile {
+    use super::*;
+
+    fn fed(keys: &str) -> Vec<String> {
+        let mut session = Session::new();
+        session
+            .dispatch("keys.profile", json!({"name": "emacs"}))
+            .unwrap();
+        let dispatched = feed(&mut session, json!({"keys": keys}));
+        commands(&dispatched)
+            .into_iter()
+            .map(String::from)
+            .collect()
+    }
+
+    #[test]
+    fn o_shows_hints() {
+        assert_eq!(fed("o"), ["hints.show"]);
+    }
+
+    #[test]
+    fn l_goes_back_and_capital_l_forward() {
+        assert_eq!(fed("l"), ["nav.back"]);
+        assert_eq!(fed("L"), ["nav.forward"]);
+    }
+
+    #[test]
+    fn links_step_with_tab_and_both_spellings_of_previous() {
+        assert_eq!(fed("tab"), ["view.goto direction=next target=link"]);
+        assert_eq!(fed("F"), ["view.goto direction=prev target=link"]);
+        assert_eq!(fed("shift-tab"), ["view.goto direction=prev target=link"]);
+    }
+
+    #[test]
+    fn ctrl_s_is_not_bound() {
+        assert!(fed("ctrl-s").is_empty());
+    }
+
+    #[test]
+    fn r_redraws_and_is_not_navigation() {
+        assert_eq!(fed("r"), ["view.redraw"]);
+    }
+
+    #[test]
+    fn capital_g_goes_to_a_line_and_bare_g_is_unbound() {
+        assert_eq!(fed("G"), ["view.goto target=line"]);
+        assert!(fed("g").is_empty());
+        assert_eq!(fed("ctrl-z"), ["term.suspend"]);
+    }
+
+    #[test]
+    fn n_searches_on_and_p_is_unbound() {
+        assert_eq!(fed("n"), ["search.next"]);
+        assert!(fed("p").is_empty());
+    }
+}

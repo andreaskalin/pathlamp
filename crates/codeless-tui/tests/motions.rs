@@ -368,10 +368,18 @@ fn emacs_profile_keys_move_by_block_and_heading() {
     ok(&mut view, "keys.profile", json!({"name": "emacs"}));
     feed(&mut view, "alt-}");
     assert_eq!(first_row(&mut view), "Intro one.");
+    feed(&mut view, "]");
+    assert_eq!(first_row(&mut view), "## Second");
+    feed(&mut view, "[");
+    assert_eq!(first_row(&mut view), "# Title");
     feed(&mut view, "alt-n");
     assert_eq!(first_row(&mut view), "## Second");
     feed(&mut view, "alt-p");
     assert_eq!(first_row(&mut view), "# Title");
+    feed(&mut view, "}");
+    assert_ne!(top(&mut view), 0);
+    feed(&mut view, "{");
+    assert_eq!(top(&mut view), 0);
     feed(&mut view, "alt-}");
     feed(&mut view, "alt-{");
     assert_eq!(top(&mut view), 0);

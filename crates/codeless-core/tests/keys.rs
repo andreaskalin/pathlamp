@@ -342,3 +342,86 @@ fn no_unmodified_key_suspends_in_vi() {
         }
     }
 }
+
+#[test]
+fn emacs_rows_are_tagged_profile_emacs_and_inherited_rows_base() {
+    let mut session = Session::new();
+    dispatch(&mut session, "keys.profile", json!({"name": "emacs"}));
+    let bindings = effective(&mut session, "document");
+    let emacs = [
+        ("ctrl-n", "view.scroll unit=line"),
+        ("d", "view.scroll unit=half_page"),
+        ("backspace", "view.scroll unit=page count=-1"),
+        ("]", "view.goto target=heading direction=next"),
+        ("alt-n", "view.goto target=heading direction=next"),
+        ("<", "view.goto target=top"),
+        ("G", "view.goto target=line"),
+        ("alt-g g", "view.goto target=line"),
+        ("tab", "view.goto target=link direction=next"),
+        ("F", "view.goto target=link direction=prev"),
+        ("shift-tab", "view.goto target=link direction=prev"),
+        ("n", "search.next"),
+        ("o", "hints.show"),
+        ("l", "nav.back"),
+        ("L", "nav.forward"),
+        ("t", "pane.toggle name=toc"),
+        ("ctrl-x o", "pane.focus direction=next"),
+        ("H", "pane.toggle name=history"),
+        ("v", "sel.start mode=char"),
+        ("c", "sel.yank target=location"),
+        (":", "prompt.open kind=command"),
+        ("alt-x", "prompt.open kind=command"),
+        ("ctrl-z", "term.suspend"),
+        ("r", "view.redraw"),
+    ];
+    for (keys, command) in emacs {
+        let (bound, origin, _) = find(&bindings, keys).unwrap_or_else(|| panic!("{keys}"));
+        assert_eq!(
+            (bound.as_str(), origin.as_str()),
+            (command, "profile:emacs"),
+            "{keys}"
+        );
+    }
+    for keys in ["f1", "down", "pgdn", "home", "q"] {
+        assert_eq!(find(&bindings, keys).unwrap().1, "base", "{keys}");
+    }
+    for keys in ["ctrl-s", "g", "ctrl-space"] {
+        assert!(find(&bindings, keys).is_none(), "{keys}");
+    }
+    assert!(
+        bindings
+            .iter()
+            .all(|b| b.2 == "base" || b.2 == "profile:emacs"),
+        "{bindings:?}"
+    );
+    for context in ["toc", "dir", "results"] {
+        let pane = effective(&mut session, context);
+        let (cmd, origin, from) = find(&pane, "/").unwrap();
+        assert_eq!(
+            (cmd.as_str(), origin.as_str(), from.as_str()),
+            ("prompt.open kind=find", "profile:emacs", context)
+        );
+        assert_eq!(find(&pane, "f").unwrap().0, "prompt.open kind=filter");
+    }
+    let select = effective(&mut session, "select");
+    assert_eq!(find(&select, "y").unwrap().0, "sel.yank target=selection");
+}
+
+#[test]
+fn no_emacs_binding_starts_with_ctrl_c_or_ctrl_h_and_no_unmodified_key_suspends() {
+    let mut session = Session::new();
+    dispatch(&mut session, "keys.profile", json!({"name": "emacs"}));
+    for context in [
+        "document", "toc", "dir", "results", "prompt", "hints", "select",
+    ] {
+        for (keys, command, _, _) in effective(&mut session, context) {
+            assert!(
+                !keys.starts_with("ctrl-c") && !keys.starts_with("ctrl-h"),
+                "{keys}"
+            );
+            if command == "term.suspend" {
+                assert_eq!(keys, "ctrl-z", "{context}");
+            }
+        }
+    }
+}

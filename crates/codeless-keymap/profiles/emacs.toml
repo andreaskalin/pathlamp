@@ -1,27 +1,86 @@
 # The emacs profile.
 # Schema: see base.toml.
+#
+# Every action has a primary binding on unmodified keys; the chords are
+# aliases. `ctrl-n`, `ctrl-p`, `alt-n` and `alt-p` are only aliases, since
+# zellij claims them. `ctrl-s` and `ctrl-space` are not bound, and no
+# binding starts with `ctrl-c` or `ctrl-h`. A bare `g` is not bound:
+# `G` goes to the last line, or to line N with a count. In a pane
+# (`toc`, `dir`, `results`), `f` and `/` open the filter and find
+# prompts; the rest falls through to `document`. `ctrl-z` has no bare
+# key: the command prompt (`:`) is its unmodified path.
 
 document = [
-    ["n", "view.scroll unit=line"],
-    ["p", "view.scroll unit=line count=-1"],
-    ["d", "view.scroll unit=half_page"],
-    ["u", "view.scroll unit=half_page count=-1"],
-    ["space", "view.scroll unit=page"],
-    ["/", "prompt.open kind=search direction=forward"],
-    ["enter", "view.follow"],
-    ["o", "hints.show"],
-    ["l", "nav.back"],
-    ["r", "nav.forward"],
     ["ctrl-n", "view.scroll unit=line"],
     ["ctrl-p", "view.scroll unit=line count=-1"],
+    ["d", "view.scroll unit=half_page"],
+    ["u", "view.scroll unit=half_page count=-1"],
+    ["ctrl-d", "view.scroll unit=half_page"],
+    ["ctrl-u", "view.scroll unit=half_page count=-1"],
+    ["space", "view.scroll unit=page"],
     ["ctrl-v", "view.scroll unit=page"],
+    ["backspace", "view.scroll unit=page count=-1"],
+    ["alt-v", "view.scroll unit=page count=-1"],
+    ["}", "view.goto target=block direction=next"],
+    ["{", "view.goto target=block direction=prev"],
     ["alt-}", "view.goto target=block direction=next"],
     ["alt-{", "view.goto target=block direction=prev"],
+    ["]", "view.goto target=heading direction=next"],
+    ["[", "view.goto target=heading direction=prev"],
     ["alt-n", "view.goto target=heading direction=next"],
     ["alt-p", "view.goto target=heading direction=prev"],
-    ["alt-v", "view.scroll unit=page count=-1"],
-    ["ctrl-s", "prompt.open kind=search direction=forward"],
-    ["ctrl-c t", "pane.toggle name=toc"],
-    ["ctrl-l", "view.redraw"],
+    ["%", "view.goto target=percent"],
+    ["<", "view.goto target=top"],
+    [">", "view.goto target=bottom"],
+    ["alt-<", "view.goto target=top"],
+    ["alt->", "view.goto target=bottom"],
+    ["G", "view.goto target=line"],
+    ["alt-g g", "view.goto target=line"],
+    ["tab", "view.goto target=link direction=next"],
+    ["F", "view.goto target=link direction=prev"],
+    ["shift-tab", "view.goto target=link direction=prev"],
+    ["/", "prompt.open kind=search direction=forward"],
+    ["?", "prompt.open kind=search direction=backward"],
+    ["n", "search.next"],
+    ["N", "search.prev"],
+    ["o", "hints.show"],
+    ["enter", "view.follow"],
+    ["l", "nav.back"],
+    ["L", "nav.forward"],
+    ["t", "pane.toggle name=toc"],
+    ["T", "pane.focus name=toc"],
+    ["-", "pane.toggle name=dir"],
+    ["ctrl-x d", "pane.toggle name=dir"],
+    ["w", "pane.focus direction=next"],
+    ["ctrl-x o", "pane.focus direction=next"],
+    ["H", "pane.toggle name=history"],
+    ["v", "sel.start mode=char"],
+    ["V", "sel.start mode=line"],
+    ["Y", "sel.yank target=line"],
+    ["c", "sel.yank target=location"],
+    [":", "prompt.open kind=command"],
+    ["alt-x", "prompt.open kind=command"],
     ["ctrl-z", "term.suspend"],
+    ["r", "view.redraw"],
+    ["ctrl-l", "view.redraw"],
+]
+
+toc = [
+    ["f", "prompt.open kind=filter"],
+    ["/", "prompt.open kind=find"],
+]
+
+dir = [
+    ["f", "prompt.open kind=filter"],
+    ["/", "prompt.open kind=find"],
+]
+
+results = [
+    ["f", "prompt.open kind=filter"],
+    ["/", "prompt.open kind=find"],
+]
+
+select = [
+    ["y", "sel.yank target=selection"],
+    ["alt-w", "sel.yank target=selection"],
 ]
