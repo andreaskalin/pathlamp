@@ -1,34 +1,75 @@
 # The vi profile.
 # Schema: see base.toml.
+#
+# Every action has a primary binding on unmodified keys; the Ctrl chords
+# are aliases. `g` is only ever a sequence prefix. In a pane (`toc`,
+# `dir`, `results`), `f` and `/` open the filter and find prompts; the
+# rest falls through to `document`. `ctrl-z` has no bare key: the
+# command prompt (`:`) is its unmodified path.
 
 document = [
     ["j", "view.scroll unit=line"],
     ["k", "view.scroll unit=line count=-1"],
     ["d", "view.scroll unit=half_page"],
     ["u", "view.scroll unit=half_page count=-1"],
+    ["ctrl-d", "view.scroll unit=half_page"],
+    ["ctrl-u", "view.scroll unit=half_page count=-1"],
     ["space", "view.scroll unit=page"],
     ["b", "view.scroll unit=page count=-1"],
     ["ctrl-f", "view.scroll unit=page"],
     ["ctrl-b", "view.scroll unit=page count=-1"],
-    ["g g", "view.goto target=line value=1"],
-    ["G", "view.goto target=line"],
-    ["%", "view.goto target=percent"],
     ["}", "view.goto target=block direction=next"],
     ["{", "view.goto target=block direction=prev"],
     ["] ]", "view.goto target=heading direction=next"],
     ["[ [", "view.goto target=heading direction=prev"],
+    ["%", "view.goto target=percent"],
+    ["g g", "view.goto target=line value=1"],
+    ["G", "view.goto target=line"],
+    ["tab", "view.goto target=link direction=next"],
+    ["F", "view.goto target=link direction=prev"],
+    ["shift-tab", "view.goto target=link direction=prev"],
     ["/", "prompt.open kind=search direction=forward"],
     ["?", "prompt.open kind=search direction=backward"],
     ["n", "search.next"],
     ["N", "search.prev"],
+    ["f", "hints.show"],
     ["enter", "view.follow"],
-    ["tab", "view.goto target=link direction=next"],
     ["H", "nav.back"],
     ["L", "nav.forward"],
+    ["ctrl-o", "nav.back"],
     ["t", "pane.toggle name=toc"],
+    ["T", "pane.focus name=toc"],
     ["-", "pane.toggle name=dir"],
-    ["ctrl-d", "view.scroll unit=half_page"],
-    ["ctrl-u", "view.scroll unit=half_page count=-1"],
-    ["ctrl-l", "view.redraw"],
+    ["w", "pane.focus direction=next"],
+    ["ctrl-w w", "pane.focus direction=next"],
+    ["g h", "pane.toggle name=history"],
+    ["g ?", "pane.toggle name=help"],
+    ["v", "sel.start mode=char"],
+    ["V", "sel.start mode=line"],
+    ["Y", "sel.yank target=line"],
+    ["g y", "sel.yank target=location"],
+    [":", "prompt.open kind=command"],
     ["ctrl-z", "term.suspend"],
+    ["Z Z", "session.close"],
+    ["r", "view.redraw"],
+    ["ctrl-l", "view.redraw"],
+]
+
+toc = [
+    ["f", "prompt.open kind=filter"],
+    ["/", "prompt.open kind=find"],
+]
+
+dir = [
+    ["f", "prompt.open kind=filter"],
+    ["/", "prompt.open kind=find"],
+]
+
+results = [
+    ["f", "prompt.open kind=filter"],
+    ["/", "prompt.open kind=find"],
+]
+
+select = [
+    ["y", "sel.yank target=selection"],
 ]

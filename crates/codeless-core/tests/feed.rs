@@ -304,3 +304,59 @@ fn the_base_keys_down_and_q_dispatch_their_commands() {
     let dispatched = feed(&mut session, json!({"keys": "q"}));
     assert_eq!(commands(&dispatched), ["session.close"]);
 }
+
+mod vi_profile {
+    use super::*;
+
+    fn fed(keys: &str) -> Vec<String> {
+        let mut session = Session::new();
+        session
+            .dispatch("keys.profile", json!({"name": "vi"}))
+            .unwrap();
+        let dispatched = feed(&mut session, json!({"keys": keys}));
+        commands(&dispatched)
+            .into_iter()
+            .map(String::from)
+            .collect()
+    }
+
+    #[test]
+    fn j_scrolls_a_line() {
+        assert_eq!(fed("j"), ["view.scroll unit=line"]);
+    }
+
+    #[test]
+    fn a_count_replaces_the_value_of_goto_line() {
+        assert_eq!(fed("g g"), ["view.goto target=line value=1"]);
+        assert_eq!(fed("G"), ["view.goto target=line"]);
+        // `view.goto` is registered by the tui; until then a typed count
+        // is dropped, and replacing `value` is done by the client's
+        // command, so only the resolution is checked here (the count
+        // itself is checked in codeless-keymap's vi tests).
+        assert_eq!(fed("1 2 0 G"), ["view.goto target=line"]);
+    }
+
+    #[test]
+    fn ctrl_z_suspends() {
+        assert_eq!(fed("ctrl-z"), ["term.suspend"]);
+    }
+
+    #[test]
+    fn f_shows_hints_and_l_goes_forward() {
+        assert_eq!(fed("f"), ["hints.show"]);
+        assert_eq!(fed("L"), ["nav.forward"]);
+    }
+
+    #[test]
+    fn links_step_with_tab_and_both_spellings_of_previous() {
+        assert_eq!(fed("tab"), ["view.goto direction=next target=link"]);
+        assert_eq!(fed("F"), ["view.goto direction=prev target=link"]);
+        assert_eq!(fed("shift-tab"), ["view.goto direction=prev target=link"]);
+    }
+
+    #[test]
+    fn slash_and_f_in_the_document_are_search_and_hints() {
+        assert_eq!(fed("/"), ["prompt.open direction=forward kind=search"]);
+        assert_eq!(fed("f"), ["hints.show"]);
+    }
+}

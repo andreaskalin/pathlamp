@@ -141,11 +141,15 @@ fn a_falling_through_context_reports_document_bindings_with_their_context() {
     let mut session = Session::new();
     let toc = effective(&mut session, "toc");
     assert_eq!(find(&toc, "pgdn").unwrap().2, "document");
-    // The dir context has no bindings of its own until nav 3 adds
-    // `enter` and `backspace`; it shows document's.
+    // The vi profile gives dir only the pane prompts `f` and `/` (nav 3
+    // adds `enter` and `backspace`); the rest is document's.
     let dir = effective(&mut session, "dir");
     assert_eq!(find(&dir, "pgdn").unwrap().2, "document");
-    assert!(dir.iter().all(|b| b.3 == "document"));
+    assert!(
+        dir.iter()
+            .all(|b| b.3 == "document" || matches!(b.0.as_str(), "f" | "/")),
+        "{dir:?}"
+    );
     assert!(effective(&mut session, "prompt").is_empty());
 }
 
@@ -276,6 +280,65 @@ fn the_base_layer_binds_the_safe_core_with_origin_base_in_every_profile() {
                 .unwrap_or_else(|| panic!("{keys} is not bound with {profile:?}"));
             assert_eq!(origin, "base", "{keys} with {profile:?}");
             assert_eq!(bound, command, "{keys} with {profile:?}");
+        }
+    }
+}
+
+#[test]
+fn vi_rows_are_tagged_profile_vi_and_inherited_rows_base() {
+    let mut session = Session::new();
+    dispatch(&mut session, "keys.profile", json!({"name": "vi"}));
+    let bindings = effective(&mut session, "document");
+    let vi = [
+        ("j", "view.scroll unit=line"),
+        ("g g", "view.goto target=line value=1"),
+        ("G", "view.goto target=line"),
+        ("tab", "view.goto target=link direction=next"),
+        ("F", "view.goto target=link direction=prev"),
+        ("shift-tab", "view.goto target=link direction=prev"),
+        ("f", "hints.show"),
+        ("L", "nav.forward"),
+        ("ctrl-z", "term.suspend"),
+        (":", "prompt.open kind=command"),
+        ("g ?", "pane.toggle name=help"),
+    ];
+    for (keys, command) in vi {
+        let (bound, origin, _) = find(&bindings, keys).unwrap_or_else(|| panic!("{keys}"));
+        assert_eq!((bound.as_str(), origin.as_str()), (command, "profile:vi"));
+    }
+    for keys in ["f1", "down", "pgdn", "home", "q"] {
+        assert_eq!(find(&bindings, keys).unwrap().1, "base", "{keys}");
+    }
+    assert!(
+        bindings
+            .iter()
+            .all(|b| b.2 == "base" || b.2 == "profile:vi"),
+        "{bindings:?}"
+    );
+    for context in ["toc", "dir", "results"] {
+        let pane = effective(&mut session, context);
+        let (cmd, origin, from) = find(&pane, "/").unwrap();
+        assert_eq!(
+            (cmd.as_str(), origin.as_str(), from.as_str()),
+            ("prompt.open kind=find", "profile:vi", context)
+        );
+        assert_eq!(find(&pane, "f").unwrap().0, "prompt.open kind=filter");
+    }
+    let select = effective(&mut session, "select");
+    assert_eq!(find(&select, "y").unwrap().0, "sel.yank target=selection");
+}
+
+#[test]
+fn no_unmodified_key_suspends_in_vi() {
+    let mut session = Session::new();
+    dispatch(&mut session, "keys.profile", json!({"name": "vi"}));
+    for context in [
+        "document", "toc", "dir", "results", "prompt", "hints", "select",
+    ] {
+        for (keys, command, _, _) in effective(&mut session, context) {
+            if command == "term.suspend" {
+                assert_eq!(keys, "ctrl-z", "{context}");
+            }
         }
     }
 }
