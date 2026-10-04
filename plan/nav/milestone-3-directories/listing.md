@@ -37,22 +37,22 @@ so that I can see what is there before I decide where to go.
 
 ## Acceptance criteria
 
-- [ ] `fs.list path=.` returns entries sorted directories first, then
+- [x] `fs.list path=.` returns entries sorted directories first, then
       case-insensitive natural order.
-- [ ] Entries include `kind`, and `size` and `mtime` for regular
+- [x] Entries include `kind`, and `size` and `mtime` for regular
       files.
-- [ ] A dotfile is excluded from `fs.list path=.` by default and
+- [x] A dotfile is excluded from `fs.list path=.` by default and
       included with `hidden=true`.
-- [ ] A file matched by `.gitignore` is included by default
+- [x] A file matched by `.gitignore` is included by default
       (`ignore=false`) and excluded with `ignore=true`.
-- [ ] An entry whose metadata cannot be read (a broken symbolic link)
+- [x] An entry whose metadata cannot be read (a broken symbolic link)
       appears in the result with `error` set, and `fs.list` still
       returns successfully. A subdirectory without read permission
       is listed as an ordinary entry.
-- [ ] `fs.list` of a path that does not exist is error 1001, and of
+- [x] `fs.list` of a path that does not exist is error 1001, and of
       a directory it may not read is error 1003: the per-entry rule
       does not apply to the listed directory itself.
-- [ ] `fs.stat path=…` on a single entry returns the same shape as
+- [x] `fs.stat path=…` on a single entry returns the same shape as
       the matching element of `fs.list`.
 
 ## Execution notes

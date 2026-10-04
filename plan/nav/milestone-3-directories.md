@@ -49,7 +49,7 @@ codeless ctl nav.breadcrumbs
 
 ## Stories
 
-* [ ] [Directory listing](milestone-3-directories/listing.md) — 5 pts
+* [x] [Directory listing](milestone-3-directories/listing.md) — 5 pts
 * [ ] [File classification](milestone-3-directories/classify.md) — 3 pts
 * [ ] [Directories as documents](milestone-3-directories/directory-document.md) — 5 pts
 * [ ] [Cursor memory](milestone-3-directories/cursor-memory.md) — 3 pts
