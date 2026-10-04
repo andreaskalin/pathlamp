@@ -208,12 +208,14 @@ proptest! {
             (any_context(), any_sequence(), "[a-z.]{1,8}( [a-z]{1,4}=[a-z0-9\"\\\\ ]{1,4})?"),
             0..24,
         ),
+        order in Just(Context::ALL.to_vec()).prop_shuffle(),
     ) {
-        // Rows grouped by context, in Context::ALL order, file order inside.
+        // Contexts are written in the generated `order`, rows in the
+        // generated order within each.
         let mut text = String::new();
         let mut expected = Vec::new();
         let mut layer = Layer::new();
-        for context in Context::ALL {
+        for context in order {
             let mine: Vec<_> = rows.iter().filter(|r| r.0 == context).collect();
             if mine.is_empty() {
                 continue;

@@ -20,9 +20,9 @@ pub struct RawEntry {
     pub command: String,
 }
 
-/// A loaded file: the layer it builds and its rows. Rows are grouped by
-/// context in [`Context::ALL`] order and keep the file's order within a
-/// context; when a sequence appears twice in a context, the later row
+/// A loaded file: the layer it builds and its rows, in the order of the
+/// file (a context's rows are together, since a TOML key appears once);
+/// when a sequence appears twice in a context, the later row
 /// is the one in `layer`.
 #[derive(Debug, Clone)]
 pub struct Loaded {
@@ -91,15 +91,11 @@ pub fn load(file: &str, text: &str) -> Result<Loaded, LoadError> {
     let table: toml::Table = text
         .parse()
         .map_err(|e: toml::de::Error| error(None, None, LoadErrorKind::Syntax(e.to_string())))?;
-    if let Some(name) = table.keys().find(|k| k.parse::<Context>().is_err()) {
-        return Err(error(Some(name), None, LoadErrorKind::UnknownContext));
-    }
     let mut layer = Layer::new();
     let mut entries = Vec::new();
-    for context in Context::ALL {
-        let name = context.name();
-        let Some(value) = table.get(name) else {
-            continue;
+    for (name, value) in &table {
+        let Ok(context) = name.parse::<Context>() else {
+            return Err(error(Some(name), None, LoadErrorKind::UnknownContext));
         };
         let toml::Value::Array(rows) = value else {
             return Err(error(Some(name), None, LoadErrorKind::NotRows));
