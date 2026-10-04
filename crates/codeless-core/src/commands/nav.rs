@@ -86,7 +86,8 @@ struct FollowParams {
 /// What `nav.follow` did, by `kind` (P14).
 #[derive(Serialize, JsonSchema)]
 struct FollowResult {
-    /// `location`: the target was opened.
+    /// `location`: the target was opened; `external`: the target is a URL,
+    /// returned and not opened.
     kind: &'static str,
     /// The new current location, for `kind = location`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -250,6 +251,13 @@ fn follow(open: &mut Open, id: &str) -> Result<FollowResult, Error> {
             format!("the current document has no link `{id}`"),
         )
     })?;
+    if codeless_nav::is_external_url(&link.target) {
+        return Ok(FollowResult {
+            kind: "external",
+            location: None,
+            url: Some(link.target.clone()),
+        });
+    }
     let resolved = resolve_target(&link.target, std::path::Path::new(&current.path));
     let path = resolved.path.to_string_lossy().into_owned();
     if !resolved.exists {

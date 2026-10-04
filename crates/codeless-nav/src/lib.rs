@@ -22,6 +22,47 @@ use codeless_model::Location;
 
 pub use marks::{InvalidName, Marks, PREVIOUS};
 
+/// The URL schemes a link target may have to count as an external URL
+/// rather than a path.
+pub const URL_SCHEMES: &[&str] = &["https", "http", "mailto", "ftp", "ftps"];
+
+/// Whether a link target is an external URL: one of [`URL_SCHEMES`]
+/// (case-insensitive) followed by `:`. `C:\x` and `file.md:12` are not.
+pub fn is_external_url(target: &str) -> bool {
+    target.split_once(':').is_some_and(|(scheme, _)| {
+        URL_SCHEMES
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(scheme))
+    })
+}
+
+#[cfg(test)]
+mod url_tests {
+    use super::is_external_url;
+
+    #[test]
+    fn known_schemes_are_urls() {
+        for t in ["https://a.b/c", "HTTP://x", "mailto:a@b.c", "ftp://h/f"] {
+            assert!(is_external_url(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn paths_are_not_urls() {
+        for t in [
+            "C:\\x",
+            "file.md:12",
+            "docs/a.md:12:3",
+            "other.md#a",
+            "https",
+            "httpsx:y",
+            "",
+        ] {
+            assert!(!is_external_url(t), "{t}");
+        }
+    }
+}
+
 /// How many entries a [`HistoryStack`] keeps; the oldest is evicted
 /// first. A constant until options exist.
 pub const CAPACITY: usize = 1000;

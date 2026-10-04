@@ -10,7 +10,8 @@ use serde_json::{Value, json};
 /// A project with `.git`, `main.md` holding the links below, and the
 /// files they point at. Links, in order: l1 other.md, l2 other.md#second-part,
 /// l3 other.md#no-such-heading, l4 #intro, l5 gone.md, l6 src.rs:3:2,
-/// l7 other.md#L2.
+/// l7 other.md#L2, l8 https://example.org/x, l9 mailto:a@b.c,
+/// l10 other.md:2.
 fn project(name: &str) -> PathBuf {
     let base = fs::canonicalize(std::env::temp_dir())
         .unwrap()
@@ -21,7 +22,7 @@ fn project(name: &str) -> PathBuf {
         base.join("main.md"),
         "# Intro\n\n[one](other.md) [two](other.md#second-part)\n\
          [three](other.md#no-such-heading) [four](#end)\n\
-         [five](gone.md) [six](src.rs:3:2) [seven](other.md#L2)\n\n\
+         [five](gone.md) [six](src.rs:3:2) [seven](other.md#L2) [eight](https://example.org/x) [nine](mailto:a@b.c) [ten](other.md:2)\n\n\
          padding\n\n# End\n",
     )
     .unwrap();
@@ -151,4 +152,34 @@ fn a_target_that_does_not_resolve_is_1001() {
 fn nothing_open_is_1001() {
     let mut s = Session::new();
     assert_eq!(error(&mut s, "l1").0, code::NOT_FOUND);
+}
+
+#[test]
+fn an_https_link_returns_the_url_and_sets_no_location() {
+    let (mut s, base) = opened("https");
+    let r = follow(&mut s, "l8");
+    assert_eq!(r["kind"], "external");
+    assert_eq!(r["url"], "https://example.org/x");
+    assert!(r.get("location").is_none());
+    assert_eq!(s.current_document().unwrap().path, p(&base, "main.md"));
+}
+
+#[test]
+fn following_an_external_link_leaves_the_history_alone() {
+    let (mut s, _) = opened("exthistory");
+    let before = call(&mut s, "nav.history", json!({}));
+    follow(&mut s, "l8");
+    follow(&mut s, "l9");
+    assert_eq!(call(&mut s, "nav.history", json!({})), before);
+}
+
+#[test]
+fn a_mailto_link_is_external_and_a_line_suffix_is_not() {
+    let (mut s, base) = opened("mailto");
+    let r = follow(&mut s, "l9");
+    assert_eq!(r["kind"], "external");
+    assert_eq!(r["url"], "mailto:a@b.c");
+    let r = follow(&mut s, "l10");
+    assert_eq!(r["kind"], "location");
+    assert_eq!(at(&r["location"]), (p(&base, "other.md"), 2));
 }
