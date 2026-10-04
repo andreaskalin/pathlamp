@@ -37,20 +37,20 @@ so that I don't lose my place among dozens of siblings.
 
 ## Acceptance criteria
 
-- [ ] The base layer binds `enter` → `dir.enter` and `backspace` →
+- [x] The base layer binds `enter` → `dir.enter` and `backspace` →
       `dir.up` in the `dir` context (keys 2 left them out until these
       commands exist); `keys.effective context=dir` shows both.
-- [ ] `dir.enter` on a directory entry opens it and pushes the
+- [x] `dir.enter` on a directory entry opens it and pushes the
       previous directory's location onto history.
-- [ ] `dir.up` from inside a subdirectory returns to the parent with
+- [x] `dir.up` from inside a subdirectory returns to the parent with
       the cursor on the subdirectory's entry, not the first entry.
-- [ ] `dir.up` on a directory opened directly with `dir.open` (never
+- [x] `dir.up` on a directory opened directly with `dir.open` (never
       entered) lands the cursor on the directory just left (P27); if
       that entry is not listed, on the remembered entry, else the first.
-- [ ] Entering `dir/hidden.txt` with the hidden-files toggle on, then
+- [x] Entering `dir/hidden.txt` with the hidden-files toggle on, then
       going up, then toggling hidden off and calling `dir.up` again
       still lands the cursor back on `dir` in the parent listing.
-- [ ] Property test: for any directory tree, `dir.enter` followed by
+- [x] Property test: for any directory tree, `dir.enter` followed by
       `dir.up` returns the cursor to the entry it was on before
       entering, at any nesting depth.
 
