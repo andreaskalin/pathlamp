@@ -3,15 +3,28 @@
 //! Pure; the commands that read files and report it are in `doc`,
 //! `nav` and `session`.
 
-use codeless_model::{Document, Location, View};
+use codeless_model::{Document, Link, Location, View};
 use codeless_nav::{HistoryStack, Marks};
 use codeless_text::Pos;
+
+/// What a link resolver says about a link's target.
+pub(crate) struct Resolution {
+    /// The target exists: its file, and the heading its `#slug` names.
+    pub(crate) exists: bool,
+}
+
+/// The extension point of `docs/architecture.md`, "Links come from
+/// providers": a function from a link and the document it is written
+/// in to what its target is.
+pub(crate) type LinkResolver = Box<dyn Fn(&Link, &Document) -> Resolution + Send>;
 
 /// The open documents, keyed by resolved absolute path (`docs/decisions.md`,
 /// P4: there are no ids), the current one, the current location, and
 /// the history of jumps between locations.
 #[derive(Default)]
 pub(crate) struct Open {
+    /// The registered link resolver, at most one; see [`LinkResolver`].
+    link_resolver: Option<LinkResolver>,
     /// In the order of last opening, so the last is the most recent.
     documents: Vec<Document>,
     current: Option<String>,
@@ -54,6 +67,16 @@ impl Open {
         self.history
             .push(self.location.clone(), destination.clone());
         self.move_to(destination)
+    }
+
+    /// Registers the link resolver, replacing any earlier one.
+    pub(crate) fn set_link_resolver(&mut self, resolver: LinkResolver) {
+        self.link_resolver = Some(resolver);
+    }
+
+    /// The registered link resolver, if any.
+    pub(crate) fn link_resolver(&self) -> Option<&LinkResolver> {
+        self.link_resolver.as_ref()
     }
 
     pub(crate) fn marks(&self) -> &Marks {

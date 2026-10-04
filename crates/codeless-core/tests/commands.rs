@@ -256,13 +256,8 @@ fn links_of_a_missing_file_is_1001_not_found() {
 
 #[test]
 fn links_rejects_unimplemented_parameters() {
-    for params in [
-        json!({"path": "a.md", "check": true}),
-        json!({"path": "a.md", "range": {}}),
-    ] {
-        let error = dispatch("doc.links", params).unwrap_err();
-        assert_eq!(error.code(), code::INVALID_PARAMS);
-    }
+    let error = dispatch("doc.links", json!({"path": "a.md", "range": {}})).unwrap_err();
+    assert_eq!(error.code(), code::INVALID_PARAMS);
 }
 
 #[test]

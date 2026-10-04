@@ -481,6 +481,26 @@ fn links_of_a_markdown_file_lists_id_kind_and_target() {
 }
 
 #[test]
+fn links_check_through_run_marks_the_broken_links_only() {
+    let output = run(&["doc.links", "path=fixtures/markdown/links.md", "check=true"]);
+    assert_eq!(output.status.code(), Some(0));
+    let result = stdout_json(&output);
+    let links = result["links"].as_array().unwrap();
+    assert!(links.iter().all(|l| l["broken"].is_boolean()));
+    let broken: Vec<&str> = links
+        .iter()
+        .filter(|l| l["broken"] == true)
+        .map(|l| l["target"].as_str().unwrap())
+        .collect();
+    assert!(broken.contains(&"docs/guide.md"), "{broken:?}");
+    assert!(broken.contains(&"img/pic.png"), "{broken:?}");
+    assert!(
+        !broken.iter().any(|t| t.starts_with("http")),
+        "external URLs are never broken: {broken:?}"
+    );
+}
+
+#[test]
 fn outline_of_idea_review_lists_headings_with_levels_in_order() {
     let output = run(&["doc.outline", "path=idea-review.md"]);
     assert_eq!(output.status.code(), Some(0));

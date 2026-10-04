@@ -3,14 +3,14 @@
 //! held in the session's [`Open`] state next to the location it records.
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_model::Location;
+use codeless_model::{Document, DocumentKind, Link, LinkKind, Location};
 use codeless_text::{Pos, PosSpec, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::{load, markdown_of};
+use super::doc::{load, markdown_of, parse};
 use super::fs::resolve_target;
-use super::open::Open;
+use super::open::{Open, Resolution};
 
 #[derive(Deserialize, JsonSchema)]
 struct GotoParams {
@@ -106,6 +106,10 @@ struct NoParams {}
 struct Empty {}
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry
+        .state_mut::<Open>()
+        .expect("doc registers the Open slot before nav")
+        .set_link_resolver(Box::new(resolve_link));
     registry.register_with_state(
         CommandSpec::new(
             "nav.goto",
@@ -240,6 +244,41 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok(Empty {})
         },
     )
+}
+
+/// The link resolver navigation registers (`doc.links check=true`): a
+/// target exists when `fs.resolve` finds it and, for a `#slug`, when
+/// the target markdown document has such a heading. External URLs are
+/// never looked up, and a footnote's target is an id, not a path.
+fn resolve_link(link: &Link, document: &Document) -> Resolution {
+    if link.kind == LinkKind::Footnote || codeless_nav::is_external_url(&link.target) {
+        return Resolution { exists: true };
+    }
+    let resolved = resolve_target(&link.target, std::path::Path::new(&document.path));
+    let exists = resolved.exists
+        && resolved
+            .anchor
+            .as_ref()
+            .is_none_or(|slug| has_heading(&resolved.path, document, slug));
+    Resolution { exists }
+}
+
+/// Whether the markdown document at `path` has a heading with `slug`.
+/// `current` stands for itself, as parsed as markdown; any other target
+/// that is not markdown (or cannot be read) has no headings to miss.
+fn has_heading(path: &std::path::Path, current: &Document, slug: &str) -> bool {
+    let headings_of = |document: &Document| {
+        codeless_markdown::outline(document)
+            .iter()
+            .any(|h| h.slug == slug)
+    };
+    if path == std::path::Path::new(&current.path) {
+        return headings_of(current);
+    }
+    match parse(&path.to_string_lossy()) {
+        Ok(target) if target.kind == DocumentKind::Markdown => headings_of(&target),
+        _ => true,
+    }
 }
 
 /// `nav.follow`: opens the target of the current document's link `id`.

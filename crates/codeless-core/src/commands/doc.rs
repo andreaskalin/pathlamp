@@ -128,11 +128,14 @@ struct TextResult {
 #[derive(Deserialize, JsonSchema)]
 struct LinksParams {
     /// The markdown file whose links to list. Omitted: the current
-    /// document. Parsed as markdown whatever the extension. `check` and
-    /// `range` are not implemented yet and are rejected as unknown
-    /// parameters.
+    /// document. Parsed as markdown whatever the extension. `range` is
+    /// not implemented yet and is rejected as an unknown parameter.
     #[serde(default)]
     path: Option<String>,
+    /// Ask the link resolver whether each link's target exists, and
+    /// report `broken` on every link. Default false.
+    #[serde(default)]
+    check: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -154,6 +157,10 @@ struct LinkEntry {
     title: Option<String>,
     /// Where the link is written in the file.
     source: Range,
+    /// Whether the target does not exist; present only under `check`.
+    /// Never true for an external URL, which is not looked up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    broken: Option<bool>,
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
@@ -200,12 +207,32 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Lists every link of a markdown file, or of the current document \
              when `path` is omitted, in document order: explicit, reference \
              and autolinks, images and footnote references, each with its \
-             id, kind, target and source range.",
+             id, kind, target and source range. With `check`, each link also \
+             has `broken`, from the registered link resolver: true when its \
+             target file, or the heading its `#slug` names, does not exist. \
+             External URLs are never looked up and are never broken. Without \
+             a link resolver, `check` is error 1004.",
         ),
         |open: &mut Open, p: LinksParams| {
             let document = markdown_of(open, p.path.as_deref())?;
+            let resolver = if p.check {
+                Some(open.link_resolver().ok_or_else(|| {
+                    Error::unavailable(
+                        "doc.no_link_resolver",
+                        "no link resolver is registered, so links cannot be checked",
+                    )
+                })?)
+            } else {
+                None
+            };
             let mut links = Vec::new();
-            collect_blocks(&document.blocks, &mut links);
+            let in_document = &document;
+            let check = resolver.map(|r| move |link: &Link| !r(link, in_document).exists);
+            collect_blocks(
+                &document.blocks,
+                check.as_ref().map(|c| c as &dyn Fn(&Link) -> bool),
+                &mut links,
+            );
             Ok(LinksResult { links })
         },
     )?;
@@ -425,7 +452,7 @@ fn io_error(path: &str, e: &io::Error) -> Error {
 }
 
 /// Reads a file and parses it by its detected kind: markdown or text.
-fn parse(path: &str) -> Result<Document, Error> {
+pub(super) fn parse(path: &str) -> Result<Document, Error> {
     Ok(parse_text(path, read(path)?))
 }
 
@@ -491,34 +518,33 @@ pub(crate) fn read_markdown(path: &str) -> Result<Document, Error> {
 
 /// The links of `blocks` with their spans' ranges, in the order of
 /// [`Document::links`].
-fn collect_blocks(blocks: &[Block], out: &mut Vec<LinkEntry>) {
+fn collect_blocks(
+    blocks: &[Block],
+    broken: Option<&dyn Fn(&Link) -> bool>,
+    out: &mut Vec<LinkEntry>,
+) {
     for b in blocks {
-        collect_spans(&b.spans, out);
+        collect_spans(&b.spans, broken, out);
         for cell in b.rows.iter().flatten() {
-            collect_spans(cell, out);
+            collect_spans(cell, broken, out);
         }
-        collect_blocks(&b.children, out);
+        collect_blocks(&b.children, broken, out);
     }
 }
 
-fn collect_spans(spans: &[Span], out: &mut Vec<LinkEntry>) {
+fn collect_spans(spans: &[Span], broken: Option<&dyn Fn(&Link) -> bool>, out: &mut Vec<LinkEntry>) {
     for s in spans {
-        if let Some(Link {
-            id,
-            target,
-            title,
-            kind,
-        }) = &s.link
-        {
+        if let Some(link) = &s.link {
             out.push(LinkEntry {
-                id: id.clone(),
-                kind: *kind,
-                target: target.clone(),
-                title: title.clone(),
+                id: link.id.clone(),
+                kind: link.kind,
+                target: link.target.clone(),
+                title: link.title.clone(),
                 source: s.source,
+                broken: broken.map(|b| b(link)),
             });
         }
-        collect_spans(&s.children, out);
+        collect_spans(&s.children, broken, out);
     }
 }
 
@@ -538,5 +564,60 @@ mod tests {
     fn sniff_survives_a_multibyte_char_at_the_cut() {
         let text = format!("{}\u{e9}\u{e9}", "x".repeat(SNIFF_BYTES - 1));
         assert!(!sniff_markdown(&text));
+    }
+
+    fn registry_with_resolver(resolver: Option<super::super::open::LinkResolver>) -> Registry {
+        let mut registry = Registry::new();
+        register(&mut registry).unwrap();
+        if let Some(resolver) = resolver {
+            registry
+                .state_mut::<Open>()
+                .unwrap()
+                .set_link_resolver(resolver);
+        }
+        registry
+    }
+
+    fn links_file(name: &str) -> String {
+        let path =
+            std::env::temp_dir().join(format!("codeless-doc-{name}-{}.md", std::process::id()));
+        std::fs::write(&path, "[a](a.md) [b](b.md)\n").unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn check_without_a_registered_resolver_is_1004() {
+        let mut registry = registry_with_resolver(None);
+        let error = registry
+            .dispatch(
+                "doc.links",
+                json!({"path": links_file("none"), "check": true}),
+            )
+            .unwrap_err();
+        assert_eq!(error.code(), 1004);
+        assert_eq!(error.kind(), "doc.no_link_resolver");
+    }
+
+    #[test]
+    fn without_check_the_resolver_is_not_asked() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        let mut registry = registry_with_resolver(Some(Box::new(move |_, _| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            super::super::open::Resolution { exists: false }
+        })));
+        let path = links_file("count");
+        for params in [json!({"path": path}), json!({"path": path, "check": false})] {
+            let result = registry.dispatch("doc.links", params).unwrap();
+            assert!(result["links"][0].get("broken").is_none());
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        let result = registry
+            .dispatch("doc.links", json!({"path": path, "check": true}))
+            .unwrap();
+        assert_eq!(result["links"][1]["broken"], true);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 }
