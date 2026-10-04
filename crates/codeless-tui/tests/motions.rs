@@ -450,3 +450,44 @@ fn motions_without_a_client_are_error_1006() {
         assert_eq!(error.kind(), "view.no_client", "{method}");
     }
 }
+
+#[test]
+fn a_typed_count_before_g_goes_to_that_line_with_the_vi_profile() {
+    let text = paragraphs(100);
+    let path = temp_file("count-g.md", &text);
+    let mut view = viewing(&path);
+    let dispatched = feed(&mut view, "1 2 0 G");
+    assert_eq!(dispatched.len(), 1, "{dispatched:?}");
+    assert_eq!(dispatched[0]["command"], "view.goto count=120 target=line");
+    assert_eq!(dispatched[0]["result"]["line"], 120);
+    assert_eq!(top(&mut view), 119);
+    // Without a count, `G` is the last line.
+    let dispatched = feed(&mut view, "G");
+    assert_eq!(dispatched[0]["command"], "view.goto target=line");
+    assert_eq!(top(&mut view), last_top(&text));
+}
+
+#[test]
+fn a_typed_count_before_g_g_replaces_the_value_one() {
+    let path = temp_file("count-gg.md", &paragraphs(100));
+    let mut view = viewing(&path);
+    let dispatched = feed(&mut view, "1 2 0 g g");
+    assert_eq!(
+        dispatched[0]["command"],
+        "view.goto count=120 target=line value=1"
+    );
+    assert_eq!(dispatched[0]["result"]["line"], 120);
+}
+
+#[test]
+fn a_typed_count_before_percent_goes_to_that_percent() {
+    let path = temp_file("count-percent.md", &paragraphs(61));
+    let mut view = viewing(&path);
+    let dispatched = feed(&mut view, "5 0 %");
+    assert_eq!(
+        dispatched[0]["command"],
+        "view.goto count=50 target=percent"
+    );
+    assert_eq!(dispatched[0]["result"]["line"], 61);
+    assert_eq!(first_row(&mut view), "Paragraph 31");
+}

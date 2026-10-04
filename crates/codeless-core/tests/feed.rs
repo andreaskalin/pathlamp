@@ -326,14 +326,11 @@ mod vi_profile {
     }
 
     #[test]
-    fn a_count_replaces_the_value_of_goto_line() {
+    fn g_and_g_g_resolve_to_goto_line() {
         assert_eq!(fed("g g"), ["view.goto target=line value=1"]);
         assert_eq!(fed("G"), ["view.goto target=line"]);
-        // `view.goto` is registered by the tui; until then a typed count
-        // is dropped, and replacing `value` is done by the client's
-        // command, so only the resolution is checked here (the count
-        // itself is checked in codeless-keymap's vi tests).
-        assert_eq!(fed("1 2 0 G"), ["view.goto target=line"]);
+        // A typed count reaches `view.goto` only where it is registered
+        // (P8); that is tested in codeless-tui's motions tests.
     }
 
     #[test]
