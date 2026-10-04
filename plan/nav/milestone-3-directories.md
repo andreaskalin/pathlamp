@@ -55,7 +55,7 @@ codeless ctl nav.breadcrumbs
 * [x] [Cursor memory](milestone-3-directories/cursor-memory.md) — 3 pts
 * [x] [Tree view model](milestone-3-directories/tree.md) — 5 pts
 * [x] [Filter and find](milestone-3-directories/filter-and-find.md) — 5 pts
-* [ ] [Breadcrumbs](milestone-3-directories/breadcrumbs.md) — 3 pts
+* [x] [Breadcrumbs](milestone-3-directories/breadcrumbs.md) — 3 pts
 * [ ] [Kinds of target](milestone-3-directories/target-kinds.md) — 3 pts
 
 Total: 32 pts

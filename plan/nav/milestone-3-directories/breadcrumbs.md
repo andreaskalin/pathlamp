@@ -26,14 +26,14 @@ so that I know where I am without scrolling up.
 
 ## Acceptance criteria
 
-- [ ] `nav.breadcrumbs` on a document three directories below the
+- [x] `nav.breadcrumbs` on a document three directories below the
       project root returns four path segments (the root plus three).
-- [ ] After `nav.update line=N` with `N` under an `h2` nested inside
+- [x] After `nav.update line=N` with `N` under an `h2` nested inside
       an `h1`, `nav.breadcrumbs` returns a `heading_trail` of length 2, outer heading
       first.
-- [ ] `nav.breadcrumbs` on an open `directory` document returns path
+- [x] `nav.breadcrumbs` on an open `directory` document returns path
       segments and an empty `heading_trail`.
-- [ ] `codeless ctl nav.breadcrumbs` exercises the command through
+- [x] `codeless ctl nav.breadcrumbs` exercises the command through
       the dispatcher, matching the milestone demo.
 
 ## Execution notes
