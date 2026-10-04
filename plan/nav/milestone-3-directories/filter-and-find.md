@@ -44,21 +44,21 @@ so that I can either shrink a long listing or scan through it quickly
 
 ## Acceptance criteria
 
-- [ ] `dir.filter text=.md` on a mixed directory leaves only
+- [x] `dir.filter text=.md` on a mixed directory leaves only
       markdown-named entries visible in the document.
-- [ ] `dir.filter text=` (empty) clears the filter, restoring every
+- [x] `dir.filter text=` (empty) clears the filter, restoring every
       entry and the session cursor is back on the entry it was on
       before the filter was applied.
-- [ ] `dir.find text=arch direction=next` moves the session cursor to the next
+- [x] `dir.find text=arch direction=next` moves the session cursor to the next
       visible entry whose name contains "arch", matching the milestone
       demo.
-- [ ] `dir.find direction=next` from the last matching entry wraps
+- [x] `dir.find direction=next` from the last matching entry wraps
       around to the first match; `dir.find direction=prev` from the
       first matching entry wraps around to the last.
-- [ ] After `dir.filter text=.md`, `dir.find text=readme
+- [x] After `dir.filter text=.md`, `dir.find text=readme
       direction=next` only considers the filtered (markdown) entries,
       ignoring a non-markdown file also named "readme".
-- [ ] `codeless ctl dir.filter text=.md` exercises the filter through
+- [x] `codeless ctl dir.filter text=.md` exercises the filter through
       the command line, matching the milestone demo.
 
 ## Execution notes
