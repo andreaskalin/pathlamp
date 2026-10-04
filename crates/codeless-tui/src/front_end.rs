@@ -67,6 +67,7 @@ impl FrontEnd for Client {
 
     fn dispatched(&mut self, session: &mut Session) -> bool {
         view::follow(session);
+        report_view(session);
         // Hints sit on top of the pane layer's entry, which pops only its
         // own: lift them off while the panes sync, put them back after.
         crate::hints::release(session);
@@ -93,6 +94,24 @@ impl FrontEnd for Client {
         let buffer = view::render(view, size);
         Client::present(self, buffer, full)
     }
+}
+
+/// Tells the session where the view is when it has moved since the
+/// session was last told (`nav.update`: cursor line and top line), so
+/// that a jump leaves a location that records the view and going back
+/// restores it, whatever command or key made the jump. What the session
+/// holds is left alone while the view stays where it is, so a client
+/// that reports for itself is not overwritten.
+fn report_view(session: &mut Session) {
+    let view = view_of(session);
+    let Some(position @ (line, top_line)) = view.position() else {
+        return;
+    };
+    if view.reported == Some(position) {
+        return;
+    }
+    view.reported = Some(position);
+    let _ = session.dispatch("nav.update", json!({ "line": line, "top_line": top_line }));
 }
 
 /// The URL a key's last command followed, when it was an external one:

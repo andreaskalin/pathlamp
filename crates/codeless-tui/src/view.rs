@@ -93,6 +93,9 @@ pub struct ViewState {
     /// The generation of the session's location the view last showed;
     /// see [`follow`].
     shown: u64,
+    /// The cursor line and top line the session was last told of, or
+    /// found in the location it showed ([`ViewState::position`]).
+    pub(crate) reported: Option<(usize, usize)>,
     /// Whether `view.resize` ran since the front end last looked; it
     /// asks for a full redraw.
     pub(crate) resized: bool,
@@ -124,6 +127,7 @@ impl Default for ViewState {
             message: None,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
             shown: 0,
+            reported: None,
             resized: false,
         }
     }
@@ -239,6 +243,20 @@ impl ViewState {
         self.cursor = self.cursor.clamp(self.top, last.max(self.top));
     }
 
+    /// The cursor's source line and the top line's, `None` without a
+    /// document.
+    pub(crate) fn position(&self) -> Option<(usize, usize)> {
+        Some((self.cursor_source_line()?, self.top_source_line()))
+    }
+
+    /// The source line the top layout line starts on, 1 without one.
+    pub(crate) fn top_source_line(&self) -> usize {
+        self.layout
+            .lines
+            .get(self.top)
+            .map_or(1, |line| line.source.start.line)
+    }
+
     /// The source line, from 1, that the cursor's layout line starts on;
     /// `None` while there is no document.
     pub(crate) fn cursor_source_line(&self) -> Option<usize> {
@@ -311,14 +329,16 @@ impl ViewState {
 
     /// Puts the top and the cursor on the first layout line that starts
     /// at or after source line `line` (from 1).
-    fn show_line(&mut self, line: usize) {
-        let index = self
-            .layout
-            .lines
-            .iter()
-            .position(|l| l.source.start.line >= line)
-            .unwrap_or(0);
-        self.top = index;
+    fn show_line(&mut self, line: usize, top_line: Option<usize>) {
+        let first_from = |view: &Self, line: usize| {
+            view.layout
+                .lines
+                .iter()
+                .position(|l| l.source.start.line >= line)
+                .unwrap_or(0)
+        };
+        let index = first_from(self, line);
+        self.top = top_line.map_or(index, |top_line| first_from(self, top_line));
         self.cursor = index;
         self.settle();
     }
@@ -375,7 +395,9 @@ pub fn follow(session: &mut Session) {
         return;
     }
     let document = session.current_document().cloned();
-    let line = session.current_location().map_or(1, |l| l.pos.line);
+    let location = session.current_location();
+    let line = location.map_or(1, |l| l.pos.line);
+    let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
     let view = view_state(session);
     view.shown = generation;
     match document {
@@ -389,10 +411,11 @@ pub fn follow(session: &mut Session) {
                     document.text.line_count(),
                 )
             });
-            view.show_line(line);
+            view.show_line(line, top_line);
         }
         None => view.clear(),
     }
+    view.reported = view.position();
 }
 
 fn view_state(session: &mut Session) -> &mut ViewState {

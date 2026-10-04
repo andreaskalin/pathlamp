@@ -65,14 +65,6 @@ pub(crate) fn move_focus(view: &mut ViewState, direction: Direction, rows: usize
     }
 }
 
-/// The source line the layout line `index` starts on, 1 without one.
-fn source_line(view: &ViewState, index: usize) -> usize {
-    view.layout
-        .lines
-        .get(index)
-        .map_or(1, |line| line.source.start.line)
-}
-
 /// Registers `view.follow`.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.register_with_context(
@@ -98,7 +90,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 ));
             };
             let line = view.cursor_source_line().unwrap_or(1);
-            let top_line = source_line(view, view.top);
+            let top_line = view.top_source_line();
             context.dispatch("nav.update", json!({ "line": line, "top_line": top_line }))?;
             let result = context.dispatch("nav.follow", json!({ "link": link }))?;
             if result["kind"] == "external" {
