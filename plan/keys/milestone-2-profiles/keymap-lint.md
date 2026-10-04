@@ -71,29 +71,29 @@ instead of relying on someone remembering the avoid-list by hand.
 
 ## Acceptance criteria
 
-- [ ] `codeless run keys.lint` against the current vi, emacs and less
+- [x] `codeless run keys.lint` against the current vi, emacs and less
       profiles exits 0 with an empty error list.
-- [ ] A profile with a command bound only via `ctrl-p` (no unmodified
+- [x] A profile with a command bound only via `ctrl-p` (no unmodified
       alternative) is reported as an error naming that command and
       context.
-- [ ] A profile binding `ctrl-h` and `backspace` to different commands
+- [x] A profile binding `ctrl-h` and `backspace` to different commands
       in the same context is reported as an error.
-- [ ] A profile binding a command only to `ctrl-s` is reported as an
+- [x] A profile binding a command only to `ctrl-s` is reported as an
       error (forbidden chord as sole binding).
-- [ ] A profile that binds line-down only to `down` (no letter) is
+- [x] A profile that binds line-down only to `down` (no letter) is
       reported as an error; the shipped profiles each have one.
-- [ ] A profile binding `ctrl-h` as a prefix (`ctrl-h m`) while
+- [x] A profile binding `ctrl-h` as a prefix (`ctrl-h m`) while
       `backspace` has another binding is reported as an error.
-- [ ] A TOML file with the same key twice in one context is reported
+- [x] A TOML file with the same key twice in one context is reported
       as an error naming the row.
-- [ ] `ctrl-z` → `term.suspend` and `ctrl-l` → `view.redraw` pass when
+- [x] `ctrl-z` → `term.suspend` and `ctrl-l` → `view.redraw` pass when
       `:` is bound to the command prompt, and `term.suspend` is
       reported as an error when it is not.
-- [ ] The informational report lists `ctrl-o`, `ctrl-p`, `ctrl-n`,
+- [x] The informational report lists `ctrl-o`, `ctrl-p`, `ctrl-n`,
       `ctrl-b`, `ctrl-g`, `ctrl-h`, `ctrl-s`, `ctrl-q` and `ctrl-t`
       among zellij-intercepted chords when a profile uses any of them
       as an alias.
-- [ ] A `cargo test` fails the build when any embedded profile has a
+- [x] A `cargo test` fails the build when any embedded profile has a
       lint error, so `cargo xtask ci` runs it; `codeless run keys.lint`
       has its own test of the command and its exit status.
 
