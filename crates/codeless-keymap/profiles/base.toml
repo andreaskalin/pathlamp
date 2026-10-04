@@ -16,12 +16,8 @@ document = [
     ["pgdn", "view.scroll unit=page"],
     ["home", "view.goto target=top"],
     ["end", "view.goto target=bottom"],
+    ["left", "nav.back"],
+    ["right", "nav.forward"],
     ["f1", "pane.toggle name=help"],
-    ["esc", "search.clear"],
     ["q", "session.close"],
-]
-
-dir = [
-    ["enter", "dir.enter"],
-    ["backspace", "dir.up"],
 ]

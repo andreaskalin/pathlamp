@@ -5,8 +5,8 @@
 //! bound to.
 
 use codeless_command::{
-    CommandSpec, Context as CommandContext, Error, Layer, RegisterError, Registry, Stability,
-    format_command_string, parse_command_string,
+    CommandInfo, CommandSpec, Context as CommandContext, Error, Layer, RegisterError, Registry,
+    Stability, format_command_string, parse_command_string,
 };
 use codeless_keymap::{
     Context, ContextStack, DEFAULT_PROFILE, Key, Layers, Outcome, PROFILE_NAMES, Resolution,
@@ -15,6 +15,7 @@ use codeless_keymap::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 use std::time::Duration;
 
 /// The keymap of a session: the layers plus the profiles that can be
@@ -181,7 +182,8 @@ fn resolve(state: &mut KeysState, key: Key) -> Fed {
     fed
 }
 
-/// Sets a typed count as the `count` parameter. A binding that already
+/// Sets a typed count as the `count` parameter (see `takes_count`: a
+/// command without one drops the count, so `5 q` quits). A binding that already
 /// has an integer `count` gets the product, so `5` then a key bound to
 /// `count=-1` gives `count=-5`; any other `count` is left for the
 /// command to reject.
@@ -205,8 +207,20 @@ fn apply_count(params: &mut Value, count: u32) {
 /// any typed count as `count`) and its result or error.
 pub type Ran = (String, Result<Value, Error>);
 
+/// Whether the command's parameters include `count`. A command that is
+/// not registered has no schema to say so, and gets no count.
+fn takes_count(info: Option<&CommandInfo>) -> bool {
+    info.is_some_and(|info| {
+        info.params_schema()
+            .get("properties")
+            .is_some_and(|properties| properties.get("count").is_some())
+    })
+}
+
 /// Runs the command a resolution is bound to, through `dispatch`.
+/// `info` looks a command up, to decide whether a typed count applies.
 fn run(
+    info: &dyn Fn(&str) -> bool,
     dispatch: &mut dyn FnMut(&str, Value) -> Result<Value, Error>,
     resolution: Resolution,
 ) -> Ran {
@@ -220,11 +234,20 @@ fn run(
             return (resolution.command, Err(error));
         }
     };
-    if let Some(count) = resolution.count {
+    if let Some(count) = resolution.count
+        && info(&method)
+    {
         apply_count(&mut params, count);
     }
     let command = format_command_string(&method, &params);
     (command, dispatch(&method, params))
+}
+
+/// [`run`] from inside a command handler.
+fn run_in(ctx: &mut CommandContext<'_, KeysState>, resolution: Resolution) -> Ran {
+    let counted = parse_command_string(&resolution.command)
+        .is_ok_and(|(method, _)| takes_count(ctx.command(&method)));
+    run(&|_| counted, &mut |m, p| ctx.dispatch(m, p), resolution)
 }
 
 impl From<Ran> for Dispatched {
@@ -250,25 +273,45 @@ pub struct KeyFeed {
 /// each of its keys, and runs what it resolves to through `registry`.
 pub(crate) fn feed_key(registry: &mut Registry, key: Key) -> KeyFeed {
     let fed = resolve(keys_state(registry), key);
+    let counted = counted_commands(registry, &fed.resolutions);
     let mut dispatch = |method: &str, params| registry.dispatch(method, params);
     KeyFeed {
         dispatched: fed
             .resolutions
             .into_iter()
-            .map(|resolution| run(&mut dispatch, resolution))
+            .map(|resolution| run(&|m| counted.contains(m), &mut dispatch, resolution))
             .collect(),
         pending_timeout: fed.pending_timeout,
     }
 }
 
+/// The methods of `resolutions` that are registered with a `count`
+/// parameter.
+fn counted_commands(registry: &Registry, resolutions: &[Resolution]) -> HashSet<String> {
+    resolutions
+        .iter()
+        .filter_map(|r| {
+            parse_command_string(&r.command)
+                .ok()
+                .map(|(method, _)| method)
+        })
+        .filter(|method| takes_count(registry.command(method)))
+        .collect()
+}
+
 /// The pending-sequence timeout elapsed: resolves the pending binding,
 /// if any, and runs it through `registry`.
 pub(crate) fn key_timeout(registry: &mut Registry) -> Vec<Ran> {
-    let resolution = keys_state(registry).resolver.timeout();
+    let resolution: Vec<Resolution> = keys_state(registry)
+        .resolver
+        .timeout()
+        .into_iter()
+        .collect();
+    let counted = counted_commands(registry, &resolution);
     let mut dispatch = |method: &str, params| registry.dispatch(method, params);
     resolution
         .into_iter()
-        .map(|resolution| run(&mut dispatch, resolution))
+        .map(|resolution| run(&|m| counted.contains(m), &mut dispatch, resolution))
         .collect()
 }
 
@@ -399,13 +442,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let mut dispatched = Vec::new();
             for key in keys {
                 for resolution in resolve(ctx.state_mut(), key).resolutions {
-                    dispatched.push(run(&mut |m, p| ctx.dispatch(m, p), resolution).into());
+                    dispatched.push(run_in(ctx, resolution).into());
                 }
             }
             if p.wait
                 && let Some(resolution) = ctx.state_mut().resolver.timeout()
             {
-                dispatched.push(run(&mut |m, p| ctx.dispatch(m, p), resolution).into());
+                dispatched.push(run_in(ctx, resolution).into());
             }
             Ok::<_, Error>(FeedResult { dispatched })
         },

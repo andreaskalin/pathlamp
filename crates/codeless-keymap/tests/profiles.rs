@@ -241,3 +241,17 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn base_binds_only_unmodified_keys_and_only_the_document_context() {
+    // Stands in for `keys.lint` until it exists.
+    let (_, text) = shipped_files()[0];
+    assert!(!text.contains("ctrl-") && !text.contains("alt-"));
+    let base = base();
+    assert!(base.entries.iter().all(|e| e.context == Context::Document));
+    for entry in &base.entries {
+        for key in entry.notation.split_whitespace() {
+            assert!(!key.contains('-'), "{} is modified", entry.notation);
+        }
+    }
+}

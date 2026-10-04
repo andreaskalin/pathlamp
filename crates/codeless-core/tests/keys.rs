@@ -141,13 +141,11 @@ fn a_falling_through_context_reports_document_bindings_with_their_context() {
     let mut session = Session::new();
     let toc = effective(&mut session, "toc");
     assert_eq!(find(&toc, "pgdn").unwrap().2, "document");
+    // The dir context has no bindings of its own until nav 3 adds
+    // `enter` and `backspace`; it shows document's.
     let dir = effective(&mut session, "dir");
-    assert_eq!(
-        find(&dir, "enter").unwrap(),
-        ("dir.enter".into(), "base".into(), "dir".into())
-    );
-    // `enter` in dir hides document's `enter` (view.follow in vi).
-    assert_eq!(dir.iter().filter(|b| b.0 == "enter").count(), 1);
+    assert_eq!(find(&dir, "pgdn").unwrap().2, "document");
+    assert!(dir.iter().all(|b| b.3 == "document"));
     assert!(effective(&mut session, "prompt").is_empty());
 }
 
@@ -251,4 +249,33 @@ fn the_less_profile_binds_g_to_line_1_so_a_count_goes_to_that_line() {
         find(&bindings, "g").unwrap().0,
         "view.goto target=line value=1"
     );
+}
+
+#[test]
+fn the_base_layer_binds_the_safe_core_with_origin_base_in_every_profile() {
+    let expected = [
+        ("down", "view.scroll unit=line"),
+        ("up", "view.scroll unit=line count=-1"),
+        ("pgdn", "view.scroll unit=page"),
+        ("pgup", "view.scroll unit=page count=-1"),
+        ("home", "view.goto target=top"),
+        ("end", "view.goto target=bottom"),
+        ("left", "nav.back"),
+        ("right", "nav.forward"),
+        ("q", "session.close"),
+        ("f1", "pane.toggle name=help"),
+    ];
+    let mut session = Session::new();
+    for profile in [None, Some("emacs"), Some("less"), Some("vi")] {
+        if let Some(name) = profile {
+            dispatch(&mut session, "keys.profile", json!({"name": name}));
+        }
+        let bindings = effective(&mut session, "document");
+        for (keys, command) in expected {
+            let (bound, origin, _) = find(&bindings, keys)
+                .unwrap_or_else(|| panic!("{keys} is not bound with {profile:?}"));
+            assert_eq!(origin, "base", "{keys} with {profile:?}");
+            assert_eq!(bound, command, "{keys} with {profile:?}");
+        }
+    }
 }

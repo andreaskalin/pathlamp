@@ -153,3 +153,24 @@ fn a_redraw_after_a_resize_repeats_its_frame() {
     event_loop.turn().unwrap();
     assert_eq!(last_bytes(&event_loop), resized);
 }
+
+#[test]
+fn a_typed_count_does_not_keep_q_from_quitting() {
+    let mut event_loop = started();
+    let sender = event_loop.sender();
+    sender.send(Event::Key(parse("5").unwrap())).unwrap();
+    sender.send(Event::Key(parse("q").unwrap())).unwrap();
+    assert_eq!(event_loop.turn().unwrap(), codeless_tui::Turn::Closed);
+}
+
+#[test]
+fn a_typed_count_reaches_view_scroll_as_its_count() {
+    let mut session = Session::with_extensions(&[codeless_tui::register]);
+    let result = session
+        .dispatch("keys.feed", json!({"keys": "5 down"}))
+        .unwrap();
+    assert_eq!(
+        result["dispatched"][0]["command"],
+        "view.scroll count=5 unit=line"
+    );
+}

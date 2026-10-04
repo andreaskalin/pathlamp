@@ -205,6 +205,11 @@ impl<S: 'static> Context<'_, S> {
         slot_mut(&mut self.registry.slots).expect("the slot was checked before the call")
     }
 
+    /// The registered command called `name`, if any.
+    pub fn command(&self, name: &str) -> Option<&CommandInfo> {
+        self.registry.command(name)
+    }
+
     /// Runs another command, exactly as [`Registry::dispatch`] would.
     /// A nested call that would exceed [`MAX_DISPATCH_DEPTH`] is error
     /// `1000`, kind `rpc.recursion_limit`.
@@ -354,6 +359,11 @@ impl Registry {
     /// The state slot of type `S` for changing between dispatches.
     pub fn state_mut<S: 'static>(&mut self) -> Option<&mut S> {
         slot_mut(&mut self.slots)
+    }
+
+    /// The registered command called `name`, if any.
+    pub fn command(&self, name: &str) -> Option<&CommandInfo> {
+        self.commands.get(name).map(|command| &command.info)
     }
 
     /// Every registered command, ordered by name.

@@ -2,9 +2,31 @@
 //! profile binds `g g` and `j` but not bare `g`; the `view.*` commands
 //! it binds to do not exist yet, so their dispatch reports `-32601`.
 
-use codeless_command::code;
+use codeless_command::{CommandSpec, Layer, RegisterError, Registry, Stability, code};
 use codeless_core::Session;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+#[derive(Deserialize, JsonSchema)]
+struct ScrollParams {
+    #[serde(default, rename = "unit")]
+    _unit: Option<String>,
+    #[serde(default, rename = "count")]
+    _count: Option<i64>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Empty {}
+
+/// `test.scroll`, standing in for `view.scroll` (registered by the tui,
+/// not the core): a command with a `count` parameter.
+fn scroll(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register(
+        CommandSpec::new("test.scroll", Layer::View, Stability::Internal, "Scrolls."),
+        |_: ScrollParams| Ok::<_, codeless_command::Error>(Empty {}),
+    )
+}
 
 fn feed(session: &mut Session, params: Value) -> Vec<Value> {
     let result = session.dispatch("keys.feed", params).unwrap();
@@ -71,16 +93,18 @@ fn wait_resolves_a_binding_that_is_also_a_prefix() {
 
 #[test]
 fn a_count_is_passed_as_the_count_parameter() {
-    let mut session = Session::new();
+    let mut session = Session::with_extensions(&[scroll]);
+    bind(&mut session, "j", "test.scroll unit=line");
     let dispatched = feed(&mut session, json!({"keys": "5 j"}));
-    assert_eq!(commands(&dispatched), ["view.scroll count=5 unit=line"]);
+    assert_eq!(commands(&dispatched), ["test.scroll count=5 unit=line"]);
 }
 
 #[test]
 fn a_count_multiplies_a_bound_count() {
-    let mut session = Session::new();
+    let mut session = Session::with_extensions(&[scroll]);
+    bind(&mut session, "k", "test.scroll unit=line count=-1");
     let dispatched = feed(&mut session, json!({"keys": "5 k"}));
-    assert_eq!(commands(&dispatched), ["view.scroll count=-5 unit=line"]);
+    assert_eq!(commands(&dispatched), ["test.scroll count=-5 unit=line"]);
 }
 
 #[test]
@@ -185,4 +209,98 @@ fn effective_shows_char_as_written() {
     assert!(result["bindings"].as_array().unwrap().iter().any(|b| {
         b["keys"] == "m <char>" && b["command"] == "mark.set name={char}" && b["origin"] == "user"
     }));
+}
+
+#[test]
+fn a_count_is_dropped_for_a_command_without_a_count_parameter() {
+    let mut session = Session::new();
+    let dispatched = feed(&mut session, json!({"keys": "5 q"}));
+    assert_eq!(commands(&dispatched), ["session.close"]);
+    assert!(dispatched[0].get("error").is_none(), "{dispatched:?}");
+    assert!(session.is_closed());
+}
+
+#[test]
+fn a_count_still_reaches_a_command_that_has_one() {
+    let mut session = Session::with_extensions(&[scroll]);
+    bind(&mut session, "j", "test.scroll unit=line");
+    let dispatched = feed(&mut session, json!({"keys": "5 j"}));
+    assert_eq!(commands(&dispatched), ["test.scroll count=5 unit=line"]);
+    assert!(dispatched[0].get("error").is_none(), "{dispatched:?}");
+}
+
+#[test]
+fn a_count_is_dropped_for_a_command_that_is_not_registered() {
+    // Without a registered command there is no parameter schema to
+    // consult, so no count is passed; the dispatch fails as an unknown
+    // method, not as an unknown parameter.
+    let mut session = Session::new();
+    bind(&mut session, "z", "no.such");
+    let dispatched = feed(&mut session, json!({"keys": "5 z"}));
+    assert_eq!(commands(&dispatched), ["no.such"]);
+    assert_eq!(dispatched[0]["error"]["code"], code::UNKNOWN_METHOD);
+}
+
+mod counts {
+    use super::*;
+    use codeless_keymap::{MAX_COUNT, load, shipped_files};
+    use proptest::prelude::*;
+
+    /// `123` as the keys `1 2 3`.
+    fn digits(count: u32) -> String {
+        count
+            .to_string()
+            .chars()
+            .map(String::from)
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    fn shipped_commands() -> Vec<String> {
+        let mut all: Vec<String> = shipped_files()
+            .into_iter()
+            .flat_map(|(file, text)| load(file, text).unwrap().entries)
+            .map(|entry| entry.command.replace("{char}", "x"))
+            .collect();
+        all.sort();
+        all.dedup();
+        all
+    }
+
+    proptest! {
+        #[test]
+        fn a_typed_count_never_makes_a_shipped_command_reject_a_parameter(
+            index in any::<prop::sample::Index>(),
+            count in 1..=MAX_COUNT,
+        ) {
+            let commands = shipped_commands();
+            let command = index.get(&commands);
+            let mut session = Session::with_extensions(&[scroll]);
+            bind(&mut session, "z", command);
+            let dispatched = feed(&mut session, json!({"keys": format!("{} z", digits(count))}));
+            prop_assert_eq!(dispatched.len(), 1);
+            if let Some(error) = dispatched[0].get("error") {
+                prop_assert_ne!(&error["kind"], "rpc.unknown_param", "{}", command);
+            }
+            // A command without a `count` parameter received none.
+            let ran = dispatched[0]["command"].as_str().unwrap();
+            let has_count = session
+                .registry()
+                .commands()
+                .find(|c| ran.starts_with(&format!("{} ", c.name())) || ran == c.name())
+                .is_some_and(|c| c.params_schema()["properties"].get("count").is_some());
+            if !has_count && !command.contains("count=") {
+                prop_assert!(!ran.contains("count="), "{}", ran);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_base_keys_down_and_q_dispatch_their_commands() {
+    let mut session = Session::new();
+    let dispatched = feed(&mut session, json!({"keys": "down"}));
+    assert_eq!(commands(&dispatched), ["view.scroll unit=line"]);
+    let dispatched = feed(&mut session, json!({"keys": "q"}));
+    assert_eq!(commands(&dispatched), ["session.close"]);
 }
