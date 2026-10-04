@@ -1,0 +1,126 @@
+//! Navigation: what the session remembers about where the reader has
+//! been. Pure logic over [`Location`]s; the commands that read files and
+//! hold the current location are in `codeless-core`.
+//!
+//! # History
+//!
+//! [`HistoryStack`] has browser semantics (vim's `jumpoptions=stack`):
+//! going back and then jumping somewhere new discards every entry ahead.
+//! Its entries include the current one, at [`index`](HistoryStack::index).
+//! Each move first rewrites that entry with the location being left, as
+//! the client last reported it, so going back restores what was on
+//! screen and not just the cursor.
+
+use codeless_model::Location;
+
+/// How many entries a [`HistoryStack`] keeps; the oldest is evicted
+/// first. A constant until options exist.
+pub const CAPACITY: usize = 1000;
+
+/// The session's navigation history: an ordered list of locations, the
+/// oldest first, and the index of the current one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HistoryStack {
+    entries: Vec<Location>,
+    /// Meaningless while `entries` is empty, else always in range.
+    index: usize,
+}
+
+impl HistoryStack {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Every entry, the oldest first.
+    pub fn entries(&self) -> &[Location] {
+        &self.entries
+    }
+
+    /// The index of the current entry; `None` when the stack is empty.
+    pub fn index(&self) -> Option<usize> {
+        (!self.is_empty()).then_some(self.index)
+    }
+
+    /// The current entry, as last written: a move rewrites it with the
+    /// location being left.
+    pub fn current(&self) -> Option<&Location> {
+        self.entries.get(self.index)
+    }
+
+    /// Makes `location` the one entry of an empty stack; does nothing to
+    /// a stack that has entries. Opening a document does this: it sets
+    /// the location without being a jump.
+    pub fn seed(&mut self, location: Location) {
+        if self.is_empty() {
+            self.entries.push(location);
+            self.index = 0;
+        }
+    }
+
+    /// The entry point of every jump. Rewrites the current entry with
+    /// `leaving`, the location being left (or, on an empty stack, makes
+    /// it the first entry), discards every entry after the current one,
+    /// appends `destination` and makes it current. Consecutive entries
+    /// at the same place ([`Location::same_place`]) are stored once, the
+    /// newer kept; past [`CAPACITY`] the oldest entries are evicted.
+    pub fn push(&mut self, leaving: Option<Location>, destination: Location) {
+        if let Some(leaving) = leaving {
+            if self.is_empty() {
+                self.seed(leaving);
+            } else {
+                self.entries[self.index] = leaving;
+                self.merge_with_previous();
+            }
+        }
+        self.entries.truncate(self.index + 1);
+        match self.entries.last_mut() {
+            Some(last) if last.same_place(&destination) => *last = destination,
+            _ => self.entries.push(destination),
+        }
+        let excess = self.entries.len().saturating_sub(CAPACITY);
+        self.entries.drain(..excess);
+        self.index = self.entries.len() - 1;
+    }
+
+    /// The entry `delta` steps from the current one (negative: back),
+    /// or `None` when there is none.
+    pub fn peek(&self, delta: i64) -> Option<&Location> {
+        self.entries.get(self.target(delta)?)
+    }
+
+    /// Moves `delta` entries (negative: back) and returns the entry
+    /// moved to. Before moving, the current entry is rewritten with
+    /// `leaving`, when there is one. When fewer than `delta` entries lie
+    /// in that direction, nothing changes and it returns `None`.
+    pub fn step(&mut self, leaving: Option<Location>, delta: i64) -> Option<&Location> {
+        let target = self.target(delta)?;
+        if let Some(leaving) = leaving {
+            self.entries[self.index] = leaving;
+        }
+        self.index = target;
+        self.entries.get(target)
+    }
+
+    fn target(&self, delta: i64) -> Option<usize> {
+        if self.is_empty() {
+            return None;
+        }
+        let target = i64::try_from(self.index).ok()?.checked_add(delta)?;
+        usize::try_from(target)
+            .ok()
+            .filter(|&t| t < self.entries.len())
+    }
+
+    /// After the current entry was rewritten: if the entry before it is
+    /// at the same place, the rewritten one replaces it.
+    fn merge_with_previous(&mut self) {
+        if self.index > 0 && self.entries[self.index - 1].same_place(&self.entries[self.index]) {
+            self.entries.remove(self.index - 1);
+            self.index -= 1;
+        }
+    }
+}

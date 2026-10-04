@@ -268,7 +268,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Opens a file and makes it the current document, moving the \
-             current location to its start. A path that is open already \
+             current location to its start. Opening is not a jump: it adds \
+             no history entry, except that an empty history gets the new \
+             location as its first. A path that is open already \
              keeps its document. The path is resolved to an absolute one, \
              which identifies the document; `-` reads standard input. \
              Publishes `doc.opened` with the path.",
@@ -276,26 +278,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         {
             let bus = bus.clone();
             move |open: &mut Open, p: OpenParams| {
-                let key = if p.path == STDIN {
-                    STDIN.to_string()
-                } else {
-                    resolve(&p.path)?
-                };
-                let document = match open.get(&key) {
-                    Some(existing) => existing.clone(),
-                    None if key == STDIN => {
-                        let mut bytes = Vec::new();
-                        io::Read::read_to_end(&mut io::stdin(), &mut bytes).map_err(|e| {
-                            Error::not_permitted(
-                                "doc.unreadable",
-                                format!("cannot read stdin: {e}"),
-                            )
-                        })?;
-                        parse_bytes(&key, &bytes)
-                    }
-                    None => parse(&key)?,
-                };
+                let document = load(open, &p.path)?;
                 let info = DocInfo::of(open.open(document));
+                open.seed_history();
                 bus.publish("doc.opened", json!({"path": info.path}));
                 Ok(info)
             }
@@ -359,6 +344,29 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 
 /// The path standing for standard input.
 const STDIN: &str = "-";
+
+/// The document `path` names, as `doc.open` keys it: the open one if
+/// its resolved path is open, else read from disk (or standard input
+/// for `-`) and parsed. Does not open it. The errors are those of
+/// [`read`].
+pub(super) fn load(open: &Open, path: &str) -> Result<Document, Error> {
+    let key = if path == STDIN {
+        STDIN.to_string()
+    } else {
+        resolve(path)?
+    };
+    match open.get(&key) {
+        Some(existing) => Ok(existing.clone()),
+        None if key == STDIN => {
+            let mut bytes = Vec::new();
+            io::Read::read_to_end(&mut io::stdin(), &mut bytes).map_err(|e| {
+                Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
+            })?;
+            Ok(parse_bytes(&key, &bytes))
+        }
+        None => parse(&key),
+    }
+}
 
 /// The current document, or `1001 doc.no_current`.
 fn current(open: &Open) -> Result<&Document, Error> {

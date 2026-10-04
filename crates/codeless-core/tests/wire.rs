@@ -26,8 +26,8 @@ fn a_request_gets_a_result_with_its_id() {
 fn a_command_error_is_an_error_response_with_its_id() {
     let response = respond(r#"{"jsonrpc":"2.0","id":7,"method":"nav.back"}"#).unwrap();
     assert_eq!(response["id"], 7);
-    assert_eq!(response["error"]["code"], -32601);
-    assert_eq!(response["error"]["data"]["kind"], "rpc.unknown_method");
+    assert_eq!(response["error"]["code"], 1002);
+    assert_eq!(response["error"]["data"]["kind"], "nav.no_history");
     assert!(response.get("result").is_none());
 }
 

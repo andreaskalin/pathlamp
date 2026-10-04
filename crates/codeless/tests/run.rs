@@ -122,7 +122,7 @@ fn parse_of_a_missing_file_exits_1_with_error_1001_on_stderr() {
 
 #[test]
 fn an_unknown_method_exits_1_with_error_minus_32601() {
-    let output = run(&["nav.back"]);
+    let output = run(&["no.such"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
     let error = stderr_json(&output);
@@ -268,7 +268,7 @@ fn batch_answers_every_line_and_skips_blank_ones() {
         "",
         "not json",
         "7",
-        r#"{"jsonrpc":"2.0","id":"x","method":"nav.back"}"#,
+        r#"{"jsonrpc":"2.0","id":"x","method":"no.such"}"#,
         r#"{"jsonrpc":"2.0","method":"rpc.ping"}"#,
         r#"{"jsonrpc":"2.0","id":2,"method":"doc.text","params":{"path":"fixtures/hostile/escape-sequences.txt"}}"#,
     ]
@@ -347,6 +347,10 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "keys.feed",
             "keys.profile",
             "keys.unbind",
+            "nav.back",
+            "nav.forward",
+            "nav.goto",
+            "nav.update",
             "rpc.discover",
             "rpc.ping",
             "session.close",

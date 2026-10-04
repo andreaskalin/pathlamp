@@ -9,6 +9,7 @@ mod doc;
 mod events;
 mod job;
 mod keys;
+mod nav;
 mod open;
 mod rpc;
 mod session;
@@ -22,12 +23,13 @@ pub(crate) use session::Closed;
 pub type Register = fn(&mut Registry) -> Result<(), RegisterError>;
 
 /// Each namespace's registration function.
-const NAMESPACES: [Register; 6] = [
+const NAMESPACES: [Register; 7] = [
     rpc::register,
     doc::register,
     events::register,
     job::register,
     keys::register,
+    nav::register,
     session::register,
 ];
 

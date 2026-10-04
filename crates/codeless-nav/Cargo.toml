@@ -1,0 +1,13 @@
+[package]
+name = "codeless-nav"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+codeless-model.workspace = true
+
+[dev-dependencies]
+codeless-text.workspace = true
+proptest.workspace = true

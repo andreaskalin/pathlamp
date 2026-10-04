@@ -167,6 +167,7 @@ dependencies = [
  "codeless-keymap",
  "codeless-markdown",
  "codeless-model",
+ "codeless-nav",
  "codeless-text",
  "proptest",
  "schemars",
@@ -214,6 +215,15 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "codeless-nav"
+version = "0.1.0"
+dependencies = [
+ "codeless-model",
+ "codeless-text",
+ "proptest",
 ]
 
 [[package]]

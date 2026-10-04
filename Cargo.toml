@@ -1,5 +1,5 @@
 [workspace]
-members = ["xtask", "crates/codeless-platform", "crates/codeless-text", "crates/codeless-model", "crates/codeless-command", "crates/codeless-core", "crates/codeless", "crates/codeless-keymap", "crates/codeless-markdown", "crates/codeless-ptytest", "crates/codeless-term", "crates/codeless-layout", "crates/codeless-theme", "crates/codeless-tui", "crates/codeless-rpc"]
+members = ["xtask", "crates/codeless-platform", "crates/codeless-text", "crates/codeless-model", "crates/codeless-command", "crates/codeless-core", "crates/codeless", "crates/codeless-keymap", "crates/codeless-markdown", "crates/codeless-ptytest", "crates/codeless-term", "crates/codeless-layout", "crates/codeless-theme", "crates/codeless-tui", "crates/codeless-rpc", "crates/codeless-nav"]
 resolver = "3"
 
 [workspace.package]
@@ -54,3 +54,4 @@ codeless-layout = { path = "crates/codeless-layout" }
 codeless-theme = { path = "crates/codeless-theme" }
 codeless-tui = { path = "crates/codeless-tui" }
 codeless-rpc = { path = "crates/codeless-rpc" }
+codeless-nav = { path = "crates/codeless-nav" }

@@ -1,12 +1,15 @@
 //! The session's navigation state: the open documents, which one is
-//! current, and the current location with its generation. Pure; the
-//! commands that read files and report it are in `doc` and `session`.
+//! current, the current location with its generation, and the history.
+//! Pure; the commands that read files and report it are in `doc`,
+//! `nav` and `session`.
 
-use codeless_model::{Document, Location};
+use codeless_model::{Document, Location, View};
+use codeless_nav::HistoryStack;
 use codeless_text::Pos;
 
 /// The open documents, keyed by resolved absolute path (`docs/decisions.md`,
-/// P4: there are no ids), the current one, and the current location.
+/// P4: there are no ids), the current one, the current location, and
+/// the history of jumps between locations.
 #[derive(Default)]
 pub(crate) struct Open {
     /// In the order of last opening, so the last is the most recent.
@@ -14,6 +17,7 @@ pub(crate) struct Open {
     current: Option<String>,
     location: Option<Location>,
     generation: u64,
+    history: HistoryStack,
 }
 
 impl Open {
@@ -22,6 +26,76 @@ impl Open {
     /// Opening an open path keeps the document it has, and counts as
     /// the most recent opening.
     pub(crate) fn open(&mut self, document: Document) -> &Document {
+        let path = self.insert(document);
+        self.make_current(Some(path));
+        self.documents.last().expect("a document was just pushed")
+    }
+
+    /// Seeds the history with the current location when the history is
+    /// empty: what `doc.open` does after opening, since opening is not a
+    /// jump.
+    pub(crate) fn seed_history(&mut self) {
+        if let Some(location) = &self.location {
+            self.history.seed(location.clone());
+        }
+    }
+
+    /// A jump: adds `document` as [`open`](Open::open) does, makes it
+    /// current at `pos`, and pushes the destination onto the history,
+    /// leaving the current location there. Raises the generation.
+    pub(crate) fn jump(&mut self, document: Document, pos: Pos) -> &Location {
+        let path = self.insert(document);
+        let destination = Location::new(path, pos);
+        self.history
+            .push(self.location.clone(), destination.clone());
+        self.move_to(destination)
+    }
+
+    /// The history entry `delta` steps away (negative: back), if any.
+    pub(crate) fn history_entry(&self, delta: i64) -> Option<&Location> {
+        self.history.peek(delta)
+    }
+
+    /// Moves `delta` steps through the history, leaving the current
+    /// location in the entry it leaves, and makes the entry reached the
+    /// current location, its document `document` (which must be at the
+    /// entry's path) added if it is not open. `None`, changing nothing,
+    /// when there is no such entry. Raises the generation.
+    pub(crate) fn step(&mut self, delta: i64, document: Document) -> Option<&Location> {
+        let destination = self.history.step(self.location.clone(), delta)?.clone();
+        debug_assert_eq!(destination.path, document.path);
+        self.insert(document);
+        Some(self.move_to(destination))
+    }
+
+    /// What the client reports (`nav.update`): sets the cursor and the
+    /// parts of the view it is given, keeping the rest. No history entry
+    /// and no new generation. Nothing to do with no current location.
+    pub(crate) fn update(
+        &mut self,
+        pos: Option<Pos>,
+        top_line: Option<usize>,
+        hscroll: Option<usize>,
+    ) {
+        let Some(location) = &mut self.location else {
+            return;
+        };
+        if let Some(pos) = pos {
+            location.pos = pos;
+        }
+        if top_line.is_some() || hscroll.is_some() {
+            let view = location.view.get_or_insert(View {
+                top_line: 1,
+                hscroll: 0,
+            });
+            view.top_line = top_line.unwrap_or(view.top_line);
+            view.hscroll = hscroll.unwrap_or(view.hscroll);
+        }
+    }
+
+    /// Adds `document` unless its path is open already, as the most
+    /// recent opening either way, and returns its path.
+    fn insert(&mut self, document: Document) -> String {
         let path = document.path.clone();
         match self.documents.iter().position(|d| d.path == path) {
             Some(index) => {
@@ -30,8 +104,7 @@ impl Open {
             }
             None => self.documents.push(document),
         }
-        self.make_current(Some(path));
-        self.documents.last().expect("a document was just pushed")
+        path
     }
 
     /// Closes the document at `path`; false when it is not open. If it
@@ -83,6 +156,14 @@ impl Open {
         });
         self.current = path;
         self.generation += 1;
+    }
+
+    /// Makes `location`'s document, which is open, current at
+    /// `location`, raising the generation.
+    fn move_to(&mut self, location: Location) -> &Location {
+        self.current = Some(location.path.clone());
+        self.generation += 1;
+        self.location.insert(location)
     }
 }
 
