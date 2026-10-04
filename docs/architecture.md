@@ -94,7 +94,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `codeless-highlight` | `Highlighter` trait and the syntect implementation; produces token classes, never colours | model |
 | `codeless-theme` | Element and token classes → abstract styles | model |
 | `codeless-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables | model, text |
-| `codeless-fs` | Directory listing, file classification, ignore rules, watching | — |
+| `codeless-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | — |
 | `codeless-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs |
 | `codeless-search` | In-document matching, project search, fuzzy matching | text, fs |
 | `codeless-command` | Command registry, dispatcher, parameter schemas, errors, event bus | — |
