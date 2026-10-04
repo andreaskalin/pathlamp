@@ -92,28 +92,28 @@ zellij's default configuration, alias only):
 
 ## Acceptance criteria
 
-- [ ] `codeless run keys.profile name=emacs` then
+- [x] `codeless run keys.profile name=emacs` then
       `codeless run keys.feed keys="o"` dispatches `hints.show`.
-- [ ] `keys.feed keys="l"` dispatches `nav.back`; `keys.feed
+- [x] `keys.feed keys="l"` dispatches `nav.back`; `keys.feed
       keys="L"` dispatches `nav.forward`.
-- [ ] `keys.feed keys="tab"` dispatches `view.goto target=link
+- [x] `keys.feed keys="tab"` dispatches `view.goto target=link
       direction=next`; `keys.feed keys="F"` and `keys.feed
       keys="shift-tab"` both dispatch `view.goto target=link
       direction=prev`.
-- [ ] `keys.feed keys="ctrl-s"` dispatches nothing in the emacs
+- [x] `keys.feed keys="ctrl-s"` dispatches nothing in the emacs
       profile, confirming `ctrl-s` is not bound at all.
-- [ ] `keys.feed keys="r"` dispatches `view.redraw`, not a navigation
+- [x] `keys.feed keys="r"` dispatches `view.redraw`, not a navigation
       command.
-- [ ] `keys.feed keys="G"` dispatches `view.goto target=line`;
+- [x] `keys.feed keys="G"` dispatches `view.goto target=line`;
       `keys.feed keys="g"` dispatches nothing; `keys.feed keys="ctrl-z"`
       dispatches `term.suspend`.
-- [ ] No binding in the emacs profile starts with `ctrl-c` or
+- [x] No binding in the emacs profile starts with `ctrl-c` or
       `ctrl-h`.
-- [ ] The phase-1 tests that used the placeholder emacs keys are
+- [x] The phase-1 tests that used the placeholder emacs keys are
       migrated and pass.
-- [ ] `codeless run keys.lint` reports zero errors for the emacs
+- [x] `codeless run keys.lint` reports zero errors for the emacs
       profile.
-- [ ] `codeless run keys.effective context=document` origin-tags every
+- [x] `codeless run keys.effective context=document` origin-tags every
       row of the table above as `profile:emacs`.
 
 ## Execution notes
