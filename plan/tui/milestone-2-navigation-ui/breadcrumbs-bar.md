@@ -28,13 +28,13 @@ opening the full history view.
 
 ## Acceptance criteria
 
-- [ ] `view.render` shows a one-line strip
+- [x] `view.render` shows a one-line strip
       listing the chain from `nav.breadcrumbs`, above the document
       text.
-- [ ] `view.info`'s `document` rows equal the screen rows minus the
+- [x] `view.info`'s `document` rows equal the screen rows minus the
       bar and the status line, and motions and the cursor margin use
       that count.
-- [ ] After each of three link follows in sequence, the strip shows
+- [x] After each of three link follows in sequence, the strip shows
       exactly the segments and heading trail `nav.breadcrumbs` returns
       for the then current document.
 
