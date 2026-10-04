@@ -49,21 +49,21 @@ implicit links all resolve targets the same way.
 
 ## Acceptance criteria
 
-- [ ] `fs.resolve target="architecture.md" from="docs/README.md"`
+- [x] `fs.resolve target="architecture.md" from="docs/README.md"`
       resolves against the document's own directory when a match
       exists there.
-- [ ] `fs.resolve target="docs/architecture.md" from="src/main.rs"`
+- [x] `fs.resolve target="docs/architecture.md" from="src/main.rs"`
       resolves against the project root when no directory-relative
       candidate exists.
-- [ ] `fs.resolve target="file.md#L10"` reports `pos.line = 10` and
+- [x] `fs.resolve target="file.md#L10"` reports `pos.line = 10` and
       no anchor; `fs.resolve target="file.md#usage"` reports `anchor
       = "usage"` and no `pos.line`.
-- [ ] `fs.resolve target="file.rs:12:5"` reports `pos = {line: 12,
+- [x] `fs.resolve target="file.rs:12:5"` reports `pos = {line: 12,
       col: 5}`, and `target="a%20b.md"` resolves against a file
       literally named `a b.md`.
-- [ ] `fs.resolve` on a target outside the project root sets
+- [x] `fs.resolve` on a target outside the project root sets
       `outside_root = true` and still returns the resolved path.
-- [ ] `fs.resolve` on a target matching nothing returns `exists =
+- [x] `fs.resolve` on a target matching nothing returns `exists =
       false`, not an error.
 
 ## Execution notes
