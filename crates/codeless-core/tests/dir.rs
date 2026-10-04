@@ -339,14 +339,8 @@ fn enter_opens_the_directory_under_the_cursor_and_pushes_history() {
 }
 
 #[test]
-fn enter_needs_a_directory_entry_under_the_cursor() {
+fn enter_needs_a_directory_with_an_entry_under_the_cursor() {
     let (mut session, base) = opened("enter-bad");
-    cursor_on(&mut session, "big.txt");
-    assert_eq!(
-        session.dispatch("dir.enter", json!({})).unwrap_err().code(),
-        1001
-    );
-    assert_eq!(current_path(&mut session), base.to_string_lossy());
     let empty = base.join("sub");
     call(&mut session, "dir.open", json!({"path": empty}));
     assert_eq!(
@@ -358,12 +352,144 @@ fn enter_needs_a_directory_entry_under_the_cursor() {
         "doc.open",
         json!({"path": base.join("small.md")}),
     );
+    assert_eq!(
+        session.dispatch("dir.enter", json!({})).unwrap_err().code(),
+        1001
+    );
+    let mut bare = Session::new();
     for method in ["dir.enter", "dir.up"] {
-        assert_eq!(
-            session.dispatch(method, json!({})).unwrap_err().code(),
-            1001
-        );
+        assert_eq!(bare.dispatch(method, json!({})).unwrap_err().code(), 1001);
     }
+}
+
+fn history_len(session: &mut Session) -> usize {
+    call(session, "nav.history", json!({}))["entries"]
+        .as_array()
+        .unwrap()
+        .len()
+}
+
+#[test]
+fn up_from_a_markdown_file_opens_its_directory_on_the_file() {
+    let (mut session, base) = opened("up-file");
+    call(
+        &mut session,
+        "nav.goto",
+        json!({"path": base.join("mid.rs")}),
+    );
+    let before = history_len(&mut session);
+    let result = call(&mut session, "dir.up", json!({}));
+    assert_eq!(result["location"]["path"], json!(base));
+    assert_eq!(history_len(&mut session), before + 1);
+    let line = names(&mut session)
+        .iter()
+        .position(|n| n == "mid.rs")
+        .unwrap()
+        + 1;
+    assert_eq!(cursor_line(&mut session) as usize, line);
+    call(
+        &mut session,
+        "nav.goto",
+        json!({"path": base.join("small.md")}),
+    );
+    call(&mut session, "dir.up", json!({}));
+    assert_eq!(cursor_line(&mut session), 5);
+}
+
+#[test]
+fn up_from_a_file_not_listed_falls_back_to_the_first_entry() {
+    let (mut session, base) = opened("up-hidden");
+    call(
+        &mut session,
+        "nav.goto",
+        json!({"path": base.join(".hidden")}),
+    );
+    call(&mut session, "dir.up", json!({}));
+    assert_eq!(cursor_line(&mut session), 1);
+}
+
+#[test]
+fn enter_on_a_file_entry_opens_the_file_and_back_returns_to_the_entry() {
+    let (mut session, base) = opened("enter-file");
+    cursor_on(&mut session, "small.md");
+    let before = history_len(&mut session);
+    let result = call(&mut session, "dir.enter", json!({}));
+    assert_eq!(result["location"]["path"], json!(base.join("small.md")));
+    assert_eq!(result["location"]["pos"]["line"], 1);
+    assert_eq!(
+        current_path(&mut session),
+        base.join("small.md").to_string_lossy()
+    );
+    assert_eq!(history_len(&mut session), before + 1);
+    let back = call(&mut session, "nav.back", json!({}));
+    assert_eq!(back["path"], json!(base));
+    assert_eq!(cursor_line(&mut session), 5);
+}
+
+#[test]
+fn enter_on_a_binary_file_entry_is_refused_and_changes_nothing() {
+    let (mut session, base) = opened("enter-binary");
+    fs::write(base.join("blob.bin"), [0u8, 159, 146, 150, 0, 1, 2]).unwrap();
+    call(&mut session, "dir.toggle_hidden", json!({"enabled": false}));
+    cursor_on(&mut session, "blob.bin");
+    let before = call(&mut session, "session.info", json!({}));
+    let history = history_len(&mut session);
+    let error = session
+        .dispatch("dir.enter", json!({}))
+        .expect_err("binary file");
+    assert_eq!(error.code(), 1003);
+    assert_eq!(error.kind(), "fs.binary_file");
+    assert_eq!(call(&mut session, "session.info", json!({})), before);
+    assert_eq!(history_len(&mut session), history);
+}
+
+#[test]
+fn enter_on_an_image_entry_is_refused_with_its_size() {
+    let (mut session, base) = opened("enter-image");
+    let png = [
+        0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0,
+        0, 3, 0, 0, 0, 2, 8, 6, 0, 0, 0,
+    ];
+    fs::write(base.join("pic.png"), png).unwrap();
+    call(&mut session, "dir.toggle_hidden", json!({"enabled": false}));
+    cursor_on(&mut session, "pic.png");
+    let history = history_len(&mut session);
+    let error = session.dispatch("dir.enter", json!({})).expect_err("image");
+    assert_eq!(error.code(), 1003);
+    assert_eq!(error.kind(), "fs.image");
+    assert_eq!(current_path(&mut session), base.to_string_lossy());
+    assert_eq!(history_len(&mut session), history);
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+    /// For any file entry, `dir.enter` then `dir.up` lands on it.
+    #[test]
+    fn enter_then_up_lands_on_the_entry(
+        names in proptest::collection::btree_set("[a-z][a-z0-9_]{0,6}\\.(txt|md|rs)", 2..8),
+        pick in 0usize..8,
+    ) {
+        let base = project("prop");
+        let names: Vec<String> = names.into_iter().collect();
+        for name in &names {
+            fs::write(base.join(name), "text\n").unwrap();
+        }
+        let mut session = Session::new();
+        call(&mut session, "dir.open", json!({"path": base}));
+        let name = names[pick % names.len()].clone();
+        cursor_on(&mut session, &name);
+        let line = cursor_line(&mut session);
+        call(&mut session, "dir.enter", json!({}));
+        call(&mut session, "dir.up", json!({}));
+        proptest::prop_assert_eq!(cursor_line(&mut session), line);
+        proptest::prop_assert_eq!(names_at(&mut session, line), name);
+        let _ = fs::remove_dir_all(&base);
+    }
+}
+
+fn names_at(session: &mut Session, line: u64) -> String {
+    names(session)[line as usize - 1].clone()
 }
 
 #[test]

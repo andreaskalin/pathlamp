@@ -14,6 +14,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use super::nav::{Readable, START, readable_file};
 use super::open::{DirView, Filter, Open};
 
 #[derive(Deserialize, JsonSchema)]
@@ -123,6 +124,18 @@ fn key(by: By) -> SortKey {
         By::Mtime => SortKey::Mtime,
         By::Kind => SortKey::Kind,
     }
+}
+
+/// Error 1003 for `dir.enter` on an image entry: reported, not opened.
+fn image_refusal(path: &str, width: Option<u32>, height: Option<u32>) -> Error {
+    let mut error = Error::not_permitted("fs.image", format!("`{path}` is an image"))
+        .with_data("path", path.into());
+    if let (Some(width), Some(height)) = (width, height) {
+        error = error
+            .with_data("width", width.into())
+            .with_data("height", height.into());
+    }
+    error
 }
 
 fn list_error(path: &str, e: &io::Error) -> Error {
@@ -321,11 +334,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Opens the directory entry under the cursor (the entry on the \
              current location's line) as the current document, and records \
              the entry against the directory left, for `dir.up`. A jump: it \
-             is pushed onto the history like `nav.goto`. The cursor goes to \
-             the entry remembered for the directory opened, else the first. \
-             The current document is not a directory, or the cursor is on \
-             no entry or on a file (which `nav.follow` opens): error 1001. \
-             Returns the new `location`.",
+             is pushed onto the history like `nav.goto`. A directory entry \
+             opens as a directory, the cursor going to the entry remembered \
+             for it, else the first. A file entry opens the file as \
+             `nav.follow` does, at its start; a binary file is refused, \
+             error 1003 `fs.binary_file`, and an image is not opened, \
+             error 1003 with `data.kind` `fs.image` and the `path`, and \
+             `width` and `height` in pixels when its header gives them; \
+             nothing changes then. The current document is not a \
+             directory, or the cursor is on no entry: error 1001. Returns \
+             the new `location`.",
         ),
         |open: &mut Open, _: NoParams| {
             let (document, view) = current_directory(open)?;
@@ -335,16 +353,22 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let entry = line
                 .checked_sub(1)
                 .and_then(|i| codeless_nav::rows(&visible).get(i).map(|r| r.1))
-                .filter(|e| e.is_dir_like)
-                .ok_or_else(|| {
-                    Error::not_found("dir.no_entry", "the cursor is not on a directory entry")
-                })?;
+                .ok_or_else(|| Error::not_found("dir.no_entry", "the cursor is not on an entry"))?;
             let name = entry.name.clone();
             let target = std::fs::canonicalize(&entry.path)
                 .map_err(|e| list_error(&entry.path.to_string_lossy(), &e))?
                 .to_string_lossy()
                 .into_owned();
-            let location = go(open, &target, None)?;
+            let location = if entry.is_dir_like {
+                go(open, &target, None)?
+            } else {
+                match readable_file(open, Path::new(&target), &target)? {
+                    Readable::Image { width, height } => {
+                        return Err(image_refusal(&target, width, height));
+                    }
+                    Readable::Document(file) => open.jump(*file, START).clone(),
+                }
+            };
             open.cursor_memory_mut().remember(&directory, &name);
             Ok::<GoResult, Error>(GoResult { location })
         },
@@ -354,16 +378,17 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "dir.up",
             Layer::Session,
             Stability::Unstable,
-            "Opens the parent of the open directory document as the current \
-             document, a jump pushed onto the history. The cursor goes to \
-             the directory just left; when that is not listed (hidden, \
-             hidden off), the entry `dir.enter` last left the parent \
+            "Opens the parent of the current document, a directory or a \
+             file, as the current document, a jump pushed onto the history. \
+             The cursor goes to the directory or file just left; when that \
+             is not listed (hidden, hidden off), the entry `dir.enter` last left the parent \
              through, else the first entry. At the filesystem root: error 1002, \
-             `data.kind` `dir.at_root`. The current document is not a \
-             directory: error 1001. Returns the new `location`.",
+             `data.kind` `dir.at_root`. With no document open: error 1001. Returns the new `location`.",
         ),
         |open: &mut Open, _: NoParams| {
-            let (document, _) = current_directory(open)?;
+            let document = open.current().ok_or_else(|| {
+                Error::not_found("dir.no_directory", "no document is open")
+            })?;
             let parent = codeless_nav::parent_directory(&document.path).ok_or_else(|| {
                 Error::nothing_to_do("dir.at_root", "the directory is the filesystem root")
             })?;

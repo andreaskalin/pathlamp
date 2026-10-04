@@ -616,6 +616,35 @@ fn up_from_a_directory_lands_on_the_entry_it_was_entered_from_over_ctl() {
 }
 
 #[test]
+fn up_from_a_file_over_ctl_opens_its_directory_on_the_file() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    ctl(&["nav.goto", "path=README.md"]);
+    let up = ctl(&["dir.up"]);
+    let text = ctl(&["doc.text"]);
+    let line = text["text"]
+        .as_str()
+        .unwrap()
+        .split('\n')
+        .position(|name| name == "README.md")
+        .expect("the repository root has README.md")
+        + 1;
+    assert_eq!(up["location"]["pos"]["line"], line);
+}
+
+#[test]
 fn filter_and_find_a_directory_over_ctl() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");

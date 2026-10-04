@@ -428,17 +428,17 @@ fn follow(open: &mut Open, id: &str) -> Result<FollowResult, Error> {
             ..FollowResult::new("directory")
         });
     }
-    if codeless_fs::is_image(&resolved.path) {
-        let size = codeless_fs::image_size_of(&resolved.path).ok().flatten();
-        return Ok(FollowResult {
-            path: Some(path),
-            width: size.map(|s| s.0),
-            height: size.map(|s| s.1),
-            ..FollowResult::new("image")
-        });
-    }
-    refuse_binary(&resolved.path, &path)?;
-    let document = load(open, &path)?;
+    let document = match readable_file(open, &resolved.path, &path)? {
+        Readable::Image { width, height } => {
+            return Ok(FollowResult {
+                path: Some(path),
+                width,
+                height,
+                ..FollowResult::new("image")
+            });
+        }
+        Readable::Document(document) => *document,
+    };
     let pos = match (&resolved.anchor, resolved.pos) {
         (Some(slug), _) => {
             let headings = codeless_markdown::outline(&codeless_markdown::parse(
@@ -462,6 +462,36 @@ fn follow(open: &mut Open, id: &str) -> Result<FollowResult, Error> {
         location: Some(open.jump(document, pos).clone()),
         ..FollowResult::new("location")
     })
+}
+
+/// What a local file is, for opening it.
+pub(super) enum Readable {
+    /// An image (by extension), not opened; its size when the header says.
+    Image {
+        width: Option<u32>,
+        height: Option<u32>,
+    },
+    /// A text file, loaded.
+    Document(Box<Document>),
+}
+
+/// The file at `file` (shown as `path`) ready to open: an image is
+/// reported, a binary file refused (error 1003 `fs.binary_file`), any
+/// other file loaded. Shared by `nav.follow` and `dir.enter`.
+pub(super) fn readable_file(
+    open: &Open,
+    file: &std::path::Path,
+    path: &str,
+) -> Result<Readable, Error> {
+    if codeless_fs::is_image(file) {
+        let size = codeless_fs::image_size_of(file).ok().flatten();
+        return Ok(Readable::Image {
+            width: size.map(|s| s.0),
+            height: size.map(|s| s.1),
+        });
+    }
+    refuse_binary(file, path)?;
+    load(open, path).map(|d| Readable::Document(Box::new(d)))
 }
 
 /// Error 1003 `fs.binary_file` when the file at `path` classifies as
