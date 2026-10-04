@@ -69,20 +69,20 @@ zellij's default configuration, alias only):
 
 ## Acceptance criteria
 
-- [ ] `codeless run keys.profile name=less` then
+- [x] `codeless run keys.profile name=less` then
       `codeless run keys.feed keys="y"` dispatches
       `view.scroll unit=line count=-1`; `keys.feed keys="space"` and
       `keys.feed keys="f"` both dispatch `view.scroll unit=page`.
-- [ ] `keys.feed keys="&"` dispatches `search.filter_lines`.
-- [ ] `keys.feed keys="m a"` dispatches `mark.set name="a"`;
+- [x] `keys.feed keys="&"` dispatches `search.filter_lines`.
+- [x] `keys.feed keys="m a"` dispatches `mark.set name="a"`;
       `keys.feed keys="' a"` dispatches `mark.jump name="a"`; `m 7`
       dispatches `mark.set name="7"`.
-- [ ] `keys.feed keys="esc u"` dispatches `search.clear`; with
+- [x] `keys.feed keys="esc u"` dispatches `search.clear`; with
       `wait=true`, a lone `esc` dispatches nothing.
-- [ ] `keys.feed keys="ctrl-z"` dispatches `term.suspend`.
-- [ ] `codeless run keys.effective context=document` shows no binding
+- [x] `keys.feed keys="ctrl-z"` dispatches `term.suspend`.
+- [x] `codeless run keys.effective context=document` shows no binding
       for `t`, `T` or `v`.
-- [ ] `codeless run keys.lint` reports zero errors for the less
+- [x] `codeless run keys.lint` reports zero errors for the less
       profile.
 
 ## Execution notes

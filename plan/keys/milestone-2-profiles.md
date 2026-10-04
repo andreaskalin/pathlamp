@@ -77,7 +77,7 @@ On kitty → et → zellij → bash:
 * [x] [Base layer](milestone-2-profiles/base-layer.md) — 3 pts
 * [x] [vi profile](milestone-2-profiles/vi-profile.md) — 5 pts
 * [x] [emacs profile](milestone-2-profiles/emacs-profile.md) — 5 pts
-* [ ] [less profile](milestone-2-profiles/less-profile.md) — 3 pts
+* [x] [less profile](milestone-2-profiles/less-profile.md) — 3 pts
 * [ ] [Keymap lint](milestone-2-profiles/keymap-lint.md) — 5 pts
 
 Total: 26 pts
