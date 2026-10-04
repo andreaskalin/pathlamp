@@ -363,3 +363,49 @@ fn stream_prints_the_response_then_events_as_they_arrive() {
     child.kill().unwrap();
     child.wait().unwrap();
 }
+
+#[test]
+fn the_history_demo_runs_over_ctl() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    let line = |location: &Value| location["pos"]["line"].as_u64().unwrap();
+    let a = fs::canonicalize(repo_root().join("fixtures/markdown/prompt.md")).unwrap();
+    let b = fs::canonicalize(repo_root().join("fixtures/markdown/idea-review.md")).unwrap();
+    let (a, b) = (a.to_str().unwrap(), b.to_str().unwrap());
+    ctl(&["doc.open", &format!("path={a}")]);
+    ctl(&["nav.goto", &format!("path={b}"), "line=40"]);
+    let back = ctl(&["nav.back"]);
+    assert_eq!((back["path"].as_str().unwrap(), line(&back)), (a, 1));
+    let forward = ctl(&["nav.forward"]);
+    assert_eq!((forward["path"].as_str().unwrap(), line(&forward)), (b, 40));
+    let history = ctl(&["nav.history"]);
+    let listed: Vec<String> = history["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            format!(
+                "{} {}:{}",
+                e["index"],
+                e["location"]["path"].as_str().unwrap(),
+                line(&e["location"])
+            )
+        })
+        .collect();
+    assert_eq!(listed, [format!("0 {a}:1"), format!("1 {b}:40")]);
+    assert_eq!(history["index"], 1);
+    let jumped = ctl(&["nav.jump", "index=0"]);
+    assert_eq!((jumped["path"].as_str().unwrap(), line(&jumped)), (a, 1));
+}
