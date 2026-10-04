@@ -421,8 +421,8 @@ fn a_location_serialises_without_its_absent_hints() {
     );
     let full = Location {
         anchor: Some(Anchor {
-            slug: Some("intro".into()),
-            snippet: Some("Hello".into()),
+            heading_slug: Some("intro".into()),
+            snippet: "Hello".into(),
         }),
         view: Some(View {
             top_line: 3,
@@ -432,4 +432,98 @@ fn a_location_serialises_without_its_absent_hints() {
     };
     let back: Location = serde_json::from_value(serde_json::to_value(&full).unwrap()).unwrap();
     assert_eq!(back, full);
+}
+
+fn at(path: &str, line: usize, col: usize) -> Location {
+    Location::new(
+        path,
+        codeless_text::Pos {
+            offset: line * 100 + col,
+            line,
+            col,
+        },
+    )
+}
+
+#[test]
+fn a_full_location_round_trips_through_json_text() {
+    let full = Location {
+        anchor: Some(Anchor {
+            heading_slug: Some("intro".into()),
+            snippet: "Hello".into(),
+        }),
+        view: Some(View {
+            top_line: 3,
+            hscroll: 4,
+        }),
+        ..at("/a/b.md", 7, 2)
+    };
+    let text = serde_json::to_string(&full).unwrap();
+    assert_eq!(serde_json::from_str::<Location>(&text).unwrap(), full);
+}
+
+#[test]
+fn a_location_without_hints_stays_without_them() {
+    let bare = at("/a/b.md", 7, 2);
+    let text = serde_json::to_string(&bare).unwrap();
+    let back: Location = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.anchor, None);
+    assert_eq!(back.view, None);
+    assert_eq!(back, bare);
+}
+
+#[test]
+fn same_path_and_line_is_the_same_place() {
+    let mut other = at("/a/b.md", 7, 40);
+    other.pos.offset = 9999;
+    other.view = Some(View {
+        top_line: 1,
+        hscroll: 5,
+    });
+    other.anchor = Some(Anchor {
+        heading_slug: None,
+        snippet: "x".into(),
+    });
+    let first = at("/a/b.md", 7, 2);
+    assert_ne!(first, other);
+    assert!(first.same_place(&other));
+    assert!(other.same_place(&first));
+}
+
+#[test]
+fn another_line_or_path_is_not_the_same_place() {
+    assert!(!at("/a/b.md", 7, 2).same_place(&at("/a/b.md", 8, 2)));
+    assert!(!at("/a/b.md", 7, 2).same_place(&at("/a/c.md", 7, 2)));
+}
+
+fn arb_location() -> impl Strategy<Value = Location> {
+    let anchor = proptest::option::of((proptest::option::of(".*"), ".*").prop_map(
+        |(heading_slug, snippet)| Anchor {
+            heading_slug,
+            snippet,
+        },
+    ));
+    let view = proptest::option::of(
+        (any::<usize>(), any::<usize>()).prop_map(|(top_line, hscroll)| View { top_line, hscroll }),
+    );
+    (
+        ".*",
+        (any::<usize>(), any::<usize>(), any::<usize>()),
+        anchor,
+        view,
+    )
+        .prop_map(|(path, (offset, line, col), anchor, view)| Location {
+            path,
+            pos: codeless_text::Pos { offset, line, col },
+            anchor,
+            view,
+        })
+}
+
+proptest! {
+    #[test]
+    fn a_location_round_trips_through_json(location in arb_location()) {
+        let text = serde_json::to_string(&location).unwrap();
+        prop_assert_eq!(serde_json::from_str::<Location>(&text).unwrap(), location);
+    }
 }

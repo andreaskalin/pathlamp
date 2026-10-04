@@ -374,6 +374,13 @@ impl Location {
             view: None,
         }
     }
+
+    /// Whether both locations are the same place for de-duplication:
+    /// equal `path` and `pos.line`. `col`, `offset`, `anchor` and `view`
+    /// are ignored; `==` still compares every field.
+    pub fn same_place(&self, other: &Location) -> bool {
+        self.path == other.path && self.pos.line == other.pos.line
+    }
 }
 
 /// How to find a place again after its file changed: the nearest
@@ -381,9 +388,8 @@ impl Location {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Anchor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slug: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub snippet: Option<String>,
+    pub heading_slug: Option<String>,
+    pub snippet: String,
 }
 
 /// What a client showed: a 1-based source line (not a screen row, so it
