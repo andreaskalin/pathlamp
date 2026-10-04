@@ -159,3 +159,30 @@ fn a_typed_count_resolves_with_g_and_percent() {
         assert_eq!(resolved[0].count, Some(count), "{keys}");
     }
 }
+
+#[test]
+fn the_directory_pane_enters_goes_up_and_returns_to_the_document() {
+    let table = [
+        ("enter", "dir.enter"),
+        ("l", "dir.enter"),
+        ("right", "dir.enter"),
+        ("backspace", "dir.up"),
+        ("h", "dir.up"),
+        ("left", "dir.up"),
+    ];
+    for (keys, command) in table {
+        assert_eq!(resolve(Context::Dir, keys), [command], "{keys}");
+    }
+    // `esc u` falls through from the document, so a lone `esc` waits
+    // for the sequence timeout before it returns to the document.
+    assert_eq!(
+        less_layers().bindings(Context::Dir).lookup(&ks("esc")),
+        Lookup::Both("pane.focus name=document")
+    );
+    // Moving falls through to the document.
+    assert_eq!(resolve(Context::Dir, "j"), resolve(Context::Document, "j"));
+    assert_eq!(
+        resolve(Context::Dir, "down"),
+        resolve(Context::Document, "down")
+    );
+}

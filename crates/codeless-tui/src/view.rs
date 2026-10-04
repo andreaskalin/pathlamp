@@ -132,6 +132,11 @@ impl DocView {
         self.cursor = 0;
     }
 
+    /// The id of the session's document shown, if any.
+    pub(crate) fn id(&self) -> Option<&str> {
+        self.identity.as_ref().map(|(id, _)| id.as_str())
+    }
+
     /// Shows no document.
     fn clear(&mut self) {
         self.document = None;
@@ -255,9 +260,14 @@ pub struct ViewState {
     /// The message the status line shows; sanitised when drawn.
     pub(crate) message: Option<String>,
     pub(crate) theme: Theme,
-    /// The generation of the session's location the view last showed;
-    /// see [`follow`].
-    shown: u64,
+    /// The generation of the session's location the view last showed,
+    /// `None` to show it again; see [`follow`]. It starts at the
+    /// session's first, 0: a document a client opened itself is not
+    /// replaced until the session moves.
+    shown: Option<u64>,
+    /// Whether the session's current document is a directory, as
+    /// [`follow`] last saw it.
+    dir_current: bool,
     /// The cursor line and top line the session was last told of, or
     /// found in the location it showed ([`DocView::position`]).
     pub(crate) reported: Option<(usize, usize)>,
@@ -286,7 +296,8 @@ impl Default for ViewState {
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
             message: None,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
-            shown: 0,
+            shown: Some(0),
+            dir_current: false,
             reported: None,
             resized: false,
         }
@@ -301,21 +312,67 @@ impl ViewState {
 
     /// The view that shows the session's current document, which the
     /// motions, the cursor, links, hints and the view report act on:
-    /// the document area's, until the directory pane shows the current
-    /// directory (P29).
+    /// the directory pane's while it has focus and the current document
+    /// is a directory, else the document area's (P29).
     pub(crate) fn active(&self) -> &DocView {
-        &self.area
+        if self.dir_shown() {
+            &self.dir
+        } else {
+            &self.area
+        }
     }
 
     /// The view that shows the session's current document, to move in;
     /// see [`ViewState::active`].
     pub(crate) fn active_mut(&mut self) -> &mut DocView {
-        &mut self.area
+        if self.dir_shown() {
+            &mut self.dir
+        } else {
+            &mut self.area
+        }
+    }
+
+    /// Whether the directory pane shows the session's current document.
+    fn dir_shown(&self) -> bool {
+        self.dir_current && self.panes.is_focused(crate::dir_pane::NAME)
     }
 
     /// The document area's view, whatever is current.
     pub(crate) fn area(&self) -> &DocView {
         &self.area
+    }
+
+    /// The directory pane's view: the current directory while the pane
+    /// has focus, else the last one it showed.
+    pub(crate) fn dir(&self) -> &DocView {
+        &self.dir
+    }
+
+    /// Whether the session's current document is a directory.
+    pub(crate) fn dir_current(&self) -> bool {
+        self.dir_current
+    }
+
+    /// The file the document area shows, as the path, the cursor's
+    /// source line and the top line's; `None` when the area shows no
+    /// document of the session's.
+    pub(crate) fn area_file(&self) -> Option<(String, usize, usize)> {
+        self.area.id()?;
+        let (line, top_line) = self.area.position()?;
+        Some((self.area.path.clone()?, line, top_line))
+    }
+
+    /// Empties the document area: the directory it showed moves to the
+    /// directory pane at the next [`follow`].
+    pub(crate) fn clear_area(&mut self) {
+        self.area.clear();
+        self.refollow();
+    }
+
+    /// Makes the next [`follow`] lay the session's current document out
+    /// again in the active view, though the session has not moved.
+    pub(crate) fn refollow(&mut self) {
+        self.shown = None;
     }
 
     /// Attaches a client of `size`, or changes the size of the attached
@@ -401,6 +458,18 @@ impl ViewState {
         Ok(height.saturating_sub(1))
     }
 
+    /// The rows the active view has: the document rows, less the
+    /// directory pane's title while that pane shows the current
+    /// document.
+    pub(crate) fn active_rows(&self) -> Result<usize, Error> {
+        let rows = self.doc_rows()?;
+        Ok(if self.dir_shown() {
+            rows.saturating_sub(1)
+        } else {
+            rows
+        })
+    }
+
     /// The margin in effect on `rows` rows of document.
     pub(crate) fn effective_margin(&self, rows: usize) -> usize {
         self.margin.min(rows.saturating_sub(1) / 2)
@@ -472,6 +541,12 @@ impl ViewState {
 /// with no current document the view is empty. Otherwise the view is
 /// untouched. The document itself belongs to the session (`doc.open`).
 ///
+/// While the directory pane is open, focus follows the document (P29):
+/// a directory made current while the area shows a file (`nav.back`
+/// into a listing) focuses the pane, and a file made current while the
+/// pane has focus (`dir.enter` on a file) returns focus to the
+/// document.
+///
 /// The document is the session's (`Session::current_document`): it is
 /// not read again, so a deleted file or standard input still shows.
 /// The outline for the `toc` pane (`doc.outline`) is read only when
@@ -482,7 +557,7 @@ impl ViewState {
 /// When `session` was built without [`register`].
 pub fn follow(session: &mut Session) {
     let generation = session.generation();
-    if view_state(session).shown == generation {
+    if view_state(session).shown == Some(generation) {
         return;
     }
     let document = session.current_document().cloned();
@@ -490,8 +565,14 @@ pub fn follow(session: &mut Session) {
     let line = location.map_or(1, |l| l.pos.line);
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
     let view = view_state(session);
-    view.shown = generation;
+    view.shown = Some(generation);
     let before = view.area.identity.clone();
+    view.dir_current = document
+        .as_ref()
+        .is_some_and(|d| serde_json::to_value(d.kind).is_ok_and(|kind| kind == "directory"));
+    if let Some(document) = &document {
+        crate::dir_pane::follow_focus(view, &document.id);
+    }
     match document {
         Some(document) => {
             let options = LayoutOptions::default();
@@ -511,7 +592,7 @@ pub fn follow(session: &mut Session) {
         None => view.active_mut().clear(),
     }
     view.relayout();
-    if let Ok(rows) = view.doc_rows() {
+    if let Ok(rows) = view.active_rows() {
         view.active_mut().show_line(line, top_line, rows);
     }
     view.reported = view.active().position();

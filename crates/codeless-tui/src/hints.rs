@@ -180,7 +180,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |context: &mut Context<'_, ViewState>, _: NoParams| {
             let view = context.state_mut();
-            let rows = view.doc_rows()?;
+            let rows = view.active_rows()?;
             let ids: Vec<String> = visible_links(view.active(), rows)
                 .into_iter()
                 .map(|(id, _)| id.to_owned())

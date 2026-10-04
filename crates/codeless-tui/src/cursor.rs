@@ -46,7 +46,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              client is attached.",
         ),
         |view: &mut ViewState, p: CursorParams| {
-            let rows = view.doc_rows()?;
+            let rows = view.active_rows()?;
             if let Some(line) = p.line {
                 let line = usize::try_from(line.max(1)).unwrap_or(usize::MAX);
                 let shown = view.active_mut();

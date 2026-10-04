@@ -131,7 +131,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              Error 1006 (view.no_client) when no client is attached.",
         ),
         |view: &mut ViewState, p: ScrollParams| {
-            let height = view.doc_rows()?;
+            let height = view.active_rows()?;
             let step = match p.unit {
                 Unit::Line => 1,
                 Unit::HalfPage => (height / 2).max(1),
@@ -168,7 +168,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (view.no_client) when no client is attached.",
         ),
         |view: &mut ViewState, p: GotoParams| {
-            let height = view.doc_rows()?;
+            let height = view.active_rows()?;
             let view = view.active_mut();
             let last_top = view.last_top(height);
             match p.target {

@@ -54,11 +54,17 @@ toc = [
     ["enter", "pane.focus name=document"],
 ]
 
-# A directory document: enter a directory, go up to its parent.
+# The directory pane: enter an entry, go up to the parent, and `esc`
+# back to the document. The rest falls through to `document`.
 dir = [
     ["enter", "dir.enter"],
+    ["l", "dir.enter"],
+    ["right", "dir.enter"],
     ["backspace", "dir.up"],
     ["ctrl-h", "dir.up"],
+    ["h", "dir.up"],
+    ["left", "dir.up"],
+    ["esc", "pane.focus name=document"],
 ]
 
 # Link hints: every key typed is one key of a label; `esc` ends them.

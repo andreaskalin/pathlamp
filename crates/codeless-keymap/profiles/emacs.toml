@@ -84,8 +84,13 @@ dir = [
     ["f", "prompt.open kind=filter"],
     ["/", "prompt.open kind=find"],
     ["enter", "dir.enter"],
+    ["l", "dir.enter"],
+    ["right", "dir.enter"],
     ["backspace", "dir.up"],
     ["ctrl-h", "dir.up"],
+    ["h", "dir.up"],
+    ["left", "dir.up"],
+    ["esc", "pane.focus name=document"],
 ]
 
 results = [

@@ -16,13 +16,16 @@
 //! stories draw the body.
 
 use codeless_core::Session;
-use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_core::command::{
+    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use codeless_layout::Glyphs;
 use ratatui::buffer::Buffer;
 
+use crate::dir_pane;
 use crate::style::cell_style;
 use crate::view::ViewState;
 
@@ -117,12 +120,17 @@ impl Panes {
         self.applied_context = wanted;
     }
 
-    fn is_open(&self, name: &str) -> bool {
+    pub(crate) fn is_open(&self, name: &str) -> bool {
         self.opened.iter().any(|p| p.name == name)
     }
 
-    fn is_focused(&self, name: &str) -> bool {
+    pub(crate) fn is_focused(&self, name: &str) -> bool {
         self.focus.as_deref() == Some(name)
+    }
+
+    /// Gives focus to the pane `name`, or with `None` to the document.
+    pub(crate) fn set_focus(&mut self, name: Option<&str>) {
+        self.focus = name.map(str::to_owned);
     }
 
     /// The widest one pane may be on a terminal `total` columns wide.
@@ -327,6 +335,30 @@ fn open_pane<'a>(view: &'a mut ViewState, name: &str) -> Result<&'a mut Pane, Er
         })
 }
 
+/// Changes the panes with `change`, and lays the documents out again
+/// when a pane opened or closed; focus moving onto or off the directory
+/// pane makes the directory current or the file again
+/// ([`dir_pane::enter`], [`dir_pane::leave`]).
+fn refocus(
+    context: &mut Context<'_, ViewState>,
+    change: impl FnOnce(&mut Panes),
+) -> Result<Empty, Error> {
+    let view = context.state_mut();
+    let was = view.panes.is_focused(dir_pane::NAME);
+    let opened = view.panes.opened.clone();
+    change(&mut view.panes);
+    let now = view.panes.is_focused(dir_pane::NAME);
+    if view.panes.opened != opened {
+        view.panes_changed();
+    }
+    match (was, now) {
+        (false, true) => dir_pane::enter(context),
+        (true, false) => dir_pane::leave(context)?,
+        _ => {}
+    }
+    Ok(Empty {})
+}
+
 fn list(view: &ViewState) -> ListResult {
     ListResult {
         panes: view.pane_infos(),
@@ -337,7 +369,7 @@ fn list(view: &ViewState) -> ListResult {
 
 /// Registers the `pane.*` commands.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "pane.toggle",
             Layer::View,
@@ -347,19 +379,19 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              and has focus. Error 1005 (pane.unknown) for a name that is no \
              pane; error 1006 (view.no_client) when no client is attached.",
         ),
-        |view: &mut ViewState, p: NameParams| {
+        |context: &mut Context<'_, ViewState>, p: NameParams| {
             known(&p.name)?;
-            view.client_size()?;
-            if view.panes.is_open(&p.name) && view.panes.is_focused(&p.name) {
-                view.panes.close(&p.name);
-            } else {
-                view.panes.open(&p.name, true);
-            }
-            view.panes_changed();
-            Ok::<_, Error>(Empty {})
+            context.state_mut().client_size()?;
+            refocus(context, |panes| {
+                if panes.is_open(&p.name) && panes.is_focused(&p.name) {
+                    panes.close(&p.name);
+                } else {
+                    panes.open(&p.name, true);
+                }
+            })
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "pane.open",
             Layer::View,
@@ -369,15 +401,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              focused. Error 1005 (pane.unknown) for a name that is no pane; \
              error 1006 (view.no_client) when no client is attached.",
         ),
-        |view: &mut ViewState, p: OpenParams| {
+        |context: &mut Context<'_, ViewState>, p: OpenParams| {
             known(&p.name)?;
-            view.client_size()?;
-            view.panes.open(&p.name, p.focus);
-            view.panes_changed();
-            Ok::<_, Error>(Empty {})
+            context.state_mut().client_size()?;
+            refocus(context, |panes| panes.open(&p.name, p.focus))
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "pane.close",
             Layer::View,
@@ -387,14 +417,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              pane that is not open does nothing. Error 1005 (pane.unknown) \
              for a name that is no pane.",
         ),
-        |view: &mut ViewState, p: NameParams| {
+        |context: &mut Context<'_, ViewState>, p: NameParams| {
             known(&p.name)?;
-            view.panes.close(&p.name);
-            view.panes_changed();
-            Ok::<_, Error>(Empty {})
+            refocus(context, |panes| panes.close(&p.name))
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "pane.focus",
             Layer::View,
@@ -405,26 +433,32 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              they were opened. Nothing is opened or closed. Error 1005 \
              (pane.unknown, pane.not_open, pane.bad_focus) for a name that \
              is no pane, a pane that is not open, or neither `name` nor \
-             `direction`.",
+             `direction`. Focus moving onto the `dir` pane makes the \
+             current file's directory current (`dir.up`); moving off it \
+             goes back to the file the document shows (`nav.goto`). Error \
+             1002 (pane.no_document) for `name=document` while the `dir` \
+             pane shows the current directory and the document has no \
+             file to go back to.",
         ),
-        |view: &mut ViewState, p: FocusParams| {
+        |context: &mut Context<'_, ViewState>, p: FocusParams| {
+            let view = context.state_mut();
             match (p.name, p.direction) {
-                (_, Some(direction)) => {
-                    view.panes.cycle(matches!(direction, Direction::Next));
+                (_, Some(direction)) => refocus(context, |panes| {
+                    panes.cycle(matches!(direction, Direction::Next));
+                }),
+                (Some(name), None) if name == DOCUMENT => {
+                    dir_pane::check_leave_to_document(view)?;
+                    refocus(context, |panes| panes.set_focus(None))
                 }
-                (Some(name), None) if name == DOCUMENT => view.panes.focus = None,
                 (Some(name), None) => {
                     open_pane(view, &name)?;
-                    view.panes.focus = Some(name);
+                    refocus(context, |panes| panes.set_focus(Some(&name)))
                 }
-                (None, None) => {
-                    return Err(Error::invalid_params(
-                        "pane.bad_focus",
-                        "pane.focus needs `name` or `direction`",
-                    ));
-                }
+                (None, None) => Err(Error::invalid_params(
+                    "pane.bad_focus",
+                    "pane.focus needs `name` or `direction`",
+                )),
             }
-            Ok::<_, Error>(Empty {})
         },
     )?;
     registry.register_with_state(
@@ -468,8 +502,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// Draws the open panes on the `rows` rows above the status line, left
 /// to right: the title (the pane's name, in the `status` class while the
 /// pane has focus) on the first row, and a divider on the pane's last
-/// column. The body is the pane's own: the table of contents draws its entries,
-/// the others are blank until their stories.
+/// column. The body is the pane's own: the table of contents draws its
+/// entries, the directory pane its listing, the others are blank until
+/// their stories.
 pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, rows: u16) {
     let divider = match view.glyphs {
         Glyphs::Unicode => "│",
@@ -488,8 +523,10 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, rows: u16) {
             buffer.set_string(x, 0, " ".repeat(room), style);
             buffer.set_stringn(x, 0, name, room, style);
         }
-        if name == "toc" {
-            crate::toc::draw(view, buffer, x, width, rows);
+        match name {
+            "toc" => crate::toc::draw(view, buffer, x, width, rows),
+            dir_pane::NAME => dir_pane::draw(view, buffer, x, width, rows),
+            _ => {}
         }
         for y in 0..rows {
             buffer.set_string(x + width - 1, y, divider, plain);

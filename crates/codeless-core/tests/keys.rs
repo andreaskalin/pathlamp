@@ -142,13 +142,17 @@ fn a_falling_through_context_reports_document_bindings_with_their_context() {
     let mut session = Session::new();
     let toc = effective(&mut session, "toc");
     assert_eq!(find(&toc, "pgdn").unwrap().2, "document");
-    // The vi profile gives dir the pane prompts `f` and `/` and the
-    // directory commands; the rest is document's.
+    // The vi profile gives dir the pane prompts `f` and `/`, the
+    // directory commands and `esc` back to the document; the rest is
+    // document's.
     let dir = effective(&mut session, "dir");
     assert_eq!(find(&dir, "pgdn").unwrap().2, "document");
     assert!(
         dir.iter().all(|b| b.3 == "document"
-            || matches!(b.0.as_str(), "f" | "/" | "enter" | "backspace" | "ctrl-h")),
+            || matches!(
+                b.0.as_str(),
+                "f" | "/" | "enter" | "l" | "right" | "backspace" | "ctrl-h" | "h" | "left" | "esc"
+            )),
         "{dir:?}"
     );
     assert!(effective(&mut session, "prompt").is_empty());
