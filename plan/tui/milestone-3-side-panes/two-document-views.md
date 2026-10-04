@@ -15,8 +15,11 @@ document area keeps showing the last file.
   two: the document area's and the directory pane's. `ViewState::active()`
   returns the one that shows the session's current document; until the
   dir-pane story, that is always the area's.
-* Motions, the cursor, links, hints, the table of contents and the
-  front end's view report (`report_view`) go through `active()`.
+* Motions, the cursor, links, hints, `view.info` and the front end's
+  view report (`report_view`) go through `active()`. The table of
+  contents, the status line and the document area's drawing read
+  `area()`: the outline belongs to the area's file, whichever view is
+  active.
 * `doc.outline` for the table of contents is read only when the area's
   document changes.
 * Out of scope: drawing anything in the directory pane (dir-pane).
