@@ -74,13 +74,14 @@ fn spawn_runs_the_real_codeless_binary_and_shows_its_help() {
     // on the screen as subcommands are added.
     let size = Size { cols: 80, rows: 60 };
     let harness = Harness::spawn(codeless(), &["--help"], size, Options::default()).unwrap();
-    let screen = harness
+    // The help arrives in pieces: wait for the option checked too, or the
+    // check races the child's output on a loaded machine.
+    harness
         .wait_for(
-            |s| s.rows()[0].starts_with("A read-only terminal viewer"),
+            |s| s.rows()[0].starts_with("A read-only terminal viewer") && s.contains("--no-query"),
             TIMEOUT,
         )
         .unwrap();
-    assert!(screen.contains("--no-query"), "{screen}");
 }
 
 #[test]
