@@ -27,16 +27,16 @@ the exact stack contents.
 
 ## Acceptance criteria
 
-- [ ] `nav.history` after `doc.open` and two `nav.goto` calls returns
+- [x] `nav.history` after `doc.open` and two `nav.goto` calls returns
       three `entries`, and an `index` of 2, the current position.
-- [ ] `nav.jump index=0` moves the session to the oldest entry in the
+- [x] `nav.jump index=0` moves the session to the oldest entry in the
       stack, observed via the location it returns.
-- [ ] `nav.jump index=99` on a stack with 3 entries returns error
+- [x] `nav.jump index=99` on a stack with 3 entries returns error
       1001 with `data.kind = "nav.no_such_index"`.
-- [ ] `nav.jump` does not remove any entries from the stack:
+- [x] `nav.jump` does not remove any entries from the stack:
       `nav.history` before and after a `nav.jump` call reports the
       same `entries` length.
-- [ ] `codeless ctl nav.history | jq -r '.entries[] | "\(.index)
+- [x] `codeless ctl nav.history | jq -r '.entries[] | "\(.index)
       \(.location.path):\(.location.pos.line)"'` lists every pushed
       location, in stack order, matching the milestone demo.
 
