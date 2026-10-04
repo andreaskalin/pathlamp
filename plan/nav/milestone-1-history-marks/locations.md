@@ -38,16 +38,16 @@ so that every place codeless can point at is described the same way.
 
 ## Acceptance criteria
 
-- [ ] A `Location` with all fields set serialises to JSON and
+- [x] A `Location` with all fields set serialises to JSON and
       deserialises back with every field, including `anchor` and
       `view`, equal to the original.
-- [ ] A `Location` with `anchor` and `view` both `None` round-trips
+- [x] A `Location` with `anchor` and `view` both `None` round-trips
       through JSON without those fields becoming `Some`.
-- [ ] Two `Location`s with the same `path` and `pos.line` are
+- [x] Two `Location`s with the same `path` and `pos.line` are
       `same_place`, even when `pos.col`, `view` or `anchor` differ.
-- [ ] Two `Location`s with the same `path` but different `pos.line`
+- [x] Two `Location`s with the same `path` but different `pos.line`
       are not `same_place`.
-- [ ] Property test: for any generated `Location`, serialising then
+- [x] Property test: for any generated `Location`, serialising then
       deserialising yields a `Location` equal to the original by
       field-for-field comparison (`==`, not just `same_place`).
 
