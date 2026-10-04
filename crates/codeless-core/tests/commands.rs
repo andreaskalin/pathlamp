@@ -48,6 +48,8 @@ fn every_command_is_registered_once_in_the_session() {
             "nav.back",
             "nav.forward",
             "nav.goto",
+            "nav.history",
+            "nav.jump",
             "nav.update",
             "rpc.discover",
             "rpc.ping",

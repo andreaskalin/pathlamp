@@ -269,3 +269,28 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn jump_to_moves_to_an_absolute_index_rewriting_the_entry_left() {
+    let mut history = HistoryStack::new();
+    history.seed(at("/a", 1));
+    history.push(None, at("/b", 2));
+    history.push(None, at("/c", 3));
+    assert_eq!(history.jump_to(Some(at("/c", 9)), 0), Some(&at("/a", 1)));
+    assert_eq!(history.index(), Some(0));
+    assert_eq!(
+        places(&history),
+        [("/a".into(), 1), ("/b".into(), 2), ("/c".into(), 9)]
+    );
+}
+
+#[test]
+fn jump_to_an_index_out_of_range_changes_nothing() {
+    let mut history = HistoryStack::new();
+    history.seed(at("/a", 1));
+    history.push(None, at("/b", 2));
+    assert_eq!(history.jump_to(Some(at("/z", 9)), 2), None);
+    assert_eq!(history.index(), Some(1));
+    assert_eq!(places(&history), [("/a".into(), 1), ("/b".into(), 2)]);
+    assert_eq!(HistoryStack::new().jump_to(None, 0), None);
+}

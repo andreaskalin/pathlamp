@@ -54,6 +54,31 @@ struct UpdateParams {
     hscroll: Option<usize>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct JumpParams {
+    /// The history entry to move to, from `nav.history`.
+    index: usize,
+}
+
+/// One history entry, as `nav.history` lists it.
+#[derive(Serialize, JsonSchema)]
+struct HistoryEntry {
+    index: usize,
+    location: Location,
+}
+
+/// `nav.history` returns the whole stack, oldest first.
+#[derive(Serialize, JsonSchema)]
+struct HistoryList {
+    entries: Vec<HistoryEntry>,
+    /// The entry the session is at; 0 when the history is empty.
+    index: usize,
+}
+
+/// `nav.history` takes no parameters.
+#[derive(Deserialize, JsonSchema)]
+struct NoParams {}
+
 /// `nav.update` returns an empty object.
 #[derive(Serialize, JsonSchema)]
 struct Empty {}
@@ -99,6 +124,56 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              Returns the location.",
         ),
         |open: &mut Open, p: StepParams| step(open, p.count.unwrap_or(1)),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "nav.history",
+            Layer::Session,
+            Stability::Unstable,
+            "Lists the whole history, the oldest entry first, the current \
+             entry included: `entries`, each with its `index` and \
+             `location`, and `index`, the entry the session is at.",
+        ),
+        |open: &mut Open, _: NoParams| {
+            let history = open.history();
+            Ok::<HistoryList, Error>(HistoryList {
+                entries: history
+                    .entries()
+                    .iter()
+                    .enumerate()
+                    .map(|(index, location)| HistoryEntry {
+                        index,
+                        location: location.clone(),
+                    })
+                    .collect(),
+                index: history.index().unwrap_or(0),
+            })
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "nav.jump",
+            Layer::Session,
+            Stability::Unstable,
+            "Moves to the history entry at `index` (see `nav.history`), \
+             restoring the cursor and view recorded there. Adds and removes \
+             no entry; the location left is recorded first. An `index` \
+             outside the history: error 1001, nothing moves. Returns the \
+             location.",
+        ),
+        |open: &mut Open, p: JumpParams| {
+            let Some(entry) = open.history().entries().get(p.index) else {
+                return Err(Error::not_found(
+                    "nav.no_such_index",
+                    format!("the history has no entry {}", p.index),
+                ));
+            };
+            let document = load(open, &entry.path.clone())?;
+            Ok(open
+                .jump_to(p.index, document)
+                .expect("the entry was there a moment ago")
+                .clone())
+        },
     )?;
     registry.register_with_state(
         CommandSpec::new(

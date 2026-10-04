@@ -68,6 +68,22 @@ impl Open {
         Some(self.move_to(destination))
     }
 
+    /// The whole history: the entries, the oldest first, and the index of
+    /// the current one.
+    pub(crate) fn history(&self) -> &HistoryStack {
+        &self.history
+    }
+
+    /// Like [`step`](Open::step), but to the absolute history `index`.
+    /// `document` must be at that entry's path. `None`, changing
+    /// nothing, when there is no such entry. Raises the generation.
+    pub(crate) fn jump_to(&mut self, index: usize, document: Document) -> Option<&Location> {
+        let destination = self.history.jump_to(self.location.clone(), index)?.clone();
+        debug_assert_eq!(destination.path, document.path);
+        self.insert(document);
+        Some(self.move_to(destination))
+    }
+
     /// What the client reports (`nav.update`): sets the cursor and the
     /// parts of the view it is given, keeping the rest. No history entry
     /// and no new generation. Nothing to do with no current location.

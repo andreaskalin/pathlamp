@@ -451,3 +451,132 @@ proptest! {
         prop_assert_eq!(forward.kind(), "nav.no_history");
     }
 }
+
+fn history(session: &mut Session) -> Value {
+    call(session, "nav.history", json!({}))
+}
+
+fn stack(history: &Value) -> Vec<(u64, String, u64)> {
+    history["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            let (path, line) = place(&e["location"]);
+            (e["index"].as_u64().unwrap(), path, line)
+        })
+        .collect()
+}
+
+#[test]
+fn history_lists_what_goto_pushed_and_the_current_index() {
+    let mut session = Session::new();
+    open(&mut session, A);
+    goto(&mut session, B, 40);
+    goto(&mut session, C, 7);
+    let history = history(&mut session);
+    assert_eq!(history["index"], 2);
+    assert_eq!(
+        stack(&history),
+        [(0, fixture(A), 1), (1, fixture(B), 40), (2, fixture(C), 7)]
+    );
+}
+
+#[test]
+fn history_follows_back_and_keeps_the_entries_ahead() {
+    let mut session = Session::new();
+    open(&mut session, A);
+    goto(&mut session, B, 40);
+    call(&mut session, "nav.back", json!({}));
+    let history = history(&mut session);
+    assert_eq!(history["index"], 0);
+    assert_eq!(history["entries"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn history_is_empty_with_nothing_open() {
+    let mut session = Session::new();
+    let history = history(&mut session);
+    assert_eq!(history["entries"], json!([]));
+    assert_eq!(history["index"], 0);
+}
+
+#[test]
+fn jump_moves_to_the_oldest_entry_and_returns_its_location() {
+    let mut session = Session::new();
+    open(&mut session, A);
+    goto(&mut session, B, 40);
+    goto(&mut session, C, 7);
+    let g = generation(&mut session);
+    let reached = call(&mut session, "nav.jump", json!({"index": 0}));
+    assert_eq!(place(&reached), at(A, 1));
+    assert_eq!(place(&session_location(&mut session)), at(A, 1));
+    assert_eq!(session.current_document().unwrap().path, fixture(A));
+    assert!(generation(&mut session) > g);
+    assert_eq!(history(&mut session)["index"], 0);
+}
+
+#[test]
+fn jump_records_the_location_left_and_forward_continues_from_there() {
+    let mut session = Session::new();
+    open(&mut session, A);
+    goto(&mut session, B, 40);
+    goto(&mut session, C, 7);
+    call(&mut session, "nav.update", json!({"line": 9}));
+    call(&mut session, "nav.jump", json!({"index": 1}));
+    assert_eq!(stack(&history(&mut session))[2], (2, fixture(C), 9));
+    let forward = call(&mut session, "nav.forward", json!({}));
+    assert_eq!(place(&forward), at(C, 9));
+}
+
+#[test]
+fn jump_out_of_range_is_1001_no_such_index_and_changes_nothing() {
+    let mut session = Session::new();
+    open(&mut session, A);
+    goto(&mut session, B, 40);
+    goto(&mut session, C, 7);
+    let g = generation(&mut session);
+    assert_eq!(
+        error(&mut session, "nav.jump", json!({"index": 99})),
+        (code::NOT_FOUND, "nav.no_such_index".into())
+    );
+    assert_eq!(generation(&mut session), g);
+    assert_eq!(history(&mut session)["index"], 2);
+    assert_eq!(
+        error(&mut session, "nav.jump", json!({"index": 3})).1,
+        "nav.no_such_index"
+    );
+}
+
+#[test]
+fn jump_with_an_empty_history_is_no_such_index() {
+    let mut session = Session::new();
+    assert_eq!(
+        error(&mut session, "nav.jump", json!({"index": 0})),
+        (code::NOT_FOUND, "nav.no_such_index".into())
+    );
+}
+
+#[test]
+fn jump_removes_no_entries() {
+    let mut session = Session::new();
+    open(&mut session, A);
+    goto(&mut session, B, 40);
+    goto(&mut session, C, 7);
+    let before = history(&mut session)["entries"].as_array().unwrap().len();
+    call(&mut session, "nav.jump", json!({"index": 0}));
+    call(&mut session, "nav.jump", json!({"index": 1}));
+    let after = history(&mut session)["entries"].as_array().unwrap().len();
+    assert_eq!((before, after), (3, 3));
+}
+
+#[test]
+fn jump_reopens_a_document_that_was_closed() {
+    let mut session = Session::new();
+    open(&mut session, A);
+    goto(&mut session, B, 40);
+    call(&mut session, "doc.close", json!({"path": fixture(A)}));
+    let reached = call(&mut session, "nav.jump", json!({"index": 0}));
+    assert_eq!(place(&reached), at(A, 1));
+    assert_eq!(session.current_document().unwrap().path, fixture(A));
+}

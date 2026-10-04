@@ -65,6 +65,8 @@ fn methods_are_every_command_sorted_by_name() {
             "nav.back",
             "nav.forward",
             "nav.goto",
+            "nav.history",
+            "nav.jump",
             "nav.update",
             "rpc.discover",
             "rpc.ping",

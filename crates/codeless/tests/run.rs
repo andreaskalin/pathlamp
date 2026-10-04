@@ -350,6 +350,8 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "nav.back",
             "nav.forward",
             "nav.goto",
+            "nav.history",
+            "nav.jump",
             "nav.update",
             "rpc.discover",
             "rpc.ping",

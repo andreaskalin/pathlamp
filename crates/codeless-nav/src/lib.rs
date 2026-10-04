@@ -105,6 +105,21 @@ impl HistoryStack {
         self.entries.get(target)
     }
 
+    /// Moves to the entry at `index`, by absolute position, discarding
+    /// nothing, and returns it. Before moving, the current entry is
+    /// rewritten with `leaving`, when there is one. `None`, changing
+    /// nothing, when `index` is out of range.
+    pub fn jump_to(&mut self, leaving: Option<Location>, index: usize) -> Option<&Location> {
+        if index >= self.entries.len() {
+            return None;
+        }
+        if let Some(leaving) = leaving {
+            self.entries[self.index] = leaving;
+        }
+        self.index = index;
+        self.entries.get(index)
+    }
+
     fn target(&self, delta: i64) -> Option<usize> {
         if self.is_empty() {
             return None;
