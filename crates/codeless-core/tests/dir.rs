@@ -379,13 +379,28 @@ fn up_lands_on_the_entry_just_left() {
 }
 
 #[test]
-fn up_from_a_directory_opened_directly_lands_on_the_first_entry() {
+fn up_from_a_directory_opened_directly_lands_on_the_directory_just_left() {
     let base = project("up-direct");
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base.join("sub")}));
     let result = call(&mut session, "dir.up", json!({}));
     assert_eq!(result["location"]["path"], json!(base));
+    assert_eq!(cursor_line(&mut session), 2);
+}
+
+#[test]
+fn up_from_a_directory_not_listed_falls_back_to_memory_then_the_first_entry() {
+    let base = project("up-hidden");
+    fs::create_dir_all(base.join(".git").join("inner")).unwrap();
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": base.join(".git")}));
+    call(&mut session, "dir.up", json!({}));
     assert_eq!(cursor_line(&mut session), 1);
+    cursor_on(&mut session, "sub/");
+    call(&mut session, "dir.enter", json!({}));
+    call(&mut session, "dir.open", json!({"path": base.join(".git")}));
+    call(&mut session, "dir.up", json!({}));
+    assert_eq!(cursor_line(&mut session), 2);
 }
 
 #[test]

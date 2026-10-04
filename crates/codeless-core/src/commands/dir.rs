@@ -132,18 +132,18 @@ fn relist(open: &mut Open, mut view: DirView) -> Result<Empty, Error> {
     Ok(Empty {})
 }
 
-/// Opens the directory `path` as a jump, its cursor on the entry
-/// remembered for it, else the first, and returns the new location. Its
+/// Opens the directory `path` as a jump, its cursor on the entry `left`
+/// names when it is listed, else the entry remembered for `path`, else the first, and returns the new location. Its
 /// listing keeps the hidden and sort state of an open document of it.
-fn go(open: &mut Open, path: &str) -> Result<Location, Error> {
+fn go(open: &mut Open, path: &str, left: Option<&str>) -> Result<Location, Error> {
     let mut view = open
         .directory_view(path)
         .map_or(DirView::default(), DirView::fresh);
     let document = build(path, &mut view)?;
-    let line = open
-        .cursor_memory()
-        .recall(path)
-        .and_then(|name| codeless_nav::entry_line(&view.entries, name))
+    let line = left
+        .into_iter()
+        .chain(open.cursor_memory().recall(path))
+        .find_map(|name| codeless_nav::entry_line(&view.entries, name))
         .unwrap_or(1);
     open.jump_directory(document, view, line);
     Ok(open.location().expect("a jump sets the location").clone())
@@ -259,7 +259,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .map_err(|e| list_error(&entry.path.to_string_lossy(), &e))?
                 .to_string_lossy()
                 .into_owned();
-            let location = go(open, &target)?;
+            let location = go(open, &target, None)?;
             open.cursor_memory_mut().remember(&directory, &name);
             Ok::<GoResult, Error>(GoResult { location })
         },
@@ -271,8 +271,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Opens the parent of the open directory document as the current \
              document, a jump pushed onto the history. The cursor goes to \
-             the entry `dir.enter` last left that parent through, if any, \
-             else the first entry. At the filesystem root: error 1002, \
+             the directory just left; when that is not listed (hidden, \
+             hidden off), the entry `dir.enter` last left the parent \
+             through, else the first entry. At the filesystem root: error 1002, \
              `data.kind` `dir.at_root`. The current document is not a \
              directory: error 1001. Returns the new `location`.",
         ),
@@ -281,7 +282,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let parent = codeless_nav::parent_directory(&document.path).ok_or_else(|| {
                 Error::nothing_to_do("dir.at_root", "the directory is the filesystem root")
             })?;
-            let location = go(open, &parent)?;
+            let left = std::path::Path::new(&document.path)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned());
+            let location = go(open, &parent, left.as_deref())?;
             Ok::<GoResult, Error>(GoResult { location })
         },
     )

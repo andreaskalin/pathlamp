@@ -30,9 +30,10 @@ so that I don't lose my place among dozens of siblings.
   `fs.list` on re-entry may reorder or filter differently (for
   example the hidden-files toggle changed in between), so matching by
   name is more robust than matching by position.
-* When no memory exists for a directory (it was opened directly with
-  `dir.open`, never entered from a listing), `dir.up` lands on the
-  first entry — the markless behaviour, kept as the fallback.
+* `dir.up` always lands on the directory just left (P27), whether or
+  not it was entered with `dir.enter`. Only when that entry is not
+  listed (for example a hidden directory with hidden files off) does it
+  fall back to the entry remembered for the parent, else the first.
 
 ## Acceptance criteria
 
@@ -44,7 +45,8 @@ so that I don't lose my place among dozens of siblings.
 - [ ] `dir.up` from inside a subdirectory returns to the parent with
       the cursor on the subdirectory's entry, not the first entry.
 - [ ] `dir.up` on a directory opened directly with `dir.open` (never
-      entered) lands the cursor on the first entry.
+      entered) lands the cursor on the directory just left (P27); if
+      that entry is not listed, on the remembered entry, else the first.
 - [ ] Entering `dir/hidden.txt` with the hidden-files toggle on, then
       going up, then toggling hidden off and calling `dir.up` again
       still lands the cursor back on `dir` in the parent listing.
