@@ -6,6 +6,10 @@
 //! This crate does I/O (it asks the filesystem whether paths exist) but
 //! reads no environment: the project root's fallback is an argument.
 
+mod list;
+
+pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp, sort, stat};
+
 use std::path::{Component, Path, PathBuf};
 
 /// A line and column, both 1-based. The column is 1 when the target gave

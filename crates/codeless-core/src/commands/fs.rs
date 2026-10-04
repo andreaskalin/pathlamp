@@ -1,5 +1,6 @@
 //! `fs.*`: queries on the filesystem. Pure: no session state.
 
+use std::io;
 use std::path::Path;
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
@@ -84,6 +85,173 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 }),
                 outside_root: resolved.outside_root,
             })
+        },
+    )?;
+    register_listing(registry)
+}
+
+/// The key `fs.list` sorts by after directories.
+#[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
+#[serde(rename_all = "snake_case")]
+enum Sort {
+    #[default]
+    Name,
+    Size,
+    Mtime,
+    Kind,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ListParams {
+    /// The directory to list.
+    path: String,
+    /// Include dotfiles.
+    #[serde(default)]
+    hidden: bool,
+    /// Leave out what `.gitignore` rules match.
+    #[serde(default)]
+    ignore: bool,
+    /// The sort key after directories; natural, case-insensitive name
+    /// order by default and as the tie-break.
+    #[serde(default)]
+    sort: Sort,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct StatParams {
+    /// The path to describe.
+    path: String,
+}
+
+/// A file, directory, symbolic link or something else.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    File,
+    Dir,
+    Symlink,
+    Other,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct EntryError {
+    /// 1001 for a missing target, 1003 otherwise.
+    code: i32,
+    message: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Entry {
+    name: String,
+    path: String,
+    kind: Kind,
+    /// Bytes; absent for directories and failed entries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size: Option<u64>,
+    /// Seconds since the Unix epoch; absent for directories and failed
+    /// entries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mtime: Option<i64>,
+    /// Set when the entry's metadata could not be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<EntryError>,
+}
+
+impl From<codeless_fs::Entry> for Entry {
+    fn from(e: codeless_fs::Entry) -> Self {
+        Entry {
+            name: e.name,
+            path: e.path.to_string_lossy().into_owned(),
+            kind: match e.kind {
+                codeless_fs::Kind::File => Kind::File,
+                codeless_fs::Kind::Dir => Kind::Dir,
+                codeless_fs::Kind::Symlink => Kind::Symlink,
+                codeless_fs::Kind::Other => Kind::Other,
+            },
+            size: e.size,
+            mtime: e.mtime,
+            error: e.error.map(|e| EntryError {
+                code: e.code,
+                message: e.message,
+            }),
+        }
+    }
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ListResult {
+    entries: Vec<Entry>,
+}
+
+fn io_error(path: &str, e: &io::Error) -> Error {
+    let message = format!("cannot list `{path}`: {e}");
+    let error = if e.kind() == io::ErrorKind::NotFound {
+        Error::not_found("fs.not_found", message)
+    } else {
+        Error::not_permitted("fs.unreadable", message)
+    };
+    error.with_data("path", path.into())
+}
+
+fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register(
+        CommandSpec::new(
+            "fs.list",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Lists the directory `path`: directories first, then natural \
+             case-insensitive name order (`file2` before `file10`), or by \
+             `sort` (`name`, `size`, `mtime`, `kind`) after directories. \
+             Dotfiles are left out unless `hidden`; `.gitignore` rules are \
+             applied only with `ignore`. An entry whose metadata cannot be \
+             read, such as a broken symbolic link, is listed with `error` \
+             set. A `path` that does not exist is error 1001, one that \
+             cannot be read is error 1003.",
+        ),
+        |p: ListParams| {
+            let options = codeless_fs::ListOptions {
+                hidden: p.hidden,
+                ignore: p.ignore,
+                sort: match p.sort {
+                    Sort::Name => codeless_fs::SortKey::Name,
+                    Sort::Size => codeless_fs::SortKey::Size,
+                    Sort::Mtime => codeless_fs::SortKey::Mtime,
+                    Sort::Kind => codeless_fs::SortKey::Kind,
+                },
+            };
+            let entries = codeless_fs::list(Path::new(&p.path), options)
+                .map_err(|e| io_error(&p.path, &e))?;
+            Ok::<ListResult, Error>(ListResult {
+                entries: entries.into_iter().map(Entry::from).collect(),
+            })
+        },
+    )?;
+    registry.register(
+        CommandSpec::new(
+            "fs.stat",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Describes the single path `path` as one `fs.list` entry. A \
+             symbolic link is not followed for `kind`. A path that does \
+             not exist is error 1001; a path whose metadata cannot be \
+             read is error 1003.",
+        ),
+        |p: StatParams| {
+            let entry = codeless_fs::stat(Path::new(&p.path));
+            // Only a path that is not there at all fails; a broken link is
+            // an entry with `error`, as in a listing.
+            if let Some(err) = &entry.error
+                && entry.kind == codeless_fs::Kind::Other
+            {
+                let message = format!("cannot stat `{}`: {}", p.path, err.message);
+                let error = if err.code == 1001 {
+                    Error::not_found("fs.not_found", message)
+                } else {
+                    Error::not_permitted("fs.unreadable", message)
+                };
+                return Err(error.with_data("path", p.path.clone().into()));
+            }
+            Ok(Entry::from(entry))
         },
     )
 }

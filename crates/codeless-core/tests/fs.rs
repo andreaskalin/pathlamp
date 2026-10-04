@@ -1,4 +1,4 @@
-//! `fs.resolve` through `Session::dispatch`.
+//! `fs.resolve`, `fs.list` and `fs.stat` through `Session::dispatch`.
 
 use std::fs;
 
@@ -98,4 +98,115 @@ fn a_missing_target_is_not_an_error() {
     let r = resolve("nope.md", s(&base.join("project/docs/README.md")));
     assert_eq!(r["exists"], false);
     fs::remove_dir_all(base).unwrap();
+}
+
+fn dispatch(method: &str, params: Value) -> Result<Value, codeless_command::Error> {
+    Session::new().dispatch(method, params)
+}
+
+fn listing(name: &str) -> std::path::PathBuf {
+    let base = std::env::temp_dir().join(format!("codeless-fs-list-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(&base).unwrap();
+    base
+}
+
+fn names(result: &Value) -> Vec<&str> {
+    result["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn list_sorts_directories_first_then_naturally() {
+    let d = listing("sort");
+    fs::create_dir(d.join("Zdir")).unwrap();
+    for f in ["file10", "file2", "Apple"] {
+        fs::write(d.join(f), "abc").unwrap();
+    }
+    let r = dispatch("fs.list", json!({"path": s(&d)})).unwrap();
+    assert_eq!(names(&r), ["Zdir", "Apple", "file2", "file10"]);
+    let dir = &r["entries"][0];
+    assert_eq!(dir["kind"], "dir");
+    assert!(dir.get("size").is_none() && dir.get("mtime").is_none());
+    let file = &r["entries"][1];
+    assert_eq!(file["kind"], "file");
+    assert_eq!(file["size"], 3);
+    assert!(file["mtime"].as_i64().unwrap() > 1_500_000_000);
+    assert_eq!(file["path"], s(&d.join("Apple")));
+    let by_size = dispatch("fs.list", json!({"path": s(&d), "sort": "size"})).unwrap();
+    assert_eq!(names(&by_size)[0], "Zdir");
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn list_hides_dotfiles_and_applies_gitignore_on_request() {
+    let d = listing("filters");
+    fs::write(d.join(".gitignore"), "*.log\n").unwrap();
+    fs::write(d.join("a.log"), "").unwrap();
+    fs::write(d.join("b.txt"), "").unwrap();
+    let default = dispatch("fs.list", json!({"path": s(&d)})).unwrap();
+    assert_eq!(names(&default), ["a.log", "b.txt"]);
+    let hidden = dispatch("fs.list", json!({"path": s(&d), "hidden": true})).unwrap();
+    assert_eq!(names(&hidden), [".gitignore", "a.log", "b.txt"]);
+    let ignored = dispatch("fs.list", json!({"path": s(&d), "ignore": true})).unwrap();
+    assert_eq!(names(&ignored), ["b.txt"]);
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn list_marks_a_broken_link_and_still_succeeds() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = listing("broken");
+    std::os::unix::fs::symlink("nowhere", d.join("dangling")).unwrap();
+    fs::create_dir(d.join("locked")).unwrap();
+    fs::set_permissions(d.join("locked"), fs::Permissions::from_mode(0o000)).unwrap();
+    let r = dispatch("fs.list", json!({"path": s(&d)})).unwrap();
+    assert_eq!(names(&r), ["locked", "dangling"]);
+    assert!(r["entries"][0].get("error").is_none());
+    let dangling = &r["entries"][1];
+    assert_eq!(dangling["kind"], "symlink");
+    assert_eq!(dangling["error"]["code"], 1001);
+    assert!(dangling["error"]["message"].is_string());
+    fs::set_permissions(d.join("locked"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn list_of_a_missing_directory_is_1001() {
+    let d = listing("missing");
+    let e = dispatch("fs.list", json!({"path": s(&d.join("nope"))})).unwrap_err();
+    assert_eq!(e.code(), 1001);
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn list_of_an_unreadable_directory_is_1003() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = listing("denied");
+    fs::create_dir(d.join("locked")).unwrap();
+    fs::set_permissions(d.join("locked"), fs::Permissions::from_mode(0o000)).unwrap();
+    let result = dispatch("fs.list", json!({"path": s(&d.join("locked"))}));
+    fs::set_permissions(d.join("locked"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::remove_dir_all(&d).unwrap();
+    if let Err(e) = result {
+        assert_eq!(e.code(), 1003);
+    }
+}
+
+#[test]
+fn stat_returns_the_listing_element() {
+    let d = listing("stat");
+    fs::write(d.join("f.txt"), "abc").unwrap();
+    let listed = dispatch("fs.list", json!({"path": s(&d)})).unwrap();
+    let stat = dispatch("fs.stat", json!({"path": s(&d.join("f.txt"))})).unwrap();
+    assert_eq!(stat, listed["entries"][0]);
+    let missing = dispatch("fs.stat", json!({"path": s(&d.join("nope"))})).unwrap_err();
+    assert_eq!(missing.code(), 1001);
+    fs::remove_dir_all(d).unwrap();
 }
