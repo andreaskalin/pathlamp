@@ -81,7 +81,7 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — History and marks** ([milestone-1-history-marks.md](milestone-1-history-marks.md)) — 14 pts
+* [x] **Milestone 1 — History and marks** ([milestone-1-history-marks.md](milestone-1-history-marks.md)) — 14 pts
   Go back. A location stack with browser semantics, and vi-style
   marks.
   Demo: open a file, jump elsewhere, go back and forward, and list

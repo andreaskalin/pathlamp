@@ -42,22 +42,22 @@ so that I can return to a spot without walking the history stack.
 
 ## Acceptance criteria
 
-- [ ] `mark.set name=a`, then moving elsewhere and calling `mark.jump
+- [x] `mark.set name=a`, then moving elsewhere and calling `mark.jump
       name=a`, returns to the exact path and line the mark was set
       at.
-- [ ] `mark.set name=A path=… line=…` sets a mark reachable by
+- [x] `mark.set name=A path=… line=…` sets a mark reachable by
       `mark.jump name=A` regardless of which document is open when
       the jump is made.
-- [ ] `mark.list` includes both global marks and the local marks of
+- [x] `mark.list` includes both global marks and the local marks of
       the currently open document, and excludes local marks of a
       document that is not currently open.
-- [ ] `mark.delete name=a` removes the mark; a subsequent `mark.get
+- [x] `mark.delete name=a` removes the mark; a subsequent `mark.get
       name=a` returns error 1001, `data.kind = "mark.not_set"`.
-- [ ] `mark.set name=a` after `nav.update line=12` records line 12,
+- [x] `mark.set name=a` after `nav.update line=12` records line 12,
       not the line of the last jump.
-- [ ] After a jump made by `nav.goto` or `mark.jump`, `mark.get
+- [x] After a jump made by `nav.goto` or `mark.jump`, `mark.get
       name="'"` returns the location the jump was made from.
-- [ ] `mark.jump name=a` pushes the location it jumps from onto the
+- [x] `mark.jump name=a` pushes the location it jumps from onto the
       history stack, observed via `nav.history` afterwards.
 
 ## Execution notes
