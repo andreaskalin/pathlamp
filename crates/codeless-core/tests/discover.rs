@@ -53,6 +53,7 @@ fn methods_are_every_command_sorted_by_name() {
             "doc.text",
             "events.subscribe",
             "events.unsubscribe",
+            "fs.resolve",
             "job.cancel",
             "job.list",
             "job.status",

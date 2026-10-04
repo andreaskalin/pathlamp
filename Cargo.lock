@@ -164,6 +164,7 @@ name = "codeless-core"
 version = "0.1.0"
 dependencies = [
  "codeless-command",
+ "codeless-fs",
  "codeless-keymap",
  "codeless-markdown",
  "codeless-model",
@@ -174,6 +175,10 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "codeless-fs"
+version = "0.1.0"
 
 [[package]]
 name = "codeless-keymap"

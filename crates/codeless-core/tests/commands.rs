@@ -36,6 +36,7 @@ fn every_command_is_registered_once_in_the_session() {
             "doc.text",
             "events.subscribe",
             "events.unsubscribe",
+            "fs.resolve",
             "job.cancel",
             "job.list",
             "job.status",
