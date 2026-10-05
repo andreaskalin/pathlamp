@@ -25,16 +25,16 @@ so that ordinary tables look right without any special handling.
 
 ## Acceptance criteria
 
-- [ ] A table whose natural width fits the layout width renders with
+- [x] A table whose natural width fits the layout width renders with
       one-space cell padding and `│` column separators.
-- [ ] A single `─`/`┼` divider line appears under the header row
+- [x] A single `─`/`┼` divider line appears under the header row
       only.
-- [ ] Per-column alignment (left, center, right) matches the
+- [x] Per-column alignment (left, center, right) matches the
       source's colon markers, verified by the padding position in
       each column.
-- [ ] A cell containing inline emphasis renders the emphasised text
+- [x] A cell containing inline emphasis renders the emphasised text
       as a styled run, not literal `*` characters.
-- [ ] Under `ascii` glyphs the table uses `|`, `-` and `+` only.
+- [x] Under `ascii` glyphs the table uses `|`, `-` and `+` only.
 
 ## Execution notes
 

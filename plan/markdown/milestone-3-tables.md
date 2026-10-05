@@ -35,7 +35,7 @@ every cell's text; the same file at width 200 shows natural widths.
 
 ## Stories
 
-* [ ] [Tables at natural width](milestone-3-tables/table-natural.md) — 3 pts
+* [x] [Tables at natural width](milestone-3-tables/table-natural.md) — 3 pts
 * [ ] [Shrink and wrap](milestone-3-tables/table-shrink-wrap.md) — 5 pts
 * [ ] [Over-wide tables](milestone-3-tables/table-scroll.md) — 5 pts
 * [ ] [Record view](milestone-3-tables/table-record-view.md) — 3 pts
