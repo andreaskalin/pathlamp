@@ -9,6 +9,7 @@
 //!   `codeless_term::frame`; the virtual client draws the same bytes into
 //!   memory and records every redraw, for tests and headless mode.
 //! * `motion`: the `view.scroll` and `view.goto` commands.
+//! * `hscroll`: the `view.hscroll` command.
 //! * `link`: link focus, `view.goto target=link` and `view.follow`.
 //! * `hints`: link hints, `hints.show`, `hints.type` and `hints.cancel`.
 //! * `cursor`: `view.cursor`, the current line.
@@ -37,6 +38,7 @@ mod dir_pane;
 pub mod front_end;
 mod hints;
 mod history;
+mod hscroll;
 pub mod input;
 mod link;
 mod motion;

@@ -17,6 +17,12 @@
 //! `codeless_term::frame`. Nothing here wraps, styles or sanitises text
 //! itself: runs arrive sanitised from the layout.
 //!
+//! A line wider than the document area is cut at its right edge until
+//! the view scrolls sideways (`view.hscroll`, [`crate::hscroll`]):
+//! then the cells from the offset on are drawn after the line's frozen
+//! cells, the first column of a table in the scroll stage, which
+//! stay where they are.
+//!
 //! The first row of the screen is the breadcrumbs bar
 //! ([`crate::breadcrumbs`]) and the last the status line
 //! ([`crate::status`]); the rows between, `height - 2` of them, show
@@ -30,9 +36,9 @@
 
 use codeless_core::Session;
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_layout::{Glyphs, Layout, LayoutOptions, layout};
+use codeless_layout::{Glyphs, Layout, LayoutOptions, Line, layout};
 use codeless_theme::{Style, Theme};
-use ratatui::buffer::{Buffer, CellWidth};
+use ratatui::buffer::{Buffer, Cell, CellWidth};
 use ratatui::layout::Rect;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -77,6 +83,13 @@ pub(crate) struct DocView {
     /// The first layout line on screen, counted from 0. The motions of
     /// [`crate::motion`] move it.
     pub(crate) top: usize,
+    /// How many columns the over-wide lines are scrolled to the left;
+    /// `view.hscroll` moves it, and it stays at most
+    /// [`DocView::max_hscroll`].
+    pub(crate) hscroll: usize,
+    /// How far the widest line of the layout reaches past the width it
+    /// was laid out at: the last offset `view.hscroll` can reach.
+    pub(crate) max_hscroll: usize,
     /// The current line, as a layout line counted from 0. The cursor
     /// commands and the motions move it.
     pub(crate) cursor: usize,
@@ -118,6 +131,7 @@ impl DocView {
         }));
         self.identity = None;
         self.top = 0;
+        self.hscroll = 0;
         self.cursor = 0;
         Ok(())
     }
@@ -133,6 +147,7 @@ impl DocView {
     ) {
         self.document = Some(Box::new(move |width| lay_out(&document, width)));
         self.top = 0;
+        self.hscroll = 0;
         self.cursor = 0;
     }
 
@@ -147,6 +162,7 @@ impl DocView {
         self.identity = None;
         self.path = None;
         self.top = 0;
+        self.hscroll = 0;
         self.cursor = 0;
     }
 
@@ -159,6 +175,20 @@ impl DocView {
             (Some(document), Some(width)) => document(usize::from(width)),
             _ => (Layout::default(), 0),
         };
+        let widest = self.layout.lines.iter().map(line_width).max().unwrap_or(0);
+        self.max_hscroll = widest.saturating_sub(usize::from(width.unwrap_or(0)));
+    }
+
+    /// The columns at the start of `line` that stay in place when the
+    /// view scrolls sideways: the first column of a table laid out in
+    /// the scroll stage; 0 for every other line.
+    pub(crate) fn frozen_width(&self, line: &Line) -> usize {
+        self.layout
+            .tables
+            .iter()
+            .filter(|table| table.block == line.block)
+            .find_map(|table| table.frozen)
+            .map_or(0, |frozen| frozen.first_column_width)
     }
 
     /// The last top line that fills `rows` rows.
@@ -182,6 +212,7 @@ impl DocView {
     /// past the end of the document.
     pub(crate) fn settle(&mut self, rows: usize) {
         let lines = self.layout.lines.len();
+        self.hscroll = self.hscroll.min(self.max_hscroll);
         self.top = self.top.min(self.last_top(rows));
         let last = self
             .top
@@ -207,10 +238,14 @@ impl DocView {
         self.settle(rows);
     }
 
-    /// The cursor's source line and the top line's, `None` without a
+    /// Where the reader is, as `nav.update` takes it; `None` without a
     /// document.
-    pub(crate) fn position(&self) -> Option<(usize, usize)> {
-        Some((self.cursor_source_line()?, self.top_source_line()))
+    pub(crate) fn position(&self) -> Option<Position> {
+        Some(Position {
+            line: self.cursor_source_line()?,
+            top_line: self.top_source_line(),
+            hscroll: self.hscroll,
+        })
     }
 
     /// The source line the top layout line starts on, 1 without one.
@@ -237,6 +272,30 @@ impl DocView {
         self.cursor_source_line()
             .map_or(0, |line| percent_of_line(line, self.source_lines))
     }
+}
+
+/// What a client reports of its view with `nav.update`: the cursor's
+/// source line, the top line's and the horizontal scroll.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Position {
+    pub(crate) line: usize,
+    pub(crate) top_line: usize,
+    pub(crate) hscroll: usize,
+}
+
+impl Position {
+    /// The parameters of `nav.update`.
+    pub(crate) fn params(self) -> Value {
+        json!({ "line": self.line, "top_line": self.top_line, "hscroll": self.hscroll })
+    }
+}
+
+/// The display width of a layout line in columns.
+fn line_width(line: &Line) -> usize {
+    line.runs
+        .iter()
+        .map(|run| ratatui::text::Span::raw(run.text.as_str()).width())
+        .sum()
 }
 
 /// The rows of the screen that are not the document's: the breadcrumbs
@@ -280,9 +339,9 @@ pub struct ViewState {
     /// Whether the session's current document is a directory, as
     /// [`follow`] last saw it.
     dir_current: bool,
-    /// The cursor line and top line the session was last told of, or
+    /// The position the session was last told of, or
     /// found in the location it showed ([`DocView::position`]).
-    pub(crate) reported: Option<(usize, usize)>,
+    pub(crate) reported: Option<Position>,
     /// Whether `view.resize` ran since the front end last looked; it
     /// asks for a full redraw.
     pub(crate) resized: bool,
@@ -367,13 +426,11 @@ impl ViewState {
         self.dir_current
     }
 
-    /// The file the document area shows, as the path, the cursor's
-    /// source line and the top line's; `None` when the area shows no
-    /// document of the session's.
-    pub(crate) fn area_file(&self) -> Option<(String, usize, usize)> {
+    /// The file the document area shows, as the path and the position
+    /// in it; `None` when the area shows no document of the session's.
+    pub(crate) fn area_file(&self) -> Option<(String, Position)> {
         self.area.id()?;
-        let (line, top_line) = self.area.position()?;
-        Some((self.area.path.clone()?, line, top_line))
+        Some((self.area.path.clone()?, self.area.position()?))
     }
 
     /// Empties the document area: the directory it showed moves to the
@@ -582,6 +639,9 @@ pub fn follow(session: &mut Session) {
     let location = session.current_location();
     let line = location.map_or(1, |l| l.pos.line);
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
+    let hscroll = location
+        .and_then(|l| l.view.as_ref())
+        .map_or(0, |v| v.hscroll);
     let view = view_state(session);
     view.shown = Some(generation);
     let before = view.area.identity.clone();
@@ -611,6 +671,7 @@ pub fn follow(session: &mut Session) {
     }
     view.relayout();
     if let Ok(rows) = view.active_rows() {
+        view.active_mut().hscroll = hscroll;
         view.active_mut().show_line(line, top_line, rows);
     }
     view.reported = view.active().position();
@@ -673,43 +734,94 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
         reverse: true,
         ..Style::default()
     });
-    let mut labelled: Vec<&str> = Vec::new();
+    let mut labelled: Vec<String> = Vec::new();
     crate::pane::draw(view, &mut buffer, rows);
+    let mut paint =
+        |target: &mut Buffer, x0: u16, y: u16, limit: u16, index: usize, line: &Line| {
+            let mut x = x0;
+            for run in &line.runs {
+                let mut style = view.theme.resolve(&run.class);
+                if run.link.is_some() && run.link == area.focus {
+                    style = overlaid(style, &focused);
+                }
+                if index == area.cursor {
+                    style = overlaid(style, &overlay);
+                }
+                let style = cell_style(&style);
+                let start = x;
+                (x, _) = target.set_stringn(x, y, &run.text, usize::from(limit - x), style);
+                let hint = run
+                    .link
+                    .as_deref()
+                    .filter(|id| !labelled.iter().any(|seen| seen == id))
+                    .and_then(|id| Some((id, area.hints.as_ref()?.remaining(id)?)));
+                if let Some((id, label)) = hint {
+                    labelled.push(id.to_owned());
+                    let room = usize::from(x - start).max(label.chars().count());
+                    target.set_stringn(
+                        start,
+                        y,
+                        label,
+                        room.min(usize::from(limit - start)),
+                        hint_style,
+                    );
+                }
+            }
+        };
+    let avail = usize::from(size.width - left);
     for (y, (index, line)) in (0..rows).zip(lines) {
-        let mut x = left;
-        for run in &line.runs {
-            let mut style = view.theme.resolve(&run.class);
-            if run.link.is_some() && run.link == area.focus {
-                style = overlaid(style, &focused);
-            }
-            if index == area.cursor {
-                style = overlaid(style, &overlay);
-            }
-            let style = cell_style(&style);
-            let start = x;
-            (x, _) = buffer.set_stringn(x, y, &run.text, usize::from(size.width - x), style);
-            let hint = run
-                .link
-                .as_deref()
-                .filter(|id| !labelled.contains(id))
-                .and_then(|id| Some((id, area.hints.as_ref()?.remaining(id)?)));
-            if let Some((id, label)) = hint {
-                labelled.push(id);
-                let room = usize::from(x - start).max(label.chars().count());
-                buffer.set_stringn(
-                    start,
-                    y,
-                    label,
-                    room.min(usize::from(size.width - start)),
-                    hint_style,
-                );
-            }
+        let width = line_width(line);
+        if area.hscroll == 0 || width <= avail {
+            paint(&mut buffer, left, y, size.width, index, line);
+            continue;
         }
+        let reach = u16::try_from(width).unwrap_or(u16::MAX);
+        let mut row = Buffer::empty(Rect::new(0, 0, reach, 1));
+        paint(&mut row, 0, 0, reach, index, line);
+        let frozen = area.frozen_width(line).min(avail);
+        copy_cells(&row, 0, &mut buffer, left, y, frozen);
+        copy_cells(
+            &row,
+            frozen + area.hscroll,
+            &mut buffer,
+            left + u16::try_from(frozen).unwrap_or(0),
+            y,
+            avail - frozen,
+        );
     }
     if size.height > 0 {
         crate::status::draw(view, &mut buffer, size.height - 1);
     }
     buffer
+}
+
+/// Copies `count` cells of `row`'s only row, from column `from`, to
+/// row `y` of `target` from column `x`. A wide character cut by either
+/// end of the window is blanked: half of one is never drawn.
+fn copy_cells(row: &Buffer, from: usize, target: &mut Buffer, x: u16, y: u16, count: usize) {
+    for i in 0..count {
+        let Some(cell) = u16::try_from(from + i)
+            .ok()
+            .and_then(|column| row.cell((column, 0)))
+        else {
+            return;
+        };
+        let width = cell.cell_width();
+        let cut = (i == 0 && width == 0) || (width > 1 && i + 1 >= count);
+        let Some(to) = u16::try_from(i)
+            .ok()
+            .and_then(|i| target.cell_mut((x + i, y)))
+        else {
+            return;
+        };
+        *to = if cut {
+            let mut blank = Cell::default();
+            blank.set_style(cell.style());
+            blank
+        } else {
+            cell.clone()
+        };
+    }
 }
 
 /// The text of each row of `buffer`, trailing blanks trimmed. A wide
@@ -754,6 +866,9 @@ struct InfoResult {
     size: InfoSize,
     /// The first line of the document's layout on screen, counted from 0.
     top: usize,
+    /// How many columns the over-wide lines are scrolled to the left;
+    /// see `view.hscroll`.
+    hscroll: usize,
     /// The cursor line, the source line from 1 that the current layout
     /// line starts on; null while no document is open.
     cursor: Option<usize>,
@@ -773,6 +888,7 @@ struct InfoResult {
 pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(ViewState::default())?;
     crate::motion::register(registry)?;
+    crate::hscroll::register(registry)?;
     crate::redraw::register(registry)?;
     crate::cursor::register(registry)?;
     crate::link::register(registry)?;
@@ -802,7 +918,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::View,
             Stability::Unstable,
             "Returns the attached client's view: its size, the top line \
-             (counted from 0), the cursor's source line (from 1; null \
+             (counted from 0), the horizontal scroll (`hscroll`, in columns), the cursor's source line (from 1; null \
              while no document is open), the cursor's position in percent \
              (what `view.goto target=percent` goes back to), the rows and \
              columns the document is shown in (`document`: less the breadcrumbs \
@@ -818,6 +934,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     rows: size.height,
                 },
                 top: view.active().top,
+                hscroll: view.active().hscroll,
                 cursor: view.active().cursor_source_line(),
                 percent: view.active().percent(),
                 document: InfoSize {

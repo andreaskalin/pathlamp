@@ -18,6 +18,10 @@ document = [
     ["end", "view.goto target=bottom"],
     ["left", "nav.back"],
     ["right", "nav.forward"],
+    ["shift-left", "view.hscroll count=-8"],
+    ["shift-right", "view.hscroll count=8"],
+    [",", "view.hscroll count=-8"],
+    [".", "view.hscroll count=8"],
     ["f1", "pane.toggle name=help"],
     ["q", "session.close"],
 ]

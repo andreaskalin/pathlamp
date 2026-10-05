@@ -98,21 +98,21 @@ impl FrontEnd for Client {
 }
 
 /// Tells the session where the view is when it has moved since the
-/// session was last told (`nav.update`: cursor line and top line), so
+/// session was last told (`nav.update`: cursor line, top line and horizontal scroll), so
 /// that a jump leaves a location that records the view and going back
 /// restores it, whatever command or key made the jump. What the session
 /// holds is left alone while the view stays where it is, so a client
 /// that reports for itself is not overwritten.
 fn report_view(session: &mut Session) {
     let view = view_of(session);
-    let Some(position @ (line, top_line)) = view.active().position() else {
+    let Some(position) = view.active().position() else {
         return;
     };
     if view.reported == Some(position) {
         return;
     }
     view.reported = Some(position);
-    let _ = session.dispatch("nav.update", json!({ "line": line, "top_line": top_line }));
+    let _ = session.dispatch("nav.update", position.params());
 }
 
 /// The URL a key's last command followed, when it was an external one:

@@ -58,12 +58,12 @@ pub(crate) fn leave(context: &mut Context<'_, ViewState>) -> Result<(), Error> {
     if !view.dir_current() {
         return Ok(());
     }
-    let Some((path, line, top_line)) = view.area_file() else {
+    let Some((path, position)) = view.area_file() else {
         view.refollow();
         return Ok(());
     };
-    context.dispatch("nav.goto", json!({ "path": path, "line": line }))?;
-    context.dispatch("nav.update", json!({ "line": line, "top_line": top_line }))?;
+    context.dispatch("nav.goto", json!({ "path": path, "line": position.line }))?;
+    context.dispatch("nav.update", position.params())?;
     Ok(())
 }
 

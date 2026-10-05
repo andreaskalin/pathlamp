@@ -8,8 +8,8 @@
 //! does not wrap, and it is cleared when the document changes or is
 //! laid out again.
 //!
-//! `view.follow` reports the cursor and the top line to the session
-//! with `nav.update`, so that going back restores them, and then calls
+//! `view.follow` reports the cursor, the top line and the horizontal scroll to the
+//! session with `nav.update`, so that going back restores them, and then calls
 //! `nav.follow` with the focused link's id. The view shows what the
 //! session then holds ([`crate::view::follow`]); an external URL is
 //! shown in the status line's message and nothing is opened.
@@ -71,7 +71,8 @@ fn enter_entry(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
     let shown = context.state_mut().active();
     let line = shown.cursor_source_line().unwrap_or(1);
     let top_line = shown.top_source_line();
-    context.dispatch("nav.update", json!({ "line": line, "top_line": top_line }))?;
+    let update = json!({ "line": line, "top_line": top_line, "hscroll": shown.hscroll });
+    context.dispatch("nav.update", update)?;
     context.dispatch("dir.enter", json!({}))
 }
 
@@ -107,7 +108,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             };
             let line = shown.cursor_source_line().unwrap_or(1);
             let top_line = shown.top_source_line();
-            context.dispatch("nav.update", json!({ "line": line, "top_line": top_line }))?;
+            let update = json!({ "line": line, "top_line": top_line, "hscroll": shown.hscroll });
+            context.dispatch("nav.update", update)?;
             let result = context.dispatch("nav.follow", json!({ "link": link }))?;
             if result["kind"] == "external" {
                 let url = result["url"].as_str().unwrap_or_default().to_owned();
