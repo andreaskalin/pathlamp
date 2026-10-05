@@ -74,8 +74,9 @@
 //! may exceed the width). A block may carry a prefix on its first line
 //! and another on the others (a list marker and its hanging indent, a
 //! quote bar): prefix text is a run of its own class, counts toward the
-//! width, and its cells map to no source offset. Code, tables and other
-//! source-line blocks are not wrapped. The glyph set is accepted for the
+//! width, and its cells map to no source offset. Code and other
+//! source-line blocks are not wrapped; a table too wide for its natural
+//! widths wraps its cells inside shrunk columns (`table.rs`). The glyph set is accepted for the
 //! stories that draw frames, bars and rules.
 //!
 //! # Incremental layout
@@ -138,13 +139,16 @@ pub struct TableLayout {
     pub stage: TableStage,
 }
 
-/// The stages of the table cascade. Later stories add proportional
-/// shrink, horizontal scroll and the record view.
+/// The stages of the table cascade. Later stories add horizontal
+/// scroll and the record view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TableStage {
     /// Natural column widths: the table fits the layout width.
     Natural,
+    /// Columns shrunk in proportion to their natural widths, down to a
+    /// floor each, with cell text wrapped inside them.
+    ShrinkWrap,
 }
 
 /// One row of output.

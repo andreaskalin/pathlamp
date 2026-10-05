@@ -36,12 +36,9 @@ escaped pipes.
 
 ## Unbreakable cells
 
-ID
-Description
-URL
-1
-Long descriptive text that keeps going and going so the cell has to wrap
-https://example.com/very/long/path/that/goes/on/and/on/with/many/segments/in/the/url/structure
-2
-Another entry
-some_function_with_a_really_long_name_that_describes_what_it_does_in_excruciating_detail()
+ ID │ Description                                      │ URL
+────┼──────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────
+ 1  │ Long descriptive text that keeps going and going │ https://example.com/very/long/path/that/goes/on/and/on/with/ma
+    │ so the cell has to wrap                          │ ny/segments/in/the/url/structure
+ 2  │ Another entry                                    │ some_function_with_a_really_long_name_that_describes_what_it_d
+    │                                                  │ oes_in_excruciating_detail()

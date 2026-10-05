@@ -101,11 +101,11 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// An empty builder over the same text, options and glyph set that
-    /// never wraps and has no containers: for laying out a piece of a
-    /// line (a table cell) on its own.
-    pub fn scratch(&self) -> Builder<'a> {
-        let mut b = Builder::new(self.text, self.options, usize::MAX);
+    /// An empty builder over the same text, options and glyph set, of
+    /// layout width `width` and without containers: for laying out a
+    /// piece of a line (a table cell) on its own.
+    pub fn scratch(&self, width: usize) -> Builder<'a> {
+        let mut b = Builder::new(self.text, self.options, width);
         b.glyphs = self.glyphs;
         b
     }

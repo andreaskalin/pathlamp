@@ -121,12 +121,11 @@ a | b
 
 ## Unbreakable cells
 
-ID
-Description
-URL
-1
-Long descriptive text that keeps going and going so the cell has to wrap
-https://example.com/very/long/path/that/goes/on/and/on/with/many/segments/in/the/url/structure
-2
-Another entry
-some_function_with_a_really_long_name_that_describes_what_it_does_in_excruciating_detail()
+ ID │ Description                    │ URL
+────┼────────────────────────────────┼──────────────────────────────────────────
+ 1  │ Long descriptive text that     │ https://example.com/very/long/path/that/
+    │ keeps going and going so the   │ goes/on/and/on/with/many/segments/in/the
+    │ cell has to wrap               │ /url/structure
+ 2  │ Another entry                  │ some_function_with_a_really_long_name_th
+    │                                │ at_describes_what_it_does_in_excruciatin
+    │                                │ g_detail()

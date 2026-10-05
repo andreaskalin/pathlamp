@@ -1,9 +1,14 @@
 //! Tables: the cascade of stages that fit a table to the layout width.
 //!
-//! Only stage 1 exists so far, a table at natural width. A table whose
-//! natural width is more than the width its containers leave goes to the
-//! fallback (one line per cell) until the later stages land, and has no
-//! entry in [`Layout::tables`](crate::Layout::tables).
+//! 1. **Natural width**: every column as wide as its widest cell, if the
+//!    table fits the width its containers leave.
+//! 2. **Shrink and wrap**: otherwise, columns shrink in proportion to
+//!    their natural widths, each down to its floor, and cell text wraps
+//!    inside its column.
+//!
+//! A table that cannot meet every column's floor goes to the fallback
+//! (one line per cell) until the later stages land, and has no entry in
+//! [`Layout::tables`](crate::Layout::tables).
 //!
 //! # Natural width
 //!
@@ -27,9 +32,37 @@
 //! * Separators, padding and the divider have class `table.border` or
 //!   `text` and map to no source. The divider line's source is the gap
 //!   between the header row and the first row after it.
+//!
+//! # Shrink and wrap
+//!
+//! The same look, with narrower columns and rows of more than one line.
+//!
+//! * A column's *floor* is [`FLOOR`] cells, or its longest word (a run of
+//!   non-whitespace, as the wrapper splits words) if that is longer, but
+//!   at most [`FLOOR_CAP`] cells, and never more than its natural width.
+//!   A table whose floors and separators do not fit the width is not
+//!   shrunk. Each column's floor holds on its own, so a short column
+//!   never collapses beside a sibling with a long unbreakable word
+//!   (glow issue 941).
+//! * The room the separators leave is shared out in proportion to the
+//!   natural widths. A column whose share is below its floor gets its
+//!   floor, and the rest is shared again among the others; the cells
+//!   left over by rounding go one each to the largest remainders, the
+//!   leftmost first.
+//! * Each cell is wrapped by the greedy word wrap at its column's width
+//!   (see the `wrap` module): a word longer than the column breaks at
+//!   grapheme boundaries, and a line ending in a cell starts a new line.
+//!   Only whitespace at wrap points is dropped, never a cell's text.
+//! * A row is as tall as its tallest cell; shorter cells are padded with
+//!   empty lines below. Every line of a cell is aligned on its own.
+//! * A row's first line has the row's source; its other lines have the
+//!   empty range at the row's end.
+//!
+//! The proportional shape was studied from termimad's `TblFit` (MIT).
 
 use crate::builder::Builder;
 use crate::map::Unit;
+use crate::wrap::is_space;
 use crate::{Glyphs, TableLayout, TableStage, fallback, inline};
 use codeless_model::{Alignment, Block, BlockKind, Span};
 
@@ -63,6 +96,12 @@ fn glyph(glyphs: Glyphs) -> Glyph {
     }
 }
 
+/// The narrowest a column shrinks to, if its longest word is shorter.
+const FLOOR: usize = 8;
+
+/// The widest a column's floor gets, however long its longest word.
+const FLOOR_CAP: usize = 20;
+
 pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     let alignments = match &block.kind {
         BlockKind::Table { alignments, .. } => alignments.as_slice(),
@@ -80,48 +119,78 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         .iter()
         .map(|row| {
             (0..columns)
-                .map(|c| {
-                    row.get(c).map_or_else(Rendered::default, |cell| {
-                        render_cell(b, text, &block.id, cell)
-                    })
-                })
+                .map(|c| render_cell(b, text, &block.id, cell(row, c)))
                 .collect()
         })
         .collect();
-    let widths: Vec<usize> = (0..columns)
+    let natural: Vec<usize> = (0..columns)
         .map(|c| rows.iter().map(|r| r[c].width).max().unwrap_or(0))
         .collect();
-    let natural = widths
-        .iter()
-        .map(|w| w + 3)
-        .sum::<usize>()
-        .saturating_sub(1);
-    let room = b.width().saturating_sub(b.context_width());
-    if columns == 0 || natural > room {
+    let room = b
+        .width()
+        .saturating_sub(b.context_width())
+        .checked_sub((3 * columns).saturating_sub(1))
+        .filter(|_| columns > 0);
+    let fit = room.and_then(|room| {
+        if natural.iter().sum::<usize>() <= room {
+            return Some((TableStage::Natural, natural.clone()));
+        }
+        let floors: Vec<usize> = (0..columns)
+            .map(|c| {
+                let word = rows.iter().map(|r| longest_word(b, &r[c])).max();
+                let word = word.unwrap_or(0).clamp(FLOOR, FLOOR_CAP);
+                natural[c].min(word)
+            })
+            .collect();
+        shrink(&natural, &floors, room).map(|widths| (TableStage::ShrinkWrap, widths))
+    });
+    // A table that cannot meet its floors: the over-wide stage goes here.
+    let Some((stage, widths)) = fit else {
         fallback::lay_out(b, text, block);
         return;
-    }
+    };
     b.tables.push(TableLayout {
         block: block.id.clone(),
-        stage: TableStage::Natural,
+        stage,
     });
+    let rows: Vec<Vec<Vec<Rendered>>> = match stage {
+        TableStage::ShrinkWrap => block
+            .rows
+            .iter()
+            .map(|row| {
+                (0..columns)
+                    .map(|c| wrap_cell(b, text, &block.id, cell(row, c), widths[c]))
+                    .collect()
+            })
+            .collect(),
+        _ => rows
+            .into_iter()
+            .map(|row| row.into_iter().map(|c| vec![c]).collect())
+            .collect(),
+    };
     let g = glyph(b.glyphs());
     let id = block.id.as_str();
     let mut at = block.source.start.offset;
     for (i, row) in block.rows.iter().enumerate() {
         let (start, end) = cells_source(row, at);
-        let mut line = Row::default();
-        for (c, cell) in rows[i].iter().enumerate() {
-            if c > 0 {
-                line.text(g.bar, "table.border");
+        let height = rows[i].iter().map(Vec::len).max().unwrap_or(1);
+        for k in 0..height {
+            let mut line = Row::default();
+            for (c, cell) in rows[i].iter().enumerate() {
+                if c > 0 {
+                    line.text(g.bar, "table.border");
+                }
+                let empty = Rendered::default();
+                let cell = cell.get(k).unwrap_or(&empty);
+                let align = alignments.get(c).copied().unwrap_or(Alignment::None);
+                let (left, right) = padding(align, widths[c].saturating_sub(cell.width));
+                line.text(&" ".repeat(1 + left), "text");
+                line.cell(cell);
+                line.text(&" ".repeat(1 + right), "text");
             }
-            let align = alignments.get(c).copied().unwrap_or(Alignment::None);
-            let (left, right) = padding(align, widths[c] - cell.width);
-            line.text(&" ".repeat(1 + left), "text");
-            line.cell(cell);
-            line.text(&" ".repeat(1 + right), "text");
+            let from = if k == 0 { start } else { end };
+            b.line(id, line.runs, line.units, from, end);
         }
-        b.line(id, line.runs, line.units, start, end);
         at = end;
         if i == 0 {
             let next = block
@@ -138,6 +207,67 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             b.line(id, line.runs, line.units, end, next.max(end));
         }
     }
+}
+
+/// Column widths that share `room` in proportion to the `natural`
+/// widths, none below its floor; `None` if the floors do not fit. Only
+/// called when the natural widths do not fit, so no column grows.
+fn shrink(natural: &[usize], floors: &[usize], room: usize) -> Option<Vec<usize>> {
+    if floors.iter().sum::<usize>() > room {
+        return None;
+    }
+    let mut fixed = vec![false; natural.len()];
+    loop {
+        let budget = room
+            - (0..natural.len())
+                .filter(|&c| fixed[c])
+                .map(|c| floors[c])
+                .sum::<usize>();
+        let total: usize = (0..natural.len())
+            .filter(|&c| !fixed[c])
+            .map(|c| natural[c])
+            .sum();
+        let share = |c: usize| (budget * natural[c]).checked_div(total).unwrap_or(0);
+        let below: Vec<usize> = (0..natural.len())
+            .filter(|&c| !fixed[c] && share(c) < floors[c])
+            .collect();
+        if below.is_empty() {
+            let mut widths: Vec<usize> = (0..natural.len())
+                .map(|c| if fixed[c] { floors[c] } else { share(c) })
+                .collect();
+            let shared: usize = (0..natural.len())
+                .filter(|&c| !fixed[c])
+                .map(|c| widths[c])
+                .sum();
+            let mut free: Vec<usize> = (0..natural.len())
+                .filter(|&c| !fixed[c] && widths[c] < natural[c])
+                .collect();
+            free.sort_by_key(|&c| std::cmp::Reverse((budget * natural[c]) % total));
+            for &c in free.iter().take(budget - shared) {
+                widths[c] += 1;
+            }
+            return Some(widths);
+        }
+        for c in below {
+            fixed[c] = true;
+        }
+    }
+}
+
+/// The display width of the longest word of a rendered cell.
+fn longest_word(b: &Builder<'_>, cell: &Rendered) -> usize {
+    let text: String = cell.runs.iter().map(|r| r.text.as_str()).collect();
+    let (mut longest, mut word) = (0, 0);
+    for (g, width) in b.cells(&text) {
+        word = if is_space(&g) { 0 } else { word + width };
+        longest = longest.max(word);
+    }
+    longest
+}
+
+/// The spans of column `c` of `row`; none past the row's end.
+fn cell(row: &[Vec<Span>], c: usize) -> &[Span] {
+    row.get(c).map_or(&[], Vec::as_slice)
 }
 
 /// Padding left and right of a cell's text, `extra` cells in all.
@@ -161,31 +291,53 @@ fn cells_source(row: &[Vec<Span>], at: usize) -> (usize, usize) {
 /// A cell's spans as runs and units, laid out like a paragraph that
 /// never wraps.
 fn render_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Rendered {
-    let (Some(first), Some(last)) = (spans.first(), spans.last()) else {
-        return Rendered::default();
-    };
-    let mut sb = b.scratch();
-    sb.begin(id, first.source.start.offset);
-    inline::spans(&mut sb, text, spans);
-    sb.end(last.source.end.offset);
     let mut row = Row::default();
-    for (i, (line, units)) in sb.lines.into_iter().zip(sb.units).enumerate() {
+    for (i, line) in cell_lines(b.scratch(usize::MAX), text, id, spans)
+        .into_iter()
+        .enumerate()
+    {
         if i > 0 {
             row.text(" ", "text");
         }
-        let at = row.col;
-        row.runs.extend(line.runs);
-        row.units.extend(units.into_iter().map(|u| Unit {
-            col: u.col + at,
-            ..u
-        }));
-        row.col = row.units.last().map_or(at, |u| u.col + u.width);
+        row.cell(&line);
     }
     Rendered {
         width: row.col,
         runs: row.runs,
         units: row.units,
     }
+}
+
+/// A cell's spans wrapped at `width`, a [`Rendered`] per line; one empty
+/// line for an empty cell.
+fn wrap_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span], width: usize) -> Vec<Rendered> {
+    let mut sb = b.scratch(width);
+    sb.set_wrap(&[], &[]);
+    let lines = cell_lines(sb, text, id, spans);
+    if lines.is_empty() {
+        vec![Rendered::default()]
+    } else {
+        lines
+    }
+}
+
+/// The lines `sb` lays a cell's spans out in, as [`Rendered`]s.
+fn cell_lines(mut sb: Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Vec<Rendered> {
+    let (Some(first), Some(last)) = (spans.first(), spans.last()) else {
+        return Vec::new();
+    };
+    sb.begin(id, first.source.start.offset);
+    inline::spans(&mut sb, text, spans);
+    sb.end(last.source.end.offset);
+    sb.lines
+        .into_iter()
+        .zip(sb.units)
+        .map(|(line, units)| Rendered {
+            width: units.last().map_or(0, |u| u.col + u.width),
+            runs: line.runs,
+            units,
+        })
+        .collect()
 }
 
 /// A line being put together from cells and unmapped text.

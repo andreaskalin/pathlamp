@@ -47,12 +47,16 @@ pub(crate) struct Item {
 
 impl Item {
     fn is_space(&self) -> bool {
-        !self.text.is_empty()
-            && self
-                .text
-                .chars()
-                .all(|c| c.is_whitespace() && !matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}'))
+        is_space(&self.text)
     }
+}
+
+/// Whether a unit of text `text` is whitespace to the wrapper.
+pub(crate) fn is_space(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|c| c.is_whitespace() && !matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}'))
 }
 
 struct Wrapper {
