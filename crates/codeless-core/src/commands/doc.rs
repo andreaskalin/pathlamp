@@ -440,7 +440,7 @@ fn resolve_lenient(path: &str) -> String {
 
 /// Reads and decodes a file. Missing is `1001 doc.not_found`; present
 /// but unreadable (a directory, no permission) is `1003 doc.unreadable`.
-fn read(path: &str) -> Result<TextStore, Error> {
+pub(super) fn read(path: &str) -> Result<TextStore, Error> {
     let bytes = std::fs::read(path).map_err(|e| io_error(path, &e))?;
     Ok(TextStore::from_bytes(&bytes))
 }

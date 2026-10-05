@@ -1,0 +1,94 @@
+//! `text.*`: pure queries on the text of a file. No session state.
+
+use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_search::{Case, Mode, PatternError, Query};
+use codeless_text::Range;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::doc;
+
+/// How the pattern is read.
+#[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
+#[serde(rename_all = "snake_case")]
+enum ModeParam {
+    /// Literal text.
+    #[default]
+    Plain,
+    /// A regular expression.
+    Regex,
+}
+
+/// How letter case is treated.
+#[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
+#[serde(rename_all = "snake_case")]
+enum CaseParam {
+    /// Insensitive unless the pattern has an upper-case letter.
+    #[default]
+    Smart,
+    Sensitive,
+    Insensitive,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct SearchParams {
+    /// The file to search.
+    path: String,
+    /// What to look for; an empty pattern matches nothing.
+    pattern: String,
+    /// `plain` (the default) or `regex`.
+    #[serde(default)]
+    mode: ModeParam,
+    /// `smart` (the default), `sensitive` or `insensitive`.
+    #[serde(default)]
+    case: CaseParam,
+    /// Match only on word boundaries.
+    #[serde(default)]
+    word: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct SearchResult {
+    /// Every non-empty match, in order; `end` is exclusive.
+    ranges: Vec<Range>,
+}
+
+pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register(
+        CommandSpec::new(
+            "text.search",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Finds the matches of `pattern` in the file at `path`, as \
+             `ranges` over its decoded text. `mode=plain` reads the \
+             pattern literally; `mode=regex` compiles it, and a pattern \
+             that does not compile is error -32602 `search.invalid_pattern` \
+             with the byte `offset` of the fault. `case=smart` is \
+             insensitive unless the pattern has an upper-case letter. \
+             `word=true` requires word boundaries around the match.",
+        ),
+        |p: SearchParams| {
+            let text = doc::read(&p.path)?;
+            let query = Query {
+                pattern: p.pattern,
+                mode: match p.mode {
+                    ModeParam::Plain => Mode::Plain,
+                    ModeParam::Regex => Mode::Regex,
+                },
+                case: match p.case {
+                    CaseParam::Smart => Case::Smart,
+                    CaseParam::Sensitive => Case::Sensitive,
+                    CaseParam::Insensitive => Case::Insensitive,
+                },
+                word: p.word,
+            };
+            let ranges = codeless_search::find(&text, &query).map_err(invalid_pattern)?;
+            Ok::<SearchResult, Error>(SearchResult { ranges })
+        },
+    )
+}
+
+fn invalid_pattern(e: PatternError) -> Error {
+    Error::invalid_params("search.invalid_pattern", e.to_string())
+        .with_data("offset", e.offset.into())
+}

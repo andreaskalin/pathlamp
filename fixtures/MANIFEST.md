@@ -29,6 +29,7 @@ them to a terminal; inspect with `od -c` or `xxd`.
 | text/combining-chars.txt | combining characters | Decomposed text and stacked combining marks | Synthetic, this project | MIT |
 | text/crlf.txt | CRLF | Every line ends in CRLF | Synthetic, this project | MIT |
 | text/mixed-line-endings.txt | CRLF | LF, CRLF and a lone CR mixed, final line without a newline | Synthetic, this project | MIT |
+| text/prose.txt | prose | Plain sentences for search: a rare word, `Doc`/`doc`/`DOC`, `doc` inside `docs`, regex metacharacters in prose | Synthetic, this project | MIT |
 | hostile/invalid-utf8.txt | invalid UTF-8 | One labelled case per line: lone continuation, overlong forms, truncated sequences (also at end of file), FF, FE, surrogate, above U+10FFFF | Synthetic, this project | MIT |
 | hostile/escape-sequences.txt | hostile escape/bidi | Valid UTF-8 with CSI, OSC 0, OSC 52, OSC 8, DCS, U+009B, BEL, backspace, NUL, DEL, bidi controls and zero-width characters | Synthetic, this project | MIT |
 | hostile/c1-controls.bin | hostile escape/bidi | Raw 8-bit C1 bytes (0x90, 0x9B, 0x9C, 0x9D, 0x9F); invalid UTF-8 | Synthetic, this project | MIT |

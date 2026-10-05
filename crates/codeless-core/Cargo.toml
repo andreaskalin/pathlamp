@@ -13,6 +13,7 @@ codeless-markdown.workspace = true
 codeless-model.workspace = true
 codeless-fs.workspace = true
 codeless-nav.workspace = true
+codeless-search.workspace = true
 codeless-text.workspace = true
 schemars.workspace = true
 serde.workspace = true

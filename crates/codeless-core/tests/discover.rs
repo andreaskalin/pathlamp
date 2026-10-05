@@ -97,7 +97,8 @@ fn methods_are_every_command_sorted_by_name() {
             "rpc.ping",
             "session.close",
             "session.info",
-            "session.list"
+            "session.list",
+            "text.search"
         ]
     );
 }

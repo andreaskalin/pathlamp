@@ -1,0 +1,374 @@
+//! In-document matching: the layer-1 primitive behind `text.search`.
+//! [`find`] returns every match of a pattern in a [`TextStore`] as
+//! [`Range`]s. Pure: no I/O, no state between calls.
+
+use codeless_text::{Range, TextStore};
+
+/// How the pattern is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// Literal text: metacharacters match themselves.
+    #[default]
+    Plain,
+    /// A regular expression.
+    Regex,
+}
+
+/// How letter case is treated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Case {
+    /// Insensitive unless the pattern contains an upper-case letter.
+    #[default]
+    Smart,
+    Sensitive,
+    Insensitive,
+}
+
+/// What to search for and how.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Query {
+    pub pattern: String,
+    pub mode: Mode,
+    pub case: Case,
+    /// Match only on word boundaries.
+    pub word: bool,
+}
+
+/// An invalid regular expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PatternError {
+    /// Byte offset of the fault in the pattern.
+    pub offset: usize,
+    pub message: String,
+}
+
+impl std::fmt::Display for PatternError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} (at byte {})", self.message, self.offset)
+    }
+}
+
+impl std::error::Error for PatternError {}
+
+/// Every non-empty, non-overlapping match of `query` in `text`, in order.
+/// An empty pattern matches nothing. In regex mode `^` and `$` match at
+/// line boundaries.
+pub fn find(text: &TextStore, query: &Query) -> Result<Vec<Range>, PatternError> {
+    if query.pattern.is_empty() {
+        return Ok(Vec::new());
+    }
+    let regex = compile(query)?;
+    let source = text.text();
+    Ok(regex
+        .find_iter(source)
+        .filter(|m| !m.is_empty())
+        .filter_map(|m| {
+            Some(Range {
+                start: text.offset_to_pos(m.start()).ok()?,
+                end: text.offset_to_pos(m.end()).ok()?,
+            })
+        })
+        .collect())
+}
+
+fn compile(query: &Query) -> Result<regex::Regex, PatternError> {
+    let body = match query.mode {
+        Mode::Plain => regex::escape(&query.pattern),
+        Mode::Regex => {
+            if let Err(e) = regex_syntax::Parser::new().parse(&query.pattern) {
+                return Err(syntax_error(&e));
+            }
+            query.pattern.clone()
+        }
+    };
+    let body = if query.word {
+        format!(r"\b(?:{body})\b")
+    } else {
+        body
+    };
+    regex::RegexBuilder::new(&body)
+        .case_insensitive(is_insensitive(query))
+        .multi_line(true)
+        .build()
+        .map_err(|e| PatternError {
+            offset: 0,
+            message: e.to_string(),
+        })
+}
+
+fn syntax_error(e: &regex_syntax::Error) -> PatternError {
+    let (offset, message) = match e {
+        regex_syntax::Error::Parse(e) => (e.span().start.offset, e.to_string()),
+        regex_syntax::Error::Translate(e) => (e.span().start.offset, e.to_string()),
+        _ => (0, e.to_string()),
+    };
+    PatternError { offset, message }
+}
+
+fn is_insensitive(query: &Query) -> bool {
+    match query.case {
+        Case::Sensitive => false,
+        Case::Insensitive => true,
+        Case::Smart => !has_upper_case(&query.pattern, query.mode),
+    }
+}
+
+/// Whether the pattern asks for case sensitivity. In regex mode the
+/// character after a backslash is an escape (`\W`, `\S`), not a letter
+/// the reader typed.
+fn has_upper_case(pattern: &str, mode: Mode) -> bool {
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        if mode == Mode::Regex && c == '\\' {
+            chars.next();
+        } else if c.is_uppercase() {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn store(s: &str) -> TextStore {
+        TextStore::from_bytes(s.as_bytes())
+    }
+
+    fn q(pattern: &str) -> Query {
+        Query {
+            pattern: pattern.into(),
+            ..Query::default()
+        }
+    }
+
+    fn slices<'a>(s: &'a str, ranges: &[Range]) -> Vec<&'a str> {
+        ranges
+            .iter()
+            .map(|r| &s[r.start.offset..r.end.offset])
+            .collect()
+    }
+
+    #[test]
+    fn ranges_carry_offset_line_and_column_at_both_ends() {
+        let s = "one\nthe markless idea\n";
+        let found = find(&store(s), &q("markless")).unwrap();
+        assert_eq!(found.len(), 1);
+        let r = found[0];
+        assert_eq!((r.start.offset, r.start.line, r.start.col), (8, 2, 5));
+        assert_eq!((r.end.offset, r.end.line, r.end.col), (16, 2, 13));
+    }
+
+    #[test]
+    fn columns_count_scalar_values() {
+        let found = find(&store("åäö x\n"), &q("x")).unwrap();
+        assert_eq!(found[0].start.col, 5);
+        assert_eq!(found[0].start.offset, 7);
+    }
+
+    #[test]
+    fn smart_case_is_sensitive_only_with_an_upper_case_letter() {
+        let s = "doc Doc DOC";
+        let t = store(s);
+        let with = |p: &str| Query {
+            pattern: p.into(),
+            case: Case::Smart,
+            ..Query::default()
+        };
+        assert_eq!(slices(s, &find(&t, &with("Doc")).unwrap()), ["Doc"]);
+        assert_eq!(
+            slices(s, &find(&t, &with("doc")).unwrap()),
+            ["doc", "Doc", "DOC"]
+        );
+    }
+
+    #[test]
+    fn regex_escapes_do_not_make_smart_case_sensitive() {
+        let s = "a1 A1";
+        let query = Query {
+            pattern: r"a\D".into(),
+            mode: Mode::Regex,
+            ..Query::default()
+        };
+        assert!(find(&store(s), &query).unwrap().is_empty());
+        let query = Query {
+            pattern: r"a\d".into(),
+            ..query
+        };
+        assert_eq!(find(&store(s), &query).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn explicit_case_modes() {
+        let s = "doc Doc";
+        let t = store(s);
+        let with = |case| Query {
+            pattern: "doc".into(),
+            case,
+            ..Query::default()
+        };
+        assert_eq!(find(&t, &with(Case::Sensitive)).unwrap().len(), 1);
+        assert_eq!(find(&t, &with(Case::Insensitive)).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn plain_mode_treats_metacharacters_literally() {
+        let s = "a.b (c) axb";
+        let t = store(s);
+        assert_eq!(slices(s, &find(&t, &q("a.b")).unwrap()), ["a.b"]);
+        assert_eq!(slices(s, &find(&t, &q("(c)")).unwrap()), ["(c)"]);
+    }
+
+    #[test]
+    fn regex_mode_compiles_the_pattern() {
+        let s = "a.b axb";
+        let query = Query {
+            pattern: "a.b".into(),
+            mode: Mode::Regex,
+            ..Query::default()
+        };
+        assert_eq!(slices(s, &find(&store(s), &query).unwrap()), ["a.b", "axb"]);
+    }
+
+    #[test]
+    fn regex_anchors_match_at_line_boundaries() {
+        let s = "ab\nab\n";
+        let query = Query {
+            pattern: "^ab$".into(),
+            mode: Mode::Regex,
+            ..Query::default()
+        };
+        assert_eq!(find(&store(s), &query).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn invalid_regex_reports_the_byte_offset() {
+        let query = Query {
+            pattern: "ab(".into(),
+            mode: Mode::Regex,
+            ..Query::default()
+        };
+        let e = find(&store("x"), &query).unwrap_err();
+        assert_eq!(e.offset, 2);
+        let query = Query {
+            pattern: "(".into(),
+            ..query
+        };
+        assert_eq!(find(&store("x"), &query).unwrap_err().offset, 0);
+    }
+
+    #[test]
+    fn word_does_not_match_inside_a_longer_word() {
+        let s = "docs doc, mydoc doc";
+        let t = store(s);
+        for mode in [Mode::Plain, Mode::Regex] {
+            let query = Query {
+                pattern: "doc".into(),
+                mode,
+                word: true,
+                ..Query::default()
+            };
+            let found = find(&t, &query).unwrap();
+            let starts: Vec<usize> = found.iter().map(|r| r.start.offset).collect();
+            assert_eq!(starts, [5, 16]);
+        }
+    }
+
+    #[test]
+    fn word_applies_to_the_whole_alternation() {
+        let s = "cat dog catdog";
+        let query = Query {
+            pattern: "cat|dog".into(),
+            mode: Mode::Regex,
+            word: true,
+            ..Query::default()
+        };
+        assert_eq!(slices(s, &find(&store(s), &query).unwrap()), ["cat", "dog"]);
+    }
+
+    #[test]
+    fn an_empty_pattern_and_empty_matches_yield_nothing() {
+        assert!(find(&store("abc"), &q("")).unwrap().is_empty());
+        let query = Query {
+            pattern: "x*".into(),
+            mode: Mode::Regex,
+            ..Query::default()
+        };
+        assert!(find(&store("abc"), &query).unwrap().is_empty());
+    }
+
+    /// Whether `matched` satisfies a plain-mode query, judged without the
+    /// regex crate.
+    fn satisfies_plain(s: &str, r: &Range, query: &Query, insensitive: bool) -> bool {
+        let matched = &s[r.start.offset..r.end.offset];
+        let equal = if insensitive {
+            matched.to_lowercase() == query.pattern.to_lowercase()
+        } else {
+            matched == query.pattern
+        };
+        let is_word = |c: char| c.is_alphanumeric() || c == '_';
+        let before = s[..r.start.offset].chars().next_back();
+        let after = s[r.end.offset..].chars().next();
+        let first = matched.chars().next().unwrap();
+        let last = matched.chars().next_back().unwrap();
+        let bounded = !query.word
+            || (is_word(first) != before.is_some_and(is_word)
+                && is_word(last) != after.is_some_and(is_word));
+        equal && bounded
+    }
+
+    proptest! {
+        #[test]
+        fn every_plain_match_satisfies_the_query(
+            s in "[a-cA-C .(_\n]{0,60}",
+            pattern in "[a-cA-C.(_]{1,3}",
+            case in prop_oneof![Just(Case::Smart), Just(Case::Sensitive), Just(Case::Insensitive)],
+            word in any::<bool>(),
+        ) {
+            let query = Query { pattern: pattern.clone(), mode: Mode::Plain, case, word };
+            let insensitive = match case {
+                Case::Sensitive => false,
+                Case::Insensitive => true,
+                Case::Smart => !pattern.chars().any(char::is_uppercase),
+            };
+            let found = find(&store(&s), &query).unwrap();
+            for r in &found {
+                prop_assert!(satisfies_plain(&s, r, &query, insensitive), "{r:?} in {s:?}");
+            }
+            for pair in found.windows(2) {
+                prop_assert!(pair[0].end.offset <= pair[1].start.offset);
+            }
+        }
+
+        #[test]
+        fn every_regex_match_satisfies_the_pattern(
+            s in "[a-cA-C .\n]{0,60}",
+            pattern in "[a-cA-C.]{1,3}",
+            case in prop_oneof![Just(Case::Sensitive), Just(Case::Insensitive)],
+            word in any::<bool>(),
+        ) {
+            let query = Query { pattern: pattern.clone(), mode: Mode::Regex, case, word };
+            let anchored = {
+                let body = if word { format!(r"\b(?:{pattern})\b") } else { pattern.clone() };
+                let flag = if case == Case::Insensitive { "(?i)" } else { "" };
+                regex::Regex::new(&format!("{flag}^(?:{body})$")).unwrap()
+            };
+            for r in find(&store(&s), &query).unwrap() {
+                let start = r.start.offset;
+                let end = r.end.offset;
+                let lone = &s[start..end];
+                if word {
+                    let flag = if case == Case::Insensitive { "(?i)" } else { "" };
+                    let around = regex::Regex::new(&format!(r"{flag}\b(?:{pattern})\b"))
+                        .unwrap();
+                    let m = around.find_at(&s, start);
+                    prop_assert_eq!(m.map(|m| (m.start(), m.end())), Some((start, end)));
+                } else {
+                    prop_assert!(anchored.is_match(lone), "{lone:?} for {pattern:?}");
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,4 @@
+The markless viewer shows a document the way a reader wants it.
+Doc, doc and DOC are the same word in three cases.
+The docs folder holds more docs, but no single doc is long.
+Plain search treats a.b and (c) literally; regex search does not.

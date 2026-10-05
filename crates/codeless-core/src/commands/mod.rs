@@ -17,6 +17,7 @@ mod nav;
 mod open;
 mod rpc;
 mod session;
+mod text;
 
 pub use keys::{KeyFeed, Ran};
 pub(crate) use keys::{contexts_mut, feed_key, key_timeout, pending};
@@ -39,6 +40,7 @@ const NAMESPACES: [Register; 11] = [
     mark::register,
     nav::register,
     session::register,
+    text::register,
 ];
 
 /// Registers every command, then fills the [`Discovery`] slot that

@@ -80,7 +80,8 @@ fn every_command_is_registered_once_in_the_session() {
             "rpc.ping",
             "session.close",
             "session.info",
-            "session.list"
+            "session.list",
+            "text.search"
         ]
     );
 }

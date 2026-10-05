@@ -398,6 +398,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "session.list",
             "term.caps",
             "term.suspend",
+            "text.search",
             "toc.collapse",
             "toc.expand",
             "view.cursor",
@@ -578,4 +579,32 @@ fn config_list_prints_valid_json_with_every_option() {
     assert!(output.status.success(), "{output:?}");
     let list = stdout_json(&output);
     assert!(!list["options"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn text_search_prints_the_same_ranges_as_the_dispatcher() {
+    let path = "fixtures/text/prose.txt";
+    let output = run(&["text.search", &format!("path={path}"), "pattern=markless"]);
+    assert_eq!(output.status.code(), Some(0));
+    let in_process = codeless_core::Session::new()
+        .dispatch(
+            "text.search",
+            json!({"path": repo_root().join(path), "pattern": "markless"}),
+        )
+        .unwrap();
+    assert_eq!(stdout_json(&output), in_process);
+}
+
+#[test]
+fn text_search_of_an_invalid_regex_exits_with_the_error_on_stderr() {
+    let output = run(&[
+        "text.search",
+        "path=fixtures/text/prose.txt",
+        "pattern=(",
+        "mode=regex",
+    ]);
+    assert_ne!(output.status.code(), Some(0));
+    let error = stderr_json(&output);
+    assert_eq!(error["code"], -32602);
+    assert_eq!(error["data"]["kind"], "search.invalid_pattern");
 }
