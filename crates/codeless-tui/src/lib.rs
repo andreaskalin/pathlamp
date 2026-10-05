@@ -10,6 +10,7 @@
 //!   memory and records every redraw, for tests and headless mode.
 //! * `motion`: the `view.scroll` and `view.goto` commands.
 //! * `hscroll`: the `view.hscroll` command.
+//! * `record`: the `view.record` command, the record view of a table row.
 //! * `link`: link focus, `view.goto target=link` and `view.follow`.
 //! * `hints`: link hints, `hints.show`, `hints.type` and `hints.cancel`.
 //! * `cursor`: `view.cursor`, the current line.
@@ -44,6 +45,7 @@ mod link;
 mod motion;
 pub mod pane;
 mod pane_filter;
+mod record;
 mod redraw;
 mod resize;
 mod status;

@@ -63,6 +63,64 @@ pub struct Size {
 /// its source text has.
 type Relayout = Box<dyn Fn(usize) -> (Layout, usize) + Send>;
 
+/// Lays out the record view of the table row a line is on: the id of
+/// the line's block, its source line (from 1) and the width in columns.
+/// `None` when the block is not a table.
+type RecordLayout = Box<dyn Fn(&str, usize, usize) -> Option<RecordRow> + Send>;
+
+/// The record view of one table row.
+struct RecordRow {
+    /// The table row, the header being 0.
+    row: usize,
+    layout: Layout,
+}
+
+/// Makes `$view` show `$document` (of `codeless-model`'s type, which the
+/// crate table does not let this crate name: it is inferred from the
+/// uses): how to lay it out, and how to lay out the record view of a
+/// table row of it. A table row is one source line: the header is the
+/// table's first, the divider its second, and the rows follow; the
+/// divider shows the header's record.
+macro_rules! show_document {
+    ($view:expr, $document:expr, $glyphs:expr) => {{
+        let document = std::sync::Arc::new($document);
+        let glyphs = $glyphs;
+        let options = LayoutOptions::default();
+        let whole = std::sync::Arc::clone(&document);
+        $view.document = Some(Box::new(move |width| {
+            (
+                layout(&whole, width, &options, glyphs),
+                whole.text.line_count(),
+            )
+        }));
+        $view.record_layout = Some(Box::new(move |block: &str, line: usize, width: usize| {
+            let mut stack: Vec<_> = document.blocks.iter().collect();
+            let table = loop {
+                let found = stack.pop()?;
+                if found.id == block {
+                    break found;
+                }
+                stack.extend(found.children.iter());
+            };
+            if table.rows.is_empty() {
+                return None;
+            }
+            let row = line
+                .saturating_sub(table.source.start.line + 1)
+                .min(table.rows.len() - 1);
+            let layout = codeless_layout::layout_record(
+                &document,
+                block,
+                row,
+                width,
+                &LayoutOptions::default(),
+                glyphs,
+            );
+            Some(RecordRow { row, layout })
+        }));
+    }};
+}
+
 /// One document laid out at a width: what it is, its layout, and where
 /// the reader is in it. The client has two ([`ViewState`]): the
 /// document area's, and the directory pane's (`docs/decisions.md`,
@@ -72,6 +130,14 @@ pub(crate) struct DocView {
     /// The document, as the function that lays it out; `None` while
     /// there is none.
     document: Option<Relayout>,
+    /// The record view of a table row of the document, as the function
+    /// that lays it out; `None` while there is no document.
+    record_layout: Option<RecordLayout>,
+    /// Whether the record view is on: the table row under the cursor is
+    /// shown as field and value lines, while the cursor is in a table.
+    pub(crate) record: bool,
+    /// The columns the layout is made for; 0 without a client.
+    width: usize,
     /// The document as the session told it, `id` and `revision`;
     /// `None` for one a client opened itself, or none.
     identity: Option<(String, u64)>,
@@ -113,39 +179,60 @@ impl DocView {
     /// `1000 view.bad_document` when `parsed` holds no document.
     pub(crate) fn open(&mut self, parsed: Value, glyphs: Glyphs) -> Result<(), Error> {
         let mut parsed = parsed;
-        // The document's type is `codeless-model`'s, which the crate table
-        // does not let this crate name: it is inferred from `layout`'s
-        // parameter, and kept inside the function that lays it out.
         let document = serde_json::from_value(parsed["document"].take()).map_err(|error| {
             Error::internal(
                 "view.bad_document",
                 format!("not a document from doc.parse: {error}"),
             )
         })?;
-        let options = LayoutOptions::default();
-        self.document = Some(Box::new(move |width| {
-            (
-                layout(&document, width, &options, glyphs),
-                document.text.line_count(),
-            )
-        }));
+        show_document!(self, document, glyphs);
         self.identity = None;
-        self.top = 0;
-        self.hscroll = 0;
-        self.cursor = 0;
+        self.restart();
         Ok(())
     }
 
-    /// Makes `document` the one shown, laid out by `lay_out`, from the
-    /// top; laid out at the next [`DocView::lay_out`]. The document's
-    /// type is `codeless-model`'s, which the crate table does not let
-    /// this crate name: it is inferred from `lay_out`'s use of `layout`.
-    fn install<D: Send + 'static>(
-        &mut self,
-        document: D,
-        lay_out: impl Fn(&D, usize) -> (Layout, usize) + Send + 'static,
-    ) {
-        self.document = Some(Box::new(move |width| lay_out(&document, width)));
+    /// The record view of the table row the cursor is on; `None` when
+    /// the cursor's line is not in a table.
+    fn record_row(&self) -> Option<RecordRow> {
+        let line = self.layout.lines.get(self.cursor)?;
+        (self.record_layout.as_ref()?)(&line.block, line.source.start.line, self.width)
+    }
+
+    /// The layout of the record view, when it is on and the cursor is in
+    /// a table: what is drawn in place of the document.
+    pub(crate) fn record_view(&self) -> Option<Layout> {
+        self.record
+            .then(|| self.record_row())
+            .flatten()
+            .map(|record| record.layout)
+    }
+
+    /// Turns the record view on or off, or flips it without `enabled`;
+    /// returns whether it is on and the table row (the header being 0)
+    /// the cursor is in, `None` when it is not in a table.
+    ///
+    /// # Errors
+    ///
+    /// `1002 view.no_table` when asked to turn it on with the cursor
+    /// outside a table.
+    pub(crate) fn set_record(&mut self, enabled: Option<bool>) -> Result<Option<usize>, Error> {
+        let on = enabled.unwrap_or(!self.record);
+        let row = self.record_row().map(|record| record.row);
+        if on && row.is_none() {
+            return Err(Error::nothing_to_do(
+                "view.no_table",
+                "the cursor is not on a table row: there is no record to show",
+            ));
+        }
+        self.record = on;
+        Ok(row)
+    }
+
+    /// Shows the document from the top, with the record view off; it is
+    /// laid out at the next [`DocView::lay_out`]. [`show_document!`]
+    /// has set the document.
+    fn restart(&mut self) {
+        self.record = false;
         self.top = 0;
         self.hscroll = 0;
         self.cursor = 0;
@@ -159,6 +246,8 @@ impl DocView {
     /// Shows no document.
     fn clear(&mut self) {
         self.document = None;
+        self.record_layout = None;
+        self.record = false;
         self.identity = None;
         self.path = None;
         self.top = 0;
@@ -171,6 +260,7 @@ impl DocView {
     pub(crate) fn lay_out(&mut self, width: Option<u16>) {
         self.focus = None;
         self.hints = None;
+        self.width = usize::from(width.unwrap_or(0));
         (self.layout, self.source_lines) = match (&self.document, width) {
             (Some(document), Some(width)) => document(usize::from(width)),
             _ => (Layout::default(), 0),
@@ -653,17 +743,12 @@ pub fn follow(session: &mut Session) {
     }
     match document {
         Some(document) => {
-            let options = LayoutOptions::default();
             let glyphs = view.glyphs;
             let identity = Some((document.id.clone(), document.revision));
             let path = Some(document.path.clone());
             let shown = view.active_mut();
-            shown.install(document, move |document, width| {
-                (
-                    layout(document, width, &options, glyphs),
-                    document.text.line_count(),
-                )
-            });
+            show_document!(shown, document, glyphs);
+            shown.restart();
             shown.identity = identity;
             shown.path = path;
         }
@@ -727,7 +812,12 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
         ..Style::default()
     };
     let area = view.area();
-    let lines = area.layout.lines.iter().enumerate().skip(area.top);
+    let record = area.record_view();
+    let (layout, top, hscroll) = match &record {
+        Some(record) => (record, 0, 0),
+        None => (&area.layout, area.top, area.hscroll),
+    };
+    let lines = layout.lines.iter().enumerate().skip(top);
     let left = size.width - view.panes.document_width(size.width);
     let hint_style = cell_style(&Style {
         bold: true,
@@ -741,10 +831,10 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
             let mut x = x0;
             for run in &line.runs {
                 let mut style = view.theme.resolve(&run.class);
-                if run.link.is_some() && run.link == area.focus {
+                if record.is_none() && run.link.is_some() && run.link == area.focus {
                     style = overlaid(style, &focused);
                 }
-                if index == area.cursor {
+                if record.is_none() && index == area.cursor {
                     style = overlaid(style, &overlay);
                 }
                 let style = cell_style(&style);
@@ -753,7 +843,7 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
                 let hint = run
                     .link
                     .as_deref()
-                    .filter(|id| !labelled.iter().any(|seen| seen == id))
+                    .filter(|id| record.is_none() && !labelled.iter().any(|seen| seen == id))
                     .and_then(|id| Some((id, area.hints.as_ref()?.remaining(id)?)));
                 if let Some((id, label)) = hint {
                     labelled.push(id.to_owned());
@@ -771,7 +861,7 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
     let avail = usize::from(size.width - left);
     for (y, (index, line)) in (0..rows).zip(lines) {
         let width = line_width(line);
-        if area.hscroll == 0 || width <= avail {
+        if hscroll == 0 || width <= avail {
             paint(&mut buffer, left, y, size.width, index, line);
             continue;
         }
@@ -782,7 +872,7 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
         copy_cells(&row, 0, &mut buffer, left, y, frozen);
         copy_cells(
             &row,
-            frozen + area.hscroll,
+            frozen + hscroll,
             &mut buffer,
             left + u16::try_from(frozen).unwrap_or(0),
             y,
@@ -889,6 +979,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(ViewState::default())?;
     crate::motion::register(registry)?;
     crate::hscroll::register(registry)?;
+    crate::record::register(registry)?;
     crate::redraw::register(registry)?;
     crate::cursor::register(registry)?;
     crate::link::register(registry)?;
