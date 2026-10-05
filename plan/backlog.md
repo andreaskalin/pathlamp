@@ -14,6 +14,11 @@ a track when it earns a milestone. Each entry says why it waits.
   and a mermaid renderer as unconditional dependencies. They depend on
   images, above.
 * **Notebooks** (`.ipynb`) and **manual pages** as document kinds.
+* **Reading width**: an option such as `view.max_width` that caps the
+  width paragraphs are laid out to (left-aligned or centred), so a
+  200-column terminal stays comfortable to read. Wanted by Andreas
+  (2026-10-05), not urgent; it is a `LayoutOptions` field like
+  `join_lines` (tui 8).
 * **PDF text.** Better handed to another program (`open-with`, ext 2).
 
 ## Editing

@@ -243,7 +243,7 @@ Milestones with stories left:
 | tui 4 | Command prompt, search prompt, help, option toggles |
 | tui 5 ⚠️ | All five; needs tui 4, term 3, term 4; demo on the real chain |
 | tui 6 | Line numbers |
-| tui 8 | Opening a directory (`codeless plan/`), added 2026-10-05 |
+| tui 8 | Opening a directory (`codeless plan/`); paragraphs use the full width (soft breaks joined, `view.join_lines`); both added 2026-10-05 |
 
 Decisions taken today (`docs/decisions.md`): **P34** bincode
 advisory ignored narrowly (Andreas chose it after the alternatives were
@@ -304,7 +304,7 @@ which-key line (now possible with core 3); messages stay until the next
 key; help screen is tui 4 (`F1`, `g ?`); zellij takes
 `alt-n`/`alt-p`/`alt-<`/`alt->`.
 
-**Next:** tui 8 opening a directory (`codeless plan/`, new, 3 pts); markdown 4 render-ansi, then tick term 2 after its demo;
+**Next:** tui 8 opening a directory (`codeless plan/`) and paragraphs using the full width (new, 3 pts each; different crates, can run in parallel); markdown 4 render-ansi, then tick term 2 after its demo;
 term 4 mouse; tui 4 command prompt → search prompt → help → option
 toggles; tui 6 line numbers; term 3 (⚠️ checklist); then tui 5 (⚠️).
 
