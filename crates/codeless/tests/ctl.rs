@@ -780,3 +780,21 @@ fn config_toggle_flips_an_option_and_back_over_ctl() {
         Value::Bool(true)
     );
 }
+
+#[test]
+fn filter_lines_runs_over_ctl_and_returns_the_results_document() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let path = fs::canonicalize(repo_root().join("fixtures/markdown/idea-review.md")).unwrap();
+    let output = runtime.ctl(&[
+        "--session",
+        "t1",
+        "search.filter_lines",
+        &format!("path={}", path.display()),
+        "pattern=markless",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let result: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(result["document"]["kind"], "results");
+    assert_eq!(result["document"]["blocks"].as_array().unwrap().len(), 10);
+}

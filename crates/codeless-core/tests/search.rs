@@ -474,3 +474,124 @@ fn clear_with_nothing_to_clear_is_fine() {
     let mut session = at(1, 1, 0);
     call(&mut session, "search.clear", json!({}));
 }
+
+/// The lines of the fixture that contain `markless`, ignoring case.
+fn markless_lines() -> Vec<(usize, String)> {
+    std::fs::read_to_string(fixture())
+        .unwrap()
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| l.to_lowercase().contains("markless"))
+        .map(|(i, l)| (i + 1, l.to_owned()))
+        .collect()
+}
+
+#[test]
+fn filter_lines_returns_a_results_document_with_an_entry_per_matching_line() {
+    let mut session = Session::new();
+    let result = call(
+        &mut session,
+        "search.filter_lines",
+        json!({"path": fixture(), "pattern": "markless"}),
+    );
+    let expected = markless_lines();
+    let document = &result["document"];
+    assert_eq!(document["kind"], "results");
+    let blocks = document["blocks"].as_array().unwrap();
+    assert_eq!(blocks.len(), expected.len());
+    let text = call(&mut session, "doc.text", json!({}));
+    let shown: Vec<&str> = text["text"].as_str().unwrap().split('\n').collect();
+    let wanted: Vec<&str> = expected.iter().map(|(_, l)| l.as_str()).collect();
+    assert_eq!(shown, wanted);
+    for (block, (line, _)) in blocks.iter().zip(&expected) {
+        assert_eq!(
+            block["spans"][0]["link"]["target"],
+            json!(format!("{}:{line}", fixture()))
+        );
+    }
+    assert_eq!(call(&mut session, "doc.info", json!({}))["kind"], "results");
+}
+
+#[test]
+fn following_a_filtered_entry_opens_the_source_at_its_line_and_pushes_history() {
+    let mut session = Session::new();
+    call(
+        &mut session,
+        "search.filter_lines",
+        json!({"path": fixture(), "pattern": "markless"}),
+    );
+    let (line, _) = markless_lines()[2].clone();
+    let result = call(&mut session, "nav.follow", json!({"link": "l3"}));
+    assert_eq!(result["location"]["path"], json!(fixture()));
+    assert_eq!(result["location"]["pos"]["line"], line);
+    let back = call(&mut session, "nav.back", json!({}));
+    assert!(back["path"].as_str().unwrap().starts_with("results:"));
+}
+
+#[test]
+fn filter_lines_on_the_current_document_needs_no_path() {
+    let mut session = at(1, 1, 0);
+    let result = call(
+        &mut session,
+        "search.filter_lines",
+        json!({"pattern": "markless"}),
+    );
+    assert_eq!(
+        result["document"]["blocks"].as_array().unwrap().len(),
+        markless_lines().len()
+    );
+}
+
+#[test]
+fn filter_lines_without_a_match_is_an_empty_results_document() {
+    let mut session = Session::new();
+    let result = call(
+        &mut session,
+        "search.filter_lines",
+        json!({"path": fixture(), "pattern": "no such text anywhere"}),
+    );
+    assert_eq!(result["document"]["kind"], "results");
+    assert_eq!(result["document"]["blocks"], json!([]));
+}
+
+#[test]
+fn filter_lines_reuses_the_options_of_a_search_in_progress() {
+    let mut session = at(1, 1, 0);
+    call(
+        &mut session,
+        "search.start",
+        json!({"pattern": "markless", "case": "sensitive"}),
+    );
+    let reused = call(
+        &mut session,
+        "search.filter_lines",
+        json!({"path": fixture(), "pattern": "MARKLESS"}),
+    );
+    let explicit = call(
+        &mut session,
+        "search.filter_lines",
+        json!({"path": fixture(), "pattern": "MARKLESS", "case": "insensitive"}),
+    );
+    assert_eq!(reused["document"]["blocks"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        explicit["document"]["blocks"].as_array().unwrap().len(),
+        markless_lines().len()
+    );
+}
+
+#[test]
+fn filter_lines_errors() {
+    let mut session = Session::new();
+    assert_eq!(
+        error(&mut session, "search.filter_lines", json!({"pattern": "x"})).0,
+        1001
+    );
+    assert_eq!(
+        error(
+            &mut session,
+            "search.filter_lines",
+            json!({"path": fixture(), "pattern": "(", "mode": "regex"})
+        ),
+        (-32602, "search.invalid_pattern".to_owned())
+    );
+}

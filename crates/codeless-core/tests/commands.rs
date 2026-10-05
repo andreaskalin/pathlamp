@@ -83,6 +83,7 @@ fn every_command_is_registered_once_in_the_session() {
             "search.abort",
             "search.accept",
             "search.clear",
+            "search.filter_lines",
             "search.matches",
             "search.next",
             "search.prev",

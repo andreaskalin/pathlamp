@@ -75,6 +75,42 @@ pub fn find(text: &TextStore, query: &Query) -> Result<Vec<Range>, PatternError>
         .collect())
 }
 
+/// A line of the text with at least one match in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchedLine {
+    /// 1-based line number.
+    pub line: usize,
+    /// The line without its terminator.
+    pub text: String,
+    /// The matches that touch the line, whole (one spanning lines is in
+    /// each of them), in order.
+    pub ranges: Vec<Range>,
+}
+
+/// The lines of `text` that `query` matches in, in source order, each
+/// once. A match across lines puts every line it touches in the list.
+pub fn matching_lines(text: &TextStore, query: &Query) -> Result<Vec<MatchedLine>, PatternError> {
+    let mut lines: Vec<MatchedLine> = Vec::new();
+    for range in find(text, query)? {
+        let last = if range.end.col == 1 && range.end.line > range.start.line {
+            range.end.line - 1
+        } else {
+            range.end.line
+        };
+        for line in range.start.line..=last {
+            match lines.last_mut() {
+                Some(l) if l.line == line => l.ranges.push(range),
+                _ => lines.push(MatchedLine {
+                    line,
+                    text: text.line_text(line).unwrap_or_default().to_owned(),
+                    ranges: vec![range],
+                }),
+            }
+        }
+    }
+    Ok(lines)
+}
+
 fn compile(query: &Query) -> Result<regex::Regex, PatternError> {
     let body = match query.mode {
         Mode::Plain => regex::escape(&query.pattern),
@@ -136,6 +172,63 @@ fn has_upper_case(pattern: &str, mode: Mode) -> bool {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn matching_lines_lists_each_line_once_in_order_with_its_matches() {
+        let s = "a foo foo\nb\nfoo c\n";
+        let lines = matching_lines(&store(s), &q("foo")).unwrap();
+        let shown: Vec<(usize, &str, usize)> = lines
+            .iter()
+            .map(|l| (l.line, l.text.as_str(), l.ranges.len()))
+            .collect();
+        assert_eq!(shown, [(1, "a foo foo", 2), (3, "foo c", 1)]);
+    }
+
+    #[test]
+    fn matching_lines_of_a_match_across_lines_include_every_line_it_touches() {
+        let lines = matching_lines(
+            &store("x\na\nb\ny\n"),
+            &Query {
+                pattern: "a\nb".into(),
+                ..Query::default()
+            },
+        )
+        .unwrap();
+        let numbers: Vec<usize> = lines.iter().map(|l| l.line).collect();
+        assert_eq!(numbers, [2, 3]);
+    }
+
+    #[test]
+    fn matching_lines_of_no_match_is_empty_and_a_bad_pattern_is_an_error() {
+        assert!(matching_lines(&store("a\n"), &q("zzz")).unwrap().is_empty());
+        let bad = Query {
+            pattern: "(".into(),
+            mode: Mode::Regex,
+            ..Query::default()
+        };
+        assert!(matching_lines(&store("a\n"), &bad).is_err());
+    }
+
+    proptest! {
+        #[test]
+        fn matching_lines_are_exactly_the_lines_containing_a_match(
+            text in "[ab\n]{0,40}",
+            pattern in "[ab]{1,2}",
+        ) {
+            let store = store(&text);
+            let query = q(&pattern);
+            let lines = matching_lines(&store, &query).unwrap();
+            let numbers: Vec<usize> = lines.iter().map(|l| l.line).collect();
+            let mut sorted = numbers.clone();
+            sorted.dedup();
+            prop_assert_eq!(&numbers, &sorted);
+            prop_assert!(numbers.windows(2).all(|w| w[0] < w[1]));
+            let expected: Vec<usize> = (1..=store.line_count())
+                .filter(|&n| store.line_text(n).unwrap().contains(pattern.as_str()))
+                .collect();
+            prop_assert_eq!(numbers, expected);
+        }
+    }
 
     fn store(s: &str) -> TextStore {
         TextStore::from_bytes(s.as_bytes())

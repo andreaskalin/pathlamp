@@ -377,6 +377,9 @@ const STDIN: &str = "-";
 /// for `-`) and parsed. Does not open it. The errors are those of
 /// [`read`].
 pub(super) fn load(open: &Open, path: &str) -> Result<Document, Error> {
+    if let Some(open_already) = open.get(path) {
+        return Ok(open_already.clone());
+    }
     let key = if path == STDIN {
         STDIN.to_string()
     } else {
@@ -413,7 +416,10 @@ pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, E
         Some(path) => read_markdown(path),
         None => {
             let document = current(open)?;
-            if document.kind == DocumentKind::Directory {
+            if matches!(
+                document.kind,
+                DocumentKind::Directory | DocumentKind::Results
+            ) {
                 return Ok(document.clone());
             }
             Ok(codeless_markdown::parse(

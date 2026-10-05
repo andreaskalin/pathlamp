@@ -4,12 +4,15 @@
 //! held next to the session in the [`Open`] state.
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_model::Location;
-use codeless_search::{Direction, Session, find, overlapping, step};
-use codeless_text::{Range, RangeSpec};
+use codeless_model::{
+    Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
+};
+use codeless_search::{Direction, MatchedLine, Session, find, matching_lines, overlapping, step};
+use codeless_text::{Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::doc;
 use super::open::{LiveSearch, Open};
 use super::text::{CaseParam, ModeParam, invalid_pattern, query};
 
@@ -40,6 +43,29 @@ struct StartParams {
     /// `forward` (the default) or `backward`.
     #[serde(default)]
     direction: DirectionParam,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct FilterParams {
+    /// The file to filter; the current document when omitted.
+    path: Option<String>,
+    /// What to look for; an empty pattern matches nothing.
+    pattern: String,
+    /// `plain` or `regex`; else the search in progress on the file's,
+    /// else `plain`.
+    mode: Option<ModeParam>,
+    /// `smart`, `sensitive` or `insensitive`; else as `mode`, `smart`.
+    case: Option<CaseParam>,
+    /// Match only on word boundaries; else as `mode`, false.
+    word: Option<bool>,
+}
+
+/// What `search.filter_lines` returns.
+#[derive(Serialize, JsonSchema)]
+struct Filtered {
+    /// The `results` document: one `line` block per matching line, each
+    /// with a link to that line of the source.
+    document: Document,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -222,6 +248,28 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )?;
     registry.register_with_state(
         CommandSpec::new(
+            "search.filter_lines",
+            Layer::Session,
+            Stability::Unstable,
+            "Shows only the lines of the file at `path` (default: the \
+             current document) that match `pattern`, as a derived view: \
+             a document of kind `results` with one `line` block per \
+             matching line, in source order, over text of those lines. \
+             Each block has a link span to `<path>:<line>`, which \
+             `nav.follow` opens at that line. `mode`, `case` and `word` \
+             are as `text.search` takes them; omitted, they are those of \
+             a search in progress on the file, else the defaults. The \
+             results document becomes the current document, a jump \
+             pushed onto the history, and a new call replaces it. The \
+             file is never written. No line matching is an empty \
+             document, not an error. A pattern that does not compile is \
+             error -32602 `search.invalid_pattern`; no `path` and no \
+             document open, error 1001. Returns the `document`.",
+        ),
+        |open: &mut Open, p: FilterParams| filter_lines(open, p),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
             "search.abort",
             Layer::Session,
             Stability::Unstable,
@@ -327,6 +375,83 @@ fn matches(open: &Open, range: Option<RangeSpec>) -> Result<Matches, Error> {
             })
             .collect(),
     })
+}
+
+fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
+    let (path, text) = match &p.path {
+        Some(given) => {
+            let path = std::fs::canonicalize(given)
+                .map_err(|e| {
+                    Error::not_found("doc.not_found", format!("cannot read `{given}`: {e}"))
+                        .with_data("path", given.as_str().into())
+                })?
+                .to_string_lossy()
+                .into_owned();
+            let text = match open.get(&path) {
+                Some(document) => document.text.clone(),
+                None => doc::read(&path)?,
+            };
+            (path, text)
+        }
+        None => {
+            let document = open
+                .current()
+                .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
+            (document.path.clone(), document.text.clone())
+        }
+    };
+    let live = open
+        .live_search()
+        .filter(|live| live.start.path == path)
+        .map(|live| live.session.query().clone())
+        .unwrap_or_default();
+    let query = codeless_search::Query {
+        pattern: p.pattern,
+        mode: p.mode.map_or(live.mode, Into::into),
+        case: p.case.map_or(live.case, Into::into),
+        word: p.word.unwrap_or(live.word),
+    };
+    let lines = matching_lines(&text, &query).map_err(invalid_pattern)?;
+    open.jump_derived(results_document(&path, &lines));
+    let document = open.current().expect("a jump makes the document current");
+    Ok(Filtered {
+        document: document.clone(),
+    })
+}
+
+/// The `results` document of the matching `lines` of the file at `path`:
+/// the lines as text, one per line, each block linking to its source
+/// line. Control characters are replaced, so a line stays on its row.
+fn results_document(path: &str, lines: &[MatchedLine]) -> Document {
+    let shown: Vec<String> = lines
+        .iter()
+        .map(|l| {
+            let flat: String = l
+                .text
+                .chars()
+                .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+                .collect();
+            sanitise(&flat).into_owned()
+        })
+        .collect();
+    let text = TextStore::from_bytes(shown.join("\n").as_bytes());
+    let mut blocks = Document::from_text(path, text.clone()).blocks;
+    blocks.truncate(lines.len());
+    for ((block, line), shown) in blocks.iter_mut().zip(lines).zip(shown) {
+        let link = Link::new(format!("{path}:{}", line.line), LinkKind::Explicit);
+        block
+            .spans
+            .push(Span::new(SpanKind::Link, block.source, shown).with_link(link));
+    }
+    let id = format!("results:filter_lines:{path}");
+    Document::new(
+        id.clone(),
+        DocumentKind::Results,
+        id,
+        INITIAL_REVISION,
+        text,
+        blocks,
+    )
 }
 
 /// Moves the cursor to the search's current match, or to where it

@@ -140,6 +140,24 @@ impl Open {
         self.jump(document, pos);
     }
 
+    /// A jump to the derived document `document` at its first line,
+    /// replacing an open document of the same path: a derived view is
+    /// built afresh each time.
+    pub(crate) fn jump_derived(&mut self, document: Document) -> &Location {
+        self.documents.retain(|d| d.path != document.path);
+        let start = Pos {
+            offset: 0,
+            line: 1,
+            col: 1,
+        };
+        self.jump(document, start)
+    }
+
+    /// The incremental search in progress, if any.
+    pub(crate) fn live_search(&self) -> Option<&LiveSearch> {
+        self.search.as_ref()
+    }
+
     /// Moves the cursor within the current document to `location`
     /// without a history entry, raising the generation.
     pub(crate) fn move_cursor(&mut self, location: Location) {

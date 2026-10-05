@@ -80,16 +80,28 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 pub(super) fn query(pattern: String, mode: ModeParam, case: CaseParam, word: bool) -> Query {
     Query {
         pattern,
-        mode: match mode {
+        mode: mode.into(),
+        case: case.into(),
+        word,
+    }
+}
+
+impl From<ModeParam> for Mode {
+    fn from(mode: ModeParam) -> Mode {
+        match mode {
             ModeParam::Plain => Mode::Plain,
             ModeParam::Regex => Mode::Regex,
-        },
-        case: match case {
+        }
+    }
+}
+
+impl From<CaseParam> for Case {
+    fn from(case: CaseParam) -> Case {
+        match case {
             CaseParam::Smart => Case::Smart,
             CaseParam::Sensitive => Case::Sensitive,
             CaseParam::Insensitive => Case::Insensitive,
-        },
-        word,
+        }
     }
 }
 
