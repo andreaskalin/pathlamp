@@ -33,7 +33,7 @@ config.sources`, which file each value came from.
 ## Stories
 
 * [x] [Options registry](milestone-3-configuration/options-registry.md) — 5 pts
-* [ ] [Configuration files](milestone-3-configuration/config-files.md) — 3 pts
+* [x] [Configuration files](milestone-3-configuration/config-files.md) — 3 pts
 * [ ] [Stacked profiles](milestone-3-configuration/profiles.md) — 3 pts
 * [ ] [Flags from the environment](milestone-3-configuration/env-flags.md) — 2 pts
 

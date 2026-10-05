@@ -32,21 +32,21 @@ me unable to start codeless at all.
 
 ## Acceptance criteria
 
-- [ ] `codeless run config.list` with no configuration file anywhere
+- [x] `codeless run config.list` with no configuration file anywhere
       succeeds and reports every option at its built-in default.
-- [ ] A valid TOML file setting one known option makes `config.get`
+- [x] A valid TOML file setting one known option makes `config.get`
       for it return the file's value instead of the default.
-- [ ] A file with invalid TOML still lets startup succeed, with every
+- [x] A file with invalid TOML still lets startup succeed, with every
       option falling back to default and the parse failure recorded
       and observable in a test.
-- [ ] A file that is valid TOML but sets one option to a
+- [x] A file that is valid TOML but sets one option to a
       schema-invalid value still lets startup succeed: only that
       option falls back, and other valid options in the same file
       take effect.
-- [ ] `--config PATH` is used instead of the XDG-discovered location,
+- [x] `--config PATH` is used instead of the XDG-discovered location,
       verified against two files with different values for one
       option.
-- [ ] `CODELESS_CONFIG` is honoured when `--config` is absent, and
+- [x] `CODELESS_CONFIG` is honoured when `--config` is absent, and
       overridden when both are given, verified with conflicting
       values.
 
