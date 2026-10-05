@@ -32,19 +32,19 @@ file is responsible when something looks wrong.
 
 ## Acceptance criteria
 
-- [ ] With a base file setting option A and a profile setting option
+- [x] With a base file setting option A and a profile setting option
       B, `config.get` returns the base value for A and the profile
       value for B.
-- [ ] With both setting the same option to different values,
+- [x] With both setting the same option to different values,
       `config.get` returns the profile's value.
-- [ ] `config.sources` reports the base file's path for an
+- [x] `config.sources` reports the base file's path for an
       option it alone sets, and `"built-in"` for one set nowhere.
-- [ ] `config.reload` after editing a value in a watched file on disk
+- [x] `config.reload` after editing a value in a watched file on disk
       makes `config.get` return the new value, without a restart.
-- [ ] `config.reload` after a previously valid file becomes invalid
+- [x] `config.reload` after a previously valid file becomes invalid
       TOML falls that file's options back a layer, leaving options
       from other files unaffected.
-- [ ] `codeless run config.sources | jq` succeeds and lists a source
+- [x] `codeless run config.sources | jq` succeeds and lists a source
       for every option `config.list` reports.
 
 ## Execution notes
