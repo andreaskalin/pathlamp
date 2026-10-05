@@ -28,7 +28,7 @@ pub(crate) use session::Closed;
 pub type Register = fn(&mut Registry) -> Result<(), RegisterError>;
 
 /// Each namespace's registration function.
-const NAMESPACES: [Register; 11] = [
+const NAMESPACES: &[Register] = &[
     rpc::register,
     doc::register,
     config::register,
