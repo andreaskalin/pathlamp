@@ -96,7 +96,7 @@ fn the_floor_is_the_longest_token_when_longer_than_eight() {
     assert_eq!(stage(&l), Some(TableStage::ShrinkWrap));
     assert_eq!(column_widths(&l), vec![12, 1]);
     assert!(texts(&l)[0].contains("abcdefghijkl"));
-    assert!(uni(md, 17).tables.is_empty());
+    assert_eq!(stage(&uni(md, 17)), Some(TableStage::Scroll));
 }
 
 #[test]
@@ -108,16 +108,16 @@ fn the_floor_of_a_long_token_is_capped() {
     assert_eq!(stage(&l), Some(TableStage::ShrinkWrap));
     assert_eq!(column_widths(&l), vec![20, 1]);
     assert_eq!(texts(&l).concat().matches('t').count(), 50);
-    assert!(uni(&md, 25).tables.is_empty());
+    assert_eq!(stage(&uni(&md, 25)), Some(TableStage::Scroll));
 }
 
 #[test]
 fn eight_cells_is_the_floor_of_short_words() {
-    let md = format!("| {} | b |\n|---|---|\n| c | d |", "ab ".repeat(20));
+    let md = format!("| {} | b |\n|---|---|\n| c | d |", "ab ".repeat(15));
     let l = uni(&md, 14);
     assert_eq!(stage(&l), Some(TableStage::ShrinkWrap));
     assert_eq!(column_widths(&l), vec![8, 1]);
-    assert!(uni(&md, 13).tables.is_empty());
+    assert_eq!(stage(&uni(&md, 13)), Some(TableStage::Scroll));
 }
 
 #[test]
@@ -176,7 +176,8 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
     /// At any width from the narrowest floor-respecting one up, the table
-    /// is laid out by a stage, no line is wider than the width, and every
+    /// is laid out by a stage, no line of a table that does not scroll is
+    /// wider than the width, and every
     /// column shows all of its cells' text, in order.
     #[test]
     fn no_cell_text_is_lost(rows in table(), extra in 0usize..40) {
@@ -186,9 +187,10 @@ proptest! {
         let w = min + extra;
         let l = uni(&markdown(&rows), w);
         prop_assert_eq!(l.tables.len(), 1, "at {}", w);
+        let scrolled = l.tables[0].stage == TableStage::Scroll;
         let mut shown = vec![String::new(); cols];
         for t in texts(&l) {
-            prop_assert!(cells(&t) <= w, "{:?} at {}", t, w);
+            prop_assert!(scrolled || cells(&t) <= w, "{:?} at {}", t, w);
             if t.chars().all(|c| c == '─' || c == '┼') {
                 continue;
             }

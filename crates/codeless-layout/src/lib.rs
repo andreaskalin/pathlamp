@@ -110,6 +110,7 @@ mod wrap;
 
 pub use map::{Cell, PositionMap};
 pub use plain::{plain_lines, render_plain};
+pub use table::TALL_ROW;
 
 use builder::Builder;
 use codeless_model::{Block, BlockKind, Document};
@@ -130,17 +131,33 @@ pub struct Layout {
 }
 
 /// Which stage of the table cascade laid out a table, so a client can
-/// show it and offer the alternatives. A table no stage can lay out yet
-/// has no entry and is laid out by the fallback.
+/// show it and offer the alternatives. A table without cells has no entry
+/// and is laid out by the fallback.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableLayout {
     /// The table block's id.
     pub block: BlockId,
     pub stage: TableStage,
+    /// What a client keeps in place while it scrolls the table
+    /// horizontally; `Some` exactly for [`TableStage::Scroll`].
+    pub frozen: Option<FrozenRegion>,
 }
 
-/// The stages of the table cascade. Later stories add horizontal
-/// scroll and the record view.
+/// The frozen regions of a table laid out by [`TableStage::Scroll`]. The
+/// table's lines are those with its block id, in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrozenRegion {
+    /// The table's first lines that stay in place when the view scrolls
+    /// vertically past the table: the header row and its divider.
+    pub header_lines: usize,
+    /// The cells at the start of every line of the table that stay in
+    /// place when the view scrolls horizontally: the first column with
+    /// its padding and the separator after it.
+    pub first_column_width: usize,
+}
+
+/// The stages of the table cascade. A later story adds the record
+/// view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TableStage {
@@ -149,6 +166,11 @@ pub enum TableStage {
     /// Columns shrunk in proportion to their natural widths, down to a
     /// floor each, with cell text wrapped inside them.
     ShrinkWrap,
+    /// Natural column widths in lines wider than the layout width, for
+    /// horizontal scroll with the header and first column frozen: the
+    /// columns cannot meet their floors, or a wrapped row would be
+    /// taller than [`TALL_ROW`](crate::TALL_ROW).
+    Scroll,
 }
 
 /// One row of output.

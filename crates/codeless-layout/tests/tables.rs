@@ -82,14 +82,14 @@ fn a_table_that_just_fits_is_natural_and_one_column_less_is_not() {
     assert_eq!(l.tables[0].stage, TableStage::Natural);
     assert_eq!(l.tables[0].block, "b1");
     assert_eq!(width(&l.lines[0]), 7);
-    assert!(uni(md, 6).tables.is_empty());
+    assert_eq!(uni(md, 6).tables[0].stage, TableStage::Scroll);
 }
 
 #[test]
 fn the_width_left_by_a_container_counts() {
     let md = "> | a | b |\n> |---|---|\n> | c | d |";
     assert_eq!(uni(md, 9).tables.len(), 1);
-    assert!(uni(md, 8).tables.is_empty());
+    assert_eq!(uni(md, 8).tables[0].stage, TableStage::Scroll);
 }
 
 #[test]

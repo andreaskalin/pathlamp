@@ -51,39 +51,18 @@ overkill and viewers are underpowered.
 
 ## Prior art
 
-Tool
-What it covers
-Where it falls short of the idea
-markless
-Markdown viewing, images, mermaid, TOC, directory browse. Rust, MIT, actively released (v0.9.29, May 2026)
-Links limited to 1–9, no fuzzy menu filtering, no LSP/symbol nav, no in-code search, no git
-Frogmouth
-Markdown browser: history, bookmarks, TOC, keyboard nav
-Markdown only; Python/Textual (slower, heavier); maintenance is low-energy (v0.9.2, mostly dependency bumps)
-glow, mdcat
-Pretty static markdown rendering
-One-shot output; no navigation model at all
-Helix
-Closest competitor. Single binary, zero-config LSP + tree-sitter: goto-def, references, symbol pickers, fuzzy file picker. Works great over ssh
-It's an editor (accidental-edit risk, editor mental model); still requires language servers installed per language; markdown is shown as source, not rendered; no git blame view
-bat
-less replacement with syntax highlighting, git gutter marks
-No symbol navigation, no markdown rendering, no structure awareness
-tig
-Read-only git TUI: log, diff, blame/annotate, keyboard-driven, ssh-friendly
-Git only — no markdown, no code navigation
-lazygit / gitui
-Git operations TUIs
-Write-oriented; blame is not the focus
-Sourcegraph / GitHub code nav / Sourcebot
-Semantic code browsing (defs/refs at scale)
-Web-based, server-side; not local/ssh/TUI
-Warp terminal editor
-LSP code intelligence in the terminal
-Locked into Warp itself; not kitty/tmux/ssh composable
-ugrep TUI, fzf+rg pipelines
-Interactive text search
-Text-level only; no semantic understanding, no rendering
+ Tool                                      │ What it covers                                                                                                                                  │ Where it falls short of the idea
+───────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ markless                                  │ Markdown viewing, images, mermaid, TOC, directory browse. Rust, MIT, actively released (v0.9.29, May 2026)                                      │ Links limited to 1–9, no fuzzy menu filtering, no LSP/symbol nav, no in-code search, no git
+ Frogmouth                                 │ Markdown browser: history, bookmarks, TOC, keyboard nav                                                                                         │ Markdown only; Python/Textual (slower, heavier); maintenance is low-energy (v0.9.2, mostly dependency bumps)
+ glow, mdcat                               │ Pretty static markdown rendering                                                                                                                │ One-shot output; no navigation model at all
+ Helix                                     │ Closest competitor. Single binary, zero-config LSP + tree-sitter: goto-def, references, symbol pickers, fuzzy file picker. Works great over ssh │ It's an editor (accidental-edit risk, editor mental model); still requires language servers installed per language; markdown is shown as source, not rendered; no git blame view
+ bat                                       │ less replacement with syntax highlighting, git gutter marks                                                                                     │ No symbol navigation, no markdown rendering, no structure awareness
+ tig                                       │ Read-only git TUI: log, diff, blame/annotate, keyboard-driven, ssh-friendly                                                                     │ Git only — no markdown, no code navigation
+ lazygit / gitui                           │ Git operations TUIs                                                                                                                             │ Write-oriented; blame is not the focus
+ Sourcegraph / GitHub code nav / Sourcebot │ Semantic code browsing (defs/refs at scale)                                                                                                     │ Web-based, server-side; not local/ssh/TUI
+ Warp terminal editor                      │ LSP code intelligence in the terminal                                                                                                           │ Locked into Warp itself; not kitty/tmux/ssh composable
+ ugrep TUI, fzf+rg pipelines               │ Interactive text search                                                                                                                         │ Text-level only; no semantic understanding, no rendering
 
 Verdict on redundancy: the combination
 does not exist. Every individual

@@ -6,9 +6,14 @@
 //!    their natural widths, each down to its floor, and cell text wraps
 //!    inside its column.
 //!
-//! A table that cannot meet every column's floor goes to the fallback
-//! (one line per cell) until the later stages land, and has no entry in
-//! [`Layout::tables`](crate::Layout::tables).
+//! 3. **Horizontal scroll**: a table that cannot meet every column's
+//!    floor, or whose wrapped rows are too tall, keeps its natural
+//!    widths and is laid out in lines wider than the layout width, with
+//!    its frozen regions in the metadata.
+//!
+//! Every table with a column has an entry in
+//! [`Layout::tables`](crate::Layout::tables); only a table without
+//! cells goes to the fallback.
 //!
 //! # Natural width
 //!
@@ -59,11 +64,32 @@
 //!   empty range at the row's end.
 //!
 //! The proportional shape was studied from termimad's `TblFit` (MIT).
+//!
+//! # Horizontal scroll
+//!
+//! Layout does not scroll: scrolling is a property of the client's view.
+//! This stage produces the natural look (one line per row, see above)
+//! at the natural width, which is wider than the layout width, and
+//! records in [`FrozenRegion`](crate::FrozenRegion) what a client keeps
+//! in place while it scrolls the rest.
+//!
+//! * The stage applies when the floors and separators do not fit the
+//!   width, or when shrinking would leave a row taller than
+//!   [`TALL_ROW`] lines, even if every column meets its floor.
+//! * The frozen header is the table's first [`header_lines`] lines: the
+//!   header row and its divider. The frozen first column is the first
+//!   [`first_column_width`] cells of every line: the first column with
+//!   its padding and the separator after it. Lines of the divider and
+//!   of body rows alike are as wide as the whole table.
+//! * No cell text is dropped or wrapped.
+//!
+//! [`header_lines`]: crate::FrozenRegion::header_lines
+//! [`first_column_width`]: crate::FrozenRegion::first_column_width
 
 use crate::builder::Builder;
 use crate::map::Unit;
 use crate::wrap::is_space;
-use crate::{Glyphs, TableLayout, TableStage, fallback, inline};
+use crate::{FrozenRegion, Glyphs, TableLayout, TableStage, fallback, inline};
 use codeless_model::{Alignment, Block, BlockKind, Span};
 
 /// One rendered cell: runs and units from column 0.
@@ -101,6 +127,10 @@ const FLOOR: usize = 8;
 
 /// The widest a column's floor gets, however long its longest word.
 const FLOOR_CAP: usize = 20;
+
+/// The tallest a wrapped row may get before the table scrolls instead:
+/// a row of more than this many lines is too tall to read.
+pub const TALL_ROW: usize = 6;
 
 pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     let alignments = match &block.kind {
@@ -144,17 +174,12 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             .collect();
         shrink(&natural, &floors, room).map(|widths| (TableStage::ShrinkWrap, widths))
     });
-    // A table that cannot meet its floors: the over-wide stage goes here.
-    let Some((stage, widths)) = fit else {
+    if columns == 0 {
         fallback::lay_out(b, text, block);
         return;
-    };
-    b.tables.push(TableLayout {
-        block: block.id.clone(),
-        stage,
-    });
-    let rows: Vec<Vec<Vec<Rendered>>> = match stage {
-        TableStage::ShrinkWrap => block
+    }
+    let wrapped = |b: &Builder<'_>, widths: &[usize]| -> Vec<Vec<Vec<Rendered>>> {
+        block
             .rows
             .iter()
             .map(|row| {
@@ -162,12 +187,37 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
                     .map(|c| wrap_cell(b, text, &block.id, cell(row, c), widths[c]))
                     .collect()
             })
-            .collect(),
-        _ => rows
-            .into_iter()
-            .map(|row| row.into_iter().map(|c| vec![c]).collect())
-            .collect(),
+            .collect()
     };
+    let (stage, widths, cells) = match fit {
+        Some((TableStage::ShrinkWrap, widths)) => {
+            let cells = wrapped(b, &widths);
+            let tall = cells
+                .iter()
+                .any(|row| row.iter().any(|c| c.len() > TALL_ROW));
+            if tall {
+                (TableStage::Scroll, natural, None)
+            } else {
+                (TableStage::ShrinkWrap, widths, Some(cells))
+            }
+        }
+        Some((stage, widths)) => (stage, widths, None),
+        None => (TableStage::Scroll, natural, None),
+    };
+    let frozen = (stage == TableStage::Scroll).then(|| FrozenRegion {
+        header_lines: 2.min(block.rows.len() * 2),
+        first_column_width: widths[0] + 2 + usize::from(columns > 1),
+    });
+    b.tables.push(TableLayout {
+        block: block.id.clone(),
+        stage,
+        frozen,
+    });
+    let rows: Vec<Vec<Vec<Rendered>>> = cells.unwrap_or_else(|| {
+        rows.into_iter()
+            .map(|row| row.into_iter().map(|c| vec![c]).collect())
+            .collect()
+    });
     let g = glyph(b.glyphs());
     let id = block.id.as_str();
     let mut at = block.source.start.offset;
