@@ -24,14 +24,14 @@ the screen.
 
 ## Acceptance criteria
 
-- [ ] Rendering a table's second row in record view produces one
+- [x] Rendering a table's second row in record view produces one
       line per column, each starting with that column's header as a
       label.
-- [ ] A record-view field's value keeps inline styling from the
+- [x] A record-view field's value keeps inline styling from the
       source cell (a bold cell value stays bold).
-- [ ] A record-view field whose value is longer than the width wraps
+- [x] A record-view field whose value is longer than the width wraps
       onto continuation lines instead of being truncated.
-- [ ] Record view for a table with N columns produces exactly N field
+- [x] Record view for a table with N columns produces exactly N field
       lines, plus any wrapped continuations.
 
 ## Execution notes
