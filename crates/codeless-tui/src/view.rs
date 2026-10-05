@@ -36,7 +36,7 @@
 
 use codeless_core::Session;
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_layout::{Glyphs, Layout, LayoutOptions, Line, layout};
+use codeless_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, TableStage, layout};
 use codeless_theme::{Style, Theme};
 use ratatui::buffer::{Buffer, Cell, CellWidth};
 use ratatui::layout::Rect;
@@ -61,7 +61,7 @@ pub struct Size {
 
 /// Lays a document out at a width in columns, and says how many lines
 /// its source text has.
-type Relayout = Box<dyn Fn(usize) -> (Layout, usize) + Send>;
+type Relayout = Box<dyn Fn(usize, &LayoutOptions) -> (Layout, usize) + Send>;
 
 /// Lays out the record view of the table row a line is on: the id of
 /// the line's block, its source line (from 1) and the width in columns.
@@ -85,11 +85,10 @@ macro_rules! show_document {
     ($view:expr, $document:expr, $glyphs:expr) => {{
         let document = std::sync::Arc::new($document);
         let glyphs = $glyphs;
-        let options = LayoutOptions::default();
         let whole = std::sync::Arc::clone(&document);
-        $view.document = Some(Box::new(move |width| {
+        $view.document = Some(Box::new(move |width, options: &LayoutOptions| {
             (
-                layout(&whole, width, &options, glyphs),
+                layout(&whole, width, options, glyphs),
                 whole.text.line_count(),
             )
         }));
@@ -136,6 +135,10 @@ pub(crate) struct DocView {
     /// Whether the record view is on: the table row under the cursor is
     /// shown as field and value lines, while the cursor is in a table.
     pub(crate) record: bool,
+    /// How the document is laid out apart from its width: the wrap or
+    /// scroll override of each table and code block (`view.wrap`),
+    /// kept while the same revision of the document is shown.
+    pub(crate) options: LayoutOptions,
     /// The columns the layout is made for; 0 without a client.
     width: usize,
     /// The document as the session told it, `id` and `revision`;
@@ -187,6 +190,7 @@ impl DocView {
         })?;
         show_document!(self, document, glyphs);
         self.identity = None;
+        self.options.block_modes.clear();
         self.restart();
         Ok(())
     }
@@ -228,6 +232,25 @@ impl DocView {
         Ok(row)
     }
 
+    /// The table or code block the cursor is in: its id, whether it is a
+    /// table and whether it is laid out wrapped (a table that does not
+    /// scroll, a code block that is not scrolled); `None` outside both.
+    pub(crate) fn wrap_target(&self) -> Option<(String, bool, bool)> {
+        let line = self.layout.lines.get(self.cursor)?;
+        let id = &line.block;
+        if let Some(table) = self.layout.tables.iter().find(|t| &t.block == id) {
+            return Some((id.clone(), true, table.stage != TableStage::Scroll));
+        }
+        let code = line
+            .runs
+            .iter()
+            .any(|r| matches!(r.class.as_str(), "code.block" | "code.frame" | "code.lang"));
+        code.then(|| {
+            let scrolled = self.options.block_modes.get(id) == Some(&BlockMode::Scroll);
+            (id.clone(), false, !scrolled)
+        })
+    }
+
     /// Shows the document from the top, with the record view off; it is
     /// laid out at the next [`DocView::lay_out`]. [`show_document!`]
     /// has set the document.
@@ -248,6 +271,7 @@ impl DocView {
         self.document = None;
         self.record_layout = None;
         self.record = false;
+        self.options.block_modes.clear();
         self.identity = None;
         self.path = None;
         self.top = 0;
@@ -262,7 +286,7 @@ impl DocView {
         self.hints = None;
         self.width = usize::from(width.unwrap_or(0));
         (self.layout, self.source_lines) = match (&self.document, width) {
-            (Some(document), Some(width)) => document(usize::from(width)),
+            (Some(document), Some(width)) => document(usize::from(width), &self.options),
             _ => (Layout::default(), 0),
         };
         let widest = self.layout.lines.iter().map(line_width).max().unwrap_or(0);
@@ -685,6 +709,23 @@ impl ViewState {
         self.dir.lay_out(width);
     }
 
+    /// Lays the block `id` of the active view out in `mode` and puts the
+    /// view back on the source lines it showed, with the horizontal
+    /// scroll at 0.
+    pub(crate) fn set_block_mode(&mut self, id: String, mode: BlockMode) -> Result<(), Error> {
+        let rows = self.active_rows()?;
+        let shown = self.active_mut();
+        let position = shown.position();
+        shown.options.block_modes.insert(id, mode);
+        self.relayout();
+        let shown = self.active_mut();
+        shown.hscroll = 0;
+        if let Some(position) = position {
+            shown.show_line(position.line, Some(position.top_line), rows);
+        }
+        Ok(())
+    }
+
     /// The attached client's size, or error `1006` for a view command.
     pub(crate) fn client_size(&self) -> Result<Size, Error> {
         self.size.ok_or_else(|| {
@@ -747,6 +788,9 @@ pub fn follow(session: &mut Session) {
             let identity = Some((document.id.clone(), document.revision));
             let path = Some(document.path.clone());
             let shown = view.active_mut();
+            if shown.identity != identity {
+                shown.options.block_modes.clear();
+            }
             show_document!(shown, document, glyphs);
             shown.restart();
             shown.identity = identity;
@@ -980,6 +1024,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::motion::register(registry)?;
     crate::hscroll::register(registry)?;
     crate::record::register(registry)?;
+    crate::wrap::register(registry)?;
     crate::redraw::register(registry)?;
     crate::cursor::register(registry)?;
     crate::link::register(registry)?;

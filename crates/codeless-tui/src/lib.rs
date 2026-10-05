@@ -11,6 +11,7 @@
 //! * `motion`: the `view.scroll` and `view.goto` commands.
 //! * `hscroll`: the `view.hscroll` command.
 //! * `record`: the `view.record` command, the record view of a table row.
+//! * `wrap`: the `view.wrap` command, wrap or scroll for one table or code block.
 //! * `link`: link focus, `view.goto target=link` and `view.follow`.
 //! * `hints`: link hints, `hints.show`, `hints.type` and `hints.cancel`.
 //! * `cursor`: `view.cursor`, the current line.
@@ -54,6 +55,7 @@ mod status;
 mod style;
 mod toc;
 pub mod view;
+mod wrap;
 
 pub use client::{Client, Redraw};
 pub use codeless_core::runtime::Turn;

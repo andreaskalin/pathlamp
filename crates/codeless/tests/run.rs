@@ -425,6 +425,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "view.render",
             "view.resize",
             "view.scroll",
+            "view.wrap",
         ]
     );
     let parse = methods.iter().find(|m| m["name"] == "doc.parse").unwrap();

@@ -23,6 +23,7 @@ document = [
     [",", "view.hscroll count=-8"],
     [".", "view.hscroll count=8"],
     ["x", "view.record"],
+    ["W", "view.wrap"],
     ["f1", "pane.toggle name=help"],
     ["q", "session.close"],
 ]
