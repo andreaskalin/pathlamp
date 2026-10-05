@@ -78,15 +78,23 @@ struct Server(Child);
 
 impl Server {
     fn start(runtime: &RuntimeDir, session: &str) -> Server {
-        let child = runtime
-            .codeless(&[
-                "serve",
-                "--headless",
-                "--session",
-                session,
-                "--size",
-                "100x30",
-            ])
+        Server::start_with_config(runtime, session, None)
+    }
+
+    /// Like [`start`](Server::start), reading `config` as the user file.
+    fn start_with_config(runtime: &RuntimeDir, session: &str, config: Option<&Path>) -> Server {
+        let mut command = runtime.codeless(&[
+            "serve",
+            "--headless",
+            "--session",
+            session,
+            "--size",
+            "100x30",
+        ]);
+        if let Some(config) = config {
+            command.env("CODELESS_CONFIG", config);
+        }
+        let child = command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .spawn()
@@ -797,4 +805,36 @@ fn filter_lines_runs_over_ctl_and_returns_the_results_document() {
     let result: Value = serde_json::from_str(&stdout(&output)).unwrap();
     assert_eq!(result["document"]["kind"], "results");
     assert_eq!(result["document"]["blocks"].as_array().unwrap().len(), 10);
+}
+
+#[test]
+fn a_binding_added_to_the_config_file_works_after_config_reload_over_ctl() {
+    let runtime = RuntimeDir::new();
+    let file = runtime.0.join("config.toml");
+    fs::write(&file, "").unwrap();
+    let _server = Server::start_with_config(&runtime, "t1", Some(&file));
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    assert_eq!(ctl(&["keys.feed", "keys=ctrl-j"])["dispatched"], json!([]));
+    fs::write(
+        &file,
+        "[keys.document]\n\"ctrl-j\" = \"view.scroll unit=line count=5\"\n",
+    )
+    .unwrap();
+    assert_eq!(ctl(&["config.reload"])["failures"], json!([]));
+    let fed = ctl(&["keys.feed", "keys=ctrl-j"]);
+    assert_eq!(
+        fed["dispatched"][0]["command"],
+        "view.scroll count=5 unit=line"
+    );
 }

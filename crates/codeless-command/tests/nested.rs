@@ -150,3 +150,26 @@ fn a_context_command_needs_its_state_slot_first() {
         .unwrap_err();
     assert!(matches!(error, RegisterError::MissingState { .. }));
 }
+
+#[test]
+fn a_handler_reaches_another_state_slot_and_a_missing_one_is_none() {
+    let mut registry = registry();
+    registry
+        .register_with_context(
+            spec("outer.bump_inner"),
+            |ctx: &mut Context<'_, Outer>, _: NoParams| {
+                let inner = ctx.other_state::<Inner>().map(|i| {
+                    i.0 += 10;
+                    i.0
+                });
+                let missing = ctx.other_state::<String>().is_none();
+                Ok::<_, Error>(json!({"inner": inner, "missing": missing}))
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        registry.dispatch("outer.bump_inner", json!({})),
+        Ok(json!({"inner": 10, "missing": true}))
+    );
+    assert_eq!(registry.state::<Inner>().unwrap().0, 10);
+}

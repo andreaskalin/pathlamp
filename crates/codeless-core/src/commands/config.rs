@@ -1,8 +1,9 @@
 //! `config.*`: the options registry of `codeless-config`, held as a state
 //! slot. `config.set` changes a value for the running session only.
 
+use super::keys;
 use crate::config_files::ConfigLoad;
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_config::{OptionInfo, Source};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -179,7 +180,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok::<SourceList, Error>(SourceList { sources })
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "config.reload",
             Layer::Session,
@@ -189,12 +190,17 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              per problem found with `file` (for `CODELESS` or `--set`, that \
              name), `line` and `message`; a file that is broken falls \
              back to the layer below for the options it does not set \
-             validly. Session state and open documents are untouched.",
+             validly. The `[keys.<context>]` tables of the user file replace \
+             the whole `user` keymap layer, and a problem in them is a \
+             failure too; a key sequence half typed resolves against the \
+             bindings it started with. Session state and open documents are \
+             untouched.",
         ),
-        |config: &mut ConfigLoad, _: NoParams| {
-            config.reload();
+        |ctx: &mut Context<'_, ConfigLoad>, _: NoParams| {
+            keys::reload_user_file(ctx);
             Ok::<ReloadResult, Error>(ReloadResult {
-                failures: config
+                failures: ctx
+                    .state_mut()
                     .issues
                     .iter()
                     .map(|i| Failure {

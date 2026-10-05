@@ -210,6 +210,12 @@ impl<S: 'static> Context<'_, S> {
         self.registry.command(name)
     }
 
+    /// Another state slot, of type `T`, if inserted. For commands whose
+    /// effect spans two slots, such as `config.reload`; use sparingly.
+    pub fn other_state<T: 'static>(&mut self) -> Option<&mut T> {
+        self.registry.state_mut::<T>()
+    }
+
     /// Runs another command, exactly as [`Registry::dispatch`] would.
     /// A nested call that would exceed [`MAX_DISPATCH_DEPTH`] is error
     /// `1000`, kind `rpc.recursion_limit`.

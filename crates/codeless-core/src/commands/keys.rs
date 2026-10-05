@@ -4,14 +4,14 @@
 //! `keys.feed` types keys as a terminal would and runs what they are
 //! bound to; `keys.lint` checks the shipped profiles.
 
-use crate::config_files::{ConfigIssue, ConfigLoad};
+use crate::config_files::{ConfigIssue, ConfigLoad, UserFile};
 use codeless_command::{
     CommandInfo, CommandSpec, Context as CommandContext, Error, Layer, RegisterError, Registry,
     Stability, format_command_string, parse_command_string,
 };
 use codeless_keymap::{
-    Context, ContextStack, DEFAULT_PROFILE, Key, Layers, LintError, Outcome, PROFILE_NAMES,
-    Problem, Report, Resolution, Resolver, lint_shipped, load_user, parse,
+    Bindings, Context, ContextStack, DEFAULT_PROFILE, Key, Layer as KeyLayer, Layers, LintError,
+    Outcome, PROFILE_NAMES, Problem, Report, Resolution, Resolver, lint_shipped, load_user, parse,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,9 @@ struct KeysState {
     layers: Layers,
     resolver: Resolver,
     contexts: ContextStack,
+    /// The bindings a sequence pending at a reload started with; it
+    /// resolves against them, and the next key after it sees the new map.
+    in_flight: Option<Bindings>,
 }
 
 impl KeysState {
@@ -40,6 +43,7 @@ impl KeysState {
             layers,
             resolver: Resolver::new(),
             contexts: ContextStack::new(),
+            in_flight: None,
         }
     }
 }
@@ -210,7 +214,10 @@ struct Fed {
 /// each key, since a command dispatched by an earlier key may have
 /// changed them.
 fn resolve(state: &mut KeysState, key: Key) -> Fed {
-    let bindings = state.layers.bindings(state.contexts.active());
+    let bindings = match &state.in_flight {
+        Some(in_flight) => in_flight.clone(),
+        None => state.layers.bindings(state.contexts.active()),
+    };
     let mut fed = Fed {
         resolutions: Vec::new(),
         pending_timeout: None,
@@ -221,6 +228,9 @@ fn resolve(state: &mut KeysState, key: Key) -> Fed {
             Outcome::Pending { timeout } => fed.pending_timeout = timeout,
             Outcome::Reset | Outcome::Cancelled => {}
         }
+    }
+    if state.resolver.pending().is_empty() {
+        state.in_flight = None;
     }
     fed
 }
@@ -345,11 +355,9 @@ fn counted_commands(registry: &Registry, resolutions: &[Resolution]) -> HashSet<
 /// The pending-sequence timeout elapsed: resolves the pending binding,
 /// if any, and runs it through `registry`.
 pub(crate) fn key_timeout(registry: &mut Registry) -> Vec<Ran> {
-    let resolution: Vec<Resolution> = keys_state(registry)
-        .resolver
-        .timeout()
-        .into_iter()
-        .collect();
+    let state = keys_state(registry);
+    state.in_flight = None;
+    let resolution: Vec<Resolution> = state.resolver.timeout().into_iter().collect();
     let counted = counted_commands(registry, &resolution);
     let mut dispatch = |method: &str, params| registry.dispatch(method, params);
     resolution
@@ -373,38 +381,68 @@ pub(crate) fn pending(registry: &Registry) -> String {
 pub(crate) fn contexts_mut(registry: &mut Registry) -> &mut ContextStack {
     let state = keys_state(registry);
     state.resolver.reset();
+    state.in_flight = None;
     &mut state.contexts
 }
 
-/// Makes the `[keys.<context>]` tables of the user configuration file
-/// the `user` layer. A binding to a command string that does not parse
-/// or names a command that is not registered is skipped and added to
-/// the configuration's issues, like any other problem in the file.
-pub(crate) fn apply_user_file(registry: &mut Registry) {
-    let Some(file) = registry
-        .state::<ConfigLoad>()
-        .and_then(|config| config.user_file.clone())
-    else {
-        return;
+/// The `user` layer the `[keys.<context>]` tables of `file` make, and
+/// the problems in them. A binding to a command string that does not
+/// parse or names a command that is not registered is skipped. No file
+/// is an empty layer.
+fn user_layer(
+    file: Option<&UserFile>,
+    command: &dyn Fn(&str) -> Option<()>,
+) -> (KeyLayer, Vec<ConfigIssue>) {
+    let Some(file) = file else {
+        return (KeyLayer::new(), Vec::new());
     };
-    let command_ok = |command: &str| {
-        let (method, _) = parse_command_string(command)
-            .map_err(|e| format!("the command `{command}` does not parse: {e}"))?;
-        registry
-            .command(&method)
-            .map(|_| ())
-            .ok_or_else(|| format!("unknown command `{method}`"))
+    let command_ok = |text: &str| {
+        let (method, _) = parse_command_string(text)
+            .map_err(|e| format!("the command `{text}` does not parse: {e}"))?;
+        command(&method).ok_or_else(|| format!("unknown command `{method}`"))
     };
     let user = load_user(&file.text, &command_ok);
-    keys_state(registry).layers.set_user(user.layer);
+    let issues = user
+        .issues
+        .into_iter()
+        .map(|i| ConfigIssue {
+            file: file.path.clone(),
+            line: Some(i.line),
+            message: i.message,
+        })
+        .collect();
+    (user.layer, issues)
+}
+
+/// Makes the `[keys.<context>]` tables of the user configuration file
+/// the `user` layer, at startup; the problems join the configuration's
+/// issues, like any other problem in the file.
+pub(crate) fn apply_user_file(registry: &mut Registry) {
+    let file = registry
+        .state::<ConfigLoad>()
+        .and_then(|config| config.user_file.clone());
+    let (layer, issues) = user_layer(file.as_ref(), &|m| registry.command(m).map(|_| ()));
+    keys_state(registry).layers.set_user(layer);
     if let Some(config) = registry.state_mut::<ConfigLoad>() {
-        config
-            .issues
-            .extend(user.issues.into_iter().map(|i| ConfigIssue {
-                file: file.path.clone(),
-                line: Some(i.line),
-                message: i.message,
-            }));
+        config.issues.extend(issues);
+    }
+}
+
+/// `config.reload`: reads the configuration again and replaces the
+/// whole `user` layer with the file's `[keys.<context>]` tables. A
+/// sequence pending now still resolves against the bindings it started
+/// with. The key problems join the configuration's issues, after the
+/// reload refreshed them.
+pub(crate) fn reload_user_file(ctx: &mut CommandContext<'_, ConfigLoad>) {
+    ctx.state_mut().reload();
+    let file = ctx.state_mut().user_file.clone();
+    let (layer, issues) = user_layer(file.as_ref(), &|m| ctx.command(m).map(|_| ()));
+    ctx.state_mut().issues.extend(issues);
+    if let Some(state) = ctx.other_state::<KeysState>() {
+        if !state.resolver.pending().is_empty() && state.in_flight.is_none() {
+            state.in_flight = Some(state.layers.bindings(state.contexts.active()));
+        }
+        state.layers.set_user(layer);
     }
 }
 

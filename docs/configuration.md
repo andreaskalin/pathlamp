@@ -57,7 +57,11 @@ that does not parse and a command that does not exist are each reported
 with the file and line (see Inspecting) and skipped; the other bindings
 still apply. `codeless run keys.effective context=document` shows the
 result, with `origin` `user` for yours. The bindings are read when the
-session starts.
+session starts, and again by `codeless ctl config.reload`, which
+replaces the whole `user` layer: a binding removed from the file is gone,
+a problem in the keys is one of the reload's `failures`, and a key
+sequence half typed at that moment still completes against the bindings
+it started with. Nothing watches the file; reloading is always explicit.
 
 ## The environment
 
