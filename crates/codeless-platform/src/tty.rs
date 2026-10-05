@@ -3,6 +3,7 @@
 //! On Windows none of this exists yet; every function returns an
 //! [`io::ErrorKind::Unsupported`] error.
 
+use std::fs::File;
 use std::io;
 use std::path::Path;
 
@@ -26,6 +27,20 @@ pub fn size() -> io::Result<Size> {
 /// this device.
 pub fn input_device() -> &'static Path {
     imp::INPUT_DEVICE.as_ref()
+}
+
+/// Opens [`input_device`] for reading the bytes the terminal sends.
+/// Unsupported on Windows, where the console delivers input records,
+/// not bytes.
+pub fn open_input() -> io::Result<File> {
+    imp::open_input()
+}
+
+/// Discards whatever the controlling terminal has received and nobody
+/// has read yet (`tcflush` with `TCIFLUSH`), so that it does not reach
+/// the next program to read the terminal.
+pub fn discard_input() -> io::Result<()> {
+    imp::discard_input()
 }
 
 /// Puts the terminal on standard input into raw mode: no line
@@ -89,12 +104,25 @@ pub fn pty_foreground_process_group(master: &dyn portable_pty::MasterPty) -> io:
 
 #[cfg(unix)]
 mod imp {
+    use std::fs::File;
     use std::io;
     use std::mem::MaybeUninit;
+    use std::os::fd::AsRawFd;
 
     use super::Size;
 
     pub const INPUT_DEVICE: &str = "/dev/tty";
+
+    pub fn open_input() -> io::Result<File> {
+        File::open(INPUT_DEVICE)
+    }
+
+    pub fn discard_input() -> io::Result<()> {
+        let device = open_input()?;
+        // SAFETY: tcflush has no memory-safety preconditions; the
+        // descriptor is open for as long as `device` lives.
+        check(unsafe { libc::tcflush(device.as_raw_fd(), libc::TCIFLUSH) })
+    }
 
     fn check(result: libc::c_int) -> io::Result<()> {
         if result == -1 {
@@ -209,6 +237,14 @@ mod imp {
     use super::Size;
 
     pub const INPUT_DEVICE: &str = "CONIN$";
+
+    pub fn open_input() -> io::Result<std::fs::File> {
+        Err(unsupported())
+    }
+
+    pub fn discard_input() -> io::Result<()> {
+        Err(unsupported())
+    }
 
     fn unsupported() -> io::Error {
         io::Error::new(

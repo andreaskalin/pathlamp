@@ -4,13 +4,15 @@
 //!
 //! Fill order (research `terminal-compatibility.md`, section 5): user
 //! override, then environment, then a conservative default. Terminal
-//! queries (milestone 2) will upgrade the same [`Caps`] later; nothing
+//! queries ([`crate::query`]) upgrade the same [`Caps`] later; nothing
 //! here assumes they exist.
 
 use std::str::FromStr;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+use crate::query::{QueryReport, QueryState};
 
 /// How many colours the terminal shows. There is no separate mono
 /// level: a terminal with no colour, and one whose colour we cannot
@@ -122,6 +124,8 @@ pub enum Source {
     Override,
     /// An environment variable decided it.
     Env,
+    /// The terminal's reply to a query decided it.
+    Query,
     /// Nothing decided it; the conservative default.
     Default,
 }
@@ -145,11 +149,13 @@ pub struct Sources {
     pub locale: Source,
 }
 
-/// The capabilities and where each value came from.
+/// The capabilities, where each value came from, and what the
+/// terminal answered to the queries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CapsReport {
     pub caps: Caps,
     pub sources: Sources,
+    pub query: QueryReport,
 }
 
 /// User overrides, one optional value per field.
@@ -289,6 +295,7 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
             multiplexer: multiplexer_source,
             locale: locale_source,
         },
+        query: QueryReport::empty(QueryState::None),
     }
 }
 

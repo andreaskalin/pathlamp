@@ -1,0 +1,287 @@
+//! Decoding what the terminal sends: keys, and replies to queries,
+//! which must never come out as keys however the bytes are split.
+
+use codeless_term::input::{Decoder, Pending, Token};
+use codeless_term::query::{ColorSlot, Reply, Rgb};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use proptest::prelude::*;
+
+fn decode(bytes: &[u8]) -> Vec<Token> {
+    let mut decoder = Decoder::default();
+    decoder.feed(bytes);
+    let mut tokens = Vec::new();
+    for token in decoder.by_ref() {
+        tokens.push(token);
+    }
+    tokens
+}
+
+fn key(code: KeyCode) -> Token {
+    Token::Key(KeyEvent::new(code, KeyModifiers::NONE))
+}
+
+fn with(code: KeyCode, modifiers: KeyModifiers) -> Token {
+    Token::Key(KeyEvent::new(code, modifiers))
+}
+
+fn ch(c: char) -> Token {
+    key(KeyCode::Char(c))
+}
+
+#[test]
+fn printable_text_is_one_key_per_character() {
+    assert_eq!(decode("jé語".as_bytes()), vec![ch('j'), ch('é'), ch('語')]);
+    assert_eq!(
+        decode(b"G"),
+        vec![with(KeyCode::Char('G'), KeyModifiers::SHIFT)]
+    );
+}
+
+#[test]
+fn control_bytes_are_the_keys_crossterm_made_of_them() {
+    assert_eq!(
+        decode(b"\r\t\x7f\x1a\x08\n\x00\x1c"),
+        vec![
+            key(KeyCode::Enter),
+            key(KeyCode::Tab),
+            key(KeyCode::Backspace),
+            with(KeyCode::Char('z'), KeyModifiers::CONTROL),
+            with(KeyCode::Char('h'), KeyModifiers::CONTROL),
+            with(KeyCode::Char('j'), KeyModifiers::CONTROL),
+            with(KeyCode::Char(' '), KeyModifiers::CONTROL),
+            with(KeyCode::Char('4'), KeyModifiers::CONTROL),
+        ]
+    );
+}
+
+#[test]
+fn csi_and_ss3_keys() {
+    let ctrl_shift = KeyModifiers::CONTROL | KeyModifiers::SHIFT;
+    assert_eq!(
+        decode(b"\x1b[A\x1b[B\x1b[C\x1b[D\x1b[H\x1b[F\x1bOA\x1bOP\x1b[1;5A\x1b[1;6D\x1b[Z"),
+        vec![
+            key(KeyCode::Up),
+            key(KeyCode::Down),
+            key(KeyCode::Right),
+            key(KeyCode::Left),
+            key(KeyCode::Home),
+            key(KeyCode::End),
+            key(KeyCode::Up),
+            key(KeyCode::F(1)),
+            with(KeyCode::Up, KeyModifiers::CONTROL),
+            with(KeyCode::Left, ctrl_shift),
+            with(KeyCode::BackTab, KeyModifiers::SHIFT),
+        ]
+    );
+    assert_eq!(
+        decode(b"\x1b[2~\x1b[3~\x1b[5~\x1b[6~\x1b[1~\x1b[4~\x1b[15~\x1b[24~\x1b[5;3~"),
+        vec![
+            key(KeyCode::Insert),
+            key(KeyCode::Delete),
+            key(KeyCode::PageUp),
+            key(KeyCode::PageDown),
+            key(KeyCode::Home),
+            key(KeyCode::End),
+            key(KeyCode::F(5)),
+            key(KeyCode::F(12)),
+            with(KeyCode::PageUp, KeyModifiers::ALT),
+        ]
+    );
+}
+
+#[test]
+fn escape_then_a_key_is_that_key_with_alt() {
+    assert_eq!(
+        decode(b"\x1bx\x1b\r"),
+        vec![
+            with(KeyCode::Char('x'), KeyModifiers::ALT),
+            with(KeyCode::Enter, KeyModifiers::ALT),
+        ]
+    );
+}
+
+#[test]
+fn a_lone_escape_waits_and_is_the_escape_key_once_flushed() {
+    let mut decoder = Decoder::default();
+    decoder.feed(b"\x1b");
+    assert_eq!(decoder.next(), None);
+    assert_eq!(decoder.pending(), Pending::Escape);
+    assert_eq!(decoder.flush(), Some(key(KeyCode::Esc)));
+    assert_eq!(decoder.pending(), Pending::Nothing);
+    assert_eq!(
+        decode(b"\x1b\x1bj"),
+        vec![key(KeyCode::Esc), {
+            with(KeyCode::Char('j'), KeyModifiers::ALT)
+        }]
+    );
+}
+
+#[test]
+fn an_incomplete_sequence_given_up_on_is_dropped_never_typed() {
+    let mut decoder = Decoder::default();
+    decoder.feed(b"\x1b[?62;5");
+    assert_eq!(decoder.next(), None);
+    assert_eq!(decoder.pending(), Pending::Sequence);
+    assert_eq!(decoder.flush(), Some(Token::Ignored));
+    assert_eq!(decoder.next(), None);
+}
+
+#[test]
+fn replies_to_the_queries() {
+    assert_eq!(
+        decode(b"\x1b[?62;22;52c"),
+        vec![Token::Reply(Reply::PrimaryAttributes(vec![62, 22, 52]))]
+    );
+    assert_eq!(
+        decode(b"\x1b[>1;4000;29c"),
+        vec![Token::Reply(Reply::SecondaryAttributes(vec![1, 4000, 29]))]
+    );
+    assert_eq!(
+        decode(b"\x1bP>|kitty(0.35.2)\x1b\\"),
+        vec![Token::Reply(Reply::Version("kitty(0.35.2)".into()))]
+    );
+    assert_eq!(
+        decode(b"\x1b[?1u"),
+        vec![Token::Reply(Reply::KittyKeyboard(1))]
+    );
+    assert_eq!(
+        decode(b"\x1b[?2026;2$y"),
+        vec![Token::Reply(Reply::Mode {
+            mode: 2026,
+            setting: 2
+        })]
+    );
+}
+
+#[test]
+fn colour_replies_end_in_st_or_bel_and_scale_to_eight_bits() {
+    assert_eq!(
+        decode(b"\x1b]11;rgb:ffff/8080/0000\x1b\\\x1b]10;rgb:f/80/000\x07"),
+        vec![
+            Token::Reply(Reply::Color {
+                slot: ColorSlot::Background,
+                rgb: Rgb {
+                    r: 255,
+                    g: 128,
+                    b: 0
+                }
+            }),
+            Token::Reply(Reply::Color {
+                slot: ColorSlot::Foreground,
+                rgb: Rgb {
+                    r: 255,
+                    g: 128,
+                    b: 0
+                }
+            }),
+        ]
+    );
+    assert_eq!(
+        decode(b"\x1b]4;12;rgb:0000/0000/ffff\x1b\\"),
+        vec![Token::Reply(Reply::Color {
+            slot: ColorSlot::Palette(12),
+            rgb: Rgb { r: 0, g: 0, b: 255 }
+        })]
+    );
+}
+
+#[test]
+fn the_version_reply_keeps_no_control_characters() {
+    assert_eq!(
+        decode(b"\x1bP>|evil\x07\x08term\x1b\\"),
+        vec![Token::Reply(Reply::Version("evilterm".into()))]
+    );
+}
+
+#[test]
+fn what_is_neither_key_nor_reply_is_ignored_whole() {
+    // Mouse, focus, a kitty key, XTGETTCAP, an APC, an unknown OSC.
+    for bytes in [
+        &b"\x1b[<0;10;5M"[..],
+        b"\x1b[M #!",
+        b"\x1b[I",
+        b"\x1b[97u",
+        b"\x1bP0+r5463\x1b\\",
+        b"\x1b_Gi=1;OK\x1b\\",
+        b"\x1b]52;c;aGk=\x07",
+    ] {
+        assert_eq!(decode(bytes), vec![Token::Ignored], "{bytes:?}");
+    }
+}
+
+#[test]
+fn bracketed_paste_is_one_token() {
+    assert_eq!(
+        decode(b"\x1b[200~a\x1b[Ab\x1b[201~j"),
+        vec![Token::Paste("a\x1b[Ab".into()), ch('j')]
+    );
+}
+
+#[test]
+fn a_sequence_broken_by_a_new_escape_is_dropped_and_the_new_one_decoded() {
+    assert_eq!(
+        decode(b"\x1b]11;rgb:\x1b[A"),
+        vec![Token::Ignored, key(KeyCode::Up)]
+    );
+}
+
+fn replies() -> Vec<&'static [u8]> {
+    vec![
+        b"\x1b[?62;22;52c",
+        b"\x1b[>1;4000;29c",
+        b"\x1bP>|kitty(0.35.2)\x1b\\",
+        b"\x1bP>|Zellij(0.43.1)\x1b\\",
+        b"\x1b[?0u",
+        b"\x1b[?2026;1$y",
+        b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\",
+        b"\x1b]10;rgb:cccc/cccc/cccc\x07",
+        b"\x1b]4;1;rgb:cdcd/0000/0000\x1b\\",
+        b"\x1bP0+r\x1b\\",
+    ]
+}
+
+fn split(bytes: &[u8], cuts: &[usize]) -> Vec<Token> {
+    let mut decoder = Decoder::default();
+    let mut tokens = Vec::new();
+    let mut start = 0;
+    let mut cuts: Vec<usize> = cuts.iter().map(|cut| cut % (bytes.len() + 1)).collect();
+    cuts.sort_unstable();
+    for end in cuts.into_iter().chain([bytes.len()]) {
+        decoder.feed(&bytes[start..end.max(start)]);
+        start = end.max(start);
+        for token in decoder.by_ref() {
+            tokens.push(token);
+        }
+    }
+    tokens
+}
+
+proptest! {
+    /// However a stream of keys and replies is split into reads, it
+    /// decodes to the same tokens: a slow link changes nothing.
+    #[test]
+    fn decoding_does_not_depend_on_how_the_bytes_are_split(
+        picks in prop::collection::vec((0usize..10, "[a-zA-Z0-9 ;:\\[]{0,3}"), 0..8),
+        cuts in prop::collection::vec(any::<usize>(), 0..12),
+    ) {
+        let replies = replies();
+        let mut bytes = Vec::new();
+        for (reply, text) in &picks {
+            bytes.extend_from_slice(replies[*reply]);
+            bytes.extend_from_slice(text.as_bytes());
+        }
+        prop_assert_eq!(split(&bytes, &cuts), decode(&bytes));
+    }
+
+    /// A reply never yields a key, whole or in fragments.
+    #[test]
+    fn replies_never_become_keys(
+        reply in 0usize..10,
+        cuts in prop::collection::vec(any::<usize>(), 0..12),
+    ) {
+        let bytes = replies()[reply];
+        let tokens = split(bytes, &cuts);
+        prop_assert_eq!(tokens.len(), 1);
+        prop_assert!(!matches!(tokens[0], Token::Key(_)), "{:?}", tokens);
+    }
+}

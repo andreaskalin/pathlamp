@@ -1,0 +1,446 @@
+//! Asking the terminal what it can do, and upgrading [`Caps`] with the
+//! answers (research `terminal-compatibility.md`, section 0's query
+//! strategy).
+//!
+//! * The first frame renders from the environment. The batch goes out
+//!   once, after that frame ([`crate::frame::draw_terminal`] sends it),
+//!   every query at once and DA1 last: DA1 is the fence, its reply
+//!   says no more replies are coming for the queries before it.
+//! * Replies are matched by content, not by the order they were sent
+//!   in. A reply nobody asked for, one before the batch went out, and
+//!   one after the batch is over are discarded.
+//! * Colour queries (OSC 10, 11, 4) are not fenced: through zellij DA1
+//!   is answered locally while colour queries go to the host and back
+//!   (zellij #5606), so their replies come after DA1's. They stay open
+//!   until answered or the deadline.
+//! * The deadline (1000 ms by default) ends the batch: whatever did not
+//!   reply keeps its value from the environment.
+//! * Overrides beat every reply.
+//!
+//! What a reply does to [`Caps`] here is only what the reply itself
+//! settles: DA1 listing 52 means OSC 52 works, and the DECRQM report
+//! for mode 2026 decides synchronised output. Everything else is
+//! recorded in the report's [`QueryReport`] for the detections that
+//! interpret it (colour depth, background).
+//!
+//! [`Engine`] is pure: the time is passed in. The process has one
+//! engine, behind [`arm`], [`skip`], [`report`], [`answer`] and
+//! [`settle`]; the input reader ([`crate::input`]) hands it every reply.
+
+use std::collections::BTreeMap;
+use std::io::{self, Write};
+use std::sync::{Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::{Caps, CapsReport, Source};
+
+/// The deadline when nothing else is configured.
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(1000);
+
+/// Which colour a colour query asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColorSlot {
+    /// The default foreground, OSC 10.
+    Foreground,
+    /// The default background, OSC 11.
+    Background,
+    /// A palette entry, OSC 4.
+    Palette(u8),
+}
+
+/// A colour a terminal reported, scaled to eight bits a channel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Rgb {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+/// One query of a batch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Query {
+    /// DA1, `CSI c`: always sent, last, as the fence.
+    PrimaryAttributes,
+    /// DA2, `CSI > c`.
+    SecondaryAttributes,
+    /// XTVERSION, `CSI > 0 q`.
+    Version,
+    /// The kitty keyboard flags, `CSI ? u`.
+    KittyKeyboard,
+    /// DECRQM for a private mode, `CSI ? mode $ p`.
+    Mode(u16),
+    /// OSC 10, 11 or 4.
+    Color(ColorSlot),
+}
+
+impl Query {
+    /// The batch every terminal session sends: DA2, XTVERSION, the
+    /// kitty keyboard flags and DECRQM for synchronised output (mode
+    /// 2026). DA1 is added to every batch, so it is not listed.
+    pub fn standard() -> Vec<Query> {
+        vec![
+            Query::SecondaryAttributes,
+            Query::Version,
+            Query::KittyKeyboard,
+            Query::Mode(SYNCHRONIZED_OUTPUT),
+        ]
+    }
+
+    fn bytes(self) -> Vec<u8> {
+        match self {
+            Query::PrimaryAttributes => b"\x1b[c".to_vec(),
+            Query::SecondaryAttributes => b"\x1b[>c".to_vec(),
+            Query::Version => b"\x1b[>0q".to_vec(),
+            Query::KittyKeyboard => b"\x1b[?u".to_vec(),
+            Query::Mode(mode) => format!("\x1b[?{mode}$p").into_bytes(),
+            Query::Color(ColorSlot::Foreground) => b"\x1b]10;?\x1b\\".to_vec(),
+            Query::Color(ColorSlot::Background) => b"\x1b]11;?\x1b\\".to_vec(),
+            Query::Color(ColorSlot::Palette(index)) => {
+                format!("\x1b]4;{index};?\x1b\\").into_bytes()
+            }
+        }
+    }
+
+    fn is_color(self) -> bool {
+        matches!(self, Query::Color(_))
+    }
+}
+
+/// A reply from the terminal, as [`crate::input::Decoder`] reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reply {
+    /// DA1: `CSI ? params c`.
+    PrimaryAttributes(Vec<u16>),
+    /// DA2: `CSI > params c`.
+    SecondaryAttributes(Vec<u16>),
+    /// XTVERSION: `DCS > | text ST`, without control characters.
+    Version(String),
+    /// The kitty keyboard flags: `CSI ? flags u`.
+    KittyKeyboard(u16),
+    /// DECRPM for a private mode: `CSI ? mode ; setting $ y`. Setting 0
+    /// is not recognised, 1 set, 2 reset, 3 permanently set, 4
+    /// permanently reset.
+    Mode { mode: u16, setting: u16 },
+    /// OSC 10, 11 or 4: `OSC slot ; rgb:r/g/b ST`.
+    Color { slot: ColorSlot, rgb: Rgb },
+}
+
+impl Reply {
+    fn answers(&self, query: Query) -> bool {
+        match (self, query) {
+            (Reply::PrimaryAttributes(_), Query::PrimaryAttributes)
+            | (Reply::SecondaryAttributes(_), Query::SecondaryAttributes)
+            | (Reply::Version(_), Query::Version)
+            | (Reply::KittyKeyboard(_), Query::KittyKeyboard) => true,
+            (Reply::Mode { mode, .. }, Query::Mode(asked)) => *mode == asked,
+            (Reply::Color { slot, .. }, Query::Color(asked)) => *slot == asked,
+            _ => false,
+        }
+    }
+}
+
+const SYNCHRONIZED_OUTPUT: u16 = 2026;
+
+/// DA1's attribute for OSC 52 clipboard access.
+const DA1_CLIPBOARD: u16 = 52;
+
+/// Where the batch is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum QueryState {
+    /// Nothing was asked: there is no terminal to ask.
+    None,
+    /// Nothing was asked: `--no-query`.
+    Skipped,
+    /// The batch is out, or about to go out, and not over.
+    Pending,
+    /// Every query was answered or fenced off by DA1.
+    Answered,
+    /// The deadline passed with queries unanswered.
+    TimedOut,
+}
+
+/// What the terminal answered, recorded as it came.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct QueryReport {
+    /// Where the batch is: `none`, `skipped`, `pending`, `answered` or
+    /// `timed_out`.
+    pub state: QueryState,
+    /// The DA1 attributes.
+    pub primary_attributes: Option<Vec<u16>>,
+    /// The DA2 parameters.
+    pub secondary_attributes: Option<Vec<u16>>,
+    /// The XTVERSION text.
+    pub version: Option<String>,
+    /// The kitty keyboard flags in effect.
+    pub kitty_keyboard: Option<u16>,
+    /// The DECRPM setting for each private mode asked about.
+    pub modes: BTreeMap<u16, u16>,
+    /// The default foreground colour.
+    pub foreground: Option<Rgb>,
+    /// The default background colour.
+    pub background: Option<Rgb>,
+    /// Palette entries.
+    pub palette: BTreeMap<u8, Rgb>,
+}
+
+impl QueryReport {
+    /// Nothing asked and nothing answered, for `state`.
+    pub fn empty(state: QueryState) -> QueryReport {
+        QueryReport {
+            state,
+            primary_attributes: None,
+            secondary_attributes: None,
+            version: None,
+            kitty_keyboard: None,
+            modes: BTreeMap::new(),
+            foreground: None,
+            background: None,
+            palette: BTreeMap::new(),
+        }
+    }
+}
+
+/// One batch and the capabilities it upgrades; see the module
+/// documentation.
+#[derive(Debug, Clone)]
+pub struct Engine {
+    report: CapsReport,
+    batch: Vec<Query>,
+    /// Queries not answered yet; DA1 among them until its reply.
+    open: Vec<Query>,
+    timeout: Duration,
+    sent: Option<Instant>,
+    skipped: bool,
+}
+
+impl Engine {
+    /// An engine that will ask `queries`, and DA1, once [`send`](Self::send)
+    /// is called, and upgrade `report` with the replies that come within
+    /// `timeout` of that.
+    pub fn new(report: CapsReport, queries: Vec<Query>, timeout: Duration) -> Engine {
+        let mut batch: Vec<Query> = queries
+            .into_iter()
+            .filter(|query| *query != Query::PrimaryAttributes)
+            .collect();
+        batch.push(Query::PrimaryAttributes);
+        let mut report = report;
+        report.query = QueryReport::empty(QueryState::Pending);
+        Engine {
+            report,
+            open: batch.clone(),
+            batch,
+            timeout,
+            sent: None,
+            skipped: false,
+        }
+    }
+
+    /// An engine that asks nothing (`--no-query`): `report` stays as it
+    /// is.
+    pub fn skipped(report: CapsReport) -> Engine {
+        let mut report = report;
+        report.query = QueryReport::empty(QueryState::Skipped);
+        Engine {
+            report,
+            batch: Vec::new(),
+            open: Vec::new(),
+            timeout: Duration::ZERO,
+            sent: None,
+            skipped: true,
+        }
+    }
+
+    /// The bytes of the batch, the first time it is called; the
+    /// deadline runs from `now`. `None` afterwards, and for a skipped
+    /// engine.
+    pub fn send(&mut self, now: Instant) -> Option<Vec<u8>> {
+        if self.skipped || self.sent.is_some() {
+            return None;
+        }
+        self.sent = Some(now);
+        Some(self.batch.iter().flat_map(|query| query.bytes()).collect())
+    }
+
+    /// The deadline, while the batch is out and not over at `now`.
+    pub fn deadline(&self, now: Instant) -> Option<Instant> {
+        let deadline = self.sent? + self.timeout;
+        (!self.open.is_empty() && now < deadline).then_some(deadline)
+    }
+
+    /// Takes `reply` if it answers an open query of a batch that is
+    /// not over at `now`, and returns whether that changed the caps.
+    pub fn answer(&mut self, reply: Reply, now: Instant) -> bool {
+        if self.deadline(now).is_none() {
+            return false;
+        }
+        let Some(index) = self.open.iter().position(|query| reply.answers(*query)) else {
+            return false;
+        };
+        self.open.remove(index);
+        let fence = matches!(reply, Reply::PrimaryAttributes(_));
+        let before = self.report.caps.clone();
+        self.record(reply);
+        if fence {
+            // Nothing asked before DA1 replies after it, except what
+            // a multiplexer forwards to the host: the colour queries.
+            self.open.retain(|query| query.is_color());
+        }
+        self.report.caps != before
+    }
+
+    fn record(&mut self, reply: Reply) {
+        let report = &mut self.report;
+        let query = &mut report.query;
+        match reply {
+            Reply::PrimaryAttributes(attributes) => {
+                if attributes.contains(&DA1_CLIPBOARD) {
+                    set(&mut report.caps.osc52, &mut report.sources.osc52, true);
+                }
+                query.primary_attributes = Some(attributes);
+            }
+            Reply::SecondaryAttributes(parameters) => query.secondary_attributes = Some(parameters),
+            Reply::Version(text) => query.version = Some(text),
+            Reply::KittyKeyboard(flags) => query.kitty_keyboard = Some(flags),
+            Reply::Mode { mode, setting } => {
+                query.modes.insert(mode, setting);
+                if mode == SYNCHRONIZED_OUTPUT {
+                    let supported = match setting {
+                        1..=3 => Some(true),
+                        0 | 4 => Some(false),
+                        _ => None,
+                    };
+                    if let Some(supported) = supported {
+                        set(
+                            &mut report.caps.synchronized_output,
+                            &mut report.sources.synchronized_output,
+                            supported,
+                        );
+                    }
+                }
+            }
+            Reply::Color { slot, rgb } => match slot {
+                ColorSlot::Foreground => query.foreground = Some(rgb),
+                ColorSlot::Background => query.background = Some(rgb),
+                ColorSlot::Palette(index) => {
+                    query.palette.insert(index, rgb);
+                }
+            },
+        }
+    }
+
+    /// The capabilities, their sources and what was answered, at `now`.
+    pub fn report(&self, now: Instant) -> CapsReport {
+        let mut report = self.report.clone();
+        report.query.state = if self.skipped {
+            QueryState::Skipped
+        } else if self.open.is_empty() {
+            QueryState::Answered
+        } else if self.sent.is_some() && self.deadline(now).is_none() {
+            QueryState::TimedOut
+        } else {
+            QueryState::Pending
+        };
+        report
+    }
+}
+
+/// Sets a field a reply decided, unless the user overrode it.
+fn set(field: &mut bool, source: &mut Source, value: bool) {
+    if *source != Source::Override {
+        *field = value;
+        *source = Source::Query;
+    }
+}
+
+static ENGINE: Mutex<Option<Engine>> = Mutex::new(None);
+
+/// Signalled whenever the engine takes a reply.
+static ANSWERED: Condvar = Condvar::new();
+
+fn engine() -> MutexGuard<'static, Option<Engine>> {
+    ENGINE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Makes `report` the process's capabilities, to be upgraded by
+/// `queries` (and DA1): the batch goes out after the next frame drawn
+/// on the terminal, and replies are taken for `timeout` from then.
+pub fn arm(report: CapsReport, queries: Vec<Query>, timeout: Duration) {
+    *engine() = Some(Engine::new(report, queries, timeout));
+}
+
+/// Makes `report` the process's capabilities, and asks nothing
+/// (`--no-query`).
+pub fn skip(report: CapsReport) {
+    *engine() = Some(Engine::skipped(report));
+}
+
+/// The process's capabilities now, once [`arm`] or [`skip`] has set
+/// them up; `None` before.
+pub fn report() -> Option<CapsReport> {
+    engine()
+        .as_ref()
+        .map(|engine| engine.report(Instant::now()))
+}
+
+/// The process's [`Caps`] now; see [`report`].
+pub fn caps() -> Option<Caps> {
+    engine()
+        .as_ref()
+        .map(|engine| engine.report(Instant::now()).caps)
+}
+
+/// When the batch is out and not over: the time it will be over at
+/// the latest.
+pub fn deadline() -> Option<Instant> {
+    engine()
+        .as_ref()
+        .and_then(|engine| engine.deadline(Instant::now()))
+}
+
+/// Hands `reply` to the engine; whether it changed the caps.
+pub fn answer(reply: Reply) -> bool {
+    let changed = engine()
+        .as_mut()
+        .is_some_and(|engine| engine.answer(reply, Instant::now()));
+    ANSWERED.notify_all();
+    changed
+}
+
+/// Waits until the batch is over: answered, or the deadline passed.
+/// Returns at once when no batch is out. The replies are read
+/// meanwhile by whoever reads the input, which must still be running.
+pub fn settle() {
+    let mut guard = engine();
+    while let Some(deadline) = guard
+        .as_ref()
+        .and_then(|engine| engine.deadline(Instant::now()))
+    {
+        let wait = deadline.saturating_duration_since(Instant::now());
+        guard = ANSWERED
+            .wait_timeout(guard, wait)
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .0;
+    }
+}
+
+/// Sends the batch on `out`, if one is armed and not yet sent. Called
+/// after a frame, holding the terminal lock, so it never interleaves
+/// with one.
+pub(crate) fn send_armed(out: &mut impl Write) -> io::Result<()> {
+    let bytes = engine()
+        .as_mut()
+        .and_then(|engine| engine.send(Instant::now()));
+    match bytes {
+        Some(bytes) => {
+            out.write_all(&bytes)?;
+            out.flush()
+        }
+        None => Ok(()),
+    }
+}

@@ -1,21 +1,23 @@
 //! Terminal input: a thread that reads the terminal's events and
 //! delivers them to the event loop.
 //!
-//! Keys come from the controlling terminal, never from standard input
-//! (crossterm's `use-dev-tty` feature, see the workspace `Cargo.toml`).
-//! [`key`] turns a crossterm key event into a key in its canonical
-//! notation (`codeless_keymap`), [`event`] a terminal event into a loop
-//! [`Event`]: keys and resizes; pastes, focus and mouse reports are not
-//! used yet and are dropped.
+//! Keys come from the controlling terminal, never from standard input,
+//! through `codeless_term::input::Reader`, which also takes the
+//! terminal's replies to queries out of the stream. [`key`] turns a
+//! crossterm key event into a key in its canonical notation
+//! (`codeless_keymap`), [`event`] a terminal event into a loop
+//! [`Event`]: keys and resizes; pastes are not used yet and are
+//! dropped. A reply that changed the capabilities is a `view.redraw`:
+//! everything on the screen was drawn for the old ones.
 
 use std::io;
 use std::sync::mpsc::Sender;
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 use codeless_keymap::{Key, KeyCode, Modifiers, parse};
+use codeless_term::input::{Input, Reader};
 use crossterm::event::{
-    self, Event as TermEvent, KeyCode as TermKeyCode, KeyEvent, KeyEventKind, KeyModifiers,
+    Event as TermEvent, KeyCode as TermKeyCode, KeyEvent, KeyEventKind, KeyModifiers,
 };
 use serde_json::json;
 
@@ -79,27 +81,37 @@ pub fn event(event: TermEvent) -> Option<Event> {
     }
 }
 
-/// Starts the input thread: it reads terminal events for as long as
-/// the loop behind `sender` exists and sends it every one it uses. If
+/// The loop event `input` is, or `None` when the loop does not use it.
+fn loop_event(input: Input) -> Option<Event> {
+    match input {
+        Input::Event(read) => event(read),
+        Input::CapsChanged => Some(Event::Command {
+            method: "view.redraw".into(),
+            params: json!({}),
+            reply: None,
+        }),
+    }
+}
+
+/// Starts the input thread: it reads terminal events until the process
+/// exits and sends the loop behind `sender` every one it uses. If
 /// the terminal can no longer be read it asks the loop to close the
 /// session, since no key could quit it any more, and ends.
 ///
 /// The terminal is listened to before this returns, however late the
 /// thread gets to run: a resize after it returns is never lost.
-/// (crossterm installs its `SIGWINCH` handler with its event source,
-/// on the first poll or read.)
 pub fn spawn(sender: Sender<Event>) -> io::Result<JoinHandle<()>> {
-    event::poll(Duration::ZERO)?;
+    let mut reader = Reader::open()?;
     thread::Builder::new()
         .name("codeless-tui-input".into())
         .spawn(move || {
             loop {
-                match event::read() {
+                match reader.read() {
+                    // Once the loop is gone the thread reads on, dropping
+                    // what it reads: the terminal is drained until exit.
                     Ok(read) => {
-                        if let Some(next) = event(read)
-                            && sender.send(next).is_err()
-                        {
-                            return;
+                        if let Some(next) = loop_event(read) {
+                            let _ = sender.send(next);
                         }
                     }
                     Err(_) => {

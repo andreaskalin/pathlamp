@@ -4,6 +4,7 @@
 
 use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use clap::{Parser, Subcommand};
 use codeless_core::Session;
@@ -32,6 +33,11 @@ struct Cli {
     /// Do not query the terminal; rely on the environment and overrides.
     #[arg(long, global = true)]
     no_query: bool,
+    /// How long to wait for the terminal's replies to queries, in
+    /// milliseconds; what has not replied by then keeps the value the
+    /// environment gave it.
+    #[arg(long, global = true, value_name = "MS", default_value_t = 1000)]
+    query_timeout: u64,
     /// Use this colour depth whatever the environment says.
     #[arg(long, global = true, value_name = "DEPTH", value_parser = str::parse::<ColorDepth>)]
     color: Option<ColorDepth>,
@@ -187,10 +193,9 @@ fn main() -> ExitCode {
             return exit_code(written.map(|()| error.exit_code()));
         }
     };
-    // Nothing queries the terminal yet (term milestone 2), so there is
-    // nothing for --no-query to switch off.
     let Cli {
-        no_query: _,
+        no_query,
+        query_timeout,
         color,
         config,
         profile,
@@ -215,7 +220,11 @@ fn main() -> ExitCode {
         (Some(Mode::Render(args)), _) => render_command(args),
         (Some(Mode::Serve(args)), _) => serve::run(args.session, args.size.0),
         (Some(Mode::Ctl(args)), _) => ctl::run(args),
-        (None, Some(file)) => view(file, viewer::Socket::new(no_socket, session)),
+        (None, Some(file)) => view(
+            file,
+            viewer::Socket::new(no_socket, session),
+            (!no_query).then_some(Duration::from_millis(query_timeout)),
+        ),
         (None, None) => unreachable!("clap shows help when there is no argument"),
     })
 }
@@ -227,10 +236,11 @@ fn render_command(args: RenderArgs) -> io::Result<i32> {
 }
 
 /// `codeless FILE`, with no subcommand: the viewer on a terminal, the
-/// plain rendering anywhere else.
-fn view(file: String, socket: viewer::Socket) -> io::Result<i32> {
+/// plain rendering anywhere else. `query` is the deadline for the
+/// terminal's replies, `None` for `--no-query`.
+fn view(file: String, socket: viewer::Socket, query: Option<Duration>) -> io::Result<i32> {
     if render::stdout_is_interactive() {
-        return viewer::run(&file, socket);
+        return viewer::run(&file, socket, query);
     }
     print_rendered(&file, render::resolve_width(None), Glyphs::default())
 }

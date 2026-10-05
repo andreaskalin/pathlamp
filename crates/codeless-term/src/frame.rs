@@ -20,7 +20,9 @@
 //! [`draw_terminal`] draws on standard output while holding the
 //! terminal lock of [`crate::lifecycle`], so a frame never interleaves
 //! with suspending, resuming or restoring, and draws nothing while the
-//! terminal is not entered (suspended, or given back).
+//! terminal is not entered (suspended, or given back). After the first
+//! frame it draws, it sends the query batch [`crate::query::arm`]
+//! armed, under the same lock.
 
 use std::io::{self, Write};
 
@@ -30,7 +32,7 @@ use crossterm::queue;
 use crossterm::style::{Attribute, Color as TermColor, Print, SetAttribute, SetForegroundColor};
 use crossterm::terminal::{BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate};
 
-use crate::{Caps, Decoration, degrade, lifecycle};
+use crate::{Caps, Decoration, degrade, lifecycle, query};
 
 /// A frame being drawn; see the module documentation.
 pub struct Frame<'w> {
@@ -90,9 +92,9 @@ pub fn draw<W: Write>(
 }
 
 /// Draws one frame on standard output, as [`draw`], holding the
-/// terminal lock. Returns `false`, without calling `paint`, when the
-/// terminal is not entered: there is no screen to draw on, and the
-/// client redraws everything on resume.
+/// terminal lock, then sends an armed query batch. Returns `false`,
+/// without calling `paint`, when the terminal is not entered: there is
+/// no screen to draw on, and the client redraws everything on resume.
 pub fn draw_terminal(
     caps: &Caps,
     paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
@@ -101,7 +103,9 @@ pub fn draw_terminal(
     if !state.entered {
         return Ok(false);
     }
-    draw(&mut io::stdout().lock(), caps, paint)?;
+    let mut out = io::stdout().lock();
+    draw(&mut out, caps, paint)?;
+    query::send_armed(&mut out)?;
     Ok(true)
 }
 

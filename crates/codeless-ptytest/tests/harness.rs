@@ -430,3 +430,26 @@ fn harnesses_spawn_concurrently_when_the_test_process_has_no_shell() {
         String::from_utf8_lossy(&output.stdout)
     );
 }
+
+#[test]
+fn the_raw_output_keeps_what_the_screen_model_swallows() {
+    // A query a terminal answers leaves nothing on the screen; a test
+    // standing in for that terminal needs the bytes themselves.
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    let harness = Harness::spawn(
+        Path::new("/bin/sh"),
+        &["-c", "printf '\\033[cdone'"],
+        SIZE,
+        options,
+    )
+    .unwrap();
+    let output = harness
+        .wait_for_output(|bytes| bytes.ends_with(b"done"), TIMEOUT)
+        .unwrap();
+    assert_eq!(output, b"\x1b[cdone");
+    assert_eq!(harness.output(), output);
+    assert!(!harness.screen().contains("[c"));
+}

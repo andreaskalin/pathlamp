@@ -16,7 +16,7 @@ use codeless_config::config_file;
 use codeless_core::config_files::{ConfigSpec, load};
 use codeless_core::{Register, Session};
 use codeless_term::suspend::{self, SuspendError};
-use codeless_term::{CapsReport, Overrides, detect};
+use codeless_term::{CapsReport, Overrides, detect, query};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -96,9 +96,12 @@ fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "term.caps",
             Layer::Primitive,
             Stability::Unstable,
-            "Returns what the terminal can do, worked out from user overrides \
-             and the environment, and for every field where its value came \
-             from: override, env or default.",
+            "Returns what the terminal can do, worked out from user overrides, \
+             the environment and the terminal's replies to queries; for every \
+             field where its value came from: override, env, query or default; \
+             and what the terminal answered (`query`, with its `state`: none \
+             without a terminal, skipped with --no-query, pending, answered or \
+             timed_out).",
         ),
         |_: NoParams| Ok::<CapsReport, Error>(caps()),
     )?;
@@ -131,9 +134,16 @@ fn suspend_error(error: SuspendError) -> Error {
     }
 }
 
-/// What the terminal can do, from the overrides and the environment:
-/// `term.caps`.
+/// What the terminal can do: `term.caps`. The viewer's capabilities,
+/// upgraded by the terminal's replies, once it has set them up
+/// (`codeless_term::query`); otherwise [`detected`].
 pub fn caps() -> CapsReport {
+    query::report().unwrap_or_else(detected)
+}
+
+/// What the terminal can do according to the overrides and the
+/// environment alone.
+pub fn detected() -> CapsReport {
     let overrides = OVERRIDES.get().cloned().unwrap_or_default();
     detect(&|name| std::env::var(name).ok(), &overrides)
 }

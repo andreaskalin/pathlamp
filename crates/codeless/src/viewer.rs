@@ -1,7 +1,10 @@
 //! The viewer: `codeless FILE` on a terminal.
 //!
-//! 1. The capabilities come from the overrides and the environment
-//!    (`term.caps`); the glyph set follows their Unicode level.
+//! 1. The capabilities come from the overrides and the environment;
+//!    the glyph set follows their Unicode level. They become the
+//!    process's (`term.caps`), and unless `--no-query` was given the
+//!    query batch is armed: it goes out after the first frame, and the
+//!    replies upgrade them (`codeless_term::query`).
 //! 2. The session has core's, the terminal's and the view's commands.
 //!    The document is opened into the view before the terminal is
 //!    touched, so a file that cannot be read is reported on a terminal
@@ -15,19 +18,23 @@
 //!    it run in the loop beside the keys. A socket that cannot be bound
 //!    leaves the viewer running with a message in the status line; a
 //!    session name already in use is a refusal to start.
-//! 4. The terminal is left, and the socket removed. A panic, `SIGTERM` or `SIGHUP` restores it
-//!    through the same routine (`codeless_term::lifecycle`).
+//! 4. A batch still out is waited for (until its deadline at most),
+//!    the terminal is left, input nobody read is discarded, and the
+//!    socket removed: no reply or key typed ahead reaches the shell.
+//!    A panic, `SIGTERM` or `SIGHUP` restores the terminal through the
+//!    same routine (`codeless_term::lifecycle`).
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use codeless_command::Bus;
 use codeless_core::wire::encode;
 use codeless_layout::Glyphs;
 use codeless_platform::tty::Size as TtySize;
 use codeless_rpc::{Error as SocketError, Server, socket_path};
-use codeless_term::suspend;
-use codeless_term::{Unicode, lifecycle};
+use codeless_term::query::{self, Query};
+use codeless_term::{Unicode, lifecycle, suspend};
 use codeless_tui::{Client, Event, EventLoop, Size, Viewing, input};
 
 use crate::serve::LoopSink;
@@ -66,9 +73,15 @@ enum Binding {
 
 /// Views the file at `path`; returns the exit status: 0 when the viewer
 /// was quit, 1 when the file could not be opened (the error object goes
-/// to stderr as JSON).
-pub fn run(path: &str, socket: Socket) -> io::Result<i32> {
-    let caps = term_commands::caps().caps;
+/// to stderr as JSON). `query` is the deadline for the terminal's
+/// replies, or `None` to ask nothing (`--no-query`).
+pub fn run(path: &str, socket: Socket, query: Option<Duration>) -> io::Result<i32> {
+    let report = term_commands::detected();
+    let caps = report.caps.clone();
+    match query {
+        Some(timeout) => query::arm(report, Query::standard(), timeout),
+        None => query::skip(report),
+    }
     let glyphs = match caps.unicode {
         Unicode::Ascii => Glyphs::Ascii,
         Unicode::Utf8 => Glyphs::Unicode,
@@ -116,11 +129,13 @@ pub fn run(path: &str, socket: Socket) -> io::Result<i32> {
     lifecycle::enter()?;
     let shown = show(event_loop, size);
     suspend::set_redraw(None);
+    query::settle();
     let left = lifecycle::leave();
+    let discarded = codeless_term::input::discard();
     if let Some(bound) = bound.as_mut() {
         bound.server.shutdown();
     }
-    shown.and(left).map(|()| 0)
+    shown.and(left).and(discarded).map(|()| 0)
 }
 
 /// Binds the socket of the session `socket` names, handing its lines

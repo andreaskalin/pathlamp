@@ -133,7 +133,14 @@ impl Client {
                 .try_for_each(|run| frame.put(run.x, run.y, &run.text, &run.style))
         };
         let drawn = match &mut self.output {
-            Output::Terminal => frame::draw_terminal(&self.caps, paint)?,
+            Output::Terminal => {
+                // Replies to queries upgrade the capabilities while the
+                // client runs; a reply that does asks for a full redraw.
+                if let Some(caps) = codeless_term::query::caps() {
+                    self.caps = caps;
+                }
+                frame::draw_terminal(&self.caps, paint)?
+            }
             Output::Virtual(redraws) => {
                 let mut bytes = Vec::new();
                 frame::draw(&mut bytes, &self.caps, paint)?;

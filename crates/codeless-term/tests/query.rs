@@ -1,0 +1,250 @@
+//! The query engine: one batch fenced by DA1, replies matched by
+//! content, a deadline after which nothing more is taken. Pure: the
+//! time is passed in.
+
+use std::time::{Duration, Instant};
+
+use codeless_term::query::{ColorSlot, Engine, Query, QueryState, Reply, Rgb};
+use codeless_term::{CapsReport, Overrides, Source, detect};
+
+const TIMEOUT: Duration = Duration::from_millis(1000);
+
+fn env(vars: &[(&str, &str)], overrides: &Overrides) -> CapsReport {
+    let lookup = |name: &str| {
+        vars.iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| v.to_string())
+    };
+    detect(&lookup, overrides)
+}
+
+fn xterm() -> CapsReport {
+    env(&[("TERM", "xterm-256color")], &Overrides::default())
+}
+
+fn after(start: Instant, millis: u64) -> Instant {
+    start + Duration::from_millis(millis)
+}
+
+/// An engine for `report` with the standard queries, sent at the
+/// returned instant.
+fn sent(report: CapsReport, queries: Vec<Query>) -> (Engine, Instant) {
+    let mut engine = Engine::new(report, queries, TIMEOUT);
+    let start = Instant::now();
+    assert!(engine.send(start).is_some());
+    (engine, start)
+}
+
+#[test]
+fn the_batch_is_every_query_at_once_with_da1_last_as_the_fence() {
+    let mut queries = Query::standard();
+    queries.push(Query::Color(ColorSlot::Background));
+    let mut engine = Engine::new(xterm(), queries, TIMEOUT);
+    let start = Instant::now();
+    assert_eq!(engine.report(start).query.state, QueryState::Pending);
+    assert_eq!(
+        engine.send(start).unwrap(),
+        b"\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\\x1b[c".to_vec()
+    );
+    assert_eq!(engine.send(after(start, 5)), None, "sent once");
+}
+
+#[test]
+fn the_reply_to_da1_upgrades_the_caps_at_once() {
+    let env = xterm();
+    assert!(!env.caps.osc52);
+    let (mut engine, start) = sent(env, Query::standard());
+    assert!(engine.answer(Reply::PrimaryAttributes(vec![62, 22, 52]), after(start, 10)));
+    let report = engine.report(after(start, 10));
+    assert!(report.caps.osc52);
+    assert_eq!(report.sources.osc52, Source::Query);
+    assert_eq!(report.query.state, QueryState::Answered);
+    assert_eq!(report.query.primary_attributes, Some(vec![62, 22, 52]));
+    assert_eq!(engine.deadline(after(start, 10)), None);
+}
+
+#[test]
+fn with_no_reply_the_caps_stay_as_the_environment_made_them() {
+    let env = xterm();
+    let (engine, start) = sent(env.clone(), Query::standard());
+    assert_eq!(engine.deadline(after(start, 999)), Some(after(start, 1000)));
+    let report = engine.report(after(start, 1000));
+    assert_eq!(report.query.state, QueryState::TimedOut);
+    assert_eq!(report.caps, env.caps);
+    assert_eq!(report.sources, env.sources);
+    assert_eq!(engine.deadline(after(start, 1000)), None);
+}
+
+#[test]
+fn a_reply_after_the_deadline_is_discarded() {
+    let (mut engine, start) = sent(xterm(), Query::standard());
+    assert!(!engine.answer(Reply::PrimaryAttributes(vec![62, 52]), after(start, 1001)));
+    let report = engine.report(after(start, 1001));
+    assert!(!report.caps.osc52);
+    assert_eq!(report.query.primary_attributes, None);
+    assert_eq!(report.query.state, QueryState::TimedOut);
+}
+
+#[test]
+fn a_reply_before_the_batch_is_sent_is_discarded() {
+    let mut engine = Engine::new(xterm(), Query::standard(), TIMEOUT);
+    let now = Instant::now();
+    assert!(!engine.answer(Reply::PrimaryAttributes(vec![62, 52]), now));
+    assert!(!engine.report(now).caps.osc52);
+}
+
+#[test]
+fn replies_are_matched_by_content_in_any_order_until_the_fence() {
+    let (mut engine, start) = sent(xterm(), Query::standard());
+    let now = after(start, 30);
+    engine.answer(
+        Reply::Mode {
+            mode: 2026,
+            setting: 2,
+        },
+        now,
+    );
+    engine.answer(Reply::Version("kitty(0.35.2)".into()), now);
+    engine.answer(Reply::KittyKeyboard(0), now);
+    engine.answer(Reply::SecondaryAttributes(vec![1, 4000, 29]), now);
+    engine.answer(Reply::PrimaryAttributes(vec![62]), now);
+    // After the fence nothing more is taken.
+    engine.answer(Reply::Version("other".into()), now);
+    let report = engine.report(now);
+    assert_eq!(report.query.version.as_deref(), Some("kitty(0.35.2)"));
+    assert_eq!(report.query.kitty_keyboard, Some(0));
+    assert_eq!(report.query.secondary_attributes, Some(vec![1, 4000, 29]));
+    assert_eq!(report.query.modes.get(&2026), Some(&2));
+    assert!(report.caps.synchronized_output);
+    assert_eq!(report.sources.synchronized_output, Source::Query);
+}
+
+#[test]
+fn a_reply_to_something_not_asked_is_discarded() {
+    let (mut engine, start) = sent(xterm(), Query::standard());
+    let now = after(start, 5);
+    let black = Rgb { r: 0, g: 0, b: 0 };
+    assert!(!engine.answer(
+        Reply::Color {
+            slot: ColorSlot::Background,
+            rgb: black
+        },
+        now
+    ));
+    assert!(!engine.answer(
+        Reply::Mode {
+            mode: 2004,
+            setting: 1
+        },
+        now
+    ));
+    let report = engine.report(now);
+    assert_eq!(report.query.background, None);
+    assert!(report.query.modes.is_empty());
+}
+
+#[test]
+fn colour_queries_outlive_the_fence_until_answered_or_the_deadline() {
+    // Through zellij DA1 is answered locally and colour queries go to
+    // the host and back: they arrive after the fence.
+    let queries = vec![
+        Query::Color(ColorSlot::Foreground),
+        Query::Color(ColorSlot::Background),
+    ];
+    let (mut engine, start) = sent(xterm(), queries);
+    engine.answer(Reply::PrimaryAttributes(vec![62, 52]), after(start, 5));
+    assert_eq!(
+        engine.report(after(start, 5)).query.state,
+        QueryState::Pending
+    );
+    assert_eq!(engine.deadline(after(start, 5)), Some(after(start, 1000)));
+    let grey = Rgb {
+        r: 30,
+        g: 30,
+        b: 46,
+    };
+    engine.answer(
+        Reply::Color {
+            slot: ColorSlot::Background,
+            rgb: grey,
+        },
+        after(start, 40),
+    );
+    let report = engine.report(after(start, 40));
+    assert_eq!(report.query.background, Some(grey));
+    assert_eq!(
+        report.query.state,
+        QueryState::Pending,
+        "foreground is still out"
+    );
+    assert_eq!(
+        engine.report(after(start, 1000)).query.state,
+        QueryState::TimedOut
+    );
+}
+
+#[test]
+fn synchronised_output_follows_the_mode_report() {
+    let tmux = env(
+        &[("TERM", "xterm-kitty"), ("TMUX", "/tmp/tmux-1/default,1,0")],
+        &Overrides::default(),
+    );
+    assert!(!tmux.caps.synchronized_output);
+    let (mut engine, start) = sent(tmux, Query::standard());
+    assert!(engine.answer(
+        Reply::Mode {
+            mode: 2026,
+            setting: 1
+        },
+        after(start, 1)
+    ));
+    assert!(engine.report(after(start, 1)).caps.synchronized_output);
+
+    let kitty = env(&[("TERM", "xterm-kitty")], &Overrides::default());
+    assert!(kitty.caps.synchronized_output);
+    let (mut engine, start) = sent(kitty, Query::standard());
+    assert!(engine.answer(
+        Reply::Mode {
+            mode: 2026,
+            setting: 0
+        },
+        after(start, 1)
+    ));
+    let report = engine.report(after(start, 1));
+    assert!(!report.caps.synchronized_output);
+    assert_eq!(report.sources.synchronized_output, Source::Query);
+}
+
+#[test]
+fn an_override_beats_any_reply() {
+    let overrides = Overrides {
+        osc52: Some(false),
+        ..Overrides::default()
+    };
+    let (mut engine, start) = sent(
+        env(&[("TERM", "xterm-256color")], &overrides),
+        Query::standard(),
+    );
+    assert!(!engine.answer(Reply::PrimaryAttributes(vec![62, 52]), after(start, 1)));
+    let report = engine.report(after(start, 1));
+    assert!(!report.caps.osc52);
+    assert_eq!(report.sources.osc52, Source::Override);
+}
+
+#[test]
+fn skipped_sends_nothing_and_keeps_the_environment() {
+    let env = xterm();
+    let mut engine = Engine::skipped(env.clone());
+    let now = Instant::now();
+    assert_eq!(engine.send(now), None);
+    assert!(!engine.answer(Reply::PrimaryAttributes(vec![62, 52]), now));
+    let report = engine.report(now);
+    assert_eq!(report.query.state, QueryState::Skipped);
+    assert_eq!(report.caps, env.caps);
+    assert_eq!(engine.deadline(now), None);
+}
+
+#[test]
+fn without_a_terminal_nothing_is_asked() {
+    assert_eq!(xterm().query.state, QueryState::None);
+}

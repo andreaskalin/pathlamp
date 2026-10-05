@@ -1,6 +1,7 @@
-//! The terminal: capabilities, style degradation, the terminal
-//! lifecycle, frame output, and clipboard and hyperlink output. The only
-//! crate that writes escape sequences.
+//! The terminal: capabilities, queries and the input they are answered
+//! on, style degradation, the terminal lifecycle, frame output, and
+//! clipboard and hyperlink output. The only crate that writes escape
+//! sequences.
 
 mod caps;
 mod degrade;
@@ -11,7 +12,9 @@ pub use caps::{
 };
 pub use degrade::{Decoration, Degraded, degrade};
 pub mod frame;
+pub mod input;
 pub mod lifecycle;
+pub mod query;
 pub mod suspend;
 
 /// The size of the terminal on standard output, as the kernel reports

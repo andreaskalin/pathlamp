@@ -16,7 +16,8 @@
 //!   false, for a test that wants query behaviour (and answers the
 //!   queries itself) or a binary that is not codeless.
 //! * [`Harness::wait_for`] is the only way to synchronise with what the
-//!   child draws. There is no sleep-based helper; the one pause in the
+//!   child draws ([`Harness::wait_for_output`] with the bytes it writes,
+//!   for what draws nothing, such as a terminal query). There is no sleep-based helper; the one pause in the
 //!   harness is between the bytes of [`Harness::send_bytewise`].
 
 mod screen;
@@ -133,6 +134,8 @@ struct Output {
 
 struct State {
     parser: vt100::Parser,
+    /// Every byte the child has written.
+    bytes: Vec<u8>,
     closed: bool,
 }
 
@@ -213,6 +216,7 @@ impl Harness {
         let output = Arc::new(Output {
             state: Mutex::new(State {
                 parser: vt100::Parser::new(size.rows, size.cols, 0),
+                bytes: Vec::new(),
                 closed: false,
             }),
             changed: Condvar::new(),
@@ -354,6 +358,41 @@ impl Harness {
         }
     }
 
+    /// Every byte the child has written so far, escape sequences and
+    /// all, whether or not the screen model shows it.
+    pub fn output(&self) -> Vec<u8> {
+        self.output.lock().bytes.clone()
+    }
+
+    /// Waits until `predicate` holds for every byte the child has
+    /// written so far, and returns them. Fails as [`Harness::wait_for`]
+    /// does.
+    pub fn wait_for_output(
+        &self,
+        predicate: impl Fn(&[u8]) -> bool,
+        timeout: Duration,
+    ) -> Result<Vec<u8>, Error> {
+        let deadline = Instant::now() + timeout;
+        let mut state = self.output.lock();
+        loop {
+            if predicate(&state.bytes) {
+                return Ok(state.bytes.clone());
+            }
+            if state.closed {
+                return Err(Error::Exited {
+                    screen: Screen::of(state.parser.screen()),
+                });
+            }
+            state = self
+                .output
+                .wait(state, deadline)
+                .map_err(|state| Error::Timeout {
+                    waited: timeout,
+                    screen: Screen::of(state.parser.screen()),
+                })?;
+        }
+    }
+
     /// Waits until the child process is stopped (by `SIGTSTP`,
     /// `SIGSTOP` or its own suspend), without consuming that state.
     pub fn wait_stopped(&self, timeout: Duration) -> Result<(), Error> {
@@ -427,7 +466,10 @@ fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output) {
         };
         let mut state = output.lock();
         match read {
-            Ok(n) if n > 0 => state.parser.process(&buffer[..n]),
+            Ok(n) if n > 0 => {
+                state.parser.process(&buffer[..n]);
+                state.bytes.extend_from_slice(&buffer[..n]);
+            }
             // End of file, or EIO once the child's side is closed.
             _ => state.closed = true,
         }
