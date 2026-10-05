@@ -40,18 +40,18 @@ vi profile as much as the emacs one.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("prompt.edit", {action:"insert", text:"nav.back"})`
+- [x] `dispatch("prompt.edit", {action:"insert", text:"nav.back"})`
       followed by `move_word direction=back` twice and
       `kill_line direction=forward` leaves the text and cursor at the
       expected position, read back from the prompt state.
-- [ ] `kill_line` followed by `yank` restores the killed text at the
+- [x] `kill_line` followed by `yank` restores the killed text at the
       cursor.
-- [ ] `move_word` and `delete_word_back` treat a run of Unicode
+- [x] `move_word` and `delete_word_back` treat a run of Unicode
       combining characters as one grapheme, not one code point.
-- [ ] Recalling history with up/down replaces the current line
+- [x] Recalling history with up/down replaces the current line
       wholesale; a subsequent `insert` edits the recalled line, not a
       mix of the two.
-- [ ] Property test: for any sequence of `insert` and `delete_char`
+- [x] Property test: for any sequence of `insert` and `delete_char`
       actions, the cursor stays within `0..=text.len()` in graphemes.
 
 ## Execution notes

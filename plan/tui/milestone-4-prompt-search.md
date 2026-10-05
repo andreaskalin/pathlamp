@@ -56,7 +56,7 @@ first match as you type; `esc` returns to where you were.
 
 ## Stories
 
-* [ ] [Line editor](milestone-4-prompt-search/line-editor.md) — 5 pts
+* [x] [Line editor](milestone-4-prompt-search/line-editor.md) — 5 pts
 * [ ] [Completion](milestone-4-prompt-search/completion.md) — 5 pts
 * [ ] [Command prompt](milestone-4-prompt-search/command-prompt.md) — 3 pts
 * [ ] [Search prompt](milestone-4-prompt-search/search-ui.md) — 5 pts
