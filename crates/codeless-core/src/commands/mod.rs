@@ -15,6 +15,7 @@ mod keys;
 mod mark;
 mod nav;
 mod open;
+mod prompt;
 mod rpc;
 mod search;
 mod session;
@@ -42,6 +43,7 @@ const NAMESPACES: &[Register] = &[
     keys::register,
     mark::register,
     nav::register,
+    prompt::register,
     search::register,
     session::register,
     text::register,

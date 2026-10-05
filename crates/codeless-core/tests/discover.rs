@@ -95,6 +95,7 @@ fn methods_are_every_command_sorted_by_name() {
             "nav.history",
             "nav.jump",
             "nav.update",
+            "prompt.complete",
             "rpc.discover",
             "rpc.ping",
             "search.abort",
