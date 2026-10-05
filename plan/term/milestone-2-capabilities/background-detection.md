@@ -35,15 +35,15 @@ first time I open a file in an unfamiliar terminal.
 
 ## Acceptance criteria
 
-- [ ] Harness test: feeding a dark-background OSC 11 reply (a low
+- [x] Harness test: feeding a dark-background OSC 11 reply (a low
       luminance RGB) results in the dark theme being selected.
-- [ ] Harness test: feeding a light-background OSC 11 reply results
+- [x] Harness test: feeding a light-background OSC 11 reply results
       in the light theme being selected.
-- [ ] Harness test: no OSC 11 reply within the deadline falls back to
+- [x] Harness test: no OSC 11 reply within the deadline falls back to
       dark.
-- [ ] `--no-query` also falls back to dark without sending an OSC 11
+- [x] `--no-query` also falls back to dark without sending an OSC 11
       query (verified by absence of the query bytes on the PTY).
-- [ ] A CLI override (`--background=light`) selects the light theme
+- [x] A CLI override (`--background=light`) selects the light theme
       even when a dark-background reply is fed.
 
 ## Execution notes

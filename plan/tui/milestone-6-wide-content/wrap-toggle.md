@@ -36,19 +36,19 @@ to scrolling when I need to see a code line exactly as written.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("view.wrap", {enabled:false})` with the cursor on a
+- [x] `dispatch("view.wrap", {enabled:false})` with the cursor on a
       table fixture that would otherwise shrink-and-wrap makes
       `view.render` show it in the horizontal-scroll stage instead,
       with `view.hscroll` then able to move it sideways.
-- [ ] `dispatch("view.wrap", {enabled:true})` on a long code line
+- [x] `dispatch("view.wrap", {enabled:true})` on a long code line
       previously shown scrolled makes `view.render` show it wrapped,
       with no line exceeding the viewport width.
-- [ ] The override is per block: toggling one table's wrap state on a
+- [x] The override is per block: toggling one table's wrap state on a
       fixture with two wide tables leaves `view.render`'s rendering of
       the other table unchanged.
-- [ ] Toggling a wrapped table to scrolled resets its horizontal offset
+- [x] Toggling a wrapped table to scrolled resets its horizontal offset
       to zero, verified via `view.info` immediately after the toggle.
-- [ ] `view.wrap` on a cursor position that is not inside a table or
+- [x] `view.wrap` on a cursor position that is not inside a table or
       code block returns error 1002.
 
 ## Execution notes

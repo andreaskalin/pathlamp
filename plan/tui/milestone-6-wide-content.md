@@ -50,7 +50,7 @@ view for one row.
 
 * [x] [Horizontal scrolling](milestone-6-wide-content/horizontal-scroll.md) — 3 pts
 * [x] [Record view](milestone-6-wide-content/record-view-ui.md) — 2 pts
-* [ ] [Wrap or scroll](milestone-6-wide-content/wrap-toggle.md) — 2 pts
+* [x] [Wrap or scroll](milestone-6-wide-content/wrap-toggle.md) — 2 pts
 * [ ] [Line numbers](milestone-6-wide-content/line-numbers.md) — 3 pts
 
 Total: 10 pts

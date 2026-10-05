@@ -31,19 +31,19 @@ stalling on the whole document.
 
 ## Acceptance criteria
 
-- [ ] Highlighting a large fixture file returns a job handle
+- [x] Highlighting a large fixture file returns a job handle
       immediately, measured as returning before highlighting of the
       whole file completes.
-- [ ] Requesting highlighting with a viewport hint near the end of a
+- [x] Requesting highlighting with a viewport hint near the end of a
       large file produces results for lines near that viewport before
       results for lines near the start.
-- [ ] A checkpoint exists at least every 500 lines, verified by an
+- [x] A checkpoint exists at least every 500 lines, verified by an
       instrumented state-replay counter showing that resuming near
       line 1000 does not replay highlight state from line 1.
-- [ ] Closing a document while its highlighting job is running
+- [x] Closing a document while its highlighting job is running
       cancels the job: `job.status` reports `cancelled`, and no
       further highlighting events for it arrive.
-- [ ] Property test: highlighting the same file via the lazy,
+- [x] Property test: highlighting the same file via the lazy,
       checkpointed path and via a single-pass full highlight from
       line 1 produce identical token classes for every line.
 
