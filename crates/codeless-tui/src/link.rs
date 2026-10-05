@@ -65,6 +65,16 @@ pub(crate) fn move_focus(view: &mut DocView, direction: Direction, rows: usize) 
     }
 }
 
+/// `view.follow` with no focused link in a directory document: reports
+/// the cursor and top line, then `dir.enter` opens the entry under it.
+fn enter_entry(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
+    let shown = context.state_mut().active();
+    let line = shown.cursor_source_line().unwrap_or(1);
+    let top_line = shown.top_source_line();
+    context.dispatch("nav.update", json!({ "line": line, "top_line": top_line }))?;
+    context.dispatch("dir.enter", json!({}))
+}
+
 /// Registers `view.follow`.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.register_with_context(
@@ -76,15 +86,20 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              reports the cursor and top line to the session (`nav.update`) \
              and calls `nav.follow` with the link's id. Returns the result \
              of `nav.follow`; an external URL is shown in the message line \
-             and nothing is opened. Error 1002 (view.no_link) when no link \
-             is focused, error 1006 (view.no_client) when no client is \
-             attached.",
+             and nothing is opened. With no link focused in a directory \
+             document it calls `dir.enter` on the entry under the cursor \
+             instead. Error 1002 (view.no_link) when no link is focused \
+             in any other document, error 1006 (view.no_client) when no \
+             client is attached.",
         ),
         |context: &mut Context<'_, ViewState>, _: NoParams| {
             let view = context.state_mut();
             view.client_size()?;
             let shown = view.active();
             let Some(link) = shown.focus.clone() else {
+                if view.dir_current() {
+                    return enter_entry(context);
+                }
                 return Err(Error::nothing_to_do(
                     "view.no_link",
                     "no link is focused: move to one with `view.goto target=link`",

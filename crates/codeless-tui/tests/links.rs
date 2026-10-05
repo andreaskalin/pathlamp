@@ -268,3 +268,57 @@ fn view_render_shows_the_focused_link_distinct_from_the_others() {
     next(&mut view);
     insta::assert_snapshot!(style_rows(&mut view).join("\n"));
 }
+
+/// A directory `sub` with `one.md` and `two.md`, linked from a start
+/// document; the view has followed the link and shows the listing.
+fn in_listing() -> (EventLoop, PathBuf) {
+    let mut view = viewing("[sub](sub/)\n");
+    let sub = view_dir(&mut view).join("sub");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(sub.join("one.md"), "# one\n").unwrap();
+    std::fs::write(sub.join("two.md"), "# two\n").unwrap();
+    ok(&mut view, "keys.feed", json!({"keys": "tab"}));
+    ok(&mut view, "keys.feed", json!({"keys": "enter"}));
+    (view, sub)
+}
+
+fn view_dir(view: &mut EventLoop) -> PathBuf {
+    let info = ok(view, "doc.info", json!({}));
+    PathBuf::from(info["path"].as_str().unwrap())
+        .parent()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn enter_in_a_directory_document_opens_the_entry_under_the_cursor() {
+    let (mut view, sub) = in_listing();
+    let info = ok(&mut view, "doc.info", json!({}));
+    assert!(info["path"].as_str().unwrap().ends_with("sub"), "{info}");
+    ok(&mut view, "keys.feed", json!({"keys": "j"}));
+    ok(&mut view, "keys.feed", json!({"keys": "enter"}));
+    let info = ok(&mut view, "doc.info", json!({}));
+    assert_eq!(
+        info["path"].as_str().unwrap(),
+        sub.join("two.md").to_str().unwrap(),
+        "{info}"
+    );
+    ok(&mut view, "nav.back", json!({}));
+    let info = ok(&mut view, "doc.info", json!({}));
+    assert!(info["path"].as_str().unwrap().ends_with("sub"), "{info}");
+    let view_info = ok(&mut view, "view.info", json!({}));
+    assert_eq!(view_info["cursor"], 2, "{view_info}");
+}
+
+#[test]
+fn a_focused_link_in_a_directory_document_is_followed_as_before() {
+    let (mut view, sub) = in_listing();
+    next(&mut view);
+    next(&mut view);
+    let result = ok(&mut view, "view.follow", json!({}));
+    assert_eq!(
+        result["location"]["path"].as_str().unwrap(),
+        sub.join("two.md").to_str().unwrap(),
+        "{result}"
+    );
+}
