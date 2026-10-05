@@ -5,9 +5,11 @@
 //! the fixed taxonomy (`codeless_model::TOKEN_CLASSES`), never colours.
 
 mod language;
+mod syntect;
 
 pub use codeless_model::{TOKEN_CLASSES, is_token_class};
 pub use language::{LanguageId, resolve_language};
+pub use syntect::{SyntectHighlighter, SyntectState};
 
 use std::ops::Range;
 

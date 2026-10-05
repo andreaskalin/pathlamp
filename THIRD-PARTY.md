@@ -10,6 +10,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 
 | Crate | Version | Licence |
 |---|---|---|
+| adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 |
 | aho-corasick | 1.1.5 | Unlicense OR MIT |
 | allocator-api2 | 0.2.21 | MIT OR Apache-2.0 |
 | anstyle | 1.0.14 | MIT OR Apache-2.0 |
@@ -17,6 +18,9 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | approx | 0.5.1 | Apache-2.0 |
 | arrayvec | 0.7.8 | MIT OR Apache-2.0 |
 | autocfg | 1.5.1 | Apache-2.0 OR MIT |
+| bincode | 1.3.3 | MIT |
+| bit-set | 0.8.0 | Apache-2.0 OR MIT |
+| bit-vec | 0.8.0 | Apache-2.0 OR MIT |
 | bitflags | 1.3.2 | MIT/Apache-2.0 |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
 | bstr | 1.13.1 | MIT OR Apache-2.0 |
@@ -32,6 +36,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | compact_str | 0.9.1 | MIT |
 | comrak | 0.55.0 | BSD-2-Clause |
 | console | 0.16.6 | MIT |
+| crc32fast | 1.5.2 | MIT OR Apache-2.0 |
 | crossbeam-deque | 0.8.8 | MIT OR Apache-2.0 |
 | crossbeam-epoch | 0.9.21 | MIT OR Apache-2.0 |
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 |
@@ -49,9 +54,12 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | entities | 1.0.1 | MIT |
 | equivalent | 1.0.2 | Apache-2.0 OR MIT |
 | errno | 0.3.14 | MIT OR Apache-2.0 |
+| fancy-regex | 0.16.2 | MIT |
 | fastrand | 2.5.0 | Apache-2.0 OR MIT |
 | filedescriptor | 0.8.3 | MIT |
 | finl_unicode | 1.5.0 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 |
+| flate2 | 1.1.10 | MIT OR Apache-2.0 |
+| fnv | 1.0.7 | Apache-2.0 / MIT |
 | foldhash | 0.2.0 | Zlib |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 |
 | globset | 0.4.20 | Unlicense OR MIT |
@@ -78,6 +86,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | log | 0.4.34 | MIT OR Apache-2.0 |
 | lru | 0.18.5 | MIT |
 | memchr | 2.8.3 | Unlicense OR MIT |
+| miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
 | mio | 1.2.3 | MIT |
 | nix | 0.28.0 | MIT |
 | num-conv | 0.2.2 | MIT OR Apache-2.0 |
@@ -134,6 +143,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | signal-hook | 0.3.18 | Apache-2.0/MIT |
 | signal-hook-mio | 0.2.5 | MIT OR Apache-2.0 |
 | signal-hook-registry | 1.4.8 | MIT OR Apache-2.0 |
+| simd-adler32 | 0.3.10 | MIT |
 | similar | 2.7.0 | Apache-2.0 |
 | siphasher | 1.0.4 | MIT OR Apache-2.0 |
 | smallvec | 1.16.2 | MIT OR Apache-2.0 |
@@ -143,6 +153,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | strum_macros | 0.28.0 | MIT |
 | syn | 2.0.119 | MIT OR Apache-2.0 |
 | syn | 3.0.6 | MIT OR Apache-2.0 |
+| syntect | 5.3.0 | MIT |
 | tempfile | 3.27.0 | MIT OR Apache-2.0 |
 | thiserror | 1.0.69 | MIT OR Apache-2.0 |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 |
@@ -155,6 +166,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | toml_datetime | 1.1.1+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_parser | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_writer | 1.1.2+spec-1.1.0 | MIT OR Apache-2.0 |
+| two-face | 0.4.5 | MIT OR Apache-2.0 |
 | typed-arena | 2.0.2 | MIT |
 | unarray | 0.1.4 | MIT OR Apache-2.0 |
 | unicode-ident | 1.0.26 | (MIT OR Apache-2.0) AND Unicode-3.0 |
@@ -178,7 +190,30 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | wit-bindgen | 0.57.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | zerocopy | 0.8.59 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | zerocopy-derive | 0.8.59 | BSD-2-Clause OR Apache-2.0 OR MIT |
+| zlib-rs | 0.6.8 | Zlib |
 | zmij | 1.0.23 | MIT |
+
+## Syntax definitions embedded by two-face
+
+two-face 0.4.5 embeds bat's Sublime syntax definitions, each with its
+own licence. This list is two-face's own acknowledgement output
+(`two_face::acknowledgement::listing().for_syntaxes()`, 59 entries; full
+licence texts at
+<https://github.com/CosmicHorrorDev/two-face/blob/v0.4.5/generated/acknowledgements_full.md>).
+Re-check it when two-face is upgraded. Only syntaxes are used; two-face's
+themes are not.
+
+* MIT (48): Rust, AWK, Ada, AsciiDoc, CFML, CMake, CoffeeScript, Crontab
+  (and its cron_descriptor), Dart, Docker, DotENV, Elixir, Elm, Email,
+  Fish, Groff, JavaScript (Babel), Julia, LLVM, LiveScript, MediaWiki,
+  Nginx, Ninja, Nix, PowerShell, Protobuf, Puppet, PureScript, QML,
+  Robot, SCSS_Sass, Slim, Stylus, SublimeEthereum, Svelte, Swift, TOML,
+  Terraform, VimL, Vue, Zig, cmd-help, gnuplot, hosts,
+  http-request-response, varlink, vscode-wgsl
+* Apache-2.0 (8): Crystal, Jsonnet, Kotlin, Lean, NSIS, SLS,
+  SystemVerilog, TypeScript
+* BSD-2-Clause (2): Org mode; Apache (FreeBSD variant)
+* BSD-3-Clause (1): HTML (Twig)
 
 ## Ported code
 
