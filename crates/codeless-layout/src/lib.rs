@@ -91,6 +91,10 @@
 //! was made from the same document text with the same width, options and
 //! glyph set; the caller lists every block that changed.
 //!
+//! A table or code block can be laid out in a mode of its own, by block
+//! id: see [`LayoutOptions::block_modes`]. The modes are part of the
+//! options, so what the previous paragraph says about reuse covers them.
+//!
 //! Layout is deterministic: the same input always gives an equal
 //! [`Layout`].
 
@@ -115,7 +119,7 @@ pub use table::TALL_ROW;
 use builder::Builder;
 use codeless_model::{Block, BlockKind, Document};
 use codeless_text::{Range, WidthOptions};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// A block id, as the model assigns it: `b3`, `b3.1.1`.
 pub type BlockId = String;
@@ -202,13 +206,31 @@ pub enum Glyphs {
     Ascii,
 }
 
-/// How text is measured.
+/// How one table or code block is fitted to the width, overriding what
+/// the layout chooses on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockMode {
+    /// Wrap: a table takes the cascade's best stage that does not scroll
+    /// (it still scrolls when its columns cannot meet their floors); a
+    /// code block's long lines wrap inside the frame.
+    Wrap,
+    /// Scroll: a table takes the [`TableStage::Scroll`] stage; a code
+    /// block's lines are not wrapped and its frame is as wide as its
+    /// longest line, so the lines may be wider than the layout width.
+    Scroll,
+}
+
+/// How text is measured, and how single blocks are fitted.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayoutOptions {
     /// Columns between tab stops; 0 is treated as 1.
     pub tab_width: usize,
     /// Width of East Asian ambiguous characters.
     pub width: WidthOptions,
+    /// Overrides by block id, for tables and code blocks at any depth. A
+    /// block without an entry is laid out as without this option. Part
+    /// of the input of the layout, so of what makes a layout reusable.
+    pub block_modes: BTreeMap<BlockId, BlockMode>,
 }
 
 impl Default for LayoutOptions {
@@ -218,6 +240,7 @@ impl Default for LayoutOptions {
         LayoutOptions {
             tab_width: 4,
             width: WidthOptions::default(),
+            block_modes: BTreeMap::new(),
         }
     }
 }
@@ -256,7 +279,7 @@ pub fn layout_blocks(
     let mut tables = Vec::new();
     for (index, block) in document.blocks.iter().enumerate() {
         if wanted.contains(block.id.as_str()) {
-            let mut b = Builder::new(&document.text, *options, width);
+            let mut b = Builder::new(&document.text, options.clone(), width);
             b.set_glyphs(glyphs);
             let gap = spacing::blank_lines_above(&block.kind, index);
             let previous = index.checked_sub(1).map(|i| &document.blocks[i]);
@@ -329,7 +352,7 @@ pub fn layout_record(
             }
         })
     }
-    let mut b = Builder::new(&document.text, *options, width);
+    let mut b = Builder::new(&document.text, options.clone(), width);
     b.set_glyphs(glyphs);
     if let Some(block) = find(&document.blocks, block_id)
         && matches!(block.kind, BlockKind::Table { .. })

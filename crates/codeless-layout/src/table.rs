@@ -102,7 +102,7 @@
 use crate::builder::Builder;
 use crate::map::Unit;
 use crate::wrap::is_space;
-use crate::{FrozenRegion, Glyphs, TableLayout, TableStage, fallback, inline};
+use crate::{BlockMode, FrozenRegion, Glyphs, TableLayout, TableStage, fallback, inline};
 use codeless_model::{Alignment, Block, BlockKind, Span};
 
 /// One rendered cell: runs and units from column 0.
@@ -174,7 +174,11 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         .saturating_sub(b.context_width())
         .checked_sub((3 * columns).saturating_sub(1))
         .filter(|_| columns > 0);
+    let mode = b.block_mode(&block.id);
     let fit = room.and_then(|room| {
+        if mode == Some(BlockMode::Scroll) {
+            return None;
+        }
         if natural.iter().sum::<usize>() <= room {
             return Some((TableStage::Natural, natural.clone()));
         }
@@ -208,7 +212,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             let tall = cells
                 .iter()
                 .any(|row| row.iter().any(|c| c.len() > TALL_ROW));
-            if tall {
+            if tall && mode != Some(BlockMode::Wrap) {
                 (TableStage::Scroll, natural, None)
             } else {
                 (TableStage::ShrinkWrap, widths, Some(cells))

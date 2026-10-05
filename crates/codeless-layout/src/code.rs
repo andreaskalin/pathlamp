@@ -58,7 +58,7 @@
 
 use crate::builder::Builder;
 use crate::map::Unit;
-use crate::{Glyphs, Run};
+use crate::{BlockMode, Glyphs, Run};
 use codeless_model::{Block, BlockKind};
 use codeless_text::{graphemes, sanitise};
 
@@ -109,8 +109,25 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         })
         .collect();
     let (open, close, code) = split_fences(text, &lines, fence);
+    let rendered: Vec<Vec<Cell>> = code
+        .iter()
+        .map(|&(s, e)| render(b, &text[s..e], s))
+        .collect();
+    let scroll = b.block_mode(&block.id) == Some(BlockMode::Scroll);
+    let longest = rendered
+        .iter()
+        .map(|cells| cells.iter().map(|c| c.width).sum::<usize>())
+        .max()
+        .unwrap_or(0);
+    // Scrolled, the frame grows to the longest line instead of wrapping it.
+    let width = if scroll {
+        width.max(longest + 4)
+    } else {
+        width
+    };
     let framed = width >= MIN_FRAME;
     let room = if framed { width - 4 } else { width.max(1) };
+    let room = if scroll { room.max(longest) } else { room };
     let id = block.id.as_str();
 
     if framed {
@@ -121,8 +138,8 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         let range = open.unwrap_or((start, start));
         frame_line(b, id, width, glyphs, Some(&label), open.is_some(), range);
     }
-    for &(s, e) in code {
-        for (cells, from, to) in rows(wrap(render(b, &text[s..e], s), room), s, e) {
+    for (&(s, e), cells) in code.iter().zip(rendered) {
+        for (cells, from, to) in rows(wrap(cells, room), s, e) {
             body_line(b, id, &cells, (from, to), framed.then_some((room, glyphs)));
         }
     }

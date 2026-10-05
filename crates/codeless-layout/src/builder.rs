@@ -105,9 +105,14 @@ impl<'a> Builder<'a> {
     /// layout width `width` and without containers: for laying out a
     /// piece of a line (a table cell) on its own.
     pub fn scratch(&self, width: usize) -> Builder<'a> {
-        let mut b = Builder::new(self.text, self.options, width);
+        let mut b = Builder::new(self.text, self.options.clone(), width);
         b.glyphs = self.glyphs;
         b
+    }
+
+    /// The mode the options give the block `id`, if any.
+    pub fn block_mode(&self, id: &str) -> Option<crate::BlockMode> {
+        self.options.block_modes.get(id).copied()
     }
 
     /// The glyph set markers, bars and frames are drawn with.
