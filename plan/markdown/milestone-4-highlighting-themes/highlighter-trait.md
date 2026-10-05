@@ -34,17 +34,17 @@ behind one interface.
 
 ## Acceptance criteria
 
-- [ ] A `Highlighter` trait exists with a method taking language id,
+- [x] A `Highlighter` trait exists with a method taking language id,
       text and optional carried state, returning spans classed from
       the `token.*` set.
-- [ ] The fence info string `rust` and its alias `rs` resolve to the
+- [x] The fence info string `rust` and its alias `rs` resolve to the
       same language id.
-- [ ] An unrecognised fence info string resolves to "no language"
+- [x] An unrecognised fence info string resolves to "no language"
       rather than an error.
-- [ ] A mock `Highlighter` implementation is exercised by a test that
+- [x] A mock `Highlighter` implementation is exercised by a test that
       only classes from the fixed token taxonomy are accepted as
       valid output.
-- [ ] A repository check (a test that scans `codeless-highlight`'s
+- [x] A repository check (a test that scans `codeless-highlight`'s
       source) confirms no `OnceLock`, `static mut` or thread-local
       global exists in the crate.
 
