@@ -433,6 +433,10 @@ fn a_search_session_runs_over_ctl() {
     assert_eq!(started["match"]["start"]["line"], 12);
     let updated = ctl(&["search.update", "pattern=markless keeps"]);
     assert_eq!(updated["location"]["pos"]["line"], 102);
+    ctl(&["search.update", "pattern=markless"]);
+    let matches = ctl(&["search.matches"]);
+    assert!(!matches["matches"].as_array().unwrap().is_empty());
+    assert_eq!(matches["matches"][0]["index"], 0);
     assert_eq!(ctl(&["search.abort"]), before);
     ctl(&["search.start", "pattern=markless"]);
     let accepted = ctl(&["search.accept"]);
@@ -440,6 +444,8 @@ fn a_search_session_runs_over_ctl() {
     let next = ctl(&["search.next", "count=2"]);
     assert_eq!(next["pos"]["line"], 31);
     assert_eq!(next["wrapped"], false);
+    ctl(&["search.clear"]);
+    assert_eq!(ctl(&["search.matches"])["matches"], serde_json::json!([]));
     assert_eq!(ctl(&["nav.back"]), before);
 }
 

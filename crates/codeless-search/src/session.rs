@@ -147,10 +147,20 @@ pub fn step(
     })
 }
 
+/// The matches that intersect the byte range `start..end`, with the
+/// index in `matches` of the first. `matches` must be ordered and
+/// non-overlapping, as [`find`] returns them; a lookup, not a scan.
+pub fn overlapping(matches: &[Range], start: usize, end: usize) -> (usize, &[Range]) {
+    let first = matches.partition_point(|r| r.end.offset <= start);
+    let last = matches.partition_point(|r| r.start.offset < end);
+    (first, &matches[first..last.max(first)])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Mode;
+    use crate::find;
 
     const TEXT: &str = "one markless\ntwo markless\nthree markless\n";
 
@@ -167,6 +177,38 @@ mod tests {
 
     fn line_of(session: &Session) -> Option<usize> {
         session.current().map(|r| r.start.line)
+    }
+
+    #[test]
+    fn overlapping_returns_matches_that_intersect_with_the_first_index() {
+        let matches = find(&store(), &query("markless")).unwrap();
+        let second = matches[1];
+        let (first, found) = overlapping(&matches, second.start.offset, second.end.offset);
+        assert_eq!((first, found), (1, &matches[1..2]));
+        let (first, found) = overlapping(&matches, second.start.offset + 3, TEXT.len());
+        assert_eq!((first, found.len()), (1, 2));
+        let (_, none) = overlapping(&matches, 0, 4);
+        assert!(none.is_empty());
+        let (_, touching) = overlapping(&matches, matches[0].end.offset, second.start.offset);
+        assert!(touching.is_empty());
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn overlapping_agrees_with_a_scan(a in 0usize..45, b in 0usize..45) {
+            let (start, end) = (a.min(b), a.max(b));
+            let matches = find(&store(), &query("markless")).unwrap();
+            let (first, found) = overlapping(&matches, start, end);
+            let scanned: Vec<Range> = matches
+                .iter()
+                .copied()
+                .filter(|r| r.start.offset < end && r.end.offset > start)
+                .collect();
+            proptest::prop_assert_eq!(found, &scanned[..]);
+            if let Some(r) = found.first() {
+                proptest::prop_assert_eq!(&matches[first], r);
+            }
+        }
     }
 
     #[test]

@@ -5,8 +5,8 @@
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_model::Location;
-use codeless_search::{Direction, Session, find, step};
-use codeless_text::Range;
+use codeless_search::{Direction, Session, find, overlapping, step};
+use codeless_text::{Range, RangeSpec};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +60,28 @@ struct StepParams {
 
 fn one() -> usize {
     1
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct MatchesParams {
+    /// Only the matches intersecting this source range; all by default.
+    range: Option<RangeSpec>,
+}
+
+/// A match of the search, with its place in the ordered match list.
+#[derive(Serialize, JsonSchema)]
+struct Match {
+    range: Range,
+    /// Zero-based index among all the matches of the document.
+    index: usize,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Cleared {}
+
+#[derive(Serialize, JsonSchema)]
+struct Matches {
+    matches: Vec<Match>,
 }
 
 /// Where `search.next` or `search.prev` landed.
@@ -166,6 +188,40 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )?;
     registry.register_with_state(
         CommandSpec::new(
+            "search.matches",
+            Layer::Session,
+            Stability::Unstable,
+            "Returns the matches of the search most recently started or \
+             updated, as `matches`: each a `range` and its `index` in the \
+             ordered list of all matches, so a client can label \"match 3 \
+             of 12\". With `range` only those intersecting it; omitted, \
+             all. A lookup in the matches already found, not a new scan. \
+             They stay after `search.accept`; with no search, or after \
+             `search.clear` or `search.abort`, `matches` is empty, not an \
+             error. A `range` that does not resolve in the current \
+             document is error -32602 `doc.invalid_range`.",
+        ),
+        |open: &mut Open, p: MatchesParams| matches(open, p.range),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "search.clear",
+            Layer::Session,
+            Stability::Unstable,
+            "Empties the matches `search.matches` returns, which turns \
+             highlighting off; the cursor, the view, and a search in \
+             progress are left as they are, and `search.next` and \
+             `search.prev` still use the last pattern. Unlike \
+             `search.abort`, which also restores where the search \
+             started. Nothing to clear is not an error.",
+        ),
+        |open: &mut Open, _: NoParams| {
+            open.set_highlights(Vec::new());
+            Ok(Cleared {})
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
             "search.abort",
             Layer::Session,
             Stability::Unstable,
@@ -175,6 +231,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |open: &mut Open, _: NoParams| {
             let live = open.set_search(None).ok_or_else(no_session)?;
+            open.set_highlights(Vec::new());
             restore(open, live.start);
             open.location()
                 .cloned()
@@ -246,6 +303,32 @@ fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Ste
     Ok(Stepped { location, wrapped })
 }
 
+fn matches(open: &Open, range: Option<RangeSpec>) -> Result<Matches, Error> {
+    let all = open.highlights();
+    let (first, found) = match range {
+        None => (0, all),
+        Some(spec) => {
+            let document = open
+                .current()
+                .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
+            let range = document.text.resolve_range(&spec).map_err(|e| {
+                Error::invalid_params("doc.invalid_range", format!("invalid range: {e}"))
+            })?;
+            overlapping(all, range.start.offset, range.end.offset)
+        }
+    };
+    Ok(Matches {
+        matches: found
+            .iter()
+            .enumerate()
+            .map(|(i, &range)| Match {
+                range,
+                index: first + i,
+            })
+            .collect(),
+    })
+}
+
 /// Moves the cursor to the search's current match, or to where it
 /// started when there is none, and keeps the search in progress.
 fn show(open: &mut Open, live: LiveSearch, pattern_valid: bool) -> Found {
@@ -256,6 +339,7 @@ fn show(open: &mut Open, live: LiveSearch, pattern_valid: bool) -> Found {
     };
     let wrapped = live.session.wrapped();
     open.set_last_query(live.session.query().clone());
+    open.set_highlights(live.session.matches().to_vec());
     open.set_search(Some(live));
     open.move_cursor(location.clone());
     Found {

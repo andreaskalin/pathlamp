@@ -82,6 +82,8 @@ fn every_command_is_registered_once_in_the_session() {
             "rpc.ping",
             "search.abort",
             "search.accept",
+            "search.clear",
+            "search.matches",
             "search.next",
             "search.prev",
             "search.start",

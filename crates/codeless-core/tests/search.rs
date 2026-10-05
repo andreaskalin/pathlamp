@@ -364,3 +364,113 @@ fn next_pushes_no_history() {
     call(&mut session, "search.prev", json!({}));
     assert_eq!(call(&mut session, "nav.back", json!({})), before);
 }
+
+fn match_lines(result: &Value) -> Vec<u64> {
+    result["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["range"]["start"]["line"].as_u64().unwrap())
+        .collect()
+}
+
+#[test]
+fn matches_returns_the_matches_overlapping_the_range_with_their_index() {
+    let mut session = at(1, 1, 0);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    let all = call(&mut session, "search.matches", json!({}));
+    let lines = match_lines(&all);
+    let mut distinct = lines.clone();
+    distinct.dedup();
+    assert_eq!(&distinct[..4], [12, 31, 46, 63]);
+    let indexes: Vec<u64> = all["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["index"].as_u64().unwrap())
+        .collect();
+    assert_eq!(indexes, (0..lines.len() as u64).collect::<Vec<_>>());
+    let some = call(
+        &mut session,
+        "search.matches",
+        json!({"range": {"start": {"line": 30}, "end": {"line": 47}}}),
+    );
+    let in_range = match_lines(&some);
+    assert!(in_range.iter().all(|l| (30..47).contains(l)));
+    assert_eq!(in_range.first(), Some(&31));
+    assert_eq!(in_range.last(), Some(&46));
+    let first = lines.iter().position(|&l| l == 31).unwrap();
+    assert_eq!(some["matches"][0]["index"], first);
+    assert_eq!(
+        in_range.len(),
+        lines.iter().filter(|l| (30..47).contains(*l)).count()
+    );
+    let none = call(
+        &mut session,
+        "search.matches",
+        json!({"range": {"start": {"line": 1}, "end": {"line": 2}}}),
+    );
+    assert_eq!(none, json!({"matches": []}));
+}
+
+#[test]
+fn matches_without_a_search_is_empty_not_an_error() {
+    let mut session = at(1, 1, 0);
+    let result = call(&mut session, "search.matches", json!({}));
+    assert_eq!(result, json!({"matches": []}));
+    assert_eq!(
+        error(
+            &mut session,
+            "search.matches",
+            json!({"range": {"start": {"line": 3}, "end": {"line": 2}}})
+        )
+        .0,
+        code::INVALID_PARAMS
+    );
+}
+
+#[test]
+fn matches_stay_after_accept_and_clear_empties_them_without_moving() {
+    let mut session = at(1, 1, 0);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    call(&mut session, "search.accept", json!({}));
+    let kept = call(&mut session, "search.matches", json!({}));
+    assert!(!match_lines(&kept).is_empty());
+    let before = call(&mut session, "session.info", json!({}));
+    call(&mut session, "search.clear", json!({}));
+    assert_eq!(
+        call(&mut session, "search.matches", json!({})),
+        json!({"matches": []})
+    );
+    assert_eq!(call(&mut session, "session.info", json!({})), before);
+}
+
+#[test]
+fn clear_leaves_a_search_in_progress_to_accept_and_next_still_works() {
+    let mut session = at(1, 1, 0);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    call(&mut session, "search.clear", json!({}));
+    assert_eq!(
+        call(&mut session, "search.matches", json!({})),
+        json!({"matches": []})
+    );
+    let next = call(&mut session, "search.next", json!({}));
+    assert_eq!(next["pos"]["line"], 31);
+}
+
+#[test]
+fn abort_turns_highlighting_off() {
+    let mut session = at(1, 1, 0);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    call(&mut session, "search.abort", json!({}));
+    assert_eq!(
+        call(&mut session, "search.matches", json!({})),
+        json!({"matches": []})
+    );
+}
+
+#[test]
+fn clear_with_nothing_to_clear_is_fine() {
+    let mut session = at(1, 1, 0);
+    call(&mut session, "search.clear", json!({}));
+}

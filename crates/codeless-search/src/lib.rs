@@ -6,7 +6,7 @@ use codeless_text::{Range, TextStore};
 
 mod session;
 
-pub use session::{Direction, Session, first_from, step};
+pub use session::{Direction, Session, first_from, overlapping, step};
 
 /// How the pattern is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

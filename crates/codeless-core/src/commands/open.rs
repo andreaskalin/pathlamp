@@ -108,6 +108,9 @@ pub(crate) struct Open {
     /// The query most recently searched for, kept after the search ends
     /// for `search.next` and `search.prev`.
     last_query: Option<codeless_search::Query>,
+    /// The matches `search.matches` returns: those of the search most
+    /// recently shown, until `search.clear` or `search.abort`.
+    highlights: Vec<codeless_text::Range>,
 }
 
 /// An incremental search in progress: the matcher's session, and the
@@ -230,6 +233,16 @@ impl Open {
     /// Records `query` as the one `search.next` and `search.prev` use.
     pub(crate) fn set_last_query(&mut self, query: codeless_search::Query) {
         self.last_query = Some(query);
+    }
+
+    /// Replaces the matches to highlight.
+    pub(crate) fn set_highlights(&mut self, matches: Vec<codeless_text::Range>) {
+        self.highlights = matches;
+    }
+
+    /// The matches to highlight, in order.
+    pub(crate) fn highlights(&self) -> &[codeless_text::Range] {
+        &self.highlights
     }
 
     /// The query most recently searched for, if any.
