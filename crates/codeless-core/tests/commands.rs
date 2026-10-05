@@ -25,6 +25,10 @@ fn every_command_is_registered_once_in_the_session() {
     assert_eq!(
         names,
         [
+            "config.get",
+            "config.list",
+            "config.set",
+            "config.toggle",
             "dir.collapse",
             "dir.enter",
             "dir.expand",

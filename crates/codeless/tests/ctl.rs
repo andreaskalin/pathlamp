@@ -711,3 +711,33 @@ fn breadcrumbs_over_ctl_give_the_path_and_the_heading_trail() {
         .collect();
     assert_eq!(trail, ["Command API", "The idea"]);
 }
+
+#[test]
+fn config_toggle_flips_an_option_and_back_over_ctl() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    assert_eq!(
+        ctl(&["config.toggle", "name=tui.breadcrumbs"]),
+        Value::Bool(false)
+    );
+    assert_eq!(
+        ctl(&["config.get", "name=tui.breadcrumbs"]),
+        Value::Bool(false)
+    );
+    assert_eq!(
+        ctl(&["config.toggle", "name=tui.breadcrumbs"]),
+        Value::Bool(true)
+    );
+}

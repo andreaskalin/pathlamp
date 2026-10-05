@@ -42,6 +42,10 @@ fn methods_are_every_command_sorted_by_name() {
     assert_eq!(
         names,
         [
+            "config.get",
+            "config.list",
+            "config.set",
+            "config.toggle",
             "dir.collapse",
             "dir.enter",
             "dir.expand",

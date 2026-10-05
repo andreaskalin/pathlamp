@@ -327,6 +327,10 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
     assert_eq!(
         names,
         [
+            "config.get",
+            "config.list",
+            "config.set",
+            "config.toggle",
             "dir.collapse",
             "dir.enter",
             "dir.expand",
@@ -566,4 +570,12 @@ fn suspend_without_a_terminal_is_1006_even_without_job_control() {
     let error = stderr_json(&output);
     assert_eq!(error["code"], 1006, "{error}");
     assert_eq!(error["data"]["kind"], "term.no_terminal");
+}
+
+#[test]
+fn config_list_prints_valid_json_with_every_option() {
+    let output = run(&["config.list"]);
+    assert!(output.status.success(), "{output:?}");
+    let list = stdout_json(&output);
+    assert!(!list["options"].as_array().unwrap().is_empty());
 }

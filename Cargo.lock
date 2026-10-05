@@ -179,10 +179,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "codeless-config"
+version = "0.1.0"
+dependencies = [
+ "codeless-command",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "codeless-core"
 version = "0.1.0"
 dependencies = [
  "codeless-command",
+ "codeless-config",
  "codeless-fs",
  "codeless-keymap",
  "codeless-markdown",

@@ -5,6 +5,7 @@ use codeless_command::{RegisterError, Registry};
 
 use crate::discovery::{self, Discovery};
 
+mod config;
 mod dir;
 mod doc;
 mod events;
@@ -26,9 +27,10 @@ pub(crate) use session::Closed;
 pub type Register = fn(&mut Registry) -> Result<(), RegisterError>;
 
 /// Each namespace's registration function.
-const NAMESPACES: [Register; 10] = [
+const NAMESPACES: [Register; 11] = [
     rpc::register,
     doc::register,
+    config::register,
     dir::register,
     events::register,
     fs::register,

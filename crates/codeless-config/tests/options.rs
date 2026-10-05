@@ -1,0 +1,114 @@
+//! The options registry, as a library: defaults, validation by each
+//! option's own schema, toggle.
+
+use codeless_command::code;
+use codeless_config::Options;
+use proptest::prelude::*;
+use serde_json::json;
+
+#[test]
+fn every_option_is_described_and_starts_at_its_default() {
+    let options = Options::builtin();
+    let list = options.list();
+    assert!(!list.is_empty());
+    for o in &list {
+        assert!(!o.description.is_empty(), "{}", o.name);
+        assert_eq!(o.value, o.default, "{}", o.name);
+        assert!(o.schema.is_object(), "{}", o.name);
+        assert_eq!(options.get(&o.name).unwrap(), &o.default);
+    }
+}
+
+#[test]
+fn the_list_is_sorted_by_name_without_duplicates() {
+    let names: Vec<_> = Options::builtin()
+        .list()
+        .into_iter()
+        .map(|o| o.name)
+        .collect();
+    let mut sorted = names.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(names, sorted);
+}
+
+#[test]
+fn the_options_later_stories_need_exist() {
+    let options = Options::builtin();
+    for name in ["config.dir", "tui.breadcrumbs", "view.wrap"] {
+        assert!(options.get(name).is_ok(), "{name}");
+    }
+}
+
+#[test]
+fn set_changes_the_value_and_leaves_the_default() {
+    let mut options = Options::builtin();
+    options.set("tui.breadcrumbs", json!(false)).unwrap();
+    assert_eq!(options.get("tui.breadcrumbs").unwrap(), &json!(false));
+    let info = options
+        .list()
+        .into_iter()
+        .find(|o| o.name == "tui.breadcrumbs")
+        .unwrap();
+    assert_eq!(info.default, json!(true));
+    assert_eq!(info.value, json!(false));
+}
+
+#[test]
+fn a_schema_invalid_value_is_rejected_and_changes_nothing() {
+    let mut options = Options::builtin();
+    let e = options.set("tui.breadcrumbs", json!("yes")).unwrap_err();
+    assert_eq!(e.code(), code::INVALID_PARAMS);
+    assert_eq!(options.get("tui.breadcrumbs").unwrap(), &json!(true));
+}
+
+#[test]
+fn an_unknown_name_is_not_found() {
+    let mut options = Options::builtin();
+    assert_eq!(options.get("no.such").unwrap_err().code(), code::NOT_FOUND);
+    assert_eq!(
+        options.set("no.such", json!(1)).unwrap_err().code(),
+        code::NOT_FOUND
+    );
+    assert_eq!(
+        options.toggle("no.such").unwrap_err().code(),
+        code::NOT_FOUND
+    );
+}
+
+#[test]
+fn toggle_flips_a_boolean_and_back() {
+    let mut options = Options::builtin();
+    assert!(!options.toggle("tui.breadcrumbs").unwrap());
+    assert_eq!(options.get("tui.breadcrumbs").unwrap(), &json!(false));
+    assert!(options.toggle("tui.breadcrumbs").unwrap());
+}
+
+#[test]
+fn toggle_of_a_non_boolean_is_invalid_params() {
+    let mut options = Options::builtin();
+    let e = options.toggle("config.dir").unwrap_err();
+    assert_eq!(e.code(), code::INVALID_PARAMS);
+}
+
+proptest! {
+    #[test]
+    fn a_set_value_reads_back_or_is_rejected_unchanged(value in prop_oneof![
+        any::<bool>().prop_map(|b| json!(b)),
+        any::<i64>().prop_map(|n| json!(n)),
+        ".*".prop_map(|s| json!(s)),
+        Just(json!(null)),
+    ]) {
+        let mut options = Options::builtin();
+        for name in ["config.dir", "tui.breadcrumbs", "view.wrap"] {
+            let before = options.get(name).unwrap().clone();
+            match options.set(name, value.clone()) {
+                Ok(()) => prop_assert_eq!(options.get(name).unwrap(), &value),
+                Err(e) => {
+                    prop_assert_eq!(e.code(), code::INVALID_PARAMS);
+                    prop_assert_eq!(options.get(name).unwrap(), &before);
+                }
+            }
+        }
+    }
+}
