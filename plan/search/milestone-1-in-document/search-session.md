@@ -39,22 +39,22 @@ so that I can try a pattern without losing my place if I change my mind.
 
 ## Acceptance criteria
 
-- [ ] `search.start pattern=markless` on a document containing it
+- [x] `search.start pattern=markless` on a document containing it
       returns the first match's location.
-- [ ] `search.start pattern=markless direction=backward` from a cursor
+- [x] `search.start pattern=markless direction=backward` from a cursor
       positioned after two occurrences returns the nearer one before
       the cursor, not the one `direction=forward` would return.
-- [ ] `search.update pattern='('` with `mode=regex` leaves the
+- [x] `search.update pattern='('` with `mode=regex` leaves the
       previous valid match set unchanged and reports
       `pattern_valid: false`.
-- [ ] `search.abort` restores the exact position, top line and
+- [x] `search.abort` restores the exact position, top line and
       horizontal scroll that were in effect before `search.start`.
-- [ ] `search.accept` pushes a history entry: `nav.back` after it
+- [x] `search.accept` pushes a history entry: `nav.back` after it
       returns to the pre-search location.
-- [ ] Property test: any sequence of `search.update` calls followed by
+- [x] Property test: any sequence of `search.update` calls followed by
       `search.abort` leaves the location and view identical to before
       `search.start`.
-- [ ] Calling `search.start` while a session is active aborts the
+- [x] Calling `search.start` while a session is active aborts the
       first session's state before starting the second (verified at
       the dispatcher level).
 

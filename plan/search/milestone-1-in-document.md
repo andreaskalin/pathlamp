@@ -49,7 +49,7 @@ codeless ctl search.abort            # back where we started
 ## Stories
 
 * [x] [Matching](milestone-1-in-document/matcher.md) — 5 pts
-* [ ] [Incremental search session](milestone-1-in-document/search-session.md) — 5 pts
+* [x] [Incremental search session](milestone-1-in-document/search-session.md) — 5 pts
 * [ ] [Next and previous match](milestone-1-in-document/next-and-previous.md) — 3 pts
 * [ ] [Matches for highlighting](milestone-1-in-document/matches.md) — 2 pts
 * [ ] [Show only matching lines](milestone-1-in-document/filter-lines.md) — 3 pts
