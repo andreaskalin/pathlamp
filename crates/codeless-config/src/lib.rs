@@ -117,12 +117,6 @@ impl Options {
             entries: BTreeMap::new(),
         };
         options.register(
-            "config.dir",
-            None::<String>,
-            "The directory configuration files are read from. Unset: \
-             `$XDG_CONFIG_HOME/codeless`, or `~/.config/codeless`.",
-        );
-        options.register(
             "profile",
             ProfileNames::Many(Vec::new()),
             "The named profiles to layer, a name or a list of names, later \
@@ -133,12 +127,14 @@ impl Options {
         options.register(
             "tui.breadcrumbs",
             true,
-            "Show the breadcrumbs bar at the top of the terminal UI.",
+            "Show the breadcrumbs bar at the top of the terminal UI. Not yet \
+             in effect.",
         );
         options.register(
             "view.wrap",
             true,
-            "Wrap long lines to the width of the view.",
+            "Wrap long lines to the width of the view; false chops them \
+             (`-S`). Not yet in effect.",
         );
         options.register(
             "view.line_numbers",

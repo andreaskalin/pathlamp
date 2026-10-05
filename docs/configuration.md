@@ -1,0 +1,69 @@
+# Configuration
+
+codeless needs no configuration. Every option has a default, and a
+missing file is not an error. A broken file never stops codeless from
+starting: the problem is reported with file and line, and every other
+source still applies.
+
+## Where values come from
+
+Layers, later winning. The order is fixed.
+
+1. Built-in defaults.
+2. `base.toml` in the configuration directory.
+3. Named profiles, `profiles/NAME.toml`, in the order given.
+4. The user file, `config.toml`.
+5. The `CODELESS` environment variable.
+6. The command line: `--set NAME=VALUE`, `--profile NAME`.
+7. Runtime: `config.set` and `config.toggle`.
+
+The configuration directory is `$XDG_CONFIG_HOME/codeless`, or
+`~/.config/codeless`. `--config PATH` or `CODELESS_CONFIG` names a
+different user file; the base file and the profiles are then read from
+that file's directory.
+
+## Files
+
+TOML. Tables flatten to dotted option names, so these are the same:
+
+```toml
+view.wrap = false
+
+[view]
+wrap = false
+```
+
+The `profile` option, a name or a list of names, selects the profiles.
+It is read from the base or the user file; a profile cannot select
+another profile. `--profile NAME`, repeatable, replaces it.
+
+## The environment
+
+`CODELESS` holds short flags in the manner of `LESS`: `CODELESS=-NS`.
+
+| Flag | Sets |
+|---|---|
+| `-N` | `view.line_numbers = true` |
+| `-S` | `view.wrap = false` |
+| `-i` | `search.case = "smart"` |
+| `-R` | `view.raw_control = true` |
+| `-F` | `term.quit_if_one_screen = true` |
+| `-X` | `term.alternate_screen = false` |
+
+An unknown flag is reported once and skipped.
+
+## Inspecting
+
+```bash
+codeless run config.list      # every option: default, value, description, schema
+codeless run config.sources   # where each value came from: layer, file, line
+codeless ctl config.reload    # re-read files and CODELESS in a running session
+```
+
+`codeless run` prints configuration problems on standard error, one
+line each, as `codeless: FILE:LINE: message`. Problems found when a
+session reloads come back from `config.reload` as `failures`.
+
+The option list itself is `config.list`; it is generated from the
+registry, so it is always complete. Options marked "not yet in effect"
+are registered so files can name them, but no feature reads them yet.

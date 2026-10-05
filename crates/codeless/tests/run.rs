@@ -744,7 +744,7 @@ mod config_files {
             find("tui.breadcrumbs")["file"],
             cfg.join("profiles/dark.toml").to_str().unwrap()
         );
-        assert_eq!(find("config.dir")["layer"], "built-in");
+        assert_eq!(find("search.case")["layer"], "built-in");
         let listed = stdout_json(&run_in(&dir, &[], &[], &["config.list"]));
         assert_eq!(
             listed["options"].as_array().unwrap().len(),

@@ -109,7 +109,7 @@ fn toggle_flips_a_boolean_and_a_second_call_flips_it_back() {
 #[test]
 fn toggle_of_a_non_boolean_option_is_invalid_params() {
     let mut session = Session::new();
-    let name = json!({"name": "config.dir"});
+    let name = json!({"name": "search.case"});
     assert_eq!(
         code_of(&mut session, "config.toggle", name),
         code::INVALID_PARAMS

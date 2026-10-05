@@ -35,7 +35,7 @@ fn the_list_is_sorted_by_name_without_duplicates() {
 #[test]
 fn the_options_later_stories_need_exist() {
     let options = Options::builtin();
-    for name in ["config.dir", "tui.breadcrumbs", "view.wrap"] {
+    for name in ["search.case", "tui.breadcrumbs", "view.wrap"] {
         assert!(options.get(name).is_ok(), "{name}");
     }
 }
@@ -87,7 +87,7 @@ fn toggle_flips_a_boolean_and_back() {
 #[test]
 fn toggle_of_a_non_boolean_is_invalid_params() {
     let mut options = Options::builtin();
-    let e = options.toggle("config.dir").unwrap_err();
+    let e = options.toggle("search.case").unwrap_err();
     assert_eq!(e.code(), code::INVALID_PARAMS);
 }
 
@@ -100,7 +100,7 @@ proptest! {
         Just(json!(null)),
     ]) {
         let mut options = Options::builtin();
-        for name in ["config.dir", "tui.breadcrumbs", "view.wrap"] {
+        for name in ["search.case", "tui.breadcrumbs", "view.wrap"] {
             let before = options.get(name).unwrap().clone();
             match options.set(name, value.clone()) {
                 Ok(()) => prop_assert_eq!(options.get(name).unwrap(), &value),
