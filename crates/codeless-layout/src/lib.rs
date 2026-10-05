@@ -307,6 +307,42 @@ pub fn layout_block(
     }
 }
 
+/// Lay out one row of the table `block_id` (at any depth) as field and
+/// value lines, one field per line with the column's header as its
+/// label: the record view (see the `table` module). `row` indexes the
+/// table's rows, the header row being 0. Empty if there is no such
+/// table or row. The layout has no table entry.
+pub fn layout_record(
+    document: &Document,
+    block_id: &str,
+    row: usize,
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+) -> Layout {
+    fn find<'a>(blocks: &'a [Block], id: &str) -> Option<&'a Block> {
+        blocks.iter().find_map(|b| {
+            if b.id == id {
+                Some(b)
+            } else {
+                find(&b.children, id)
+            }
+        })
+    }
+    let mut b = Builder::new(&document.text, *options, width);
+    b.set_glyphs(glyphs);
+    if let Some(block) = find(&document.blocks, block_id)
+        && matches!(block.kind, BlockKind::Table { .. })
+    {
+        table::lay_out_record(&mut b, document.text.text(), block, row);
+    }
+    Layout {
+        lines: b.lines,
+        map: PositionMap::new(b.units),
+        tables: Vec::new(),
+    }
+}
+
 /// The top-level block id of a block id: its first segment.
 fn top_level(id: &str) -> &str {
     id.split('.').next().unwrap_or(id)

@@ -83,6 +83,19 @@
 //!   of body rows alike are as wide as the whole table.
 //! * No cell text is dropped or wrapped.
 //!
+//! # Record view
+//!
+//! Not a cascade stage: [`lay_out_record`] renders one row the client
+//! picks as one field per line, in the spirit of `psql`'s `\x`. Each
+//! field is its column's header cell, then `│` (`|` under `Ascii`), then
+//! the row's cell, so the columns of a row read down the screen. Labels
+//! are padded to the widest header, which is at most half the width; a
+//! label or value that does not fit wraps like a paragraph, so nothing
+//! is truncated. Values keep their inline classes and source mapping
+//! and are left-aligned. A line's source is its cell's, the first line
+//! of a field from the cell's start and the others at its end. The
+//! layout has no [`TableLayout`] entry.
+//!
 //! [`header_lines`]: crate::FrozenRegion::header_lines
 //! [`first_column_width`]: crate::FrozenRegion::first_column_width
 
@@ -255,6 +268,54 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             let mut line = Row::default();
             line.text(&divider, "table.border");
             b.line(id, line.runs, line.units, end, next.max(end));
+        }
+    }
+}
+
+/// Lay out row `row` of the table `block` (an index into its rows, the
+/// header row being 0) as field and value lines. Nothing is laid out if
+/// there is no such row or the table has no columns.
+pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row: usize) {
+    let (Some(values), Some(headers)) = (block.rows.get(row), block.rows.first()) else {
+        return;
+    };
+    let columns = block.rows.iter().map(Vec::len).max().unwrap_or(0);
+    if columns == 0 {
+        return;
+    }
+    let labels: Vec<Rendered> = (0..columns)
+        .map(|c| render_cell(b, text, &block.id, cell(headers, c)))
+        .collect();
+    let widest = labels.iter().map(|l| l.width).max().unwrap_or(0);
+    let label_width = widest.clamp(1, (b.width() / 2).max(1));
+    let value_width = b.width().saturating_sub(label_width + 3).max(1);
+    let g = glyph(b.glyphs());
+    let id = block.id.as_str();
+    for c in 0..columns {
+        let label = wrap_cell(b, text, id, cell(headers, c), label_width);
+        let value = wrap_cell(b, text, id, cell(values, c), value_width);
+        let (start, end) = match (cell(values, c).first(), cell(values, c).last()) {
+            (Some(first), Some(last)) => (first.source.start.offset, last.source.end.offset),
+            _ => {
+                let at = cells_source(values, block.source.end.offset).1;
+                (at, at)
+            }
+        };
+        let empty = Rendered::default();
+        for k in 0..label.len().max(value.len()) {
+            let (l, v) = (
+                label.get(k).unwrap_or(&empty),
+                value.get(k).unwrap_or(&empty),
+            );
+            let mut line = Row::default();
+            line.cell(l);
+            line.text(&" ".repeat(label_width - l.width), "text");
+            line.text(" ", "text");
+            line.text(g.bar, "table.border");
+            line.text(" ", "text");
+            line.cell(v);
+            let from = if k == 0 { start } else { end };
+            b.line(id, line.runs, line.units, from, end);
         }
     }
 }
