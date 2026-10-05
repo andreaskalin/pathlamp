@@ -28,18 +28,18 @@ so that I can find text without opening a search session.
 
 ## Acceptance criteria
 
-- [ ] `text.search path=fixtures/prose.txt pattern=markless` returns
+- [x] `text.search path=fixtures/prose.txt pattern=markless` returns
       matches as `Range`s, each with offset, line and col at both
       ends.
-- [ ] `case=smart` with pattern `Doc` matches only literal `Doc`;
+- [x] `case=smart` with pattern `Doc` matches only literal `Doc`;
       pattern `doc` matches both `doc` and `Doc`.
-- [ ] `mode=regex pattern='('` returns error -32602 with
+- [x] `mode=regex pattern='('` returns error -32602 with
       `data.kind = "search.invalid_pattern"` and a byte offset.
-- [ ] `word=true pattern=doc` does not match inside `docs`.
-- [ ] Property test: for arbitrary text and a valid pattern, every
+- [x] `word=true pattern=doc` does not match inside `docs`.
+- [x] Property test: for arbitrary text and a valid pattern, every
       reported match range, read back from the source text, satisfies
       the pattern under the given mode, case and word options.
-- [ ] `codeless run text.search path=... pattern=... --json` (CLI /
+- [x] `codeless run text.search path=... pattern=... --json` (CLI /
       dispatcher level) returns the same matches as the in-process
       call.
 
