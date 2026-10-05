@@ -103,7 +103,7 @@ session-state).
 | `session.close` | — | — | core 2, serve-headless |
 | `session.register` | `name`, `schema?` | — | ext 5, client-commands |
 | `session.unregister` | `name` | — | ext 5, client-commands |
-| `doc.open` | `path` (`-` for standard input) | the document's info | core 2, session-state |
+| `doc.open` | `path` (`-` for standard input) | the document's info; a directory opens as a `directory` document (tui 8) | core 2, session-state; tui 8, open-directory |
 | `doc.close` | `path?` | — | core 2, session-state |
 | `doc.list` | — | open documents | core 2, session-state |
 | `doc.info` | `path?` | `path`, `kind`, `revision`, block count | core 2, session-state |
