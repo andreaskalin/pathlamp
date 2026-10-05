@@ -35,19 +35,19 @@ cycling through every candidate.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("prompt.complete", {line:"nav.", cursor:4})` on a
+- [x] `dispatch("prompt.complete", {line:"nav.", cursor:4})` on a
       registry containing `nav.back`, `nav.forward`, `nav.follow`
       returns `prefix:"nav."` and all three as `candidates`.
-- [ ] `dispatch("prompt.complete", {line:"nav.f", cursor:5})` returns
+- [x] `dispatch("prompt.complete", {line:"nav.f", cursor:5})` returns
       `prefix:"nav.f"` unchanged (no further common prefix, since
       `follow` and `forward` diverge) and both candidates.
-- [ ] `dispatch("prompt.complete", {line:"nav.fo", cursor:6})` where
+- [x] `dispatch("prompt.complete", {line:"nav.fo", cursor:6})` where
       only `nav.follow` matches returns `prefix:"nav.follow"` (the
       full command), `candidates` of length 1.
-- [ ] `dispatch("prompt.complete", {line:"view.scroll un", cursor:15})`
+- [x] `dispatch("prompt.complete", {line:"view.scroll un", cursor:15})`
       completes a parameter name (`unit=`) once `view.scroll` is
       recognised as the method.
-- [ ] Property test: for any registry and any typed prefix, the
+- [x] Property test: for any registry and any typed prefix, the
       returned `prefix` is itself a prefix of every returned
       candidate, and no string longer than `prefix` has that property
       for all candidates.
