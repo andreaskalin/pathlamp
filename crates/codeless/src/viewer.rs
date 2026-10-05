@@ -2,7 +2,8 @@
 //!
 //! 1. The capabilities come from the overrides and the environment;
 //!    the glyph set follows their Unicode level. They become the
-//!    process's (`term.caps`), and unless `--no-query` was given the
+//!    process's (`term.caps`), and unless `--no-query` was given, or
+//!    `TERM` names a terminal not worth asking (`query::asks`), the
 //!    query batch is armed: it goes out after the first frame, and the
 //!    replies upgrade them (`codeless_term::query`).
 //! 2. The session has core's, the terminal's and the view's commands.
@@ -19,7 +20,9 @@
 //!    leaves the viewer running with a message in the status line; a
 //!    session name already in use is a refusal to start.
 //! 4. A batch still out is waited for (until its deadline at most),
-//!    the terminal is left, input nobody read is discarded, and the
+//!    then, still in raw mode, a moment of quiet from the terminal
+//!    (`codeless_term::input::quiesce`, half a second at most); the
+//!    terminal is left, input nobody read is discarded, and the
 //!    socket removed: no reply or key typed ahead reaches the shell.
 //!    A panic, `SIGTERM` or `SIGHUP` restores the terminal through the
 //!    same routine (`codeless_term::lifecycle`).
@@ -78,7 +81,8 @@ enum Binding {
 pub fn run(path: &str, socket: Socket, query: Option<Duration>) -> io::Result<i32> {
     let report = term_commands::detected();
     let caps = report.caps.clone();
-    match query {
+    let term = std::env::var("TERM").ok();
+    match query.filter(|_| query::asks(term.as_deref().filter(|t| !t.is_empty()))) {
         Some(timeout) => query::arm(report, Query::standard(), timeout),
         None => query::skip(report),
     }
@@ -130,6 +134,7 @@ pub fn run(path: &str, socket: Socket, query: Option<Duration>) -> io::Result<i3
     let shown = show(event_loop, size);
     suspend::set_redraw(None);
     query::settle();
+    codeless_term::input::quiesce();
     let left = lifecycle::leave();
     let discarded = codeless_term::input::discard();
     if let Some(bound) = bound.as_mut() {

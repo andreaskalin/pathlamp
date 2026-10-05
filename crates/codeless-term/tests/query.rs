@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use codeless_term::query::{ColorSlot, Engine, Query, QueryState, Reply, Rgb};
+use codeless_term::query::{self, ColorSlot, Engine, Query, QueryState, Reply, Rgb};
 use codeless_term::{CapsReport, Overrides, Source, detect};
 
 const TIMEOUT: Duration = Duration::from_millis(1000);
@@ -247,4 +247,23 @@ fn skipped_sends_nothing_and_keeps_the_environment() {
 #[test]
 fn without_a_terminal_nothing_is_asked() {
     assert_eq!(xterm().query.state, QueryState::None);
+}
+
+#[test]
+fn consoles_and_dumb_terminals_are_not_asked() {
+    // The Linux console prints what it does not understand (the `p` of
+    // DECRQM), and nothing a reply could upgrade applies to these.
+    for term in ["linux", "vt100", "vt220", "vt52", "ansi", "dumb"] {
+        assert!(!query::asks(Some(term)), "{term}");
+    }
+    assert!(!query::asks(None), "TERM unset: nothing is known");
+    for term in [
+        "xterm-256color",
+        "xterm-kitty",
+        "screen",
+        "tmux-256color",
+        "foot",
+    ] {
+        assert!(query::asks(Some(term)), "{term}");
+    }
 }

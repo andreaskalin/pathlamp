@@ -356,6 +356,19 @@ fn set(field: &mut bool, source: &mut Source, value: bool) {
     }
 }
 
+/// Whether a terminal whose `TERM` is `term` is asked at all. The whole
+/// batch is skipped, rather than only DECRQM, for the console class
+/// (`linux`, `ansi`, `vt<digit>*`), `dumb` and an unset `TERM`: the
+/// Linux console prints the parts of a sequence it does not know (the
+/// `p` of `CSI ? 2026 $ p`), DA2, XTVERSION and `CSI ? u` are no better
+/// known there than DECRQM, and nothing a reply could upgrade (OSC 52,
+/// synchronised output) applies to these terminals.
+pub fn asks(term: Option<&str>) -> bool {
+    term.is_some_and(|term| {
+        !(term == "linux" || term == "ansi" || term == "dumb" || crate::caps::is_vt(term))
+    })
+}
+
 static ENGINE: Mutex<Option<Engine>> = Mutex::new(None);
 
 /// Signalled whenever the engine takes a reply.

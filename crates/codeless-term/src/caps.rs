@@ -342,7 +342,7 @@ fn is_rgb_term(term: &str) -> bool {
 }
 
 /// `vt100`, `vt220`, ...: monochrome DEC terminals.
-fn is_vt(term: &str) -> bool {
+pub(crate) fn is_vt(term: &str) -> bool {
     term.strip_prefix("vt")
         .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
 }

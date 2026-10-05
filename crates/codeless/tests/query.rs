@@ -347,3 +347,35 @@ fn a_reply_still_on_its_way_at_quit_is_waited_for_and_swallowed() {
     harness.send_bytewise(&[DA2, DA1].concat()).unwrap();
     assert_eq!(the_shell_read(&harness), "got[ok]");
 }
+
+#[test]
+fn the_linux_console_is_not_asked() {
+    let options = Options {
+        term: "linux".into(),
+        no_query: false,
+        ..Options::default()
+    };
+    let harness = Harness::spawn(
+        codeless(),
+        &["--no-socket", file().to_str().unwrap()],
+        SIZE,
+        options,
+    )
+    .unwrap();
+    harness.wait_for(first_frame, TIMEOUT).unwrap();
+    quit(&harness);
+    let output = harness.output();
+    assert!(!contains(&output, b"$p"), "{output:?}");
+    assert!(!contains(&output, b"\x1b[c"), "{output:?}");
+}
+
+#[test]
+fn a_reply_trickling_in_just_after_quit_is_swallowed_not_echoed() {
+    // No batch to wait for: the reply is a late one from an earlier
+    // batch, still arriving over a slow link as codeless quits.
+    let harness = view_then_read_a_line("--no-query");
+    harness.send_keys("q").unwrap();
+    harness.send_bytewise(DA1).unwrap();
+    assert_eq!(the_shell_read(&harness), "got[ok]");
+    assert!(!harness.screen().contains("62;52"), "{}", harness.screen());
+}

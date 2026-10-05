@@ -5,12 +5,29 @@
 //! public, and it turns replies such as DA2, XTVERSION and OSC colours
 //! into keystrokes): control bytes as Ctrl and a letter, `ESC` and a
 //! key as that key with Alt, the xterm CSI and SS3 keys with their
-//! modifier parameter. A reply to a query is a [`Token::Reply`];
-//! anything else that is a complete escape sequence (mouse and focus
-//! reports, kitty keys, XTGETTCAP, APC, unknown OSC) is
+//! modifier parameter, and the Linux console's `ESC [ [ A` to `E` as
+//! F1 to F5. A reply to a query is a [`Token::Reply`]; anything else
+//! that is a complete escape sequence (mouse and focus reports, kitty
+//! keys, XTGETTCAP, kitty graphics APC, unknown OSC) is
 //! [`Token::Ignored`] whole. A sequence broken off by a new `ESC` is
 //! dropped up to that `ESC`. Nothing that starts as an escape sequence
 //! ever comes out as typed text.
+//!
+//! A string (OSC, DCS, APC) runs until its terminator and so would
+//! swallow every key typed after it: it is only taken for one when the
+//! bytes after the introducer start a reply (`ESC ] digit`, `ESC P >|`,
+//! `ESC P 1$r`, `0$r`, `1+r`, `0+r`, `ESC _ G`). `ESC` and an
+//! introducer followed by anything else, as when Esc and `]` are typed
+//! quickly, is that key with Alt, as crossterm had it; PM and SOS
+//! (`ESC ^`, `ESC X`) never come as replies and are always Alt keys.
+//!
+//! Giving up on what is held back ([`Decoder::flush`]) never types it
+//! either: `ESC` alone is Escape, `ESC` and one key that key with Alt,
+//! an incomplete CSI sequence is dropped together with the parameter
+//! and final bytes that arrive for it later, anything else is
+//! dropped. A bracketed paste is never given up on: it waits for its
+//! end marker, and one longer than the limit is dropped up to that
+//! marker.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -26,7 +43,13 @@ const MAX_STRING: usize = 64 * 1024;
 /// The longest bracketed paste taken.
 const MAX_PASTE: usize = 16 * 1024 * 1024;
 
+const PASTE_START: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
+
+/// DCS replies: XTVERSION, DECRQSS and XTGETTCAP.
+const DCS_REPLIES: &[&[u8]] = &[b">|", b"1$r", b"0$r", b"1+r", b"0+r"];
+/// APC replies: kitty graphics.
+const APC_REPLIES: &[&[u8]] = &[b"G"];
 
 /// One thing the terminal sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,15 +72,45 @@ pub enum Pending {
     Escape,
     /// An incomplete sequence or character.
     Sequence,
+    /// A bracketed paste, not ended yet.
+    Paste,
 }
 
 /// Bytes in, [`Token`]s out; see the module documentation.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Decoder {
     buffer: Vec<u8>,
+    paste_limit: usize,
+    skip: Option<Skip>,
+}
+
+/// Bytes being dropped as they come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Skip {
+    /// The rest of a CSI sequence given up on: parameter and
+    /// intermediate bytes up to and including a final byte.
+    CsiTail,
+    /// A paste too long to keep, up to its end marker.
+    Paste,
+}
+
+impl Default for Decoder {
+    fn default() -> Self {
+        Decoder::with_paste_limit(MAX_PASTE)
+    }
 }
 
 impl Decoder {
+    /// A decoder that keeps pastes of up to `limit` bytes; a longer one
+    /// is dropped whole. The default is 16 MiB.
+    pub fn with_paste_limit(limit: usize) -> Decoder {
+        Decoder {
+            buffer: Vec::new(),
+            paste_limit: limit,
+            skip: None,
+        }
+    }
+
     /// Adds bytes read from the terminal.
     pub fn feed(&mut self, bytes: &[u8]) {
         self.buffer.extend_from_slice(bytes);
@@ -65,24 +118,89 @@ impl Decoder {
 
     /// What is held back, waiting for more bytes.
     pub fn pending(&self) -> Pending {
+        match self.skip {
+            Some(Skip::Paste) => return Pending::Paste,
+            Some(Skip::CsiTail) => return Pending::Sequence,
+            None => {}
+        }
         match self.buffer.as_slice() {
             [] => Pending::Nothing,
             [ESC] => Pending::Escape,
+            held if held.starts_with(PASTE_START) => Pending::Paste,
             _ => Pending::Sequence,
         }
     }
 
-    /// Stops waiting for more: a lone `ESC` is the Escape key, anything
-    /// else held back is dropped as [`Token::Ignored`]. `None` when
-    /// nothing is held back.
+    /// Stops waiting for more; see the module documentation. Does
+    /// nothing to a paste, and returns `None` then and when nothing is
+    /// held back.
     pub fn flush(&mut self) -> Option<Token> {
-        let token = match self.pending() {
-            Pending::Nothing => return None,
-            Pending::Escape => Token::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
-            Pending::Sequence => Token::Ignored,
+        match self.pending() {
+            Pending::Nothing | Pending::Paste => return None,
+            Pending::Escape => {
+                self.buffer.clear();
+                return Some(Token::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
+            }
+            Pending::Sequence => {}
+        }
+        if self.skip.take().is_some() {
+            return Some(Token::Ignored);
+        }
+        let held = std::mem::take(&mut self.buffer);
+        if let [ESC, _] = held[..]
+            && let Step::Done(token @ Token::Key(_), _) = alt(&held)
+        {
+            return Some(token);
+        }
+        if held.starts_with(b"\x1b[") {
+            self.skip = Some(Skip::CsiTail);
+        }
+        Some(Token::Ignored)
+    }
+
+    /// Drops what [`Skip`] says from the front of the buffer; whether
+    /// it is done skipping.
+    fn skip(&mut self) -> bool {
+        let done = match self.skip {
+            None => true,
+            Some(Skip::CsiTail) => {
+                let mut used = 0;
+                let mut done = false;
+                for &byte in &self.buffer {
+                    match byte {
+                        0x20..=0x3f => used += 1,
+                        0x40..=0x7e => {
+                            used += 1;
+                            done = true;
+                            break;
+                        }
+                        _ => {
+                            done = true;
+                            break;
+                        }
+                    }
+                }
+                self.buffer.drain(..used);
+                done
+            }
+            Some(Skip::Paste) => match find(&self.buffer, PASTE_END) {
+                Some(at) => {
+                    self.buffer.drain(..at + PASTE_END.len());
+                    true
+                }
+                None => {
+                    // Keep what may be the start of the end marker.
+                    let keep = PASTE_END.len() - 1;
+                    let drop = self.buffer.len().saturating_sub(keep);
+                    self.buffer.drain(..drop);
+                    false
+                }
+            },
         };
-        self.buffer.clear();
-        Some(token)
+        if done {
+            self.skip = None;
+        }
+        done
     }
 }
 
@@ -92,13 +210,20 @@ impl Iterator for Decoder {
     /// The next complete token, or `None` when what is left is empty
     /// or incomplete.
     fn next(&mut self) -> Option<Token> {
-        if self.buffer.is_empty() {
+        if !self.skip() || self.buffer.is_empty() {
             return None;
         }
         match step(&self.buffer) {
             Step::Done(token, used) => {
                 self.buffer.drain(..used);
                 Some(token)
+            }
+            Step::Incomplete
+                if self.buffer.starts_with(PASTE_START) && self.buffer.len() > self.paste_limit =>
+            {
+                self.buffer.drain(..PASTE_START.len());
+                self.skip = Some(Skip::Paste);
+                Some(Token::Ignored)
             }
             Step::Incomplete => None,
         }
@@ -189,18 +314,40 @@ fn escape(buffer: &[u8]) -> Step {
     match next {
         b'[' => csi(buffer),
         b'O' => ss3(buffer),
-        b']' => string(buffer, true, osc),
-        b'P' => string(buffer, false, dcs),
-        b'_' | b'^' | b'X' => string(buffer, false, |_| Token::Ignored),
-        ESC => key(KeyCode::Esc, KeyModifiers::NONE),
-        _ => match plain(&buffer[1..]) {
-            Step::Done(Token::Key(mut event), used) => {
-                event.modifiers |= KeyModifiers::ALT;
-                Step::Done(Token::Key(event), used + 1)
-            }
-            Step::Done(token, used) => Step::Done(token, used + 1),
-            Step::Incomplete => Step::Incomplete,
+        b']' => match buffer.get(2) {
+            None => Step::Incomplete,
+            Some(b'0'..=b'9') => string(buffer, true, osc),
+            Some(_) => alt(buffer),
         },
+        b'P' => reply_string(buffer, DCS_REPLIES, dcs),
+        b'_' => reply_string(buffer, APC_REPLIES, |_| Token::Ignored),
+        ESC => key(KeyCode::Esc, KeyModifiers::NONE),
+        _ => alt(buffer),
+    }
+}
+
+/// `ESC` and a key: that key with Alt.
+fn alt(buffer: &[u8]) -> Step {
+    match plain(&buffer[1..]) {
+        Step::Done(Token::Key(mut event), used) => {
+            event.modifiers |= KeyModifiers::ALT;
+            Step::Done(Token::Key(event), used + 1)
+        }
+        Step::Done(token, used) => Step::Done(token, used + 1),
+        Step::Incomplete => Step::Incomplete,
+    }
+}
+
+/// A DCS or APC string when what follows the introducer starts one of
+/// `replies`; otherwise the introducer is a key with Alt.
+fn reply_string(buffer: &[u8], replies: &[&[u8]], read: impl Fn(&[u8]) -> Token) -> Step {
+    let after = &buffer[2..];
+    if replies.iter().any(|reply| after.starts_with(reply)) {
+        string(buffer, false, read)
+    } else if replies.iter().any(|reply| reply.starts_with(after)) {
+        Step::Incomplete
+    } else {
+        alt(buffer)
     }
 }
 
@@ -304,6 +451,20 @@ fn dcs(body: &[u8]) -> Token {
 
 /// A CSI sequence: parameter bytes, intermediate bytes, a final byte.
 fn csi(buffer: &[u8]) -> Step {
+    // The Linux console's F1 to F5: `ESC [ [ A` to `E`.
+    if buffer.get(2) == Some(&b'[') {
+        return match buffer.get(3) {
+            None => Step::Incomplete,
+            Some(&last @ b'A'..=b'E') => Step::Done(
+                Token::Key(KeyEvent::new(
+                    KeyCode::F(1 + last - b'A'),
+                    KeyModifiers::NONE,
+                )),
+                4,
+            ),
+            Some(_) => Step::Done(Token::Ignored, 4),
+        };
+    }
     // The X10 mouse report: three raw bytes follow `ESC [ M`.
     if buffer.get(2) == Some(&b'M') {
         return if buffer.len() >= 6 {
@@ -434,18 +595,21 @@ fn modifiers(parameter: u16) -> KeyModifiers {
     .fold(KeyModifiers::NONE, |all, (_, modifier)| all | modifier)
 }
 
-/// A bracketed paste whose start marker ends before `start`.
+/// A bracketed paste whose start marker ends before `start`; it is
+/// incomplete until its end marker, however long that takes.
 fn paste(buffer: &[u8], start: usize) -> Step {
     let rest = &buffer[start..];
-    match rest
-        .windows(PASTE_END.len())
-        .position(|window| window == PASTE_END)
-    {
+    match find(rest, PASTE_END) {
         Some(at) => Step::Done(
             Token::Paste(String::from_utf8_lossy(&rest[..at]).into_owned()),
             start + at + PASTE_END.len(),
         ),
-        None if buffer.len() > MAX_PASTE => Step::Done(Token::Ignored, buffer.len()),
         None => Step::Incomplete,
     }
+}
+
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
 }

@@ -237,6 +237,8 @@ fn replies() -> Vec<&'static [u8]> {
         b"\x1b]10;rgb:cccc/cccc/cccc\x07",
         b"\x1b]4;1;rgb:cdcd/0000/0000\x1b\\",
         b"\x1bP0+r\x1b\\",
+        b"\x1bP1$r0m\x1b\\",
+        b"\x1b_Gi=1;OK\x1b\\",
     ]
 }
 
@@ -261,7 +263,7 @@ proptest! {
     /// decodes to the same tokens: a slow link changes nothing.
     #[test]
     fn decoding_does_not_depend_on_how_the_bytes_are_split(
-        picks in prop::collection::vec((0usize..10, "[a-zA-Z0-9 ;:\\[]{0,3}"), 0..8),
+        picks in prop::collection::vec((0usize..12, "[a-zA-Z0-9 ;:\\[]{0,3}"), 0..8),
         cuts in prop::collection::vec(any::<usize>(), 0..12),
     ) {
         let replies = replies();
@@ -276,7 +278,7 @@ proptest! {
     /// A reply never yields a key, whole or in fragments.
     #[test]
     fn replies_never_become_keys(
-        reply in 0usize..10,
+        reply in 0usize..12,
         cuts in prop::collection::vec(any::<usize>(), 0..12),
     ) {
         let bytes = replies()[reply];
@@ -284,4 +286,123 @@ proptest! {
         prop_assert_eq!(tokens.len(), 1);
         prop_assert!(!matches!(tokens[0], Token::Key(_)), "{:?}", tokens);
     }
+}
+
+fn alt(code: KeyCode) -> Token {
+    with(code, KeyModifiers::ALT)
+}
+
+#[test]
+fn escape_and_a_string_introducer_typed_is_an_alt_key_not_a_string() {
+    // Esc then `]`, `P`, `X`, `^` or `_` typed quickly, or in one read
+    // over a slow link: crossterm made one Alt key of it, and what
+    // follows is typed text, never the body of a string.
+    let shift_alt = KeyModifiers::SHIFT | KeyModifiers::ALT;
+    assert_eq!(
+        decode(b"\x1b]jk"),
+        vec![alt(KeyCode::Char(']')), ch('j'), ch('k')]
+    );
+    assert_eq!(
+        decode(b"\x1bPjk"),
+        vec![with(KeyCode::Char('P'), shift_alt), ch('j'), ch('k')]
+    );
+    assert_eq!(
+        decode(b"\x1bP>x"),
+        vec![with(KeyCode::Char('P'), shift_alt), ch('>'), ch('x')]
+    );
+    assert_eq!(
+        decode(b"\x1bXa\x1b^a\x1b_a"),
+        vec![
+            with(KeyCode::Char('X'), shift_alt),
+            ch('a'),
+            alt(KeyCode::Char('^')),
+            ch('a'),
+            alt(KeyCode::Char('_')),
+            ch('a'),
+        ]
+    );
+}
+
+#[test]
+fn a_string_introducer_alone_waits_and_is_an_alt_key_once_flushed() {
+    let mut decoder = Decoder::default();
+    decoder.feed(b"\x1b]");
+    assert_eq!(decoder.next(), None);
+    assert_eq!(decoder.flush(), Some(alt(KeyCode::Char(']'))));
+    // The start of a reply waits for the rest.
+    decoder.feed(b"\x1bP>");
+    assert_eq!(decoder.next(), None);
+    decoder.feed(b"|kitty\x1b\\");
+    assert_eq!(
+        decoder.next(),
+        Some(Token::Reply(Reply::Version("kitty".into())))
+    );
+}
+
+#[test]
+fn a_paste_waits_for_its_end_however_long_it_takes() {
+    let mut decoder = Decoder::default();
+    decoder.feed(b"\x1b[200~abc");
+    assert_eq!(decoder.next(), None);
+    assert_eq!(decoder.pending(), Pending::Paste);
+    decoder.feed(b"def\x1b[201~j");
+    assert_eq!(decoder.next(), Some(Token::Paste("abcdef".into())));
+    assert_eq!(decoder.next(), Some(ch('j')));
+}
+
+#[test]
+fn a_paste_too_long_to_keep_is_dropped_to_its_end_never_typed() {
+    let mut decoder = Decoder::with_paste_limit(8);
+    decoder.feed(b"\x1b[200~0123456789abcdef");
+    assert_eq!(decoder.next(), Some(Token::Ignored));
+    assert_eq!(decoder.next(), None);
+    assert_eq!(decoder.pending(), Pending::Paste);
+    decoder.feed(b"xyz\x1b[20");
+    assert_eq!(decoder.next(), None);
+    decoder.feed(b"1~j");
+    assert_eq!(decoder.next(), Some(ch('j')));
+    assert_eq!(decoder.next(), None);
+}
+
+#[test]
+fn the_tail_of_a_csi_given_up_on_is_swallowed_too() {
+    let mut decoder = Decoder::default();
+    decoder.feed(b"\x1b[?62;");
+    assert_eq!(decoder.next(), None);
+    assert_eq!(decoder.flush(), Some(Token::Ignored));
+    // The rest of the late reply arrives: none of it is typed.
+    decoder.feed(b"22;52c");
+    assert_eq!(decoder.next(), None);
+    decoder.feed(b"j");
+    assert_eq!(decoder.next(), Some(ch('j')));
+}
+
+#[test]
+fn swallowing_a_csi_tail_ends_when_given_up_on_again() {
+    let mut decoder = Decoder::default();
+    decoder.feed(b"\x1b[1;");
+    decoder.flush();
+    assert_eq!(decoder.pending(), Pending::Sequence);
+    decoder.flush();
+    assert_eq!(decoder.pending(), Pending::Nothing);
+    decoder.feed(b"j");
+    assert_eq!(decoder.next(), Some(ch('j')));
+}
+
+#[test]
+fn csi_alone_given_up_on_is_alt_bracket() {
+    let mut decoder = Decoder::default();
+    decoder.feed(b"\x1b[");
+    assert_eq!(decoder.next(), None);
+    assert_eq!(decoder.flush(), Some(alt(KeyCode::Char('['))));
+    decoder.feed(b"j");
+    assert_eq!(decoder.next(), Some(ch('j')));
+}
+
+#[test]
+fn linux_console_function_keys() {
+    assert_eq!(
+        decode(b"\x1b[[A\x1b[[B\x1b[[E"),
+        vec![key(KeyCode::F(1)), key(KeyCode::F(2)), key(KeyCode::F(5))]
+    );
 }

@@ -12,14 +12,22 @@
 //! waits [`ESCAPE_TIMEOUT`] for the rest of a sequence before it is the
 //! Escape key, and for as long as a query batch is out, since the
 //! reply may be arriving in pieces; any other incomplete sequence
-//! waits [`SEQUENCE_TIMEOUT`] (or the batch) and is then dropped.
+//! waits [`SEQUENCE_TIMEOUT`] (or the batch) and is then given up on
+//! as [`Decoder::flush`] says: never typed, and the tail of a CSI
+//! sequence that arrives afterwards is dropped too. A bracketed paste
+//! waits for its end, however long.
 //!
-//! [`discard`] throws away whatever the terminal sent that nobody has
-//! read, so that nothing reaches the shell after codeless exits.
+//! Before exit, [`quiesce`] waits, still in raw mode, until the
+//! terminal has been quiet for a moment, so that a reply on its way is
+//! read and dropped here rather than echoed by the terminal once it is
+//! back in cooked mode; [`discard`] then throws away whatever the
+//! terminal sent that nobody has read, so that nothing reaches the
+//! shell after codeless exits.
 
 mod decode;
 
 use std::io::{self, Read};
+use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -38,6 +46,16 @@ pub const ESCAPE_TIMEOUT: Duration = Duration::from_millis(100);
 /// How long an incomplete sequence waits for its next byte before it
 /// is dropped.
 pub const SEQUENCE_TIMEOUT: Duration = Duration::from_millis(1000);
+
+/// How long the terminal must have sent nothing before [`quiesce`]
+/// returns.
+pub const QUIET: Duration = Duration::from_millis(100);
+
+/// The longest [`quiesce`] waits.
+pub const QUIET_LIMIT: Duration = Duration::from_millis(500);
+
+/// When a [`Reader`] last received bytes.
+static LAST_INPUT: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// What [`Reader::read`] returns.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,6 +147,7 @@ impl Reader {
             Pending::Nothing => return None,
             Pending::Escape => ESCAPE_TIMEOUT,
             Pending::Sequence => SEQUENCE_TIMEOUT,
+            Pending::Paste => return None,
         };
         let batch = query::deadline().map_or(Duration::ZERO, |deadline| {
             deadline.saturating_duration_since(Instant::now())
@@ -160,7 +179,10 @@ fn read(mut device: impl Read, chunks: &Sender<Chunk>) {
                 io::ErrorKind::UnexpectedEof,
                 "the terminal input ended",
             )),
-            Ok(n) => Chunk::Bytes(buffer[..n].to_vec()),
+            Ok(n) => {
+                *LAST_INPUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+                Chunk::Bytes(buffer[..n].to_vec())
+            }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) => Chunk::Failed(error),
         };
@@ -168,6 +190,26 @@ fn read(mut device: impl Read, chunks: &Sender<Chunk>) {
         if chunks.send(chunk).is_err() || failed {
             return;
         }
+    }
+}
+
+/// Waits until the terminal has sent nothing for [`QUIET`], and at
+/// most [`QUIET_LIMIT`], while a [`Reader`] reads and its owner drops
+/// what it reads. Returns at once when nothing was ever read or the
+/// quiet has already lasted. Call it before leaving the terminal: a
+/// reply arriving in cooked mode would be echoed on the screen.
+pub fn quiesce() {
+    let give_up = Instant::now() + QUIET_LIMIT;
+    loop {
+        let Some(last) = *LAST_INPUT.lock().unwrap_or_else(|e| e.into_inner()) else {
+            return;
+        };
+        let until = (last + QUIET).min(give_up);
+        let now = Instant::now();
+        if now >= until {
+            return;
+        }
+        thread::sleep(until - now);
     }
 }
 
