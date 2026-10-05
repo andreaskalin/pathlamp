@@ -29,17 +29,17 @@ from bat.
 
 ## Acceptance criteria
 
-- [ ] Highlighting a Rust code block through `SyntectHighlighter`
+- [x] Highlighting a Rust code block through `SyntectHighlighter`
       produces `token.keyword` spans for `fn`/`let` and a
       `token.string` span for a string literal.
-- [ ] A code block with an unrecognised language falls back to plain
+- [x] A code block with an unrecognised language falls back to plain
       text with no `token.*` spans.
-- [ ] Two `SyntectHighlighter` instances used concurrently from two
+- [x] Two `SyntectHighlighter` instances used concurrently from two
       threads produce correct, independent results, exercised by a
       concurrency test.
-- [ ] `THIRD-PARTY.md` lists two-face's bundled syntax licences,
+- [x] `THIRD-PARTY.md` lists two-face's bundled syntax licences,
       checked against two-face's own acknowledgement output.
-- [ ] A syntect scope not present in the mapping table degrades to
+- [x] A syntect scope not present in the mapping table degrades to
       plain text for that span rather than panicking.
 
 ## Execution notes

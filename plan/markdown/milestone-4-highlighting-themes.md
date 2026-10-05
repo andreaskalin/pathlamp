@@ -35,7 +35,7 @@ NO_COLOR=1 codeless render README.md        # emphasis survives as bold and unde
 ## Stories
 
 * [x] [Highlighter interface](milestone-4-highlighting-themes/highlighter-trait.md) — 3 pts
-* [ ] [Highlighting with syntect](milestone-4-highlighting-themes/syntect-highlighter.md) — 5 pts
+* [x] [Highlighting with syntect](milestone-4-highlighting-themes/syntect-highlighter.md) — 5 pts
 * [ ] [Lazy highlighting](milestone-4-highlighting-themes/lazy-highlighting.md) — 5 pts
 * [ ] [Coloured rendering](milestone-4-highlighting-themes/render-ansi.md) — 3 pts
 
