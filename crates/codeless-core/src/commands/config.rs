@@ -1,6 +1,7 @@
 //! `config.*`: the options registry of `codeless-config`, held as a state
 //! slot. `config.set` changes a value for the running session only.
 
+use crate::config_files::ConfigIssue;
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_config::{OptionInfo, Options};
 use schemars::JsonSchema;
@@ -58,6 +59,7 @@ struct OptionList {
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Options::builtin())?;
+    registry.insert_state(Vec::<ConfigIssue>::new())?;
     registry.register_with_state(
         CommandSpec::new(
             "config.get",

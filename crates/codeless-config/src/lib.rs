@@ -14,6 +14,10 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+mod file;
+
+pub use file::{Issue, config_file};
+
 /// One option as `config.list` reports it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OptionInfo {

@@ -115,3 +115,90 @@ fn toggle_of_a_non_boolean_option_is_invalid_params() {
         code::INVALID_PARAMS
     );
 }
+
+mod files {
+    use std::fs;
+    use std::path::Path;
+
+    use codeless_core::Session;
+    use codeless_core::config_files::load;
+    use serde_json::json;
+
+    /// A fresh scratch directory for one test.
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("codeless-config-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn session_with(path: &Path) -> Session {
+        Session::with_config(&[], load(Some(path)))
+    }
+
+    #[test]
+    fn a_missing_file_is_not_an_error() {
+        let dir = scratch("missing");
+        let session = session_with(&dir.join("absent.toml"));
+        assert!(session.config_issues().is_empty());
+    }
+
+    #[test]
+    fn a_valid_file_sets_the_option_it_names() {
+        let dir = scratch("valid");
+        let path = dir.join("c.toml");
+        fs::write(&path, "[view]\nwrap = false\n").unwrap();
+        let mut session = session_with(&path);
+        assert_eq!(
+            super::call(&mut session, "config.get", json!({"name": "view.wrap"})),
+            json!(false)
+        );
+        assert!(session.config_issues().is_empty());
+    }
+
+    #[test]
+    fn invalid_toml_is_recorded_with_file_and_line_and_defaults_stay() {
+        let dir = scratch("invalid");
+        let path = dir.join("c.toml");
+        fs::write(&path, "view.wrap = false\nbroken = = \n").unwrap();
+        let mut session = session_with(&path);
+        let issues = session.config_issues();
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].file, path);
+        assert_eq!(issues[0].line, Some(2));
+        assert_eq!(
+            super::call(&mut session, "config.get", json!({"name": "view.wrap"})),
+            json!(true)
+        );
+    }
+
+    #[test]
+    fn a_schema_invalid_value_leaves_its_neighbours_in_effect() {
+        let dir = scratch("schema");
+        let path = dir.join("c.toml");
+        fs::write(&path, "tui.breadcrumbs = 3\nview.wrap = false\n").unwrap();
+        let mut session = session_with(&path);
+        assert_eq!(session.config_issues().len(), 1);
+        assert_eq!(
+            super::call(&mut session, "config.get", json!({"name": "view.wrap"})),
+            json!(false)
+        );
+        assert_eq!(
+            super::call(
+                &mut session,
+                "config.get",
+                json!({"name": "tui.breadcrumbs"})
+            ),
+            json!(true)
+        );
+    }
+
+    #[test]
+    fn an_unreadable_file_is_recorded_and_startup_proceeds() {
+        let dir = scratch("unreadable");
+        let session = session_with(&dir);
+        assert_eq!(session.config_issues().len(), 1);
+        assert_eq!(session.config_issues()[0].line, None);
+    }
+}

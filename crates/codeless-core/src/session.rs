@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use codeless_command::{Error, Registry};
+use codeless_config::Options;
 use serde_json::Value;
 
 use codeless_keymap::Key;
@@ -10,6 +11,7 @@ use codeless_keymap::Key;
 use codeless_model::{Document, Location};
 
 use crate::commands::{self, Closed, KeyFeed, Open, Ran, Register};
+use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::jobs::Jobs;
 
 /// A core instance. `codeless run` builds one per process and drops it
@@ -33,6 +35,28 @@ impl Session {
         let mut registry = Registry::new();
         commands::register_all(&mut registry, extensions);
         Session { registry }
+    }
+
+    /// Like [`with_extensions`](Session::with_extensions), with the
+    /// options a startup [`load`](crate::config_files::load) produced.
+    pub fn with_config(extensions: &[Register], config: ConfigLoad) -> Self {
+        let mut session = Self::with_extensions(extensions);
+        *session
+            .registry
+            .state_mut::<Options>()
+            .expect("the options slot is inserted at registration") = config.options;
+        *session
+            .registry
+            .state_mut::<Vec<ConfigIssue>>()
+            .expect("the issues slot is inserted at registration") = config.issues;
+        session
+    }
+
+    /// What went wrong loading the configuration file at startup.
+    pub fn config_issues(&self) -> &[ConfigIssue] {
+        self.registry
+            .state::<Vec<ConfigIssue>>()
+            .expect("the issues slot is inserted at registration")
     }
 
     /// Runs one command; see [`Registry::dispatch`].

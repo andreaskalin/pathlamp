@@ -608,3 +608,104 @@ fn text_search_of_an_invalid_regex_exits_with_the_error_on_stderr() {
     assert_eq!(error["code"], -32602);
     assert_eq!(error["data"]["kind"], "search.invalid_pattern");
 }
+
+mod config_files {
+    use super::*;
+    use std::fs;
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("codeless-run-cfg-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("xdg/codeless")).unwrap();
+        dir
+    }
+
+    /// `codeless [PRE...] run ARGS` with HOME and XDG_CONFIG_HOME inside
+    /// `dir`, so that the user's real configuration is never read.
+    fn run_in(dir: &Path, pre: &[&str], env: &[(&str, &str)], args: &[&str]) -> Output {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        command
+            .args(pre)
+            .arg("run")
+            .args(args)
+            .env("HOME", dir)
+            .env("XDG_CONFIG_HOME", dir.join("xdg"))
+            .env_remove("CODELESS_CONFIG")
+            .envs(env.iter().copied())
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    }
+
+    fn wrap(dir: &Path, pre: &[&str], env: &[(&str, &str)]) -> Value {
+        let output = run_in(dir, pre, env, &["config.get", "name=view.wrap"]);
+        assert_eq!(output.status.code(), Some(0));
+        stdout_json(&output)
+    }
+
+    #[test]
+    fn no_file_anywhere_lists_every_option_at_its_default() {
+        let dir = scratch("none");
+        let output = run_in(&dir, &[], &[], &["config.list"]);
+        assert_eq!(output.status.code(), Some(0));
+        let list = stdout_json(&output);
+        let options = list["options"].as_array().unwrap();
+        assert!(!options.is_empty());
+        for o in options {
+            assert_eq!(o["value"], o["default"], "{o}");
+        }
+        assert!(output.stderr.is_empty());
+    }
+
+    #[test]
+    fn the_xdg_file_is_read() {
+        let dir = scratch("xdg");
+        fs::write(dir.join("xdg/codeless/config.toml"), "view.wrap = false\n").unwrap();
+        assert_eq!(wrap(&dir, &[], &[]), json!(false));
+    }
+
+    #[test]
+    fn a_broken_file_still_starts_and_names_file_and_line_on_stderr() {
+        let dir = scratch("broken");
+        let file = dir.join("xdg/codeless/config.toml");
+        fs::write(&file, "view.wrap = false\nx = = 1\n").unwrap();
+        let output = run_in(&dir, &[], &[], &["config.get", "name=view.wrap"]);
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(stdout_json(&output), json!(true));
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(stderr.contains(file.to_str().unwrap()), "{stderr}");
+        assert!(stderr.contains(":2:"), "{stderr}");
+    }
+
+    #[test]
+    fn the_flag_replaces_the_discovered_location() {
+        let dir = scratch("flag");
+        let (a, b) = (dir.join("a.toml"), dir.join("b.toml"));
+        fs::write(&a, "view.wrap = false\n").unwrap();
+        fs::write(&b, "view.wrap = true\n").unwrap();
+        fs::write(dir.join("xdg/codeless/config.toml"), "view.wrap = false\n").unwrap();
+        assert_eq!(
+            wrap(&dir, &["--config", a.to_str().unwrap()], &[]),
+            json!(false)
+        );
+        assert_eq!(
+            wrap(&dir, &["--config", b.to_str().unwrap()], &[]),
+            json!(true)
+        );
+    }
+
+    #[test]
+    fn the_environment_is_honoured_and_the_flag_wins() {
+        let dir = scratch("env");
+        let (a, b) = (dir.join("a.toml"), dir.join("b.toml"));
+        fs::write(&a, "view.wrap = false\n").unwrap();
+        fs::write(&b, "view.wrap = true\n").unwrap();
+        let env = [("CODELESS_CONFIG", a.to_str().unwrap())];
+        assert_eq!(wrap(&dir, &[], &env), json!(false));
+        assert_eq!(
+            wrap(&dir, &["--config", b.to_str().unwrap()], &env),
+            json!(true)
+        );
+    }
+}

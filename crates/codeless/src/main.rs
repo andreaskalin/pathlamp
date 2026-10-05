@@ -35,6 +35,11 @@ struct Cli {
     /// Use this colour depth whatever the environment says.
     #[arg(long, global = true, value_name = "DEPTH", value_parser = str::parse::<ColorDepth>)]
     color: Option<ColorDepth>,
+    /// Read configuration from PATH instead of the default location
+    /// (`$CODELESS_CONFIG`, else `$XDG_CONFIG_HOME/codeless/config.toml`,
+    /// else `~/.config/codeless/config.toml`).
+    #[arg(long, global = true, value_name = "PATH")]
+    config: Option<std::path::PathBuf>,
     /// Open no control socket.
     #[arg(long)]
     no_socket: bool,
@@ -176,11 +181,15 @@ fn main() -> ExitCode {
     let Cli {
         no_query: _,
         color,
+        config,
         no_socket,
         session,
         mode,
         file,
     } = cli;
+    if let Some(config) = config {
+        term_commands::set_config_flag(config);
+    }
     term_commands::set_overrides(Overrides {
         color,
         ..Overrides::default()
@@ -251,7 +260,14 @@ fn run(args: RunArgs) -> io::Result<i32> {
         Ok(parsed) => parsed,
         Err(message) => return usage(&message),
     };
-    match call(&mut term_commands::session(), &method, params, args.wait) {
+    let mut session = term_commands::session();
+    for issue in session.config_issues() {
+        write_text(
+            &mut io::stderr(),
+            &format!("codeless: {}\n", sanitise(&issue.to_string())),
+        )?;
+    }
+    match call(&mut session, &method, params, args.wait) {
         Ok(result) => {
             let text = match args.raw.then(|| raw_text(&result)).flatten() {
                 Some(text) => text,

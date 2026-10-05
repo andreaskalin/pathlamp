@@ -6,6 +6,7 @@
 //! This is where the pure crates meet I/O: commands read files here.
 
 mod commands;
+pub mod config_files;
 pub mod discovery;
 pub mod jobs;
 pub mod runtime;
@@ -14,4 +15,5 @@ pub mod wire;
 
 pub use codeless_command as command;
 pub use commands::{KeyFeed, Ran, Register};
+pub use config_files::{ConfigIssue, ConfigLoad};
 pub use session::Session;

@@ -8,9 +8,12 @@
 //! so under `codeless run`, with no client attached, they are error
 //! 1006.
 
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_config::config_file;
+use codeless_core::config_files::load;
 use codeless_core::{Register, Session};
 use codeless_term::suspend::{self, SuspendError};
 use codeless_term::{CapsReport, Overrides, detect};
@@ -30,10 +33,23 @@ pub fn set_overrides(overrides: Overrides) {
     let _ = OVERRIDES.set(overrides);
 }
 
+/// The `--config` flag, set once by `main`.
+static CONFIG_FLAG: OnceLock<PathBuf> = OnceLock::new();
+
+/// Records the `--config` path for this process; the first call wins.
+pub fn set_config_flag(path: PathBuf) {
+    let _ = CONFIG_FLAG.set(path);
+}
+
 /// A session with core's commands, the terminal commands and the view
-/// commands.
+/// commands, configured from the configuration file: `--config`, else
+/// `$CODELESS_CONFIG`, else the XDG location. A broken file does not
+/// stop the session; see [`Session::config_issues`].
 pub fn session() -> Session {
-    Session::with_extensions(&EXTENSIONS)
+    let path = config_file(CONFIG_FLAG.get().map(PathBuf::as_path), |name| {
+        std::env::var_os(name)
+    });
+    Session::with_config(&EXTENSIONS, load(path.as_deref()))
 }
 
 /// `term.caps` and `term.suspend` take no parameters.

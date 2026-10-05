@@ -153,6 +153,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "codeless-command",
+ "codeless-config",
  "codeless-core",
  "codeless-layout",
  "codeless-model",
@@ -187,6 +188,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
