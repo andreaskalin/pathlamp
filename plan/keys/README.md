@@ -73,7 +73,7 @@ Design stances:
   `keys.unbind`, `keys.profile`, `keys.feed`) that expose it.
   Demo: print the effective document-context keymap with origins,
   through `codeless run keys.effective`.
-* [ ] **Milestone 2 — Profiles** ([milestone-2-profiles.md](milestone-2-profiles.md)) — 26 pts
+* [x] **Milestone 2 — Profiles** ([milestone-2-profiles.md](milestone-2-profiles.md)) — 26 pts
   Three shipped profiles — vi, emacs, less — plus `keys.lint`, which
   fails the build if a shipped profile leaves a command without an
   unmodified-key path or depends on an unreliable chord as its only

@@ -137,4 +137,11 @@ Design stances:
   Demo: search the project for a word, results stream in, open one,
   step to the next result without returning to the list.
 
-Total: 133 pts across 7 milestones.
+* [ ] **Milestone 8 — Real-chain follow-ups** ([milestone-8-real-chain-follow-ups.md](milestone-8-real-chain-follow-ups.md)) — 5 pts
+  What the keys 2 check on the real chain found: one rule for pane
+  keys, and `enter` in a directory shown in the document area.
+  Demo: pick from the history and close it with `g h`; leave the
+  table of contents with `esc`; open an entry of a directory reached
+  by a link.
+
+Total: 138 pts across 8 milestones.
