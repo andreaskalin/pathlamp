@@ -28,19 +28,19 @@ losing columns.
 
 ## Acceptance criteria
 
-- [ ] A table whose columns cannot meet their floor even at maximum
+- [x] A table whose columns cannot meet their floor even at maximum
       shrink switches to the scroll stage and produces lines wider
       than the layout width.
-- [ ] The `Layout` result marks the scrolled table's header row and
+- [x] The `Layout` result marks the scrolled table's header row and
       first column as frozen.
-- [ ] A table whose wrapped rows exceed the documented tall-row
+- [x] A table whose wrapped rows exceed the documented tall-row
       threshold switches to the scroll stage even when columns would
       otherwise meet their floor.
-- [ ] `codeless render fixtures/wide-table.md --width 60` shows every
+- [x] `codeless render fixtures/wide-table.md --width 60` shows every
       cell's text: every source cell's text appears somewhere in the
       rendered output, across the frozen and scrollable regions
       combined.
-- [ ] The `Layout` result records the cascade stage
+- [x] The `Layout` result records the cascade stage
       (`natural`/`shrink_wrap`/`scroll`) used for each table block.
 
 ## Execution notes
