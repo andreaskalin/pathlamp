@@ -40,24 +40,24 @@ else, without a separate configuration-editing tool.
 
 ## Acceptance criteria
 
-- [ ] `config.list` returns every option registered in this
+- [x] `config.list` returns every option registered in this
       milestone, each with a non-empty description and a current
       value equal to its default.
-- [ ] `config.get name=<an-existing-option>` returns the default
+- [x] `config.get name=<an-existing-option>` returns the default
       value before any `config.set` call.
-- [ ] `config.set name=<an-existing-option> value=<new-value>`
+- [x] `config.set name=<an-existing-option> value=<new-value>`
       followed by `config.get` on the same name returns the new
       value.
-- [ ] `config.set` with a schema-invalid value (a string for a
+- [x] `config.set` with a schema-invalid value (a string for a
       boolean option) returns `-32602` and leaves the value
       unchanged.
-- [ ] `config.get name=<unknown-option>` returns error code 1001.
-- [ ] `codeless run config.list | jq` succeeds and prints valid JSON.
-- [ ] `config.toggle name=<a-boolean-option>` flips it from its
+- [x] `config.get name=<unknown-option>` returns error code 1001.
+- [x] `codeless run config.list | jq` succeeds and prints valid JSON.
+- [x] `config.toggle name=<a-boolean-option>` flips it from its
       current value and returns the new value; a second call flips it
       back, verified through `codeless ctl` or `dispatch` directly.
-- [ ] `config.toggle name=<a-non-boolean-option>` returns `-32602`.
-- [ ] `config.toggle name=<unknown-option>` returns error code 1001.
+- [x] `config.toggle name=<a-non-boolean-option>` returns `-32602`.
+- [x] `config.toggle name=<unknown-option>` returns error code 1001.
 
 ## Execution notes
 
