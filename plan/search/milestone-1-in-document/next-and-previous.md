@@ -26,17 +26,17 @@ so that I can step through occurrences without restarting the search.
 
 ## Acceptance criteria
 
-- [ ] `search.next count=3` from before the first match lands on the
+- [x] `search.next count=3` from before the first match lands on the
       third match after the cursor.
-- [ ] `search.prev` wraps from the first match to the last when
+- [x] `search.prev` wraps from the first match to the last when
       `count` exceeds the matches before the cursor, and reports
       `wrapped: true`.
-- [ ] `search.next` before any pattern has been set returns error
+- [x] `search.next` before any pattern has been set returns error
       1002.
-- [ ] `nav.back` after a `search.next` call still returns to the
+- [x] `nav.back` after a `search.next` call still returns to the
       location before the search session started, not to the previous
       match, confirming no history entry was pushed.
-- [ ] `codeless ctl search.next count=2` (dispatcher / CLI level)
+- [x] `codeless ctl search.next count=2` (dispatcher / CLI level)
       returns the expected match location.
 
 ## Execution notes
