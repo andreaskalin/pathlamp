@@ -35,7 +35,7 @@ use std::time::{Duration, Instant};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Caps, CapsReport, Source};
+use crate::{Caps, CapsReport, ColorDepth, Source};
 
 /// The deadline when nothing else is configured.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(1000);
@@ -303,7 +303,12 @@ impl Engine {
                 query.primary_attributes = Some(attributes);
             }
             Reply::SecondaryAttributes(parameters) => query.secondary_attributes = Some(parameters),
-            Reply::Version(text) => query.version = Some(text),
+            Reply::Version(text) => {
+                if implies_truecolor(&text) {
+                    upgrade_color(&mut report.caps.color, &mut report.sources.color);
+                }
+                query.version = Some(text);
+            }
             Reply::KittyKeyboard(flags) => query.kitty_keyboard = Some(flags),
             Reply::Mode { mode, setting } => {
                 query.modes.insert(mode, setting);
@@ -354,6 +359,39 @@ fn set(field: &mut bool, source: &mut Source, value: bool) {
         *field = value;
         *source = Source::Query;
     }
+}
+
+/// Step 5 of the colour order: a query upgrades a depth that only the
+/// `TERM` guess (256 colours, or the 16 default) fixed. `NO_COLOR` and
+/// the console and `dumb` classes (`none`), `COLORTERM` and the
+/// allow-list (`rgb`) are already final, and an override never moves.
+/// A silent or negative answer changes nothing: zellij, for one, answers
+/// XTGETTCAP negatively for nearly everything.
+fn upgrade_color(color: &mut ColorDepth, source: &mut Source) {
+    if matches!(*color, ColorDepth::Ansi16 | ColorDepth::Ansi256) && *source != Source::Override {
+        *color = ColorDepth::Rgb;
+        *source = Source::Query;
+    }
+}
+
+/// Whether an XTVERSION answer names a terminal that draws true
+/// colour: kitty, WezTerm, foot, ghostty, alacritty, iTerm2, contour
+/// and zellij (which passes it through). The name is the text before
+/// the first `(` or space, as in `kitty(0.35.2)` and `WezTerm 2024`.
+fn implies_truecolor(version: &str) -> bool {
+    let name = version.split(['(', ' ']).next().unwrap_or("");
+    [
+        "kitty",
+        "wezterm",
+        "foot",
+        "ghostty",
+        "alacritty",
+        "iterm2",
+        "contour",
+        "zellij",
+    ]
+    .iter()
+    .any(|known| name.eq_ignore_ascii_case(known))
 }
 
 /// Whether a terminal whose `TERM` is `term` is asked at all. The whole

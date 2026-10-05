@@ -267,3 +267,151 @@ fn consoles_and_dumb_terminals_are_not_asked() {
         assert!(query::asks(Some(term)), "{term}");
     }
 }
+
+fn color_after_version(
+    vars: &[(&str, &str)],
+    overrides: &Overrides,
+    version: Option<&str>,
+) -> (codeless_term::ColorDepth, Source) {
+    let (mut engine, start) = sent(env(vars, overrides), Query::standard());
+    let now = after(start, 20);
+    if let Some(version) = version {
+        engine.answer(Reply::Version(version.into()), now);
+    }
+    engine.answer(Reply::PrimaryAttributes(vec![62]), now);
+    let report = engine.report(now);
+    (report.caps.color, report.sources.color)
+}
+
+#[test]
+fn the_eight_step_colour_order_against_env_and_query_pairs() {
+    use codeless_term::ColorDepth::{Ansi16, Ansi256, Rgb};
+    use codeless_term::Source::{Default, Env, Override, Query as Queried};
+    let no_colour = codeless_term::ColorDepth::None;
+    let over = Overrides::default();
+    let forced = Overrides {
+        color: Some(Ansi16),
+        ..Overrides::default()
+    };
+    type Row<'a> = (
+        &'a [(&'a str, &'a str)],
+        &'a Overrides,
+        Option<&'a str>,
+        codeless_term::ColorDepth,
+        Source,
+    );
+    let table: &[Row] = &[
+        // 1. override beats everything, queries included.
+        (
+            &[("TERM", "xterm-256color")],
+            &forced,
+            Some("kitty(0.35)"),
+            Ansi16,
+            Override,
+        ),
+        // 2. NO_COLOR beats the query.
+        (
+            &[("NO_COLOR", "1"), ("TERM", "xterm-256color")],
+            &over,
+            Some("kitty(0.35)"),
+            no_colour,
+            Env,
+        ),
+        // 3. COLORTERM.
+        (
+            &[("COLORTERM", "truecolor"), ("TERM", "xterm")],
+            &over,
+            Some("other"),
+            Rgb,
+            Env,
+        ),
+        // 4. the TERM allow-list.
+        (&[("TERM", "xterm-kitty")], &over, None, Rgb, Env),
+        // 5. a query upgrades what steps 6-8 would guess.
+        (
+            &[("TERM", "xterm-256color")],
+            &over,
+            Some("kitty(0.35.2)"),
+            Rgb,
+            Queried,
+        ),
+        (
+            &[("TERM", "xterm-256color")],
+            &over,
+            Some("WezTerm 20240203"),
+            Rgb,
+            Queried,
+        ),
+        (
+            &[("TERM", "xterm-256color")],
+            &over,
+            Some("foot(1.16.2)"),
+            Rgb,
+            Queried,
+        ),
+        (
+            &[("TERM", "screen-256color")],
+            &over,
+            Some("zellij 0.41.1"),
+            Rgb,
+            Queried,
+        ),
+        (
+            &[("TERM", "xterm")],
+            &over,
+            Some("ghostty 1.0.0"),
+            Rgb,
+            Queried,
+        ),
+        // An answer that says nothing about colour changes nothing.
+        (
+            &[("TERM", "xterm-256color")],
+            &over,
+            Some("tmux 3.4"),
+            Ansi256,
+            Env,
+        ),
+        (&[("TERM", "xterm-256color")], &over, None, Ansi256, Env),
+        // 6. 256color.
+        (&[("TERM", "screen-256color")], &over, None, Ansi256, Env),
+        // 7. unknown TERM keeps the default.
+        (&[("TERM", "xterm")], &over, None, Ansi16, Default),
+        // 8. dumb: no colour, never asked, never upgraded.
+        (
+            &[("TERM", "dumb")],
+            &over,
+            Some("kitty(0.35)"),
+            no_colour,
+            Env,
+        ),
+    ];
+    for (vars, overrides, version, color, source) in table {
+        assert_eq!(
+            color_after_version(vars, overrides, *version),
+            (*color, *source),
+            "{vars:?} {version:?}"
+        );
+    }
+}
+
+#[test]
+fn a_query_that_confirms_rgb_upgrades_a_256_guess_and_says_so() {
+    let (color, source) = color_after_version(
+        &[("TERM", "xterm-256color")],
+        &Overrides::default(),
+        Some("foot(1.16)"),
+    );
+    assert_eq!(
+        (color, source),
+        (codeless_term::ColorDepth::Rgb, Source::Query)
+    );
+}
+
+#[test]
+fn a_timeout_with_no_reply_keeps_256_colours() {
+    let (engine, start) = sent(xterm(), Query::standard());
+    let report = engine.report(after(start, 1000));
+    assert_eq!(report.query.state, QueryState::TimedOut);
+    assert_eq!(report.caps.color, codeless_term::ColorDepth::Ansi256);
+    assert_eq!(report.sources.color, Source::Env);
+}
