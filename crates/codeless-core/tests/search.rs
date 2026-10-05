@@ -260,3 +260,107 @@ proptest! {
         prop_assert_eq!(location(&mut session), before);
     }
 }
+
+fn line_of(result: &Value) -> Option<u64> {
+    result["pos"]["line"].as_u64()
+}
+
+#[test]
+fn next_with_a_count_lands_on_the_nth_match_after_the_cursor() {
+    let mut session = at(1, 1, 0);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    call(&mut session, "search.abort", json!({}));
+    let third = call(&mut session, "search.next", json!({"count": 3}));
+    assert_eq!(line_of(&third), Some(31), "line 31 holds two matches");
+    assert!(third["pos"]["col"].as_u64().unwrap() > 31, "the second one");
+    assert_eq!(third["path"], fixture());
+    assert_eq!(third["wrapped"], false);
+    assert_eq!(location(&mut session)["pos"], third["pos"]);
+}
+
+#[test]
+fn next_moves_from_the_cursor_not_from_the_last_match() {
+    let mut session = at(1, 1, 0);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    call(&mut session, "search.accept", json!({}));
+    call(&mut session, "nav.update", json!({"line": 100}));
+    let result = call(&mut session, "search.next", json!({}));
+    assert_eq!(line_of(&result), Some(102));
+    let result = call(&mut session, "search.next", json!({}));
+    assert_eq!(line_of(&result), Some(118));
+}
+
+#[test]
+fn next_works_while_the_search_is_still_open() {
+    let mut session = at(1, 1, 0);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    let result = call(&mut session, "search.next", json!({}));
+    assert_eq!(line_of(&result), Some(31));
+}
+
+#[test]
+fn prev_wraps_from_the_first_match_to_the_last() {
+    let mut session = at(1, 1, 0);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    call(&mut session, "search.accept", json!({}));
+    let result = call(&mut session, "search.prev", json!({}));
+    assert_eq!(line_of(&result), Some(129));
+    assert_eq!(result["wrapped"], true);
+    let result = call(&mut session, "search.prev", json!({"count": 2}));
+    assert_eq!(line_of(&result), Some(121));
+    assert_eq!(result["wrapped"], false);
+}
+
+#[test]
+fn next_past_the_last_match_wraps() {
+    let mut session = at(125, 120, 0);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    call(&mut session, "search.abort", json!({}));
+    let result = call(&mut session, "search.next", json!({"count": 2}));
+    assert_eq!(line_of(&result), Some(12));
+    assert_eq!(result["wrapped"], true);
+}
+
+#[test]
+fn next_and_prev_before_any_pattern_are_nothing_to_do() {
+    let mut session = at(1, 1, 0);
+    for method in ["search.next", "search.prev"] {
+        let (code, kind) = error(&mut session, method, json!({}));
+        assert_eq!(code, code::NOTHING_TO_DO, "{method}");
+        assert_eq!(kind, "search.no_pattern");
+    }
+}
+
+#[test]
+fn next_with_a_pattern_that_matches_nothing_is_nothing_to_do() {
+    let mut session = at(1, 1, 0);
+    call(&mut session, "search.start", json!({"pattern": "zzzz"}));
+    let (code, kind) = error(&mut session, "search.next", json!({}));
+    assert_eq!(code, code::NOTHING_TO_DO);
+    assert_eq!(kind, "search.no_match");
+}
+
+#[test]
+fn next_keeps_the_options_of_the_last_search() {
+    let mut session = at(1, 1, 0);
+    call(
+        &mut session,
+        "search.start",
+        json!({"pattern": "MARKLESS", "case": "sensitive"}),
+    );
+    call(&mut session, "search.abort", json!({}));
+    let (code, _) = error(&mut session, "search.next", json!({}));
+    assert_eq!(code, code::NOTHING_TO_DO, "no upper-case match exists");
+}
+
+#[test]
+fn next_pushes_no_history() {
+    let mut session = at(50, 40, 7);
+    let before = location(&mut session);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    call(&mut session, "search.accept", json!({}));
+    call(&mut session, "search.next", json!({}));
+    call(&mut session, "search.next", json!({}));
+    call(&mut session, "search.prev", json!({}));
+    assert_eq!(call(&mut session, "nav.back", json!({})), before);
+}

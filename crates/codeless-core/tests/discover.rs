@@ -99,6 +99,8 @@ fn methods_are_every_command_sorted_by_name() {
             "rpc.ping",
             "search.abort",
             "search.accept",
+            "search.next",
+            "search.prev",
             "search.start",
             "search.update",
             "session.close",

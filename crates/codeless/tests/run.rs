@@ -397,6 +397,8 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "rpc.ping",
             "search.abort",
             "search.accept",
+            "search.next",
+            "search.prev",
             "search.start",
             "search.update",
             "session.close",

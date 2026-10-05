@@ -105,6 +105,9 @@ pub(crate) struct Open {
     cursor_memory: CursorMemory,
     /// The incremental search in progress, if any.
     search: Option<LiveSearch>,
+    /// The query most recently searched for, kept after the search ends
+    /// for `search.next` and `search.prev`.
+    last_query: Option<codeless_search::Query>,
 }
 
 /// An incremental search in progress: the matcher's session, and the
@@ -222,6 +225,16 @@ impl Open {
     /// Replaces the search in progress, returning the one it replaces.
     pub(crate) fn set_search(&mut self, search: Option<LiveSearch>) -> Option<LiveSearch> {
         std::mem::replace(&mut self.search, search)
+    }
+
+    /// Records `query` as the one `search.next` and `search.prev` use.
+    pub(crate) fn set_last_query(&mut self, query: codeless_search::Query) {
+        self.last_query = Some(query);
+    }
+
+    /// The query most recently searched for, if any.
+    pub(crate) fn last_query(&self) -> Option<&codeless_search::Query> {
+        self.last_query.as_ref()
     }
 
     pub(crate) fn marks(&self) -> &Marks {

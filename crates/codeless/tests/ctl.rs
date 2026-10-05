@@ -437,6 +437,9 @@ fn a_search_session_runs_over_ctl() {
     ctl(&["search.start", "pattern=markless"]);
     let accepted = ctl(&["search.accept"]);
     assert_eq!(accepted["pos"]["line"], 12);
+    let next = ctl(&["search.next", "count=2"]);
+    assert_eq!(next["pos"]["line"], 31);
+    assert_eq!(next["wrapped"], false);
     assert_eq!(ctl(&["nav.back"]), before);
 }
 

@@ -116,6 +116,37 @@ pub fn first_from(matches: &[Range], origin: usize, direction: Direction) -> Opt
     })
 }
 
+/// The index of the match `count` steps from the byte offset `origin` in
+/// `direction`, and whether it was reached only by wrapping around.
+/// Unlike [`first_from`], a match at the origin does not count: the
+/// first step forward is the first match starting after it, the first
+/// step backward the last one starting before it. `count` is at least 1.
+pub fn step(
+    matches: &[Range],
+    origin: usize,
+    direction: Direction,
+    count: usize,
+) -> Option<(usize, bool)> {
+    if matches.is_empty() {
+        return None;
+    }
+    let len = matches.len();
+    let count = count.max(1);
+    Some(match direction {
+        Direction::Forward => {
+            let target = matches.partition_point(|r| r.start.offset <= origin) + count - 1;
+            (target % len, target >= len)
+        }
+        Direction::Backward => {
+            let before = matches.partition_point(|r| r.start.offset < origin);
+            match before.checked_sub(count) {
+                Some(index) => (index, false),
+                None => ((len - (count - before) % len) % len, true),
+            }
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,5 +256,46 @@ mod tests {
     fn first_from_on_no_matches_is_none() {
         assert_eq!(first_from(&[], 0, Direction::Forward), None);
         assert_eq!(first_from(&[], 0, Direction::Backward), None);
+    }
+
+    fn starts(offsets: &[usize]) -> Vec<Range> {
+        offsets
+            .iter()
+            .map(|&offset| {
+                let pos = codeless_text::Pos {
+                    offset,
+                    line: 1,
+                    col: 1,
+                };
+                Range {
+                    start: pos,
+                    end: pos,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn step_forward_skips_a_match_at_the_origin() {
+        let m = starts(&[10, 20, 30]);
+        assert_eq!(step(&m, 10, Direction::Forward, 1), Some((1, false)));
+        assert_eq!(step(&m, 0, Direction::Forward, 3), Some((2, false)));
+        assert_eq!(step(&m, 15, Direction::Forward, 3), Some((0, true)));
+        assert_eq!(step(&m, 30, Direction::Forward, 1), Some((0, true)));
+    }
+
+    #[test]
+    fn step_backward_skips_a_match_at_the_origin() {
+        let m = starts(&[10, 20, 30]);
+        assert_eq!(step(&m, 20, Direction::Backward, 1), Some((0, false)));
+        assert_eq!(step(&m, 40, Direction::Backward, 3), Some((0, false)));
+        assert_eq!(step(&m, 10, Direction::Backward, 1), Some((2, true)));
+        assert_eq!(step(&m, 15, Direction::Backward, 2), Some((2, true)));
+        assert_eq!(step(&m, 15, Direction::Backward, 5), Some((2, true)));
+    }
+
+    #[test]
+    fn step_on_no_matches_is_none() {
+        assert_eq!(step(&[], 0, Direction::Forward, 1), None);
     }
 }

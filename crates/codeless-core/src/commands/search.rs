@@ -5,7 +5,7 @@
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_model::Location;
-use codeless_search::{Direction, Session};
+use codeless_search::{Direction, Session, find, step};
 use codeless_text::Range;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,27 @@ struct UpdateParams {
 
 #[derive(Deserialize, JsonSchema)]
 struct NoParams {}
+
+#[derive(Deserialize, JsonSchema)]
+struct StepParams {
+    /// How many matches to move; 1 by default.
+    #[serde(default = "one")]
+    count: usize,
+}
+
+fn one() -> usize {
+    1
+}
+
+/// Where `search.next` or `search.prev` landed.
+#[derive(Serialize, JsonSchema)]
+struct Stepped {
+    #[serde(flatten)]
+    location: Location,
+    /// Finding the match went past the end of the document (backward:
+    /// the start) and on from the other end.
+    wrapped: bool,
+}
 
 /// Where the search is after `search.start` or `search.update`.
 #[derive(Serialize, JsonSchema)]
@@ -119,6 +140,32 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )?;
     registry.register_with_state(
         CommandSpec::new(
+            "search.next",
+            Layer::Session,
+            Stability::Unstable,
+            "Moves the cursor `count` (default 1) matches forward from \
+             where it is now, to the start of the match, with no history \
+             entry. Uses the pattern and options most recently set by \
+             `search.start` or `search.update`, whether or not that search \
+             is still in progress. Going past the end of the document \
+             goes on from the start, and `wrapped` says so. Returns the \
+             location and `wrapped`. No pattern set yet, or no match for \
+             it: error 1002; no document open, error 1001.",
+        ),
+        |open: &mut Open, p: StepParams| step_match(open, Direction::Forward, p.count),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "search.prev",
+            Layer::Session,
+            Stability::Unstable,
+            "As `search.next`, but `count` matches backward; past the \
+             start of the document it goes on from the end.",
+        ),
+        |open: &mut Open, p: StepParams| step_match(open, Direction::Backward, p.count),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
             "search.abort",
             Layer::Session,
             Stability::Unstable,
@@ -184,6 +231,21 @@ fn accept(open: &mut Open) -> Result<Location, Error> {
     Ok(open.jump(document, found.start).clone())
 }
 
+fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Stepped, Error> {
+    let (Some(document), Some(location)) = (open.current(), open.location()) else {
+        return Err(Error::not_found("nav.no_document", "no document is open"));
+    };
+    let query = open.last_query().ok_or_else(|| {
+        Error::nothing_to_do("search.no_pattern", "no pattern has been searched for")
+    })?;
+    let matches = find(&document.text, query).map_err(invalid_pattern)?;
+    let (index, wrapped) = step(&matches, location.pos.offset, direction, count)
+        .ok_or_else(|| Error::nothing_to_do("search.no_match", "the pattern has no match"))?;
+    let location = Location::new(location.path.clone(), matches[index].start);
+    open.move_cursor(location.clone());
+    Ok(Stepped { location, wrapped })
+}
+
 /// Moves the cursor to the search's current match, or to where it
 /// started when there is none, and keeps the search in progress.
 fn show(open: &mut Open, live: LiveSearch, pattern_valid: bool) -> Found {
@@ -193,6 +255,7 @@ fn show(open: &mut Open, live: LiveSearch, pattern_valid: bool) -> Found {
         None => live.start.clone(),
     };
     let wrapped = live.session.wrapped();
+    open.set_last_query(live.session.query().clone());
     open.set_search(Some(live));
     open.move_cursor(location.clone());
     Found {
