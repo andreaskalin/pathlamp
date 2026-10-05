@@ -3,35 +3,23 @@
 
 use std::io::{self, IsTerminal};
 
-use clap::ValueEnum;
 use codeless_command::Error;
 use codeless_core::Session;
 use codeless_layout::{Glyphs, LayoutOptions, render_plain};
 use codeless_model::Document;
+use codeless_term::GlyphSet;
 use serde::Deserialize;
 use serde_json::json;
 
 /// The width used when neither `--width`, `COLUMNS` nor a terminal says.
 const DEFAULT_WIDTH: usize = 80;
 
-/// The `--glyphs` values.
-#[derive(Clone, Copy, ValueEnum)]
-pub enum GlyphSet {
-    /// Box-drawing and typographic marks.
-    Unicode,
-    /// Plainer marks that most fonts have.
-    Basic,
-    /// ASCII only.
-    Ascii,
-}
-
-impl From<GlyphSet> for Glyphs {
-    fn from(set: GlyphSet) -> Self {
-        match set {
-            GlyphSet::Unicode => Glyphs::Unicode,
-            GlyphSet::Basic => Glyphs::Basic,
-            GlyphSet::Ascii => Glyphs::Ascii,
-        }
+/// The layout's glyphs for a detected or requested glyph set.
+pub fn layout_glyphs(set: GlyphSet) -> Glyphs {
+    match set {
+        GlyphSet::Unicode => Glyphs::Unicode,
+        GlyphSet::Basic => Glyphs::Basic,
+        GlyphSet::Ascii => Glyphs::Ascii,
     }
 }
 

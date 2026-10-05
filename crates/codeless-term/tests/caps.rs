@@ -1,8 +1,8 @@
 //! Capability detection from the environment: pure, table-driven.
 
 use codeless_term::{
-    CapsReport, ColorDepth, KeyboardProtocol, Multiplexer, Overrides, Source, UnderlineStyle,
-    Unicode, detect,
+    CapsReport, ColorDepth, GlyphSet, KeyboardProtocol, Multiplexer, Overrides, Source,
+    UnderlineStyle, Unicode, detect,
 };
 
 type Vars<'a> = &'a [(&'a str, &'a str)];
@@ -123,6 +123,7 @@ fn every_field_is_overridable() {
         synchronized_output: Some(true),
         multiplexer: Some(Multiplexer::Tmux),
         locale: Some("x".into()),
+        glyphs: Some(GlyphSet::Basic),
     };
     let r = report_with(&[("TERM", "dumb")], &overrides);
     let json = serde_json::to_value(&r.sources).unwrap();
@@ -260,4 +261,72 @@ fn colour_depth_parses_and_serialises_by_the_same_names() {
         assert_eq!(serde_json::to_value(depth).unwrap(), text);
     }
     assert!("8".parse::<ColorDepth>().is_err());
+}
+
+#[test]
+fn glyph_set_from_locale_and_term() {
+    use GlyphSet::*;
+    let table: &[(Vars, GlyphSet, Source)] = &[
+        (
+            &[("LANG", "C"), ("TERM", "xterm-256color")],
+            Ascii,
+            Source::Env,
+        ),
+        (
+            &[("LANG", "en_US.UTF-8"), ("TERM", "xterm-256color")],
+            Unicode,
+            Source::Env,
+        ),
+        (
+            &[("LC_ALL", "C"), ("LANG", "en_US.UTF-8")],
+            Ascii,
+            Source::Env,
+        ),
+        (
+            &[("LANG", "en_US.UTF-8"), ("TERM", "linux")],
+            Ascii,
+            Source::Env,
+        ),
+        (
+            &[("LANG", "en_US.UTF-8"), ("TERM", "vt100")],
+            Ascii,
+            Source::Env,
+        ),
+        (
+            &[("LANG", "en_US.UTF-8"), ("TERM", "vt220")],
+            Ascii,
+            Source::Env,
+        ),
+        (
+            &[("LANG", "en_US.UTF-8"), ("TERM", "dumb")],
+            Ascii,
+            Source::Env,
+        ),
+        (&[("LANG", "en_US.UTF-8")], Unicode, Source::Env),
+        (&[("TERM", "linux")], Ascii, Source::Env),
+        (&[("TERM", "xterm-256color")], Ascii, Source::Default),
+        (&[], Ascii, Source::Default),
+    ];
+    for (vars, glyphs, source) in table {
+        let r = report(vars);
+        assert_eq!(r.caps.glyphs, *glyphs, "{vars:?}");
+        assert_eq!(r.sources.glyphs, *source, "{vars:?}");
+    }
+}
+
+#[test]
+fn a_glyph_override_beats_locale_and_term() {
+    let overrides = Overrides {
+        glyphs: Some(GlyphSet::Basic),
+        ..Overrides::default()
+    };
+    let r = report_with(&[("LANG", "C"), ("TERM", "linux")], &overrides);
+    assert_eq!(r.caps.glyphs, GlyphSet::Basic);
+    assert_eq!(r.sources.glyphs, Source::Override);
+}
+
+#[test]
+fn glyph_sets_parse_by_name() {
+    assert_eq!("basic".parse::<GlyphSet>(), Ok(GlyphSet::Basic));
+    assert!("fancy".parse::<GlyphSet>().is_err());
 }

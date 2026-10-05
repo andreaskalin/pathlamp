@@ -38,6 +38,7 @@ fn run_term_caps_returns_json_with_every_field_and_its_source() {
         "synchronized_output",
         "multiplexer",
         "locale",
+        "glyphs",
     ];
     for field in fields {
         assert!(json["caps"].get(field).is_some(), "caps.{field}");
@@ -96,7 +97,7 @@ fn caps_on_kitty_without_colorterm_shows_rgb_from_env() {
 #[test]
 fn caps_prints_one_line_per_field() {
     let text = stdout(&codeless(&[("TERM", "dumb")], &["caps"]));
-    assert_eq!(text.lines().count(), 14, "{text}");
+    assert_eq!(text.lines().count(), 15, "{text}");
     assert!(text.lines().any(|l| l == "italic: false (env)"), "{text}");
     assert!(text.lines().any(|l| l == "locale:  (default)"), "{text}");
 }
@@ -125,5 +126,45 @@ fn no_color_reports_none_whatever_the_term() {
 #[test]
 fn a_bad_color_value_is_a_usage_error() {
     let output = codeless(&[], &["--color=8", "caps"]);
+    assert_eq!(output.status.code(), Some(2));
+}
+
+fn glyphs_line(env: &[(&str, &str)], args: &[&str]) -> String {
+    let text = stdout(&codeless(env, args));
+    text.lines()
+        .find(|l| l.starts_with("glyphs: "))
+        .unwrap_or_else(|| panic!("no glyphs line in {text}"))
+        .to_string()
+}
+
+#[test]
+fn glyphs_follow_the_locale_and_term() {
+    let cases = [
+        (("C", "xterm-256color"), "glyphs: ascii (env)"),
+        (("en_US.UTF-8", "xterm-256color"), "glyphs: unicode (env)"),
+        (("en_US.UTF-8", "linux"), "glyphs: ascii (env)"),
+        (("en_US.UTF-8", "vt100"), "glyphs: ascii (env)"),
+    ];
+    for ((lang, term), line) in cases {
+        let env = [("LANG", lang), ("TERM", term)];
+        assert_eq!(glyphs_line(&env, &["caps"]), line, "{lang} {term}");
+    }
+}
+
+#[test]
+fn the_glyphs_flag_overrides_the_derivation() {
+    let env = [("LANG", "C"), ("TERM", "linux")];
+    for argv in [["--glyphs=basic", "caps"], ["caps", "--glyphs=basic"]] {
+        assert_eq!(glyphs_line(&env, &argv), "glyphs: basic (override)");
+    }
+    let json = stdout(&codeless(&env, &["--glyphs", "basic", "run", "term.caps"]));
+    let json: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(json["caps"]["glyphs"], "basic");
+    assert_eq!(json["sources"]["glyphs"], "override");
+}
+
+#[test]
+fn a_bad_glyphs_value_is_a_usage_error() {
+    let output = codeless(&[], &["--glyphs=fancy", "caps"]);
     assert_eq!(output.status.code(), Some(2));
 }

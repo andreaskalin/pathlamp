@@ -1,7 +1,7 @@
 //! The viewer: `codeless FILE` on a terminal.
 //!
 //! 1. The capabilities come from the overrides and the environment;
-//!    the glyph set follows their Unicode level. They become the
+//!    the glyph set is theirs (`caps.glyphs`). They become the
 //!    process's (`term.caps`), and unless `--no-query` was given, or
 //!    `TERM` names a terminal not worth asking (`query::asks`), the
 //!    query batch is armed: it goes out after the first frame, and the
@@ -33,13 +33,13 @@ use std::time::Duration;
 
 use codeless_command::Bus;
 use codeless_core::wire::encode;
-use codeless_layout::Glyphs;
 use codeless_platform::tty::Size as TtySize;
 use codeless_rpc::{Error as SocketError, Server, socket_path};
 use codeless_term::query::{self, Query};
-use codeless_term::{Unicode, lifecycle, suspend};
+use codeless_term::{lifecycle, suspend};
 use codeless_tui::{Client, Event, EventLoop, Size, Viewing, input};
 
+use crate::render;
 use crate::serve::LoopSink;
 use crate::term_commands;
 
@@ -86,10 +86,7 @@ pub fn run(path: &str, socket: Socket, query: Option<Duration>) -> io::Result<i3
         Some(timeout) => query::arm(report, Query::standard(), timeout),
         None => query::skip(report),
     }
-    let glyphs = match caps.unicode {
-        Unicode::Ascii => Glyphs::Ascii,
-        Unicode::Utf8 => Glyphs::Unicode,
-    };
+    let glyphs = render::layout_glyphs(caps.glyphs);
     let size = codeless_platform::tty::size()?;
     let session = term_commands::session();
     let bus = session.registry().bus().clone();

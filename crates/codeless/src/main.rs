@@ -11,7 +11,7 @@ use codeless_core::Session;
 use codeless_core::jobs::handle_job;
 use codeless_core::wire::{encode, handle_line};
 use codeless_layout::Glyphs;
-use codeless_term::{ColorDepth, Overrides};
+use codeless_term::{ColorDepth, GlyphSet, Overrides};
 use codeless_text::sanitise;
 use serde_json::Value;
 
@@ -41,6 +41,11 @@ struct Cli {
     /// Use this colour depth whatever the environment says.
     #[arg(long, global = true, value_name = "DEPTH", value_parser = str::parse::<ColorDepth>)]
     color: Option<ColorDepth>,
+    /// Use this glyph set whatever the locale and TERM say; `render`
+    /// and a viewer that is not on a terminal draw `unicode` unless it
+    /// is given.
+    #[arg(long, global = true, value_name = "SET", value_parser = str::parse::<GlyphSet>)]
+    glyphs: Option<GlyphSet>,
     /// Read configuration from PATH instead of the default location
     /// (`$CODELESS_CONFIG`, else `$XDG_CONFIG_HOME/codeless/config.toml`,
     /// else `~/.config/codeless/config.toml`).
@@ -129,9 +134,6 @@ struct RenderArgs {
     /// Columns to lay out for.
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
     width: Option<u16>,
-    /// The glyph set for frames, bars, rules and markers.
-    #[arg(long, value_enum, default_value = "unicode", value_name = "SET")]
-    glyphs: render::GlyphSet,
 }
 
 const RUN_HELP: &str = "\
@@ -197,6 +199,7 @@ fn main() -> ExitCode {
         no_query,
         query_timeout,
         color,
+        glyphs,
         config,
         profile,
         set,
@@ -212,17 +215,19 @@ fn main() -> ExitCode {
     term_commands::set_set_flags(set);
     term_commands::set_overrides(Overrides {
         color,
+        glyphs,
         ..Overrides::default()
     });
     exit_code(match (mode, file) {
         (Some(Mode::Run(args)), _) => run(args),
         (Some(Mode::Caps), _) => caps(),
-        (Some(Mode::Render(args)), _) => render_command(args),
+        (Some(Mode::Render(args)), _) => render_command(args, glyphs),
         (Some(Mode::Serve(args)), _) => serve::run(args.session, args.size.0),
         (Some(Mode::Ctl(args)), _) => ctl::run(args),
         (None, Some(file)) => view(
             file,
             viewer::Socket::new(no_socket, session),
+            glyphs,
             (!no_query).then_some(Duration::from_millis(query_timeout)),
         ),
         (None, None) => unreachable!("clap shows help when there is no argument"),
@@ -230,19 +235,29 @@ fn main() -> ExitCode {
 }
 
 /// `codeless render FILE`.
-fn render_command(args: RenderArgs) -> io::Result<i32> {
+fn render_command(args: RenderArgs, glyphs: Option<GlyphSet>) -> io::Result<i32> {
     let width = render::resolve_width(args.width.map(usize::from));
-    print_rendered(&args.file, width, args.glyphs.into())
+    print_rendered(&args.file, width, requested_glyphs(glyphs))
 }
 
 /// `codeless FILE`, with no subcommand: the viewer on a terminal, the
 /// plain rendering anywhere else. `query` is the deadline for the
 /// terminal's replies, `None` for `--no-query`.
-fn view(file: String, socket: viewer::Socket, query: Option<Duration>) -> io::Result<i32> {
+fn view(
+    file: String,
+    socket: viewer::Socket,
+    glyphs: Option<GlyphSet>,
+    query: Option<Duration>,
+) -> io::Result<i32> {
     if render::stdout_is_interactive() {
         return viewer::run(&file, socket, query);
     }
-    print_rendered(&file, render::resolve_width(None), Glyphs::default())
+    print_rendered(&file, render::resolve_width(None), requested_glyphs(glyphs))
+}
+
+/// The glyphs of `--glyphs`; plain rendering draws `unicode` without it.
+fn requested_glyphs(glyphs: Option<GlyphSet>) -> Glyphs {
+    glyphs.map_or_else(Glyphs::default, render::layout_glyphs)
 }
 
 /// Renders `path` to stdout; a failure is the command's JSON error on

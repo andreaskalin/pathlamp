@@ -65,6 +65,34 @@ pub enum Unicode {
     Utf8,
 }
 
+/// Which characters frames, rules and markers are drawn with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum GlyphSet {
+    /// Full box-drawing and decorative characters.
+    Unicode,
+    /// A reduced set that terminals outside the console and DEC family
+    /// draw. Never chosen automatically.
+    Basic,
+    /// 7-bit characters only: `-`, `|`, `+`, `*`.
+    Ascii,
+}
+
+impl FromStr for GlyphSet {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        match text {
+            "unicode" => Ok(GlyphSet::Unicode),
+            "basic" => Ok(GlyphSet::Basic),
+            "ascii" => Ok(GlyphSet::Ascii),
+            other => Err(format!(
+                "`{other}` is not a glyph set: use unicode, basic or ascii"
+            )),
+        }
+    }
+}
+
 /// The keyboard protocol in use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -114,6 +142,8 @@ pub struct Caps {
     /// The raw locale string: `LC_ALL`, else `LC_CTYPE`, else `LANG`;
     /// empty when none is set.
     pub locale: String,
+    /// The glyph set: `unicode`, `basic` or `ascii`.
+    pub glyphs: GlyphSet,
 }
 
 /// Where a field's value came from.
@@ -147,6 +177,7 @@ pub struct Sources {
     pub synchronized_output: Source,
     pub multiplexer: Source,
     pub locale: Source,
+    pub glyphs: Source,
 }
 
 /// The capabilities, where each value came from, and what the
@@ -175,6 +206,7 @@ pub struct Overrides {
     pub synchronized_output: Option<bool>,
     pub multiplexer: Option<Multiplexer>,
     pub locale: Option<String>,
+    pub glyphs: Option<GlyphSet>,
 }
 
 /// Works out the capabilities. `env` looks a variable up; an empty
@@ -207,6 +239,9 @@ pub struct Overrides {
 /// * Unicode: the locale (`LC_ALL`, `LC_CTYPE`, `LANG`, first non-empty)
 ///   with a `UTF-8` or `utf8` charset gives `utf8`, any other locale
 ///   `ascii`.
+/// * Glyphs: `TERM` `linux`, `dumb` or `vt<digit>*` gives `ascii`, and
+///   so does a locale without a UTF-8 charset; any other locale gives
+///   `unicode`; with neither, `ascii`. `basic` only by override.
 /// * Keyboard: always `legacy` from the environment; only a query can
 ///   show the kitty protocol works (zellij offers flag 1 only, tmux
 ///   none).
@@ -252,6 +287,22 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
         }),
         Unicode::Ascii,
     );
+    let console = term.is_some_and(|t| t == "linux" || t == "dumb" || is_vt(t));
+    let (glyphs, glyphs_source) = pick(
+        overrides.glyphs,
+        if console {
+            Some(GlyphSet::Ascii)
+        } else {
+            locale.as_deref().map(|l| {
+                if is_utf8(l) {
+                    GlyphSet::Unicode
+                } else {
+                    GlyphSet::Ascii
+                }
+            })
+        },
+        GlyphSet::Ascii,
+    );
     let (keyboard, keyboard_source) = pick(overrides.keyboard, None, KeyboardProtocol::Legacy);
     let (synchronized_output, synchronized_output_source) = pick(
         overrides.synchronized_output,
@@ -278,6 +329,7 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
             synchronized_output,
             multiplexer,
             locale,
+            glyphs,
         },
         sources: Sources {
             color: color_source,
@@ -294,6 +346,7 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
             synchronized_output: synchronized_output_source,
             multiplexer: multiplexer_source,
             locale: locale_source,
+            glyphs: glyphs_source,
         },
         query: QueryReport::empty(QueryState::None),
     }
