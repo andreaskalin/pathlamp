@@ -222,63 +222,52 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
-Updated 2026-10-04, second phase-2 session (after the codegraph
-restart).
+Updated 2026-10-05.
 
-**Phase 2's stories are all in: 45 of 45** (two were added, see P29).
-Every story was verified by the orchestrator with `cargo xtask ci` and
-`cargo xtask stress`; linear history on `main`, no worktrees left.
+**Phase 2 is done.** Andreas ran the keys 2 check on kitty → et →
+zellij → bash (2026-10-05): every action reachable in the vi and emacs
+profiles without unlocking zellij. What he found became **tui 8,
+real-chain follow-ups (phase 3), done and ticked**:
 
-| Milestone | State |
-|---|---|
-| core 2, nav 1, nav 2 | done, ticked |
-| nav 3 directories | **done, ticked**: breadcrumbs, target-kinds, and the added up-and-enter. Demo runs over ctl (its find step now names `docs`, not `arch`) |
-| tui 2 navigation UI | **done, ticked**: breadcrumbs bar added; demo runs as a test |
-| tui 3 side panes | **done, ticked**: two-document-views (added), dir pane, history view, pane filter. Demo runs over ctl; typing to filter waits for the prompt (tui 4) |
-| keys 2 profiles | stories done; **milestone not ticked: ⚠️ Andreas's real-chain check** |
+* **P32, one rule for pane keys:** a pane's own key (`t`, `-`, `g h`
+  in vi; `t`, `-`, `H` in emacs) opens it with focus when closed and
+  closes it when open; `esc` in a pane leaves it (focus to the
+  document, pane stays); `T` opens the toc without focus; `w` cycles
+  focus. History stays persistent and keeps `g h`; revisit after use.
+* **P33:** `enter` in a directory shown in the document area (reached
+  by a link) opens the entry under the cursor.
 
-⚠️ **keys 2 real-chain check** (kitty → et → zellij → bash), now
-ready: vi and emacs profiles — scroll, follow a link (`tab`/`enter`,
-hints `f` in vi, `o` in emacs), go back, open and close each pane
-(toc, dir, history: `g h` in vi, `H` in emacs), move in the history
-and pick with `enter`, `esc` out of each pane, quit, without unlocking
-zellij. "Search" cannot be tried until search 1 (phase 3). When it
-passes, tick keys 2 and phase 2 is done.
+Earlier this phase (see `docs/decisions.md`): P29 two kinds of pane
+(the directory is current exactly while the dir pane has focus; a dir
+pane visit adds two history entries), P30 the breadcrumbs bar draws
+`nav.breadcrumbs`, P31 `pane.close name?` and negative `pane.move
+index`.
 
-Decisions this session (all in `docs/decisions.md`; Andreas may
-revisit):
+Andreas's notes from the check, for later:
 
-* **P29, two kinds of pane** (architect, accepted). The directory is
-  the session's current document exactly while the dir pane has focus:
-  focusing it runs `dir.up` (from a file: its directory, cursor on the
-  file), leaving it jumps back to the file at its line and top. History
-  stays lossless, but **each visit to the dir pane adds two history
-  entries**. History and help panes have a client cursor:
-  `pane.move`, `pane.pick` (new). The client keeps two document views.
-  `codeless-tui` may depend on `codeless-nav`. Added stories: nav 3
-  up-and-enter (2), tui 3 two-document-views (3); history-view 3 → 5.
-* **P30**: the breadcrumbs bar draws `nav.breadcrumbs` (path from the
-  project root, then the heading trail), not a chain of follows.
-* **P31**: `pane.close` takes `name?` (the focused pane), so `esc`
-  closes the history pane; `pane.move index` may be negative (`end` is
-  `index=-1`).
-* Smaller: `dir.enter` on an image entry is 1003 `fs.image`; a
-  document outside the project root has breadcrumbs from `/`; the
-  breadcrumbs bar takes the first row, so the document area is the
-  screen less two rows.
+* A zellij-style key line at the bottom, toggleable, showing the keys
+  of the current context (which-key). Phase 3, with `config` (core 3),
+  like the breadcrumbs toggle.
+* Messages already stay until the next successful key; he wants no
+  timeout, so keep it that way.
+* Help screen: tui 4 (`F1`, `g ?`).
+* zellij takes `alt-n`/`alt-p`/`alt-<`/`alt->`; they are aliases only.
 
-Wrinkles found and left:
+Wrinkles left:
 
+* `keys.feed keys="t esc"` in one call resolves `esc` in the context
+  before `t`: the pane layer syncs the key context only between
+  dispatches. Typing is unaffected; scripts and tests feed one key per
+  call around focus changes.
 * In the less profile `esc` is also the prefix of `esc u`, so leaving
   the dir pane with `esc` waits for the key-sequence timeout.
 * After `dir.up` the jump scrolls the selected entry to the pane's top
   row, hiding the entries above it.
-* Several subagents skipped TDD's red step again (tests exist and pass).
-* Still open: `xtask/src/licences.rs` hand-written JSON parser.
+* Subagents often skip TDD's red step; brief them to show it.
+* `xtask/src/licences.rs` hand-written JSON parser.
 
-Fixed in passing: a racy PTY test (`--help` checked text before it had
-arrived; stress hit it once in ten); pane command descriptions named
-error 1005 where the code returns -32602.
+**Next: phase 3** (daily driver, version 0.1). Read the phase-3
+milestone headers for ⚠️ first.
 
 Standing items:
 

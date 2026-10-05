@@ -18,12 +18,12 @@ so that a link to a directory is not a dead end.
 
 ## Acceptance criteria
 
-- [ ] After following a link to a directory, `keys.feed keys="j"` then
+- [x] After following a link to a directory, `keys.feed keys="j"` then
       `keys.feed keys="enter"` opens the entry on the cursor's line,
       and `nav.back` returns to the listing on that entry.
-- [ ] `view.follow` with a focused link in a directory document follows
+- [x] `view.follow` with a focused link in a directory document follows
       the link, as before.
-- [ ] `view.follow` with no focused link in a markdown document is
+- [x] `view.follow` with no focused link in a markdown document is
       still error 1002 `view.no_link`.
 
 ## Execution notes

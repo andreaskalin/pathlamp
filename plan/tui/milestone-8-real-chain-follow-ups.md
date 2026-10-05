@@ -20,6 +20,6 @@ directory.
 ## Stories
 
 * [x] [One rule for pane keys](milestone-8-real-chain-follow-ups/pane-keys.md) — 3 pts
-* [ ] [Enter in a directory document](milestone-8-real-chain-follow-ups/directory-enter.md) — 2 pts
+* [x] [Enter in a directory document](milestone-8-real-chain-follow-ups/directory-enter.md) — 2 pts
 
 Total: 5 pts
