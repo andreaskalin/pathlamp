@@ -85,14 +85,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |jobs: &mut Jobs, p: JobParams| {
             jobs.collect();
-            let number = known(jobs.table(), &p.job)?;
-            let cancelled = jobs
-                .table_mut()
-                .cancel(number)
-                .map_err(|()| not_found(&p.job))?;
-            if let Some(status) = cancelled {
-                jobs.publish_finished(&status);
-            }
+            jobs.cancel(known(jobs.table(), &p.job)?);
             status(jobs, &p.job)
         },
     )?;

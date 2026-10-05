@@ -92,23 +92,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     // The frame fills what the containers leave of the layout width.
     let width = b.width().saturating_sub(b.context_width());
     let (start, end) = (block.source.start.offset, block.source.end.offset);
-    let lines = source_lines(text, start, end);
-    let container = container_prefix(text, start);
-    let lines: Vec<Span> = lines
-        .into_iter()
-        .enumerate()
-        .map(|(i, (s, e))| {
-            (
-                if i == 0 {
-                    s
-                } else {
-                    strip(text, &container, s, e)
-                },
-                e,
-            )
-        })
-        .collect();
-    let (open, close, code) = split_fences(text, &lines, fence);
+    let (open, close, code) = fenced_lines(text, block, fence);
     let rendered: Vec<Vec<Cell>> = code
         .iter()
         .map(|&(s, e)| render(b, &text[s..e], s))
@@ -147,6 +131,46 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         let range = close.unwrap_or((end, end));
         frame_line(b, id, width, glyphs, None, close.is_some(), range);
     }
+}
+
+/// The code lines of the code block `block` of the document `text`:
+/// the byte range of each, without its line ending and without the
+/// prefix of its containers (see the module documentation, Content).
+/// What a highlighter is given, a line at a time.
+pub fn code_lines(text: &str, block: &Block) -> Vec<std::ops::Range<usize>> {
+    let fence = match &block.kind {
+        BlockKind::Code { fence, .. } => fence.as_deref(),
+        _ => None,
+    };
+    let (_, _, code) = fenced_lines(text, block, fence);
+    code.into_iter().map(|(s, e)| s..e).collect()
+}
+
+/// The opening fence, the closing fence and the code lines of `block`,
+/// container prefix taken off every line after the first.
+fn fenced_lines(
+    text: &str,
+    block: &Block,
+    fence: Option<&str>,
+) -> (Option<Span>, Option<Span>, Vec<Span>) {
+    let (start, end) = (block.source.start.offset, block.source.end.offset);
+    let container = container_prefix(text, start);
+    let lines: Vec<Span> = source_lines(text, start, end)
+        .into_iter()
+        .enumerate()
+        .map(|(i, (s, e))| {
+            (
+                if i == 0 {
+                    s
+                } else {
+                    strip(text, &container, s, e)
+                },
+                e,
+            )
+        })
+        .collect();
+    let (open, close, code) = split_fences(text, &lines, fence);
+    (open, close, code.to_vec())
 }
 
 /// One step of the prefix a container puts before its lines.

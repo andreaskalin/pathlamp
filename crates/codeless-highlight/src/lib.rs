@@ -5,10 +5,12 @@
 //! the fixed taxonomy (`codeless_model::TOKEN_CLASSES`), never colours.
 
 mod language;
+mod lazy;
 mod syntect;
 
 pub use codeless_model::{TOKEN_CLASSES, is_token_class};
 pub use language::{LanguageId, resolve_language};
+pub use lazy::{CHECKPOINT_INTERVAL, Checkpointed, chunk_lines, viewport_order};
 pub use syntect::{SyntectHighlighter, SyntectState};
 
 use std::ops::Range;

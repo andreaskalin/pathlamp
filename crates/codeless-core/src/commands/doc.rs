@@ -3,7 +3,7 @@
 
 use std::io;
 
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_model::{Block, Document, DocumentKind, Link, LinkKind, Span};
 use codeless_text::{Pos, Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::open::Open;
+use crate::highlight::Highlights;
+use crate::jobs::Jobs;
 
 #[derive(Deserialize, JsonSchema)]
 struct ParseParams {
@@ -166,6 +168,7 @@ struct LinkEntry {
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     let bus = registry.bus().clone();
     registry.insert_state(Open::default())?;
+    registry.insert_state(Highlights::default())?;
     registry.register(
         CommandSpec::new(
             "doc.parse",
@@ -313,21 +316,24 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "doc.close",
             Layer::Session,
             Stability::Unstable,
             "Closes an open document; without `path`, the current one. If it \
              was current, the most recently opened remaining document becomes \
-             current, or none. Publishes `doc.closed` with the path.",
+             current, or none. Its highlighting, if running, is cancelled. \
+             Publishes `doc.closed` with the path.",
         ),
-        move |open: &mut Open, p: OptionalPath| {
+        move |context: &mut Context<'_, Open>, p: OptionalPath| {
+            let open = context.state_mut();
             let path = match p.path {
                 Some(path) => resolve_lenient(&path),
                 None => current(open)?.path.clone(),
             };
             if open.close(&path) {
+                cancel_highlighting(context, &path);
                 bus.publish("doc.closed", json!({"path": path}));
                 Ok(Empty {})
             } else {
@@ -395,6 +401,17 @@ pub(super) fn load(open: &Open, path: &str) -> Result<Document, Error> {
             Ok(parse_bytes(&key, &bytes))
         }
         None => parse(&key),
+    }
+}
+
+/// Stops the highlighting of the document at `path` and cancels its
+/// job, if one is running.
+fn cancel_highlighting(context: &mut Context<'_, Open>, path: &str) {
+    let stopped = context
+        .other_state::<Highlights>()
+        .and_then(|highlights| highlights.stop(path));
+    if let (Some(n), Some(jobs)) = (stopped, context.other_state::<Jobs>()) {
+        jobs.cancel(n);
     }
 }
 

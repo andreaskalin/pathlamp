@@ -8,6 +8,7 @@
 mod commands;
 pub mod config_files;
 pub mod discovery;
+mod highlight;
 pub mod jobs;
 pub mod runtime;
 mod session;

@@ -88,7 +88,7 @@ impl Worker {
 }
 
 /// The work a job command hands to its worker.
-type Work = Box<dyn FnOnce(&Worker) -> Result<Value, Error> + Send>;
+pub(crate) type Work = Box<dyn FnOnce(&Worker) -> Result<Value, Error> + Send>;
 
 /// Called by a worker after it sends its outcome.
 type Waker = Box<dyn Fn() + Send>;
@@ -124,10 +124,6 @@ impl Jobs {
         &self.table
     }
 
-    pub(crate) fn table_mut(&mut self) -> &mut Table {
-        &mut self.table
-    }
-
     /// Sets what a worker calls once it has reported: the main loop
     /// posts itself an event, and then [`collect`](Jobs::collect)s.
     pub(crate) fn set_waker(&mut self, waker: Waker) {
@@ -135,7 +131,7 @@ impl Jobs {
     }
 
     /// Starts `work` for a job of `command` on a worker thread.
-    fn spawn(&mut self, command: &str, work: Work) -> Handle {
+    pub(crate) fn spawn(&mut self, command: &str, work: Work) -> Handle {
         let (number, cancel) = self.table.start(command);
         let worker = Worker {
             job: id(number),
@@ -158,6 +154,14 @@ impl Jobs {
         Handle {
             job: id(number),
             state: State::Running,
+        }
+    }
+
+    /// Cancels the running job `number`, publishing that it finished;
+    /// a finished or unknown job is left as it is.
+    pub(crate) fn cancel(&mut self, number: u64) {
+        if let Ok(Some(status)) = self.table.cancel(number) {
+            self.publish_finished(&status);
         }
     }
 

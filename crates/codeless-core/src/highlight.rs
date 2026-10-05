@@ -1,0 +1,250 @@
+//! Lazy highlighting of an open document's fenced code blocks, as a
+//! job (`docs/command-api.md`, Jobs). [`start`] returns the job's
+//! handle at once; the worker highlights each block's code a chunk of
+//! [`CHECKPOINT_INTERVAL`] lines at a time, the chunks nearest the
+//! viewport first, and publishes each chunk's token spans as
+//! `doc.progressed`:
+//!
+//! ```json
+//! {"job":"j3","progress":{"path":"/a/README.md","revision":1,
+//!   "first_line":120,"last_line":160,
+//!   "tokens":[{"start":2051,"end":2053,"class":"token.keyword"}]}}
+//! ```
+//!
+//! Lines are the document's, 1-based and inclusive; `start` and `end`
+//! are byte offsets in its text. The job's result says how many code
+//! lines were highlighted. Its command, as `job.status` reports it, is
+//! `doc.highlight`, so it finishes with `doc.finished` too.
+//!
+//! **Where the highlighter lives.** Loading the syntax set costs a
+//! millisecond or two, so it is loaded once per session, not per job:
+//! the [`Highlights`] slot holds it, and the first worker to need it
+//! loads it, off the main thread. Nothing is process-global.
+//!
+//! **Cancellation.** A document's highlighting is cancelled when the
+//! document is closed or highlighted again (a new revision, a new
+//! viewport): the job is `cancelled` at once, and the worker publishes
+//! no further chunk. A worker publishes a chunk only while holding its
+//! job's `live` flag, which [`Highlights::stop`] clears under the same lock, so no
+//! chunk is published once `stop` returns.
+
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use codeless_command::{Error, Registry};
+use codeless_highlight::{
+    CHECKPOINT_INTERVAL, Checkpointed, LanguageId, SyntectHighlighter, SyntectState, chunk_lines,
+    resolve_language, viewport_order,
+};
+use codeless_model::{Block, BlockKind, Document};
+use serde_json::{Value, json};
+
+use crate::commands::Open;
+use crate::jobs::{Handle, Jobs, Worker, number};
+
+/// The command a highlighting job reports.
+const COMMAND: &str = "doc.highlight";
+
+/// The session's highlighting: its highlighter, loaded on first use,
+/// and the job running for each document.
+#[derive(Default)]
+pub(crate) struct Highlights {
+    highlighter: Arc<OnceLock<SyntectHighlighter>>,
+    running: HashMap<String, Running>,
+}
+
+/// A document's highlighting job.
+struct Running {
+    job: String,
+    /// Cleared by [`Highlights::stop`]; a chunk is published only while it is set.
+    live: Arc<Mutex<bool>>,
+}
+
+/// Starts highlighting the code blocks of the open document `path`
+/// (`None`: the current one), nearest the 1-based document lines
+/// `viewport` first. A job already highlighting that document is
+/// cancelled first.
+pub(crate) fn start(
+    registry: &mut Registry,
+    path: Option<&str>,
+    viewport: Option<Range<usize>>,
+) -> Result<Handle, Error> {
+    let open = registry
+        .state::<Open>()
+        .expect("the session slot is inserted at registration");
+    let document = match path {
+        Some(path) => open.get(path).ok_or_else(|| {
+            Error::not_found("doc.not_open", format!("`{path}` is not open"))
+                .with_data("path", path.into())
+        })?,
+        None => open
+            .current()
+            .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))?,
+    }
+    .clone();
+    let highlights = registry
+        .state_mut::<Highlights>()
+        .expect("the highlighting slot is inserted at registration");
+    let stopped = highlights.stop(&document.path);
+    let highlighter = Arc::clone(&highlights.highlighter);
+    let live = Arc::new(Mutex::new(true));
+    let path = document.path.clone();
+    let work = {
+        let live = Arc::clone(&live);
+        move |worker: &Worker| {
+            let highlighter = highlighter.get_or_init(SyntectHighlighter::new);
+            run(highlighter, &document, viewport, worker, &live)
+        }
+    };
+    let jobs = registry
+        .state_mut::<Jobs>()
+        .expect("the jobs slot is inserted at registration");
+    if let Some(n) = stopped {
+        jobs.cancel(n);
+    }
+    let handle = jobs.spawn(COMMAND, Box::new(work));
+    registry
+        .state_mut::<Highlights>()
+        .expect("the highlighting slot is inserted at registration")
+        .running
+        .insert(
+            path,
+            Running {
+                job: handle.job.clone(),
+                live,
+            },
+        );
+    Ok(handle)
+}
+
+impl Highlights {
+    /// Stops the highlighting of the document at `path`, if any: its
+    /// worker publishes nothing more. Returns the job's number, for the
+    /// caller to cancel it in [`Jobs`].
+    pub(crate) fn stop(&mut self, path: &str) -> Option<u64> {
+        let running = self.running.remove(path)?;
+        *running.live.lock().unwrap_or_else(|e| e.into_inner()) = false;
+        number(&running.job)
+    }
+}
+
+/// A code block to highlight: its language, and its code lines as byte
+/// ranges of the document text with the 0-based document line of each.
+struct Unit {
+    language: LanguageId,
+    lines: Vec<Range<usize>>,
+    doc_lines: Vec<usize>,
+}
+
+/// The worker: highlights every chunk of every unit in viewport order.
+fn run(
+    highlighter: &SyntectHighlighter,
+    document: &Document,
+    viewport: Option<Range<usize>>,
+    worker: &Worker,
+    live: &Mutex<bool>,
+) -> Result<Value, Error> {
+    let text = document.text.text();
+    let units = units(document);
+    let mut caches: Vec<Checkpointed<SyntectState>> = units
+        .iter()
+        .map(|u| Checkpointed::new(u.language))
+        .collect();
+    // Every chunk: its unit, its code lines, its 1-based document lines.
+    let chunks: Vec<(usize, Range<usize>, Range<usize>)> = units
+        .iter()
+        .enumerate()
+        .flat_map(|(i, unit)| {
+            chunk_lines(unit.lines.len(), CHECKPOINT_INTERVAL)
+                .into_iter()
+                .map(move |lines| {
+                    let first = unit.doc_lines[lines.start] + 1;
+                    let last = unit.doc_lines[lines.end - 1] + 1;
+                    (i, lines, first..last + 1)
+                })
+        })
+        .collect();
+    let spans: Vec<Range<usize>> = chunks.iter().map(|(_, _, d)| d.clone()).collect();
+    let code: Vec<Vec<&str>> = units
+        .iter()
+        .map(|u| u.lines.iter().map(|r| &text[r.clone()]).collect())
+        .collect();
+    let mut highlighted = 0;
+    for at in viewport_order(&spans, viewport.as_ref()) {
+        let (i, lines, doc) = &chunks[at];
+        let unit = &units[*i];
+        let classes = caches[*i].highlight(highlighter, &code[*i], lines.clone());
+        let tokens: Vec<Value> = lines
+            .clone()
+            .zip(classes)
+            .flat_map(|(line, spans)| {
+                let base = unit.lines[line].start;
+                spans.into_iter().map(move |s| {
+                    json!({"start": base + s.range.start, "end": base + s.range.end, "class": s.class})
+                })
+            })
+            .collect();
+        let live = live.lock().unwrap_or_else(|e| e.into_inner());
+        if !*live || worker.is_cancelled() {
+            return Err(Error::cancelled(
+                "job.cancelled",
+                "highlighting was cancelled",
+            ));
+        }
+        worker.progress(json!({
+            "path": document.path,
+            "revision": document.revision,
+            "first_line": doc.start,
+            "last_line": doc.end - 1,
+            "tokens": tokens,
+        }));
+        drop(live);
+        highlighted += lines.len();
+    }
+    Ok(json!({
+        "path": document.path,
+        "revision": document.revision,
+        "lines": highlighted,
+    }))
+}
+
+/// The fenced code blocks of `document` whose language is known, in
+/// document order.
+fn units(document: &Document) -> Vec<Unit> {
+    let mut blocks = Vec::new();
+    code_blocks(&document.blocks, &mut blocks);
+    let store = &document.text;
+    blocks
+        .into_iter()
+        .filter_map(|block| {
+            let BlockKind::Code {
+                lang: Some(lang), ..
+            } = &block.kind
+            else {
+                return None;
+            };
+            let language = resolve_language(lang)?;
+            let lines = codeless_layout::code_lines(store.text(), block);
+            let doc_lines = lines
+                .iter()
+                .map(|r| store.offset_to_pos(r.start).map_or(0, |p| p.line - 1))
+                .collect();
+            Some(Unit {
+                language,
+                lines,
+                doc_lines,
+            })
+        })
+        .filter(|unit| !unit.lines.is_empty())
+        .collect()
+}
+
+fn code_blocks<'a>(blocks: &'a [Block], out: &mut Vec<&'a Block>) {
+    for block in blocks {
+        if matches!(block.kind, BlockKind::Code { .. }) {
+            out.push(block);
+        }
+        code_blocks(&block.children, out);
+    }
+}

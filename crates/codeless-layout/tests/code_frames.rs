@@ -522,3 +522,26 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn code_lines_are_the_lines_between_the_fences_without_container_prefix() {
+    let md = "> ```rust\n> fn a() {}\n>\n> let b = 1;\n> ```\n";
+    let d = doc(md);
+    let block = &d.blocks[0].children[0];
+    let lines: Vec<&str> = codeless_layout::code_lines(md, block)
+        .into_iter()
+        .map(|r| &md[r])
+        .collect();
+    assert_eq!(lines, vec!["fn a() {}", "", "let b = 1;"]);
+}
+
+#[test]
+fn code_lines_of_an_unclosed_block_run_to_its_end() {
+    let md = "```\nx\ny";
+    let d = doc(md);
+    let lines: Vec<&str> = codeless_layout::code_lines(md, &d.blocks[0])
+        .into_iter()
+        .map(|r| &md[r])
+        .collect();
+    assert_eq!(lines, vec!["x", "y"]);
+}

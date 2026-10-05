@@ -1,5 +1,6 @@
 //! The session: the registry and every command in it.
 
+use std::ops::Range;
 use std::time::Duration;
 
 use codeless_command::{Error, Registry};
@@ -11,7 +12,8 @@ use codeless_model::{Document, Location};
 
 use crate::commands::{self, Closed, KeyFeed, Open, Ran, Register};
 use crate::config_files::{ConfigIssue, ConfigLoad};
-use crate::jobs::Jobs;
+use crate::highlight;
+use crate::jobs::{Handle, Jobs};
 
 /// A core instance. `codeless run` builds one per process and drops it
 /// on exit; nothing in it outlives the process.
@@ -155,6 +157,21 @@ impl Session {
     /// keep serving, such as `codeless run --wait`.
     pub fn wait_job(&mut self, job: &str, timeout: Option<Duration>) -> Result<Value, Error> {
         self.jobs().wait(job, timeout)
+    }
+
+    /// Starts highlighting the code blocks of the open document `path`
+    /// (`None`: the current one) as a job, and returns its handle at
+    /// once. The chunks nearest `viewport`, 1-based document lines with
+    /// the end excluded, are highlighted first; each arrives as a
+    /// `doc.progressed` event with its token spans. A job already
+    /// highlighting the document is cancelled, as closing the document
+    /// cancels this one. 1001 when the document is not open.
+    pub fn highlight(
+        &mut self,
+        path: Option<&str>,
+        viewport: Option<Range<usize>>,
+    ) -> Result<Handle, Error> {
+        highlight::start(&mut self.registry, path, viewport)
     }
 
     fn jobs(&mut self) -> &mut Jobs {

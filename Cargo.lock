@@ -228,7 +228,9 @@ dependencies = [
  "codeless-command",
  "codeless-config",
  "codeless-fs",
+ "codeless-highlight",
  "codeless-keymap",
+ "codeless-layout",
  "codeless-markdown",
  "codeless-model",
  "codeless-nav",
@@ -254,6 +256,7 @@ name = "codeless-highlight"
 version = "0.1.0"
 dependencies = [
  "codeless-model",
+ "proptest",
  "syntect",
  "two-face",
 ]
