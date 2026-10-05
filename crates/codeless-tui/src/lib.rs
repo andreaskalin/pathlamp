@@ -22,6 +22,7 @@
 //! * `dir_pane`: the directory pane, where the current directory is
 //!   drawn while the pane has focus.
 //! * `history`: the history pane, with a cursor of its own.
+//! * [`prompt`]: the prompt's line, and `prompt.edit` that edits it.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
 //! * `resize`: `view.resize`, the virtual client's size.
 //! * `style`: theme styles into ratatui cell styles and back.
@@ -45,6 +46,7 @@ mod link;
 mod motion;
 pub mod pane;
 mod pane_filter;
+pub mod prompt;
 mod record;
 mod redraw;
 mod resize;
@@ -57,4 +59,5 @@ pub use client::{Client, Redraw};
 pub use codeless_core::runtime::Turn;
 pub use front_end::{Event, EventLoop, Viewing};
 pub use hints::DEFAULT_ALPHABET;
+pub use prompt::{PromptKind, PromptState};
 pub use view::{Size, ViewState, register};

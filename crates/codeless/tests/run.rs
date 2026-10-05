@@ -394,6 +394,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "pane.pick",
             "pane.resize",
             "pane.toggle",
+            "prompt.edit",
             "rpc.discover",
             "rpc.ping",
             "search.abort",

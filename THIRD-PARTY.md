@@ -166,6 +166,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | toml_datetime | 1.1.1+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_parser | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_writer | 1.1.2+spec-1.1.0 | MIT OR Apache-2.0 |
+| tui-input | 0.15.5 | MIT |
 | two-face | 0.4.5 | MIT OR Apache-2.0 |
 | typed-arena | 2.0.2 | MIT |
 | unarray | 0.1.4 | MIT OR Apache-2.0 |

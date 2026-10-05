@@ -117,3 +117,45 @@ hints = [
     ["<char>", "hints.type key={char}"],
     ["esc", "hints.cancel"],
 ]
+
+# The prompt: emacs-style line editing, the same in every profile
+# (base.toml is the document only, so each profile file carries it).
+# Printable keys are inserted (`<char>` does not match a space, so that
+# is its own row); every action has a key without ctrl or alt, and the
+# shell and emacs chords are aliases. `ctrl-h` means what `backspace`
+# does.
+prompt = [
+    ["<char>", "prompt.edit action=insert text={char}"],
+    ["space", "prompt.edit action=insert text=\" \""],
+    ["left", "prompt.edit action=move_char direction=back"],
+    ["ctrl-b", "prompt.edit action=move_char direction=back"],
+    ["right", "prompt.edit action=move_char direction=forward"],
+    ["ctrl-f", "prompt.edit action=move_char direction=forward"],
+    ["shift-left", "prompt.edit action=move_word direction=back"],
+    ["alt-b", "prompt.edit action=move_word direction=back"],
+    ["shift-right", "prompt.edit action=move_word direction=forward"],
+    ["alt-f", "prompt.edit action=move_word direction=forward"],
+    ["home", "prompt.edit action=move_line direction=back"],
+    ["ctrl-a", "prompt.edit action=move_line direction=back"],
+    ["end", "prompt.edit action=move_line direction=forward"],
+    ["ctrl-e", "prompt.edit action=move_line direction=forward"],
+    ["backspace", "prompt.edit action=delete_char direction=back"],
+    ["ctrl-h", "prompt.edit action=delete_char direction=back"],
+    ["delete", "prompt.edit action=delete_char direction=forward"],
+    ["ctrl-d", "prompt.edit action=delete_char direction=forward"],
+    ["shift-backspace", "prompt.edit action=delete_word_back"],
+    ["ctrl-w", "prompt.edit action=delete_word_back"],
+    ["alt-backspace", "prompt.edit action=delete_word_back"],
+    ["shift-delete", "prompt.edit action=kill_line direction=forward"],
+    ["ctrl-k", "prompt.edit action=kill_line direction=forward"],
+    ["shift-home", "prompt.edit action=kill_to_start"],
+    ["ctrl-u", "prompt.edit action=kill_to_start"],
+    ["shift-insert", "prompt.edit action=yank"],
+    ["ctrl-y", "prompt.edit action=yank"],
+    ["f2", "prompt.edit action=transpose"],
+    ["ctrl-t", "prompt.edit action=transpose"],
+    ["up", "prompt.edit action=history direction=back"],
+    ["ctrl-p", "prompt.edit action=history direction=back"],
+    ["down", "prompt.edit action=history direction=forward"],
+    ["ctrl-n", "prompt.edit action=history direction=forward"],
+]
