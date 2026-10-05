@@ -139,6 +139,7 @@ mod files {
             load(ConfigSpec {
                 file: Some(path.to_path_buf()),
                 profiles: Vec::new(),
+                ..ConfigSpec::default()
             }),
         )
     }
@@ -237,6 +238,7 @@ mod profiles {
             load(ConfigSpec {
                 file: Some(dir.join("config.toml")),
                 profiles: profiles.iter().map(|p| (*p).to_owned()).collect(),
+                ..ConfigSpec::default()
             }),
         )
     }
@@ -407,5 +409,132 @@ mod profiles {
         call(&mut s, "config.reload", json!({}));
         assert_eq!(get(&mut s, "view.wrap"), json!(true));
         assert_eq!(source(&mut s, "view.wrap")["layer"], "runtime");
+    }
+}
+
+mod environment_and_settings {
+    use std::fs;
+    use std::sync::{Arc, Mutex};
+
+    use codeless_core::Session;
+    use codeless_core::config_files::{ConfigSpec, Environment, load};
+    use serde_json::{Value, json};
+
+    use super::call;
+
+    fn fixed(value: &str) -> Environment {
+        let value = value.to_owned();
+        Arc::new(move || Some(value.clone()))
+    }
+
+    fn session(spec: ConfigSpec) -> Session {
+        Session::with_config(&[], load(spec))
+    }
+
+    fn get(session: &mut Session, name: &str) -> Value {
+        call(session, "config.get", json!({"name": name}))
+    }
+
+    fn layer(session: &mut Session, name: &str) -> Value {
+        let all = call(session, "config.sources", json!({}));
+        all["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == name)
+            .unwrap()["layer"]
+            .clone()
+    }
+
+    #[test]
+    fn a_flag_in_the_environment_sets_its_option_and_names_its_layer() {
+        let mut s = session(ConfigSpec {
+            environment: Some(fixed("-NS")),
+            ..ConfigSpec::default()
+        });
+        assert_eq!(get(&mut s, "view.line_numbers"), json!(true));
+        assert_eq!(get(&mut s, "view.wrap"), json!(false));
+        assert_eq!(layer(&mut s, "view.line_numbers"), "environment");
+        assert_eq!(layer(&mut s, "view.raw_control"), "built-in");
+        assert!(s.config_issues().is_empty());
+    }
+
+    #[test]
+    fn the_environment_wins_over_a_file_and_loses_to_the_command_line() {
+        let dir = std::env::temp_dir().join(format!("codeless-env-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.toml");
+        fs::write(&file, "view.wrap = true\nview.line_numbers = false\n").unwrap();
+        let mut spec = ConfigSpec {
+            file: Some(file),
+            environment: Some(fixed("-NS")),
+            ..ConfigSpec::default()
+        };
+        let mut s = session(spec.clone());
+        assert_eq!(get(&mut s, "view.wrap"), json!(false));
+        assert_eq!(layer(&mut s, "view.wrap"), "environment");
+        spec.settings = vec!["view.wrap=true".to_owned()];
+        let mut s = session(spec);
+        assert_eq!(get(&mut s, "view.wrap"), json!(true));
+        assert_eq!(layer(&mut s, "view.wrap"), "command-line");
+        assert_eq!(layer(&mut s, "view.line_numbers"), "environment");
+    }
+
+    #[test]
+    fn an_unknown_flag_is_one_issue_naming_codeless_and_the_rest_applies() {
+        let mut s = session(ConfigSpec {
+            environment: Some(fixed("-NZ -Z")),
+            ..ConfigSpec::default()
+        });
+        let issues = s.config_issues();
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].line, None);
+        assert!(
+            issues[0].to_string().starts_with("CODELESS: "),
+            "{}",
+            issues[0]
+        );
+        assert!(issues[0].message.contains("-Z"));
+        assert_eq!(get(&mut s, "view.line_numbers"), json!(true));
+    }
+
+    #[test]
+    fn a_bad_set_is_an_issue_and_startup_proceeds() {
+        let mut s = session(ConfigSpec {
+            settings: vec![
+                "view.wrap=3".into(),
+                "nope=1".into(),
+                "view.line_numbers=true".into(),
+            ],
+            ..ConfigSpec::default()
+        });
+        let issues = s.config_issues();
+        assert_eq!(issues.len(), 2, "{issues:?}");
+        assert!(
+            issues[0].to_string().starts_with("--set: "),
+            "{}",
+            issues[0]
+        );
+        assert_eq!(get(&mut s, "view.wrap"), json!(true));
+        assert_eq!(get(&mut s, "view.line_numbers"), json!(true));
+    }
+
+    #[test]
+    fn reload_reads_the_environment_again_and_reports_its_problems() {
+        let current = Arc::new(Mutex::new(String::from("-N")));
+        let shared = Arc::clone(&current);
+        let mut s = session(ConfigSpec {
+            environment: Some(Arc::new(move || Some(shared.lock().unwrap().clone()))),
+            ..ConfigSpec::default()
+        });
+        assert_eq!(get(&mut s, "view.line_numbers"), json!(true));
+        *current.lock().unwrap() = "-SZ".to_owned();
+        let reloaded = call(&mut s, "config.reload", json!({}));
+        let failures = reloaded["failures"].as_array().unwrap();
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert_eq!(failures[0]["file"], "CODELESS");
+        assert_eq!(get(&mut s, "view.line_numbers"), json!(false));
+        assert_eq!(get(&mut s, "view.wrap"), json!(false));
     }
 }

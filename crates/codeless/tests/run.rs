@@ -15,6 +15,7 @@ fn run_with_stdin(args: &[&str], stdin: &str) -> Output {
         .arg("run")
         .args(args)
         .current_dir(repo_root())
+        .env_remove("CODELESS")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -640,6 +641,7 @@ mod config_files {
             .env("HOME", dir)
             .env("XDG_CONFIG_HOME", dir.join("xdg"))
             .env_remove("CODELESS_CONFIG")
+            .env_remove("CODELESS")
             .envs(env.iter().copied())
             .stdin(Stdio::null())
             .output()
@@ -748,5 +750,108 @@ mod config_files {
             listed["options"].as_array().unwrap().len(),
             sources["sources"].as_array().unwrap().len()
         );
+    }
+
+    fn get(dir: &Path, pre: &[&str], env: &[(&str, &str)], name: &str) -> Value {
+        let output = run_in(dir, pre, env, &["config.get", &format!("name={name}")]);
+        assert_eq!(output.status.code(), Some(0));
+        stdout_json(&output)
+    }
+
+    #[test]
+    fn codeless_flags_set_their_options() {
+        let dir = scratch("flags");
+        let env = [("CODELESS", "-N")];
+        assert_eq!(get(&dir, &[], &env, "view.line_numbers"), json!(true));
+        assert_eq!(get(&dir, &[], &[], "view.line_numbers"), json!(false));
+        let env = [("CODELESS", "-NS")];
+        assert_eq!(get(&dir, &[], &env, "view.line_numbers"), json!(true));
+        assert_eq!(get(&dir, &[], &env, "view.wrap"), json!(false));
+    }
+
+    #[test]
+    fn an_unknown_flag_starts_anyway_and_is_reported_once() {
+        let dir = scratch("unknown");
+        let env = [("CODELESS", "-NZ")];
+        let output = run_in(&dir, &[], &env, &["config.get", "name=view.line_numbers"]);
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(stdout_json(&output), json!(true));
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(stderr.matches("-Z").count(), 1, "{stderr}");
+        assert!(stderr.starts_with("codeless: CODELESS: "), "{stderr}");
+    }
+
+    #[test]
+    fn the_command_line_overrides_the_environment() {
+        let dir = scratch("override");
+        let env = [("CODELESS", "-S")];
+        assert_eq!(get(&dir, &[], &env, "view.wrap"), json!(false));
+        let pre = ["--set", "view.wrap=true"];
+        assert_eq!(get(&dir, &pre, &env, "view.wrap"), json!(true));
+        let output = run_in(&dir, &pre, &env, &["config.sources"]);
+        let sources = stdout_json(&output);
+        let layer = |name: &str| {
+            sources["sources"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["name"] == name)
+                .unwrap()["layer"]
+                .clone()
+        };
+        assert_eq!(layer("view.wrap"), "command-line");
+    }
+
+    #[test]
+    fn sources_tell_the_environment_from_a_file() {
+        let dir = scratch("sources");
+        fs::write(dir.join("xdg/codeless/config.toml"), "view.wrap = false\n").unwrap();
+        let env = [("CODELESS", "-N")];
+        let output = run_in(&dir, &[], &env, &["config.sources"]);
+        let sources = stdout_json(&output);
+        let find = |name: &str| {
+            sources["sources"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["name"] == name)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(find("view.line_numbers")["layer"], "environment");
+        assert!(find("view.line_numbers").get("file").is_none());
+        assert_eq!(find("view.wrap")["layer"], "user");
+    }
+
+    #[test]
+    fn a_bad_set_is_reported_on_stderr_and_startup_proceeds() {
+        let dir = scratch("badset");
+        let output = run_in(
+            &dir,
+            &["--set", "view.wrap=3"],
+            &[],
+            &["config.get", "name=view.wrap"],
+        );
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(stdout_json(&output), json!(true));
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(stderr.starts_with("codeless: --set: "), "{stderr}");
+    }
+
+    #[test]
+    fn raw_control_flag_does_not_let_an_escape_through() {
+        let dir = scratch("raw");
+        let fixture = repo_root().join("fixtures/hostile/escape-sequences.txt");
+        let path = format!("path={}", fixture.display());
+        let env = [("CODELESS", "-R")];
+        assert_eq!(get(&dir, &[], &env, "view.raw_control"), json!(true));
+        for extra in [None, Some("--raw")] {
+            let mut args = vec!["doc.text", path.as_str()];
+            args.extend(extra);
+            let output = run_in(&dir, &[], &env, &args);
+            assert_eq!(output.status.code(), Some(0));
+            assert!(!output.stdout.is_empty());
+            assert_terminal_safe(&output.stdout, "doc.text with CODELESS=-R");
+        }
     }
 }

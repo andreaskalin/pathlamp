@@ -61,7 +61,7 @@ struct OptionList {
 #[derive(Serialize, JsonSchema)]
 struct SourceEntry {
     name: String,
-    /// `built-in`, `base`, `profile`, `user`, `command-line` or `runtime`.
+    /// `built-in`, `base`, `profile`, `user`, `environment`, `command-line` or `runtime`.
     layer: &'static str,
     /// The file the value was read from, for `base`, `profile` and
     /// `user`.
@@ -152,7 +152,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Lists, for every option in the order of `config.list`, the layer \
              its effective value came from: `built-in`, `base`, `profile`, \
-             `user`, `command-line` or `runtime`, and for a file layer the \
+             `user`, `environment`, `command-line` or `runtime`, and for a file layer the \
              `file` and the `line` of the value.",
         ),
         |config: &mut ConfigLoad, _: NoParams| {
@@ -184,9 +184,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "config.reload",
             Layer::Session,
             Stability::Unstable,
-            "Reads the base, profile and user files again; values set with \
-             `config.set` are kept. Returns `failures`, one per problem found \
-             with `file`, `line` and `message`; a file that is broken falls \
+            "Reads the base, profile and user files and `CODELESS` again; \
+             values set with `config.set` are kept. Returns `failures`, one \
+             per problem found with `file` (for `CODELESS` or `--set`, that \
+             name), `line` and `message`; a file that is broken falls \
              back to the layer below for the options it does not set \
              validly. Session state and open documents are untouched.",
         ),

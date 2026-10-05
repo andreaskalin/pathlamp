@@ -15,6 +15,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod env;
 mod file;
 
 pub use file::{Issue, config_file};
@@ -29,8 +30,8 @@ pub enum FileLayer {
 }
 
 /// Where an option's effective value came from. The layers, later
-/// winning: built-in defaults, base, profile, user file, command line,
-/// runtime (`config.set`).
+/// winning: built-in defaults, base, profile, user file, environment
+/// (`CODELESS`), command line, runtime (`config.set`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     BuiltIn,
@@ -40,6 +41,7 @@ pub enum Source {
         /// The 1-based line of the value.
         line: usize,
     },
+    Environment,
     CommandLine,
     Runtime,
 }
@@ -55,6 +57,7 @@ impl Source {
                 FileLayer::Profile => "profile",
                 FileLayer::User => "user",
             },
+            Source::Environment => "environment",
             Source::CommandLine => "command-line",
             Source::Runtime => "runtime",
         }
@@ -67,6 +70,15 @@ impl Source {
 enum ProfileNames {
     One(String),
     Many(Vec<String>),
+}
+
+/// The value of `search.case`: how letter case counts in a search.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum CaseMode {
+    Sensitive,
+    Insensitive,
+    Smart,
 }
 
 /// One option as `config.list` reports it.
@@ -127,6 +139,39 @@ impl Options {
             "view.wrap",
             true,
             "Wrap long lines to the width of the view.",
+        );
+        options.register(
+            "view.line_numbers",
+            false,
+            "Show line numbers in the view. Not yet in effect.",
+        );
+        options.register(
+            "view.raw_control",
+            false,
+            "Allow raw control characters through at the display level \
+             (`-R`). It never bypasses sanitising: a viewed file cannot \
+             emit an escape sequence whatever this is. It has no effect on \
+             terminal output yet.",
+        );
+        options.register(
+            "search.case",
+            CaseMode::Smart,
+            "How letter case counts in a search: `sensitive`, \
+             `insensitive`, or `smart` (ignore case unless the pattern has \
+             an upper-case letter). Not yet in effect.",
+        );
+        options.register(
+            "term.quit_if_one_screen",
+            false,
+            "Quit at once when the content fits one screen. Not yet in \
+             effect.",
+        );
+        options.register(
+            "term.alternate_screen",
+            true,
+            "Draw on the terminal's alternate screen, leaving the \
+             scrollback as it was; false draws in place. Not yet in \
+             effect.",
         );
         options
     }

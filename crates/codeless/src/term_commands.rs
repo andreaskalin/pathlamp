@@ -9,7 +9,7 @@
 //! 1006.
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_config::config_file;
@@ -49,10 +49,20 @@ pub fn set_profile_flags(names: Vec<String>) {
     let _ = PROFILE_FLAGS.set(names);
 }
 
+/// The `--set` flags, set once by `main`.
+static SET_FLAGS: OnceLock<Vec<String>> = OnceLock::new();
+
+/// Records the `--set NAME=VALUE` assignments for this process; the
+/// first call wins.
+pub fn set_set_flags(assignments: Vec<String>) {
+    let _ = SET_FLAGS.set(assignments);
+}
+
 /// A session with core's commands, the terminal commands and the view
 /// commands, configured from the configuration file: `--config`, else
 /// `$CODELESS_CONFIG`, else the XDG location, with the base and profile
-/// files beside it and the `--profile` names. A broken file does not
+/// files beside it and the `--profile` names, then `$CODELESS` and the
+/// `--set` assignments over them. A broken file does not
 /// stop the session; see [`Session::config_issues`].
 pub fn session() -> Session {
     let path = config_file(CONFIG_FLAG.get().map(PathBuf::as_path), |name| {
@@ -64,6 +74,10 @@ pub fn session() -> Session {
         load(ConfigSpec {
             file: path,
             profiles,
+            environment: Some(Arc::new(|| {
+                std::env::var_os("CODELESS").map(|v| v.to_string_lossy().into_owned())
+            })),
+            settings: SET_FLAGS.get().cloned().unwrap_or_default(),
         }),
     )
 }

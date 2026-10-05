@@ -46,6 +46,11 @@ struct Cli {
     /// winning. Replaces the `profile` setting.
     #[arg(long, global = true, value_name = "NAME")]
     profile: Vec<String>,
+    /// Set the option NAME to VALUE, over the file and `$CODELESS`
+    /// layers; VALUE is JSON, or a plain string when it is not. Repeat
+    /// for several.
+    #[arg(long, global = true, value_name = "NAME=VALUE")]
+    set: Vec<String>,
     /// Open no control socket.
     #[arg(long)]
     no_socket: bool,
@@ -189,6 +194,7 @@ fn main() -> ExitCode {
         color,
         config,
         profile,
+        set,
         no_socket,
         session,
         mode,
@@ -198,6 +204,7 @@ fn main() -> ExitCode {
         term_commands::set_config_flag(config);
     }
     term_commands::set_profile_flags(profile);
+    term_commands::set_set_flags(set);
     term_commands::set_overrides(Overrides {
         color,
         ..Overrides::default()

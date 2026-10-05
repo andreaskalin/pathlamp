@@ -6,6 +6,7 @@
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use codeless_config::{FileLayer, Options, Source};
 use serde_json::json;
@@ -13,6 +14,8 @@ use serde_json::json;
 /// One problem found while loading a configuration file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigIssue {
+    /// The file; for a problem in the environment or on the command
+    /// line, the name of that origin instead: `CODELESS` or `--set`.
     pub file: PathBuf,
     /// The 1-based line, when the problem is on one (not when the file
     /// could not be read).
@@ -30,13 +33,23 @@ impl std::fmt::Display for ConfigIssue {
     }
 }
 
+/// Looks up the value of `CODELESS`. It is called again on every
+/// reload, so the environment layer follows the caller's environment.
+pub type Environment = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
 /// What to load: the user file, whose directory holds `base.toml` and
-/// `profiles/NAME.toml`, and the profiles `--profile` asked for.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// `profiles/NAME.toml`, the profiles `--profile` asked for, the
+/// environment and the `--set` assignments.
+#[derive(Clone, Default)]
 pub struct ConfigSpec {
     pub file: Option<PathBuf>,
     /// Replaces the `profile` option when not empty.
     pub profiles: Vec<String>,
+    /// Where the value of `CODELESS` comes from, if anywhere.
+    pub environment: Option<Environment>,
+    /// `--set` assignments, `NAME=VALUE`, applied last of the startup
+    /// layers.
+    pub settings: Vec<String>,
 }
 
 /// The options after loading, what went wrong on the way, and what to
@@ -83,12 +96,20 @@ fn apply_file(options: &mut Options, path: &Path, layer: FileLayer, issues: &mut
     }
 }
 
+fn origin_issue(origin: &str, message: String) -> ConfigIssue {
+    ConfigIssue {
+        file: PathBuf::from(origin),
+        line: None,
+        message,
+    }
+}
+
 fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\'])
 }
 
 /// The options with the layers applied: built-in defaults, base, named
-/// profiles, user file, command line. No file anywhere is no
+/// profiles, user file, environment, command line. No file anywhere is no
 /// configuration and no issue.
 pub fn load(spec: ConfigSpec) -> ConfigLoad {
     let mut issues = Vec::new();
@@ -139,6 +160,20 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
     }
     if let Some(user) = &spec.file {
         apply_file(&mut options, user, FileLayer::User, &mut issues);
+    }
+    let from_env = spec.environment.as_ref().and_then(|lookup| lookup());
+    if let Some(value) = from_env {
+        issues.extend(
+            options
+                .apply_env_flags(&value)
+                .into_iter()
+                .map(|message| origin_issue("CODELESS", message)),
+        );
+    }
+    for assignment in &spec.settings {
+        if let Err(message) = options.apply_assignment(assignment) {
+            issues.push(origin_issue("--set", message));
+        }
     }
     if !spec.profiles.is_empty() {
         options
