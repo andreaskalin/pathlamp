@@ -3,7 +3,6 @@
 use std::time::Duration;
 
 use codeless_command::{Error, Registry};
-use codeless_config::Options;
 use serde_json::Value;
 
 use codeless_keymap::Key;
@@ -43,20 +42,19 @@ impl Session {
         let mut session = Self::with_extensions(extensions);
         *session
             .registry
-            .state_mut::<Options>()
-            .expect("the options slot is inserted at registration") = config.options;
-        *session
-            .registry
-            .state_mut::<Vec<ConfigIssue>>()
-            .expect("the issues slot is inserted at registration") = config.issues;
+            .state_mut::<ConfigLoad>()
+            .expect("the configuration slot is inserted at registration") = config;
         session
     }
 
-    /// What went wrong loading the configuration file at startup.
+    /// What went wrong loading the configuration files, at startup or on
+    /// the last `config.reload`.
     pub fn config_issues(&self) -> &[ConfigIssue] {
-        self.registry
-            .state::<Vec<ConfigIssue>>()
-            .expect("the issues slot is inserted at registration")
+        &self
+            .registry
+            .state::<ConfigLoad>()
+            .expect("the configuration slot is inserted at registration")
+            .issues
     }
 
     /// Runs one command; see [`Registry::dispatch`].

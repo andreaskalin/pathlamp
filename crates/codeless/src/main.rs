@@ -40,6 +40,12 @@ struct Cli {
     /// else `~/.config/codeless/config.toml`).
     #[arg(long, global = true, value_name = "PATH")]
     config: Option<std::path::PathBuf>,
+
+    /// Layer the profile NAME (`profiles/NAME.toml` in the configuration
+    /// directory) over the base file; repeat to layer several, later
+    /// winning. Replaces the `profile` setting.
+    #[arg(long, global = true, value_name = "NAME")]
+    profile: Vec<String>,
     /// Open no control socket.
     #[arg(long)]
     no_socket: bool,
@@ -182,6 +188,7 @@ fn main() -> ExitCode {
         no_query: _,
         color,
         config,
+        profile,
         no_socket,
         session,
         mode,
@@ -190,6 +197,7 @@ fn main() -> ExitCode {
     if let Some(config) = config {
         term_commands::set_config_flag(config);
     }
+    term_commands::set_profile_flags(profile);
     term_commands::set_overrides(Overrides {
         color,
         ..Overrides::default()

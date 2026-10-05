@@ -3,14 +3,18 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use codeless_config::{Options, config_file};
+use codeless_config::{FileLayer, Options, Source, config_file};
 use proptest::prelude::*;
 use serde_json::json;
 
 #[test]
 fn a_top_level_key_and_a_table_both_set_a_dotted_option() {
     let mut options = Options::builtin();
-    let issues = options.apply_toml("view.wrap = false\n[tui]\nbreadcrumbs = false\n");
+    let issues = options.apply_toml(
+        "view.wrap = false\n[tui]\nbreadcrumbs = false\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
     assert_eq!(issues, []);
     assert_eq!(options.get("view.wrap").unwrap(), &json!(false));
     assert_eq!(options.get("tui.breadcrumbs").unwrap(), &json!(false));
@@ -19,7 +23,11 @@ fn a_top_level_key_and_a_table_both_set_a_dotted_option() {
 #[test]
 fn invalid_toml_changes_nothing_and_reports_its_line() {
     let mut options = Options::builtin();
-    let issues = options.apply_toml("view.wrap = false\n\ntui.breadcrumbs = = 1\n");
+    let issues = options.apply_toml(
+        "view.wrap = false\n\ntui.breadcrumbs = = 1\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
     assert_eq!(issues.len(), 1, "{issues:?}");
     assert_eq!(issues[0].line, 3);
     assert_eq!(options.get("view.wrap").unwrap(), &json!(true));
@@ -28,7 +36,11 @@ fn invalid_toml_changes_nothing_and_reports_its_line() {
 #[test]
 fn a_schema_invalid_value_affects_only_its_option() {
     let mut options = Options::builtin();
-    let issues = options.apply_toml("tui.breadcrumbs = \"yes\"\nview.wrap = false\n");
+    let issues = options.apply_toml(
+        "tui.breadcrumbs = \"yes\"\nview.wrap = false\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
     assert_eq!(issues.len(), 1, "{issues:?}");
     assert_eq!(issues[0].line, 1);
     assert!(issues[0].message.contains("tui.breadcrumbs"));
@@ -39,7 +51,11 @@ fn a_schema_invalid_value_affects_only_its_option() {
 #[test]
 fn an_unknown_option_is_reported_with_its_line_and_the_rest_applies() {
     let mut options = Options::builtin();
-    let issues = options.apply_toml("view.wrap = false\n[nope]\nthing = 1\n");
+    let issues = options.apply_toml(
+        "view.wrap = false\n[nope]\nthing = 1\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
     assert_eq!(issues.len(), 1, "{issues:?}");
     assert_eq!(issues[0].line, 3);
     assert!(issues[0].message.contains("nope.thing"));
@@ -99,9 +115,56 @@ proptest! {
     #[test]
     fn arbitrary_text_never_panics_and_never_breaks_the_defaults(text in "\\PC{0,200}") {
         let mut options = Options::builtin();
-        let _ = options.apply_toml(&text);
+        let _ = options.apply_toml(&text, FileLayer::User, Path::new("c.toml"));
         for o in options.list() {
             prop_assert!(options.set(&o.name, o.value.clone()).is_ok());
         }
     }
+}
+
+#[test]
+fn values_know_the_file_and_line_they_came_from() {
+    let mut options = Options::builtin();
+    let path = Path::new("/base.toml");
+    options.apply_toml("\nview.wrap = false\n", FileLayer::Base, path);
+    assert_eq!(
+        options.source("view.wrap").unwrap(),
+        &Source::File {
+            layer: FileLayer::Base,
+            path: path.to_path_buf(),
+            line: 2
+        }
+    );
+    assert_eq!(options.source("tui.breadcrumbs").unwrap(), &Source::BuiltIn);
+}
+
+#[test]
+fn a_later_layer_wins_and_runtime_wins_over_files() {
+    let mut options = Options::builtin();
+    options.apply_toml("view.wrap = false\n", FileLayer::Base, Path::new("b"));
+    options.apply_toml("view.wrap = true\n", FileLayer::Profile, Path::new("p"));
+    assert_eq!(options.source("view.wrap").unwrap().layer_name(), "profile");
+    options.set("view.wrap", json!(false)).unwrap();
+    assert_eq!(options.source("view.wrap").unwrap(), &Source::Runtime);
+    let mut fresh = Options::builtin();
+    fresh.keep_runtime_of(&options);
+    assert_eq!(fresh.get("view.wrap").unwrap(), &json!(false));
+    assert_eq!(fresh.source("tui.breadcrumbs").unwrap(), &Source::BuiltIn);
+}
+
+#[test]
+fn the_profile_option_takes_a_name_or_a_list_and_a_profile_file_cannot_set_it() {
+    let mut options = Options::builtin();
+    assert_eq!(options.profiles(), Vec::<String>::new());
+    options.apply_toml("profile = \"vi\"\n", FileLayer::Base, Path::new("b"));
+    assert_eq!(options.profiles(), ["vi"]);
+    options.apply_toml(
+        "profile = [\"a\", \"b\"]\n",
+        FileLayer::User,
+        Path::new("u"),
+    );
+    assert_eq!(options.profiles(), ["a", "b"]);
+    let issues = options.apply_toml("profile = \"x\"\n", FileLayer::Profile, Path::new("p"));
+    assert_eq!(issues.len(), 1);
+    assert_eq!(options.profiles(), ["a", "b"]);
 }

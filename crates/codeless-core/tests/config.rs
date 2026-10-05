@@ -121,7 +121,7 @@ mod files {
     use std::path::Path;
 
     use codeless_core::Session;
-    use codeless_core::config_files::load;
+    use codeless_core::config_files::{ConfigSpec, load};
     use serde_json::json;
 
     /// A fresh scratch directory for one test.
@@ -134,7 +134,13 @@ mod files {
     }
 
     fn session_with(path: &Path) -> Session {
-        Session::with_config(&[], load(Some(path)))
+        Session::with_config(
+            &[],
+            load(ConfigSpec {
+                file: Some(path.to_path_buf()),
+                profiles: Vec::new(),
+            }),
+        )
     }
 
     #[test]
@@ -200,5 +206,206 @@ mod files {
         let session = session_with(&dir);
         assert_eq!(session.config_issues().len(), 1);
         assert_eq!(session.config_issues()[0].line, None);
+    }
+}
+
+mod profiles {
+    use std::fs;
+    use std::path::Path;
+
+    use codeless_core::Session;
+    use codeless_core::config_files::{ConfigSpec, load};
+    use serde_json::{Value, json};
+
+    use super::call;
+
+    /// A configuration directory with `config.toml`; returns it.
+    fn dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("codeless-prof-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("profiles")).unwrap();
+        dir
+    }
+
+    fn write(dir: &Path, file: &str, text: &str) {
+        fs::write(dir.join(file), text).unwrap();
+    }
+
+    fn session(dir: &Path, profiles: &[&str]) -> Session {
+        Session::with_config(
+            &[],
+            load(ConfigSpec {
+                file: Some(dir.join("config.toml")),
+                profiles: profiles.iter().map(|p| (*p).to_owned()).collect(),
+            }),
+        )
+    }
+
+    fn get(session: &mut Session, name: &str) -> Value {
+        call(session, "config.get", json!({"name": name}))
+    }
+
+    fn source(session: &mut Session, name: &str) -> Value {
+        let all = call(session, "config.sources", json!({}));
+        all["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == name)
+            .unwrap_or_else(|| panic!("no source for {name}"))
+            .clone()
+    }
+
+    #[test]
+    fn base_and_profile_each_contribute_their_options() {
+        let dir = dir("both");
+        write(&dir, "base.toml", "profile = \"p\"\nview.wrap = false\n");
+        write(&dir, "profiles/p.toml", "tui.breadcrumbs = false\n");
+        let mut s = session(&dir, &[]);
+        assert_eq!(get(&mut s, "view.wrap"), json!(false));
+        assert_eq!(get(&mut s, "tui.breadcrumbs"), json!(false));
+        assert!(s.config_issues().is_empty(), "{:?}", s.config_issues());
+    }
+
+    #[test]
+    fn the_profile_wins_over_the_base_and_the_user_file_over_the_profile() {
+        let dir = dir("order");
+        write(&dir, "base.toml", "view.wrap = false\n");
+        write(
+            &dir,
+            "profiles/p.toml",
+            "view.wrap = true\ntui.breadcrumbs = false\n",
+        );
+        write(
+            &dir,
+            "config.toml",
+            "profile = \"p\"\ntui.breadcrumbs = true\n",
+        );
+        let mut s = session(&dir, &[]);
+        assert_eq!(get(&mut s, "view.wrap"), json!(true));
+        assert_eq!(source(&mut s, "view.wrap")["layer"], "profile");
+        assert_eq!(get(&mut s, "tui.breadcrumbs"), json!(true));
+        assert_eq!(source(&mut s, "tui.breadcrumbs")["layer"], "user");
+    }
+
+    #[test]
+    fn several_profiles_apply_in_order_and_the_flag_replaces_the_setting() {
+        let dir = dir("several");
+        write(&dir, "config.toml", "profile = \"c\"\n");
+        write(&dir, "profiles/a.toml", "view.wrap = false\n");
+        write(&dir, "profiles/b.toml", "view.wrap = true\n");
+        write(&dir, "profiles/c.toml", "tui.breadcrumbs = false\n");
+        let mut s = session(&dir, &["a", "b"]);
+        assert_eq!(get(&mut s, "view.wrap"), json!(true));
+        assert_eq!(get(&mut s, "tui.breadcrumbs"), json!(true));
+        assert_eq!(source(&mut s, "profile")["layer"], "command-line");
+        let mut s = session(&dir, &["b", "a"]);
+        assert_eq!(get(&mut s, "view.wrap"), json!(false));
+    }
+
+    #[test]
+    fn a_missing_requested_profile_is_an_issue_and_the_rest_applies() {
+        let dir = dir("missing");
+        write(&dir, "base.toml", "view.wrap = false\n");
+        let mut s = session(&dir, &["nope"]);
+        assert_eq!(s.config_issues().len(), 1);
+        assert!(s.config_issues()[0].message.contains("nope"));
+        assert_eq!(get(&mut s, "view.wrap"), json!(false));
+    }
+
+    #[test]
+    fn a_profile_name_cannot_leave_the_profiles_directory() {
+        let dir = dir("escape");
+        write(&dir, "evil.toml", "view.wrap = false\n");
+        let mut s = session(&dir, &["../evil"]);
+        assert_eq!(s.config_issues().len(), 1);
+        assert_eq!(get(&mut s, "view.wrap"), json!(true));
+    }
+
+    #[test]
+    fn sources_name_the_file_and_line_or_built_in() {
+        let dir = dir("sources");
+        write(&dir, "base.toml", "\nview.wrap = false\n");
+        let mut s = session(&dir, &[]);
+        let wrap = source(&mut s, "view.wrap");
+        assert_eq!(wrap["layer"], "base");
+        assert_eq!(wrap["file"], dir.join("base.toml").to_str().unwrap());
+        assert_eq!(wrap["line"], 2);
+        let other = source(&mut s, "tui.breadcrumbs");
+        assert_eq!(other["layer"], "built-in");
+        assert!(other.get("file").is_none());
+    }
+
+    #[test]
+    fn sources_list_every_option_that_config_list_reports() {
+        let mut s = Session::new();
+        let list = call(&mut s, "config.list", json!({}));
+        let sources = call(&mut s, "config.sources", json!({}));
+        let names = |v: &Value, key: &str| -> Vec<Value> {
+            v[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["name"].clone())
+                .collect()
+        };
+        assert_eq!(names(&list, "options"), names(&sources, "sources"));
+    }
+
+    #[test]
+    fn reload_picks_up_an_edited_file() {
+        let dir = dir("reload");
+        write(&dir, "base.toml", "view.wrap = false\n");
+        let mut s = session(&dir, &[]);
+        write(
+            &dir,
+            "base.toml",
+            "view.wrap = true\ntui.breadcrumbs = false\n",
+        );
+        let result = call(&mut s, "config.reload", json!({}));
+        assert_eq!(result["failures"], json!([]));
+        assert_eq!(get(&mut s, "view.wrap"), json!(true));
+        assert_eq!(get(&mut s, "tui.breadcrumbs"), json!(false));
+    }
+
+    #[test]
+    fn a_file_that_turns_invalid_falls_back_a_layer_and_others_stay() {
+        let dir = dir("broken");
+        write(
+            &dir,
+            "base.toml",
+            "view.wrap = false\ntui.breadcrumbs = false\n",
+        );
+        write(&dir, "config.toml", "view.wrap = true\n");
+        let mut s = session(&dir, &[]);
+        assert_eq!(get(&mut s, "view.wrap"), json!(true));
+        write(&dir, "config.toml", "view.wrap = = true\n");
+        let result = call(&mut s, "config.reload", json!({}));
+        let failures = result["failures"].as_array().unwrap();
+        assert_eq!(failures.len(), 1);
+        assert_eq!(
+            failures[0]["file"],
+            dir.join("config.toml").to_str().unwrap()
+        );
+        assert_eq!(failures[0]["line"], 1);
+        assert_eq!(get(&mut s, "view.wrap"), json!(false));
+        assert_eq!(get(&mut s, "tui.breadcrumbs"), json!(false));
+        assert_eq!(s.config_issues().len(), 1);
+    }
+
+    #[test]
+    fn runtime_values_win_and_survive_a_reload() {
+        let dir = dir("runtime");
+        write(&dir, "base.toml", "view.wrap = false\n");
+        let mut s = session(&dir, &[]);
+        call(
+            &mut s,
+            "config.set",
+            json!({"name": "view.wrap", "value": true}),
+        );
+        assert_eq!(source(&mut s, "view.wrap")["layer"], "runtime");
+        call(&mut s, "config.reload", json!({}));
+        assert_eq!(get(&mut s, "view.wrap"), json!(true));
+        assert_eq!(source(&mut s, "view.wrap")["layer"], "runtime");
     }
 }

@@ -27,7 +27,9 @@ fn every_command_is_registered_once_in_the_session() {
         [
             "config.get",
             "config.list",
+            "config.reload",
             "config.set",
+            "config.sources",
             "config.toggle",
             "dir.collapse",
             "dir.enter",

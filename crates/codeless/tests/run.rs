@@ -329,7 +329,9 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
         [
             "config.get",
             "config.list",
+            "config.reload",
             "config.set",
+            "config.sources",
             "config.toggle",
             "dir.collapse",
             "dir.enter",
@@ -710,6 +712,39 @@ mod config_files {
         assert_eq!(
             wrap(&dir, &["--config", b.to_str().unwrap()], &env),
             json!(true)
+        );
+    }
+
+    #[test]
+    fn a_profile_flag_layers_over_the_base_and_sources_name_every_file() {
+        let dir = scratch("profile");
+        let cfg = dir.join("xdg/codeless");
+        fs::create_dir_all(cfg.join("profiles")).unwrap();
+        fs::write(cfg.join("base.toml"), "view.wrap = false\n").unwrap();
+        fs::write(cfg.join("profiles/dark.toml"), "tui.breadcrumbs = false\n").unwrap();
+        assert_eq!(wrap(&dir, &["--profile", "dark"], &[]), json!(false));
+        let output = run_in(&dir, &["--profile", "dark"], &[], &["config.sources"]);
+        assert_eq!(output.status.code(), Some(0));
+        let sources = stdout_json(&output);
+        let find = |name: &str| {
+            sources["sources"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["name"] == name)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(find("view.wrap")["layer"], "base");
+        assert_eq!(
+            find("tui.breadcrumbs")["file"],
+            cfg.join("profiles/dark.toml").to_str().unwrap()
+        );
+        assert_eq!(find("config.dir")["layer"], "built-in");
+        let listed = stdout_json(&run_in(&dir, &[], &[], &["config.list"]));
+        assert_eq!(
+            listed["options"].as_array().unwrap().len(),
+            sources["sources"].as_array().unwrap().len()
         );
     }
 }

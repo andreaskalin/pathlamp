@@ -1,9 +1,9 @@
 //! `config.*`: the options registry of `codeless-config`, held as a state
 //! slot. `config.set` changes a value for the running session only.
 
-use crate::config_files::ConfigIssue;
+use crate::config_files::ConfigLoad;
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_config::{OptionInfo, Options};
+use codeless_config::{OptionInfo, Source};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -57,9 +57,43 @@ struct OptionList {
     options: Vec<OptionEntry>,
 }
 
+/// Where one option's effective value came from.
+#[derive(Serialize, JsonSchema)]
+struct SourceEntry {
+    name: String,
+    /// `built-in`, `base`, `profile`, `user`, `command-line` or `runtime`.
+    layer: &'static str,
+    /// The file the value was read from, for `base`, `profile` and
+    /// `user`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
+    /// The 1-based line of the value in `file`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<usize>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct SourceList {
+    sources: Vec<SourceEntry>,
+}
+
+/// One problem found reading a configuration file.
+#[derive(Serialize, JsonSchema)]
+struct Failure {
+    file: String,
+    /// The 1-based line, when the problem is on one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<usize>,
+    message: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ReloadResult {
+    failures: Vec<Failure>,
+}
+
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.insert_state(Options::builtin())?;
-    registry.insert_state(Vec::<ConfigIssue>::new())?;
+    registry.insert_state(ConfigLoad::default())?;
     registry.register_with_state(
         CommandSpec::new(
             "config.get",
@@ -68,7 +102,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Returns the effective value of the option `name`. An unknown \
              option: error 1001, `config.unknown_option`.",
         ),
-        |options: &mut Options, p: NameParams| options.get(&p.name).cloned(),
+        |config: &mut ConfigLoad, p: NameParams| config.options.get(&p.name).cloned(),
     )?;
     registry.register_with_state(
         CommandSpec::new(
@@ -81,8 +115,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              option is unchanged. An unknown option: error 1001. Returns an \
              empty object.",
         ),
-        |options: &mut Options, p: SetParams| {
-            options.set(&p.name, p.value)?;
+        |config: &mut ConfigLoad, p: SetParams| {
+            config.options.set(&p.name, p.value)?;
             Ok::<Empty, Error>(Empty {})
         },
     )?;
@@ -95,7 +129,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              option that is not boolean: -32602, `config.not_boolean`; an \
              unknown option: error 1001.",
         ),
-        |options: &mut Options, p: NameParams| options.toggle(&p.name),
+        |config: &mut ConfigLoad, p: NameParams| config.options.toggle(&p.name),
     )?;
     registry.register_with_state(
         CommandSpec::new(
@@ -105,9 +139,69 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Lists every option, sorted by name, each with its `name`, \
              `description`, `default`, current `value` and JSON `schema`.",
         ),
-        |options: &mut Options, _: NoParams| {
+        |config: &mut ConfigLoad, _: NoParams| {
             Ok::<OptionList, Error>(OptionList {
-                options: options.list().into_iter().map(Into::into).collect(),
+                options: config.options.list().into_iter().map(Into::into).collect(),
+            })
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "config.sources",
+            Layer::Session,
+            Stability::Unstable,
+            "Lists, for every option in the order of `config.list`, the layer \
+             its effective value came from: `built-in`, `base`, `profile`, \
+             `user`, `command-line` or `runtime`, and for a file layer the \
+             `file` and the `line` of the value.",
+        ),
+        |config: &mut ConfigLoad, _: NoParams| {
+            let sources = config
+                .options
+                .list()
+                .into_iter()
+                .map(|o| {
+                    let source = config.options.source(&o.name)?;
+                    let (file, line) = match source {
+                        Source::File { path, line, .. } => {
+                            (Some(path.display().to_string()), Some(*line))
+                        }
+                        _ => (None, None),
+                    };
+                    Ok(SourceEntry {
+                        name: o.name,
+                        layer: source.layer_name(),
+                        file,
+                        line,
+                    })
+                })
+                .collect::<Result<_, Error>>()?;
+            Ok::<SourceList, Error>(SourceList { sources })
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "config.reload",
+            Layer::Session,
+            Stability::Unstable,
+            "Reads the base, profile and user files again; values set with \
+             `config.set` are kept. Returns `failures`, one per problem found \
+             with `file`, `line` and `message`; a file that is broken falls \
+             back to the layer below for the options it does not set \
+             validly. Session state and open documents are untouched.",
+        ),
+        |config: &mut ConfigLoad, _: NoParams| {
+            config.reload();
+            Ok::<ReloadResult, Error>(ReloadResult {
+                failures: config
+                    .issues
+                    .iter()
+                    .map(|i| Failure {
+                        file: i.file.display().to_string(),
+                        line: i.line,
+                        message: i.message.clone(),
+                    })
+                    .collect(),
             })
         },
     )?;

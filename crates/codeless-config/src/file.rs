@@ -10,7 +10,7 @@ use serde_json::Value;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue, ValueDeserializer};
 
-use crate::Options;
+use crate::{FileLayer, Options, Source};
 
 /// One problem found in a configuration file. It never stops the rest
 /// of the file from applying.
@@ -31,13 +31,23 @@ fn line_of(text: &str, at: usize) -> usize {
         + 1
 }
 
+/// The file a table is applied from.
+struct Origin<'a> {
+    layer: FileLayer,
+    path: &'a Path,
+}
+
 impl Options {
     /// Applies the TOML `text` to the options. A table is a dotted
     /// prefix: `[tui]` with `breadcrumbs = false` sets `tui.breadcrumbs`.
     /// Text that is not TOML changes nothing; otherwise a value that
     /// does not fit its option, and a key that is no option, are
     /// reported and skipped while every other value applies.
-    pub fn apply_toml(&mut self, text: &str) -> Vec<Issue> {
+    ///
+    /// The values are recorded as read from the file at `path`, as its
+    /// `layer`. A profile file cannot select profiles: `profile` there is
+    /// reported and skipped.
+    pub fn apply_toml(&mut self, text: &str, layer: FileLayer, path: &Path) -> Vec<Issue> {
         let table = match DeTable::parse(text) {
             Ok(table) => table,
             Err(error) => {
@@ -49,24 +59,33 @@ impl Options {
             }
         };
         let mut issues = Vec::new();
-        self.apply_table(text, "", table.get_ref(), &mut issues);
+        let origin = Origin { layer, path };
+        self.apply_table(text, &origin, "", table.get_ref(), &mut issues);
         issues
     }
 
-    fn apply_table(&mut self, text: &str, prefix: &str, table: &DeTable<'_>, out: &mut Vec<Issue>) {
+    fn apply_table(
+        &mut self,
+        text: &str,
+        origin: &Origin<'_>,
+        prefix: &str,
+        table: &DeTable<'_>,
+        out: &mut Vec<Issue>,
+    ) {
         for (key, value) in table {
             let name = if prefix.is_empty() {
                 key.get_ref().to_string()
             } else {
                 format!("{prefix}.{}", key.get_ref())
             };
-            self.apply_entry(text, &name, value, out);
+            self.apply_entry(text, origin, &name, value, out);
         }
     }
 
     fn apply_entry(
         &mut self,
         text: &str,
+        origin: &Origin<'_>,
         name: &str,
         value: &Spanned<DeValue<'_>>,
         out: &mut Vec<Issue>,
@@ -74,7 +93,7 @@ impl Options {
         let line = line_of(text, value.span().start);
         if self.get(name).is_err() {
             match value.get_ref() {
-                DeValue::Table(table) => self.apply_table(text, name, table, out),
+                DeValue::Table(table) => self.apply_table(text, origin, name, table, out),
                 _ => out.push(Issue {
                     line,
                     message: format!("no option `{name}`"),
@@ -82,10 +101,25 @@ impl Options {
             }
             return;
         }
+        if name == "profile" && origin.layer == FileLayer::Profile {
+            out.push(Issue {
+                line,
+                message: "a profile cannot select profiles".to_owned(),
+            });
+            return;
+        }
         let parsed = ValueDeserializer::parse(&text[value.span()])
             .map_err(|e| e.to_string())
             .and_then(|d| Value::deserialize(d).map_err(|e| e.to_string()));
-        let result = parsed.and_then(|v| self.set(name, v).map_err(|e| e.message().to_owned()));
+        let source = Source::File {
+            layer: origin.layer,
+            path: origin.path.to_path_buf(),
+            line,
+        };
+        let result = parsed.and_then(|v| {
+            self.set_from(name, v, source)
+                .map_err(|e| e.message().to_owned())
+        });
         if let Err(message) = result {
             out.push(Issue {
                 line,

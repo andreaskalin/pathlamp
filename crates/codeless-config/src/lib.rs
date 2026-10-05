@@ -7,16 +7,67 @@
 //! accepted exactly when it deserialises as that type. Pure: no I/O.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use codeless_command::Error;
 use schemars::JsonSchema;
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 mod file;
 
 pub use file::{Issue, config_file};
+
+/// The kind of configuration file a value was read from, lowest layer
+/// first: base, then named profiles, then the user file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileLayer {
+    Base,
+    Profile,
+    User,
+}
+
+/// Where an option's effective value came from. The layers, later
+/// winning: built-in defaults, base, profile, user file, command line,
+/// runtime (`config.set`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    BuiltIn,
+    File {
+        layer: FileLayer,
+        path: PathBuf,
+        /// The 1-based line of the value.
+        line: usize,
+    },
+    CommandLine,
+    Runtime,
+}
+
+impl Source {
+    /// The layer's name: `built-in`, `base`, `profile`, `user`,
+    /// `command-line` or `runtime`.
+    pub fn layer_name(&self) -> &'static str {
+        match self {
+            Source::BuiltIn => "built-in",
+            Source::File { layer, .. } => match layer {
+                FileLayer::Base => "base",
+                FileLayer::Profile => "profile",
+                FileLayer::User => "user",
+            },
+            Source::CommandLine => "command-line",
+            Source::Runtime => "runtime",
+        }
+    }
+}
+
+/// The value of the `profile` option: one profile name, or several.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+enum ProfileNames {
+    One(String),
+    Many(Vec<String>),
+}
 
 /// One option as `config.list` reports it.
 #[derive(Debug, Clone, PartialEq)]
@@ -33,6 +84,7 @@ struct Entry {
     description: String,
     default: Value,
     value: Value,
+    source: Source,
     schema: Value,
     accepts: fn(&Value) -> bool,
 }
@@ -59,6 +111,14 @@ impl Options {
              `$XDG_CONFIG_HOME/codeless`, or `~/.config/codeless`.",
         );
         options.register(
+            "profile",
+            ProfileNames::Many(Vec::new()),
+            "The named profiles to layer, a name or a list of names, later \
+             winning. Read from the base or the user file; `--profile` \
+             replaces it. A profile is `profiles/NAME.toml` in the \
+             configuration directory.",
+        );
+        options.register(
             "tui.breadcrumbs",
             true,
             "Show the breadcrumbs bar at the top of the terminal UI.",
@@ -83,6 +143,7 @@ impl Options {
             Entry {
                 description: description.to_owned(),
                 value: default.clone(),
+                source: Source::BuiltIn,
                 default,
                 schema,
                 accepts: accepts::<T>,
@@ -102,10 +163,31 @@ impl Options {
         self.entry(name).map(|e| &e.value)
     }
 
-    /// Sets `name` for the running session. A value that does not fit
-    /// the option's type is `-32602` and changes nothing; an unknown
-    /// name is 1001.
+    /// Where the effective value of `name` came from; 1001 when there is
+    /// no such option.
+    pub fn source(&self, name: &str) -> Result<&Source, Error> {
+        self.entry(name).map(|e| &e.source)
+    }
+
+    /// The profile names the `profile` option selects, in order.
+    pub fn profiles(&self) -> Vec<String> {
+        match serde_json::from_value(self.entries["profile"].value.clone()) {
+            Ok(ProfileNames::One(name)) => vec![name],
+            Ok(ProfileNames::Many(names)) => names,
+            Err(_) => Vec::new(),
+        }
+    }
+
+    /// Sets `name` for the running session, as the topmost (`runtime`)
+    /// layer. A value that does not fit the option's type is `-32602`
+    /// and changes nothing; an unknown name is 1001.
     pub fn set(&mut self, name: &str, value: Value) -> Result<(), Error> {
+        self.set_from(name, value, Source::Runtime)
+    }
+
+    /// Sets `name` as read from `source`, with the same checks as
+    /// [`set`](Options::set).
+    pub fn set_from(&mut self, name: &str, value: Value, source: Source) -> Result<(), Error> {
         let entry = self.entry(name)?;
         if !(entry.accepts)(&value) {
             return Err(Error::invalid_params(
@@ -113,11 +195,23 @@ impl Options {
                 format!("`{value}` is not a valid value for `{name}`"),
             ));
         }
-        self.entries
+        let entry = self
+            .entries
             .get_mut(name)
-            .expect("the entry was found above")
-            .value = value;
+            .expect("the entry was found above");
+        entry.value = value;
+        entry.source = source;
         Ok(())
+    }
+
+    /// Re-applies the runtime values of `earlier` on top of these
+    /// options, so a reload keeps what `config.set` changed.
+    pub fn keep_runtime_of(&mut self, earlier: &Options) {
+        for (name, entry) in &earlier.entries {
+            if entry.source == Source::Runtime {
+                let _ = self.set(name, entry.value.clone());
+            }
+        }
     }
 
     /// Flips a boolean option and returns the new value. An option
@@ -131,10 +225,7 @@ impl Options {
             ));
         };
         let new = !current;
-        self.entries
-            .get_mut(name)
-            .expect("the entry was found above")
-            .value = Value::Bool(new);
+        self.set(name, Value::Bool(new))?;
         Ok(new)
     }
 

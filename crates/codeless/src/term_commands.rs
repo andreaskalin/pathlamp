@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_config::config_file;
-use codeless_core::config_files::load;
+use codeless_core::config_files::{ConfigSpec, load};
 use codeless_core::{Register, Session};
 use codeless_term::suspend::{self, SuspendError};
 use codeless_term::{CapsReport, Overrides, detect};
@@ -41,15 +41,31 @@ pub fn set_config_flag(path: PathBuf) {
     let _ = CONFIG_FLAG.set(path);
 }
 
+/// The `--profile` flags, set once by `main`.
+static PROFILE_FLAGS: OnceLock<Vec<String>> = OnceLock::new();
+
+/// Records the `--profile` names for this process; the first call wins.
+pub fn set_profile_flags(names: Vec<String>) {
+    let _ = PROFILE_FLAGS.set(names);
+}
+
 /// A session with core's commands, the terminal commands and the view
 /// commands, configured from the configuration file: `--config`, else
-/// `$CODELESS_CONFIG`, else the XDG location. A broken file does not
+/// `$CODELESS_CONFIG`, else the XDG location, with the base and profile
+/// files beside it and the `--profile` names. A broken file does not
 /// stop the session; see [`Session::config_issues`].
 pub fn session() -> Session {
     let path = config_file(CONFIG_FLAG.get().map(PathBuf::as_path), |name| {
         std::env::var_os(name)
     });
-    Session::with_config(&EXTENSIONS, load(path.as_deref()))
+    let profiles = PROFILE_FLAGS.get().cloned().unwrap_or_default();
+    Session::with_config(
+        &EXTENSIONS,
+        load(ConfigSpec {
+            file: path,
+            profiles,
+        }),
+    )
 }
 
 /// `term.caps` and `term.suspend` take no parameters.

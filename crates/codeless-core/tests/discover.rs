@@ -44,7 +44,9 @@ fn methods_are_every_command_sorted_by_name() {
         [
             "config.get",
             "config.list",
+            "config.reload",
             "config.set",
+            "config.sources",
             "config.toggle",
             "dir.collapse",
             "dir.enter",
