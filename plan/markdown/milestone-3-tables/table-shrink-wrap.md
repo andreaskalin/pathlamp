@@ -29,17 +29,17 @@ so that a table too wide to fit still shows every cell's full text.
 
 ## Acceptance criteria
 
-- [ ] A table wider than the layout width, but still able to meet
+- [x] A table wider than the layout width, but still able to meet
       every column's floor, shrinks columns proportionally to their
       natural widths and wraps cell content.
-- [ ] Property test: for any generated table and any width at or
+- [x] Property test: for any generated table and any width at or
       above the table's minimum floor-respecting width, no cell text
       is lost (every character appears in some wrapped line of its
       cell) and no rendered line exceeds the given width.
-- [ ] A short column next to a column with one very long unbreakable
+- [x] A short column next to a column with one very long unbreakable
       token does not collapse below its floor (regression test for
       the glow #941 failure shape).
-- [ ] A column's floor equals the longest unbreakable token in that
+- [x] A column's floor equals the longest unbreakable token in that
       column when that token is longer than 8 cells, capped as
       specified in the milestone design notes.
 
