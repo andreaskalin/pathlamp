@@ -40,18 +40,18 @@ through a multiplexer that answers slowly.
 
 ## Acceptance criteria
 
-- [ ] Harness test: feeding DA1's reply immediately upgrades `Caps`
+- [x] Harness test: feeding DA1's reply immediately upgrades `Caps`
       before the 1000 ms deadline.
-- [ ] Harness test: feeding no reply at all leaves `Caps` exactly as
+- [x] Harness test: feeding no reply at all leaves `Caps` exactly as
       `env-caps` produced it, once the deadline passes.
-- [ ] Harness test: replies fed one byte at a time (fragmented,
+- [x] Harness test: replies fed one byte at a time (fragmented,
       simulating a slow link) are still parsed correctly.
-- [ ] Harness test: a reply fed after the deadline is parsed and
+- [x] Harness test: a reply fed after the deadline is parsed and
       discarded, and never appears as a keystroke in the running
       session.
-- [ ] `--no-query` skips the batch: harness test shows no query bytes
+- [x] `--no-query` skips the batch: harness test shows no query bytes
       written to the PTY when the flag is set.
-- [ ] Harness test: input is drained on exit — bytes written to the
+- [x] Harness test: input is drained on exit — bytes written to the
       PTY master immediately before quitting do not appear on the
       shell's stdin after codeless exits.
 

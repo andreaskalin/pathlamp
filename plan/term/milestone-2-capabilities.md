@@ -35,7 +35,7 @@ TERM=vt100 codeless render README.md --color=always
 
 ## Stories
 
-* [ ] [Terminal queries](milestone-2-capabilities/query-engine.md) — 8 pts
+* [x] [Terminal queries](milestone-2-capabilities/query-engine.md) — 8 pts
 * [ ] [Colour depth detection](milestone-2-capabilities/colour-detection.md) — 3 pts
 * [ ] [Glyph sets](milestone-2-capabilities/glyph-sets.md) — 3 pts
 * [ ] [Light or dark background](milestone-2-capabilities/background-detection.md) — 2 pts
