@@ -53,6 +53,7 @@ mod tests {
         Layout {
             lines: b.lines,
             map: PositionMap::new(b.units),
+            tables: Vec::new(),
         }
     }
 

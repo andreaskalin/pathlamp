@@ -51,10 +51,9 @@ over two lines.
 • ☑ task done
 • ☐ task open
 
-a
-b
-1
-2
+ a │ b
+───┼───
+ 1 │ 2
 
 │ Warning
 │ alert body

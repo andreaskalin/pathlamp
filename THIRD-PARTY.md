@@ -212,3 +212,13 @@ Code copied or adapted from other projects, with its licence and origin.
   instead of the longest line plus three columns, long lines wrap inside
   it instead of being clipped, a label too long is cut, an ASCII glyph
   set, and a source mapping for the border lines.
+* `render_table`, `render_table_row` and `render_table_inner_divider`
+  (the borderless table look: cells padded one space either side,
+  columns separated by `│`, one `─`/`┼` divider under the header only,
+  per-column alignment), from markless 0.9.29
+  (`src/document/parser.rs`), https://github.com/jvanderberg/markless,
+  MIT, Copyright (c) 2026 Josh V. Ported to
+  `crates/codeless-layout/src/table.rs`, with the notice in the module
+  docs. Changes: cells are laid out as units with source ranges, so the
+  position map stays exact; column widths are display cells of the
+  rendered cells; an ASCII glyph set (`|`, `-`, `+`).

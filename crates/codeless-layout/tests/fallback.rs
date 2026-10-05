@@ -2,6 +2,7 @@
 
 mod common;
 
+use codeless_layout::{Glyphs, LayoutOptions, layout};
 use common::{doc, lay, texts};
 
 #[test]
@@ -32,8 +33,10 @@ fn quote_children_are_laid_out_with_their_own_ids_under_bars() {
 }
 
 #[test]
-fn table_cells_keep_their_text() {
-    let l = lay(&doc("| a | b |\n|---|---|\n| c | `d` |"));
+fn a_table_too_wide_for_any_stage_keeps_its_cells() {
+    let d = doc("| a | b |\n|---|---|\n| c | `d` |");
+    let l = layout(&d, 5, &LayoutOptions::default(), Glyphs::Unicode);
+    assert!(l.tables.is_empty());
     assert_eq!(texts(&l), vec!["a", "b", "c", "d"]);
     assert!(l.lines.iter().all(|l| l.block == "b1"));
 }

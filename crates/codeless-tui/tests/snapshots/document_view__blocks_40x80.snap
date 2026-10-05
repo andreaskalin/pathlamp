@@ -1,6 +1,5 @@
 ---
 source: crates/codeless-tui/tests/document_view.rs
-assertion_line: 97
 expression: "render(&mut event_loop).join(\"\\n\")"
 ---
 # ATX heading
@@ -52,10 +51,9 @@ over two lines.
 • ☑ task done
 • ☐ task open
 
-a
-b
-1
-2
+ a │ b
+───┼───
+ 1 │ 2
 
 │ Warning
 │ alert body

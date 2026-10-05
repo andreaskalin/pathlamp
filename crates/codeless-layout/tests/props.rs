@@ -349,8 +349,9 @@ fn cells_round_trip(d: &Document, l: &Layout, strict: bool) -> Result<(), TestCa
         for col in prefix_width(line)..width(line) {
             let at = Cell { line: i, col };
             let o = l.map.to_source(at);
-            if matches!(b.kind, BlockKind::Code { .. }) {
-                // A code frame's borders and padding map to nothing.
+            if matches!(b.kind, BlockKind::Code { .. } | BlockKind::Table { .. }) {
+                // A code frame's borders and padding, and a table's
+                // separators, padding and divider, map to nothing.
                 if o.is_none() {
                     continue;
                 }

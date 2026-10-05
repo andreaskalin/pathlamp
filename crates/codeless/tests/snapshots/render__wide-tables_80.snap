@@ -44,26 +44,11 @@ Cell 2-10
 
 ## Alignment, inline code and escaped pipes
 
-Left
-Centre
-Right
-Code
-Escaped pipe
-a
-b
-c
-let x = 1;
-one | two
-longer left
-longer centre
-longer right
-a | b
-|||
-左
-中
-右
-日本語
-emoji 👨‍👩‍👧‍👦
+ Left        │    Centre     │        Right │ Code       │ Escaped pipe
+─────────────┼───────────────┼──────────────┼────────────┼──────────────
+ a           │       b       │            c │ let x = 1; │ one | two
+ longer left │ longer centre │ longer right │ a | b      │ |||
+ 左          │      中       │           右 │ 日本語     │ emoji 👨‍👩‍👧‍👦
 
 
 ## Sixteen columns

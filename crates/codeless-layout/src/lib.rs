@@ -43,6 +43,7 @@
 //! | `quote.bar`, `alert.<kind>` | the bar of a quote, and of an alert of that kind (see `quote.rs`) |
 //! | `alert.<kind>.title` | an alert's label line |
 //! | `rule` | the run of a horizontal rule |
+//! | `table.border` | a table's column separators and header divider (see `table.rs`) |
 //!
 //! Later stories add theirs.
 //!
@@ -51,7 +52,7 @@
 //! `lay_out_block` is one `match` on [`BlockKind`] that calls one
 //! module per kind. Paragraphs
 //! (`paragraph.rs`), headings and rules (`heading.rs`) and code
-//! (`code.rs`) have their own modules. A paragraph:
+//! (`code.rs`) and tables (`table.rs`) have their own modules. A paragraph:
 //! its inline spans, split into runs at nested spans, with a new line at
 //! each `break` span. Every other kind goes to `fallback.rs` until its
 //! own story replaces its arm with its own module (`heading.rs`,
@@ -103,6 +104,7 @@ mod paragraph;
 mod plain;
 mod quote;
 pub mod spacing;
+mod table;
 mod wrap;
 
 pub use map::{Cell, PositionMap};
@@ -121,6 +123,28 @@ pub type BlockId = String;
 pub struct Layout {
     pub lines: Vec<Line>,
     pub map: PositionMap,
+    /// The cascade stage of each table laid out by a stage, in document
+    /// order; see [`TableLayout`].
+    pub tables: Vec<TableLayout>,
+}
+
+/// Which stage of the table cascade laid out a table, so a client can
+/// show it and offer the alternatives. A table no stage can lay out yet
+/// has no entry and is laid out by the fallback.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableLayout {
+    /// The table block's id.
+    pub block: BlockId,
+    pub stage: TableStage,
+}
+
+/// The stages of the table cascade. Later stories add proportional
+/// shrink, horizontal scroll and the record view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TableStage {
+    /// Natural column widths: the table fits the layout width.
+    Natural,
 }
 
 /// One row of output.
@@ -203,6 +227,7 @@ pub fn layout_blocks(
     }
     let mut lines = Vec::new();
     let mut units = Vec::new();
+    let mut tables = Vec::new();
     for (index, block) in document.blocks.iter().enumerate() {
         if wanted.contains(block.id.as_str()) {
             let mut b = Builder::new(&document.text, *options, width);
@@ -213,16 +238,24 @@ pub fn layout_blocks(
             lay_out_block(&mut b, document.text.text(), block);
             lines.append(&mut b.lines);
             units.append(&mut b.units);
+            tables.append(&mut b.tables);
         } else if let (Some(prev), Some(indices)) = (previous, reusable.get(block.id.as_str())) {
             for &i in indices {
                 lines.push(prev.lines[i].clone());
                 units.push(prev.map.line(i).to_vec());
             }
+            tables.extend(
+                prev.tables
+                    .iter()
+                    .filter(|t| top_level(&t.block) == block.id)
+                    .cloned(),
+            );
         }
     }
     Layout {
         lines,
         map: PositionMap::new(units),
+        tables,
     }
 }
 
@@ -265,7 +298,7 @@ pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
         BlockKind::Item { .. } => fallback::lay_out(b, text, block),
         BlockKind::Quote | BlockKind::Alert { .. } => quote::lay_out(b, text, block),
         BlockKind::Code { .. } => code::lay_out(b, text, block),
-        BlockKind::Table { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Table { .. } => table::lay_out(b, text, block),
         BlockKind::Rule => heading::lay_out_rule(b, block),
         BlockKind::Image => fallback::lay_out(b, text, block),
         BlockKind::Html => fallback::lay_out(b, text, block),

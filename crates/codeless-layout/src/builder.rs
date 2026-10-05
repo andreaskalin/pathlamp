@@ -35,7 +35,7 @@
 
 use crate::map::Unit;
 use crate::wrap::{Item, wrap_items};
-use crate::{BlockId, Glyphs, LayoutOptions, Line, Run};
+use crate::{BlockId, Glyphs, LayoutOptions, Line, Run, TableLayout};
 use codeless_text::{Range, TextStore, graphemes, next_tab_stop, sanitise, width_of};
 
 /// Text at the start of a wrapped line that is not from the source.
@@ -78,6 +78,7 @@ pub(crate) struct Builder<'a> {
     pub list_depth: usize,
     pub lines: Vec<Line>,
     pub units: Vec<Vec<Unit>>,
+    pub tables: Vec<TableLayout>,
     open: Option<Open>,
 }
 
@@ -95,8 +96,18 @@ impl<'a> Builder<'a> {
             list_depth: 0,
             lines: Vec::new(),
             units: Vec::new(),
+            tables: Vec::new(),
             open: None,
         }
+    }
+
+    /// An empty builder over the same text, options and glyph set that
+    /// never wraps and has no containers: for laying out a piece of a
+    /// line (a table cell) on its own.
+    pub fn scratch(&self) -> Builder<'a> {
+        let mut b = Builder::new(self.text, self.options, usize::MAX);
+        b.glyphs = self.glyphs;
+        b
     }
 
     /// The glyph set markers, bars and frames are drawn with.
