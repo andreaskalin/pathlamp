@@ -93,6 +93,26 @@ impl FromStr for GlyphSet {
     }
 }
 
+/// Whether the terminal's default background is light or dark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Background {
+    Dark,
+    Light,
+}
+
+impl FromStr for Background {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        match text {
+            "dark" => Ok(Background::Dark),
+            "light" => Ok(Background::Light),
+            other => Err(format!("`{other}` is not a background: use light or dark")),
+        }
+    }
+}
+
 /// The keyboard protocol in use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -144,6 +164,10 @@ pub struct Caps {
     pub locale: String,
     /// The glyph set: `unicode`, `basic` or `ascii`.
     pub glyphs: GlyphSet,
+    /// The terminal's default background: `dark` or `light`. Only a
+    /// query (OSC 11) or an override shows `light`; its source is
+    /// `default` when nothing did, and the background is taken as dark.
+    pub background: Background,
 }
 
 /// Where a field's value came from.
@@ -178,6 +202,7 @@ pub struct Sources {
     pub multiplexer: Source,
     pub locale: Source,
     pub glyphs: Source,
+    pub background: Source,
 }
 
 /// The capabilities, where each value came from, and what the
@@ -207,6 +232,7 @@ pub struct Overrides {
     pub multiplexer: Option<Multiplexer>,
     pub locale: Option<String>,
     pub glyphs: Option<GlyphSet>,
+    pub background: Option<Background>,
 }
 
 /// Works out the capabilities. `env` looks a variable up; an empty
@@ -242,6 +268,8 @@ pub struct Overrides {
 /// * Glyphs: `TERM` `linux`, `dumb` or `vt<digit>*` gives `ascii`, and
 ///   so does a locale without a UTF-8 charset; any other locale gives
 ///   `unicode`; with neither, `ascii`. `basic` only by override.
+/// * Background: the override, else `dark` (source `default`); only the
+///   OSC 11 reply ([`crate::query`]) can show a light one.
 /// * Keyboard: always `legacy` from the environment; only a query can
 ///   show the kitty protocol works (zellij offers flag 1 only, tmux
 ///   none).
@@ -312,6 +340,7 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
     let (multiplexer, multiplexer_source) =
         pick(overrides.multiplexer, multiplexer, Multiplexer::None);
     let (locale, locale_source) = pick(overrides.locale.clone(), locale, String::new());
+    let (background, background_source) = pick(overrides.background, None, Background::Dark);
 
     CapsReport {
         caps: Caps {
@@ -330,6 +359,7 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
             multiplexer,
             locale,
             glyphs,
+            background,
         },
         sources: Sources {
             color: color_source,
@@ -347,6 +377,7 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
             multiplexer: multiplexer_source,
             locale: locale_source,
             glyphs: glyphs_source,
+            background: background_source,
         },
         query: QueryReport::empty(QueryState::None),
     }

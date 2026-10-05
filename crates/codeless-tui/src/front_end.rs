@@ -91,6 +91,9 @@ impl FrontEnd for Client {
 
     fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()> {
         let view = view_of(session);
+        if let Some(background) = self.background_change() {
+            view.set_background(background);
+        }
         let size = view.size().expect("attached in resize");
         let buffer = view::render(view, size);
         Client::present(self, buffer, full)

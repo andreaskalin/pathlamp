@@ -124,6 +124,7 @@ fn every_field_is_overridable() {
         multiplexer: Some(Multiplexer::Tmux),
         locale: Some("x".into()),
         glyphs: Some(GlyphSet::Basic),
+        background: Some(codeless_term::Background::Light),
     };
     let r = report_with(&[("TERM", "dumb")], &overrides);
     let json = serde_json::to_value(&r.sources).unwrap();

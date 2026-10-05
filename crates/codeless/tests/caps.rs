@@ -39,6 +39,7 @@ fn run_term_caps_returns_json_with_every_field_and_its_source() {
         "multiplexer",
         "locale",
         "glyphs",
+        "background",
     ];
     for field in fields {
         assert!(json["caps"].get(field).is_some(), "caps.{field}");
@@ -97,7 +98,7 @@ fn caps_on_kitty_without_colorterm_shows_rgb_from_env() {
 #[test]
 fn caps_prints_one_line_per_field() {
     let text = stdout(&codeless(&[("TERM", "dumb")], &["caps"]));
-    assert_eq!(text.lines().count(), 15, "{text}");
+    assert_eq!(text.lines().count(), 16, "{text}");
     assert!(text.lines().any(|l| l == "italic: false (env)"), "{text}");
     assert!(text.lines().any(|l| l == "locale:  (default)"), "{text}");
 }
@@ -167,4 +168,21 @@ fn the_glyphs_flag_overrides_the_derivation() {
 fn a_bad_glyphs_value_is_a_usage_error() {
     let output = codeless(&[], &["--glyphs=fancy", "caps"]);
     assert_eq!(output.status.code(), Some(2));
+}
+
+#[test]
+fn the_background_is_dark_by_default_and_the_flag_overrides_it() {
+    let env = [("TERM", "xterm-256color")];
+    let json: Value =
+        serde_json::from_str(&stdout(&codeless(&env, &["run", "term.caps"]))).unwrap();
+    assert_eq!(json["caps"]["background"], "dark");
+    assert_eq!(json["sources"]["background"], "default");
+
+    let args = ["--background=light", "run", "term.caps"];
+    let json: Value = serde_json::from_str(&stdout(&codeless(&env, &args))).unwrap();
+    assert_eq!(json["caps"]["background"], "light");
+    assert_eq!(json["sources"]["background"], "override");
+
+    let output = codeless(&env, &["--background=grey", "run", "term.caps"]);
+    assert!(!output.status.success());
 }

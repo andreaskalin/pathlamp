@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use codeless_term::query::{self, ColorSlot, Engine, Query, QueryState, Reply, Rgb};
-use codeless_term::{CapsReport, Overrides, Source, detect};
+use codeless_term::{Background, CapsReport, Overrides, Source, detect};
 
 const TIMEOUT: Duration = Duration::from_millis(1000);
 
@@ -37,9 +37,7 @@ fn sent(report: CapsReport, queries: Vec<Query>) -> (Engine, Instant) {
 
 #[test]
 fn the_batch_is_every_query_at_once_with_da1_last_as_the_fence() {
-    let mut queries = Query::standard();
-    queries.push(Query::Color(ColorSlot::Background));
-    let mut engine = Engine::new(xterm(), queries, TIMEOUT);
+    let mut engine = Engine::new(xterm(), Query::standard(), TIMEOUT);
     let start = Instant::now();
     assert_eq!(engine.report(start).query.state, QueryState::Pending);
     assert_eq!(
@@ -55,12 +53,18 @@ fn the_reply_to_da1_upgrades_the_caps_at_once() {
     assert!(!env.caps.osc52);
     let (mut engine, start) = sent(env, Query::standard());
     assert!(engine.answer(Reply::PrimaryAttributes(vec![62, 22, 52]), after(start, 10)));
-    let report = engine.report(after(start, 10));
+    // The colour query is not fenced: still open until answered.
+    assert_eq!(
+        engine.report(after(start, 10)).query.state,
+        QueryState::Pending
+    );
+    engine.answer(background_reply(BLACKISH), after(start, 12));
+    let report = engine.report(after(start, 12));
     assert!(report.caps.osc52);
     assert_eq!(report.sources.osc52, Source::Query);
     assert_eq!(report.query.state, QueryState::Answered);
     assert_eq!(report.query.primary_attributes, Some(vec![62, 22, 52]));
-    assert_eq!(engine.deadline(after(start, 10)), None);
+    assert_eq!(engine.deadline(after(start, 12)), None);
 }
 
 #[test]
@@ -126,7 +130,7 @@ fn a_reply_to_something_not_asked_is_discarded() {
     let black = Rgb { r: 0, g: 0, b: 0 };
     assert!(!engine.answer(
         Reply::Color {
-            slot: ColorSlot::Background,
+            slot: ColorSlot::Foreground,
             rgb: black
         },
         now
@@ -139,7 +143,7 @@ fn a_reply_to_something_not_asked_is_discarded() {
         now
     ));
     let report = engine.report(now);
-    assert_eq!(report.query.background, None);
+    assert_eq!(report.query.foreground, None);
     assert!(report.query.modes.is_empty());
 }
 
@@ -414,4 +418,118 @@ fn a_timeout_with_no_reply_keeps_256_colours() {
     assert_eq!(report.query.state, QueryState::TimedOut);
     assert_eq!(report.caps.color, codeless_term::ColorDepth::Ansi256);
     assert_eq!(report.sources.color, Source::Env);
+}
+
+fn background_reply(rgb: Rgb) -> Reply {
+    Reply::Color {
+        slot: ColorSlot::Background,
+        rgb,
+    }
+}
+
+const BLACKISH: Rgb = Rgb {
+    r: 30,
+    g: 30,
+    b: 46,
+};
+const WHITISH: Rgb = Rgb {
+    r: 239,
+    g: 241,
+    b: 245,
+};
+
+#[test]
+fn the_standard_batch_asks_for_the_background() {
+    assert!(
+        Query::standard().contains(&Query::Color(ColorSlot::Background)),
+        "one batch, no second round trip"
+    );
+}
+
+#[test]
+fn a_dark_background_reply_makes_the_background_dark() {
+    let (mut engine, start) = sent(xterm(), Query::standard());
+    engine.answer(background_reply(BLACKISH), after(start, 20));
+    let report = engine.report(after(start, 20));
+    assert_eq!(report.caps.background, Background::Dark);
+    assert_eq!(report.sources.background, Source::Query);
+    assert_eq!(report.query.background, Some(BLACKISH));
+}
+
+#[test]
+fn a_light_background_reply_makes_the_background_light() {
+    let (mut engine, start) = sent(xterm(), Query::standard());
+    assert!(engine.answer(background_reply(WHITISH), after(start, 20)));
+    let report = engine.report(after(start, 20));
+    assert_eq!(report.caps.background, Background::Light);
+    assert_eq!(report.sources.background, Source::Query);
+}
+
+#[test]
+fn the_background_reply_may_come_after_the_fence() {
+    let (mut engine, start) = sent(xterm(), Query::standard());
+    engine.answer(Reply::PrimaryAttributes(vec![62]), after(start, 5));
+    assert!(engine.answer(background_reply(WHITISH), after(start, 60)));
+    assert_eq!(
+        engine.report(after(start, 60)).caps.background,
+        Background::Light
+    );
+}
+
+#[test]
+fn the_threshold_sits_at_half_the_relative_luminance() {
+    // Rec. 709 weights on the eight-bit values as sent, no gamma.
+    let grey = |level: u8| Rgb {
+        r: level,
+        g: level,
+        b: level,
+    };
+    for (rgb, expected) in [
+        (grey(0), Background::Dark),
+        (grey(127), Background::Dark),
+        (grey(128), Background::Light),
+        (grey(255), Background::Light),
+        // Pure green is bright, pure blue is not.
+        (Rgb { r: 0, g: 255, b: 0 }, Background::Light),
+        (Rgb { r: 0, g: 0, b: 255 }, Background::Dark),
+    ] {
+        let (mut engine, start) = sent(xterm(), Query::standard());
+        engine.answer(background_reply(rgb), after(start, 1));
+        assert_eq!(
+            engine.report(after(start, 1)).caps.background,
+            expected,
+            "{rgb:?}"
+        );
+    }
+}
+
+#[test]
+fn with_no_background_reply_the_background_is_dark_by_default() {
+    let (engine, start) = sent(xterm(), Query::standard());
+    let report = engine.report(after(start, 1000));
+    assert_eq!(report.query.state, QueryState::TimedOut);
+    assert_eq!(report.caps.background, Background::Dark);
+    assert_eq!(report.sources.background, Source::Default);
+}
+
+#[test]
+fn skipped_leaves_the_background_dark_by_default() {
+    let report = Engine::skipped(xterm()).report(Instant::now());
+    assert_eq!(report.caps.background, Background::Dark);
+    assert_eq!(report.sources.background, Source::Default);
+}
+
+#[test]
+fn a_background_override_beats_any_reply() {
+    let overrides = Overrides {
+        background: Some(Background::Light),
+        ..Overrides::default()
+    };
+    let report = env(&[("TERM", "xterm-256color")], &overrides);
+    assert_eq!(report.sources.background, Source::Override);
+    let (mut engine, start) = sent(report, Query::standard());
+    engine.answer(background_reply(BLACKISH), after(start, 1));
+    let report = engine.report(after(start, 1));
+    assert_eq!(report.caps.background, Background::Light);
+    assert_eq!(report.sources.background, Source::Override);
 }

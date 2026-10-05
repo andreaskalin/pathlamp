@@ -5,7 +5,10 @@
 //!    process's (`term.caps`), and unless `--no-query` was given, or
 //!    `TERM` names a terminal not worth asking (`query::asks`), the
 //!    query batch is armed: it goes out after the first frame, and the
-//!    replies upgrade them (`codeless_term::query`).
+//!    replies upgrade them (`codeless_term::query`). The built-in theme
+//!    for the background (`caps.background`: `--background`, else the
+//!    OSC 11 reply, else dark) is the view's; a reply that comes after
+//!    the first frame changes it from the next frame on.
 //! 2. The session has core's, the terminal's and the view's commands.
 //!    The document is opened into the view before the terminal is
 //!    touched, so a file that cannot be read is reported on a terminal
@@ -87,6 +90,7 @@ pub fn run(path: &str, socket: Socket, query: Option<Duration>) -> io::Result<i3
         None => query::skip(report),
     }
     let glyphs = render::layout_glyphs(caps.glyphs);
+    let background = caps.background;
     let size = codeless_platform::tty::size()?;
     let session = term_commands::session();
     let bus = session.registry().bus().clone();
@@ -98,6 +102,7 @@ pub fn run(path: &str, socket: Socket, query: Option<Duration>) -> io::Result<i3
             height: size.rows,
         },
     );
+    event_loop.view_mut().set_background(background);
     if let Err(error) = event_loop.open(path, glyphs) {
         crate::write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
         return Ok(1);

@@ -11,7 +11,7 @@ use codeless_core::Session;
 use codeless_core::jobs::handle_job;
 use codeless_core::wire::{encode, handle_line};
 use codeless_layout::Glyphs;
-use codeless_term::{ColorDepth, GlyphSet, Overrides};
+use codeless_term::{Background, ColorDepth, GlyphSet, Overrides};
 use codeless_text::sanitise;
 use serde_json::Value;
 
@@ -46,6 +46,9 @@ struct Cli {
     /// is given.
     #[arg(long, global = true, value_name = "SET", value_parser = str::parse::<GlyphSet>)]
     glyphs: Option<GlyphSet>,
+    /// Use the light or the dark theme, whatever the terminal says.
+    #[arg(long, global = true, value_name = "MODE", value_parser = str::parse::<Background>)]
+    background: Option<Background>,
     /// Read configuration from PATH instead of the default location
     /// (`$CODELESS_CONFIG`, else `$XDG_CONFIG_HOME/codeless/config.toml`,
     /// else `~/.config/codeless/config.toml`).
@@ -200,6 +203,7 @@ fn main() -> ExitCode {
         query_timeout,
         color,
         glyphs,
+        background,
         config,
         profile,
         set,
@@ -216,6 +220,7 @@ fn main() -> ExitCode {
     term_commands::set_overrides(Overrides {
         color,
         glyphs,
+        background,
         ..Overrides::default()
     });
     exit_code(match (mode, file) {

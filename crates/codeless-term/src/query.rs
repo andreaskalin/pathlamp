@@ -21,7 +21,8 @@
 //! settles: DA1 listing 52 means OSC 52 works, and the DECRQM report
 //! for mode 2026 decides synchronised output. Everything else is
 //! recorded in the report's [`QueryReport`] for the detections that
-//! interpret it (colour depth, background).
+//! interpret it (colour depth); the OSC 11 reply decides the
+//! background, light or dark.
 //!
 //! [`Engine`] is pure: the time is passed in. The process has one
 //! engine, behind [`arm`], [`skip`], [`report`], [`answer`] and
@@ -35,7 +36,7 @@ use std::time::{Duration, Instant};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Caps, CapsReport, ColorDepth, Source};
+use crate::{Background, Caps, CapsReport, ColorDepth, Source};
 
 /// The deadline when nothing else is configured.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(1000);
@@ -78,14 +79,15 @@ pub enum Query {
 
 impl Query {
     /// The batch every terminal session sends: DA2, XTVERSION, the
-    /// kitty keyboard flags and DECRQM for synchronised output (mode
-    /// 2026). DA1 is added to every batch, so it is not listed.
+    /// kitty keyboard flags, DECRQM for synchronised output (mode
+    /// 2026) and the default background colour (OSC 11). DA1 is added to every batch, so it is not listed.
     pub fn standard() -> Vec<Query> {
         vec![
             Query::SecondaryAttributes,
             Query::Version,
             Query::KittyKeyboard,
             Query::Mode(SYNCHRONIZED_OUTPUT),
+            Query::Color(ColorSlot::Background),
         ]
     }
 
@@ -329,7 +331,14 @@ impl Engine {
             }
             Reply::Color { slot, rgb } => match slot {
                 ColorSlot::Foreground => query.foreground = Some(rgb),
-                ColorSlot::Background => query.background = Some(rgb),
+                ColorSlot::Background => {
+                    query.background = Some(rgb);
+                    set_value(
+                        &mut report.caps.background,
+                        &mut report.sources.background,
+                        background_of(rgb),
+                    );
+                }
                 ColorSlot::Palette(index) => {
                     query.palette.insert(index, rgb);
                 }
@@ -358,6 +367,30 @@ fn set(field: &mut bool, source: &mut Source, value: bool) {
     if *source != Source::Override {
         *field = value;
         *source = Source::Query;
+    }
+}
+
+fn set_value<T>(field: &mut T, source: &mut Source, value: T) {
+    if *source != Source::Override {
+        *field = value;
+        *source = Source::Query;
+    }
+}
+
+/// Light or dark, from the background colour a terminal reported. The
+/// research does not fix a formula or threshold; this is the choice:
+/// the relative luminance with the Rec. 709 weights (0.2126, 0.7152,
+/// 0.0722) on the eight-bit values as sent, without linearising them,
+/// and a threshold of one half. Below is dark, at or above is light.
+/// A mid grey is the boundary either way, and themes are made for
+/// clearly light or clearly dark backgrounds.
+fn background_of(rgb: Rgb) -> Background {
+    let luminance = 2126 * u32::from(rgb.r) + 7152 * u32::from(rgb.g) + 722 * u32::from(rgb.b);
+    // Half of 10000 * 255.
+    if luminance >= 1_275_000 {
+        Background::Light
+    } else {
+        Background::Dark
     }
 }
 

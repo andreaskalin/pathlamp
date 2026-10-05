@@ -37,6 +37,7 @@
 use codeless_core::Session;
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, TableStage, layout};
+use codeless_term::Background;
 use codeless_theme::{Style, Theme};
 use ratatui::buffer::{Buffer, Cell, CellWidth};
 use ratatui::layout::Rect;
@@ -699,6 +700,16 @@ impl ViewState {
     /// Shows every class in `theme`'s styles from the next frame on.
     pub fn set_theme(&mut self, theme: Theme) {
         self.theme = theme;
+    }
+
+    /// Shows the built-in theme for a light or a dark terminal
+    /// background from the next frame on.
+    pub fn set_background(&mut self, background: Background) {
+        let name = match background {
+            Background::Dark => "dark",
+            Background::Light => "light",
+        };
+        self.set_theme(Theme::builtin(name).expect("`dark` and `light` are built-in themes"));
     }
 
     /// Lays both views out at the attached client's widths.

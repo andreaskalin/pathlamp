@@ -24,7 +24,7 @@ use std::collections::BTreeSet;
 use std::io;
 
 use codeless_term::frame::{self, Frame};
-use codeless_term::{Caps, degrade};
+use codeless_term::{Background, Caps, degrade};
 use codeless_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
 
@@ -73,6 +73,19 @@ impl Client {
             output: Output::Virtual(Vec::new()),
             shown: None,
         }
+    }
+
+    /// The terminal's background when a reply to a query changed it
+    /// since the client last looked (or was made); `None` otherwise,
+    /// and always for the virtual client.
+    pub fn background_change(&mut self) -> Option<Background> {
+        if !matches!(self.output, Output::Terminal) {
+            return None;
+        }
+        let caps = codeless_term::query::caps()?;
+        let changed = caps.background != self.caps.background;
+        self.caps = caps;
+        changed.then_some(self.caps.background)
     }
 
     /// Every redraw so far, oldest first; always empty for the terminal
