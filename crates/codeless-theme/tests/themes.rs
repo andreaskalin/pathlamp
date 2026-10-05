@@ -347,3 +347,13 @@ fn the_status_classes_are_reverse_and_the_position_is_kept_apart() {
         assert!(theme.resolve("status.position").bold);
     }
 }
+
+#[test]
+fn every_token_class_is_styled_with_a_foreground_in_both_themes() {
+    for theme in [dark(), light()] {
+        for class in codeless_model::TOKEN_CLASSES {
+            let s = theme.resolve(class);
+            assert!(s.fg.is_some(), "{class} in {}", theme.name());
+        }
+    }
+}

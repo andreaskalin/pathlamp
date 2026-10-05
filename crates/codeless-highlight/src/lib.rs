@@ -1,0 +1,74 @@
+//! The highlighting interface: a [`Highlighter`] trait, language
+//! resolution from fence info strings, and checks on a highlighter's
+//! output. Pure: no I/O, no process-global state; every highlighter
+//! instance owns its own state. Highlighters produce token classes from
+//! the fixed taxonomy (`codeless_model::TOKEN_CLASSES`), never colours.
+
+mod language;
+
+pub use codeless_model::{TOKEN_CLASSES, is_token_class};
+pub use language::{LanguageId, resolve_language};
+
+use std::ops::Range;
+
+/// A classed byte range of the highlighted text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenSpan {
+    /// Byte range in the text given to [`Highlighter::highlight`].
+    pub range: Range<usize>,
+    /// A class from the token taxonomy, e.g. `token.keyword`.
+    pub class: &'static str,
+}
+
+/// The result of one call: the spans, and the state to resume from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Highlighted<S> {
+    pub spans: Vec<TokenSpan>,
+    /// Pass this to the next call to continue where this text ended.
+    pub state: S,
+}
+
+/// A highlighting backend.
+pub trait Highlighter {
+    /// What a stateful backend carries from the end of one call to the
+    /// start of the next. A stateless backend uses `()`.
+    type State;
+
+    /// Classes `text` as `language`. `state` is `None` at the start of a
+    /// block or file, or the state returned by the previous call to
+    /// resume mid-file. Text not covered by a span is plain.
+    fn highlight(
+        &self,
+        language: LanguageId,
+        text: &str,
+        state: Option<&Self::State>,
+    ) -> Highlighted<Self::State>;
+}
+
+/// Why a highlighter's output is invalid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InvalidSpan {
+    /// The class is not in the token taxonomy.
+    UnknownClass(String),
+    /// The range is empty, reversed, out of bounds or not on character
+    /// boundaries.
+    BadRange(Range<usize>),
+}
+
+/// Checks that every span has a taxonomy class and a valid range in `text`.
+pub fn validate_spans(text: &str, spans: &[TokenSpan]) -> Result<(), InvalidSpan> {
+    for span in spans {
+        if !is_token_class(span.class) {
+            return Err(InvalidSpan::UnknownClass(span.class.to_string()));
+        }
+        let r = &span.range;
+        let ok = r.start < r.end
+            && r.end <= text.len()
+            && text.is_char_boundary(r.start)
+            && text.is_char_boundary(r.end);
+        if !ok {
+            return Err(InvalidSpan::BadRange(r.clone()));
+        }
+    }
+    Ok(())
+}

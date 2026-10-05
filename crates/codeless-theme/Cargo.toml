@@ -11,3 +11,4 @@ toml.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+codeless-model.workspace = true

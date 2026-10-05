@@ -399,3 +399,23 @@ pub struct View {
     pub top_line: usize,
     pub hscroll: usize,
 }
+
+/// The fixed token class taxonomy: the classes a highlighter may put on a
+/// `token` span. Styling is by class, so a theme maps each of these to an
+/// abstract style; a highlighter never produces colours.
+pub const TOKEN_CLASSES: &[&str] = &[
+    "token.keyword",
+    "token.string",
+    "token.comment",
+    "token.function",
+    "token.type",
+    "token.number",
+    "token.operator",
+    "token.constant",
+    "token.attribute",
+];
+
+/// Whether `class` belongs to the fixed token taxonomy.
+pub fn is_token_class(class: &str) -> bool {
+    TOKEN_CLASSES.contains(&class)
+}

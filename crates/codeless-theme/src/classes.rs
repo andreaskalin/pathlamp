@@ -9,8 +9,9 @@
 /// run means. `status`, `status.pending`, `status.message` and
 /// `status.position` style the parts of the status line (reverse).
 ///
-/// Token classes (`token.keyword`, ...) are not here; milestone 4 adds
-/// them by extending the built-in theme files.
+/// Token classes (`token.keyword`, ...) are not here: they are the fixed
+/// taxonomy `codeless_model::TOKEN_CLASSES`, mapped in the built-in theme
+/// files.
 pub const ELEMENT_CLASSES: &[&str] = &[
     "text",
     "emphasis",

@@ -219,6 +219,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "codeless-highlight"
+version = "0.1.0"
+dependencies = [
+ "codeless-model",
+]
+
+[[package]]
 name = "codeless-keymap"
 version = "0.1.0"
 dependencies = [
@@ -340,6 +347,7 @@ dependencies = [
 name = "codeless-theme"
 version = "0.1.0"
 dependencies = [
+ "codeless-model",
  "proptest",
  "serde",
  "toml",

@@ -140,3 +140,32 @@ reverse = true
 [classes."status.position"]
 reverse = true
 bold = true
+
+# Token classes: the fixed taxonomy of `codeless-model`.
+
+[classes."token.keyword"]
+fg = "magenta"
+
+[classes."token.string"]
+fg = "green"
+
+[classes."token.comment"]
+fg = "bright-black"
+
+[classes."token.function"]
+fg = "blue"
+
+[classes."token.type"]
+fg = "red"
+
+[classes."token.number"]
+fg = "cyan"
+
+[classes."token.operator"]
+fg = "bright-black"
+
+[classes."token.constant"]
+fg = "magenta"
+
+[classes."token.attribute"]
+fg = "yellow"
