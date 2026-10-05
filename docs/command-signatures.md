@@ -182,7 +182,7 @@ document, wherever the client draws it (P29).
 | `view.goto` | `target`, `direction?`, `value?`, `count=1` | the position | tui 1, motions |
 | `view.follow` | — | the location; error 1002 if no link is focused | tui 2, link-focus |
 | `view.cursor` | `line?` | the cursor line | tui 1, cursor-line |
-| `view.info` | — | size, top line, cursor, percent, panes; `document`: the rows and columns the document is shown in (tui 2) | tui 1, document-view |
+| `view.info` | — | size, top line, cursor, percent, panes; `document`: the rows and columns the document is shown in (tui 2); `hscroll`: the horizontal offset in cells (tui 6) | tui 1, document-view |
 | `view.render` | — | the screen as text | tui 1, document-view |
 | `view.redraw` | — | — | term 1, resize-and-redraw |
 | `view.resize` | `width`, `height` | — | core 2, serve-headless (the virtual client) |

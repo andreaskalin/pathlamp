@@ -31,17 +31,17 @@ profile.
 
 ## Acceptance criteria
 
-- [ ] A config file with `"ctrl-j" = "view.scroll unit=line count=5"`
+- [x] A config file with `"ctrl-j" = "view.scroll unit=line count=5"`
       under `[keys.document]` makes `codeless run keys.feed
       keys="ctrl-j"` dispatch `view.scroll` with `unit=line count=5`.
-- [ ] A config entry naming an unknown command is reported with the
+- [x] A config entry naming an unknown command is reported with the
       file path and line number, and does not stop the rest of the
       file's bindings from loading.
-- [ ] A config entry with unparsable key notation is reported the same
+- [x] A config entry with unparsable key notation is reported the same
       way and skipped, not fatal.
-- [ ] Binding a key already bound by the active profile to `""`
+- [x] Binding a key already bound by the active profile to `""`
       (unbind) removes it from `keys.effective`.
-- [ ] `codeless run keys.effective context=document` shows a user
+- [x] `codeless run keys.effective context=document` shows a user
       binding with `origin="user"`.
 
 ## Execution notes

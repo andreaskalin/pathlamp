@@ -35,17 +35,17 @@ allows, without me having to configure anything.
 
 ## Acceptance criteria
 
-- [ ] `TERM=xterm-kitty COLORTERM= codeless caps | grep truecolor`
+- [x] `TERM=xterm-kitty COLORTERM= codeless caps | grep truecolor`
       reports true colour, sourced from `env` (the allow-list step),
       matching the milestone's demo.
-- [ ] Harness test: a query reply that confirms RGB support upgrades
+- [x] Harness test: a query reply that confirms RGB support upgrades
       a `TERM` value that only implied 256 colours (source becomes
       `query`).
-- [ ] Harness test: a user override for colour depth is never changed
+- [x] Harness test: a user override for colour depth is never changed
       by a query reply, regardless of what the terminal answers.
-- [ ] `TERM=xterm-256color` with a query timeout (no reply) still
+- [x] `TERM=xterm-256color` with a query timeout (no reply) still
       reports 256 colours, not a downgrade.
-- [ ] A unit test enumerates the eight-step order against a table of
+- [x] A unit test enumerates the eight-step order against a table of
       documented (env, query) input pairs and expected outputs.
 
 ## Execution notes

@@ -35,18 +35,18 @@ terminal's width deciding what I can see.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("view.hscroll", {count:10})` on a fixture table wider
+- [x] `dispatch("view.hscroll", {count:10})` on a fixture table wider
       than the viewport moves the visible column range right by 10
       columns, verified via `view.info`'s reported horizontal offset.
-- [ ] `view.render` after scrolling shows the header row's text
+- [x] `view.render` after scrolling shows the header row's text
       unchanged in position while the body rows' visible columns have
       shifted, on a fixture in the scroll stage.
-- [ ] `view.render` after scrolling shows the first column's text
+- [x] `view.render` after scrolling shows the first column's text
       unchanged in position for every row.
-- [ ] `dispatch("view.hscroll", {count:100000})` on a fixture clamps
+- [x] `dispatch("view.hscroll", {count:100000})` on a fixture clamps
       at the content's actual maximum offset rather than scrolling
       into blank space, verified via `view.info`.
-- [ ] `nav.follow` and then `nav.back` after scrolling a table
+- [x] `nav.follow` and then `nav.back` after scrolling a table
       sideways restores the exact horizontal offset, verified via
       `view.info`.
 

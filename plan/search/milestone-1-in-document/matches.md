@@ -23,14 +23,14 @@ so that a client can highlight them as I scroll.
 
 ## Acceptance criteria
 
-- [ ] `search.matches range={...}` returns only matches overlapping
+- [x] `search.matches range={...}` returns only matches overlapping
       the given range, each as a `Range` with an index.
-- [ ] `search.matches` with no active session returns
+- [x] `search.matches` with no active session returns
       `{"matches": []}`.
-- [ ] `search.clear` empties the match set: a following
+- [x] `search.clear` empties the match set: a following
       `search.matches` call returns none, while the cursor and view
       stay unchanged.
-- [ ] `codeless ctl search.start pattern=... && codeless ctl
+- [x] `codeless ctl search.start pattern=... && codeless ctl
       search.matches` (dispatcher / CLI level) returns a non-empty
       list for a pattern known to match the fixture.
 

@@ -47,8 +47,8 @@ profile. The contexts are `document`, `toc`, `dir`, `results`,
 ```toml
 [keys.document]
 "ctrl-j" = "view.scroll unit=line count=5"
-"g x" = "view.top"
-"q" = ""                  # an empty command unbinds the key
+"g x" = "view.goto target=line value=1"
+"ctrl-k" = ""             # an empty command unbinds the key
 ```
 
 `keys` is not an option table: `config.list` does not show it, and the
