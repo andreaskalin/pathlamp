@@ -222,64 +222,98 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
-Updated 2026-10-05.
+Updated 2026-10-05, end of the first phase-3 session.
 
-**Phase 2 is done.** Andreas ran the keys 2 check on kitty → et →
-zellij → bash (2026-10-05): every action reachable in the vi and emacs
-profiles without unlocking zellij. What he found became **tui 8,
-real-chain follow-ups (phase 3), done and ticked**:
+**Phase 3 is under way: 28 stories merged and ticked today**, each
+verified by the orchestrator (`cargo xtask ci`, fmt, clippy; `cargo
+xtask stress` for anything touching threads, the reader or the query
+engine) and merged fast-forward onto `main`.
 
-* **P32, one rule for pane keys:** a pane's own key (`t`, `-`, `g h`
-  in vi; `t`, `-`, `H` in emacs) opens it with focus when closed and
-  closes it when open; `esc` in a pane leaves it (focus to the
-  document, pane stays); `T` opens the toc without focus; `w` cycles
-  focus. History stays persistent and keeps `g h`; revisit after use.
-* **P33:** `enter` in a directory shown in the document area (reached
-  by a link) opens the entry under the cursor.
+Milestones done and demoed: **core 3** (configuration), **markdown 3**
+(tables), **search 1** (in-document search), **keys 3** (user keymaps).
 
-Earlier this phase (see `docs/decisions.md`): P29 two kinds of pane
-(the directory is current exactly while the dir pane has focus; a dir
-pane visit adds two history entries), P30 the breadcrumbs bar draws
-`nav.breadcrumbs`, P31 `pane.close name?` and negative `pane.move
-index`.
+Milestones with stories left:
 
-Andreas's notes from the check, for later:
+| Milestone | Left |
+|---|---|
+| markdown 4 | Coloured rendering (`render-ansi`) |
+| term 2 | All stories in; tick after the demo's `render --color=always` line works (needs markdown 4 render-ansi) |
+| term 3 ⚠️ | All five (clipboard, hyperlinks, URL policy); real-chain checklist for Andreas |
+| term 4 | All three (mouse) |
+| tui 4 | Command prompt, search prompt, help, option toggles |
+| tui 5 ⚠️ | All five; needs tui 4, term 3, term 4; demo on the real chain |
+| tui 6 | Line numbers |
 
-* A zellij-style key line at the bottom, toggleable, showing the keys
-  of the current context (which-key). Phase 3, with `config` (core 3),
-  like the breadcrumbs toggle.
-* Messages already stay until the next successful key; he wants no
-  timeout, so keep it that way.
-* Help screen: tui 4 (`F1`, `g ?`).
-* zellij takes `alt-n`/`alt-p`/`alt-<`/`alt->`; they are aliases only.
+Decisions taken today (`docs/decisions.md`): **P34** bincode
+advisory ignored narrowly (Andreas chose it after the alternatives were
+researched; revisit triggers in deny.toml), **P35** codeless-term reads
+`/dev/tty` with its own decoder (crossterm turned query replies into
+keys), **P36** options without a consumer say "not yet in effect",
+`config.dir` dropped, **P37** prompt editing state in the client,
+completion in core. New user doc: `docs/configuration.md`.
 
-Wrinkles left:
+Notes for the next stories:
 
-* `keys.feed keys="t esc"` in one call resolves `esc` in the context
-  before `t`: the pane layer syncs the key context only between
-  dispatches. Typing is unaffected; scripts and tests feed one key per
-  call around focus changes.
-* In the less profile `esc` is also the prefix of `esc u`, so leaving
-  the dir pane with `esc` waits for the key-sequence timeout.
-* After `dir.up` the jump scrolls the selected entry to the pane's top
-  row, hiding the entries above it.
-* Subagents often skip TDD's red step; brief them to show it.
-* `xtask/src/licences.rs` hand-written JSON parser.
+* `prompt.complete` returns `prefix` including the typed word and no
+  `start`; the client inserts the part of `prefix` after the longest
+  tail of the text before the cursor that `prefix` starts with. The
+  command-prompt story must do exactly that.
+* `prompt.edit` is registered in the tui; the `prompt` key context
+  exists in vi/emacs/less, but nothing pushes it yet (`prompt.open`
+  is the command-prompt story).
+* Lazy highlighting is started by the Rust method
+  `Session::highlight`; tokens arrive as `doc.progressed` events
+  (no stored spans). There is no `doc.highlight` command; adding one
+  is a contract change. Coloured rendering (render-ansi) and the TUI
+  must consume the events.
+* `codeless-command`'s `Context::other_state<T>()` exists for commands
+  spanning two state slots (used by `config.reload`).
+* Layout has per-block `BlockMode {Wrap, Scroll}` in `LayoutOptions`;
+  `view.wrap` (`W`) and `view.record` (`x`) and `view.hscroll` (`,` `.`,
+  shift-arrows) are client commands.
+* Options still not in effect: `tui.breadcrumbs`, `view.wrap` (as the
+  document default), `view.line_numbers`, `view.raw_control`,
+  `search.case`, `term.quit_if_one_screen`, `term.alternate_screen`.
 
-**Next: phase 3** (daily driver, version 0.1). Read the phase-3
-milestone headers for ⚠️ first.
+Wrinkles left (new today):
+
+* Search scans the whole document, not the visible window first; fine
+  at fixture sizes, needed before large files (main-loop rule).
+* With OSC 11 in the query batch, a terminal that answers DA1 but not
+  OSC 11 keeps the batch open until the deadline, so quitting within
+  the first second waits up to 1 s.
+* A lone Esc resolves after 100 ms (own decoder).
+* The record view does not scroll; long records are cut at the bottom.
+* `codeless render` draws Unicode unless `--glyphs` is given; only the
+  viewer follows glyph detection.
+* `keys.bind` bindings are dropped by `config.reload` (whole user layer
+  replaced).
+* Disk: every worktree builds its own `target` (9 to 12 GB each);
+  the disk hit 100% once. Run cargo with `CARGO_INCREMENTAL=0` and
+  `cargo clean` merged worktrees.
+* Subagents still skip TDD's red step often, despite the brief.
+
+Older wrinkles still open: `keys.feed keys="t esc"` resolves `esc` in
+the old context; less-profile `esc` waits for the sequence timeout in
+the dir pane; `dir.up` scrolls the selected entry to the pane top;
+`xtask/src/licences.rs` hand-written JSON parser.
+
+Andreas's notes from the keys 2 check, still for later: a toggleable
+which-key line (now possible with core 3); messages stay until the next
+key; help screen is tui 4 (`F1`, `g ?`); zellij takes
+`alt-n`/`alt-p`/`alt-<`/`alt->`.
+
+**Next:** markdown 4 render-ansi, then tick term 2 after its demo;
+term 4 mouse; tui 4 command prompt → search prompt → help → option
+toggles; tui 6 line numbers; term 3 (⚠️ checklist); then tui 5 (⚠️).
 
 Standing items:
 
 1. GitLab project `andreas.kalin/codeless` (public); Andreas pushes
-   (his key needs its passphrase; the agent cannot push). This
-   session's commits and the previous session's are not pushed yet.
+   (his key needs its passphrase; the agent cannot push). Today's
+   commits are not pushed yet.
 2. crates.io, at release 2 (D4): login is GitHub-only (the private
    account, never `andreaskalin-rs`); publish the whole workspace from
    GitLab CI with trusted publishing.
 3. Offered, not yet decided: `cargo xtask ci-container`, the GitLab-like
    container run as one command.
-
-Next after keys 2: phase 3 (daily driver, version 0.1), starting with
-the milestones whose dependencies are met; read the phase-3 milestone
-headers for ⚠️ first.
