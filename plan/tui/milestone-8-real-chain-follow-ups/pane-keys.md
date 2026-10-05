@@ -25,14 +25,14 @@ so that I never have to remember which pane does what with `esc`.
 
 ## Acceptance criteria
 
-- [ ] `pane.toggle name=history` on an open, unfocused history pane
+- [x] `pane.toggle name=history` on an open, unfocused history pane
       closes it; on a closed one opens it with focus.
-- [ ] In the vi profile, `g h`, `j`, `enter`, `g h` jumps to the
+- [x] In the vi profile, `g h`, `j`, `enter`, `g h` jumps to the
       picked entry and leaves no pane open.
-- [ ] `esc` in the focused toc and history panes leaves focus on the
+- [x] `esc` in the focused toc and history panes leaves focus on the
       document with the pane still open (`pane.list`).
-- [ ] `T` opens the toc without focus; `T` again leaves it open.
-- [ ] `keys.lint` is clean; existing dir pane tests stay green.
+- [x] `T` opens the toc without focus; `T` again leaves it open.
+- [x] `keys.lint` is clean; existing dir pane tests stay green.
 
 ## Execution notes
 
