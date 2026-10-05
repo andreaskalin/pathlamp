@@ -11,7 +11,7 @@ use super::doc;
 /// How the pattern is read.
 #[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
 #[serde(rename_all = "snake_case")]
-enum ModeParam {
+pub(super) enum ModeParam {
     /// Literal text.
     #[default]
     Plain,
@@ -22,7 +22,7 @@ enum ModeParam {
 /// How letter case is treated.
 #[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
 #[serde(rename_all = "snake_case")]
-enum CaseParam {
+pub(super) enum CaseParam {
     /// Insensitive unless the pattern has an upper-case letter.
     #[default]
     Smart,
@@ -69,26 +69,32 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |p: SearchParams| {
             let text = doc::read(&p.path)?;
-            let query = Query {
-                pattern: p.pattern,
-                mode: match p.mode {
-                    ModeParam::Plain => Mode::Plain,
-                    ModeParam::Regex => Mode::Regex,
-                },
-                case: match p.case {
-                    CaseParam::Smart => Case::Smart,
-                    CaseParam::Sensitive => Case::Sensitive,
-                    CaseParam::Insensitive => Case::Insensitive,
-                },
-                word: p.word,
-            };
+            let query = query(p.pattern, p.mode, p.case, p.word);
             let ranges = codeless_search::find(&text, &query).map_err(invalid_pattern)?;
             Ok::<SearchResult, Error>(SearchResult { ranges })
         },
     )
 }
 
-fn invalid_pattern(e: PatternError) -> Error {
+/// The matcher's query from the parameters every search command shares.
+pub(super) fn query(pattern: String, mode: ModeParam, case: CaseParam, word: bool) -> Query {
+    Query {
+        pattern,
+        mode: match mode {
+            ModeParam::Plain => Mode::Plain,
+            ModeParam::Regex => Mode::Regex,
+        },
+        case: match case {
+            CaseParam::Smart => Case::Smart,
+            CaseParam::Sensitive => Case::Sensitive,
+            CaseParam::Insensitive => Case::Insensitive,
+        },
+        word,
+    }
+}
+
+/// -32602 `search.invalid_pattern`, with the byte `offset` of the fault.
+pub(super) fn invalid_pattern(e: PatternError) -> Error {
     Error::invalid_params("search.invalid_pattern", e.to_string())
         .with_data("offset", e.offset.into())
 }

@@ -103,6 +103,15 @@ pub(crate) struct Open {
     directories: HashMap<String, DirView>,
     /// The entry each directory was left through by `dir.enter`.
     cursor_memory: CursorMemory,
+    /// The incremental search in progress, if any.
+    search: Option<LiveSearch>,
+}
+
+/// An incremental search in progress: the matcher's session, and the
+/// location to return to, captured at `search.start`.
+pub(crate) struct LiveSearch {
+    pub(crate) session: codeless_search::Session,
+    pub(crate) start: Location,
 }
 
 impl Open {
@@ -208,6 +217,11 @@ impl Open {
     /// The registered link resolver, if any.
     pub(crate) fn link_resolver(&self) -> Option<&LinkResolver> {
         self.link_resolver.as_ref()
+    }
+
+    /// Replaces the search in progress, returning the one it replaces.
+    pub(crate) fn set_search(&mut self, search: Option<LiveSearch>) -> Option<LiveSearch> {
+        std::mem::replace(&mut self.search, search)
     }
 
     pub(crate) fn marks(&self) -> &Marks {

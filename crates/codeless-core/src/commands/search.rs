@@ -1,0 +1,216 @@
+//! `search.*`: the incremental search in the current document. The
+//! matching and the session's own state are `codeless_search`'s; the
+//! location to return to is navigation's, so it is captured here and
+//! held next to the session in the [`Open`] state.
+
+use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_model::Location;
+use codeless_search::{Direction, Session};
+use codeless_text::Range;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::open::{LiveSearch, Open};
+use super::text::{CaseParam, ModeParam, invalid_pattern, query};
+
+/// Which match `search.start` makes current.
+#[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
+#[serde(rename_all = "snake_case")]
+enum DirectionParam {
+    /// The nearest match at or after the cursor.
+    #[default]
+    Forward,
+    /// The nearest match before the cursor.
+    Backward,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct StartParams {
+    /// What to look for; an empty pattern matches nothing.
+    pattern: String,
+    /// `plain` (the default) or `regex`.
+    #[serde(default)]
+    mode: ModeParam,
+    /// `smart` (the default), `sensitive` or `insensitive`.
+    #[serde(default)]
+    case: CaseParam,
+    /// Match only on word boundaries.
+    #[serde(default)]
+    word: bool,
+    /// `forward` (the default) or `backward`.
+    #[serde(default)]
+    direction: DirectionParam,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct UpdateParams {
+    /// The pattern as typed so far.
+    pattern: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct NoParams {}
+
+/// Where the search is after `search.start` or `search.update`.
+#[derive(Serialize, JsonSchema)]
+struct Found {
+    /// The current match, `null` when there is none; `end` is exclusive.
+    #[serde(rename = "match")]
+    current: Option<Range>,
+    /// The current location: the start of the match, or where the
+    /// search started when there is no match.
+    location: Location,
+    /// Finding the match went past the end of the document (backward:
+    /// the start) and on from the other end.
+    wrapped: bool,
+    /// The pattern compiled. False only from `search.update`, whose
+    /// invalid pattern leaves the last valid one's matches in effect.
+    pattern_valid: bool,
+}
+
+pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register_with_state(
+        CommandSpec::new(
+            "search.start",
+            Layer::Session,
+            Stability::Unstable,
+            "Starts an incremental search for `pattern` in the current \
+             document, with `mode`, `case` and `word` as `text.search` \
+             takes them, and captures the current location and view to \
+             return to. A search already in progress is aborted first, as \
+             `search.abort` does. The first match from the cursor is the \
+             nearest at or after it (`direction=forward`) or before it \
+             (`direction=backward`); the cursor moves to its start, with no \
+             history entry. Returns `match` (`null` when there is none), \
+             `location`, `wrapped` when finding it went round the end of \
+             the document, and `pattern_valid`. A pattern that does not \
+             compile is error -32602 `search.invalid_pattern` with the \
+             byte `offset` of the fault; no document open, error 1001.",
+        ),
+        start,
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "search.update",
+            Layer::Session,
+            Stability::Unstable,
+            "Searches again with `pattern` and the options of \
+             `search.start`, from where the search started, and moves the \
+             cursor to the first match, or back to the start when there is \
+             none; no history entry. A pattern that does not compile is \
+             not an error: the last valid pattern's matches stay in effect \
+             and `pattern_valid` is false. Returns what `search.start` \
+             does. No search in progress: error 1002.",
+        ),
+        |open: &mut Open, p: UpdateParams| update(open, &p.pattern),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "search.accept",
+            Layer::Session,
+            Stability::Unstable,
+            "Ends the search at the current match: a jump from where the \
+             search started, recorded in the history as `nav.goto` \
+             records one, so `nav.back` returns there. No search in \
+             progress, or no current match: error 1002, and the search \
+             goes on. Returns the location.",
+        ),
+        |open: &mut Open, _: NoParams| accept(open),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "search.abort",
+            Layer::Session,
+            Stability::Unstable,
+            "Ends the search and restores the location and view captured \
+             at `search.start`, exactly, with no history entry. No search \
+             in progress: error 1002. Returns the location.",
+        ),
+        |open: &mut Open, _: NoParams| {
+            let live = open.set_search(None).ok_or_else(no_session)?;
+            restore(open, live.start);
+            open.location()
+                .cloned()
+                .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))
+        },
+    )
+}
+
+fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
+    if let Some(previous) = open.set_search(None) {
+        restore(open, previous.start);
+    }
+    let (Some(document), Some(location)) = (open.current(), open.location()) else {
+        return Err(Error::not_found("nav.no_document", "no document is open"));
+    };
+    let direction = match p.direction {
+        DirectionParam::Forward => Direction::Forward,
+        DirectionParam::Backward => Direction::Backward,
+    };
+    let session = Session::start(
+        &document.text,
+        query(p.pattern, p.mode, p.case, p.word),
+        location.pos.offset,
+        direction,
+    )
+    .map_err(invalid_pattern)?;
+    let start = location.clone();
+    Ok(show(open, LiveSearch { session, start }, true))
+}
+
+fn update(open: &mut Open, pattern: &str) -> Result<Found, Error> {
+    let mut live = open.set_search(None).ok_or_else(no_session)?;
+    let document = open.get(&live.start.path).ok_or_else(|| {
+        Error::not_found(
+            "search.document_closed",
+            "the document searched is no longer open",
+        )
+    })?;
+    let valid = live.session.update(&document.text, pattern);
+    Ok(show(open, live, valid))
+}
+
+fn accept(open: &mut Open) -> Result<Location, Error> {
+    let live = open.set_search(None).ok_or_else(no_session)?;
+    let (Some(found), Some(document)) = (live.session.current(), open.get(&live.start.path)) else {
+        open.set_search(Some(live));
+        return Err(Error::nothing_to_do(
+            "search.no_match",
+            "the search has no current match",
+        ));
+    };
+    let document = document.clone();
+    open.move_cursor(live.start);
+    Ok(open.jump(document, found.start).clone())
+}
+
+/// Moves the cursor to the search's current match, or to where it
+/// started when there is none, and keeps the search in progress.
+fn show(open: &mut Open, live: LiveSearch, pattern_valid: bool) -> Found {
+    let current = live.session.current();
+    let location = match current {
+        Some(found) => Location::new(live.start.path.clone(), found.start),
+        None => live.start.clone(),
+    };
+    let wrapped = live.session.wrapped();
+    open.set_search(Some(live));
+    open.move_cursor(location.clone());
+    Found {
+        current,
+        location,
+        wrapped,
+        pattern_valid,
+    }
+}
+
+/// Returns to `start`, the location captured at `search.start`, when
+/// its document is still the current one.
+fn restore(open: &mut Open, start: Location) {
+    if open.current().is_some_and(|d| d.path == start.path) {
+        open.move_cursor(start);
+    }
+}
+
+fn no_session() -> Error {
+    Error::nothing_to_do("search.no_session", "no search is in progress")
+}

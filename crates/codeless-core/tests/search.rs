@@ -1,0 +1,262 @@
+//! The incremental search session through the dispatcher:
+//! `search.start`, `search.update`, `search.accept` and `search.abort`,
+//! on `fixtures/markdown/idea-review.md`, where `markless` is on lines
+//! 12, 31, 46, 63 and later.
+
+use codeless_command::code;
+use codeless_core::Session;
+use proptest::prelude::*;
+use serde_json::{Value, json};
+
+fn fixture() -> String {
+    let path = format!(
+        "{}/../../fixtures/markdown/idea-review.md",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    std::fs::canonicalize(path)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn call(session: &mut Session, method: &str, params: Value) -> Value {
+    session
+        .dispatch(method, params)
+        .unwrap_or_else(|e| panic!("{method}: {e:?}"))
+}
+
+fn error(session: &mut Session, method: &str, params: Value) -> (i32, String) {
+    let e = session.dispatch(method, params).unwrap_err();
+    (e.code(), e.kind().to_owned())
+}
+
+/// A session with the fixture open, the cursor on `line`, the view at
+/// top line `top` scrolled `hscroll` columns.
+fn at(line: usize, top: usize, hscroll: usize) -> Session {
+    let mut session = Session::new();
+    call(&mut session, "doc.open", json!({"path": fixture()}));
+    call(
+        &mut session,
+        "nav.update",
+        json!({"line": line, "top_line": top, "hscroll": hscroll}),
+    );
+    session
+}
+
+fn location(session: &mut Session) -> Value {
+    call(session, "session.info", json!({}))["location"].clone()
+}
+
+fn match_line(result: &Value) -> Option<u64> {
+    result["match"]["start"]["line"].as_u64()
+}
+
+#[test]
+fn start_returns_the_first_match_and_moves_there() {
+    let mut session = at(1, 1, 0);
+    let result = call(&mut session, "search.start", json!({"pattern": "markless"}));
+    assert_eq!(match_line(&result), Some(12));
+    assert_eq!(result["match"]["start"]["col"], 31);
+    assert_eq!(result["location"]["path"], fixture());
+    assert_eq!(result["location"]["pos"], result["match"]["start"]);
+    assert_eq!(result["wrapped"], false);
+    assert_eq!(location(&mut session)["pos"], result["match"]["start"]);
+}
+
+#[test]
+fn backward_finds_the_nearer_match_before_the_cursor() {
+    let mut session = at(50, 40, 0);
+    let forward = call(&mut session, "search.start", json!({"pattern": "markless"}));
+    assert_eq!(match_line(&forward), Some(63));
+    let mut session = at(50, 40, 0);
+    let backward = call(
+        &mut session,
+        "search.start",
+        json!({"pattern": "markless", "direction": "backward"}),
+    );
+    assert_eq!(match_line(&backward), Some(46));
+}
+
+#[test]
+fn passing_the_end_of_the_document_is_reported() {
+    let mut session = at(130, 120, 0);
+    let result = call(&mut session, "search.start", json!({"pattern": "markless"}));
+    assert_eq!(match_line(&result), Some(12));
+    assert_eq!(result["wrapped"], true);
+}
+
+#[test]
+fn no_match_leaves_the_cursor_where_it_was() {
+    let mut session = at(50, 40, 2);
+    let before = location(&mut session);
+    let result = call(&mut session, "search.start", json!({"pattern": "zzzz"}));
+    assert_eq!(result["match"], Value::Null);
+    assert_eq!(location(&mut session), before);
+}
+
+#[test]
+fn an_invalid_pattern_at_start_is_invalid_params() {
+    let mut session = at(1, 1, 0);
+    let (code, kind) = error(
+        &mut session,
+        "search.start",
+        json!({"pattern": "(", "mode": "regex"}),
+    );
+    assert_eq!(code, code::INVALID_PARAMS);
+    assert_eq!(kind, "search.invalid_pattern");
+}
+
+#[test]
+fn start_with_no_document_is_not_found() {
+    let mut session = Session::new();
+    let (code, _) = error(&mut session, "search.start", json!({"pattern": "x"}));
+    assert_eq!(code, code::NOT_FOUND);
+}
+
+#[test]
+fn update_searches_again_from_where_the_search_started() {
+    let mut session = at(50, 40, 0);
+    call(&mut session, "search.start", json!({"pattern": "m"}));
+    let result = call(
+        &mut session,
+        "search.update",
+        json!({"pattern": "markless"}),
+    );
+    assert_eq!(result["pattern_valid"], true);
+    assert_eq!(match_line(&result), Some(63));
+    assert_eq!(location(&mut session)["pos"]["line"], 63);
+}
+
+#[test]
+fn an_invalid_update_keeps_the_last_valid_match_and_says_so() {
+    let mut session = at(50, 40, 0);
+    let started = call(
+        &mut session,
+        "search.start",
+        json!({"pattern": "markless", "mode": "regex"}),
+    );
+    let result = call(&mut session, "search.update", json!({"pattern": "("}));
+    assert_eq!(result["pattern_valid"], false);
+    assert_eq!(result["match"], started["match"]);
+    assert_eq!(result["location"], started["location"]);
+}
+
+#[test]
+fn update_does_not_push_history() {
+    let mut session = at(50, 40, 0);
+    let before = call(&mut session, "nav.history", json!({}));
+    call(&mut session, "search.start", json!({"pattern": "m"}));
+    call(
+        &mut session,
+        "search.update",
+        json!({"pattern": "markless"}),
+    );
+    assert_eq!(
+        call(&mut session, "nav.history", json!({}))["entries"],
+        before["entries"]
+    );
+}
+
+#[test]
+fn abort_restores_position_top_line_and_hscroll_exactly() {
+    let mut session = at(50, 40, 7);
+    let before = location(&mut session);
+    assert_eq!(before["view"], json!({"top_line": 40, "hscroll": 7}));
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    call(
+        &mut session,
+        "search.update",
+        json!({"pattern": "markless keeps"}),
+    );
+    let restored = call(&mut session, "search.abort", json!({}));
+    assert_eq!(restored, before);
+    assert_eq!(location(&mut session), before);
+}
+
+#[test]
+fn accept_pushes_history_so_back_returns_to_where_the_search_started() {
+    let mut session = at(50, 40, 7);
+    let before = location(&mut session);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    let accepted = call(&mut session, "search.accept", json!({}));
+    assert_eq!(accepted["pos"]["line"], 63);
+    let back = call(&mut session, "nav.back", json!({}));
+    assert_eq!(back, before);
+}
+
+#[test]
+fn accept_and_abort_end_the_session() {
+    let mut session = at(50, 40, 0);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    call(&mut session, "search.accept", json!({}));
+    assert_eq!(
+        error(&mut session, "search.update", json!({"pattern": "x"})).0,
+        code::NOTHING_TO_DO
+    );
+    assert_eq!(
+        error(&mut session, "search.abort", json!({})).0,
+        code::NOTHING_TO_DO
+    );
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    call(&mut session, "search.abort", json!({}));
+    assert_eq!(
+        error(&mut session, "search.accept", json!({})).0,
+        code::NOTHING_TO_DO
+    );
+}
+
+#[test]
+fn accept_with_no_current_match_is_nothing_to_do() {
+    let mut session = at(50, 40, 0);
+    call(&mut session, "search.start", json!({"pattern": "zzzz"}));
+    let (code, kind) = error(&mut session, "search.accept", json!({}));
+    assert_eq!(code, code::NOTHING_TO_DO);
+    assert_eq!(kind, "search.no_match");
+}
+
+#[test]
+fn a_second_start_aborts_the_first_session() {
+    let mut session = at(50, 40, 7);
+    let before = location(&mut session);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    let second = call(
+        &mut session,
+        "search.start",
+        json!({"pattern": "markless", "direction": "backward"}),
+    );
+    assert_eq!(
+        match_line(&second),
+        Some(46),
+        "the second search starts from the restored cursor, not the first's match"
+    );
+    assert_eq!(call(&mut session, "search.abort", json!({})), before);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(32))]
+
+    #[test]
+    fn updates_then_abort_leave_location_and_view_unchanged(
+        line in 1usize..=138,
+        top in 1usize..=138,
+        hscroll in 0usize..20,
+        backward in any::<bool>(),
+        regex in any::<bool>(),
+        patterns in proptest::collection::vec("[a-z()\\[*. ]{0,6}", 0..8),
+    ) {
+        let mut session = at(line, top, hscroll);
+        let before = location(&mut session);
+        let direction = if backward { "backward" } else { "forward" };
+        let mode = if regex { "regex" } else { "plain" };
+        call(
+            &mut session,
+            "search.start",
+            json!({"pattern": "markless", "direction": direction, "mode": mode}),
+        );
+        for pattern in patterns {
+            call(&mut session, "search.update", json!({"pattern": pattern}));
+        }
+        prop_assert_eq!(call(&mut session, "search.abort", json!({})), before.clone());
+        prop_assert_eq!(location(&mut session), before);
+    }
+}

@@ -411,6 +411,36 @@ fn the_history_demo_runs_over_ctl() {
 }
 
 #[test]
+fn a_search_session_runs_over_ctl() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    let path = fs::canonicalize(repo_root().join("fixtures/markdown/idea-review.md")).unwrap();
+    ctl(&["doc.open", &format!("path={}", path.display())]);
+    let before = ctl(&["session.info"])["location"].clone();
+    let started = ctl(&["search.start", "pattern=markless", "case=smart"]);
+    assert_eq!(started["match"]["start"]["line"], 12);
+    let updated = ctl(&["search.update", "pattern=markless keeps"]);
+    assert_eq!(updated["location"]["pos"]["line"], 102);
+    assert_eq!(ctl(&["search.abort"]), before);
+    ctl(&["search.start", "pattern=markless"]);
+    let accepted = ctl(&["search.accept"]);
+    assert_eq!(accepted["pos"]["line"], 12);
+    assert_eq!(ctl(&["nav.back"]), before);
+}
+
+#[test]
 fn follow_and_back_round_trip_over_ctl() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
