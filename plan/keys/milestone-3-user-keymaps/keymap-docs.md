@@ -28,18 +28,18 @@ what I customised.
 
 ## Acceptance criteria
 
-- [ ] `codeless run keys.effective context=document format=markdown`
+- [x] `codeless run keys.effective context=document format=markdown`
       returns a Markdown document with a heading for the context and
       a table row per distinct command.
-- [ ] Two keys bound to the same command in the same context (for
+- [x] Two keys bound to the same command in the same context (for
       example `H` and `ctrl-o`, both bound to `nav.back` in the vi
       profile) appear as a single row listing both keys.
-- [ ] A key bound to `unbind` does not appear anywhere in the Markdown
+- [x] A key bound to `unbind` does not appear anywhere in the Markdown
       output.
-- [ ] Running `codeless run keys.profile name=emacs` and then
+- [x] Running `codeless run keys.profile name=emacs` and then
       regenerating the cheat sheet reflects the emacs profile's
       bindings instead of the previous profile's.
-- [ ] Omitting `format` still returns the milestone-1 JSON shape
+- [x] Omitting `format` still returns the milestone-1 JSON shape
       unchanged (no regression).
 
 ## Execution notes
