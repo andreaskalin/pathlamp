@@ -100,16 +100,27 @@ fn toggling_a_pane_twice_returns_it_to_closed() {
 }
 
 #[test]
-fn toggle_on_an_open_unfocused_pane_focuses_it_and_only_closes_when_focused() {
+fn toggle_on_an_open_pane_closes_it_focused_or_not() {
     let mut event_loop = viewing();
     dispatch(&mut event_loop, "pane.toggle", json!({"name": "toc"}));
     dispatch(&mut event_loop, "pane.focus", json!({"name": "document"}));
     dispatch(&mut event_loop, "pane.toggle", json!({"name": "toc"}));
-    let focused = list(&mut event_loop);
-    assert_eq!(names(&focused), ["toc"]);
-    assert_eq!(focused["focus"], "toc");
+    let closed = list(&mut event_loop);
+    assert!(names(&closed).is_empty());
+    assert_eq!(closed["focus"], "document");
     dispatch(&mut event_loop, "pane.toggle", json!({"name": "toc"}));
-    assert!(names(&list(&mut event_loop)).is_empty());
+    assert_eq!(list(&mut event_loop)["focus"], "toc");
+}
+
+#[test]
+fn open_without_focus_on_an_open_pane_leaves_it_open_and_the_focus_alone() {
+    let mut event_loop = viewing();
+    let open = json!({"name": "toc", "focus": false});
+    dispatch(&mut event_loop, "pane.open", open.clone());
+    dispatch(&mut event_loop, "pane.open", open);
+    let after = list(&mut event_loop);
+    assert_eq!(names(&after), ["toc"]);
+    assert_eq!(after["focus"], "document");
 }
 
 #[test]

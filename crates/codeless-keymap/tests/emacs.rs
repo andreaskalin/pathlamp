@@ -75,7 +75,7 @@ fn the_table_resolves_in_the_document() {
         ("l", "nav.back"),
         ("L", "nav.forward"),
         ("t", "pane.toggle name=toc"),
-        ("T", "pane.focus name=toc"),
+        ("T", "pane.open name=toc focus=false"),
         ("-", "pane.toggle name=dir"),
         ("ctrl-x d", "pane.toggle name=dir"),
         ("w", "pane.focus direction=next"),
@@ -149,6 +149,7 @@ fn the_table_of_contents_moves_by_heading_and_folds() {
         ("left", "toc.collapse"),
         ("right", "toc.expand"),
         ("enter", "pane.focus name=document"),
+        ("esc", "pane.focus name=document"),
     ];
     for (keys, command) in table {
         assert_eq!(resolve(Context::Toc, keys), [command], "{keys}");
@@ -218,5 +219,13 @@ fn the_directory_pane_enters_goes_up_and_returns_to_the_document() {
     assert_eq!(
         resolve(Context::Dir, "down"),
         resolve(Context::Document, "down")
+    );
+}
+
+#[test]
+fn esc_in_the_results_context_leaves_the_pane_open() {
+    assert_eq!(
+        resolve(Context::Results, "esc"),
+        ["pane.focus name=document"]
     );
 }

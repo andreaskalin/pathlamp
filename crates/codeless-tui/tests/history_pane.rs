@@ -278,7 +278,7 @@ fn selecting_an_entry_jumps_to_it_and_restores_its_stored_view() {
 }
 
 #[test]
-fn g_h_opens_the_pane_and_esc_closes_it_without_navigating() {
+fn g_h_opens_the_pane_and_esc_leaves_it_open_without_navigating() {
     let mut view = viewing();
     ok(&mut view, "keys.profile", json!({"name": "vi"}));
     assert_eq!(feed(&mut view, "g h"), ["pane.toggle name=history"]);
@@ -286,12 +286,40 @@ fn g_h_opens_the_pane_and_esc_closes_it_without_navigating() {
     assert_eq!(feed(&mut view, "k"), ["pane.move direction=prev"]);
     let location = ok(&mut view, "nav.history", json!({}));
 
-    assert_eq!(feed(&mut view, "esc"), ["pane.close"]);
+    assert_eq!(feed(&mut view, "esc"), ["pane.focus name=document"]);
 
     assert_eq!(focus(&mut view), "document");
-    assert_eq!(ok(&mut view, "pane.list", json!({}))["panes"], json!([]));
+    let panes = ok(&mut view, "pane.list", json!({}))["panes"].clone();
+    assert_eq!(panes[0]["name"], "history", "the pane stays open");
     assert_eq!(history(&mut view), location, "nothing moved");
     assert_eq!(current(&mut view), 4);
+
+    assert_eq!(feed(&mut view, "g h"), ["pane.toggle name=history"]);
+    assert_eq!(ok(&mut view, "pane.list", json!({}))["panes"], json!([]));
+}
+
+#[test]
+fn g_h_j_enter_g_h_jumps_and_leaves_no_pane_open() {
+    let mut view = viewing();
+    ok(&mut view, "keys.profile", json!({"name": "vi"}));
+    assert_eq!(feed(&mut view, "g h"), ["pane.toggle name=history"]);
+    assert_eq!(feed(&mut view, "j"), ["pane.move direction=next"]);
+    let picked = ok(
+        &mut view,
+        "pane.move",
+        json!({"direction": "next", "count": 0}),
+    )["index"]
+        .clone();
+    assert_eq!(feed(&mut view, "enter"), ["pane.pick"]);
+    assert_eq!(focus(&mut view), "document");
+    assert_eq!(
+        ok(&mut view, "nav.history", json!({}))["index"],
+        picked,
+        "the picked entry is current"
+    );
+    assert_eq!(feed(&mut view, "g h"), ["pane.toggle name=history"]);
+    assert_eq!(ok(&mut view, "pane.list", json!({}))["panes"], json!([]));
+    assert_eq!(focus(&mut view), "document");
 }
 
 #[test]

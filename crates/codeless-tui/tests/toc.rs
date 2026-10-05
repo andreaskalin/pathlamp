@@ -334,3 +334,36 @@ fn the_collapse_state_is_kept_per_document() {
     ok(&mut view, "doc.open", json!({"path": first}));
     assert_eq!(entries(&mut view).len(), 3, "back on the first");
 }
+
+fn feed(view: &mut EventLoop, keys: &str) {
+    ok(view, "keys.feed", json!({ "keys": keys }));
+}
+
+fn listed(view: &mut EventLoop) -> Value {
+    ok(view, "pane.list", json!({}))
+}
+
+#[test]
+fn capital_t_opens_the_toc_without_focus_and_leaves_it_open() {
+    let mut view = viewing();
+    ok(&mut view, "keys.profile", json!({"name": "vi"}));
+    for _ in 0..2 {
+        feed(&mut view, "T");
+        let panes = listed(&mut view);
+        assert_eq!(panes["panes"][0]["name"], "toc");
+        assert_eq!(panes["panes"].as_array().unwrap().len(), 1);
+        assert_eq!(panes["focus"], "document");
+    }
+}
+
+#[test]
+fn esc_in_the_focused_toc_leaves_focus_on_the_document_with_the_pane_open() {
+    let mut view = viewing();
+    ok(&mut view, "keys.profile", json!({"name": "vi"}));
+    feed(&mut view, "t");
+    assert_eq!(listed(&mut view)["focus"], "toc");
+    feed(&mut view, "esc");
+    let panes = listed(&mut view);
+    assert_eq!(panes["focus"], "document");
+    assert_eq!(panes["panes"][0]["name"], "toc");
+}

@@ -502,16 +502,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "pane.toggle",
             Layer::View,
             Stability::Unstable,
-            "Opens the pane `name` and focuses it when it is closed, focuses \
-             it when it is open without focus, and closes it when it is open \
-             and has focus. Error -32602 (pane.unknown) for a name that is no \
-             pane; error 1006 (view.no_client) when no client is attached.",
+            "Opens the pane `name` and focuses it when it is closed, and \
+             closes it when it is open, focused or not. Error -32602 \
+             (pane.unknown) for a name that is no pane; error 1006 \
+             (view.no_client) when no client is attached.",
         ),
         |context: &mut Context<'_, ViewState>, p: NameParams| {
             known(&p.name)?;
             context.state_mut().client_size()?;
             refocus(context, |panes| {
-                if panes.is_open(&p.name) && panes.is_focused(&p.name) {
+                if panes.is_open(&p.name) {
                     panes.close(&p.name);
                 } else {
                     panes.open(&p.name, true);
@@ -526,8 +526,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Opens the pane `name`, taking columns from the document, and \
              focuses it unless `focus` is false; an open pane is only \
-             focused. Error -32602 (pane.unknown) for a name that is no pane; \
-             error 1006 (view.no_client) when no client is attached.",
+             focused, never closed. Error -32602 (pane.unknown) for a name \
+             that is no pane; error 1006 (view.no_client) when no client is \
+             attached.",
         ),
         |context: &mut Context<'_, ViewState>, p: OpenParams| {
             known(&p.name)?;

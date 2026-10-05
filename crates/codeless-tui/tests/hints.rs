@@ -325,6 +325,10 @@ fn opening_a_pane_ends_the_hints_and_their_context() {
         dispatch(&mut view, "hints.cancel", json!({})).unwrap_err()["data"]["kind"],
         "hints.inactive"
     );
-    // The toc's context, not `hints`: `esc` is bound nowhere there.
-    assert_eq!(fed(&mut view, "esc"), 0);
+    // The toc's context, not `hints`: `esc` leaves the pane there.
+    let result = ok(&mut view, "keys.feed", json!({"keys": "esc"}));
+    assert_eq!(
+        result["dispatched"][0]["command"],
+        "pane.focus name=document"
+    );
 }
