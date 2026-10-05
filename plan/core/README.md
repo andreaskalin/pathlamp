@@ -84,7 +84,7 @@ Design stances:
   language, with events and jobs.
   Demo: a headless `codeless serve`, driven end to end by `codeless
   ctl` from bash, including a live event subscription.
-* [ ] **Milestone 3 — Configuration** ([milestone-3-configuration.md](milestone-3-configuration.md)) — 13 pts
+* [x] **Milestone 3 — Configuration** ([milestone-3-configuration.md](milestone-3-configuration.md)) — 13 pts
   Typed, layered configuration that is never required and is always
   inspectable.
   Demo: start with no configuration file, add a profile, then run
