@@ -30,18 +30,18 @@ writing a configuration file.
 
 ## Acceptance criteria
 
-- [ ] `CODELESS=-N codeless run config.get name=<line-numbers-option>`
+- [x] `CODELESS=-N codeless run config.get name=<line-numbers-option>`
       returns the value that flag maps to, not the built-in default.
-- [ ] `CODELESS=-NS` sets both mapped options, checked with
+- [x] `CODELESS=-NS` sets both mapped options, checked with
       `config.get` on each.
-- [ ] An unrecognised flag (for example `-Z`) does not prevent
+- [x] An unrecognised flag (for example `-Z`) does not prevent
       startup, and is reported exactly once, not once per command.
-- [ ] A value set via `CODELESS` is overridden by the same option
+- [x] A value set via `CODELESS` is overridden by the same option
       given on the command line, for at least one of the six flags.
-- [ ] `config.sources` reports `"environment"` for an option set only
+- [x] `config.sources` reports `"environment"` for an option set only
       through `CODELESS`, distinct from a file-sourced option in the
       same run.
-- [ ] `CODELESS=-R` against the milestone-0 hostile fixture still
+- [x] `CODELESS=-R` against the milestone-0 hostile fixture still
       produces `doc.text` output with no raw ESC byte, proving `-R`
       does not weaken `sanitise`.
 
