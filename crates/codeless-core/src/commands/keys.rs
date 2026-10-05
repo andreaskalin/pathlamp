@@ -54,12 +54,29 @@ struct EffectiveParams {
     /// `prompt`, `hints` or `select`. Omitted: `document`.
     #[serde(default)]
     context: Option<String>,
+    /// `json` (the default) or `markdown`: a cheat sheet with a table per
+    /// context, aliases of a command on one row and unbound keys left out.
+    /// With `markdown` and no `context`, every context gets a section.
+    #[serde(default)]
+    format: Format,
+}
+
+#[derive(Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum Format {
+    #[default]
+    Json,
+    Markdown,
 }
 
 #[derive(Serialize, JsonSchema)]
 struct EffectiveResult {
-    /// The resolved bindings, sorted by `keys`.
-    bindings: Vec<BindingInfo>,
+    /// The resolved bindings, sorted by `keys`. With `format=json`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bindings: Option<Vec<BindingInfo>>,
+    /// The cheat sheet. With `format=markdown`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    markdown: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -150,6 +167,34 @@ fn context(name: &str) -> Result<Context, Error> {
         Error::invalid_params("keys.unknown_context", format!("unknown context `{name}`"))
             .with_data("context", name.into())
     })
+}
+
+/// One section of the cheat sheet: a heading and a table with a row per
+/// distinct command, its keys (aliases) comma-separated.
+fn markdown_section(context: Context, bindings: &[codeless_keymap::Effective]) -> String {
+    let mut rows: Vec<(&str, Vec<String>, Vec<String>)> = Vec::new();
+    for e in bindings {
+        let (keys, origin) = (format!("`{}`", e.notation()), e.origin.to_string());
+        match rows.iter_mut().find(|r| r.0 == e.command) {
+            Some(row) => {
+                row.1.push(keys);
+                if !row.2.contains(&origin) {
+                    row.2.push(origin);
+                }
+            }
+            None => rows.push((&e.command, vec![keys], vec![origin])),
+        }
+    }
+    let mut out = format!("## {context}\n\n| Keys | Command | Origin |\n| --- | --- | --- |\n");
+    for (command, keys, origins) in rows {
+        let command = command.replace('|', "\\|");
+        out.push_str(&format!(
+            "| {} | `{command}` | {} |\n",
+            keys.join(", "),
+            origins.join(", ")
+        ));
+    }
+    out
 }
 
 fn sequence(notation: &str) -> Result<Vec<Key>, Error> {
@@ -491,6 +536,30 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              marked with `context`.",
         ),
         |state: &mut KeysState, p: EffectiveParams| {
+            if let Format::Markdown = p.format {
+                let sections: Vec<String> = match p.context.as_deref() {
+                    Some(name) => {
+                        let c = context(name)?;
+                        vec![markdown_section(c, &state.layers.effective(c))]
+                    }
+                    None => Context::ALL
+                        .into_iter()
+                        .map(|c| {
+                            let own: Vec<_> = state
+                                .layers
+                                .effective(c)
+                                .into_iter()
+                                .filter(|e| e.context == c)
+                                .collect();
+                            markdown_section(c, &own)
+                        })
+                        .collect(),
+                };
+                return Ok(EffectiveResult {
+                    bindings: None,
+                    markdown: Some(sections.join("\n")),
+                });
+            }
             let context = p
                 .context
                 .as_deref()
@@ -506,7 +575,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     context: e.context.to_string(),
                 })
                 .collect();
-            Ok::<_, Error>(EffectiveResult { bindings })
+            Ok::<_, Error>(EffectiveResult {
+                bindings: Some(bindings),
+                markdown: None,
+            })
         },
     )?;
     registry.register_with_state(

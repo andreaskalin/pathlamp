@@ -56,7 +56,8 @@ options loader skips it. A key that does not parse, a command string
 that does not parse and a command that does not exist are each reported
 with the file and line (see Inspecting) and skipped; the other bindings
 still apply. `codeless run keys.effective context=document` shows the
-result, with `origin` `user` for yours. The bindings are read when the
+result, with `origin` `user` for yours; `format=markdown` gives the same
+map as a cheat sheet, a table per context. The bindings are read when the
 session starts, and again by `codeless ctl config.reload`, which
 replaces the whole `user` layer: a binding removed from the file is gone,
 a problem in the keys is one of the reload's `failures`, and a key

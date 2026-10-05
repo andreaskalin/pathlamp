@@ -472,6 +472,21 @@ fn keys_profile_then_effective_in_one_batch_reflects_the_emacs_profile() {
 }
 
 #[test]
+fn keys_effective_through_run_as_markdown_is_a_cheat_sheet() {
+    let output = run(&["keys.effective", "context=document", "format=markdown"]);
+    assert_eq!(output.status.code(), Some(0));
+    let markdown = stdout_json(&output)["markdown"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(markdown.starts_with("## document\n"), "{markdown}");
+    assert!(
+        markdown.contains("| `H`, `ctrl-o`, `left` | `nav.back` |"),
+        "{markdown}"
+    );
+}
+
+#[test]
 fn keys_effective_through_run_lists_base_bindings_with_their_origin() {
     let output = run(&["keys.effective", "context=document"]);
     assert_eq!(output.status.code(), Some(0));

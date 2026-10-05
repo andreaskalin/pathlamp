@@ -526,3 +526,80 @@ fn keys_lint_refuses_an_unknown_profile() {
     assert_eq!(error.code(), code::INVALID_PARAMS);
     assert_eq!(error.kind(), "keys.unknown_profile");
 }
+
+fn cheat_sheet(session: &mut Session, params: Value) -> String {
+    let mut params = params;
+    params["format"] = json!("markdown");
+    let result = dispatch(session, "keys.effective", params);
+    assert!(result.get("bindings").is_none());
+    result["markdown"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn markdown_has_a_heading_and_a_table_for_the_context() {
+    let mut session = Session::new();
+    let md = cheat_sheet(&mut session, json!({"context": "document"}));
+    assert!(md.contains("## document\n"), "{md}");
+    assert!(md.contains("| Keys | Command | Origin |"), "{md}");
+    assert!(
+        md.contains("`pgdn`, `space` | `view.scroll unit=page` |"),
+        "{md}"
+    );
+}
+
+#[test]
+fn markdown_collapses_aliases_of_a_command_onto_one_row() {
+    let mut session = Session::new();
+    let md = cheat_sheet(&mut session, json!({"context": "document"}));
+    let rows: Vec<&str> = md
+        .lines()
+        .filter(|l| l.contains("| `nav.back` |"))
+        .collect();
+    assert_eq!(rows.len(), 1, "{md}");
+    assert!(rows[0].starts_with("| `H`, `ctrl-o`, `left` |"), "{md}");
+}
+
+#[test]
+fn markdown_omits_unbound_keys() {
+    let mut session = Session::new();
+    dispatch(
+        &mut session,
+        "keys.unbind",
+        json!({"context": "document", "keys": "H"}),
+    );
+    let md = cheat_sheet(&mut session, json!({"context": "document"}));
+    assert!(!md.contains("`H`"), "{md}");
+    assert!(!md.contains("unbind"), "{md}");
+    assert!(md.contains("| `ctrl-o`, `left` | `nav.back` |"), "{md}");
+}
+
+#[test]
+fn markdown_follows_the_active_profile() {
+    let mut session = Session::new();
+    let vi = cheat_sheet(&mut session, json!({"context": "document"}));
+    dispatch(&mut session, "keys.profile", json!({"name": "emacs"}));
+    let emacs = cheat_sheet(&mut session, json!({"context": "document"}));
+    assert_ne!(vi, emacs);
+    assert!(emacs.contains("profile:emacs"), "{emacs}");
+    assert!(!emacs.contains("profile:vi"), "{emacs}");
+}
+
+#[test]
+fn markdown_without_a_context_has_a_section_per_context() {
+    let mut session = Session::new();
+    let md = cheat_sheet(&mut session, json!({}));
+    for context in [
+        "document", "toc", "dir", "results", "prompt", "hints", "select",
+    ] {
+        assert!(md.contains(&format!("## {context}\n")), "{context}: {md}");
+    }
+}
+
+#[test]
+fn an_unknown_format_is_rejected() {
+    let mut session = Session::new();
+    let error = session
+        .dispatch("keys.effective", json!({"format": "html"}))
+        .unwrap_err();
+    assert_eq!(error.code(), code::INVALID_PARAMS);
+}
