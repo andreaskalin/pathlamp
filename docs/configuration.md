@@ -37,6 +37,28 @@ The `profile` option, a name or a list of names, selects the profiles.
 It is read from the base or the user file; a profile cannot select
 another profile. `--profile NAME`, repeatable, replaces it.
 
+## Key bindings
+
+Your own key bindings go in the user file under `[keys.<context>]`, one
+`"key notation" = "command string"` entry each, on top of the active
+profile. The contexts are `document`, `toc`, `dir`, `results`,
+`prompt`, `hints` and `select`.
+
+```toml
+[keys.document]
+"ctrl-j" = "view.scroll unit=line count=5"
+"g x" = "view.top"
+"q" = ""                  # an empty command unbinds the key
+```
+
+`keys` is not an option table: `config.list` does not show it, and the
+options loader skips it. A key that does not parse, a command string
+that does not parse and a command that does not exist are each reported
+with the file and line (see Inspecting) and skipped; the other bindings
+still apply. `codeless run keys.effective context=document` shows the
+result, with `origin` `user` for yours. The bindings are read when the
+session starts.
+
 ## The environment
 
 `CODELESS` holds short flags in the manner of `LESS`: `CODELESS=-NS`.

@@ -58,6 +58,16 @@ pub struct ConfigLoad {
     pub options: Options,
     pub issues: Vec<ConfigIssue>,
     pub spec: ConfigSpec,
+    /// The user file as read, for the `[keys.<context>]` tables the
+    /// keymap takes from it once the commands are known.
+    pub user_file: Option<UserFile>,
+}
+
+/// A configuration file and its text.
+#[derive(Debug, Clone)]
+pub struct UserFile {
+    pub path: PathBuf,
+    pub text: String,
 }
 
 impl Default for ConfigLoad {
@@ -76,23 +86,37 @@ impl ConfigLoad {
     }
 }
 
-/// Applies the file at `path` as `layer`. No file there is no
-/// configuration and no issue.
-fn apply_file(options: &mut Options, path: &Path, layer: FileLayer, issues: &mut Vec<ConfigIssue>) {
+/// Applies the file at `path` as `layer` and returns its text. No file
+/// there is no configuration and no issue.
+fn apply_file(
+    options: &mut Options,
+    path: &Path,
+    layer: FileLayer,
+    issues: &mut Vec<ConfigIssue>,
+) -> Option<String> {
     match fs::read_to_string(path) {
-        Ok(text) => issues.extend(options.apply_toml(&text, layer, path).into_iter().map(
-            |issue| ConfigIssue {
+        Ok(text) => {
+            issues.extend(
+                options
+                    .apply_toml(&text, layer, path)
+                    .into_iter()
+                    .map(|issue| ConfigIssue {
+                        file: path.to_path_buf(),
+                        line: Some(issue.line),
+                        message: issue.message,
+                    }),
+            );
+            Some(text)
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => {
+            issues.push(ConfigIssue {
                 file: path.to_path_buf(),
-                line: Some(issue.line),
-                message: issue.message,
-            },
-        )),
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
-        Err(error) => issues.push(ConfigIssue {
-            file: path.to_path_buf(),
-            line: None,
-            message: error.to_string(),
-        }),
+                line: None,
+                message: error.to_string(),
+            });
+            None
+        }
     }
 }
 
@@ -158,9 +182,12 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
             }
         }
     }
-    if let Some(user) = &spec.file {
-        apply_file(&mut options, user, FileLayer::User, &mut issues);
-    }
+    let user_file = spec.file.as_ref().and_then(|path| {
+        apply_file(&mut options, path, FileLayer::User, &mut issues).map(|text| UserFile {
+            path: path.clone(),
+            text,
+        })
+    });
     let from_env = spec.environment.as_ref().and_then(|lookup| lookup());
     if let Some(value) = from_env {
         issues.extend(
@@ -184,5 +211,6 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
         options,
         issues,
         spec,
+        user_file,
     }
 }

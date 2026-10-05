@@ -4,13 +4,14 @@
 //! `keys.feed` types keys as a terminal would and runs what they are
 //! bound to; `keys.lint` checks the shipped profiles.
 
+use crate::config_files::{ConfigIssue, ConfigLoad};
 use codeless_command::{
     CommandInfo, CommandSpec, Context as CommandContext, Error, Layer, RegisterError, Registry,
     Stability, format_command_string, parse_command_string,
 };
 use codeless_keymap::{
     Context, ContextStack, DEFAULT_PROFILE, Key, Layers, LintError, Outcome, PROFILE_NAMES,
-    Problem, Report, Resolution, Resolver, lint_shipped, parse,
+    Problem, Report, Resolution, Resolver, lint_shipped, load_user, parse,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -373,6 +374,38 @@ pub(crate) fn contexts_mut(registry: &mut Registry) -> &mut ContextStack {
     let state = keys_state(registry);
     state.resolver.reset();
     &mut state.contexts
+}
+
+/// Makes the `[keys.<context>]` tables of the user configuration file
+/// the `user` layer. A binding to a command string that does not parse
+/// or names a command that is not registered is skipped and added to
+/// the configuration's issues, like any other problem in the file.
+pub(crate) fn apply_user_file(registry: &mut Registry) {
+    let Some(file) = registry
+        .state::<ConfigLoad>()
+        .and_then(|config| config.user_file.clone())
+    else {
+        return;
+    };
+    let command_ok = |command: &str| {
+        let (method, _) = parse_command_string(command)
+            .map_err(|e| format!("the command `{command}` does not parse: {e}"))?;
+        registry
+            .command(&method)
+            .map(|_| ())
+            .ok_or_else(|| format!("unknown command `{method}`"))
+    };
+    let user = load_user(&file.text, &command_ok);
+    keys_state(registry).layers.set_user(user.layer);
+    if let Some(config) = registry.state_mut::<ConfigLoad>() {
+        config
+            .issues
+            .extend(user.issues.into_iter().map(|i| ConfigIssue {
+                file: file.path.clone(),
+                line: Some(i.line),
+                message: i.message,
+            }));
+    }
 }
 
 fn keys_state(registry: &mut Registry) -> &mut KeysState {

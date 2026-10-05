@@ -140,6 +140,11 @@ impl Layers {
         &self.user
     }
 
+    /// Replaces the `user` layer.
+    pub fn set_user(&mut self, layer: Layer) {
+        self.user = layer;
+    }
+
     /// Binds `keys` in the `user` layer, replacing any user entry.
     pub fn bind(
         &mut self,

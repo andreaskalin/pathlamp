@@ -168,3 +168,22 @@ fn the_profile_option_takes_a_name_or_a_list_and_a_profile_file_cannot_set_it() 
     assert_eq!(issues.len(), 1);
     assert_eq!(options.profiles(), ["a", "b"]);
 }
+
+#[test]
+fn the_keys_table_is_not_options_and_is_left_alone() {
+    let mut options = Options::builtin();
+    let issues = options.apply_toml(
+        "view.wrap = false\n[keys.document]\n\"ctrl-j\" = \"view.top\"\n[keys.bogus]\nx = 1\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
+    assert_eq!(issues, []);
+    assert_eq!(options.get("view.wrap").unwrap(), &json!(false));
+}
+
+#[test]
+fn only_the_top_level_keys_table_is_reserved() {
+    let mut options = Options::builtin();
+    let issues = options.apply_toml("[tui.keys]\nx = 1\n", FileLayer::User, Path::new("c.toml"));
+    assert_eq!(issues.len(), 1, "{issues:?}");
+}

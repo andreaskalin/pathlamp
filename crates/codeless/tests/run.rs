@@ -691,6 +691,43 @@ mod config_files {
     }
 
     #[test]
+    fn a_user_key_binding_runs_view_scroll_and_shows_origin_user() {
+        let dir = scratch("userkeys");
+        fs::write(
+            dir.join("xdg/codeless/config.toml"),
+            "[keys.document]\n\"ctrl-j\" = \"view.scroll unit=line count=5\"\nj = \"\"\n",
+        )
+        .unwrap();
+        let output = run_in(&dir, &[], &[], &["keys.feed", "keys=ctrl-j"]);
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(
+            stdout_json(&output)["dispatched"][0]["command"],
+            "view.scroll count=5 unit=line"
+        );
+        let output = run_in(&dir, &[], &[], &["keys.effective", "context=document"]);
+        let effective = stdout_json(&output);
+        let bindings = effective["bindings"].as_array().unwrap();
+        let find = |keys: &str| bindings.iter().find(|b| b["keys"] == keys);
+        assert_eq!(find("ctrl-j").unwrap()["origin"], "user");
+        assert!(find("j").is_none());
+    }
+
+    #[test]
+    fn a_bad_user_key_binding_is_reported_with_file_and_line_on_stderr() {
+        let dir = scratch("badkeys");
+        fs::write(
+            dir.join("xdg/codeless/config.toml"),
+            "[keys.document]\nx = \"no.such.command\"\n",
+        )
+        .unwrap();
+        let output = run_in(&dir, &[], &[], &["keys.effective"]);
+        assert_eq!(output.status.code(), Some(0));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("config.toml:2"), "{stderr}");
+        assert!(stderr.contains("no.such.command"), "{stderr}");
+    }
+
+    #[test]
     fn the_flag_replaces_the_discovered_location() {
         let dir = scratch("flag");
         let (a, b) = (dir.join("a.toml"), dir.join("b.toml"));
