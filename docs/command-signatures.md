@@ -139,7 +139,7 @@ session-state).
 | `search.next`, `search.prev` | `count=1` | the location, `wrapped` | search 1, next-and-previous |
 | `search.matches` | `range?` | `matches[]` | search 1, matches |
 | `search.clear` | — | — | search 1, matches |
-| `search.filter_lines` | `pattern`, `mode`, `case`, `word` | a `results` document | search 1, filter-lines |
+| `search.filter_lines` | `path?`, `pattern`, `mode`, `case`, `word` | a `results` document | search 1, filter-lines |
 | `search.tree` | `pattern`, `mode`, `case`, `word`, `scope=subtree\|types\|text\|visited`, `path?`, `types?`, `ignore=true` | a job; then a `results` document | search 2, tree-search |
 | `search.history` | — | queries, newest first | search 2, search-history |
 | `search.recall` | `index` | a job | search 2, search-history |

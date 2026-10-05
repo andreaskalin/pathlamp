@@ -27,7 +27,7 @@ press the key.
 ## Stories
 
 * [x] [User key bindings](milestone-3-user-keymaps/user-keymap.md) — 3 pts
-* [ ] [Reloading key bindings](milestone-3-user-keymaps/keymap-reload.md) — 2 pts
+* [x] [Reloading key bindings](milestone-3-user-keymaps/keymap-reload.md) — 2 pts
 * [ ] [Generated cheat sheet](milestone-3-user-keymaps/keymap-docs.md) — 3 pts
 
 Total: 8 pts

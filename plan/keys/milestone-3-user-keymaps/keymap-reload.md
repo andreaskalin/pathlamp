@@ -29,19 +29,19 @@ I'm reading.
 
 ## Acceptance criteria
 
-- [ ] Editing the config file to add a binding, then running
+- [x] Editing the config file to add a binding, then running
       `codeless ctl config.reload`, makes the new key dispatch its
       command on the next `keys.feed`, without restarting the session.
-- [ ] Removing a binding from the file and reloading makes
+- [x] Removing a binding from the file and reloading makes
       `keys.effective` no longer list it.
-- [ ] Reloading a file with one bad entry reports the problem in the
+- [x] Reloading a file with one bad entry reports the problem in the
       `config.reload` result and still applies the file's other valid
       bindings.
-- [ ] A two-key sequence with its first key fed just before a reload,
+- [x] A two-key sequence with its first key fed just before a reload,
       and its second key fed after, resolves against the pre-reload
       map (the old command fires, not a new one bound to the same
       prefix by the reload).
-- [ ] `codeless run nav.history` before and after a `config.reload`
+- [x] `codeless run nav.history` before and after a `config.reload`
       returns the same entries — reload does not clear navigation
       state.
 

@@ -30,13 +30,13 @@ question marks.
 
 ## Acceptance criteria
 
-- [ ] `LANG=C TERM=xterm-256color codeless caps` reports `ascii` (no
+- [x] `LANG=C TERM=xterm-256color codeless caps` reports `ascii` (no
       UTF-8 in the locale).
-- [ ] `LANG=en_US.UTF-8 TERM=xterm-256color codeless caps` reports
+- [x] `LANG=en_US.UTF-8 TERM=xterm-256color codeless caps` reports
       `unicode`.
-- [ ] `TERM=linux` reports `ascii` regardless of locale.
-- [ ] `TERM=vt100` reports `ascii` regardless of locale.
-- [ ] A CLI override (`--glyphs=basic`) is reported with source
+- [x] `TERM=linux` reports `ascii` regardless of locale.
+- [x] `TERM=vt100` reports `ascii` regardless of locale.
+- [x] A CLI override (`--glyphs=basic`) is reported with source
       `override` and takes precedence over the locale/`TERM`
       derivation.
 

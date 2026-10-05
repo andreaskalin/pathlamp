@@ -28,16 +28,16 @@ so that I can scan a long file for every occurrence at once, as `&` does in less
 
 ## Acceptance criteria
 
-- [ ] `search.filter_lines path=fixtures/... pattern=TODO` on a
+- [x] `search.filter_lines path=fixtures/... pattern=TODO` on a
       fixture with N matching lines returns a `results` document with
       exactly N entries.
-- [ ] Each entry carries the matching line's text and a link; doc.info
+- [x] Each entry carries the matching line's text and a link; doc.info
       on the returned document reports `kind: "results"`.
-- [ ] Following an entry's link (`nav.follow`) opens the original
+- [x] Following an entry's link (`nav.follow`) opens the original
       document at the correct line and pushes a history entry.
-- [ ] A pattern matching zero lines returns a `results` document with
+- [x] A pattern matching zero lines returns a `results` document with
       zero entries, not an error.
-- [ ] `codeless ctl search.filter_lines path=... pattern=...`
+- [x] `codeless ctl search.filter_lines path=... pattern=...`
       (dispatcher / CLI level) returns the filtered document.
 
 ## Execution notes

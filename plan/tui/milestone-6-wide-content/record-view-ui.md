@@ -30,20 +30,20 @@ scrolling sideways cell by cell.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("view.record", {enabled:true})` with the cursor on a
+- [x] `dispatch("view.record", {enabled:true})` with the cursor on a
       row of a wide-table fixture makes `view.render` show that row's
       cells as label/value pairs, one per line, using the column
       headers as labels.
-- [ ] Moving the cursor to a different row while record view is
+- [x] Moving the cursor to a different row while record view is
       active changes which row's fields are shown, verified via
       `view.render` before and after a `view.goto` to the next row.
-- [ ] `dispatch("view.record", {enabled:false})` restores the table's
+- [x] `dispatch("view.record", {enabled:false})` restores the table's
       prior on-screen layout (natural, shrink-and-wrap, or scroll),
       identical to a `view.render` taken before the toggle was turned
       on.
-- [ ] `view.record` on a cursor position that is not inside a table
+- [x] `view.record` on a cursor position that is not inside a table
       returns error 1002 (nothing to do), not a blank record view.
-- [ ] `keys.feed` for the bound record-view key produces the same
+- [x] `keys.feed` for the bound record-view key produces the same
       `view.render` output as the equivalent `dispatch("view.record")`
       call.
 

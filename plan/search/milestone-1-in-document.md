@@ -52,6 +52,6 @@ codeless ctl search.abort            # back where we started
 * [x] [Incremental search session](milestone-1-in-document/search-session.md) — 5 pts
 * [x] [Next and previous match](milestone-1-in-document/next-and-previous.md) — 3 pts
 * [x] [Matches for highlighting](milestone-1-in-document/matches.md) — 2 pts
-* [ ] [Show only matching lines](milestone-1-in-document/filter-lines.md) — 3 pts
+* [x] [Show only matching lines](milestone-1-in-document/filter-lines.md) — 3 pts
 
 Total: 18 pts
