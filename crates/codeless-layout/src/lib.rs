@@ -111,12 +111,14 @@ mod plain;
 mod quote;
 pub mod spacing;
 mod table;
+mod tokens;
 mod wrap;
 
 pub use code::code_lines;
 pub use map::{Cell, PositionMap};
 pub use plain::{plain_lines, render_plain};
 pub use table::TALL_ROW;
+pub use tokens::{TokenSpan, apply_tokens};
 
 use builder::Builder;
 use codeless_model::{Block, BlockKind, Document};
