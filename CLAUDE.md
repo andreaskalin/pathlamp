@@ -20,9 +20,14 @@ through one command API. See `plan/README.md` for the project plan and
 
 A story is done when all of the following hold:
 
-1. **Tests first.** New behaviour was driven by tests (Detroit-school
-   TDD); tests exist for every acceptance criterion. Property tests
-   named in acceptance criteria are mandatory.
+1. **Tests first, proven by red commits.** New behaviour was driven
+   by tests (Detroit-school TDD); tests exist for every acceptance
+   criterion. Property tests named in acceptance criteria are
+   mandatory. The branch has a `red:` commit per acceptance criterion
+   (or group of them): the tests, plus at most stubs so it compiles,
+   and the implementation in later commits. `cargo xtask red
+   main..<branch>` passes: every red commit compiles and has failing
+   tests (P40). A change with no behaviour uses `--allow-none`.
 2. **All tests pass** — `cargo xtask ci`, the full suite, not just the
    new tests.
 3. **Format and lint pass**: `cargo fmt --check` and
@@ -75,6 +80,14 @@ non-negotiables:
   Subagents implement; **only the orchestrator verifies and ticks** —
   the full suite and the DoD checklist run in the orchestrator before
   any checkbox is ticked.
+* **Red step enforced, not requested.** Every brief requires `red:`
+  commits; the orchestrator runs `cargo xtask red` before merging and
+  sends back a story whose red commit is missing or passes. At
+  milestone end, `cargo-mutants` on the milestone's changed code.
+  Stories touching sanitising, layout's source mapping or the main
+  loop split roles: one agent writes the failing tests, the
+  orchestrator checks them red, a second agent implements without
+  editing them.
 * **A story never exceeds 8 points.** If it proves larger during
   execution: stop, split, update the plan — never grind through.
 * Subagents get a context pack (story + milestone goal + track README +

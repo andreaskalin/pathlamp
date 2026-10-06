@@ -20,7 +20,8 @@ Execution order: milestones 0 and 1 are the very first work in the
 whole project, ahead of every other track. Milestone 2 opens phase 2
 and is what makes the rest of the project testable from outside, over
 a socket, without a terminal. Milestone 3 lands in phase 3, alongside
-the tracks that start needing user-facing options.
+the tracks that start needing user-facing options. Milestone 4, also
+phase 3, is development tooling the orchestrator verifies with.
 
 Design stances:
 
@@ -90,4 +91,10 @@ Design stances:
   Demo: start with no configuration file, add a profile, then run
   `codeless run config.sources` to show where each value came from.
 
-Total: 99 pts across 4 milestones.
+* [ ] **Milestone 4 — Development tooling** ([milestone-4-dev-tooling.md](milestone-4-dev-tooling.md)) — 4 pts
+  Hosted CI reproduced locally in its own image, and red commits
+  checked by a command.
+  Demo: `cargo xtask ci-container` passes both jobs; `cargo xtask red`
+  lists a story branch's red commits and their failing tests.
+
+Total: 103 pts across 5 milestones.

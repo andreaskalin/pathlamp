@@ -43,8 +43,14 @@ method around it.
    4. Only then the key binding or widget, tested with `keys.feed` and
       `view.render` on the virtual client, or a snapshot.
    The refactor step is part of the loop, not a luxury.
+   Each red step is committed on its own, subject `red: …`: the new
+   tests and at most stubs so it compiles. The green step and the
+   refactor follow in later commits (P40).
 4. **Verify** (verification-before-completion skill): the orchestrator
-   runs `cargo xtask ci` itself — subagent claims are not evidence.
+   runs `cargo xtask ci` itself — subagent claims are not evidence —
+   and `cargo xtask red main..<branch>`, which checks out each `red:`
+   commit and requires it to compile and fail. A missing or passing
+   red commit sends the story back.
    For a story that touches the terminal lifecycle, signals, sockets,
    the main loop or threads, it also runs `cargo xtask stress`: the
    timing-sensitive tests, ten times, pinned to one CPU. A fast
@@ -54,9 +60,18 @@ method around it.
 6. **DoD checklist** (`CLAUDE.md`), tick the story checkbox, merge the
    worktree, commit.
 
-Milestone end: run the demo from the milestone header (scripted as a
-snapshot or PTY test where possible), show Andreas, tick the milestone
-in the track README.
+Milestone end: run `cargo mutants` on the milestone's changed files
+and read the surviving mutants (a survivor in new code is a missing
+test, fixed before the tick); run the demo from the milestone header
+(scripted as a snapshot or PTY test where possible), show Andreas,
+tick the milestone in the track README.
+
+Split roles: a story that touches sanitising, layout's source mapping
+or the main loop is done by two agents. The first writes only the
+`red:` commits; the orchestrator runs `cargo xtask red` on them; the
+second implements on the same branch and may not change those tests
+(the orchestrator checks with `git diff <last red>..HEAD -- '*/tests/*'`
+and test modules).
 
 ## Test levels
 
