@@ -245,7 +245,10 @@ Notes from today:
   `codeless-ci-<job>-{cargo,target}`; `--fresh` drops the volumes.
 * `xtask red` runs the whole workspace suite per red commit, in
   `target/xtask-red`; a killed run leaves that path, and the next run
-  refuses to start until it is removed.
+  refuses to start until it is removed (happened to Andreas on the
+  demo). Improvement for later: a pid file, so a dead run's worktree
+  is cleaned without asking. Fast-forward merges keep `red:` commits
+  on `main`, so a range on `main` checks them again (slow, not wrong).
 * `ci-container`'s first run found a race: two `codeless-core` dir
   tests shared a scratch directory (fixed). Both jobs pass locally with
   the CI disk fix. Its cache volumes take about 30 GB (musl target the
@@ -335,8 +338,8 @@ which-key line (now possible with core 3); messages stay until the next
 key; help screen is tui 4 (`F1`, `g ?`); zellij takes
 `alt-n`/`alt-p`/`alt-<`/`alt->`.
 
-**Next:** tui 8 demo (Andreas: `codeless plan/`, a 72-column
-paragraph on a wide terminal), tick the milestone; core 4 demo; markdown 4 render-ansi, then tick term 2 after its demo;
+**Next:** (tui 8 demoed and ticked 2026-10-06; core 4 demo run by
+the orchestrator, tick when Andreas has seen it); markdown 4 render-ansi, then tick term 2 after its demo;
 term 4 mouse; tui 4 command prompt → search prompt → help → option
 toggles; tui 6 line numbers; term 3 (⚠️ checklist); then tui 5 (⚠️).
 
