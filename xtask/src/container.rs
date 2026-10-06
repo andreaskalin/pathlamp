@@ -88,19 +88,64 @@ const PROJECT_DIR: &str = "/builds/project";
 const SOURCE_DIR: &str = "/src";
 
 /// The arguments after `<engine>` that run `job` in a fresh container.
-pub fn run_args(_job: &Job, _root: &Path) -> Vec<String> {
-    todo!()
+pub fn run_args(job: &Job, root: &Path) -> Vec<String> {
+    let volume = |kind: &str| format!("codeless-ci-{}-{kind}", job.name);
+    let mut args = vec!["run".to_string(), "--rm".to_string()];
+    let mounts = [
+        format!("{}:{SOURCE_DIR}:ro", root.display()),
+        format!("{}:{PROJECT_DIR}/.cargo-home", volume("cargo")),
+        format!("{}:{PROJECT_DIR}/target", volume("target")),
+    ];
+    for mount in mounts {
+        args.extend(["-v".to_string(), mount]);
+    }
+    for (name, value) in [("CI_PROJECT_DIR", PROJECT_DIR), ("CI_JOB_NAME", &job.name)] {
+        args.extend(["-e".to_string(), format!("{name}={value}")]);
+    }
+    args.extend(["-w".to_string(), PROJECT_DIR.to_string()]);
+    args.extend([
+        job.image.clone(),
+        "bash".into(),
+        "-c".into(),
+        script_text(job),
+    ]);
+    args
 }
 
 /// The shell script the container runs: `set -e`, a copy of the mounted
 /// working tree, the variables, then the job's script lines.
-pub fn script_text(_job: &Job) -> String {
-    todo!()
+pub fn script_text(job: &Job) -> String {
+    let mut text = String::from("set -e\n");
+    text.push_str(&format!(
+        "tar -C {SOURCE_DIR} --exclude=./target --exclude=./.cargo-home -cf - . \\\n  | tar -C {PROJECT_DIR} -xf -\n"
+    ));
+    for (name, value) in &job.variables {
+        let value = double_quoted(value);
+        text.push_str(&format!("export {name}=\"{value}\"\n"));
+    }
+    for line in &job.script {
+        text.push_str(line);
+        text.push('\n');
+    }
+    text
 }
 
 /// `xtask ci-container [--engine <name>] [--fresh] [--root <dir>] [JOB...]`.
 pub fn run(_args: impl Iterator<Item = String>) -> ExitCode {
     todo!()
+}
+
+/// Escapes what a double-quoted shell string treats specially, leaving
+/// `$VAR` references to expand as GitLab does.
+fn double_quoted(value: &str) -> String {
+    let mut out = String::new();
+    for c in value.chars() {
+        if matches!(c, '\\' | '"' | '`') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 fn reject_other_keys(
@@ -276,5 +321,16 @@ mod tests {
         let text = script_text(&job());
         assert!(text.contains("--exclude=./target"), "{text}");
         assert!(text.contains("--exclude=./.cargo-home"), "{text}");
+    }
+
+    #[test]
+    fn variable_values_keep_references_but_cannot_break_out_of_their_quotes() {
+        let mut j = job();
+        j.variables = vec![("V".into(), "a\"b`c\\d $HOME".into())];
+        let text = script_text(&j);
+        assert!(
+            text.contains("export V=\"a\\\"b\\`c\\\\d $HOME\"\n"),
+            "{text}"
+        );
     }
 }
