@@ -222,7 +222,35 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
-Updated 2026-10-06, second phase-3 session.
+Updated 2026-10-06, third phase-3 session.
+
+**2026-10-06, later:** markdown 4 (render-ansi, P41: one `--color`
+flag, `auto|always|never|none|16|256|rgb`) and term 2 demoed by
+Andreas and ticked; milestone-end `cargo mutants` found 16 survivors,
+all killed by new tests. keys 2's real-chain boxes ticked (Andreas ran
+vi and emacs on kitty → et → zellij). Merged and ticked: term 4
+mouse-modes (`term.mouse`, option `term.mouse`, `--mouse`), tui 4
+command-prompt (P42: `prompt.edit action=complete` for `tab`). An
+external review by Codex (`untracked/code-review-2026-10-06.md`) led
+to core 5 (hardening: bounded event queues and request lines; limits
+go into `docs/command-api.md` before dispatch), a character-device
+criterion in markdown 5's large-files story, and an Internals section
+in the backlog. cargo-mutants 27.1.0 installed.
+
+Notes from this session:
+
+* Worktrees go under `../codeless-wt/<story>`; fast-forward merges;
+  rebase on `main` and rerun CI when `main` moved.
+* mouse-release's last criterion conflicts with headless sessions
+  (1006 without a terminal); see the note in that story.
+* Under NO_COLOR, emphasis is italic (themes), dropped on terminals
+  without italic; Andreas accepted, revisit if it bothers.
+* `frame.rs` (TUI) writes named colours as `38;5;n`; `sgr.rs` (render)
+  writes 30–37/90–97. A real 16-colour terminal may want the latter in
+  the TUI too (term 5, tiers).
+* The command prompt's `prompt` key context is pushed after dispatch
+  (like hints): one `keys.feed` with `:` plus text types into the
+  document context.
 
 **2026-10-06:** tui 8's two last stories merged and ticked (opening a
 directory, P38; paragraphs use the full width, P39, option
@@ -270,11 +298,10 @@ Milestones with stories left:
 
 | Milestone | Left |
 |---|---|
-| markdown 4 | Coloured rendering (`render-ansi`) |
-| term 2 | All stories in; tick after the demo's `render --color=always` line works (needs markdown 4 render-ansi) |
 | term 3 ⚠️ | All five (clipboard, hyperlinks, URL policy); real-chain checklist for Andreas |
-| term 4 | All three (mouse) |
-| tui 4 | Command prompt, search prompt, help, option toggles |
+| term 4 | Mouse events, releasing the mouse |
+| core 5 | Bounded queues and requests (new; limits into command-api first) |
+| tui 4 | Search prompt, help, option toggles |
 | tui 5 ⚠️ | All five; needs tui 4, term 3, term 4; demo on the real chain |
 | tui 6 | Line numbers |
 | tui 8 | Opening a directory (`codeless plan/`); paragraphs use the full width (soft breaks joined, `view.join_lines`); both added 2026-10-05 |
@@ -338,9 +365,9 @@ which-key line (now possible with core 3); messages stay until the next
 key; help screen is tui 4 (`F1`, `g ?`); zellij takes
 `alt-n`/`alt-p`/`alt-<`/`alt->`.
 
-**Next:** (tui 8 and core 4 demoed and ticked 2026-10-06); markdown 4 render-ansi, then tick term 2 after its demo;
-term 4 mouse; tui 4 command prompt → search prompt → help → option
-toggles; tui 6 line numbers; term 3 (⚠️ checklist); then tui 5 (⚠️).
+**Next:** term 4 mouse-events → mouse-release (in parallel with tui 4
+option-toggles, then search prompt → help); tui 6 line numbers; core 5;
+term 3 (⚠️ checklist); then tui 5 (⚠️).
 
 Standing items:
 
@@ -351,5 +378,6 @@ Standing items:
 2. crates.io, at release 2 (D4): login is GitHub-only (the private
    account, never `andreaskalin-rs`); publish the whole workspace from
    GitLab CI with trusted publishing.
-3. Milestone end now includes `cargo mutants` on the changed code
-   (P40); cargo-mutants 27.1.0 is installed (2026-10-06).
+3. Milestone end includes `cargo mutants` on the milestone's changed
+   code (P40); cargo-mutants 27.1.0 is installed. Run it with `-j 2`
+   and `--in-diff` (disk); 257 mutants took 16 minutes.
