@@ -113,6 +113,12 @@ pub fn run_args(job: &Job, root: &Path) -> Vec<String> {
     args
 }
 
+/// Directories a linked worktree's `.git` file points at: its own git
+/// directory and the common one. Empty for an ordinary checkout.
+fn linked_git_dirs(_root: &Path) -> Vec<PathBuf> {
+    Vec::new()
+}
+
 /// The shell script the container runs: `set -e`, a copy of the mounted
 /// working tree, the variables, then the job's script lines.
 pub fn script_text(job: &Job) -> String {
@@ -505,5 +511,30 @@ mod tests {
             at("export CARGO_HOME=") < at("cp -an \"$image_cargo/bin/.\" \"$CARGO_HOME/bin/\"")
         );
         assert!(at("cp -an") < at("echo one"));
+    }
+
+    #[test]
+    fn a_linked_worktree_mounts_its_git_directories_read_only_at_the_same_path() {
+        let base = std::env::temp_dir().join(format!("xtask-linked-{}", std::process::id()));
+        let (common, gitdir, tree) = (
+            base.join("main/.git"),
+            base.join("main/.git/worktrees/w"),
+            base.join("w"),
+        );
+        std::fs::create_dir_all(&gitdir).unwrap();
+        std::fs::create_dir_all(&tree).unwrap();
+        std::fs::write(gitdir.join("commondir"), "../..\n").unwrap();
+        std::fs::write(tree.join(".git"), format!("gitdir: {}\n", gitdir.display())).unwrap();
+        let args = run_args(&job(), &tree);
+        let _ = std::fs::remove_dir_all(&base);
+        for dir in [&gitdir, &common] {
+            let mount = format!("{0}:{0}:ro", dir.display());
+            assert!(args.contains(&mount), "{mount} in {args:?}");
+        }
+    }
+
+    #[test]
+    fn git_is_told_to_trust_the_copied_checkout() {
+        assert!(script_text(&job()).contains("safe.directory"));
     }
 }
