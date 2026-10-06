@@ -516,7 +516,7 @@ fn up_from_a_directory_opened_directly_lands_on_the_directory_just_left() {
 
 #[test]
 fn up_from_a_directory_not_listed_falls_back_to_memory_then_the_first_entry() {
-    let base = project("up-hidden");
+    let base = project("up-hidden-dir");
     fs::create_dir_all(base.join(".git").join("inner")).unwrap();
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base.join(".git")}));
