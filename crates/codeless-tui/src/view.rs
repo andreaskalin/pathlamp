@@ -441,6 +441,8 @@ pub struct ViewState {
     pub(crate) pending: String,
     /// Whether the `hints` context is on the session's key stack.
     pub(crate) hints_applied: bool,
+    /// The open prompt, as the status row draws it.
+    pub(crate) prompt: Option<crate::prompt::PromptLine>,
     /// The keys hint labels are made of.
     pub(crate) hint_alphabet: Vec<char>,
     /// The message the status line shows; sanitised when drawn.
@@ -481,6 +483,7 @@ impl Default for ViewState {
             crumbs: Crumbs::default(),
             pending: String::new(),
             hints_applied: false,
+            prompt: None,
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
             message: None,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
@@ -633,6 +636,17 @@ impl ViewState {
 
     /// The keys pending, as shown in the status line. The loop sets it
     /// after every key and command.
+    /// Puts the active view back where `position` was, and has the
+    /// session told of it.
+    pub(crate) fn restore(&mut self, position: Position) {
+        if let Ok(rows) = self.active_rows() {
+            let shown = self.active_mut();
+            shown.hscroll = position.hscroll;
+            shown.show_line(position.line, Some(position.top_line), rows);
+        }
+        self.reported = None;
+    }
+
     pub(crate) fn set_pending(&mut self, pending: String) {
         self.pending = pending;
     }
@@ -972,6 +986,7 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
     }
     if size.height > 0 {
         crate::status::draw(view, &mut buffer, size.height - 1);
+        crate::prompt::draw(view, &mut buffer, size.height - 1);
     }
     buffer
 }

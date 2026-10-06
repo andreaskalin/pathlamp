@@ -74,11 +74,13 @@ impl FrontEnd for Client {
         crate::breadcrumbs::refresh(session);
         // Hints sit on top of the pane layer's entry, which pops only its
         // own: lift them off while the panes sync, put them back after.
+        crate::prompt::release(session);
         crate::hints::release(session);
         let mut panes = std::mem::take(&mut view_of(session).panes);
         panes.sync_context(session);
         view_of(session).panes = panes;
         crate::hints::apply(session);
+        crate::prompt::apply(session);
         let pending = session.pending_keys();
         view_of(session).set_pending(pending);
         let requested = session
