@@ -176,3 +176,41 @@ fn highlighting_needs_an_open_document() {
         .unwrap_err();
     assert_eq!(error.kind(), "doc.not_open");
 }
+
+#[test]
+fn highlighting_again_cancels_that_documents_job_not_another() {
+    let mut session = Session::new();
+    let other = write("other.md", "```rust\nfn a() {}\n```\n");
+    let path = large("which.md");
+    open(&mut session, &other);
+    let done = session.highlight(Some(&other), None).unwrap();
+    session.wait_job(&done.job, None).unwrap();
+    open(&mut session, &path);
+    let first = session.highlight(Some(&path), None).unwrap();
+    let second = session.highlight(Some(&path), Some(1..2)).unwrap();
+    assert_eq!(state(&mut session, &first.job), "cancelled");
+    session.wait_job(&second.job, None).unwrap();
+}
+
+#[test]
+fn cancelling_the_job_stops_its_chunks() {
+    let mut session = Session::new();
+    let (woken, wake) = mpsc::channel();
+    session.set_job_waker(move || {
+        let _ = woken.send(());
+    });
+    let path = large("cancel.md");
+    open(&mut session, &path);
+    let events = session.registry().bus().subscribe("doc.progressed");
+    let handle = session.highlight(None, None).unwrap();
+    session
+        .dispatch("job.cancel", json!({ "job": handle.job }))
+        .unwrap();
+    wake.recv_timeout(Duration::from_secs(120)).unwrap();
+    session.collect_jobs();
+    let lines: u64 = progressed(&events)
+        .iter()
+        .map(|c| c["last_line"].as_u64().unwrap() - c["first_line"].as_u64().unwrap() + 1)
+        .sum();
+    assert!(lines < LARGE as u64, "{lines} lines after cancelling");
+}
