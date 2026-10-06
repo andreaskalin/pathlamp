@@ -34,22 +34,22 @@ keyboard.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("prompt.open", {kind:"command"})`, then
+- [x] `dispatch("prompt.open", {kind:"command"})`, then
       `prompt.edit action=insert text="nav.back"`, then
       `dispatch("prompt.accept")` results in `nav.back` having run,
       observed via a changed `doc.info` location.
-- [ ] `keys.feed keys=":"` then typed characters then `keys.feed
+- [x] `keys.feed keys=":"` then typed characters then `keys.feed
       keys="enter"` produces the same outcome as the direct dispatch
       sequence above, proving the key path and the dispatcher path
       agree.
-- [ ] Typing an unknown method and accepting shows a message (the
+- [x] Typing an unknown method and accepting shows a message (the
       dispatcher's error) and leaves the prompt open with the typed
       text unchanged.
-- [ ] `prompt.abort` after `prompt.open` restores the exact location
+- [x] `prompt.abort` after `prompt.open` restores the exact location
       and view recorded when the prompt opened, verified via
       `view.info`, even if the document was scrolled while the prompt
       was open.
-- [ ] `keys.feed keys="esc"` while the prompt is open closes it without
+- [x] `keys.feed keys="esc"` while the prompt is open closes it without
       running anything, observed as no change to `doc.info`.
 
 ## Execution notes

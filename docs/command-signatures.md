@@ -204,7 +204,7 @@ document, wherever the client draws it (P29).
 | `hints.type` | `key` (one key per call) | — | tui 2, link-hints |
 | `hints.cancel` | — | — | tui 2, link-hints |
 | `prompt.open` | `kind=command\|search\|filter\|find\|files\|headings`, `direction?` for `search` | — | tui 4, command-prompt |
-| `prompt.edit` | `action`, `text?`, `direction?` | `text`, `cursor` | tui 4, line-editor |
+| `prompt.edit` | `action` (incl. `complete`, P42), `text?`, `direction?` | `text`, `cursor` | tui 4, line-editor |
 | `prompt.complete` | `line`, `cursor` | `prefix`, `candidates[]` | tui 4, completion |
 | `prompt.accept`, `prompt.abort` | — | — | tui 4, command-prompt |
 | `sel.start` | `mode=char\|line` | — | tui 5, select-mode |

@@ -58,7 +58,7 @@ first match as you type; `esc` returns to where you were.
 
 * [x] [Line editor](milestone-4-prompt-search/line-editor.md) — 5 pts
 * [x] [Completion](milestone-4-prompt-search/completion.md) — 5 pts
-* [ ] [Command prompt](milestone-4-prompt-search/command-prompt.md) — 3 pts
+* [x] [Command prompt](milestone-4-prompt-search/command-prompt.md) — 3 pts
 * [ ] [Search prompt](milestone-4-prompt-search/search-ui.md) — 5 pts
 * [ ] [Help screen](milestone-4-prompt-search/help.md) — 3 pts
 * [ ] [Option toggles](milestone-4-prompt-search/option-toggles.md) — 2 pts
