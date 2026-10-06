@@ -3,7 +3,7 @@
 
 mod common;
 
-use codeless_layout::{Layout, TokenSpan, apply_tokens};
+use codeless_layout::{Glyphs, Layout, LayoutOptions, TokenSpan, apply_tokens, layout};
 use codeless_text::WidthOptions;
 use common::{doc, lay, texts};
 use proptest::prelude::*;
@@ -141,4 +141,16 @@ proptest! {
             }
         }
     }
+}
+
+#[test]
+fn tokens_reach_code_that_has_no_frame() {
+    // Narrower than a frame: the code lines are `code.block` runs alone.
+    let md = "```rust\nfn x\n```\n";
+    let mut layout = layout(&doc(md), 5, &LayoutOptions::default(), Glyphs::Unicode);
+    let tokens = [token(md, "fn", "token.keyword")];
+    apply_tokens(&mut layout, &tokens, WidthOptions::default());
+    let all = runs(&layout);
+    let line = line_with(&all, "fn");
+    assert_eq!(line[0], pair("fn", "token.keyword"), "{line:?}");
 }
