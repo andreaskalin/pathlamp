@@ -97,7 +97,10 @@ pub fn run_args(job: &Job, root: &Path) -> Vec<String> {
         format!("{}:{PROJECT_DIR}/.cargo-home", volume("cargo")),
         format!("{}:{PROJECT_DIR}/target", volume("target")),
     ];
-    for mount in mounts {
+    let git_mounts = linked_git_dirs(root)
+        .into_iter()
+        .map(|dir| format!("{0}:{0}:ro", dir.display()));
+    for mount in mounts.into_iter().chain(git_mounts) {
         args.extend(["-v".to_string(), mount]);
     }
     for (name, value) in [("CI_PROJECT_DIR", PROJECT_DIR), ("CI_JOB_NAME", &job.name)] {
@@ -115,14 +118,29 @@ pub fn run_args(job: &Job, root: &Path) -> Vec<String> {
 
 /// Directories a linked worktree's `.git` file points at: its own git
 /// directory and the common one. Empty for an ordinary checkout.
-fn linked_git_dirs(_root: &Path) -> Vec<PathBuf> {
-    Vec::new()
+fn linked_git_dirs(root: &Path) -> Vec<PathBuf> {
+    let Ok(pointer) = std::fs::read_to_string(root.join(".git")) else {
+        return Vec::new();
+    };
+    let Some(gitdir) = pointer.trim().strip_prefix("gitdir:").map(str::trim) else {
+        return Vec::new();
+    };
+    let gitdir = root.join(gitdir);
+    let mut dirs = vec![gitdir.clone()];
+    if let Ok(common) = std::fs::read_to_string(gitdir.join("commondir"))
+        && let Ok(common) = gitdir.join(common.trim()).canonicalize()
+    {
+        dirs.push(common);
+    }
+    dirs
 }
 
 /// The shell script the container runs: `set -e`, a copy of the mounted
 /// working tree, the variables, then the job's script lines.
 pub fn script_text(job: &Job) -> String {
     let mut text = String::from("set -e\n");
+    // The copy is owned by the container's user, not the host's.
+    text.push_str("git config --global --add safe.directory '*' 2>/dev/null || true\n");
     text.push_str(&format!(
         "tar -C {SOURCE_DIR} --exclude=./target --exclude=./.cargo-home -cf - . \\\n  | tar -C {PROJECT_DIR} -xf -\n"
     ));
