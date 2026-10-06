@@ -29,17 +29,17 @@ so that I can start from a listing instead of having to name a file.
 
 ## Acceptance criteria
 
-- [ ] `codeless run doc.open path=plan` opens a document of kind
+- [x] `codeless run doc.open path=plan` opens a document of kind
       `directory` with the same entries `dir.open path=plan` lists.
-- [ ] `codeless run doc.open path=plan/` and `path=.` work the same
+- [x] `codeless run doc.open path=plan/` and `path=.` work the same
       way.
-- [ ] `codeless render plan/` prints one line per entry, matching the
+- [x] `codeless render plan/` prints one line per entry, matching the
       document area's listing; exit code 0.
-- [ ] In the viewer (virtual client or PTY), starting with
+- [x] In the viewer (virtual client or PTY), starting with
       `codeless plan/` shows the listing with the cursor on the first
       entry; `j` then `enter` opens that entry; `nav.back` returns to
       the listing on that entry.
-- [ ] `codeless missing-dir/` still fails with the existing not-found
+- [x] `codeless missing-dir/` still fails with the existing not-found
       error and exit code.
 
 ## Execution notes

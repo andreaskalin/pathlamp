@@ -24,7 +24,7 @@ directory. `codeless plan/` opens the listing. A paragraph wrapped at
 
 * [x] [One rule for pane keys](milestone-8-real-chain-follow-ups/pane-keys.md) — 3 pts
 * [x] [Enter in a directory document](milestone-8-real-chain-follow-ups/directory-enter.md) — 2 pts
-* [ ] [Opening a directory](milestone-8-real-chain-follow-ups/open-directory.md) — 3 pts
+* [x] [Opening a directory](milestone-8-real-chain-follow-ups/open-directory.md) — 3 pts
 * [ ] [Paragraphs use the full width](milestone-8-real-chain-follow-ups/join-soft-breaks.md) — 3 pts
 
 Total: 11 pts
