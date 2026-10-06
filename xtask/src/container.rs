@@ -91,7 +91,7 @@ const SOURCE_DIR: &str = "/src";
 /// The arguments after `<engine>` that run `job` in a fresh container.
 pub fn run_args(job: &Job, root: &Path) -> Vec<String> {
     let volume = |kind: &str| format!("codeless-ci-{}-{kind}", job.name);
-    let mut args = vec!["run".to_string(), "--rm".to_string()];
+    let mut args = vec!["run".to_string(), "--rm".to_string(), "--init".to_string()];
     let mounts = [
         format!("{}:{SOURCE_DIR}:ro", root.display()),
         format!("{}:{PROJECT_DIR}/.cargo-home", volume("cargo")),
