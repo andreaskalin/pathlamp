@@ -24,9 +24,9 @@ reports keys that do not arrive.
 
 On kitty → et → zellij → bash:
 
-- [ ] vi profile: scroll, search, follow a link, go back, open and
+- [x] vi profile: scroll, search, follow a link, go back, open and
       close each pane, quit, all without unlocking zellij.
-- [ ] emacs profile: the same.
+- [x] emacs profile: the same.
 - [x] `codeless run keys.lint` reports no errors for either.
 
 ## Design notes (apply to all stories)
