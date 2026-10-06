@@ -4,8 +4,8 @@
 //! [`enter`] turns on raw mode, the alternate screen, a hidden cursor,
 //! bracketed paste and, when the session uses the mouse
 //! ([`crate::mouse`]), mouse reporting. [`leave`] undoes them in the
-//! exact reverse order, ending with raw mode off and the cursor shown. Every way codeless ends
-//! goes through the same restore routine:
+//! exact reverse order, ending with raw mode off and the cursor shown.
+//! Every way codeless ends goes through the same restore routine:
 //!
 //! * a normal quit calls [`leave`];
 //! * a panic runs the hook [`enter`] installs, which restores the
@@ -118,8 +118,8 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
 
 /// Gives the terminal back: mouse reporting off, bracketed paste off,
 /// attributes reset, the main screen, the cursor shown, then raw mode
-/// off, everything flushed. Calling it when not entered does nothing, so calling it
-/// twice is harmless.
+/// off, everything flushed. Calling it when not entered does nothing,
+/// so calling it twice is harmless.
 pub fn leave() -> io::Result<()> {
     let mut state = lock();
     state.suspended = false;
