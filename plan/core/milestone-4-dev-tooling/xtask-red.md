@@ -41,19 +41,19 @@ so that the red step of TDD is verified, not taken on a subagent's word.
 
 ## Acceptance criteria
 
-- [ ] In a throwaway git repository with a scratch crate, a range with
+- [x] In a throwaway git repository with a scratch crate, a range with
       one `red:` commit that adds a failing test and a later commit
       that fixes it: `xtask red` exits 0 and names the failed test.
-- [ ] A `red:` commit whose tests pass: exits nonzero and names that
+- [x] A `red:` commit whose tests pass: exits nonzero and names that
       commit.
-- [ ] A `red:` commit that does not compile: exits nonzero and says it
+- [x] A `red:` commit that does not compile: exits nonzero and says it
       does not compile.
-- [ ] A range with no `red:` commit: exits nonzero; with
+- [x] A range with no `red:` commit: exits nonzero; with
       `--allow-none`, exits 0.
-- [ ] With two bad red commits, both are reported.
-- [ ] The developer's working tree and its `git worktree list` are
+- [x] With two bad red commits, both are reported.
+- [x] The developer's working tree and its `git worktree list` are
       unchanged after a run, passing or failing.
-- [ ] `cargo xtask` with no arguments lists `red` in its usage.
+- [x] `cargo xtask` with no arguments lists `red` in its usage.
 
 ## Execution notes
 
