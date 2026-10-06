@@ -414,6 +414,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "session.info",
             "session.list",
             "term.caps",
+            "term.mouse",
             "term.suspend",
             "text.search",
             "toc.collapse",
@@ -606,6 +607,24 @@ fn suspend_without_a_terminal_is_1006_even_without_job_control() {
     let error = stderr_json(&output);
     assert_eq!(error["code"], 1006, "{error}");
     assert_eq!(error["data"]["kind"], "term.no_terminal");
+}
+
+#[test]
+fn term_mouse_without_a_terminal_reports_reporting_off() {
+    let output = run(&["term.mouse"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(stdout_json(&output), json!({ "enabled": false }));
+}
+
+#[test]
+fn term_mouse_turning_reporting_on_or_off_without_a_terminal_is_1006() {
+    for enabled in ["enabled=true", "enabled=false"] {
+        let output = run(&["term.mouse", enabled]);
+        assert_eq!(output.status.code(), Some(1), "{enabled}: {output:?}");
+        let error = stderr_json(&output);
+        assert_eq!(error["code"], 1006, "{error}");
+        assert_eq!(error["data"]["kind"], "term.no_terminal");
+    }
 }
 
 #[test]

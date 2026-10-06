@@ -126,3 +126,15 @@ fn view_join_lines_is_a_boolean_on_by_default_and_in_effect() {
         .unwrap();
     assert!(!info.description.contains("Not yet in effect"));
 }
+
+#[test]
+fn term_mouse_is_auto_by_default_and_takes_never_and_nothing_else() {
+    let mut options = Options::builtin();
+    assert_eq!(options.get("term.mouse").unwrap(), &json!("auto"));
+    options.set("term.mouse", json!("never")).unwrap();
+    assert_eq!(options.get("term.mouse").unwrap(), &json!("never"));
+    for wrong in [json!("always"), json!(false), json!(1)] {
+        assert!(options.set("term.mouse", wrong.clone()).is_err(), "{wrong}");
+    }
+    assert_eq!(options.get("term.mouse").unwrap(), &json!("never"));
+}
