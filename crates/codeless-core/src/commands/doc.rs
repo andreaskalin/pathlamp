@@ -302,12 +302,17 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              no history entry, except that an empty history gets the new \
              location as its first. A path that is open already \
              keeps its document. The path is resolved to an absolute one, \
-             which identifies the document; `-` reads standard input. \
-             Publishes `doc.opened` with the path.",
+             which identifies the document; `-` reads standard input. A \
+             directory opens as a `directory` document, as `dir.open` \
+             makes it. Publishes `doc.opened` with the path.",
         ),
         {
             let bus = bus.clone();
             move |open: &mut Open, p: OpenParams| {
+                if p.path != STDIN && std::path::Path::new(&p.path).is_dir() {
+                    let document = super::dir::open_path(open, &bus, &p.path)?;
+                    return Ok(DocInfo::of(&document));
+                }
                 let document = load(open, &p.path)?;
                 let info = DocInfo::of(open.open(document));
                 open.seed_history();

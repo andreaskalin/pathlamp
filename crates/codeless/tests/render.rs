@@ -198,3 +198,35 @@ fn snapshots_of_every_milestone_2_fixture() {
     ]);
     insta::assert_snapshot!("blocks_40_ascii", stdout(&output));
 }
+
+#[test]
+fn a_directory_renders_one_line_per_entry_with_or_without_a_trailing_slash() {
+    let dir = std::env::temp_dir().join(format!("codeless-render-dir-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::write(dir.join("a.md"), "# a\n").unwrap();
+    std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+    std::fs::write(dir.join(".hidden"), "h\n").unwrap();
+    let dir = dir.to_str().unwrap();
+    for given in [dir.to_string(), format!("{dir}/")] {
+        let output = render(&[&given, "--width", "80"]);
+        assert_eq!(output.status.code(), Some(0), "{given}");
+        assert!(output.stderr.is_empty());
+        assert_eq!(stdout(&output), "sub/\na.md\nb.txt\n", "{given}");
+    }
+    // Without a subcommand and without a terminal, the same listing.
+    let output = codeless(&[dir]).output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(stdout(&output), "sub/\na.md\nb.txt\n");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_missing_directory_keeps_the_not_found_error() {
+    let output = render(&["missing-dir/"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["code"], 1001, "{error}");
+    assert_eq!(error["data"]["kind"], "doc.not_found");
+}

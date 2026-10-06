@@ -267,3 +267,46 @@ fn the_status_line_shows_the_position_and_j_and_g_update_it() {
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
 }
+
+#[test]
+fn codeless_dir_shows_the_listing_and_enter_and_back_walk_it() {
+    let dir = std::env::temp_dir().join(format!("codeless-viewer-dir-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.md"), "# Alpha\n").unwrap();
+    std::fs::write(dir.join("b.txt"), "bravo text\n").unwrap();
+    let argument = format!("{}/", dir.display());
+    let harness =
+        Harness::spawn(codeless(), &[argument.as_str()], SIZE, Options::default()).unwrap();
+    let screen = harness
+        .wait_for(|s| s.rows()[1] == "a.md" && s.rows()[2] == "b.txt", TIMEOUT)
+        .unwrap();
+    assert!(status_line(&screen).ends_with("1/2 0%"), "{screen}");
+
+    harness.send_keys("j").unwrap();
+    harness
+        .wait_for(|s| status_line(s).contains("2/2"), TIMEOUT)
+        .unwrap();
+    harness.send_keys("\r").unwrap();
+    harness
+        .wait_for(|s| s.contains("bravo text") && !s.contains("a.md"), TIMEOUT)
+        .unwrap();
+    harness.send_keys("H").unwrap();
+    let screen = harness
+        .wait_for(|s| s.rows()[1] == "a.md" && s.rows()[2] == "b.txt", TIMEOUT)
+        .unwrap();
+    assert!(status_line(&screen).contains("2/2"), "{screen}");
+    harness.send_keys("q").unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_missing_directory_is_doc_not_found_in_the_viewer_too() {
+    let harness = Harness::spawn(codeless(), &["/no/such/dir/"], SIZE, Options::default()).unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert_eq!(status.exit_code(), 1, "{}", harness.screen());
+    let text = harness.screen().rows().concat();
+    let error: Value = serde_json::from_str(text.trim()).unwrap();
+    assert_eq!(error["code"], 1001, "{text}");
+}

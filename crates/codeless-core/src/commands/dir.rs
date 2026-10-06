@@ -6,7 +6,7 @@
 use std::io;
 use std::path::Path;
 
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{Bus, CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_fs::{EntryError, ListOptions, SortKey};
 use codeless_model::{Document, DocumentKind, Location};
 use codeless_nav::TreeNode;
@@ -249,6 +249,21 @@ pub(super) fn go(open: &mut Open, path: &str, left: Option<&str>) -> Result<Loca
     Ok(open.location().expect("a jump sets the location").clone())
 }
 
+/// Opens the directory `path` as the current document, as `dir.open`
+/// does, and publishes `doc.opened`.
+pub(super) fn open_path(open: &mut Open, bus: &Bus, path: &str) -> Result<Document, Error> {
+    let resolved = std::fs::canonicalize(path)
+        .map_err(|e| list_error(path, &e))?
+        .to_string_lossy()
+        .into_owned();
+    let mut view = DirView::default();
+    let document = build(&resolved, &mut view)?;
+    let opened = open.open_directory(document, view).clone();
+    open.seed_history();
+    bus.publish("doc.opened", json!({"path": opened.path}));
+    Ok(opened)
+}
+
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     let bus = registry.bus().clone();
     registry.register_with_state(
@@ -271,16 +286,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `document`.",
         ),
         move |open: &mut Open, p: OpenParams| {
-            let resolved = std::fs::canonicalize(&p.path)
-                .map_err(|e| list_error(&p.path, &e))?
-                .to_string_lossy()
-                .into_owned();
-            let mut view = DirView::default();
-            let document = build(&resolved, &mut view)?;
-            let opened = open.open_directory(document, view).clone();
-            open.seed_history();
-            bus.publish("doc.opened", json!({"path": opened.path}));
-            Ok::<OpenResult, Error>(OpenResult { document: opened })
+            let document = open_path(open, &bus, &p.path)?;
+            Ok::<OpenResult, Error>(OpenResult { document })
         },
     )?;
     registry.register_with_state(

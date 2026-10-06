@@ -23,8 +23,8 @@ pub fn layout_glyphs(set: GlyphSet) -> Glyphs {
     }
 }
 
-/// The plain-text lines of the file at `path`, laid out at `width`
-/// columns: the file is parsed by `doc.parse` (so kind detection is the
+/// The plain-text lines of the file or directory at `path`, laid out at `width`
+/// columns: a file is parsed by `doc.parse` (so kind detection is the
 /// core's), then laid out and flattened. The lines carry no colour or
 /// escape sequences, have no trailing whitespace and no newline. The
 /// errors are `doc.parse`'s: `1001 doc.not_found`, `1003 doc.unreadable`.
@@ -41,8 +41,13 @@ pub fn render_file(
     struct Parsed {
         document: Document,
     }
-    let result = session.dispatch("doc.parse", json!({ "path": path }))?;
-    let Parsed { document } = serde_json::from_value(result).expect("doc.parse returns a document");
+    let result = if std::path::Path::new(path).is_dir() {
+        session.dispatch("dir.open", json!({ "path": path }))?
+    } else {
+        session.dispatch("doc.parse", json!({ "path": path }))?
+    };
+    let Parsed { document } =
+        serde_json::from_value(result).expect("doc.parse and dir.open return a document");
     Ok(render_plain(
         &document,
         width,

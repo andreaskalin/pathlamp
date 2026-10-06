@@ -1052,3 +1052,35 @@ fn entering_a_directory_lists_it_unfiltered() {
     call(&mut session, "dir.up", json!({}));
     assert_eq!(names(&mut session).len(), 6);
 }
+
+#[test]
+fn doc_open_on_a_directory_opens_the_directory_document_dir_open_makes() {
+    let base = project("docopen");
+    let mut session = Session::new();
+    let info = call(&mut session, "doc.open", json!({"path": base}));
+    assert_eq!(info["kind"], "directory");
+    let via_doc_open = names(&mut session);
+    call(&mut session, "dir.open", json!({"path": base}));
+    assert_eq!(via_doc_open, names(&mut session));
+    assert!(via_doc_open.contains(&"sub/".to_string()));
+}
+
+#[test]
+fn doc_open_on_a_directory_takes_a_trailing_slash() {
+    let base = project("docopen-slash");
+    let mut session = Session::new();
+    let slash = format!("{}/", base.display());
+    let info = call(&mut session, "doc.open", json!({"path": slash}));
+    assert_eq!(info["kind"], "directory");
+    assert_eq!(info["path"], base.to_str().unwrap());
+}
+
+#[test]
+fn doc_open_on_a_missing_directory_is_not_found() {
+    let base = project("docopen-missing");
+    let mut session = Session::new();
+    let error = session
+        .dispatch("doc.open", json!({"path": base.join("nope/")}))
+        .unwrap_err();
+    assert_eq!(error.code(), 1001);
+}

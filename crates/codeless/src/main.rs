@@ -73,7 +73,7 @@ struct Cli {
     session: Option<String>,
     #[command(subcommand)]
     mode: Option<Mode>,
-    /// View FILE. Where there is no terminal to draw on (output piped
+    /// View FILE, or a directory as a listing. Where there is no terminal to draw on (output piped
     /// or redirected, or TERM=dumb) this is `codeless render FILE`.
     #[arg(value_name = "FILE")]
     file: Option<String>,
@@ -131,7 +131,7 @@ Exit status:
 
 #[derive(clap::Args)]
 struct RenderArgs {
-    /// The file to render; markdown is recognised as by `doc.parse`,
+    /// The file or directory to render; markdown is recognised as by `doc.parse`,
     /// any other file is shown as text.
     file: String,
     /// Columns to lay out for.

@@ -915,3 +915,33 @@ mod config_files {
         }
     }
 }
+
+#[test]
+fn doc_open_on_a_directory_opens_the_directory_document_dir_open_lists() {
+    let listed = run(&["dir.open", "path=plan"]);
+    assert_eq!(listed.status.code(), Some(0));
+    let listed = stdout_json(&listed)["document"]["blocks"]
+        .as_array()
+        .unwrap()
+        .len();
+    assert!(listed > 0);
+    for path in ["path=plan", "path=plan/"] {
+        let output = run(&["doc.open", path]);
+        assert_eq!(output.status.code(), Some(0), "{path}");
+        let info = stdout_json(&output);
+        assert_eq!(info["kind"], "directory", "{path}");
+        assert_eq!(info["blocks"], listed, "{path}");
+    }
+}
+
+#[test]
+fn doc_open_on_dot_opens_the_working_directory() {
+    let output = run(&["doc.open", "path=."]);
+    assert_eq!(output.status.code(), Some(0));
+    let info = stdout_json(&output);
+    assert_eq!(info["kind"], "directory");
+    assert_eq!(
+        info["path"],
+        repo_root().canonicalize().unwrap().to_str().unwrap()
+    );
+}
