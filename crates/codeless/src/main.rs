@@ -65,10 +65,8 @@ struct Cli {
     /// for several.
     #[arg(long, global = true, value_name = "NAME=VALUE")]
     set: Vec<String>,
-    /// Mouse reporting in the viewer: auto (clicks, drags and the wheel,
-    /// when the terminal supports it) or never (the mouse stays the
-    /// terminal's). Short for `--set term.mouse=WHEN`, and wins over it.
-    #[arg(long, value_name = "WHEN", value_enum)]
+    /// Mouse reporting in the viewer: auto or never (`term.mouse`)
+    #[arg(long, value_name = "WHEN", value_enum, hide_possible_values = true)]
     mouse: Option<MouseWhen>,
     /// Open no control socket.
     #[arg(long)]
@@ -85,7 +83,10 @@ struct Cli {
     file: Option<String>,
 }
 
-/// The values of `--mouse`, those of the option `term.mouse`.
+/// The values of `--mouse`, those of the option `term.mouse`: auto
+/// (clicks, drags and the wheel, when the terminal supports it) or never
+/// (the mouse stays the terminal's). `--mouse=WHEN` is short for
+/// `--set term.mouse=WHEN`, and wins over it.
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum MouseWhen {
     Auto,

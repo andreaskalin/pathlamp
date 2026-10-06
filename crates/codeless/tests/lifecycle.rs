@@ -101,9 +101,10 @@ fn a_panic_leaves_the_terminal_restored_and_its_message_reaches_stderr() {
 fn the_debug_hooks_are_not_shown_in_help() {
     let harness = Harness::spawn(codeless(), &["--help"], SIZE, Options::default()).unwrap();
     harness.wait_exit(TIMEOUT).unwrap();
-    let screen = harness.screen();
-    assert!(screen.contains("--no-query"), "{screen}");
-    assert!(!screen.contains("--debug"), "{screen}");
+    // The whole output: the help is longer than the screen.
+    let help = String::from_utf8_lossy(&harness.output()).into_owned();
+    assert!(help.contains("--no-query"), "{help}");
+    assert!(!help.contains("--debug"), "{help}");
 }
 
 /// codeless in `--debug-hold` with `stdin` as a shell redirection or

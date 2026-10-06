@@ -100,7 +100,11 @@ fn option_names_complete_for_config_commands() {
     assert_eq!(result["prefix"], "term.");
     assert_eq!(
         candidates(&result),
-        ["term.alternate_screen", "term.quit_if_one_screen"]
+        [
+            "term.alternate_screen",
+            "term.mouse",
+            "term.quit_if_one_screen"
+        ]
     );
 }
 
