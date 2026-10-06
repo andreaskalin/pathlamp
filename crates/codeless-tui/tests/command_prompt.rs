@@ -238,3 +238,163 @@ fn only_the_command_kind_is_open_so_far() {
     let error = dispatch(&mut view, "prompt.open", json!({"kind": "search"})).unwrap_err();
     assert_eq!(error["code"], 1004);
 }
+
+/// The last row of the screen.
+fn last_row(view: &mut EventLoop) -> String {
+    screen(view).pop().unwrap()
+}
+
+#[test]
+fn the_keys_give_the_outcome_of_the_commands() {
+    let mut view = followed();
+    key(&mut view, ":");
+    key(&mut view, "n a v . b a c k");
+    assert_eq!(last_row(&mut view), ":nav.back");
+    key(&mut view, "enter");
+    assert_eq!(current(&mut view), "start.md");
+    assert!(!last_row(&mut view).starts_with(':'));
+}
+
+#[test]
+fn the_prompt_is_drawn_with_its_line_on_the_last_row() {
+    let mut view = viewing();
+    key(&mut view, ":");
+    assert_eq!(last_row(&mut view), ":");
+    key(&mut view, "v i e w space");
+    assert_eq!(last_row(&mut view), ":view");
+}
+
+#[test]
+fn enter_on_an_unknown_method_shows_the_message_and_keeps_the_line() {
+    let mut view = followed();
+    key(&mut view, ":");
+    key(&mut view, "n o . s u c h");
+    key(&mut view, "enter");
+    let screen = screen(&mut view);
+    assert_eq!(screen.last().unwrap(), ":no.such");
+    assert!(
+        screen.iter().any(|row| row.contains("no.such")
+            && row != screen.last().unwrap()
+            && row.contains("method")),
+        "{screen:?}"
+    );
+    assert_eq!(current(&mut view), "a.md");
+    // The prompt still takes keys: the line is edited and run.
+    key(&mut view, "ctrl-u");
+    key(&mut view, "n a v . b a c k");
+    key(&mut view, "enter");
+    assert_eq!(current(&mut view), "start.md");
+}
+
+#[test]
+fn esc_closes_the_prompt_without_running_anything() {
+    let mut view = followed();
+    let before = ok(&mut view, "doc.info", json!({}));
+    key(&mut view, ":");
+    key(&mut view, "n a v . b a c k");
+    key(&mut view, "esc");
+    assert_eq!(ok(&mut view, "doc.info", json!({})), before);
+    assert!(!last_row(&mut view).starts_with(':'));
+    // Keys are the document's again.
+    let top = ok(&mut view, "view.info", json!({}))["top"].clone();
+    key(&mut view, "down");
+    assert_ne!(ok(&mut view, "view.info", json!({}))["top"], top);
+}
+
+#[test]
+fn esc_puts_the_view_back_after_the_document_was_scrolled() {
+    let mut view = viewing();
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"count": 5, "unit": "line"}),
+    );
+    let before = ok(&mut view, "view.info", json!({}));
+    key(&mut view, ":");
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"count": 8, "unit": "line"}),
+    );
+    key(&mut view, "esc");
+    assert_eq!(ok(&mut view, "view.info", json!({})), before);
+}
+
+#[test]
+fn tab_completes_the_common_prefix_and_lists_the_candidates() {
+    let mut view = viewing();
+    key(&mut view, ":");
+    key(&mut view, "n a v . f");
+    key(&mut view, "tab");
+    let screen = screen(&mut view);
+    assert_eq!(screen.last().unwrap(), ":nav.fo");
+    let listed = screen.join("\n");
+    assert!(listed.contains("nav.follow"), "{listed}");
+    assert!(listed.contains("nav.forward"), "{listed}");
+}
+
+#[test]
+fn tab_completes_a_value_after_the_equals_sign() {
+    let mut view = viewing();
+    key(&mut view, ":");
+    key(&mut view, "v i e w . g o t o space t a r g e t = t o");
+    key(&mut view, "tab");
+    assert_eq!(last_row(&mut view), ":view.goto target=top");
+}
+
+#[test]
+fn tab_with_one_candidate_inserts_it_and_lists_nothing() {
+    let mut view = viewing();
+    key(&mut view, ":");
+    key(&mut view, "n a v . b a c");
+    key(&mut view, "tab");
+    let screen = screen(&mut view);
+    assert_eq!(screen.last().unwrap(), ":nav.back");
+    assert!(!screen.iter().any(|row| row.contains("nav.breadcrumbs")));
+}
+
+#[test]
+fn typing_again_clears_the_candidate_list() {
+    let mut view = viewing();
+    key(&mut view, ":");
+    key(&mut view, "n a v . f");
+    key(&mut view, "tab");
+    key(&mut view, "o");
+    assert!(
+        !screen(&mut view)
+            .iter()
+            .any(|row| row.contains("nav.follow"))
+    );
+}
+
+#[test]
+fn an_accepted_line_can_be_recalled_with_up() {
+    let mut view = followed();
+    key(&mut view, ":");
+    key(&mut view, "n a v . b a c k");
+    key(&mut view, "enter");
+    key(&mut view, ":");
+    key(&mut view, "up");
+    assert_eq!(last_row(&mut view), ":nav.back");
+}
+
+#[test]
+fn the_colon_prompt_is_bound_in_every_profile() {
+    for profile in ["vi", "emacs", "less"] {
+        let mut view = viewing();
+        ok(&mut view, "keys.profile", json!({ "name": profile }));
+        key(&mut view, ":");
+        key(&mut view, "x");
+        assert_eq!(last_row(&mut view), ":x", "{profile}");
+        key(&mut view, "esc");
+        assert!(!last_row(&mut view).starts_with(':'), "{profile}");
+    }
+}
+
+#[test]
+fn alt_x_opens_the_prompt_in_the_emacs_profile() {
+    let mut view = viewing();
+    ok(&mut view, "keys.profile", json!({ "name": "emacs" }));
+    key(&mut view, "alt-x");
+    assert_eq!(last_row(&mut view), ":");
+}
