@@ -22,7 +22,7 @@ mouse off and select text with zellij's own selection.
 
 ## Stories
 
-* [ ] [Mouse modes](milestone-4-mouse/mouse-modes.md) — 3 pts
+* [x] [Mouse modes](milestone-4-mouse/mouse-modes.md) — 3 pts
 * [ ] [Mouse events](milestone-4-mouse/mouse-events.md) — 3 pts
 * [ ] [Releasing the mouse](milestone-4-mouse/mouse-release.md) — 2 pts
 

@@ -216,7 +216,7 @@ document, wherever the client draws it (P29).
 | `keys.feed` | `keys`, `wait=false` (true: let the pending timeout elapse at once; never sleeps) | `dispatched[]`: `command`, and `result` or `error`; a typed count sets `count`, or multiplies a bound integer `count` | keys 1, feed |
 | `term.caps` | — | capabilities, each with its source | term 1, env-caps |
 | `term.suspend` | — | `{}` once continued; 1004 `term.no_job_control` when there is no job-control shell to return to; 1006 `term.no_terminal` when no terminal is in use; with neither, 1006 | term 1, suspend |
-| `term.mouse` | `enabled?` | the state | term 4, mouse-modes |
+| `term.mouse` | `enabled?` | `{enabled}`, the state after the call; omitted reports it; 1004 `term.mouse_never` turning it on in a session that does not use the mouse (`--mouse=never`, option `term.mouse = "never"`, or a terminal without mouse reporting); 1006 `term.no_terminal` changing it when no terminal is entered | term 4, mouse-modes |
 
 Names of panes: `toc`, `dir`, `history`, `help`, `results`. The
 breadcrumbs bar is not a pane. It is the option `tui.breadcrumbs`, and

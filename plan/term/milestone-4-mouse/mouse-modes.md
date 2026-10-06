@@ -37,18 +37,18 @@ leaving my terminal stuck reporting mouse events after I quit.
 
 ## Acceptance criteria
 
-- [ ] Harness test: on start, exactly `CSI ?1000h`, `CSI ?1002h` and
+- [x] Harness test: on start, exactly `CSI ?1000h`, `CSI ?1002h` and
       `CSI ?1006h` are written, and no `CSI ?1003h`.
-- [ ] Harness test: after `q`, the three modes are cleared
+- [x] Harness test: after `q`, the three modes are cleared
       (`CSI ?1000l ?1002l ?1006l`, in any correct form), verified on
       the bytes sent.
-- [ ] Harness test: after `kill -TERM` and after a forced panic, the
+- [x] Harness test: after `kill -TERM` and after a forced panic, the
       same clearing happens (reusing `lifecycle`'s restore path).
-- [ ] `--mouse=never` results in no mouse mode sequences being written
+- [x] `--mouse=never` results in no mouse mode sequences being written
       at all, verified by the harness.
-- [ ] `term.mouse` is reachable through `codeless ctl term.mouse` and
+- [x] `term.mouse` is reachable through `codeless ctl term.mouse` and
       reports whether mouse reporting is currently on.
-- [ ] `codeless ctl term.mouse enabled=false` turns mouse reporting
+- [x] `codeless ctl term.mouse enabled=false` turns mouse reporting
       off and reports the new state.
 
 ## Execution notes

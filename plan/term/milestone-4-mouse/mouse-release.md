@@ -45,6 +45,12 @@ of codeless's, without quitting codeless first.
 - [ ] `term.mouse` is reachable through `codeless ctl term.mouse
       enabled=false` against a headless session and the reported state
       updates accordingly.
+      *Note (2026-10-06, after mouse-modes):* `term.mouse` changing the
+      state with no terminal entered is 1006 `term.no_terminal`, and
+      `serve --headless` has no terminal. Decide before dispatch: the
+      virtual client keeps a virtual mouse state (a contract change to
+      the `term.mouse` row), or this criterion runs against the viewer
+      in a PTY instead.
 
 ## Execution notes
 
