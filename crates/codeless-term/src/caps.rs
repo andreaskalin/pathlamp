@@ -46,6 +46,51 @@ impl FromStr for ColorDepth {
     }
 }
 
+/// When output is coloured, and at what depth: the global `--color`
+/// flag (decision P41).
+///
+/// * `auto`: colour only when the output is a terminal, at the detected
+///   depth.
+/// * `always`: colour even when the output is not a terminal, at the
+///   detected depth but at least `16`, so it beats `NO_COLOR` and a
+///   monochrome `TERM`.
+/// * `never`: no escape sequences at all.
+/// * a depth (`none`, `16`, `256`, `rgb`): `always` at that depth;
+///   `none` keeps bold, underline and the other attributes.
+///
+/// In the viewer `always` is the detected depth and `never` is `none`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ColorMode {
+    #[default]
+    Auto,
+    Always,
+    Never,
+    Depth(ColorDepth),
+}
+
+impl FromStr for ColorMode {
+    type Err = String;
+
+    fn from_str(_text: &str) -> Result<Self, String> {
+        Err(String::new())
+    }
+}
+
+impl ColorMode {
+    /// The colour depth this mode overrides in [`Caps`]: the depth of a
+    /// depth value, `none` for `never`, nothing for `auto` and `always`.
+    pub fn depth_override(self) -> Option<ColorDepth> {
+        None
+    }
+
+    /// The depth output is coloured at, given the `detected` depth and
+    /// whether the output is a `terminal`; `None` when it gets no escape
+    /// sequences at all.
+    pub fn output_depth(self, _detected: ColorDepth, _terminal: bool) -> Option<ColorDepth> {
+        None
+    }
+}
+
 /// The best underline the terminal draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]

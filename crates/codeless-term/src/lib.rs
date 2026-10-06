@@ -7,14 +7,15 @@ mod caps;
 mod degrade;
 
 pub use caps::{
-    Background, Caps, CapsReport, ColorDepth, GlyphSet, KeyboardProtocol, Multiplexer, Overrides,
-    Source, Sources, UnderlineStyle, Unicode, detect,
+    Background, Caps, CapsReport, ColorDepth, ColorMode, GlyphSet, KeyboardProtocol, Multiplexer,
+    Overrides, Source, Sources, UnderlineStyle, Unicode, detect,
 };
 pub use degrade::{Decoration, Degraded, degrade};
 pub mod frame;
 pub mod input;
 pub mod lifecycle;
 pub mod query;
+pub mod sgr;
 pub mod suspend;
 
 /// The size of the terminal on standard output, as the kernel reports

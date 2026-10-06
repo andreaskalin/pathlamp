@@ -331,3 +331,78 @@ fn glyph_sets_parse_by_name() {
     assert_eq!("basic".parse::<GlyphSet>(), Ok(GlyphSet::Basic));
     assert!("fancy".parse::<GlyphSet>().is_err());
 }
+
+#[test]
+fn color_modes_parse_from_the_flag_values() {
+    use codeless_term::ColorMode;
+    for (text, mode) in [
+        ("auto", ColorMode::Auto),
+        ("always", ColorMode::Always),
+        ("never", ColorMode::Never),
+        ("none", ColorMode::Depth(ColorDepth::None)),
+        ("16", ColorMode::Depth(ColorDepth::Ansi16)),
+        ("256", ColorMode::Depth(ColorDepth::Ansi256)),
+        ("rgb", ColorMode::Depth(ColorDepth::Rgb)),
+    ] {
+        assert_eq!(text.parse::<ColorMode>(), Ok(mode), "{text}");
+    }
+    let error = "8".parse::<ColorMode>().unwrap_err();
+    assert!(error.contains("auto, always, never"), "{error}");
+}
+
+#[test]
+fn a_depth_and_never_override_the_depth_auto_and_always_do_not() {
+    use codeless_term::ColorMode;
+    assert_eq!(ColorMode::Auto.depth_override(), None);
+    assert_eq!(ColorMode::Always.depth_override(), None);
+    assert_eq!(ColorMode::Never.depth_override(), Some(ColorDepth::None));
+    for depth in [
+        ColorDepth::None,
+        ColorDepth::Ansi16,
+        ColorDepth::Ansi256,
+        ColorDepth::Rgb,
+    ] {
+        assert_eq!(ColorMode::Depth(depth).depth_override(), Some(depth));
+    }
+    // The override shows in the report as before.
+    let overrides = Overrides {
+        color: ColorMode::Depth(ColorDepth::Ansi16).depth_override(),
+        ..Overrides::default()
+    };
+    let r = report_with(&[("TERM", "xterm-kitty")], &overrides);
+    assert_eq!(r.caps.color, ColorDepth::Ansi16);
+    assert_eq!(r.sources.color, Source::Override);
+}
+
+#[test]
+fn output_depth_by_mode_detected_depth_and_terminal() {
+    use ColorDepth::*;
+    use codeless_term::ColorMode::{self, *};
+    let table: &[(ColorMode, ColorDepth, bool, Option<ColorDepth>)] = &[
+        // auto: the detected depth on a terminal, nothing when piped.
+        (Auto, Rgb, true, Some(Rgb)),
+        (Auto, None, true, Some(None)),
+        (Auto, Rgb, false, Option::None),
+        (Auto, None, false, Option::None),
+        // always: the detected depth, at least 16, piped or not.
+        (Always, Rgb, false, Some(Rgb)),
+        (Always, Ansi256, false, Some(Ansi256)),
+        (Always, Ansi16, true, Some(Ansi16)),
+        (Always, None, false, Some(Ansi16)),
+        // never: nothing.
+        (Never, Rgb, true, Option::None),
+        (Never, None, false, Option::None),
+        // a depth: that depth, piped or not.
+        (Depth(Ansi256), Ansi256, false, Some(Ansi256)),
+        (Depth(Ansi16), Ansi16, true, Some(Ansi16)),
+        (Depth(None), None, false, Some(None)),
+        (Depth(Rgb), Rgb, false, Some(Rgb)),
+    ];
+    for &(mode, detected, terminal, expected) in table {
+        assert_eq!(
+            mode.output_depth(detected, terminal),
+            expected,
+            "{mode:?} {detected:?} terminal={terminal}"
+        );
+    }
+}
