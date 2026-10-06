@@ -28,3 +28,4 @@ serde_json.workspace = true
 [dev-dependencies]
 codeless-ptytest.workspace = true
 insta.workspace = true
+vt100.workspace = true

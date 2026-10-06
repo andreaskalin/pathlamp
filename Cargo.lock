@@ -203,6 +203,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "vt100",
 ]
 
 [[package]]

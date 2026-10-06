@@ -1,0 +1,247 @@
+//! `codeless render` in colour: the global `--color` flag (decision
+//! P41), `NO_COLOR`, and highlighted code, as a black box.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::time::Duration;
+
+use codeless_ptytest::{Harness, Options, Size};
+
+fn repo_root() -> &'static Path {
+    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+}
+
+/// `codeless ARGS` in the repository, with no configuration and no
+/// terminal variables beyond `env`.
+fn codeless(env: &[(&str, &str)], args: &[&str]) -> Output {
+    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+        .args(args)
+        .current_dir(repo_root())
+        .env_clear()
+        .env("XDG_CONFIG_HOME", repo_root().join("target/no-config"))
+        .env("LANG", "C.UTF-8")
+        .envs(env.iter().copied())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    output
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8(output.stdout.clone()).unwrap()
+}
+
+/// A fixture file in a directory of this test process.
+fn fixture(name: &str, content: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("codeless-render-color-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(name);
+    std::fs::write(&path, content).unwrap();
+    path
+}
+
+const INLINES: &str =
+    "# Title\n\nSome *soft* and **loud** text with [a link](https://example.com).\n";
+
+const CODE: &str = "# Code\n\n```rust\nfn main() { let s = \"hi\"; }\n```\n";
+
+/// Every SGR sequence's parameters, in order; panics on an escape
+/// sequence that is not a well-formed SGR one.
+fn sgr_parameters(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('\x1b') {
+        let after = &rest[at + 1..];
+        assert!(after.starts_with('['), "not a CSI at {:?}", &rest[at..]);
+        let end = after
+            .find(|c: char| !(c.is_ascii_digit() || c == ';' || c == ':' || c == '['))
+            .unwrap_or_else(|| panic!("unterminated: {:?}", &rest[at..]));
+        assert_eq!(&after[end..end + 1], "m", "not SGR: {:?}", &rest[at..]);
+        found.push(after[1..end].to_owned());
+        rest = &after[end + 1..];
+    }
+    found
+}
+
+/// The text without its SGR sequences.
+fn strip(text: &str) -> String {
+    let mut plain = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('\x1b') {
+        plain.push_str(&rest[..at]);
+        let end = rest[at..].find('m').unwrap();
+        rest = &rest[at + end + 1..];
+    }
+    plain.push_str(rest);
+    plain
+}
+
+/// Whether one SGR parameter list sets a foreground colour.
+fn sets_colour(parameters: &str) -> bool {
+    parameters.split(';').any(|p| {
+        p.parse::<u8>()
+            .is_ok_and(|n| (30..=38).contains(&n) || (90..=97).contains(&n))
+    })
+}
+
+fn colour_codes(text: &str) -> Vec<String> {
+    sgr_parameters(text)
+        .into_iter()
+        .filter(|p| sets_colour(p))
+        .collect()
+}
+
+#[test]
+fn always_colours_the_heading_even_when_piped() {
+    let text = stdout(&codeless(&[], &["render", "README.md", "--color=always"]));
+    // heading.1 is cyan, bold and underlined; no TERM gives 16 colours.
+    assert!(text.contains("\x1b[1;4;36mcodeless\x1b[0m"), "{text:?}");
+    let plain = stdout(&codeless(&[], &["render", "README.md", "--color=never"]));
+    assert_eq!(strip(&text), plain);
+}
+
+#[test]
+fn never_writes_no_escape_sequence_and_is_the_plain_rendering() {
+    let env = [("TERM", "xterm-kitty"), ("COLORTERM", "truecolor")];
+    let never = codeless(&env, &["render", "README.md", "--color=never"]);
+    assert!(!never.stdout.contains(&0x1b));
+    let plain = codeless(&[], &["render", "README.md"]);
+    assert_eq!(never.stdout, plain.stdout);
+}
+
+#[test]
+fn auto_piped_is_never() {
+    let env = [("TERM", "xterm-kitty"), ("COLORTERM", "truecolor")];
+    let auto = codeless(&env, &["render", "README.md", "--color=auto"]);
+    let never = codeless(&env, &["render", "README.md", "--color=never"]);
+    assert_eq!(auto.stdout, never.stdout);
+    let default = codeless(&env, &["render", "README.md"]);
+    assert_eq!(default.stdout, never.stdout);
+}
+
+#[test]
+fn always_beats_a_monochrome_term_and_no_color_with_16_colours() {
+    for env in [[("TERM", "vt100")], [("NO_COLOR", "1")]] {
+        let text = stdout(&codeless(&env, &["render", "README.md", "--color=always"]));
+        let codes = colour_codes(&text);
+        assert!(!codes.is_empty(), "{env:?}: {text:?}");
+        assert!(
+            codes.iter().all(|c| !c.contains("38;")),
+            "{env:?}: 16 colours only, {codes:?}"
+        );
+    }
+}
+
+#[test]
+fn a_depth_value_colours_piped_output_at_that_depth() {
+    let env = [("TERM", "xterm-256color")];
+    for depth in ["16", "256", "rgb"] {
+        let text = stdout(&codeless(
+            &env,
+            &["render", "README.md", &format!("--color={depth}")],
+        ));
+        assert!(!colour_codes(&text).is_empty(), "--color={depth}: {text:?}");
+    }
+    let none = stdout(&codeless(&env, &["render", "README.md", "--color=none"]));
+    assert!(colour_codes(&none).is_empty(), "{none:?}");
+    assert!(none.contains("\x1b[1;4mcodeless\x1b[0m"), "{none:?}");
+}
+
+#[test]
+fn caps_reports_a_depth_value_as_an_override_and_always_as_detected() {
+    let env = [("TERM", "xterm-256color")];
+    let caps = stdout(&codeless(&env, &["caps", "--color=256"]));
+    assert!(caps.lines().any(|l| l == "color: 256 (override)"), "{caps}");
+    let caps = stdout(&codeless(&env, &["caps", "--color=always"]));
+    assert!(caps.lines().any(|l| l == "color: 256 (env)"), "{caps}");
+    let caps = stdout(&codeless(&env, &["caps", "--color=never"]));
+    assert!(
+        caps.lines().any(|l| l == "color: none (override)"),
+        "{caps}"
+    );
+}
+
+/// `codeless render FILE` on a terminal (auto), with `NO_COLOR=1`, and
+/// what it wrote.
+fn render_on_a_terminal(file: &Path, no_color: bool) -> String {
+    let codeless = env!("CARGO_BIN_EXE_codeless");
+    let file = file.to_str().unwrap();
+    let mut args = vec![];
+    if no_color {
+        args.push("NO_COLOR=1");
+    }
+    args.extend([codeless, "render", file, "--width", "70"]);
+    let harness = Harness::spawn(
+        "/usr/bin/env",
+        &args,
+        Size { cols: 80, rows: 24 },
+        Options {
+            term: "xterm-kitty".into(),
+            no_query: false,
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    let status = harness.wait_exit(Duration::from_secs(10)).unwrap();
+    assert_eq!(status.exit_code(), 0, "{}", harness.screen());
+    String::from_utf8(harness.output()).unwrap()
+}
+
+#[test]
+fn auto_on_a_terminal_colours() {
+    let file = fixture("auto.md", INLINES);
+    let text = render_on_a_terminal(&file, false);
+    assert!(!colour_codes(&text).is_empty(), "{text:?}");
+}
+
+#[test]
+fn no_color_on_a_terminal_keeps_bold_italic_and_underline_without_colour() {
+    let file = fixture("no-color.md", INLINES);
+    let text = render_on_a_terminal(&file, true);
+    assert!(colour_codes(&text).is_empty(), "{text:?}");
+    assert!(
+        text.contains("\x1b[1mloud\x1b[0m"),
+        "strong is bold: {text:?}"
+    );
+    assert!(
+        text.contains("\x1b[4ma link\x1b[0m"),
+        "a link is underlined: {text:?}"
+    );
+    assert!(
+        text.contains("\x1b[3msoft\x1b[0m"),
+        "emphasis is italic: {text:?}"
+    );
+}
+
+#[test]
+fn highlighted_code_is_well_formed_sgr_around_its_tokens() {
+    let file = fixture("code.md", CODE);
+    let file = file.to_str().unwrap();
+    let text = stdout(&codeless(&[], &["render", file, "--color=always"]));
+    sgr_parameters(&text);
+    let plain = stdout(&codeless(&[], &["render", file, "--color=never"]));
+    assert_eq!(strip(&text), plain);
+
+    let mut screen = vt100::Parser::new(24, 80, 0);
+    screen.process(text.replace('\n', "\r\n").as_bytes());
+    let screen = screen.screen();
+    let row = plain.lines().position(|l| l.contains("fn main")).unwrap();
+    let line = plain.lines().nth(row).unwrap();
+    let col_of = |needle: &str| {
+        let byte = line.find(needle).unwrap();
+        u16::try_from(line[..byte].chars().count()).unwrap()
+    };
+    let row = u16::try_from(row).unwrap();
+    let fg = |col: u16| screen.cell(row, col).unwrap().fgcolor();
+    // token.keyword is magenta (5), token.string green (2).
+    let keyword = col_of("fn");
+    assert_eq!(fg(keyword), vt100::Color::Idx(5));
+    assert_eq!(fg(keyword + 1), vt100::Color::Idx(5));
+    assert_eq!(fg(keyword + 2), vt100::Color::Default, "the space after fn");
+    let string = col_of("\"hi\"");
+    for col in string..string + 4 {
+        assert_eq!(fg(col), vt100::Color::Idx(2), "column {col}");
+    }
+    let let_ = col_of("let");
+    assert_eq!(fg(let_), vt100::Color::Idx(5));
+}
