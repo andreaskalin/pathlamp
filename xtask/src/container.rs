@@ -120,10 +120,20 @@ pub fn script_text(job: &Job) -> String {
     text.push_str(&format!(
         "tar -C {SOURCE_DIR} --exclude=./target --exclude=./.cargo-home -cf - . \\\n  | tar -C {PROJECT_DIR} -xf -\n"
     ));
+    text.push_str("image_cargo=\"${CARGO_HOME:-}\"\n");
     for (name, value) in &job.variables {
         let value = double_quoted(value);
         text.push_str(&format!("export {name}=\"{value}\"\n"));
     }
+    // A job CARGO_HOME hides the image's cargo and rustup proxies, which
+    // rustup then refuses to run from; seed it from the image's own.
+    text.push_str(concat!(
+        "if [ -n \"$image_cargo\" ] && [ \"$CARGO_HOME\" != \"$image_cargo\" ]",
+        " && [ -d \"$image_cargo/bin\" ]; then\n",
+        "  mkdir -p \"$CARGO_HOME/bin\"\n",
+        "  cp -an \"$image_cargo/bin/.\" \"$CARGO_HOME/bin/\"\n",
+        "fi\n"
+    ));
     for line in &job.script {
         text.push_str(line);
         text.push('\n');
