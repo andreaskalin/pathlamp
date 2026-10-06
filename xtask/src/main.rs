@@ -4,6 +4,7 @@
 
 mod fixtures;
 mod licences;
+mod red;
 mod scripts;
 
 use std::path::{Path, PathBuf};
@@ -54,6 +55,9 @@ fn main() -> ExitCode {
     };
     if task == "gen-large" {
         return fixtures::run_gen_large(args);
+    }
+    if task == "red" {
+        return red::run(args);
     }
     let Some(options) = parse_options(args) else {
         eprintln!("{USAGE}");
