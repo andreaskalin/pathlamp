@@ -230,3 +230,94 @@ fn a_missing_directory_keeps_the_not_found_error() {
     assert_eq!(error["code"], 1001, "{error}");
     assert_eq!(error["data"]["kind"], "doc.not_found");
 }
+
+mod join_lines {
+    use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+
+    /// Four source lines of 20 columns, a hard break of each kind.
+    const PARAGRAPH: &str = "aaaa bbbb cccc dddd\n\
+                             eeee ffff gggg hhhh\n\
+                             iiii jjjj kkkk llll\n\
+                             mmmm nnnn oooo pppp\n\
+                             \n\
+                             one  \n\
+                             two\\\n\
+                             three\n";
+
+    /// A directory with `p.md` and an XDG configuration directory, so
+    /// the user's real configuration is never read.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "codeless-render-join-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("xdg/codeless")).unwrap();
+        fs::write(dir.join("p.md"), PARAGRAPH).unwrap();
+        dir
+    }
+
+    fn render_in(dir: &Path, args: &[&str]) -> Vec<String> {
+        let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+            .args(args)
+            .arg(dir.join("p.md"))
+            .env("HOME", dir)
+            .env("XDG_CONFIG_HOME", dir.join("xdg"))
+            .env_remove("CODELESS_CONFIG")
+            .env_remove("CODELESS")
+            .env_remove("COLUMNS")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        stdout(&output).lines().map(String::from).collect()
+    }
+
+    #[test]
+    fn a_paragraph_is_one_line_at_width_100_and_wraps_by_width_at_30() {
+        let dir = scratch("widths");
+        assert_eq!(
+            render_in(&dir, &["render", "--width", "100"]),
+            [
+                "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp",
+                "",
+                "one",
+                "two",
+                "three",
+            ]
+        );
+        assert_eq!(
+            render_in(&dir, &["render", "--width", "30"])[..3],
+            [
+                "aaaa bbbb cccc dddd eeee ffff",
+                "gggg hhhh iiii jjjj kkkk llll",
+                "mmmm nnnn oooo pppp",
+            ]
+        );
+    }
+
+    #[test]
+    fn join_lines_off_keeps_the_source_line_endings_from_set_or_file() {
+        let kept = [
+            "aaaa bbbb cccc dddd",
+            "eeee ffff gggg hhhh",
+            "iiii jjjj kkkk llll",
+            "mmmm nnnn oooo pppp",
+            "",
+            "one",
+            "two",
+            "three",
+        ];
+        let dir = scratch("set");
+        let args = ["--set", "view.join_lines=false", "render", "--width", "100"];
+        assert_eq!(render_in(&dir, &args), kept);
+        let dir = scratch("file");
+        fs::write(
+            dir.join("xdg/codeless/config.toml"),
+            "view.join_lines = false\n",
+        )
+        .unwrap();
+        assert_eq!(render_in(&dir, &["render", "--width", "100"]), kept);
+    }
+}

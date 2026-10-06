@@ -1,4 +1,5 @@
-//! Property tests: runs concatenate to the plain text, the position map
+//! Property tests: runs concatenate to the plain text (soft breaks
+//! joined as spaces, or kept as line endings), the position map
 //! round-trips, every cell maps into its block, layout is deterministic
 //! and incremental layout agrees with a full layout.
 
@@ -210,22 +211,24 @@ fn paragraphs(blocks: &[Block], out: &mut Vec<Block>) {
 
 /// Plain text of spans with each leaf sanitised on its own (a lone `\r`
 /// at the end of one leaf is not a line ending with the next), line
-/// endings inside a leaf and breaks as `"\n"`.
-fn sanitised_plain_text(spans: &[Span]) -> String {
+/// endings inside a leaf and breaks as `"\n"`, but soft breaks as `" "`
+/// when `join`.
+fn sanitised_plain_text(spans: &[Span], join: bool) -> String {
     spans
         .iter()
         .map(|s| match s.kind {
+            SpanKind::Break if join && s.is_soft_break() => " ".to_string(),
             SpanKind::Break => "\n".to_string(),
             _ if s.children.is_empty() => sanitise(&s.text).replace("\r\n", "\n"),
-            _ => sanitised_plain_text(&s.children),
+            _ => sanitised_plain_text(&s.children, join),
         })
         .collect()
 }
 
-/// The paragraph's plain text as lines: sanitised, a line per break,
-/// tabs expanded.
-fn oracle(b: &Block) -> Vec<String> {
-    sanitised_plain_text(&b.spans)
+/// The paragraph's plain text as lines: sanitised, a line per break (per
+/// hard break when `join`), tabs expanded.
+fn oracle(b: &Block, join: bool) -> Vec<String> {
+    sanitised_plain_text(&b.spans, join)
         .split('\n')
         .map(|line| expand_tabs(line, LayoutOptions::default().tab_width, Default::default()))
         .collect()
@@ -240,25 +243,38 @@ fn lay(d: &Document, w: usize) -> Layout {
     layout(d, w, &LayoutOptions::default(), Glyphs::Unicode)
 }
 
+fn joining(join: bool) -> LayoutOptions {
+    LayoutOptions {
+        join_lines: join,
+        ..LayoutOptions::default()
+    }
+}
+
 fn strip_space(s: &str) -> String {
     s.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
-/// Unwrapped, a paragraph's lines are the oracle's. Wrapped, they hold
-/// the same text but for whitespace dropped at wraps, and no line is
-/// wider than `w`, unless `w` is 1 and a grapheme is 2 cells wide.
-fn runs_concatenate_to_plain_text(d: &Document, l: &Layout, w: usize) -> Result<(), TestCaseError> {
+/// Unwrapped, a paragraph's lines are the oracle's (soft breaks as
+/// spaces when `join`). Wrapped, they hold the same text but for
+/// whitespace dropped at wraps, and no line is wider than `w`, unless
+/// `w` is 1 and a grapheme is 2 cells wide.
+fn runs_concatenate_to_plain_text(
+    d: &Document,
+    l: &Layout,
+    w: usize,
+    join: bool,
+) -> Result<(), TestCaseError> {
     let mut ps = Vec::new();
     paragraphs(&d.blocks, &mut ps);
     for p in &ps {
         let own = own_lines(d, l, p);
         let got: Vec<String> = own.iter().map(|line| body(line)).collect();
         if w == WIDE {
-            prop_assert_eq!(got, oracle(p), "paragraph {}", p.id);
+            prop_assert_eq!(got, oracle(p, join), "paragraph {}", p.id);
         } else {
             prop_assert_eq!(
                 strip_space(&got.concat()),
-                strip_space(&oracle(p).concat()),
+                strip_space(&oracle(p, join).concat()),
                 "paragraph {} at {}",
                 p.id,
                 w
@@ -502,6 +518,48 @@ fn alert_titles_round_trip(md: &str, d: &Document, l: &Layout) -> Result<(), Tes
     Ok(())
 }
 
+fn soft_breaks(spans: &[Span], out: &mut Vec<std::ops::Range<usize>>) {
+    for s in spans {
+        if s.is_soft_break() {
+            out.push(s.source.start.offset..s.source.end.offset);
+        }
+        soft_breaks(&s.children, out);
+    }
+}
+
+/// Joined, a soft break of a paragraph shows as one space cell that maps
+/// back to its line ending, or, where wrapping dropped the space, at an
+/// edge of a line. Kept, it ends a line: it maps to an edge.
+fn soft_breaks_are_spaces(d: &Document, l: &Layout, join: bool) -> Result<(), TestCaseError> {
+    let mut ps = Vec::new();
+    paragraphs(&d.blocks, &mut ps);
+    for p in &ps {
+        let mut breaks = Vec::new();
+        soft_breaks(&p.spans, &mut breaks);
+        for b in breaks {
+            let c = l.map.to_cell(b.start).expect("a soft break has a cell");
+            let line = &l.lines[c.line];
+            let shown: Vec<String> = cells(line)
+                .into_iter()
+                .filter(|(col, _)| *col == c.col)
+                .map(|(_, g)| g)
+                .collect();
+            if join && l.map.to_source(c) == Some(b.start) {
+                prop_assert_eq!(shown, vec![" ".to_string()], "soft break at {}", b.start);
+            } else {
+                let edge = c.col == prefix_width(line) || c.col >= width(line);
+                prop_assert!(
+                    shown.is_empty() || edge,
+                    "soft break at {} is inside a line: {:?}",
+                    b.start,
+                    text(line)
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 fn top(id: &str) -> &str {
     id.split('.').next().unwrap()
 }
@@ -551,7 +609,7 @@ proptest! {
     fn paragraphs_lay_out_exactly(md in paragraphish(), w in any_width(), mask in prop::collection::vec(any::<bool>(), 1..4)) {
         let d = doc(&md);
         let l = lay(&d, w);
-        runs_concatenate_to_plain_text(&d, &l, w)?;
+        runs_concatenate_to_plain_text(&d, &l, w, true)?;
         runs_are_sanitised(&l)?;
         cells_round_trip(&d, &l, true)?;
         every_offset_maps_to_a_cell(&d, &l)?;
@@ -564,7 +622,7 @@ proptest! {
     fn lists_lay_out_exactly(md in listish(), w in any_width(), glyphs in prop::sample::select(vec![Glyphs::Unicode, Glyphs::Basic, Glyphs::Ascii]), mask in prop::collection::vec(any::<bool>(), 1..4)) {
         let d = doc(&md);
         let l = layout(&d, w, &LayoutOptions::default(), glyphs);
-        runs_concatenate_to_plain_text(&d, &l, w)?;
+        runs_concatenate_to_plain_text(&d, &l, w, true)?;
         runs_are_sanitised(&l)?;
         cells_round_trip(&d, &l, true)?;
         every_offset_maps_to_a_cell(&d, &l)?;
@@ -577,7 +635,7 @@ proptest! {
     fn quotes_and_alerts_lay_out_exactly(md in quoteish(), w in any_width(), glyphs in prop::sample::select(vec![Glyphs::Unicode, Glyphs::Basic, Glyphs::Ascii]), mask in prop::collection::vec(any::<bool>(), 1..4)) {
         let d = doc(&md);
         let l = layout(&d, w, &LayoutOptions::default(), glyphs);
-        runs_concatenate_to_plain_text(&d, &l, w)?;
+        runs_concatenate_to_plain_text(&d, &l, w, true)?;
         runs_are_sanitised(&l)?;
         cells_round_trip(&d, &l, true)?;
         every_offset_maps_to_a_cell(&d, &l)?;
@@ -589,10 +647,22 @@ proptest! {
     }
 
     #[test]
+    fn soft_breaks_join_as_spaces_or_keep_their_line_endings(md in paragraphish(), w in any_width(), join in any::<bool>()) {
+        let d = doc(&md);
+        let l = layout(&d, w, &joining(join), Glyphs::Unicode);
+        runs_concatenate_to_plain_text(&d, &l, w, join)?;
+        soft_breaks_are_spaces(&d, &l, join)?;
+        runs_are_sanitised(&l)?;
+        cells_round_trip(&d, &l, true)?;
+        every_offset_maps_to_a_cell(&d, &l)?;
+        letters_round_trip(&md, &d, &l)?;
+    }
+
+    #[test]
     fn anything_lays_out_validly(md in nasty(), w in any_width(), mask in prop::collection::vec(any::<bool>(), 1..4)) {
         let d = doc(&md);
         let l = lay(&d, w);
-        runs_concatenate_to_plain_text(&d, &l, w)?;
+        runs_concatenate_to_plain_text(&d, &l, w, true)?;
         runs_are_sanitised(&l)?;
         cells_round_trip(&d, &l, false)?;
         every_offset_maps_to_a_cell(&d, &l)?;
@@ -619,7 +689,7 @@ fn fixtures_lay_out_exactly() {
         for w in WIDTHS {
             let l = lay(&d, w);
             assert!(!l.lines.is_empty());
-            runs_concatenate_to_plain_text(&d, &l, w).unwrap();
+            runs_concatenate_to_plain_text(&d, &l, w, true).unwrap();
             runs_are_sanitised(&l).unwrap();
             cells_round_trip(&d, &l, true).unwrap();
             every_offset_maps_to_a_cell(&d, &l).unwrap();

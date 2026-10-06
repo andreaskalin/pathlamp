@@ -115,6 +115,12 @@ impl<'a> Builder<'a> {
         self.options.block_modes.get(id).copied()
     }
 
+    /// Whether a soft break is laid out as a space
+    /// ([`crate::LayoutOptions::join_lines`]).
+    pub fn joins_lines(&self) -> bool {
+        self.options.join_lines
+    }
+
     /// The glyph set markers, bars and frames are drawn with.
     pub fn set_glyphs(&mut self, glyphs: Glyphs) {
         self.glyphs = glyphs;

@@ -54,7 +54,8 @@
 //! (`paragraph.rs`), headings and rules (`heading.rs`) and code
 //! (`code.rs`) and tables (`table.rs`) have their own modules. A paragraph:
 //! its inline spans, split into runs at nested spans, with a new line at
-//! each `break` span. Every other kind goes to `fallback.rs` until its
+//! each hard `break` span (and each soft one with
+//! [`LayoutOptions::join_lines`] off; else a soft break is a space). Every other kind goes to `fallback.rs` until its
 //! own story replaces its arm with its own module (`heading.rs`,
 //! `list.rs`, `quote.rs`, `code.rs`, `table.rs`): the fallback keeps all
 //! text and adds nothing.
@@ -232,16 +233,23 @@ pub struct LayoutOptions {
     /// block without an entry is laid out as without this option. Part
     /// of the input of the layout, so of what makes a layout reusable.
     pub block_modes: BTreeMap<BlockId, BlockMode>,
+    /// Whether a soft break (a plain line ending inside a paragraph,
+    /// list item, quote, footnote or heading) is laid out as one
+    /// breakable space, so the text rewraps to the width; false keeps
+    /// the source line endings. Hard breaks always end the line. The
+    /// `view.join_lines` option. Part of what makes a layout reusable.
+    pub join_lines: bool,
 }
 
 impl Default for LayoutOptions {
     /// Tab stops every 4 columns, as CommonMark counts them; narrow
-    /// ambiguous width.
+    /// ambiguous width; soft breaks joined.
     fn default() -> Self {
         LayoutOptions {
             tab_width: 4,
             width: WidthOptions::default(),
             block_modes: BTreeMap::new(),
+            join_lines: true,
         }
     }
 }

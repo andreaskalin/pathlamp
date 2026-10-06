@@ -6,7 +6,9 @@
 //! * A resize attaches the size the client has now (`told` is only
 //!   what the event said, see [`Client::current_size`]); every resize
 //!   takes this path, whatever the old size was.
-//! * After a dispatch the view is given the keys pending in the keymap,
+//! * After a dispatch the view takes up the layout options the session's
+//!   configuration holds (`view.join_lines`), laying out again when one
+//!   changed; and it is given the keys pending in the keymap,
 //!   for its status line; and if `view.redraw` ran, the client does
 //!   what a resize does at the size it has now, and the next present is
 //!   a full one.
@@ -67,6 +69,7 @@ impl FrontEnd for Client {
 
     fn dispatched(&mut self, session: &mut Session) -> bool {
         view::follow(session);
+        view::follow_config(session);
         report_view(session);
         crate::breadcrumbs::refresh(session);
         // Hints sit on top of the pane layer's entry, which pops only its
@@ -155,6 +158,7 @@ impl Viewing for EventLoop {
         let session = self.session_mut();
         session.dispatch("doc.open", json!({ "path": path }))?;
         view_of(session).glyphs = glyphs;
+        view::follow_config(session);
         view::follow(session);
         crate::breadcrumbs::refresh(session);
         Ok(())

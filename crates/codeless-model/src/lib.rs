@@ -273,6 +273,12 @@ pub struct Span {
     /// and later `link`); empty for leaf spans.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Span>,
+    /// For a `break`, whether it is hard (two trailing spaces or a
+    /// backslash before the line ending) or soft (a plain line ending,
+    /// which layout joins as a space unless `view.join_lines` is off);
+    /// absent on every other span.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hard: Option<bool>,
 }
 
 impl Span {
@@ -284,7 +290,22 @@ impl Span {
             class: None,
             link: None,
             children: Vec::new(),
+            hard: None,
         }
+    }
+
+    /// A `break` span over `source`, with text `"\n"`, `hard` or soft.
+    pub fn line_break(source: Range, hard: bool) -> Self {
+        Span {
+            hard: Some(hard),
+            ..Span::new(SpanKind::Break, source, "\n")
+        }
+    }
+
+    /// Whether this is a soft `break`: a plain line ending in a
+    /// paragraph.
+    pub fn is_soft_break(&self) -> bool {
+        self.kind == SpanKind::Break && self.hard == Some(false)
     }
 
     pub fn with_children(mut self, children: Vec<Span>) -> Self {

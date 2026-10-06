@@ -137,6 +137,15 @@ impl Options {
              (`-S`). Not yet in effect.",
         );
         options.register(
+            "view.join_lines",
+            true,
+            "Join the lines of a paragraph, list item, quote or footnote \
+             and rewrap them to the width: a plain line ending (a soft \
+             break) is a space. False keeps the source line endings, for \
+             poems and logs pasted without a fence. A hard break (two \
+             trailing spaces or a backslash) always ends the line.",
+        );
+        options.register(
             "view.line_numbers",
             false,
             "Show line numbers in the view. Not yet in effect.",

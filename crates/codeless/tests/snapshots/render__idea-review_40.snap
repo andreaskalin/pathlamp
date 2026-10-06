@@ -12,13 +12,12 @@ SWOT.
 ## The idea (as understood)
 
 A less for code and markdown: a
-lightweight, keyboard-driven,
-read-only terminal viewer — not an
-editor — with zero initial config:
-useful the moment it's installed, with
-sane defaults, but fully configurable
-(config is wanted, just never required
-to get started). It:
+lightweight, keyboard-driven, read-only
+terminal viewer — not an editor — with
+zero initial config: useful the moment
+it's installed, with sane defaults, but
+fully configurable (config is wanted,
+just never required to get started). It:
 
 • Renders markdown as well as markless,
   but with first-class keyboard
@@ -43,10 +42,10 @@ to get started). It:
 
 Motivating context: coding is done
 through Claude Code / codex CLI; the
-human
-mostly reads — reviews diffs, browses
-docs, navigates code. Editors are
-overkill and viewers are underpowered.
+human mostly reads — reviews diffs,
+browses docs, navigates code. Editors
+are overkill and viewers are
+underpowered.
 
 
 ## Prior art
@@ -75,8 +74,8 @@ annotate. The real competitor is not any
 one tool — it is the stack: markless +
 helix + tig + bat. The project's
 justification must be that one coherent,
-view-optimized surface beats four
-tools with four keybinding schemes.
+view-optimized surface beats four tools
+with four keybinding schemes.
 
 
 ## SWOT
@@ -91,25 +90,22 @@ tools with four keybinding schemes.
 • Timely niche. Agentic coding (Claude
   Code, codex) shifts the human role
   from writing to reading and reviewing
-  — the market for a great reading
-  tool is growing, and no incumbent is
+  — the market for a great reading tool
+  is growing, and no incumbent is
   positioned for it.
 • Read-only is a feature. No accidental
   edits during review; simpler
   architecture (no undo, no
   buffers-vs-disk, no save semantics);
-  pager-like
-  ergonomics (ctrl-z, exit fast,
-  stdin-friendly) are natural rather
-  than
-  bolted on.
+  pager-like ergonomics (ctrl-z, exit
+  fast, stdin-friendly) are natural
+  rather than bolted on.
 • Clear taste target. One user persona
   (you) with concrete, enumerable
   complaints — the markless friction
   list is effectively a v1 spec.
 • Good name. codeless = less for code;
-  pipes into the mental model
-  instantly.
+  pipes into the mental model instantly.
 
 
 ### Weaknesses
@@ -120,50 +116,48 @@ tools with four keybinding schemes.
   machine. With the "zero initial
   config" framing this is softer —
   installing a package is acceptable in
-  a
-  way that writing config is not — but a
-  fresh remote box over ssh still
+  a way that writing config is not — but
+  a fresh remote box over ssh still
   won't have goto-def until servers
   exist there. Mitigations: tiered
   (tree-sitter bundled and always
   working; LSP upgrading navigation when
-  a
-  server is present), and optionally
+  a server is present), and optionally
   Zed-style auto-download of language
   servers on first use.
 • Scope gravity. Markdown rendering +
-  code nav + git blame + search is
-  three products in one; each subsystem
-  (LSP client, tree-sitter integration,
+  code nav + git blame + search is three
+  products in one; each subsystem (LSP
+  client, tree-sitter integration,
   markdown layout engine, git plumbing)
   is individually substantial.
 • One-person maintenance against tools
-  with communities (Helix ~40k
-  stars, bat, tig) — long-tail language
-  support and terminal-quirk fixing is
-  where solo TUI projects die.
+  with communities (Helix ~40k stars,
+  bat, tig) — long-tail language support
+  and terminal-quirk fixing is where
+  solo TUI projects die.
 • "Viewer that almost edits" temptation.
-  The moment small edits creep in,
-  it becomes a worse Helix instead of a
+  The moment small edits creep in, it
+  becomes a worse Helix instead of a
   better less.
 
 
 ### Opportunities
 
 • Ride existing ecosystems: tree-sitter
-  grammars, LSP servers, git2 /
-  libgit2, kitty graphics protocol — all
-  the hard parts have libraries.
+  grammars, LSP servers, git2 / libgit2,
+  kitty graphics protocol — all the hard
+  parts have libraries.
 • Agent-adjacent integrations: act as
-  the review surface for Claude
-  Code / codex sessions — e.g. follow
-  the file the agent just touched, view
-  its diffs with blame context. Nobody
-  owns this yet.
+  the review surface for Claude Code /
+  codex sessions — e.g. follow the file
+  the agent just touched, view its diffs
+  with blame context. Nobody owns this
+  yet.
 • Upstream option: some markdown-side
-  wishes (fuzzy menu filter, more
-  link hints, ctrl-z) might land in
-  markless via PRs — worth filing issues
+  wishes (fuzzy menu filter, more link
+  hints, ctrl-z) might land in markless
+  via PRs — worth filing issues
   regardless, and it de-risks the md
   half.
 • less drop-in behaviors (stdin,
@@ -175,8 +169,8 @@ tools with four keybinding schemes.
 ### Threats
 
 • Helix adds a read-only/pager mode, or
-  someone builds a thin pager on
-  Helix's core — that closes most of the
+  someone builds a thin pager on Helix's
+  core — that closes most of the
   code-side gap overnight.
 • Claude Code and other CLIs grow richer
   built-in viewers (LSP support is
@@ -203,12 +197,11 @@ disciplined:
    (bundled, works instantly) for
    symbols/outline/approx-references;
    LSP opportunistically when a server
-   is
-   found on $PATH, possibly with
+   is found on $PATH, possibly with
    Zed-style auto-download. Config
-   exists and
-   is welcome — but the tool must be
-   useful before any config is written.
+   exists and is welcome — but the tool
+   must be useful before any config is
+   written.
 3. Start where the pain is sharpest:
    either (a) the markdown navigator
    that fixes your markless complaints,
@@ -218,17 +211,15 @@ disciplined:
    well beats shipping both halves
    badly.
 4. File the markless issues anyway (link
-   hints, menu fuzzy-filter,
-   ctrl-z) — cheap, and clarifies
-   whether the md half even needs
-   building.
+   hints, menu fuzzy-filter, ctrl-z) —
+   cheap, and clarifies whether the md
+   half even needs building.
 5. Rust + ratatui (or crossterm
    directly) is the obvious stack:
-   matches
-   markless's performance profile,
-   single static binary for
-   Ubuntu/Arch/SUSE,
-   trivial ssh deployment.
+   matches markless's performance
+   profile, single static binary for
+   Ubuntu/Arch/SUSE, trivial ssh
+   deployment.
 
 
 ## Sources

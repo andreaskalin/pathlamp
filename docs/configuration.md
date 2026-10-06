@@ -79,6 +79,23 @@ it started with. Nothing watches the file; reloading is always explicit.
 
 An unknown flag is reported once and skipped.
 
+## Paragraph lines
+
+By default the lines of a paragraph, list item, quote or footnote are
+joined and rewrapped to the width, as CommonMark, GitHub and browsers
+show them: a plain line ending is a space, so markdown wrapped at 72
+columns fills a wide terminal. A hard break (two trailing spaces or a
+backslash before the line ending) still ends the line. For poems and
+logs pasted without a code fence, keep the source line endings:
+
+```toml
+view.join_lines = false
+```
+
+or `--set view.join_lines=false` for one run. In a running viewer,
+`config.set`, `config.toggle` and `config.reload` lay the document out
+again, on the source line it showed.
+
 ## Inspecting
 
 ```bash

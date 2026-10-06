@@ -143,9 +143,8 @@ impl Ctx<'_> {
                     out.push(Span::new(SpanKind::Text, range, t.as_ref()));
                     continue;
                 }
-                NodeValue::SoftBreak | NodeValue::LineBreak => {
-                    Span::new(SpanKind::Break, range, "\n")
-                }
+                NodeValue::SoftBreak => Span::line_break(range, false),
+                NodeValue::LineBreak => Span::line_break(range, true),
                 NodeValue::Code(c) => {
                     // comrak turns the `\n` of a CRLF into a space and keeps
                     // the `\r`: the pair is one space, as a bare LF is.

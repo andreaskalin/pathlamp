@@ -15,8 +15,10 @@ fn plain_text_maps_both_ways_one_cell_per_byte() {
     let l = lay(&doc("ab\ncd"));
     assert_eq!(l.map.to_cell(0), Some(cell(0, 0)));
     assert_eq!(l.map.to_cell(1), Some(cell(0, 1)));
-    assert_eq!(l.map.to_cell(3), Some(cell(1, 0)));
-    assert_eq!(l.map.to_source(cell(1, 1)), Some(4));
+    // The soft break joins as a space: the line ending is its cell.
+    assert_eq!(l.map.to_cell(2), Some(cell(0, 2)));
+    assert_eq!(l.map.to_cell(3), Some(cell(0, 3)));
+    assert_eq!(l.map.to_source(cell(0, 4)), Some(4));
 }
 
 #[test]

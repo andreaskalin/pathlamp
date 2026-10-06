@@ -1,7 +1,9 @@
 //! Paragraphs: their inline spans, wrapped at the layout width.
 //!
-//! Lines are broken at `break` spans and, greedily, at the width (see the
-//! `wrap` module). A line's source runs from the paragraph's start, or
+//! Lines are broken at hard `break` spans and, greedily, at the width
+//! (see the `wrap` module). A soft break is a space whose source is the
+//! line ending, so the paragraph rewraps to the width; with
+//! `join_lines` off it breaks the line as a hard one does. A line's source runs from the paragraph's start, or
 //! the end of the break before it, or the start of its first unit, to
 //! the start of the break after it, the start of the next line's first
 //! unit, or the paragraph's end. Whitespace dropped at a wrap belongs to

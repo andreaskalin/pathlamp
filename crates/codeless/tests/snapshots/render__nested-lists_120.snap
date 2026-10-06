@@ -4,8 +4,7 @@ expression: stdout(&output)
 ---
 # Nested Lists
 
-Deeply nested lists mixing ordered, unordered and task items, with
-paragraphs and code blocks inside items.
+Deeply nested lists mixing ordered, unordered and task items, with paragraphs and code blocks inside items.
 
 • Level 1
 

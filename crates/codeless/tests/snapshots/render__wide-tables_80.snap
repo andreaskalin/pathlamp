@@ -4,8 +4,7 @@ expression: stdout(&output)
 ---
 # Wide Tables
 
-Wide tables with many columns, alignment markers, inline code and
-escaped pipes.
+Wide tables with many columns, alignment markers, inline code and escaped pipes.
 
 
 ## Ten columns

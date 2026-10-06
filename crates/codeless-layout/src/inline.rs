@@ -15,8 +15,12 @@
 //! * otherwise `text`.
 //!
 //! A leaf inside a link, or a link or image leaf itself, carries the
-//! link's id. A `break` span ends the line (soft and hard alike: wrapping
-//! does not join soft-broken lines, and wraps each on its own).
+//! link's id. A hard `break` span ends the line. A soft one is one
+//! space unit whose source is the line ending, so wrapping joins the
+//! lines around it; with [`LayoutOptions::join_lines`] off it ends the
+//! line as a hard one does.
+//!
+//! [`LayoutOptions::join_lines`]: crate::LayoutOptions::join_lines
 //!
 //! # Aligning rendered text with its source
 //!
@@ -65,8 +69,8 @@ struct Style<'s> {
     link: Option<&'s str>,
 }
 
-/// Lay out `spans` into the builder's open line, breaking lines at
-/// `break` spans. `text` is the document text the spans' ranges index.
+/// Lay out `spans` into the builder's open line, breaking lines at hard
+/// `break` spans and joining at soft ones (see the module docs). `text` is the document text the spans' ranges index.
 pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
     walk(
         b,
@@ -82,7 +86,10 @@ pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
 fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
     for s in spans {
         let link = s.link.as_ref().map(|l| l.id.as_str()).or(style.link);
-        if s.kind == SpanKind::Break {
+        if s.is_soft_break() && b.joins_lines() {
+            let source = s.source.start.offset..s.source.end.offset;
+            b.push(" ", source, style.class, link);
+        } else if s.kind == SpanKind::Break {
             b.break_line(s.source.start.offset, s.source.end.offset);
         } else if !s.children.is_empty() {
             let class = s.class.as_deref().unwrap_or(match s.kind {

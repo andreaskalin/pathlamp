@@ -737,6 +737,26 @@ impl ViewState {
         Ok(())
     }
 
+    /// Lays both views out joining soft breaks or not
+    /// (`view.join_lines`), when that changes, and puts the active view
+    /// back on the source lines it showed.
+    pub(crate) fn set_join_lines(&mut self, join: bool) {
+        if self.area.options.join_lines == join {
+            return;
+        }
+        self.area.options.join_lines = join;
+        self.dir.options.join_lines = join;
+        let rows = self.active_rows().ok();
+        let position = self.active().position();
+        self.relayout();
+        if let (Some(rows), Some(position)) = (rows, position) {
+            let hscroll = self.active().hscroll;
+            let shown = self.active_mut();
+            shown.show_line(position.line, Some(position.top_line), rows);
+            shown.hscroll = hscroll.min(shown.max_hscroll);
+        }
+    }
+
     /// The attached client's size, or error `1006` for a view command.
     pub(crate) fn client_size(&self) -> Result<Size, Error> {
         self.size.ok_or_else(|| {
@@ -821,6 +841,22 @@ pub fn follow(session: &mut Session) {
     let path = view.area.path.clone();
     let outline = session.dispatch("doc.outline", json!({})).ok();
     view_state(session).toc.load(path, outline.as_ref());
+}
+
+/// Brings the view's layout options up to date with the session's
+/// configuration: `view.join_lines`, as it stands at start and after
+/// `config.set`, `config.toggle` or `config.reload`.
+///
+/// # Panics
+///
+/// When `session` was built without [`register`].
+pub(crate) fn follow_config(session: &mut Session) {
+    let join = session
+        .dispatch("config.get", json!({ "name": "view.join_lines" }))
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
+    view_state(session).set_join_lines(join);
 }
 
 fn view_state(session: &mut Session) -> &mut ViewState {

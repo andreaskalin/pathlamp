@@ -7,8 +7,7 @@ expression: stdout(&output)
 
 # Setext heading
 
-A paragraph that runs
-over two lines.
+A paragraph that runs over two lines.
 
 -----
 
@@ -25,11 +24,9 @@ over two lines.
 * bullet one
 * bullet two
   - nested bullet
-    | quote in a list
-    | second quote line
+    | quote in a list second quote line
 
-| A quote with a lazy
-| continuation line.
+| A quote with a lazy continuation line.
 |
 | * list in a quote
 |

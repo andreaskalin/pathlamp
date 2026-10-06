@@ -137,6 +137,28 @@ fn hard_and_soft_break_ranges_are_their_raw_syntax() {
 }
 
 #[test]
+fn a_break_says_whether_it_is_hard() {
+    let doc = parse_str("a  \nb\\\nc\nd   \r\ne\r\nf");
+    let hard: Vec<Option<bool>> = doc.blocks[0]
+        .spans
+        .iter()
+        .filter(|s| s.kind == SpanKind::Break)
+        .map(|s| s.hard)
+        .collect();
+    assert_eq!(
+        hard,
+        [Some(true), Some(true), Some(false), Some(true), Some(false)]
+    );
+    assert!(
+        doc.blocks[0]
+            .spans
+            .iter()
+            .filter(|s| s.kind != SpanKind::Break)
+            .all(|s| s.hard.is_none())
+    );
+}
+
+#[test]
 fn escapes_and_entities_are_resolved_in_text_but_kept_in_source() {
     let doc = parse_str("\\*a\\* &amp; &copy; \\\\");
     let s = &doc.blocks[0].spans;

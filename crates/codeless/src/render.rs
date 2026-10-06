@@ -26,7 +26,8 @@ pub fn layout_glyphs(set: GlyphSet) -> Glyphs {
 /// The plain-text lines of the file or directory at `path`, laid out
 /// at `width` columns: a file is parsed by `doc.parse` (so kind
 /// detection is the core's), a directory listed by `dir.open`; then
-/// laid out and flattened. The lines carry no colour or
+/// laid out, with the session's `view.join_lines`, and flattened. The
+/// lines carry no colour or
 /// escape sequences, have no trailing whitespace and no newline. The
 /// errors are `doc.parse`'s: `1001 doc.not_found`, `1003 doc.unreadable`.
 ///
@@ -49,12 +50,15 @@ pub fn render_file(
     };
     let Parsed { document } =
         serde_json::from_value(result).expect("doc.parse and dir.open return a document");
-    Ok(render_plain(
-        &document,
-        width,
-        &LayoutOptions::default(),
-        glyphs,
-    ))
+    let join_lines = session
+        .dispatch("config.get", json!({ "name": "view.join_lines" }))?
+        .as_bool()
+        .expect("view.join_lines is a boolean option");
+    let options = LayoutOptions {
+        join_lines,
+        ..LayoutOptions::default()
+    };
+    Ok(render_plain(&document, width, &options, glyphs))
 }
 
 /// The width to render at: `flag`, else `COLUMNS` when it is a positive

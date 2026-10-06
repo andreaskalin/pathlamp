@@ -70,10 +70,14 @@ fn span_classes_pass_through_unchanged() {
 }
 
 #[test]
-fn soft_and_hard_breaks_start_new_lines_with_their_source() {
+fn without_join_lines_soft_and_hard_breaks_start_new_lines_with_their_source() {
     let md = "A soft\nbreak and a hard  \nbreak\\\nend.";
     let d = doc(md);
-    let l = lay(&d);
+    let options = LayoutOptions {
+        join_lines: false,
+        ..LayoutOptions::default()
+    };
+    let l = layout(&d, 80, &options, Glyphs::Unicode);
     assert_eq!(
         texts(&l),
         vec!["A soft", "break and a hard", "break", "end."]

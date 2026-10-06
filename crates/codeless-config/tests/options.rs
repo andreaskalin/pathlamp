@@ -112,3 +112,17 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn view_join_lines_is_a_boolean_on_by_default_and_in_effect() {
+    let mut options = Options::builtin();
+    assert_eq!(options.get("view.join_lines").unwrap(), &json!(true));
+    assert!(!options.toggle("view.join_lines").unwrap());
+    assert!(options.set("view.join_lines", json!("no")).is_err());
+    let info = options
+        .list()
+        .into_iter()
+        .find(|o| o.name == "view.join_lines")
+        .unwrap();
+    assert!(!info.description.contains("Not yet in effect"));
+}

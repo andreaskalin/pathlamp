@@ -49,8 +49,7 @@ and **open only, ~~ too.
 Intraword: snake_case_name and 234 and
 unfriggingbelievable.
 
-A soft break
-inside this paragraph
+A soft break inside this paragraph
 across three lines.
 
 A hard break with spaces
@@ -59,20 +58,16 @@ then more text after it.
 A hard break with backslash
 then more text after it.
 
-Both kinds:
-soft then hard
-and another soft
-end.
+Both kinds: soft then hard
+and another soft end.
 
-Indented continuation lines
-stay part of the paragraph
-even with a tab.
+Indented continuation lines stay part of
+the paragraph even with a tab.
 
 Inline html <span>literal</span> and
 <b>bold tag</b> stay literal.
 
 Trailing spaces before a break
-and emphasis
-across lines too.
+and emphasis across lines too.
 
 Ends with markup strong

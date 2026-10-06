@@ -527,3 +527,28 @@ proptest! {
         prop_assert_eq!(serde_json::from_str::<Location>(&text).unwrap(), location);
     }
 }
+
+#[test]
+fn a_break_says_whether_it_is_hard_and_other_spans_do_not() {
+    let store = TextStore::from_bytes(b"x");
+    let r = whole(&store);
+    let mut p = block(BlockKind::Paragraph, r);
+    p.spans = vec![
+        Span::line_break(r, false),
+        Span::line_break(r, true),
+        span(SpanKind::Text, r, "x"),
+    ];
+    assert!(p.spans[0].is_soft_break());
+    assert!(!p.spans[1].is_soft_break());
+    assert!(!p.spans[2].is_soft_break());
+    let doc = Document::new("d", DocumentKind::Markdown, "a", 1, store, vec![p]);
+    let v = serde_json::to_value(&doc).unwrap();
+    let spans = &v["blocks"][0]["spans"];
+    assert_eq!(spans[0]["kind"], "break");
+    assert_eq!(spans[0]["text"], "\n");
+    assert_eq!(spans[0]["hard"], false);
+    assert_eq!(spans[1]["hard"], true);
+    assert!(spans[2].get("hard").is_none());
+    let back: Document = serde_json::from_value(v).unwrap();
+    assert_eq!(back, doc);
+}

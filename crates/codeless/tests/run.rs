@@ -641,6 +641,29 @@ fn text_search_of_an_invalid_regex_exits_with_the_error_on_stderr() {
     assert_eq!(error["data"]["kind"], "search.invalid_pattern");
 }
 
+#[test]
+fn doc_blocks_says_which_breaks_are_hard() {
+    let dir = std::env::temp_dir().join(format!("codeless-run-breaks-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("breaks.md");
+    std::fs::write(&file, "soft\nspaces  \nbackslash\\\nend\n").unwrap();
+    let path = format!("path={}", file.display());
+    let output = run(&["doc.blocks", &path]);
+    assert_eq!(output.status.code(), Some(0));
+    let blocks = stdout_json(&output);
+    let spans = blocks["blocks"][0]["spans"].as_array().unwrap();
+    let breaks: Vec<&Value> = spans.iter().filter(|s| s["kind"] == "break").collect();
+    let hard: Vec<&Value> = breaks.iter().map(|s| &s["hard"]).collect();
+    assert_eq!(hard, [&json!(false), &json!(true), &json!(true)]);
+    assert!(
+        spans
+            .iter()
+            .filter(|s| s["kind"] != "break")
+            .all(|s| s.get("hard").is_none())
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 mod config_files {
     use super::*;
     use std::fs;
