@@ -109,13 +109,15 @@ fn span(range: std::ops::Range<usize>) -> [TokenSpan; 1] {
 
 #[test]
 fn empty_and_reversed_ranges_are_invalid() {
+    let (start, end) = (2, 1);
+    let reversed = start..end;
     assert_eq!(
         validate_spans("fn", &span(1..1)),
         Err(InvalidSpan::BadRange(1..1))
     );
     assert_eq!(
-        validate_spans("fn", &span(2..1)),
-        Err(InvalidSpan::BadRange(2..1))
+        validate_spans("fn", &span(reversed.clone())),
+        Err(InvalidSpan::BadRange(reversed))
     );
 }
 
