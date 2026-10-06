@@ -142,4 +142,30 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn a_job_with_an_unsupported_key_is_rejected_naming_job_and_key() {
+        let yaml = "j:\n  script:\n    - echo\n  rules:\n    - if: x\n";
+        let err = parse_jobs(yaml).unwrap_err();
+        assert!(err.contains("`j`") && err.contains("`rules`"), "{err}");
+    }
+
+    #[test]
+    fn unsupported_keys_are_rejected_in_default_and_at_top_level() {
+        let default = "default:\n  image: a\n  before_script: [x]\nj:\n  script: [x]\n";
+        let err = parse_jobs(default).unwrap_err();
+        assert!(
+            err.contains("`default`") && err.contains("`before_script`"),
+            "{err}"
+        );
+        let top = "workflow:\n  rules: []\nj:\n  image: a\n  script: [x]\n";
+        assert!(parse_jobs(top).unwrap_err().contains("`workflow`"));
+    }
+
+    #[test]
+    fn the_supported_keys_are_accepted() {
+        let yaml = "default:\n  image: a\n  cache:\n    paths: [x]\nstages: [s]\n\
+                    j:\n  stage: s\n  image: a\n  variables: {A: b}\n  script: [x]\n";
+        assert!(parse_jobs(yaml).is_ok());
+    }
 }
