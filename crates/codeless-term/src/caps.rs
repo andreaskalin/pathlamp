@@ -71,8 +71,17 @@ pub enum ColorMode {
 impl FromStr for ColorMode {
     type Err = String;
 
-    fn from_str(_text: &str) -> Result<Self, String> {
-        Err(String::new())
+    fn from_str(text: &str) -> Result<Self, String> {
+        match text {
+            "auto" => Ok(ColorMode::Auto),
+            "always" => Ok(ColorMode::Always),
+            "never" => Ok(ColorMode::Never),
+            other => other.parse().map(ColorMode::Depth).map_err(|_| {
+                format!(
+                    "`{other}` is not a colour mode: use auto, always, never, none, 16, 256 or rgb"
+                )
+            }),
+        }
     }
 }
 
@@ -80,14 +89,24 @@ impl ColorMode {
     /// The colour depth this mode overrides in [`Caps`]: the depth of a
     /// depth value, `none` for `never`, nothing for `auto` and `always`.
     pub fn depth_override(self) -> Option<ColorDepth> {
-        None
+        match self {
+            ColorMode::Auto | ColorMode::Always => None,
+            ColorMode::Never => Some(ColorDepth::None),
+            ColorMode::Depth(depth) => Some(depth),
+        }
     }
 
     /// The depth output is coloured at, given the `detected` depth and
     /// whether the output is a `terminal`; `None` when it gets no escape
     /// sequences at all.
-    pub fn output_depth(self, _detected: ColorDepth, _terminal: bool) -> Option<ColorDepth> {
-        None
+    pub fn output_depth(self, detected: ColorDepth, terminal: bool) -> Option<ColorDepth> {
+        match self {
+            ColorMode::Auto => terminal.then_some(detected),
+            ColorMode::Always if detected == ColorDepth::None => Some(ColorDepth::Ansi16),
+            ColorMode::Always => Some(detected),
+            ColorMode::Never => None,
+            ColorMode::Depth(depth) => Some(depth),
+        }
     }
 }
 

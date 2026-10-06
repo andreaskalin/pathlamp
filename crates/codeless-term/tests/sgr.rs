@@ -223,7 +223,7 @@ proptest! {
             .collect();
         prop_assert_eq!(plain.unwrap(), expected);
         // Every sequence that sets a style is closed by a reset.
-        prop_assert!(line.matches("\x1b[").count() % 2 == 0, "{:?}", line);
-        prop_assert!(line.is_empty() || !line.contains('\x1b') || line.ends_with("\x1b[0m"));
+        let sequences = line.matches("\x1b[").count();
+        prop_assert_eq!(line.matches("\x1b[0m").count() * 2, sequences, "{:?}", line);
     }
 }
