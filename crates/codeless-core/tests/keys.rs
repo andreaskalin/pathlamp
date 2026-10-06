@@ -155,13 +155,14 @@ fn a_falling_through_context_reports_document_bindings_with_their_context() {
             )),
         "{dir:?}"
     );
-    // The prompt does not fall through: it has its line editing only.
+    // The prompt does not fall through: it has its line editing, and
+    // accepting, aborting and completing the line.
     let prompt = effective(&mut session, "prompt");
     assert!(!prompt.is_empty());
     assert!(
         prompt
             .iter()
-            .all(|b| b.1.starts_with("prompt.edit ") && b.3 == "prompt"),
+            .all(|b| b.1.starts_with("prompt.") && b.3 == "prompt"),
         "{prompt:?}"
     );
 }

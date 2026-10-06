@@ -115,9 +115,12 @@ fn key(view: &mut EventLoop, keys: &str) {
     ok(view, "keys.feed", json!({"keys": keys}));
 }
 
+/// The rows of the screen, without the blank column each of the
+/// status line's rows starts with.
 fn screen(view: &mut EventLoop) -> Vec<String> {
     let lines = ok(view, "view.render", json!({}))["lines"].clone();
-    serde_json::from_value(lines).unwrap()
+    let rows: Vec<String> = serde_json::from_value(lines).unwrap();
+    rows.iter().map(|row| row.trim_start().to_owned()).collect()
 }
 
 /// The viewer after following the link, so `nav.back` has somewhere to go.
@@ -275,7 +278,7 @@ fn enter_on_an_unknown_method_shows_the_message_and_keeps_the_line() {
     assert!(
         screen.iter().any(|row| row.contains("no.such")
             && row != screen.last().unwrap()
-            && row.contains("method")),
+            && row.contains("unknown command")),
         "{screen:?}"
     );
     assert_eq!(current(&mut view), "a.md");

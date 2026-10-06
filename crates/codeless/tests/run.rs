@@ -394,8 +394,11 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "pane.pick",
             "pane.resize",
             "pane.toggle",
+            "prompt.abort",
+            "prompt.accept",
             "prompt.complete",
             "prompt.edit",
+            "prompt.open",
             "rpc.discover",
             "rpc.ping",
             "search.abort",
@@ -967,4 +970,27 @@ fn doc_open_on_dot_opens_the_working_directory() {
         info["path"],
         repo_root().canonicalize().unwrap().to_str().unwrap()
     );
+}
+
+#[test]
+fn the_command_prompt_runs_a_typed_line_in_one_batch() {
+    let input = [
+        r#"{"jsonrpc":"2.0","id":1,"method":"prompt.open","params":{"kind":"command"}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"prompt.edit","params":{"action":"insert","text":"rpc.ping"}}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"prompt.accept","params":{}}"#,
+        r#"{"jsonrpc":"2.0","id":4,"method":"prompt.accept","params":{}}"#,
+        r#"{"jsonrpc":"2.0","id":5,"method":"prompt.open","params":{"kind":"command"}}"#,
+        r#"{"jsonrpc":"2.0","id":6,"method":"prompt.abort","params":{}}"#,
+    ]
+    .join("\n");
+    let output = run_with_stdin(&["--batch"], &input);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<Value> = stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 6, "{stdout}");
+    assert_eq!(lines[2]["result"], json!({}), "{stdout}");
+    assert_eq!(lines[3]["error"]["code"], 1002, "the prompt closed");
+    assert_eq!(lines[5]["result"], json!({}), "{stdout}");
 }

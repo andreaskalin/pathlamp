@@ -113,6 +113,9 @@ hints = [
 prompt = [
     ["<char>", "prompt.edit action=insert text={char}"],
     ["space", "prompt.edit action=insert text=\" \""],
+    ["enter", "prompt.accept"],
+    ["esc", "prompt.abort"],
+    ["tab", "prompt.edit action=complete"],
     ["left", "prompt.edit action=move_char direction=back"],
     ["ctrl-b", "prompt.edit action=move_char direction=back"],
     ["right", "prompt.edit action=move_char direction=forward"],
