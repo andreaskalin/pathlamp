@@ -369,12 +369,18 @@ mod tests {
         assert_eq!(names, ["linux-glibc", "linux-musl"]);
         for job in &jobs {
             assert_eq!(job.image, "rust:1");
+            let variables: Vec<_> = job
+                .variables
+                .iter()
+                .map(|(name, value)| (name.as_str(), value.as_str()))
+                .collect();
             assert_eq!(
-                job.variables,
-                [(
-                    "CARGO_HOME".to_string(),
-                    "$CI_PROJECT_DIR/.cargo-home".to_string()
-                )]
+                variables,
+                [
+                    ("CARGO_HOME", "$CI_PROJECT_DIR/.cargo-home"),
+                    ("CARGO_INCREMENTAL", "0"),
+                    ("CARGO_PROFILE_DEV_DEBUG", "line-tables-only"),
+                ]
             );
         }
         assert_eq!(

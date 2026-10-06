@@ -11,6 +11,10 @@ default:
 
 variables:
   CARGO_HOME: "$CI_PROJECT_DIR/.cargo-home"
+  # The shared runners ran out of disk (pipelines 9 and 10): no
+  # incremental caches, and line tables only in test binaries.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
 
 stages:
   - check
