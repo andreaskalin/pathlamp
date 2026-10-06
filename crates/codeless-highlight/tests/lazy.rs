@@ -198,3 +198,31 @@ proptest! {
         prop_assert!(cache.replayed() < CHECKPOINT_INTERVAL);
     }
 }
+
+#[test]
+fn chunks_are_ordered_by_their_exact_distance_from_the_viewport() {
+    // Chunks 0..10, 10..20, 20..30, 30..40, 40..50.
+    let chunks = chunk_lines(50, 10);
+    // Distances: 0..10 -> 21, 10..20 -> 11, 20..30 -> 1, 30..40 -> 0 (overlap),
+    // 40..50 -> 0 (overlap).
+    let order = viewport_order(&chunks, Some(&(31..45)));
+    assert_eq!(order, vec![3, 4, 2, 1, 0]);
+    // Equal distance either side: the earlier first. Chunk 1 ends 5 lines
+    // before the viewport, chunk 3 starts 5 lines after it.
+    let chunks = vec![0..5, 20..25, 30..35, 45..50];
+    let order = viewport_order(&chunks, Some(&(10..15)));
+    assert_eq!(order, vec![0, 1, 2, 3]);
+    let order = viewport_order(&chunks, Some(&(36..44)));
+    assert_eq!(order, vec![2, 3, 1, 0]);
+}
+
+#[test]
+fn a_chunk_touching_the_viewport_is_one_line_away_not_overlapping() {
+    let chunks = vec![0..10, 10..20, 20..30];
+    // The viewport is exactly chunk 1: it overlaps, its neighbours touch.
+    let order = viewport_order(&chunks, Some(&(10..20)));
+    assert_eq!(order, vec![1, 0, 2]);
+    // A viewport at 21..22 overlaps nothing: chunk 2 (20..30) overlaps it.
+    let order = viewport_order(&chunks, Some(&(21..22)));
+    assert_eq!(order, vec![2, 1, 0]);
+}

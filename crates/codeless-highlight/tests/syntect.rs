@@ -112,3 +112,51 @@ fn two_highlighters_on_two_threads_are_independent() {
     assert_eq!(rust, alone);
     assert!(classes("def f():\n    return \"x\"\n", &py, "token.keyword").contains(&"def"));
 }
+
+fn spans_of(text: &str) -> Vec<(&str, &'static str)> {
+    let h = SyntectHighlighter::new();
+    let out = h.highlight(resolve_language("rust").unwrap(), text, None);
+    out.spans
+        .iter()
+        .map(|s| (&text[s.range.clone()], s.class))
+        .collect()
+}
+
+#[test]
+fn a_string_is_one_span_not_one_per_scope_change() {
+    let spans = spans_of("let s = \"hi\";\n");
+    let strings: Vec<_> = spans.iter().filter(|(_, c)| *c == "token.string").collect();
+    assert_eq!(strings, [&("\"hi\"", "token.string")], "{spans:?}");
+}
+
+#[test]
+fn spans_of_the_same_class_with_a_gap_stay_apart() {
+    let spans = spans_of("let mut x;\n");
+    let kw: Vec<_> = spans
+        .iter()
+        .filter(|(_, c)| *c == "token.keyword")
+        .map(|(t, _)| *t)
+        .collect();
+    assert_eq!(kw, ["let", "mut"], "{spans:?}");
+}
+
+#[test]
+fn touching_spans_of_different_classes_stay_apart() {
+    // `1u8`: the number and its suffix; and `"a"` next to a comment.
+    let text = "let s = \"a\";//c\n";
+    let spans = spans_of(text);
+    assert!(spans.contains(&("\"a\"", "token.string")), "{spans:?}");
+    assert!(spans.contains(&("//c\n", "token.comment")), "{spans:?}");
+}
+
+#[test]
+fn a_block_comment_over_lines_is_one_span() {
+    let text = "/* a\nb\nc */\nfn x() {}\n";
+    let spans = spans_of(text);
+    let comment: Vec<_> = spans
+        .iter()
+        .filter(|(_, c)| *c == "token.comment")
+        .collect();
+    assert_eq!(comment.len(), 1, "{spans:?}");
+    assert!(comment[0].0.starts_with("/* a") && comment[0].0.contains("c */"));
+}

@@ -99,3 +99,42 @@ fn crate_source_has_no_global_state() {
         }
     }
 }
+
+fn span(range: std::ops::Range<usize>) -> [TokenSpan; 1] {
+    [TokenSpan {
+        range,
+        class: "token.keyword",
+    }]
+}
+
+#[test]
+fn empty_and_reversed_ranges_are_invalid() {
+    assert_eq!(
+        validate_spans("fn", &span(1..1)),
+        Err(InvalidSpan::BadRange(1..1))
+    );
+    assert_eq!(
+        validate_spans("fn", &span(2..1)),
+        Err(InvalidSpan::BadRange(2..1))
+    );
+}
+
+#[test]
+fn ranges_inside_a_character_are_invalid() {
+    let text = "aéb";
+    assert_eq!(
+        validate_spans(text, &span(0..2)),
+        Err(InvalidSpan::BadRange(0..2))
+    );
+    assert_eq!(
+        validate_spans(text, &span(2..4)),
+        Err(InvalidSpan::BadRange(2..4))
+    );
+    assert_eq!(validate_spans(text, &span(1..3)), Ok(()));
+    assert_eq!(validate_spans(text, &span(0..4)), Ok(()));
+}
+
+#[test]
+fn a_range_ending_at_the_text_end_is_valid() {
+    assert_eq!(validate_spans("fn", &span(0..2)), Ok(()));
+}
