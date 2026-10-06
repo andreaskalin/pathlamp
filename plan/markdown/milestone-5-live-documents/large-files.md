@@ -45,6 +45,10 @@ so that opening a gigabyte log or document does not make me wait.
       job completes, converges to the same blocks as parsing the
       whole file directly, for a fixture small enough to compare both
       paths.
+- [ ] Opening a character device (`codeless /dev/zero`, `codeless
+      /dev/urandom`) is refused with `1003 doc.unreadable` instead of
+      reading without end; a FIFO and `-` (standard input) still open.
+      (External review, 2026-10-06.)
 - [ ] A file below the size threshold parses fully and immediately,
       with no paging behaviour observable (a regression test that
       small-file behaviour from earlier milestones is unchanged).

@@ -79,3 +79,20 @@ a track when it earns a milestone. Each entry says why it waits.
   recommended it. It costs little, but the project has had no commit
   since 2026-05-17, and five issues and two pull requests are
   unanswered since then.
+
+## Internals
+
+From an external review (Codex, 2026-10-06,
+`untracked/code-review-2026-10-06.md`).
+
+* **Typed command facade.** The TUI and `codeless render` call commands
+  by name with `json!` parameters and parse results by hand (a local
+  `Parsed` struct in `render.rs`, `view.rs` reading `doc.parse`). A thin
+  typed layer in core, such as `api::doc_parse(&mut session, path) ->
+  DocParseResult`, still going through `dispatch`, would keep one
+  definition of each result. Waits because the duplication is small
+  so far; worth doing before the web client becomes a second client.
+* **One file-access error helper.** `doc.rs`, `dir.rs` and `fs.rs` map
+  `io::ErrorKind` to command errors in five places. A helper taking the
+  namespace's not-found and unreadable kinds would replace them. A
+  haiku-sized cleanup, for any story that next touches those files.
