@@ -278,10 +278,17 @@ fn codeless_dir_shows_the_listing_and_enter_and_back_walk_it() {
     let argument = format!("{}/", dir.display());
     let harness =
         Harness::spawn(codeless(), &[argument.as_str()], SIZE, Options::default()).unwrap();
-    let screen = harness
-        .wait_for(|s| s.rows()[1] == "a.md" && s.rows()[2] == "b.txt", TIMEOUT)
+    // The status line is drawn after the rows: wait for both.
+    harness
+        .wait_for(
+            |s| {
+                s.rows()[1] == "a.md"
+                    && s.rows()[2] == "b.txt"
+                    && status_line(s).ends_with("1/2 0%")
+            },
+            TIMEOUT,
+        )
         .unwrap();
-    assert!(status_line(&screen).ends_with("1/2 0%"), "{screen}");
 
     harness.send_keys("j").unwrap();
     harness
@@ -292,10 +299,12 @@ fn codeless_dir_shows_the_listing_and_enter_and_back_walk_it() {
         .wait_for(|s| s.contains("bravo text") && !s.contains("a.md"), TIMEOUT)
         .unwrap();
     harness.send_keys("H").unwrap();
-    let screen = harness
-        .wait_for(|s| s.rows()[1] == "a.md" && s.rows()[2] == "b.txt", TIMEOUT)
+    harness
+        .wait_for(
+            |s| s.rows()[1] == "a.md" && s.rows()[2] == "b.txt" && status_line(s).contains("2/2"),
+            TIMEOUT,
+        )
         .unwrap();
-    assert!(status_line(&screen).contains("2/2"), "{screen}");
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
     let _ = std::fs::remove_dir_all(&dir);
