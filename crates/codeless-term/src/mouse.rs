@@ -1,0 +1,116 @@
+//! Mouse reporting: the one place that turns the terminal's mouse modes
+//! on and off.
+//!
+//! Only modes 1000 (clicks and the wheel), 1002 (drags) and 1006 (SGR
+//! coordinates) are requested, written directly. crossterm's
+//! `EnableMouseCapture` is not used: it also turns on mode 1003, a
+//! report for every cell the pointer crosses, which floods slow links
+//! such as et or mosh and gives a reader nothing.
+//!
+//! Whether reporting is wanted is part of the terminal state
+//! [`lifecycle`](crate::lifecycle) keeps: [`allow`] decides it for the
+//! session before the terminal is entered, entering and resuming turn
+//! the modes on when it is wanted, and the one restore routine every
+//! exit and every suspend goes through turns them off again.
+
+use std::fmt;
+use std::io;
+
+/// Turns on reporting of clicks and the wheel (1000), drags (1002) and
+/// SGR coordinates (1006).
+pub const ON: &str = "";
+
+/// Turns the three modes of [`ON`] off again, in reverse order.
+pub const OFF: &str = "";
+
+/// What to write to go from reporting `from` to reporting `to`; nothing
+/// when they are the same.
+pub fn transition(from: bool, to: bool) -> Option<&'static str> {
+    let _ = (from, to);
+    None
+}
+
+/// Why [`set`] did not change mouse reporting.
+#[derive(Debug)]
+pub enum MouseError {
+    /// The session does not use the mouse: `--mouse=never`, the
+    /// configuration, or a terminal without mouse reporting.
+    Never,
+    /// No terminal is entered: there is nothing to report the mouse.
+    NotEntered,
+    /// Writing the modes failed.
+    Io(io::Error),
+}
+
+impl fmt::Display for MouseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MouseError::Never => f.write_str("mouse reporting is off for this session"),
+            MouseError::NotEntered => {
+                f.write_str("no terminal is entered: there is no mouse to report")
+            }
+            MouseError::Io(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for MouseError {}
+
+/// Decides, before the terminal is entered, whether this session uses
+/// the mouse. When it does, entering turns reporting on; when it does
+/// not, no mouse mode is ever written and [`set`] refuses to turn it on.
+pub fn allow(allowed: bool) {
+    let _ = allowed;
+}
+
+/// Turns mouse reporting on or off on the entered terminal, writing the
+/// modes only when that changes something, and returns the new state.
+/// While suspended it changes what resuming turns on.
+pub fn set(on: bool) -> Result<bool, MouseError> {
+    let _ = on;
+    Err(MouseError::NotEntered)
+}
+
+/// Whether mouse reporting is on: wanted, and a terminal entered (or
+/// suspended, to be taken back).
+pub fn enabled() -> bool {
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The private modes `sequence` sets (`h`) or resets (`l`), in order.
+    fn modes(sequence: &str, end: char) -> Vec<u16> {
+        sequence
+            .split("\x1b[?")
+            .skip(1)
+            .map(|mode| {
+                let number = mode.strip_suffix(end).expect("one mode per sequence");
+                number.parse().unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn on_requests_exactly_click_drag_and_sgr_modes() {
+        assert!(ON.starts_with("\x1b[?"), "{ON:?}");
+        assert_eq!(modes(ON, 'h'), [1000, 1002, 1006]);
+        assert!(!ON.contains("1003"), "{ON:?}");
+    }
+
+    #[test]
+    fn off_clears_the_same_modes_in_reverse_order() {
+        assert!(OFF.starts_with("\x1b[?"), "{OFF:?}");
+        assert_eq!(modes(OFF, 'l'), [1006, 1002, 1000]);
+    }
+
+    #[test]
+    fn a_transition_writes_only_on_a_change() {
+        assert_eq!(transition(false, true), Some(ON));
+        assert_eq!(transition(true, false), Some(OFF));
+        assert_eq!(transition(true, true), None);
+        assert_eq!(transition(false, false), None);
+    }
+}

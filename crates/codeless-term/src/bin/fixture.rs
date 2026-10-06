@@ -1,13 +1,15 @@
 //! `codeless-term-fixture`: a fixture for codeless-term's own tests. It
 //! calls `lifecycle::enter` and `lifecycle::leave` in the order its
-//! arguments name them (`enter`, `leave`), then prints `done` and exits.
+//! arguments name them (`enter`, `leave`), and the mouse functions
+//! (`mouse`: `mouse::allow(true)`; `mouse-on`, `mouse-off`:
+//! `mouse::set`), then prints `done` and exits.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use codeless_term::lifecycle;
+use codeless_term::{lifecycle, mouse};
 
 fn main() -> ExitCode {
     for step in std::env::args().skip(1) {
@@ -15,8 +17,16 @@ fn main() -> ExitCode {
             "--no-query" => Ok(()),
             "enter" => lifecycle::enter(),
             "leave" => lifecycle::leave(),
+            "mouse" => {
+                mouse::allow(true);
+                Ok(())
+            }
+            "mouse-on" => mouse::set(true).map(drop).map_err(io::Error::other),
+            "mouse-off" => mouse::set(false).map(drop).map_err(io::Error::other),
             _ => {
-                eprintln!("usage: codeless-term-fixture [--no-query] [enter|leave]...");
+                eprintln!(
+                    "usage: codeless-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off]..."
+                );
                 return ExitCode::from(2);
             }
         };

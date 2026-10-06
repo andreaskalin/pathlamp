@@ -14,6 +14,7 @@ pub use degrade::{Decoration, Degraded, degrade};
 pub mod frame;
 pub mod input;
 pub mod lifecycle;
+pub mod mouse;
 pub mod query;
 pub mod sgr;
 pub mod suspend;
