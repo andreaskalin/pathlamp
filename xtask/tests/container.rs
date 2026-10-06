@@ -30,7 +30,7 @@ impl Scratch {
             let name = format!("xt{}-{name}", std::process::id());
             yaml.push_str(&format!("{name}:\n  script:\n"));
             for line in *script {
-                yaml.push_str(&format!("    - {line}\n"));
+                yaml.push_str(&format!("    - '{line}'\n"));
             }
             names.push(name);
         }

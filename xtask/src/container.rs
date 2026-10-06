@@ -1,7 +1,8 @@
 //! `xtask ci-container`: runs the jobs of `.gitlab-ci.yml` in containers.
 
-use std::path::Path;
-use std::process::ExitCode;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
+use std::time::Instant;
 
 use yaml_rust2::{Yaml, YamlLoader};
 
@@ -104,7 +105,7 @@ pub fn run_args(job: &Job, root: &Path) -> Vec<String> {
     }
     args.extend(["-w".to_string(), PROJECT_DIR.to_string()]);
     args.extend([
-        job.image.clone(),
+        qualified(&job.image),
         "bash".into(),
         "-c".into(),
         script_text(job),
@@ -130,9 +131,140 @@ pub fn script_text(job: &Job) -> String {
     text
 }
 
+/// Engines without an unqualified-search registry (podman by default)
+/// cannot resolve `rust:1`; docker's own default is made explicit.
+fn qualified(image: &str) -> String {
+    match image.split_once('/') {
+        None => format!("docker.io/library/{image}"),
+        Some((first, _)) if first.contains(['.', ':']) || first == "localhost" => image.to_string(),
+        Some(_) => format!("docker.io/{image}"),
+    }
+}
+
+const CI_FILE: &str = ".gitlab-ci.yml";
+const USAGE: &str =
+    "usage: xtask ci-container [--engine <podman|docker>] [--fresh] [--root <dir>] [JOB...]";
+
 /// `xtask ci-container [--engine <name>] [--fresh] [--root <dir>] [JOB...]`.
-pub fn run(_args: impl Iterator<Item = String>) -> ExitCode {
-    todo!()
+pub fn run(args: impl Iterator<Item = String>) -> ExitCode {
+    match run_jobs(args) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(message) => {
+            eprintln!("xtask: ci-container: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+struct Request {
+    engine: Option<String>,
+    root: PathBuf,
+    fresh: bool,
+    names: Vec<String>,
+}
+
+fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Request, String> {
+    let mut request = Request {
+        engine: None,
+        root: Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf),
+        fresh: false,
+        names: Vec::new(),
+    };
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--engine" => request.engine = Some(args.next().ok_or(USAGE)?),
+            "--root" => request.root = PathBuf::from(args.next().ok_or(USAGE)?),
+            "--fresh" => request.fresh = true,
+            flag if flag.starts_with("--") => {
+                return Err(format!("unknown flag `{flag}`\n{USAGE}"));
+            }
+            _ => request.names.push(arg),
+        }
+    }
+    Ok(request)
+}
+
+/// Runs the selected jobs one after another; `Ok(true)` when all passed.
+fn run_jobs(args: impl Iterator<Item = String>) -> Result<bool, String> {
+    let request = parse_args(args)?;
+    let file = request.root.join(CI_FILE);
+    let yaml = std::fs::read_to_string(&file)
+        .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+    let all = parse_jobs(&yaml)?;
+    let selected: Vec<&Job> = if request.names.is_empty() {
+        all.iter().collect()
+    } else {
+        let mut selected = Vec::new();
+        for name in &request.names {
+            let job = all.iter().find(|j| &j.name == name).ok_or_else(|| {
+                let known: Vec<_> = all.iter().map(|j| j.name.as_str()).collect();
+                format!(
+                    "unknown job `{name}`; the jobs in {CI_FILE} are: {}",
+                    known.join(", ")
+                )
+            })?;
+            selected.push(job);
+        }
+        selected
+    };
+    let engine = match request.engine {
+        Some(engine) => engine,
+        None => detect_engine()?,
+    };
+    let root = request
+        .root
+        .canonicalize()
+        .map_err(|e| format!("cannot resolve {}: {e}", request.root.display()))?;
+    let mut results = Vec::new();
+    for job in selected {
+        if request.fresh {
+            for kind in ["cargo", "target"] {
+                let _ = Command::new(&engine)
+                    .args([
+                        "volume",
+                        "rm",
+                        "-f",
+                        &format!("codeless-ci-{}-{kind}", job.name),
+                    ])
+                    .stdout(Stdio::null())
+                    .status();
+            }
+        }
+        println!("xtask: ci-container: {} ({})", job.name, job.image);
+        let start = Instant::now();
+        let passed = Command::new(&engine)
+            .args(run_args(job, &root))
+            .stdin(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        results.push((job.name.as_str(), passed, start.elapsed()));
+    }
+    for (name, passed, took) in &results {
+        let verdict = if *passed { "passed" } else { "FAILED" };
+        println!(
+            "xtask: ci-container: {name} {verdict} in {}s",
+            took.as_secs()
+        );
+    }
+    Ok(results.iter().all(|(_, passed, _)| *passed))
+}
+
+/// podman, or docker when podman is missing.
+fn detect_engine() -> Result<String, String> {
+    ["podman", "docker"]
+        .into_iter()
+        .find(|engine| {
+            Command::new(engine)
+                .arg("--version")
+                .stdout(Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success())
+        })
+        .map(String::from)
+        .ok_or_else(|| "neither podman nor docker was found; use --engine".to_string())
 }
 
 /// Escapes what a double-quoted shell string treats specially, leaving
@@ -297,7 +429,10 @@ mod tests {
     #[test]
     fn the_image_comes_before_the_script_which_is_the_last_argument() {
         let args = run_args(&job(), Path::new("/w"));
-        let image = args.iter().position(|a| a == "rust:1").unwrap();
+        let image = args
+            .iter()
+            .position(|a| a == "docker.io/library/rust:1")
+            .unwrap();
         assert!(image < args.len() - 1, "{args:?}");
         assert_eq!(args.last().unwrap(), &script_text(&job()));
     }

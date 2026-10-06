@@ -17,7 +17,8 @@ const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|scripts|ci> 
      [--bin <codeless>] [--script-timeout <secs>]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--root <dir>]\n       \
      xtask gen-large --bytes <N> [--out <path>]\n       \
-     xtask red <range> [--allow-none]";
+     xtask red <range> [--allow-none]\n       \
+     xtask ci-container [--engine <podman|docker>] [--fresh] [JOB...]";
 
 /// Packages whose tests depend on timing: pseudo-terminals, signals,
 /// sockets and the main loop.
@@ -60,6 +61,9 @@ fn main() -> ExitCode {
     }
     if task == "red" {
         return red::run(args);
+    }
+    if task == "ci-container" {
+        return container::run(args);
     }
     let Some(options) = parse_options(args) else {
         eprintln!("{USAGE}");
