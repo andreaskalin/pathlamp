@@ -13,7 +13,9 @@
 //!    The document is opened into the view before the terminal is
 //!    touched, so a file that cannot be read is reported on a terminal
 //!    left as it was, like `codeless render` reports it.
-//! 3. The terminal is entered, the input thread started (a resize
+//! 3. The terminal is entered, with mouse reporting on unless the
+//!    capabilities have no mouse or the option `term.mouse` (`--mouse`)
+//!    is `never`; the input thread started (a resize
 //!    since the size was read is then caught up with) and every
 //!    resume from a suspend made a full redraw; then the event loop
 //!    runs until the session is closed (`q`, or `session.close`).
@@ -35,12 +37,14 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use codeless_command::Bus;
+use codeless_core::Session;
 use codeless_core::wire::encode;
 use codeless_platform::tty::Size as TtySize;
 use codeless_rpc::{Error as SocketError, Server, socket_path};
 use codeless_term::query::{self, Query};
-use codeless_term::{lifecycle, suspend};
+use codeless_term::{lifecycle, mouse, suspend};
 use codeless_tui::{Client, Event, EventLoop, Size, Viewing, input};
+use serde_json::json;
 
 use crate::render;
 use crate::serve::LoopSink;
@@ -92,7 +96,8 @@ pub fn run(path: &str, socket: Socket, query: Option<Duration>) -> io::Result<i3
     let glyphs = render::layout_glyphs(caps.glyphs);
     let background = caps.background;
     let size = codeless_platform::tty::size()?;
-    let session = term_commands::session();
+    let mut session = term_commands::session();
+    mouse::allow(caps.mouse && uses_mouse(&mut session));
     let bus = session.registry().bus().clone();
     let mut event_loop = EventLoop::new(
         session,
@@ -143,6 +148,14 @@ pub fn run(path: &str, socket: Socket, query: Option<Duration>) -> io::Result<i3
         bound.server.shutdown();
     }
     shown.and(left).and(discarded).map(|()| 0)
+}
+
+/// Whether the option `term.mouse` lets the viewer use the mouse: not
+/// `never`.
+fn uses_mouse(session: &mut Session) -> bool {
+    session
+        .dispatch("config.get", json!({ "name": "term.mouse" }))
+        .is_ok_and(|value| value != "never")
 }
 
 /// Binds the socket of the session `socket` names, handing its lines

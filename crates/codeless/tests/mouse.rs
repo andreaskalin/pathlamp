@@ -182,7 +182,7 @@ fn mouse_never_writes_no_mouse_mode_at_all() {
 }
 
 #[test]
-fn mouse_auto_is_the_default() {
+fn mouse_auto_turns_the_modes_on_and_off_as_without_it() {
     let scratch = Scratch::new();
     let harness = view(&scratch, "--no-socket --mouse=auto");
     quit(&harness);

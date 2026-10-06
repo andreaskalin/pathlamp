@@ -65,6 +65,11 @@ struct Cli {
     /// for several.
     #[arg(long, global = true, value_name = "NAME=VALUE")]
     set: Vec<String>,
+    /// Mouse reporting in the viewer: auto (clicks, drags and the wheel,
+    /// when the terminal supports it) or never (the mouse stays the
+    /// terminal's). Short for `--set term.mouse=WHEN`, and wins over it.
+    #[arg(long, value_name = "WHEN", value_enum)]
+    mouse: Option<MouseWhen>,
     /// Open no control socket.
     #[arg(long)]
     no_socket: bool,
@@ -78,6 +83,24 @@ struct Cli {
     /// this is `codeless render FILE`.
     #[arg(value_name = "FILE")]
     file: Option<String>,
+}
+
+/// The values of `--mouse`, those of the option `term.mouse`.
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum MouseWhen {
+    Auto,
+    Never,
+}
+
+impl MouseWhen {
+    /// The `--set` assignment it stands for.
+    fn assignment(self) -> String {
+        let when = match self {
+            MouseWhen::Auto => "auto",
+            MouseWhen::Never => "never",
+        };
+        format!("term.mouse={when}")
+    }
 }
 
 #[derive(Subcommand)]
@@ -218,12 +241,14 @@ fn main() -> ExitCode {
         background,
         config,
         profile,
-        set,
+        mut set,
+        mouse,
         no_socket,
         session,
         mode,
         file,
     } = cli;
+    set.extend(mouse.map(MouseWhen::assignment));
     if let Some(config) = config {
         term_commands::set_config_flag(config);
     }
@@ -475,7 +500,7 @@ fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {
 mod debug_hooks {
     use std::process::ExitCode;
 
-    use codeless_term::lifecycle;
+    use codeless_term::{lifecycle, mouse};
 
     /// Runs the hook the arguments name, or returns `None` when they
     /// name none.
@@ -486,8 +511,12 @@ mod debug_hooks {
             .filter(|arg| arg != "--no-query")
             .collect();
         match args.as_slice() {
-            [flag] if flag == "--debug-hold" => Some(hold()),
+            [flag] if flag == "--debug-hold" => {
+                allow_mouse();
+                Some(hold())
+            }
             [flag] if flag == "--debug-panic" => {
+                allow_mouse();
                 // The panic hook `enter` installs restores the terminal.
                 if let Err(error) = lifecycle::enter() {
                     eprintln!("codeless: {error}");
@@ -497,6 +526,12 @@ mod debug_hooks {
             }
             _ => None,
         }
+    }
+
+    /// The mouse as the viewer uses it by default: on where `TERM`
+    /// supports it.
+    fn allow_mouse() {
+        mouse::allow(crate::term_commands::detected().caps.mouse);
     }
 
     fn hold() -> ExitCode {

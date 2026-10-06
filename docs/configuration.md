@@ -99,6 +99,23 @@ colour, even when piped. So `codeless render README.md --color=always |
 less -R` pages a coloured document, highlighted code included. In the
 viewer, `always` is the detected depth and `never` is `none`.
 
+## Mouse
+
+The viewer turns on mouse reporting for clicks, drags and the wheel
+(modes 1000, 1002 and 1006; never 1003, which reports every movement
+and floods slow links such as et or mosh) when the terminal supports
+it, and turns it off again however it ends: quit, suspend, a signal
+or a crash. To leave the mouse to the terminal or multiplexer for the
+whole session:
+
+```toml
+term.mouse = "never"
+```
+
+or `--mouse=never` for one run. `codeless ctl term.mouse` reports
+whether reporting is on; `codeless ctl term.mouse enabled=false` turns
+it off in a running viewer.
+
 ## Paragraph lines
 
 By default the lines of a paragraph, list item, quote or footnote are
