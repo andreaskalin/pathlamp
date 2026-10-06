@@ -38,23 +38,23 @@ a wide terminal.
 
 ## Acceptance criteria
 
-- [ ] A paragraph of four 20-column source lines renders as one line at
+- [x] A paragraph of four 20-column source lines renders as one line at
       width 100 and wraps by width alone at width 30
       (`codeless render --width`).
-- [ ] A hard break (two trailing spaces, and a backslash) still ends
+- [x] A hard break (two trailing spaces, and a backslash) still ends
       the line at any width.
-- [ ] `doc.blocks` shows `hard: false` for a soft break and `hard: true`
+- [x] `doc.blocks` shows `hard: false` for a soft break and `hard: true`
       for both kinds of hard break.
-- [ ] With `view.join_lines = false` (config file, `--set`, or
+- [x] With `view.join_lines = false` (config file, `--set`, or
       `config.set` in a running viewer), the paragraph renders with its
       source line endings, as today.
-- [ ] In the viewer, a cursor on a joined line reports the source line
+- [x] In the viewer, a cursor on a joined line reports the source line
       of the text under it; following a link that starts after a joined
       soft break opens the right target.
-- [ ] Property test: for any paragraph and width, the laid-out text with
+- [x] Property test: for any paragraph and width, the laid-out text with
       each soft break read as a space equals the paragraph's text with
       soft breaks as spaces, and every cell maps to source.
-- [ ] Snapshots that change are reviewed; every change is a join.
+- [x] Snapshots that change are reviewed; every change is a join.
 
 ## Execution notes
 
