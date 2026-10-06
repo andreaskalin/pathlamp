@@ -1,5 +1,10 @@
 //! `xtask ci-container`: runs the jobs of `.gitlab-ci.yml` in containers.
 
+use yaml_rust2::{Yaml, YamlLoader};
+
+/// Top-level keys that are not jobs.
+const RESERVED: [&str; 3] = ["default", "variables", "stages"];
+
 /// One job of `.gitlab-ci.yml`, with the defaults applied.
 #[derive(Debug, PartialEq)]
 pub struct Job {
@@ -10,8 +15,77 @@ pub struct Job {
 }
 
 /// The jobs of a `.gitlab-ci.yml`, in file order.
-pub fn parse_jobs(_yaml: &str) -> Result<Vec<Job>, String> {
-    todo!()
+pub fn parse_jobs(yaml: &str) -> Result<Vec<Job>, String> {
+    let docs = YamlLoader::load_from_str(yaml).map_err(|e| format!("invalid YAML: {e}"))?;
+    let root = docs
+        .first()
+        .and_then(Yaml::as_hash)
+        .ok_or("the file is not a mapping")?;
+    let default = root.get(&key("default"));
+    let default_image = default
+        .and_then(|d| d.as_hash())
+        .and_then(|d| d.get(&key("image")))
+        .and_then(Yaml::as_str);
+    let globals = variables(root.get(&key("variables")))?;
+    let mut jobs = Vec::new();
+    for (name, body) in root {
+        let name = name.as_str().ok_or("a job name is not a string")?;
+        if RESERVED.contains(&name) {
+            continue;
+        }
+        let body = body
+            .as_hash()
+            .ok_or_else(|| format!("job `{name}` is not a mapping"))?;
+        let image = body
+            .get(&key("image"))
+            .and_then(Yaml::as_str)
+            .or(default_image)
+            .ok_or_else(|| format!("job `{name}` has no image"))?;
+        let mut vars = globals.clone();
+        for (k, v) in variables(body.get(&key("variables")))? {
+            match vars.iter_mut().find(|(have, _)| *have == k) {
+                Some(slot) => slot.1 = v,
+                None => vars.push((k, v)),
+            }
+        }
+        let script = body
+            .get(&key("script"))
+            .and_then(Yaml::as_vec)
+            .ok_or_else(|| format!("job `{name}` has no script list"))?
+            .iter()
+            .map(|line| {
+                line.as_str()
+                    .map(String::from)
+                    .ok_or_else(|| format!("job `{name}`: a script line is not a string"))
+            })
+            .collect::<Result<_, _>>()?;
+        jobs.push(Job {
+            name: name.to_string(),
+            image: image.to_string(),
+            variables: vars,
+            script,
+        });
+    }
+    Ok(jobs)
+}
+
+fn key(name: &str) -> Yaml {
+    Yaml::String(name.to_string())
+}
+
+fn variables(node: Option<&Yaml>) -> Result<Vec<(String, String)>, String> {
+    let Some(map) = node else {
+        return Ok(Vec::new());
+    };
+    let map = map.as_hash().ok_or("`variables` is not a mapping")?;
+    map.iter()
+        .map(|(k, v)| match (k.as_str(), v) {
+            (Some(k), Yaml::String(v)) => Ok((k.to_string(), v.clone())),
+            (Some(k), Yaml::Integer(v)) => Ok((k.to_string(), v.to_string())),
+            (Some(k), Yaml::Boolean(v)) => Ok((k.to_string(), v.to_string())),
+            _ => Err("a variable must be a name with a string value".to_string()),
+        })
+        .collect()
 }
 
 #[cfg(test)]
