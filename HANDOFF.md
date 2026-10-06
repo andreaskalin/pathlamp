@@ -338,8 +338,7 @@ which-key line (now possible with core 3); messages stay until the next
 key; help screen is tui 4 (`F1`, `g ?`); zellij takes
 `alt-n`/`alt-p`/`alt-<`/`alt->`.
 
-**Next:** (tui 8 demoed and ticked 2026-10-06; core 4 demo run by
-the orchestrator, tick when Andreas has seen it); markdown 4 render-ansi, then tick term 2 after its demo;
+**Next:** (tui 8 and core 4 demoed and ticked 2026-10-06); markdown 4 render-ansi, then tick term 2 after its demo;
 term 4 mouse; tui 4 command prompt → search prompt → help → option
 toggles; tui 6 line numbers; term 3 (⚠️ checklist); then tui 5 (⚠️).
 
