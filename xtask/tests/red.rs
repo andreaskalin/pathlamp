@@ -159,3 +159,17 @@ fn usage_lists_red() {
     assert!(!out.status.success());
     assert!(text(&out).contains("xtask red"), "{}", text(&out));
 }
+
+#[test]
+fn existing_worktree_path_fails_and_is_left_alone() {
+    let repo = Repo::new();
+    repo.commit("red: adding", FAILING);
+    let path = repo.0.join("target/xtask-red");
+    fs::create_dir_all(&path).unwrap();
+    fs::write(path.join("keep"), "mine").unwrap();
+    let out = repo.red(&["HEAD~1..HEAD"]);
+    assert!(!out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("target/xtask-red"), "{}", text(&out));
+    assert!(text(&out).contains("git worktree remove"), "{}", text(&out));
+    assert_eq!(fs::read_to_string(path.join("keep")).unwrap(), "mine");
+}
