@@ -15,7 +15,8 @@ const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|scripts|ci> 
      [--target <triple>] [--root <dir>] [--deny-checks <check,...>] \
      [--bin <codeless>] [--script-timeout <secs>]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--root <dir>]\n       \
-     xtask gen-large --bytes <N> [--out <path>]";
+     xtask gen-large --bytes <N> [--out <path>]\n       \
+     xtask red <range> [--allow-none]";
 
 /// Packages whose tests depend on timing: pseudo-terminals, signals,
 /// sockets and the main loop.

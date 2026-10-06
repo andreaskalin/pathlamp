@@ -25,7 +25,7 @@ impl Repo {
             "[package]\nname = \"scratch\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
         )
         .unwrap();
-        fs::write(dir.join(".gitignore"), "target\n").unwrap();
+        fs::write(dir.join(".gitignore"), "target\nbuild\n").unwrap();
         let repo = Repo(dir);
         repo.git(&["init", "-q"]);
         repo.commit("base", BASE);
@@ -60,9 +60,9 @@ impl Repo {
             .arg("--root")
             .arg(&self.0)
             .current_dir(&self.0)
-            // The scratch crates are tiny and identical in name: share one
-            // build directory so the suite stays fast.
-            .env("CARGO_TARGET_DIR", shared_target())
+            // Scratch crates of every test have the same package id, so each
+            // repository builds into its own directory.
+            .env("CARGO_TARGET_DIR", self.0.join("build"))
             .env("CARGO_INCREMENTAL", "0")
             .output()
             .unwrap()
@@ -81,10 +81,6 @@ impl Drop for Repo {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
-}
-
-fn shared_target() -> PathBuf {
-    std::env::temp_dir().join(format!("xtask-red-target-{}", std::process::id()))
 }
 
 fn text(out: &Output) -> String {
