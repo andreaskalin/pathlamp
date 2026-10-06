@@ -6,10 +6,10 @@
 //! * A resize attaches the size the client has now (`told` is only
 //!   what the event said, see [`Client::current_size`]); every resize
 //!   takes this path, whatever the old size was.
-//! * After a dispatch the view takes up the layout options the session's
-//!   configuration holds (`view.join_lines`), laying out again when one
-//!   changed; and it is given the keys pending in the keymap,
-//!   for its status line; and if `view.redraw` ran, the client does
+//! * After a dispatch the view takes up the layout options the
+//!   session's configuration holds (`view.join_lines`), laying out
+//!   again when one changed; and it is given the keys pending in the
+//!   keymap, for its status line; and if `view.redraw` ran, the client does
 //!   what a resize does at the size it has now, and the next present is
 //!   a full one.
 //! * Keys that resolve to commands report how those ran: a failure

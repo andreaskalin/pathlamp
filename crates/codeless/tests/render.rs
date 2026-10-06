@@ -17,6 +17,11 @@ fn codeless(args: &[&str]) -> Command {
     command
         .args(args)
         .current_dir(repo_root())
+        // Never the user's configuration: `view.join_lines` and the
+        // like change what is rendered.
+        .env("XDG_CONFIG_HOME", repo_root().join("target/no-config"))
+        .env_remove("CODELESS_CONFIG")
+        .env_remove("CODELESS")
         .env_remove("COLUMNS")
         .env_remove("TERM");
     command

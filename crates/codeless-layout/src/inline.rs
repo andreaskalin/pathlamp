@@ -70,7 +70,8 @@ struct Style<'s> {
 }
 
 /// Lay out `spans` into the builder's open line, breaking lines at hard
-/// `break` spans and joining at soft ones (see the module docs). `text` is the document text the spans' ranges index.
+/// `break` spans and joining at soft ones (see the module docs). `text`
+/// is the document text the spans' ranges index.
 pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
     walk(
         b,

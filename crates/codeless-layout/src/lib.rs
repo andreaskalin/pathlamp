@@ -55,8 +55,8 @@
 //! (`code.rs`) and tables (`table.rs`) have their own modules. A paragraph:
 //! its inline spans, split into runs at nested spans, with a new line at
 //! each hard `break` span (and each soft one with
-//! [`LayoutOptions::join_lines`] off; else a soft break is a space). Every other kind goes to `fallback.rs` until its
-//! own story replaces its arm with its own module (`heading.rs`,
+//! [`LayoutOptions::join_lines`] off; else a soft break is a space).
+//! Every other kind goes to `fallback.rs` until its own story replaces its arm with its own module (`heading.rs`,
 //! `list.rs`, `quote.rs`, `code.rs`, `table.rs`): the fallback keeps all
 //! text and adds nothing.
 //!
