@@ -352,5 +352,4 @@ Standing items:
    account, never `andreaskalin-rs`); publish the whole workspace from
    GitLab CI with trusted publishing.
 3. Milestone end now includes `cargo mutants` on the changed code
-   (P40); cargo-mutants is not installed yet (`cargo install --locked
-   cargo-mutants`, Andreas's call).
+   (P40); cargo-mutants 27.1.0 is installed (2026-10-06).
