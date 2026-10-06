@@ -91,7 +91,7 @@ Design stances:
   suspend.
   Demo: suspend and resume in kitty with a correct screen; `kill
   -TERM` leaves the shell usable.
-* [ ] **Milestone 2 — Capabilities** ([milestone-2-capabilities.md](milestone-2-capabilities.md)) — 16 pts
+* [x] **Milestone 2 — Capabilities** ([milestone-2-capabilities.md](milestone-2-capabilities.md)) — 16 pts
   Terminal queries that upgrade the capabilities detected from the
   environment, including through a multiplexer and over a slow link,
   plus glyph sets and background detection.

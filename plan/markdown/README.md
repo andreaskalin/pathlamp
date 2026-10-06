@@ -117,7 +117,7 @@ Design stances:
   Demo: a wide table renders in full at a narrow width and at
   natural width at a wide one.
 
-* [ ] **Milestone 4 — Highlighting and themes** ([milestone-4-highlighting-themes.md](milestone-4-highlighting-themes.md)) — 16 pts
+* [x] **Milestone 4 — Highlighting and themes** ([milestone-4-highlighting-themes.md](milestone-4-highlighting-themes.md)) — 16 pts
   Fenced code blocks highlighted with syntect and two-face,
   extending milestone 2's built-in themes with a token-class
   taxonomy, and coloured rendering that degrades cleanly.
