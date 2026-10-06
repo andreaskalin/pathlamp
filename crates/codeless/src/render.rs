@@ -23,9 +23,10 @@ pub fn layout_glyphs(set: GlyphSet) -> Glyphs {
     }
 }
 
-/// The plain-text lines of the file or directory at `path`, laid out at `width`
-/// columns: a file is parsed by `doc.parse` (so kind detection is the
-/// core's), then laid out and flattened. The lines carry no colour or
+/// The plain-text lines of the file or directory at `path`, laid out
+/// at `width` columns: a file is parsed by `doc.parse` (so kind
+/// detection is the core's), a directory listed by `dir.open`; then
+/// laid out and flattened. The lines carry no colour or
 /// escape sequences, have no trailing whitespace and no newline. The
 /// errors are `doc.parse`'s: `1001 doc.not_found`, `1003 doc.unreadable`.
 ///
