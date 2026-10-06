@@ -13,7 +13,7 @@ Depends on: markdown/milestone-2, term/milestone-1.
 Demo:
 ```
 codeless render README.md --color=always | less -R
-NO_COLOR=1 codeless render README.md        # emphasis survives as bold and underline
+NO_COLOR=1 codeless render README.md        # strong bold, links underlined, emphasis italic
 ```
 
 ## Design notes (apply to all stories)
@@ -37,6 +37,6 @@ NO_COLOR=1 codeless render README.md        # emphasis survives as bold and unde
 * [x] [Highlighter interface](milestone-4-highlighting-themes/highlighter-trait.md) — 3 pts
 * [x] [Highlighting with syntect](milestone-4-highlighting-themes/syntect-highlighter.md) — 5 pts
 * [x] [Lazy highlighting](milestone-4-highlighting-themes/lazy-highlighting.md) — 5 pts
-* [ ] [Coloured rendering](milestone-4-highlighting-themes/render-ansi.md) — 3 pts
+* [x] [Coloured rendering](milestone-4-highlighting-themes/render-ansi.md) — 3 pts
 
 Total: 16 pts

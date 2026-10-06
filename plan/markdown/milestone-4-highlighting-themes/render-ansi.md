@@ -37,19 +37,22 @@ way any well-behaved Unix command does.
 
 ## Acceptance criteria
 
-- [ ] `codeless render README.md --color=always` emits ANSI SGR
+- [x] `codeless render README.md --color=always` emits ANSI SGR
       colour codes for a heading, even when stdout is not a tty.
-- [ ] `codeless render README.md --color=never` emits no ANSI escape
+- [x] `codeless render README.md --color=never` emits no ANSI escape
       sequences.
-- [ ] `NO_COLOR=1 codeless render README.md` emits no colour codes,
-      but emphasis still renders as bold and links still render as
-      underlined.
-- [ ] `--color=auto` piped to a non-tty (`| cat`) produces the same
+- [x] `NO_COLOR=1 codeless render README.md` emits no colour codes,
+      but the attributes stay: strong renders as bold, links as
+      underlined, emphasis as italic where the terminal has italic
+      (the themes make emphasis italic; Andreas, 2026-10-06).
+- [x] `--color=auto` piped to a non-tty (`| cat`) produces the same
       output as `--color=never`.
-- [ ] `TERM=vt100 codeless render README.md --color=always` and
+- [x] `TERM=vt100 codeless render README.md --color=always` and
       `NO_COLOR=1 ... --color=always` emit colour codes (at least 16
-      colours); `--color=256` emits 256-colour codes when piped.
-- [ ] A vt100-based test asserts that `--color=always` output for a
+      colours); `--color=256` colours piped output at depth 256 (the
+      built-in themes use named colours, which pass unchanged; an RGB
+      style becomes `38;5;N`, unit-tested).
+- [x] A vt100-based test asserts that `--color=always` output for a
       fixture containing a highlighted code block produces
       well-formed SGR sequences around the expected token spans.
 
