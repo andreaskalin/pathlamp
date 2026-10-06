@@ -555,4 +555,9 @@ mod tests {
     fn git_is_told_to_trust_the_copied_checkout() {
         assert!(script_text(&job()).contains("safe.directory"));
     }
+
+    #[test]
+    fn the_container_has_an_init_that_reaps_orphaned_processes() {
+        assert!(run_args(&job(), Path::new("/w")).contains(&"--init".to_string()));
+    }
 }
