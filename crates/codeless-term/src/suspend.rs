@@ -4,13 +4,14 @@
 //! as [`lifecycle::leave`](crate::lifecycle::leave) and stops the job;
 //! [`resume`] takes it over again. The order follows research section 2:
 //!
-//! * suspend: (pop the kitty keyboard flags and switch off mouse and
-//!   focus reporting, once something turns them on; nothing does yet)
-//!   bracketed paste off, attributes reset, the main screen, the cursor
-//!   shown, raw mode off, flushed; then stop;
+//! * suspend: (pop the kitty keyboard flags and switch off focus
+//!   reporting, once something turns them on; nothing does yet) mouse
+//!   reporting off, bracketed paste off, attributes reset, the main
+//!   screen, the cursor shown, raw mode off, flushed; then stop;
 //! * resume: raw mode on, the alternate screen, the cursor hidden,
-//!   bracketed paste on, the screen cleared, the size read again, and a
-//!   full redraw by whoever owns the screen.
+//!   bracketed paste on, mouse reporting on if it was on, the screen
+//!   cleared, the size read again, and a full redraw by whoever owns
+//!   the screen.
 //!
 //! # Who calls what
 //!

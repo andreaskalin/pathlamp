@@ -14,20 +14,25 @@
 //! exit and every suspend goes through turns them off again.
 
 use std::fmt;
-use std::io;
+use std::io::{self, Write};
+
+use crate::lifecycle;
 
 /// Turns on reporting of clicks and the wheel (1000), drags (1002) and
 /// SGR coordinates (1006).
-pub const ON: &str = "";
+pub const ON: &str = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
 
 /// Turns the three modes of [`ON`] off again, in reverse order.
-pub const OFF: &str = "";
+pub const OFF: &str = "\x1b[?1006l\x1b[?1002l\x1b[?1000l";
 
 /// What to write to go from reporting `from` to reporting `to`; nothing
 /// when they are the same.
 pub fn transition(from: bool, to: bool) -> Option<&'static str> {
-    let _ = (from, to);
-    None
+    match (from, to) {
+        (false, true) => Some(ON),
+        (true, false) => Some(OFF),
+        _ => None,
+    }
 }
 
 /// Why [`set`] did not change mouse reporting.
@@ -60,21 +65,48 @@ impl std::error::Error for MouseError {}
 /// the mouse. When it does, entering turns reporting on; when it does
 /// not, no mouse mode is ever written and [`set`] refuses to turn it on.
 pub fn allow(allowed: bool) {
-    let _ = allowed;
+    let mut state = lifecycle::lock();
+    state.mouse_allowed = allowed;
+    if !state.entered {
+        state.mouse = allowed;
+    }
 }
 
 /// Turns mouse reporting on or off on the entered terminal, writing the
 /// modes only when that changes something, and returns the new state.
 /// While suspended it changes what resuming turns on.
 pub fn set(on: bool) -> Result<bool, MouseError> {
-    let _ = on;
-    Err(MouseError::NotEntered)
+    let mut state = lifecycle::lock();
+    if !(state.entered || state.suspended) {
+        return Err(MouseError::NotEntered);
+    }
+    if on && !state.mouse_allowed {
+        return Err(MouseError::Never);
+    }
+    if state.entered {
+        write(transition(state.mouse, on)).map_err(MouseError::Io)?;
+    }
+    state.mouse = on;
+    Ok(on)
 }
 
 /// Whether mouse reporting is on: wanted, and a terminal entered (or
 /// suspended, to be taken back).
 pub fn enabled() -> bool {
-    false
+    let state = lifecycle::lock();
+    state.mouse && (state.entered || state.suspended)
+}
+
+/// Writes `sequence`, if any, to standard output and flushes it.
+pub(crate) fn write(sequence: Option<&str>) -> io::Result<()> {
+    match sequence {
+        Some(sequence) => {
+            let mut stdout = io::stdout().lock();
+            stdout.write_all(sequence.as_bytes())?;
+            stdout.flush()
+        }
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]

@@ -1,9 +1,10 @@
 //! Entering and leaving the terminal: the one place that switches the
 //! terminal's modes, and the one routine that gives them back.
 //!
-//! [`enter`] turns on raw mode, the alternate screen, a hidden cursor and
-//! bracketed paste. [`leave`] undoes them in the exact reverse order,
-//! ending with raw mode off and the cursor shown. Every way codeless ends
+//! [`enter`] turns on raw mode, the alternate screen, a hidden cursor,
+//! bracketed paste and, when the session uses the mouse
+//! ([`crate::mouse`]), mouse reporting. [`leave`] undoes them in the
+//! exact reverse order, ending with raw mode off and the cursor shown. Every way codeless ends
 //! goes through the same restore routine:
 //!
 //! * a normal quit calls [`leave`];
@@ -45,21 +46,27 @@ use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 
-use crate::suspend;
+use crate::{mouse, suspend};
 
 /// Whether the terminal is entered, whether it was given back by a
-/// suspend and is to be taken back on resume, and whether the panic
-/// hook and the signal thread exist yet (they are set up once, by the
-/// first [`enter`], and stay for the life of the process).
+/// suspend and is to be taken back on resume, whether the session uses
+/// the mouse and whether reporting is wanted now (see [`crate::mouse`]),
+/// and whether the panic hook and the signal thread exist yet (they are
+/// set up once, by the first [`enter`], and stay for the life of the
+/// process).
 pub(crate) struct State {
     pub(crate) entered: bool,
     pub(crate) suspended: bool,
+    pub(crate) mouse_allowed: bool,
+    pub(crate) mouse: bool,
     guarded: bool,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     entered: false,
     suspended: false,
+    mouse_allowed: false,
+    mouse: false,
     guarded: false,
 });
 
@@ -72,7 +79,8 @@ pub(crate) fn lock() -> MutexGuard<'static, State> {
 }
 
 /// Takes over the terminal on standard output: raw mode, the alternate
-/// screen, a hidden cursor, bracketed paste. The first call also
+/// screen, a hidden cursor, bracketed paste, and mouse reporting when
+/// [`crate::mouse::allow`] said so. The first call also
 /// installs the panic hook and starts the signal thread that restore
 /// the terminal whenever the process ends early.
 ///
@@ -104,12 +112,13 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
         EnterAlternateScreen,
         Hide,
         EnableBracketedPaste
-    )
+    )?;
+    mouse::write(mouse::transition(false, state.mouse))
 }
 
-/// Gives the terminal back: bracketed paste off, attributes reset, the
-/// main screen, the cursor shown, then raw mode off, everything
-/// flushed. Calling it when not entered does nothing, so calling it
+/// Gives the terminal back: mouse reporting off, bracketed paste off,
+/// attributes reset, the main screen, the cursor shown, then raw mode
+/// off, everything flushed. Calling it when not entered does nothing, so calling it
 /// twice is harmless.
 pub fn leave() -> io::Result<()> {
     let mut state = lock();
@@ -125,7 +134,9 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     }
     state.entered = false;
     // `execute!` flushes. Raw mode goes last, and goes even if writing
-    // failed: a line discipline left raw is the worst outcome.
+    // failed: a line discipline left raw is the worst outcome. Mouse
+    // reporting stays wanted, for a resume or another `enter`.
+    let mouse = mouse::write(mouse::transition(state.mouse, false));
     let written = execute!(
         io::stdout(),
         DisableBracketedPaste,
@@ -134,7 +145,7 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
         Show
     );
     let cooked = disable_raw_mode();
-    written.and(cooked)
+    mouse.and(written).and(cooked)
 }
 
 /// Cleanup to run when `SIGTERM` or `SIGHUP` ends the process.
