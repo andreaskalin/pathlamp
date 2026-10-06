@@ -29,6 +29,6 @@ fails on a branch whose red commit already passes.
 ## Stories
 
 * [x] [Red commits are checked](milestone-4-dev-tooling/xtask-red.md) — 2 pts
-* [ ] [Hosted CI on this machine](milestone-4-dev-tooling/ci-container.md) — 2 pts
+* [x] [Hosted CI on this machine](milestone-4-dev-tooling/ci-container.md) — 2 pts
 
 Total: 4 pts

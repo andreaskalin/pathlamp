@@ -222,7 +222,38 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
-Updated 2026-10-05, end of the first phase-3 session.
+Updated 2026-10-06, second phase-3 session.
+
+**2026-10-06:** tui 8's two last stories merged and ticked (opening a
+directory, P38; paragraphs use the full width, P39, option
+`view.join_lines`); the milestone still needs its demo. New milestone
+**core 4, development tooling** (P40): `cargo xtask red <range>`
+(merged, ticked) and `cargo xtask ci-container [JOB…]` (merged, ticked; milestone demo pending).
+**Red step now enforced**: every story branch has `red:` commits,
+checked by `cargo xtask red main..<branch>` before merge (CLAUDE.md,
+execution guide). Hosted CI pipelines 9 and 10 failed with a full disk
+on the shared runner; `.gitlab-ci.yml` now sets `CARGO_INCREMENTAL=0`
+and line-tables-only debug info. A PTY test of story A raced
+(status line drawn after the rows): found by `cargo xtask stress`,
+fixed; run stress for any story with a PTY test.
+
+Notes from today:
+
+* `ci-container` seeds the job's `CARGO_HOME/bin` with the image's
+  rustup proxies (the local `rust:1` refused to run without); GitLab's
+  runs did not need that. Leaves the image (1.7 GB) and named volumes
+  `codeless-ci-<job>-{cargo,target}`; `--fresh` drops the volumes.
+* `xtask red` runs the whole workspace suite per red commit, in
+  `target/xtask-red`; a killed run leaves that path, and the next run
+  refuses to start until it is removed.
+* `ci-container`'s first run found a race: two `codeless-core` dir
+  tests shared a scratch directory (fixed). Both jobs pass locally with
+  the CI disk fix. Its cache volumes take about 30 GB (musl target the
+  largest); `podman volume rm codeless-ci-linux-musl-target` etc. or
+  `--fresh` when the disk is short.
+* Render snapshot tests no longer read the user's configuration.
+* `hard` on `break` is `Option<bool>`, serialised only on breaks; a
+  setext heading's soft break joins too (CommonMark).
 
 **Phase 3 is under way: 28 stories merged and ticked today**, each
 verified by the orchestrator (`cargo xtask ci`, fmt, clippy; `cargo
@@ -304,17 +335,20 @@ which-key line (now possible with core 3); messages stay until the next
 key; help screen is tui 4 (`F1`, `g ?`); zellij takes
 `alt-n`/`alt-p`/`alt-<`/`alt->`.
 
-**Next:** tui 8 opening a directory (`codeless plan/`) and paragraphs using the full width (new, 3 pts each; different crates, can run in parallel); markdown 4 render-ansi, then tick term 2 after its demo;
+**Next:** tui 8 demo (Andreas: `codeless plan/`, a 72-column
+paragraph on a wide terminal), tick the milestone; core 4 demo; markdown 4 render-ansi, then tick term 2 after its demo;
 term 4 mouse; tui 4 command prompt → search prompt → help → option
 toggles; tui 6 line numbers; term 3 (⚠️ checklist); then tui 5 (⚠️).
 
 Standing items:
 
 1. GitLab project `andreas.kalin/codeless` (public); Andreas pushes
-   (his key needs its passphrase; the agent cannot push). Today's
-   commits are not pushed yet.
+   (his key needs its passphrase; the agent cannot push). The
+   2026-10-06 commits are not pushed yet; the next pipeline checks the
+   CI disk fix.
 2. crates.io, at release 2 (D4): login is GitHub-only (the private
    account, never `andreaskalin-rs`); publish the whole workspace from
    GitLab CI with trusted publishing.
-3. Offered, not yet decided: `cargo xtask ci-container`, the GitLab-like
-   container run as one command.
+3. Milestone end now includes `cargo mutants` on the changed code
+   (P40); cargo-mutants is not installed yet (`cargo install --locked
+   cargo-mutants`, Andreas's call).

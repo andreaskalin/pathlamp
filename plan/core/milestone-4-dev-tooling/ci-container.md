@@ -41,21 +41,21 @@ so that a push does not discover what my machine's toolchain hid.
 
 ## Acceptance criteria
 
-- [ ] Parsing: a unit test reads the real `.gitlab-ci.yml` and yields
+- [x] Parsing: a unit test reads the real `.gitlab-ci.yml` and yields
       two jobs with image `rust:1`, the `CARGO_HOME` variable, and
       their script lines in order.
-- [ ] A job with an unsupported key (for example `rules`) is rejected
+- [x] A job with an unsupported key (for example `rules`) is rejected
       with an error naming the job and the key.
-- [ ] `cargo xtask ci-container linux-glibc` passes on a clean
+- [x] `cargo xtask ci-container linux-glibc` passes on a clean
       checkout (run by the orchestrator; a test that needs podman and
       network is skipped with a message when either is missing).
-- [ ] A scratch repository whose job script runs `false` makes the
+- [x] A scratch repository whose job script runs `false` makes the
       command exit nonzero and the summary name the failing job.
-- [ ] The working tree is unchanged after a run: no files written into
+- [x] The working tree is unchanged after a run: no files written into
       it by the container (checked by `git status --porcelain` before
       and after, in the scratch-repository test).
-- [ ] An unknown job name fails with the list of jobs in the file.
-- [ ] `cargo xtask` with no arguments lists `ci-container` in its
+- [x] An unknown job name fails with the list of jobs in the file.
+- [x] `cargo xtask` with no arguments lists `ci-container` in its
       usage.
 
 ## Execution notes
