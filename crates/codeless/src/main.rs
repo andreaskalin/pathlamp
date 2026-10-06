@@ -11,7 +11,7 @@ use codeless_core::Session;
 use codeless_core::jobs::handle_job;
 use codeless_core::wire::{encode, handle_line};
 use codeless_layout::Glyphs;
-use codeless_term::{Background, ColorDepth, GlyphSet, Overrides};
+use codeless_term::{Background, ColorMode, GlyphSet, Overrides};
 use codeless_text::sanitise;
 use serde_json::Value;
 
@@ -38,9 +38,9 @@ struct Cli {
     /// environment gave it.
     #[arg(long, global = true, value_name = "MS", default_value_t = 1000)]
     query_timeout: u64,
-    /// Use this colour depth whatever the environment says.
-    #[arg(long, global = true, value_name = "DEPTH", value_parser = str::parse::<ColorDepth>)]
-    color: Option<ColorDepth>,
+    /// auto, always, never, or a depth: none, 16, 256, rgb
+    #[arg(long, global = true, value_name = "WHEN", value_parser = str::parse::<ColorMode>)]
+    color: Option<ColorMode>,
     /// Use this glyph set whatever the locale and TERM say; `render`
     /// and a viewer that is not on a terminal draw `unicode` unless it
     /// is given.
@@ -89,8 +89,8 @@ enum Mode {
     /// Show what the terminal can do and where each value came from:
     /// `codeless run term.caps`, printed one field per line.
     Caps,
-    /// Print a file laid out as plain text: no colour, no escape
-    /// sequences, no terminal UI.
+    /// Print a file laid out as text, in colour only when `--color`
+    /// says so; no terminal UI.
     #[command(after_help = RENDER_HELP)]
     Render(RenderArgs),
     /// Run a session with no terminal attached, controlled through its
@@ -124,6 +124,17 @@ Width, first that applies:
   4. 80
 
 Each line has its trailing whitespace removed and ends in a newline.
+
+Colour, by the global --color:
+  auto    (default) colour only when standard output is a terminal
+  always  colour even when piped, at least 16 colours, whatever NO_COLOR
+          and TERM say
+  never   no escape sequences at all
+  none, 16, 256, rgb
+          colour at that depth even when piped; none keeps bold, underline
+          and the other attributes
+Code in fenced blocks is highlighted. Without the escape sequences the
+lines are the plain ones.
 
 Exit status:
   0  success
@@ -218,8 +229,9 @@ fn main() -> ExitCode {
     }
     term_commands::set_profile_flags(profile);
     term_commands::set_set_flags(set);
+    let color = color.unwrap_or_default();
     term_commands::set_overrides(Overrides {
-        color,
+        color: color.depth_override(),
         glyphs,
         background,
         ..Overrides::default()
@@ -227,13 +239,14 @@ fn main() -> ExitCode {
     exit_code(match (mode, file) {
         (Some(Mode::Run(args)), _) => run(args),
         (Some(Mode::Caps), _) => caps(),
-        (Some(Mode::Render(args)), _) => render_command(args, glyphs),
+        (Some(Mode::Render(args)), _) => render_command(args, glyphs, color),
         (Some(Mode::Serve(args)), _) => serve::run(args.session, args.size.0),
         (Some(Mode::Ctl(args)), _) => ctl::run(args),
         (None, Some(file)) => view(
             file,
             viewer::Socket::new(no_socket, session),
             glyphs,
+            color,
             (!no_query).then_some(Duration::from_millis(query_timeout)),
         ),
         (None, None) => unreachable!("clap shows help when there is no argument"),
@@ -241,24 +254,30 @@ fn main() -> ExitCode {
 }
 
 /// `codeless render FILE`.
-fn render_command(args: RenderArgs, glyphs: Option<GlyphSet>) -> io::Result<i32> {
+fn render_command(args: RenderArgs, glyphs: Option<GlyphSet>, color: ColorMode) -> io::Result<i32> {
     let width = render::resolve_width(args.width.map(usize::from));
-    print_rendered(&args.file, width, requested_glyphs(glyphs))
+    print_rendered(&args.file, width, requested_glyphs(glyphs), color)
 }
 
 /// `codeless FILE`, with no subcommand: the viewer on a terminal, the
-/// plain rendering anywhere else. `query` is the deadline for the
-/// terminal's replies, `None` for `--no-query`.
+/// rendering anywhere else. `query` is the deadline for the terminal's
+/// replies, `None` for `--no-query`.
 fn view(
     file: String,
     socket: viewer::Socket,
     glyphs: Option<GlyphSet>,
+    color: ColorMode,
     query: Option<Duration>,
 ) -> io::Result<i32> {
     if render::stdout_is_interactive() {
         return viewer::run(&file, socket, query);
     }
-    print_rendered(&file, render::resolve_width(None), requested_glyphs(glyphs))
+    print_rendered(
+        &file,
+        render::resolve_width(None),
+        requested_glyphs(glyphs),
+        color,
+    )
 }
 
 /// The glyphs of `--glyphs`; plain rendering draws `unicode` without it.
@@ -266,10 +285,21 @@ fn requested_glyphs(glyphs: Option<GlyphSet>) -> Glyphs {
     glyphs.map_or_else(Glyphs::default, render::layout_glyphs)
 }
 
-/// Renders `path` to stdout; a failure is the command's JSON error on
-/// stderr and exit status 1, as for `codeless run`.
-fn print_rendered(path: &str, width: usize, glyphs: Glyphs) -> io::Result<i32> {
-    match render::render_file(&mut term_commands::session(), path, width, glyphs) {
+/// Renders `path` to stdout, in colour when `color` says so for this
+/// output; a failure is the command's JSON error on stderr and exit
+/// status 1, as for `codeless run`.
+fn print_rendered(path: &str, width: usize, glyphs: Glyphs, color: ColorMode) -> io::Result<i32> {
+    let mut caps = term_commands::detected().caps;
+    let depth = color.output_depth(caps.color, render::stdout_is_interactive());
+    let mut session = term_commands::session();
+    let rendered = match depth {
+        None => render::render_file(&mut session, path, width, glyphs),
+        Some(depth) => {
+            caps.color = depth;
+            render::render_file_styled(&mut session, path, width, glyphs, &caps)
+        }
+    };
+    match rendered {
         Ok(lines) => {
             let mut text = String::new();
             for line in &lines {

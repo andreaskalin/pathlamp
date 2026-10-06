@@ -20,6 +20,7 @@ codeless-platform.workspace = true
 codeless-rpc.workspace = true
 codeless-term.workspace = true
 codeless-text.workspace = true
+codeless-theme.workspace = true
 codeless-tui.workspace = true
 schemars.workspace = true
 serde.workspace = true

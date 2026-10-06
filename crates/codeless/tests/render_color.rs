@@ -94,8 +94,9 @@ fn colour_codes(text: &str) -> Vec<String> {
 #[test]
 fn always_colours_the_heading_even_when_piped() {
     let text = stdout(&codeless(&[], &["render", "README.md", "--color=always"]));
-    // heading.1 is cyan, bold and underlined; no TERM gives 16 colours.
-    assert!(text.contains("\x1b[1;4;36mcodeless\x1b[0m"), "{text:?}");
+    // heading.1 is cyan and bold (and underlined, but without TERM the
+    // terminal is not trusted with underline); no TERM gives 16 colours.
+    assert!(text.contains("\x1b[1;36mcodeless\x1b[0m"), "{text:?}");
     let plain = stdout(&codeless(&[], &["render", "README.md", "--color=never"]));
     assert_eq!(strip(&text), plain);
 }
@@ -145,6 +146,8 @@ fn a_depth_value_colours_piped_output_at_that_depth() {
     let none = stdout(&codeless(&env, &["render", "README.md", "--color=none"]));
     assert!(colour_codes(&none).is_empty(), "{none:?}");
     assert!(none.contains("\x1b[1;4mcodeless\x1b[0m"), "{none:?}");
+    let piped = stdout(&codeless(&env, &["render", "README.md", "--color=256"]));
+    assert!(piped.contains("\x1b[1;4;36mcodeless\x1b[0m"), "{piped:?}");
 }
 
 #[test]
@@ -237,7 +240,8 @@ fn highlighted_code_is_well_formed_sgr_around_its_tokens() {
     let keyword = col_of("fn");
     assert_eq!(fg(keyword), vt100::Color::Idx(5));
     assert_eq!(fg(keyword + 1), vt100::Color::Idx(5));
-    assert_eq!(fg(keyword + 2), vt100::Color::Default, "the space after fn");
+    // code.block is white (7): the space after `fn` is code, not keyword.
+    assert_eq!(fg(keyword + 2), vt100::Color::Idx(7), "the space after fn");
     let string = col_of("\"hi\"");
     for col in string..string + 4 {
         assert_eq!(fg(col), vt100::Color::Idx(2), "column {col}");

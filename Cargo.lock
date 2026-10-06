@@ -198,6 +198,7 @@ dependencies = [
  "codeless-rpc",
  "codeless-term",
  "codeless-text",
+ "codeless-theme",
  "codeless-tui",
  "insta",
  "schemars",

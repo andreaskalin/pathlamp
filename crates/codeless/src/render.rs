@@ -1,15 +1,26 @@
-//! Plain rendering: `codeless render FILE`, and `codeless FILE` when
-//! there is no terminal to draw on.
+//! Rendering: `codeless render FILE`, and `codeless FILE` when there
+//! is no terminal to draw on; plain, or in colour with `--color`.
+//!
+//! **Colour and highlighting.** The coloured rendering opens the file in
+//! the session (`doc.open`), starts its lazy highlighting
+//! (`Session::highlight`) and, being a transient core with nothing else
+//! to do, waits for the job to finish before it lays anything out. The
+//! token spans arrive as `doc.progressed` events, collected from a
+//! subscription made before the job starts; layout puts their classes
+//! on the code runs, the theme the viewer would use (dark or light by
+//! `caps.background`) turns classes into styles, and `codeless-term`
+//! writes them as SGR.
 
 use std::io::{self, IsTerminal};
 
 use codeless_command::Error;
 use codeless_core::Session;
-use codeless_layout::{Glyphs, LayoutOptions, render_plain};
+use codeless_layout::{Glyphs, LayoutOptions, Line, TokenSpan, apply_tokens, layout, render_plain};
 use codeless_model::Document;
-use codeless_term::GlyphSet;
+use codeless_term::{Background, Caps, GlyphSet, sgr};
+use codeless_theme::Theme;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// The width used when neither `--width`, `COLUMNS` nor a terminal says.
 const DEFAULT_WIDTH: usize = 80;
@@ -50,15 +61,102 @@ pub fn render_file(
     };
     let Parsed { document } =
         serde_json::from_value(result).expect("doc.parse and dir.open return a document");
+    let options = layout_options(session)?;
+    Ok(render_plain(&document, width, &options, glyphs))
+}
+
+/// The lines of the file or directory at `path` as [`render_file`]
+/// lays them out, in colour: each run in its theme style, degraded to
+/// `caps` and written as SGR by `codeless-term`, with the code of fenced
+/// blocks highlighted. Trailing whitespace is removed as in the plain
+/// lines, so with the escape sequences taken out the lines are the
+/// plain ones. The file is opened with `doc.open`, so the errors are
+/// its: `1001 doc.not_found`, `1003 doc.unreadable`.
+pub fn render_file_styled(
+    session: &mut Session,
+    path: &str,
+    width: usize,
+    glyphs: Glyphs,
+    caps: &Caps,
+) -> Result<Vec<String>, Error> {
+    session.dispatch("doc.open", json!({ "path": path }))?;
+    let events = session.registry().bus().subscribe("doc.progressed");
+    let job = session.highlight(None, None)?.job;
+    session.wait_job(&job, None)?;
+    let document = session
+        .current_document()
+        .expect("doc.open makes the document current")
+        .clone();
+    let tokens: Vec<TokenSpan> = events
+        .try_iter()
+        .filter(|event| event.data["progress"]["path"] == document.path.as_str())
+        .flat_map(|event| tokens(&event.data["progress"]["tokens"]))
+        .collect();
+    let options = layout_options(session)?;
+    let mut laid_out = layout(&document, width, &options, glyphs);
+    apply_tokens(&mut laid_out, &tokens, options.width);
+    let theme = Theme::builtin(match caps.background {
+        Background::Dark => "dark",
+        Background::Light => "light",
+    })
+    .expect("`dark` and `light` are built-in themes");
+    Ok(laid_out
+        .lines
+        .iter()
+        .map(|line| {
+            let runs: Vec<_> = trimmed(line)
+                .into_iter()
+                .map(|(text, class)| (text, theme.resolve(class)))
+                .collect();
+            sgr::line(&runs, caps)
+        })
+        .collect())
+}
+
+/// The token spans of a `doc.progressed` event's `tokens`.
+fn tokens(tokens: &Value) -> Vec<TokenSpan> {
+    tokens
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|token| {
+            let offset = |name: &str| usize::try_from(token[name].as_u64()?).ok();
+            Some(TokenSpan {
+                range: offset("start")?..offset("end")?,
+                class: token["class"].as_str()?.to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// The runs of `line` as text and class, without the line's trailing
+/// whitespace.
+fn trimmed(line: &Line) -> Vec<(&str, &str)> {
+    let mut runs: Vec<(&str, &str)> = line
+        .runs
+        .iter()
+        .map(|run| (run.text.as_str(), run.class.as_str()))
+        .collect();
+    while let Some((text, class)) = runs.pop() {
+        let text = text.trim_end();
+        if !text.is_empty() {
+            runs.push((text, class));
+            break;
+        }
+    }
+    runs
+}
+
+/// The layout options the session's configuration asks for.
+fn layout_options(session: &mut Session) -> Result<LayoutOptions, Error> {
     let join_lines = session
         .dispatch("config.get", json!({ "name": "view.join_lines" }))?
         .as_bool()
         .expect("view.join_lines is a boolean option");
-    let options = LayoutOptions {
+    Ok(LayoutOptions {
         join_lines,
         ..LayoutOptions::default()
-    };
-    Ok(render_plain(&document, width, &options, glyphs))
+    })
 }
 
 /// The width to render at: `flag`, else `COLUMNS` when it is a positive

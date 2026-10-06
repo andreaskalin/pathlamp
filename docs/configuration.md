@@ -79,6 +79,26 @@ it started with. Nothing watches the file; reloading is always explicit.
 
 An unknown flag is reported once and skipped.
 
+## Colour
+
+`--color` says when to colour and at what depth:
+
+| Value | Output to a terminal | Piped or redirected |
+|---|---|---|
+| `auto` (default) | the detected depth | no escape sequences |
+| `always` | the detected depth, at least 16 colours | the same |
+| `never` | no escape sequences | no escape sequences |
+| `none`, `16`, `256`, `rgb` | that depth | that depth |
+
+The detected depth comes from `NO_COLOR`, `COLORTERM` and `TERM`
+(`codeless caps` shows it and where it came from). `NO_COLOR` (any
+non-empty value) turns colour off but keeps the attributes: strong text
+stays bold and links stay underlined. `always` beats both `NO_COLOR` and
+a monochrome `TERM` such as `vt100`; `none` keeps the attributes without
+colour, even when piped. So `codeless render README.md --color=always |
+less -R` pages a coloured document, highlighted code included. In the
+viewer, `always` is the detected depth and `never` is `none`.
+
 ## Paragraph lines
 
 By default the lines of a paragraph, list item, quote or footnote are
