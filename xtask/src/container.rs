@@ -333,4 +333,18 @@ mod tests {
             "{text}"
         );
     }
+
+    #[test]
+    fn short_image_names_are_qualified_for_engines_without_a_search_registry() {
+        let run = |image: &str| {
+            let mut j = job();
+            j.image = image.into();
+            run_args(&j, Path::new("/w"))
+        };
+        assert!(run("rust:1").contains(&"docker.io/library/rust:1".to_string()));
+        assert!(run("someone/tool:2").contains(&"docker.io/someone/tool:2".to_string()));
+        for full in ["registry.example.com/a/b:1", "localhost/x", "host:5000/x"] {
+            assert!(run(full).contains(&full.to_string()), "{full}");
+        }
+    }
 }
