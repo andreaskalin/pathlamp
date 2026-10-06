@@ -482,4 +482,18 @@ mod tests {
             assert!(run(full).contains(&full.to_string()), "{full}");
         }
     }
+
+    #[test]
+    fn a_job_cargo_home_is_seeded_with_the_toolchain_proxies_of_the_image() {
+        let text = script_text(&job());
+        let at = |needle: &str| {
+            text.find(needle)
+                .unwrap_or_else(|| panic!("{needle} in {text}"))
+        };
+        assert!(at("image_cargo=\"${CARGO_HOME:-}\"") < at("export CARGO_HOME="));
+        assert!(
+            at("export CARGO_HOME=") < at("cp -an \"$image_cargo/bin/.\" \"$CARGO_HOME/bin/\"")
+        );
+        assert!(at("cp -an") < at("echo one"));
+    }
 }
