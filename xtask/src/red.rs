@@ -4,9 +4,10 @@
 //!
 //! Each red commit is checked out in a temporary detached worktree under
 //! `target/`, built into the workspace's own target directory. The
-//! worktree is removed afterwards, also when a check fails; a hard kill
-//! leaves it behind, and `git worktree prune` plus deleting the
-//! directory clears it.
+//! worktree is removed afterwards, also when a check fails. A hard kill
+//! leaves it behind; the next run then refuses to start until
+//! `git worktree remove --force target/xtask-red` and
+//! `git worktree prune` clear it.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Output};
@@ -31,6 +32,16 @@ pub fn run(args: impl Iterator<Item = String>) -> ExitCode {
         return ExitCode::FAILURE;
     };
     let root = args.root.canonicalize().unwrap_or(args.root.clone());
+    let path = worktree_path(&root);
+    if path.exists() {
+        eprintln!(
+            "xtask: red: {} exists; another run may be using it. If not, remove it with \
+             `git worktree remove --force {}` and `git worktree prune`",
+            path.display(),
+            path.display()
+        );
+        return ExitCode::FAILURE;
+    }
     let commits = match red_commits(&root, &args.range) {
         Ok(commits) => commits,
         Err(why) => {
@@ -119,6 +130,12 @@ fn red_commits(root: &Path, range: &str) -> Result<Vec<(String, String)>, String
         .collect())
 }
 
+/// One fixed path, so the workspace crates keep one package id and
+/// the shared target directory is reused instead of rebuilt per run.
+fn worktree_path(root: &Path) -> PathBuf {
+    root.join("target").join("xtask-red")
+}
+
 /// A detached worktree that is removed on drop.
 struct Worktree {
     root: PathBuf,
@@ -127,9 +144,7 @@ struct Worktree {
 
 impl Worktree {
     fn add(root: &Path, sha: &str) -> Result<Self, String> {
-        let path = root
-            .join("target")
-            .join(format!("xtask-red-{}", std::process::id()));
+        let path = worktree_path(root);
         let out = Command::new("git")
             .current_dir(root)
             .args(["worktree", "add", "--detach", "--force"])
