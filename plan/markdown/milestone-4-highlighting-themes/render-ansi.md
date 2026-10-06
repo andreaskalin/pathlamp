@@ -9,7 +9,13 @@ way any well-behaved Unix command does.
 ## Refinement
 
 * Extends the `render-plain` story's `codeless render` with
-  `--color=auto|always|never`. `auto` follows `codeless-term`'s
+  `--color=auto|always|never`. This is the existing global `--color`
+  (the env-caps depth override), which now takes
+  `auto|always|never|none|16|256|rgb` (decision P41): `always` is
+  colour even when piped, at the detected depth but at least 16, and
+  beats `NO_COLOR` and a monochrome `TERM`; `never` is no escape
+  sequences at all; a depth value is `always` at that depth, `none`
+  keeping attributes only. `auto` follows `codeless-term`'s
   existing capability-detection order: user override, `NO_COLOR`,
   `COLORTERM`, the `TERM` allow-list, query results, `TERM`
   containing `256color`, `linux`/`vt*`/`ansi`, then `dumb`.
@@ -40,6 +46,9 @@ way any well-behaved Unix command does.
       underlined.
 - [ ] `--color=auto` piped to a non-tty (`| cat`) produces the same
       output as `--color=never`.
+- [ ] `TERM=vt100 codeless render README.md --color=always` and
+      `NO_COLOR=1 ... --color=always` emit colour codes (at least 16
+      colours); `--color=256` emits 256-colour codes when piped.
 - [ ] A vt100-based test asserts that `--color=always` output for a
       fixture containing a highlighted code block produces
       well-formed SGR sequences around the expected token spans.
