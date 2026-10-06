@@ -1,0 +1,327 @@
+//! Mouse reporting in the viewer, on the real binary in a PTY: the three
+//! modes (1000, 1002, 1006, never 1003) are turned on at start and off
+//! however codeless ends, `--mouse=never` and the option `term.mouse`
+//! keep them off, and `codeless ctl term.mouse` reports and changes
+//! them. Verified on the bytes codeless writes.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use codeless_ptytest::{Harness, Options, Screen, Signal, Size};
+use serde_json::{Value, json};
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+const SIZE: Size = Size { cols: 80, rows: 24 };
+
+const MOUSE_ON: &str = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
+const MOUSE_OFF: &str = "\x1b[?1006l\x1b[?1002l\x1b[?1000l";
+
+fn codeless() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_codeless"))
+}
+
+fn fixture() -> PathBuf {
+    Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/markdown/blocks.md"
+    ))
+    .canonicalize()
+    .unwrap()
+}
+
+/// A private directory for the socket and configuration files, removed
+/// on drop.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Scratch {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "cl-mouse-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        Scratch(dir)
+    }
+
+    /// `codeless ctl --session NAME ARGS…` against this runtime
+    /// directory.
+    fn ctl(&self, session: &str, args: &[&str]) -> Output {
+        Command::new(codeless())
+            .args(["ctl", "--session", session])
+            .args(args)
+            .env("XDG_RUNTIME_DIR", &self.0)
+            .output()
+            .unwrap()
+    }
+
+    /// `ctl`'s result, which must have succeeded.
+    fn ctl_result(&self, session: &str, args: &[&str]) -> Value {
+        let output = self.ctl(session, args);
+        assert_eq!(output.status.code(), Some(0), "{args:?}: {output:?}");
+        serde_json::from_slice(&output.stdout).unwrap()
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn status_line(screen: &Screen) -> String {
+    screen.rows().last().unwrap().clone()
+}
+
+/// The viewer on the fixture with `args`, as the direct child, once its
+/// first frame is up.
+fn view(scratch: &Scratch, args: &str) -> Harness {
+    let line = format!(
+        "XDG_RUNTIME_DIR='{}' exec '{}' --no-query {args} '{}'",
+        scratch.0.display(),
+        codeless().display(),
+        fixture().display()
+    );
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    let harness = Harness::spawn(Path::new("/bin/sh"), &["-c", &line], SIZE, options).unwrap();
+    harness
+        .wait_for(|s| !status_line(s).is_empty(), TIMEOUT)
+        .unwrap();
+    harness
+}
+
+fn written(harness: &Harness) -> String {
+    String::from_utf8_lossy(&harness.output()).into_owned()
+}
+
+fn quit(harness: &Harness) {
+    harness.send_keys("q").unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+}
+
+/// The modes were turned on once, then cleared once, after.
+fn assert_on_then_off(bytes: &str) {
+    assert_eq!(bytes.matches(MOUSE_ON).count(), 1, "{bytes:?}");
+    assert_eq!(bytes.matches(MOUSE_OFF).count(), 1, "{bytes:?}");
+    assert!(
+        bytes.find(MOUSE_ON).unwrap() < bytes.find(MOUSE_OFF).unwrap(),
+        "{bytes:?}"
+    );
+}
+
+/// No mouse mode at all, on or off, and never 1003.
+fn assert_no_mouse_mode(bytes: &str) {
+    for mode in ["1000", "1002", "1003", "1006"] {
+        assert!(
+            !bytes.contains(&format!("\x1b[?{mode}")),
+            "{mode}: {bytes:?}"
+        );
+    }
+}
+
+#[test]
+fn starting_turns_on_exactly_modes_1000_1002_and_1006_and_never_1003() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--no-socket");
+    let bytes = written(&harness);
+    assert_eq!(bytes.matches(MOUSE_ON).count(), 1, "{bytes:?}");
+    assert!(!bytes.contains("1003"), "{bytes:?}");
+    assert!(!bytes.contains(MOUSE_OFF), "{bytes:?}");
+    quit(&harness);
+}
+
+#[test]
+fn q_clears_the_three_modes() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--no-socket");
+    quit(&harness);
+    assert_on_then_off(&written(&harness));
+}
+
+#[test]
+fn sigterm_clears_the_three_modes() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--no-socket");
+    harness.signal(Signal::Term).unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 128 + 15);
+    assert_on_then_off(&written(&harness));
+}
+
+#[test]
+fn sighup_clears_the_three_modes() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--no-socket");
+    harness.signal(Signal::Hup).unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 128 + 1);
+    assert_on_then_off(&written(&harness));
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn a_panic_clears_the_three_modes() {
+    let harness = Harness::spawn(codeless(), &["--debug-panic"], SIZE, Options::default()).unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 101);
+    assert_on_then_off(&written(&harness));
+}
+
+#[test]
+fn mouse_never_writes_no_mouse_mode_at_all() {
+    let scratch = Scratch::new();
+    for args in ["--no-socket --mouse=never", "--no-socket --mouse never"] {
+        let harness = view(&scratch, args);
+        quit(&harness);
+        assert_no_mouse_mode(&written(&harness));
+    }
+}
+
+#[test]
+fn mouse_auto_is_the_default() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--no-socket --mouse=auto");
+    quit(&harness);
+    assert_on_then_off(&written(&harness));
+}
+
+#[test]
+fn the_option_term_mouse_never_writes_no_mouse_mode_at_all() {
+    let scratch = Scratch::new();
+    let config = scratch.0.join("config.toml");
+    fs::write(&config, "term.mouse = \"never\"\n").unwrap();
+    let from_file = view(
+        &scratch,
+        &format!("--no-socket --config '{}'", config.display()),
+    );
+    quit(&from_file);
+    assert_no_mouse_mode(&written(&from_file));
+
+    let from_set = view(&scratch, "--no-socket --set term.mouse=never");
+    quit(&from_set);
+    assert_no_mouse_mode(&written(&from_set));
+}
+
+#[test]
+fn ctl_term_mouse_reports_reporting_on() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--session m1");
+    assert_eq!(
+        scratch.ctl_result("m1", &["term.mouse"]),
+        json!({ "enabled": true })
+    );
+    quit(&harness);
+}
+
+#[test]
+fn ctl_term_mouse_enabled_false_clears_the_modes_and_reports_off() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--session m2");
+    assert_eq!(
+        scratch.ctl_result("m2", &["term.mouse", "enabled=false"]),
+        json!({ "enabled": false })
+    );
+    harness
+        .wait_for_output(
+            |bytes| String::from_utf8_lossy(bytes).contains(MOUSE_OFF),
+            TIMEOUT,
+        )
+        .unwrap();
+    assert_eq!(
+        scratch.ctl_result("m2", &["term.mouse"]),
+        json!({ "enabled": false })
+    );
+    quit(&harness);
+    // Already off: quitting clears nothing more.
+    assert_on_then_off(&written(&harness));
+}
+
+#[test]
+fn ctl_term_mouse_under_mouse_never_reports_off_and_refuses_on_with_1004() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--session m3 --mouse=never");
+    assert_eq!(
+        scratch.ctl_result("m3", &["term.mouse"]),
+        json!({ "enabled": false })
+    );
+    let refused = scratch.ctl("m3", &["term.mouse", "enabled=true"]);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    let error: Value = serde_json::from_slice(&refused.stderr).unwrap();
+    assert_eq!(error["code"], 1004, "{error}");
+    assert_eq!(error["data"]["kind"], "term.mouse_never");
+    quit(&harness);
+    assert_no_mouse_mode(&written(&harness));
+}
+
+/// `/bin/sh` as an interactive shell with job control, once it prompts.
+fn job_control_shell() -> Harness {
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    let harness = Harness::spawn(
+        Path::new("/bin/sh"),
+        &["+o", "emacs", "+o", "vi", "-i"],
+        SIZE,
+        options,
+    )
+    .unwrap();
+    harness.wait_for(prompt_last, TIMEOUT).unwrap();
+    harness
+}
+
+/// Whether the shell's prompt (`$`, or `#` for root) is the last line
+/// with anything on it.
+fn prompt_last(screen: &Screen) -> bool {
+    screen
+        .rows()
+        .iter()
+        .rev()
+        .find(|row| !row.is_empty())
+        .is_some_and(|row| row.ends_with(['$', '#']))
+}
+
+#[test]
+fn suspending_clears_the_modes_and_resuming_turns_them_on_again() {
+    let harness = job_control_shell();
+    let line = format!(
+        "'{}' --no-query --no-socket '{}'\r",
+        codeless().display(),
+        fixture().display()
+    );
+    harness.send_keys(&line).unwrap();
+    harness
+        .wait_for_output(
+            |bytes| String::from_utf8_lossy(bytes).contains(MOUSE_ON),
+            TIMEOUT,
+        )
+        .unwrap();
+    harness.send_raw(&[0x1a]).unwrap();
+    harness
+        .wait_for(|s| s.contains("Stopped") && prompt_last(s), TIMEOUT)
+        .unwrap();
+    assert_on_then_off(&written(&harness));
+    harness.send_keys("fg\r").unwrap();
+    harness
+        .wait_for_output(
+            |bytes| String::from_utf8_lossy(bytes).matches(MOUSE_ON).count() == 2,
+            TIMEOUT,
+        )
+        .unwrap();
+    harness.send_keys("q").unwrap();
+    let bytes = harness
+        .wait_for_output(
+            |bytes| String::from_utf8_lossy(bytes).matches(MOUSE_OFF).count() == 2,
+            TIMEOUT,
+        )
+        .unwrap();
+    let bytes = String::from_utf8_lossy(&bytes);
+    assert!(
+        bytes.rfind(MOUSE_ON).unwrap() < bytes.rfind(MOUSE_OFF).unwrap(),
+        "{bytes:?}"
+    );
+}
