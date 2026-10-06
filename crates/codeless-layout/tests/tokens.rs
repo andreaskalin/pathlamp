@@ -59,7 +59,12 @@ fn tokens_split_a_code_line_into_runs_of_their_classes() {
         pair("main", "token.function"),
         "{line:?}"
     );
-    assert_eq!(line[keyword + 3], pair("() {}", "code.block"), "{line:?}");
+    // The rest of the line, with the padding up to the frame.
+    let (rest, class) = &line[keyword + 3];
+    assert!(
+        rest.starts_with("() {}") && class == "code.block",
+        "{line:?}"
+    );
 }
 
 #[test]
