@@ -16,6 +16,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | anstyle | 1.0.14 | MIT OR Apache-2.0 |
 | anyhow | 1.0.104 | MIT OR Apache-2.0 |
 | approx | 0.5.1 | Apache-2.0 |
+| arraydeque | 0.5.1 | MIT/Apache-2.0 |
 | arrayvec | 0.7.8 | MIT OR Apache-2.0 |
 | autocfg | 1.5.1 | Apache-2.0 OR MIT |
 | bincode | 1.3.3 | MIT |
@@ -51,6 +52,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | dyn-clone | 1.0.20 | MIT OR Apache-2.0 |
 | either | 1.18.0 | MIT OR Apache-2.0 |
 | encode_unicode | 1.0.0 | Apache-2.0 OR MIT |
+| encoding_rs | 0.8.35 | (Apache-2.0 OR MIT) AND BSD-3-Clause |
 | entities | 1.0.1 | MIT |
 | equivalent | 1.0.2 | Apache-2.0 OR MIT |
 | errno | 0.3.14 | MIT OR Apache-2.0 |
@@ -65,6 +67,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | globset | 0.4.20 | Unlicense OR MIT |
 | hashbrown | 0.16.1 | MIT OR Apache-2.0 |
 | hashbrown | 0.17.1 | MIT OR Apache-2.0 |
+| hashlink | 0.12.2 | MIT OR Apache-2.0 |
 | heck | 0.5.0 | MIT OR Apache-2.0 |
 | ident_case | 1.0.1 | MIT/Apache-2.0 |
 | ignore | 0.4.33 | Unlicense OR MIT |
@@ -189,6 +192,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | winnow | 1.0.4 | MIT |
 | winreg | 0.10.1 | MIT |
 | wit-bindgen | 0.57.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| yaml-rust2 | 0.13.0 | MIT OR Apache-2.0 |
 | zerocopy | 0.8.59 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | zerocopy-derive | 0.8.59 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | zlib-rs | 0.6.8 | Zlib |
