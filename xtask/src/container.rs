@@ -1,5 +1,8 @@
 //! `xtask ci-container`: runs the jobs of `.gitlab-ci.yml` in containers.
 
+use std::path::Path;
+use std::process::ExitCode;
+
 use yaml_rust2::{Yaml, YamlLoader};
 
 /// Keys a job may have: `stage` is accepted and ignored, the jobs run in
@@ -77,6 +80,27 @@ pub fn parse_jobs(yaml: &str) -> Result<Vec<Job>, String> {
         });
     }
     Ok(jobs)
+}
+
+/// Where the job's checkout lives in the container.
+const PROJECT_DIR: &str = "/builds/project";
+/// Where the repository is mounted, read-only.
+const SOURCE_DIR: &str = "/src";
+
+/// The arguments after `<engine>` that run `job` in a fresh container.
+pub fn run_args(_job: &Job, _root: &Path) -> Vec<String> {
+    todo!()
+}
+
+/// The shell script the container runs: `set -e`, a copy of the mounted
+/// working tree, the variables, then the job's script lines.
+pub fn script_text(_job: &Job) -> String {
+    todo!()
+}
+
+/// `xtask ci-container [--engine <name>] [--fresh] [--root <dir>] [JOB...]`.
+pub fn run(_args: impl Iterator<Item = String>) -> ExitCode {
+    todo!()
 }
 
 fn reject_other_keys(
@@ -195,5 +219,62 @@ mod tests {
         let yaml = "default:\n  image: a\n  cache:\n    paths: [x]\nstages: [s]\n\
                     j:\n  stage: s\n  image: a\n  variables: {A: b}\n  script: [x]\n";
         assert!(parse_jobs(yaml).is_ok());
+    }
+
+    fn job() -> Job {
+        Job {
+            name: "linux-glibc".into(),
+            image: "rust:1".into(),
+            variables: vec![("CARGO_HOME".into(), "$CI_PROJECT_DIR/.cargo-home".into())],
+            script: vec!["echo one".into(), "echo two".into()],
+        }
+    }
+
+    #[test]
+    fn the_container_is_fresh_and_sees_the_tree_read_only() {
+        let args = run_args(&job(), Path::new("/work/tree"));
+        assert_eq!(args[0], "run");
+        assert!(args.contains(&"--rm".to_string()), "{args:?}");
+        assert!(args.contains(&"/work/tree:/src:ro".to_string()), "{args:?}");
+    }
+
+    #[test]
+    fn caches_are_named_volumes_per_job_under_the_project_directory() {
+        let args = run_args(&job(), Path::new("/w"));
+        for volume in [
+            "codeless-ci-linux-glibc-cargo:/builds/project/.cargo-home",
+            "codeless-ci-linux-glibc-target:/builds/project/target",
+        ] {
+            assert!(args.contains(&volume.to_string()), "{volume} in {args:?}");
+        }
+    }
+
+    #[test]
+    fn the_image_comes_before_the_script_which_is_the_last_argument() {
+        let args = run_args(&job(), Path::new("/w"));
+        let image = args.iter().position(|a| a == "rust:1").unwrap();
+        assert!(image < args.len() - 1, "{args:?}");
+        assert_eq!(args.last().unwrap(), &script_text(&job()));
+    }
+
+    #[test]
+    fn the_script_stops_at_the_first_failure_copies_the_tree_and_keeps_line_order() {
+        let text = script_text(&job());
+        assert!(text.starts_with("set -e\n"), "{text}");
+        let at = |needle: &str| {
+            text.find(needle)
+                .unwrap_or_else(|| panic!("{needle} in {text}"))
+        };
+        assert!(at("/src") < at("export CARGO_HOME="));
+        assert!(at("export CARGO_HOME=") < at("echo one"));
+        assert!(at("echo one") < at("echo two"));
+        assert!(text.contains("export CARGO_HOME=\"$CI_PROJECT_DIR/.cargo-home\""));
+    }
+
+    #[test]
+    fn the_copy_leaves_out_the_host_cache_directories() {
+        let text = script_text(&job());
+        assert!(text.contains("--exclude=./target"), "{text}");
+        assert!(text.contains("--exclude=./.cargo-home"), "{text}");
     }
 }
