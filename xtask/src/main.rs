@@ -2,6 +2,7 @@
 //! `cargo xtask stress` repeats the timing-sensitive tests pinned to one
 //! CPU, where races that a fast machine always wins show up.
 
+mod container;
 mod fixtures;
 mod licences;
 mod red;
