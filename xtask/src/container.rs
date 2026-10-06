@@ -2,6 +2,12 @@
 
 use yaml_rust2::{Yaml, YamlLoader};
 
+/// Keys a job may have: `stage` is accepted and ignored, the jobs run in
+/// file order.
+const JOB_KEYS: [&str; 4] = ["stage", "image", "variables", "script"];
+/// Keys `default` may have. `cache` is replaced by the named volumes.
+const DEFAULT_KEYS: [&str; 2] = ["image", "cache"];
+
 /// Top-level keys that are not jobs.
 const RESERVED: [&str; 3] = ["default", "variables", "stages"];
 
@@ -22,6 +28,9 @@ pub fn parse_jobs(yaml: &str) -> Result<Vec<Job>, String> {
         .and_then(Yaml::as_hash)
         .ok_or("the file is not a mapping")?;
     let default = root.get(&key("default"));
+    if let Some(default) = default.and_then(Yaml::as_hash) {
+        reject_other_keys("default", default, &DEFAULT_KEYS)?;
+    }
     let default_image = default
         .and_then(|d| d.as_hash())
         .and_then(|d| d.get(&key("image")))
@@ -36,6 +45,7 @@ pub fn parse_jobs(yaml: &str) -> Result<Vec<Job>, String> {
         let body = body
             .as_hash()
             .ok_or_else(|| format!("job `{name}` is not a mapping"))?;
+        reject_other_keys(name, body, &JOB_KEYS)?;
         let image = body
             .get(&key("image"))
             .and_then(Yaml::as_str)
@@ -67,6 +77,24 @@ pub fn parse_jobs(yaml: &str) -> Result<Vec<Job>, String> {
         });
     }
     Ok(jobs)
+}
+
+fn reject_other_keys(
+    owner: &str,
+    map: &yaml_rust2::yaml::Hash,
+    allowed: &[&str],
+) -> Result<(), String> {
+    match map
+        .keys()
+        .filter_map(Yaml::as_str)
+        .find(|k| !allowed.contains(k))
+    {
+        Some(bad) => Err(format!(
+            "`{owner}`: the key `{bad}` is not supported by ci-container (supported: {})",
+            allowed.join(", ")
+        )),
+        None => Ok(()),
+    }
 }
 
 fn key(name: &str) -> Yaml {
