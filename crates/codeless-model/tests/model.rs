@@ -552,3 +552,20 @@ fn a_break_says_whether_it_is_hard_and_other_spans_do_not() {
     let back: Document = serde_json::from_value(v).unwrap();
     assert_eq!(back, doc);
 }
+
+#[test]
+fn is_token_class_accepts_exactly_the_taxonomy() {
+    for class in codeless_model::TOKEN_CLASSES {
+        assert!(codeless_model::is_token_class(class), "{class}");
+    }
+    for class in [
+        "",
+        "token",
+        "token.",
+        "token.bogus",
+        "keyword",
+        "Token.keyword",
+    ] {
+        assert!(!codeless_model::is_token_class(class), "{class}");
+    }
+}
