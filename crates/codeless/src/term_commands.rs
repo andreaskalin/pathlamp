@@ -15,6 +15,7 @@ use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stabi
 use codeless_config::config_file;
 use codeless_core::config_files::{ConfigSpec, load};
 use codeless_core::{Register, Session};
+use codeless_term::mouse::{self, MouseError};
 use codeless_term::suspend::{self, SuspendError};
 use codeless_term::{CapsReport, Overrides, detect, query};
 use schemars::JsonSchema;
@@ -90,6 +91,19 @@ struct NoParams {}
 #[derive(Serialize, JsonSchema)]
 struct Continued {}
 
+#[derive(Deserialize, JsonSchema)]
+struct MouseParams {
+    /// Turn mouse reporting on or off. Omitted: report it unchanged.
+    enabled: Option<bool>,
+}
+
+/// What `term.mouse` reports.
+#[derive(Serialize, JsonSchema)]
+struct MouseState {
+    /// Whether the terminal reports the mouse to codeless now.
+    enabled: bool,
+}
+
 fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.register(
         CommandSpec::new(
@@ -122,7 +136,39 @@ fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .map(|()| Continued {})
                 .map_err(suspend_error)
         },
+    )?;
+    registry.register(
+        CommandSpec::new(
+            "term.mouse",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Reports whether the terminal reports the mouse to codeless \
+             (`enabled`), and with `enabled` turns that on or off: clicks, \
+             drags and the wheel (modes 1000, 1002 and 1006), never every \
+             movement. Turning it on is refused with 1004 \
+             (term.mouse_never) when the session does not use the mouse \
+             (`--mouse=never`, the option `term.mouse`, or a terminal \
+             without mouse reporting); changing it with no terminal \
+             entered is 1006 (term.no_terminal).",
+        ),
+        |params: MouseParams| match params.enabled {
+            None => Ok(MouseState {
+                enabled: mouse::enabled(),
+            }),
+            Some(enabled) => mouse::set(enabled)
+                .map(|enabled| MouseState { enabled })
+                .map_err(mouse_error),
+        },
     )
+}
+
+fn mouse_error(error: MouseError) -> Error {
+    let message = error.to_string();
+    match error {
+        MouseError::Never => Error::unavailable("term.mouse_never", message),
+        MouseError::NotEntered => Error::no_client("term.no_terminal", message),
+        MouseError::Io(_) => Error::unavailable("term.io", message),
+    }
 }
 
 fn suspend_error(error: SuspendError) -> Error {

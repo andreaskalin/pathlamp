@@ -81,6 +81,14 @@ enum CaseMode {
     Smart,
 }
 
+/// The value of `term.mouse`: whether the viewer uses the mouse.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum MouseMode {
+    Auto,
+    Never,
+}
+
 /// One option as `config.list` reports it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OptionInfo {
@@ -170,6 +178,15 @@ impl Options {
             false,
             "Quit at once when the content fits one screen. Not yet in \
              effect.",
+        );
+        options.register(
+            "term.mouse",
+            MouseMode::Auto,
+            "Mouse reporting in the viewer: `auto` turns it on when the \
+             terminal supports it (clicks, drags and the wheel; never \
+             reports of every movement), `never` leaves the mouse to the \
+             terminal or multiplexer for the whole session. `--mouse` \
+             sets it for one run. Read when the viewer starts.",
         );
         options.register(
             "term.alternate_screen",
