@@ -34,6 +34,7 @@ document = [
     ["?", "prompt.open kind=search direction=backward"],
     ["n", "search.next"],
     ["N", "search.prev"],
+    ["- N", "config.toggle name=view.line_numbers"],
     ["&", "search.filter_lines"],
     ["m <char>", "mark.set name={char}"],
     ["' <char>", "mark.jump name={char}"],
