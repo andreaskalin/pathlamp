@@ -255,3 +255,80 @@ fn n_after_a_completed_search_steps_to_the_next_match_without_the_prompt() {
     key(&mut view, "N");
     assert_eq!(ok(&mut view, "view.info", json!({}))["cursor"], first);
 }
+/// Rows of document between the breadcrumbs bar and the status line.
+const DOC: usize = 5;
+
+/// Each document cell marked `R` when drawn reversed, `_` when
+/// underlined, and `.` otherwise, before the row's text.
+fn style_rows(view: &mut EventLoop) -> Vec<String> {
+    let rows = screen(view);
+    (0..DOC)
+        .map(|y| {
+            let marks: String = (0..40u16)
+                .map(|x| {
+                    let style = view
+                        .front_end()
+                        .style_at(x, u16::try_from(y + 1).unwrap())
+                        .unwrap();
+                    if style.reverse {
+                        'R'
+                    } else if style.underline != codeless_theme::Underline::None {
+                        '_'
+                    } else {
+                        '.'
+                    }
+                })
+                .collect();
+            format!("{marks}|{}", rows[y + 1])
+        })
+        .collect()
+}
+
+#[test]
+fn view_render_highlights_every_match_in_the_visible_range() {
+    let mut view = viewing();
+    key(&mut view, "/");
+    insert(&mut view, "para");
+    key(&mut view, "enter");
+    let rows = style_rows(&mut view);
+    // The matches of the visible source lines, from `search.matches`.
+    let shown: Vec<usize> = screen(&mut view)[1..=DOC]
+        .iter()
+        .filter_map(|row| row.strip_prefix("paragraph ")?.trim().parse().ok())
+        .collect();
+    let (first, last) = (shown[0], *shown.last().unwrap());
+    let matches = ok(
+        &mut view,
+        "search.matches",
+        json!({"range": {"start": {"line": 2 * first - 1}, "end": {"line": 2 * last}}}),
+    );
+    let count = matches["matches"].as_array().unwrap().len();
+    assert_eq!(count, shown.len());
+    let reversed: usize = rows
+        .iter()
+        .map(|row| row.split('|').next().unwrap().matches('R').count())
+        .sum();
+    assert_eq!(reversed, 4 * count, "{rows:#?}");
+    insta::assert_snapshot!(rows.join("\n"));
+}
+
+#[test]
+fn the_highlight_goes_with_an_abort_and_stays_after_an_accept() {
+    let mut view = viewing();
+    key(&mut view, "/");
+    insert(&mut view, "para");
+    let marked = |view: &mut EventLoop| {
+        style_rows(view)
+            .iter()
+            .any(|row| row.split('|').next().unwrap().contains('R'))
+    };
+    assert!(marked(&mut view));
+    key(&mut view, "esc");
+    assert!(!marked(&mut view));
+    key(&mut view, "/");
+    insert(&mut view, "para");
+    key(&mut view, "enter");
+    assert!(marked(&mut view));
+    ok(&mut view, "search.clear", json!({}));
+    assert!(!marked(&mut view));
+}
