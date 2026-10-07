@@ -164,6 +164,7 @@ fn take(token: Token) -> Option<Input> {
         Token::Key(key) => Some(Input::Event(Event::Key(key))),
         Token::Paste(text) => Some(Input::Event(Event::Paste(text))),
         Token::Reply(reply) => query::answer(reply).then_some(Input::CapsChanged),
+        // Mouse events reach the caller with the tui track's widgets.
         Token::Mouse(_) | Token::Ignored => None,
     }
 }

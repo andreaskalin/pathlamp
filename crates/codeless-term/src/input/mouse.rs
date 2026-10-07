@@ -1,6 +1,30 @@
-//! SGR mouse reports (`CSI < Cb ; Cx ; Cy M` or `m`), parsed.
+//! SGR mouse reports (`CSI < Cb ; Cx ; Cy M` or `m`, modes 1000, 1002
+//! and 1006 of [`crate::mouse`]), parsed, and folded into gestures.
+//! Pure: bytes in, events out.
 //!
-//! STUB: filled in by the implementation commits.
+//! [`parse_sgr_mouse`] reads one complete report into a
+//! [`MouseReport`]: a press, a motion with a button held, a release or
+//! a wheel turn. The modifier bits of the button code (shift, alt,
+//! ctrl) are dropped: no event depends on them, Ctrl and the wheel
+//! included. A report it does not know, such as a horizontal wheel, a
+//! button code outside the table, a coordinate of 0 or one beyond
+//! `u16`, or anything not exactly one report, is `None`.
+//!
+//! A [`MouseAggregator`] folds the reports into [`MouseEvent`]s: a
+//! press and its release at the same cell are a click, with any
+//! motion between them a drag from the press to the release. The
+//! [`Decoder`](super::Decoder) owns one, so the state of a gesture
+//! lives with the one place every byte of input goes through; the
+//! reports are the unit that is parsed, so a report split over reads
+//! is complete before it is parsed.
+//!
+//! Coordinates. The terminal counts cells from 1, the top left cell
+//! being column 1, row 1. codeless counts lines and columns from 1 as
+//! well (`Pos` in `docs/architecture.md`), so the conversion is the
+//! identity and a [`Cell`] stays 1-based. A cell is a place on the
+//! screen, not in a document: the client maps it to a document
+//! position through its own layout, and subtracts 1 where its drawing
+//! library counts from 0.
 
 /// A mouse button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +52,7 @@ pub enum Wheel {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseReport {
     Press(Button, Cell),
+    /// The mouse moved with the button held.
     Motion(Button, Cell),
     Release(Button, Cell),
     Wheel(Wheel, Cell),
@@ -36,10 +61,12 @@ pub enum MouseReport {
 /// What the mouse did, a gesture at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseEvent {
+    /// Pressed and released at one cell.
     Click {
         button: Button,
         at: Cell,
     },
+    /// Pressed at `from` and released at `to`, another cell.
     Drag {
         button: Button,
         from: Cell,
@@ -51,17 +78,94 @@ pub enum MouseEvent {
     },
 }
 
-/// Parses one complete SGR mouse report.
-pub fn parse_sgr_mouse(_bytes: &[u8]) -> Option<MouseReport> {
-    None
+/// Parses one complete SGR mouse report; see the module documentation.
+pub fn parse_sgr_mouse(bytes: &[u8]) -> Option<MouseReport> {
+    let body = bytes.strip_prefix(b"\x1b[<")?;
+    let (&last, params) = body.split_last()?;
+    let released = match last {
+        b'M' => false,
+        b'm' => true,
+        _ => return None,
+    };
+    let mut numbers = params.split(|byte| *byte == b';').map(number);
+    let code = numbers.next()??;
+    let at = Cell {
+        col: cell_number(numbers.next()??)?,
+        row: cell_number(numbers.next()??)?,
+    };
+    if numbers.next().is_some() {
+        return None;
+    }
+    // Bits 4, 8 and 16 are shift, alt and ctrl.
+    let code = code & !(4 | 8 | 16);
+    let low = code & 3;
+    if code & 64 != 0 {
+        let direction = match (code, released) {
+            (64, false) => Wheel::Up,
+            (65, false) => Wheel::Down,
+            _ => return None,
+        };
+        return Some(MouseReport::Wheel(direction, at));
+    }
+    let button = match low {
+        0 => Button::Left,
+        1 => Button::Middle,
+        2 => Button::Right,
+        _ => return None,
+    };
+    match (code & !3, released) {
+        (0, false) => Some(MouseReport::Press(button, at)),
+        (0, true) => Some(MouseReport::Release(button, at)),
+        (32, false) => Some(MouseReport::Motion(button, at)),
+        _ => None,
+    }
 }
 
-/// Folds reports into gestures.
+/// A decimal number of at most five digits that fits `u16`.
+fn number(digits: &[u8]) -> Option<u16> {
+    if digits.is_empty() || digits.len() > 5 || !digits.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    std::str::from_utf8(digits).ok()?.parse().ok()
+}
+
+/// A coordinate: `None` for 0, as cells are counted from 1.
+fn cell_number(number: u16) -> Option<u16> {
+    (number >= 1).then_some(number)
+}
+
+/// Folds reports into gestures; see the module documentation.
+///
+/// Holds the button pressed and the cell it was pressed at, from the
+/// press to the release. A second press before a release (its release
+/// was lost) starts over; motion or a release of another button than
+/// the one held, or with none held, is nothing.
 #[derive(Debug, Default)]
-pub struct MouseAggregator;
+pub struct MouseAggregator {
+    held: Option<(Button, Cell)>,
+}
 
 impl MouseAggregator {
-    pub fn feed(&mut self, _report: MouseReport) -> Option<MouseEvent> {
-        None
+    /// The gesture `report` completes, if it does.
+    pub fn feed(&mut self, report: MouseReport) -> Option<MouseEvent> {
+        match report {
+            MouseReport::Wheel(direction, at) => Some(MouseEvent::Wheel { direction, at }),
+            MouseReport::Press(button, at) => {
+                self.held = Some((button, at));
+                None
+            }
+            MouseReport::Motion(..) => None,
+            MouseReport::Release(button, to) => {
+                let (held, from) = self.held.take()?;
+                if held != button {
+                    return None;
+                }
+                Some(if from == to {
+                    MouseEvent::Click { button, at: to }
+                } else {
+                    MouseEvent::Drag { button, from, to }
+                })
+            }
+        }
     }
 }

@@ -9,7 +9,11 @@
 //! F1 to F5. A reply to a query is a [`Token::Reply`]; anything else
 //! that is a complete escape sequence (mouse and focus reports, kitty
 //! keys, XTGETTCAP, kitty graphics APC, unknown OSC) is
-//! [`Token::Ignored`] whole. A sequence broken off by a new `ESC` is
+//! [`Token::Ignored`] whole. An SGR mouse report is parsed
+//! ([`parse_sgr_mouse`]) and folded into a gesture by the decoder's
+//! [`MouseAggregator`]: a click, a drag or a wheel turn is a
+//! [`Token::Mouse`], the reports that only start or continue a gesture
+//! are [`Token::Ignored`]. A sequence broken off by a new `ESC` is
 //! dropped up to that `ESC`. Nothing that starts as an escape sequence
 //! ever comes out as typed text.
 //!
@@ -31,6 +35,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+use super::mouse::{MouseAggregator, MouseReport, parse_sgr_mouse};
 use crate::query::{ColorSlot, Reply, Rgb};
 
 const ESC: u8 = 0x1b;
@@ -84,6 +89,7 @@ pub struct Decoder {
     buffer: Vec<u8>,
     paste_limit: usize,
     skip: Option<Skip>,
+    mouse: MouseAggregator,
 }
 
 /// Bytes being dropped as they come.
@@ -110,6 +116,7 @@ impl Decoder {
             buffer: Vec::new(),
             paste_limit: limit,
             skip: None,
+            mouse: MouseAggregator::default(),
         }
     }
 
@@ -220,6 +227,10 @@ impl Iterator for Decoder {
                 self.buffer.drain(..used);
                 Some(token)
             }
+            Step::Mouse(report, used) => {
+                self.buffer.drain(..used);
+                Some(self.mouse.feed(report).map_or(Token::Ignored, Token::Mouse))
+            }
             Step::Incomplete
                 if self.buffer.starts_with(PASTE_START) && self.buffer.len() > self.paste_limit =>
             {
@@ -235,6 +246,9 @@ impl Iterator for Decoder {
 enum Step {
     /// A token, from this many bytes.
     Done(Token, usize),
+    /// A mouse report, from this many bytes: the decoder folds it
+    /// into a gesture.
+    Mouse(MouseReport, usize),
     Incomplete,
 }
 
@@ -336,7 +350,7 @@ fn alt(buffer: &[u8]) -> Step {
             Step::Done(Token::Key(event), used + 1)
         }
         Step::Done(token, used) => Step::Done(token, used + 1),
-        Step::Incomplete => Step::Incomplete,
+        other => other,
     }
 }
 
@@ -501,6 +515,12 @@ fn finish(buffer: &[u8], end: usize) -> Step {
     let (params, intermediates) = body.split_at(split);
     if marker.is_none() && intermediates.is_empty() && params == b"200" && last == b'~' {
         return paste(buffer, used);
+    }
+    if (marker, intermediates) == (Some(b'<'), &b""[..]) && matches!(last, b'M' | b'm') {
+        return match parse_sgr_mouse(&buffer[..used]) {
+            Some(report) => Step::Mouse(report, used),
+            None => Step::Done(Token::Ignored, used),
+        };
     }
     let numbers = numbers(params);
     let token = match (marker, intermediates, last) {
