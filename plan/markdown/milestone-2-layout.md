@@ -52,5 +52,6 @@ codeless render idea-review.md --width 40 --glyphs ascii
 * [x] [Code block frames](milestone-2-layout/code-frames.md) — 3 pts
 * [x] [Themes](milestone-2-layout/themes.md) — 5 pts
 * [x] [Plain rendering](milestone-2-layout/render-plain.md) — 3 pts
+* [ ] [A wrapped spacing mark maps to its source](milestone-2-layout/unmapped-mark.md) — 2 pts (bug, 2026-10-07)
 
-Total: 28 pts
+Total: 30 pts
