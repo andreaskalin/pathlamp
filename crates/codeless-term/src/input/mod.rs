@@ -222,3 +222,24 @@ pub fn quiesce() {
 pub fn discard() -> io::Result<()> {
     tty::discard_input()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crossterm::event::{KeyCode, KeyModifiers};
+
+    #[test]
+    fn a_key_and_a_paste_reach_the_caller_as_events() {
+        let key = crossterm::event::KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
+        assert_eq!(take(Token::Key(key)), Some(Input::Event(Event::Key(key))));
+        assert_eq!(
+            take(Token::Paste("hi".into())),
+            Some(Input::Event(Event::Paste("hi".into())))
+        );
+    }
+
+    #[test]
+    fn what_is_ignored_reaches_nobody() {
+        assert_eq!(take(Token::Ignored), None);
+    }
+}

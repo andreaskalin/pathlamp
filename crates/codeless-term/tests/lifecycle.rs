@@ -123,6 +123,16 @@ fn turning_the_mouse_off_clears_the_modes_once_and_leaving_writes_nothing_more()
 }
 
 #[test]
+fn turning_the_mouse_back_on_writes_the_modes_again() {
+    let bytes = written(&["mouse", "enter", "mouse-off", "mouse-on", "leave"]);
+    assert_eq!(bytes.matches(MOUSE_ON).count(), 2, "{bytes:?}");
+    assert_eq!(bytes.matches(MOUSE_OFF).count(), 2, "{bytes:?}");
+    let off = bytes.find(MOUSE_OFF).unwrap();
+    let again = bytes.rfind(MOUSE_ON).unwrap();
+    assert!(off < again, "{bytes:?}");
+}
+
+#[test]
 fn entering_again_turns_the_mouse_on_again() {
     let bytes = written(&["mouse", "enter", "leave", "enter", "leave"]);
     assert_eq!(bytes.matches(MOUSE_ON).count(), 2, "{bytes:?}");

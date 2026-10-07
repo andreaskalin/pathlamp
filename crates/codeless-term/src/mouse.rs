@@ -145,4 +145,91 @@ mod tests {
         assert_eq!(transition(true, true), None);
         assert_eq!(transition(false, false), None);
     }
+
+    use std::sync::Mutex;
+
+    /// The mouse functions read process-global state: tests that set it
+    /// run one at a time.
+    static GLOBAL: Mutex<()> = Mutex::new(());
+
+    /// Runs `check` with the lifecycle state set as given, none of it
+    /// touching the terminal, and puts the state back to its start.
+    fn with_state(
+        entered: bool,
+        suspended: bool,
+        allowed: bool,
+        mouse: bool,
+        check: impl FnOnce(),
+    ) {
+        let _serial = GLOBAL.lock().unwrap_or_else(|e| e.into_inner());
+        {
+            let mut state = lifecycle::lock();
+            state.entered = entered;
+            state.suspended = suspended;
+            state.mouse_allowed = allowed;
+            state.mouse = mouse;
+        }
+        check();
+        let mut state = lifecycle::lock();
+        state.entered = false;
+        state.suspended = false;
+        state.mouse_allowed = false;
+        state.mouse = false;
+    }
+
+    #[test]
+    fn errors_say_what_is_wrong() {
+        assert_eq!(
+            MouseError::Never.to_string(),
+            "mouse reporting is off for this session"
+        );
+        assert_eq!(
+            MouseError::NotEntered.to_string(),
+            "no terminal is entered: there is no mouse to report"
+        );
+        let io = io::Error::other("pipe closed");
+        assert_eq!(MouseError::Io(io).to_string(), "pipe closed");
+    }
+
+    #[test]
+    fn reporting_is_on_when_wanted_and_a_terminal_is_entered_or_suspended() {
+        with_state(true, false, true, true, || assert!(enabled()));
+        with_state(false, true, true, true, || assert!(enabled()));
+        with_state(true, true, true, true, || assert!(enabled()));
+    }
+
+    #[test]
+    fn reporting_is_off_when_not_wanted_or_no_terminal_is_held() {
+        with_state(false, false, true, true, || assert!(!enabled()));
+        with_state(true, false, true, false, || assert!(!enabled()));
+        with_state(false, true, true, false, || assert!(!enabled()));
+        with_state(false, false, false, false, || assert!(!enabled()));
+    }
+
+    #[test]
+    fn while_suspended_set_changes_what_resuming_turns_on() {
+        with_state(false, true, true, false, || {
+            assert!(set(true).unwrap());
+            assert!(enabled());
+            assert!(!set(false).unwrap());
+            assert!(!enabled());
+        });
+    }
+
+    #[test]
+    fn without_a_terminal_set_is_refused() {
+        with_state(false, false, true, false, || {
+            assert!(matches!(set(true), Err(MouseError::NotEntered)));
+            assert!(matches!(set(false), Err(MouseError::NotEntered)));
+        });
+    }
+
+    #[test]
+    fn a_session_without_the_mouse_refuses_on_but_accepts_off() {
+        with_state(false, true, false, false, || {
+            assert!(matches!(set(true), Err(MouseError::Never)));
+            assert!(!enabled());
+            assert!(!set(false).unwrap());
+        });
+    }
 }

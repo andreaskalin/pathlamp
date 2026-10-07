@@ -238,3 +238,51 @@ proptest! {
         prop_assert_eq!(mice(tokens), whole);
     }
 }
+
+#[test]
+fn shift_alt_and_ctrl_change_nothing_about_a_press_or_a_motion() {
+    // Shift 4, alt 8 and ctrl 16, alone and together.
+    for modifiers in [4, 8, 16, 12, 20, 24, 28] {
+        assert_eq!(
+            parse_sgr_mouse(format!("\x1b[<{modifiers};5;3M").as_bytes()),
+            Some(MouseReport::Press(Button::Left, cell(5, 3))),
+            "{modifiers}"
+        );
+        assert_eq!(
+            parse_sgr_mouse(format!("\x1b[<{};5;3m", 2 + modifiers).as_bytes()),
+            Some(MouseReport::Release(Button::Right, cell(5, 3))),
+            "{modifiers}"
+        );
+        assert_eq!(
+            parse_sgr_mouse(format!("\x1b[<{};6;3M", 32 + modifiers).as_bytes()),
+            Some(MouseReport::Motion(Button::Left, cell(6, 3))),
+            "{modifiers}"
+        );
+        assert_eq!(
+            parse_sgr_mouse(format!("\x1b[<{};10;5M", 64 + modifiers).as_bytes()),
+            Some(MouseReport::Wheel(Wheel::Up, cell(10, 5))),
+            "{modifiers}"
+        );
+    }
+}
+
+#[test]
+fn a_coordinate_is_one_to_five_decimal_digits_that_fit_u16() {
+    let report = |col: &str| parse_sgr_mouse(format!("\x1b[<0;{col};3M").as_bytes());
+    assert_eq!(
+        report("65535"),
+        Some(MouseReport::Press(Button::Left, cell(65535, 3)))
+    );
+    assert_eq!(
+        report("00005"),
+        Some(MouseReport::Press(Button::Left, cell(5, 3)))
+    );
+    assert_eq!(report("65536"), None);
+    // Six digits are too many, even when the value would fit.
+    assert_eq!(report("000005"), None);
+    assert_eq!(report("0000005"), None);
+    // Only digits: `u16::from_str` alone would accept a sign.
+    assert_eq!(report("+5"), None);
+    assert_eq!(report(""), None);
+    assert_eq!(parse_sgr_mouse(b"\x1b[<+0;5;3M"), None);
+}

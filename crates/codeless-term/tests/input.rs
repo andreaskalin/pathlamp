@@ -406,3 +406,8 @@ fn linux_console_function_keys() {
         vec![key(KeyCode::F(1)), key(KeyCode::F(2)), key(KeyCode::F(5))]
     );
 }
+
+#[test]
+fn an_escape_before_a_byte_that_is_no_key_drops_both() {
+    assert_eq!(decode(b"\x1b\xffj"), vec![Token::Ignored, ch('j')]);
+}
