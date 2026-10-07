@@ -354,6 +354,87 @@ fn tab_with_one_candidate_inserts_it_and_lists_nothing() {
     let screen = screen(&mut view);
     assert_eq!(screen.last().unwrap(), ":nav.back");
     assert!(!screen.iter().any(|row| row.contains("nav.breadcrumbs")));
+    assert_eq!(
+        screen.iter().filter(|row| row.contains("nav.back")).count(),
+        1,
+        "only the line holds it, not a candidate row: {screen:?}"
+    );
+}
+
+#[test]
+fn the_candidates_are_in_columns_of_one_width_on_the_row_above_the_line() {
+    let mut view = viewing();
+    key(&mut view, ":");
+    key(&mut view, "n a v . f");
+    key(&mut view, "tab");
+    let screen = screen(&mut view);
+    let rows = screen.len();
+    assert_eq!(screen[rows - 2], "nav.follow   nav.forward");
+    assert_eq!(screen[rows - 1], ":nav.fo");
+}
+
+#[test]
+fn the_cursor_in_the_middle_of_the_line_does_not_repeat_the_character_under_it() {
+    let mut view = viewing();
+    key(&mut view, ":");
+    key(&mut view, "a b c");
+    ok(
+        &mut view,
+        "prompt.edit",
+        json!({"action": "move_char", "direction": "back"}),
+    );
+    assert_eq!(last_row(&mut view), ":abc");
+    ok(
+        &mut view,
+        "prompt.edit",
+        json!({"action": "move_char", "direction": "back"}),
+    );
+    assert_eq!(last_row(&mut view), ":abc");
+}
+
+#[test]
+fn a_line_longer_than_the_screen_leaves_the_last_column_blank() {
+    let mut view = viewing();
+    key(&mut view, ":");
+    insert(&mut view, &"x".repeat(60));
+    ok(
+        &mut view,
+        "prompt.edit",
+        json!({"action": "move_line", "direction": "back"}),
+    );
+    let rows = ok(&mut view, "view.render", json!({}))["lines"].clone();
+    let rows: Vec<String> = serde_json::from_value(rows).unwrap();
+    let last = rows.last().unwrap();
+    // A blank column, the `:`, and the line up to column 38.
+    assert_eq!(last.chars().count(), 39, "{last:?}");
+    assert!(last.ends_with('x'), "{last:?}");
+}
+
+#[test]
+fn opening_the_prompt_again_keeps_the_view_recorded_by_the_first_open() {
+    let mut view = viewing();
+    ok(&mut view, "prompt.open", json!({"kind": "command"}));
+    let before = ok(&mut view, "view.info", json!({}));
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"count": 6, "unit": "line"}),
+    );
+    ok(&mut view, "prompt.open", json!({"kind": "command"}));
+    ok(&mut view, "prompt.abort", json!({}));
+    assert_eq!(ok(&mut view, "view.info", json!({})), before);
+}
+
+#[test]
+fn opening_the_prompt_after_a_closed_search_prompt_leaves_the_search_alone() {
+    let mut view = viewing();
+    ok(&mut view, "prompt.open", json!({"kind": "search"}));
+    insert(&mut view, "paragraph 9");
+    ok(&mut view, "prompt.accept", json!({}));
+    let found = ok(&mut view, "view.info", json!({}));
+    ok(&mut view, "prompt.open", json!({"kind": "command"}));
+    ok(&mut view, "prompt.abort", json!({}));
+    assert_eq!(ok(&mut view, "view.info", json!({})), found);
 }
 
 #[test]

@@ -731,3 +731,44 @@ fn candidate_rows(candidates: &[String], room: usize) -> Vec<String> {
     rows.reverse();
     rows
 }
+
+#[cfg(test)]
+mod tests {
+    use super::candidate_rows;
+
+    fn names(count: usize) -> Vec<String> {
+        (0..count)
+            .map(|n| char::from(b'a' + n as u8).to_string())
+            .collect()
+    }
+
+    #[test]
+    fn candidates_share_the_columns_of_the_widest() {
+        // Width 1 plus 2 spaces: two columns in 6.
+        assert_eq!(candidate_rows(&names(4), 6), ["c  d", "a  b"]);
+        assert_eq!(candidate_rows(&names(3), 9), ["a  b  c"]);
+    }
+
+    #[test]
+    fn the_rows_end_at_the_room_given() {
+        assert_eq!(candidate_rows(&names(2), 5), ["b", "a"]);
+        assert_eq!(candidate_rows(&names(2), 6), ["a  b"]);
+    }
+
+    #[test]
+    fn four_rows_are_whole_and_more_end_in_dots() {
+        assert_eq!(
+            candidate_rows(&names(8), 6),
+            ["g  h", "e  f", "c  d", "a  b"]
+        );
+        assert_eq!(
+            candidate_rows(&names(10), 6),
+            ["g  h ...", "e  f", "c  d", "a  b"]
+        );
+    }
+
+    #[test]
+    fn one_candidate_has_no_dots() {
+        assert_eq!(candidate_rows(&names(1), 6), ["a"]);
+    }
+}

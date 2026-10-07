@@ -468,3 +468,135 @@ fn with_line_numbers_the_highlight_covers_the_match_beside_the_gutter() {
     assert_eq!(marks, expected, "{text:?}");
     assert!(text.starts_with("2 "), "{text:?}");
 }
+
+#[test]
+fn the_prompt_keeps_the_keys_when_the_focus_changes_under_it() {
+    let mut view = headings();
+    ok(&mut view, "pane.open", json!({"name": "toc"}));
+    key(&mut view, "f");
+    ok(&mut view, "pane.close", json!({"name": "toc"}));
+    key(&mut view, "r");
+    assert!(
+        last_row(&mut view).ends_with("&r"),
+        "{:?}",
+        last_row(&mut view)
+    );
+    key(&mut view, "esc");
+    assert!(!last_row(&mut view).starts_with('&'));
+    // The keys are the document's again.
+    let before = top(&mut view);
+    key(&mut view, "down");
+    assert_ne!(top(&mut view), before);
+}
+
+#[test]
+fn opening_the_command_prompt_does_not_clear_a_kept_filter() {
+    let mut view = headings();
+    ok(&mut view, "pane.open", json!({"name": "toc"}));
+    key(&mut view, "f");
+    insert(&mut view, "risk");
+    key(&mut view, "enter");
+    ok(&mut view, "prompt.open", json!({"kind": "command"}));
+    ok(&mut view, "prompt.abort", json!({}));
+    let shown = screen(&mut view);
+    assert!(
+        !shown.iter().any(|row| row.contains("Schedule")),
+        "{shown:?}"
+    );
+}
+
+#[test]
+fn reopening_a_search_the_same_way_keeps_the_session_and_its_origin() {
+    let mut view = viewing();
+    key(&mut view, "/");
+    insert(&mut view, "mark");
+    assert!(top(&mut view) > 0);
+    ok(&mut view, "prompt.open", json!({"kind": "search"}));
+    assert_eq!(top(&mut view), 0, "back at the start, nothing typed");
+    assert_eq!(last_row(&mut view), "/");
+    insert(&mut view, "mark");
+    assert!(top(&mut view) > 0);
+    key(&mut view, "esc");
+    assert_eq!(top(&mut view), 0);
+    assert_eq!(ok(&mut view, "view.info", json!({}))["cursor"], 1);
+}
+
+#[test]
+fn reopening_a_search_the_other_way_looks_the_other_way() {
+    let mut view = viewing();
+    ok(
+        &mut view,
+        "prompt.open",
+        json!({"kind": "search", "direction": "forward"}),
+    );
+    ok(
+        &mut view,
+        "prompt.open",
+        json!({"kind": "search", "direction": "backward"}),
+    );
+    assert!(last_row(&mut view).starts_with('?'));
+    insert(&mut view, "mark");
+    assert!(screen(&mut view).iter().any(|row| row.contains("markless")));
+}
+
+#[test]
+fn a_search_opened_over_the_command_prompt_runs() {
+    let mut view = viewing();
+    ok(&mut view, "prompt.open", json!({"kind": "command"}));
+    ok(&mut view, "prompt.open", json!({"kind": "search"}));
+    insert(&mut view, "mark");
+    assert!(top(&mut view) > 0);
+    ok(&mut view, "prompt.abort", json!({}));
+    assert_eq!(top(&mut view), 0);
+}
+
+#[test]
+fn a_search_opened_over_a_filter_starts_its_own_session() {
+    let mut view = headings();
+    ok(&mut view, "pane.open", json!({"name": "toc"}));
+    ok(&mut view, "prompt.open", json!({"kind": "filter"}));
+    ok(&mut view, "pane.focus", json!({"name": "document"}));
+    ok(&mut view, "prompt.open", json!({"kind": "search"}));
+    insert(&mut view, "log");
+    key(&mut view, "enter");
+    assert_eq!(ok(&mut view, "view.info", json!({}))["cursor"], 13);
+}
+
+#[test]
+fn an_edit_that_leaves_the_line_as_it_was_does_not_search_again() {
+    let mut view = viewing();
+    key(&mut view, "/");
+    insert(&mut view, "mark");
+    ok(&mut view, "view.goto", json!({"target": "bottom"}));
+    let before = ok(&mut view, "view.info", json!({}));
+    ok(
+        &mut view,
+        "prompt.edit",
+        json!({"action": "move_char", "direction": "back"}),
+    );
+    assert_eq!(ok(&mut view, "view.info", json!({})), before);
+}
+
+#[test]
+fn accepting_an_empty_search_ends_it_where_it_started() {
+    let mut view = viewing();
+    key(&mut view, "/");
+    ok(&mut view, "view.goto", json!({"target": "bottom"}));
+    key(&mut view, "enter");
+    assert_eq!(top(&mut view), 0);
+    assert_eq!(
+        dispatch(&mut view, "search.abort", json!({})).unwrap_err()["code"],
+        1002,
+        "no session is left"
+    );
+}
+
+#[test]
+fn accepting_an_empty_find_leaves_a_search_session_alone() {
+    let mut view = headings();
+    ok(&mut view, "pane.open", json!({"name": "toc"}));
+    ok(&mut view, "search.start", json!({"pattern": "risk"}));
+    ok(&mut view, "prompt.open", json!({"kind": "find"}));
+    key(&mut view, "enter");
+    ok(&mut view, "search.abort", json!({}));
+}
