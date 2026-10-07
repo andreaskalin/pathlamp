@@ -928,8 +928,7 @@ pub fn follow(session: &mut Session) {
 
 /// Brings the view's layout options up to date with the session's
 /// configuration: `view.join_lines`, `view.line_numbers` and
-/// `view.code_line_numbers`, as they
-/// stand at start and after `config.set`, `config.toggle` or
+/// `view.code_line_numbers`, as they stand at start and after `config.set`, `config.toggle` or
 /// `config.reload`.
 ///
 /// # Panics

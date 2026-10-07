@@ -77,8 +77,8 @@
 //! `code.block` the code (with its padding). A border line is one unit
 //! that maps to the start of its fence line (unmapped for an indented
 //! block or a missing closing fence); the side borders, padding and
-//! gutter map to nothing; code cells map to the graphemes they show (a tab split over
-//! rows maps its first piece only), so `to_source` is
+//! gutter map to nothing; code cells map to the graphemes they show (a
+//! tab split over rows maps its first piece only), so `to_source` is
 //! never anywhere but on a code character, a fence, or nothing. A line's
 //! `source` is its fence line, or the piece of the code line it shows.
 
