@@ -78,6 +78,9 @@ pub enum MouseEvent {
     },
 }
 
+/// Bits 4, 8 and 16 of the button code: shift, alt and ctrl.
+const MODIFIERS: u16 = 0b1_1100;
+
 /// Parses one complete SGR mouse report; see the module documentation.
 pub fn parse_sgr_mouse(bytes: &[u8]) -> Option<MouseReport> {
     let body = bytes.strip_prefix(b"\x1b[<")?;
@@ -96,8 +99,7 @@ pub fn parse_sgr_mouse(bytes: &[u8]) -> Option<MouseReport> {
     if numbers.next().is_some() {
         return None;
     }
-    // Bits 4, 8 and 16 are shift, alt and ctrl.
-    let code = code & !(4 | 8 | 16);
+    let code = code & !MODIFIERS;
     let low = code & 3;
     if code & 64 != 0 {
         let direction = match (code, released) {

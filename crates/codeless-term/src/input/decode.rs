@@ -256,16 +256,31 @@ fn step(buffer: &[u8]) -> Step {
     if buffer[0] == ESC {
         escape(buffer)
     } else {
-        plain(buffer)
+        plain(buffer).into()
     }
 }
 
-fn key(code: KeyCode, modifiers: KeyModifiers) -> Step {
-    Step::Done(Token::Key(KeyEvent::new(code, modifiers)), 1)
+/// What a key without `ESC` decodes to: never a mouse report.
+enum Plain {
+    Done(Token, usize),
+    Incomplete,
+}
+
+impl From<Plain> for Step {
+    fn from(plain: Plain) -> Step {
+        match plain {
+            Plain::Done(token, used) => Step::Done(token, used),
+            Plain::Incomplete => Step::Incomplete,
+        }
+    }
+}
+
+fn key(code: KeyCode, modifiers: KeyModifiers) -> Plain {
+    Plain::Done(Token::Key(KeyEvent::new(code, modifiers)), 1)
 }
 
 /// A key that does not start with `ESC`.
-fn plain(buffer: &[u8]) -> Step {
+fn plain(buffer: &[u8]) -> Plain {
     match buffer[0] {
         b'\r' => key(KeyCode::Enter, KeyModifiers::NONE),
         b'\t' => key(KeyCode::Tab, KeyModifiers::NONE),
@@ -285,23 +300,23 @@ fn plain(buffer: &[u8]) -> Step {
 
 /// A UTF-8 character; a byte that cannot start or continue one is
 /// dropped.
-fn character(buffer: &[u8]) -> Step {
+fn character(buffer: &[u8]) -> Plain {
     let length = match buffer[0] {
         0x00..=0x7f => 1,
         0xc2..=0xdf => 2,
         0xe0..=0xef => 3,
         0xf0..=0xf4 => 4,
-        _ => return Step::Done(Token::Ignored, 1),
+        _ => return Plain::Done(Token::Ignored, 1),
     };
     let available = &buffer[..length.min(buffer.len())];
     if available[1..]
         .iter()
         .any(|byte| !(0x80..=0xbf).contains(byte))
     {
-        return Step::Done(Token::Ignored, 1);
+        return Plain::Done(Token::Ignored, 1);
     }
     if available.len() < length {
-        return Step::Incomplete;
+        return Plain::Incomplete;
     }
     match std::str::from_utf8(available)
         .ok()
@@ -313,12 +328,12 @@ fn character(buffer: &[u8]) -> Step {
             } else {
                 KeyModifiers::NONE
             };
-            Step::Done(
+            Plain::Done(
                 Token::Key(KeyEvent::new(KeyCode::Char(c), modifiers)),
                 length,
             )
         }
-        None => Step::Done(Token::Ignored, 1),
+        None => Plain::Done(Token::Ignored, 1),
     }
 }
 
@@ -337,7 +352,7 @@ fn escape(buffer: &[u8]) -> Step {
         },
         b'P' => reply_string(buffer, DCS_REPLIES, dcs),
         b'_' => reply_string(buffer, APC_REPLIES, |_| Token::Ignored),
-        ESC => key(KeyCode::Esc, KeyModifiers::NONE),
+        ESC => key(KeyCode::Esc, KeyModifiers::NONE).into(),
         _ => alt(buffer),
     }
 }
@@ -345,13 +360,12 @@ fn escape(buffer: &[u8]) -> Step {
 /// `ESC` and a key: that key with Alt.
 fn alt(buffer: &[u8]) -> Step {
     match plain(&buffer[1..]) {
-        Step::Done(Token::Key(mut event), used) => {
+        Plain::Done(Token::Key(mut event), used) => {
             event.modifiers |= KeyModifiers::ALT;
             Step::Done(Token::Key(event), used + 1)
         }
-        Step::Done(token, used) => Step::Done(token, used + 1),
-        Step::Mouse(report, used) => Step::Mouse(report, used + 1),
-        Step::Incomplete => Step::Incomplete,
+        Plain::Done(token, used) => Step::Done(token, used + 1),
+        Plain::Incomplete => Step::Incomplete,
     }
 }
 
@@ -517,7 +531,10 @@ fn finish(buffer: &[u8], end: usize) -> Step {
     if marker.is_none() && intermediates.is_empty() && params == b"200" && last == b'~' {
         return paste(buffer, used);
     }
-    if (marker, intermediates) == (Some(b'<'), &b""[..]) && matches!(last, b'M' | b'm') {
+    if matches!(
+        (marker, intermediates, last),
+        (Some(b'<'), b"", b'M' | b'm')
+    ) {
         return match parse_sgr_mouse(&buffer[..used]) {
             Some(report) => Step::Mouse(report, used),
             None => Step::Done(Token::Ignored, used),
