@@ -438,3 +438,33 @@ fn find_and_filter_need_a_focused_pane() {
         assert_eq!(error["code"], 1002, "{kind}");
     }
 }
+
+#[test]
+fn with_line_numbers_the_highlight_covers_the_match_beside_the_gutter() {
+    let mut view = viewing_text("alpha\nbeta needle\ngamma\n", "plain.txt");
+    ok(
+        &mut view,
+        "config.toggle",
+        json!({"name": "view.line_numbers"}),
+    );
+    key(&mut view, "/");
+    insert(&mut view, "needle");
+    key(&mut view, "enter");
+    let row = style_rows(&mut view)
+        .into_iter()
+        .find(|row| row.contains("needle"))
+        .unwrap();
+    let (marks, text) = row.split_once('|').unwrap();
+    let start = text.find("needle").unwrap();
+    let expected: String = (0..marks.len())
+        .map(|x| {
+            if (start..start + 6).contains(&x) {
+                'R'
+            } else {
+                '.'
+            }
+        })
+        .collect();
+    assert_eq!(marks, expected, "{text:?}");
+    assert!(text.starts_with("2 "), "{text:?}");
+}
