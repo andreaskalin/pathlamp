@@ -396,10 +396,13 @@ fn keys_resolve_in_the_focused_pane_s_context_and_back_in_the_document_s() {
     let mut event_loop = viewing();
     dispatch(&mut event_loop, "pane.open", json!({"name": "toc"}));
     assert_eq!(fed(&mut event_loop, "f"), "prompt.open kind=filter");
+    // The filter prompt takes the keys until it is closed.
+    fed(&mut event_loop, "esc");
     dispatch(&mut event_loop, "pane.focus", json!({"name": "document"}));
     assert_eq!(fed(&mut event_loop, "f"), "hints.show");
     dispatch(&mut event_loop, "pane.focus", json!({"direction": "next"}));
     assert_eq!(fed(&mut event_loop, "f"), "prompt.open kind=filter");
+    fed(&mut event_loop, "esc");
     dispatch(&mut event_loop, "pane.toggle", json!({"name": "toc"}));
     assert_eq!(fed(&mut event_loop, "f"), "hints.show");
 }
