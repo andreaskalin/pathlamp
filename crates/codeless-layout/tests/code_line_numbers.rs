@@ -339,8 +339,10 @@ proptest! {
         let l = layout(&d, w, &o, Glyphs::Unicode);
         prop_assert_eq!(&layout(&d, w, &o, Glyphs::Unicode), &l, "deterministic");
         for CodeLayout { block, frozen_width } in &l.code_blocks {
+            // The blank line above a block belongs to it; the frame
+            // starts after it.
             let own: Vec<usize> = (0..l.lines.len())
-                .filter(|i| &l.lines[*i].block == block)
+                .filter(|i| &l.lines[*i].block == block && !l.lines[*i].runs.is_empty())
                 .collect();
             prop_assert!(own.len() >= 2);
             for &i in &own[1..own.len() - 1] {
@@ -352,7 +354,11 @@ proptest! {
         }
         prop_assert_eq!(l.code_blocks.len(), if w >= 6 { 2 } else { 0 });
         if !scroll && w >= 6 {
-            for line in l.lines.iter().filter(|x| x.block == "b1" || x.block == "b3") {
+            for line in l
+                .lines
+                .iter()
+                .filter(|x| (x.block == "b1" || x.block == "b3") && !x.runs.is_empty())
+            {
                 prop_assert_eq!(width(line), w);
             }
         }

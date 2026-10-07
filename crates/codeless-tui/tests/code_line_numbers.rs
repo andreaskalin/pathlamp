@@ -170,7 +170,8 @@ fn the_gutter_stays_in_its_columns_while_a_scrolled_block_moves_sideways() {
     let after = body(&mut view);
     assert!(after[0].starts_with("│ 1 "), "{after:?}");
     assert!(!after[0].starts_with("│ 1 abc"), "{after:?}");
-    assert!(after[1].starts_with("│ 2 "), "{after:?}");
+    // The row's code is scrolled away, and view.render trims trailing blanks.
+    assert!(after[1].starts_with("│ 2"), "{after:?}");
     assert_ne!(before[0], after[0], "the code moved");
     assert!(!after[1].contains("short"), "{after:?}");
     ok(&mut view, "view.hscroll", json!({"count": 100_000}));
