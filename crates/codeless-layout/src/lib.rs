@@ -136,6 +136,20 @@ pub struct Layout {
     /// The cascade stage of each table laid out by a stage, in document
     /// order; see [`TableLayout`].
     pub tables: Vec<TableLayout>,
+    /// The numbered framed code blocks, in document order; see
+    /// [`CodeLayout`].
+    pub code_blocks: Vec<CodeLayout>,
+}
+
+/// A code block laid out with a line-number gutter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeLayout {
+    /// The code block's id.
+    pub block: BlockId,
+    /// The cells from the start of every body line through the gutter's
+    /// trailing space, which stay in place when the view scrolls
+    /// horizontally.
+    pub frozen_width: usize,
 }
 
 /// Which stage of the table cascade laid out a table, so a client can
@@ -241,6 +255,10 @@ pub struct LayoutOptions {
     /// the source line endings. Hard breaks always end the line. The
     /// `view.join_lines` option. Part of what makes a layout reusable.
     pub join_lines: bool,
+    /// Whether a framed code block has a line-number gutter inside its
+    /// frame. The `view.code_line_numbers` option. Part of what makes a
+    /// layout reusable.
+    pub code_line_numbers: bool,
 }
 
 impl Default for LayoutOptions {
@@ -252,6 +270,7 @@ impl Default for LayoutOptions {
             width: WidthOptions::default(),
             block_modes: BTreeMap::new(),
             join_lines: true,
+            code_line_numbers: false,
         }
     }
 }
@@ -316,6 +335,7 @@ pub fn layout_blocks(
         lines,
         map: PositionMap::new(units),
         tables,
+        code_blocks: Vec::new(),
     }
 }
 
@@ -374,6 +394,7 @@ pub fn layout_record(
         lines: b.lines,
         map: PositionMap::new(b.units),
         tables: Vec::new(),
+        code_blocks: Vec::new(),
     }
 }
 

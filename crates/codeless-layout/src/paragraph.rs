@@ -57,6 +57,7 @@ mod tests {
             lines: b.lines,
             map: PositionMap::new(b.units),
             tables: Vec::new(),
+            code_blocks: Vec::new(),
         }
     }
 
