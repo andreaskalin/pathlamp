@@ -199,9 +199,6 @@ fn text(value: &Value) -> String {
 pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, rows: u16) {
     let room = usize::from(width.saturating_sub(1));
     let body = usize::from(rows.saturating_sub(1));
-    if room == 0 || body == 0 {
-        return;
-    }
     let help = &view.help;
     let visible = help.visible();
     let at = visible.iter().position(|&i| i == help.cursor).unwrap_or(0);
