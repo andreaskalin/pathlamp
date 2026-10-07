@@ -1,0 +1,168 @@
+//! The content of the help screen: the bindings of `keys.effective`
+//! joined with the descriptions of `rpc.discover` by command name,
+//! grouped by context the way the generated cheat sheet is
+//! (`keys.effective format=markdown`): a section per context, a row
+//! per distinct command string, its keys (aliases) together.
+//!
+//! Pure: it takes what the two commands returned and does no I/O.
+
+/// One binding of a context, as `keys.effective` lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Binding {
+    /// The key sequence in canonical notation.
+    pub keys: String,
+    /// The bound command string.
+    pub command: String,
+    /// The layer it comes from: `base`, `profile:<name>` or `user`.
+    pub origin: String,
+}
+
+/// A row of a section: one command string and every key that runs it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub keys: Vec<String>,
+    /// The bound command string.
+    pub command: String,
+    pub origins: Vec<String>,
+    /// The first sentence of the command's description; `None` when
+    /// `rpc.discover` does not know the command.
+    pub summary: Option<String>,
+}
+
+/// The text shown for a command `rpc.discover` does not describe.
+pub const NO_DESCRIPTION: &str = "(no description)";
+
+impl Entry {
+    /// The row as one line: the keys, the command string, the summary.
+    pub fn text(&self) -> String {
+        todo!()
+    }
+}
+
+/// A context and its rows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Section {
+    pub context: String,
+    pub entries: Vec<Entry>,
+}
+
+/// The first sentence of a command's description, on one line.
+pub fn summary(description: &str) -> String {
+    let _ = description;
+    todo!()
+}
+
+/// Joins the bindings of each context (own bindings only, in the order
+/// given) with the command descriptions `(name, description)`.
+pub fn sections(
+    contexts: &[(String, Vec<Binding>)],
+    descriptions: &[(String, String)],
+) -> Vec<Section> {
+    let _ = (contexts, descriptions);
+    todo!()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn binding(keys: &str, command: &str, origin: &str) -> Binding {
+        Binding {
+            keys: keys.into(),
+            command: command.into(),
+            origin: origin.into(),
+        }
+    }
+
+    fn described() -> Vec<(String, String)> {
+        vec![
+            (
+                "view.scroll".into(),
+                "Scrolls the view.  Takes a `unit`.".into(),
+            ),
+            ("pane.toggle".into(), "Opens or closes a pane".into()),
+        ]
+    }
+
+    #[test]
+    fn the_summary_is_the_first_sentence_on_one_line() {
+        assert_eq!(
+            summary("Scrolls the\n   view. Takes a unit."),
+            "Scrolls the view."
+        );
+        assert_eq!(summary("No full stop"), "No full stop");
+        assert_eq!(summary("Ends here."), "Ends here.");
+        assert_eq!(
+            summary("Uses e.g.x like this. More."),
+            "Uses e.g.x like this."
+        );
+        assert_eq!(summary(""), "");
+    }
+
+    #[test]
+    fn aliases_of_a_command_string_share_a_row_and_are_joined_by_command_name() {
+        let contexts = vec![(
+            "document".to_owned(),
+            vec![
+                binding("j", "view.scroll unit=line", "profile:vi"),
+                binding("down", "view.scroll unit=line", "base"),
+                binding("f1", "pane.toggle name=help", "base"),
+            ],
+        )];
+        let sections = sections(&contexts, &described());
+        assert_eq!(sections.len(), 1);
+        assert_eq!(sections[0].context, "document");
+        assert_eq!(
+            sections[0].entries,
+            [
+                Entry {
+                    keys: vec!["j".into(), "down".into()],
+                    command: "view.scroll unit=line".into(),
+                    origins: vec!["profile:vi".into(), "base".into()],
+                    summary: Some("Scrolls the view.".into()),
+                },
+                Entry {
+                    keys: vec!["f1".into()],
+                    command: "pane.toggle name=help".into(),
+                    origins: vec!["base".into()],
+                    summary: Some("Opens or closes a pane".into()),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_command_nobody_describes_is_kept_without_a_summary() {
+        let contexts = vec![("toc".to_owned(), vec![binding("z", "no.such", "user")])];
+        let sections = sections(&contexts, &described());
+        assert_eq!(sections[0].entries[0].summary, None);
+        assert!(sections[0].entries[0].text().contains(NO_DESCRIPTION));
+    }
+
+    #[test]
+    fn every_context_gets_a_section_in_the_order_given_even_when_empty() {
+        let contexts = vec![
+            ("document".to_owned(), vec![]),
+            ("toc".to_owned(), vec![binding("t", "view.scroll", "base")]),
+        ];
+        let names: Vec<_> = sections(&contexts, &described())
+            .into_iter()
+            .map(|s| s.context)
+            .collect();
+        assert_eq!(names, ["document", "toc"]);
+    }
+
+    #[test]
+    fn the_text_of_a_row_names_keys_command_and_summary() {
+        let entry = Entry {
+            keys: vec!["j".into(), "down".into()],
+            command: "view.scroll unit=line".into(),
+            origins: vec!["base".into()],
+            summary: Some("Scrolls the view.".into()),
+        };
+        assert_eq!(
+            entry.text(),
+            "j, down  view.scroll unit=line - Scrolls the view."
+        );
+    }
+}
