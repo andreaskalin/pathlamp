@@ -325,3 +325,46 @@ fn suspending_clears_the_modes_and_resuming_turns_them_on_again() {
         "{bytes:?}"
     );
 }
+
+const ALT_SCREEN_LEAVE: &str = "\x1b[?1049l";
+
+#[test]
+fn ctl_term_mouse_toggles_without_leaving_the_alternate_screen() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--session m4");
+    let mouse = |args: &[&str]| scratch.ctl_result("m4", &[&["term.mouse"], args].concat());
+    let count = |sequence: &str| written(&harness).matches(sequence).count();
+
+    // Reporting state writes nothing.
+    assert_eq!(mouse(&[]), json!({ "enabled": true }));
+    assert_eq!(count(MOUSE_OFF), 0);
+    assert_eq!(count(MOUSE_ON), 1);
+
+    assert_eq!(mouse(&["enabled=false"]), json!({ "enabled": false }));
+    harness
+        .wait_for_output(
+            |bytes| String::from_utf8_lossy(bytes).contains(MOUSE_OFF),
+            TIMEOUT,
+        )
+        .unwrap();
+    // The second one is a no-op that succeeds.
+    assert_eq!(mouse(&["enabled=false"]), json!({ "enabled": false }));
+    assert_eq!(mouse(&[]), json!({ "enabled": false }));
+    assert_eq!(count(MOUSE_OFF), 1);
+
+    // Back on: exactly the startup request, never 1003.
+    assert_eq!(mouse(&["enabled=true"]), json!({ "enabled": true }));
+    harness
+        .wait_for_output(
+            |bytes| String::from_utf8_lossy(bytes).matches(MOUSE_ON).count() == 2,
+            TIMEOUT,
+        )
+        .unwrap();
+    assert_eq!(mouse(&["enabled=true"]), json!({ "enabled": true }));
+    assert_eq!(count(MOUSE_ON), 2);
+    assert_eq!(count(MOUSE_OFF), 1);
+    let bytes = written(&harness);
+    assert!(!bytes.contains("1003"), "{bytes:?}");
+    assert!(!bytes.contains(ALT_SCREEN_LEAVE), "{bytes:?}");
+    quit(&harness);
+}
