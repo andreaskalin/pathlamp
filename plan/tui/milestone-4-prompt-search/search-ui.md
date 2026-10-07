@@ -37,26 +37,26 @@ commit to it.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("prompt.open", {kind:"search", direction:"forward"})`
+- [x] `dispatch("prompt.open", {kind:"search", direction:"forward"})`
       then `prompt.edit action=insert text="markless"` one character
       at a time each triggers `search.update`, and `view.info`'s top
       line changes to bring the first match into view before the full
       pattern is typed, if an earlier prefix already matches.
-- [ ] `keys.feed keys="/"`, typed characters, `keys.feed keys="enter"`
+- [x] `keys.feed keys="/"`, typed characters, `keys.feed keys="enter"`
       leaves the document at the accepted match and pushes a history
       entry, verified via `nav.history`.
-- [ ] `keys.feed keys="/"`, typed characters, `keys.feed keys="esc"`
+- [x] `keys.feed keys="/"`, typed characters, `keys.feed keys="esc"`
       restores the exact pre-search location and view via `view.info`,
       matching `search.abort`'s own guarantee.
-- [ ] `view.render` highlights every match in the visible range
+- [x] `view.render` highlights every match in the visible range
       distinctly from unmatched text, checked against `search.matches`
       for that range, in an insta snapshot.
-- [ ] `keys.feed keys="/"` with a pane focused dispatches
+- [x] `keys.feed keys="/"` with a pane focused dispatches
       `prompt.open kind=find`; with the document focused it dispatches
       `prompt.open kind=search direction=forward`. (Moved from tui 3's
       pane-filter; `f` likewise opens `prompt.open kind=filter` in a
       pane.)
-- [ ] `keys.feed keys="n"` after a completed search calls `search.next`,
+- [x] `keys.feed keys="n"` after a completed search calls `search.next`,
       observed as a changed cursor location without reopening the
       prompt (no `prompt.open` call recorded).
 
