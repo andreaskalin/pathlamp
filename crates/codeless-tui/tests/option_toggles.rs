@@ -92,6 +92,15 @@ fn get(event_loop: &mut EventLoop, name: &str) -> Value {
     ok(event_loop, "config.get", json!({ "name": name }))
 }
 
+/// Types `keys` as the terminal client would: one key event each.
+fn press(event_loop: &mut EventLoop, keys: &str) {
+    for key in keys.split_whitespace() {
+        let key = codeless_keymap::parse(key).unwrap();
+        event_loop.sender().send(Event::Key(key)).unwrap();
+        event_loop.turn().unwrap();
+    }
+}
+
 const NAME: &str = "view.line_numbers";
 
 #[test]
@@ -154,14 +163,16 @@ fn the_gutter_is_as_wide_as_the_highest_line_number_and_right_aligned() {
 }
 
 #[test]
-fn a_wrapped_source_line_is_numbered_once() {
-    let long = format!("{}\nshort\n", "x".repeat(50));
+fn a_line_wider_than_the_text_column_is_cut_inside_it_and_scrolls_beside_the_gutter() {
+    let long = format!("{}END\nshort\n", "x".repeat(47));
     let mut view = viewing_file("long.rs", &long);
     ok(&mut view, "config.toggle", json!({"name": NAME}));
     let shown = rows(&mut view);
     assert_eq!(shown[0], format!("1 {}", "x".repeat(38)));
-    assert_eq!(shown[1], format!("  {}", "x".repeat(12)));
-    assert_eq!(shown[2], "2 short");
+    assert_eq!(shown[1], "2 short");
+    ok(&mut view, "view.hscroll", json!({"count": 12}));
+    let scrolled = rows(&mut view);
+    assert_eq!(scrolled[0], format!("1 {}END", "x".repeat(35)));
 }
 
 #[test]
@@ -200,25 +211,24 @@ fn the_toggle_keys_take_the_same_path_as_the_command() {
         assert_eq!(rows(&mut view)[0], " 1 let v1 = 1;", "{profile}");
         ok(&mut view, "keys.feed", json!({ "keys": keys }));
         assert_eq!(get(&mut view, NAME), json!(false), "{profile}");
+        press(&mut view, keys);
+        assert_eq!(get(&mut view, NAME), json!(true), "{profile}, typed");
     }
 }
 
 #[test]
 fn a_toggle_key_names_the_option_and_its_new_value_in_the_status_line() {
     let mut view = viewing();
+    view.view_mut().set_path(Some("a.rs".into()));
     ok(&mut view, "keys.profile", json!({"name": "vi"}));
-    ok(&mut view, "keys.feed", json!({"keys": "#"}));
-    assert!(
-        status(&mut view).contains("view.line_numbers: on"),
-        "{}",
-        status(&mut view)
-    );
-    ok(&mut view, "keys.feed", json!({"keys": "#"}));
-    assert!(
-        status(&mut view).contains("view.line_numbers: off"),
-        "{}",
-        status(&mut view)
-    );
+    press(&mut view, "#");
+    let line = status(&mut view);
+    assert!(line.contains("view.line_numbers: on"), "{line}");
+    assert_eq!(rows(&mut view)[0], " 1 let v1 = 1;");
+    press(&mut view, "#");
+    let line = status(&mut view);
+    assert!(line.contains("view.line_numbers: off"), "{line}");
+    assert_eq!(rows(&mut view)[0], "let v1 = 1;");
 }
 
 #[test]

@@ -13,7 +13,8 @@
 //!   what a resize does at the size it has now, and the next present is
 //!   a full one.
 //! * Keys that resolve to commands report how those ran: a failure
-//!   sets the status line's message, a success clears it.
+//!   sets the status line's message, a success clears it, except that
+//!   `config.toggle` names the option and its new value.
 //! * A present renders the view once and hands it to the client, which
 //!   writes only what changed, or everything after a resume or resize.
 //!
@@ -62,6 +63,8 @@ impl FrontEnd for Client {
             view_of(session).set_message(Some(error.message().to_owned()));
         } else if let Some(url) = external(ran) {
             view_of(session).set_message(Some(url));
+        } else if let Some(told) = toggled(ran) {
+            view_of(session).set_message(Some(told));
         } else if !ran.is_empty() {
             view_of(session).set_message(None);
         }
@@ -132,6 +135,19 @@ fn external(ran: &[Ran]) -> Option<String> {
     (result["kind"] == "external")
         .then(|| result["url"].as_str().map(str::to_owned))
         .flatten()
+}
+
+/// What a key's last command toggled, when it was `config.toggle`: the
+/// option and its new value, as `view.line_numbers: on`.
+fn toggled(ran: &[Ran]) -> Option<String> {
+    let (command, Ok(value)) = ran.last()? else {
+        return None;
+    };
+    let mut words = command.split_whitespace();
+    (words.next()? == "config.toggle").then_some(())?;
+    let name = words.find_map(|word| word.strip_prefix("name="))?;
+    let state = if value.as_bool()? { "on" } else { "off" };
+    Some(format!("{name}: {state}"))
 }
 
 fn view_of(session: &mut Session) -> &mut ViewState {

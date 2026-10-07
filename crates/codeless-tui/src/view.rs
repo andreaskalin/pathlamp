@@ -93,6 +93,8 @@ macro_rules! show_document {
                 whole.text.line_count(),
             )
         }));
+        $view.source = serde_json::to_value(document.kind)
+            .is_ok_and(|kind| kind == "source" || kind == "text");
         $view.record_layout = Some(Box::new(move |block: &str, line: usize, width: usize| {
             let mut stack: Vec<_> = document.blocks.iter().collect();
             let table = loop {
@@ -140,8 +142,18 @@ pub(crate) struct DocView {
     /// scroll override of each table and code block (`view.wrap`),
     /// kept while the same revision of the document is shown.
     pub(crate) options: LayoutOptions,
-    /// The columns the layout is made for; 0 without a client.
+    /// The columns the layout is made for, the gutter included; 0
+    /// without a client.
     width: usize,
+    /// Whether the document is source code or plain text, a document of
+    /// line blocks: those have line numbers. (`doc.open` makes every file
+    /// that is not markdown `text` until `codeless-source` exists.)
+    source: bool,
+    /// Whether line numbers are on (`view.line_numbers`).
+    pub(crate) numbered: bool,
+    /// The columns of the line-number gutter the layout was made
+    /// without: 0 unless the document is source and numbered.
+    pub(crate) gutter: usize,
     /// The document as the session told it, `id` and `revision`;
     /// `None` for one a client opened itself, or none.
     identity: Option<(String, u64)>,
@@ -272,6 +284,7 @@ impl DocView {
         self.document = None;
         self.record_layout = None;
         self.record = false;
+        self.source = false;
         self.options.block_modes.clear();
         self.identity = None;
         self.path = None;
@@ -290,8 +303,16 @@ impl DocView {
             (Some(document), Some(width)) => document(usize::from(width), &self.options),
             _ => (Layout::default(), 0),
         };
+        self.gutter = 0;
+        if let (true, Some(document), Some(width)) =
+            (self.numbered && self.source, &self.document, width)
+        {
+            self.gutter = crate::gutter::width(self.source_lines);
+            let text = usize::from(width).saturating_sub(self.gutter).max(1);
+            self.layout = document(text, &self.options).0;
+        }
         let widest = self.layout.lines.iter().map(line_width).max().unwrap_or(0);
-        self.max_hscroll = widest.saturating_sub(usize::from(width.unwrap_or(0)));
+        self.max_hscroll = widest.saturating_sub(self.width.saturating_sub(self.gutter));
     }
 
     /// The columns at the start of `line` that stay in place when the
@@ -771,6 +792,26 @@ impl ViewState {
         }
     }
 
+    /// Lays both views out with the line-number gutter on or off
+    /// (`view.line_numbers`), when that changes, and puts the active
+    /// view back on the source lines it showed.
+    pub(crate) fn set_line_numbers(&mut self, numbered: bool) {
+        if self.area.numbered == numbered {
+            return;
+        }
+        self.area.numbered = numbered;
+        self.dir.numbered = numbered;
+        let rows = self.active_rows().ok();
+        let position = self.active().position();
+        self.relayout();
+        if let (Some(rows), Some(position)) = (rows, position) {
+            let hscroll = self.active().hscroll;
+            let shown = self.active_mut();
+            shown.show_line(position.line, Some(position.top_line), rows);
+            shown.hscroll = hscroll.min(shown.max_hscroll);
+        }
+    }
+
     /// The attached client's size, or error `1006` for a view command.
     pub(crate) fn client_size(&self) -> Result<Size, Error> {
         self.size.ok_or_else(|| {
@@ -858,7 +899,7 @@ pub fn follow(session: &mut Session) {
 }
 
 /// Brings the view's layout options up to date with the session's
-/// configuration: `view.join_lines`, as it stands at start and after
+/// configuration: `view.join_lines` and `view.line_numbers`, as they stands at start and after
 /// `config.set`, `config.toggle` or `config.reload`.
 ///
 /// # Panics
@@ -871,6 +912,12 @@ pub(crate) fn follow_config(session: &mut Session) {
         .and_then(|value| value.as_bool())
         .unwrap_or(true);
     view_state(session).set_join_lines(join);
+    let numbered = session
+        .dispatch("config.get", json!({ "name": "view.line_numbers" }))
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    view_state(session).set_line_numbers(numbered);
 }
 
 fn view_state(session: &mut Session) -> &mut ViewState {
@@ -923,7 +970,9 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
         None => (&area.layout, area.top, area.hscroll),
     };
     let lines = layout.lines.iter().enumerate().skip(top);
-    let left = size.width - view.panes.document_width(size.width);
+    let pane = size.width - view.panes.document_width(size.width);
+    let gutter = if record.is_none() { area.gutter } else { 0 };
+    let left = pane + u16::try_from(gutter).unwrap_or(0);
     let hint_style = cell_style(&Style {
         bold: true,
         reverse: true,
@@ -965,6 +1014,11 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
         };
     let avail = usize::from(size.width - left);
     for (y, (index, line)) in (0..rows).zip(lines) {
+        if gutter > 0 {
+            let previous = index.checked_sub(1).and_then(|i| layout.lines.get(i));
+            let place = (pane, y, gutter);
+            crate::gutter::draw(&mut buffer, &view.theme, place, line, previous);
+        }
         let width = line_width(line);
         if hscroll == 0 || width <= avail {
             paint(&mut buffer, left, y, size.width, index, line);

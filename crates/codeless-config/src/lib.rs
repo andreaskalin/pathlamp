@@ -156,7 +156,7 @@ impl Options {
         options.register(
             "view.line_numbers",
             false,
-            "Show line numbers in the view. Not yet in effect.",
+            "Show line numbers in the view (`-N`): a numbered gutter for a source or text file; a markdown file has none. Flip it with `- N` (less) or `#` (vi, emacs), or `config.toggle`.",
         );
         options.register(
             "view.raw_control",

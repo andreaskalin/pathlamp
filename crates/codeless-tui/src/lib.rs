@@ -39,6 +39,7 @@ pub mod client;
 mod cursor;
 mod dir_pane;
 pub mod front_end;
+mod gutter;
 mod hints;
 mod history;
 mod hscroll;
