@@ -350,7 +350,8 @@ fn alt(buffer: &[u8]) -> Step {
             Step::Done(Token::Key(event), used + 1)
         }
         Step::Done(token, used) => Step::Done(token, used + 1),
-        other => other,
+        Step::Mouse(report, used) => Step::Mouse(report, used + 1),
+        Step::Incomplete => Step::Incomplete,
     }
 }
 
