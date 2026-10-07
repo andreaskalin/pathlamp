@@ -224,6 +224,28 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 Updated 2026-10-07, fourth phase-3 session.
 
+**2026-10-07, later:** tui 6 line-numbers merged and ticked
+(split roles: Sonnet red tests, Opus implementation). New option
+`view.code_line_numbers` (off by default, `config.toggle`): a gutter
+inside a code block's frame, drawn by `codeless-layout`, unmapped in
+the position map; `Layout::code_blocks` (`CodeLayout`) gives its frozen
+width, which the client's `frozen_width` reads alongside tables. A
+gutter that would leave the code under two columns is not drawn
+(entry with `frozen_width` 0). The story's `sel.get` criterion stays in
+tui 5's mouse-selection; here it is checked on the position map. Two
+red-test mistakes were fixed by the orchestrator (a block owns the blank
+line above it; `view.render` trims trailing blanks). Mutants on the
+diff: 51, 4 survivors killed by tests. **tui 6 now waits only for its
+demo.**
+
+**Layout bug** (below): bug story
+`plan/markdown/milestone-2-layout/unmapped-mark.md` (2 pts, plan totals
+updated) on branch `markdown/m2-unmapped-mark`, worktree
+`../codeless-wt/unmapped-mark`. Its red commit `0dc7fb6` passes
+`cargo xtask red`; **waiting for Andreas's red check**, then a second
+agent implements without editing the test. The branch is based on
+9c6770c; rebase on `main` before implementing.
+
 **2026-10-07:** term 4 and tui 4 have all stories merged and ticked;
 both milestones wait only for their demo (as do tui 8 and core 4).
 Andreas had no time for demos today. Merged: mouse-events (SGR
@@ -408,8 +430,8 @@ which-key line (now possible with core 3); messages stay until the next
 key; help screen is tui 4 (`F1`, `g ?`); zellij takes
 `alt-n`/`alt-p`/`alt-<`/`alt->`.
 
-**Next:** demos of term 4, tui 4, tui 8 and core 4 (Andreas); the
-layout bug above; tui 6 line numbers; core 5; term 3 (⚠️ checklist);
+**Next:** demos of term 4, tui 4, tui 6, tui 8 and core 4 (Andreas);
+the layout bug (red check by Andreas); core 5; term 3 (⚠️ checklist);
 then tui 5 (⚠️).
 
 Standing items:
