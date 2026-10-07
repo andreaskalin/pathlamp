@@ -253,6 +253,40 @@ fn a_scrolled_numbered_block_keeps_long_lines_whole_after_the_gutter() {
     assert_eq!(l.code_blocks[0].frozen_width, 4);
 }
 
+#[test]
+fn a_scrolled_numbered_frame_is_as_wide_as_its_rows() {
+    let line = "let very_long_line = compute(argument_one, argument_two, argument_three);";
+    let mut o = numbered();
+    o.block_modes.insert("b1".to_string(), BlockMode::Scroll);
+    let l = lay_with(&format!("```\n{line}\n```"), 30, &o);
+    let widths: Vec<usize> = l.lines.iter().map(width).collect();
+    assert_eq!(widths, vec![line.len() + 6; 3]);
+}
+
+#[test]
+fn a_short_scrolled_block_grows_its_frame_to_fit_the_gutter() {
+    let md = format!("```\n{}```", "a\n".repeat(10));
+    let mut o = numbered();
+    o.block_modes.insert("b1".to_string(), BlockMode::Scroll);
+    let t = texts(&lay_with(&md, 6, &o));
+    assert_eq!(t[0], "┌───────┐");
+    assert_eq!(t[1], row("1", 2, "a", 9));
+    assert_eq!(t[10], row("10", 2, "a", 9));
+}
+
+#[test]
+fn a_gutter_that_does_not_fit_is_not_drawn_and_freezes_nothing() {
+    let l = lay_at(&fenced(10), 7);
+    assert_eq!(text(&l.lines[1]), "│ l1  │");
+    assert_eq!(
+        l.code_blocks,
+        vec![CodeLayout {
+            block: "b1".to_string(),
+            frozen_width: 0,
+        }]
+    );
+}
+
 fn at(l: &Layout, line: usize, col: usize) -> Option<usize> {
     l.map.to_source(Cell { line, col })
 }
