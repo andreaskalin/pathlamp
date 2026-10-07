@@ -133,6 +133,17 @@ or `--set view.join_lines=false` for one run. In a running viewer,
 `config.set`, `config.toggle` and `config.reload` lay the document out
 again, on the source line it showed.
 
+### Line numbers
+
+`view.line_numbers = true` (or `-N`) draws a numbered gutter in front of
+a source or plain-text file: the source line numbers, right-aligned in as
+many digits as the last line has, then a space. The text column is that
+much narrower, and the gutter stays put when the view scrolls sideways.
+A markdown document has none. In a running viewer, `- N` (less profile)
+or `#` (vi and emacs) flips the option and the status line says
+`view.line_numbers: on` or `off`; it applies to the document shown and
+to those opened afterwards, not to one file only.
+
 ## Inspecting
 
 ```bash
