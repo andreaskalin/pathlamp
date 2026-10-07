@@ -52,6 +52,7 @@ pub mod prompt;
 mod record;
 mod redraw;
 mod resize;
+mod search_marks;
 mod status;
 mod style;
 mod toc;

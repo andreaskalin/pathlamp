@@ -1,0 +1,117 @@
+//! Search highlighting: the matches of the visible lines, drawn
+//! reversed.
+//!
+//! The core knows the matches as source ranges (`search.matches`). After
+//! each dispatch [`refresh`] asks for those of the source the visible
+//! layout lines show, and keeps them in the view; [`paint`] maps them
+//! to cells through the layout's position map, so wrapped lines, tabs
+//! and wide characters mark exactly the cells of the matched text, and
+//! markup that renders nothing marks nothing. The marks follow the
+//! core's: `search.clear` and `search.abort` empty them.
+
+use std::ops::Range;
+
+use codeless_core::Session;
+use codeless_layout::Cell;
+use ratatui::buffer::Buffer;
+use ratatui::style::Modifier;
+use serde_json::{Value, json};
+
+use crate::view::{ViewState, line_width};
+
+/// Asks the session for the matches in the lines the view shows and
+/// keeps them for [`paint`]. None while no document is shown or no
+/// search has matches.
+pub(crate) fn refresh(session: &mut Session) {
+    let range = {
+        let Some(view) = session.state_mut::<ViewState>() else {
+            return;
+        };
+        view.marks.clear();
+        visible_source(view)
+    };
+    let Some((start, end)) = range else { return };
+    let params = json!({ "range": { "start": { "offset": start }, "end": { "offset": end } } });
+    let Ok(found) = session.dispatch("search.matches", params) else {
+        return;
+    };
+    let marks = ranges(&found);
+    if let Some(view) = session.state_mut::<ViewState>() {
+        view.marks = marks;
+    }
+}
+
+/// The source offsets the visible layout lines span.
+fn visible_source(view: &ViewState) -> Option<(usize, usize)> {
+    let area = view.area();
+    if area.record_view().is_some() {
+        return None;
+    }
+    let rows = view.doc_rows().ok()?;
+    let lines = area.layout.lines.get(area.top..)?;
+    let first = lines.first()?;
+    let last = lines.get(rows.saturating_sub(1)).or(lines.last())?;
+    Some((first.source.start.offset, last.source.end.offset))
+}
+
+fn ranges(found: &Value) -> Vec<Range<usize>> {
+    let offset = |m: &Value, end: &str| usize::try_from(m["range"][end]["offset"].as_u64()?).ok();
+    found["matches"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| Some(offset(m, "start")?..offset(m, "end")?))
+        .collect()
+}
+
+/// Draws the marks over the document rows already in `buffer`: the
+/// document starts at column `left`, `rows` rows from row 0.
+pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16) {
+    if view.marks.is_empty() {
+        return;
+    }
+    let area = view.area();
+    if area.record_view().is_some() {
+        return;
+    }
+    let avail = usize::from(buffer.area.width.saturating_sub(left));
+    let lines = area.layout.lines.iter().enumerate().skip(area.top);
+    for (y, (index, line)) in (0..rows).zip(lines) {
+        let width = line_width(line);
+        let scrolled = area.hscroll > 0 && width > avail;
+        let frozen = if scrolled {
+            area.frozen_width(line).min(avail)
+        } else {
+            0
+        };
+        for col in 0..width {
+            let cell = Cell { line: index, col };
+            let Some(offset) = area.layout.map.to_source(cell) else {
+                continue;
+            };
+            if !marked(&view.marks, offset) {
+                continue;
+            }
+            let shown = if !scrolled || col < frozen {
+                Some(col)
+            } else {
+                col.checked_sub(area.hscroll).filter(|&c| c >= frozen)
+            };
+            let Some(x) = shown.and_then(|c| u16::try_from(c).ok()) else {
+                continue;
+            };
+            if usize::from(x) < avail
+                && let Some(target) = buffer.cell_mut((left + x, y))
+            {
+                target.modifier.insert(Modifier::REVERSED);
+            }
+        }
+    }
+}
+
+/// Whether `offset` is inside one of `marks`, which are in source
+/// order and do not overlap.
+fn marked(marks: &[Range<usize>], offset: usize) -> bool {
+    let after = marks.partition_point(|m| m.start <= offset);
+    after > 0 && offset < marks[after - 1].end
+}

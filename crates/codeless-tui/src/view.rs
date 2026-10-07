@@ -427,7 +427,7 @@ impl Position {
 }
 
 /// The display width of a layout line in columns.
-fn line_width(line: &Line) -> usize {
+pub(crate) fn line_width(line: &Line) -> usize {
     line.runs
         .iter()
         .map(|run| ratatui::text::Span::raw(run.text.as_str()).width())
@@ -462,6 +462,9 @@ pub struct ViewState {
     pub(crate) pending: String,
     /// Whether the `hints` context is on the session's key stack.
     pub(crate) hints_applied: bool,
+    /// The search matches among the visible lines, as source ranges
+    /// ([`crate::search_marks`]).
+    pub(crate) marks: Vec<std::ops::Range<usize>>,
     /// The open prompt, as the status row draws it.
     pub(crate) prompt: Option<crate::prompt::PromptLine>,
     /// The keys hint labels are made of.
@@ -504,6 +507,7 @@ impl Default for ViewState {
             crumbs: Crumbs::default(),
             pending: String::new(),
             hints_applied: false,
+            marks: Vec::new(),
             prompt: None,
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
             message: None,
@@ -1039,6 +1043,7 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
             avail - frozen,
         );
     }
+    crate::search_marks::paint(view, &mut buffer, left, size.height.saturating_sub(1));
     if size.height > 0 {
         crate::status::draw(view, &mut buffer, size.height - 1);
         crate::prompt::draw(view, &mut buffer, size.height - 1);

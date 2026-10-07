@@ -73,6 +73,7 @@ impl FrontEnd for Client {
     fn dispatched(&mut self, session: &mut Session) -> bool {
         view::follow(session);
         view::follow_config(session);
+        crate::search_marks::refresh(session);
         report_view(session);
         crate::breadcrumbs::refresh(session);
         // Hints sit on top of the pane layer's entry, which pops only its
