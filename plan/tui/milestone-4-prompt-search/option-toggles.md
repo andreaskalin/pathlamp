@@ -28,7 +28,8 @@ way less's `-N` works, without opening the configuration file.
   the options this story's key binding covers.
 * Keys (Andreas, 2026-10-07): `- N` in the less profile, as in less;
   `#` in the vi and emacs profiles, where `-` opens the directory pane.
-* An unknown option name is error -32602, not a silent no-op, so a
+* An unknown option name is error 1001 (`docs/command-signatures.md`;
+  -32602 is a non-boolean option), not a silent no-op, so a
   typo in a key binding or a user command fails loudly.
 * The toggle is per-session, not per-document: turning line numbers on
   applies to every source document opened afterwards, matching less's
@@ -47,7 +48,7 @@ way less's `-N` works, without opening the configuration file.
 - [ ] A second `config.toggle` call with the same name flips it back,
       verified via `config.get`.
 - [ ] `dispatch("config.toggle", {name:"not_a_real_option"})` returns
-      error -32602, and `config.list` shows no such option was added.
+      error 1001, and `config.list` shows no such option was added.
 - [ ] `keys.feed` for the bound toggle key produces the same
       `config.get` result as the direct dispatch, proving the key and
       the command take the same path.
