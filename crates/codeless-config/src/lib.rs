@@ -159,6 +159,14 @@ impl Options {
             "Show line numbers in the view (`-N`): a numbered gutter for a source or text file; a markdown file has none. Flip it with `- N` (less) or `#` (vi, emacs), or `config.toggle`.",
         );
         options.register(
+            "view.code_line_numbers",
+            false,
+            "Number the lines of a fenced or indented code block in a \
+             markdown file: a gutter inside its frame, counted from 1, \
+             that stays put while the block scrolls sideways. Flip it with \
+             `config.toggle`.",
+        );
+        options.register(
             "view.raw_control",
             false,
             "Allow raw control characters through at the display level \
