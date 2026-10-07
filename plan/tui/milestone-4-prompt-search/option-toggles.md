@@ -40,16 +40,16 @@ way less's `-N` works, without opening the configuration file.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("config.toggle", {name:"view.line_numbers"})` followed
+- [x] `dispatch("config.toggle", {name:"view.line_numbers"})` followed
       by `config.get name="view.line_numbers"` shows the value flipped
       from its default.
-- [ ] `view.render` on a source-code fixture shows a numbered gutter
+- [x] `view.render` on a source-code fixture shows a numbered gutter
       after the toggle and none before it.
-- [ ] A second `config.toggle` call with the same name flips it back,
+- [x] A second `config.toggle` call with the same name flips it back,
       verified via `config.get`.
-- [ ] `dispatch("config.toggle", {name:"not_a_real_option"})` returns
+- [x] `dispatch("config.toggle", {name:"not_a_real_option"})` returns
       error 1001, and `config.list` shows no such option was added.
-- [ ] `keys.feed` for the bound toggle key produces the same
+- [x] `keys.feed` for the bound toggle key produces the same
       `config.get` result as the direct dispatch, proving the key and
       the command take the same path.
 
