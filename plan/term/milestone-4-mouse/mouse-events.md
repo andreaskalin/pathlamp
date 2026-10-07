@@ -37,15 +37,15 @@ two off.
 
 ## Acceptance criteria
 
-- [ ] A left-click SGR sequence at column 5, row 3 parses to a click
+- [x] A left-click SGR sequence at column 5, row 3 parses to a click
       event with cell (5, 3) and the left button.
-- [ ] A drag sequence (press, motion while pressed, release) parses to
+- [x] A drag sequence (press, motion while pressed, release) parses to
       a single drag event with correct from/to cells.
-- [ ] Wheel-up and wheel-down SGR sequences parse to the corresponding
+- [x] Wheel-up and wheel-down SGR sequences parse to the corresponding
       wheel events with no button state.
-- [ ] Harness test: an SGR mouse sequence fed one byte at a time still
+- [x] Harness test: an SGR mouse sequence fed one byte at a time still
       parses to the correct event once complete.
-- [ ] A malformed SGR sequence (truncated, or an unrecognised button
+- [x] A malformed SGR sequence (truncated, or an unrecognised button
       code) returns `None` rather than panicking, exercised by a
       property test over randomly truncated valid sequences.
 
