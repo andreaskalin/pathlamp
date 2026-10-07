@@ -33,19 +33,19 @@ trusting a document that might be stale.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("pane.toggle", {name:"help"})` opens the pane; a
+- [x] `dispatch("pane.toggle", {name:"help"})` opens the pane; a
       second call with the same name closes it, matching the toc and
       dir panes' own toggle behaviour.
-- [ ] The pane's rendered content, via `view.render`, includes an entry
+- [x] The pane's rendered content, via `view.render`, includes an entry
       for every command that `keys.effective` binds in the active
       profile, with its key sequence and its `rpc.discover` summary.
-- [ ] A command bound in the profile but missing from `rpc.discover` (a
+- [x] A command bound in the profile but missing from `rpc.discover` (a
       fixture gap) is never silently omitted from the pane; the test
       asserts it is either shown or the build fails the underlying
       consistency check, not both silently passing.
-- [ ] `keys.feed keys="f1"` and `keys.feed keys="g ?"` both open the
+- [x] `keys.feed keys="f1"` and `keys.feed keys="g ?"` both open the
       help pane in the vi profile.
-- [ ] `keys.feed keys="/"` while the help pane is focused searches the
+- [x] `keys.feed keys="/"` while the help pane is focused searches the
       pane's text, leaving the underlying document's search state
       untouched, verified via `search.matches` on the document.
 

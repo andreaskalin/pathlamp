@@ -60,7 +60,7 @@ first match as you type; `esc` returns to where you were.
 * [x] [Completion](milestone-4-prompt-search/completion.md) — 5 pts
 * [x] [Command prompt](milestone-4-prompt-search/command-prompt.md) — 3 pts
 * [x] [Search prompt](milestone-4-prompt-search/search-ui.md) — 5 pts
-* [ ] [Help screen](milestone-4-prompt-search/help.md) — 3 pts
+* [x] [Help screen](milestone-4-prompt-search/help.md) — 3 pts
 * [x] [Option toggles](milestone-4-prompt-search/option-toggles.md) — 2 pts
 
 Total: 23 pts
