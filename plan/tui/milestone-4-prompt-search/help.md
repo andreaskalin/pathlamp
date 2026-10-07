@@ -24,10 +24,9 @@ trusting a document that might be stale.
 * `/` inside the help pane searches the pane's own text, the same rule
   as any other pane (`tui/milestone-3`'s design note: "`/` in a pane
   searches the pane, not the document").
-* This story adds the `f1` and `g ?` (vi) / `f1` and `ctrl-h m` (emacs)
-  bindings to `pane.toggle name=help`, since `f1` is reserved as a safe
-  key by the base layer (`keys/milestone-2`) but was not yet bound to
-  anything.
+* `f1` (base layer) and `g ?` (vi) open the help pane. Emacs's
+  `ctrl-h m` is not bound: the keymap lint reserves `ctrl-h`, which
+  terminals send as backspace (amended 2026-10-07); emacs has `f1`.
 * Out of scope: a printable or exportable form of the cheat sheet —
   that is `keys/milestone-3`'s `keymap-docs` story, which produces the
   on-disk markdown this pane's content structurally matches.

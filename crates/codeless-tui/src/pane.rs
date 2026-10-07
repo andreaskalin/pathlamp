@@ -616,9 +616,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (-1 the last). The cursor stops at the first and the last \
              entry. \
              Returns the entry it is on, `index`. Only the `history` and \
-             `help` panes have a cursor of its own: error 1002 \
-             (pane.no_cursor) for the others, and (pane.no_focus) with no `name` while the document \
-             has focus. Error -32602 (pane.unknown, pane.not_open, \
+             `help` panes have a cursor of their own: error 1002 \
+             (pane.no_cursor) for the others, and (pane.no_focus) with no \
+             `name` while the document has focus. Error -32602 (pane.unknown, pane.not_open, \
              pane.bad_move) for a name that is no pane, a pane that is not \
              open, or neither `direction` nor `index`.",
         ),
