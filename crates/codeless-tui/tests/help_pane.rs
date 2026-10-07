@@ -22,6 +22,10 @@ fn caps() -> Caps {
 }
 
 fn viewing() -> EventLoop {
+    viewing_sized(400, 400)
+}
+
+fn viewing_sized(width: u16, height: u16) -> EventLoop {
     static RUNS: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
         "codeless-tui-help-{}-{}",
@@ -41,10 +45,7 @@ fn viewing() -> EventLoop {
         .collect();
     std::fs::write(&path, text).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
-    let size = Size {
-        width: 400,
-        height: 400,
-    };
+    let size = Size { width, height };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
     event_loop
         .open(path.to_str().unwrap(), Glyphs::Unicode)
@@ -373,4 +374,145 @@ fn slash_in_the_pane_searches_the_pane_and_leaves_the_search_of_the_document_alo
     assert_eq!(marked.len(), 1, "{marked:?}");
     assert!(marked[0].to_lowercase().contains("scroll"), "{marked:?}");
     assert_eq!(ok(&mut view, "search.matches", json!({})), before);
+}
+
+/// The row of the marked line on screen, with the rows of the pane's
+/// body: the lines of `view.render` from below the title to above the
+/// status line.
+fn marked_on_screen(view: &mut EventLoop, height: usize) -> (usize, usize) {
+    let lines: Vec<String> =
+        serde_json::from_value(ok(view, "view.render", json!({}))["lines"].clone()).unwrap();
+    let body: Vec<usize> = (2..height - 1).collect();
+    let at = body
+        .iter()
+        .position(|&y| lines[y].starts_with('>'))
+        .expect("a marked row on screen");
+    (at, body.len())
+}
+
+#[test]
+fn filter_keeps_one_heading_for_each_context_with_a_match() {
+    let mut view = viewing();
+    open(&mut view);
+    ok(&mut view, "pane.filter", json!({"text": "pane."}));
+    let shown = rows(&mut view);
+    let headings: Vec<&str> = shown
+        .iter()
+        .map(|r| heading(r))
+        .filter(|r| CONTEXTS.contains(r))
+        .collect();
+    assert!(headings.contains(&"document"), "{shown:#?}");
+    let mut once = headings.clone();
+    once.dedup();
+    assert_eq!(headings, once, "{shown:#?}");
+    // Each heading is followed by a row, the first one of its context.
+    for (i, row) in shown.iter().enumerate() {
+        if CONTEXTS.contains(&heading(row)) {
+            let next = shown.get(i + 1).expect("a row after the heading");
+            assert!(!CONTEXTS.contains(&heading(next)), "{shown:#?}");
+        }
+    }
+    let rows_of_document = shown
+        .iter()
+        .skip(1)
+        .take_while(|r| !CONTEXTS.contains(&heading(r)))
+        .count();
+    assert!(rows_of_document > 1, "{shown:#?}");
+}
+
+#[test]
+fn filter_keeps_the_cursor_on_the_line_it_is_on_when_that_still_matches() {
+    let mut view = viewing();
+    open(&mut view);
+    let found = ok(
+        &mut view,
+        "pane.find",
+        json!({"text": "pane.toggle name=history"}),
+    );
+    assert!(found["index"].as_u64().unwrap() > 2);
+    ok(&mut view, "pane.filter", json!({"text": "pane.toggle"}));
+    let marked: Vec<String> = rows(&mut view)
+        .into_iter()
+        .filter(|r| r.starts_with('>'))
+        .collect();
+    assert_eq!(marked.len(), 1, "{marked:?}");
+    assert!(marked[0].contains("pane.toggle name=history"), "{marked:?}");
+}
+
+#[test]
+fn find_goes_on_from_the_cursor_in_either_direction() {
+    let mut view = viewing();
+    open(&mut view);
+    let first = ok(&mut view, "pane.find", json!({"text": "pane.toggle"}))["index"]
+        .as_u64()
+        .unwrap();
+    let second = ok(&mut view, "pane.find", json!({"text": "pane.toggle"}))["index"]
+        .as_u64()
+        .unwrap();
+    assert!(second > first, "{first} then {second}");
+    let back = ok(
+        &mut view,
+        "pane.find",
+        json!({"text": "pane.toggle", "direction": "prev"}),
+    )["index"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(back, first);
+}
+
+#[test]
+fn pane_move_counts_from_the_cursor() {
+    let mut view = viewing();
+    open(&mut view);
+    for expected in 1..=3 {
+        assert_eq!(
+            ok(&mut view, "pane.move", json!({"direction": "next"}))["index"],
+            expected
+        );
+    }
+    assert_eq!(
+        ok(&mut view, "pane.move", json!({"direction": "prev"}))["index"],
+        2
+    );
+}
+
+#[test]
+fn focusing_the_open_pane_again_keeps_its_cursor() {
+    let mut view = viewing();
+    open(&mut view);
+    ok(&mut view, "pane.move", json!({"index": 3}));
+    ok(&mut view, "pane.focus", json!({"name": "help"}));
+    assert_eq!(
+        ok(&mut view, "pane.move", json!({"direction": "next"}))["index"],
+        4
+    );
+}
+
+#[test]
+fn the_body_scrolls_to_keep_the_cursor_in_the_middle() {
+    let height = 23;
+    let mut view = viewing_sized(400, height);
+    open(&mut view);
+    ok(&mut view, "pane.move", json!({"index": 30}));
+    let (at, body) = marked_on_screen(&mut view, usize::from(height));
+    assert_eq!(body % 2, 0, "{body}");
+    assert_eq!(at, body / 2, "{body} rows");
+}
+
+#[test]
+fn the_cursor_line_alone_is_drawn_in_the_cursor_style() {
+    let height = 23;
+    let mut view = viewing_sized(400, height);
+    open(&mut view);
+    ok(&mut view, "pane.move", json!({"index": 3}));
+    let (at, body) = marked_on_screen(&mut view, usize::from(height));
+    let bold: Vec<bool> = (0..body)
+        .map(|i| {
+            view.front_end()
+                .style_at(5, u16::try_from(i + 2).unwrap())
+                .is_some_and(|style| style.bold)
+        })
+        .collect();
+    let expected: Vec<bool> = (0..body).map(|i| i == at).collect();
+    assert_eq!(bold, expected);
 }
