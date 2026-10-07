@@ -28,6 +28,31 @@
 //! hard wrap at `W` columns (0 counts as 1), class `code.block` only, no
 //! borders and no label. No text is ever dropped.
 //!
+//! With [`code_line_numbers`] a framed block is numbered:
+//! a body row is the left border, a space, the gutter, the code, a space
+//! and the right border. The gutter is the code line's number, counted
+//! from 1 in the block, right-aligned in as many columns as the block's
+//! highest number needs, and a space; a wrapped continuation row has
+//! blanks there. The code's room shrinks by the gutter; the frame keeps
+//! its width and its top and bottom borders. A gutter that would leave
+//! the code under two columns is not drawn (scrolled, the frame grows to
+//! fit it instead). Each block numbered at a framing width is listed in
+//! [`code_blocks`] with the cells, containers' prefix included,
+//! that stay in place when the view scrolls sideways: through the
+//! gutter, or none without it.
+//!
+//! ```text
+//! ┌ rust ────────────┐
+//! │ 1 fn main() {    │
+//! │ 2     let answer │
+//! │    = 42;         │
+//! │ 3 }              │
+//! └──────────────────┘
+//! ```
+//!
+//! [`code_line_numbers`]: crate::LayoutOptions::code_line_numbers
+//! [`code_blocks`]: crate::Layout::code_blocks
+//!
 //! # Content
 //!
 //! A fenced block's code is the source lines between its fences (all of
@@ -47,18 +72,19 @@
 //!
 //! # Classes and mapping
 //!
-//! `code.frame` is every border glyph, `code.lang` the language label and
+//! `code.frame` is every border glyph, `code.lang` the language label,
+//! `rule` the gutter (as the gutter of a source document) and
 //! `code.block` the code (with its padding). A border line is one unit
 //! that maps to the start of its fence line (unmapped for an indented
-//! block or a missing closing fence); the side borders and padding map to
-//! nothing; code cells map to the graphemes they show (a tab split over
+//! block or a missing closing fence); the side borders, padding and
+//! gutter map to nothing; code cells map to the graphemes they show (a tab split over
 //! rows maps its first piece only), so `to_source` is
 //! never anywhere but on a code character, a fence, or nothing. A line's
 //! `source` is its fence line, or the piece of the code line it shows.
 
 use crate::builder::Builder;
 use crate::map::Unit;
-use crate::{BlockMode, Glyphs, Run};
+use crate::{BlockMode, CodeLayout, Glyphs, Run};
 use codeless_model::{Block, BlockKind};
 use codeless_text::{graphemes, sanitise};
 
@@ -68,6 +94,7 @@ const MIN_FRAME: usize = 6;
 const CODE: &str = "code.block";
 const FRAME: &str = "code.frame";
 const LANG: &str = "code.lang";
+const GUTTER: &str = "rule";
 
 /// One rendered grapheme: text, display cells and source range.
 #[derive(Debug, Clone)]
@@ -103,16 +130,43 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         .map(|cells| cells.iter().map(|c| c.width).sum::<usize>())
         .max()
         .unwrap_or(0);
-    // Scrolled, the frame grows to the longest line instead of wrapping it.
+    // Numbered when the layout width frames the block; the gutter is
+    // drawn when it leaves the code a frame's minimum room.
+    let numbered = b.numbers_code() && width >= MIN_FRAME;
+    let digits = code.len().max(1).to_string().len();
+    let gutter = if numbered { digits + 1 } else { 0 };
+    // Scrolled, the frame grows to the longest line instead of wrapping
+    // it, and to the gutter's room.
     let width = if scroll {
-        width.max(longest + 4)
+        let least = if numbered { MIN_FRAME + gutter } else { 0 };
+        width.max(longest + 4 + gutter).max(least)
     } else {
         width
     };
     let framed = width >= MIN_FRAME;
-    let room = if framed { width - 4 } else { width.max(1) };
+    let gutter = if width >= MIN_FRAME + gutter {
+        gutter
+    } else {
+        0
+    };
+    let room = if framed {
+        width - 4 - gutter
+    } else {
+        width.max(1)
+    };
     let room = if scroll { room.max(longest) } else { room };
     let id = block.id.as_str();
+    if numbered {
+        let frozen_width = if gutter > 0 {
+            b.context_width() + 2 + gutter
+        } else {
+            0
+        };
+        b.code_blocks.push(CodeLayout {
+            block: block.id.clone(),
+            frozen_width,
+        });
+    }
 
     if framed {
         let label = lang
@@ -122,9 +176,20 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         let range = open.unwrap_or((start, start));
         frame_line(b, id, width, glyphs, Some(&label), open.is_some(), range);
     }
-    for (&(s, e), cells) in code.iter().zip(rendered) {
-        for (cells, from, to) in rows(wrap(cells, room), s, e) {
-            body_line(b, id, &cells, (from, to), framed.then_some((room, glyphs)));
+    for (n, (&(s, e), cells)) in code.iter().zip(rendered).enumerate() {
+        for (i, (cells, from, to)) in rows(wrap(cells, room), s, e).into_iter().enumerate() {
+            let side = framed.then(|| {
+                let number = (gutter > 0).then(|| {
+                    let shown = if i == 0 {
+                        (n + 1).to_string()
+                    } else {
+                        String::new()
+                    };
+                    format!("{shown:>digits$} ")
+                });
+                (room, glyphs, number)
+            });
+            body_line(b, id, &cells, (from, to), side);
         }
     }
     if framed {
@@ -418,24 +483,34 @@ fn unmapped(units: &mut Vec<Unit>, col: &mut usize, width: usize) {
 }
 
 /// One row of code: `cells` shown from source `span`. Framed, it has the
-/// borders and padding around the code, which fills `room` columns.
+/// borders and padding around the code, which fills `room` columns, and
+/// the gutter's text, if numbered, before the code.
 fn body_line(
     b: &mut Builder<'_>,
     id: &str,
     cells: &[Cell],
     span: Span,
-    framed: Option<(usize, Glyphs)>,
+    framed: Option<(usize, Glyphs, Option<String>)>,
 ) {
     let used: usize = cells.iter().map(|c| c.width).sum();
-    let code: String = cells.iter().map(|c| c.text.as_str()).collect();
+    let mut code: String = cells.iter().map(|c| c.text.as_str()).collect();
     let mut units = Vec::new();
     let mut runs = Vec::new();
     let mut col = 0;
-    let side = framed.map(|(room, glyphs)| (room, frame_glyphs(glyphs).vertical));
-    if let Some((_, v)) = side {
+    let side = framed.map(|(room, glyphs, number)| (room, frame_glyphs(glyphs).vertical, number));
+    if let Some((_, v, number)) = &side {
         runs.push(run(v.to_string(), FRAME));
         unmapped(&mut units, &mut col, 1);
         unmapped(&mut units, &mut col, 1);
+        // The padding is code; the gutter after it is not.
+        match number {
+            Some(number) => {
+                runs.push(run(" ".to_string(), CODE));
+                runs.push(run(number.clone(), GUTTER));
+                unmapped(&mut units, &mut col, number.len());
+            }
+            None => code.insert(0, ' '),
+        }
     }
     for c in cells {
         units.push(Unit {
@@ -446,9 +521,9 @@ fn body_line(
         col += c.width;
     }
     match side {
-        Some((room, v)) => {
+        Some((room, v, _)) => {
             let fill = room - used + 1;
-            runs.push(run(format!(" {code}{}", " ".repeat(fill)), CODE));
+            runs.push(run(format!("{code}{}", " ".repeat(fill)), CODE));
             unmapped(&mut units, &mut col, fill);
             runs.push(run(v.to_string(), FRAME));
             unmapped(&mut units, &mut col, 1);

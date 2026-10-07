@@ -35,7 +35,7 @@
 
 use crate::map::Unit;
 use crate::wrap::{Item, wrap_items};
-use crate::{BlockId, Glyphs, LayoutOptions, Line, Run, TableLayout};
+use crate::{BlockId, CodeLayout, Glyphs, LayoutOptions, Line, Run, TableLayout};
 use codeless_text::{Range, TextStore, graphemes, next_tab_stop, sanitise, width_of};
 
 /// Text at the start of a wrapped line that is not from the source.
@@ -79,6 +79,7 @@ pub(crate) struct Builder<'a> {
     pub lines: Vec<Line>,
     pub units: Vec<Vec<Unit>>,
     pub tables: Vec<TableLayout>,
+    pub code_blocks: Vec<CodeLayout>,
     open: Option<Open>,
 }
 
@@ -97,6 +98,7 @@ impl<'a> Builder<'a> {
             lines: Vec::new(),
             units: Vec::new(),
             tables: Vec::new(),
+            code_blocks: Vec::new(),
             open: None,
         }
     }
@@ -119,6 +121,12 @@ impl<'a> Builder<'a> {
     /// ([`crate::LayoutOptions::join_lines`]).
     pub fn joins_lines(&self) -> bool {
         self.options.join_lines
+    }
+
+    /// Whether a framed code block has a line-number gutter
+    /// ([`crate::LayoutOptions::code_line_numbers`]).
+    pub fn numbers_code(&self) -> bool {
+        self.options.code_line_numbers
     }
 
     /// The glyph set markers, bars and frames are drawn with.

@@ -307,6 +307,7 @@ pub fn layout_blocks(
     let mut lines = Vec::new();
     let mut units = Vec::new();
     let mut tables = Vec::new();
+    let mut code_blocks = Vec::new();
     for (index, block) in document.blocks.iter().enumerate() {
         if wanted.contains(block.id.as_str()) {
             let mut b = Builder::new(&document.text, options.clone(), width);
@@ -318,6 +319,7 @@ pub fn layout_blocks(
             lines.append(&mut b.lines);
             units.append(&mut b.units);
             tables.append(&mut b.tables);
+            code_blocks.append(&mut b.code_blocks);
         } else if let (Some(prev), Some(indices)) = (previous, reusable.get(block.id.as_str())) {
             for &i in indices {
                 lines.push(prev.lines[i].clone());
@@ -329,13 +331,19 @@ pub fn layout_blocks(
                     .filter(|t| top_level(&t.block) == block.id)
                     .cloned(),
             );
+            code_blocks.extend(
+                prev.code_blocks
+                    .iter()
+                    .filter(|c| top_level(&c.block) == block.id)
+                    .cloned(),
+            );
         }
     }
     Layout {
         lines,
         map: PositionMap::new(units),
         tables,
-        code_blocks: Vec::new(),
+        code_blocks,
     }
 }
 
