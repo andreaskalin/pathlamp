@@ -78,7 +78,7 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     let lines = area.layout.lines.iter().enumerate().skip(area.top);
     for (y, (index, line)) in (0..rows).zip(lines) {
         let width = line_width(line);
-        let scrolled = area.hscroll > 0 && width > avail;
+        let scrolled = width > avail;
         let frozen = if scrolled {
             area.frozen_width(line).min(avail)
         } else {
@@ -100,9 +100,7 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
             let Some(x) = shown.and_then(|c| u16::try_from(c).ok()) else {
                 continue;
             };
-            if usize::from(x) < avail
-                && let Some(target) = buffer.cell_mut((left + x, y))
-            {
+            if let Some(target) = buffer.cell_mut((left + x, y)) {
                 target.modifier.insert(Modifier::REVERSED);
             }
         }
