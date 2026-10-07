@@ -116,6 +116,12 @@ fn screen(view: &mut EventLoop) -> Vec<String> {
     serde_json::from_value(ok(view, "view.render", json!({}))["lines"].clone()).unwrap()
 }
 
+/// The last row of the screen, without the blank column the status
+/// line starts with.
+fn last_row(view: &mut EventLoop) -> String {
+    screen(view).pop().unwrap().trim_start().to_owned()
+}
+
 #[test]
 fn each_typed_character_updates_the_search_and_moves_the_view_to_the_first_match() {
     let mut view = viewing();
@@ -167,7 +173,7 @@ fn a_backward_search_starts_from_the_cursor_and_looks_back() {
     );
     insert(&mut view, "mark");
     assert!(screen(&mut view).iter().any(|row| row.contains("markless")));
-    let last = screen(&mut view).pop().unwrap();
+    let last = last_row(&mut view);
     assert!(last.starts_with('?'), "{last:?}");
 }
 
@@ -198,7 +204,7 @@ fn enter_with_no_match_keeps_the_prompt_open() {
     key(&mut view, "/");
     key(&mut view, "z");
     key(&mut view, "enter");
-    assert!(screen(&mut view).last().unwrap().starts_with('/'));
+    assert!(last_row(&mut view).starts_with('/'));
     key(&mut view, "esc");
     assert_eq!(top(&mut view), 0);
 }
@@ -221,7 +227,7 @@ fn esc_restores_the_location_and_view_from_before_the_search() {
     key(&mut view, "esc");
     assert_eq!(ok(&mut view, "view.info", json!({})), before);
     assert_eq!(history_len(&mut view), history);
-    assert!(!screen(&mut view).last().unwrap().starts_with('/'));
+    assert!(!last_row(&mut view).starts_with('/'));
 }
 
 #[test]
@@ -363,7 +369,7 @@ fn slash_opens_the_find_prompt_in_a_pane_and_the_search_prompt_in_the_document()
     ok(&mut view, "pane.open", json!({"name": "toc"}));
     let fed = key(&mut view, "/");
     assert!(fed.to_string().contains("kind=find"), "{fed}");
-    assert!(screen(&mut view).last().unwrap().starts_with('/'));
+    assert!(last_row(&mut view).starts_with('/'));
     key(&mut view, "esc");
     let fed = key(&mut view, "f");
     assert!(fed.to_string().contains("kind=filter"), "{fed}");

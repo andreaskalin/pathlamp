@@ -15,6 +15,10 @@
 //! (`method key=value ...`, as `codeless ctl` takes it) and runs it, a
 //! failure staying on the status line with the prompt open and the line
 //! as typed; `prompt.abort` closes the prompt and puts the view back.
+//! `prompt.open kind=search`, `find` and `filter` open the prompts of
+//! the [`search`] submodule, which hand the line to the core's search
+//! session or to the focused pane.
+//!
 //! While a prompt is open the `prompt` key context is on top of the
 //! stack ([`apply`], [`release`]) and the prompt is drawn on the last
 //! row ([`draw`]), the candidates of the last `tab` and the message
@@ -35,6 +39,8 @@ use crate::status::{clean, ellipsis, text_width, truncate_left};
 use crate::style::cell_style;
 use crate::view::{Position, ViewState};
 
+mod search;
+
 /// Which prompt is open, and so which history ring it recalls from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PromptKind {
@@ -43,6 +49,10 @@ pub enum PromptKind {
     Command,
     /// The `/` and `?` search prompt.
     Search,
+    /// The `/` prompt of a pane: finds an entry of its list.
+    Find,
+    /// The `f` prompt of a pane: filters its list.
+    Filter,
 }
 
 /// The prompt line, its kill ring and the history rings.
@@ -62,6 +72,15 @@ pub struct PromptState {
     open: bool,
     /// Where the view was when the prompt opened, while it is open.
     origin: Option<Origin>,
+    /// For a search prompt: whether it looks backward (`?`).
+    backward: bool,
+    /// What the open `search` or `filter` prompt last handed to
+    /// `search.update` or `pane.filter`: the line, when it is in effect.
+    applied_text: String,
+    /// The pane the open `find` or `filter` prompt works on.
+    pane: Option<String>,
+    /// The filter prompt's history.
+    filters: Vec<String>,
     /// What the last `tab` found, when it found more than one.
     candidates: Vec<String>,
     /// Whether the `prompt` context is on the session's key stack.
@@ -77,7 +96,7 @@ struct Origin {
 
 /// The open prompt as the view draws it.
 pub(crate) struct PromptLine {
-    kind: PromptKind,
+    lead: &'static str,
     text: String,
     cursor: usize,
     candidates: Vec<String>,
@@ -120,7 +139,12 @@ impl PromptState {
 
     fn line_view(&self) -> Option<PromptLine> {
         self.open.then(|| PromptLine {
-            kind: self.kind,
+            lead: match (self.kind, self.backward) {
+                (PromptKind::Command, _) => ":",
+                (PromptKind::Search, true) => "?",
+                (PromptKind::Search | PromptKind::Find, _) => "/",
+                (PromptKind::Filter, _) => "&",
+            },
             text: self.text().to_owned(),
             cursor: self.cursor(),
             candidates: self.candidates.clone(),
@@ -150,7 +174,8 @@ impl PromptState {
     fn ring_mut(&mut self) -> &mut Vec<String> {
         match self.kind {
             PromptKind::Command => &mut self.commands,
-            PromptKind::Search => &mut self.searches,
+            PromptKind::Search | PromptKind::Find => &mut self.searches,
+            PromptKind::Filter => &mut self.filters,
         }
     }
 
@@ -265,26 +290,50 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "prompt.open",
             Layer::View,
             Stability::Unstable,
-            "Opens the prompt `kind=command` (the `:` prompt) with an empty \
-             line, and records the history entry and the view to put back \
-             on `prompt.abort`. The `prompt` key context is active while it \
-             is open. Opening a prompt that is open starts its line again \
-             and keeps what was recorded. The other kinds are not yet \
+            "Opens the prompt `kind`, with an empty line. `command` is the \
+             `:` prompt: it records the history entry and the view to put \
+             back on `prompt.abort`. `search` is the `/` and `?` prompt \
+             (`direction` `forward`, the default, or `backward`): it \
+             starts a search (`search.start`), each change of the line \
+             calls `search.update`, `prompt.accept` is `search.accept` \
+             and `prompt.abort` is `search.abort`. `find` and `filter` \
+             work on the focused pane (error 1002, pane.no_focus, when \
+             none has focus): `filter` calls `pane.filter` as the line \
+             changes, and `prompt.abort` clears the filter; `find` calls \
+             `pane.find` on `prompt.accept`, and a find that matches \
+             nothing returns its error and leaves the prompt open. The \
+             `prompt` key context is active while a prompt is open. \
+             Opening a prompt that is open starts its line again and keeps \
+             what was recorded. `files` and `headings` are not yet \
              available (error 1004, prompt.kind_unsupported). `direction` \
              is for `search` only (error 1005 otherwise).",
         ),
         |ctx: &mut Context<'_, PromptState>, p: OpenParams| {
-            if !matches!(p.kind, Kind::Command) {
-                return Err(Error::unavailable(
-                    "prompt.kind_unsupported",
-                    "only `kind=command` is available",
-                ));
-            }
-            if p.direction.is_some() {
+            let kind = match p.kind {
+                Kind::Command => PromptKind::Command,
+                Kind::Search => PromptKind::Search,
+                Kind::Find => PromptKind::Find,
+                Kind::Filter => PromptKind::Filter,
+                Kind::Files | Kind::Headings => {
+                    return Err(Error::unavailable(
+                        "prompt.kind_unsupported",
+                        "only `command`, `search`, `find` and `filter` are available",
+                    ));
+                }
+            };
+            if p.direction.is_some() && kind != PromptKind::Search {
                 return Err(Error::invalid_params(
                     "prompt.open_params",
                     "`direction` is for `kind=search`",
                 ));
+            }
+            if kind != PromptKind::Command {
+                let backward = matches!(p.direction, Some(Direction::Back));
+                search::open(ctx, kind, backward)?;
+                return Ok(Empty {});
+            }
+            if ctx.state_mut().open && ctx.state_mut().kind != PromptKind::Command {
+                search::abort(ctx);
             }
             if !ctx.state_mut().open {
                 let origin = Origin {
@@ -319,6 +368,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |ctx: &mut Context<'_, PromptState>, _: NoParams| {
             let line = ctx.state_mut().open_line()?;
+            if ctx.state_mut().kind != PromptKind::Command {
+                return search::accept(ctx, &line);
+            }
             if line.trim().is_empty() {
                 ctx.state_mut().origin = None;
                 close(ctx);
@@ -363,6 +415,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |ctx: &mut Context<'_, PromptState>, _: NoParams| {
             ctx.state_mut().open_line()?;
+            if ctx.state_mut().kind != PromptKind::Command {
+                search::abort(ctx);
+                return Ok(Empty {});
+            }
             let origin = ctx.state_mut().origin.take();
             close(ctx);
             if let Some(origin) = origin {
@@ -422,7 +478,8 @@ enum Kind {
 
 #[derive(Deserialize, JsonSchema)]
 struct OpenParams {
-    /// Which prompt: `command` is the `:` prompt.
+    /// Which prompt: `command` is the `:` prompt, `search` the `/` and `?`
+    /// prompt, `find` and `filter` those of a pane.
     kind: Kind,
     /// For `search`: `forward` or `backward`.
     direction: Option<Direction>,
@@ -533,6 +590,7 @@ fn edit(ctx: &mut Context<'_, PromptState>, p: EditParams) -> Result<EditResult,
             Action::Complete => unreachable!("handled above"),
         }
     }
+    search::sync(ctx);
     let prompt = ctx.state_mut();
     let result = EditResult {
         text: prompt.text().to_owned(),
@@ -608,10 +666,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     let style = |class: &str| cell_style(&view.theme.resolve(class));
     let base = style("status");
     buffer.set_string(0, y, " ".repeat(width), base);
-    let lead = match prompt.kind {
-        PromptKind::Command => ":",
-        PromptKind::Search => "/",
-    };
+    let lead = prompt.lead;
     let graphemes: Vec<String> = clean(&prompt.text)
         .graphemes(true)
         .map(str::to_owned)
