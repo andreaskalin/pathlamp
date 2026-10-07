@@ -236,9 +236,9 @@ fn view_dir(view: &mut EventLoop) -> PathBuf {
 }
 
 #[test]
-fn only_the_command_kind_is_open_so_far() {
+fn the_file_and_heading_kinds_are_not_open_yet() {
     let mut view = viewing();
-    let error = dispatch(&mut view, "prompt.open", json!({"kind": "search"})).unwrap_err();
+    let error = dispatch(&mut view, "prompt.open", json!({"kind": "files"})).unwrap_err();
     assert_eq!(error["code"], 1004);
 }
 

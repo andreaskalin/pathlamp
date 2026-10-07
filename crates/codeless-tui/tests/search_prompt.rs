@@ -1,0 +1,257 @@
+//! The search prompt on the virtual client: `prompt.open kind=search`
+//! and the `find` and `filter` kinds in a pane, by command and by key.
+//!
+//! The viewer is 40 columns by 7 rows: the breadcrumbs bar, 5 rows of
+//! document and the status line.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
+
+use codeless_core::Session;
+use codeless_layout::Glyphs;
+use codeless_term::{Caps, ColorDepth, Overrides, UnderlineStyle, detect};
+use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
+use serde_json::{Value, json};
+
+fn caps() -> Caps {
+    detect(
+        &|_| None,
+        &Overrides {
+            color: Some(ColorDepth::Rgb),
+            italic: Some(true),
+            underline: Some(UnderlineStyle::Single),
+            synchronized_output: Some(false),
+            ..Overrides::default()
+        },
+    )
+    .caps
+}
+
+/// Paragraphs 1 to 30, source line `2n - 1` for paragraph `n`; `mark
+/// here` replaces paragraph 8 and `markless here` paragraph 20.
+fn text() -> String {
+    let mut text = String::new();
+    for n in 1..=30 {
+        match n {
+            8 => text.push_str("mark here\n\n"),
+            20 => text.push_str("markless here\n\n"),
+            _ => text.push_str(&format!("paragraph {n}\n\n")),
+        }
+    }
+    text
+}
+
+fn viewing_text(text: &str, name: &str) -> EventLoop {
+    static RUNS: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "codeless-tui-search-{}-{}",
+        std::process::id(),
+        RUNS.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(name);
+    std::fs::write(&path, text).unwrap();
+    let session = Session::with_extensions(&[codeless_tui::register]);
+    let size = Size {
+        width: 40,
+        height: 7,
+    };
+    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
+    event_loop
+        .open(path.to_str().unwrap(), Glyphs::Unicode)
+        .unwrap();
+    event_loop.draw().unwrap();
+    event_loop
+}
+
+fn viewing() -> EventLoop {
+    viewing_text(&text(), "start.md")
+}
+
+fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
+    let (reply, answer) = mpsc::channel();
+    event_loop
+        .sender()
+        .send(Event::Command {
+            method: method.into(),
+            params,
+            reply: Some(reply),
+        })
+        .unwrap();
+    event_loop.turn().unwrap();
+    answer
+        .try_recv()
+        .unwrap()
+        .map_err(|error| serde_json::to_value(error).unwrap())
+}
+
+fn ok(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
+    dispatch(event_loop, method, params).unwrap()
+}
+
+fn key(view: &mut EventLoop, keys: &str) -> Value {
+    ok(view, "keys.feed", json!({"keys": keys}))
+}
+
+fn insert(view: &mut EventLoop, text: &str) {
+    ok(
+        view,
+        "prompt.edit",
+        json!({"action": "insert", "text": text}),
+    );
+}
+
+fn top(view: &mut EventLoop) -> u64 {
+    ok(view, "view.info", json!({}))["top"].as_u64().unwrap()
+}
+
+fn history_len(view: &mut EventLoop) -> usize {
+    ok(view, "nav.history", json!({}))["entries"]
+        .as_array()
+        .unwrap()
+        .len()
+}
+
+fn screen(view: &mut EventLoop) -> Vec<String> {
+    serde_json::from_value(ok(view, "view.render", json!({}))["lines"].clone()).unwrap()
+}
+
+#[test]
+fn each_typed_character_updates_the_search_and_moves_the_view_to_the_first_match() {
+    let mut view = viewing();
+    ok(
+        &mut view,
+        "prompt.open",
+        json!({"kind": "search", "direction": "forward"}),
+    );
+    assert_eq!(top(&mut view), 0);
+    insert(&mut view, "m");
+    let on_prefix = top(&mut view);
+    assert!(on_prefix > 0, "the prefix `m` already matches `mark here`");
+    for c in ["a", "r", "k"] {
+        insert(&mut view, c);
+    }
+    assert_eq!(top(&mut view), on_prefix, "`mark` is still the first match");
+    insert(&mut view, "l");
+    assert!(
+        top(&mut view) > on_prefix,
+        "`markl` only matches `markless`"
+    );
+    assert!(screen(&mut view).iter().any(|row| row.contains("markless")));
+    ok(&mut view, "prompt.edit", json!({"action": "delete_char"}));
+    assert_eq!(top(&mut view), on_prefix, "back to the first `mark`");
+}
+
+#[test]
+fn a_pattern_that_matches_nothing_leaves_the_view_where_the_search_started() {
+    let mut view = viewing();
+    ok(
+        &mut view,
+        "prompt.open",
+        json!({"kind": "search", "direction": "forward"}),
+    );
+    insert(&mut view, "m");
+    assert!(top(&mut view) > 0);
+    insert(&mut view, "z");
+    assert_eq!(top(&mut view), 0);
+}
+
+#[test]
+fn a_backward_search_starts_from_the_cursor_and_looks_back() {
+    let mut view = viewing();
+    ok(&mut view, "view.goto", json!({"target": "bottom"}));
+    ok(
+        &mut view,
+        "prompt.open",
+        json!({"kind": "search", "direction": "backward"}),
+    );
+    insert(&mut view, "mark");
+    assert!(screen(&mut view).iter().any(|row| row.contains("markless")));
+    let last = screen(&mut view).pop().unwrap();
+    assert!(last.starts_with('?'), "{last:?}");
+}
+
+#[test]
+fn enter_leaves_the_document_at_the_match_and_pushes_a_history_entry() {
+    let mut view = viewing();
+    let before = history_len(&mut view);
+    key(&mut view, "/");
+    for c in ["m", "a", "r", "k", "l"] {
+        key(&mut view, c);
+    }
+    key(&mut view, "enter");
+    let info = ok(&mut view, "view.info", json!({}));
+    assert_eq!(info["cursor"], 39, "{info}");
+    assert_eq!(history_len(&mut view), before + 1);
+    // The prompt is closed.
+    assert_eq!(
+        dispatch(&mut view, "prompt.accept", json!({})).unwrap_err()["code"],
+        1002
+    );
+    ok(&mut view, "nav.back", json!({}));
+    assert_eq!(ok(&mut view, "view.info", json!({}))["cursor"], 1);
+}
+
+#[test]
+fn enter_with_no_match_keeps_the_prompt_open() {
+    let mut view = viewing();
+    key(&mut view, "/");
+    key(&mut view, "z");
+    key(&mut view, "enter");
+    assert!(screen(&mut view).last().unwrap().starts_with('/'));
+    key(&mut view, "esc");
+    assert_eq!(top(&mut view), 0);
+}
+
+#[test]
+fn esc_restores_the_location_and_view_from_before_the_search() {
+    let mut view = viewing();
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"count": 6, "unit": "line"}),
+    );
+    let before = ok(&mut view, "view.info", json!({}));
+    let history = history_len(&mut view);
+    key(&mut view, "/");
+    for c in ["m", "a", "r", "k", "l"] {
+        key(&mut view, c);
+    }
+    assert_ne!(ok(&mut view, "view.info", json!({})), before);
+    key(&mut view, "esc");
+    assert_eq!(ok(&mut view, "view.info", json!({})), before);
+    assert_eq!(history_len(&mut view), history);
+    assert!(!screen(&mut view).last().unwrap().starts_with('/'));
+}
+
+#[test]
+fn an_accepted_search_is_in_the_prompts_history() {
+    let mut view = viewing();
+    key(&mut view, "/");
+    insert(&mut view, "mark");
+    key(&mut view, "enter");
+    key(&mut view, "/");
+    ok(&mut view, "prompt.edit", json!({"action": "history"}));
+    let line = ok(&mut view, "prompt.edit", json!({"action": "move_char"}));
+    assert_eq!(line["text"], "mark");
+}
+
+#[test]
+fn n_after_a_completed_search_steps_to_the_next_match_without_the_prompt() {
+    let mut view = viewing();
+    key(&mut view, "/");
+    insert(&mut view, "mark");
+    key(&mut view, "enter");
+    let first = ok(&mut view, "view.info", json!({}))["cursor"].clone();
+    let fed = key(&mut view, "n");
+    assert!(!fed.to_string().contains("prompt.open"), "{fed}");
+    let second = ok(&mut view, "view.info", json!({}))["cursor"].clone();
+    assert_ne!(first, second);
+    assert_eq!(second, 39);
+    assert_eq!(
+        dispatch(&mut view, "prompt.abort", json!({})).unwrap_err()["code"],
+        1002
+    );
+    key(&mut view, "N");
+    assert_eq!(ok(&mut view, "view.info", json!({}))["cursor"], first);
+}
