@@ -70,6 +70,7 @@ fn the_table_resolves_in_the_document() {
         ("?", "prompt.open kind=search direction=backward"),
         ("n", "search.next"),
         ("N", "search.prev"),
+        ("#", "config.toggle name=view.line_numbers"),
         ("o", "hints.show"),
         ("enter", "view.follow"),
         ("l", "nav.back"),
