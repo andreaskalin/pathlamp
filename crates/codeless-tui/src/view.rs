@@ -46,6 +46,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::breadcrumbs::Crumbs;
+use crate::help_pane::Help;
 use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
@@ -456,6 +457,8 @@ pub struct ViewState {
     pub(crate) toc: Toc,
     /// The entries of `nav.history`, for the `history` pane.
     pub(crate) history: History,
+    /// The bindings and descriptions, for the `help` pane.
+    pub(crate) help: Help,
     /// What the breadcrumbs bar shows ([`crate::breadcrumbs`]).
     pub(crate) crumbs: Crumbs,
     /// The keys typed and not yet resolved, as the keymap shows them.
@@ -504,6 +507,7 @@ impl Default for ViewState {
             panes: Panes::default(),
             toc: Toc::default(),
             history: History::default(),
+            help: Help::default(),
             crumbs: Crumbs::default(),
             pending: String::new(),
             hints_applied: false,

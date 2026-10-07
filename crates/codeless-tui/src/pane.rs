@@ -27,6 +27,7 @@ use codeless_layout::Glyphs;
 use ratatui::buffer::Buffer;
 
 use crate::dir_pane;
+use crate::help_pane;
 use crate::history;
 use crate::style::cell_style;
 use crate::view::ViewState;
@@ -381,6 +382,7 @@ fn refocus(
     let was = view.panes.is_focused(dir_pane::NAME);
     let opened = view.panes.opened.clone();
     let had_history = view.panes.is_open(history::NAME);
+    let had_help = view.panes.is_open(help_pane::NAME);
     change(&mut view.panes);
     let now = view.panes.is_focused(dir_pane::NAME);
     if view.panes.opened != opened {
@@ -389,6 +391,9 @@ fn refocus(
     if !had_history && context.state_mut().panes.is_open(history::NAME) {
         let list = context.dispatch("nav.history", json!({})).ok();
         context.state_mut().history.load(list.as_ref());
+    }
+    if !had_help && context.state_mut().panes.is_open(help_pane::NAME) {
+        help_pane::open(context);
     }
     match (was, now) {
         (false, true) => dir_pane::enter(context),
@@ -433,16 +438,14 @@ fn no_cursor(name: &str) -> Error {
 
 fn pane_move(view: &mut ViewState, p: MoveParams) -> Result<MoveResult, Error> {
     let name = target(view, p.name)?;
-    if name != history::NAME {
-        return Err(no_cursor(&name));
-    }
-    let visible = view.history.visible();
-    let Some(&last) = visible.last() else {
-        return Ok(MoveResult {
-            index: view.history.cursor(),
-        });
+    let (visible, cursor) = match name.as_str() {
+        history::NAME => (view.history.visible(), view.history.cursor()),
+        help_pane::NAME => (view.help.visible(), view.help.cursor()),
+        _ => return Err(no_cursor(&name)),
     };
-    let cursor = view.history.cursor();
+    let Some(&last) = visible.last() else {
+        return Ok(MoveResult { index: cursor });
+    };
     let at = visible.iter().position(|&i| i == cursor).unwrap_or(0);
     let to = match (p.index, p.direction) {
         (Some(index), _) if index < 0 => {
@@ -461,7 +464,11 @@ fn pane_move(view: &mut ViewState, p: MoveParams) -> Result<MoveResult, Error> {
     };
     let index = visible.get(to).copied().unwrap_or(last);
     Ok(MoveResult {
-        index: view.history.set_cursor(index),
+        index: if name == help_pane::NAME {
+            view.help.set_cursor(index)
+        } else {
+            view.history.set_cursor(index)
+        },
     })
 }
 
@@ -608,9 +615,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              to the entry `index`, from 0, or from the end when negative \
              (-1 the last). The cursor stops at the first and the last \
              entry. \
-             Returns the entry it is on, `index`. Only the `history` pane \
-             has a cursor of its own: error 1002 (pane.no_cursor) for the \
-             others, and (pane.no_focus) with no `name` while the document \
+             Returns the entry it is on, `index`. Only the `history` and \
+             `help` panes have a cursor of its own: error 1002 \
+             (pane.no_cursor) for the others, and (pane.no_focus) with no `name` while the document \
              has focus. Error -32602 (pane.unknown, pane.not_open, \
              pane.bad_move) for a name that is no pane, a pane that is not \
              open, or neither `direction` nor `index`.",
@@ -701,6 +708,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, rows: u16) {
             "toc" => crate::toc::draw(view, buffer, x, width, rows),
             dir_pane::NAME => dir_pane::draw(view, buffer, x, width, rows),
             history::NAME => history::draw(view, buffer, x, width, rows),
+            help_pane::NAME => help_pane::draw(view, buffer, x, width, rows),
             _ => {}
         }
         for y in 0..rows {

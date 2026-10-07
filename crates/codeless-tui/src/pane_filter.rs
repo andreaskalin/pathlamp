@@ -1,7 +1,8 @@
 //! `pane.filter` and `pane.find`: the same two commands for every pane
 //! that lists entries. The directory pane hands them to `dir.filter`
 //! and `dir.find`; the table of contents and the history pane apply
-//! the generic list functions of `codeless-nav` to their own lists.
+//! the generic list functions of `codeless-nav` to their own lists, and
+//! so does the help pane.
 //!
 //! A filter narrows what the pane shows and nothing else: `doc.outline`
 //! and the directory listing are not touched. Find moves the cursor (the
@@ -16,6 +17,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::dir_pane;
+use crate::help_pane;
 use crate::history;
 use crate::pane::target;
 use crate::view::ViewState;
@@ -95,6 +97,10 @@ fn filter(context: &mut Context<'_, ViewState>, p: FilterParams) -> Result<Value
             view.history.set_filter(&p.text);
             Ok(json!({}))
         }
+        help_pane::NAME => {
+            view.help.set_filter(&p.text);
+            Ok(json!({}))
+        }
         _ => Err(no_list(&name)),
     }
 }
@@ -132,6 +138,13 @@ fn find(context: &mut Context<'_, ViewState>, p: FindParams) -> Result<Value, Er
                 .ok_or_else(|| no_match(&p.text))?;
             Ok(json!({ "index": index }))
         }
+        help_pane::NAME => {
+            let index = view
+                .help
+                .find(&p.text, direction)
+                .ok_or_else(|| no_match(&p.text))?;
+            Ok(json!({ "index": index }))
+        }
         _ => Err(no_list(&name)),
     }
 }
@@ -150,7 +163,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `toc`: the headings shown; the selection stays on the nearest \
              shown heading before the cursor. `history`: the rows shown; \
              the cursor moves to the nearest row left, and clearing puts \
-             it back on the entry it was on before. `doc.outline` and \
+             it back on the entry it was on before. `help`: the rows \
+             whose text contains it, each context keeping its heading \
+             while it has a row; the cursor moves like `history`'s. \
+             `doc.outline` and \
              `fs.list` are not changed. `mode` `fuzzy` is not available \
              yet: error 1004 (pane.fuzzy_unavailable). Error 1002 \
              (pane.not_current) for the `dir` pane without focus, \
@@ -172,7 +188,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `dir.find`, returning what it returns; the pane must have \
              focus. `toc`: the document moves to the heading (`view.goto \
              target=line`). `history`: the pane cursor moves, returning \
-             its `index`. Only the entries a filter leaves are searched. \
+             its `index`. `help`: the same, over the text of the rows \
+             and headings, and the document's search is not touched. Only \
+             the entries a filter leaves are searched. \
              Error 1002 (pane.no_match) when no entry matches, and the \
              errors of `pane.filter`.",
         ),

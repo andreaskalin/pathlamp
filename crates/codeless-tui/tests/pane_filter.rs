@@ -352,7 +352,7 @@ fn the_pane_defaults_to_the_focused_one_and_the_errors_are_the_pane_ones() {
     ));
     assert_eq!(code, -32602);
     assert!(text.contains("pane.not_open"), "{text}");
-    open(&mut view, "help");
+    open(&mut view, "results");
     let (code, text) = error_of(dispatch(&mut view, "pane.filter", json!({"text": "a"})));
     assert_eq!(code, 1002);
     assert!(text.contains("pane.no_list"), "{text}");

@@ -185,7 +185,7 @@ fn move_and_pick_on_the_panes_without_a_history_cursor() {
     for name in ["toc", "dir", "help"] {
         ok(&mut view, "pane.open", json!({"name": name}));
     }
-    for name in ["toc", "dir", "help"] {
+    for name in ["toc", "dir"] {
         let error =
             dispatch(&mut view, "pane.move", json!({"name": name, "index": 0})).unwrap_err();
         assert_eq!(error["code"], 1002, "{name}");
@@ -193,7 +193,14 @@ fn move_and_pick_on_the_panes_without_a_history_cursor() {
     }
     let error = dispatch(&mut view, "pane.pick", json!({"name": "help"})).unwrap_err();
     assert_eq!(error["code"], 1002);
-    // Without `name` the focused pane is meant: `help` took focus last.
+    // The help pane has a cursor of its own, so only `pane.pick` is
+    // refused there; without `name` the focused pane is meant, and
+    // `help` took focus last.
+    assert_eq!(
+        ok(&mut view, "pane.move", json!({"direction": "next"}))["index"],
+        1
+    );
+    ok(&mut view, "pane.focus", json!({"name": "dir"}));
     let error = dispatch(&mut view, "pane.move", json!({"direction": "next"})).unwrap_err();
     assert_eq!(error["code"], 1002);
 }
