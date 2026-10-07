@@ -60,6 +60,8 @@ pub enum Token {
     Paste(String),
     /// A reply to a query.
     Reply(Reply),
+    /// A click, a drag or a wheel turn.
+    Mouse(crate::input::MouseEvent),
     /// A sequence that is neither: swallowed.
     Ignored,
 }

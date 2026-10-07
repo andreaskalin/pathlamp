@@ -25,6 +25,7 @@
 //! shell after codeless exits.
 
 mod decode;
+mod mouse;
 
 use std::io::{self, Read};
 use std::sync::Mutex;
@@ -37,6 +38,7 @@ use codeless_platform::tty;
 use crossterm::event::Event;
 
 pub use decode::{Decoder, Pending, Token};
+pub use mouse::{Button, Cell, MouseAggregator, MouseEvent, MouseReport, Wheel, parse_sgr_mouse};
 
 use crate::query;
 
@@ -162,7 +164,7 @@ fn take(token: Token) -> Option<Input> {
         Token::Key(key) => Some(Input::Event(Event::Key(key))),
         Token::Paste(text) => Some(Input::Event(Event::Paste(text))),
         Token::Reply(reply) => query::answer(reply).then_some(Input::CapsChanged),
-        Token::Ignored => None,
+        Token::Mouse(_) | Token::Ignored => None,
     }
 }
 
