@@ -222,7 +222,50 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
-Updated 2026-10-06, third phase-3 session.
+Updated 2026-10-07, fourth phase-3 session.
+
+**2026-10-07:** term 4 and tui 4 have all stories merged and ticked;
+both milestones wait only for their demo (as do tui 8 and core 4).
+Andreas had no time for demos today. Merged: mouse-events (SGR
+reports decode to `Token::Mouse` click/drag/wheel; the reader drops
+them until tui 5 uses them), mouse-release (met by mouse-modes; one
+PTY test for `codeless ctl term.mouse` against the viewer, decided
+by Andreas), option-toggles (`view.line_numbers` in effect: a
+numbered gutter for source and text files; `- N` in less, `#` in
+vi/emacs, decided by Andreas), search-ui (`/` `?` incremental search
+with highlighting; `prompt.open kind=find|filter` in panes), help
+(`f1`, `g ?`, less `h`/`H`; generated from `keys.effective` and
+`rpc.discover`; emacs `ctrl-h m` dropped, the lint reserves
+`ctrl-h`). Milestone-end `cargo mutants` (314 mutants over both
+milestones' code since 77733c7): 66 survivors, all killed by tests or
+removed as redundant code; the equivalents left are gutter.rs
+`numbered` (lines never wrap yet), search_marks.rs `col < frozen`,
+view.rs `gutter > 0`.
+
+Notes from today:
+
+* **Layout bug, found by `anything_lays_out_validly`** (proptest,
+  random): markdown `_\u{d46}*\u{11937}*` (`_െ*𑤷*`) at width 1 has
+  a cell, line 1 col 0, that maps to no source position. Old
+  `codeless-layout` code, not today's. The seed was not committed;
+  add it as the red test of a bug story (layout's source mapping:
+  split roles).
+* Older code with surviving mutants, outside today's diff: pane.rs
+  `refocus` history branch (391), prompt.rs `accept`/`transpose`/
+  `recall` (119, 208, 223), view.rs `render_body` (9), codeless-term
+  decode.rs and `Reader` (49).
+* Reopening a search the other way restarts the session from the
+  current view, so `esc` then returns there, not to the first start.
+* `sel.*` commands are bound in the profiles but not registered yet;
+  the help pane shows them as "(no description)" (tui 5).
+* The help pane reads its content when it opens; `keys.bind` while it
+  is open shows next time.
+* The toggle's status message ("view.line_numbers: on") appears for
+  real keys, not for `keys.feed` sent as a command.
+* Agents' `cargo mutants` runs leave `mutants.out/` in worktrees and
+  a failing proptest leaves `*.proptest-regressions`; clean both
+  before removing a worktree.
+
 
 **2026-10-06, later:** markdown 4 (render-ansi, P41: one `--color`
 flag, `auto|always|never|none|16|256|rgb`) and term 2 demoed by
@@ -299,9 +342,9 @@ Milestones with stories left:
 | Milestone | Left |
 |---|---|
 | term 3 ⚠️ | All five (clipboard, hyperlinks, URL policy); real-chain checklist for Andreas |
-| term 4 | Mouse events, releasing the mouse |
+| term 4 | Demo only |
 | core 5 | Bounded queues and requests (new; limits into command-api first) |
-| tui 4 | Search prompt, help, option toggles |
+| tui 4 | Demo only |
 | tui 5 ⚠️ | All five; needs tui 4, term 3, term 4; demo on the real chain |
 | tui 6 | Line numbers |
 | tui 8 | Opening a directory (`codeless plan/`); paragraphs use the full width (soft breaks joined, `view.join_lines`); both added 2026-10-05 |
@@ -365,9 +408,9 @@ which-key line (now possible with core 3); messages stay until the next
 key; help screen is tui 4 (`F1`, `g ?`); zellij takes
 `alt-n`/`alt-p`/`alt-<`/`alt->`.
 
-**Next:** term 4 mouse-events → mouse-release (in parallel with tui 4
-option-toggles, then search prompt → help); tui 6 line numbers; core 5;
-term 3 (⚠️ checklist); then tui 5 (⚠️).
+**Next:** demos of term 4, tui 4, tui 8 and core 4 (Andreas); the
+layout bug above; tui 6 line numbers; core 5; term 3 (⚠️ checklist);
+then tui 5 (⚠️).
 
 Standing items:
 
