@@ -149,3 +149,40 @@ fn a_grapheme_split_by_markup_is_measured_as_one() {
     assert_eq!(l.map.to_source(cell(0, 1)), Some(1));
     assert_eq!(l.map.to_source(cell(0, 2)), Some(md.find('x').unwrap()));
 }
+
+/// At `width` columns, every cell of a paragraph maps into the source, and
+/// back to the same offset; every offset maps to a cell.
+fn assert_maps_everywhere(md: &str, width: usize) {
+    let d = doc(md);
+    let l = layout(&d, width, &LayoutOptions::default(), Glyphs::Unicode);
+    for (i, line) in l.lines.iter().enumerate() {
+        for col in 0..common::width(line) {
+            let at = cell(i, col);
+            let o = l
+                .map
+                .to_source(at)
+                .unwrap_or_else(|| panic!("{md:?} at width {width}: cell {at:?} maps nowhere"));
+            assert!(o <= md.len(), "cell {at:?} -> {o} outside the source");
+            let back = l.map.to_cell(o).expect("a mapped offset maps back");
+            assert_eq!(l.map.to_source(back), Some(o), "cell {at:?} -> {o}");
+        }
+    }
+    for o in (0..=md.len()).filter(|&o| md.is_char_boundary(o)) {
+        assert!(
+            l.map.to_cell(o).is_some(),
+            "{md:?}: offset {o} maps nowhere"
+        );
+    }
+}
+
+#[test]
+fn a_spacing_mark_wrapped_to_its_own_line_maps_to_its_source() {
+    // At one column the mark U+11937 in the emphasis cannot join the
+    // previous line; wherever it lands, its cell maps into the source.
+    let md = "_\u{d46}*\u{11937}*";
+    assert_maps_everywhere(md, 1);
+    let l = layout(&doc(md), 1, &LayoutOptions::default(), Glyphs::Unicode);
+    let mark = l.map.to_cell(5).expect("the mark has a cell");
+    let o = l.map.to_source(mark).expect("the mark's cell maps back");
+    assert!((4..=10).contains(&o), "mark cell {mark:?} -> {o}");
+}
