@@ -51,6 +51,8 @@ of codeless's, without quitting codeless first.
       virtual client keeps a virtual mouse state (a contract change to
       the `term.mouse` row), or this criterion runs against the viewer
       in a PTY instead.
+      *Decided (Andreas, 2026-10-07):* against the viewer in a PTY;
+      no contract change, headless keeps 1006.
 
 ## Execution notes
 

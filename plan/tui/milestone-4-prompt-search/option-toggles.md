@@ -26,6 +26,8 @@ way less's `-N` works, without opening the configuration file.
   command, `view.wrap`, added by `tui/milestone-6`'s `wrap-toggle`
   story — a dedicated command already in the catalogue, not one of
   the options this story's key binding covers.
+* Keys (Andreas, 2026-10-07): `- N` in the less profile, as in less;
+  `#` in the vi and emacs profiles, where `-` opens the directory pane.
 * An unknown option name is error -32602, not a silent no-op, so a
   typo in a key binding or a user command fails loudly.
 * The toggle is per-session, not per-document: turning line numbers on
