@@ -74,21 +74,21 @@ wide the code is.
 
 ## Acceptance criteria
 
-- [ ] `dispatch("config.toggle", {name:"view.code_line_numbers"})`
+- [x] `dispatch("config.toggle", {name:"view.code_line_numbers"})`
       followed by `view.render` on a fixture with a fenced code block
       shows a right-aligned numeric gutter starting at 1 for that
       block, and no gutter for surrounding prose.
-- [ ] The gutter's numbers stay in the same screen columns while
+- [x] The gutter's numbers stay in the same screen columns while
       `view.hscroll` moves the code's content sideways, verified via
       `view.render` before and after a scroll.
-- [ ] Every gutter cell of a numbered code block maps to no source
+- [x] Every gutter cell of a numbered code block maps to no source
       offset, and every source offset of its code maps to a cell after
       the gutter (the `sel.get` check moved to tui 5's
       `mouse-selection`, which already has it).
-- [ ] A code block of 120 lines shows a 3-digit-wide gutter; a block of
+- [x] A code block of 120 lines shows a 3-digit-wide gutter; a block of
       9 lines shows a 1-digit-wide gutter, each read from
       `view.render`.
-- [ ] `dispatch("config.toggle", {name:"view.code_line_numbers"})` a
+- [x] `dispatch("config.toggle", {name:"view.code_line_numbers"})` a
       second time turns the gutter back off, matching
       `option-toggles`'s own round-trip guarantee.
 
