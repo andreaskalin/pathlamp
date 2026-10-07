@@ -20,8 +20,8 @@
 //! A line wider than the document area is cut at its right edge until
 //! the view scrolls sideways (`view.hscroll`, [`crate::hscroll`]):
 //! then the cells from the offset on are drawn after the line's frozen
-//! cells, the first column of a table in the scroll stage, which
-//! stay where they are.
+//! cells, the first column of a table in the scroll stage or the frame
+//! and gutter of a numbered code block, which stay where they are.
 //!
 //! The first row of the screen is the breadcrumbs bar
 //! ([`crate::breadcrumbs`]) and the last the status line
@@ -318,14 +318,24 @@ impl DocView {
 
     /// The columns at the start of `line` that stay in place when the
     /// view scrolls sideways: the first column of a table laid out in
-    /// the scroll stage; 0 for every other line.
+    /// the scroll stage, or the frame and gutter of a numbered code
+    /// block; 0 for every other line.
     pub(crate) fn frozen_width(&self, line: &Line) -> usize {
-        self.layout
+        let table = self
+            .layout
             .tables
             .iter()
             .filter(|table| table.block == line.block)
             .find_map(|table| table.frozen)
-            .map_or(0, |frozen| frozen.first_column_width)
+            .map(|frozen| frozen.first_column_width);
+        let code = || {
+            self.layout
+                .code_blocks
+                .iter()
+                .find(|code| code.block == line.block)
+                .map(|code| code.frozen_width)
+        };
+        table.or_else(code).unwrap_or(0)
     }
 
     /// The last top line that fills `rows` rows.
@@ -789,15 +799,7 @@ impl ViewState {
         }
         self.area.options.join_lines = join;
         self.dir.options.join_lines = join;
-        let rows = self.active_rows().ok();
-        let position = self.active().position();
-        self.relayout();
-        if let (Some(rows), Some(position)) = (rows, position) {
-            let hscroll = self.active().hscroll;
-            let shown = self.active_mut();
-            shown.show_line(position.line, Some(position.top_line), rows);
-            shown.hscroll = hscroll.min(shown.max_hscroll);
-        }
+        self.relayout_in_place();
     }
 
     /// Lays both views out with the line-number gutter on or off
@@ -809,6 +811,24 @@ impl ViewState {
         }
         self.area.numbered = numbered;
         self.dir.numbered = numbered;
+        self.relayout_in_place();
+    }
+
+    /// Lays both views out with code blocks numbered or not
+    /// (`view.code_line_numbers`), when that changes, and puts the
+    /// active view back on the source lines it showed.
+    pub(crate) fn set_code_line_numbers(&mut self, numbered: bool) {
+        if self.area.options.code_line_numbers == numbered {
+            return;
+        }
+        self.area.options.code_line_numbers = numbered;
+        self.dir.options.code_line_numbers = numbered;
+        self.relayout_in_place();
+    }
+
+    /// Lays both views out again and puts the active view back on the
+    /// source lines it showed, scrolled sideways as far as it still can.
+    fn relayout_in_place(&mut self) {
         let rows = self.active_rows().ok();
         let position = self.active().position();
         self.relayout();
@@ -907,7 +927,8 @@ pub fn follow(session: &mut Session) {
 }
 
 /// Brings the view's layout options up to date with the session's
-/// configuration: `view.join_lines` and `view.line_numbers`, as they
+/// configuration: `view.join_lines`, `view.line_numbers` and
+/// `view.code_line_numbers`, as they
 /// stand at start and after `config.set`, `config.toggle` or
 /// `config.reload`.
 ///
@@ -927,6 +948,12 @@ pub(crate) fn follow_config(session: &mut Session) {
         .and_then(|value| value.as_bool())
         .unwrap_or(false);
     view_state(session).set_line_numbers(numbered);
+    let code = session
+        .dispatch("config.get", json!({ "name": "view.code_line_numbers" }))
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    view_state(session).set_code_line_numbers(code);
 }
 
 fn view_state(session: &mut Session) -> &mut ViewState {
