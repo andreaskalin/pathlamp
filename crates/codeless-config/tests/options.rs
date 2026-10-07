@@ -138,3 +138,20 @@ fn term_mouse_is_auto_by_default_and_takes_never_and_nothing_else() {
     }
     assert_eq!(options.get("term.mouse").unwrap(), &json!("never"));
 }
+
+#[test]
+fn view_code_line_numbers_is_a_boolean_off_by_default_and_toggles_back() {
+    let mut options = Options::builtin();
+    assert_eq!(
+        options.get("view.code_line_numbers").unwrap(),
+        &json!(false)
+    );
+    assert!(options.set("view.code_line_numbers", json!("yes")).is_err());
+    assert!(options.toggle("view.code_line_numbers").unwrap());
+    assert_eq!(options.get("view.code_line_numbers").unwrap(), &json!(true));
+    assert!(!options.toggle("view.code_line_numbers").unwrap());
+    assert_eq!(
+        options.get("view.code_line_numbers").unwrap(),
+        &json!(false)
+    );
+}
