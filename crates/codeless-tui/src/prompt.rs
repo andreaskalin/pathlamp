@@ -387,9 +387,6 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 Ok(_) => {
                     let prompt = ctx.state_mut();
                     prompt.accept(&line);
-                    if !prompt.open {
-                        prompt.candidates.clear();
-                    }
                     mirror(ctx);
                     Ok(Empty {})
                 }
