@@ -35,7 +35,8 @@ pub const NO_DESCRIPTION: &str = "(no description)";
 impl Entry {
     /// The row as one line: the keys, the command string, the summary.
     pub fn text(&self) -> String {
-        todo!()
+        let summary = self.summary.as_deref().unwrap_or(NO_DESCRIPTION);
+        format!("{}  {} - {summary}", self.keys.join(", "), self.command)
     }
 }
 
@@ -48,8 +49,12 @@ pub struct Section {
 
 /// The first sentence of a command's description, on one line.
 pub fn summary(description: &str) -> String {
-    let _ = description;
-    todo!()
+    let words: Vec<&str> = description.split_whitespace().collect();
+    let end = words
+        .iter()
+        .position(|w| w.ends_with('.'))
+        .map_or(words.len(), |i| i + 1);
+    words[..end].join(" ")
 }
 
 /// Joins the bindings of each context (own bindings only, in the order
@@ -58,8 +63,38 @@ pub fn sections(
     contexts: &[(String, Vec<Binding>)],
     descriptions: &[(String, String)],
 ) -> Vec<Section> {
-    let _ = (contexts, descriptions);
-    todo!()
+    contexts
+        .iter()
+        .map(|(context, bindings)| {
+            let mut entries: Vec<Entry> = Vec::new();
+            for b in bindings {
+                match entries.iter_mut().find(|e| e.command == b.command) {
+                    Some(entry) => {
+                        entry.keys.push(b.keys.clone());
+                        if !entry.origins.contains(&b.origin) {
+                            entry.origins.push(b.origin.clone());
+                        }
+                    }
+                    None => {
+                        let name = b.command.split_whitespace().next().unwrap_or_default();
+                        entries.push(Entry {
+                            keys: vec![b.keys.clone()],
+                            command: b.command.clone(),
+                            origins: vec![b.origin.clone()],
+                            summary: descriptions
+                                .iter()
+                                .find(|(n, _)| n == name)
+                                .map(|(_, d)| summary(d)),
+                        });
+                    }
+                }
+            }
+            Section {
+                context: context.clone(),
+                entries,
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
