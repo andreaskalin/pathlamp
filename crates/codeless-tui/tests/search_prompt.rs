@@ -332,3 +332,103 @@ fn the_highlight_goes_with_an_abort_and_stays_after_an_accept() {
     ok(&mut view, "search.clear", json!({}));
     assert!(!marked(&mut view));
 }
+const DOC_WITH_HEADINGS: &str = "\
+# Plan
+
+intro
+
+## Risks
+
+risk text
+
+## Schedule
+
+dates
+
+## RISK log
+
+log text
+";
+
+fn headings() -> EventLoop {
+    viewing_text(DOC_WITH_HEADINGS, "plan.md")
+}
+
+#[test]
+fn slash_opens_the_find_prompt_in_a_pane_and_the_search_prompt_in_the_document() {
+    let mut view = headings();
+    let fed = key(&mut view, "/");
+    assert!(fed.to_string().contains("kind=search"), "{fed}");
+    key(&mut view, "esc");
+    ok(&mut view, "pane.open", json!({"name": "toc"}));
+    let fed = key(&mut view, "/");
+    assert!(fed.to_string().contains("kind=find"), "{fed}");
+    assert!(screen(&mut view).last().unwrap().starts_with('/'));
+    key(&mut view, "esc");
+    let fed = key(&mut view, "f");
+    assert!(fed.to_string().contains("kind=filter"), "{fed}");
+}
+
+#[test]
+fn the_find_prompt_moves_the_pane_to_the_entry_on_enter() {
+    let mut view = headings();
+    ok(&mut view, "pane.open", json!({"name": "toc"}));
+    let before = ok(&mut view, "view.info", json!({}))["cursor"].clone();
+    key(&mut view, "/");
+    insert(&mut view, "sched");
+    key(&mut view, "enter");
+    let after = ok(&mut view, "view.info", json!({}))["cursor"].clone();
+    assert_ne!(before, after);
+    assert_eq!(after, 9);
+    // Closed.
+    assert_eq!(
+        dispatch(&mut view, "prompt.abort", json!({})).unwrap_err()["code"],
+        1002
+    );
+}
+
+#[test]
+fn the_find_prompt_with_no_entry_found_keeps_the_prompt_open() {
+    let mut view = headings();
+    ok(&mut view, "pane.open", json!({"name": "toc"}));
+    key(&mut view, "/");
+    insert(&mut view, "nothing like it");
+    let error = dispatch(&mut view, "prompt.accept", json!({})).unwrap_err();
+    assert_eq!(error["code"], 1002);
+    ok(&mut view, "prompt.abort", json!({}));
+}
+
+#[test]
+fn the_filter_prompt_narrows_the_pane_as_you_type_and_abort_clears_it() {
+    let mut view = headings();
+    ok(&mut view, "pane.open", json!({"name": "toc"}));
+    let whole = screen(&mut view);
+    key(&mut view, "f");
+    insert(&mut view, "risk");
+    let narrowed = screen(&mut view);
+    assert_ne!(narrowed, whole);
+    assert!(!narrowed.iter().any(|row| row.contains("Schedule")));
+    key(&mut view, "esc");
+    assert!(screen(&mut view).iter().any(|row| row.contains("Schedule")));
+}
+
+#[test]
+fn the_filter_prompt_keeps_the_filter_on_enter() {
+    let mut view = headings();
+    ok(&mut view, "pane.open", json!({"name": "toc"}));
+    key(&mut view, "f");
+    insert(&mut view, "risk");
+    key(&mut view, "enter");
+    let shown = screen(&mut view);
+    assert!(!shown.iter().any(|row| row.contains("Schedule")));
+    assert!(shown.iter().any(|row| row.contains("RISK log")));
+}
+
+#[test]
+fn find_and_filter_need_a_focused_pane() {
+    let mut view = headings();
+    for kind in ["find", "filter"] {
+        let error = dispatch(&mut view, "prompt.open", json!({"kind": kind})).unwrap_err();
+        assert_eq!(error["code"], 1002, "{kind}");
+    }
+}
