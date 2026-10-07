@@ -34,15 +34,15 @@ of codeless's, without quitting codeless first.
 
 ## Acceptance criteria
 
-- [ ] `term.mouse enabled=false` clears the three SGR mouse modes,
+- [x] `term.mouse enabled=false` clears the three SGR mouse modes,
       verified by the harness on the bytes sent.
-- [ ] `term.mouse enabled=true` after that re-requests exactly the same
+- [x] `term.mouse enabled=true` after that re-requests exactly the same
       three modes as at startup (1000, 1002, 1006), never mode 1003.
-- [ ] `term.mouse` with no parameters reports the current on/off state
+- [x] `term.mouse` with no parameters reports the current on/off state
       without changing it.
-- [ ] Calling `term.mouse enabled=false` twice in a row is a no-op the
+- [x] Calling `term.mouse enabled=false` twice in a row is a no-op the
       second time and still returns success.
-- [ ] `term.mouse` is reachable through `codeless ctl term.mouse
+- [x] `term.mouse` is reachable through `codeless ctl term.mouse
       enabled=false` against a headless session and the reported state
       updates accordingly.
       *Note (2026-10-06, after mouse-modes):* `term.mouse` changing the
