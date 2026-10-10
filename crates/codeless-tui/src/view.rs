@@ -1093,8 +1093,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 .and_then(|id| Some((id, area.hints.as_ref()?.remaining(id)?)));
             if let Some((id, label)) = hint {
                 labelled.push(id.to_owned());
-                let room = usize::from(x - start).max(label.chars().count());
-                target.buffer.set_stringn(start, y, label, room, hint_style);
+                target.buffer.set_string(start, y, label, hint_style);
             }
         }
     };
