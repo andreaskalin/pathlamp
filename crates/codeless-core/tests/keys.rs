@@ -612,3 +612,78 @@ fn an_unknown_format_is_rejected() {
         .unwrap_err();
     assert_eq!(error.code(), code::INVALID_PARAMS);
 }
+
+fn bindings(session: &mut Session, context: &str) -> Vec<Value> {
+    dispatch(session, "keys.effective", json!({ "context": context }))["bindings"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+fn binding(bindings: &[Value], keys: &str) -> Value {
+    bindings
+        .iter()
+        .find(|b| b["keys"] == keys)
+        .unwrap_or_else(|| panic!("no binding for {keys}"))
+        .clone()
+}
+
+#[test]
+fn every_binding_of_every_profile_and_context_has_a_label_and_a_group() {
+    let mut session = Session::new();
+    for profile in ["vi", "emacs", "less"] {
+        dispatch(&mut session, "keys.profile", json!({ "name": profile }));
+        for context in [
+            "document", "toc", "dir", "results", "prompt", "hints", "select",
+        ] {
+            for b in bindings(&mut session, context) {
+                for field in ["label", "group"] {
+                    let value = b[field].as_str().unwrap_or("");
+                    assert!(!value.is_empty(), "{profile}/{context}: {b} has no {field}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_label_is_the_tables_for_the_command_string() {
+    let mut session = Session::new();
+    let b = binding(&bindings(&mut session, "document"), "pgdn");
+    assert_eq!(b["command"], "view.scroll unit=page");
+    assert_eq!(b["label"], "page down");
+    assert_eq!(b["group"], "move");
+}
+
+#[test]
+fn a_user_binding_of_a_labelled_command_gets_the_label_and_any_other_gets_none() {
+    let mut session = Session::new();
+    dispatch(
+        &mut session,
+        "keys.bind",
+        json!({"context": "document", "keys": "f9", "command": "search.next"}),
+    );
+    dispatch(
+        &mut session,
+        "keys.bind",
+        json!({"context": "document", "keys": "f10", "command": "view.scroll unit=line count=7"}),
+    );
+    let all = bindings(&mut session, "document");
+    let labelled = binding(&all, "f9");
+    assert_eq!(labelled["origin"], "user");
+    assert_eq!(labelled["label"], "next match");
+    assert_eq!(labelled["group"], "search");
+    let other = binding(&all, "f10");
+    assert_eq!(other["origin"], "user");
+    assert!(
+        other.get("label").is_none() && other.get("group").is_none(),
+        "{other}"
+    );
+}
+
+#[test]
+fn keys_lint_still_passes_with_the_label_rules() {
+    let mut session = Session::new();
+    let result = dispatch(&mut session, "keys.lint", json!({}));
+    assert_eq!(result["errors"], json!([]));
+}

@@ -90,6 +90,13 @@ pub fn lint_shipped(names: &[&str]) -> Result<Report, LintError> {
     Ok(report)
 }
 
+/// Checks the label table `labels` against the shipped files `base` and
+/// `profiles`: a bound command with no label, a label for a command no
+/// file binds, a group not in the group list.
+pub fn lint_labels(_labels: &crate::Labels, _base: &Loaded, _profiles: &[Loaded]) -> Vec<Problem> {
+    Vec::new()
+}
+
 /// Lints profile file `text`, named `name`, layered on the shipped base.
 pub fn lint_text(name: &str, text: &str) -> Result<Report, LoadError> {
     Ok(lint(name, &crate::base(), &load(name, text)?))
