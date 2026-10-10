@@ -125,8 +125,11 @@ pub fn run_command(
     spawn(std::path::Path::new(program), &args, text, Some(leak_guard))
 }
 
+/// How long [`spawn`] waits for the text to be written to the program.
+const WRITE_GRACE: std::time::Duration = std::time::Duration::from_millis(50);
+
 /// Starts `program` with `args` and `text` on its standard input, and
-/// returns without waiting. Standard output and error go nowhere, so a
+/// returns without waiting for it to finish. Standard output and error go nowhere, so a
 /// program that forks cannot hold a pipe of ours.
 ///
 /// Two detached threads see to the rest: one writes the text and closes
@@ -158,9 +161,16 @@ pub fn spawn(
         })?;
     let mut stdin = child.stdin.take().expect("stdin was piped");
     let bytes = text.as_bytes().to_vec();
+    let (written, wrote) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = stdin.write_all(&bytes);
+        let _ = written.send(());
     });
+    // A process that exits right after the copy, as `codeless run` does,
+    // would take the writer with it: give the write a moment, no more
+    // than a frame, to land in the pipe. Text that fits the pipe does at
+    // once, whatever the program does with it.
+    let _ = wrote.recv_timeout(WRITE_GRACE);
     std::thread::spawn(move || {
         let Some(leak_guard) = leak_guard else {
             let _ = child.wait();
