@@ -9,6 +9,8 @@
 
 use codeless_text::sanitise;
 
+pub mod sheet;
+
 /// One binding of a context, as `keys.effective` lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Binding {
