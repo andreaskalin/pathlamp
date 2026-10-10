@@ -198,6 +198,18 @@ impl Options {
              sets it for one run. Read when the viewer starts.",
         );
         options.register(
+            "clipboard",
+            clipboard::Policy::Auto,
+            "Which mechanism `clip.copy` uses, exactly one per copy: `auto` \
+             picks `osc52` in a remote session (ssh, or no graphical display \
+             on a Unix) and `native` otherwise; `osc52` writes an OSC 52 \
+             sequence to the terminal; `native` runs the desktop's clipboard \
+             program; `command:<cmd>` runs `<cmd>` (split on whitespace, no \
+             shell) with the text on its standard input; `off` refuses every \
+             copy. `clip.policy` reports and changes it in a running session. \
+             Read when the session starts.",
+        );
+        options.register(
             "term.alternate_screen",
             true,
             "Draw on the terminal's alternate screen, leaving the \
