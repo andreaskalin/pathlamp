@@ -29,13 +29,24 @@ outside codeless, without restarting.
   status line shows the mouse as unavailable rather than as released,
   so the two states are visibly different.
 
-* **The key (orchestrator's proposal, 2026-10-10; Andreas decides at
-  the demo):** `M` in the `document` context of the vi, emacs and
-  less profiles, bound to `term.mouse` with no parameter (the command
-  toggles when `enabled` is omitted). It is unmodified, unbound today
-  in all three, and not a key vi, emacs or less readers use often.
-  It gets a label in `profiles/labels.toml` ("mouse on/off", group
-  `view`) so it is on the key sheet.
+* **Half built (2026-10-10): the indicator is merged, the key is
+  not.** The status line shows `mouse`, `mouse off` or `no mouse`
+  left of the position, and gives way first on a narrow terminal
+  (it appears from 32 columns with a short path). It follows the
+  real state, so `ctl term.mouse enabled=false` changes it.
+* **The key needs a decision from Andreas.** Nothing can toggle
+  mouse reporting today: `term.mouse` with `enabled` omitted reports
+  the state (the contract), and `config.toggle` rejects the option
+  `term.mouse`, which is `auto`/`never`, not a boolean. Options:
+  (1) `term.mouse toggle=true`, or a command `term.mouse_toggle`: a
+  contract addition, then one key, proposed `M` (unmodified, unbound
+  in vi, emacs and less), label "mouse on/off" in group `view`;
+  (2) two keys, one for on and one for off: no contract change, two
+  rows on the key sheet. The orchestrator and the implementing agent
+  recommend (1). The vi key sheet has no row to spare at 80x24, so
+  either option moves a group to the reference unless a row goes.
+* With the key: the criteria below about the binding, and that the
+  key does nothing with no mouse available.
 
 ## Acceptance criteria
 
