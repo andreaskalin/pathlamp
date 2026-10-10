@@ -271,4 +271,28 @@ mod tests {
         assert_eq!(Resolved::Command(String::new()).name(), "command");
         assert_eq!(Resolved::Off.name(), "off");
     }
+
+    #[test]
+    fn two_sessions_in_one_process_keep_their_own_policy() {
+        let mut first = crate::term_commands::session();
+        let mut second = crate::term_commands::session();
+        first
+            .dispatch("clip.policy", json!({ "policy": "off" }))
+            .unwrap();
+        second
+            .dispatch("clip.policy", json!({ "policy": "osc52" }))
+            .unwrap();
+        assert_eq!(
+            first.dispatch("clip.policy", json!({})).unwrap()["policy"],
+            "off"
+        );
+        assert_eq!(
+            second.dispatch("clip.policy", json!({})).unwrap()["policy"],
+            "osc52"
+        );
+        assert_eq!(
+            first.dispatch("config.get", json!({ "name": "clipboard" })),
+            Ok(json!("off"))
+        );
+    }
 }

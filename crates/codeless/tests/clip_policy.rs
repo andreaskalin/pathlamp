@@ -167,6 +167,20 @@ fn wait_for_hello(harness: &Harness) {
         .unwrap();
 }
 
+/// Waits until `read` of the file gives `want`: a command policy starts
+/// the program and does not wait for it.
+fn wait_for_file(path: &Path, want: &str) {
+    let give_up = Instant::now() + TIMEOUT;
+    while fs::read_to_string(path).ok().as_deref() != Some(want) {
+        assert!(
+            Instant::now() < give_up,
+            "{} never held the text",
+            path.display()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 // Acceptance criteria.
 
 #[test]
@@ -334,7 +348,7 @@ fn run_reports_the_policy_too() {
 #[test]
 fn a_command_policy_runs_the_command_with_the_text_on_stdin_and_needs_no_terminal() {
     let scratch = Scratch::new();
-    let sink = scratch.script("sink", "cat > \"$1\"");
+    let sink = scratch.script("sink", "cat > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"");
     let out = scratch.0.join("out");
     let policy = format!("command:{} {}", sink.display(), out.display());
     let _server = Headless::start(&scratch, "c1", &[], &[]);
@@ -347,13 +361,13 @@ fn a_command_policy_runs_the_command_with_the_text_on_stdin_and_needs_no_termina
         scratch.ok("c1", &["clip.copy", &format!("text={text}")]),
         json!({ "bytes": text.len(), "truncated": false })
     );
-    assert_eq!(fs::read_to_string(&out).unwrap(), text);
+    wait_for_file(&out, text);
 }
 
 #[test]
 fn a_command_policy_truncates_at_the_cap_like_the_other_mechanisms() {
     let scratch = Scratch::new();
-    let sink = scratch.script("sink", "cat > \"$1\"");
+    let sink = scratch.script("sink", "cat > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"");
     let out = scratch.0.join("out");
     let policy = format!("clipboard=command:{} {}", sink.display(), out.display());
     let _server = Headless::start(&scratch, "c2", &[], &[&policy]);
@@ -413,4 +427,47 @@ fn osc_52_with_no_terminal_under_auto_remote_is_1006() {
     let error = scratch.err("n1", &["clip.copy", "text=hello"]);
     assert_eq!(error["code"], 1006, "{error}");
     assert_eq!(error["data"]["kind"], "term.no_terminal");
+}
+
+#[test]
+fn a_command_that_runs_two_seconds_returns_from_clip_copy_in_under_500_ms() {
+    let scratch = Scratch::new();
+    let slow = scratch.script("slow", "exec sleep 2");
+    let policy = format!("clipboard=command:{}", slow.display());
+    let _server = Headless::start(&scratch, "s1", &[], &[&policy]);
+    let started = Instant::now();
+    let result = scratch.ok("s1", &["clip.copy", "text=hello"]);
+    assert!(
+        started.elapsed() < Duration::from_millis(500),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(result, json!({ "bytes": 5, "truncated": false }));
+}
+
+// The option is the one source of truth.
+
+#[test]
+fn config_set_of_the_option_takes_effect_for_clip_copy() {
+    let scratch = Scratch::new();
+    let _server = Headless::start(&scratch, "o1", &[("SSH_TTY", "/dev/pts/1")], &[]);
+    scratch.ok("o1", &["config.set", "name=clipboard", "value=off"]);
+    let error = scratch.err("o1", &["clip.copy", "text=hello"]);
+    assert_eq!(error["code"], 1004, "{error}");
+    assert_eq!(error["data"]["kind"], "clip.off");
+    assert_eq!(
+        scratch.ok("o1", &["clip.policy"]),
+        json!({ "policy": "off", "mechanism": "off" })
+    );
+}
+
+#[test]
+fn clip_policy_sets_the_option() {
+    let scratch = Scratch::new();
+    let _server = Headless::start(&scratch, "o2", &[], &[]);
+    scratch.ok("o2", &["clip.policy", "policy=osc52"]);
+    assert_eq!(
+        scratch.ok("o2", &["config.get", "name=clipboard"]),
+        json!("osc52")
+    );
 }
