@@ -86,4 +86,4 @@ Design stances:
   Demo: add a binding to the config file, run `codeless ctl
   config.reload`, press the key.
 
-Total: 52 pts across 3 milestones.
+Total: 54 pts across 3 milestones.
