@@ -259,6 +259,7 @@ fn every_key_that_is_not_y_answers_no() {
         "q",
         "j",
         "0",
+        "5",
         "/",
         ":",
         "esc",
