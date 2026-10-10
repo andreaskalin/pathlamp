@@ -39,19 +39,19 @@ into a local editor or chat window.
 
 ## Acceptance criteria
 
-- [ ] `clip.copy text="hello"` writes `ESC ] 52 ; c ; <base64("hello")>
+- [x] `clip.copy text="hello"` writes `ESC ] 52 ; c ; <base64("hello")>
       ESC \` to the terminal, verified byte-for-byte by the harness.
-- [ ] `clip.copy` with 70 KB of text writes it in one OSC 52 sequence
+- [x] `clip.copy` with 70 KB of text writes it in one OSC 52 sequence
       without truncation.
-- [ ] `clip.copy` with text above the 74 KB cap and no `truncate`
+- [x] `clip.copy` with text above the 74 KB cap and no `truncate`
       parameter returns error code 1003 and writes nothing to the
       terminal.
-- [ ] `clip.copy` with text above the cap and `truncate=true` writes a
+- [x] `clip.copy` with text above the cap and `truncate=true` writes a
       truncated payload and reports the number of bytes actually
       sent.
-- [ ] `clip.copy` is reachable through `codeless ctl clip.copy
+- [x] `clip.copy` is reachable through `codeless ctl clip.copy
       text=hello` against a headless session.
-- [ ] The selection parameter in the emitted sequence is always `c`,
+- [x] The selection parameter in the emitted sequence is always `c`,
       verified by the harness for both short and near-cap-size text.
 
 ## Execution notes

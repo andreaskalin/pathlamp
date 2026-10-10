@@ -36,6 +36,18 @@ still force a specific mechanism when the default guesses wrong.
   (`native-clipboard`) and the OSC 52 mechanism (`osc52`); this story
   only decides which one a given `clip.copy` call uses.
 
+* Left by `osc52` (2026-10-10), to settle here: with no terminal
+  entered (a headless session, `codeless run`), `clip.copy` succeeds
+  and reports the bytes, but the sequence goes nowhere
+  (`codeless_term::clipboard::unsent()` keeps it for tests). Under a
+  policy that resolves to `osc52` with no terminal to write to, say
+  so: either an error (1006 `term.no_terminal`, as `term.mouse`) or,
+  for `codeless run` on a terminal, write the sequence to `/dev/tty`.
+  The osc52 criterion "reachable through `codeless ctl` against a
+  headless session" is met by the result today; keep it reachable.
+  `clip.copy` is registered in `crates/codeless/src/clip_commands.rs`;
+  the mechanism is `codeless_term::clipboard::copy`.
+
 ## Acceptance criteria
 
 - [ ] With policy `auto` and `SSH_TTY` set, `clip.copy` uses the OSC

@@ -146,7 +146,7 @@ session-state).
 | `search.recall` | `index` | a job | search 2, search-history |
 | `search.files` | `pattern`, `scope=text` | `[path, score, positions]` | search 3, file-finder |
 | `search.headings` | `pattern` | headings with `score`, `positions` | search 3, heading-finder |
-| `clip.copy` | `text`, `truncate=false` | bytes sent | term 3, osc52 |
+| `clip.copy` | `text`, `truncate=false` | `bytes` sent, and `truncated`; 1003 `clip.too_large` above 74 994 bytes of text without `truncate` | term 3, osc52 |
 | `clip.policy` | `policy?` | the mechanism in effect | term 3, clipboard-policy |
 | `config.get` | `name` | the value | core 3, options-registry |
 | `config.set` | `name`, `value` | — | core 3, options-registry |
