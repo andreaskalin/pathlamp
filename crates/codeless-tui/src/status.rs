@@ -16,7 +16,8 @@
 //! When the row is too narrow for everything, the position is kept whole
 //! and the pending keys next; the path loses its beginning to an
 //! ellipsis (`…`, `...` with the ASCII glyph set) and the message its
-//! end, the message keeping at least half of what the path leaves free.
+//! end, the message keeping at least two thirds of the room: it says
+//! what just happened (`copied: <url>`), the path is there all along.
 //! The mouse state sits left of the position: `mouse` when reporting is
 //! on, `mouse off` when released, `no mouse` when the session cannot
 //! use it; it is dropped first, when the rest of the line would keep
@@ -127,7 +128,7 @@ fn fit(path: &str, pending: &str, message: &str, room: usize, ellipsis: &str) ->
     };
     let message_room = room
         .saturating_sub(text_width(path))
-        .max(room / 2)
+        .max(room - room / 3)
         .min(text_width(&message));
     let path_room = room - message_room;
     let message = if message_room > text_width(SEPARATOR) {
@@ -269,11 +270,22 @@ mod tests {
     }
 
     #[test]
-    fn a_long_message_leaves_the_path_half_of_the_room() {
-        let parts = fit("dir/file.md", "", &"x".repeat(100), 30, "…");
+    fn a_long_message_leaves_the_path_a_third_of_the_room() {
+        let parts = fit("dir/file.md", "", &"x".repeat(100), 33, "…");
         assert_eq!(parts.path, "dir/file.md");
         assert!(parts.message.ends_with('…'));
-        assert!(text_width(&parts.path) + text_width(&parts.message) <= 30);
+        assert_eq!(text_width(&parts.message), 22);
+        let parts = fit("a/long/dir/file.md", "", &"x".repeat(100), 33, "…");
+        assert_eq!(parts.path, "…ir/file.md");
+        assert_eq!(text_width(&parts.message), 22);
+    }
+
+    #[test]
+    fn a_message_that_fits_in_two_thirds_is_whole_beside_a_long_path() {
+        let message = "copied: https://example.org/page?q=1#top";
+        let parts = fit(&"p/".repeat(40), "", message, 70, "…");
+        assert_eq!(parts.message, format!("  {message}"));
+        assert_eq!(text_width(&parts.path), 70 - 42);
     }
 
     #[test]
