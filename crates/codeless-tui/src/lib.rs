@@ -18,6 +18,8 @@
 //!   external URL does (`nav.external_open`), and `view.answer`.
 //! * `cursor`: `view.cursor`, the current line.
 //! * `selection`: `sel.*`, selecting with the keyboard, and its highlight.
+//! * [`mouse`]: what is at a cell of the screen, and the commands a
+//!   click or a wheel tick there stands for.
 //! * `breadcrumbs`: the breadcrumbs bar, the first row of the screen.
 //! * `status`: the status line, the last row of the screen.
 //! * [`pane`]: side panes, `pane.toggle` and the other `pane.*` commands.
