@@ -45,6 +45,7 @@
 //! matching publish.
 
 pub mod client;
+pub mod lines;
 mod wait;
 
 use std::fmt;

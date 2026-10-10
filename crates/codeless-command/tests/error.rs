@@ -110,3 +110,14 @@ fn displays_code_kind_and_message() {
     let error = Error::not_found("doc.no_file", "no such file");
     assert_eq!(error.to_string(), "error 1001 (doc.no_file): no such file");
 }
+
+#[test]
+fn request_too_large_is_minus_32600_with_its_own_kind() {
+    let error = Error::request_too_large();
+    assert_eq!(
+        (error.code(), error.kind()),
+        (-32600, "rpc.request_too_large")
+    );
+    assert!(error.message().contains("1048576"), "{}", error.message());
+    assert_eq!(codeless_command::MAX_REQUEST_LINE, 1_048_576);
+}

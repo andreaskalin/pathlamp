@@ -28,7 +28,7 @@ mod registry;
 mod string;
 
 pub use bus::{Bus, Event, FIRST_SEQ, MAX_QUEUED_EVENTS, matches};
-pub use error::{Error, code};
+pub use error::{Error, MAX_REQUEST_LINE, code};
 pub use registry::{
     CommandInfo, CommandSpec, Context, Layer, MAX_DISPATCH_DEPTH, RegisterError, Registry,
     Stability,

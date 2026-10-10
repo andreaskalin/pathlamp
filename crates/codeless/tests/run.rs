@@ -1127,3 +1127,40 @@ fn help_open_with_three_columns_and_with_one_holds_the_same_entries_in_the_same_
     assert!(one.contains(&("j".to_owned(), "line down".to_owned())));
     assert_eq!(one.len(), 45 + 7);
 }
+
+#[test]
+fn batch_answers_an_over_long_line_with_request_too_large_and_goes_on() {
+    let limit = codeless_command::MAX_REQUEST_LINE;
+    let ping = |id: &str, pad: usize| {
+        format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":\"{id}\",\"method\":\"rpc.ping\",\"pad\":\"{}\"}}",
+            "y".repeat(pad)
+        )
+    };
+    // One line of exactly the limit (padded through an unused member,
+    // so the response stays small), then one over.
+    let at_limit = ping("first", limit - ping("first", 0).len());
+    assert_eq!(at_limit.len(), limit);
+    let input = format!(
+        "{}\n{}\n{}\n",
+        at_limit,
+        "z".repeat(limit + 1),
+        ping("last", 0)
+    );
+    let output = run_with_stdin(&["--batch"], &input);
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<Value> = stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 3, "{stdout:.200}");
+    assert!(lines[0]["result"].is_object());
+    assert_eq!(lines[1]["id"], Value::Null);
+    assert_eq!(lines[1]["error"]["code"], -32600);
+    assert_eq!(lines[1]["error"]["data"]["kind"], "rpc.request_too_large");
+    assert_eq!(
+        lines[2],
+        json!({"jsonrpc": "2.0", "id": "last", "result": {}})
+    );
+}

@@ -54,6 +54,10 @@ struct ErrorData {
     extra: Map<String, Value>,
 }
 
+/// The longest request line, in bytes, the line ending not counted:
+/// 1 MiB (`docs/command-api.md`, "Wire protocol").
+pub const MAX_REQUEST_LINE: usize = 1_048_576;
+
 impl Error {
     fn new(code: i32, kind: impl Into<String>, message: impl Into<String>) -> Self {
         Error {
@@ -74,6 +78,12 @@ impl Error {
     /// `-32600`, kind `rpc.invalid_request`.
     pub fn invalid_request(message: impl Into<String>) -> Self {
         Self::new(code::INVALID_REQUEST, "rpc.invalid_request", message)
+    }
+
+    /// `-32600`, kind `rpc.request_too_large`: a request line longer
+    /// than [`MAX_REQUEST_LINE`](crate::MAX_REQUEST_LINE).
+    pub fn request_too_large() -> Self {
+        unimplemented!()
     }
 
     /// `-32601`, kind `rpc.unknown_method`, naming the method.

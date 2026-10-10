@@ -325,3 +325,84 @@ fn a_subscriber_gets_doc_opened_when_another_connection_opens_a_document() {
     assert_eq!(event["method"], "event", "{event}");
     assert_eq!(event["params"]["name"], "doc.opened", "{event}");
 }
+
+#[test]
+fn an_over_long_line_on_the_socket_gets_request_too_large_and_the_connection_lives() {
+    let runtime = RuntimeDir::new();
+    let server = Server::start(&runtime, "t1", "100x30");
+    let mut client = server.connect();
+    let limit = codeless_command::MAX_REQUEST_LINE;
+    client.writer.write_all(&vec![b'x'; limit + 1]).unwrap();
+    client.writer.write_all(b"\n").unwrap();
+    let error = client.receive();
+    assert_eq!(error["id"], Value::Null, "{error}");
+    assert_eq!(error["error"]["code"], -32600);
+    assert_eq!(error["error"]["data"]["kind"], "rpc.request_too_large");
+    let response = client.call("rpc.ping", json!({}));
+    assert!(response["result"].is_object(), "{response}");
+}
+
+/// A client subscribed to `*` that never reads, while far more events
+/// are published than any queue on the path can hold. The server stays
+/// responsive, and the stalled client, once it reads, gets only what
+/// the bounded queues and the socket buffer held, then a gap in `seq`.
+#[test]
+fn a_stalled_subscriber_does_not_make_the_server_queue_events_past_the_bound() {
+    const FLOOD: u64 = 6_000;
+    let runtime = RuntimeDir::new();
+    let server = Server::start(&runtime, "t1", "100x30");
+    let mut stalled = server.connect();
+    stalled.result("events.subscribe", json!({"patterns": ["*"]}));
+    let mut worker = server.connect();
+    let path = repo_root().join("README.md");
+    let path = path.to_str().unwrap();
+    for _ in 0..FLOOD {
+        worker.send("doc.open", json!({"path": path}));
+        let response = worker.receive();
+        assert!(response.get("error").is_none(), "{response}");
+    }
+    // Publishing never waited for the stalled reader.
+    let response = server.connect().call("rpc.ping", json!({}));
+    assert!(response["result"].is_object(), "{response}");
+
+    // Now read what was kept, until the stream is quiet.
+    let (lines, received) = std::sync::mpsc::channel();
+    let mut reader = stalled.reader;
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        while reader.read_line(&mut line).is_ok_and(|n| n > 0) {
+            let event: Value = serde_json::from_str(&line).unwrap();
+            line.clear();
+            if lines
+                .send(event["params"]["seq"].as_u64().unwrap())
+                .is_err()
+            {
+                return;
+            }
+        }
+    });
+    let mut seqs = Vec::new();
+    while let Ok(seq) = received.recv_timeout(Duration::from_millis(500)) {
+        seqs.push(seq);
+    }
+    assert_eq!(
+        seqs.first(),
+        Some(&1),
+        "the oldest events are the ones kept"
+    );
+    // Bus queue, the event in the forwarder's hand and the kernel
+    // buffers hold far less than the flood.
+    assert!(
+        (seqs.len() as u64) < FLOOD / 2,
+        "{} of {FLOOD} events kept",
+        seqs.len()
+    );
+    // Reading made room: the next event arrives after a gap in `seq`.
+    let last = *seqs.last().unwrap();
+    let response = worker.call("doc.open", json!({"path": path}));
+    assert!(response.get("error").is_none(), "{response}");
+    let next = received
+        .recv_timeout(TIMEOUT)
+        .expect("an event after the gap");
+    assert!(next > last + 1, "seq {next} follows {last} without a gap");
+}

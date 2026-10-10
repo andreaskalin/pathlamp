@@ -343,3 +343,34 @@ fn shutdown_ends_the_connections_so_clients_read_end_of_file() {
     assert_eq!(rest, "");
     fs::remove_dir_all(&dir).unwrap();
 }
+
+const LIMIT: usize = codeless_command::MAX_REQUEST_LINE;
+
+#[test]
+fn a_line_over_the_limit_gets_request_too_large_and_the_next_request_is_answered() {
+    let dir = runtime_dir("big");
+    let server = Server::bind(&socket(&dir, "big"), echo).unwrap();
+    let mut client = Client::connect(server.path());
+    client.send(&"x".repeat(LIMIT + 1));
+    let error = client.json();
+    assert_eq!(error["id"], Value::Null, "{error}");
+    assert_eq!(error["error"]["code"], -32600, "{error}");
+    assert_eq!(error["error"]["data"]["kind"], "rpc.request_too_large");
+    client.send("after");
+    assert_eq!(client.line(), "echo:after\n");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_line_of_exactly_the_limit_is_delivered() {
+    let dir = runtime_dir("edge");
+    let server = Server::bind(
+        &socket(&dir, "edge"),
+        |line: String, reply: Sender<String>| reply.send(format!("len:{}", line.len())).is_ok(),
+    )
+    .unwrap();
+    let mut client = Client::connect(server.path());
+    client.send(&"x".repeat(LIMIT));
+    assert_eq!(client.line(), format!("len:{LIMIT}\n"));
+    fs::remove_dir_all(dir).unwrap();
+}
