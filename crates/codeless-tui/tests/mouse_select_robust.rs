@@ -1,7 +1,8 @@
 //! Whatever the mouse and the keyboard do, in any order, the loop
 //! neither panics nor fails, the screen renders, the cursor stays in the
 //! document, and nothing that reaches `clip.copy` is anything but a
-//! piece of the document's sanitised text. Drags with no press before
+//! piece of the sanitised text of the document that is current when it
+//! is copied (a click can follow a link). Drags with no press before
 //! them, motions of any button, releases with no press, coordinates up
 //! to `u16::MAX` and resizes are all in the mix.
 //!
@@ -95,11 +96,17 @@ proptest! {
         ops in prop::collection::vec(op(), 0..40),
     ) {
         let mut view = selecting(DOC, "doc.md", 40, 20);
-        let sanitised = ok(&mut view, "doc.text", json!({}))["text"]
-            .as_str()
-            .unwrap()
-            .to_owned();
+        let text = |view: &mut codeless_tui::EventLoop| {
+            ok(view, "doc.text", json!({}))["text"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let mut seen = 0;
         for op in ops {
+            // A drag copies from the document it is made in: the one
+            // that is current before the gesture.
+            let before = text(&mut view);
             match op {
                 Op::Click(button, col, row) => click_with(&mut view, button, col, row),
                 Op::Drag(button, from, to) => mouse(&mut view, Mouse::Drag { button, from, to }),
@@ -112,15 +119,18 @@ proptest! {
                 }
             }
             prop_assert!(!screen(&mut view).is_empty());
+            let sanitised = text(&mut view);
             let lines = sanitised.lines().count() as u64;
             let line = cursor(&mut view);
             prop_assert!((1..=lines.max(1)).contains(&line), "cursor {line} of {lines}");
-            for text in copied() {
+            let all = copied();
+            for text in &all[seen..] {
                 prop_assert!(
-                    sanitised.contains(&text),
+                    before.contains(text.as_str()),
                     "{text:?} is not a piece of the document"
                 );
             }
+            seen = all.len();
             if let Some(text) = selected(&mut view) {
                 prop_assert!(sanitised.contains(&text), "{text:?}");
             }

@@ -214,10 +214,12 @@ pub fn highlighted(view: &EventLoop, cell: Cell) -> bool {
         .is_some_and(|style| style.reverse)
 }
 
-/// Every highlighted cell of the screen, row by row, as 1-based cells.
+/// Every highlighted cell of the document rows of a `width` by `height`
+/// screen, row by row, as 1-based cells. The breadcrumbs row and the
+/// status row are left out: they are drawn reversed whatever is selected.
 pub fn highlight(view: &EventLoop, width: u16, height: u16) -> Vec<Cell> {
     let mut cells = Vec::new();
-    for y in 0..height {
+    for y in 1..height.saturating_sub(1) {
         for x in 0..width {
             if highlighted(view, (x + 1, y + 1)) {
                 cells.push((x + 1, y + 1));

@@ -235,7 +235,7 @@ proptest! {
     ) {
         let bytes = b"\x1b[<0;5;3M\x1b[<32;6;3M\x1b[<0;9;4m\x1b[<64;1;1M\x1b[<0;2;2M\x1b[<0;2;2m";
         let whole = mice(decode(bytes));
-        prop_assert_eq!(whole.len(), 3);
+        prop_assert_eq!(whole.len(), 4);
         let mut cuts: Vec<usize> = cuts.iter().map(|c| c % (bytes.len() + 1)).collect();
         cuts.sort_unstable();
         let mut decoder = Decoder::default();

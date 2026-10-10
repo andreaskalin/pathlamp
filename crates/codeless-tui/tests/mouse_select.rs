@@ -405,16 +405,16 @@ fn scrolled_sideways_a_drag_selects_the_cells_as_drawn_across_the_frozen_column(
     ok(&mut view, "view.hscroll", json!({"count": 20}));
     assert_eq!(info(&mut view)["hscroll"], 20);
     let from = cell_of(&mut view, "row1-aaaa", 0);
-    let to = cell_of(&mut view, "c2-c", 0);
+    let to = cell_of(&mut view, "d2-d", 0);
 
     motion(&mut view, from, to);
 
-    let wanted = span(WIDE, find(WIDE, "row1-aaaa"), find(WIDE, "c2-ccc"));
+    let wanted = span(WIDE, find(WIDE, "row1-aaaa"), find(WIDE, "d2-ddd"));
     assert_eq!(selected(&mut view).as_deref(), Some(wanted));
 
-    let scrolled_from = cell_of(&mut view, "c1-c", 0);
+    let scrolled_from = cell_of(&mut view, "d1-d", 0);
     motion(&mut view, scrolled_from, to);
-    let wanted = span(WIDE, find(WIDE, "c1-ccc"), find(WIDE, "c2-ccc"));
+    let wanted = span(WIDE, find(WIDE, "d1-ddd"), find(WIDE, "d2-ddd"));
     assert_eq!(selected(&mut view).as_deref(), Some(wanted));
 }
 
@@ -524,7 +524,9 @@ fn a_drag_that_starts_on_a_link_selects_and_follows_nothing() {
     drag(&mut view, from, to);
 
     assert_eq!(current(&mut view), "start.md");
-    assert_eq!(copied(), ["go and w"]);
+    // A selection is a range of the source: a drag that starts inside a
+    // link's text takes the link's markup that lies between its two ends.
+    assert_eq!(copied(), ["go](other.md) and w"]);
 }
 
 // ----- cells that show nothing of the source
