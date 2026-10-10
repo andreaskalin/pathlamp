@@ -197,12 +197,14 @@ fn auto_with_ssh_tty_copies_with_osc_52_on_the_pty() {
 }
 
 #[test]
-fn auto_with_no_remote_signal_does_not_use_osc_52_but_the_native_seam() {
+fn auto_with_no_remote_signal_does_not_use_osc_52_but_the_native_backend() {
     let scratch = Scratch::new();
-    let harness = view(&scratch, "p2", &[("DISPLAY", ":0")], &[]);
+    // A PATH with no clipboard program on it, whatever this machine has.
+    let path = scratch.0.display().to_string();
+    let harness = view(&scratch, "p2", &[("DISPLAY", ":0"), ("PATH", &path)], &[]);
     let error = scratch.err("p2", &["clip.copy", "text=hello"]);
     assert_eq!(error["code"], 1004, "{error}");
-    assert_eq!(error["data"]["kind"], "clip.native_unavailable");
+    assert_eq!(error["data"]["kind"], "clip.native_missing");
     // Give a stray sequence the time it would need to arrive.
     std::thread::sleep(Duration::from_millis(300));
     assert!(!written(&harness).contains("\x1b]52;"));
@@ -229,8 +231,9 @@ fn policy_off_is_1004_and_writes_nothing_to_the_terminal() {
 #[test]
 fn ctl_clip_policy_changes_which_mechanism_clip_copy_uses() {
     let scratch = Scratch::new();
-    // Local: auto is native, which is not built in yet.
-    let harness = view(&scratch, "p4", &[("DISPLAY", ":0")], &[]);
+    // Local: auto is native, and no clipboard program is on this PATH.
+    let path = scratch.0.display().to_string();
+    let harness = view(&scratch, "p4", &[("DISPLAY", ":0"), ("PATH", &path)], &[]);
     assert_eq!(
         scratch.err("p4", &["clip.copy", "text=hello"])["code"],
         1004
