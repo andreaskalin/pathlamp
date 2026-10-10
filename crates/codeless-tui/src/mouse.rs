@@ -370,7 +370,7 @@ fn pane_click(run: &mut Gesture<'_>, name: &str, focused: bool, entry: PaneEntry
             // longer shows is not there to move to: the click has
             // focused the pane, and that is all.
             let view = run.view();
-            if dir_shown(view) && view.dir().id() == listed.as_deref() {
+            if view.dir_shown() && view.dir().id() == listed.as_deref() {
                 run.run("view.cursor", json!({ "line": line }));
             }
         }
@@ -383,12 +383,6 @@ fn pane_click(run: &mut Gesture<'_>, name: &str, focused: bool, entry: PaneEntry
     }
 }
 
-/// Whether the directory pane shows the session's current document:
-/// the view commands then act on its listing, not on the document.
-fn dir_shown(view: &ViewState) -> bool {
-    view.dir_current() && view.panes.is_focused(dir_pane::NAME)
-}
-
 /// A wheel tick scrolls what is under the pointer, by what `j` and `k`
 /// do there, and never moves the focus: the document by a line, and
 /// the pane that has the focus by an entry. Over a pane without the
@@ -397,7 +391,7 @@ fn dir_shown(view: &ViewState) -> bool {
 /// move the listing.
 fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
     let view = run.view();
-    let listing = dir_shown(view);
+    let listing = view.dir_shown();
     let line = json!({ "unit": "line", "count": if down { 1 } else { -1 } });
     let direction = if down { "next" } else { "prev" };
     match hit(view, col, row) {

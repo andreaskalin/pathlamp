@@ -626,8 +626,10 @@ impl ViewState {
         }
     }
 
-    /// Whether the directory pane shows the session's current document.
-    fn dir_shown(&self) -> bool {
+    /// Whether the directory pane shows the session's current document:
+    /// the view commands then act on its listing, not on the area's
+    /// document.
+    pub(crate) fn dir_shown(&self) -> bool {
         self.dir_current && self.panes.is_focused(crate::dir_pane::NAME)
     }
 
