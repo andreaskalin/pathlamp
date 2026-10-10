@@ -1053,3 +1053,77 @@ fn help_open_then_doc_text_in_one_batch_is_the_reference() {
     assert!(text.contains("## document\n"), "{text}");
     assert!(text.contains("`view.scroll unit=page`"), "{text}");
 }
+
+/// The key sheet of `help.open columns=<columns>` in a fresh core: the
+/// cells of its table read down each pair of columns in turn, empty
+/// pairs left out, and how many pairs it has.
+fn key_sheet(columns: u8) -> (Vec<(String, String)>, usize) {
+    fn plain(spans: &Value) -> String {
+        spans
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|span| match span.get("children") {
+                Some(children) => plain(children),
+                None => span["text"].as_str().unwrap_or_default().to_owned(),
+            })
+            .collect()
+    }
+    let input = [
+        format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"help.open","params":{{"columns":{columns}}}}}"#
+        ),
+        r#"{"jsonrpc":"2.0","id":2,"method":"doc.blocks"}"#.to_owned(),
+    ]
+    .join("\n");
+    let output = run_with_stdin(&["--batch"], &input);
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let blocks: Value = serde_json::from_str(stdout.lines().nth(1).unwrap()).unwrap();
+    let table = blocks["result"]["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["kind"] == "table")
+        .unwrap_or_else(|| panic!("columns={columns}: the help has a sheet"));
+    let rows = table["rows"].as_array().unwrap();
+    let pairs = rows[0].as_array().unwrap().len() / 2;
+    let mut cells = Vec::new();
+    for pair in 0..pairs {
+        for row in rows {
+            let (key, text) = (plain(&row[2 * pair]), plain(&row[2 * pair + 1]));
+            if !(key.is_empty() && text.is_empty()) {
+                cells.push((key, text));
+            }
+        }
+    }
+    (cells, pairs)
+}
+
+#[test]
+fn help_open_with_three_columns_and_with_one_holds_the_same_entries_in_the_same_group_order() {
+    let (three, pairs) = key_sheet(3);
+    assert_eq!(pairs, 3);
+    let (one, pairs) = key_sheet(1);
+    assert_eq!(pairs, 1);
+    assert_eq!(three, one);
+    let titles: Vec<&str> = one
+        .iter()
+        .filter(|(key, _)| key.is_empty())
+        .map(|(_, title)| title.as_str())
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            "Move",
+            "Search",
+            "Links & history",
+            "Panes",
+            "Select",
+            "View",
+            "Session"
+        ]
+    );
+    assert!(one.contains(&("j".to_owned(), "line down".to_owned())));
+    assert_eq!(one.len(), 45 + 7);
+}

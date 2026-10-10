@@ -70,6 +70,67 @@ fn code_spans(session: &mut Session) -> Vec<String> {
     out
 }
 
+/// The text of a table cell or of spans, without its markup.
+fn plain(spans: &Value) -> String {
+    spans
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|span| match span.get("children") {
+            Some(children) => plain(children),
+            None => span["text"].as_str().unwrap_or_default().to_owned(),
+        })
+        .collect()
+}
+
+/// The key sheet of the current help: the cells of its table read down
+/// each pair of columns in turn, empty pairs left out, as `(key, what
+/// it does)`; a block's title has no key.
+fn sheet(session: &mut Session) -> Vec<(String, String)> {
+    let blocks = call(session, "doc.blocks", json!({}))["blocks"].clone();
+    let table = blocks
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["kind"] == "table")
+        .expect("the help has a sheet")
+        .clone();
+    let rows = table["rows"].as_array().unwrap();
+    let pairs = rows[0].as_array().unwrap().len() / 2;
+    let mut out = Vec::new();
+    for pair in 0..pairs {
+        for row in rows {
+            let (key, text) = (plain(&row[2 * pair]), plain(&row[2 * pair + 1]));
+            if !(key.is_empty() && text.is_empty()) {
+                out.push((key, text));
+            }
+        }
+    }
+    out
+}
+
+/// The titles of the sheet's blocks, in order.
+fn titles(sheet: &[(String, String)]) -> Vec<&str> {
+    sheet
+        .iter()
+        .filter(|(key, _)| key.is_empty())
+        .map(|(_, title)| title.as_str())
+        .collect()
+}
+
+/// The key the sheet shows for the row that reads `text`.
+fn key_for<'a>(sheet: &'a [(String, String)], text: &str) -> Option<&'a str> {
+    sheet
+        .iter()
+        .find(|(key, shown)| !key.is_empty() && shown == text)
+        .map(|(key, _)| key.as_str())
+}
+
+/// The first line of the help.
+fn title_line(session: &mut Session) -> String {
+    text(session).lines().next().unwrap().to_owned()
+}
+
 /// The item of the help's text that holds `command` as a code span.
 fn line_of(text: &str, command: &str) -> String {
     let needle = format!(" - `{command}` - ");
@@ -163,23 +224,27 @@ fn the_help_is_markdown_with_a_heading_per_context_document_first() {
         ]
     );
     let blocks = call(&mut session, "doc.blocks", json!({}))["blocks"].clone();
-    assert_eq!(blocks[0]["kind"], "heading");
-    assert!(
-        blocks
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|b| b["kind"] == "list"),
-        "the entries are list items, which wrap"
+    let kinds: Vec<&str> = blocks
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        kinds[..4],
+        ["paragraph", "table", "heading", "heading"],
+        "the title line, the sheet, then the reference"
     );
     assert!(
-        !blocks
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|b| b["kind"] == "table"),
-        "no table: a table would need sideways scrolling"
+        kinds.contains(&"list"),
+        "the entries of the reference are list items, which wrap"
     );
+    assert_eq!(
+        kinds.iter().filter(|kind| **kind == "table").count(),
+        1,
+        "the sheet is the only table: the reference needs no sideways scrolling"
+    );
+    assert_eq!(headings[0], "All keys");
 }
 
 #[test]
@@ -339,10 +404,23 @@ fn markdown_significant_characters_in_keys_and_commands_show_literally() {
         assert!(code.iter().any(|c| c == command), "{command:?} in {code:?}");
     }
     let blocks = call(&mut session, "doc.blocks", json!({}))["blocks"].clone();
-    for kind in ["emphasis", "strong", "link", "image"] {
+    for kind in ["emphasis", "link", "image"] {
         let mut found = Vec::new();
         spans(&blocks, kind, &mut found);
         assert_eq!(found, Vec::<String>::new(), "{kind}");
+    }
+    let mut strong = Vec::new();
+    spans(&blocks, "strong", &mut strong);
+    assert_eq!(strong, ["Keys: document, vi"], "the title line's only");
+    let on_the_sheet: Vec<String> = sheet(&mut session)
+        .into_iter()
+        .flat_map(|(key, text)| [key, text])
+        .collect();
+    for shown in keys.iter().chain(&commands) {
+        assert!(
+            on_the_sheet.iter().any(|cell| cell == shown),
+            "{shown:?} on the sheet: {on_the_sheet:?}"
+        );
     }
     // The command string is in the text as written, so a search finds it.
     assert!(text(&mut session).contains(commands[0]));
@@ -398,5 +476,355 @@ fn the_breadcrumbs_of_the_help_name_the_context_the_cursor_is_in() {
         .iter()
         .map(|h| h["text"].as_str().unwrap())
         .collect();
-    assert_eq!(trail, ["Keys", "toc"]);
+    assert_eq!(trail, ["All keys", "toc"]);
+}
+
+#[test]
+fn the_help_starts_with_a_line_naming_the_context_the_profile_and_the_keys_to_leave() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({}));
+    assert_eq!(
+        title_line(&mut session),
+        "**Keys: document, vi** · `q` or `f1`: back · `space`: all keys"
+    );
+}
+
+#[test]
+fn the_keys_of_the_title_line_are_the_ones_bound_in_the_help() {
+    let mut session = Session::new();
+    bind(&mut session, "help", "z", "nav.back");
+    call(
+        &mut session,
+        "keys.unbind",
+        json!({"context": "document", "keys": "space"}),
+    );
+    call(&mut session, "help.open", json!({}));
+    assert_eq!(
+        title_line(&mut session),
+        "**Keys: document, vi** · `z` or `q`: back · `pgdn`: all keys"
+    );
+}
+
+#[test]
+fn the_sheet_has_a_row_for_every_command_string_in_effect_with_its_label() {
+    let mut session = Session::new();
+    let listed = call(
+        &mut session,
+        "keys.effective",
+        json!({"context": "document"}),
+    );
+    let mut labels: Vec<String> = listed["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["label"].as_str().expect("shipped: labelled").to_owned())
+        .collect();
+    labels.sort();
+    labels.dedup();
+    assert!(labels.len() > 40, "{}", labels.len());
+    call(&mut session, "help.open", json!({}));
+    let sheet = sheet(&mut session);
+    assert_eq!(
+        titles(&sheet),
+        [
+            "Move",
+            "Search",
+            "Links & history",
+            "Panes",
+            "Select",
+            "View",
+            "Session"
+        ]
+    );
+    let mut shown: Vec<String> = sheet
+        .iter()
+        .filter(|(key, _)| !key.is_empty())
+        .map(|(_, text)| text.clone())
+        .collect();
+    assert_eq!(
+        shown[..4],
+        ["line down", "line up", "page down", "page up"],
+        "the order of the label table"
+    );
+    shown.sort();
+    assert_eq!(shown, labels, "one row each, nothing cut");
+    assert!(!text(&mut session).contains(codeless_core::help::sheet::MORE_BELOW));
+}
+
+#[test]
+fn the_sheet_shows_the_profiles_own_key_before_an_alias() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({}));
+    let sheet = sheet(&mut session);
+    for (label, key) in [
+        ("line down", "j"),
+        ("page down", "space"),
+        ("half page down", "d"),
+        ("back", "H"),
+        ("scroll left", ","),
+        ("quit", "q"),
+        ("help", "f1"),
+        ("top", "home"),
+        ("first line", "g g"),
+    ] {
+        assert_eq!(key_for(&sheet, label), Some(key), "{label}");
+    }
+}
+
+#[test]
+fn every_number_of_columns_holds_the_same_entries_in_the_same_group_order() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({"columns": 1}));
+    let one = sheet(&mut session);
+    assert!(one.len() > 45, "{}", one.len());
+    let rows = |session: &mut Session| text(session).lines().filter(|l| l.starts_with('|')).count();
+    let tall = rows(&mut session);
+    for columns in [2, 3, 4] {
+        call(&mut session, "help.open", json!({ "columns": columns }));
+        assert_eq!(sheet(&mut session), one, "columns={columns}");
+        assert!(rows(&mut session) < tall, "columns={columns}");
+    }
+    call(&mut session, "help.open", json!({}));
+    assert_eq!(
+        rows(&mut session),
+        tall,
+        "one column when none is asked for"
+    );
+}
+
+#[test]
+fn three_columns_of_the_vi_document_keys_are_twenty_lines() {
+    // Header, divider and 18 rows: what the 22 document rows of an
+    // 80x24 screen hold under the title line and a blank row.
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({"columns": 3}));
+    let lines = text(&mut session);
+    assert_eq!(lines.lines().filter(|l| l.starts_with('|')).count(), 20);
+}
+
+#[test]
+fn opened_for_the_toc_its_own_keys_come_first_and_the_line_names_it() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({"context": "toc"}));
+    assert!(
+        title_line(&mut session).starts_with("**Keys: toc, vi** · "),
+        "{}",
+        title_line(&mut session)
+    );
+    let sheet = sheet(&mut session);
+    assert_eq!(titles(&sheet)[..2], ["toc keys", "Move"]);
+    assert_eq!(sheet[1], ("j".to_owned(), "next heading".to_owned()));
+    let own: Vec<&str> = sheet[1..]
+        .iter()
+        .take_while(|(key, _)| !key.is_empty())
+        .map(|(_, text)| text.as_str())
+        .collect();
+    assert_eq!(
+        own,
+        [
+            "next heading",
+            "previous heading",
+            "filter list",
+            "find in list",
+            "focus document",
+            "expand",
+            "collapse"
+        ]
+    );
+    assert_eq!(
+        sheet.iter().filter(|(_, t)| t == "next heading").count(),
+        1,
+        "not again among the document's"
+    );
+    assert_eq!(
+        key_for(&sheet, "line down"),
+        Some("down"),
+        "`j` is the toc's: the document's key that still works"
+    );
+}
+
+#[test]
+fn a_sheet_over_the_budget_shows_whole_groups_says_so_and_keeps_user_bindings() {
+    let mut session = Session::new();
+    bind(&mut session, "document", "z", "term.suspend");
+    call(&mut session, "help.open", json!({"context": "toc"}));
+    let sheet = sheet(&mut session);
+    let entries = sheet.iter().filter(|(key, _)| !key.is_empty()).count();
+    assert!(
+        entries <= codeless_core::help::sheet::BUDGET + 1,
+        "{entries}"
+    );
+    assert_eq!(
+        titles(&sheet),
+        [
+            "toc keys",
+            "Move",
+            "Search",
+            "Links & history",
+            "Panes",
+            "Select",
+            "Session"
+        ]
+    );
+    let session_rows: Vec<&(String, String)> = sheet
+        .iter()
+        .skip_while(|(_, title)| title != "Session")
+        .skip(1)
+        .collect();
+    assert_eq!(session_rows, [&("z".to_owned(), "suspend".to_owned())]);
+    let text = text(&mut session);
+    let more = codeless_core::help::sheet::MORE_BELOW;
+    let at = text.find(more).expect("the sheet says it was cut");
+    assert!(at < text.find("# All keys").unwrap());
+    assert!(
+        line_of(&text, "view.wrap").contains("`W`"),
+        "in the reference"
+    );
+}
+
+#[test]
+fn a_rebound_command_shows_its_new_key_and_an_unbound_one_has_no_row() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({}));
+    assert_eq!(key_for(&sheet(&mut session), "next match"), Some("n"));
+    bind(&mut session, "document", "z", "search.next");
+    call(&mut session, "help.open", json!({}));
+    assert_eq!(key_for(&sheet(&mut session), "next match"), Some("z"));
+    for keys in ["z", "n"] {
+        call(
+            &mut session,
+            "keys.unbind",
+            json!({"context": "document", "keys": keys}),
+        );
+    }
+    call(&mut session, "help.open", json!({}));
+    let sheet = sheet(&mut session);
+    assert_eq!(key_for(&sheet, "next match"), None);
+    assert_eq!(key_for(&sheet, "previous match"), Some("N"));
+}
+
+#[test]
+fn the_less_profile_has_no_panes_group_and_is_named() {
+    let mut session = Session::new();
+    call(&mut session, "keys.profile", json!({"name": "less"}));
+    call(&mut session, "help.open", json!({"columns": 3}));
+    assert!(
+        title_line(&mut session).starts_with("**Keys: document, less** · "),
+        "{}",
+        title_line(&mut session)
+    );
+    let sheet = sheet(&mut session);
+    assert_eq!(
+        titles(&sheet),
+        ["Move", "Search", "Links & history", "View", "Session"]
+    );
+}
+
+#[test]
+fn a_user_binding_without_a_label_is_under_other_with_the_commands_summary() {
+    let mut session = Session::new();
+    bind(&mut session, "document", "z", "config.get name=view.wrap");
+    bind(&mut session, "document", "y", "no.such_command a=1");
+    call(&mut session, "help.open", json!({}));
+    let sheet = sheet(&mut session);
+    assert_eq!(*titles(&sheet).last().unwrap(), "Other");
+    let described = call(&mut session, "rpc.discover", json!({}))["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == "config.get")
+        .unwrap()["description"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let shown = key_for(&sheet, "no.such_command a=1");
+    assert_eq!(shown, Some("y"));
+    let (_, text) = sheet.iter().find(|(key, _)| key == "z").unwrap();
+    assert_eq!(*text, summary(&described).replace('`', ""));
+}
+
+/// The entries of the history, as their paths.
+fn history(session: &mut Session) -> Vec<String> {
+    call(session, "nav.history", json!({}))["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["location"]["path"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn opening_the_help_in_the_help_replaces_it_and_adds_no_history_entry() {
+    let mut session = Session::new();
+    let file = fixture("markdown/prompt.md");
+    call(&mut session, "doc.open", json!({ "path": file }));
+    call(
+        &mut session,
+        "nav.update",
+        json!({"line": 30, "top_line": 25}),
+    );
+    call(&mut session, "help.open", json!({"columns": 3}));
+    let before = history(&mut session);
+    let generation = call(&mut session, "session.info", json!({}))["generation"].clone();
+    let again = call(&mut session, "help.open", json!({"columns": 1}));
+    assert_eq!(again["kind"], "help");
+    assert_eq!(history(&mut session), before);
+    assert_eq!(before, [file.clone(), HELP.to_owned()]);
+    let info = call(&mut session, "session.info", json!({}));
+    assert_eq!(info["current"], HELP);
+    assert_ne!(info["generation"], generation, "a client lays it out again");
+    assert!(
+        text(&mut session).contains("| | **Search** |"),
+        "one column"
+    );
+    let back = call(&mut session, "nav.back", json!({}));
+    assert_eq!(back["path"], file.as_str());
+    assert_eq!(back["pos"]["line"], 30);
+    assert_eq!(back["view"]["top_line"], 25);
+}
+
+#[test]
+fn opening_the_help_in_the_help_keeps_the_line_the_reader_is_on() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({}));
+    call(
+        &mut session,
+        "nav.update",
+        json!({"line": 12, "top_line": 9}),
+    );
+    call(&mut session, "help.open", json!({}));
+    let location = call(&mut session, "session.info", json!({}))["location"].clone();
+    assert_eq!(location["path"], HELP);
+    assert_eq!(location["pos"]["line"], 12);
+    assert_eq!(location["view"]["top_line"], 9);
+    // A help that got shorter: the last line it has.
+    let lines = text(&mut session).lines().count();
+    call(
+        &mut session,
+        "nav.update",
+        json!({"line": lines, "top_line": lines}),
+    );
+    call(&mut session, "help.open", json!({"columns": 3}));
+    let shorter = text(&mut session).lines().count();
+    assert!(shorter < lines);
+    let location = call(&mut session, "session.info", json!({}))["location"].clone();
+    assert_eq!(location["pos"]["line"], shorter);
+}
+
+#[test]
+fn opening_the_help_from_another_document_after_it_was_shown_is_a_jump_to_its_top() {
+    let mut session = Session::new();
+    let file = fixture("markdown/prompt.md");
+    call(&mut session, "doc.open", json!({ "path": file }));
+    call(&mut session, "help.open", json!({}));
+    call(
+        &mut session,
+        "nav.update",
+        json!({"line": 12, "top_line": 9}),
+    );
+    call(&mut session, "nav.back", json!({}));
+    call(&mut session, "help.open", json!({}));
+    let location = call(&mut session, "session.info", json!({}))["location"].clone();
+    assert_eq!(location["pos"]["line"], 1);
+    assert_eq!(history(&mut session), [file, HELP.to_owned()]);
 }

@@ -337,6 +337,14 @@ fn the_rows_of_user_bindings_are_never_cut() {
 }
 
 #[test]
+fn a_sheet_over_the_budget_that_loses_no_row_is_not_cut() {
+    let bound = [many("move", BUDGET, "base"), many("search", 3, "user")].concat();
+    let sheet = sheet("document", &bound, &groups());
+    assert_eq!(sizes(&sheet), [("Move", BUDGET), ("Search", 3)]);
+    assert!(!sheet.cut);
+}
+
+#[test]
 fn the_keys_of_the_context_count_towards_the_budget_and_are_kept() {
     let mut own = many("panes", 7, "base");
     for b in &mut own {
