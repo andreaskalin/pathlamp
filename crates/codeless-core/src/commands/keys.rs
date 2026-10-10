@@ -90,6 +90,13 @@ struct BindingInfo {
     /// The context holding the binding: the requested one, or the one it
     /// falls through to (`document` for `toc`, `dir` and `results`).
     context: String,
+    /// A short label for the bound command string, from the label table
+    /// (`profiles/labels.toml`); omitted when the table does not have it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+    /// The label's group in the key sheet; omitted with `label`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    group: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -568,11 +575,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .layers
                 .effective(context)
                 .into_iter()
-                .map(|e| BindingInfo {
-                    keys: e.notation(),
-                    command: e.command,
-                    origin: e.origin.to_string(),
-                    context: e.context.to_string(),
+                .map(|e| {
+                    let label = codeless_keymap::labels().get(&e.command);
+                    BindingInfo {
+                        keys: e.notation(),
+                        origin: e.origin.to_string(),
+                        context: e.context.to_string(),
+                        label: label.map(|l| l.label.clone()),
+                        group: label.map(|l| l.group.clone()),
+                        command: e.command,
+                    }
                 })
                 .collect();
             Ok::<_, Error>(EffectiveResult {
@@ -648,8 +660,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Checks the shipped profiles, each layered on `base`, against the \
              key rules: every command has a path without Ctrl or Alt, the \
              movements one off the navigation cluster, no forbidden chord as a \
-             sole binding, `ctrl-h` and `backspace` agree, no duplicate keys. \
-             Returns the informational list of chords zellij and tmux take; \
+             sole binding, `ctrl-h` and `backspace` agree, no duplicate keys, \
+             and every bound command string has a label in the label table \
+             (no unused label, no unknown group). Returns the informational list of chords zellij and tmux take; \
              fails with kind `keys.lint_failed` and the report in `data` when \
              there are errors.",
         ),
