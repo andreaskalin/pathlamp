@@ -195,7 +195,7 @@ mod tests {
             vec![
                 binding("j", "view.scroll unit=line", "profile:vi"),
                 binding("down", "view.scroll unit=line", "base"),
-                binding("f1", "pane.toggle name=help", "base"),
+                binding("f1", "pane.toggle name=toc", "base"),
             ],
         )];
         let sections = sections(&contexts, &described());
@@ -212,7 +212,7 @@ mod tests {
                 },
                 Entry {
                     keys: vec!["f1".into()],
-                    command: "pane.toggle name=help".into(),
+                    command: "pane.toggle name=toc".into(),
                     origins: vec!["base".into()],
                     summary: Some("Opens or closes a pane".into()),
                 },

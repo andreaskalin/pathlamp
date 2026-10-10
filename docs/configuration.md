@@ -64,6 +64,15 @@ a problem in the keys is one of the reload's `failures`, and a key
 sequence half typed at that moment still completes against the bindings
 it started with. Nothing watches the file; reloading is always explicit.
 
+`f1` (also `g ?` in the vi profile, `h` and `H` in the less profile)
+opens the help: a document listing every binding in effect, context by
+context, with its command string and what the command does. It is read
+like any document: it scrolls, wraps at any width, and `/` searches it.
+While it is shown the keys resolve in the `help` context, which falls
+through to `document`: there the help key and `q` go back to where you
+were, so `q` quits only from outside the help. Bindings under
+`[keys.help]` apply in the help alone.
+
 ## The environment
 
 `CODELESS` holds short flags in the manner of `LESS`: `CODELESS=-NS`.
