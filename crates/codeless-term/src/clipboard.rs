@@ -17,11 +17,10 @@
 //! With a terminal entered the sequence is written to standard output,
 //! under the terminal lock so that it never lands inside a frame. With
 //! none (a headless session, `codeless run`) there is nowhere to send
-//! it: it is kept as [`unsent`], what a terminal would have received.
+//! it and [`copy`] fails with [`ClipError::NotEntered`].
 
 use std::fmt;
 use std::io::{self, Write};
-use std::sync::Mutex;
 
 use crate::lifecycle;
 
@@ -60,7 +59,9 @@ impl fmt::Display for ClipError {
                 "the text is {len} bytes and one copy takes at most {max}; \
                  pass truncate=true to copy the first {max}"
             ),
-            ClipError::NotEntered => f.write_str("stub"),
+            ClipError::NotEntered => {
+                f.write_str("no terminal is entered: there is nowhere to send the copy")
+            }
             ClipError::Io(error) => write!(f, "{error}"),
         }
     }
@@ -78,6 +79,7 @@ impl PartialEq for ClipError {
                     max: other_max,
                 },
             ) => len == other_len && max == other_max,
+            (ClipError::NotEntered, ClipError::NotEntered) => true,
             _ => false,
         }
     }
@@ -137,32 +139,27 @@ pub fn fit(text: &str, truncate: bool) -> Result<&str, ClipError> {
     Ok(&text[..end])
 }
 
-static UNSENT: Mutex<Option<String>> = Mutex::new(None);
-
 /// Sends `text` to the terminal, cut to fit when `truncate` is set;
-/// nothing is sent when it is refused. See the module documentation for
-/// where the sequence goes when no terminal is entered.
+/// nothing is sent when it is refused, or when no terminal is entered
+/// (a headless session, `codeless run`): there is then nowhere for the
+/// sequence to go, and a copy that reports success must have reached a
+/// terminal.
 pub fn copy(text: &str, truncate: bool) -> Result<Copied, ClipError> {
     let sent = fit(text, truncate)?;
     let sequence = sequence(sent);
     let state = lifecycle::lock();
-    if state.entered {
-        let mut stdout = io::stdout().lock();
-        stdout
-            .write_all(sequence.as_bytes())
-            .and_then(|()| stdout.flush())
-            .map_err(ClipError::Io)?;
-    } else {
-        *UNSENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(sequence);
+    if !state.entered {
+        return Err(ClipError::NotEntered);
     }
+    let mut stdout = io::stdout().lock();
+    stdout
+        .write_all(sequence.as_bytes())
+        .and_then(|()| stdout.flush())
+        .map_err(ClipError::Io)?;
+    drop(stdout);
     drop(state);
     Ok(Copied {
         bytes: sent.len(),
         truncated: sent.len() < text.len(),
     })
-}
-
-/// The last sequence no terminal received, because none was entered.
-pub fn unsent() -> Option<String> {
-    UNSENT.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
