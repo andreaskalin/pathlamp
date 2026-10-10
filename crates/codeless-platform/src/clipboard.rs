@@ -32,22 +32,48 @@ pub enum Mechanism {
 }
 
 /// The signals for `os`, read with `get` (an environment lookup).
-pub fn signals_with(os: Os, _get: &dyn Fn(&str) -> Option<String>) -> Signals {
+/// Empty values are unset.
+pub fn signals_with(os: Os, get: &dyn Fn(&str) -> Option<String>) -> Signals {
+    let read = |name: &str| get(name).filter(|value| !value.is_empty());
     Signals {
         os,
-        ssh_connection: None,
-        ssh_tty: None,
-        display: None,
-        wayland_display: None,
+        ssh_connection: read("SSH_CONNECTION"),
+        ssh_tty: read("SSH_TTY"),
+        display: read("DISPLAY"),
+        wayland_display: read("WAYLAND_DISPLAY"),
+    }
+}
+
+/// The operating system this build runs on.
+pub fn current_os() -> Os {
+    if cfg!(target_os = "macos") {
+        Os::MacOs
+    } else if cfg!(windows) {
+        Os::Windows
+    } else {
+        Os::Unix
     }
 }
 
 /// The signals of the real environment on the real operating system.
 pub fn signals_from_env() -> Signals {
-    signals_with(Os::Unix, &|name| std::env::var(name).ok())
+    signals_with(current_os(), &|name| std::env::var(name).ok())
 }
 
 /// The mechanism `auto` uses for `signals`.
-pub fn resolve(_signals: &Signals) -> Mechanism {
-    Mechanism::Osc52
+///
+/// A session is remote when ssh says so (`SSH_CONNECTION` or `SSH_TTY`),
+/// and, on a Unix that is not macOS, when there is no graphical display
+/// (`DISPLAY`, `WAYLAND_DISPLAY`): that also catches Eternal Terminal,
+/// which is not known to set the ssh variables. macOS and Windows have a
+/// clipboard without a `DISPLAY`, so its absence there says nothing.
+/// Remote sessions use OSC 52, local ones the native clipboard.
+pub fn resolve(signals: &Signals) -> Mechanism {
+    let ssh = signals.ssh_connection.is_some() || signals.ssh_tty.is_some();
+    let no_display = signals.display.is_none() && signals.wayland_display.is_none();
+    if ssh || (signals.os == Os::Unix && no_display) {
+        Mechanism::Osc52
+    } else {
+        Mechanism::Native
+    }
 }
