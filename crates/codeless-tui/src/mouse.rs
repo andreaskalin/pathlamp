@@ -1,5 +1,5 @@
-//! The mouse: what is at a cell of the screen, and what a click there
-//! does.
+//! The mouse: what is at a cell of the screen, and what a click, a
+//! drag and a wheel tick there do.
 //!
 //! [`hit`] is the one function that knows where things are drawn: it
 //! maps a cell to the chrome, a pane's entry or a cell of the document
@@ -38,6 +38,19 @@
 //! * **A wheel tick** is `j` or `k` on what is under the pointer:
 //!   `view.scroll unit=line` over the document, and the focused pane's
 //!   own motion over that pane. It never moves the focus.
+//! * **A drag with the left button** that starts in the document area
+//!   selects: every motion of the pointer is `sel.set` on the range
+//!   between the press cell and the pointer ([`drag_range`]), and the
+//!   release is `sel.set` on the range to the release cell and then
+//!   `sel.yank target=selection`, which copies the text and ends the
+//!   selection, or says in the message line why it did not and leaves
+//!   it. The gesture carries the press cell, so no state of a drag is
+//!   kept here. A motion that leaves the range as it is runs nothing,
+//!   and so draws nothing. Dragging follows no link, moves no cursor
+//!   and scrolls nothing.
+//! * **A click while a selection is active** is `sel.clear`, wherever
+//!   it is, and nothing else: it copies nothing, follows no link and
+//!   moves no cursor.
 
 use std::ops::Range;
 
@@ -308,9 +321,7 @@ fn link_at(line: &Line, col: usize) -> Option<&str> {
 /// (a stray report is not a gesture), and nothing while the prompt, a
 /// question or the link hints are open: those are the keyboard's until
 /// they close, and a click answers no question. Only the left button
-/// clicks, and not while a selection is active, which a click neither
-/// ends nor leaves behind by following a link. A drag is selecting with
-/// the mouse, which is not here yet.
+/// clicks and drags.
 fn allowed(view: &ViewState, reporting: Reporting, gesture: Mouse) -> bool {
     if reporting != Reporting::On {
         return false;
@@ -323,11 +334,9 @@ fn allowed(view: &ViewState, reporting: Reporting, gesture: Mouse) -> bool {
         return false;
     }
     match gesture {
-        Mouse::Click {
-            button: MouseButton::Left,
-            ..
-        } => view.area().selection.is_none(),
-        Mouse::Click { .. } | Mouse::Drag { .. } | Mouse::Motion { .. } => false,
+        Mouse::Click { button, .. } | Mouse::Drag { button, .. } | Mouse::Motion { button, .. } => {
+            button == MouseButton::Left
+        }
         Mouse::Wheel { .. } => true,
     }
 }
@@ -347,9 +356,19 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
         full: None,
     };
     match gesture {
+        Mouse::Click { .. } if run.view().area().selection.is_some() => {
+            run.run("sel.clear", json!({}));
+        }
         Mouse::Click { col, row, .. } => click(&mut run, col, row),
         Mouse::Wheel { down, col, row } => wheel(&mut run, down, col, row),
-        Mouse::Drag { .. } | Mouse::Motion { .. } => {}
+        Mouse::Motion { from, to, .. } => {
+            select(&mut run, from, to);
+        }
+        Mouse::Drag { from, to, .. } => {
+            if select(&mut run, from, to) {
+                run.run("sel.yank", json!({ "target": "selection" }));
+            }
+        }
     }
     run.tell();
     run.full
@@ -462,6 +481,22 @@ fn pane_click(run: &mut Gesture<'_>, name: &str, focused: bool, entry: PaneEntry
             run.run("pane.move", json!({ "name": name, "index": index }));
         }
     }
+}
+
+/// Selects what a drag from the cell `from` to the cell `to` covers
+/// ([`drag_range`]) with `sel.set`, which is not run when that is the
+/// selection already: a motion inside one character costs no command
+/// and no frame. Returns whether the drag's range is selected now.
+fn select(run: &mut Gesture<'_>, from: (u16, u16), to: (u16, u16)) -> bool {
+    let view = run.view();
+    let Some(range) = drag_range(view, from, to) else {
+        return false;
+    };
+    if view.area().selected().as_ref() == Some(&range) {
+        return true;
+    }
+    let range = json!({ "start": { "offset": range.start }, "end": { "offset": range.end } });
+    run.run("sel.set", json!({ "range": range })).is_some()
 }
 
 /// A wheel tick scrolls what is under the pointer, by what `j` and `k`

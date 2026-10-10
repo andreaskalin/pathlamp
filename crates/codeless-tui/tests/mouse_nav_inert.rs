@@ -63,6 +63,10 @@ fn viewer() -> EventLoop {
 
 #[test]
 fn a_drag_follows_no_link_and_moves_no_cursor() {
+    // A left-button drag in the document selects now, and its release
+    // copies (`mouse_select.rs`); this viewer has no `clip.copy`, so
+    // the selection stays. What still holds: no link is followed, and
+    // neither the cursor nor the view moves.
     let mut view = viewer();
     let before = state(&mut view);
     let (col, row) = cell_of(&mut view, "link text", 1);
@@ -80,7 +84,17 @@ fn a_drag_follows_no_link_and_moves_no_cursor() {
                 to,
             },
         );
-        assert_eq!(state(&mut view), before, "{from:?} to {to:?}");
+        let after = state(&mut view);
+        for part in ["doc", "history", "panes"] {
+            assert_eq!(after[part], before[part], "{part}: {from:?} to {to:?}");
+        }
+        for part in ["cursor", "top"] {
+            assert_eq!(
+                after["view"][part], before["view"][part],
+                "{part}: {from:?} to {to:?}"
+            );
+        }
+        ok(&mut view, "sel.get", json!({}));
     }
 }
 
