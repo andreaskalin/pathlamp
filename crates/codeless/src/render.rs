@@ -23,7 +23,7 @@ use std::path::Path;
 use codeless_command::Error;
 use codeless_core::Session;
 use codeless_layout::{Glyphs, LayoutOptions, Line, TokenSpan, apply_tokens, layout, render_plain};
-use codeless_model::{Document, LinkKind};
+use codeless_model::{Document, DocumentKind, LinkKind};
 use codeless_term::{Background, Caps, GlyphSet, hyperlink, sgr};
 use codeless_theme::Theme;
 use serde::Deserialize;
@@ -154,8 +154,13 @@ fn tokens(tokens: &Value) -> Vec<TokenSpan> {
 /// target itself when it has a scheme, the `file://` URI of the path it
 /// names otherwise, a relative one taken from the document's directory
 /// (`hyperlink::candidate`). A footnote's target is an id, not a place,
-/// and has none.
+/// and has none. Only a markdown document's links have one: in the
+/// other kinds a target is not written that way (a search hit is
+/// `path:line`).
 fn link_uris(document: &Document) -> HashMap<&str, String> {
+    if document.kind != DocumentKind::Markdown {
+        return HashMap::new();
+    }
     let directory = std::path::absolute(&document.path)
         .ok()
         .and_then(|path| path.parent().map(Path::to_path_buf))
