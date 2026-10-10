@@ -142,6 +142,9 @@ fn scrolled(view: &mut EventLoop) -> (String, Value, Value) {
     at
 }
 
+/// The first row of the help opened from a document in the vi profile.
+const TITLE: &str = "Keys: document, vi · q or f1: back · space: all keys";
+
 const CONTEXTS: [&str; 8] = [
     "document", "toc", "dir", "results", "prompt", "hints", "select", "help",
 ];
@@ -275,7 +278,7 @@ fn a_literal_entry_shows_both_keys_of_an_alias_the_command_and_the_summary() {
     let mut view = viewing_sized(200, 400);
     key(&mut view, "f1");
     let shown = rows(&mut view);
-    assert_eq!(shown[0], "# Keys", "{shown:#?}");
+    assert_eq!(shown[0], TITLE, "{shown:#?}");
     assert!(
         shown
             .iter()
@@ -326,7 +329,7 @@ fn f1_and_g_question_mark_open_help_and_the_same_key_returns_in_the_vi_profile()
         let left = scrolled(&mut view);
         assert_eq!(ran(&mut view, keys), ["help.open"], "{keys}");
         assert!(in_help(&mut view), "{keys}");
-        assert_eq!(rows(&mut view)[0], "# Keys", "{keys}");
+        assert_eq!(rows(&mut view)[0], TITLE, "{keys}");
         assert_eq!(ran(&mut view, keys), ["nav.back"], "{keys} again");
         assert_eq!(place(&mut view), left, "{keys} again");
     }
@@ -459,7 +462,7 @@ fn opening_help_with_a_pane_focused_shows_it_in_the_document_area() {
     assert_eq!(ran(&mut view, "f1"), ["help.open"]);
     assert!(in_help(&mut view));
     let shown = lines(&mut view);
-    assert!(shown[1].contains("# Keys"), "{shown:#?}");
+    assert!(shown[1].contains("Keys: toc, vi"), "{shown:#?}");
 }
 
 #[test]
@@ -486,5 +489,463 @@ fn opening_help_again_shows_a_rebound_key() {
             .iter()
             .any(|row| row.contains("n, z - search.next - ")),
         "{shown:#?}"
+    );
+}
+
+/// The text of spans, without its markup.
+fn plain(spans: &Value) -> String {
+    spans
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|span| match span.get("children") {
+            Some(children) => plain(children),
+            None => span["text"].as_str().unwrap_or_default().to_owned(),
+        })
+        .collect()
+}
+
+/// The key sheet of the help the session holds: the cells of its table
+/// read down each pair of columns in turn, empty pairs left out, as
+/// `(key, what it does)` (a block's title has no key), and how many
+/// pairs of columns the table has.
+fn sheet(view: &mut EventLoop) -> (Vec<(String, String)>, usize) {
+    let blocks = ok(view, "doc.blocks", json!({}))["blocks"].clone();
+    let table = blocks
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["kind"] == "table")
+        .expect("the help has a sheet")
+        .clone();
+    let rows = table["rows"].as_array().unwrap();
+    let pairs = rows[0].as_array().unwrap().len() / 2;
+    let mut out = Vec::new();
+    for pair in 0..pairs {
+        for row in rows {
+            let (key, text) = (plain(&row[2 * pair]), plain(&row[2 * pair + 1]));
+            if !(key.is_empty() && text.is_empty()) {
+                out.push((key, text));
+            }
+        }
+    }
+    (out, pairs)
+}
+
+/// How many pairs of columns the sheet of the help has.
+fn pairs(view: &mut EventLoop) -> usize {
+    sheet(view).1
+}
+
+/// The pairs of cells (key, what it does) on the screen: the rows of
+/// the document area that are table rows, cut at the column separators.
+fn on_screen(view: &mut EventLoop) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for row in rows(view) {
+        if !row.contains('│') {
+            continue;
+        }
+        let cells: Vec<&str> = row.split('│').map(str::trim).collect();
+        for pair in cells.chunks(2) {
+            let text = pair.get(1).copied().unwrap_or_default();
+            if !(pair[0].is_empty() && text.is_empty()) {
+                out.push((pair[0].to_owned(), text.to_owned()));
+            }
+        }
+    }
+    out
+}
+
+fn revision(view: &mut EventLoop) -> u64 {
+    ok(view, "doc.info", json!({}))["revision"]
+        .as_u64()
+        .unwrap()
+}
+
+fn resize(view: &mut EventLoop, width: u16, height: u16) {
+    ok(
+        view,
+        "view.resize",
+        json!({"width": width, "height": height}),
+    );
+}
+
+const GROUPS: [&str; 7] = [
+    "Move",
+    "Search",
+    "Links & history",
+    "Panes",
+    "Select",
+    "View",
+    "Session",
+];
+
+#[test]
+fn at_80x24_in_the_vi_profile_every_group_and_entry_is_on_the_first_screen() {
+    let mut view = viewing_sized(80, 24);
+    key(&mut view, "f1");
+    let (entries, pairs) = sheet(&mut view);
+    assert_eq!(pairs, 3);
+    assert!(entries.len() > 45, "{}", entries.len());
+    assert_eq!(ok(&mut view, "view.info", json!({}))["top"], 0);
+    let shown = rows(&mut view);
+    assert_eq!(shown[0], TITLE, "{shown:#?}");
+    let screen = on_screen(&mut view);
+    for group in GROUPS {
+        assert!(
+            screen.contains(&(String::new(), group.to_owned())),
+            "{group}: {shown:#?}"
+        );
+    }
+    for entry in &entries {
+        assert!(screen.contains(entry), "{entry:?}: {shown:#?}");
+    }
+    assert!(screen.contains(&("j".to_owned(), "line down".to_owned())));
+    assert!(screen.contains(&("t".to_owned(), "table of contents".to_owned())));
+}
+
+#[test]
+fn the_viewer_asks_for_a_column_per_26_columns_of_the_document_area() {
+    for (width, columns) in [
+        (25, 1),
+        (40, 1),
+        (51, 1),
+        (52, 2),
+        (80, 3),
+        (104, 4),
+        (200, 4),
+    ] {
+        let mut view = viewing_sized(width, 24);
+        key(&mut view, "f1");
+        assert_eq!(pairs(&mut view), columns, "{width} columns");
+    }
+}
+
+#[test]
+fn at_40_columns_the_sheet_is_one_column_and_no_entry_is_cut_and_at_80_it_is_three() {
+    let mut view = viewing_sized(40, 200);
+    key(&mut view, "f1");
+    let (entries, pairs) = sheet(&mut view);
+    assert_eq!(pairs, 1);
+    let screen = on_screen(&mut view);
+    for entry in &entries {
+        assert!(screen.contains(entry), "{entry:?}: {screen:#?}");
+    }
+    ok(&mut view, "view.hscroll", json!({"count": 8}));
+    assert_eq!(ok(&mut view, "view.info", json!({}))["hscroll"], 0);
+    resize(&mut view, 80, 200);
+    let (wide, pairs) = sheet(&mut view);
+    assert_eq!(pairs, 3);
+    assert_eq!(wide, entries);
+    let screen = on_screen(&mut view);
+    for entry in &entries {
+        assert!(screen.contains(entry), "{entry:?}: {screen:#?}");
+    }
+}
+
+#[test]
+fn a_resize_that_changes_the_columns_opens_the_help_again_in_place_and_one_q_returns() {
+    let mut view = viewing_sized(80, 24);
+    let left = scrolled(&mut view);
+    key(&mut view, "f1");
+    let first = revision(&mut view);
+    resize(&mut view, 40, 24);
+    assert!(in_help(&mut view));
+    assert_eq!(pairs(&mut view), 1);
+    assert_eq!(context(&mut view), "help");
+    resize(&mut view, 80, 24);
+    assert_eq!(pairs(&mut view), 3);
+    assert!(revision(&mut view) > first);
+    assert_eq!(rows(&mut view)[0], TITLE);
+    assert_eq!(ran(&mut view, "q"), ["nav.back"]);
+    assert_eq!(place(&mut view), left);
+}
+
+#[test]
+fn a_terminal_resize_that_changes_the_columns_opens_the_help_again() {
+    let mut view = viewing_sized(80, 24);
+    let left = scrolled(&mut view);
+    key(&mut view, "f1");
+    assert_eq!(pairs(&mut view), 3);
+    view.sender()
+        .send(Event::Resize(Size {
+            width: 40,
+            height: 24,
+        }))
+        .unwrap();
+    view.turn().unwrap();
+    assert_eq!(pairs(&mut view), 1);
+    let screen = on_screen(&mut view);
+    assert!(
+        screen.contains(&("j".to_owned(), "line down".to_owned())),
+        "the screen shows the new sheet: {screen:#?}"
+    );
+    key(&mut view, "q");
+    assert_eq!(place(&mut view), left);
+}
+
+#[test]
+fn a_resize_that_keeps_the_columns_does_not_open_the_help_again() {
+    let mut view = viewing_sized(80, 24);
+    key(&mut view, "f1");
+    let first = revision(&mut view);
+    resize(&mut view, 90, 30);
+    key(&mut view, "j");
+    assert_eq!(revision(&mut view), first);
+    // Going back and forward shows the same help again.
+    key(&mut view, "q");
+    key(&mut view, "right");
+    assert!(in_help(&mut view));
+    assert_eq!(revision(&mut view), first);
+}
+
+#[test]
+fn a_pane_that_takes_columns_from_the_help_changes_the_sheets_columns() {
+    let mut view = viewing_sized(80, 24);
+    key(&mut view, "f1");
+    assert_eq!(pairs(&mut view), 3);
+    key(&mut view, "t");
+    assert_eq!(pairs(&mut view), 1, "48 columns are left");
+    key(&mut view, "t");
+    assert_eq!(pairs(&mut view), 3);
+    key(&mut view, "q");
+    assert!(!in_help(&mut view), "one q leaves");
+}
+
+#[test]
+fn the_reading_position_in_the_help_survives_a_resize() {
+    let mut view = viewing_sized(80, 24);
+    key(&mut view, "f1");
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": 40}),
+    );
+    let line = |view: &mut EventLoop| {
+        ok(view, "session.info", json!({}))["location"]["pos"]["line"].clone()
+    };
+    assert_eq!(line(&mut view), 40);
+    resize(&mut view, 40, 24);
+    assert_eq!(pairs(&mut view), 1);
+    assert_eq!(line(&mut view), 40);
+}
+
+#[test]
+fn help_opened_by_command_is_laid_out_for_the_viewers_width_too() {
+    let mut view = viewing_sized(80, 24);
+    ok(&mut view, "help.open", json!({}));
+    assert_eq!(pairs(&mut view), 3);
+    ok(&mut view, "nav.back", json!({}));
+    ok(
+        &mut view,
+        "help.open",
+        json!({"columns": 1, "context": "dir"}),
+    );
+    assert_eq!(pairs(&mut view), 3, "the width is the client's");
+    assert!(
+        rows(&mut view)[0].starts_with("Keys: dir, vi"),
+        "the context asked for is kept"
+    );
+}
+
+#[test]
+fn with_the_toc_focused_the_help_lists_the_tocs_keys_first_and_names_it() {
+    let mut view = viewing_sized(120, 24);
+    key(&mut view, "t");
+    assert_eq!(context(&mut view), "toc");
+    key(&mut view, "f1");
+    let shown = lines(&mut view);
+    assert!(shown[1].contains("Keys: toc, vi · "), "{shown:#?}");
+    let (entries, _) = sheet(&mut view);
+    assert_eq!(entries[0], (String::new(), "toc keys".to_owned()));
+    assert_eq!(entries[1], ("j".to_owned(), "next heading".to_owned()));
+    assert!(entries.contains(&(String::new(), "Move".to_owned())));
+    let screen = on_screen(&mut view);
+    assert!(
+        screen.contains(&("h".to_owned(), "collapse".to_owned())),
+        "{screen:#?}"
+    );
+}
+
+#[test]
+fn in_the_less_profile_the_sheet_has_no_panes_group_and_names_less() {
+    let mut view = viewing_sized(80, 24);
+    ok(&mut view, "keys.profile", json!({"name": "less"}));
+    key(&mut view, "f1");
+    let shown = rows(&mut view);
+    assert!(
+        shown[0].starts_with("Keys: document, less · "),
+        "{shown:#?}"
+    );
+    let (entries, _) = sheet(&mut view);
+    assert!(!entries.contains(&(String::new(), "Panes".to_owned())));
+    let screen = on_screen(&mut view);
+    assert!(screen.contains(&(String::new(), "Move".to_owned())));
+    assert!(!screen.iter().any(|(_, text)| text == "Panes"));
+    for entry in &entries {
+        assert!(screen.contains(entry), "{entry:?}: {shown:#?}");
+    }
+}
+
+#[test]
+fn a_rebound_search_next_shows_its_new_key_and_unbound_it_has_no_entry() {
+    let mut view = viewing_sized(80, 24);
+    key(&mut view, "f1");
+    assert!(on_screen(&mut view).contains(&("n".to_owned(), "next match".to_owned())));
+    key(&mut view, "q");
+    bind(&mut view, "document", "z", "search.next");
+    key(&mut view, "f1");
+    let screen = on_screen(&mut view);
+    assert!(
+        screen.contains(&("z".to_owned(), "next match".to_owned())),
+        "{screen:#?}"
+    );
+    key(&mut view, "q");
+    for keys in ["z", "n"] {
+        ok(
+            &mut view,
+            "keys.unbind",
+            json!({"context": "document", "keys": keys}),
+        );
+    }
+    key(&mut view, "f1");
+    let screen = on_screen(&mut view);
+    assert!(
+        !screen.iter().any(|(_, text)| text == "next match"),
+        "{screen:#?}"
+    );
+    assert!(screen.contains(&("N".to_owned(), "previous match".to_owned())));
+}
+
+#[test]
+fn paging_down_from_the_sheet_reaches_the_reference() {
+    let mut view = viewing_sized(80, 24);
+    key(&mut view, "f1");
+    assert!(!rows(&mut view).join("\n").contains("All keys"));
+    assert_eq!(ran(&mut view, "space"), ["view.scroll unit=page"]);
+    let shown = rows(&mut view).join("\n");
+    assert!(shown.contains("# All keys"), "{shown}");
+    assert!(shown.contains("## document"), "{shown}");
+    assert!(shown.contains(" - view.scroll unit=line - "), "{shown}");
+}
+
+/// Searches for `text` with `/` and accepts; the source lines of the
+/// matches.
+fn search(view: &mut EventLoop, text: &str) -> Vec<u64> {
+    key(view, "/");
+    ok(
+        view,
+        "prompt.edit",
+        json!({"action": "insert", "text": text}),
+    );
+    key(view, "enter");
+    ok(view, "search.matches", json!({}))["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["start"]["line"].as_u64().unwrap())
+        .collect()
+}
+
+#[test]
+fn slash_finds_a_label_on_the_sheet_and_a_command_name_in_the_reference() {
+    let mut view = viewing_sized(80, 24);
+    key(&mut view, "f1");
+    let reference = ok(&mut view, "doc.text", json!({}))["text"]
+        .as_str()
+        .unwrap()
+        .lines()
+        .position(|l| l == "# All keys")
+        .unwrap() as u64
+        + 1;
+    let label = search(&mut view, "half page down");
+    assert_eq!(label.len(), 1, "{label:?}");
+    assert!(label[0] < reference, "on the sheet");
+    assert!(in_help(&mut view));
+    assert!(rows(&mut view).join("\n").contains("half page down"));
+    let command = search(&mut view, "view.scroll unit=half_page count=-1");
+    assert_eq!(command.len(), 1, "{command:?}");
+    assert!(command[0] > reference, "in the reference");
+    assert!(
+        rows(&mut view)
+            .join("\n")
+            .contains("view.scroll unit=half_page count=-1")
+    );
+}
+
+/// The columns of the directory pane, 32 wide, row by row.
+fn dir_pane(view: &mut EventLoop) -> Vec<String> {
+    let shown = lines(view);
+    shown[1..shown.len() - 1]
+        .iter()
+        .map(|row| row.chars().take(32).collect())
+        .collect()
+}
+
+#[test]
+fn help_from_the_focused_dir_pane_returns_focus_to_the_document_first_and_q_shows_the_file() {
+    let mut view = viewing_sized(120, 24);
+    let left = scrolled(&mut view);
+    key(&mut view, "-");
+    assert_eq!(context(&mut view), "dir");
+    assert_eq!(kind(&mut view), "directory");
+    let listing = dir_pane(&mut view);
+    assert!(listing.join("\n").contains("doc.txt"), "{listing:#?}");
+    assert_eq!(ran(&mut view, "f1"), ["help.open"]);
+    assert!(in_help(&mut view));
+    assert_eq!(context(&mut view), "help");
+    let shown = lines(&mut view);
+    assert!(shown[1].contains("Keys: dir, vi · "), "{shown:#?}");
+    assert_eq!(dir_pane(&mut view), listing, "the pane keeps its listing");
+    let (entries, _) = sheet(&mut view);
+    assert_eq!(entries[0], (String::new(), "dir keys".to_owned()));
+    assert_eq!(ran(&mut view, "q"), ["nav.back"]);
+    assert_eq!(place(&mut view), left, "the file, where it was left");
+    assert_eq!(context(&mut view), "document");
+    let shown = lines(&mut view);
+    assert!(
+        shown.iter().any(|row| row.contains("row 20")),
+        "the area shows the file, not the help: {shown:#?}"
+    );
+    assert!(!shown.join("\n").contains("Keys: "), "{shown:#?}");
+    assert_eq!(dir_pane(&mut view), listing, "the pane as it was");
+    let panes = ok(&mut view, "pane.list", json!({}));
+    assert_eq!(panes["panes"][0]["name"], "dir", "{panes}");
+    // The directory is one step back, as after `esc` in the pane.
+    assert_eq!(ran(&mut view, "H"), ["nav.back"]);
+    assert_eq!(kind(&mut view), "directory");
+    assert_eq!(context(&mut view), "dir");
+}
+
+#[test]
+fn leaving_the_dir_pane_with_esc_and_opening_help_is_what_help_from_the_pane_does() {
+    let history = |view: &mut EventLoop| ok(view, "nav.history", json!({}));
+    let mut by_esc = viewing_sized(120, 24);
+    scrolled(&mut by_esc);
+    key(&mut by_esc, "-");
+    key(&mut by_esc, "esc");
+    key(&mut by_esc, "f1");
+    let mut direct = viewing_sized(120, 24);
+    scrolled(&mut direct);
+    key(&mut direct, "-");
+    key(&mut direct, "f1");
+    let kinds = |list: Value| -> Vec<String> {
+        list["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| {
+                let path = e["location"]["path"].as_str().unwrap();
+                path.rsplit('/').next().unwrap_or_default().to_owned()
+            })
+            .collect()
+    };
+    let expected = kinds(history(&mut by_esc));
+    assert_eq!(kinds(history(&mut direct)), expected);
+    assert_eq!(expected.last().map(String::as_str), Some("help:keys"));
+    assert_eq!(
+        expected.len(),
+        4,
+        "file, directory, file, help: {expected:?}"
     );
 }
