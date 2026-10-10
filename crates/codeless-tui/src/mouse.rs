@@ -44,10 +44,11 @@
 //!   release is `sel.set` on the range to the release cell and then
 //!   `sel.yank target=selection`, which copies the text and ends the
 //!   selection, or says in the message line why it did not and leaves
-//!   it. The gesture carries the press cell, so no state of a drag is
-//!   kept here. A motion that leaves the range as it is runs nothing,
-//!   and so draws nothing. Dragging follows no link, moves no cursor
-//!   and scrolls nothing.
+//!   it. The document takes the focus first if a pane has it, as for
+//!   a click. The gesture carries the press cell, so no state of a
+//!   drag is kept here. A motion that leaves the range as it is runs
+//!   nothing, and so draws nothing. Dragging follows no link, moves no
+//!   cursor and scrolls nothing.
 //! * **A click while a selection is active** is `sel.clear`, wherever
 //!   it is, and nothing else: it copies nothing, follows no link and
 //!   moves no cursor.
@@ -175,10 +176,12 @@ pub fn source_offset(view: &ViewState, col: u16, row: u16) -> Option<usize> {
 /// selection covers with its ends at the two offsets
 /// (`crate::selection`). Two cells of one wide character are that
 /// character. A cell that shows nothing of the source stands for the
-/// nearest position ([`nearest_offset`]), so no gutter, line number or
-/// frame is in a range. Pure, and cheap enough to ask for every motion
-/// of the pointer: it reads the layout of the two rows and nothing
-/// else.
+/// nearest character of its row on the pointer's side ([`nearest`]),
+/// so no gutter, line number or separator is in a range, and no
+/// character beyond where the pointer is; a drag between two such
+/// cells with no character between them has no range. Pure, and cheap
+/// enough to ask for every motion of the pointer: it reads the layout
+/// of the two rows and nothing else.
 pub fn drag_range(view: &ViewState, from: (u16, u16), to: (u16, u16)) -> Option<Range<usize>> {
     if !matches!(hit(view, from.0, from.1), Hit::Document(_)) {
         return None;
@@ -188,24 +191,28 @@ pub fn drag_range(view: &ViewState, from: (u16, u16), to: (u16, u16)) -> Option<
         return None;
     }
     let source = area.text.as_ref()?;
-    let range = source.between(nearest_offset(view, from)?, nearest_offset(view, to)?);
+    let (a, b) = (place(view, from)?, place(view, to)?);
+    let (first, last) = (a.min(b), a.max(b));
+    // The end that comes first on the screen looks right for its
+    // character, the other one left; one cell alone looks left.
+    let (start, low) = nearest(area, first, first != last);
+    let (end, high) = nearest(area, last, false);
+    if start > end {
+        return None;
+    }
+    let range = source.between(low, high);
     (!range.is_empty()).then_some(range)
 }
 
-/// The source offset of the cell (`col`, `row`), 1-based, or of the
-/// nearest one when it shows none; `None` when the document area shows
-/// no line at all.
+/// The layout line and the column on it that the cell (`col`, `row`),
+/// 1-based, shows; `None` when the document area shows no line at all.
 ///
 /// A cell outside the document area is the nearest cell in it: the
 /// breadcrumbs row and above are its first row, the status row and
 /// below its last, a pane its first column and what is right of the
 /// screen its last. A row below the last line is the end of the last
-/// line. On a row, a cell with no source is the nearest character left
-/// of it, else the first one right of it: a gutter is the row's first
-/// character, the space after a line its last (the line end is not in
-/// it). A row that shows nothing of the source (an empty line) is
-/// where its source line starts.
-fn nearest_offset(view: &ViewState, (col, row): (u16, u16)) -> Option<usize> {
+/// line, and a cell of the line-number gutter the start of its line.
+fn place(view: &ViewState, (col, row): (u16, u16)) -> Option<(usize, usize)> {
     let size = view.size()?;
     let area = view.area();
     let last = area.layout.lines.len().checked_sub(1)?;
@@ -220,28 +227,38 @@ fn nearest_offset(view: &ViewState, (col, row): (u16, u16)) -> Option<usize> {
         .min(width.saturating_sub(1));
     let index = area.top.saturating_add(body);
     if index > last {
-        return Some(row_offset(area, last, usize::MAX));
+        return Some((last, usize::MAX));
     }
     let avail = width.saturating_sub(area.gutter);
     let col = x
         .checked_sub(area.gutter)
         .and_then(|x| layout_col(area, &area.layout.lines[index], x, avail));
-    Some(row_offset(area, index, col.unwrap_or(0)))
+    Some((index, col.unwrap_or(0)))
 }
 
-/// The source offset column `col` of layout line `index` shows, or the
-/// nearest one on that line: left of it first, then right of it, and
-/// where the line's source starts when it shows none.
-fn row_offset(area: &DocView, index: usize, col: usize) -> usize {
+/// The place on layout line `index` nearest to column `col` that shows
+/// source, and the offset it shows: the column itself if it does, else
+/// the nearest one right of it and then left of it (`right`), or left
+/// of it and then right of it. So the space after a line is its last
+/// character (the line end is not in it) and what is left of its text
+/// its first, whichever way is looked first. A line that shows nothing
+/// of the source (an empty line) is where its source starts.
+fn nearest(area: &DocView, (index, col): (usize, usize), right: bool) -> ((usize, usize), usize) {
     let line = &area.layout.lines[index];
-    let shown = |col| area.layout.map.to_source(Cell { line: index, col });
+    let shown = |col| {
+        let offset = area.layout.map.to_source(Cell { line: index, col })?;
+        Some(((index, col), offset))
+    };
     let width = line_width(line);
     let from = col.min(width.saturating_sub(1));
-    (0..=from)
-        .rev()
-        .find_map(shown)
-        .or_else(|| (from..width).find_map(shown))
-        .unwrap_or(line.source.start.offset)
+    let leftwards = || (0..=from).rev().find_map(shown);
+    let rightwards = || (from..width).find_map(shown);
+    let found = if right {
+        rightwards().or_else(leftwards)
+    } else {
+        leftwards().or_else(rightwards)
+    };
+    found.unwrap_or(((index, 0), line.source.start.offset))
 }
 
 /// The entry the pane `name` lists on row `row` of its body (0 is the
@@ -484,10 +501,24 @@ fn pane_click(run: &mut Gesture<'_>, name: &str, focused: bool, entry: PaneEntry
 }
 
 /// Selects what a drag from the cell `from` to the cell `to` covers
-/// ([`drag_range`]) with `sel.set`, which is not run when that is the
+/// ([`drag_range`]) with `sel.set`, the document taking the focus
+/// first if a pane has it, as for a click there. `sel.set` is not run
+/// when that is the
 /// selection already: a motion inside one character costs no command
 /// and no frame. Returns whether the drag's range is selected now.
 fn select(run: &mut Gesture<'_>, from: (u16, u16), to: (u16, u16)) -> bool {
+    if drag_range(run.view(), from, to).is_none() {
+        return false;
+    }
+    if run.view().panes.focused_context().is_some()
+        && run
+            .run("pane.focus", json!({ "name": "document" }))
+            .is_none()
+    {
+        return false;
+    }
+    // Leaving a pane may have changed what the view shows: the cells
+    // are asked about in the view as it is now.
     let view = run.view();
     let Some(range) = drag_range(view, from, to) else {
         return false;

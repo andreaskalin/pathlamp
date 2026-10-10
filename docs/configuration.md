@@ -173,14 +173,20 @@ do, through the same commands:
   character, from where the button went down to the pointer, the
   characters under both included, whichever way you drag
   (`sel.set`). Only the document's own text is selected: a line
-  number, a gutter, the frame of a code block and the separators of a
-  table are never part of it, so dragging down a numbered code block
-  gives the code. A cell with no text stands for the nearest text of
-  its row (the blank space after a line is the line's last
-  character), and a pointer that leaves the document for the
+  number, a gutter, the bars beside a code block and the separators of
+  a table are never part of it, so dragging down a numbered code block
+  gives the code. (The top and the bottom of a code block's frame
+  stand for its fence lines, so a drag that ends on one takes the
+  fence.) A cell with no text stands for the nearest text of its row
+  on the pointer's side: the blank space after a line is the line's
+  last character, and a table's separator is the character after it
+  where the drag starts and the one before it where it stops, so
+  nothing beyond the pointer is taken. A pointer that leaves the
+  document for the
   breadcrumbs, the status line, a pane or the edge of the terminal
   selects up to the document's edge; the view does not scroll while
-  you drag. A drag over a link selects and follows nothing. The
+  you drag. A drag over a link selects and follows nothing, and a
+  drag in the document gives it the focus, as a click there does. The
   selected text is the source text, so a drag across formatted text
   includes the markup between its two ends.
 * **Letting go copies** what the drag selected (`sel.yank
