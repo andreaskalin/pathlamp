@@ -134,7 +134,7 @@ mod on_unix {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
-    use std::sync::Mutex;
+    use std::sync::{Mutex, MutexGuard};
     use std::time::{Duration, Instant};
 
     use codeless_platform::clipboard::{NativeError, copy_native, find_on_path, spawn};
@@ -143,17 +143,19 @@ mod on_unix {
 
     use super::*;
 
-    /// Writing a script while another test forks leaves it busy: serial.
+    /// Writing a script while another test forks leaves it busy (text file
+    /// busy): a test holds its directory, and so the lock, throughout.
     static SERIAL: Mutex<()> = Mutex::new(());
 
-    struct Dir(PathBuf);
+    struct Dir(PathBuf, #[allow(dead_code)] MutexGuard<'static, ()>);
 
     impl Dir {
         fn new(name: &str) -> Dir {
+            let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
             let dir = std::env::temp_dir().join(format!("cl-nat-{}-{name}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
-            Dir(dir)
+            Dir(dir, guard)
         }
 
         fn file(&self, name: &str, mode: u32, body: &str) -> PathBuf {
@@ -197,12 +199,14 @@ mod on_unix {
 
     #[test]
     fn find_on_path_finds_an_executable_file_in_order() {
-        let a = Dir::new("find-a");
-        let b = Dir::new("find-b");
-        let in_b = b.script("tool", "exit 0");
-        let path = std::env::join_paths([&a.0, &b.0]).unwrap();
+        let root = Dir::new("find");
+        let (a, b) = (root.0.join("a"), root.0.join("b"));
+        fs::create_dir_all(&a).unwrap();
+        fs::create_dir_all(&b).unwrap();
+        let in_b = root.script("b/tool", "exit 0");
+        let path = std::env::join_paths([&a, &b]).unwrap();
         assert_eq!(find_on_path("tool", &path), Some(in_b));
-        let in_a = a.script("tool", "exit 0");
+        let in_a = root.script("a/tool", "exit 0");
         assert_eq!(find_on_path("tool", &path), Some(in_a));
         assert_eq!(find_on_path("other", &path), None);
     }
@@ -219,7 +223,6 @@ mod on_unix {
 
     #[test]
     fn find_on_path_skips_relative_and_empty_entries() {
-        let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let dir = Dir::new("find-rel");
         dir.script("tool", "exit 0");
         let relative = Path::new("rel-dir-for-test");
@@ -268,7 +271,6 @@ mod on_unix {
 
     #[test]
     fn copy_native_runs_the_found_backend_with_its_arguments_and_the_text_on_stdin() {
-        let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let dir = Dir::new("copy");
         let out = dir.0.join("out");
         let args = dir.0.join("args");
@@ -339,10 +341,9 @@ mod on_unix {
 
     #[test]
     fn a_leak_guard_kills_a_program_that_outlives_it() {
-        let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let dir = Dir::new("guard");
         let (script, pidfile) = owner(&dir);
-        spawn(&script, &[], "x", Some(Duration::from_millis(200))).unwrap();
+        spawn(&script, &[], "x", Some(Duration::from_millis(1500))).unwrap();
         let pid = read_pid(&pidfile);
         let give_up = Instant::now() + Duration::from_secs(5);
         while alive(&pid) {
@@ -353,7 +354,6 @@ mod on_unix {
 
     #[test]
     fn without_a_guard_the_program_keeps_running_after_the_copy() {
-        let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let dir = Dir::new("noguard");
         let (script, pidfile) = owner(&dir);
         spawn(&script, &[], "x", None).unwrap();
@@ -368,7 +368,6 @@ mod on_unix {
 
     #[test]
     fn copy_native_never_kills_the_clipboard_owner() {
-        let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let dir = Dir::new("owner");
         let (script, pidfile) = owner(&dir);
         fs::rename(&script, dir.0.join("xclip")).unwrap();
