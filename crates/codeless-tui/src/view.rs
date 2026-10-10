@@ -529,8 +529,12 @@ pub struct ViewState {
     pub(crate) prompt: Option<crate::prompt::PromptLine>,
     /// The keys hint labels are made of.
     pub(crate) hint_alphabet: Vec<char>,
-    /// The message the status line shows; sanitised when drawn.
+    /// The message the status line shows: sanitised when it is set,
+    /// and again when drawn.
     pub(crate) message: Option<String>,
+    /// The question of `nav.external_open = ask`, while it waits for
+    /// its answer ([`crate::external`]).
+    pub(crate) question: Option<crate::external::Question>,
     /// What the mouse is doing, as the client last said; `None` until
     /// it has.
     pub(crate) mouse: Option<Reporting>,
@@ -577,6 +581,7 @@ impl Default for ViewState {
             prompt: None,
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
             message: None,
+            question: None,
             mouse: None,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
             shown: Some(0),
@@ -734,9 +739,11 @@ impl ViewState {
     }
 
     /// Sets the message the status line shows, or clears it. One
-    /// message at a time; the text is sanitised when drawn.
+    /// message at a time. The text is sanitised here, so that the view
+    /// never holds a control character it was handed, and again when
+    /// drawn.
     pub fn set_message(&mut self, message: Option<String>) {
-        self.message = message;
+        self.message = message.as_deref().map(crate::status::clean);
     }
 
     /// Sets what the mouse is doing, which the status line shows.
@@ -1155,6 +1162,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     crate::selection::paint(view, buffer, left, size.height.saturating_sub(1));
     if size.height > 0 {
         crate::status::draw(view, buffer, size.height - 1);
+        crate::external::draw(view, buffer, size.height - 1);
         crate::prompt::draw(view, buffer, size.height - 1);
     }
     screen

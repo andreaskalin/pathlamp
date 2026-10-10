@@ -158,7 +158,7 @@ fn char_width(c: char) -> usize {
 }
 
 /// `text` cut to `room` columns, its end replaced by `ellipsis`.
-fn truncate_right(text: &str, room: usize, ellipsis: &str) -> String {
+pub(crate) fn truncate_right(text: &str, room: usize, ellipsis: &str) -> String {
     if text_width(text) <= room {
         return text.to_owned();
     }

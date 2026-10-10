@@ -12,7 +12,7 @@
 //! session with `nav.update`, so that going back restores them, and then calls
 //! `nav.follow` with the focused link's id. The view shows what the
 //! session then holds ([`crate::view::follow`]); an external URL is
-//! shown in the status line's message and nothing is opened.
+//! handed to the external URL policy ([`crate::external`]).
 
 use codeless_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
@@ -86,8 +86,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Follows the link focused in the view (`view.goto target=link`): \
              reports the cursor and top line to the session (`nav.update`) \
              and calls `nav.follow` with the link's id. Returns the result \
-             of `nav.follow`; an external URL is shown in the message line \
-             and nothing is opened. With no link focused in a directory \
+             of `nav.follow`; an external URL is then copied, handed to \
+             the reader's program or asked about, as the option \
+             `nav.external_open` says, and the message line tells which. \
+             With no link focused in a directory \
              document it calls `dir.enter` on the entry under the cursor \
              instead. Error 1002 (view.no_link) when no link is focused \
              in any other document, error 1006 (view.no_client) when no \
@@ -113,7 +115,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let result = context.dispatch("nav.follow", json!({ "link": link }))?;
             if result["kind"] == "external" {
                 let url = result["url"].as_str().unwrap_or_default().to_owned();
-                context.state_mut().set_message(Some(url));
+                crate::external::follow(context, &url);
             }
             Ok::<Value, Error>(result)
         },

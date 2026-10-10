@@ -19,8 +19,9 @@
 //!   a full one.
 //! * Keys that resolve to commands report how those ran: a failure
 //!   sets the status line's message, a success clears it, except that
-//!   `config.toggle` names the option and its new value and `sel.yank`
-//!   says how much it copied.
+//!   `config.toggle` names the option and its new value, `sel.yank`
+//!   says how much it copied, and following an external URL leaves
+//!   what the policy told ([`crate::external`]).
 //! * A present renders the view once and hands it to the client, which
 //!   writes only what changed, or everything after a resume or resize.
 //!
@@ -71,8 +72,8 @@ impl FrontEnd for Client {
             .find_map(|(_, result)| result.as_ref().err());
         if let Some(error) = failed {
             view_of(session).set_message(Some(error.message().to_owned()));
-        } else if let Some(url) = external(ran) {
-            view_of(session).set_message(Some(url));
+        } else if external(ran) {
+            // The external URL policy told what it did (`crate::external`).
         } else if let Some(told) = toggled(ran) {
             view_of(session).set_message(Some(told));
         } else if let Some(told) = yanked(ran) {
@@ -146,15 +147,10 @@ fn report_view(session: &mut Session) {
     let _ = session.dispatch("nav.update", position.params());
 }
 
-/// The URL a key's last command followed, when it was an external one:
-/// shown, not opened.
-fn external(ran: &[Ran]) -> Option<String> {
-    let (_, Ok(result)) = ran.last()? else {
-        return None;
-    };
-    (result["kind"] == "external")
-        .then(|| result["url"].as_str().map(str::to_owned))
-        .flatten()
+/// Whether a key's last command followed a link to an external URL:
+/// the policy has set the message line then, and it stays.
+fn external(ran: &[Ran]) -> bool {
+    matches!(ran.last(), Some((_, Ok(result))) if result["kind"] == "external")
 }
 
 /// What a key's last command toggled, when it was `config.toggle`: the

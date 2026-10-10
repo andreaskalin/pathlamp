@@ -1,7 +1,156 @@
 //! The external URL policy: what the client does with the URL of a
-//! link that `nav.follow` reports as `kind = "external"`.
+//! link that `nav.follow` reports as `kind = "external"` (P44).
+//!
+//! `view.follow` calls [`follow`], whoever called it: `enter` on a
+//! focused link, a hint, or the command itself. The option
+//! `nav.external_open` then decides:
+//!
+//! * `copy` dispatches `clip.copy` with the URL and tells `copied:
+//!   <url>`, or what `clip.copy` said when it refused.
+//! * `command` starts the program of `nav.external_command` with the
+//!   URL as its last argument, for an `http`, `https` or `mailto` URL;
+//!   any other is shown and nothing is started. It never copies.
+//! * `ask` holds a [`Question`], drawn on the status row ([`draw`]),
+//!   and does nothing else. While it is open the `hints` key context is
+//!   on top of the stack ([`crate::hints::apply`]), so the next key is
+//!   `hints.type` or `hints.cancel`, and those answer it ([`answer`]):
+//!   `y` does what `copy` does, anything else nothing. It never starts
+//!   the program.
+//!
+//! The URL is file content. One function, [`vet`], decides whether it
+//! may be used; [`copy`] and [`run`] are the only places that hand a
+//! URL on, and both take what `vet` returns. Nothing here starts a
+//! program but [`run`], and only the one the reader configured.
 
-use crate::status::clean;
+use codeless_core::command::Context;
+use ratatui::buffer::Buffer;
+use serde_json::{Value, json};
+
+use crate::status::{clean, ellipsis, text_width, truncate_right};
+use crate::style::cell_style;
+use crate::view::ViewState;
+
+/// What `ask` waits for an answer to: whether to copy `url`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Question {
+    /// The URL as the link gives it: not vetted until the answer is yes.
+    url: String,
+}
+
+/// The option `name`, as text; empty when it has no text value.
+fn option(context: &mut Context<'_, ViewState>, name: &str) -> String {
+    context
+        .dispatch("config.get", json!({ "name": name }))
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// Applies the policy of `nav.external_open` to `url`, the URL of the
+/// external link just followed, and tells the outcome in the message
+/// line.
+pub(crate) fn follow(context: &mut Context<'_, ViewState>, url: &str) {
+    let message = match option(context, "nav.external_open").as_str() {
+        "copy" => Some(copy(context, url)),
+        "command" => Some(run(context, url)),
+        "ask" => {
+            context.state_mut().question = Some(Question {
+                url: url.to_owned(),
+            });
+            None
+        }
+        // No policy to read: the URL is shown and nothing is done.
+        _ => Some(url.to_owned()),
+    };
+    context.state_mut().set_message(message);
+}
+
+/// Answers the open question, if there is one: `yes` copies its URL as
+/// the `copy` policy does, no does nothing. The question is closed
+/// either way. Returns the URL asked about.
+pub(crate) fn answer(context: &mut Context<'_, ViewState>, yes: bool) -> Option<String> {
+    let question = context.state_mut().question.take()?;
+    let message = yes.then(|| copy(context, &question.url));
+    context.state_mut().set_message(message);
+    Some(question.url)
+}
+
+/// What the message line says of a URL that [`vet`] refused.
+fn refused(shown: &str) -> String {
+    format!("refused: {shown} (a control character in the URL)")
+}
+
+/// The `copy` action: `clip.copy` with the URL, by name, so that the
+/// clipboard policy decides the mechanism. Returns what to tell.
+fn copy(context: &mut Context<'_, ViewState>, url: &str) -> String {
+    let usable = match vet(url) {
+        Ok(usable) => usable,
+        Err(shown) => return refused(&shown),
+    };
+    match context.dispatch("clip.copy", json!({ "text": usable.as_str() })) {
+        Ok(_) => format!("copied: {}", usable.as_str()),
+        Err(error) => error.message().to_owned(),
+    }
+}
+
+/// The `command` action: starts the program of `nav.external_command`
+/// with the URL, and does not wait for it. Returns what to tell.
+fn run(context: &mut Context<'_, ViewState>, url: &str) -> String {
+    let usable = match vet(url) {
+        Ok(usable) => usable,
+        Err(shown) => return refused(&shown),
+    };
+    if !runs(usable) {
+        return usable.as_str().to_owned();
+    }
+    let command = option(context, "nav.external_command");
+    let Some(argv) = argv(&command, usable) else {
+        return "nav.external_command is empty: there is no program to start".to_owned();
+    };
+    match codeless_platform::spawn::start(&argv) {
+        Ok(()) => format!("started {}: {}", argv[0], usable.as_str()),
+        Err(error) => error.to_string(),
+    }
+}
+
+/// The result of the command that answered a question about `url`: as
+/// `view.follow` reported the link when the answer was yes.
+pub(crate) fn answered(url: &str, yes: bool) -> Value {
+    if yes {
+        json!({ "kind": "external", "url": url })
+    } else {
+        json!({ "kind": "dismissed" })
+    }
+}
+
+/// Draws the open question of `view` on row `y` of `buffer`, in place
+/// of the status line: `copy <url>? y/n`. The URL is sanitised and cut
+/// at its end so that the question itself always fits.
+pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
+    let Some(question) = &view.question else {
+        return;
+    };
+    let width = usize::from(buffer.area.width);
+    let style = cell_style(&view.theme.resolve("status"));
+    buffer.set_string(0, y, " ".repeat(width), style);
+    let text = ask_line(
+        &question.url,
+        width.saturating_sub(2),
+        ellipsis(view.glyphs),
+    );
+    buffer.set_stringn(1, y, text, width.saturating_sub(1), style);
+}
+
+/// The question about `url` in `room` columns.
+fn ask_line(url: &str, room: usize, ellipsis: &str) -> String {
+    const LEAD: &str = "copy ";
+    const TAIL: &str = "? y/n";
+    let room = room.saturating_sub(text_width(LEAD) + text_width(TAIL));
+    format!(
+        "{LEAD}{}{TAIL}",
+        truncate_right(&clean(url), room, ellipsis)
+    )
+}
 
 /// The schemes the `command` policy starts a program for.
 const RUN_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
@@ -155,6 +304,27 @@ mod tests {
                 "-x".to_owned(),
                 "https://e.org/a b; rm -rf ~".to_owned(),
             ])
+        );
+    }
+
+    #[test]
+    fn the_question_keeps_its_end_whatever_the_url() {
+        assert_eq!(
+            ask_line("https://e.org", 40, "\u{2026}"),
+            "copy https://e.org? y/n"
+        );
+        let long = format!("https://e.org/{}", "\u{4e2d}".repeat(60));
+        for room in 12..60 {
+            let line = ask_line(&long, room, "\u{2026}");
+            assert!(text_width(&line) <= room, "{room}: {line}");
+            assert!(
+                line.starts_with("copy ") && line.ends_with("\u{2026}? y/n"),
+                "{line}"
+            );
+        }
+        assert_eq!(
+            ask_line("https://e.org/a\u{1b}[2Jb", 40, "\u{2026}"),
+            "copy https://e.org/a\u{fffd}[2Jb? y/n"
         );
     }
 

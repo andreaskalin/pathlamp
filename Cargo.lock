@@ -405,6 +405,7 @@ dependencies = [
  "codeless-keymap",
  "codeless-layout",
  "codeless-nav",
+ "codeless-platform",
  "codeless-term",
  "codeless-theme",
  "crossterm",

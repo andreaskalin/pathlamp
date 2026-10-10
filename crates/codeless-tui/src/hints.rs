@@ -16,6 +16,11 @@
 //! the hints, as does `hints.cancel`. An upper-case key is the lower-case
 //! one for now: "open in the other pane" waits for a contract that
 //! defines it. The hints end too when the document is laid out again.
+//!
+//! The same context and the same two commands take the answer to the
+//! question of `nav.external_open = ask` ([`crate::external`]): while it
+//! is open, `hints.type key=y` is yes, any other key no, and
+//! `hints.cancel` no.
 
 use std::collections::HashMap;
 
@@ -102,10 +107,11 @@ pub(crate) fn release(session: &mut Session) {
 }
 
 /// Puts the `hints` context on top of the key stack while hints are
-/// active: after the pane layer synced.
+/// active, or the question of `nav.external_open = ask` is open (its
+/// answer is one key too): after the pane layer synced.
 pub(crate) fn apply(session: &mut Session) {
     let view = view_of(session);
-    if view.active().hints.is_some() {
+    if view.active().hints.is_some() || view.question.is_some() {
         view.hints_applied = true;
         session
             .key_contexts_mut()
@@ -243,9 +249,17 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              upper-case key is the lower-case one. A key no label continues \
              with ends the hints: error 1002 (hints.no_match). Error 1002 \
              (hints.inactive) when no hints are shown, error 1002 \
-             (hints.bad_key) for more than one key.",
+             (hints.bad_key) for more than one key. While the client asks \
+             whether to copy an external URL (`nav.external_open` is \
+             `ask`) the key is the answer instead: `y` copies it and \
+             returns `kind` `external` with the `url`, any other key \
+             closes the question and returns `kind` `dismissed`.",
         ),
         |context: &mut Context<'_, ViewState>, params: TypeParams| {
+            let yes = params.key == "y";
+            if let Some(url) = crate::external::answer(context, yes) {
+                return Ok(crate::external::answered(&url, yes));
+            }
             let view = context.state_mut();
             let mut chars = params.key.chars();
             let (Some(typed), None) = (chars.next(), chars.next()) else {
@@ -304,10 +318,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::View,
             Stability::Unstable,
             "Ends the hints without following a link; the view is as it \
-             was before `hints.show`. Error 1002 (hints.inactive) when no \
-             hints are shown.",
+             was before `hints.show`. An open question about an external \
+             URL (`nav.external_open` is `ask`) is closed instead, \
+             answered no. Error 1002 (hints.inactive) when neither is \
+             shown.",
         ),
         |view: &mut ViewState, _: NoParams| {
+            if view.question.take().is_some() {
+                view.set_message(None);
+                return Ok(Cancelled {});
+            }
             view.active_mut().hints.take().ok_or_else(inactive)?;
             Ok::<_, Error>(Cancelled {})
         },
