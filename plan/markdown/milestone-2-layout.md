@@ -53,6 +53,6 @@ codeless render idea-review.md --width 40 --glyphs ascii
 * [x] [Themes](milestone-2-layout/themes.md) — 5 pts
 * [x] [Plain rendering](milestone-2-layout/render-plain.md) — 3 pts
 * [x] [A wrapped spacing mark maps to its source](milestone-2-layout/unmapped-mark.md) — 2 pts (bug, 2026-10-07)
-* [ ] [A control character in a nested list item maps to its source](milestone-2-layout/list-escape-unmapped.md) — 2 pts (bug, 2026-10-10)
+* [x] [A control character in a nested list item maps to its source](milestone-2-layout/list-escape-unmapped.md) — 2 pts (bug, 2026-10-10)
 
 Total: 32 pts

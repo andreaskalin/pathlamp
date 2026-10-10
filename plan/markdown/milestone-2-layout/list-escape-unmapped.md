@@ -28,14 +28,29 @@ stray control characters included.
   tab).
 * Touches layout's source mapping: split roles (execution guide).
 
+* **As built (2026-10-10; split roles):** the fault was in
+  `codeless-markdown`, not in layout. comrak's start column after a
+  tab that a list indent consumed is not a byte column (and is not
+  consistent between inputs), so a text span started one byte late
+  and layout put a two-byte text on a one-byte range. A plain text
+  span is now the occurrence of its text in its own line nearest to
+  comrak's start (`Ctx::anchor_literal` in `inlines.rs`), bounded by
+  the previous sibling's end and the parent's end; a span longer
+  than its text (a decoded entity) keeps comrak's range. One given
+  assertion was wrong (it asked a list marker's cells for a source)
+  and was removed by the orchestrator. **Not covered:** emphasis,
+  links and the texts after them on such a line (markdown 1,
+  tab-shift-spans), and a lone `>` on a lazy quote line (markdown 1,
+  lazy-quote-empty-span).
+
 ## Acceptance criteria
 
-- [ ] The failing input is a committed regression test, a named unit
+- [x] The failing input is a committed regression test, a named unit
       test with the input and the width, and the seed is in
       `tests/props.proptest-regressions`.
-- [ ] Every cell of that layout maps into the source, and maps back
+- [x] Every cell of that layout maps into the source, and maps back
       to a cell on its own line; every source offset maps to a cell.
-- [ ] `paragraphs_lay_out_exactly` and the other layout properties
+- [x] `paragraphs_lay_out_exactly` and the other layout properties
       pass with `PROPTEST_CASES=5000`.
 
 ## Execution notes

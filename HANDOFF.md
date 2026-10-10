@@ -527,9 +527,16 @@ toggle mouse reporting (`term.mouse` without `enabled` reports):
 **Bugs found today in older code, each a story:** keys 1
 digits-in-text-contexts (digits `1`–`9` typed in the prompt were
 swallowed as counts; the rule is in `docs/command-signatures.md`),
-merged and ticked; markdown 2 list-escape-unmapped (`paragraphs_lay_out_exactly`
-fails on `" * * é\n\t\u{1b}*"` at width 1; seed in the story), not
-started, split roles.
+merged and ticked; markdown 2 list-escape-unmapped (a text span after a tab list indent
+started one byte late; fixed in `codeless-markdown`, not layout), merged
+and ticked. Two more came out of it, not started: markdown 1
+tab-shift-spans (emphasis, links and the texts after them on such a
+line keep comrak's shifted range; 3 pts, split roles) and markdown 1
+lazy-quote-empty-span (a lone `>` on a lazy quote line; 1 pt). The
+layout properties can still find the first of these at random: if
+`paragraphs_lay_out_exactly` fails in CI on a line with inline markup
+after a tab in a nested list, that is this bug; delete the
+`props.proptest-regressions` change it writes and rerun.
 
 **core 5** bounded-io is merged and ticked (2026-10-10); the milestone
 waits for its demo (the script in the milestone file). Its limits are in
