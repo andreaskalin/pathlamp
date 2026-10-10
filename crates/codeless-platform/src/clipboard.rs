@@ -78,3 +78,37 @@ pub fn resolve(signals: &Signals) -> Mechanism {
         Mechanism::Native
     }
 }
+
+/// Why [`run_command`] did not copy.
+#[derive(Debug)]
+pub enum CommandError {
+    /// The command line has no program in it.
+    Empty,
+    /// The program could not be started.
+    Spawn {
+        program: String,
+        source: std::io::Error,
+    },
+    /// The program ran and did not succeed. `status` is its exit status,
+    /// `None` when a signal ended it.
+    Failed {
+        program: String,
+        status: Option<i32>,
+        stderr: String,
+    },
+    /// The program was still running at the deadline and was killed.
+    TimedOut {
+        program: String,
+        after: std::time::Duration,
+    },
+}
+
+/// Runs the clipboard command line `command` with `text` on its standard
+/// input. See the story for the rules; stub.
+pub fn run_command(
+    _command: &str,
+    _text: &str,
+    _timeout: std::time::Duration,
+) -> Result<(), CommandError> {
+    Err(CommandError::Empty)
+}
