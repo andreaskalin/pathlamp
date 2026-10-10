@@ -5,20 +5,27 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use codeless_platform::clipboard::{CommandError, run_command};
 
 const LONG: Duration = Duration::from_secs(10);
 
-struct Dir(PathBuf);
+/// Writing a script while another test forks leaves the file open in the
+/// child for a moment, and running it then fails with "text file busy":
+/// the tests run one at a time.
+static SERIAL: Mutex<()> = Mutex::new(());
+
+struct Dir(PathBuf, #[allow(dead_code)] MutexGuard<'static, ()>);
 
 impl Dir {
     fn new(name: &str) -> Dir {
+        let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("cl-cmd-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        Dir(dir)
+        Dir(dir, guard)
     }
 
     fn script(&self, name: &str, body: &str) -> PathBuf {

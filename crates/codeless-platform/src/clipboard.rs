@@ -103,12 +103,122 @@ pub enum CommandError {
     },
 }
 
+impl std::fmt::Display for CommandError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CommandError::Empty => f.write_str("the clipboard command is empty"),
+            CommandError::Spawn { program, source } => {
+                write!(f, "cannot run the clipboard command `{program}`: {source}")
+            }
+            CommandError::Failed {
+                program,
+                status,
+                stderr,
+            } => {
+                match status {
+                    Some(status) => write!(
+                        f,
+                        "the clipboard command `{program}` exited with status {status}"
+                    )?,
+                    None => write!(f, "the clipboard command `{program}` was ended by a signal")?,
+                }
+                let stderr = stderr.trim();
+                if stderr.is_empty() {
+                    Ok(())
+                } else {
+                    write!(f, ": {stderr}")
+                }
+            }
+            CommandError::TimedOut { program, after } => write!(
+                f,
+                "the clipboard command `{program}` did not finish in {} ms and was stopped",
+                after.as_millis()
+            ),
+        }
+    }
+}
+
+impl std::error::Error for CommandError {}
+
+/// The most of a command's standard error kept for the error message.
+const STDERR_KEPT: u64 = 512;
+
 /// Runs the clipboard command line `command` with `text` on its standard
-/// input. See the story for the rules; stub.
+/// input, and waits at most `timeout` for it to exit successfully.
+///
+/// There is no shell: the line is split on whitespace into the program
+/// and its arguments, with no quoting, and the text never goes anywhere
+/// but the standard input. The text is written from a thread so that a
+/// program that does not read it cannot block the caller; a broken pipe
+/// is not an error. Standard output is discarded and the start of
+/// standard error goes into [`CommandError::Failed`]. A program still
+/// running at the deadline is killed.
 pub fn run_command(
-    _command: &str,
-    _text: &str,
-    _timeout: std::time::Duration,
+    command: &str,
+    text: &str,
+    timeout: std::time::Duration,
 ) -> Result<(), CommandError> {
-    Err(CommandError::Empty)
+    use std::io::{Read, Write};
+    use std::process::{Command, Stdio};
+    use std::time::Instant;
+
+    let mut words = command.split_whitespace();
+    let program = words.next().ok_or(CommandError::Empty)?;
+    let mut child = Command::new(program)
+        .args(words)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|source| CommandError::Spawn {
+            program: program.to_owned(),
+            source,
+        })?;
+    let mut stdin = child.stdin.take().expect("stdin was piped");
+    let bytes = text.as_bytes().to_vec();
+    let writer = std::thread::spawn(move || {
+        let _ = stdin.write_all(&bytes);
+    });
+    let mut stderr = child.stderr.take().expect("stderr was piped");
+    let reader = std::thread::spawn(move || {
+        let mut kept = Vec::new();
+        let _ = (&mut stderr).take(STDERR_KEPT).read_to_end(&mut kept);
+        let _ = std::io::copy(&mut stderr, &mut std::io::sink());
+        String::from_utf8_lossy(&kept).into_owned()
+    });
+    let deadline = Instant::now() + timeout;
+    let outcome = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(status),
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break Err(CommandError::TimedOut {
+                    program: program.to_owned(),
+                    after: timeout,
+                });
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(1)),
+            Err(source) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break Err(CommandError::Spawn {
+                    program: program.to_owned(),
+                    source,
+                });
+            }
+        }
+    };
+    let _ = writer.join();
+    let stderr = reader.join().unwrap_or_default();
+    let status = outcome?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(CommandError::Failed {
+            program: program.to_owned(),
+            status: status.code(),
+            stderr,
+        })
+    }
 }
