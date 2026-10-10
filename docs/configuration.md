@@ -166,6 +166,39 @@ Terminals and multiplexers in between can swallow the sequence:
 * **xterm** may ship with OSC 52 off; its `allowWindowOps` setting
   controls it.
 
+## Hyperlinks
+
+In a markdown document the text of a link is also a terminal hyperlink
+(OSC 8), so the terminal's own way of opening links works on it:
+usually a click with a modifier key. This is beside codeless's link
+commands, not instead of them, and codeless itself opens nothing.
+
+What becomes a hyperlink:
+
+* a link or autolink to an `http`, `https` or `mailto` address, and a
+  `file://` address written out in the document;
+* a link to a file, relative to the document or absolute. It becomes
+  `file://HOST/PATH`, where the path is absolute and percent-encoded
+  and `HOST` is the name of the machine codeless runs on. Over ssh, et
+  or mosh that is the remote machine: your terminal is handed a file on
+  another host, and most will not open it. A `#heading` after the file
+  name is left out.
+
+Everything else stays plain text: links with any other scheme
+(`javascript:`, `data:`, `ssh:` and so on), links to a heading of the
+same document, footnotes, an address of more than 2000 bytes, and
+anything that merely looks like a link in code or in a plain text
+file. Links in directory listings, search results and the help are not
+hyperlinks either.
+
+Hyperlinks are written only when the terminal is known to take them:
+`codeless caps` shows this as `osc8`. Modern terminals (kitty, foot,
+WezTerm, Alacritty, Ghostty) do; `vt100`, `linux` and `dumb` do not,
+and inside tmux they are off because it cannot be told whether tmux
+will pass them on. Without them a link is its text and nothing more.
+`codeless render` writes hyperlinks only together with colour, so piped
+or `--color=never` output never contains one.
+
 ## Paragraph lines
 
 By default the lines of a paragraph, list item, quote or footnote are
