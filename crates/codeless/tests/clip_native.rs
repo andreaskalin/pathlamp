@@ -205,7 +205,8 @@ fn wl_copy_is_preferred_under_wayland_even_with_xclip_and_xsel_present() {
     let _server = Headless::start(&scratch, "w1", &env, NATIVE);
     scratch.ok("w1", &["clip.copy", "text=hello"]);
     wait_for_file(&scratch.recorded("wl-copy", "stdin"), "hello");
-    wait_for_file(&scratch.recorded("wl-copy", "args"), "");
+    // printf with no arguments prints its format once, with an empty field.
+    wait_for_file(&scratch.recorded("wl-copy", "args"), "|");
     settle();
     assert!(!scratch.ran("xclip") && !scratch.ran("xsel"));
 }

@@ -15,7 +15,9 @@ use std::time::Duration;
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_config::clipboard::Policy;
 use codeless_core::config_files::ConfigLoad;
-use codeless_platform::clipboard::{self as platform, CommandError, Mechanism, Signals};
+use codeless_platform::clipboard::{
+    self as platform, CommandError, Mechanism, NativeError, Signals,
+};
 use codeless_term::clipboard::{self, ClipError, Copied};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -192,11 +194,15 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
         _ => clipboard::fit(text, truncate).map_err(clip_error)?,
     };
     match mechanism {
-        Resolved::Native => Err(Error::unavailable(
-            "clip.native_unavailable",
-            "no native clipboard backend is built in yet; use the policy \
-             `osc52` or `command:<cmd>`",
-        )),
+        Resolved::Native => {
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            platform::copy_native(signals(), &path, sent)
+                .map(|_| Sent {
+                    bytes: sent.len(),
+                    truncated: sent.len() < text.len(),
+                })
+                .map_err(native_error)
+        }
         Resolved::Command(command) => platform::run_command(&command, sent, LEAK_GUARD)
             .map(|()| Sent {
                 bytes: sent.len(),
@@ -204,6 +210,21 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
             })
             .map_err(command_error),
         Resolved::Osc52 | Resolved::Off => unreachable!("handled above"),
+    }
+}
+
+fn native_error(error: NativeError) -> Error {
+    match error {
+        NativeError::Missing { looked_for } => Error::unavailable(
+            "clip.native_missing",
+            format!(
+                "no native clipboard program found on PATH (looked for {}); a copy uses \
+                 one mechanism and does not fall back to osc52, so install one of them \
+                 or use the policy `osc52` or `command:<cmd>`",
+                looked_for.join(", ")
+            ),
+        ),
+        NativeError::Spawn(error) => Error::unavailable("clip.native_spawn", error.to_string()),
     }
 }
 

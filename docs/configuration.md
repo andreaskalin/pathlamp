@@ -157,7 +157,7 @@ exactly one mechanism, chosen by the option `clipboard`:
 |---|---|
 | `auto` (default) | `osc52` in a remote session, `native` otherwise (below) |
 | `osc52` | writes an OSC 52 escape sequence (`ESC ] 52 ; c ; <base64> ESC \`) to the terminal you are sitting at |
-| `native` | runs the desktop's clipboard program. No backend is built in yet: the copy is refused with error 1004 (`clip.native_unavailable`) |
+| `native` | starts the desktop's clipboard program (below) with the text on its standard input |
 | `command:<cmd>` | runs `<cmd>` with the text on its standard input |
 | `off` | refuses every copy with error 1004 (`clip.off`) |
 
@@ -168,6 +168,29 @@ clipboard = "osc52"
 or `--set clipboard=osc52` for one run. OSC 52 works over ssh, et and
 mosh, because the text travels in the terminal stream. `auto` never
 writes to two places for one copy.
+
+**The `native` programs.** codeless looks for these on `PATH`, in this
+order, and starts the first one it finds:
+
+| Where | Program | Arguments |
+|---|---|---|
+| Wayland (`WAYLAND_DISPLAY` set) | `wl-copy` | none |
+| X11 (`DISPLAY` set; also XWayland, when `wl-copy` is not installed) | `xclip` | `-selection clipboard` |
+| X11 | `xsel` | `--clipboard --input` |
+| macOS | `pbcopy` | none |
+| Windows, and WSL (last, after the display tools) | `clip.exe` | none |
+
+The arguments make the tools write the clipboard, not the primary
+selection. `PATH` is searched without running anything, at each copy, and
+a relative or empty `PATH` entry is skipped, so nothing is run from the
+current directory. codeless starts the program and does not wait for it:
+`xclip` and `wl-copy` stay alive to own the selection, and are never
+killed, so the copy returns at once and its exit status is not known.
+With none found the copy is refused with error 1004
+(`clip.native_missing`, naming the programs looked for), and a program
+that cannot be started with 1004 (`clip.native_spawn`). Under `auto`
+there is no fall back to `osc52` in either case: one copy uses one
+mechanism, so name `osc52` or `command:<cmd>` if you want another.
 
 **How `auto` decides.** A session is remote when `SSH_CONNECTION` or
 `SSH_TTY` is set (empty counts as unset), and on a Unix that is not macOS
