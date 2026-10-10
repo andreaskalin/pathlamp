@@ -301,9 +301,14 @@ fn a_row_of_the_toc_pane_is_the_heading_it_lists() {
     let mut view = viewing_path(&file("toc.md", TOC_DOC), panes_size(), true);
     ok(&mut view, "pane.toggle", json!({"name": "toc"}));
     ok(&mut view, "pane.focus", json!({"name": "document"}));
-    for (heading, line) in [("One", 1), ("Two", 5), ("Three", 9), ("Five", 13)] {
+    assert_eq!(
+        pane(&mut view, 4, 3),
+        ("toc".into(), false, Some(PaneEntry::Toc { line: 1 })),
+        "the first heading, on the row below the title"
+    );
+    for (heading, line) in [("Two", 5), ("Three", 9), ("Five", 13)] {
         let (col, row) = cell_of(&mut view, heading, 1);
-        assert!(col < 32);
+        assert!(col < 32 && row > 3);
         assert_eq!(
             pane(&mut view, col, row),
             ("toc".into(), false, Some(PaneEntry::Toc { line })),

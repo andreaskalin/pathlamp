@@ -120,6 +120,24 @@ impl History {
         Some(self.cursor)
     }
 
+    /// The place in `visible` of the row on the first of `body` rows:
+    /// the list is scrolled to keep the cursor in the middle.
+    fn first_listed(&self, visible: &[usize], body: usize) -> usize {
+        let at = visible.iter().position(|&i| i == self.cursor).unwrap_or(0);
+        at.saturating_sub(body / 2)
+            .min(visible.len().saturating_sub(body))
+    }
+
+    /// The place among the listed rows, from 0 as `pane.move index`
+    /// counts, of the row [`draw`] lists on row `row` of the pane's
+    /// body (0 is the row below the title) when the body has `body`
+    /// rows; `None` for a row that lists none.
+    pub(crate) fn listed_at(&self, row: usize, body: usize) -> Option<usize> {
+        let visible = self.visible();
+        let place = self.first_listed(&visible, body).checked_add(row)?;
+        (place < visible.len()).then_some(place)
+    }
+
     pub(crate) fn cursor(&self) -> usize {
         self.cursor
     }
@@ -144,13 +162,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
     }
     let history = &view.history;
     let visible = history.visible();
-    let at = visible
-        .iter()
-        .position(|&i| i == history.cursor)
-        .unwrap_or(0);
-    let first = at
-        .saturating_sub(body / 2)
-        .min(visible.len().saturating_sub(body));
+    let first = history.first_listed(&visible, body);
     let plain = view.theme.resolve("text");
     let overlay = view.theme.resolve("cursor.line");
     for (y, (index, row)) in

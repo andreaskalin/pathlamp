@@ -234,6 +234,44 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
+/// What the pane lists on `body` rows.
+struct Listed {
+    /// The indices of the entries listed, as [`Toc::visible`] gives them.
+    visible: Vec<usize>,
+    /// The entry the reading position is under.
+    selected: Option<usize>,
+    /// The place in `visible` of the entry on the first row: the list
+    /// is scrolled to keep the selected entry in the middle.
+    first: usize,
+}
+
+fn listed(view: &ViewState, body: usize) -> Listed {
+    let toc = &view.toc;
+    let visible = toc.visible();
+    let selected = view
+        .area()
+        .cursor_source_line()
+        .and_then(|line| toc.selected(line));
+    let at = selected.and_then(|s| visible.iter().position(|&i| i == s));
+    let first = at
+        .map_or(0, |at| at.saturating_sub(body / 2))
+        .min(visible.len().saturating_sub(body));
+    Listed {
+        visible,
+        selected,
+        first,
+    }
+}
+
+/// The source line, from 1, of the heading [`draw`] lists on row `row`
+/// of the pane's body (0 is the row below the title) when the body has
+/// `body` rows; `None` for a row that lists none.
+pub(crate) fn line_at(view: &ViewState, row: usize, body: usize) -> Option<usize> {
+    let listed = listed(view, body);
+    let index = *listed.visible.get(listed.first.checked_add(row)?)?;
+    Some(view.toc.entries.get(index)?.line)
+}
+
 /// Draws the entries into the body of a pane `width` columns wide (the
 /// last is the divider) starting at column `x`, on the rows `1..rows`:
 /// a marker column for the selection, the indent, a fold glyph for a
@@ -245,15 +283,11 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
         return;
     }
     let toc = &view.toc;
-    let visible = toc.visible();
-    let selected = view
-        .area()
-        .cursor_source_line()
-        .and_then(|line| toc.selected(line));
-    let at = selected.and_then(|s| visible.iter().position(|&i| i == s));
-    let first = at
-        .map_or(0, |at| at.saturating_sub(body / 2))
-        .min(visible.len().saturating_sub(body));
+    let Listed {
+        visible,
+        selected,
+        first,
+    } = listed(view, body);
     let (open, closed) = match view.glyphs {
         Glyphs::Unicode => ("▾ ", "▸ "),
         Glyphs::Basic | Glyphs::Ascii => ("- ", "+ "),

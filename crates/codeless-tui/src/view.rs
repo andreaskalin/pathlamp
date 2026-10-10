@@ -42,7 +42,7 @@ use std::path::Path;
 
 use codeless_core::Session;
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, TableStage, layout};
+use codeless_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, Run, TableStage, layout};
 use codeless_term::Background;
 use codeless_term::mouse::Reporting;
 use codeless_theme::{Style, Theme};
@@ -486,10 +486,12 @@ impl Position {
 
 /// The display width of a layout line in columns.
 pub(crate) fn line_width(line: &Line) -> usize {
-    line.runs
-        .iter()
-        .map(|run| ratatui::text::Span::raw(run.text.as_str()).width())
-        .sum()
+    line.runs.iter().map(run_width).sum()
+}
+
+/// The display width of a run in columns.
+pub(crate) fn run_width(run: &Run) -> usize {
+    ratatui::text::Span::raw(run.text.as_str()).width()
 }
 
 /// The rows of the screen that are not the document's: the breadcrumbs
