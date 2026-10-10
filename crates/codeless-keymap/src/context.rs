@@ -256,7 +256,20 @@ mod tests {
         let m = keymap(&[(Context::Document, "j", "view.down")]);
         assert_eq!(m.lookup(Context::Prompt, &ks("j")), Lookup::Unbound);
         assert_eq!(m.lookup(Context::Hints, &ks("j")), Lookup::Unbound);
-        assert_eq!(m.lookup(Context::Select, &ks("j")), Lookup::Unbound);
+    }
+
+    #[test]
+    fn select_falls_through_to_document() {
+        let m = keymap(&[
+            (Context::Document, "j", "view.down"),
+            (Context::Document, "y", "doc.y"),
+            (Context::Select, "y", "sel.y"),
+        ]);
+        assert_eq!(
+            m.lookup(Context::Select, &ks("j")),
+            Lookup::Command("view.down")
+        );
+        assert_eq!(m.lookup(Context::Select, &ks("y")), Lookup::Command("sel.y"));
     }
 
     #[test]
@@ -302,15 +315,15 @@ mod tests {
 
     #[test]
     fn fallback_rules() {
-        for c in [Context::Toc, Context::Dir, Context::Results] {
-            assert_eq!(c.fallback(), Some(Context::Document));
-        }
         for c in [
-            Context::Document,
-            Context::Prompt,
-            Context::Hints,
+            Context::Toc,
+            Context::Dir,
+            Context::Results,
             Context::Select,
         ] {
+            assert_eq!(c.fallback(), Some(Context::Document));
+        }
+        for c in [Context::Document, Context::Prompt, Context::Hints] {
             assert_eq!(c.fallback(), None);
         }
     }
@@ -441,7 +454,7 @@ mod tests {
             let probe: Vec<Key> = probe.iter().map(|s| k(s)).collect();
             let mut m = Keymap::new();
             m.insert(Context::Document, &keys, "doc.only").unwrap();
-            for c in [Context::Prompt, Context::Hints, Context::Select] {
+            for c in [Context::Prompt, Context::Hints] {
                 prop_assert_eq!(m.lookup(c, &probe), Lookup::Unbound);
             }
         }

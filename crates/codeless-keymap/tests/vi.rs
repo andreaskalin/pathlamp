@@ -202,3 +202,16 @@ fn a_pending_count_swallows_the_first_esc() {
     assert_eq!(resolve(Context::Document, "3 esc"), Vec::<String>::new());
     assert_eq!(resolve(Context::Document, "3 esc esc"), ["search.clear"]);
 }
+
+#[test]
+fn the_select_context_keeps_the_document_motions_and_esc_ends_the_selection() {
+    for keys in ["j", "k", "g g", "G", "space", "down"] {
+        assert_eq!(
+            resolve(Context::Select, keys),
+            resolve(Context::Document, keys),
+            "{keys}"
+        );
+        assert!(!resolve(Context::Select, keys).is_empty(), "{keys}");
+    }
+    assert_eq!(resolve(Context::Select, "esc"), ["sel.clear"]);
+}
