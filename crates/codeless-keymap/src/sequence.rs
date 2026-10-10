@@ -164,8 +164,9 @@ pub enum Outcome {
 /// saturates at [`MAX_COUNT`]. A digit that the bindings passed to this
 /// `feed` bind as a key, directly or through `<char>`, is that key and
 /// starts no count; a count already pending goes on whatever the
-/// bindings say, since it was started where digits are counts. Digits after a sequence key are ordinary
-/// keys. `esc` with anything pending cancels it; otherwise it is looked
+/// bindings say, since it was started where digits are counts. Digits
+/// after a sequence key are ordinary keys. `esc` with anything pending
+/// cancels it; otherwise it is looked
 /// up like any key. A key that neither completes nor continues a
 /// sequence resets everything, count included, and is not re-fed,
 /// except after a `Both` pending (see [`feed`](Resolver::feed)).
