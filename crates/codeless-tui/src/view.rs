@@ -520,6 +520,8 @@ pub struct ViewState {
     pub(crate) pending: String,
     /// Whether the `hints` context is on the session's key stack.
     pub(crate) hints_applied: bool,
+    /// Whether the `ask` context is on the session's key stack.
+    pub(crate) ask_applied: bool,
     /// Whether the `select` context is on the session's key stack.
     pub(crate) select_applied: bool,
     /// The search matches among the visible lines, as source ranges
@@ -576,6 +578,7 @@ impl Default for ViewState {
             crumbs: Crumbs::default(),
             pending: String::new(),
             hints_applied: false,
+            ask_applied: false,
             select_applied: false,
             marks: Vec::new(),
             prompt: None,
@@ -980,7 +983,8 @@ pub fn follow(session: &mut Session) {
             let identity = Some((document.id.clone(), document.revision));
             let path = Some(document.path.clone());
             let shown = view.active_mut();
-            if shown.identity != identity {
+            let another = shown.identity != identity;
+            if another {
                 shown.options.block_modes.clear();
                 shown.selection = None;
             }
@@ -988,8 +992,15 @@ pub fn follow(session: &mut Session) {
             shown.restart();
             shown.identity = identity;
             shown.path = path;
+            if another {
+                // A question is about a link of the document left.
+                view.question = None;
+            }
         }
-        None => view.active_mut().clear(),
+        None => {
+            view.active_mut().clear();
+            view.question = None;
+        }
     }
     view.relayout();
     if let Ok(rows) = view.active_rows() {
@@ -1273,6 +1284,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::yank::register(registry)?;
     crate::link::register(registry)?;
     crate::hints::register(registry)?;
+    crate::external::register(registry)?;
     crate::resize::register(registry)?;
     crate::pane::register(registry)?;
     crate::toc::register(registry)?;

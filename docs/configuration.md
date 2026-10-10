@@ -281,7 +281,7 @@ option `nav.external_open`:
 |---|---|
 | `copy` (default) | copies the URL with `clip.copy` (the option `clipboard` above decides the mechanism) and shows `copied: <url>` in the status line, or what `clip.copy` said when it refused |
 | `command` | starts the program of `nav.external_command` with the URL as its last argument. It does not copy |
-| `ask` | asks first, in the status line: `copy <url>? y/n`. `y` does what `copy` does; any other key answers no. It never starts the program |
+| `ask` | asks first, in the status line: `copy <url>? y/n`. `y` does what `copy` does; any other key answers no (below). It never starts the program |
 
 ```toml
 nav.external_open = "command"
@@ -315,9 +315,15 @@ value of the option and also when you answer `y`: the status line says
 It is refused rather than cleaned up, because a URL changed without
 your knowing is worse than none.
 
-While the question of `ask` is open the keys are read in the `hints`
-key context: a printable key or `esc` answers it; a key that context
-does not bind (an arrow, `enter`) is ignored and the question stays.
+While the question of `ask` is open the keys are read in the `ask`
+key context, where every key is an answer: `y` is yes, and any other
+key (`n`, `esc`, `enter`, `tab`, `space`, an arrow, a letter) is no and
+closes the question. A digit from `1` to `9` starts a count, as it does
+everywhere, and the key after it answers. The question also ends,
+unanswered, when another document is shown. A script answers with
+`view.answer answer=yes` or `answer=no` (error 1002, `view.no_question`,
+when no question is open), which is also what the keys are bound to, so
+`[keys.ask]` can rebind them.
 
 `codeless ctl nav.follow` only reports an external URL (`kind` is
 `external`); the policy is the viewer's, applied by `view.follow`.

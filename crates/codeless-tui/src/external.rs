@@ -11,19 +11,26 @@
 //!   URL as its last argument, for an `http`, `https` or `mailto` URL;
 //!   any other is shown and nothing is started. It never copies.
 //! * `ask` holds a [`Question`], drawn on the status row ([`draw`]),
-//!   and does nothing else. While it is open the `hints` key context is
-//!   on top of the stack ([`crate::hints::apply`]), so the next key is
-//!   `hints.type` or `hints.cancel`, and those answer it ([`answer`]):
-//!   `y` does what `copy` does, anything else nothing. It never starts
-//!   the program.
+//!   and does nothing else. While it is open the `ask` key context is
+//!   on top of the stack ([`apply`], [`release`]), where every key is
+//!   bound to `view.answer`: `y` to `answer=yes`, which does what
+//!   `copy` does, any other to `answer=no`, which does nothing. It
+//!   never starts the program. The question is about a link of the
+//!   document shown: it ends when the view shows another
+//!   ([`crate::view::follow`]).
 //!
 //! The URL is file content. One function, [`vet`], decides whether it
 //! may be used; [`copy`] and [`run`] are the only places that hand a
 //! URL on, and both take what `vet` returns. Nothing here starts a
 //! program but [`run`], and only the one the reader configured.
 
-use codeless_core::command::Context;
+use codeless_core::Session;
+use codeless_core::command::{
+    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+};
 use ratatui::buffer::Buffer;
+use schemars::JsonSchema;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::status::{clean, ellipsis, text_width, truncate_right};
@@ -65,14 +72,83 @@ pub(crate) fn follow(context: &mut Context<'_, ViewState>, url: &str) {
     context.state_mut().set_message(message);
 }
 
-/// Answers the open question, if there is one: `yes` copies its URL as
-/// the `copy` policy does, no does nothing. The question is closed
-/// either way. Returns the URL asked about.
-pub(crate) fn answer(context: &mut Context<'_, ViewState>, yes: bool) -> Option<String> {
-    let question = context.state_mut().question.take()?;
-    let message = yes.then(|| copy(context, &question.url));
-    context.state_mut().set_message(message);
-    Some(question.url)
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum Answer {
+    Yes,
+    No,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct AnswerParams {
+    /// `yes` does what was asked about, `no` does nothing.
+    answer: Answer,
+}
+
+/// Registers `view.answer`.
+pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register_with_context(
+        CommandSpec::new(
+            "view.answer",
+            Layer::View,
+            Stability::Unstable,
+            "Answers the yes/no question the view has open, and closes it. \
+             The one question there is asks whether to copy the URL of an \
+             external link just followed (`nav.external_open` is `ask`): \
+             `answer` `yes` copies it as the `copy` policy does, tells the \
+             outcome in the message line and returns what `view.follow` \
+             returned for the link (`kind` `external` and the `url`); `no` \
+             does nothing and returns an empty object. The keys of the \
+             `ask` key context call it. Error 1002 (view.no_question) when \
+             no question is open.",
+        ),
+        |context: &mut Context<'_, ViewState>, params: AnswerParams| {
+            let Some(question) = context.state_mut().question.take() else {
+                return Err(Error::nothing_to_do(
+                    "view.no_question",
+                    "no question is open",
+                ));
+            };
+            match params.answer {
+                Answer::Yes => {
+                    let message = copy(context, &question.url);
+                    context.state_mut().set_message(Some(message));
+                    Ok::<Value, Error>(json!({ "kind": "external", "url": question.url }))
+                }
+                Answer::No => {
+                    context.state_mut().set_message(None);
+                    Ok(json!({}))
+                }
+            }
+        },
+    )
+}
+
+fn view_of(session: &mut Session) -> &mut ViewState {
+    session
+        .state_mut::<ViewState>()
+        .expect("the session has the view extension (codeless_tui::register)")
+}
+
+/// Takes the `ask` context off the key stack, if the front end put it
+/// there: before the layers under it sync.
+pub(crate) fn release(session: &mut Session) {
+    if std::mem::take(&mut view_of(session).ask_applied) {
+        session.key_contexts_mut().pop();
+    }
+}
+
+/// Puts the `ask` context on top of the key stack while a question is
+/// open: after everything else, so that the next key is its answer
+/// whatever else is going on.
+pub(crate) fn apply(session: &mut Session) {
+    let view = view_of(session);
+    if view.question.is_some() {
+        view.ask_applied = true;
+        session
+            .key_contexts_mut()
+            .push("ask".parse().expect("`ask` is a key context"));
+    }
 }
 
 /// What the message line says of a URL that [`vet`] refused.
@@ -110,16 +186,6 @@ fn run(context: &mut Context<'_, ViewState>, url: &str) -> String {
     match codeless_platform::spawn::start(&argv) {
         Ok(()) => format!("started {}: {}", argv[0], usable.as_str()),
         Err(error) => error.to_string(),
-    }
-}
-
-/// The result of the command that answered a question about `url`: as
-/// `view.follow` reported the link when the answer was yes.
-pub(crate) fn answered(url: &str, yes: bool) -> Value {
-    if yes {
-        json!({ "kind": "external", "url": url })
-    } else {
-        json!({ "kind": "dismissed" })
     }
 }
 
