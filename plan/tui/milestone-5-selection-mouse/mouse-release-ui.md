@@ -29,6 +29,14 @@ outside codeless, without restarting.
   status line shows the mouse as unavailable rather than as released,
   so the two states are visibly different.
 
+* **The key (orchestrator's proposal, 2026-10-10; Andreas decides at
+  the demo):** `M` in the `document` context of the vi, emacs and
+  less profiles, bound to `term.mouse` with no parameter (the command
+  toggles when `enabled` is omitted). It is unmodified, unbound today
+  in all three, and not a key vi, emacs or less readers use often.
+  It gets a label in `profiles/labels.toml` ("mouse on/off", group
+  `view`) so it is on the key sheet.
+
 ## Acceptance criteria
 
 - [ ] `keys.feed` for the release binding calls `term.mouse
