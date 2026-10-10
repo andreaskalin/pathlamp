@@ -379,10 +379,14 @@ fn the_title_line_names_the_context_the_profiles_and_the_keys_to_leave_and_to_re
         title_line(
             "toc",
             &["vi".to_owned()],
-            &["q".to_owned(), "f1".to_owned(), "g ?".to_owned()],
+            &["q", "f1", "g ?", "H"].map(str::to_owned),
             Some("space")
         ),
-        "**Keys: toc, vi** · `q` or `f1`: back · `space`: all keys"
+        "**Keys: toc, vi** · `q`, `f1` or `g ?`: back · `space`: all keys"
+    );
+    assert_eq!(
+        title_line("dir", &[], &["q", "f1"].map(str::to_owned), None),
+        "**Keys: dir** · `q` or `f1`: back"
     );
     assert_eq!(
         title_line("document", &[], &["q".to_owned()], None),

@@ -217,9 +217,12 @@ pub fn sheet(context: &str, bound: &[Bound], groups: &[(String, String)]) -> She
     }
 }
 
+/// How many of the keys that leave the help the title line names.
+const BACK_KEYS: usize = 3;
+
 /// The first line of the help: the context and the profiles the sheet
-/// is for, the keys that leave the help (the first two of `back`), and
-/// the key that pages on to the reference.
+/// is for, the keys that leave the help (the first [`BACK_KEYS`] of
+/// `back`), and the key that pages on to the reference.
 pub fn title_line(
     context: &str,
     profiles: &[String],
@@ -230,9 +233,14 @@ pub fn title_line(
         .chain(profiles.iter().map(String::as_str))
         .collect();
     let mut parts = vec![format!("**Keys: {}**", named.join(", "))];
-    let back: Vec<String> = back.iter().take(2).map(|key| code(key)).collect();
-    if !back.is_empty() {
-        parts.push(format!("{}: back", back.join(" or ")));
+    let back: Vec<String> = back.iter().take(BACK_KEYS).map(|key| code(key)).collect();
+    if let Some((last, others)) = back.split_last() {
+        let keys = if others.is_empty() {
+            last.clone()
+        } else {
+            format!("{} or {last}", others.join(", "))
+        };
+        parts.push(format!("{keys}: back"));
     }
     if let Some(more) = more {
         parts.push(format!("{}: all keys", code(more)));

@@ -65,9 +65,25 @@ sequence half typed at that moment still completes against the bindings
 it started with. Nothing watches the file; reloading is always explicit.
 
 `f1` (also `g ?` in the vi profile, `h` and `H` in the less profile)
-opens the help: a document listing every binding in effect, context by
-context, with its command string and what the command does. It is read
+opens the help. Its first screen is a key sheet: the keys that work
+where you opened it, one row per command with its first key and a short
+label, in groups (move, search, links and history, panes, select, view,
+session). Opened from the table of contents, the directory pane or a
+result list, that pane's own keys come first. The key shown is your own
+binding when you made one, else the shortest way to type the command,
+without a modifier where there is one, the profile's before the base
+layer's. A key you bound to a command without a label is under `Other`.
+The sheet stands in as many columns as the width allows, one per 26
+columns and at most four, and is laid out again when the terminal is
+resized. With more than 45 rows it shows whole groups up to that and
+says that the rest is below; your own bindings are never left out.
+
+Page down from the sheet to the reference, `All keys`: every binding in
+effect, context by context, with every alias, its command string, what
+the command does and the layer it comes from. The help is read
 like any document: it scrolls, wraps at any width, and `/` searches it.
+From the directory pane, help first returns focus to the document, as
+`esc` does.
 While it is shown the keys resolve in the `help` context, which falls
 through to `document`: there the help key and `q` go back to where you
 were, so `q` quits only from outside the help. Bindings under

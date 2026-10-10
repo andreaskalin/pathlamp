@@ -136,6 +136,12 @@ impl Panes {
         self.focus.as_deref() == Some(name)
     }
 
+    /// The key context of the focused pane; `None` while the document
+    /// view has focus.
+    pub(crate) fn focused_context(&self) -> Option<&'static str> {
+        self.focus.as_deref().map(context_of)
+    }
+
     /// Gives focus to the pane `name`, or with `None` to the document.
     pub(crate) fn set_focus(&mut self, name: Option<&str>) {
         self.focus = name.map(str::to_owned);

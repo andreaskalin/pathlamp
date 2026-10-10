@@ -40,6 +40,7 @@ mod cursor;
 mod dir_pane;
 pub mod front_end;
 mod gutter;
+mod help;
 mod hints;
 mod history;
 mod hscroll;

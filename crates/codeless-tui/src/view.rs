@@ -500,6 +500,8 @@ pub struct ViewState {
     /// Whether `view.resize` ran since the front end last looked; it
     /// asks for a full redraw.
     pub(crate) resized: bool,
+    /// The help this client asked for last ([`crate::help`]).
+    pub(crate) help_asked: Option<crate::help::Asked>,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -530,6 +532,7 @@ impl Default for ViewState {
             dir_current: false,
             reported: None,
             resized: false,
+            help_asked: None,
         }
     }
 }

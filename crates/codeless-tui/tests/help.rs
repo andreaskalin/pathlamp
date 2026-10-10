@@ -143,7 +143,7 @@ fn scrolled(view: &mut EventLoop) -> (String, Value, Value) {
 }
 
 /// The first row of the help opened from a document in the vi profile.
-const TITLE: &str = "Keys: document, vi · q or f1: back · space: all keys";
+const TITLE: &str = "Keys: document, vi · q, f1 or g ?: back · space: all keys";
 
 const CONTEXTS: [&str; 8] = [
     "document", "toc", "dir", "results", "prompt", "hints", "select", "help",
@@ -760,10 +760,11 @@ fn with_the_toc_focused_the_help_lists_the_tocs_keys_first_and_names_it() {
     assert_eq!(entries[0], (String::new(), "toc keys".to_owned()));
     assert_eq!(entries[1], ("j".to_owned(), "next heading".to_owned()));
     assert!(entries.contains(&(String::new(), "Move".to_owned())));
-    let screen = on_screen(&mut view);
     assert!(
-        screen.contains(&("h".to_owned(), "collapse".to_owned())),
-        "{screen:#?}"
+        shown
+            .iter()
+            .any(|row| row.contains(" h ") && row.contains("│ collapse")),
+        "{shown:#?}"
     );
 }
 
@@ -826,7 +827,10 @@ fn paging_down_from_the_sheet_reaches_the_reference() {
     let shown = rows(&mut view).join("\n");
     assert!(shown.contains("# All keys"), "{shown}");
     assert!(shown.contains("## document"), "{shown}");
-    assert!(shown.contains(" - view.scroll unit=line - "), "{shown}");
+    assert!(
+        shown.contains(" - config.toggle name=view.line_numbers - "),
+        "an entry of the reference: {shown}"
+    );
 }
 
 /// Searches for `text` with `/` and accepts; the source lines of the
@@ -843,7 +847,7 @@ fn search(view: &mut EventLoop, text: &str) -> Vec<u64> {
         .as_array()
         .unwrap()
         .iter()
-        .map(|m| m["start"]["line"].as_u64().unwrap())
+        .map(|m| m["range"]["start"]["line"].as_u64().unwrap())
         .collect()
 }
 
@@ -936,7 +940,10 @@ fn leaving_the_dir_pane_with_esc_and_opening_help_is_what_help_from_the_pane_doe
             .iter()
             .map(|e| {
                 let path = e["location"]["path"].as_str().unwrap();
-                path.rsplit('/').next().unwrap_or_default().to_owned()
+                match path.rsplit('/').next().unwrap_or_default() {
+                    name @ ("doc.txt" | "help:keys") => name.to_owned(),
+                    _ => "the directory".to_owned(),
+                }
             })
             .collect()
     };

@@ -486,7 +486,7 @@ fn the_help_starts_with_a_line_naming_the_context_the_profile_and_the_keys_to_le
     call(&mut session, "help.open", json!({}));
     assert_eq!(
         title_line(&mut session),
-        "**Keys: document, vi** · `q` or `f1`: back · `space`: all keys"
+        "**Keys: document, vi** · `q`, `f1` or `g ?`: back · `space`: all keys"
     );
 }
 
@@ -502,7 +502,7 @@ fn the_keys_of_the_title_line_are_the_ones_bound_in_the_help() {
     call(&mut session, "help.open", json!({}));
     assert_eq!(
         title_line(&mut session),
-        "**Keys: document, vi** · `z` or `q`: back · `pgdn`: all keys"
+        "**Keys: document, vi** · `z`, `q` or `f1`: back · `pgdn`: all keys"
     );
 }
 

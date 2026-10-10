@@ -6,6 +6,11 @@
 //! * A resize attaches the size the client has now (`told` is only
 //!   what the event said, see [`Client::current_size`]); every resize
 //!   takes this path, whatever the old size was.
+//!   A help whose key sheet has another number of columns at the new
+//!   width is opened again ([`crate::help`]), and the client catches
+//!   up as after a dispatch.
+//! * After a dispatch a help the client did not ask for, or one whose
+//!   columns no longer fit the width, is opened again first.
 //! * After a dispatch the view takes up the layout options the
 //!   session's configuration holds (`view.join_lines`), laying out
 //!   again when one changed; and it is given the keys pending in the
@@ -50,6 +55,9 @@ impl FrontEnd for Client {
     fn resize(&mut self, session: &mut Session, told: Size) {
         let size = self.current_size(told);
         view_of(session).attach(size);
+        if crate::help::fit(session) {
+            self.dispatched(session);
+        }
     }
 
     /// A command a key ran that failed shows its message; the next
@@ -71,6 +79,7 @@ impl FrontEnd for Client {
     }
 
     fn dispatched(&mut self, session: &mut Session) -> bool {
+        crate::help::fit(session);
         view::follow(session);
         view::follow_config(session);
         crate::search_marks::refresh(session);
