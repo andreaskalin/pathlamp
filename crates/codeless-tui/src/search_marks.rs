@@ -70,6 +70,29 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     if view.marks.is_empty() {
         return;
     }
+    paint_cells(
+        view,
+        buffer,
+        left,
+        rows,
+        |offset| marked(&view.marks, offset),
+        |cell| cell.modifier.insert(Modifier::REVERSED),
+    );
+}
+
+/// Applies `apply` to each cell of the visible document rows that shows
+/// source for which `wanted` holds, where the document starts at column
+/// `left` of `buffer`, `rows` rows from row 0. The cells are the ones on
+/// screen: a line scrolled sideways keeps its frozen cells in place and
+/// a cell scrolled out is not visited.
+pub(crate) fn paint_cells(
+    view: &ViewState,
+    buffer: &mut Buffer,
+    left: u16,
+    rows: u16,
+    wanted: impl Fn(usize) -> bool,
+    apply: impl Fn(&mut ratatui::buffer::Cell),
+) {
     let area = view.area();
     if area.record_view().is_some() {
         return;
@@ -89,7 +112,7 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
             let Some(offset) = area.layout.map.to_source(cell) else {
                 continue;
             };
-            if !marked(&view.marks, offset) {
+            if !wanted(offset) {
                 continue;
             }
             let shown = if !scrolled || col < frozen {
@@ -101,7 +124,7 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
                 continue;
             };
             if let Some(target) = buffer.cell_mut((left + x, y)) {
-                target.modifier.insert(Modifier::REVERSED);
+                apply(target);
             }
         }
     }

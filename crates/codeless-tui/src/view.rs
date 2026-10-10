@@ -108,6 +108,7 @@ macro_rules! show_document {
         let kind = serde_json::to_value(document.kind).unwrap_or_default();
         $view.source = kind == "source" || kind == "text";
         $view.help = kind == "help";
+        $view.text = Some(crate::selection::Source::new(document.text.text()));
         let directory = std::path::absolute(&document.path)
             .ok()
             .and_then(|path| path.parent().map(Path::to_path_buf))
@@ -220,6 +221,11 @@ pub(crate) struct DocView {
     /// The link hints shown, if any; they end when the document is laid
     /// out again.
     pub(crate) hints: Option<Hints>,
+    /// The source text of the document, for the selection.
+    pub(crate) text: Option<crate::selection::Source>,
+    /// The selection, if any ([`crate::selection`]); it ends when the
+    /// view shows another document or revision.
+    pub(crate) selection: Option<crate::selection::Selection>,
 }
 
 impl DocView {
@@ -325,6 +331,8 @@ impl DocView {
         self.help = false;
         self.options.block_modes.clear();
         self.identity = None;
+        self.text = None;
+        self.selection = None;
         self.path = None;
         self.uris.clear();
         self.top = 0;
@@ -511,6 +519,8 @@ pub struct ViewState {
     pub(crate) pending: String,
     /// Whether the `hints` context is on the session's key stack.
     pub(crate) hints_applied: bool,
+    /// Whether the `select` context is on the session's key stack.
+    pub(crate) select_applied: bool,
     /// The search matches among the visible lines, as source ranges
     /// ([`crate::search_marks`]).
     pub(crate) marks: Vec<std::ops::Range<usize>>,
@@ -558,6 +568,7 @@ impl Default for ViewState {
             crumbs: Crumbs::default(),
             pending: String::new(),
             hints_applied: false,
+            select_applied: false,
             marks: Vec::new(),
             prompt: None,
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
@@ -608,6 +619,11 @@ impl ViewState {
     /// The document area's view, whatever is current.
     pub(crate) fn area(&self) -> &DocView {
         &self.area
+    }
+
+    /// The document area's view, to change, whatever is current.
+    pub(crate) fn area_mut(&mut self) -> &mut DocView {
+        &mut self.area
     }
 
     /// The directory pane's view: the current directory while the pane
@@ -949,6 +965,7 @@ pub fn follow(session: &mut Session) {
             let shown = view.active_mut();
             if shown.identity != identity {
                 shown.options.block_modes.clear();
+                shown.selection = None;
             }
             show_document!(shown, document, glyphs);
             shown.restart();
@@ -1125,6 +1142,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     }
     let buffer = &mut screen.buffer;
     crate::search_marks::paint(view, buffer, left, size.height.saturating_sub(1));
+    crate::selection::paint(view, buffer, left, size.height.saturating_sub(1));
     if size.height > 0 {
         crate::status::draw(view, buffer, size.height - 1);
         crate::prompt::draw(view, buffer, size.height - 1);
@@ -1233,6 +1251,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::wrap::register(registry)?;
     crate::redraw::register(registry)?;
     crate::cursor::register(registry)?;
+    crate::selection::register(registry)?;
     crate::link::register(registry)?;
     crate::hints::register(registry)?;
     crate::resize::register(registry)?;

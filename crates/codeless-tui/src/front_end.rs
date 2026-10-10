@@ -89,10 +89,12 @@ impl FrontEnd for Client {
         // own: lift them off while the panes sync, put them back after.
         crate::prompt::release(session);
         crate::hints::release(session);
+        crate::selection::release(session);
         let help = view_of(session).help_focused();
         let mut panes = std::mem::take(&mut view_of(session).panes);
         panes.sync_context(session, help);
         view_of(session).panes = panes;
+        crate::selection::apply(session);
         crate::hints::apply(session);
         crate::prompt::apply(session);
         let pending = session.pending_keys();

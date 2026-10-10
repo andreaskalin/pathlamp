@@ -15,6 +15,7 @@
 //! * `link`: link focus, `view.goto target=link` and `view.follow`.
 //! * `hints`: link hints, `hints.show`, `hints.type` and `hints.cancel`.
 //! * `cursor`: `view.cursor`, the current line.
+//! * `selection`: `sel.*`, selecting with the keyboard, and its highlight.
 //! * `breadcrumbs`: the breadcrumbs bar, the first row of the screen.
 //! * `status`: the status line, the last row of the screen.
 //! * [`pane`]: side panes, `pane.toggle` and the other `pane.*` commands.
@@ -56,6 +57,7 @@ mod redraw;
 mod resize;
 pub mod screen;
 mod search_marks;
+mod selection;
 mod status;
 mod style;
 mod toc;

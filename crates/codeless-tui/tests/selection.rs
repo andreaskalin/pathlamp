@@ -137,7 +137,10 @@ fn a_char_selection_extended_to_the_third_word_returns_those_words_range_and_tex
             "end": {"offset": 16, "line": 1, "col": 17},
         })
     );
-    assert_eq!(range["range"], got["range"], "`sel.extend` returns the range");
+    assert_eq!(
+        range["range"], got["range"],
+        "`sel.extend` returns the range"
+    );
 }
 
 #[test]
@@ -158,9 +161,17 @@ fn a_motion_moves_the_free_end_to_the_start_of_the_cursor_line() {
     let mut view = viewing(WORDS);
     start(&mut view, "char");
     assert_eq!(text(&mut view), "a", "the anchor's own character");
-    ok(&mut view, "view.scroll", json!({"unit": "line", "count": 2}));
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"unit": "line", "count": 2}),
+    );
     assert_eq!(text(&mut view), "alpha beta gamma delta\n\ns");
-    ok(&mut view, "view.scroll", json!({"unit": "line", "count": -2}));
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"unit": "line", "count": -2}),
+    );
     assert_eq!(text(&mut view), "a");
 }
 
@@ -169,12 +180,22 @@ fn a_line_selection_extended_into_the_middle_of_the_next_line_has_both_lines_who
     let mut view = viewing(WORDS);
     start(&mut view, "line");
     extend(&mut view, at("line here") + 2);
-    assert_eq!(text(&mut view), "alpha beta gamma delta\n\nsecond line here\n");
+    assert_eq!(
+        text(&mut view),
+        "alpha beta gamma delta\n\nsecond line here\n"
+    );
     // The same by the cursor's motion alone: a whole line, not a part.
     let mut other = viewing(WORDS);
     start(&mut other, "line");
-    ok(&mut other, "view.scroll", json!({"unit": "line", "count": 2}));
-    assert_eq!(text(&mut other), "alpha beta gamma delta\n\nsecond line here\n");
+    ok(
+        &mut other,
+        "view.scroll",
+        json!({"unit": "line", "count": 2}),
+    );
+    assert_eq!(
+        text(&mut other),
+        "alpha beta gamma delta\n\nsecond line here\n"
+    );
 }
 
 #[test]
@@ -225,7 +246,11 @@ fn sel_set_takes_the_ends_in_either_order_and_rejects_an_empty_range() {
     .unwrap_err();
     assert_eq!(error["code"], -32602, "{error}");
     assert_eq!(error["data"]["kind"], "sel.empty_range", "{error}");
-    assert_eq!(text(&mut view), "beta gamma", "a failed set changes nothing");
+    assert_eq!(
+        text(&mut view),
+        "beta gamma",
+        "a failed set changes nothing"
+    );
     let error = dispatch(
         &mut view,
         "sel.set",
@@ -272,6 +297,7 @@ fn a_range_never_splits_a_character_or_a_cluster() {
     set(&mut view, combining + 1, combining + 2);
     assert_eq!(text(&mut view), "e\u{301}");
     // The character under the free end is included, wide or not.
+    ok(&mut view, "sel.clear", json!({}));
     ok(&mut view, "view.cursor", json!({"line": 1}));
     start(&mut view, "char");
     extend(&mut view, wide);
@@ -310,13 +336,21 @@ fn a_selection_over_a_numbered_code_block_has_no_gutter_and_no_frame_in_its_text
             .any(|r| r.as_str().unwrap().starts_with("│ 2 l2")),
         "the fixture shows its gutter: {rows}"
     );
-    set(&mut view, doc.find("before").unwrap(), doc.find("after").unwrap());
+    set(
+        &mut view,
+        doc.find("before").unwrap(),
+        doc.find("after").unwrap(),
+    );
     let got = text(&mut view);
     assert_eq!(got, "before\n\n```\nl1\nl2\nl3\n```\n\n");
     for shown in ["│", "┌", "└", " 1 ", " 2 "] {
         assert!(!got.contains(shown), "{shown} in {got:?}");
     }
-    set(&mut view, doc.find("l1").unwrap(), doc.find("l3").unwrap() + 2);
+    set(
+        &mut view,
+        doc.find("l1").unwrap(),
+        doc.find("l3").unwrap() + 2,
+    );
     assert_eq!(text(&mut view), "l1\nl2\nl3");
 }
 
@@ -329,8 +363,16 @@ fn v_then_motions_gives_the_selection_the_dispatches_give() {
     key(&mut keyed, "j");
     let mut dispatched = viewing(WORDS);
     start(&mut dispatched, "char");
-    ok(&mut dispatched, "view.scroll", json!({"unit": "line", "count": 1}));
-    ok(&mut dispatched, "view.scroll", json!({"unit": "line", "count": 1}));
+    ok(
+        &mut dispatched,
+        "view.scroll",
+        json!({"unit": "line", "count": 1}),
+    );
+    ok(
+        &mut dispatched,
+        "view.scroll",
+        json!({"unit": "line", "count": 1}),
+    );
     assert_eq!(
         ok(&mut keyed, "sel.get", json!({})),
         ok(&mut dispatched, "sel.get", json!({}))
@@ -340,14 +382,21 @@ fn v_then_motions_gives_the_selection_the_dispatches_give() {
     let mut lines = viewing(WORDS);
     key(&mut lines, "V");
     key(&mut lines, "2 j");
-    assert_eq!(text(&mut lines), "alpha beta gamma delta\n\nsecond line here\n");
+    assert_eq!(
+        text(&mut lines),
+        "alpha beta gamma delta\n\nsecond line here\n"
+    );
 }
 
 #[test]
 fn y_is_bound_only_while_a_selection_is_active_and_esc_ends_it() {
     let mut view = viewing(WORDS);
     let fed = key(&mut view, "y");
-    assert_eq!(fed["dispatched"], json!([]), "nothing selected, nothing bound");
+    assert_eq!(
+        fed["dispatched"],
+        json!([]),
+        "nothing selected, nothing bound"
+    );
     key(&mut view, "v");
     let fed = key(&mut view, "y");
     assert_eq!(fed["dispatched"][0]["command"], "sel.yank target=selection");
@@ -356,7 +405,11 @@ fn y_is_bound_only_while_a_selection_is_active_and_esc_ends_it() {
     let error = dispatch(&mut view, "sel.get", json!({})).unwrap_err();
     assert_eq!(error["code"], 1002);
     let fed = key(&mut view, "y");
-    assert_eq!(fed["dispatched"], json!([]), "the context left with the selection");
+    assert_eq!(
+        fed["dispatched"],
+        json!([]),
+        "the context left with the selection"
+    );
 }
 
 #[test]
@@ -368,7 +421,11 @@ fn a_jump_to_another_document_ends_the_selection_and_a_jump_within_it_does_not()
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     ok(&mut view, "view.goto", json!({"target": "top"}));
     assert_eq!(text(&mut view), "a", "motions keep it");
-    ok(&mut view, "doc.open", json!({"path": other.to_str().unwrap()}));
+    ok(
+        &mut view,
+        "doc.open",
+        json!({"path": other.to_str().unwrap()}),
+    );
     let error = dispatch(&mut view, "sel.get", json!({})).unwrap_err();
     assert_eq!(error["data"]["kind"], "sel.none", "{error}");
 }
@@ -452,14 +509,21 @@ fn a_line_selection_marks_whole_lines() {
     start(&mut view, "line");
     let shown = masks(&mut view, 5);
     assert_eq!(shown[2], mask(0, 16));
-    assert!(!shown[0].contains('S') && !shown[4].contains('S'), "{shown:?}");
+    assert!(
+        !shown[0].contains('S') && !shown[4].contains('S'),
+        "{shown:?}"
+    );
 }
 
 #[test]
 fn a_wrapped_paragraph_is_marked_in_each_row_it_covers() {
     let doc = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll\n";
     let mut view = viewing(doc);
-    set(&mut view, doc.find("dddd").unwrap(), doc.find("jjjj").unwrap() + 2);
+    set(
+        &mut view,
+        doc.find("dddd").unwrap(),
+        doc.find("jjjj").unwrap() + 2,
+    );
     let shown = masks(&mut view, 2);
     let rendered = ok(&mut view, "view.render", json!({}));
     let lines: Vec<&str> = rendered["lines"]
@@ -478,7 +542,10 @@ fn a_wrapped_paragraph_is_marked_in_each_row_it_covers() {
                 .collect()
         })
         .collect();
-    assert_eq!(picked.join("").replace(' ', ""), "ddddeeeeffffgggghhhhiiiijj");
+    assert_eq!(
+        picked.join("").replace(' ', ""),
+        "ddddeeeeffffgggghhhhiiiijj"
+    );
     assert!(picked[0].len() > 1 && picked[1].len() > 1, "{picked:?}");
 }
 

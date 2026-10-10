@@ -57,11 +57,9 @@ impl Context {
     /// Siblings are never searched.
     pub fn fallback(self) -> Option<Context> {
         match self {
-            Context::Toc
-            | Context::Dir
-            | Context::Results
-            | Context::Select
-            | Context::Help => Some(Context::Document),
+            Context::Toc | Context::Dir | Context::Results | Context::Select | Context::Help => {
+                Some(Context::Document)
+            }
             _ => None,
         }
     }
@@ -272,7 +270,10 @@ mod tests {
             m.lookup(Context::Select, &ks("j")),
             Lookup::Command("view.down")
         );
-        assert_eq!(m.lookup(Context::Select, &ks("y")), Lookup::Command("sel.y"));
+        assert_eq!(
+            m.lookup(Context::Select, &ks("y")),
+            Lookup::Command("sel.y")
+        );
     }
 
     #[test]
