@@ -14,6 +14,8 @@
 //! * `wrap`: the `view.wrap` command, wrap or scroll for one table or code block.
 //! * `link`: link focus, `view.goto target=link` and `view.follow`.
 //! * `hints`: link hints, `hints.show`, `hints.type` and `hints.cancel`.
+//! * `external`: the external URL policy, what following a link to an
+//!   external URL does (`nav.external_open`).
 //! * `cursor`: `view.cursor`, the current line.
 //! * `selection`: `sel.*`, selecting with the keyboard, and its highlight.
 //! * `breadcrumbs`: the breadcrumbs bar, the first row of the screen.
