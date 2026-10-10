@@ -14,8 +14,9 @@ use std::io;
 use std::sync::mpsc::Sender;
 use std::thread::{self, JoinHandle};
 
+use codeless_core::runtime::Mouse;
 use codeless_keymap::{Key, KeyCode, Modifiers, parse};
-use codeless_term::input::{Input, Reader};
+use codeless_term::input::{Input, MouseEvent, Reader};
 use crossterm::event::{
     Event as TermEvent, KeyCode as TermKeyCode, KeyEvent, KeyEventKind, KeyModifiers,
 };
@@ -81,9 +82,19 @@ pub fn event(event: TermEvent) -> Option<Event> {
     }
 }
 
+/// The gesture `event` is for the loop.
+pub fn mouse(_event: MouseEvent) -> Mouse {
+    Mouse::Wheel {
+        down: false,
+        col: 0,
+        row: 0,
+    }
+}
+
 /// The loop event `input` is, or `None` when the loop does not use it.
 fn loop_event(input: Input) -> Option<Event> {
     match input {
+        Input::Mouse(_) => None,
         Input::Event(read) => event(read),
         Input::CapsChanged => Some(Event::Command {
             method: "view.redraw".into(),

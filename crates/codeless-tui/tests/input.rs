@@ -128,3 +128,74 @@ fn terminal_events_become_loop_events() {
         assert!(input::event(dropped).is_none());
     }
 }
+
+mod mouse {
+    use codeless_core::runtime::{Mouse, MouseButton};
+    use codeless_term::input::{Button, Cell, MouseEvent, Wheel};
+    use codeless_tui::input;
+
+    const AT: Cell = Cell { col: 7, row: 3 };
+
+    #[test]
+    fn a_click_keeps_its_button_and_its_cell_as_the_terminal_counts_it() {
+        for (button, expected) in [
+            (Button::Left, MouseButton::Left),
+            (Button::Middle, MouseButton::Middle),
+            (Button::Right, MouseButton::Right),
+        ] {
+            assert_eq!(
+                input::mouse(MouseEvent::Click { button, at: AT }),
+                Mouse::Click {
+                    button: expected,
+                    col: 7,
+                    row: 3,
+                }
+            );
+        }
+        let far = Cell {
+            col: u16::MAX,
+            row: 1,
+        };
+        assert_eq!(
+            input::mouse(MouseEvent::Click {
+                button: Button::Left,
+                at: far,
+            }),
+            Mouse::Click {
+                button: MouseButton::Left,
+                col: u16::MAX,
+                row: 1,
+            }
+        );
+    }
+
+    #[test]
+    fn a_drag_keeps_where_it_began_and_where_it_ended_column_first() {
+        assert_eq!(
+            input::mouse(MouseEvent::Drag {
+                button: Button::Left,
+                from: AT,
+                to: Cell { col: 12, row: 9 },
+            }),
+            Mouse::Drag {
+                button: MouseButton::Left,
+                from: (7, 3),
+                to: (12, 9),
+            }
+        );
+    }
+
+    #[test]
+    fn a_wheel_tick_is_down_or_up_at_its_cell() {
+        for (direction, down) in [(Wheel::Down, true), (Wheel::Up, false)] {
+            assert_eq!(
+                input::mouse(MouseEvent::Wheel { direction, at: AT }),
+                Mouse::Wheel {
+                    down,
+                    col: 7,
+                    row: 3,
+                }
+            );
+        }
+    }
+}

@@ -67,6 +67,8 @@ pub enum Input {
     /// A reply changed the capabilities ([`query::caps`]): what is on
     /// the screen was drawn for the old ones.
     CapsChanged,
+    /// A mouse gesture.
+    Mouse(MouseEvent),
 }
 
 enum Chunk {
@@ -235,6 +237,50 @@ mod tests {
         assert_eq!(
             take(Token::Paste("hi".into())),
             Some(Input::Event(Event::Paste("hi".into())))
+        );
+    }
+
+    #[test]
+    fn a_mouse_gesture_reaches_the_caller_as_it_was_decoded() {
+        let at = Cell { col: 7, row: 3 };
+        for event in [
+            MouseEvent::Click {
+                button: Button::Left,
+                at,
+            },
+            MouseEvent::Drag {
+                button: Button::Right,
+                from: at,
+                to: Cell { col: 9, row: 3 },
+            },
+            MouseEvent::Wheel {
+                direction: Wheel::Down,
+                at,
+            },
+        ] {
+            assert_eq!(take(Token::Mouse(event)), Some(Input::Mouse(event)));
+        }
+    }
+
+    #[test]
+    fn the_bytes_of_a_click_and_a_wheel_tick_are_gestures_for_the_caller() {
+        let mut decoder = Decoder::default();
+        decoder.feed(b"\x1b[<0;9;4M\x1b[<0;9;4mj\x1b[<65;10;10M");
+        let inputs: Vec<Input> = decoder.by_ref().filter_map(take).collect();
+        let j = crossterm::event::KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
+        assert_eq!(
+            inputs,
+            [
+                Input::Mouse(MouseEvent::Click {
+                    button: Button::Left,
+                    at: Cell { col: 9, row: 4 },
+                }),
+                Input::Event(Event::Key(j)),
+                Input::Mouse(MouseEvent::Wheel {
+                    direction: Wheel::Down,
+                    at: Cell { col: 10, row: 10 },
+                }),
+            ]
         );
     }
 

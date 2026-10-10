@@ -59,6 +59,11 @@ pub trait FrontEnd {
     /// the next present must be a full one.
     fn dispatched(&mut self, session: &mut Session) -> bool;
 
+    /// A mouse gesture arrived.
+    fn gesture(&mut self, _session: &mut Session, _mouse: Mouse) -> Option<bool> {
+        None
+    }
+
     /// Shows the session. `full` asks for a full redraw: nothing on the
     /// client's screen may be assumed.
     fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()>;
