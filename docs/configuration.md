@@ -148,6 +148,37 @@ option above, or a terminal without mouse reporting). On a narrow
 terminal it is the first thing to go. There is no key for releasing the
 mouse yet.
 
+While reporting is on, the left button and the wheel do what the keys
+do, through the same commands:
+
+* **A click on a link** follows it, as `enter` on that link does. An
+  external URL is copied, handed to your program or asked about, as
+  `nav.external_open` says, and a link whose target is missing says so
+  in the status line.
+* **A click anywhere else on a line** of the document puts the cursor
+  on that line (`view.cursor`), in the text, in a line-number gutter
+  or in the blank space after it.
+* **A click on an entry of a pane** gives the pane the focus and moves
+  its cursor to the entry: the file in the directory pane, the heading
+  in the table of contents (the document goes to it), the entry in the
+  history pane. It selects and does not open: `enter` opens, as it
+  does after moving there with the keys. A click on a line of the
+  document gives the focus back to the document.
+* **A wheel tick** scrolls what is under the pointer by what `j` and
+  `k` do there: the document by a line, the pane that has the focus by
+  an entry. It never moves the focus, and over a pane without the
+  focus it does nothing.
+
+A click on the breadcrumbs, the status line, a pane's title or its
+divider, or below the end of the document does nothing; nor does the
+middle or the right button, or a drag. While the prompt, the link
+hints or a question (`copy <url>? y/n`) is open the mouse does nothing
+at all: a click never answers a question. While a selection is active
+a click does nothing, and the wheel moves it as `j` and `k` do.
+Shift, Alt and Ctrl make no difference to a click or the wheel that
+reaches codeless; many terminals keep Shift-click and Shift-drag for
+their own selection.
+
 ## Clipboard
 
 `codeless ctl clip.copy text=...` copies text to your clipboard with
