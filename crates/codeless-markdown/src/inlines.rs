@@ -57,10 +57,14 @@
 //! * a code span that spans lines ends in comrak before its closing
 //!   backticks; it ends with the next backtick run of the same length.
 //!
-//! A tab in the indent of a continuation line inside a nested container
-//! makes comrak report columns that are not byte columns. A text span that
-//! is a literal slice of the source is therefore placed by its content
-//! (see `anchor_literal`): its range holds exactly its text.
+//! A tab in the indent of a continuation line inside a nested list makes
+//! comrak report every column of that line, start and end, of every node,
+//! too far right by the same one to three bytes. The shift of a line is
+//! read from its first node, which starts right after the line's indent
+//! (see `line_shift`), and taken off every position on that line; a node
+//! that spans lines takes each end's own line's shift. After that a text
+//! span that is a literal slice of the source is still placed by its
+//! content (see `anchor_literal`): its range holds exactly its text.
 //!
 //! # Nesting cap
 //!
@@ -83,13 +87,63 @@ impl Ctx<'_> {
     /// The inline spans of a paragraph or heading `node` whose block
     /// covers `block`.
     pub(crate) fn spans(&self, node: Node<'_>, block: Range) -> Vec<Span> {
-        self.level(node, block, 0, None)
+        self.level(node, block, 0, None, &self.line_shifts(node))
     }
 
     /// The inline spans of a table cell `node` whose first source byte is
     /// `start` (see the crate docs for the escaped pipe repair).
     pub(crate) fn cell_spans(&self, node: Node<'_>, within: Range, start: usize) -> Vec<Span> {
-        self.level(node, within, 0, Some(start))
+        self.level(node, within, 0, Some(start), &[])
+    }
+
+    /// The lines below `node` whose columns comrak reports shifted, as
+    /// `(line, bytes)`. Only a line that follows a break can be: its first
+    /// node, at any depth, is the evidence (see [`Ctx::line_shift`]).
+    fn line_shifts(&self, node: Node<'_>) -> Vec<(usize, usize)> {
+        let mut shifts = Vec::new();
+        let mut after_break = false;
+        for n in node.descendants().skip(1) {
+            let ast = n.data.borrow();
+            if matches!(ast.value, NodeValue::SoftBreak | NodeValue::LineBreak) {
+                after_break = true;
+            } else if std::mem::take(&mut after_break) {
+                let at = ast.sourcepos.start;
+                let text = matches!(ast.value, NodeValue::Text(_));
+                let shift = self.line_shift(at.line, at.column, text);
+                if shift > 0 {
+                    shifts.push((at.line, shift));
+                }
+            }
+        }
+        shifts
+    }
+
+    /// How many bytes too far right comrak reports the columns of `line`,
+    /// whose first node it reports at `column`.
+    ///
+    /// That node starts at the first byte after the line's indent, so the
+    /// difference is the shift. A text that starts with an escaped
+    /// character (`\*`) is reported after its backslash, which is not a
+    /// shift. Only a tab in the indent shifts a line, by at most three
+    /// bytes; any other difference (a quote marker before the node) is
+    /// none.
+    fn line_shift(&self, line: usize, column: usize, text: bool) -> usize {
+        let s = self.text.text();
+        let start = self.offsets((line, 1), (line, 1)).0;
+        let indent = s[start..]
+            .bytes()
+            .take_while(|b| matches!(b, b' ' | b'\t'))
+            .count();
+        if !s[start..start + indent].contains('\t') {
+            return 0;
+        }
+        let escaped = text
+            && matches!(s.as_bytes()[start + indent..], [b'\\', c, ..] if c.is_ascii_punctuation());
+        let first = indent + 1 + usize::from(escaped);
+        column
+            .checked_sub(first)
+            .filter(|&shift| shift <= 3)
+            .unwrap_or(0)
     }
 
     fn level(
@@ -98,7 +152,14 @@ impl Ctx<'_> {
         within: Range,
         depth: usize,
         cell: Option<usize>,
+        shifts: &[(usize, usize)],
     ) -> Vec<Span> {
+        let shift = |line| {
+            shifts
+                .iter()
+                .find(|&&(l, _)| l == line)
+                .map_or(0, |&(_, bytes)| bytes)
+        };
         let mut out: Vec<Span> = Vec::new();
         // The last span came from a comrak `Text` node and may absorb the
         // next one.
@@ -110,9 +171,17 @@ impl Ctx<'_> {
                 .last()
                 .map_or(within.start.offset, |s| s.source.end.offset);
             let lo = floor.max(within.start.offset);
+            // The shift comes off before `offsets` clamps the end into its
+            // line: a shifted end can lie past the end of the line.
             let mut offsets = self.offsets(
-                (sp.start.line, sp.start.column),
-                (sp.end.line, sp.end.column),
+                (
+                    sp.start.line,
+                    sp.start.column.saturating_sub(shift(sp.start.line)),
+                ),
+                (
+                    sp.end.line,
+                    sp.end.column.saturating_sub(shift(sp.end.line)),
+                ),
             );
             if let Some(start) = cell {
                 offsets = (
@@ -171,6 +240,7 @@ impl Ctx<'_> {
                             range,
                             depth + 1,
                             cell,
+                            shifts,
                         ))
                     }
                 }
@@ -181,7 +251,7 @@ impl Ctx<'_> {
                         Span::new(SpanKind::Text, range, plain_text(node))
                     } else {
                         Span::new(SpanKind::Link, range, "")
-                            .with_children(self.level(node, range, depth + 1, cell))
+                            .with_children(self.level(node, range, depth + 1, cell, shifts))
                             .with_link(link)
                     }
                 }
@@ -236,7 +306,12 @@ impl Ctx<'_> {
 
     /// comrak counts the columns of a line after a tab in expanded columns
     /// and a tab inside a list indent is consumed, so a text node's
-    /// `(start, end)` can be shifted from the bytes that hold its text.
+    /// `(start, end)` can be shifted from the bytes that hold its text. The
+    /// shift of its line is already taken off (see `line_shift`); this is
+    /// the check after it, and it leaves a range that holds `text` alone
+    /// (no occurrence is nearer than the one at comrak's start). It places
+    /// a text on a line whose shift has no evidence: one a code span runs
+    /// onto, which has no first node of its own.
     ///
     /// A text node that is a literal slice of the source (no escape or
     /// entity in it, so comrak's range is no longer than the text) is
