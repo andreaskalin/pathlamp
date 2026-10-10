@@ -150,16 +150,54 @@ mouse yet.
 
 ## Clipboard
 
-`codeless ctl clip.copy text=...` copies text to the clipboard of the
-terminal you are sitting at, through the terminal itself, with an OSC 52
-escape sequence (`ESC ] 52 ; c ; <base64> ESC \`). It works over ssh,
-et and mosh, because the text travels in the terminal stream. One copy
-takes at most 74 994 bytes of text; above that `clip.copy` is refused
-with error 1003 (`clip.too_large`) and nothing is sent. With
-`truncate=true` it cuts the text at a character boundary instead and
-reports the bytes it sent. This is the only mechanism so far; no
-setting chooses between mechanisms yet. With no terminal, as under
-`codeless run` or in a headless session, nothing reaches a clipboard.
+`codeless ctl clip.copy text=...` copies text to your clipboard with
+exactly one mechanism, chosen by the option `clipboard`:
+
+| Value | What a copy does |
+|---|---|
+| `auto` (default) | `osc52` in a remote session, `native` otherwise (below) |
+| `osc52` | writes an OSC 52 escape sequence (`ESC ] 52 ; c ; <base64> ESC \`) to the terminal you are sitting at |
+| `native` | runs the desktop's clipboard program. No backend is built in yet: the copy is refused with error 1004 (`clip.native_unavailable`) |
+| `command:<cmd>` | runs `<cmd>` with the text on its standard input |
+| `off` | refuses every copy with error 1004 (`clip.off`) |
+
+```toml
+clipboard = "osc52"
+```
+
+or `--set clipboard=osc52` for one run. OSC 52 works over ssh, et and
+mosh, because the text travels in the terminal stream. `auto` never
+writes to two places for one copy.
+
+**How `auto` decides.** A session is remote when `SSH_CONNECTION` or
+`SSH_TTY` is set (empty counts as unset), and on a Unix that is not macOS
+also when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set. That second
+rule covers Eternal Terminal and mosh, which are not known to set the ssh
+variables; whether et does is still to be checked on a real et session.
+On macOS and Windows a missing `DISPLAY` means nothing, so only the ssh
+variables make a session remote. If `auto` guesses wrong, name a
+mechanism. Remote means `osc52`, local means `native`.
+
+**`clip.policy`** reports the policy and the mechanism it resolves to
+now (`codeless ctl clip.policy` gives `policy` and `mechanism`), and with
+`policy=osc52` (or any value of the option) sets it for the running
+session, so you can try another mechanism without a restart.
+
+**`command:<cmd>`** splits `<cmd>` on whitespace into a program and its
+arguments, with no quoting and no shell, so the text can never reach a
+command line; it is only the program's standard input. A command that is
+missing, fails (error 1004, `clip.command_failed`, with its exit status
+and the start of what it printed on standard error) or runs longer than
+half a second (`clip.command_timeout`, and it is stopped) is an error. For
+a pipeline or quoting, point it at a small script.
+
+One copy takes at most 74 994 bytes of text, with every mechanism; above
+that `clip.copy` is refused with error 1003 (`clip.too_large`) and nothing
+is sent. With `truncate=true` it cuts the text at a character boundary
+instead and reports the bytes it sent. A copy through `osc52` with no
+terminal, as under `codeless run` or in a headless session, is an error
+(1006, `term.no_terminal`): a copy that reports success has reached a
+terminal.
 
 Terminals and multiplexers in between can swallow the sequence:
 
