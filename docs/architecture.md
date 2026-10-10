@@ -104,7 +104,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `codeless-rpc` | Wire framing, socket server, client | command, platform |
 | `codeless-ext` | User commands as external programs, hooks | command |
 | `codeless-term` | Capabilities, queries, style degradation, terminal lifecycle, clipboard and hyperlink output | theme, platform |
-| `codeless-tui` | The terminal front-end | core, keymap, term, layout, theme, nav |
+| `codeless-tui` | The terminal front-end | core, keymap, term, layout, theme, nav, platform (to start the program the reader configured for external URLs; P44) |
 | `codeless` | The binary: argument parsing and mode selection | everything |
 | `xtask` | Developer tasks (`cargo xtask ci`) | — |
 
