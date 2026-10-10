@@ -33,19 +33,35 @@ program, with no terminal escape sequence involved.
   this story's automated tests cover the Unix commands, since the
   harness runs on Linux/macOS CI.
 
+* **As built (2026-10-10):** `wl-copy` under `WAYLAND_DISPLAY`;
+  else `xclip -selection clipboard`, then `xsel --clipboard --input`,
+  under `DISPLAY` (also on XWayland when `wl-copy` is missing);
+  `pbcopy` on macOS; `clip.exe` on Windows and last on any Unix
+  (WSL). The arguments were written from the tools' conventions and
+  are checked for real on the real-chain checklist. The program is
+  looked for on `PATH` per copy, absolute entries only, never run to
+  probe. It is started and neither awaited nor ever killed (a
+  clipboard owner stays alive to hold the selection; the `command:`
+  mechanism keeps its 10 s leak guard). None found is 1004
+  `clip.native_missing`, with no fall back to OSC 52. A copy waits up
+  to 50 ms for the text to reach the program's stdin, because
+  `codeless run` exits at once and dropped it otherwise (this also
+  fixed the `command:` mechanism under `run`); a text larger than the
+  pipe buffer to a slow reader under `run` can still be cut.
+
 ## Acceptance criteria
 
-- [ ] With `xclip` present on `$PATH` (a fake script substituted in
+- [x] With `xclip` present on `$PATH` (a fake script substituted in
       the test) and no `WAYLAND_DISPLAY`, `clip.copy` under policy
       `native` invokes it with the copied text on stdin.
-- [ ] With `wl-copy` present and `WAYLAND_DISPLAY` set, `clip.copy`
+- [x] With `wl-copy` present and `WAYLAND_DISPLAY` set, `clip.copy`
       prefers it over `xclip`/`xsel` even if both are present.
-- [ ] With no supported command found on `$PATH`, `clip.copy` under
+- [x] With no supported command found on `$PATH`, `clip.copy` under
       policy `native` returns error code 1004.
-- [ ] `clip.copy` above the size cap under policy `native` refuses (or
+- [x] `clip.copy` above the size cap under policy `native` refuses (or
       truncates with `truncate=true`) the same way it does under
       `osc52`.
-- [ ] `clip.copy` is reachable through `codeless ctl clip.copy
+- [x] `clip.copy` is reachable through `codeless ctl clip.copy
       text=hello` with policy forced to `native` in a headless
       session, using a fake clipboard command on `$PATH`.
 

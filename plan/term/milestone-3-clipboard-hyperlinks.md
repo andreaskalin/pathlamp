@@ -52,7 +52,7 @@ Manual acceptance checklist (on kitty → et → zellij → bash):
 
 * [x] [Copying through the terminal](milestone-3-clipboard-hyperlinks/osc52.md) — 5 pts
 * [x] [Clipboard policy](milestone-3-clipboard-hyperlinks/clipboard-policy.md) — 3 pts
-* [ ] [Native clipboard](milestone-3-clipboard-hyperlinks/native-clipboard.md) — 3 pts
+* [x] [Native clipboard](milestone-3-clipboard-hyperlinks/native-clipboard.md) — 3 pts
 * [x] [Terminal hyperlinks](milestone-3-clipboard-hyperlinks/hyperlinks.md) — 2 pts
 * [ ] [External URL policy](milestone-3-clipboard-hyperlinks/external-url-policy.md) — 3 pts
 

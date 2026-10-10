@@ -59,8 +59,8 @@ still force a specific mechanism when the default guesses wrong.
   macOS with neither `DISPLAY` nor `WAYLAND_DISPLAY`; otherwise
   `native`. The simulated et environment (only `TERM`) is therefore
   remote through the missing display; whether et sets the ssh
-  variables is on the real-chain checklist. `native` fails with 1004
-  `clip.native_unavailable` until `native-clipboard`. A `command:`
+  variables is on the real-chain checklist. `native` came with `native-clipboard` (none found: 1004
+  `clip.native_missing`). A `command:`
   program is split on whitespace, run with no shell, given the text
   on stdin, and **started, not awaited** (no command may block the
   main loop): only a failure to start is reported (1004
