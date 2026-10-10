@@ -169,16 +169,42 @@ do, through the same commands:
   `k` do there: the document by a line, the pane that has the focus by
   an entry. It never moves the focus, and over a pane without the
   focus it does nothing.
+* **A drag with the left button** selects text in the document, by
+  character, from where the button went down to the pointer, the
+  characters under both included, whichever way you drag
+  (`sel.set`). Only the document's own text is selected: a line
+  number, a gutter, the frame of a code block and the separators of a
+  table are never part of it, so dragging down a numbered code block
+  gives the code. A cell with no text stands for the nearest text of
+  its row (the blank space after a line is the line's last
+  character), and a pointer that leaves the document for the
+  breadcrumbs, the status line, a pane or the edge of the terminal
+  selects up to the document's edge; the view does not scroll while
+  you drag. A drag over a link selects and follows nothing. The
+  selected text is the source text, so a drag across formatted text
+  includes the markup between its two ends.
+* **Letting go copies** what the drag selected (`sel.yank
+  target=selection`, to the clipboard as `clipboard` says below). The
+  status line says how much was copied and the selection ends; if the
+  copy is refused, the status line says why and the selection stays.
+* **A click while a selection is active** ends it, and does nothing
+  else: nothing is copied, no link is followed and the cursor stays.
+  So does letting go on the cell you pressed on.
 
 A click on the breadcrumbs, the status line, a pane's title or its
 divider, or below the end of the document does nothing; nor does the
-middle or the right button, or a drag. While the prompt, the link
-hints or a question (`copy <url>? y/n`) is open the mouse does nothing
-at all: a click never answers a question. While a selection is active
-a click does nothing, and the wheel moves it as `j` and `k` do.
-Shift, Alt and Ctrl make no difference to a click or the wheel that
-reaches codeless; many terminals keep Shift-click and Shift-drag for
-their own selection.
+middle or the right button, or a drag that starts outside the
+document. While the prompt, the link hints or a question
+(`copy <url>? y/n`) is open the mouse does nothing at all: a click
+never answers a question. While a selection is active the wheel moves
+it as `j` and `k` do. Shift, Alt and Ctrl make no difference to a
+click, a drag or the wheel that reaches codeless.
+
+**Shift-drag is the terminal's own selection.** Most terminals and
+multiplexers (kitty and zellij among them) keep a drag with Shift held
+for themselves and do not report it, so it selects what is on the
+screen, line numbers and frames included, and copies as the terminal
+does. codeless does nothing for it and nothing against it.
 
 ## Clipboard
 
