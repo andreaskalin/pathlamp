@@ -42,7 +42,7 @@ another profile. `--profile NAME`, repeatable, replaces it.
 Your own key bindings go in the user file under `[keys.<context>]`, one
 `"key notation" = "command string"` entry each, on top of the active
 profile. The contexts are `document`, `toc`, `dir`, `results`,
-`prompt`, `hints`, `select` and `help`.
+`prompt`, `hints`, `ask`, `select` and `help`.
 
 ```toml
 [keys.document]

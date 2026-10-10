@@ -190,6 +190,7 @@ document, wherever the client draws it (P29).
 | `view.hscroll` | `count` (columns, signed), or `offset` | horizontal offset | tui 6, horizontal-scroll |
 | `view.wrap` | `enabled?` | — | tui 6, wrap-toggle |
 | `view.record` | `enabled?` | — | tui 6, record-view-ui |
+| `view.answer` | `answer=yes\|no` | what the asked action returned on yes, `{}` on no; 1002 `view.no_question` when no question is open | term 3, external-url-policy (P44) |
 | `pane.toggle` | `name` | — | tui 3, pane-framework |
 | `pane.close` | `name?` (default: the focused pane) | — | tui 3, pane-framework; `name?`: tui 3, history-view |
 | `pane.open` | `name`, `focus=true` | — | tui 3, pane-framework |
