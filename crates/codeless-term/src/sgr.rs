@@ -16,43 +16,56 @@
 //! is still written as U+FFFD, so the escape sequences in the output are
 //! only ever the ones the styles make. Without strikethrough a struck
 //! run is wrapped in `~...~`, as on the screen.
+//!
+//! [`line_linked`] also makes a run a hyperlink (OSC 8), through
+//! [`crate::hyperlink`], the one place a URI is checked and encoded.
 
 use codeless_theme::{Color, Style, Underline};
 
-use crate::{Caps, Decoration, degrade};
+use crate::{Caps, Decoration, degrade, hyperlink};
 
 /// `runs`, each in its style degraded to `caps`, as one line of text
 /// with SGR sequences; see the module documentation.
 pub fn line(runs: &[(&str, Style)], caps: &Caps) -> String {
     let mut out = String::new();
     for (text, style) in runs {
-        let degraded = degrade(style, caps);
-        let parameters = parameters(&degraded.style);
-        if !parameters.is_empty() {
-            out.push_str(&format!("\x1b[{}m", parameters.join(";")));
-        }
-        let tilde = degraded.decoration == Decoration::Tilde;
-        if tilde {
-            out.push('~');
-        }
-        out.extend(
-            text.chars()
-                .map(|c| if c.is_control() { '\u{fffd}' } else { c }),
-        );
-        if tilde {
-            out.push('~');
-        }
-        if !parameters.is_empty() {
-            out.push_str("\x1b[0m");
-        }
+        push_run(&mut out, text, style, None, caps);
     }
     out
 }
 
-/// As [`line`], each run optionally a hyperlink to a URI.
+/// As [`line`], each run optionally a hyperlink to a URI: a run with a
+/// URI that may be a hyperlink, on a terminal that has them
+/// ([`crate::hyperlink`]), has its text between an OSC 8 opener and its
+/// closer, inside the run's SGR sequences. Every hyperlink is closed
+/// where its run ends, so none reaches the end of the line. Any other
+/// run is written as [`line`] writes it.
 pub fn line_linked(runs: &[(&str, Style, Option<&str>)], caps: &Caps) -> String {
-    let plain: Vec<(&str, Style)> = runs.iter().map(|(t, s, _)| (*t, *s)).collect();
-    line(&plain, caps)
+    let mut out = String::new();
+    for (text, style, uri) in runs {
+        push_run(&mut out, text, style, *uri, caps);
+    }
+    out
+}
+
+fn push_run(out: &mut String, text: &str, style: &Style, uri: Option<&str>, caps: &Caps) {
+    let degraded = degrade(style, caps);
+    let parameters = parameters(&degraded.style);
+    if !parameters.is_empty() {
+        out.push_str(&format!("\x1b[{}m", parameters.join(";")));
+    }
+    let text: String = text
+        .chars()
+        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+        .collect();
+    let text = match degraded.decoration {
+        Decoration::None => text,
+        Decoration::Tilde => format!("~{text}~"),
+    };
+    out.push_str(&hyperlink::enclose(&text, uri, caps));
+    if !parameters.is_empty() {
+        out.push_str("\x1b[0m");
+    }
 }
 
 /// The SGR parameters that set `style`; empty for the plain style.

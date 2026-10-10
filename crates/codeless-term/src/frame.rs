@@ -17,6 +17,12 @@
 //! meant to arrive sanitised, and this is the last line of defence, so
 //! a viewed file can never send an escape sequence to the terminal.
 //!
+//! [`Frame::put_link`] is [`Frame::put`] with the text a hyperlink
+//! (OSC 8, [`crate::hyperlink`]). A frame holds no open hyperlink
+//! between two calls: the opener, the text and the closer are written
+//! together or not at all, so no cursor move, no clearing and no end of
+//! a frame can come while one is open.
+//!
 //! [`draw_terminal`] draws on standard output while holding the
 //! terminal lock of [`crate::lifecycle`], so a frame never interleaves
 //! with suspending, resuming or restoring, and draws nothing while the
@@ -32,7 +38,7 @@ use crossterm::queue;
 use crossterm::style::{Attribute, Color as TermColor, Print, SetAttribute, SetForegroundColor};
 use crossterm::terminal::{BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate};
 
-use crate::{Caps, Decoration, degrade, lifecycle, query};
+use crate::{Caps, Decoration, degrade, hyperlink, lifecycle, query};
 
 /// A frame being drawn; see the module documentation.
 pub struct Frame<'w> {
@@ -55,6 +61,37 @@ impl Frame<'_> {
     /// `text` are written as U+FFFD. When the terminal lacks
     /// strikethrough, the text is wrapped in `~...~` instead.
     pub fn put(&mut self, x: u16, y: u16, text: &str, style: &Style) -> io::Result<()> {
+        self.put_run(x, y, text, style, None)
+    }
+
+    /// As [`Frame::put`], with the text a hyperlink to `uri` when the
+    /// terminal has hyperlinks and `uri` may be one
+    /// ([`crate::hyperlink`]); exactly [`Frame::put`] otherwise. The
+    /// hyperlink is closed after the text: it never reaches past this
+    /// run.
+    pub fn put_link(
+        &mut self,
+        x: u16,
+        y: u16,
+        text: &str,
+        style: &Style,
+        uri: &str,
+    ) -> io::Result<()> {
+        self.put_run(x, y, text, style, Some(uri))
+    }
+
+    /// The one writer of text. A hyperlink's opener, the text and its
+    /// closer are one string in one write, after the cursor has moved
+    /// and the style is set: nothing a frame writes can come between
+    /// them, and nothing is open when this returns.
+    fn put_run(
+        &mut self,
+        x: u16,
+        y: u16,
+        text: &str,
+        style: &Style,
+        uri: Option<&str>,
+    ) -> io::Result<()> {
         let degraded = degrade(style, self.caps);
         queue!(&mut self.out, MoveTo(x, y), SetAttribute(Attribute::Reset))?;
         set_style(&mut *self.out, &degraded.style)?;
@@ -62,22 +99,14 @@ impl Frame<'_> {
             .chars()
             .map(|c| if c.is_control() { '\u{fffd}' } else { c })
             .collect();
-        match degraded.decoration {
-            Decoration::None => queue!(&mut self.out, Print(text)),
-            Decoration::Tilde => queue!(&mut self.out, Print(format!("~{text}~"))),
-        }
-    }
-
-    /// As [`Frame::put`], with the text a hyperlink to `uri`.
-    pub fn put_link(
-        &mut self,
-        x: u16,
-        y: u16,
-        text: &str,
-        style: &Style,
-        _uri: &str,
-    ) -> io::Result<()> {
-        self.put(x, y, text, style)
+        let text = match degraded.decoration {
+            Decoration::None => text,
+            Decoration::Tilde => format!("~{text}~"),
+        };
+        queue!(
+            &mut self.out,
+            Print(hyperlink::enclose(&text, uri, self.caps))
+        )
     }
 }
 
