@@ -205,3 +205,21 @@ fn the_location_of_a_file_whose_name_holds_a_line_feed_is_refused_not_cleaned() 
     );
     assert!(copied().is_empty());
 }
+
+#[test]
+fn a_key_that_yanks_leaves_the_byte_count_in_the_message_line() {
+    let path = dir().join("doc.md");
+    std::fs::write(&path, WORDS).unwrap();
+    let mut view = viewing_at(&path, true);
+    dispatch(&mut view, "view.cursor", json!({"line": 3})).unwrap();
+    view.sender()
+        .send(Event::Key(codeless_keymap::parse("Y").unwrap()))
+        .unwrap();
+    view.turn().unwrap();
+    assert_eq!(copied(), ["second line here"]);
+    assert!(
+        status(&mut view).contains("copied 16 bytes"),
+        "{:?}",
+        status(&mut view)
+    );
+}
