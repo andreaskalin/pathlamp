@@ -26,6 +26,18 @@
 //! * **A click elsewhere on a line** of the document is `view.cursor`
 //!   on the source line the row shows, whether the cell shows text, a
 //!   gutter or nothing. A row that shows no line does nothing.
+//! * **A click focuses what it is on**: the document (`pane.focus
+//!   name=document`) when a pane has the focus, a pane when it has
+//!   not.
+//! * **A click on a pane's entry** moves that pane's cursor there with
+//!   the command the pane's own keys use: `view.cursor` in the
+//!   directory pane, whose cursor is the session's; `view.goto
+//!   target=line` on the heading's line in the table of contents,
+//!   whose selection follows the reading position; `pane.move index`
+//!   in the history pane. It selects and opens nothing.
+//! * **A wheel tick** is `j` or `k` on what is under the pointer:
+//!   `view.scroll unit=line` over the document, and the focused pane's
+//!   own motion over that pane. It never moves the focus.
 
 use codeless_core::runtime::{FrontEnd, Mouse, MouseButton};
 use codeless_core::{Ran, Session};
@@ -254,8 +266,10 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
         ran: Vec::new(),
         full: None,
     };
-    if let Mouse::Click { col, row, .. } = gesture {
-        click(&mut run, col, row);
+    match gesture {
+        Mouse::Click { col, row, .. } => click(&mut run, col, row),
+        Mouse::Wheel { down, col, row } => wheel(&mut run, down, col, row),
+        Mouse::Drag { .. } => {}
     }
     run.tell();
     run.full
@@ -305,13 +319,122 @@ impl Gesture<'_> {
 }
 
 fn click(run: &mut Gesture<'_>, col: u16, row: u16) {
-    if let Hit::Document(Some(cell)) = hit(run.view(), col, row) {
-        match cell.link {
-            Some(link) => follow(run, link, cell.source_line),
-            None => {
-                run.run("view.cursor", json!({ "line": cell.source_line }));
+    match hit(run.view(), col, row) {
+        Hit::Document(Some(_)) => document_click(run, col, row),
+        Hit::Pane {
+            name,
+            focused,
+            entry: Some(entry),
+        } => pane_click(run, &name, focused, entry),
+        // Chrome, a title row, a divider, a row that shows nothing.
+        _ => {}
+    }
+}
+
+/// A click on a line of the document: the document takes the focus if
+/// a pane has it, and then the link under the cell is followed or the
+/// cursor placed.
+fn document_click(run: &mut Gesture<'_>, col: u16, row: u16) {
+    if run.view().panes.focused_context().is_some()
+        && run
+            .run("pane.focus", json!({ "name": "document" }))
+            .is_none()
+    {
+        return;
+    }
+    // Leaving the directory pane made the file current again: the cell
+    // is asked about in the view as it is now.
+    let Hit::Document(Some(cell)) = hit(run.view(), col, row) else {
+        return;
+    };
+    match cell.link {
+        Some(link) => follow(run, link, cell.source_line),
+        None => {
+            run.run("view.cursor", json!({ "line": cell.source_line }));
+        }
+    }
+}
+
+/// A click on an entry of the pane `name`: the pane takes the focus,
+/// and its cursor goes to the entry, each pane's with the command its
+/// own keys move it with. Nothing is opened: that is `pane.pick`, and
+/// `enter`.
+fn pane_click(run: &mut Gesture<'_>, name: &str, focused: bool, entry: PaneEntry) {
+    let listed = listing(run.view(), entry);
+    if !focused && run.run("pane.focus", json!({ "name": name })).is_none() {
+        return;
+    }
+    // Focus moving onto or off the directory pane changes the current
+    // document. An entry of a listing the pane no longer shows is not
+    // there to move to: the click has focused the pane, and that is all.
+    if listing(run.view(), entry) != listed {
+        return;
+    }
+    match entry {
+        PaneEntry::Dir { line } => {
+            if dir_shown(run.view()) {
+                run.run("view.cursor", json!({ "line": line }));
             }
         }
+        PaneEntry::Toc { line } => {
+            run.run("view.goto", json!({ "target": "line", "value": line }));
+        }
+        PaneEntry::History { index } => {
+            run.run("pane.move", json!({ "name": name, "index": index }));
+        }
+    }
+}
+
+/// The document whose listing `entry` is an entry of: the directory the
+/// pane shows, or the document the outline is of.
+fn listing(view: &ViewState, entry: PaneEntry) -> Option<String> {
+    let shown = match entry {
+        PaneEntry::Dir { .. } => view.dir(),
+        PaneEntry::Toc { .. } => view.area(),
+        PaneEntry::History { .. } => return None,
+    };
+    shown.id().map(str::to_owned)
+}
+
+/// Whether the directory pane shows the session's current document:
+/// the view commands then act on its listing, not on the document.
+fn dir_shown(view: &ViewState) -> bool {
+    view.dir_current() && view.panes.is_focused(dir_pane::NAME)
+}
+
+/// A wheel tick scrolls what is under the pointer, by what `j` and `k`
+/// do there, and never moves the focus: the document by a line, and
+/// the pane that has the focus by an entry. Over a pane without the
+/// focus it does nothing, and so it does over the document while the
+/// directory pane shows the current directory: `view.scroll` would
+/// move the listing.
+fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
+    let view = run.view();
+    let listing = dir_shown(view);
+    let line = json!({ "unit": "line", "count": if down { 1 } else { -1 } });
+    let direction = if down { "next" } else { "prev" };
+    match hit(view, col, row) {
+        Hit::Document(_) if !listing => {
+            run.run("view.scroll", line);
+        }
+        Hit::Pane {
+            name,
+            focused: true,
+            ..
+        } => match name.as_str() {
+            dir_pane::NAME if listing => {
+                run.run("view.scroll", line);
+            }
+            "toc" => {
+                let heading = json!({ "target": "heading", "direction": direction });
+                run.run("view.goto", heading);
+            }
+            history::NAME => {
+                run.run("pane.move", json!({ "direction": direction }));
+            }
+            _ => {}
+        },
+        _ => {}
     }
 }
 
