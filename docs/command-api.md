@@ -55,6 +55,11 @@ them.
 - Named parameters. Batch arrays are supported.
 - Transport: a Unix stream socket. On Windows, a named pipe.
 - No TCP listener, ever, in the core.
+- **A request line is at most 1 MiB** (1 048 576 bytes, the line
+  ending not counted), on the socket and in `codeless run --batch`. A
+  longer line is answered with `rpc.request_too_large`; the rest of
+  the line is discarded without being buffered, and the connection
+  stays usable (core 5).
 
 Request and response:
 
@@ -96,6 +101,7 @@ The dispatcher's own kinds:
 |---|---|---|
 | `rpc.parse_error` | -32700 | A request line is not JSON |
 | `rpc.invalid_request` | -32600 | Not a JSON-RPC 2.0 request object |
+| `rpc.request_too_large` | -32600 | A request line longer than 1 MiB; `id` is null |
 | `rpc.unknown_method` | -32601 | No command by that name |
 | `rpc.invalid_params` | -32602 | Parameters are not an object, or do not fit the command's types |
 | `rpc.unknown_param` | -32602 | A parameter the command does not take; `data.keys` lists them |
@@ -186,6 +192,10 @@ already gives a `count`, the two are multiplied.
   events on one connection is not guaranteed.
 - `seq` increases by one per event in a session, so a client can detect
   a gap.
+- **A subscription queues at most 1024 events.** When a subscriber
+  does not read, further events for it are dropped, never queued, and
+  publishing never blocks; the subscriber sees the gap in `seq` when
+  it reads again (core 5).
 - Event names: past tense, same namespaces as commands: `doc.opened`,
   `doc.reloaded`, `nav.moved`, `search.progressed`, `search.finished`,
   `sel.changed`, `job.finished`, `session.closing`.

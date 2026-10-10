@@ -16,9 +16,10 @@ so that my viewer stays responsive whatever the scripts around it do.
   error (`-32600`, kind `rpc.request_too_large`) and the rest of the
   line is discarded without being buffered; the connection stays
   usable.
-* Both values are recorded in `docs/command-api.md` by the
-  orchestrator before dispatch (suggested: 1024 events per
-  subscriber, 1 MiB per line).
+* Both values are recorded in `docs/command-api.md` ("Wire
+  protocol", "Events", the error table): 1024 events per subscriber,
+  1 MiB per line (orchestrator, 2026-10-10; the story's suggested
+  values, for Andreas to revisit).
 
 ## Acceptance criteria
 
