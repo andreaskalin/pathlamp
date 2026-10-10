@@ -103,7 +103,7 @@ Design stances:
   terminal hyperlinks.
   Demo: `clip.copy` on the remote host inside zellij pastes locally in
   kitty.
-* [ ] **Milestone 4 — Mouse** ([milestone-4-mouse.md](milestone-4-mouse.md)) — 8 pts
+* [x] **Milestone 4 — Mouse** ([milestone-4-mouse.md](milestone-4-mouse.md)) — 8 pts
   Mouse input that works through zellij without flooding slow links,
   and a runtime toggle that gives the mouse back.
   Demo: click and scroll inside codeless in a zellij pane, then toggle

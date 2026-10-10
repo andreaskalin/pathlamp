@@ -433,8 +433,17 @@ which-key line (now possible with core 3); messages stay until the next
 key; help screen is tui 4 (`F1`, `g ?`); zellij takes
 `alt-n`/`alt-p`/`alt-<`/`alt->`.
 
-**Next:** demos of term 4, tui 4, tui 6, tui 8 and core 4 (Andreas,
-under way 2026-10-10); core 5; term 3 (⚠️ checklist);
+**2026-10-10, demos:** term 4 and tui 8 demoed by Andreas and
+ticked (term 4 without click and wheel, which do nothing until tui 5).
+tui 4 and tui 6 were run and passed; Andreas has not yet said "tick".
+What the demos found is planned: **tui 9** (phase 3: help that is not
+cut off, `esc` clears the search highlight in vi and emacs, the prompt
+cursor is invisible because `status` is already reversed) and
+**tui 10** (phase 6: row separation in wrapped tables, row number in
+the record view, the active profile shown). The help story waits for
+Andreas's choice of form (document, pane or popup).
+
+**Next:** ticks for tui 4 and tui 6 (Andreas); tui 9; core 5; term 3 (⚠️ checklist);
 then tui 5 (⚠️).
 
 Standing items:

@@ -10,7 +10,7 @@ search.
 * Found on the tui 4 demo (2026-10-10): Andreas tried `:noh`.
   `search.clear` exists, and only the less profile binds it
   (`esc u`).
-* **Proposal:** `esc` in the `document` context of the vi and emacs
+* **Decided by Andreas (2026-10-10):** `esc` in the `document` context of the vi and emacs
   profiles. It is unbound there today, and it is the key people
   press to "get out". A typed count is still cancelled by `esc`
   first; with no count pending it clears the highlight.
