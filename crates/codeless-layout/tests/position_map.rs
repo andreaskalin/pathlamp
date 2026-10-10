@@ -186,3 +186,61 @@ fn a_spacing_mark_wrapped_to_its_own_line_maps_to_its_source() {
     let o = l.map.to_source(mark).expect("the mark's cell maps back");
     assert!((4..=10).contains(&o), "mark cell {mark:?} -> {o}");
 }
+
+/// At `width` columns, a cell on line `i` maps to an offset whose first cell
+/// is on the same line, at or before it, with every cell in between showing
+/// the same offset.
+fn assert_first_cell_on_the_same_line(md: &str, width: usize) {
+    let d = doc(md);
+    let l = layout(&d, width, &LayoutOptions::default(), Glyphs::Unicode);
+    for (i, line) in l.lines.iter().enumerate() {
+        for col in 0..common::width(line) {
+            let at = cell(i, col);
+            let Some(o) = l.map.to_source(at) else {
+                continue;
+            };
+            let first = l.map.to_cell(o).expect("a mapped offset maps back");
+            assert!(
+                first.line == i && first.col <= col,
+                "{md:?} at width {width}: cell {at:?} -> offset {o}, \
+                 whose first cell is {first:?} (line {i})"
+            );
+            for c in first.col..=col {
+                assert_eq!(
+                    l.map.to_source(cell(i, c)),
+                    Some(o),
+                    "{md:?} at width {width}: cell {at:?} -> {o}, first {first:?}, \
+                     but cell {c} differs"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_control_character_after_a_tab_in_a_nested_list_has_its_first_cell_on_its_line() {
+    assert_maps_everywhere(" * * é\n\t\u{1b}*", 1);
+    assert_first_cell_on_the_same_line(" * * é\n\t\u{1b}*", 1);
+}
+
+#[test]
+fn a_two_character_line_after_a_tab_in_a_nested_list_has_its_first_cell_on_its_line() {
+    for w in [1, 2, 3] {
+        assert_first_cell_on_the_same_line(" * * é\n\tz*", w);
+    }
+}
+
+#[test]
+fn a_bell_after_a_tab_in_a_nested_list_has_its_first_cell_on_its_line() {
+    assert_first_cell_on_the_same_line(" * * é\n\t\u{7}*", 1);
+}
+
+#[test]
+fn an_ascii_first_line_before_a_tab_indent_has_its_first_cell_on_its_line() {
+    assert_first_cell_on_the_same_line(" * * e\n\t\u{1b}*", 1);
+}
+
+#[test]
+fn a_trailing_newline_does_not_change_the_tab_indent_mapping() {
+    assert_first_cell_on_the_same_line(" * * é\n\t\u{1b}*\n", 1);
+}
