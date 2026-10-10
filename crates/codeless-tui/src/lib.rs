@@ -52,6 +52,7 @@ mod hscroll;
 pub mod input;
 mod link;
 mod motion;
+pub mod mouse;
 pub mod pane;
 mod pane_filter;
 pub mod prompt;
