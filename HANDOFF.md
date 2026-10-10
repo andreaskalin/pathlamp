@@ -517,8 +517,7 @@ worktree prune`, and run it alone, not chained. An agent that waits
 with `pgrep -f "cargo test"` never returns while other agents test.
 
 **Next:** demo of tui 9 (Andreas); finish core 5 and term 3 (⚠️ checklist
-for Andreas, with the et environment check); term 3 (⚠️ checklist);
-then tui 5 (⚠️).
+for Andreas, with the et environment check); then tui 5 (⚠️).
 
 Standing items:
 
