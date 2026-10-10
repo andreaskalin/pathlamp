@@ -87,6 +87,36 @@ pub enum Event<S> {
     /// A job's worker finished; the loop collects its outcome. Workers
     /// post this through the waker [`Runtime::new`] gives the session.
     JobFinished,
+    /// A mouse gesture, with the cells it happened at.
+    Mouse(Mouse),
+}
+
+/// A mouse button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MouseButton {
+    Left,
+    Middle,
+    Right,
+}
+
+/// A mouse gesture. Cells are 1-based, as the terminal counts them: the
+/// top left cell is column 1, row 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mouse {
+    /// Pressed and released at one cell.
+    Click {
+        button: MouseButton,
+        col: u16,
+        row: u16,
+    },
+    /// Pressed at `from` and released at `to`, another cell.
+    Drag {
+        button: MouseButton,
+        from: (u16, u16),
+        to: (u16, u16),
+    },
+    /// One tick of the wheel.
+    Wheel { down: bool, col: u16, row: u16 },
 }
 
 /// How a [`turn`](Runtime::turn) ended.
@@ -252,6 +282,7 @@ impl<F: FrontEnd> Runtime<F> {
                 batch.full = true;
             }
             Event::Resumed => batch.full = true,
+            Event::Mouse(_) => {}
             Event::JobFinished => {
                 self.session.collect_jobs();
                 self.dispatched(batch);
