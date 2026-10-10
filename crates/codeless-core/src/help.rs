@@ -97,6 +97,17 @@ pub fn sections(
         .collect()
 }
 
+/// The reference as markdown: a heading per section and a list item
+/// per entry.
+pub fn reference(_sections: &[Section]) -> String {
+    String::new()
+}
+
+/// `text` as a markdown code span that shows it literally.
+fn code(_text: &str) -> String {
+    String::new()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,6 +209,65 @@ mod tests {
         assert_eq!(
             entry.text(),
             "j, down  view.scroll unit=line - Scrolls the view."
+        );
+    }
+
+    #[test]
+    fn the_reference_is_a_heading_per_section_and_a_list_item_per_entry() {
+        let sections = [
+            Section {
+                context: "document".into(),
+                entries: vec![
+                    Entry {
+                        keys: vec!["j".into(), "down".into()],
+                        command: "view.scroll unit=line".into(),
+                        origins: vec!["profile:vi".into(), "base".into()],
+                        summary: Some("Scrolls the view.".into()),
+                    },
+                    Entry {
+                        keys: vec!["z".into()],
+                        command: "no.such".into(),
+                        origins: vec!["user".into()],
+                        summary: None,
+                    },
+                ],
+            },
+            Section {
+                context: "results".into(),
+                entries: vec![],
+            },
+        ];
+        assert_eq!(
+            reference(&sections),
+            "## document\n\n\
+             - `j`, `down` - `view.scroll unit=line` - Scrolls the view. (profile:vi, base)\n\
+             - `z` - `no.such` - (no description) (user)\n\n\
+             ## results\n\n\
+             No bindings.\n"
+        );
+    }
+
+    #[test]
+    fn a_code_span_shows_its_text_literally() {
+        assert_eq!(code("g ?"), "`g ?`");
+        assert_eq!(code("*_[<|\\"), "`*_[<|\\`");
+        assert_eq!(code("a`b"), "``a`b``");
+        assert_eq!(code("a``b`c"), "```a``b`c```");
+        assert_eq!(code("`"), "`` ` ``");
+        assert_eq!(code("x`"), "`` x` ``");
+        assert_eq!(code(" x "), "`  x  `");
+    }
+
+    #[test]
+    fn a_code_span_holds_no_control_or_bidi_character_and_stays_on_one_line() {
+        let shown = code("a\u{1b}[31m\nb\tc\u{202e}d");
+        assert!(
+            !shown.contains(['\u{1b}', '\n', '\t', '\u{202e}']),
+            "{shown:?}"
+        );
+        assert!(
+            shown.starts_with("`a") && shown.ends_with("d`"),
+            "{shown:?}"
         );
     }
 }

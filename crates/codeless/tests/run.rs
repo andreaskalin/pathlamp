@@ -1013,3 +1013,41 @@ fn the_command_prompt_runs_a_typed_line_in_one_batch() {
     assert_eq!(lines[3]["error"]["code"], 1002, "the prompt closed");
     assert_eq!(lines[5]["result"], json!({}), "{stdout}");
 }
+
+#[test]
+fn help_open_through_run_returns_the_help_document() {
+    let output = run(&["help.open"]);
+    assert_eq!(output.status.code(), Some(0));
+    let info = stdout_json(&output);
+    assert_eq!(info["path"], "help:keys");
+    assert_eq!(info["kind"], "help");
+    let output = run(&["help.open", "context=toc", "columns=3"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(stdout_json(&output)["kind"], "help");
+}
+
+#[test]
+fn help_open_through_run_refuses_five_columns() {
+    let output = run(&["help.open", "columns=5"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stderr_json(&output)["code"], -32602);
+}
+
+#[test]
+fn help_open_then_doc_text_in_one_batch_is_the_reference() {
+    let input = [
+        r#"{"jsonrpc":"2.0","id":1,"method":"help.open","params":{}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"doc.text","params":{}}"#,
+    ]
+    .join("\n");
+    let output = run_with_stdin(&["--batch"], &input);
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<Value> = stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let text = lines[1]["result"]["text"].as_str().unwrap();
+    assert!(text.contains("## document\n"), "{text}");
+    assert!(text.contains("`view.scroll unit=page`"), "{text}");
+}
