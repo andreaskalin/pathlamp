@@ -68,8 +68,8 @@ fn a_digit_in_hints_goes_through_the_char_row() {
     let got = resolutions(&layers("less"), Context::Hints, "7 0");
     assert_eq!(got.len(), 2, "{got:?}");
     assert!(got.iter().all(|r| r.count.is_none()));
-    assert!(got[0].command.contains("\"7\""), "{}", got[0].command);
-    assert!(got[1].command.contains("\"0\""), "{}", got[1].command);
+    assert_eq!(got[0].command, r#"hints.type key="\"7\"""#);
+    assert_eq!(got[1].command, r#"hints.type key="\"0\"""#);
 }
 
 #[test]
@@ -137,10 +137,10 @@ fn lint_reports_a_digit_bound_as_a_key_in_a_counting_context() {
         let report =
             lint_text("test.toml", &format!("{context} = [[\"5\", \"nav.next\"]]")).unwrap();
         assert!(
-            report.errors.iter().any(|p| p.command == "nav.next"
+            report.info.iter().any(|p| p.command == "nav.next"
                 && p.problem.contains("hides counts that start with it")),
             "{context}: {:?}",
-            report.errors
+            report.info
         );
     }
 }
@@ -156,11 +156,11 @@ fn lint_does_not_mind_a_digit_where_text_is_typed_or_zero_anywhere() {
         let report = lint_text("test.toml", row).unwrap();
         assert!(
             !report
-                .errors
+                .info
                 .iter()
                 .any(|p| p.problem.contains("hides counts")),
             "{row}: {:?}",
-            report.errors
+            report.info
         );
     }
 }
@@ -190,4 +190,37 @@ proptest! {
         }
         prop_assert_eq!(typed, text.iter().collect::<String>());
     }
+}
+
+#[test]
+fn the_shipped_profiles_bind_no_digit_where_counts_are_typed() {
+    let report = codeless_keymap::lint_shipped(&[]).unwrap();
+    assert!(
+        !report
+            .info
+            .iter()
+            .any(|p| p.problem.contains("hides counts")),
+        "{:?}",
+        report.info
+    );
+}
+
+#[test]
+fn counts_in_document_are_unchanged_by_the_rule() {
+    let layers = layers("less");
+    let got = resolutions(&layers, Context::Document, "5 j 1 2 j 0 j");
+    let counts: Vec<_> = got.iter().map(|r| r.count).collect();
+    assert_eq!(counts, [Some(5), Some(12), None]);
+}
+
+#[test]
+fn a_count_started_in_document_goes_on_when_the_next_context_binds_the_digit() {
+    let layers = layers("less");
+    let document = layers.bindings(Context::Document);
+    let prompt = layers.bindings(Context::Prompt);
+    let mut resolver = Resolver::new();
+    let _ = resolver.feed(&document, parse("1").unwrap());
+    let out = resolver.feed(&prompt, parse("2").unwrap());
+    assert_eq!(out, [Outcome::Pending { timeout: None }]);
+    assert_eq!(resolver.pending(), "12");
 }

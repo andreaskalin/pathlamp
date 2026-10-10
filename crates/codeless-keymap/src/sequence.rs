@@ -161,7 +161,10 @@ pub enum Outcome {
 ///
 /// Rules: digits `1`-`9` typed with nothing pending start a count and
 /// `0`-`9` continue it (`0` alone is an ordinary key); the count
-/// saturates at [`MAX_COUNT`]. Digits after a sequence key are ordinary
+/// saturates at [`MAX_COUNT`]. A digit that the bindings passed to this
+/// `feed` bind as a key, directly or through `<char>`, is that key and
+/// starts no count; a count already pending goes on whatever the
+/// bindings say, since it was started where digits are counts. Digits after a sequence key are ordinary
 /// keys. `esc` with anything pending cancels it; otherwise it is looked
 /// up like any key. A key that neither completes nor continues a
 /// sequence resets everything, count included, and is not re-fed,
@@ -241,6 +244,7 @@ impl Resolver {
         }
         if self.keys.is_empty()
             && let Some(digit) = count_digit(&key, self.count.is_some())
+            && (self.count.is_some() || bindings.lookup(&[key]) == Lookup::Unbound)
         {
             let next = self
                 .count

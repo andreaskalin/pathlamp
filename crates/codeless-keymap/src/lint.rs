@@ -7,8 +7,8 @@
 use std::fmt;
 
 use crate::{
-    Context, Key, KeyCode, Labels, LoadError, Loaded, PROFILE_NAMES, RawEntry, load, notation,
-    parse,
+    Context, Key, KeyCode, Labels, LoadError, Loaded, Modifiers, PROFILE_NAMES, RawEntry, load,
+    notation, parse,
 };
 
 /// One finding: where, which command, and what is wrong.
@@ -32,7 +32,8 @@ impl fmt::Display for Problem {
 
 /// What the lint found. Only `errors` fails a build; `info` lists chords
 /// that a multiplexer's default configuration takes, which an alias is
-/// allowed to be shadowed by.
+/// allowed to be shadowed by, and the digits bound as keys where counts
+/// are typed, which are allowed but hide the counts that start with them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
     pub errors: Vec<Problem>,
@@ -179,6 +180,7 @@ pub fn lint(name: &str, base: &Loaded, profile: &Loaded) -> Report {
     cx.backspace();
     cx.prefixes();
     cx.intercepted();
+    cx.digits();
     cx.report
 }
 
@@ -443,6 +445,31 @@ impl<'a> Cx<'a> {
                         crate::format(&e.keys[0])
                     ),
                 );
+            }
+        }
+    }
+
+    /// Check (e): a digit `1`-`9` bound as a key where counts are typed
+    /// (`document` and the contexts that fall through to it) hides the
+    /// counts that start with it.
+    fn digits(&mut self) {
+        let rows: Vec<&RawEntry> = self.effective.clone();
+        for e in rows {
+            let counts =
+                e.context == Context::Document || e.context.fallback() == Some(Context::Document);
+            let [key] = e.keys[..] else { continue };
+            let digit =
+                matches!(key.code, KeyCode::Char('1'..='9')) && key.mods == Modifiers::default();
+            if counts && digit {
+                self.report.info.push(Problem {
+                    profile: self.name.to_string(),
+                    context: e.context,
+                    command: e.command.clone(),
+                    problem: format!(
+                        "`{}` bound as a key hides counts that start with it",
+                        e.notation
+                    ),
+                });
             }
         }
     }

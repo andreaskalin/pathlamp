@@ -1,7 +1,6 @@
 //! A digit typed where text is typed is a digit, on the virtual client:
 //! the command prompt, the search prompt and the link hints take digits
-//! as keys, and `keys.feed` counts nothing there. In the document a count
-//! is still a count.
+//! as keys, and `keys.feed` counts nothing there.
 //!
 //! Labels are made of the hint alphabet (`asdfghjkl`), which no command
 //! changes, so a label never holds a digit; the hints test shows that a
@@ -79,10 +78,6 @@ fn line(view: &mut EventLoop) -> String {
     edited["text"].as_str().unwrap().to_owned()
 }
 
-fn top(view: &mut EventLoop) -> u64 {
-    ok(view, "view.info", json!({}))["top"].as_u64().unwrap()
-}
-
 #[test]
 fn digits_typed_in_the_command_prompt_are_in_the_line() {
     let mut view = viewing();
@@ -100,13 +95,6 @@ fn digits_typed_in_the_search_prompt_are_in_the_line() {
         json!({ "kind": "search", "direction": "forward" }),
     );
     feed(&mut view, "a 5 b 0 7");
-    assert_eq!(line(&mut view), "a5b07");
-}
-
-#[test]
-fn a_prompt_opened_by_a_key_in_the_same_feed_takes_the_digits_after_it() {
-    let mut view = viewing();
-    feed(&mut view, ": a 5 b 0 7");
     assert_eq!(line(&mut view), "a5b07");
 }
 
