@@ -449,25 +449,75 @@ tui 10 story on the active profile overlaps the sheet's heading, skim
 it then. The contracts for it are written: `docs/decisions.md`, P43
 (`help.open context? columns?`, document kind `help`, key context
 `help` where `q` and the help keys are `nav.back`, `help` no longer a
-pane, `keys.effective` with `label` and `group`). **tui 9: five of six
-stories merged and ticked** (2026-10-10): prompt-cursor,
-search-clear-keys, key-labels, help-readable, and the bug story
-stale-search-marks (a search now belongs to the document it ran in:
-`Open.searched`, by path and revision). Mutants on their diffs: 97,
-4 survivors, each killed by a test or removed as redundant code.
-key-sheet is being implemented on `tui/m9-key-sheet`, worktree
-`../codeless-wt/key-sheet` (Opus). Notes: labels are in
-`crates/codeless-keymap/profiles/labels.toml` (a group `prompt` was
-added); the prompt cursor has a known limit on a terminal with neither
-reverse nor underline (term 5); an incremental search still open
-during a jump is one global `live_search`, unchanged.
+pane, `keys.effective` with `label` and `group`).
 
-**core 5** bounded-io is being implemented on `core/m5-bounded-io`,
-worktree `../codeless-wt/bounded-io`; its limits are in
+**tui 9: all six stories merged and ticked (2026-10-10); waits for its
+demo.** prompt-cursor, search-clear-keys, key-labels, help-readable,
+stale-search-marks (a search belongs to the document it ran in:
+`Open.searched`, by path and revision), key-sheet. For the demo and
+after it:
+
+* The vi sheet fits 80x24 exactly, no row to spare. The emacs sheet
+  does not fit one screen at 80x24 (`backspace` widens a key column).
+  From the toc and dir contexts Session (`quit`, `help`) is only in
+  the reference.
+* Labels Andreas has not read yet: `crates/codeless-keymap/profiles/
+  labels.toml`. Weak ones: "go to line" (`G`), "show contents" (`T`)
+  beside "table of contents" (`t`), "record view" (`x`).
+* `q` in a help with nothing to go back to fails with
+  `nav.no_history` (only through `ctl` with no document). It needs a
+  command meaning "leave this document, or the session if it is the
+  last": a contract addition for Andreas.
+* The client asks for the help again at its own column count, so
+  every `f1` generates it twice.
+* The prompt cursor is invisible on a terminal with neither reverse
+  nor underline (term 5).
+* An incremental search still open during a jump is one global
+  `live_search`, unchanged.
+* Mutants on the milestone's diffs: 379; survivors killed by tests or
+  removed as redundant code, except 5 judged equivalent
+  (`help/sheet.rs` `fill` and the budget boundary, where the search
+  for the lowest height compensates; `tui/src/help.rs:95`).
+
+**markdown 1** bug story html-block-overlap merged and ticked: comrak
+gives a block's end column in expanded columns (tabs, list indents);
+`Ctx::offsets` now clamps the end into its own line. Left: start
+columns after tabs may have the same mismatch; nothing shows it yet.
+
+**term 3** (2026-10-10): osc52 merged and ticked (`clip.copy`,
+`codeless-term/src/clipboard.rs`, registered in
+`crates/codeless/src/clip_commands.rs`; result `{bytes, truncated}`).
+In progress: hyperlinks (split roles; implemented on
+`term/m3-hyperlinks`, verified once, back with its implementer to kill
+16 surviving mutants in the code that carries a link to its cells) and
+clipboard-policy (`term/m3-clipboard-policy`; sent back so that the
+`command:` mechanism spawns without waiting, and the option, not a
+process global, holds the policy). Then native-clipboard and
+external-url-policy. Decisions taken by the orchestrator for Andreas to
+revisit: only `http`, `https`, `file`, `mailto` become hyperlinks, only
+in markdown documents; `clip.copy` through OSC 52 with no terminal is
+1006 `term.no_terminal`; a `command:` clipboard program is started, not
+awaited, so its failure is not reported.
+
+**core 5** bounded-io is on `core/m5-bounded-io`, worktree
+`../codeless-wt/bounded-io`, in verification. Its limits are in
 `docs/command-api.md` (1 MiB per request line, 1024 events per
 subscription: the story's suggested values, for Andreas to revisit).
+The bound first broke `codeless render` (highlighting lost after the
+1024th code block, since render drained `doc.progressed` only after the
+job); fixed with `Bus::subscribe_in_process`, unbounded, for consumers
+the program itself drains. Left: `events.unsubscribe` waits on the
+writer lock of a stalled client; `ctl`'s own line reading is unbounded.
 
-**Next:** tui 9; core 5; term 3 (⚠️ checklist);
+Working notes from this session: every worktree's `target` takes 11
+to 23 GB and the disk reached 93%; remove a worktree as soon as its
+branch is merged. `cargo xtask red` leaves `target/xtask-red` and a
+git worktree entry when killed: `rm -rf target/xtask-red && git
+worktree prune`, and run it alone, not chained. An agent that waits
+with `pgrep -f "cargo test"` never returns while other agents test.
+
+**Next:** demo of tui 9 (Andreas); finish core 5 and term 3 (⚠️ checklist
+for Andreas, with the et environment check); term 3 (⚠️ checklist);
 then tui 5 (⚠️).
 
 Standing items:
