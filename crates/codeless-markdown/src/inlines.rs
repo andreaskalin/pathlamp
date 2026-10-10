@@ -236,13 +236,15 @@ impl Ctx<'_> {
 
     /// comrak counts the columns of a line after a tab in expanded columns
     /// and a tab inside a list indent is consumed, so a text node's
-    /// `(start, end)` can be shifted from the bytes that hold its text. A
-    /// text node that is a literal slice of the source (no escape or
-    /// entity in it, so comrak's range is no longer than the text) is anchored by its content: the slice of its length
-    /// that ends at `end`, else the one that starts at `start`, else the
-    /// occurrence in the same line nearest to `start`, never before `lo`
-    /// or past `hi`. The range then holds exactly `text`. A text that is
-    /// not found literally (unescaped or decoded) keeps comrak's range.
+    /// `(start, end)` can be shifted from the bytes that hold its text.
+    ///
+    /// A text node that is a literal slice of the source (no escape or
+    /// entity in it, so comrak's range is no longer than the text) is
+    /// anchored by its content: it is the occurrence of `text` in the line
+    /// that comrak's end is on, nearest to comrak's start, never before
+    /// `lo` or past `hi`. The range then holds exactly `text`. Siblings
+    /// cannot get the same occurrence: the previous one ends at `lo`. A
+    /// text that is not found (unescaped or decoded) keeps comrak's range.
     fn anchor_literal(
         &self,
         text: &str,
@@ -252,30 +254,30 @@ impl Ctx<'_> {
     ) -> (usize, usize) {
         let s = self.text.text();
         let n = text.len();
-        let at = |x: usize| x >= lo && x + n <= hi && s.get(x..x + n) == Some(text);
         // A range longer than the text is an entity or similar: the text
         // is decoded and the range is right.
-        if n == 0 || b.saturating_sub(a) > n || (b >= a && b - a == n && at(a)) {
+        if n == 0 || b.saturating_sub(a) > n {
             return (a, b);
         }
-        if b >= n && at(b - n) {
-            return (b - n, b);
+        // `b` is clamped into its own line by `offsets`, and `lo`, `hi`
+        // and `b` are character boundaries, so the slices below are safe.
+        debug_assert!(s.is_char_boundary(b.min(s.len())));
+        let b = b.min(s.len());
+        let from = s[..b].rfind(['\n', '\r']).map_or(0, |i| i + 1).max(lo);
+        let to = s[b..].find(['\n', '\r']).map_or(s.len(), |i| b + i).min(hi);
+        let mut best: Option<usize> = None;
+        let mut at = from;
+        while at <= to
+            && let Some(i) = s[at..to].find(text)
+        {
+            let x = at + i;
+            if best.is_none_or(|y| x.abs_diff(a) < y.abs_diff(a)) {
+                best = Some(x);
+            }
+            // Occurrences may overlap: go on one character after this one.
+            at = x + s[x..].chars().next().map_or(1, char::len_utf8);
         }
-        if at(a) {
-            return (a, a + n);
-        }
-        let from = s[..a.min(s.len())]
-            .rfind(['\n', '\r'])
-            .map_or(0, |i| i + 1)
-            .max(lo);
-        let to = s[from.min(s.len())..]
-            .find(['\n', '\r'])
-            .map_or(s.len(), |i| from + i)
-            .min(hi);
-        let found = (from..to)
-            .filter(|&x| s.is_char_boundary(x) && at(x))
-            .min_by_key(|&x| x.abs_diff(a));
-        found.map_or((a, b), |x| (x, x + n))
+        best.map_or((a, b), |x| (x, x + n))
     }
 
     /// comrak starts the text of an escaped punctuation character
