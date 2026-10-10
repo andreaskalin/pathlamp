@@ -1,0 +1,29 @@
+# Milestone 10 — Reading polish
+
+Goal: three small things Andreas asked for on the tui 4 and tui 6
+demos (2026-10-10), planned late on purpose: rows that can be told
+apart in a wrapped table, a row number in the record view, and a way
+to see which key profile is active.
+
+Phase: 6
+Depends on: tui/milestone-6, tui/milestone-9.
+
+Demo: open a document with a table whose cells wrap, and see where
+each row starts; press `x` on a row and read "row 3 of 12"; ask the
+viewer which profile is active and get `vi` on a fresh install.
+
+## Design notes (apply to all stories)
+
+* Themes are foreground-only (`HANDOFF.md`, decisions during
+  implementation), so alternate row shading with a background colour
+  is not available without changing that.
+* Skim these stories before starting: they were written two phases
+  ahead.
+
+## Stories
+
+* [ ] [Rows of a wrapped table can be told apart](milestone-10-reading-polish/table-row-separation.md) — 3 pts
+* [ ] [The record view says which row it shows](milestone-10-reading-polish/record-row-number.md) — 1 pt
+* [ ] [The active profile can be seen](milestone-10-reading-polish/active-profile.md) — 2 pts
+
+Total: 6 pts

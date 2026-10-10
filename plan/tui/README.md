@@ -144,4 +144,15 @@ Design stances:
   table of contents with `esc`; open an entry of a directory reached
   by a link.
 
-Total: 144 pts across 8 milestones.
+* [ ] **Milestone 9 — Demo follow-ups** ([milestone-9-demo-follow-ups.md](milestone-9-demo-follow-ups.md)) — 4 pts
+  What the tui 4 demo found: help whose lines are cut off, and no
+  key to clear the search highlight in vi and emacs.
+  Demo: `f1` shows help with no line cut; one key removes the search
+  highlight.
+* [ ] **Milestone 10 — Reading polish** ([milestone-10-reading-polish.md](milestone-10-reading-polish.md)) — 6 pts
+  Phase 6, planned late on purpose: rows of a wrapped table told
+  apart, a row number in the record view, the active profile shown.
+  Demo: a wrapped table shows where each row starts; `x` says "row 3
+  of 12"; the viewer names its profile.
+
+Total: 154 pts across 10 milestones.
