@@ -23,6 +23,9 @@ use serde_json::Value;
 /// The `seq` of the first event of a session.
 pub const FIRST_SEQ: u64 = 1;
 
+/// The most events a subscription queues.
+pub const MAX_QUEUED_EVENTS: usize = 1024;
+
 /// One published event.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Event {
@@ -196,6 +199,47 @@ mod tests {
         bus.publish("a.b", json!(null));
         assert_eq!(other.publish("a.c", json!(null)), FIRST_SEQ + 1);
         assert_eq!(rx.try_iter().count(), 2);
+    }
+
+    #[test]
+    fn a_stalled_subscriber_holds_at_most_the_bound_and_sees_a_gap() {
+        let bus = Bus::new();
+        let rx = bus.subscribe("*");
+        let started = std::time::Instant::now();
+        for _ in 0..10_000 {
+            bus.publish("a.b", json!(null));
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        let seqs: Vec<u64> = rx.try_iter().map(|e| e.seq).collect();
+        assert_eq!(seqs.len(), MAX_QUEUED_EVENTS);
+        // The newest are dropped: the queue holds the first events.
+        assert_eq!(seqs[0], FIRST_SEQ);
+        // Reading made room, so the next event arrives, after a gap.
+        let next = bus.publish("a.b", json!(null));
+        assert_eq!(next, FIRST_SEQ + 10_000);
+        assert_eq!(rx.try_recv().unwrap().seq, next);
+        assert!(next > seqs[seqs.len() - 1] + 1);
+    }
+
+    #[test]
+    fn a_full_subscriber_does_not_starve_another() {
+        let bus = Bus::new();
+        let _stalled = bus.subscribe("*");
+        let reading = bus.subscribe("*");
+        for _ in 0..(MAX_QUEUED_EVENTS * 2) {
+            bus.publish("a.b", json!(null));
+            assert!(reading.try_recv().is_ok());
+        }
+    }
+
+    #[test]
+    fn a_full_subscriber_stays_subscribed() {
+        let bus = Bus::new();
+        let _rx = bus.subscribe("*");
+        for _ in 0..(MAX_QUEUED_EVENTS + 5) {
+            bus.publish("a.b", json!(null));
+        }
+        assert_eq!(bus.lock().subscribers.len(), 1);
     }
 
     #[test]
