@@ -56,6 +56,7 @@ fn clip_error(error: ClipError) -> Error {
         ClipError::TooLarge { len, max } => Error::not_permitted("clip.too_large", message)
             .with_data("len", len.into())
             .with_data("max", max.into()),
+        ClipError::NotEntered => Error::no_client("term.no_terminal", message),
         ClipError::Io(_) => Error::unavailable("term.io", message),
     }
 }

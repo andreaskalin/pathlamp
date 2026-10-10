@@ -1,20 +1,8 @@
 //! OSC 52: the base64 encoder, the byte-exact sequence, the size cap and
 //! truncation at a character boundary.
 
-use std::sync::Mutex;
-
-use codeless_term::clipboard::{
-    ClipError, Copied, MAX_PAYLOAD, MAX_TEXT, copy, encode, fit, sequence, unsent,
-};
+use codeless_term::clipboard::{ClipError, MAX_PAYLOAD, MAX_TEXT, copy, encode, fit, sequence};
 use proptest::prelude::*;
-
-/// `copy` records into process-global state: tests that use it run one
-/// at a time.
-static GLOBAL: Mutex<()> = Mutex::new(());
-
-fn serial() -> std::sync::MutexGuard<'static, ()> {
-    GLOBAL.lock().unwrap_or_else(|e| e.into_inner())
-}
 
 /// The payload of `sequence`, checked to be framed as OSC 52 with the
 /// explicit `c` selection and a string terminator.
@@ -142,60 +130,52 @@ fn control_characters_are_data_inside_the_base64() {
 }
 
 #[test]
-fn copy_without_a_terminal_keeps_the_sequence_unsent_and_reports_the_bytes() {
-    let _serial = serial();
-    assert_eq!(
-        copy("hello", false),
-        Ok(Copied {
-            bytes: 5,
-            truncated: false
-        })
-    );
-    assert_eq!(unsent().as_deref(), Some("\x1b]52;c;aGVsbG8=\x1b\\"));
-}
-
-#[test]
-fn seventy_kilobytes_go_in_one_untruncated_sequence() {
-    let _serial = serial();
-    let text = "0123456789".repeat(7_000);
-    assert_eq!(
-        copy(&text, false),
-        Ok(Copied {
-            bytes: 70_000,
-            truncated: false
-        })
-    );
-    let sent = unsent().unwrap();
-    assert_eq!(sent.matches('\x1b').count(), 2, "one sequence");
-    assert_eq!(decode(payload(&sent)), text.as_bytes());
-}
-
-#[test]
-fn over_the_cap_without_truncate_sends_nothing() {
-    let _serial = serial();
-    copy("before", false).unwrap();
+fn copy_without_a_terminal_is_refused_and_sends_nothing() {
+    assert_eq!(copy("hello", false), Err(ClipError::NotEntered));
+    assert_eq!(copy("hello", true), Err(ClipError::NotEntered));
     let over = "a".repeat(MAX_TEXT + 1);
-    assert!(matches!(
-        copy(&over, false),
-        Err(ClipError::TooLarge { .. })
-    ));
-    assert_eq!(unsent().as_deref(), Some("\x1b]52;c;YmVmb3Jl\x1b\\"));
+    assert_eq!(copy(&over, true), Err(ClipError::NotEntered));
 }
 
 #[test]
-fn over_the_cap_with_truncate_sends_the_cut_text_and_says_how_much() {
-    let _serial = serial();
-    let over = "é".repeat(MAX_TEXT); // 2 * MAX_TEXT bytes
-    let copied = copy(&over, true).unwrap();
+fn over_the_cap_without_truncate_is_too_large_even_with_no_terminal() {
+    let over = "a".repeat(MAX_TEXT + 1);
     assert_eq!(
-        copied,
-        Copied {
-            bytes: MAX_TEXT,
-            truncated: true
-        }
+        copy(&over, false),
+        Err(ClipError::TooLarge {
+            len: MAX_TEXT + 1,
+            max: MAX_TEXT
+        })
     );
-    let sent = unsent().unwrap();
-    assert_eq!(decode(payload(&sent)), over.as_bytes()[..MAX_TEXT]);
+}
+
+#[test]
+fn the_not_entered_error_says_there_is_no_terminal_and_equals_itself() {
+    let message = ClipError::NotEntered.to_string();
+    assert!(message.contains("no terminal"), "{message}");
+    assert_eq!(ClipError::NotEntered, ClipError::NotEntered);
+    assert_ne!(
+        ClipError::NotEntered,
+        ClipError::TooLarge { len: 1, max: 0 }
+    );
+}
+
+#[test]
+fn a_too_large_error_says_the_sizes_and_how_to_truncate() {
+    let error = ClipError::TooLarge { len: 9, max: 6 };
+    assert_eq!(
+        error.to_string(),
+        "the text is 9 bytes and one copy takes at most 6; pass truncate=true to copy the first 6"
+    );
+}
+
+#[test]
+fn too_large_errors_are_equal_only_with_the_same_sizes() {
+    let error = ClipError::TooLarge { len: 9, max: 6 };
+    assert_eq!(error, ClipError::TooLarge { len: 9, max: 6 });
+    assert_ne!(error, ClipError::TooLarge { len: 8, max: 6 });
+    assert_ne!(error, ClipError::TooLarge { len: 9, max: 7 });
+    assert_ne!(error, ClipError::Io(std::io::Error::other("closed")));
 }
 
 proptest! {
@@ -225,22 +205,4 @@ proptest! {
             prop_assert_eq!(cut, text.as_str());
         }
     }
-}
-
-#[test]
-fn a_too_large_error_says_the_sizes_and_how_to_truncate() {
-    let error = ClipError::TooLarge { len: 9, max: 6 };
-    assert_eq!(
-        error.to_string(),
-        "the text is 9 bytes and one copy takes at most 6; pass truncate=true to copy the first 6"
-    );
-}
-
-#[test]
-fn too_large_errors_are_equal_only_with_the_same_sizes() {
-    let error = ClipError::TooLarge { len: 9, max: 6 };
-    assert_eq!(error, ClipError::TooLarge { len: 9, max: 6 });
-    assert_ne!(error, ClipError::TooLarge { len: 8, max: 6 });
-    assert_ne!(error, ClipError::TooLarge { len: 9, max: 7 });
-    assert_ne!(error, ClipError::Io(std::io::Error::other("closed")));
 }

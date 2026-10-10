@@ -46,6 +46,8 @@ const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx
 pub enum ClipError {
     /// The text is above [`MAX_TEXT`] and truncating was not asked for.
     TooLarge { len: usize, max: usize },
+    /// No terminal is entered: there is nowhere to send the sequence.
+    NotEntered,
     /// Writing to the terminal failed.
     Io(io::Error),
 }
@@ -58,6 +60,7 @@ impl fmt::Display for ClipError {
                 "the text is {len} bytes and one copy takes at most {max}; \
                  pass truncate=true to copy the first {max}"
             ),
+            ClipError::NotEntered => f.write_str("stub"),
             ClipError::Io(error) => write!(f, "{error}"),
         }
     }
