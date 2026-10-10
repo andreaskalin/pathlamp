@@ -492,7 +492,7 @@ fn a_yank_says_how_many_bytes_were_copied_in_the_message_line() {
     let line = "a".repeat(123);
     let mut view = viewing_wide(&format!("{line}\n"), "doc.txt");
     set(&mut view, 0, 123);
-    assert!(!status(&mut view).contains("123"));
+    assert!(!status(&mut view).contains("copied"));
     key(&mut view, "y");
     assert_eq!(copied(), [line]);
     assert!(status(&mut view).contains("123"), "{:?}", status(&mut view));
