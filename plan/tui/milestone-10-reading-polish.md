@@ -1,9 +1,9 @@
 # Milestone 10 — Reading polish
 
-Goal: three small things Andreas asked for on the tui 4 and tui 6
+Goal: four small things Andreas asked for on the tui 4 and tui 6
 demos (2026-10-10), planned late on purpose: rows that can be told
-apart in a wrapped table, a row number in the record view, and a way
-to see which key profile is active.
+apart in a wrapped table, a row number in the record view, the keys that can
+follow a prefix, and a way to see which key profile is active.
 
 Phase: 6
 Depends on: tui/milestone-6, tui/milestone-9.
@@ -24,6 +24,7 @@ viewer which profile is active and get `vi` on a fresh install.
 
 * [ ] [Rows of a wrapped table can be told apart](milestone-10-reading-polish/table-row-separation.md) — 3 pts
 * [ ] [The record view says which row it shows](milestone-10-reading-polish/record-row-number.md) — 1 pt
+* [ ] [After a prefix, the status line lists what can follow](milestone-10-reading-polish/prefix-continuations.md) — 2 pts
 * [ ] [The active profile can be seen](milestone-10-reading-polish/active-profile.md) — 2 pts
 
-Total: 6 pts
+Total: 8 pts

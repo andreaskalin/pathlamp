@@ -144,17 +144,17 @@ Design stances:
   table of contents with `esc`; open an entry of a directory reached
   by a link.
 
-* [ ] **Milestone 9 — Demo follow-ups** ([milestone-9-demo-follow-ups.md](milestone-9-demo-follow-ups.md)) — 10 pts
-  A line of key hints for the quick glance, and what the demos
+* [ ] **Milestone 9 — Demo follow-ups** ([milestone-9-demo-follow-ups.md](milestone-9-demo-follow-ups.md)) — 11 pts
+  A one-screen key sheet for the quick glance, and what the demos
   found: help whose lines are cut off, no key to
   clear the search highlight in vi and emacs, an invisible prompt
   cursor.
-  Demo: `f1` shows help with no line cut; one key removes the search
-  highlight.
-* [ ] **Milestone 10 — Reading polish** ([milestone-10-reading-polish.md](milestone-10-reading-polish.md)) — 6 pts
+  Demo: `f1` opens help on the key sheet, `space` pages into the
+  reference, `q` returns; `esc` removes the search highlight.
+* [ ] **Milestone 10 — Reading polish** ([milestone-10-reading-polish.md](milestone-10-reading-polish.md)) — 8 pts
   Phase 6, planned late on purpose: rows of a wrapped table told
   apart, a row number in the record view, the active profile shown.
   Demo: a wrapped table shows where each row starts; `x` says "row 3
   of 12"; the viewer names its profile.
 
-Total: 160 pts across 10 milestones.
+Total: 163 pts across 10 milestones.

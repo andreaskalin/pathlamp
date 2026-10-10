@@ -23,16 +23,24 @@ so that help tells me what a key does, not the first half of it.
   orchestrator makes it before dispatch (Andreas has agreed), not the
   implementing agent.
 * The content stays generated from `keys.effective` and
-  `rpc.discover`, read when help opens.
+  `rpc.discover`, read when help opens. This story keeps today's
+  content as the reference; `key-sheet` puts the sheet in front.
+* **`q` goes back from help, it does not quit** (Andreas,
+  2026-10-10): someone with less habits presses `q` to leave help.
+  The help key does the same. How `q` is rebound while help shows (a
+  `help` key context over `document`, most likely) is settled by the
+  orchestrator before dispatch; a new key context is a contract
+  change, agreed in substance by Andreas.
 
 ## Acceptance criteria
 
 - [ ] At 80 columns and at 40, every help line's full text is on
       screen or reachable by scrolling down; none is cut
       (`view.render` holds each binding's whole description).
-- [ ] `f1`, `g ?` (vi) and `h`/`H` (less) open help; the same key, or
-      going back, returns to the document at the line and top it was
-      left at.
+- [ ] `f1`, `g ?` (vi) and `h`/`H` (less) open help; the same key,
+      `q`, or going back returns to the document at the line and top
+      it was left at. `q` there does not end the session; a second
+      `q` does.
 - [ ] Search (`/`) finds a command name in the help.
 - [ ] `keys.lint` is clean; the help tests of tui 4 are updated, not
       deleted.

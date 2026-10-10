@@ -435,15 +435,24 @@ key; help screen is tui 4 (`F1`, `g ?`); zellij takes
 by Andreas and ticked (term 4 without click and wheel, which do nothing
 until tui 5; core 4: Andreas ran `ci-container`, both jobs passed).
 **No demo is pending.** Andreas: bookkeeping for completed items needs
-no asking. What the demos found is planned: **tui 9** (phase 3, in this
-order: a context-aware line of key hints, zellij-like, the glance
-Andreas wants most; `esc` clears the search highlight in vi and emacs;
-the prompt cursor is invisible because `status` is already reversed;
-help as a document, decided, no popup, least urgent) and **tui 10**
-(phase 6: row separation in wrapped tables, row number in the record
-view, the active profile shown). Before dispatch the orchestrator
-changes the contracts: `help` leaves the pane names, and the profile
-row gains an optional label (`keys.effective` reports it).
+no asking. What the demos found is planned: **tui 9** (phase 3,
+11 pts: the prompt cursor is invisible because `status` is already
+reversed; `esc` clears the search highlight in vi and emacs; help as a
+document where `q` goes back; a label and group per bound command in
+`profiles/labels.toml`, checked by `keys.lint`; the help opens on a
+one-screen key sheet built from them) and **tui 10** (phase 6: row
+separation in wrapped tables, row number in the record view,
+continuations after a prefix in the status line, the active profile
+shown). The key sheet is the "glance" Andreas asked for, decided
+2026-10-10 after the one-line hint bar and a popup were dropped; the
+tui 10 story on the active profile overlaps the sheet's heading, skim
+it then. Before dispatch the orchestrator settles and writes the
+contract changes Andreas agreed to: `help` leaves the pane names;
+`keys.effective` reports `label` and `group`; how `q` is rebound while
+help shows (a `help` key context, most likely); how the document model
+carries the sheet's groups so the layout can flow them into columns
+(check `view.render` at 40 columns first; a new block kind goes back
+to Andreas).
 
 **Next:** tui 9; core 5; term 3 (⚠️ checklist);
 then tui 5 (⚠️).
