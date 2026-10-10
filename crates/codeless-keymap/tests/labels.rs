@@ -176,3 +176,53 @@ fn a_label_in_an_unknown_group_is_reported() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_group_has_a_display_title_its_own_or_its_name_capitalised() {
+    let table = load_labels(
+        "groups = [\"move\", \"links\"]\n[titles]\nlinks = \"Links & history\"\n[labels]\n",
+    )
+    .unwrap();
+    assert_eq!(table.title("links"), "Links & history");
+    assert_eq!(table.title("move"), "Move");
+    assert_eq!(table.title("unlisted"), "Unlisted");
+    assert_eq!(table.title(""), "");
+}
+
+#[test]
+fn a_title_of_an_unlisted_group_or_one_that_is_no_string_does_not_load() {
+    let error = load_labels("groups = [\"a\"]\n[titles]\nb = \"B\"\n[labels]\n").unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "labels.toml: the title `b` names no group"
+    );
+    assert!(load_labels("groups = [\"a\"]\n[titles]\na = 1\n[labels]\n").is_err());
+    assert!(load_labels("groups = [\"a\"]\ntitles = 1\n[labels]\n").is_err());
+}
+
+#[test]
+fn the_shipped_groups_read_as_titles_and_the_entries_keep_the_order_written() {
+    let table = labels();
+    let titles: Vec<String> = table.groups().iter().map(|g| table.title(g)).collect();
+    assert_eq!(
+        titles,
+        [
+            "Move",
+            "Search",
+            "Links & history",
+            "Panes",
+            "Select",
+            "View",
+            "Session",
+            "Prompt"
+        ]
+    );
+    let moves: Vec<&str> = table
+        .entries()
+        .iter()
+        .filter(|(_, label)| label.group == "move")
+        .map(|(_, label)| label.label.as_str())
+        .take(4)
+        .collect();
+    assert_eq!(moves, ["line down", "line up", "page down", "page up"]);
+}

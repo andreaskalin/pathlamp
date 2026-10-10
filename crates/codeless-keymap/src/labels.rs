@@ -45,6 +45,11 @@ impl Labels {
         &self.entries
     }
 
+    /// The display title of `group`: its own, or its name capitalised.
+    pub fn title(&self, _group: &str) -> String {
+        String::new()
+    }
+
     /// The label of `command`, if the table has it.
     pub fn get(&self, command: &str) -> Option<&Label> {
         self.entries
