@@ -394,3 +394,16 @@ fn without_a_clip_copy_the_copy_policy_tells_that_and_follows_all_the_same() {
     let row = status(&mut view);
     assert!(row.contains("unknown command `clip.copy`"), "{row}");
 }
+
+#[test]
+fn a_real_enter_on_an_external_link_leaves_what_the_policy_told_in_the_message_line() {
+    let mut view = viewing(URL, "copy");
+    keys(&mut view, "tab");
+    view.sender()
+        .send(Event::Key(codeless_keymap::parse("enter").unwrap()))
+        .unwrap();
+    view.turn().unwrap();
+    assert_eq!(copied(), [URL]);
+    let status = status(&mut view);
+    assert!(status.contains(&format!("copied: {URL}")), "{status:?}");
+}
