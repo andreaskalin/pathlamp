@@ -222,6 +222,17 @@ mod on_unix {
     }
 
     #[test]
+    fn find_on_path_takes_a_program_name_not_a_path() {
+        let dir = Dir::new("find-name");
+        fs::create_dir_all(dir.0.join("sub")).unwrap();
+        dir.script("sub/tool", "exit 0");
+        let path = std::env::join_paths([&dir.0]).unwrap();
+        assert_eq!(find_on_path("sub/tool", &path), None);
+        assert_eq!(find_on_path("sub\\tool", &path), None);
+        assert_eq!(find_on_path("", &path), None);
+    }
+
+    #[test]
     fn find_on_path_skips_relative_and_empty_entries() {
         let dir = Dir::new("find-rel");
         dir.script("tool", "exit 0");
