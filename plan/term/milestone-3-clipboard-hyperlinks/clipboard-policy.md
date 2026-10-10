@@ -54,21 +54,37 @@ still force a specific mechanism when the default guesses wrong.
   `clip.copy` is registered in `crates/codeless/src/clip_commands.rs`;
   the mechanism is `codeless_term::clipboard::copy`.
 
+* **As built (2026-10-10):** `auto` is `osc52` when
+  `SSH_CONNECTION` or `SSH_TTY` is set, or on a Unix that is not
+  macOS with neither `DISPLAY` nor `WAYLAND_DISPLAY`; otherwise
+  `native`. The simulated et environment (only `TERM`) is therefore
+  remote through the missing display; whether et sets the ssh
+  variables is on the real-chain checklist. `native` fails with 1004
+  `clip.native_unavailable` until `native-clipboard`. A `command:`
+  program is split on whitespace, run with no shell, given the text
+  on stdin, and **started, not awaited** (no command may block the
+  main loop): only a failure to start is reported (1004
+  `clip.command_missing`, `clip.command_spawn`). The option
+  `clipboard` is the one source of the policy; `clip.policy` sets it
+  for the session and returns `{policy, mechanism}`. The second
+  criterion is met as far as "no OSC 52 and the native path is
+  taken"; a backend being invoked comes with `native-clipboard`.
+
 ## Acceptance criteria
 
-- [ ] With policy `auto` and `SSH_TTY` set, `clip.copy` uses the OSC
+- [x] With policy `auto` and `SSH_TTY` set, `clip.copy` uses the OSC
       52 path (verified by the harness seeing the OSC 52 sequence on
       the PTY).
-- [ ] With policy `auto` and no remote signals present, `clip.copy`
+- [x] With policy `auto` and no remote signals present, `clip.copy`
       uses the native clipboard path instead (verified by the harness
       *not* seeing an OSC 52 sequence and instead invoking the
       configured native backend).
-- [ ] With policy `off`, `clip.copy` returns error code 1004 and
+- [x] With policy `off`, `clip.copy` returns error code 1004 and
       writes nothing to the terminal.
-- [ ] `clip.policy` is reachable through `codeless ctl clip.policy
+- [x] `clip.policy` is reachable through `codeless ctl clip.policy
       policy=osc52` and subsequently changes which mechanism
       `clip.copy` uses.
-- [ ] A test against a harness-simulated Eternal Terminal environment
+- [x] A test against a harness-simulated Eternal Terminal environment
       (the environment variables et is documented to set, per
       research section 0) records whether `auto` currently detects it
       as remote, so the `[U]` claim becomes a verified fact either

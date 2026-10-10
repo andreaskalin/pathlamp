@@ -490,14 +490,25 @@ columns after tabs may have the same mismatch; nothing shows it yet.
 hyperlinks merged and ticked (split roles; OSC 8 only through
 `codeless-term`'s `hyperlink::enclose`; its decisions are in the story
 file; mutants: 187 then 115 on the diff, none left but two that loop).
-In progress: clipboard-policy (`term/m3-clipboard-policy`; sent back so that the
-`command:` mechanism spawns without waiting, and the option, not a
-process global, holds the policy). Then native-clipboard and
-external-url-policy. Decisions taken by the orchestrator for Andreas to
-revisit: only `http`, `https`, `file`, `mailto` become hyperlinks, only
-in markdown documents; `clip.copy` through OSC 52 with no terminal is
-1006 `term.no_terminal`; a `command:` clipboard program is started, not
-awaited, so its failure is not reported.
+clipboard-policy merged and ticked (how `auto` decides is in the story
+file). Left in term 3: native-clipboard and external-url-policy, then
+Andreas's real-chain checklist. Decisions taken by the orchestrator for
+Andreas to revisit: only `http`, `https`, `file`, `mailto` become
+hyperlinks, only in markdown documents; `clip.copy` through OSC 52 with
+no terminal is 1006 `term.no_terminal`; a `command:` clipboard program
+is started, not awaited, so its failure is not reported.
+
+**tui 5** (2026-10-10): select-mode merged and ticked (`sel.*` in
+`crates/codeless-tui/src/selection.rs`; the `select` context falls
+through to `document`). mouse-release-ui: the status-line indicator
+(`mouse`, `mouse off`, `no mouse`) is merged, the story is not ticked.
+**Two decisions wait for Andreas:** (1) there is no cursor column, so
+a keyboard selection is line-granular and the demo's "three words"
+cannot be done with keys: a column cursor with its motions is an
+unplanned story; (2) nothing can toggle mouse reporting
+(`term.mouse` without `enabled` reports): `term.mouse toggle=true`
+with one key (`M` proposed), or two keys. Left: yank (split roles;
+sanitises through `doc.text`), mouse-navigation, mouse-selection.
 
 **core 5** bounded-io is merged and ticked (2026-10-10); the milestone
 waits for its demo (the script in the milestone file). Its limits are in

@@ -147,7 +147,7 @@ session-state).
 | `search.files` | `pattern`, `scope=text` | `[path, score, positions]` | search 3, file-finder |
 | `search.headings` | `pattern` | headings with `score`, `positions` | search 3, heading-finder |
 | `clip.copy` | `text`, `truncate=false` | `bytes` sent, and `truncated`; 1003 `clip.too_large` above 74 994 bytes of text without `truncate` | term 3, osc52 |
-| `clip.policy` | `policy?` | the mechanism in effect | term 3, clipboard-policy |
+| `clip.policy` | `policy?` (sets the option `clipboard` for the session) | `policy` and the `mechanism` in effect (`osc52`, `native`, `command`, `off`) | term 3, clipboard-policy |
 | `config.get` | `name` | the value | core 3, options-registry |
 | `config.set` | `name`, `value` | — | core 3, options-registry |
 | `config.toggle` | `name` | the new value; error 1001 if the option is unknown, -32602 if it is not boolean | core 3, options-registry |
