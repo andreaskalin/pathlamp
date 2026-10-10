@@ -2,6 +2,7 @@
 //!
 //! This crate contains all platform-specific code that differs between operating systems.
 
+pub mod clipboard;
 pub mod dirs;
 pub mod host;
 pub mod ipc;
