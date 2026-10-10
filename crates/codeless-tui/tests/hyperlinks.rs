@@ -223,6 +223,18 @@ fn a_markdown_link_is_a_hyperlink_when_osc8_is_set() {
 }
 
 #[test]
+fn the_same_document_without_osc8_has_the_text_and_no_osc_8_byte() {
+    let text = "A [docs](https://example.com/x) link.\n";
+    let dir = directory();
+    let off = viewing_in(&dir, "doc.md", text, 40, false).0;
+    let first = &redraws(&off)[0];
+    assert!(!has_osc8(first), "{first:?}");
+    assert!(visible(first).contains("A docs link."), "{first:?}");
+    let on = viewing_in(&dir, "doc.md", text, 40, true).0;
+    assert_eq!(visible(&redraws(&on)[0]), visible(first));
+}
+
+#[test]
 fn an_autolink_and_a_mailto_link_are_hyperlinks() {
     let view = viewing(
         "<https://example.com/a> and [me](mailto:me@example.com)\n",
@@ -235,6 +247,18 @@ fn an_autolink_and_a_mailto_link_are_hyperlinks() {
         .map(|link| link.uri)
         .collect();
     assert_eq!(uris, ["https://example.com/a", "mailto:me@example.com"]);
+}
+
+#[test]
+fn a_link_with_a_dangerous_scheme_is_plain_text() {
+    let view = viewing(
+        "[a](javascript:alert(1)) [b](data:text/html,x) [c](ssh://h/x)\n",
+        60,
+        true,
+    );
+    let first = &redraws(&view)[0];
+    assert!(!has_osc8(first), "{first:?}");
+    assert!(visible(first).contains("a b c"), "{first:?}");
 }
 
 // Criterion 3: file links.
@@ -268,9 +292,74 @@ fn an_absolute_path_link_is_a_file_uri_with_the_host() {
     );
 }
 
+#[test]
+fn a_relative_link_without_osc8_is_plain_text() {
+    let (view, _) = viewing_file("doc.md", "[note](notes/b.md)\n", 60, false);
+    let first = &redraws(&view)[0];
+    assert!(!has_osc8(first), "{first:?}");
+    assert!(visible(first).contains("note"));
+}
+
 // Only the document's own links.
 
+#[test]
+fn link_like_text_in_a_code_block_is_never_a_hyperlink() {
+    let view = viewing(
+        "```\nhttps://example.com/raw and [x](https://example.com/y)\n```\n\n    https://example.com/indented\n",
+        60,
+        true,
+    );
+    let first = &redraws(&view)[0];
+    assert!(!has_osc8(first), "{first:?}");
+    assert!(visible(first).contains("https://example.com/raw"));
+}
+
+#[test]
+fn link_like_text_in_a_text_file_is_never_a_hyperlink() {
+    let (view, _) = viewing_file(
+        "doc.txt",
+        "see https://example.com/raw and <https://e.com/>\n",
+        60,
+        true,
+    );
+    let first = &redraws(&view)[0];
+    assert!(!has_osc8(first), "{first:?}");
+    assert!(visible(first).contains("https://example.com/raw"));
+}
+
+#[test]
+fn an_anchor_and_a_footnote_link_are_plain_text() {
+    let view = viewing(
+        "# Section\n\n[up](#section) and a note[^1].\n\n[^1]: the note\n",
+        60,
+        true,
+    );
+    let first = &redraws(&view)[0];
+    assert!(!has_osc8(first), "{first:?}");
+}
+
 // Sanitising.
+
+#[test]
+fn a_hostile_link_target_cannot_break_out_of_the_sequence() {
+    for target in [
+        "https://e.com/a\x07b",
+        "https://e.com/a\x1b\\b",
+        "https://e.com/a\x1b]8;;https://evil.example/\x1b\\b",
+        "https://e.com/a\u{9c}b\u{9b}31m",
+        "https://e.com/a;id=evil",
+    ] {
+        let view = viewing(&format!("[text](<{target}>)\n"), 60, true);
+        let first = &redraws(&view)[0];
+        let links = hyperlinks(first).unwrap_or_else(|e| panic!("{target:?}: {e}: {first:?}"));
+        assert!(links.len() <= 1, "{target:?}: {first:?}");
+        assert!(
+            !first.contains("evil.example/\x1b"),
+            "{target:?}: {first:?}"
+        );
+        assert!(visible(first).contains("text"), "{target:?}: {first:?}");
+    }
+}
 
 #[test]
 fn the_text_of_a_link_with_escape_like_content_stays_sanitised() {

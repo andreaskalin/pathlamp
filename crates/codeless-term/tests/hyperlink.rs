@@ -121,6 +121,10 @@ fn hyperlinks(out: &str) -> Result<Vec<Found>, String> {
     }
 }
 
+fn has_osc8(out: &str) -> bool {
+    out.contains("\x1b]8")
+}
+
 // Criterion 1: the exact bytes.
 
 #[test]
@@ -188,6 +192,17 @@ fn a_space_and_a_non_ascii_character_in_the_uri_are_percent_encoded() {
 
 // Criterion 2.
 
+#[test]
+fn without_osc8_a_link_is_its_text_and_no_osc_8_byte() {
+    let out = linked(false, "docs", "https://example.com/x");
+    assert!(out.contains("docs"));
+    assert!(!has_osc8(&out), "{out:?}");
+    let plain = frame_bytes(&caps(false), |f| f.put(2, 1, "docs", &Style::default()));
+    assert_eq!(out, plain);
+    let runs = [("docs", Style::default(), Some("https://example.com/x"))];
+    assert_eq!(sgr::line_linked(&runs, &caps(false)), "docs");
+}
+
 // Criterion 3: the file URI.
 
 #[test]
@@ -228,7 +243,88 @@ fn a_file_uri_cannot_carry_a_control_byte() {
 
 // Schemes.
 
+#[test]
+fn other_schemes_and_relative_references_are_plain_text() {
+    for uri in [
+        "javascript:alert(1)",
+        "JavaScript:alert(1)",
+        "data:text/html,<b>x</b>",
+        "vbscript:x",
+        "ssh://host/x",
+        "gopher://x",
+        "notes/a.md",
+        "#section",
+        "//example.com/x",
+        "",
+    ] {
+        let out = linked(true, "text", uri);
+        assert!(out.contains("text"), "{uri:?}: {out:?}");
+        assert!(!has_osc8(&out), "{uri:?}: {out:?}");
+    }
+}
+
 // Sanitising: the URI.
+
+/// URIs that try to leave the sequence or to inject another.
+const HOSTILE: &[&str] = &[
+    "https://e.com/\x1b]8;;https://evil.example/\x1b\\x",
+    "https://e.com/a\x07b",
+    "https://e.com/a\x1b\\b",
+    "https://e.com/a\u{9c}b",
+    "https://e.com/a\u{9b}31mb",
+    "https://e.com/a\u{9d}b",
+    "https://e.com/a\u{90}b\u{98}c\u{9e}d\u{9f}e",
+    "https://e.com/a\r\nb",
+    "https://e.com/a\x00b\x7fc",
+    "https://e.com/a b",
+    "https://e.com/å",
+    "https://e.com/\u{2028}\u{200f}",
+    "https://e.com/;id=evil",
+    "https://e.com/a;b:c=d",
+    "https://e.com/\x1b",
+    "https://e.com/\x1b\\\x1b\\",
+    "file://h/a\x1b]52;c;ZXZpbA==\x07b",
+];
+
+#[test]
+fn a_hostile_uri_cannot_end_the_sequence_early_or_inject_another() {
+    for uri in HOSTILE {
+        let out = linked(true, "text", uri);
+        let links = hyperlinks(&out).unwrap_or_else(|e| panic!("{uri:?}: {e}: {out:?}"));
+        assert!(links.len() <= 1, "{uri:?}: {out:?}");
+        assert!(out.contains("text"), "{uri:?}: {out:?}");
+        assert!(!out.contains("evil.example/\x1b"), "{uri:?}: {out:?}");
+        assert!(!out.contains("\x1b]52"), "{uri:?}: {out:?}");
+        for link in links {
+            assert_eq!(link.params, "", "{uri:?}");
+            assert_eq!(link.text, "text", "{uri:?}");
+        }
+    }
+}
+
+#[test]
+fn a_hostile_uri_is_safe_in_a_line_too() {
+    for uri in HOSTILE {
+        let runs = [("text", Style::default(), Some(*uri))];
+        let out = sgr::line_linked(&runs, &caps(true));
+        let links = hyperlinks(&out).unwrap_or_else(|e| panic!("{uri:?}: {e}: {out:?}"));
+        assert!(links.len() <= 1, "{uri:?}: {out:?}");
+        assert!(out.contains("text"), "{uri:?}: {out:?}");
+    }
+}
+
+#[test]
+fn a_semicolon_in_the_uri_cannot_set_parameters() {
+    let out = linked(true, "t", "https://e.com/;id=evil;x=y");
+    for link in hyperlinks(&out).unwrap() {
+        assert_eq!(link.params, "");
+    }
+    // The opener's parameters field is the one between the first two
+    // semicolons, whatever follows.
+    if has_osc8(&out) {
+        assert!(out.contains("\x1b]8;;https://"), "{out:?}");
+    }
+}
 
 // Sanitising: the text.
 
@@ -249,6 +345,16 @@ fn the_text_of_a_link_stays_sanitised() {
 }
 
 // Length.
+
+#[test]
+fn a_very_long_uri_is_plain_text_and_never_cut() {
+    let uri = format!("https://example.com/{}", "a".repeat(2500));
+    let out = linked(true, "text", &uri);
+    assert!(out.contains("text"));
+    assert!(!has_osc8(&out), "{}", out.len());
+    let runs = [("text", Style::default(), Some(uri.as_str()))];
+    assert!(!has_osc8(&sgr::line_linked(&runs, &caps(true))));
+}
 
 #[test]
 fn a_uri_of_moderate_length_is_written_whole() {
@@ -286,7 +392,60 @@ fn a_link_is_closed_before_the_frame_ends() {
     assert_eq!(hyperlinks(&out).unwrap().len(), 1, "{out:?}");
 }
 
+fn text_strategy() -> impl Strategy<Value = String> {
+    "[\\x00-\\x1f\\x7f\\u{80}-\\u{9f}a-z \\[\\];\\\\]{0,12}"
+}
+
+fn uri_strategy() -> impl Strategy<Value = String> {
+    prop_oneof![
+        "(https?|file|mailto|javascript|data|)(:|://)[\\x00-\\x20\\x7f\\u{80}-\\u{9f}a-z0-9/;:=%\\[\\]\\\\å日]{0,40}",
+        "https://e\\.com/[\\x00-\\x20\\x7f-\\u{a0}a-z;:=\\\\\\]å]{0,3000}",
+    ]
+}
+
 proptest! {
+    /// Whatever the texts and URIs, a frame has well-formed hyperlinks
+    /// only: each opener has its closer before the next cursor move and
+    /// before the frame ends, the URI is printable ASCII, and the text
+    /// between is free of controls.
+    #[test]
+    fn hyperlinks_are_always_closed_and_clean(
+        links in prop::collection::vec((text_strategy(), uri_strategy(), any::<bool>()), 0..6),
+        osc8 in any::<bool>(),
+        synchronised in any::<bool>(),
+    ) {
+        let mut caps = caps(osc8);
+        caps.synchronized_output = synchronised;
+        let out = frame_bytes(&caps, |f| {
+            for (i, (text, uri, linked)) in links.iter().enumerate() {
+                let y = u16::try_from(i).unwrap();
+                if *linked {
+                    f.put_link(0, y, text, &Style::default(), uri)?;
+                } else {
+                    f.put(0, y, text, &Style::default())?;
+                }
+            }
+            Ok(())
+        });
+        match hyperlinks(&out) {
+            Err(e) => prop_assert!(false, "{}: {:?}", e, out),
+            Ok(found) => {
+                prop_assert!(osc8 || found.is_empty());
+                prop_assert!(found.len() <= links.len());
+            }
+        }
+        prop_assert!(osc8 || !has_osc8(&out));
+    }
+
+    /// With `osc8` off a link is exactly the plain run.
+    #[test]
+    fn without_osc8_a_link_is_a_plain_put(text in text_strategy(), uri in uri_strategy()) {
+        let caps = caps(false);
+        let linked = frame_bytes(&caps, |f| f.put_link(1, 1, &text, &Style::default(), &uri));
+        let plain = frame_bytes(&caps, |f| f.put(1, 1, &text, &Style::default()));
+        prop_assert_eq!(linked, plain);
+    }
+
     /// Whatever the file URI is built from, it is printable ASCII
     /// without a semicolon, and a link made of it is well formed.
     #[test]

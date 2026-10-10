@@ -117,6 +117,29 @@ fn hyperlinks(out: &str) -> Result<Vec<Found>, String> {
     }
 }
 
+fn has_osc8(out: &str) -> bool {
+    out.contains("\x1b]8")
+}
+
+/// The text without any escape sequence.
+fn visible(out: &str) -> String {
+    let mut text = String::new();
+    let mut rest = out;
+    while let Some(c) = rest.chars().next() {
+        if let Some(osc) = rest.strip_prefix("\x1b]") {
+            rest = osc.find("\x1b\\").map_or("", |end| &osc[end + 2..]);
+        } else if let Some(csi) = rest.strip_prefix("\x1b[") {
+            rest = csi
+                .find(|c: char| c.is_ascii_alphabetic())
+                .map_or("", |end| &csi[end + 1..]);
+        } else {
+            text.push(c);
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    text
+}
+
 fn hostname() -> String {
     let output = Command::new("hostname").output().unwrap();
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
@@ -149,6 +172,14 @@ fn a_link_is_wrapped_in_osc_8_when_the_terminal_supports_it() {
         "{out:?}"
     );
     assert!(out.contains("\x1b]8;;\x1b\\"), "{out:?}");
+}
+
+#[test]
+fn osc_8_changes_no_visible_text() {
+    let file = fixture("doc.md", DOC);
+    let on = render(&KITTY, &file, &[]);
+    let plain = codeless(&[], &["render", file.to_str().unwrap()]);
+    assert_eq!(visible(&on), plain);
 }
 
 #[test]
@@ -191,8 +222,149 @@ fn a_link_that_wraps_is_closed_at_each_row_end_and_reopened() {
     }
 }
 
+#[test]
+fn readme_has_well_formed_hyperlinks_and_the_same_text() {
+    let out = codeless(&KITTY, &["render", "README.md", "--color=always"]);
+    hyperlinks(&out).unwrap_or_else(|e| panic!("{e}"));
+    for line in out.lines() {
+        hyperlinks(line).unwrap_or_else(|e| panic!("{e}: {line:?}"));
+    }
+    let plain = codeless(&[], &["render", "README.md"]);
+    assert_eq!(visible(&out), plain);
+}
+
 // Criteria 2 and 4: no OSC 8 where the terminal cannot have it.
+
+#[test]
+fn tier_c_never_emits_osc_8() {
+    let file = fixture("doc.md", DOC);
+    for term in ["vt100", "vt220", "linux", "dumb"] {
+        let out = render(&[("TERM", term)], &file, &[]);
+        assert!(!has_osc8(&out), "{term}: {out:?}");
+        assert!(visible(&out).contains("A docs link and mail."), "{term}");
+    }
+    let readme = codeless(
+        &[("TERM", "vt100")],
+        &["render", "README.md", "--color=always"],
+    );
+    assert!(!has_osc8(&readme), "{readme:?}");
+}
+
+#[test]
+fn a_multiplexer_that_drops_osc_8_gets_none() {
+    let file = fixture("doc.md", DOC);
+    let env = [
+        ("TERM", "xterm-kitty"),
+        ("TMUX", "/tmp/tmux-1000/default,1,0"),
+    ];
+    let out = render(&env, &file, &[]);
+    assert!(!has_osc8(&out), "{out:?}");
+    assert!(visible(&out).contains("A docs link and mail."));
+}
+
+#[test]
+fn uncoloured_output_has_no_escape_sequence_even_on_a_kitty() {
+    let file = fixture("doc.md", DOC);
+    let out = codeless(&KITTY, &["render", file.to_str().unwrap(), "--color=never"]);
+    assert!(!out.contains('\x1b'), "{out:?}");
+    let piped = codeless(&KITTY, &["render", file.to_str().unwrap()]);
+    assert_eq!(piped, out);
+}
 
 // Only the document's own links.
 
+#[test]
+fn link_like_text_in_code_and_in_a_text_file_is_never_a_hyperlink() {
+    let code = fixture(
+        "code.md",
+        "```\nhttps://example.com/raw [x](https://example.com/y)\n```\n",
+    );
+    let out = render(&KITTY, &code, &[]);
+    assert!(!has_osc8(&out), "{out:?}");
+    assert!(visible(&out).contains("https://example.com/raw"));
+    let text = fixture(
+        "note.txt",
+        "see https://example.com/raw and <https://e.com/>\n",
+    );
+    let out = render(&KITTY, &text, &[]);
+    assert!(!has_osc8(&out), "{out:?}");
+    assert!(visible(&out).contains("https://example.com/raw"));
+}
+
+#[test]
+fn a_dangerous_scheme_an_anchor_and_a_footnote_are_plain_text() {
+    let file = fixture(
+        "schemes.md",
+        "# Top\n\n[a](javascript:alert(1)) [b](data:text/html,x) [c](#top) d[^1]\n\n[^1]: note\n",
+    );
+    let out = render(&KITTY, &file, &[]);
+    assert!(!has_osc8(&out), "{out:?}");
+    assert!(visible(&out).contains("a b c d"), "{out:?}");
+}
+
+#[test]
+fn a_hostile_link_target_cannot_break_out_of_the_sequence() {
+    for target in [
+        "https://e.com/a\x07b",
+        "https://e.com/a\x1b\\b",
+        "https://e.com/a\x1b]8;;https://evil.example/\x1b\\b",
+        "https://e.com/a\u{9c}b\u{9b}31m",
+        "https://e.com/a;id=evil",
+        "https://e.com/a\u{2028}b",
+    ] {
+        let file = fixture("hostile.md", &format!("[text](<{target}>)\n"));
+        let out = render(&KITTY, &file, &[]);
+        let links = hyperlinks(&out).unwrap_or_else(|e| panic!("{target:?}: {e}: {out:?}"));
+        assert!(links.len() <= 1, "{target:?}: {out:?}");
+        assert!(!out.contains("evil.example/\x1b"), "{target:?}: {out:?}");
+        assert!(visible(&out).contains("text"), "{target:?}: {out:?}");
+    }
+}
+
 // Criterion 5: the parsed target is the one in the file.
+
+#[test]
+fn link_targets_in_the_parsed_document_are_unchanged() {
+    let file = fixture(
+        "targets.md",
+        "[a](notes/b.md) [b](<d \u{e9}/f g.md>) <https://e.com/x> [c](#top) [d](mailto:m@e.com)\n",
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_codeless"))
+        .args([
+            "run",
+            "doc.parse",
+            &format!("path={}", file.to_str().unwrap()),
+        ])
+        .current_dir(repo_root())
+        .env_clear()
+        .env("XDG_CONFIG_HOME", repo_root().join("target/no-config"))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let result: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let mut targets = Vec::new();
+    collect(&result["document"]["blocks"], &mut targets);
+    assert_eq!(
+        targets,
+        [
+            "notes/b.md",
+            "d \u{e9}/f g.md",
+            "https://e.com/x",
+            "#top",
+            "mailto:m@e.com"
+        ]
+    );
+}
+
+fn collect(value: &serde_json::Value, targets: &mut Vec<String>) {
+    match value {
+        serde_json::Value::Array(items) => items.iter().for_each(|v| collect(v, targets)),
+        serde_json::Value::Object(map) => {
+            if let Some(target) = map.get("link").and_then(|l| l.get("target")) {
+                targets.push(target.as_str().unwrap().to_owned());
+            }
+            map.values().for_each(|v| collect(v, targets));
+        }
+        _ => {}
+    }
+}
