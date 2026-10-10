@@ -2,6 +2,6 @@
 # ATX heading
 # Setext heading
 A paragraph that runs over two lines.
- <path> 1/56 0%
+ <path> no mouse  1/56 0%
 --- without a server
 {"blocks":9,"kind":"markdown","path":"<root>/fixtures/markdown/links.md","revision":1}
