@@ -298,7 +298,7 @@ impl Gesture<'_> {
         let value = result.as_ref().ok().cloned();
         self.ran.push((method.to_owned(), result));
         let full = FrontEnd::dispatched(self.client, self.session);
-        self.full = Some(self.full.unwrap_or(false) | full);
+        self.full = Some(self.full == Some(true) || full);
         value
     }
 
@@ -403,7 +403,9 @@ fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
             focused: true,
             ..
         } => match name.as_str() {
-            dir_pane::NAME if listing => {
+            // The focused directory pane shows the current directory:
+            // its cursor is the session's.
+            dir_pane::NAME => {
                 run.run("view.scroll", line);
             }
             "toc" => {

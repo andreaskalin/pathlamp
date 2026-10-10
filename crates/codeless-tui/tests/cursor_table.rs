@@ -105,3 +105,35 @@ fn a_source_line_that_no_text_shows_is_the_frame_divider_or_blank_line_drawn_for
         assert_eq!(result["line"], line);
     }
 }
+
+#[test]
+fn a_source_line_wrapped_over_several_rows_is_its_first_row() {
+    // Every row of a wrapped line starts on that source line: the one
+    // that shows the line is the first, where its text begins.
+    let text = "intro\n\none two three four five six seven eight nine ten eleven twelve\n\nend\n";
+    let mut view = viewing(text, 20, 20);
+    let (_, first) = cell_of(&mut view, "one two", 0);
+    let (_, last) = cell_of(&mut view, "twelve", 0);
+    assert!(
+        last > first + 1,
+        "the line is wrapped over three rows or more"
+    );
+    let result = ok(&mut view, "view.cursor", json!({"line": 3}));
+    assert_eq!(result["index"], u64::from(first) - 2);
+    assert_eq!(result["line"], 3);
+}
+
+#[test]
+fn a_source_line_joined_into_the_row_of_the_line_before_is_the_row_its_text_begins_on() {
+    // Two source lines of one paragraph, joined and wrapped: the second
+    // begins in the middle of a row, and that row is the one that shows
+    // it, not a later row that only continues it.
+    let text = "aaa bbb ccc ddd eee fff\nSECOND ggg hhh iii jjj kkk lll mmm nnn\n\nend\n";
+    let mut view = viewing(text, 16, 20);
+    let (col, begins) = cell_of(&mut view, "SECOND", 0);
+    assert!(col > 1, "the second line begins inside a row");
+    let (_, continues) = cell_of(&mut view, "nnn", 0);
+    assert!(continues > begins);
+    let result = ok(&mut view, "view.cursor", json!({"line": 2}));
+    assert_eq!(result["index"], u64::from(begins) - 2);
+}
