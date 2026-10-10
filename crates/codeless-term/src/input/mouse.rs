@@ -76,6 +76,13 @@ pub enum MouseEvent {
         direction: Wheel,
         at: Cell,
     },
+    /// The mouse moved to `to` with `button` held since the press at
+    /// `from`; the release is still to come.
+    Motion {
+        button: Button,
+        from: Cell,
+        to: Cell,
+    },
 }
 
 /// Bits 4, 8 and 16 of the button code: shift, alt and ctrl.

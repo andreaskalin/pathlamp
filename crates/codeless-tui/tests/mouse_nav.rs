@@ -695,8 +695,9 @@ fn the_click_that_follows_a_link_does_nothing_while_the_hints_are_showing() {
 }
 
 #[test]
-fn a_click_while_a_selection_is_active_follows_nothing_and_ends_nothing() {
-    // Decision: the selection stays as it is; so does the cursor.
+fn a_click_while_a_selection_is_active_clears_it_and_does_nothing_else() {
+    // Decision of the mouse-selection story: a press and release on one
+    // cell clears the selection; it follows no link and moves no cursor.
     let path = doc_path();
     let mut free = viewer(&path);
     link_click(&mut free);
@@ -704,11 +705,17 @@ fn a_click_while_a_selection_is_active_follows_nothing_and_ends_nothing() {
 
     let mut view = viewer(&path);
     ok(&mut view, "sel.start", json!({"mode": "char"}));
-    let selected = ok(&mut view, "sel.get", json!({}));
+    ok(&mut view, "sel.get", json!({}));
     let open = state(&mut view);
     link_click(&mut view);
-    assert_eq!(ok(&mut view, "sel.get", json!({})), selected);
-    assert_eq!(state(&mut view), open);
+    let error = dispatch(&mut view, "sel.get", json!({})).unwrap_err();
+    assert_eq!(error["code"], 1002, "no selection is active: {error}");
+    let after = state(&mut view);
+    for part in ["doc", "history", "panes"] {
+        assert_eq!(after[part], open[part], "{part}");
+    }
+    assert_eq!(after["view"]["cursor"], open["view"]["cursor"]);
+    assert_eq!(current(&mut view), "doc.md");
 }
 
 #[test]

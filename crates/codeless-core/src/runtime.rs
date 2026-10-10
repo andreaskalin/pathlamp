@@ -131,6 +131,13 @@ pub enum Mouse {
         from: (u16, u16),
         to: (u16, u16),
     },
+    /// The pointer moved to `to` with the button held since the press
+    /// at `from`; the release is still to come.
+    Motion {
+        button: MouseButton,
+        from: (u16, u16),
+        to: (u16, u16),
+    },
     /// One tick of the wheel.
     Wheel { down: bool, col: u16, row: u16 },
 }

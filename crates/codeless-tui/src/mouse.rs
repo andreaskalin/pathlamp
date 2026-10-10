@@ -246,7 +246,7 @@ fn allowed(view: &ViewState, reporting: Reporting, gesture: Mouse) -> bool {
             button: MouseButton::Left,
             ..
         } => view.area().selection.is_none(),
-        Mouse::Click { .. } | Mouse::Drag { .. } => false,
+        Mouse::Click { .. } | Mouse::Drag { .. } | Mouse::Motion { .. } => false,
         Mouse::Wheel { .. } => true,
     }
 }
@@ -268,7 +268,7 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
     match gesture {
         Mouse::Click { col, row, .. } => click(&mut run, col, row),
         Mouse::Wheel { down, col, row } => wheel(&mut run, down, col, row),
-        Mouse::Drag { .. } => {}
+        Mouse::Drag { .. } | Mouse::Motion { .. } => {}
     }
     run.tell();
     run.full

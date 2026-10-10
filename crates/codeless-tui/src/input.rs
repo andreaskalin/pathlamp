@@ -111,6 +111,15 @@ pub fn mouse(event: MouseEvent) -> Mouse {
             from: (from.col, from.row),
             to: (to.col, to.row),
         },
+        MouseEvent::Motion {
+            button: pressed,
+            from,
+            to,
+        } => Mouse::Motion {
+            button: button(pressed),
+            from: (from.col, from.row),
+            to: (to.col, to.row),
+        },
         MouseEvent::Wheel { direction, at } => Mouse::Wheel {
             down: direction == Wheel::Down,
             col: at.col,
