@@ -105,12 +105,22 @@ pub(crate) struct Open {
     cursor_memory: CursorMemory,
     /// The incremental search in progress, if any.
     search: Option<LiveSearch>,
+    /// What each document last searched keeps, by path: a search
+    /// belongs to the document it ran in.
+    searched: HashMap<String, Searched>,
+}
+
+/// What a document keeps of the search that ran in it.
+#[derive(Default)]
+struct Searched {
     /// The query most recently searched for, kept after the search ends
     /// for `search.next` and `search.prev`.
-    last_query: Option<codeless_search::Query>,
-    /// The matches `search.matches` returns: those of the search most
-    /// recently shown, until `search.clear` or `search.abort`.
+    query: Option<codeless_search::Query>,
+    /// The matches `search.matches` returns, with the revision of the
+    /// document they are offsets in; until `search.clear` or
+    /// `search.abort`.
     highlights: Vec<codeless_text::Range>,
+    revision: u64,
 }
 
 /// An incremental search in progress: the matcher's session, and the
@@ -145,6 +155,7 @@ impl Open {
     /// built afresh each time.
     pub(crate) fn jump_derived(&mut self, document: Document) -> &Location {
         self.documents.retain(|d| d.path != document.path);
+        self.searched.remove(&document.path);
         let start = Pos {
             offset: 0,
             line: 1,
@@ -248,24 +259,37 @@ impl Open {
         std::mem::replace(&mut self.search, search)
     }
 
-    /// Records `query` as the one `search.next` and `search.prev` use.
-    pub(crate) fn set_last_query(&mut self, query: codeless_search::Query) {
-        self.last_query = Some(query);
+    /// Records `query` as the one `search.next` and `search.prev` use
+    /// in the document at `path`.
+    pub(crate) fn set_last_query(&mut self, path: &str, query: codeless_search::Query) {
+        self.searched.entry(path.to_owned()).or_default().query = Some(query);
     }
 
-    /// Replaces the matches to highlight.
-    pub(crate) fn set_highlights(&mut self, matches: Vec<codeless_text::Range>) {
-        self.highlights = matches;
+    /// Replaces the matches to highlight in the document at `path`,
+    /// which are offsets in the revision it has now.
+    pub(crate) fn set_highlights(&mut self, path: &str, matches: Vec<codeless_text::Range>) {
+        let revision = self.get(path).map_or(0, |d| d.revision);
+        let searched = self.searched.entry(path.to_owned()).or_default();
+        searched.highlights = matches;
+        searched.revision = revision;
     }
 
-    /// The matches to highlight, in order.
+    /// The matches to highlight in the current document, in order:
+    /// none when the search ran in another document, or in another
+    /// revision of this one.
     pub(crate) fn highlights(&self) -> &[codeless_text::Range] {
-        &self.highlights
+        let Some(document) = self.current() else {
+            return &[];
+        };
+        match self.searched.get(&document.path) {
+            Some(s) if s.revision == document.revision => &s.highlights,
+            _ => &[],
+        }
     }
 
-    /// The query most recently searched for, if any.
+    /// The query most recently searched for in the current document.
     pub(crate) fn last_query(&self) -> Option<&codeless_search::Query> {
-        self.last_query.as_ref()
+        self.searched.get(&self.current()?.path)?.query.as_ref()
     }
 
     pub(crate) fn marks(&self) -> &Marks {
@@ -357,6 +381,7 @@ impl Open {
         };
         self.documents.remove(index);
         self.directories.remove(path);
+        self.searched.remove(path);
         if self.current.as_deref() == Some(path) {
             let fallback = self.documents.last().map(|d| d.path.clone());
             self.make_current(fallback);

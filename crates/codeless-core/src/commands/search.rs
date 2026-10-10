@@ -224,7 +224,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              all. A lookup in the matches already found, not a new scan. \
              They stay after `search.accept`; with no search, or after \
              `search.clear` or `search.abort`, `matches` is empty, not an \
-             error. A `range` that does not resolve in the current \
+             error. A search belongs to the document it ran in: in another \
+             document `matches` is empty, and `search.next` has no pattern, \
+             until `nav.back` returns. A `range` that does not resolve in the current \
              document is error -32602 `doc.invalid_range`.",
         ),
         |open: &mut Open, p: MatchesParams| matches(open, p.range),
@@ -242,7 +244,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              started. Nothing to clear is not an error.",
         ),
         |open: &mut Open, _: NoParams| {
-            open.set_highlights(Vec::new());
+            if let Some(path) = open.current().map(|d| d.path.clone()) {
+                open.set_highlights(&path, Vec::new());
+            }
             Ok(Cleared {})
         },
     )?;
@@ -279,7 +283,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |open: &mut Open, _: NoParams| {
             let live = open.set_search(None).ok_or_else(no_session)?;
-            open.set_highlights(Vec::new());
+            open.set_highlights(&live.start.path, Vec::new());
             restore(open, live.start);
             open.location()
                 .cloned()
@@ -463,8 +467,8 @@ fn show(open: &mut Open, live: LiveSearch, pattern_valid: bool) -> Found {
         None => live.start.clone(),
     };
     let wrapped = live.session.wrapped();
-    open.set_last_query(live.session.query().clone());
-    open.set_highlights(live.session.matches().to_vec());
+    open.set_last_query(&live.start.path, live.session.query().clone());
+    open.set_highlights(&live.start.path, live.session.matches().to_vec());
     open.set_search(Some(live));
     open.move_cursor(location.clone());
     Found {
