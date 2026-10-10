@@ -226,3 +226,21 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_too_large_error_says_the_sizes_and_how_to_truncate() {
+    let error = ClipError::TooLarge { len: 9, max: 6 };
+    assert_eq!(
+        error.to_string(),
+        "the text is 9 bytes and one copy takes at most 6; pass truncate=true to copy the first 6"
+    );
+}
+
+#[test]
+fn too_large_errors_are_equal_only_with_the_same_sizes() {
+    let error = ClipError::TooLarge { len: 9, max: 6 };
+    assert_eq!(error, ClipError::TooLarge { len: 9, max: 6 });
+    assert_ne!(error, ClipError::TooLarge { len: 8, max: 6 });
+    assert_ne!(error, ClipError::TooLarge { len: 9, max: 7 });
+    assert_ne!(error, ClipError::Io(std::io::Error::other("closed")));
+}
