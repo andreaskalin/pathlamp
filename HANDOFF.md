@@ -515,9 +515,25 @@ mouse-release-ui: the status-line indicator (`mouse`, `mouse off`,
 and ticked (how it was built and its decisions are in the story file:
 a click in a pane selects and focuses, it does not open; the wheel
 scrolls what is under the pointer; clicks are ignored while the prompt,
-the hints, a question or a selection is active). mouse-selection is
-the one buildable story left (split roles; `mouse::source_offset`
-gives a cell's source offset, `sel.set` takes the range). **Two decisions wait for Andreas:**
+the hints, a question or a selection is active). **mouse-selection is implemented but not verified or merged**:
+branch `tui/m5-mouse-selection`, worktree
+`../codeless-wt/mouse-selection` (split roles; red tests checked red by
+the orchestrator; the Opus implementer had committed the feature and
+was running its own verification when the session ended, with no
+report delivered). To finish it: read the branch, check the given test
+files are untouched (the list is in the red commits; two older tests,
+`press_motion_and_release_are_one_drag` and
+`a_drag_follows_no_link_and_moves_no_cursor`, were to be updated),
+look at the untracked `crates/codeless-term/tests/
+mouse.proptest-regressions` its run left (a property found a failing
+input: fixed or not?), rebase on `main`, then `cargo fmt --check`,
+`cargo xtask red main..tui/m5-mouse-selection`, `cargo xtask ci`,
+`cargo xtask stress`, `cargo mutants --in-diff`, merge, tick. Decided
+for it: the terminal layer reports each motion with the button held
+(`MouseEvent::Motion`); a drag selects the characters at both its ends,
+as the keyboard's `v` does (the test author had it exclusive; the
+orchestrator changed it); release copies and ends the selection; a
+plain click clears a selection. **Two decisions wait for Andreas:**
 (1) there is no cursor column, so a keyboard selection is
 line-granular and the demo's "three words" cannot be done with keys: a
 column cursor with its motions is an unplanned story; (2) nothing can
@@ -556,8 +572,21 @@ git worktree entry when killed: `rm -rf target/xtask-red && git
 worktree prune`, and run it alone, not chained. An agent that waits
 with `pgrep -f "cargo test"` never returns while other agents test.
 
-**Next:** demo of tui 9 (Andreas); finish core 5 and term 3 (⚠️ checklist
-for Andreas, with the et environment check); then tui 5 (⚠️).
+**Next (end of the 2026-10-10 session):** verify and merge
+mouse-selection (above). Then everything left in phase 3 waits for
+Andreas: the demos of tui 9 and core 5; the real-chain checklist of
+term 3 (with the et environment check); two decisions for tui 5 (how
+the mouse toggle is expressed: `term.mouse toggle=true` and one key,
+`M` proposed, or two keys; whether to add a cursor column, without
+which a keyboard selection is line by line) and then its demo on the
+real chain; a review of the decisions the orchestrator took alone
+today (P43, P44, and the "As built" bullets in the story files of
+tui 9, term 3 and tui 5), among them the labels in
+`profiles/labels.toml`, the limits of core 5, the inclusive drag, and
+the status line giving a message two thirds of the row. `main` is
+about 200 commits ahead of `origin/main`; Andreas pushes. All seven
+bugs found today in older code are fixed and ticked. Phase 4 has not
+started.
 
 Standing items:
 
