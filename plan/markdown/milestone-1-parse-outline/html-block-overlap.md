@@ -27,11 +27,11 @@ text after an HTML block.
 
 ## Acceptance criteria
 
-- [ ] The failing input is a named regression test: no two sibling
+- [x] The failing input is a named regression test: no two sibling
       blocks overlap, and every child lies within its parent.
-- [ ] The HTML block's range ends where its text ends (the end of
+- [x] The HTML block's range ends where its text ends (the end of
       line 2), and the paragraph `#>` starts at its `#`.
-- [ ] `markdownish_text_never_panics_and_ranges_are_valid` passes
+- [x] `markdownish_text_never_panics_and_ranges_are_valid` passes
       with `PROPTEST_CASES=5000`.
 
 ## Execution notes
