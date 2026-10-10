@@ -42,6 +42,12 @@ fn a_malformed_table_does_not_load() {
 }
 
 #[test]
+fn a_load_error_names_the_file_and_the_row() {
+    let error = load_labels("groups = [\"a\"]\n[labels]\n\"x\" = [\"a\"]\n").unwrap_err();
+    assert_eq!(error.to_string(), "labels.toml: `x` must be [group, label]");
+}
+
+#[test]
 fn the_shipped_table_has_groups_and_entries() {
     let table = labels();
     assert!(table.groups().len() >= 7);
