@@ -111,7 +111,14 @@ pub enum Reporting {
 
 /// The mouse as a client shows it; see [`Reporting`].
 pub fn state() -> Reporting {
-    Reporting::Off
+    let allowed = lifecycle::lock().mouse_allowed;
+    if !allowed {
+        Reporting::Unavailable
+    } else if enabled() {
+        Reporting::On
+    } else {
+        Reporting::Off
+    }
 }
 
 /// Writes `sequence`, if any, to standard output and flushes it.

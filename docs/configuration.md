@@ -141,6 +141,13 @@ or `--mouse=never` for one run. `codeless ctl term.mouse` reports
 whether reporting is on; `codeless ctl term.mouse enabled=false` turns
 it off in a running viewer.
 
+The status line shows the state, left of the position: `mouse` when
+reporting is on, `mouse off` when it has been released, and `no mouse`
+when the session cannot use the mouse at all (`--mouse=never`, the
+option above, or a terminal without mouse reporting). On a narrow
+terminal it is the first thing to go. There is no key for releasing the
+mouse yet.
+
 ## Clipboard
 
 `codeless ctl clip.copy text=...` copies text to the clipboard of the

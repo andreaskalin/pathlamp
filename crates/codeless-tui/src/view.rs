@@ -44,6 +44,7 @@ use codeless_core::Session;
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, TableStage, layout};
 use codeless_term::Background;
+use codeless_term::mouse::Reporting;
 use codeless_theme::{Style, Theme};
 use ratatui::buffer::{Buffer, Cell, CellWidth};
 use ratatui::layout::Rect;
@@ -530,6 +531,9 @@ pub struct ViewState {
     pub(crate) hint_alphabet: Vec<char>,
     /// The message the status line shows; sanitised when drawn.
     pub(crate) message: Option<String>,
+    /// What the mouse is doing, as the client last said; `None` until
+    /// it has.
+    pub(crate) mouse: Option<Reporting>,
     pub(crate) theme: Theme,
     /// The generation of the session's location the view last showed,
     /// `None` to show it again; see [`follow`]. It starts at the
@@ -573,6 +577,7 @@ impl Default for ViewState {
             prompt: None,
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
             message: None,
+            mouse: None,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
             shown: Some(0),
             dir_current: false,
@@ -732,6 +737,11 @@ impl ViewState {
     /// message at a time; the text is sanitised when drawn.
     pub fn set_message(&mut self, message: Option<String>) {
         self.message = message;
+    }
+
+    /// Sets what the mouse is doing, which the status line shows.
+    pub(crate) fn set_mouse(&mut self, mouse: Reporting) {
+        self.mouse = Some(mouse);
     }
 
     /// The keys pending, as shown in the status line. The loop sets it

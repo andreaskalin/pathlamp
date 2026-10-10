@@ -55,6 +55,7 @@ impl FrontEnd for Client {
     fn resize(&mut self, session: &mut Session, told: Size) {
         let size = self.current_size(told);
         view_of(session).attach(size);
+        view_of(session).set_mouse(self.mouse());
         if crate::help::fit(session) {
             self.dispatched(session);
         }
@@ -79,6 +80,7 @@ impl FrontEnd for Client {
     }
 
     fn dispatched(&mut self, session: &mut Session) -> bool {
+        view_of(session).set_mouse(self.mouse());
         crate::help::fit(session);
         view::follow(session);
         view::follow_config(session);
@@ -111,7 +113,9 @@ impl FrontEnd for Client {
     }
 
     fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()> {
+        let mouse = self.mouse();
         let view = view_of(session);
+        view.set_mouse(mouse);
         if let Some(background) = self.background_change() {
             view.set_background(background);
         }

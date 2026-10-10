@@ -1,6 +1,6 @@
 ---
 source: crates/codeless-tui/tests/status.rs
-expression: "screen(&mut view).join(\"\\n\")"
+expression: "screen(&mut view)[1..].join(\"\\n\")"
 ---
 We've discussed a tool for viewing files while doing agentic coding. Summary by
 fable here: @idea-review.md
@@ -25,4 +25,4 @@ What I like with markless:
 What I don't like as much:
 
 • No navigation history. I cannot go to previous place.
- prompt.md  1                                                         10/127 7%
+ prompt.md  1                                                  mouse  10/127 7%

@@ -29,6 +29,7 @@ use std::collections::BTreeSet;
 use std::io;
 
 use codeless_term::frame::{self, Frame};
+use codeless_term::mouse::{self, Reporting};
 use codeless_term::{Background, Caps, degrade};
 use codeless_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
@@ -60,6 +61,9 @@ pub struct Client {
     /// The frame on the screen, or `None` when nothing may be assumed
     /// about the screen.
     shown: Option<Screen>,
+    /// Whether the virtual client's mouse reports; see
+    /// [`Client::set_virtual_mouse`].
+    virtual_mouse: bool,
 }
 
 impl Client {
@@ -69,6 +73,7 @@ impl Client {
             caps,
             output: Output::Terminal,
             shown: None,
+            virtual_mouse: true,
         }
     }
 
@@ -78,11 +83,27 @@ impl Client {
             caps,
             output: Output::Virtual(Vec::new()),
             shown: None,
+            virtual_mouse: true,
         }
     }
 
-    /// Sets the mouse state the virtual client reports to the view.
-    pub fn set_virtual_mouse(&mut self, _on: bool) {}
+    /// Sets whether the virtual client's mouse is reporting, as
+    /// `term.mouse` does on a terminal. It starts on; a client whose
+    /// capabilities have no mouse is unavailable whatever is set.
+    pub fn set_virtual_mouse(&mut self, on: bool) {
+        self.virtual_mouse = on;
+    }
+
+    /// What the mouse is doing, for the status line: the terminal's own
+    /// state for the terminal client, the set state for the virtual one.
+    pub(crate) fn mouse(&self) -> Reporting {
+        match self.output {
+            Output::Terminal => mouse::state(),
+            Output::Virtual(_) if !self.caps.mouse => Reporting::Unavailable,
+            Output::Virtual(_) if self.virtual_mouse => Reporting::On,
+            Output::Virtual(_) => Reporting::Off,
+        }
+    }
 
     /// The terminal's background when a reply to a query changed it
     /// since the client last looked (or was made); `None` otherwise,

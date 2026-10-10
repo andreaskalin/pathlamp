@@ -17,10 +17,15 @@
 //! and the pending keys next; the path loses its beginning to an
 //! ellipsis (`…`, `...` with the ASCII glyph set) and the message its
 //! end, the message keeping at least half of what the path leaves free.
+//! The mouse state sits left of the position: `mouse` when reporting is
+//! on, `mouse off` when released, `no mouse` when the session cannot
+//! use it; it is dropped first, when the rest of the line would keep
+//! fewer than `MIN_LEFT` columns.
 //! The path and the message come from outside: control characters and
 //! the like are replaced before they are drawn.
 
 use codeless_layout::Glyphs;
+use codeless_term::mouse::Reporting;
 use ratatui::buffer::Buffer;
 use ratatui::style::Style;
 use ratatui::text::Span;
@@ -30,6 +35,19 @@ use crate::view::ViewState;
 
 /// Two blank columns between the parts.
 const SEPARATOR: &str = "  ";
+
+/// The columns the left part must keep for the mouse indicator to be
+/// drawn.
+const MIN_LEFT: usize = 16;
+
+/// The mouse state as a word: short, and the three states differ.
+fn indicator(mouse: Reporting) -> &'static str {
+    match mouse {
+        Reporting::On => "mouse",
+        Reporting::Off => "mouse off",
+        Reporting::Unavailable => "no mouse",
+    }
+}
 
 /// Draws the status line of `view` on row `y` of `buffer`.
 pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
@@ -51,13 +69,22 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
 
     let path = area.path.as_deref().map(clean).unwrap_or_default();
     let message = view.message.as_deref().map(clean).unwrap_or_default();
-    let parts = fit(
-        &path,
-        &view.pending,
-        &message,
-        x.saturating_sub(2),
-        ellipsis(view.glyphs),
-    );
+    let glyph = ellipsis(view.glyphs);
+    let left = |room: usize| fit(&path, &view.pending, &message, room, glyph);
+    // The mouse indicator sits left of the position. It is the first
+    // to go: when the left part would keep less than `MIN_LEFT`
+    // columns, or the pending keys or the message would be cut.
+    let mut parts = left(x.saturating_sub(2));
+    if let Some(word) = view.mouse.map(indicator) {
+        let word_x = x.saturating_sub(text_width(word) + SEPARATOR.len());
+        let with = left(word_x.saturating_sub(2));
+        let costs_text = text_width(&with.message) < text_width(&parts.message)
+            || text_width(&with.pending) < text_width(&parts.pending);
+        if word_x >= MIN_LEFT + SEPARATOR.len() && !costs_text {
+            put(buffer, word_x, y, word, base);
+            parts = with;
+        }
+    }
     let mut x = 1;
     for (text, class) in [
         (&parts.path, "status"),

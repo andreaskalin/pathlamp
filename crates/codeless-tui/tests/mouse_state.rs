@@ -112,3 +112,19 @@ fn on_a_narrow_terminal_the_indicator_goes_before_the_position_does() {
     assert!(row.contains("1/"), "{row:?}");
     assert!(row.starts_with(" story.md"), "{row:?}");
 }
+
+#[test]
+fn a_message_that_would_be_cut_keeps_its_room_and_the_indicator_goes() {
+    let mut view = viewing(true, 40);
+    view.view_mut()
+        .set_message(Some("a message of length".to_owned()));
+    let row = status(&mut view);
+    assert!(row.contains("a message of length"), "{row:?}");
+    assert!(!row.contains("mouse"), "{row:?}");
+    view.view_mut().set_message(Some("short".to_owned()));
+    let row = status(&mut view);
+    assert!(
+        row.contains("short") && row.contains("mouse  1/"),
+        "{row:?}"
+    );
+}

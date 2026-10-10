@@ -20,6 +20,7 @@ fn caps(color: ColorDepth) -> Caps {
             italic: Some(true),
             underline: Some(UnderlineStyle::Single),
             synchronized_output: Some(false),
+            mouse: Some(true),
             ..Overrides::default()
         },
     )
@@ -121,8 +122,12 @@ fn the_status_line_shows_the_path_and_line_over_total_and_the_percent_of_view_in
     let row = status(&mut view);
     // 59 source lines: line 21 is at 35%.
     assert_eq!(percent, 35);
-    // A blank column at each end: the position ends on column 38.
-    assert_eq!(row, format!(" story.md{}21/59 {percent}%", " ".repeat(21)));
+    // A blank column at each end: the position ends on column 38,
+    // the mouse indicator before it.
+    assert_eq!(
+        row,
+        format!(" story.md{}mouse  21/59 {percent}%", " ".repeat(14))
+    );
 }
 
 #[test]
@@ -226,8 +231,8 @@ fn a_long_path_loses_its_beginning_and_the_position_stays_whole() {
     let row = status(&mut view);
     assert_eq!(row.chars().count(), 40 - 1, "{row:?}");
     assert!(row.starts_with(" \u{2026}"), "{row:?}");
-    assert!(row.ends_with("1/59 0%"), "{row:?}");
-    let head = row.strip_suffix("1/59 0%").unwrap().trim();
+    assert!(row.ends_with("mouse  1/59 0%"), "{row:?}");
+    let head = row.strip_suffix("mouse  1/59 0%").unwrap().trim();
     let kept = head.trim_start_matches('\u{2026}');
     assert!(shown.ends_with(kept), "{kept:?}");
 
@@ -429,6 +434,6 @@ fn without_a_message_the_message_area_is_empty() {
     let mut view = viewing(&paragraphs(30), 40, 10);
     assert_eq!(
         status(&mut view),
-        format!(" story.md{}1/59 0%", " ".repeat(23))
+        format!(" story.md{}mouse  1/59 0%", " ".repeat(16))
     );
 }
