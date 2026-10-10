@@ -111,33 +111,49 @@ impl std::error::Error for CommandError {}
 /// the selection, so the program is not awaited and its exit status is
 /// not known. There is no shell: the line is split on whitespace into
 /// the program and its arguments, with no quoting, and the text never
-/// goes anywhere but the standard input. Standard output and error go
-/// nowhere, so a program that forks cannot hold a pipe of ours.
-///
-/// Two detached threads see to the rest: one writes the text and closes
-/// the input (a broken pipe is not an error), one waits for the program
-/// so that it is reaped. `leak_guard` only keeps them from living for
-/// ever: a program still running after it is killed. Only a failure to
-/// start is an error.
+/// goes anywhere but the standard input. See [`spawn`] for the rest;
+/// `leak_guard` is its guard: a program still running after it is
+/// killed. Only a failure to start is an error.
 pub fn run_command(
     command: &str,
     text: &str,
     leak_guard: std::time::Duration,
 ) -> Result<(), CommandError> {
+    let mut words = command.split_whitespace();
+    let program = words.next().ok_or(CommandError::Empty)?;
+    let args: Vec<&str> = words.collect();
+    spawn(std::path::Path::new(program), &args, text, Some(leak_guard))
+}
+
+/// Starts `program` with `args` and `text` on its standard input, and
+/// returns without waiting. Standard output and error go nowhere, so a
+/// program that forks cannot hold a pipe of ours.
+///
+/// Two detached threads see to the rest: one writes the text and closes
+/// the input (a broken pipe is not an error), one waits for the program
+/// so that it is reaped. With a `leak_guard` a program still running
+/// after it is killed, so that the threads do not live for ever; with
+/// `None` the program is waited for however long it lives, which is what
+/// a program that owns the clipboard needs: killing it would empty the
+/// clipboard.
+pub fn spawn(
+    program: &std::path::Path,
+    args: &[&str],
+    text: &str,
+    leak_guard: Option<std::time::Duration>,
+) -> Result<(), CommandError> {
     use std::io::Write;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
 
-    let mut words = command.split_whitespace();
-    let program = words.next().ok_or(CommandError::Empty)?;
     let mut child = Command::new(program)
-        .args(words)
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|source| CommandError::Spawn {
-            program: program.to_owned(),
+            program: program.display().to_string(),
             source,
         })?;
     let mut stdin = child.stdin.take().expect("stdin was piped");
@@ -146,6 +162,10 @@ pub fn run_command(
         let _ = stdin.write_all(&bytes);
     });
     std::thread::spawn(move || {
+        let Some(leak_guard) = leak_guard else {
+            let _ = child.wait();
+            return;
+        };
         let deadline = Instant::now() + leak_guard;
         loop {
             match child.try_wait() {
@@ -173,19 +193,87 @@ pub struct Backend {
 }
 
 /// The programs to look for, best first.
-pub fn candidates(_signals: &Signals) -> Vec<Backend> {
-    todo!()
+///
+/// `wl-copy` in a Wayland session; `xclip` then `xsel` where there is an
+/// X display (also under XWayland, when `wl-copy` is not installed);
+/// `pbcopy` on macOS; `clip.exe` on Windows and, last, on a Unix, where
+/// it exists only under WSL. The arguments are those that make each tool
+/// write the clipboard selection and not the primary one: `xclip
+/// -selection clipboard` (its man page: the selection is `primary`,
+/// `secondary` or `clipboard`) and `xsel --clipboard --input` (its man
+/// page: `-b`/`--clipboard` operates on the clipboard selection, `-i`
+/// reads stdin); `wl-copy`, `pbcopy` and `clip.exe` have only the one.
+pub fn candidates(signals: &Signals) -> Vec<Backend> {
+    const WL_COPY: Backend = Backend {
+        program: "wl-copy",
+        args: &[],
+    };
+    const XCLIP: Backend = Backend {
+        program: "xclip",
+        args: &["-selection", "clipboard"],
+    };
+    const XSEL: Backend = Backend {
+        program: "xsel",
+        args: &["--clipboard", "--input"],
+    };
+    const PBCOPY: Backend = Backend {
+        program: "pbcopy",
+        args: &[],
+    };
+    const CLIP_EXE: Backend = Backend {
+        program: "clip.exe",
+        args: &[],
+    };
+    let set = |value: &Option<String>| value.as_deref().is_some_and(|v| !v.is_empty());
+    match signals.os {
+        Os::MacOs => vec![PBCOPY],
+        Os::Windows => vec![CLIP_EXE],
+        Os::Unix => {
+            let mut list = Vec::new();
+            if set(&signals.wayland_display) {
+                list.push(WL_COPY);
+            }
+            if set(&signals.display) {
+                list.extend([XCLIP, XSEL]);
+            }
+            list.push(CLIP_EXE);
+            list
+        }
+    }
 }
 
 /// The first of [`candidates`] for which `on_path` says yes.
-pub fn choose_backend(_signals: &Signals, _on_path: &dyn Fn(&str) -> bool) -> Option<Backend> {
-    todo!()
+pub fn choose_backend(signals: &Signals, on_path: &dyn Fn(&str) -> bool) -> Option<Backend> {
+    candidates(signals)
+        .into_iter()
+        .find(|backend| on_path(backend.program))
 }
 
 /// The executable file `program` names in the directories of `path`
 /// (a `PATH` value), without running anything.
-pub fn find_on_path(_program: &str, _path: &std::ffi::OsStr) -> Option<std::path::PathBuf> {
-    todo!()
+///
+/// A relative or empty entry is skipped, so that nothing is ever run
+/// from the current directory by accident; so is a `program` that is
+/// itself a path.
+pub fn find_on_path(program: &str, path: &std::ffi::OsStr) -> Option<std::path::PathBuf> {
+    if program.is_empty() || program.contains(['/', '\\']) {
+        return None;
+    }
+    std::env::split_paths(path)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(program))
+        .find(|candidate| is_executable_file(candidate))
+}
+
+#[cfg(unix)]
+fn is_executable_file(path: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable_file(path: &std::path::Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file())
 }
 
 /// Why [`copy_native`] did not start a backend.
@@ -197,22 +285,23 @@ pub enum NativeError {
     Spawn(CommandError),
 }
 
-/// Starts the program at `program` with `args` and `text` on stdin, and
-/// returns without waiting. `leak_guard` of `None` never kills it.
-pub fn spawn(
-    _program: &std::path::Path,
-    _args: &[&str],
-    _text: &str,
-    _leak_guard: Option<std::time::Duration>,
-) -> Result<(), CommandError> {
-    todo!()
-}
-
-/// Copies `text` with the native backend for `signals` found in `path`.
+/// Starts the best native backend for `signals` found in `path` (a
+/// `PATH` value) with `text` on its standard input, and returns which
+/// one without waiting for it. It is never killed: it may own the
+/// clipboard.
 pub fn copy_native(
-    _signals: &Signals,
-    _path: &std::ffi::OsStr,
-    _text: &str,
+    signals: &Signals,
+    path: &std::ffi::OsStr,
+    text: &str,
 ) -> Result<Backend, NativeError> {
-    todo!()
+    let candidates = candidates(signals);
+    for backend in &candidates {
+        if let Some(found) = find_on_path(backend.program, path) {
+            spawn(&found, backend.args, text, None).map_err(NativeError::Spawn)?;
+            return Ok(*backend);
+        }
+    }
+    Err(NativeError::Missing {
+        looked_for: candidates.iter().map(|b| b.program).collect(),
+    })
 }
