@@ -145,3 +145,22 @@ fn a_regenerated_derived_view_does_not_keep_the_old_views_matches() {
     );
     assert_eq!(count(&mut session), 0);
 }
+
+#[test]
+fn a_new_revision_of_the_document_does_not_show_the_old_revisions_matches() {
+    let base = project("revision");
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": base}));
+    call(&mut session, "search.start", json!({"pattern": "md"}));
+    call(&mut session, "search.accept", json!({}));
+    assert_eq!(count(&mut session), 2);
+    let before = call(&mut session, "doc.info", json!({}))["revision"].clone();
+    call(
+        &mut session,
+        "dir.sort",
+        json!({"by": "name", "reverse": true}),
+    );
+    let after = call(&mut session, "doc.info", json!({}))["revision"].clone();
+    assert_ne!(before, after, "sorting gives the listing a new revision");
+    assert_eq!(count(&mut session), 0);
+}
