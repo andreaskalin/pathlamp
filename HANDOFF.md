@@ -511,13 +511,13 @@ row.
 context falls through to `document`; copied text is `doc.text`'s
 sanitised text, and a hostile path or URL is refused).
 mouse-release-ui: the status-line indicator (`mouse`, `mouse off`,
-`no mouse`) is merged, the story is not ticked. mouse-navigation: red
-tests are on `tui/m5-mouse-navigation`, worktree
-`../codeless-wt/mouse-navigation` (split roles); its decisions are in
-the test author's report: a click in a pane selects and focuses, it
-does not open; the wheel scrolls what is under the pointer; clicks are
-ignored while the prompt, the hints or a selection is active.
-mouse-selection follows it. **Two decisions wait for Andreas:**
+`no mouse`) is merged, the story is not ticked. mouse-navigation merged
+and ticked (how it was built and its decisions are in the story file:
+a click in a pane selects and focuses, it does not open; the wheel
+scrolls what is under the pointer; clicks are ignored while the prompt,
+the hints, a question or a selection is active). mouse-selection is
+the one buildable story left (split roles; `mouse::source_offset`
+gives a cell's source offset, `sel.set` takes the range). **Two decisions wait for Andreas:**
 (1) there is no cursor column, so a keyboard selection is
 line-granular and the demo's "three words" cannot be done with keys: a
 column cursor with its motions is an unplanned story; (2) nothing can
@@ -545,7 +545,11 @@ job); fixed with `Bus::subscribe_in_process`, unbounded, for consumers
 the program itself drains. Left: `events.unsubscribe` waits on the
 writer lock of a stalled client; `ctl`'s own line reading is unbounded.
 
-Working notes from this session: every worktree's `target` takes 11
+Working notes from this session: tests that write a script and run
+it at once can fail with "text file busy" under parallel tests (a
+thread between fork and exec holds the file open); retry on
+`ExecutableFileBusy`, as `crates/codeless/tests/external_policy_pin.rs`
+does, or hold a lock, as the native clipboard tests do. every worktree's `target` takes 11
 to 23 GB and the disk reached 93%; remove a worktree as soon as its
 branch is merged. `cargo xtask red` leaves `target/xtask-red` and a
 git worktree entry when killed: `rm -rf target/xtask-red && git

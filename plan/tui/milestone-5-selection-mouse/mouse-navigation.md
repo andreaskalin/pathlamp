@@ -32,20 +32,40 @@ terminals that support it.
 * Out of scope: dragging to select (its own story) — this story only
   handles a click and a wheel tick, both single events.
 
+* **As built (2026-10-10; split roles):** a mouse report goes from
+  the reader (`Input::Mouse`) through the client to the loop's
+  `Event::Mouse` and the front end's `gesture` hook, and ends in
+  commands. `codeless_tui::mouse::hit` says what a cell is: outside,
+  chrome, a pane and its entry, or a document cell with its source
+  line, offset and link; `mouse::source_offset` is what
+  `mouse-selection` calls. One function gates everything: nothing
+  happens unless reporting is on, nor while the prompt, the hints or
+  a question is open; a left click does nothing while a selection is
+  active. A link click focuses the link and is `nav.follow` (through
+  `view.follow` for an external URL, so P44 applies). A click in a
+  pane selects and focuses and does not open; a click on an entry of
+  a directory listing in the document area follows it, since it is a
+  link. The wheel is `j`/`k` on what is under the pointer and keeps
+  the focus. Seven given tests asked for what no implementation can
+  give and were corrected by the orchestrator. Also fixed:
+  `view.cursor` and `view.goto` on a table row's source line landed
+  on the divider above it. Modifier bits are dropped by the terminal
+  layer, so a ctrl-wheel that arrives scrolls a line.
+
 ## Acceptance criteria
 
-- [ ] A click event at a cell inside a rendered link's screen area
+- [x] A click event at a cell inside a rendered link's screen area
       calls `nav.follow` with that link's id, verified via a changed
       `doc.info` location.
-- [ ] A click event at a cell with no link places the cursor there,
+- [x] A click event at a cell with no link places the cursor there,
       verified via `view.cursor`'s reported position matching the
       cell's mapped source offset.
-- [ ] A click event inside the directory pane's rendered rows moves
+- [x] A click event inside the directory pane's rendered rows moves
       that pane's cursor to the clicked entry, without changing the
       main document.
-- [ ] A wheel-down event scrolls the viewport by the same line count a
+- [x] A wheel-down event scrolls the viewport by the same line count a
       single `j` press does, verified via `view.info`'s top line.
-- [ ] Feeding a raw SGR mouse sequence for mode 1003 (any-motion) to
+- [x] Feeding a raw SGR mouse sequence for mode 1003 (any-motion) to
       the harness produces no scroll or selection event: the mode is
       never requested, so such input cannot arrive over a correctly
       configured terminal, and the test documents that assumption
