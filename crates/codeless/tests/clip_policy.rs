@@ -392,6 +392,21 @@ fn a_missing_command_is_1004() {
     let error = scratch.err("c4", &["clip.copy", "text=hello"]);
     assert_eq!(error["code"], 1004, "{error}");
     assert_eq!(error["data"]["kind"], "clip.command_missing");
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("cannot run the clipboard command `/no/such/clip`: "),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_command_that_cannot_be_started_for_another_reason_is_1004_and_not_missing() {
+    // A file that exists and is not executable.
+    let scratch = Scratch::new();
+    let _server = Headless::start(&scratch, "c5", &[], &["clipboard=command:/etc/hosts"]);
+    let error = scratch.err("c5", &["clip.copy", "text=hello"]);
+    assert_eq!(error["code"], 1004, "{error}");
+    assert_eq!(error["data"]["kind"], "clip.command_spawn", "{error}");
 }
 
 #[test]
