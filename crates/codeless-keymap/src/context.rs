@@ -19,19 +19,21 @@ pub enum Context {
     Results,
     Prompt,
     Hints,
+    Ask,
     Select,
     Help,
 }
 
 impl Context {
     /// Every context, in declaration order.
-    pub const ALL: [Context; 8] = [
+    pub const ALL: [Context; 9] = [
         Context::Document,
         Context::Toc,
         Context::Dir,
         Context::Results,
         Context::Prompt,
         Context::Hints,
+        Context::Ask,
         Context::Select,
         Context::Help,
     ];
@@ -45,6 +47,7 @@ impl Context {
             Context::Results => "results",
             Context::Prompt => "prompt",
             Context::Hints => "hints",
+            Context::Ask => "ask",
             Context::Select => "select",
             Context::Help => "help",
         }
@@ -53,7 +56,9 @@ impl Context {
     /// The context a miss falls through to: `toc`, `dir`, `results`,
     /// `select` and `help` fall through to `document` (a selection is
     /// extended with the document's motions); the others (free-text
-    /// `prompt`, `hints`, and `document` itself) fall through nowhere.
+    /// `prompt`, `hints`, `ask`, where a yes/no question is open and
+    /// every key is its answer, and `document` itself) fall through
+    /// nowhere.
     /// Siblings are never searched.
     pub fn fallback(self) -> Option<Context> {
         match self {
@@ -102,7 +107,7 @@ impl FromStr for Context {
 /// fall-through chain without copying tries.
 #[derive(Debug, Clone, Default)]
 pub struct Keymap {
-    contexts: [Bindings; 8],
+    contexts: [Bindings; 9],
 }
 
 impl Keymap {
@@ -257,6 +262,7 @@ mod tests {
         let m = keymap(&[(Context::Document, "j", "view.down")]);
         assert_eq!(m.lookup(Context::Prompt, &ks("j")), Lookup::Unbound);
         assert_eq!(m.lookup(Context::Hints, &ks("j")), Lookup::Unbound);
+        assert_eq!(m.lookup(Context::Ask, &ks("j")), Lookup::Unbound);
     }
 
     #[test]
@@ -327,7 +333,12 @@ mod tests {
         ] {
             assert_eq!(c.fallback(), Some(Context::Document));
         }
-        for c in [Context::Document, Context::Prompt, Context::Hints] {
+        for c in [
+            Context::Document,
+            Context::Prompt,
+            Context::Hints,
+            Context::Ask,
+        ] {
             assert_eq!(c.fallback(), None);
         }
     }
@@ -458,7 +469,7 @@ mod tests {
             let probe: Vec<Key> = probe.iter().map(|s| k(s)).collect();
             let mut m = Keymap::new();
             m.insert(Context::Document, &keys, "doc.only").unwrap();
-            for c in [Context::Prompt, Context::Hints] {
+            for c in [Context::Prompt, Context::Hints, Context::Ask] {
                 prop_assert_eq!(m.lookup(c, &probe), Lookup::Unbound);
             }
         }

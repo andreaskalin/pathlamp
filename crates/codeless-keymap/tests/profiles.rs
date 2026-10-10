@@ -243,12 +243,12 @@ proptest! {
 }
 
 #[test]
-fn base_binds_only_unmodified_keys_and_only_the_document_and_help_contexts() {
+fn base_binds_only_unmodified_keys_and_only_the_document_help_and_ask_contexts() {
     let base = base();
     assert!(
         base.entries
             .iter()
-            .all(|e| e.context == Context::Document || e.context == Context::Help)
+            .all(|e| matches!(e.context, Context::Document | Context::Help | Context::Ask))
     );
     for entry in &base.entries {
         assert!(

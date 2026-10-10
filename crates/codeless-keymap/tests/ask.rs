@@ -1,6 +1,8 @@
 //! The key context `ask`: in effect while a yes/no question is open
 //! (P44). It falls through nowhere, and the base layer binds `y` to yes
-//! and every other key to no, the same in every profile.
+//! and every other key to no, the same in every profile. A digit from
+//! `1` to `9` is not in the lists: the resolver takes it as a count
+//! before any context sees it, here as everywhere.
 
 use codeless_keymap::{
     Context, Key, Layers, Lookup, Outcome, Resolver, base, lint_shipped, load_user, parse, profile,
@@ -78,7 +80,6 @@ fn every_other_key_is_no_in_every_profile() {
             "x",
             "j",
             "g",
-            "5",
             "0",
             "/",
             ":",
@@ -90,6 +91,7 @@ fn every_other_key_is_no_in_every_profile() {
             "tab",
             "space",
             "backspace",
+            "ctrl-h",
             "up",
             "down",
             "left",
@@ -109,7 +111,7 @@ fn every_other_key_is_no_in_every_profile() {
 fn one_key_answers_and_no_sequence_is_left_pending() {
     for name in ["vi", "emacs", "less"] {
         let bindings = layers(name).bindings(ask());
-        for key in ["y", "n", "g", "5", "esc"] {
+        for key in ["y", "n", "g", "0", "esc"] {
             assert!(
                 matches!(bindings.lookup(&ks(key)), Lookup::Command(_)),
                 "{name}: {key} is a prefix too"
@@ -119,12 +121,25 @@ fn one_key_answers_and_no_sequence_is_left_pending() {
 }
 
 #[test]
-fn the_base_layer_binds_ask_and_no_profile_changes_it() {
+fn the_base_layer_binds_ask_and_a_profile_adds_only_backspace_and_its_alias_ctrl_h() {
     let base = base();
     assert!(base.entries.iter().any(|e| e.context == ask()));
     for name in ["vi", "emacs", "less"] {
-        let own = profile(name).unwrap();
-        assert!(own.entries.iter().all(|e| e.context != ask()), "{name}");
+        let own: Vec<(String, String)> = profile(name)
+            .unwrap()
+            .entries
+            .into_iter()
+            .filter(|e| e.context == ask())
+            .map(|e| (e.notation, e.command))
+            .collect();
+        assert_eq!(
+            own,
+            [
+                ("backspace".to_owned(), NO.to_owned()),
+                ("ctrl-h".to_owned(), NO.to_owned())
+            ],
+            "{name}"
+        );
     }
 }
 

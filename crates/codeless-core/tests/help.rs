@@ -220,7 +220,7 @@ fn the_help_is_markdown_with_a_heading_per_context_document_first() {
     assert_eq!(
         headings[1..],
         [
-            "document", "toc", "dir", "results", "prompt", "hints", "select", "help"
+            "document", "toc", "dir", "results", "prompt", "hints", "ask", "select", "help"
         ]
     );
     let blocks = call(&mut session, "doc.blocks", json!({}))["blocks"].clone();
@@ -254,7 +254,7 @@ fn the_requested_context_comes_first_then_the_others() {
     assert_eq!(
         headings(&mut session)[1..],
         [
-            "toc", "document", "dir", "results", "prompt", "hints", "select", "help"
+            "toc", "document", "dir", "results", "prompt", "hints", "ask", "select", "help"
         ]
     );
 }
@@ -274,7 +274,7 @@ fn every_binding_of_every_context_is_listed_with_keys_command_origin_and_summary
         })
         .collect();
     let contexts = [
-        "document", "toc", "dir", "results", "prompt", "hints", "select", "help",
+        "document", "toc", "dir", "results", "prompt", "hints", "ask", "select", "help",
     ];
     let mut bindings = Vec::new();
     for context in contexts {
@@ -455,7 +455,7 @@ fn control_characters_of_a_user_binding_never_reach_the_help_text() {
     );
     assert_eq!(
         headings(&mut session).len(),
-        9,
+        10,
         "a newline in a command string starts no block"
     );
 }

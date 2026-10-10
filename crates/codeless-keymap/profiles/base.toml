@@ -2,8 +2,8 @@
 #
 # Schema (shared by every profile file and checked by the loader in
 # `codeless-keymap`): one array per key context, named after it
-# (`document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`,
-# `help`).
+# (`document`, `toc`, `dir`, `results`, `prompt`, `hints`, `ask`,
+# `select`, `help`).
 # Each row is `[keys, command]`: a key sequence in the notation of
 # docs/command-signatures.md, and a command string. A binding may end in
 # the pseudo-key `<char>`, and `{char}` in its command stands for the
@@ -35,4 +35,27 @@ document = [
 help = [
     ["f1", "nav.back"],
     ["q", "nav.back"],
+]
+
+# A yes/no question (`nav.external_open = ask`): one key answers it, and
+# the context falls through nowhere. `y` is yes; every other key is no.
+# `<char>` is any printable key (the `y` row wins over it), and it does
+# not cover the named keys, so those have rows of their own;
+# `backspace` is in each profile, beside its alias `ctrl-h`.
+ask = [
+    ["y", "view.answer answer=yes"],
+    ["<char>", "view.answer answer=no"],
+    ["esc", "view.answer answer=no"],
+    ["enter", "view.answer answer=no"],
+    ["tab", "view.answer answer=no"],
+    ["space", "view.answer answer=no"],
+    ["up", "view.answer answer=no"],
+    ["down", "view.answer answer=no"],
+    ["left", "view.answer answer=no"],
+    ["right", "view.answer answer=no"],
+    ["home", "view.answer answer=no"],
+    ["end", "view.answer answer=no"],
+    ["pgup", "view.answer answer=no"],
+    ["pgdn", "view.answer answer=no"],
+    ["f1", "view.answer answer=no"],
 ]

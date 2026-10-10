@@ -19,7 +19,7 @@ pub enum Entry {
 /// One layer: per context, a map from key sequence to [`Entry`].
 #[derive(Debug, Clone, Default)]
 pub struct Layer {
-    contexts: [HashMap<Vec<Key>, Entry>; 8],
+    contexts: [HashMap<Vec<Key>, Entry>; 9],
 }
 
 impl Layer {

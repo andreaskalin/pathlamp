@@ -51,6 +51,8 @@ links = "Links & history"
 "hints.show" = ["links", "link hints"]
 "hints.type key={char}" = ["links", "pick hint"]
 "hints.cancel" = ["links", "cancel hints"]
+"view.answer answer=yes" = ["links", "answer yes"]
+"view.answer answer=no" = ["links", "answer no"]
 "nav.back" = ["links", "back"]
 "nav.forward" = ["links", "forward"]
 "mark.set name={char}" = ["links", "set mark"]

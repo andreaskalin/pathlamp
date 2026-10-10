@@ -157,3 +157,11 @@ prompt = [
 help = [
     ["g ?", "nav.back"],
 ]
+
+# The yes/no question: its keys are in base.toml, but for `backspace`,
+# which is here with `ctrl-h` because the two must mean the same and
+# the base layer has no chords.
+ask = [
+    ["backspace", "view.answer answer=no"],
+    ["ctrl-h", "view.answer answer=no"],
+]
