@@ -3,6 +3,9 @@
 
 use crate::status::clean;
 
+/// The schemes the `command` policy starts a program for.
+const RUN_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
+
 /// A URL that may be copied or handed to a program: only [`vet`] makes
 /// one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,20 +17,43 @@ impl<'a> Usable<'a> {
     }
 }
 
-/// Decides what `url` may be used for.
+/// Decides what `url` may be used for. A URL is usable exactly when the
+/// sanitising of the message line ([`clean`]) leaves it as it is: it
+/// holds no control and no bidirectional-control character. Any other
+/// is refused, and the error is the form to show: the URL as the
+/// message line would draw it.
 pub(crate) fn vet(url: &str) -> Result<Usable<'_>, String> {
-    let _ = clean(url);
-    Ok(Usable(url))
+    let shown = clean(url);
+    if shown == url {
+        Ok(Usable(url))
+    } else {
+        Err(shown)
+    }
 }
 
-/// Whether the `command` policy runs a program for `url`.
-pub(crate) fn runs(_url: Usable<'_>) -> bool {
-    true
+/// Whether the `command` policy runs a program for `url`: its scheme is
+/// `http`, `https` or `mailto`, in any case.
+pub(crate) fn runs(url: Usable<'_>) -> bool {
+    url.as_str().split_once(':').is_some_and(|(scheme, _)| {
+        RUN_SCHEMES
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
+    })
 }
 
-/// The argument vector the `command` policy starts for `url`.
-pub(crate) fn argv(_command: &str, _url: Usable<'_>) -> Option<Vec<String>> {
-    None
+/// The argument vector the `command` policy starts for `url`: the
+/// words of `command` (split on whitespace, no quoting: no shell reads
+/// it), then the URL as one argument, whatever it holds. `None` when
+/// `command` names no program.
+pub(crate) fn argv(command: &str, url: Usable<'_>) -> Option<Vec<String>> {
+    let mut words = command.split_whitespace().peekable();
+    words.peek()?;
+    Some(
+        words
+            .chain(std::iter::once(url.as_str()))
+            .map(str::to_owned)
+            .collect(),
+    )
 }
 
 #[cfg(test)]
