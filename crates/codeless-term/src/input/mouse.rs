@@ -11,8 +11,10 @@
 //! `u16`, or anything not exactly one report, is `None`.
 //!
 //! A [`MouseAggregator`] folds the reports into [`MouseEvent`]s: a
-//! press and its release at the same cell are a click, with any
-//! motion between them a drag from the press to the release. The
+//! press and its release at the same cell are a click, and a release
+//! at another cell a drag from the press to the release. Each motion
+//! with the button held is a motion from the press cell to the
+//! pointer, so that a client can follow a drag before it ends. The
 //! [`Decoder`](super::Decoder) owns one, so the state of a gesture
 //! lives with the one place every byte of input goes through; the
 //! reports are the unit that is parsed, so a report split over reads
@@ -155,7 +157,7 @@ pub struct MouseAggregator {
 }
 
 impl MouseAggregator {
-    /// The gesture `report` completes, if it does.
+    /// The gesture `report` completes or carries on, if it does.
     pub fn feed(&mut self, report: MouseReport) -> Option<MouseEvent> {
         match report {
             MouseReport::Wheel(direction, at) => Some(MouseEvent::Wheel { direction, at }),
@@ -163,7 +165,10 @@ impl MouseAggregator {
                 self.held = Some((button, at));
                 None
             }
-            MouseReport::Motion(..) => None,
+            MouseReport::Motion(button, to) => {
+                let (_, from) = self.held.filter(|(held, _)| *held == button)?;
+                Some(MouseEvent::Motion { button, from, to })
+            }
             MouseReport::Release(button, to) => {
                 let (held, from) = self.held.take()?;
                 if held != button {

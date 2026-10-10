@@ -63,14 +63,25 @@ fn a_left_click_at_column_5_row_3() {
 
 #[test]
 fn press_motion_and_release_are_one_drag() {
+    // Each motion is reported as it happens (`mouse_motion.rs`); the
+    // release is still the one drag, from the press to the release.
     let tokens = decode(b"\x1b[<0;5;3M\x1b[<32;6;3M\x1b[<32;8;4M\x1b[<0;9;4m");
+    let motion = |to| MouseEvent::Motion {
+        button: Button::Left,
+        from: cell(5, 3),
+        to,
+    };
     assert_eq!(
         mice(tokens),
-        vec![MouseEvent::Drag {
-            button: Button::Left,
-            from: cell(5, 3),
-            to: cell(9, 4)
-        }]
+        vec![
+            motion(cell(6, 3)),
+            motion(cell(8, 4)),
+            MouseEvent::Drag {
+                button: Button::Left,
+                from: cell(5, 3),
+                to: cell(9, 4)
+            }
+        ]
     );
 }
 
