@@ -174,7 +174,7 @@ Document
 ```
 
 - **Document kinds**: `markdown`, `source`, `text`, `table`,
-  `directory`, `results`. Later: `blame`, `diff`. A `table` document
+  `directory`, `results`, `help` (generated, markdown blocks; P43). Later: `blame`, `diff`. A `table` document
   is a delimited file (CSV, TSV): one table block. A directory listing and a search
   result list are documents, so history, marks, search and selection
   work in them without special cases.
@@ -330,7 +330,8 @@ Platforms:
 - A binding maps a key sequence, in a **context**, to a **command
   string** in the same syntax `codeless ctl` accepts.
 - Contexts: `document`, `toc`, `dir`, `results`, `prompt`, `hints`,
-  `select`.
+  `select`, `help` (the document area showing the `help` document;
+  falls through to `document`; P43).
 - Layers, later wins: `base` → profile (`vi`, `emacs`, `less`) → user.
 - Profiles are data: TOML files in `crates/codeless-keymap/profiles/`,
   embedded in the binary.
@@ -339,8 +340,8 @@ Platforms:
   (`m <char>` → `mark.set name={char}`). A binding for a specific key
   wins over `<char>` at the same place in a sequence.
 - Panes use the existing contexts: the directory pane `dir`, the table
-  of contents `toc`, the history pane `results`, the help screen
-  `document`.
+  of contents `toc`, the history pane `results`. The help is a
+  document with its own context `help`.
 - The base layer uses only safe keys: unmodified printable keys, arrows,
   PgUp/PgDn, Home/End, Enter, Esc, Tab, Space, Backspace.
 - Every command bound in a profile is reachable with unmodified keys.

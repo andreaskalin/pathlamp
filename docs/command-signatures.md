@@ -109,6 +109,7 @@ session-state).
 | `doc.info` | `path?` | `path`, `kind`, `revision`, block count | core 2, session-state |
 | `doc.reload` | `path?` | new `revision` | markdown 5, reload |
 | `dir.open` | `path` | the directory document | nav 3, directory-document |
+| `help.open` | `context?` (default `document`: the key context whose keys come first), `columns?` (1 to 4, default 1: groups side by side in the key sheet) | the `help` document's info; it becomes the current document (a jump) | tui 9, help-readable (P43) |
 | `dir.sort` | `by=name\|size\|mtime\|kind`, `reverse=false` | — | nav 3, directory-document |
 | `dir.toggle_hidden` | `enabled?` | — | nav 3, directory-document |
 | `dir.enter` | — (the entry under the cursor; a file entry opens the file) | the location | nav 3, cursor-memory; files: nav 3, up-and-enter |
@@ -153,7 +154,7 @@ session-state).
 | `config.list` | — | options | core 3, options-registry |
 | `config.reload` | — | failures per file | core 3, profiles |
 | `config.sources` | — | origin of each value | core 3, profiles |
-| `keys.effective` | `context?` (default `document`), `format?` (`json` default, `markdown`) | `bindings[]`: `keys`, `command`, `origin`, `context` (where a fall-through binding comes from); with `format=markdown`, `markdown` instead | keys 1, layers |
+| `keys.effective` | `context?` (default `document`), `format?` (`json` default, `markdown`) | `bindings[]`: `keys`, `command`, `origin`, `context` (where a fall-through binding comes from), and `label` and `group` when `profiles/labels.toml` has the command string (P43); with `format=markdown`, `markdown` instead | keys 1, layers; tui 9, key-labels |
 | `keys.bind` | `context`, `keys`, `command` | — | keys 1, layers |
 | `keys.unbind` | `context`, `keys` | — | keys 1, layers |
 | `keys.profile` | `name` | — | keys 1, layers |
@@ -196,7 +197,7 @@ document, wherever the client draws it (P29).
 | `pane.resize` | `name`, `width` | — | tui 3, pane-framework |
 | `pane.list` | — | panes, focus | tui 3, pane-framework |
 | `pane.move` | `direction=next\|prev`, `count=1`, or `index` (from 0; negative counts from the end, `-1` the last); `name?` (default: the focused pane) | `index` | tui 3, history-view |
-| `pane.pick` | `name?` | what the pane did: `nav.jump`'s location for `history`, `dir.enter`'s for `dir`, focus to the document for `toc`; 1002 for `help` | tui 3, history-view |
+| `pane.pick` | `name?` | what the pane did: `nav.jump`'s location for `history`, `dir.enter`'s for `dir`, focus to the document for `toc` | tui 3, history-view |
 | `toc.expand`, `toc.collapse` | `slug?` (default: the heading under the pane's cursor) | — | tui 3, toc-pane |
 | `pane.filter` | `text`, `mode=substring\|fuzzy`, `name?` | — | tui 3, pane-filter |
 | `pane.find` | `text`, `direction=next\|prev`, `name?` | — | tui 3, pane-filter |
@@ -218,7 +219,8 @@ document, wherever the client draws it (P29).
 | `term.suspend` | — | `{}` once continued; 1004 `term.no_job_control` when there is no job-control shell to return to; 1006 `term.no_terminal` when no terminal is in use; with neither, 1006 | term 1, suspend |
 | `term.mouse` | `enabled?` | `{enabled}`, the state after the call; omitted reports it; 1004 `term.mouse_never` turning it on in a session that does not use the mouse (`--mouse=never`, option `term.mouse = "never"`, or a terminal without mouse reporting); 1006 `term.no_terminal` changing it when no terminal is entered | term 4, mouse-modes |
 
-Names of panes: `toc`, `dir`, `history`, `help`, `results`. The
+Names of panes: `toc`, `dir`, `history`, `results`. Help is a
+document, opened with `help.open` (P43). The
 breadcrumbs bar is not a pane. It is the option `tui.breadcrumbs`, and
 its key is bound to `config.toggle name=tui.breadcrumbs`. Until core 3
 brings options, the bar is always shown.
@@ -258,7 +260,7 @@ given. It carries `command`, `query` and `result`.
 | Paragraph and heading motion | `view.goto target=block\|heading`, not `nav.jump`. |
 | `/` and `?` | Bound to `prompt.open kind=search direction=…`. The prompt drives `search.start` and `search.update`. |
 | Filter and find in a pane | `pane.filter` and `pane.find`, the same for every pane. In a pane `f` opens the filter prompt and `/` the find prompt. |
-| The history view and the help screen | Panes, named `history` and `help`, opened with `pane.toggle`. |
+| The history view and the help screen | The history is a pane, named `history`, opened with `pane.toggle`. The help is a document, opened with `help.open` (P43; a pane until tui 9). |
 | Following the focused link | `view.follow`. The focused link is state of the client, so the command is in the view layer; it calls `nav.follow link=…`. |
 | Enter | `view.follow` in the vi and emacs profiles. In the `less` profile, `view.scroll unit=line`. There is no "follow, or else scroll". |
 | A generic toggle for options | `config.toggle name=…`, in the `config` namespace. There is no `view.toggle`. |

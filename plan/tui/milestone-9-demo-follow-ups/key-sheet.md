@@ -24,13 +24,12 @@ so that I find the key I need without reading a reference.
   an unbound command is not listed, a user binding without a label
   is listed under "other" with the command's summary. A group with
   no entry (panes in the less profile) is omitted.
-* **Width belongs to the client.** The core gives the sheet as
-  groups of entries; the layout flows the groups into as many
-  columns as fit, three at 80 columns, one at 40. How the document
-  model carries that (a table per width class, or a block the layout
-  flows) is settled by the orchestrator before dispatch: check
-  `view.render` at 40 columns first. If it needs a new block kind in
-  the document model, that is a contract change for Andreas.
+* **Width belongs to the client** (P43). `help.open columns=N` lays
+  the groups N side by side, as one markdown table of N pairs of
+  columns (key, label), group names as strong cells; `columns=1` is
+  a plain two-column table. The client picks N from its width (one
+  per 26 columns, at most 4: three at 80, one at 40) and opens help
+  again when a resize changes N. No new block kind.
 * When the entries outgrow one screen, whole groups are shown in
   group order up to a budget of entries, and the first line says the
   rest is below. User bindings are never cut.
@@ -42,7 +41,10 @@ so that I find the key I need without reading a reference.
 - [ ] In the vi profile at 80x24, `f1` on a document shows every
       group of the document context on the first screen, each entry
       with its key and label (`view.render`).
-- [ ] At 40 columns no entry is cut; the sheet is longer, not wider.
+- [ ] `codeless run help.open columns=3` and `columns=1` hold the
+      same entries in the same group order.
+- [ ] At 40 columns the viewer asks for one column and no entry is
+      cut; widening to 80 shows three.
 - [ ] `f1` with the toc focused lists the toc's keys first; the
       heading names `toc` and `vi`.
 - [ ] After `keys.bind` of `search.next` to another key, the sheet
@@ -56,6 +58,6 @@ so that I find the key I need without reading a reference.
 
 * **Crates:** codeless-core (the generated document), codeless-layout
   if groups are flowed there, codeless-tui.
-* **Commands:** the help command of `help-readable`; no new one.
+* **Commands:** help.open (`columns` takes effect).
 * **Depends on:** help-readable, key-labels.
 * **Model:** opus.

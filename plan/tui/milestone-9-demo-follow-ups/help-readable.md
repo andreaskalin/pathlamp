@@ -17,20 +17,24 @@ so that help tells me what a key does, not the first half of it.
   wrap, `/` searches it, and going back in the history returns to the
   place left. A popup would be the first floating widget in the
   client; a wider pane still cuts lines on a narrow terminal.
-* The proposal removes `help` from the pane names in
-  `docs/command-signatures.md` and changes what `pane.toggle
-  name=help` is bound to. **That is a contract change**: the
-  orchestrator makes it before dispatch (Andreas has agreed), not the
-  implementing agent.
+* **Contracts are written: `docs/decisions.md`, P43.** `help.open`
+  makes the `help` document current (id and path `help:keys`, new
+  document kind `help`, ordinary markdown blocks), as
+  `search.filter_lines` makes a `results` document. `help` leaves the
+  pane names; `help_pane.rs`, the client cursor for it and
+  `pane.pick`'s 1002 for `help` go. The profiles bind `f1`, `g ?`
+  and `h`/`H` to `help.open`. This story takes `context` and
+  `columns` as parameters and ignores `columns` (one column of
+  reference; `key-sheet` uses it).
 * The content stays generated from `keys.effective` and
   `rpc.discover`, read when help opens. This story keeps today's
   content as the reference; `key-sheet` puts the sheet in front.
 * **`q` goes back from help, it does not quit** (Andreas,
   2026-10-10): someone with less habits presses `q` to leave help.
-  The help key does the same. How `q` is rebound while help shows (a
-  `help` key context over `document`, most likely) is settled by the
-  orchestrator before dispatch; a new key context is a contract
-  change, agreed in substance by Andreas.
+  New key context `help` (P43): in effect while the document area
+  shows a `help` document and has focus, falling through to
+  `document`. Every profile binds `q` and its help keys there to
+  `nav.back`.
 
 ## Acceptance criteria
 
@@ -49,7 +53,6 @@ so that help tells me what a key does, not the first half of it.
 
 * **Crates:** codeless-tui, codeless-keymap (profile data); with the
   proposal, codeless-core for the generated document.
-* **Commands:** `pane.toggle name=help` (changed or replaced; see the
-  refinement).
+* **Commands:** help.open (new, P43); `pane.toggle name=help` goes.
 * **Depends on:** tui/milestone-4 help.
 * **Model:** sonnet.

@@ -20,9 +20,8 @@ so that a key sheet can tell me what a key does at a glance.
   description from `rpc.discover` cannot do it: `view.scroll` has one
   description and needs six labels.
 * `keys.effective` reports `label` and `group` for a binding whose
-  command string is in the table. **Contract change**
-  (`docs/command-signatures.md`), made by the orchestrator before
-  dispatch; Andreas has agreed.
+  command string is in the table. The contract is
+  written (`docs/command-signatures.md`; `docs/decisions.md`, P43).
 * **The lint keeps it from rotting**: `keys.lint` fails when a
   command string bound in a shipped profile has no label, or the
   table holds a command string no shipped profile binds, or a group

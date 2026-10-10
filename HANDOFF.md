@@ -446,13 +446,11 @@ continuations after a prefix in the status line, the active profile
 shown). The key sheet is the "glance" Andreas asked for, decided
 2026-10-10 after the one-line hint bar and a popup were dropped; the
 tui 10 story on the active profile overlaps the sheet's heading, skim
-it then. Before dispatch the orchestrator settles and writes the
-contract changes Andreas agreed to: `help` leaves the pane names;
-`keys.effective` reports `label` and `group`; how `q` is rebound while
-help shows (a `help` key context, most likely); how the document model
-carries the sheet's groups so the layout can flow them into columns
-(check `view.render` at 40 columns first; a new block kind goes back
-to Andreas).
+it then. The contracts for it are written: `docs/decisions.md`, P43
+(`help.open context? columns?`, document kind `help`, key context
+`help` where `q` and the help keys are `nav.back`, `help` no longer a
+pane, `keys.effective` with `label` and `group`). tui 9 is under way:
+prompt-cursor and search-clear-keys dispatched 2026-10-10.
 
 **Next:** tui 9; core 5; term 3 (⚠️ checklist);
 then tui 5 (⚠️).
