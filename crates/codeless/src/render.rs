@@ -10,14 +10,21 @@
 //! on the code runs, the theme the viewer would use (dark or light by
 //! `caps.background`) turns classes into styles, and `codeless-term`
 //! writes them as SGR.
+//!
+//! **Hyperlinks.** In the coloured rendering a link's runs are
+//! hyperlinks (OSC 8) when `caps.osc8` is set. This module only names a
+//! candidate URI for each link ([`link_uris`]); whether it may be a
+//! hyperlink, its encoding and the escape sequence are `codeless-term`'s.
 
+use std::collections::HashMap;
 use std::io::{self, IsTerminal};
+use std::path::Path;
 
 use codeless_command::Error;
 use codeless_core::Session;
 use codeless_layout::{Glyphs, LayoutOptions, Line, TokenSpan, apply_tokens, layout, render_plain};
-use codeless_model::Document;
-use codeless_term::{Background, Caps, GlyphSet, sgr};
+use codeless_model::{Document, LinkKind};
+use codeless_term::{Background, Caps, GlyphSet, hyperlink, sgr};
 use codeless_theme::Theme;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -72,6 +79,9 @@ pub fn render_file(
 /// lines, so with the escape sequences taken out the lines are the
 /// plain ones. The file is opened with `doc.open`, so the errors are
 /// its: `1001 doc.not_found`, `1003 doc.unreadable`.
+///
+/// With `caps.osc8` the runs of a link are hyperlinks, each closed
+/// where its run ends, so a link that wraps is one hyperlink per line.
 pub fn render_file_styled(
     session: &mut Session,
     path: &str,
@@ -103,15 +113,23 @@ pub fn render_file_styled(
         Background::Light => "light",
     })
     .expect("`dark` and `light` are built-in themes");
+    let uris = if caps.osc8 {
+        link_uris(&document)
+    } else {
+        HashMap::new()
+    };
     Ok(laid_out
         .lines
         .iter()
         .map(|line| {
             let runs: Vec<_> = trimmed(line)
                 .into_iter()
-                .map(|(text, class)| (text, theme.resolve(class)))
+                .map(|(text, class, link)| {
+                    let uri = link.and_then(|id| uris.get(id)).map(String::as_str);
+                    (text, theme.resolve(class), uri)
+                })
                 .collect();
-            sgr::line(&runs, caps)
+            sgr::line_linked(&runs, caps)
         })
         .collect())
 }
@@ -132,18 +150,44 @@ fn tokens(tokens: &Value) -> Vec<TokenSpan> {
         .collect()
 }
 
-/// The runs of `line` as text and class, without the line's trailing
-/// whitespace.
-fn trimmed(line: &Line) -> Vec<(&str, &str)> {
-    let mut runs: Vec<(&str, &str)> = line
+/// The candidate URI of each link of `document`, by the link's id: the
+/// target itself when it has a scheme, the `file://` URI of the path it
+/// names otherwise, a relative one taken from the document's directory
+/// (`hyperlink::candidate`). A footnote's target is an id, not a place,
+/// and has none.
+fn link_uris(document: &Document) -> HashMap<&str, String> {
+    let directory = std::path::absolute(&document.path)
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf))
+        .unwrap_or_default();
+    let host = hyperlink::hostname();
+    document
+        .links()
+        .filter(|link| {
+            matches!(
+                link.kind,
+                LinkKind::Explicit | LinkKind::Reference | LinkKind::Autolink
+            )
+        })
+        .filter_map(|link| {
+            let uri = hyperlink::candidate(&link.target, &directory, host)?;
+            Some((link.id.as_str(), uri))
+        })
+        .collect()
+}
+
+/// The runs of `line` as text, class and link id, without the line's
+/// trailing whitespace.
+fn trimmed(line: &Line) -> Vec<(&str, &str, Option<&str>)> {
+    let mut runs: Vec<_> = line
         .runs
         .iter()
-        .map(|run| (run.text.as_str(), run.class.as_str()))
+        .map(|run| (run.text.as_str(), run.class.as_str(), run.link.as_deref()))
         .collect();
-    while let Some((text, class)) = runs.pop() {
+    while let Some((text, class, link)) = runs.pop() {
         let text = text.trim_end();
         if !text.is_empty() {
-            runs.push((text, class));
+            runs.push((text, class, link));
             break;
         }
     }
