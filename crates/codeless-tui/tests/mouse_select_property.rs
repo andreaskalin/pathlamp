@@ -1,7 +1,7 @@
 //! Selecting with the mouse over random documents: for any drag between
 //! two cells that both map to a source position, the selection is
-//! exactly the source between the two mapped offsets, widened to
-//! cluster boundaries, and so a substring of the document's source; the
+//! exactly the source from the cluster under the lower mapped offset to
+//! the end of the cluster under the higher one, and so a substring of the document's source; the
 //! release copies that text and ends the selection.
 //!
 //! Documents are made of paragraphs, headings, lists, tables and code
@@ -67,8 +67,9 @@ fn floor(bounds: &[usize], at: usize) -> usize {
     *bounds.iter().rev().find(|&&b| b <= at).unwrap()
 }
 
-fn ceil(bounds: &[usize], at: usize) -> usize {
-    *bounds.iter().find(|&&b| b >= at).unwrap()
+/// The end of the cluster that starts at or contains `at`.
+fn after(bounds: &[usize], at: usize) -> usize {
+    *bounds.iter().find(|&&b| b > at).unwrap()
 }
 
 proptest! {
@@ -103,26 +104,24 @@ proptest! {
 
         motion(&mut view, from, to);
 
-        if lo == hi {
-            prop_assert_eq!(selected(&mut view), None, "{:?} {:?}", from, to);
-            release(&mut view, from, to);
-            prop_assert!(copied().is_empty());
-            return Ok(());
-        }
         let (start, end) = sel_range(&mut view).expect("a selection");
         let bounds: Vec<usize> = doc
             .grapheme_indices(true)
             .map(|(i, _)| i)
             .chain([doc.len()])
             .collect();
-        prop_assert_eq!((start, end), (floor(&bounds, lo), ceil(&bounds, hi)),
+        prop_assert_eq!((start, end), (floor(&bounds, lo), after(&bounds, hi)),
             "offsets {}..{} from {:?} to {:?} in {:?}", lo, hi, from, to, doc);
         let text = selected(&mut view).unwrap();
         prop_assert_eq!(&text, &doc[start..end]);
         prop_assert!(doc.contains(&text));
 
         release(&mut view, from, to);
-        prop_assert_eq!(copied(), vec![text]);
+        if from == to {
+            prop_assert!(copied().is_empty());
+        } else {
+            prop_assert_eq!(copied(), vec![text]);
+        }
         prop_assert_eq!(selected(&mut view), None);
     }
 }

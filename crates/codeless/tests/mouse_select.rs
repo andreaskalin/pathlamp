@@ -143,7 +143,7 @@ fn a_press_motion_and_release_written_to_the_terminal_copy_the_dragged_text() {
 
     send(&harness, &format!("{PRESS}{MOTION}{RELEASE}"));
 
-    assert_eq!(scratch.handed(), b"beta ");
+    assert_eq!(scratch.handed(), b"beta g");
     scratch.until(|| scratch.selected("s1").is_none(), "the selection ends");
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
@@ -157,7 +157,7 @@ fn while_the_button_is_held_the_selection_follows_the_pointer_and_nothing_is_cop
     send(&harness, &format!("{PRESS}{MOTION}"));
 
     scratch.until(
-        || scratch.selected("s2").as_deref() == Some("beta "),
+        || scratch.selected("s2").as_deref() == Some("beta g"),
         "the selection follows",
     );
     std::thread::sleep(Duration::from_millis(300));
@@ -166,7 +166,7 @@ fn while_the_button_is_held_the_selection_follows_the_pointer_and_nothing_is_cop
         "nothing is copied before the release"
     );
     send(&harness, RELEASE);
-    assert_eq!(scratch.handed(), b"beta ");
+    assert_eq!(scratch.handed(), b"beta g");
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
 }

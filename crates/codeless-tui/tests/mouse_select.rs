@@ -10,11 +10,11 @@
 //!
 //! Decisions where the story is silent (each is pinned by a test here):
 //!
-//! * The selection is the source between the two mapped offsets, the
-//!   lower one up to but not including the higher one: the cell under
-//!   the pointer when dragging forward, or the cell the press was on
-//!   when dragging back, is not in it. This is `sel.set`'s range from
-//!   the anchor to the position, as the story has it.
+//! * The selection includes the characters at both ends, whichever way
+//!   the drag goes: from the start of the grapheme cluster under the
+//!   lower of the two cells to the end of the cluster under the higher
+//!   one (as the keyboard's `v` is inclusive). Both cells of a wide
+//!   character count as that character.
 //! * A cell that shows nothing of the source stands for the nearest
 //!   position on its row: the row's start for a gutter cell, its end
 //!   (before the line end) for space right of the text; a row with no
@@ -22,7 +22,10 @@
 //! * A drag that starts outside the document area does not select; one
 //!   that starts in it and moves outside is clamped to the document
 //!   area. Dragging does not scroll.
-//! * A motion back to the press cell selects nothing.
+//! * A motion back to the press cell leaves that one character selected
+//!   while the button is held; the release there is a click, which
+//!   clears the selection and copies nothing. Two different cells of
+//!   one wide character are a drag over that character.
 
 mod mouse_common;
 mod mouse_select_common;
@@ -31,6 +34,7 @@ use codeless_tui::mouse::{Hit, hit, source_offset};
 use codeless_tui::{EventLoop, Viewing};
 use mouse_select_common::*;
 use serde_json::json;
+use unicode_segmentation::UnicodeSegmentation;
 
 const UNKNOWN_METHOD: i64 = -32601;
 const NO_SELECTION: i64 = 1002;
@@ -42,6 +46,17 @@ const NUMBERED: &str = "alpha\nbeta\ngamma\ndelta\n";
 fn find(text: &str, needle: &str) -> usize {
     text.find(needle)
         .unwrap_or_else(|| panic!("{needle:?} is not in {text:?}"))
+}
+
+/// The source from the cluster under the lower of offsets `a` and `b`
+/// to the end of the cluster under the higher one.
+fn span(text: &str, a: usize, b: usize) -> &str {
+    let (lo, hi) = (a.min(b), a.max(b));
+    let end = text[hi..]
+        .graphemes(true)
+        .next()
+        .map_or(hi, |g| hi + g.len());
+    &text[lo..end]
 }
 
 fn no_selection(view: &mut EventLoop) {
@@ -81,8 +96,8 @@ fn dragging_down_a_numbered_code_block_selects_the_code_and_no_number_or_frame()
 
     motion(&mut view, from, to);
 
-    let wanted = &CODE[find(CODE, "fn main")..find(CODE, "println")];
-    assert_eq!(wanted, "fn main() {\n    let x = 1;\n    ");
+    let wanted = span(CODE, find(CODE, "fn main"), find(CODE, "println"));
+    assert_eq!(wanted, "fn main() {\n    let x = 1;\n    p");
     let got = selected(&mut view).expect("a selection");
     assert_eq!(got, wanted);
     for frame in ['┌', '│', '└', '─'] {
@@ -102,9 +117,9 @@ fn dragging_down_a_numbered_source_file_selects_the_source_and_no_line_number() 
 
     motion(&mut view, from, to);
 
-    assert_eq!(selected(&mut view).as_deref(), Some("alpha\nbeta\nga"));
+    assert_eq!(selected(&mut view).as_deref(), Some("alpha\nbeta\ngam"));
     release(&mut view, from, to);
-    assert_eq!(copied(), ["alpha\nbeta\nga"]);
+    assert_eq!(copied(), ["alpha\nbeta\ngam"]);
 }
 
 #[test]
@@ -116,7 +131,7 @@ fn a_drag_that_starts_in_the_number_gutter_starts_at_the_start_of_its_row() {
 
     motion(&mut view, (1, row), to);
 
-    assert_eq!(selected(&mut view).as_deref(), Some("beta\ngamma\n"));
+    assert_eq!(selected(&mut view).as_deref(), Some("beta\ngamma\nd"));
 }
 
 // ----- acceptance 2: one cell
@@ -150,15 +165,19 @@ fn a_press_and_release_on_a_link_with_a_selection_clears_it_and_follows_nothing(
 }
 
 #[test]
-fn a_drag_that_comes_back_to_its_press_cell_selects_nothing_and_copies_nothing() {
+fn a_drag_that_comes_back_to_its_press_cell_selects_one_character_until_the_release_clears_it() {
     let mut view = selecting(WORDS, "doc.txt", 40, 12);
     let from = cell_of(&mut view, "beta", 0);
     let away = cell_of(&mut view, "gamma", 0);
 
     motion(&mut view, from, away);
-    assert!(selected(&mut view).is_some(), "the drag selects while away");
+    assert_eq!(selected(&mut view).as_deref(), Some("beta g"));
     motion(&mut view, from, from);
-    no_selection(&mut view);
+    assert_eq!(
+        selected(&mut view).as_deref(),
+        Some("b"),
+        "while held on the press cell, that one character"
+    );
     release(&mut view, from, from);
 
     no_selection(&mut view);
@@ -166,7 +185,7 @@ fn a_drag_that_comes_back_to_its_press_cell_selects_nothing_and_copies_nothing()
 }
 
 #[test]
-fn two_cells_of_one_wide_character_are_the_same_position_and_nothing_is_copied() {
+fn two_cells_of_one_wide_character_are_a_drag_over_that_character_and_it_is_copied() {
     let text = "日本語 text\nsecond\n";
     let mut view = selecting(text, "doc.txt", 40, 12);
     let (col, row) = cell_of(&mut view, "日", 0);
@@ -179,10 +198,74 @@ fn two_cells_of_one_wide_character_are_the_same_position_and_nothing_is_copied()
     set(&mut view, 15, 21);
 
     motion(&mut view, (col, row), (col + 1, row));
+    assert_eq!(selected(&mut view).as_deref(), Some("日"));
     release(&mut view, (col, row), (col + 1, row));
 
+    assert_eq!(copied(), ["日"]);
     no_selection(&mut view);
-    assert!(copied().is_empty(), "{:?}", copied());
+}
+
+#[test]
+fn a_press_and_release_on_one_cell_of_a_wide_character_is_a_click_and_copies_nothing() {
+    let mut view = selecting("日本語 text\n", "doc.txt", 40, 12);
+    set(&mut view, 0, 3);
+    let at = cell_of(&mut view, "日", 0);
+    release(&mut view, at, at);
+    assert!(copied().is_empty());
+    no_selection(&mut view);
+}
+
+#[test]
+fn the_highlight_covers_both_cells_of_a_wide_character_at_either_end() {
+    let mut view = selecting("日本 x\nsecond\n", "doc.txt", 40, 12);
+    let (col, row) = cell_of(&mut view, "日", 0);
+    // The second cell of 日 to the first cell of 本: both characters.
+    motion(&mut view, (col + 1, row), (col + 2, row));
+    assert_eq!(selected(&mut view).as_deref(), Some("日本"));
+    assert_eq!(
+        highlight(&view, 40, 12),
+        (col..col + 4).map(|c| (c, row)).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn a_drag_selects_the_same_as_the_keyboards_character_selection_in_both_directions() {
+    // The keyboard path is inclusive: `sel.start mode=char` at the
+    // cursor, `sel.extend` to the offset of the other character.
+    for (from_needle, to_needle) in [("alpha", "third"), ("third", "alpha"), ("second", "third")] {
+        let (a, b) = (find(WORDS, from_needle), find(WORDS, to_needle));
+        let mut keys = selecting(WORDS, "doc.txt", 40, 12);
+        let line = WORDS[..a].matches('\n').count() + 1;
+        ok(&mut keys, "view.cursor", json!({ "line": line }));
+        ok(&mut keys, "sel.start", json!({"mode": "char"}));
+        ok(&mut keys, "sel.extend", json!({"to": {"offset": b}}));
+        let by_keys = (selected(&mut keys), sel_range(&mut keys));
+        assert_eq!(
+            by_keys.0.as_deref(),
+            Some(span(WORDS, a, b)),
+            "{from_needle} {to_needle}"
+        );
+
+        let mut mouse_view = selecting(WORDS, "doc.txt", 40, 12);
+        let from = cell_of(&mut mouse_view, from_needle, 0);
+        let to = cell_of(&mut mouse_view, to_needle, 0);
+        motion(&mut mouse_view, from, to);
+        assert_eq!(
+            (selected(&mut mouse_view), sel_range(&mut mouse_view)),
+            by_keys,
+            "{from_needle} {to_needle}"
+        );
+    }
+}
+
+#[test]
+fn a_selection_across_an_empty_line_includes_the_line_ends_between_the_two_cells() {
+    let text = "one\n\ntwo\n";
+    let mut view = selecting(text, "doc.txt", 40, 12);
+    let from = cell_of(&mut view, "one", 2);
+    let to = cell_of(&mut view, "two", 0);
+    motion(&mut view, from, to);
+    assert_eq!(selected(&mut view).as_deref(), Some("e\n\nt"));
 }
 
 // ----- acceptance 3: release copies
@@ -195,7 +278,7 @@ fn releasing_after_a_drag_hands_clip_copy_the_dragged_text_and_ends_the_selectio
 
     drag(&mut view, from, to);
 
-    assert_eq!(copied(), ["beta "]);
+    assert_eq!(copied(), ["beta g"]);
     no_selection(&mut view);
 }
 
@@ -208,7 +291,7 @@ fn the_message_line_says_how_much_was_copied() {
 
     drag(&mut view, from, to);
 
-    let wanted = &WORDS[..find(WORDS, "second")];
+    let wanted = span(WORDS, 0, find(WORDS, "second"));
     assert_eq!(copied(), [wanted]);
     let message = status_line(&mut view);
     assert!(
@@ -226,7 +309,7 @@ fn nothing_is_copied_while_the_button_is_still_held_and_the_selection_follows_th
 
     motion(&mut view, from, to);
 
-    assert_eq!(selected(&mut view).as_deref(), Some("beta "));
+    assert_eq!(selected(&mut view).as_deref(), Some("beta g"));
     assert!(copied().is_empty());
 }
 
@@ -238,7 +321,7 @@ fn a_drag_whose_motion_was_never_reported_selects_and_copies_the_same() {
 
     drag_jump(&mut view, from, to);
 
-    let wanted = &WORDS[find(WORDS, "beta")..find(WORDS, "line")];
+    let wanted = span(WORDS, find(WORDS, "beta"), find(WORDS, "line"));
     assert_eq!(copied(), [wanted]);
     no_selection(&mut view);
 }
@@ -253,7 +336,7 @@ fn a_second_drag_after_a_copy_copies_again() {
     drag(&mut view, alpha, beta);
     drag(&mut view, beta, gamma);
 
-    assert_eq!(copied(), ["alpha ", "beta "]);
+    assert_eq!(copied(), ["alpha b", "beta g"]);
 }
 
 #[test]
@@ -266,7 +349,7 @@ fn a_refused_copy_leaves_the_selection_and_the_message_line_shows_the_refusal() 
     drag(&mut view, from, to);
 
     assert!(copied().is_empty());
-    assert_eq!(selected(&mut view).as_deref(), Some("beta "));
+    assert_eq!(selected(&mut view).as_deref(), Some("beta g"));
     let message = status_line(&mut view);
     assert!(
         message.contains("the text is more than one copy takes"),
@@ -310,10 +393,10 @@ fn a_drag_across_a_wide_tables_column_separators_leaves_the_separators_out() {
     motion(&mut view, from, to);
 
     let got = selected(&mut view).unwrap();
-    assert_eq!(got, &WIDE[a..b]);
+    assert_eq!(got, span(WIDE, a, b));
     assert!(!got.contains('│'), "{got:?}");
     release(&mut view, from, to);
-    assert_eq!(copied(), [&WIDE[a..b]]);
+    assert_eq!(copied(), [span(WIDE, a, b)]);
 }
 
 #[test]
@@ -326,12 +409,12 @@ fn scrolled_sideways_a_drag_selects_the_cells_as_drawn_across_the_frozen_column(
 
     motion(&mut view, from, to);
 
-    let wanted = &WIDE[find(WIDE, "row1-aaaa")..find(WIDE, "c2-ccc")];
+    let wanted = span(WIDE, find(WIDE, "row1-aaaa"), find(WIDE, "c2-ccc"));
     assert_eq!(selected(&mut view).as_deref(), Some(wanted));
 
     let scrolled_from = cell_of(&mut view, "c1-c", 0);
     motion(&mut view, scrolled_from, to);
-    let wanted = &WIDE[find(WIDE, "c1-ccc")..find(WIDE, "c2-ccc")];
+    let wanted = span(WIDE, find(WIDE, "c1-ccc"), find(WIDE, "c2-ccc"));
     assert_eq!(selected(&mut view).as_deref(), Some(wanted));
 }
 
@@ -345,13 +428,21 @@ fn after_each_motion_the_selection_is_the_range_from_the_press_to_the_pointer() 
         let to = cell_of(&mut view, needle, 0);
         motion(&mut view, from, to);
         let (a, b) = (find(WORDS, "beta"), find(WORDS, needle));
-        assert_eq!(sel_range(&mut view), Some((a.min(b), a.max(b))), "{needle}");
+        assert_eq!(
+            sel_range(&mut view),
+            Some((a.min(b), a.max(b) + 1)),
+            "{needle}"
+        );
     }
     for needle in ["alpha", "second"] {
         let to = cell_of(&mut view, needle, 0);
         motion(&mut view, from, to);
         let (a, b) = (find(WORDS, "beta"), find(WORDS, needle));
-        assert_eq!(sel_range(&mut view), Some((a.min(b), a.max(b))), "{needle}");
+        assert_eq!(
+            sel_range(&mut view),
+            Some((a.min(b), a.max(b) + 1)),
+            "{needle}"
+        );
     }
 }
 
@@ -359,7 +450,7 @@ fn after_each_motion_the_selection_is_the_range_from_the_press_to_the_pointer() 
 fn dragging_up_or_left_gives_the_same_text_as_dragging_down_or_right() {
     for (first, second) in [("beta", "line"), ("beta", "alpha"), ("ends", "gamma")] {
         let (a, b) = (find(WORDS, first), find(WORDS, second));
-        let wanted = &WORDS[a.min(b)..a.max(b)];
+        let wanted = span(WORDS, a, b);
         let mut results = Vec::new();
         for backwards in [false, true] {
             let mut view = selecting(WORDS, "doc.txt", 40, 12);
@@ -387,10 +478,10 @@ fn the_highlight_covers_exactly_the_cells_of_the_selected_text() {
 
     motion(&mut view, from, to);
 
-    // "beta gamma delta" to the end of the first row, "second " on the next.
+    // "beta gamma delta" to the end of the first row, "second l" on the next.
     let first_row = from.1;
     let mut wanted: Vec<Cell> = (from.0..=22).map(|col| (col, first_row)).collect();
-    wanted.extend((1..=7).map(|col| (col, first_row + 1)));
+    wanted.extend((1..=8).map(|col| (col, first_row + 1)));
     assert_eq!(highlight(&view, 40, 12), wanted);
 }
 
@@ -402,11 +493,11 @@ fn the_highlight_follows_the_pointer_back_and_forth() {
     let alpha = cell_of(&mut view, "alpha", 0);
 
     motion(&mut view, from, gamma);
-    assert_eq!(highlight(&view, 40, 12).len(), 5);
+    assert_eq!(highlight(&view, 40, 12).len(), 6);
     motion(&mut view, from, alpha);
     assert_eq!(
         highlight(&view, 40, 12),
-        (alpha.0..from.0)
+        (alpha.0..=from.0)
             .map(|col| (col, from.1))
             .collect::<Vec<_>>()
     );
@@ -421,7 +512,7 @@ fn a_drag_replaces_a_selection_made_with_the_keyboard() {
 
     motion(&mut view, from, to);
 
-    assert_eq!(selected(&mut view).as_deref(), Some("gamma "));
+    assert_eq!(selected(&mut view).as_deref(), Some("gamma d"));
 }
 
 #[test]
@@ -433,7 +524,7 @@ fn a_drag_that_starts_on_a_link_selects_and_follows_nothing() {
     drag(&mut view, from, to);
 
     assert_eq!(current(&mut view), "start.md");
-    assert_eq!(copied(), ["go and "]);
+    assert_eq!(copied(), ["go and w"]);
 }
 
 // ----- cells that show nothing of the source
@@ -458,7 +549,7 @@ fn a_drag_that_starts_in_space_right_of_a_short_line_starts_at_its_end() {
 
     motion(&mut view, (35, row), to);
 
-    assert_eq!(selected(&mut view).as_deref(), Some("\ngamma\n"));
+    assert_eq!(selected(&mut view).as_deref(), Some("a\ngamma\nd"));
 }
 
 #[test]
@@ -550,9 +641,9 @@ fn a_drag_that_ends_over_a_pane_is_clamped_to_the_documents_first_column() {
 fn what_a_drag_copies_is_what_doc_text_returns_for_the_range_and_holds_no_control() {
     let text = "x\u{1b}[31mred\u{7}bell\u{85}c1\u{202e}rtl end\nsecond line\nthird\n";
     let mut view = selecting(text, "doc.txt", 60, 12);
-    let from = cell_of(&mut view, "x", 0);
+    let from = (1, 2);
     let to = cell_of(&mut view, "third", 0);
-    let end = find(text, "third");
+    let end = find(text, "third") + 1;
 
     drag(&mut view, from, to);
 
