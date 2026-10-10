@@ -73,11 +73,10 @@ fn document(url: &str) -> PathBuf {
     start
 }
 
-fn viewing_with(
-    extensions: &[fn(&mut Registry) -> Result<(), RegisterError>],
-    url: &str,
-    open: &str,
-) -> (EventLoop, PathBuf) {
+/// What a session is extended with.
+type Extension = fn(&mut Registry) -> Result<(), RegisterError>;
+
+fn viewing_with(extensions: &[Extension], url: &str, open: &str) -> (EventLoop, PathBuf) {
     COPIED.with(|c| c.borrow_mut().clear());
     let caps = detect(&|_| None, &Overrides::default()).caps;
     let session = Session::with_extensions(extensions);
