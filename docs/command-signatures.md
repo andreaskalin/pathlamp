@@ -32,6 +32,10 @@ passed to the bound command as `count`. If the binding already gives a
 `count`, the two are multiplied: with `k` bound to
 `view.scroll unit=line count=-1`, typing `5 k` scrolls up five lines.
 A command whose parameters have no `count` gets none: `5 q` quits.
+A digit that the context in effect binds as a single key, directly or
+through a `<char>` row, is that key and starts no count: digits typed
+in the prompt, in a hint label or to answer a question are digits
+(keys 1, digits-in-text-contexts).
 
 Two targets of `view.goto` take a position, not a repetition:
 `target=percent` and `target=line` read `value`. For these, a typed

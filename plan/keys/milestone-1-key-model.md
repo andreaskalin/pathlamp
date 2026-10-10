@@ -42,5 +42,6 @@ codeless run keys.effective context=document | jq -r '.bindings[] | "\(.keys)\t\
 * [x] [Contexts](milestone-1-key-model/contexts.md) — 3 pts
 * [x] [Layers](milestone-1-key-model/layers.md) — 5 pts
 * [x] [Feeding keys for tests](milestone-1-key-model/feed.md) — 2 pts
+* [ ] [A digit typed where text is typed is a digit](milestone-1-key-model/digits-in-text-contexts.md) — 2 pts (bug, 2026-10-10)
 
-Total: 18 pts
+Total: 20 pts

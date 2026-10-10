@@ -67,7 +67,7 @@ Design stances:
 
 ## Milestones
 
-* [x] **Milestone 1 — Key model** ([milestone-1-key-model.md](milestone-1-key-model.md)) — 18 pts
+* [x] **Milestone 1 — Key model** ([milestone-1-key-model.md](milestone-1-key-model.md)) — 20 pts
   Keys, sequences, counts, contexts and layered resolution as a pure
   library, with the runtime commands (`keys.effective`, `keys.bind`,
   `keys.unbind`, `keys.profile`, `keys.feed`) that expose it.
