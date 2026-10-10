@@ -20,6 +20,16 @@ text has no line numbers and no frame.
 
 ⚠️ Andreas runs this demo on the real chain.
 
+**Open, for Andreas (found by `select-mode`, 2026-10-10):** the view
+has a cursor line and no cursor column, and there are no word or
+character motions. A selection made with `v` and motions is therefore
+line-granular (its free end is the start of the cursor's line);
+character precision exists through `sel.extend`, `sel.set` and, later,
+the mouse. The demo's "select three words with the keyboard" needs a
+column cursor and motions for it (`h`/`l`/`w`/`b` in vi are taken or
+free in different ways: `w` is "next pane"). That is a design decision
+and a story of its own, not planned yet.
+
 ## Design notes (apply to all stories)
 
 * **Selection lives in source positions.** A selection is a `Range`

@@ -331,7 +331,9 @@ Platforms:
   string** in the same syntax `codeless ctl` accepts.
 - Contexts: `document`, `toc`, `dir`, `results`, `prompt`, `hints`,
   `select`, `help` (the document area showing the `help` document;
-  falls through to `document`; P43).
+  falls through to `document`; P43). `toc`, `dir`, `results`, `help`
+  and `select` fall through to `document`, so motions work in them;
+  `prompt` and `hints` fall through nowhere.
 - Layers, later wins: `base` → profile (`vi`, `emacs`, `less`) → user.
 - Profiles are data: TOML files in `crates/codeless-keymap/profiles/`,
   embedded in the binary.

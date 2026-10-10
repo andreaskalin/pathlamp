@@ -30,6 +30,23 @@ selected.
   policy (`term/milestone-3`); this story does not duplicate that
   logic, only decides what text to send.
 
+* **Sanitising (orchestrator, 2026-10-10; split roles for this
+  story).** `select-mode` left `sel.get`'s text as the raw source
+  slice: a control character in the file is returned as it is. Text
+  that goes to a clipboard is pasted into shells and editors, so it
+  is sanitised like everything else that leaves a document: `sel.get`
+  and every `sel.yank` target return and copy what `doc.text
+  range=…` returns for the range (the client dispatches `doc.text`;
+  `codeless-tui` gains no dependency on `codeless-text`). Line ends
+  and tabs stay; escape, the other C0 and C1 controls and what
+  `doc.text` already replaces do not reach the clipboard.
+* After a yank of the selection the selection ends (as vi's `y`
+  does), and the message line says how much was copied, or shows
+  `clip.copy`'s refusal.
+* `sel.yank` is a client command like the other `sel.*`
+  (`crates/codeless-tui/src/selection.rs`), not a core handler: the
+  selection is view state.
+
 ## Acceptance criteria
 
 - [ ] `dispatch("sel.yank", {target:"selection"})` with an active
@@ -43,10 +60,15 @@ selected.
       line.
 - [ ] `dispatch("sel.yank", {target:"selection"})` with no selection
       active returns error 1002 rather than copying an empty string.
+- [ ] From a file holding ESC, BEL, C1 controls and a bidi override
+      inside the selected range, `sel.get`'s text and the text every
+      `sel.yank` target hands to `clip.copy` hold none of them, and
+      equal `doc.text` of the same range.
+- [ ] After `sel.yank target=selection` no selection is active.
 
 ## Execution notes
 
 * **Crates:** codeless-core (`sel.yank` handler, calling `clip.copy`).
 * **Commands:** sel.yank.
 * **Depends on:** select-mode; term/milestone-3 (clip.copy).
-* **Model:** sonnet.
+* **Model:** sonnet (split roles: sanitising).
