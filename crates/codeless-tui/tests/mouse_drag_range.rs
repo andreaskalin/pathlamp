@@ -220,3 +220,67 @@ fn there_is_no_range_in_the_record_view_or_in_an_empty_document() {
     let mut view = viewer("", "empty.txt", 40, 12);
     assert_eq!(range(&mut view, (3, 3), (20, 5)), None);
 }
+
+const TABLE: &str = "| aa | bb |\n|---|---|\n| cc | dd |\n\nafter\n";
+
+/// A viewer on [`TABLE`], and the cell of the first `a` of `aa`: the
+/// row reads ` aa │ bb`, so the separator is three cells right of it,
+/// with a blank cell on either side, and `bb` starts five cells right.
+fn table() -> (EventLoop, (u16, u16)) {
+    let mut view = viewer(TABLE, "table.md", 40, 12);
+    let (col, row) = cell_of(&mut view, "aa", 0);
+    assert_eq!(cell_of(&mut view, "│", 0), (col + 3, row));
+    assert_eq!(cell_of(&mut view, "bb", 0), (col + 5, row));
+    for blank in [col + 2, col + 3, col + 4] {
+        assert_eq!(source_offset(view.view_mut(), blank, row), None);
+    }
+    (view, (col, row))
+}
+
+#[test]
+fn a_separator_at_the_end_the_drag_starts_from_is_the_character_right_of_it() {
+    let (mut view, (col, row)) = table();
+    for separator in [col + 2, col + 3, col + 4] {
+        // To the second `b`, and the same drag the other way round.
+        let (first, last) = ((separator, row), (col + 6, row));
+        assert_eq!(text(TABLE, &mut view, first, last), "bb", "{separator}");
+        assert_eq!(text(TABLE, &mut view, last, first), "bb", "{separator}");
+    }
+}
+
+#[test]
+fn a_separator_at_the_end_the_drag_stops_at_is_the_character_left_of_it() {
+    let (mut view, (col, row)) = table();
+    for separator in [col + 2, col + 3, col + 4] {
+        let (first, last) = ((col, row), (separator, row));
+        assert_eq!(text(TABLE, &mut view, first, last), "aa", "{separator}");
+        assert_eq!(text(TABLE, &mut view, last, first), "aa", "{separator}");
+    }
+}
+
+#[test]
+fn a_separator_at_either_end_of_a_drag_over_several_rows_takes_no_character_beyond_the_pointer() {
+    let (mut view, (col, row)) = table();
+    let (_, below) = cell_of(&mut view, "cc", 0);
+    let (bb, cc) = (TABLE.find("bb").unwrap(), TABLE.find("cc").unwrap());
+    let first = (col + 3, row);
+    let last = (col + 3, below);
+    assert_eq!(range(&mut view, first, last), Some((bb, cc + 2)));
+    assert_eq!(range(&mut view, last, first), Some((bb, cc + 2)));
+}
+
+#[test]
+fn a_drag_between_two_cells_of_one_separator_has_no_range() {
+    let (mut view, (col, row)) = table();
+    assert_eq!(range(&mut view, (col + 2, row), (col + 4, row)), None);
+    assert_eq!(range(&mut view, (col + 4, row), (col + 2, row)), None);
+    assert_eq!(range(&mut view, (col + 2, row), (col + 3, row)), None);
+}
+
+#[test]
+fn one_cell_of_a_separator_is_the_character_left_of_it() {
+    let (mut view, (col, row)) = table();
+    let at = (col + 3, row);
+    let a = TABLE.find("aa").unwrap() + 1;
+    assert_eq!(range(&mut view, at, at), Some((a, a + 1)));
+}
