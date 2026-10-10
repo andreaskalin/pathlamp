@@ -263,7 +263,8 @@ impl Ctx<'_> {
         // and `b` are character boundaries, so the slices below are safe.
         debug_assert!(s.is_char_boundary(b.min(s.len())));
         let b = b.min(s.len());
-        let from = s[..b].rfind(['\n', '\r']).map_or(0, |i| i + 1).max(lo);
+        // Start at the line ending before the line, if any: `text` has none.
+        let from = s[..b].rfind(['\n', '\r']).unwrap_or(0).max(lo);
         let to = s[b..].find(['\n', '\r']).map_or(s.len(), |i| b + i).min(hi);
         let mut best: Option<usize> = None;
         let mut at = from;
