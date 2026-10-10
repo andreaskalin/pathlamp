@@ -300,11 +300,13 @@ impl<'a> Builder<'a> {
             (open.col, open.last.clone())
         };
         let (text, width, last) = self.measure(g, col, &last);
+        let alone = self.measure(g, 0, "").1;
         let open = self.open.as_mut().expect("a line is open");
         open.last = last;
         open.items.push(Item {
             text,
             width,
+            alone,
             source,
             class: class.to_string(),
             link: link.map(str::to_string),

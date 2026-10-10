@@ -18,6 +18,9 @@
 //! * A word wider than a whole line is broken at unit (grapheme)
 //!   boundaries: the units that fit stay, the next unit starts a new line.
 //!   A unit too wide for the line moves to the next line whole.
+//! * A unit that joined the grapheme before it (a spacing mark after
+//!   markup) and is moved to a line of its own is measured again as the
+//!   first unit of that line, so it has cells there to map.
 //! * The one case a line is wider than the width: a line's first unit
 //!   is placed even if it is wider than the room (a 2-wide grapheme at
 //!   width 1, or any text when the prefix is as wide as the width). Every
@@ -38,8 +41,11 @@ use std::ops::Range;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Item {
     pub text: String,
-    /// Display cells.
+    /// Display cells added to the line it was collected on.
     pub width: usize,
+    /// Display cells it has at the start of a line, without the
+    /// grapheme before it to join.
+    pub alone: usize,
     pub source: Range<usize>,
     pub class: String,
     pub link: Option<String>,
@@ -84,7 +90,10 @@ impl Wrapper {
         self.has_word = false;
     }
 
-    fn place(&mut self, item: Item) {
+    fn place(&mut self, mut item: Item) {
+        if self.cur.is_empty() {
+            item.width = item.alone;
+        }
         self.cur_width += item.width;
         self.cur.push(item);
     }
