@@ -114,8 +114,8 @@ impl FrontEnd for Client {
             view.set_background(background);
         }
         let size = view.size().expect("attached in resize");
-        let buffer = view::render(view, size);
-        Client::present(self, buffer, full)
+        let screen = view::render_screen(view, size);
+        Client::present(self, screen, full)
     }
 }
 

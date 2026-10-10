@@ -26,6 +26,7 @@
 //! * [`prompt`]: the prompt's line, and `prompt.edit` that edits it.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
 //! * `resize`: `view.resize`, the virtual client's size.
+//! * [`screen`]: a rendered screen, the cells and the link of each.
 //! * `style`: theme styles into ratatui cell styles and back.
 //! * [`front_end`]: the clients plugged into the core's main loop
 //!   (`codeless_core::runtime`), and [`EventLoop`], that loop with a
@@ -53,6 +54,7 @@ pub mod prompt;
 mod record;
 mod redraw;
 mod resize;
+pub mod screen;
 mod search_marks;
 mod status;
 mod style;
@@ -65,4 +67,5 @@ pub use codeless_core::runtime::Turn;
 pub use front_end::{Event, EventLoop, Viewing};
 pub use hints::DEFAULT_ALPHABET;
 pub use prompt::{PromptKind, PromptState};
+pub use screen::Screen;
 pub use view::{Size, ViewState, register};

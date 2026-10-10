@@ -1,13 +1,16 @@
 //! Clients: where the view's frames go.
 //!
-//! A [`Client`] is given each new frame as a ratatui [`Buffer`] and
-//! turns it into `codeless_term::frame` calls: on a full redraw the
-//! screen is cleared and every cell written; otherwise only the cells
-//! that differ from the frame shown before, from ratatui's diff. Cells
-//! are grouped into runs of one style on one row, one
-//! [`Frame::put`](codeless_term::frame::Frame::put) each. The
-//! synchronised-output brackets, style degradation and the escape bytes
-//! themselves are `codeless-term`'s.
+//! A [`Client`] is given each new frame as a [`Screen`], a ratatui
+//! buffer and the link of each cell, and turns it into
+//! `codeless_term::frame` calls: on a full redraw the screen is cleared
+//! and every cell written; otherwise only the cells that differ from
+//! the frame shown before, from ratatui's diff. Cells are grouped into
+//! runs of one style and one link on one row, one
+//! [`Frame::put`](codeless_term::frame::Frame::put) each, or one
+//! [`Frame::put_link`](codeless_term::frame::Frame::put_link) for a
+//! link's. The synchronised-output brackets, style degradation, whether
+//! a link is a hyperlink and the escape bytes themselves are
+//! `codeless-term`'s.
 //!
 //! The two kinds of client share all of that and differ only in where
 //! the bytes go:
@@ -29,6 +32,7 @@ use codeless_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
 
 use crate::Size;
+use crate::screen::Screen;
 use crate::style::theme_style;
 
 /// One redraw of the virtual client.
@@ -53,7 +57,7 @@ pub struct Client {
     output: Output,
     /// The frame on the screen, or `None` when nothing may be assumed
     /// about the screen.
-    shown: Option<Buffer>,
+    shown: Option<Screen>,
 }
 
 impl Client {
@@ -102,7 +106,7 @@ impl Client {
     /// `Caps` as `codeless_term::frame` degrades it. `None` when nothing
     /// is known to be on the screen, or the cell is outside it.
     pub fn style_at(&self, x: u16, y: u16) -> Option<ThemeStyle> {
-        let cell = self.shown.as_ref()?.cell((x, y))?;
+        let cell = self.shown.as_ref()?.buffer.cell((x, y))?;
         Some(degrade(&theme_style(cell), &self.caps).style)
     }
 
@@ -128,11 +132,15 @@ impl Client {
     /// Shows `next`. `full` asks for a full redraw, as after a resume;
     /// it is also one when nothing was shown before or the size changed.
     /// A frame without changes writes nothing.
-    pub fn present(&mut self, next: Buffer, full: bool) -> io::Result<()> {
-        let shown = self.shown.take().filter(|shown| shown.area == next.area);
+    pub fn present(&mut self, next: impl Into<Screen>, full: bool) -> io::Result<()> {
+        let next = next.into();
+        let shown = self
+            .shown
+            .take()
+            .filter(|shown| shown.buffer.area == next.buffer.area);
         let (full, runs) = match shown {
-            Some(shown) if !full => (false, runs(shown.diff(&next))),
-            _ => (true, runs(all_cells(&next))),
+            Some(shown) if !full => (false, runs(shown.buffer.diff(&next.buffer), &next)),
+            _ => (true, runs(all_cells(&next.buffer), &next)),
         };
         if runs.is_empty() {
             self.shown = Some(next);
@@ -142,8 +150,10 @@ impl Client {
             if full {
                 frame.clear()?;
             }
-            runs.iter()
-                .try_for_each(|run| frame.put(run.x, run.y, &run.text, &run.style))
+            runs.iter().try_for_each(|run| match &run.link {
+                Some(uri) => frame.put_link(run.x, run.y, &run.text, &run.style, uri),
+                None => frame.put(run.x, run.y, &run.text, &run.style),
+            })
         };
         let drawn = match &mut self.output {
             Output::Terminal => {
@@ -170,12 +180,15 @@ impl Client {
     }
 }
 
-/// Text in one style, from a cell onwards on its row.
+/// Text in one style, all of one link or of none, from a cell onwards
+/// on its row.
 struct Run {
     x: u16,
     y: u16,
     text: String,
     style: ThemeStyle,
+    /// The candidate URI of the link the text belongs to.
+    link: Option<String>,
 }
 
 /// Every cell a terminal is sent for `buffer`, row by row, leaving out
@@ -196,15 +209,23 @@ fn all_cells(buffer: &Buffer) -> Vec<(u16, u16, &Cell)> {
     cells
 }
 
-/// Groups cells, in row order, into runs: a cell joins the run before
-/// it when it is on the same row, directly after it, in the same style.
-fn runs(cells: Vec<(u16, u16, &Cell)>) -> Vec<Run> {
+/// Groups cells of `screen`, in row order, into runs: a cell joins the
+/// run before it when it is on the same row, directly after it, in the
+/// same style and of the same link. A run therefore never reaches past
+/// the end of a row, and neither does the hyperlink it is written as.
+fn runs(cells: Vec<(u16, u16, &Cell)>, screen: &Screen) -> Vec<Run> {
     let mut runs: Vec<Run> = Vec::new();
     let mut next_x = 0;
     for (x, y, cell) in cells {
         let style = theme_style(cell);
+        let link = screen.link_at(x, y);
         match runs.last_mut() {
-            Some(run) if run.y == y && x == next_x && run.style == style => {
+            Some(run)
+                if run.y == y
+                    && x == next_x
+                    && run.style == style
+                    && run.link.as_deref() == link =>
+            {
                 run.text.push_str(cell.symbol());
             }
             _ => runs.push(Run {
@@ -212,6 +233,7 @@ fn runs(cells: Vec<(u16, u16, &Cell)>) -> Vec<Run> {
                 y,
                 text: cell.symbol().to_owned(),
                 style,
+                link: link.map(str::to_owned),
             }),
         }
         next_x = x.saturating_add(cell_width(cell));

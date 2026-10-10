@@ -33,6 +33,12 @@
 //!
 //! [`render`] is the one renderer: the terminal client and the virtual
 //! client both draw its buffer, and `view.render` returns its text.
+//! The clients take it as a [`Screen`] ([`render_screen`]): the buffer,
+//! and for the cells of a link's runs the candidate URI of the link, so
+//! that `codeless-term` can write them as a hyperlink.
+
+use std::collections::HashMap;
+use std::path::Path;
 
 use codeless_core::Session;
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
@@ -50,6 +56,7 @@ use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
 use crate::pane::{PaneInfo, Panes};
+use crate::screen::Screen;
 use crate::style::{cell_style, overlaid};
 use crate::toc::Toc;
 
@@ -81,7 +88,10 @@ struct RecordRow {
 /// uses): how to lay it out, and how to lay out the record view of a
 /// table row of it. A table row is one source line: the header is the
 /// table's first, the divider its second, and the rows follow; the
-/// divider shows the header's record.
+/// divider shows the header's record. Each link that is not a footnote
+/// gets its candidate URI: the target itself when it has a scheme, the
+/// `file://` URI of the path it names otherwise, a relative one taken
+/// from the document's directory.
 macro_rules! show_document {
     ($view:expr, $document:expr, $glyphs:expr) => {{
         let document = std::sync::Arc::new($document);
@@ -96,6 +106,22 @@ macro_rules! show_document {
         let kind = serde_json::to_value(document.kind).unwrap_or_default();
         $view.source = kind == "source" || kind == "text";
         $view.help = kind == "help";
+        let directory = std::path::absolute(&document.path)
+            .ok()
+            .and_then(|path| path.parent().map(Path::to_path_buf))
+            .unwrap_or_default();
+        let host = codeless_term::hyperlink::hostname();
+        $view.uris = document
+            .links()
+            .filter(|link| {
+                let kind = serde_json::to_value(link.kind).unwrap_or_default();
+                kind == "explicit" || kind == "reference" || kind == "autolink"
+            })
+            .filter_map(|link| {
+                let uri = codeless_term::hyperlink::candidate(&link.target, &directory, host)?;
+                Some((link.id.clone(), uri))
+            })
+            .collect();
         $view.record_layout = Some(Box::new(move |block: &str, line: usize, width: usize| {
             let mut stack: Vec<_> = document.blocks.iter().collect();
             let table = loop {
@@ -180,6 +206,11 @@ pub(crate) struct DocView {
     pub(crate) cursor: usize,
     /// The path the document was opened with, for the status line.
     pub(crate) path: Option<String>,
+    /// The candidate URI of each of the document's links that has one,
+    /// by the link's id as `Run.link` carries it: what the link's cells
+    /// may be a hyperlink to (`codeless_term::hyperlink::candidate`).
+    /// Made once, when the document is shown.
+    pub(crate) uris: HashMap<String, String>,
     /// The id of the focused link, as `Run.link` carries it; cleared
     /// when the document is laid out again.
     pub(crate) focus: Option<String>,
@@ -292,6 +323,7 @@ impl DocView {
         self.options.block_modes.clear();
         self.identity = None;
         self.path = None;
+        self.uris.clear();
         self.top = 0;
         self.hscroll = 0;
         self.cursor = 0;
@@ -978,9 +1010,16 @@ fn view_state(session: &mut Session) -> &mut ViewState {
 /// status line on the last row. Pure: the same state gives the same
 /// buffer, whichever client draws it.
 pub fn render(view: &ViewState, size: Size) -> Buffer {
-    let mut buffer = Buffer::empty(Rect::new(0, 0, size.width, size.height));
+    render_screen(view, size).buffer
+}
+
+/// The view at `size` as [`render`] renders it, with the cells of each
+/// link's runs marked with the link's candidate URI: what a client
+/// presents.
+pub fn render_screen(view: &ViewState, size: Size) -> Screen {
+    let mut screen = Screen::empty(Rect::new(0, 0, size.width, size.height));
     if size.height > 0 {
-        crate::breadcrumbs::draw(view, &mut buffer, 0);
+        crate::breadcrumbs::draw(view, &mut screen.buffer, 0);
     }
     let body = render_body(
         view,
@@ -989,18 +1028,19 @@ pub fn render(view: &ViewState, size: Size) -> Buffer {
             ..size
         },
     );
-    for (y, row) in (1..size.height).zip(0..body.area.height) {
+    for (y, row) in (1..size.height).zip(0..body.buffer.area.height) {
         for x in 0..size.width {
-            buffer[(x, y)] = body[(x, row)].clone();
+            screen.buffer[(x, y)] = body.buffer[(x, row)].clone();
+            screen.copy_link(x, y, &body, (x, row));
         }
     }
-    buffer
+    screen
 }
 
 /// The screen below the breadcrumbs bar: the panes and the document on
 /// all rows but the last, the status line on the last.
-fn render_body(view: &ViewState, size: Size) -> Buffer {
-    let mut buffer = Buffer::empty(Rect::new(0, 0, size.width, size.height));
+fn render_body(view: &ViewState, size: Size) -> Screen {
+    let mut screen = Screen::empty(Rect::new(0, 0, size.width, size.height));
     let rows = size.height.saturating_sub(1);
     let overlay = view.theme.resolve("cursor.line");
     // The focused link is its `link` class, reversed.
@@ -1024,9 +1064,9 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
         ..Style::default()
     });
     let mut labelled: Vec<String> = Vec::new();
-    crate::pane::draw(view, &mut buffer, rows);
+    crate::pane::draw(view, &mut screen.buffer, rows);
     let mut paint =
-        |target: &mut Buffer, x0: u16, y: u16, limit: u16, index: usize, line: &Line| {
+        |target: &mut Screen, x0: u16, y: u16, limit: u16, index: usize, line: &Line| {
             let mut x = x0;
             for run in &line.runs {
                 let mut style = view.theme.resolve(&run.class);
@@ -1038,7 +1078,12 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
                 }
                 let style = cell_style(&style);
                 let start = x;
-                (x, _) = target.set_stringn(x, y, &run.text, usize::from(limit - x), style);
+                (x, _) = target
+                    .buffer
+                    .set_stringn(x, y, &run.text, usize::from(limit - x), style);
+                if let Some(uri) = run.link.as_ref().and_then(|id| area.uris.get(id)) {
+                    target.link(start, y, x - start, uri);
+                }
                 let hint = run
                     .link
                     .as_deref()
@@ -1047,7 +1092,7 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
                 if let Some((id, label)) = hint {
                     labelled.push(id.to_owned());
                     let room = usize::from(x - start).max(label.chars().count());
-                    target.set_stringn(
+                    target.buffer.set_stringn(
                         start,
                         y,
                         label,
@@ -1062,52 +1107,55 @@ fn render_body(view: &ViewState, size: Size) -> Buffer {
         if gutter > 0 {
             let previous = index.checked_sub(1).and_then(|i| layout.lines.get(i));
             let place = (pane, y, gutter);
-            crate::gutter::draw(&mut buffer, &view.theme, place, line, previous);
+            crate::gutter::draw(&mut screen.buffer, &view.theme, place, line, previous);
         }
         let width = line_width(line);
         if hscroll == 0 || width <= avail {
-            paint(&mut buffer, left, y, size.width, index, line);
+            paint(&mut screen, left, y, size.width, index, line);
             continue;
         }
         let reach = u16::try_from(width).unwrap_or(u16::MAX);
-        let mut row = Buffer::empty(Rect::new(0, 0, reach, 1));
+        let mut row = Screen::empty(Rect::new(0, 0, reach, 1));
         paint(&mut row, 0, 0, reach, index, line);
         let frozen = area.frozen_width(line).min(avail);
-        copy_cells(&row, 0, &mut buffer, left, y, frozen);
+        copy_cells(&row, 0, &mut screen, left, y, frozen);
         copy_cells(
             &row,
             frozen + hscroll,
-            &mut buffer,
+            &mut screen,
             left + u16::try_from(frozen).unwrap_or(0),
             y,
             avail - frozen,
         );
     }
-    crate::search_marks::paint(view, &mut buffer, left, size.height.saturating_sub(1));
+    let buffer = &mut screen.buffer;
+    crate::search_marks::paint(view, buffer, left, size.height.saturating_sub(1));
     if size.height > 0 {
-        crate::status::draw(view, &mut buffer, size.height - 1);
-        crate::prompt::draw(view, &mut buffer, size.height - 1);
+        crate::status::draw(view, buffer, size.height - 1);
+        crate::prompt::draw(view, buffer, size.height - 1);
     }
-    buffer
+    screen
 }
 
 /// Copies `count` cells of `row`'s only row, from column `from`, to
 /// row `y` of `target` from column `x`. A wide character cut by either
-/// end of the window is blanked: half of one is never drawn.
-fn copy_cells(row: &Buffer, from: usize, target: &mut Buffer, x: u16, y: u16, count: usize) {
+/// end of the window is blanked: half of one is never drawn. Each cell
+/// keeps the link it had.
+fn copy_cells(row: &Screen, from: usize, target: &mut Screen, x: u16, y: u16, count: usize) {
     for i in 0..count {
-        let Some(cell) = u16::try_from(from + i)
+        let Some((column, cell)) = u16::try_from(from + i)
             .ok()
-            .and_then(|column| row.cell((column, 0)))
+            .and_then(|column| Some((column, row.buffer.cell((column, 0))?)))
         else {
             return;
         };
         let width = cell.cell_width();
         let cut = (i == 0 && width == 0) || (width > 1 && i + 1 >= count);
-        let Some(to) = u16::try_from(i)
-            .ok()
-            .and_then(|i| target.cell_mut((x + i, y)))
-        else {
+        let Some(at) = u16::try_from(i).ok().map(|i| x + i) else {
+            return;
+        };
+        target.copy_link(at, y, row, (column, 0));
+        let Some(to) = target.buffer.cell_mut((at, y)) else {
             return;
         };
         *to = if cut {
