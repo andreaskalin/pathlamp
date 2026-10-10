@@ -197,17 +197,16 @@ fn doc_cell(view: &ViewState, x: usize, row: usize) -> Option<DocCell> {
 /// [`crate::view::render_screen`] draws a line: from its start, or,
 /// when it is wider than the `avail` columns and the view is scrolled
 /// sideways, its frozen columns in place and the rest from the scroll
-/// offset on. `None` right of the line's end.
+/// offset on. It may be right of the line's end, where the line has
+/// nothing: no source and no link.
 fn layout_col(area: &DocView, line: &Line, x: usize, avail: usize) -> Option<usize> {
-    let width = line_width(line);
-    let scrolled = area.hscroll != 0 && width > avail;
+    let scrolled = area.hscroll != 0 && line_width(line) > avail;
     let frozen = area.frozen_width(line).min(avail);
-    let col = if !scrolled || x < frozen {
-        x
+    if !scrolled || x < frozen {
+        Some(x)
     } else {
-        x.checked_add(area.hscroll)?
-    };
-    (col < width).then_some(col)
+        x.checked_add(area.hscroll)
+    }
 }
 
 /// The id of the link whose run covers column `col` of `line`.
@@ -360,19 +359,18 @@ fn document_click(run: &mut Gesture<'_>, col: u16, row: u16) {
 /// own keys move it with. Nothing is opened: that is `pane.pick`, and
 /// `enter`.
 fn pane_click(run: &mut Gesture<'_>, name: &str, focused: bool, entry: PaneEntry) {
-    let listed = listing(run.view(), entry);
+    let listed = run.view().dir().id().map(str::to_owned);
     if !focused && run.run("pane.focus", json!({ "name": name })).is_none() {
-        return;
-    }
-    // Focus moving onto or off the directory pane changes the current
-    // document. An entry of a listing the pane no longer shows is not
-    // there to move to: the click has focused the pane, and that is all.
-    if listing(run.view(), entry) != listed {
         return;
     }
     match entry {
         PaneEntry::Dir { line } => {
-            if dir_shown(run.view()) {
+            // Focus moving onto the directory pane makes the file's
+            // directory current. An entry of a listing the pane no
+            // longer shows is not there to move to: the click has
+            // focused the pane, and that is all.
+            let view = run.view();
+            if dir_shown(view) && view.dir().id() == listed.as_deref() {
                 run.run("view.cursor", json!({ "line": line }));
             }
         }
@@ -383,17 +381,6 @@ fn pane_click(run: &mut Gesture<'_>, name: &str, focused: bool, entry: PaneEntry
             run.run("pane.move", json!({ "name": name, "index": index }));
         }
     }
-}
-
-/// The document whose listing `entry` is an entry of: the directory the
-/// pane shows, or the document the outline is of.
-fn listing(view: &ViewState, entry: PaneEntry) -> Option<String> {
-    let shown = match entry {
-        PaneEntry::Dir { .. } => view.dir(),
-        PaneEntry::Toc { .. } => view.area(),
-        PaneEntry::History { .. } => return None,
-    };
-    shown.id().map(str::to_owned)
 }
 
 /// Whether the directory pane shows the session's current document:

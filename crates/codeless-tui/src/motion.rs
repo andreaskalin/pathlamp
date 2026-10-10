@@ -313,15 +313,15 @@ fn scrolled(top: usize, delta: i128, total: usize, height: usize) -> usize {
 
 /// The first layout line that shows source line `line` (from 1): the
 /// first that shows text of the source and whose source range holds the
-/// line's start; or else the first with any text whose range does (a
-/// table's divider for its delimiter line, a frame); or else the last
-/// line that starts at or before it, which for a blank source line is
-/// the blank spacing line that stands for it.
+/// line's start; or else the last line that starts at or before it,
+/// which for a blank source line is the blank spacing line that stands
+/// for it, and for a line drawn as a frame or a divider (a fence, a
+/// table's delimiter line) is that frame or divider.
 ///
-/// The first of these matters where a line that shows nothing of the
-/// source has a range that reaches into the next line: a table's
-/// divider reaches to the first cell of the first row, and that row's
-/// source line is the row, not the divider.
+/// A line that shows nothing of the source is not asked whether its
+/// range holds the line: a table's divider reaches to the first cell of
+/// the first row, and that row's source line is the row, not the
+/// divider.
 pub(crate) fn first_layout_line(layout: &Layout, line: usize) -> usize {
     let shows = |l: &Line| {
         let (start, end) = (l.source.start, l.source.end);
@@ -333,10 +333,11 @@ pub(crate) fn first_layout_line(layout: &Layout, line: usize) -> usize {
         };
         start.line <= line && line <= end_line
     };
-    let lines = || layout.lines.iter().enumerate();
-    lines()
+    layout
+        .lines
+        .iter()
+        .enumerate()
         .position(|(index, l)| shows(l) && shows_source(layout, index, l))
-        .or_else(|| lines().position(|(_, l)| !is_blank(l) && shows(l)))
         .or_else(|| {
             layout
                 .lines
