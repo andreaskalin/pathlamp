@@ -5,7 +5,7 @@
 //! positions: byte offsets into the text of the document the area shows.
 //! Layout's position map says which cell shows which offset, so a gutter,
 //! a line number and a frame, which show none, are never selected and
-//! never in the text (`sel.get` reads the source slice, not the screen).
+//! never in the text (`sel.get` reads the source range, not the screen).
 //!
 //! * **Anchor and free end.** `sel.start` puts both at the start of the
 //!   cursor line's text. While the selection is active the cursor's
@@ -30,16 +30,23 @@
 //!
 //! The text is the document's source text: a selection over the rendered
 //! `bold` of `**bold**` that includes the markup's source characters
-//! yields `**bold**`, one that starts after them yields `bold`.
+//! yields `**bold**`, one that starts after them yields `bold`. It is
+//! that text sanitised, as `doc.text` returns it for the range
+//! ([`range_text`]): the offsets are the source's, and a control or bidi
+//! character in the range comes back as its visible replacement, since a
+//! selection's text is pasted into shells and editors.
 
 use std::ops::Range;
 use std::sync::Arc;
 
-use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_core::command::{
+    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+};
 use codeless_layout::Cell;
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::style::{cell_style, overlaid, theme_style};
@@ -88,6 +95,19 @@ impl Source {
     fn line_span(&self, index: usize) -> Range<usize> {
         let end = self.starts.get(index + 1).copied().unwrap_or(self.len());
         self.starts[index]..end
+    }
+
+    /// The bytes of the line numbered `line`, from 1, without its
+    /// terminator; `None` for a line the text does not have.
+    pub(crate) fn line_text(&self, line: usize) -> Option<Range<usize>> {
+        let index = line.checked_sub(1).filter(|&i| i < self.starts.len())?;
+        let span = self.line_span(index);
+        let text = &self.text[span.clone()];
+        let ended = text
+            .strip_suffix("\r\n")
+            .or_else(|| text.strip_suffix(['\n', '\r']))
+            .unwrap_or(text);
+        Some(span.start..span.start + ended.len())
     }
 
     /// The grapheme cluster `offset` is in, which may start before it;
@@ -277,7 +297,7 @@ struct Ranged {
 #[derive(Serialize, JsonSchema)]
 struct Got {
     range: RangeOut,
-    /// The source text of the range.
+    /// The source text of the range, sanitised as `doc.text` returns it.
     text: String,
 }
 
@@ -288,11 +308,11 @@ fn range_out(source: &Source, range: &Range<usize>) -> RangeOut {
     }
 }
 
-fn no_document() -> Error {
+pub(crate) fn no_document() -> Error {
     Error::nothing_to_do("sel.no_document", "no text is shown to select in")
 }
 
-fn none() -> Error {
+pub(crate) fn none() -> Error {
     Error::nothing_to_do(
         "sel.none",
         "nothing is selected: `sel.start` begins a selection",
@@ -301,13 +321,45 @@ fn none() -> Error {
 
 /// The area's view and its text, for a command that needs a client and
 /// a document.
-fn shown(view: &mut ViewState) -> Result<&mut DocView, Error> {
+pub(crate) fn shown(view: &mut ViewState) -> Result<&mut DocView, Error> {
     view.client_size()?;
     let area = view.area_mut();
     if area.text.is_none() {
         return Err(no_document());
     }
     Ok(area)
+}
+
+/// Which of the view's documents a source range is in.
+#[derive(Clone, Copy)]
+pub(crate) enum Shown {
+    /// The document area's, where the selection is.
+    Area,
+    /// The one that shows the session's current document, where the
+    /// cursor is ([`ViewState::active`]).
+    Active,
+}
+
+/// The sanitised text of the source `range` of a shown document: what
+/// `doc.text` returns for it. The session's current document is asked
+/// for by no path, so that the text is the one the view was laid out
+/// from; the area's document while the directory pane shows the current
+/// one is asked for by its path.
+pub(crate) fn range_text(
+    context: &mut Context<'_, ViewState>,
+    shown: Shown,
+    range: &Range<usize>,
+) -> Result<String, Error> {
+    let view = context.state_mut();
+    let current = matches!(shown, Shown::Active) || std::ptr::eq(view.active(), view.area());
+    let mut params = json!({
+        "range": { "start": { "offset": range.start }, "end": { "offset": range.end } },
+    });
+    if !current {
+        params["path"] = json!(view.area().path.clone().ok_or_else(no_document)?);
+    }
+    let result = context.dispatch("doc.text", params)?;
+    Ok(result["text"].as_str().unwrap_or_default().to_owned())
 }
 
 /// Registers the `sel.*` commands of the keyboard selection.
@@ -415,23 +467,25 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok(Empty {})
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "sel.get",
             Layer::View,
             Stability::Unstable,
             "Returns the selection: its `range` and its `text`, the source \
              text of the range (gutters, line numbers and frames are not \
-             part of it). Error 1002 (sel.none) without a selection.",
+             part of it), sanitised as `doc.text` returns it for that \
+             range: the offsets are the source's, a control or bidi \
+             character is its visible replacement. Error 1002 (sel.none) \
+             without a selection.",
         ),
-        |view: &mut ViewState, _: NoParams| {
-            let area = shown(view)?;
-            let range = area.selected().ok_or_else(none)?;
+        |context: &mut Context<'_, ViewState>, _: NoParams| {
+            let area = shown(context.state_mut())?;
+            let selected = area.selected().ok_or_else(none)?;
             let source = area.text.as_ref().expect("shown checked");
-            Ok::<_, Error>(Got {
-                range: range_out(source, &range),
-                text: source.text[range].to_owned(),
-            })
+            let range = range_out(source, &selected);
+            let text = range_text(context, Shown::Area, &selected)?;
+            Ok::<_, Error>(Got { range, text })
         },
     )?;
     registry.register_with_state(

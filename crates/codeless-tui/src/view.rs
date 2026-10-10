@@ -1262,6 +1262,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::redraw::register(registry)?;
     crate::cursor::register(registry)?;
     crate::selection::register(registry)?;
+    crate::yank::register(registry)?;
     crate::link::register(registry)?;
     crate::hints::register(registry)?;
     crate::resize::register(registry)?;

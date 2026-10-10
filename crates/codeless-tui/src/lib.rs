@@ -63,6 +63,7 @@ mod style;
 mod toc;
 pub mod view;
 mod wrap;
+mod yank;
 
 pub use client::{Client, Redraw};
 pub use codeless_core::runtime::Turn;
