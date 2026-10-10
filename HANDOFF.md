@@ -487,10 +487,10 @@ columns after tabs may have the same mismatch; nothing shows it yet.
 **term 3** (2026-10-10): osc52 merged and ticked (`clip.copy`,
 `codeless-term/src/clipboard.rs`, registered in
 `crates/codeless/src/clip_commands.rs`; result `{bytes, truncated}`).
-In progress: hyperlinks (split roles; implemented on
-`term/m3-hyperlinks`, verified once, back with its implementer to kill
-16 surviving mutants in the code that carries a link to its cells) and
-clipboard-policy (`term/m3-clipboard-policy`; sent back so that the
+hyperlinks merged and ticked (split roles; OSC 8 only through
+`codeless-term`'s `hyperlink::enclose`; its decisions are in the story
+file; mutants: 187 then 115 on the diff, none left but two that loop).
+In progress: clipboard-policy (`term/m3-clipboard-policy`; sent back so that the
 `command:` mechanism spawns without waiting, and the option, not a
 process global, holds the policy). Then native-clipboard and
 external-url-policy. Decisions taken by the orchestrator for Andreas to

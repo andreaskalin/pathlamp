@@ -33,20 +33,36 @@ only option.
   a code block or plain text is never turned into a live hyperlink by
   this code path.
 
+* **Decided while building (2026-10-10; split roles: the test
+  author chose, the orchestrator accepted, Andreas may revisit):**
+  no `id=` parameter; only `http`, `https`, `file` and `mailto`
+  become hyperlinks, and only links of a markdown document
+  (explicit, reference, autolink; not footnotes, not directory
+  listings, search results or the help); a target that reads as
+  another scheme, such as `file.md:12` or `C:\path`, stays plain; a
+  URI over 2000 bytes stays plain, never truncated; on the wire a URI
+  is printable ASCII, the rest percent-encoded; `codeless render`
+  writes hyperlinks only together with colour. One function in
+  `codeless-term` (`hyperlink::enclose`) writes every OSC 8, opener,
+  text and closer in one write, so none can stay open.
+* Left: Windows paths are not mapped to `file:` URIs properly; a
+  relative target is resolved beside the document, not through the
+  project-root fallback of `fs.resolve`.
+
 ## Acceptance criteria
 
-- [ ] Rendering a markdown link with `caps.osc8` true wraps its text
+- [x] Rendering a markdown link with `caps.osc8` true wraps its text
       in a correctly formed OSC 8 sequence, verified byte-for-byte by
       the harness.
-- [ ] Rendering the same document with `caps.osc8` false emits the
+- [x] Rendering the same document with `caps.osc8` false emits the
       link text with no OSC 8 sequence at all.
-- [ ] A `file://` link to a path containing a space and a non-ASCII
+- [x] A `file://` link to a path containing a space and a non-ASCII
       character is percent-encoded correctly and includes the local
       host name.
-- [ ] `TERM=vt100 codeless render README.md` (tier C, no OSC 8) never
+- [x] `TERM=vt100 codeless render README.md` (tier C, no OSC 8) never
       emits an OSC 8 sequence, verified by the harness asserting on
       the bytes sent.
-- [ ] A link's underlying `Link.target` is unchanged by this story;
+- [x] A link's underlying `Link.target` is unchanged by this story;
       only the rendered escape sequence around it is added
       (regression test against existing link parsing).
 
