@@ -163,3 +163,56 @@ pub fn run_command(
     });
     Ok(())
 }
+
+/// A native clipboard program and the fixed arguments that make it write
+/// the clipboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Backend {
+    pub program: &'static str,
+    pub args: &'static [&'static str],
+}
+
+/// The programs to look for, best first.
+pub fn candidates(_signals: &Signals) -> Vec<Backend> {
+    todo!()
+}
+
+/// The first of [`candidates`] for which `on_path` says yes.
+pub fn choose_backend(_signals: &Signals, _on_path: &dyn Fn(&str) -> bool) -> Option<Backend> {
+    todo!()
+}
+
+/// The executable file `program` names in the directories of `path`
+/// (a `PATH` value), without running anything.
+pub fn find_on_path(_program: &str, _path: &std::ffi::OsStr) -> Option<std::path::PathBuf> {
+    todo!()
+}
+
+/// Why [`copy_native`] did not start a backend.
+#[derive(Debug)]
+pub enum NativeError {
+    /// None of the programs looked for is on `PATH`.
+    Missing { looked_for: Vec<&'static str> },
+    /// The program found could not be started.
+    Spawn(CommandError),
+}
+
+/// Starts the program at `program` with `args` and `text` on stdin, and
+/// returns without waiting. `leak_guard` of `None` never kills it.
+pub fn spawn(
+    _program: &std::path::Path,
+    _args: &[&str],
+    _text: &str,
+    _leak_guard: Option<std::time::Duration>,
+) -> Result<(), CommandError> {
+    todo!()
+}
+
+/// Copies `text` with the native backend for `signals` found in `path`.
+pub fn copy_native(
+    _signals: &Signals,
+    _path: &std::ffi::OsStr,
+    _text: &str,
+) -> Result<Backend, NativeError> {
+    todo!()
+}
