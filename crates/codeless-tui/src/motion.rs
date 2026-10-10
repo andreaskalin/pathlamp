@@ -44,7 +44,7 @@
 //!   data (`codeless-markdown` is not a dependency of this crate).
 
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_layout::{Layout, Line};
+use codeless_layout::{Cell, Layout, Line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -312,9 +312,16 @@ fn scrolled(top: usize, delta: i128, total: usize, height: usize) -> usize {
 }
 
 /// The first layout line that shows source line `line` (from 1): the
-/// first with text whose source range holds the line's start, or else
-/// the last line that starts at or before it, which for a blank source
-/// line is the blank spacing line that stands for it.
+/// first that shows text of the source and whose source range holds the
+/// line's start; or else the first with any text whose range does (a
+/// table's divider for its delimiter line, a frame); or else the last
+/// line that starts at or before it, which for a blank source line is
+/// the blank spacing line that stands for it.
+///
+/// The first of these matters where a line that shows nothing of the
+/// source has a range that reaches into the next line: a table's
+/// divider reaches to the first cell of the first row, and that row's
+/// source line is the row, not the divider.
 pub(crate) fn first_layout_line(layout: &Layout, line: usize) -> usize {
     let shows = |l: &Line| {
         let (start, end) = (l.source.start, l.source.end);
@@ -326,10 +333,10 @@ pub(crate) fn first_layout_line(layout: &Layout, line: usize) -> usize {
         };
         start.line <= line && line <= end_line
     };
-    layout
-        .lines
-        .iter()
-        .position(|l| !is_blank(l) && shows(l))
+    let lines = || layout.lines.iter().enumerate();
+    lines()
+        .position(|(index, l)| shows(l) && shows_source(layout, index, l))
+        .or_else(|| lines().position(|(_, l)| !is_blank(l) && shows(l)))
         .or_else(|| {
             layout
                 .lines
@@ -337,6 +344,12 @@ pub(crate) fn first_layout_line(layout: &Layout, line: usize) -> usize {
                 .rposition(|l| l.source.start.line <= line)
         })
         .unwrap_or(0)
+}
+
+/// Whether a cell of layout line `index` shows something of the source.
+fn shows_source(layout: &Layout, index: usize, line: &Line) -> bool {
+    (0..crate::view::line_width(line))
+        .any(|col| layout.map.to_source(Cell { line: index, col }).is_some())
 }
 
 fn is_blank(line: &Line) -> bool {
