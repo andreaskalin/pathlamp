@@ -219,7 +219,8 @@ fn assert_first_cell_on_the_same_line(md: &str, width: usize) {
 
 #[test]
 fn a_control_character_after_a_tab_in_a_nested_list_has_its_first_cell_on_its_line() {
-    assert_maps_everywhere(" * * é\n\t\u{1b}*", 1);
+    // Not `assert_maps_everywhere`: that is for a paragraph, and the
+    // cells of a list marker map to no source by design (`lists.rs`).
     assert_first_cell_on_the_same_line(" * * é\n\t\u{1b}*", 1);
 }
 
