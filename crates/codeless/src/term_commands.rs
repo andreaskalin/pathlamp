@@ -74,7 +74,7 @@ pub fn session() -> Session {
         std::env::var_os(name)
     });
     let profiles = PROFILE_FLAGS.get().cloned().unwrap_or_default();
-    let mut session = Session::with_config(
+    Session::with_config(
         &EXTENSIONS,
         load(ConfigSpec {
             file: path,
@@ -84,9 +84,7 @@ pub fn session() -> Session {
             })),
             settings: SET_FLAGS.get().cloned().unwrap_or_default(),
         }),
-    );
-    crate::clip_commands::configure(&mut session);
-    session
+    )
 }
 
 /// `term.caps` and `term.suspend` take no parameters.

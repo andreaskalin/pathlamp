@@ -181,15 +181,19 @@ mechanism. Remote means `osc52`, local means `native`.
 **`clip.policy`** reports the policy and the mechanism it resolves to
 now (`codeless ctl clip.policy` gives `policy` and `mechanism`), and with
 `policy=osc52` (or any value of the option) sets it for the running
-session, so you can try another mechanism without a restart.
+session (it sets the option `clipboard`, as `config.set` does, and
+`config.set clipboard=…` takes effect the same way), so you can try
+another mechanism without a restart.
 
 **`command:<cmd>`** splits `<cmd>` on whitespace into a program and its
 arguments, with no quoting and no shell, so the text can never reach a
-command line; it is only the program's standard input. A command that is
-missing, fails (error 1004, `clip.command_failed`, with its exit status
-and the start of what it printed on standard error) or runs longer than
-half a second (`clip.command_timeout`, and it is stopped) is an error. For
-a pipeline or quoting, point it at a small script.
+command line; it is only the program's standard input. The program is
+started, not awaited: `xclip` and `wl-copy` stay alive to own the
+selection, and codeless never waits for a program, so it cannot tell
+whether the program succeeded. Only a program that cannot be started is
+an error (1004, `clip.command_missing` when it is not found). A program
+still running after ten seconds is stopped. For a pipeline or quoting,
+point it at a small script.
 
 One copy takes at most 74 994 bytes of text, with every mechanism; above
 that `clip.copy` is refused with error 1003 (`clip.too_large`) and nothing

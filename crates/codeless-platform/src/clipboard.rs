@@ -79,7 +79,7 @@ pub fn resolve(signals: &Signals) -> Mechanism {
     }
 }
 
-/// Why [`run_command`] did not copy.
+/// Why [`run_command`] did not start the command.
 #[derive(Debug)]
 pub enum CommandError {
     /// The command line has no program in it.
@@ -88,18 +88,6 @@ pub enum CommandError {
     Spawn {
         program: String,
         source: std::io::Error,
-    },
-    /// The program ran and did not succeed. `status` is its exit status,
-    /// `None` when a signal ended it.
-    Failed {
-        program: String,
-        status: Option<i32>,
-        stderr: String,
-    },
-    /// The program was still running at the deadline and was killed.
-    TimedOut {
-        program: String,
-        after: std::time::Duration,
     },
 }
 
@@ -110,57 +98,35 @@ impl std::fmt::Display for CommandError {
             CommandError::Spawn { program, source } => {
                 write!(f, "cannot run the clipboard command `{program}`: {source}")
             }
-            CommandError::Failed {
-                program,
-                status,
-                stderr,
-            } => {
-                match status {
-                    Some(status) => write!(
-                        f,
-                        "the clipboard command `{program}` exited with status {status}"
-                    )?,
-                    None => write!(f, "the clipboard command `{program}` was ended by a signal")?,
-                }
-                let stderr = stderr.trim();
-                if stderr.is_empty() {
-                    Ok(())
-                } else {
-                    write!(f, ": {stderr}")
-                }
-            }
-            CommandError::TimedOut { program, after } => write!(
-                f,
-                "the clipboard command `{program}` did not finish in {} ms and was stopped",
-                after.as_millis()
-            ),
         }
     }
 }
 
 impl std::error::Error for CommandError {}
 
-/// The most of a command's standard error kept for the error message.
-const STDERR_KEPT: u64 = 512;
-
-/// Runs the clipboard command line `command` with `text` on its standard
-/// input, and waits at most `timeout` for it to exit successfully.
+/// Starts the clipboard command line `command` with `text` on its
+/// standard input, and returns without waiting for it.
 ///
-/// There is no shell: the line is split on whitespace into the program
-/// and its arguments, with no quoting, and the text never goes anywhere
-/// but the standard input. The text is written from a thread so that a
-/// program that does not read it cannot block the caller; a broken pipe
-/// is not an error. Standard output is discarded and the start of
-/// standard error goes into [`CommandError::Failed`]. A program still
-/// running at the deadline is killed.
+/// Clipboard programs such as `xclip` and `wl-copy` stay alive to own
+/// the selection, so the program is not awaited and its exit status is
+/// not known. There is no shell: the line is split on whitespace into
+/// the program and its arguments, with no quoting, and the text never
+/// goes anywhere but the standard input. Standard output and error go
+/// nowhere, so a program that forks cannot hold a pipe of ours.
+///
+/// Two detached threads see to the rest: one writes the text and closes
+/// the input (a broken pipe is not an error), one waits for the program
+/// so that it is reaped. `leak_guard` only keeps them from living for
+/// ever: a program still running after it is killed. Only a failure to
+/// start is an error.
 pub fn run_command(
     command: &str,
     text: &str,
-    timeout: std::time::Duration,
+    leak_guard: std::time::Duration,
 ) -> Result<(), CommandError> {
-    use std::io::{Read, Write};
+    use std::io::Write;
     use std::process::{Command, Stdio};
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     let mut words = command.split_whitespace();
     let program = words.next().ok_or(CommandError::Empty)?;
@@ -168,7 +134,7 @@ pub fn run_command(
         .args(words)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|source| CommandError::Spawn {
             program: program.to_owned(),
@@ -176,49 +142,24 @@ pub fn run_command(
         })?;
     let mut stdin = child.stdin.take().expect("stdin was piped");
     let bytes = text.as_bytes().to_vec();
-    let writer = std::thread::spawn(move || {
+    std::thread::spawn(move || {
         let _ = stdin.write_all(&bytes);
     });
-    let mut stderr = child.stderr.take().expect("stderr was piped");
-    let reader = std::thread::spawn(move || {
-        let mut kept = Vec::new();
-        let _ = (&mut stderr).take(STDERR_KEPT).read_to_end(&mut kept);
-        let _ = std::io::copy(&mut stderr, &mut std::io::sink());
-        String::from_utf8_lossy(&kept).into_owned()
-    });
-    let deadline = Instant::now() + timeout;
-    let outcome = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Ok(status),
-            Ok(None) if Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break Err(CommandError::TimedOut {
-                    program: program.to_owned(),
-                    after: timeout,
-                });
-            }
-            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(1)),
-            Err(source) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break Err(CommandError::Spawn {
-                    program: program.to_owned(),
-                    source,
-                });
+    std::thread::spawn(move || {
+        let deadline = Instant::now() + leak_guard;
+        loop {
+            match child.try_wait() {
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Ok(None) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return;
+                }
+                Ok(Some(_)) | Err(_) => return,
             }
         }
-    };
-    let _ = writer.join();
-    let stderr = reader.join().unwrap_or_default();
-    let status = outcome?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(CommandError::Failed {
-            program: program.to_owned(),
-            status: status.code(),
-            stderr,
-        })
-    }
+    });
+    Ok(())
 }

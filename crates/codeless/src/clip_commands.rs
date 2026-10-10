@@ -3,17 +3,18 @@
 //! commands: the OSC 52 mechanism is `codeless-term`'s, and core must
 //! not depend on it.
 //!
-//! The policy (the option `clipboard`, changed for the running session
-//! by `clip.policy`) names a mechanism, or `auto`, which
+//! The policy is the option `clipboard`, read from the session's
+//! configuration at each call; `clip.policy` sets that option. It names
+//! a mechanism, or `auto`, which
 //! [`codeless_platform::clipboard::resolve`] settles from the
 //! environment. Exactly one mechanism is used per copy.
 
-use std::sync::Mutex;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_config::clipboard::Policy;
-use codeless_core::Session;
+use codeless_core::config_files::ConfigLoad;
 use codeless_platform::clipboard::{self as platform, CommandError, Mechanism, Signals};
 use codeless_term::clipboard::{self, ClipError, Copied};
 use schemars::JsonSchema;
@@ -56,26 +57,27 @@ struct PolicyParams {
     policy: Option<String>,
 }
 
-/// How long a clipboard command may run before it is stopped. A copy
-/// waits for it, so this is also the longest `clip.copy` can take.
-const COMMAND_TIMEOUT: Duration = Duration::from_millis(500);
+/// How long the threads that feed and reap a clipboard command live at
+/// most; a program still running then is killed. A leak guard only: a
+/// copy never waits for the command.
+const LEAK_GUARD: Duration = Duration::from_secs(10);
 
-/// The policy of the running session, from the option `clipboard` at
-/// the start and changed by `clip.policy`.
-static POLICY: Mutex<Policy> = Mutex::new(Policy::Auto);
-
-/// Takes the session's option `clipboard` as the policy to start with.
-pub fn configure(session: &mut Session) {
-    let policy = session
-        .dispatch("config.get", json!({ "name": "clipboard" }))
-        .ok()
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or(Policy::Auto);
-    *POLICY.lock().unwrap_or_else(|e| e.into_inner()) = policy;
+/// The environment `auto` reads, taken at first use: it does not change
+/// while the process runs.
+fn signals() -> &'static Signals {
+    static SIGNALS: OnceLock<Signals> = OnceLock::new();
+    SIGNALS.get_or_init(platform::signals_from_env)
 }
 
-fn policy() -> Policy {
-    POLICY.lock().unwrap_or_else(|e| e.into_inner()).clone()
+/// The session's policy: the option `clipboard`, `auto` if it is
+/// somehow unreadable.
+fn policy(config: &ConfigLoad) -> Policy {
+    config
+        .options
+        .get("clipboard")
+        .ok()
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .unwrap_or(Policy::Auto)
 }
 
 /// The one mechanism a copy uses.
@@ -113,7 +115,7 @@ fn resolve(policy: &Policy, signals: &Signals) -> Resolved {
 }
 
 pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.register(
+    registry.register_with_state(
         CommandSpec::new(
             "clip.copy",
             Layer::Primitive,
@@ -131,17 +133,20 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              run`, is refused with 1006 (term.no_terminal). `native` is \
              refused with 1004 (clip.native_unavailable) until a native \
              backend is built in. `command:<cmd>` runs the command with the \
-             text on its standard input and waits at most 500 ms; a command \
-             that is missing, fails or hangs is 1004 (clip.command_missing, \
-             clip.command_failed with its exit `status`, clip.command_timeout). \
+             text on its standard input and returns once it is started, not \
+             when it is done, so its success is not known; a program that \
+             cannot be started is 1004 (clip.command_missing, or \
+             clip.command_spawn). \
              `off` is refused with 1004 (clip.off).",
         ),
-        |params: CopyParams| copy(&params.text, params.truncate),
+        |config: &mut ConfigLoad, params: CopyParams| {
+            copy(&policy(config), &params.text, params.truncate)
+        },
     )?;
-    registry.register(
+    registry.register_with_state(
         CommandSpec::new(
             "clip.policy",
-            Layer::Primitive,
+            Layer::Session,
             Stability::Unstable,
             "Reports the clipboard policy of the session (`policy`) and the \
              mechanism it resolves to now (`mechanism`: osc52, native, \
@@ -152,15 +157,15 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              nor WAYLAND_DISPLAY) and native otherwise. A policy that is not \
              one of those is -32602 (clip.bad_policy).",
         ),
-        |params: PolicyParams| {
+        |config: &mut ConfigLoad, params: PolicyParams| {
             if let Some(text) = params.policy {
-                let policy: Policy = text
+                let valid: Policy = text
                     .parse()
                     .map_err(|message: String| Error::invalid_params("clip.bad_policy", message))?;
-                *POLICY.lock().unwrap_or_else(|e| e.into_inner()) = policy;
+                config.options.set("clipboard", json!(valid.to_string()))?;
             }
-            let policy = policy();
-            let mechanism = resolve(&policy, &platform::signals_from_env()).name();
+            let policy = policy(config);
+            let mechanism = resolve(&policy, signals()).name();
             Ok::<_, Error>(PolicyState {
                 policy: policy.to_string(),
                 mechanism,
@@ -170,8 +175,8 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 /// One copy, by the mechanism the policy gives.
-fn copy(text: &str, truncate: bool) -> Result<Sent, Error> {
-    let mechanism = resolve(&policy(), &platform::signals_from_env());
+fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
+    let mechanism = resolve(policy, signals());
     let sent = match &mechanism {
         Resolved::Off => {
             return Err(Error::unavailable(
@@ -192,7 +197,7 @@ fn copy(text: &str, truncate: bool) -> Result<Sent, Error> {
             "no native clipboard backend is built in yet; use the policy \
              `osc52` or `command:<cmd>`",
         )),
-        Resolved::Command(command) => platform::run_command(&command, sent, COMMAND_TIMEOUT)
+        Resolved::Command(command) => platform::run_command(&command, sent, LEAK_GUARD)
             .map(|()| Sent {
                 bytes: sent.len(),
                 truncated: sent.len() < text.len(),
@@ -209,11 +214,7 @@ fn command_error(error: CommandError) -> Error {
         CommandError::Spawn { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
             Error::unavailable("clip.command_missing", message)
         }
-        CommandError::Spawn { .. } => Error::unavailable("clip.command_failed", message),
-        CommandError::Failed { status, .. } => {
-            Error::unavailable("clip.command_failed", message).with_data("status", json!(status))
-        }
-        CommandError::TimedOut { .. } => Error::unavailable("clip.command_timeout", message),
+        CommandError::Spawn { .. } => Error::unavailable("clip.command_spawn", message),
     }
 }
 

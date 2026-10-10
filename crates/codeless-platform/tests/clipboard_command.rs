@@ -1,4 +1,5 @@
-//! Running a clipboard command: text on stdin, no shell, bounded.
+//! Starting a clipboard command: text on stdin, no shell. The command
+//! runs on its own, so the tests wait for what it writes.
 
 #![cfg(unix)]
 
@@ -9,6 +10,20 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use codeless_platform::clipboard::{CommandError, run_command};
+
+/// Waits for the file `path` to hold exactly `want`, written whole by
+/// the program (it writes aside and renames).
+fn wait_for(path: &Path, want: &str) {
+    let give_up = Instant::now() + Duration::from_secs(10);
+    while fs::read_to_string(path).ok().as_deref() != Some(want) {
+        assert!(
+            Instant::now() < give_up,
+            "{} never held the text",
+            path.display()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
 
 const LONG: Duration = Duration::from_secs(10);
 
@@ -58,28 +73,31 @@ fn line(script: &Path, args: &[&Path]) -> String {
 #[test]
 fn the_text_arrives_on_stdin_exactly() {
     let dir = Dir::new("stdin");
-    let script = dir.script("sink", "cat > \"$1\"");
+    let script = dir.script("sink", "cat > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"");
     let out = dir.path("out");
     let text = "a \"quoted\" $(touch pwned); `x` \\ line\nsecond\u{e9}\x1b[2J\n";
     run_command(&line(&script, &[&out]), text, LONG).unwrap();
-    assert_eq!(fs::read_to_string(&out).unwrap(), text);
+    wait_for(&out, text);
     assert!(!Path::new("pwned").exists());
 }
 
 #[test]
 fn seventy_kilobytes_arrive_whole() {
     let dir = Dir::new("big");
-    let script = dir.script("sink", "cat > \"$1\"");
+    let script = dir.script("sink", "cat > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"");
     let out = dir.path("out");
     let text = "0123456789".repeat(7_000);
     run_command(&line(&script, &[&out]), &text, LONG).unwrap();
-    assert_eq!(fs::read_to_string(&out).unwrap(), text);
+    wait_for(&out, &text);
 }
 
 #[test]
 fn arguments_split_on_whitespace_and_there_is_no_shell() {
     let dir = Dir::new("args");
-    let script = dir.script("args", "printf '%s|' \"$@\" > \"$1\"");
+    let script = dir.script(
+        "args",
+        "printf '%s|' \"$@\" > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"",
+    );
     let out = dir.path("out");
     run_command(
         &format!("{} {} a  $HOME *", script.display(), out.display()),
@@ -87,38 +105,7 @@ fn arguments_split_on_whitespace_and_there_is_no_shell() {
         LONG,
     )
     .unwrap();
-    assert_eq!(
-        fs::read_to_string(&out).unwrap(),
-        format!("{}|a|$HOME|*|", out.display())
-    );
-}
-
-#[test]
-fn a_failing_command_reports_its_exit_status_and_stderr() {
-    let dir = Dir::new("fail");
-    let script = dir.script("fail", "echo no display >&2; exit 3");
-    match run_command(&script.display().to_string(), "x", LONG) {
-        Err(CommandError::Failed {
-            status,
-            stderr,
-            program,
-        }) => {
-            assert_eq!(status, Some(3));
-            assert!(stderr.contains("no display"), "{stderr:?}");
-            assert!(program.ends_with("fail"), "{program}");
-        }
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
-fn a_command_ended_by_a_signal_has_no_status() {
-    let dir = Dir::new("sig");
-    let script = dir.script("sig", "kill -9 $$");
-    assert!(matches!(
-        run_command(&script.display().to_string(), "x", LONG),
-        Err(CommandError::Failed { status: None, .. })
-    ));
+    wait_for(&out, &format!("{}|a|$HOME|*|", out.display()));
 }
 
 #[test]
@@ -147,21 +134,4 @@ fn a_command_that_ignores_stdin_still_succeeds() {
     let script = dir.script("ignore", "exit 0");
     let text = "z".repeat(70_000);
     run_command(&script.display().to_string(), &text, LONG).unwrap();
-}
-
-#[test]
-fn a_command_that_outlives_the_timeout_is_killed() {
-    let dir = Dir::new("hang");
-    let script = dir.script("hang", "exec sleep 30");
-    let started = Instant::now();
-    let result = run_command(
-        &script.display().to_string(),
-        "x",
-        Duration::from_millis(150),
-    );
-    assert!(
-        matches!(result, Err(CommandError::TimedOut { .. })),
-        "{result:?}"
-    );
-    assert!(started.elapsed() < Duration::from_secs(5));
 }

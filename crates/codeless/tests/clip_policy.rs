@@ -382,20 +382,7 @@ fn a_command_policy_truncates_at_the_cap_like_the_other_mechanisms() {
         ),
         json!({ "bytes": 74_994, "truncated": true })
     );
-    assert_eq!(fs::read_to_string(&out).unwrap().len(), 74_994);
-}
-
-#[test]
-fn a_failing_command_is_1004_with_its_exit_status() {
-    let scratch = Scratch::new();
-    let fail = scratch.script("fail", "echo boom >&2; exit 3");
-    let policy = format!("clipboard=command:{}", fail.display());
-    let _server = Headless::start(&scratch, "c3", &[], &[&policy]);
-    let error = scratch.err("c3", &["clip.copy", "text=hello"]);
-    assert_eq!(error["code"], 1004, "{error}");
-    assert_eq!(error["data"]["kind"], "clip.command_failed");
-    assert_eq!(error["data"]["status"], 3);
-    assert!(error["message"].as_str().unwrap().contains("boom"));
+    wait_for_file(&out, &text[..74_994]);
 }
 
 #[test]
@@ -405,19 +392,6 @@ fn a_missing_command_is_1004() {
     let error = scratch.err("c4", &["clip.copy", "text=hello"]);
     assert_eq!(error["code"], 1004, "{error}");
     assert_eq!(error["data"]["kind"], "clip.command_missing");
-}
-
-#[test]
-fn a_command_that_hangs_is_stopped_and_is_1004() {
-    let scratch = Scratch::new();
-    let hang = scratch.script("hang", "exec sleep 30");
-    let policy = format!("clipboard=command:{}", hang.display());
-    let _server = Headless::start(&scratch, "c5", &[], &[&policy]);
-    let started = Instant::now();
-    let error = scratch.err("c5", &["clip.copy", "text=hello"]);
-    assert_eq!(error["code"], 1004, "{error}");
-    assert_eq!(error["data"]["kind"], "clip.command_timeout");
-    assert!(started.elapsed() < Duration::from_secs(5));
 }
 
 #[test]
