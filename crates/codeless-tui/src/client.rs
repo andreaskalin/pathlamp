@@ -4,13 +4,15 @@
 //! buffer and the link of each cell, and turns it into
 //! `codeless_term::frame` calls: on a full redraw the screen is cleared
 //! and every cell written; otherwise only the cells that differ from
-//! the frame shown before, from ratatui's diff. Cells are grouped into
+//! the frame shown before, from ratatui's diff, and those whose link
+//! changed. Cells are grouped into
 //! runs of one style and one link on one row, one
 //! [`Frame::put`](codeless_term::frame::Frame::put) each, or one
 //! [`Frame::put_link`](codeless_term::frame::Frame::put_link) for a
 //! link's. The synchronised-output brackets, style degradation, whether
 //! a link is a hyperlink and the escape bytes themselves are
-//! `codeless-term`'s.
+//! `codeless-term`'s. A client whose terminal has no hyperlinks
+//! (`caps.osc8`) groups cells by style alone and writes no link.
 //!
 //! The two kinds of client share all of that and differ only in where
 //! the bytes go:
@@ -134,13 +136,23 @@ impl Client {
     /// A frame without changes writes nothing.
     pub fn present(&mut self, next: impl Into<Screen>, full: bool) -> io::Result<()> {
         let next = next.into();
+        if matches!(self.output, Output::Terminal) {
+            // Replies to queries upgrade the capabilities while the
+            // client runs; a reply that does asks for a full redraw.
+            if let Some(caps) = codeless_term::query::caps() {
+                self.caps = caps;
+            }
+        }
+        // Without hyperlinks in the terminal no run is a link's: cells
+        // are grouped by style alone, as a buffer's are.
+        let linked = self.caps.osc8;
         let shown = self
             .shown
             .take()
             .filter(|shown| shown.buffer.area == next.buffer.area);
         let (full, runs) = match shown {
-            Some(shown) if !full => (false, runs(shown.buffer.diff(&next.buffer), &next)),
-            _ => (true, runs(all_cells(&next.buffer), &next)),
+            Some(shown) if !full => (false, runs(changed(&shown, &next), &next, linked)),
+            _ => (true, runs(all_cells(&next.buffer), &next, linked)),
         };
         if runs.is_empty() {
             self.shown = Some(next);
@@ -156,14 +168,7 @@ impl Client {
             })
         };
         let drawn = match &mut self.output {
-            Output::Terminal => {
-                // Replies to queries upgrade the capabilities while the
-                // client runs; a reply that does asks for a full redraw.
-                if let Some(caps) = codeless_term::query::caps() {
-                    self.caps = caps;
-                }
-                frame::draw_terminal(&self.caps, paint)?
-            }
+            Output::Terminal => frame::draw_terminal(&self.caps, paint)?,
             Output::Virtual(redraws) => {
                 let mut bytes = Vec::new();
                 frame::draw(&mut bytes, &self.caps, paint)?;
@@ -209,16 +214,37 @@ fn all_cells(buffer: &Buffer) -> Vec<(u16, u16, &Cell)> {
     cells
 }
 
+/// The cells of `next` to draw over `shown`: those ratatui's diff finds
+/// changed, and those whose link is another, has gone or has come
+/// though the cell itself is as it was, so the terminal never keeps a
+/// hyperlink the screen no longer has. In row order.
+///
+/// Which cells these are does not depend on the terminal: a client
+/// without hyperlinks draws the same cells, the second kind for
+/// nothing, so that a redraw is the same text whatever `caps.osc8` is.
+fn changed<'a>(shown: &Screen, next: &'a Screen) -> Vec<(u16, u16, &'a Cell)> {
+    let mut cells = shown.buffer.diff(&next.buffer);
+    if shown.has_links() || next.has_links() {
+        let found: BTreeSet<(u16, u16)> = cells.iter().map(|(x, y, _)| (*y, *x)).collect();
+        cells.extend(all_cells(&next.buffer).into_iter().filter(|(x, y, _)| {
+            shown.link_at(*x, *y) != next.link_at(*x, *y) && !found.contains(&(*y, *x))
+        }));
+        cells.sort_by_key(|(x, y, _)| (*y, *x));
+    }
+    cells
+}
+
 /// Groups cells of `screen`, in row order, into runs: a cell joins the
 /// run before it when it is on the same row, directly after it, in the
-/// same style and of the same link. A run therefore never reaches past
-/// the end of a row, and neither does the hyperlink it is written as.
-fn runs(cells: Vec<(u16, u16, &Cell)>, screen: &Screen) -> Vec<Run> {
+/// same style and, when `linked`, of the same link. A run therefore
+/// never reaches past the end of a row, and neither does the hyperlink
+/// it is written as. Without `linked` no run has a link.
+fn runs(cells: Vec<(u16, u16, &Cell)>, screen: &Screen, linked: bool) -> Vec<Run> {
     let mut runs: Vec<Run> = Vec::new();
     let mut next_x = 0;
     for (x, y, cell) in cells {
         let style = theme_style(cell);
-        let link = screen.link_at(x, y);
+        let link = screen.link_at(x, y).filter(|_| linked);
         match runs.last_mut() {
             Some(run)
                 if run.y == y

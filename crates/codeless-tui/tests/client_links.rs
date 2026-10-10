@@ -1,8 +1,10 @@
 //! A client and the links of a screen: a cell is drawn again when its
 //! link changed though its text and style did not, so the terminal never
-//! keeps a hyperlink the screen no longer has; and a client whose
-//! terminal has no hyperlinks draws a screen exactly as it draws the
-//! screen's buffer, links or not.
+//! keeps a hyperlink the screen no longer has. A client whose terminal
+//! has no hyperlinks draws a screen as it draws the screen's buffer,
+//! except that it too draws the cells whose link changed: which cells a
+//! redraw writes does not depend on `caps.osc8`
+//! (`tests/hyperlinks.rs` holds every redraw to that).
 
 use codeless_term::{Caps, Overrides, detect};
 use codeless_tui::{Client, Screen};
@@ -147,17 +149,37 @@ fn without_osc8_a_screen_with_links_is_drawn_exactly_as_its_buffer() {
         )
         .unwrap();
     plain.present(buffer(&["abcd ef"]), false).unwrap();
-    // A partial one: a changed cell beside a link, a link that changed
-    // and one that went.
+    // A partial one: a changed cell beside a link.
     linked
-        .present(screen(&["abcd eF"], &[(0, 0, 2, TWO)]), false)
-        .unwrap();
-    plain.present(buffer(&["abcd eF"]), false).unwrap();
-    // Nothing but links changed: nothing is drawn.
-    linked
-        .present(screen(&["abcd eF"], &[(0, 0, 4, ONE)]), false)
+        .present(
+            screen(&["abcd eF"], &[(0, 0, 2, ONE), (2, 0, 2, TWO)]),
+            false,
+        )
         .unwrap();
     plain.present(buffer(&["abcd eF"]), false).unwrap();
     assert_eq!(linked.redraws(), plain.redraws());
     assert_eq!(linked.redraws().len(), 2);
+}
+
+#[test]
+fn without_osc8_a_changed_link_draws_the_same_cells_as_with_it_and_no_osc_8() {
+    let frames = || {
+        [
+            screen(&["abcd ef"], &[(0, 0, 2, ONE), (2, 0, 2, TWO)]),
+            screen(&["abcd ef"], &[(0, 0, 2, TWO)]),
+        ]
+    };
+    let mut on = Client::new_virtual(caps(true));
+    let mut off = Client::new_virtual(caps(false));
+    for (with, without) in frames().into_iter().zip(frames()) {
+        on.present(with, false).unwrap();
+        off.present(without, false).unwrap();
+    }
+    let second = &redraws(&off)[1];
+    assert!(!second.contains("\x1b]"), "{second:?}");
+    // One run of one style: the cursor moves once.
+    assert_eq!(second, "\x1b[1;1H\x1b[0mabcd\x1b[0m");
+    let with = &redraws(&on)[1];
+    assert!(with.contains(&format!("\x1b]8;;{TWO}\x1b\\ab\x1b]8;;\x1b\\")));
+    assert!(with.contains("cd") && !with.contains("ef"), "{with:?}");
 }

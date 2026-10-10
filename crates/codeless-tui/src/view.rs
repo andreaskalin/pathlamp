@@ -88,10 +88,12 @@ struct RecordRow {
 /// uses): how to lay it out, and how to lay out the record view of a
 /// table row of it. A table row is one source line: the header is the
 /// table's first, the divider its second, and the rows follow; the
-/// divider shows the header's record. Each link that is not a footnote
-/// gets its candidate URI: the target itself when it has a scheme, the
-/// `file://` URI of the path it names otherwise, a relative one taken
-/// from the document's directory.
+/// divider shows the header's record. Each link of a markdown document
+/// that is not a footnote gets its candidate URI: the target itself
+/// when it has a scheme, the `file://` URI of the path it names
+/// otherwise, a relative one taken from the document's directory. In
+/// the other kinds of document a target is not written that way (a
+/// search hit is `path:line`), and no link has one.
 macro_rules! show_document {
     ($view:expr, $document:expr, $glyphs:expr) => {{
         let document = std::sync::Arc::new($document);
@@ -114,8 +116,9 @@ macro_rules! show_document {
         $view.uris = document
             .links()
             .filter(|link| {
-                let kind = serde_json::to_value(link.kind).unwrap_or_default();
-                kind == "explicit" || kind == "reference" || kind == "autolink"
+                let link = serde_json::to_value(link.kind).unwrap_or_default();
+                kind == "markdown"
+                    && (link == "explicit" || link == "reference" || link == "autolink")
             })
             .filter_map(|link| {
                 let uri = codeless_term::hyperlink::candidate(&link.target, &directory, host)?;
