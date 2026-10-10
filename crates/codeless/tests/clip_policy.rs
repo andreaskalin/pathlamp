@@ -283,12 +283,12 @@ fn clip_policy_reports_the_configured_policy_and_the_resolved_mechanism() {
 }
 
 #[test]
-fn an_invalid_policy_is_1002_and_changes_nothing() {
+fn an_invalid_policy_is_invalid_params_and_changes_nothing() {
     let scratch = Scratch::new();
     let _server = Headless::start(&scratch, "bad", &[], &["clipboard=off"]);
     for bad in ["policy=bogus", "policy=command:"] {
         let error = scratch.err("bad", &["clip.policy", bad]);
-        assert_eq!(error["code"], 1002, "{error}");
+        assert_eq!(error["code"], -32602, "{error}");
         assert_eq!(error["data"]["kind"], "clip.bad_policy");
     }
     assert_eq!(scratch.ok("bad", &["clip.policy"])["policy"], "off");

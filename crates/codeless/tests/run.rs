@@ -329,6 +329,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
         names,
         [
             "clip.copy",
+            "clip.policy",
             "config.get",
             "config.list",
             "config.reload",

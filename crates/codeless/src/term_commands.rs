@@ -74,7 +74,7 @@ pub fn session() -> Session {
         std::env::var_os(name)
     });
     let profiles = PROFILE_FLAGS.get().cloned().unwrap_or_default();
-    Session::with_config(
+    let mut session = Session::with_config(
         &EXTENSIONS,
         load(ConfigSpec {
             file: path,
@@ -84,7 +84,9 @@ pub fn session() -> Session {
             })),
             settings: SET_FLAGS.get().cloned().unwrap_or_default(),
         }),
-    )
+    );
+    crate::clip_commands::configure(&mut session);
+    session
 }
 
 /// `term.caps` and `term.suspend` take no parameters.
@@ -215,7 +217,13 @@ mod tests {
             .iter()
             .map(|method| method["name"].as_str().unwrap().to_owned())
             .collect::<Vec<_>>();
-        for name in ["term.caps", "term.mouse", "term.suspend", "clip.copy"] {
+        for name in [
+            "term.caps",
+            "term.mouse",
+            "term.suspend",
+            "clip.copy",
+            "clip.policy",
+        ] {
             assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
         }
     }
