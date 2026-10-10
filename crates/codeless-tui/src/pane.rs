@@ -11,7 +11,9 @@
 //! [`DEFAULT_MAX_PERCENT`] percent of the terminal; both are options of
 //! the client ([`ViewState::set_pane_options`]). Focus is on the
 //! document view or on one open pane. While a pane has focus the keys
-//! resolve in its context, [`context_of`]. What a pane shows is not
+//! resolve in its context, [`context_of`]; while the document view has
+//! it they resolve in `document`, or in `help` when it shows the help
+//! document. What a pane shows is not
 //! decided here: the framework draws a title and a divider, and later
 //! stories draw the body.
 
@@ -27,7 +29,6 @@ use codeless_layout::Glyphs;
 use ratatui::buffer::Buffer;
 
 use crate::dir_pane;
-use crate::help_pane;
 use crate::history;
 use crate::style::cell_style;
 use crate::view::ViewState;
@@ -39,13 +40,16 @@ pub const DEFAULT_WIDTH: u16 = 32;
 pub const DEFAULT_MAX_PERCENT: u16 = 40;
 
 /// The names a pane can have (`docs/command-signatures.md`).
-const NAMES: [&str; 5] = ["toc", "dir", "history", "help", "results"];
+const NAMES: [&str; 4] = ["toc", "dir", "history", "results"];
 
-/// The name that focus uses for the document view.
+/// The name that focus uses for the document view, and its key context.
 const DOCUMENT: &str = "document";
 
+/// The key context of the document view while it shows the help.
+const HELP: &str = "help";
+
 /// The key context a pane's keys resolve in: `toc` and `dir` have their
-/// own, every other pane (`history`, `help`, `results`) uses `results`
+/// own, every other pane (`history`, `results`) uses `results`
 /// for now.
 pub fn context_of(pane: &str) -> &'static str {
     match pane {
@@ -98,12 +102,13 @@ impl Panes {
     }
 
     /// Makes the session's key contexts follow focus: the focused pane's
-    /// context is the one above `document`, none while the document has
-    /// focus. Contexts a later layer pushed on top of it (a prompt) are
-    /// not touched; only a change of focus changes the stack, and this
-    /// does nothing when it has not.
-    pub(crate) fn sync_context(&mut self, session: &mut Session) {
-        let wanted = self.focus.as_deref().map(context_of);
+    /// context is the one above `document`, or `help` while the document
+    /// has focus and shows the help (`help`), none while it shows
+    /// anything else. Contexts a later layer pushed on top of it (a
+    /// prompt) are not touched; only a change of what is wanted changes
+    /// the stack, and this does nothing when it has not.
+    pub(crate) fn sync_context(&mut self, session: &mut Session, help: bool) {
+        let wanted = self.above_document(help);
         let changed = match (self.applied, wanted) {
             (false, None) => false,
             (true, Some(c)) => self.applied_context != Some(c),
@@ -171,9 +176,25 @@ impl Panes {
             .collect()
     }
 
-    /// The key context in effect: the focused pane's, or `document`.
-    pub fn context(&self) -> &'static str {
-        self.focus.as_deref().map_or(DOCUMENT, context_of)
+    /// The name of the focused pane; `None` is the document view.
+    pub(crate) fn focused(&self) -> Option<&str> {
+        self.focus.as_deref()
+    }
+
+    /// The key context above `document`, if any: the focused pane's, or
+    /// `help` while the document view has focus and shows the help.
+    fn above_document(&self, help: bool) -> Option<&'static str> {
+        self.focus
+            .as_deref()
+            .map(context_of)
+            .or(help.then_some(HELP))
+    }
+
+    /// The key context in effect: the focused pane's, or the document
+    /// view's, which is `help` while it shows the help (`help`), else
+    /// `document`.
+    pub fn context(&self, help: bool) -> &'static str {
+        self.above_document(help).unwrap_or(DOCUMENT)
     }
 
     fn open(&mut self, name: &str, focus: bool) {
@@ -216,7 +237,7 @@ impl Panes {
 
 #[derive(Deserialize, JsonSchema)]
 struct NameParams {
-    /// The pane: `toc`, `dir`, `history`, `help` or `results`.
+    /// The pane: `toc`, `dir`, `history` or `results`.
     name: String,
 }
 
@@ -228,7 +249,7 @@ struct CloseParams {
 
 #[derive(Deserialize, JsonSchema)]
 struct OpenParams {
-    /// The pane: `toc`, `dir`, `history`, `help` or `results`.
+    /// The pane: `toc`, `dir`, `history` or `results`.
     name: String,
     /// Whether the pane takes focus. Default true.
     #[serde(default = "yes")]
@@ -312,7 +333,8 @@ struct ListResult {
     /// The name of the pane with focus, or `document`.
     focus: String,
     /// The key context the keys resolve in: that of the focused pane
-    /// (`toc`, `dir`, `results`), or `document`.
+    /// (`toc`, `dir`, `results`), or of the document view: `document`,
+    /// or `help` while it shows the help.
     context: String,
 }
 
@@ -382,7 +404,6 @@ fn refocus(
     let was = view.panes.is_focused(dir_pane::NAME);
     let opened = view.panes.opened.clone();
     let had_history = view.panes.is_open(history::NAME);
-    let had_help = view.panes.is_open(help_pane::NAME);
     change(&mut view.panes);
     let now = view.panes.is_focused(dir_pane::NAME);
     if view.panes.opened != opened {
@@ -391,9 +412,6 @@ fn refocus(
     if !had_history && context.state_mut().panes.is_open(history::NAME) {
         let list = context.dispatch("nav.history", json!({})).ok();
         context.state_mut().history.load(list.as_ref());
-    }
-    if !had_help && context.state_mut().panes.is_open(help_pane::NAME) {
-        help_pane::open(context);
     }
     match (was, now) {
         (false, true) => dir_pane::enter(context),
@@ -438,11 +456,10 @@ fn no_cursor(name: &str) -> Error {
 
 fn pane_move(view: &mut ViewState, p: MoveParams) -> Result<MoveResult, Error> {
     let name = target(view, p.name)?;
-    let (visible, cursor) = match name.as_str() {
-        history::NAME => (view.history.visible(), view.history.cursor()),
-        help_pane::NAME => (view.help.visible(), view.help.cursor()),
-        _ => return Err(no_cursor(&name)),
-    };
+    if name != history::NAME {
+        return Err(no_cursor(&name));
+    }
+    let (visible, cursor) = (view.history.visible(), view.history.cursor());
     let Some(&last) = visible.last() else {
         return Ok(MoveResult { index: cursor });
     };
@@ -464,11 +481,7 @@ fn pane_move(view: &mut ViewState, p: MoveParams) -> Result<MoveResult, Error> {
     };
     let index = visible.get(to).copied().unwrap_or(last);
     Ok(MoveResult {
-        index: if name == help_pane::NAME {
-            view.help.set_cursor(index)
-        } else {
-            view.history.set_cursor(index)
-        },
+        index: view.history.set_cursor(index),
     })
 }
 
@@ -498,7 +511,7 @@ fn list(view: &ViewState) -> ListResult {
     ListResult {
         panes: view.pane_infos(),
         focus: view.panes.focus.clone().unwrap_or_else(|| DOCUMENT.into()),
-        context: view.panes.context().into(),
+        context: view.panes.context(view.help_focused()).into(),
     }
 }
 
@@ -615,8 +628,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              to the entry `index`, from 0, or from the end when negative \
              (-1 the last). The cursor stops at the first and the last \
              entry. \
-             Returns the entry it is on, `index`. Only the `history` and \
-             `help` panes have a cursor of their own: error 1002 \
+             Returns the entry it is on, `index`. Only the `history` \
+             pane has a cursor of its own: error 1002 \
              (pane.no_cursor) for the others, and (pane.no_focus) with no \
              `name` while the document has focus. Error -32602 (pane.unknown, pane.not_open, \
              pane.bad_move) for a name that is no pane, a pane that is not \
@@ -708,7 +721,6 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, rows: u16) {
             "toc" => crate::toc::draw(view, buffer, x, width, rows),
             dir_pane::NAME => dir_pane::draw(view, buffer, x, width, rows),
             history::NAME => history::draw(view, buffer, x, width, rows),
-            help_pane::NAME => help_pane::draw(view, buffer, x, width, rows),
             _ => {}
         }
         for y in 0..rows {

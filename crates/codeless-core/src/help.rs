@@ -1,8 +1,9 @@
-//! The content of the help screen: the bindings of `keys.effective`
-//! joined with the descriptions of `rpc.discover` by command name,
-//! grouped by context the way the generated cheat sheet is
-//! (`keys.effective format=markdown`): a section per context, a row
-//! per distinct command string, its keys (aliases) together.
+//! The content of the help document (`help.open`): the bindings of
+//! `keys.effective` joined with the descriptions of `rpc.discover` by
+//! command name, grouped by context the way the generated cheat sheet
+//! is (`keys.effective format=markdown`): a section per context, an
+//! entry per distinct command string, its keys (aliases) together; and
+//! that as markdown, the reference.
 //!
 //! Pure: it takes what the two commands returned and does no I/O.
 
@@ -33,14 +34,6 @@ pub struct Entry {
 
 /// The text shown for a command `rpc.discover` does not describe.
 pub const NO_DESCRIPTION: &str = "(no description)";
-
-impl Entry {
-    /// The row as one line: the keys, the command string, the summary.
-    pub fn text(&self) -> String {
-        let summary = self.summary.as_deref().unwrap_or(NO_DESCRIPTION);
-        format!("{}  {} - {summary}", self.keys.join(", "), self.command)
-    }
-}
 
 /// A context and its rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -232,7 +225,6 @@ mod tests {
         let contexts = vec![("toc".to_owned(), vec![binding("z", "no.such", "user")])];
         let sections = sections(&contexts, &described());
         assert_eq!(sections[0].entries[0].summary, None);
-        assert!(sections[0].entries[0].text().contains(NO_DESCRIPTION));
     }
 
     #[test]
@@ -246,20 +238,6 @@ mod tests {
             .map(|s| s.context)
             .collect();
         assert_eq!(names, ["document", "toc"]);
-    }
-
-    #[test]
-    fn the_text_of_a_row_names_keys_command_and_summary() {
-        let entry = Entry {
-            keys: vec!["j".into(), "down".into()],
-            command: "view.scroll unit=line".into(),
-            origins: vec!["base".into()],
-            summary: Some("Scrolls the view.".into()),
-        };
-        assert_eq!(
-            entry.text(),
-            "j, down  view.scroll unit=line - Scrolls the view."
-        );
     }
 
     #[test]

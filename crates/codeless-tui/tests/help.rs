@@ -275,7 +275,7 @@ fn a_literal_entry_shows_both_keys_of_an_alias_the_command_and_the_summary() {
     let mut view = viewing_sized(200, 400);
     key(&mut view, "f1");
     let shown = rows(&mut view);
-    assert_eq!(shown[0], "Keys", "{shown:#?}");
+    assert_eq!(shown[0], "# Keys", "{shown:#?}");
     assert!(
         shown
             .iter()
@@ -326,7 +326,7 @@ fn f1_and_g_question_mark_open_help_and_the_same_key_returns_in_the_vi_profile()
         let left = scrolled(&mut view);
         assert_eq!(ran(&mut view, keys), ["help.open"], "{keys}");
         assert!(in_help(&mut view), "{keys}");
-        assert_eq!(rows(&mut view)[0], "Keys", "{keys}");
+        assert_eq!(rows(&mut view)[0], "# Keys", "{keys}");
         assert_eq!(ran(&mut view, keys), ["nav.back"], "{keys} again");
         assert_eq!(place(&mut view), left, "{keys} again");
     }
@@ -385,7 +385,10 @@ fn going_back_in_the_history_leaves_help_and_forward_shows_it_again() {
     assert_eq!(ran(&mut view, "left"), ["nav.back"]);
     assert_eq!(place(&mut view), left);
     key(&mut view, "right");
-    assert_eq!(place(&mut view), in_the_help);
+    // The session keeps source lines: the top is the first row of the
+    // entry that was on top, wherever in its wrapped rows the view was.
+    let again = place(&mut view);
+    assert_eq!((again.0, again.2), (in_the_help.0, in_the_help.2));
 }
 
 #[test]
@@ -456,7 +459,7 @@ fn opening_help_with_a_pane_focused_shows_it_in_the_document_area() {
     assert_eq!(ran(&mut view, "f1"), ["help.open"]);
     assert!(in_help(&mut view));
     let shown = lines(&mut view);
-    assert!(shown[1].contains("Keys"), "{shown:#?}");
+    assert!(shown[1].contains("# Keys"), "{shown:#?}");
 }
 
 #[test]

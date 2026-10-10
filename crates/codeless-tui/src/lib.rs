@@ -22,8 +22,6 @@
 //! * `toc`: the table of contents pane, `toc.collapse` and `toc.expand`.
 //! * `dir_pane`: the directory pane, where the current directory is
 //!   drawn while the pane has focus.
-//! * `help_pane`: the help pane, generated from the bindings and
-//!   the command descriptions.
 //! * `history`: the history pane, with a cursor of its own.
 //! * [`prompt`]: the prompt's line, and `prompt.edit` that edits it.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
@@ -42,7 +40,6 @@ mod cursor;
 mod dir_pane;
 pub mod front_end;
 mod gutter;
-mod help_pane;
 mod hints;
 mod history;
 mod hscroll;

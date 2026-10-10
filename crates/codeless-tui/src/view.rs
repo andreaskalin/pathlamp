@@ -46,7 +46,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::breadcrumbs::Crumbs;
-use crate::help_pane::Help;
 use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
@@ -94,8 +93,9 @@ macro_rules! show_document {
                 whole.text.line_count(),
             )
         }));
-        $view.source = serde_json::to_value(document.kind)
-            .is_ok_and(|kind| kind == "source" || kind == "text");
+        let kind = serde_json::to_value(document.kind).unwrap_or_default();
+        $view.source = kind == "source" || kind == "text";
+        $view.help = kind == "help";
         $view.record_layout = Some(Box::new(move |block: &str, line: usize, width: usize| {
             let mut stack: Vec<_> = document.blocks.iter().collect();
             let table = loop {
@@ -150,6 +150,8 @@ pub(crate) struct DocView {
     /// line blocks: those have line numbers. (`doc.open` makes every file
     /// that is not markdown `text` until `codeless-source` exists.)
     source: bool,
+    /// Whether the document is the generated help (kind `help`).
+    help: bool,
     /// Whether line numbers are on (`view.line_numbers`).
     pub(crate) numbered: bool,
     /// The columns of the line-number gutter the layout was made
@@ -286,6 +288,7 @@ impl DocView {
         self.record_layout = None;
         self.record = false;
         self.source = false;
+        self.help = false;
         self.options.block_modes.clear();
         self.identity = None;
         self.path = None;
@@ -467,8 +470,6 @@ pub struct ViewState {
     pub(crate) toc: Toc,
     /// The entries of `nav.history`, for the `history` pane.
     pub(crate) history: History,
-    /// The bindings and descriptions, for the `help` pane.
-    pub(crate) help: Help,
     /// What the breadcrumbs bar shows ([`crate::breadcrumbs`]).
     pub(crate) crumbs: Crumbs,
     /// The keys typed and not yet resolved, as the keymap shows them.
@@ -517,7 +518,6 @@ impl Default for ViewState {
             panes: Panes::default(),
             toc: Toc::default(),
             history: History::default(),
-            help: Help::default(),
             crumbs: Crumbs::default(),
             pending: String::new(),
             hints_applied: false,
@@ -576,6 +576,12 @@ impl ViewState {
     /// has focus, else the last one it showed.
     pub(crate) fn dir(&self) -> &DocView {
         &self.dir
+    }
+
+    /// Whether the keys resolve in the `help` context: the document
+    /// area shows the help document and has focus (P43).
+    pub(crate) fn help_focused(&self) -> bool {
+        self.area.help && self.panes.focused().is_none()
     }
 
     /// Whether the session's current document is a directory.
