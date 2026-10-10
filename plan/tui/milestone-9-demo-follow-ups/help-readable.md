@@ -38,15 +38,15 @@ so that help tells me what a key does, not the first half of it.
 
 ## Acceptance criteria
 
-- [ ] At 80 columns and at 40, every help line's full text is on
+- [x] At 80 columns and at 40, every help line's full text is on
       screen or reachable by scrolling down; none is cut
       (`view.render` holds each binding's whole description).
-- [ ] `f1`, `g ?` (vi) and `h`/`H` (less) open help; the same key,
+- [x] `f1`, `g ?` (vi) and `h`/`H` (less) open help; the same key,
       `q`, or going back returns to the document at the line and top
       it was left at. `q` there does not end the session; a second
       `q` does.
-- [ ] Search (`/`) finds a command name in the help.
-- [ ] `keys.lint` is clean; the help tests of tui 4 are updated, not
+- [x] Search (`/`) finds a command name in the help.
+- [x] `keys.lint` is clean; the help tests of tui 4 are updated, not
       deleted.
 
 ## Execution notes
