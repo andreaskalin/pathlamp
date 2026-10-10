@@ -1,14 +1,15 @@
 //! Selecting with the mouse, as charged and as cleared: a motion that
-//! leaves the selection as it is draws nothing, and a click with a
-//! selection active clears it wherever it is.
-//!
-//! Pins, written with the code.
+//! leaves the selection as it is draws nothing, a click with a
+//! selection active clears it wherever it is, and a drag in the
+//! document gives the document the focus, as a click there does.
 
 mod mouse_common;
 mod mouse_select_common;
 
-use codeless_tui::EventLoop;
+use codeless_tui::mouse::{Hit, hit};
+use codeless_tui::{EventLoop, Viewing};
 use mouse_select_common::*;
+use serde_json::json;
 
 const WORDS: &str = "alpha beta gamma delta\nsecond line here\nthird line ends\n";
 
@@ -44,5 +45,59 @@ fn a_click_with_a_selection_clears_it_wherever_it_is_and_the_next_click_navigate
     let (col, row) = cell_of(&mut view, "third", 0);
     click(&mut view, col, row);
     assert_eq!(cursor(&mut view), 3);
+    assert!(copied().is_empty());
+}
+
+const LINES: &str = "# Top\n\nline one here\nline two here\nline three\n";
+
+/// A viewer with the table of contents open and focused, and the first
+/// column of the document area beside it.
+fn pane_focused() -> (EventLoop, u16) {
+    let mut view = selecting(LINES, "doc.md", 80, 12);
+    ok(&mut view, "pane.toggle", json!({"name": "toc"}));
+    assert_eq!(focus(&mut view), "toc");
+    let doc = (1..=80)
+        .find(|&col| matches!(hit(view.view_mut(), col, 4), Hit::Document(_)))
+        .unwrap();
+    (view, doc)
+}
+
+#[test]
+fn a_drag_in_the_document_gives_the_document_the_focus_as_a_click_there_does() {
+    let (mut view, doc) = pane_focused();
+    let from = cell_of(&mut view, "one", 0);
+    let to = cell_of(&mut view, "two", 0);
+    assert!(from.0 >= doc);
+
+    motion(&mut view, from, to);
+
+    assert_eq!(focus(&mut view), "document");
+    assert_eq!(selected(&mut view).as_deref(), Some("one here\nline t"));
+    release(&mut view, from, to);
+    assert_eq!(copied(), ["one here\nline t"]);
+    assert_eq!(focus(&mut view), "document");
+}
+
+#[test]
+fn a_release_with_no_motion_before_it_gives_the_document_the_focus_too() {
+    let (mut view, _) = pane_focused();
+    let from = cell_of(&mut view, "one", 0);
+    let to = cell_of(&mut view, "two", 0);
+
+    drag_jump(&mut view, from, to);
+
+    assert_eq!(focus(&mut view), "document");
+    assert_eq!(copied(), ["one here\nline t"]);
+}
+
+#[test]
+fn a_drag_that_starts_in_the_pane_leaves_the_focus_with_the_pane() {
+    let (mut view, doc) = pane_focused();
+    let to = cell_of(&mut view, "two", 0);
+
+    drag(&mut view, (doc - 5, 4), to);
+
+    assert_eq!(focus(&mut view), "toc");
+    assert_eq!(selected(&mut view), None);
     assert!(copied().is_empty());
 }
