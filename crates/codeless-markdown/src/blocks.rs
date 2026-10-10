@@ -306,11 +306,15 @@ impl Ctx<'_> {
             (sp.start.line, sp.start.column),
             (sp.end.line, sp.end.column),
             parent,
-            if matches!(kind, BlockKind::Code { .. } | BlockKind::Html) {
+            if matches!(
+                kind,
+                BlockKind::Code { .. } | BlockKind::Html | BlockKind::Paragraph
+            ) {
                 0
             } else {
                 quote_depth(node)
             },
+            self.content_end(node),
         );
         let inline = matches!(kind, BlockKind::Paragraph | BlockKind::Heading { .. });
         drop(ast);
@@ -458,18 +462,38 @@ impl Ctx<'_> {
         (a, b)
     }
 
+    /// The end of the last leaf under `node`, or 0 for a leaf: what a
+    /// container's own end can never be trimmed back past. A `>` line that a
+    /// leaf (a lazy paragraph line) reaches is its text, not a marker.
+    fn content_end(&self, node: Node<'_>) -> usize {
+        let mut leaf = node;
+        while let Some(last) = leaf.last_child() {
+            leaf = last;
+        }
+        if leaf.same_node(node) {
+            return 0;
+        }
+        let sp = leaf.data.borrow().sourcepos;
+        self.offsets(
+            (sp.start.line, sp.start.column),
+            (sp.end.line, sp.end.column),
+        )
+        .1
+    }
+
     fn range(
         &self,
         start: (usize, usize),
         end: (usize, usize),
         parent: Range,
         markers: usize,
+        floor: usize,
     ) -> Range {
         let s = self.text.text();
         let (mut a, mut b) = self.offsets(start, end);
         a = a.max(parent.start.offset).min(parent.end.offset);
         b = b.max(a).min(parent.end.offset);
-        b = trim_end(s, a, b, markers);
+        b = trim_end(s, a, b, markers, floor);
         Range {
             start: self.pos(a),
             end: self.pos(b),
@@ -488,8 +512,10 @@ impl Ctx<'_> {
 /// `markers` `>` characters counts as blank too: they are the markers of
 /// the enclosing quotes (comrak ends a list inside a quote on the quote's
 /// empty `>` line). Code and html blocks pass 0, as such lines are
-/// content there; a `>` beyond the enclosing quotes is text and stays.
-fn trim_end(s: &str, start: usize, mut end: usize, markers: usize) -> usize {
+/// content there; a `>` beyond the enclosing quotes is text and stays. A
+/// paragraph passes 0 too: its last line is text. `floor` is the end of the
+/// last leaf under a container: no line that leaf reaches is trimmed.
+fn trim_end(s: &str, start: usize, mut end: usize, markers: usize, floor: usize) -> usize {
     loop {
         let body = s[start..end].trim_end_matches(['\n', '\r']);
         end = start + body.len();
@@ -499,7 +525,7 @@ fn trim_end(s: &str, start: usize, mut end: usize, markers: usize) -> usize {
         let line = &s[line_start..end];
         let blank = line.chars().all(|c| c.is_whitespace() || c == '>')
             && line.matches('>').count() <= markers;
-        if line_start > start && blank {
+        if line_start > start && line_start >= floor && blank {
             end = line_start;
         } else {
             return end;
