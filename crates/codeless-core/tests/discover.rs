@@ -72,6 +72,7 @@ fn methods_are_every_command_sorted_by_name() {
             "fs.list",
             "fs.resolve",
             "fs.stat",
+            "help.open",
             "job.cancel",
             "job.list",
             "job.status",

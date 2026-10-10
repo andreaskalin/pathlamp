@@ -72,7 +72,7 @@ fn code_spans(session: &mut Session) -> Vec<String> {
 
 /// The item of the help's text that holds `command` as a code span.
 fn line_of(text: &str, command: &str) -> String {
-    let needle = format!("`{command}`");
+    let needle = format!(" - `{command}` - ");
     text.lines()
         .find(|l| l.contains(&needle))
         .unwrap_or_else(|| panic!("no line holds {needle}:\n{text}"))
@@ -240,7 +240,7 @@ fn every_binding_of_every_context_is_listed_with_keys_command_origin_and_summary
             .1;
         let line = lines
             .iter()
-            .find(|l| l.contains(&format!("`{command}`")))
+            .find(|l| l.contains(&format!(" - `{command}` - ")))
             .unwrap_or_else(|| panic!("{context}: no line for `{command}`"));
         assert!(line.contains(&format!("`{keys}`")), "{keys}: {line}");
         assert!(line.contains(origin), "{origin}: {line}");

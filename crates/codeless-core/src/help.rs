@@ -6,6 +6,8 @@
 //!
 //! Pure: it takes what the two commands returned and does no I/O.
 
+use codeless_text::sanitise;
+
 /// One binding of a context, as `keys.effective` lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Binding {
@@ -97,15 +99,63 @@ pub fn sections(
         .collect()
 }
 
+/// The paragraph of a section with no entry.
+const NO_BINDINGS: &str = "No bindings.";
+
 /// The reference as markdown: a heading per section and a list item
-/// per entry.
-pub fn reference(_sections: &[Section]) -> String {
-    String::new()
+/// per entry (its keys, its command string, the summary, the layers it
+/// comes from), so that every entry wraps at any width. Keys and
+/// command strings are code spans: they show as written, whatever
+/// markdown they hold.
+pub fn reference(sections: &[Section]) -> String {
+    let sections: Vec<String> = sections
+        .iter()
+        .map(|section| {
+            let mut out = format!("## {}\n\n", section.context);
+            if section.entries.is_empty() {
+                out.push_str(NO_BINDINGS);
+                out.push('\n');
+            }
+            for entry in &section.entries {
+                let keys: Vec<String> = entry.keys.iter().map(|k| code(k)).collect();
+                out.push_str(&format!(
+                    "- {} - {} - {} ({})\n",
+                    keys.join(", "),
+                    code(&entry.command),
+                    entry.summary.as_deref().unwrap_or(NO_DESCRIPTION),
+                    entry.origins.join(", ")
+                ));
+            }
+            out
+        })
+        .collect();
+    sections.join("\n")
 }
 
-/// `text` as a markdown code span that shows it literally.
-fn code(_text: &str) -> String {
-    String::new()
+/// `text` as a markdown code span that shows it literally, on one line:
+/// control characters are replaced and the rest sanitised, the fence is
+/// longer than any run of backticks in it, and a text that starts or
+/// ends with a backtick or a space is padded, as CommonMark strips one
+/// space from each end.
+fn code(text: &str) -> String {
+    let flat: String = text
+        .chars()
+        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+        .collect();
+    let shown = sanitise(&flat);
+    let longest = shown
+        .split(|c| c != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or_default();
+    let fence = "`".repeat(longest + 1);
+    let edge = |c: char| c == '`' || c == ' ';
+    let pad = if shown.starts_with(edge) || shown.ends_with(edge) {
+        " "
+    } else {
+        ""
+    };
+    format!("{fence}{pad}{shown}{pad}{fence}")
 }
 
 #[cfg(test)]

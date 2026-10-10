@@ -55,6 +55,7 @@ fn every_command_is_registered_once_in_the_session() {
             "fs.list",
             "fs.resolve",
             "fs.stat",
+            "help.open",
             "job.cancel",
             "job.list",
             "job.status",
