@@ -1,6 +1,8 @@
-//! `clip.copy`, as a black box: the real binary. In a viewer on a PTY the
-//! harness sees the OSC 52 bytes; in a headless session and under
-//! `codeless run` there is no terminal, and the command still answers.
+//! `clip.copy` with the OSC 52 mechanism, as a black box: the real
+//! binary, with the policy `osc52` set whatever the environment says. In
+//! a viewer on a PTY the harness sees the OSC 52 bytes; in a headless
+//! session and under `codeless run` there is no terminal, and the copy
+//! is 1006 `term.no_terminal`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -86,6 +88,8 @@ impl Headless {
                 session,
                 "--size",
                 "100x30",
+                "--set",
+                "clipboard=osc52",
             ])
             .env("XDG_RUNTIME_DIR", &scratch.0)
             .stdin(Stdio::null())
@@ -112,7 +116,7 @@ impl Drop for Headless {
 /// The viewer on the fixture, once its first frame is up.
 fn view(scratch: &Scratch, session: &str) -> Harness {
     let line = format!(
-        "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --session {session} '{}'",
+        "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --set clipboard=osc52 --session {session} '{}'",
         scratch.0.display(),
         codeless().display(),
         fixture().display()
@@ -214,28 +218,26 @@ fn ctl_clip_copy_truncating_reports_the_bytes_actually_sent() {
 }
 
 #[test]
-fn ctl_clip_copy_works_against_a_headless_session() {
+fn ctl_clip_copy_against_a_headless_session_is_1006_and_the_cap_is_still_1003() {
     let scratch = Scratch::new();
     let _server = Headless::start(&scratch, "h1");
-    assert_eq!(
-        scratch.ctl_result("h1", &["clip.copy", "text=hello"]),
-        json!({ "bytes": 5, "truncated": false })
-    );
+    let error = scratch.ctl_error("h1", &["clip.copy", "text=hello"]);
+    assert_eq!(error["code"], 1006, "{error}");
+    assert_eq!(error["data"]["kind"], "term.no_terminal");
     let text = "a".repeat(CAP + 1);
     let error = scratch.ctl_error("h1", &["clip.copy", &format!("text={text}")]);
     assert_eq!(error["code"], 1003, "{error}");
 }
 
 #[test]
-fn run_clip_copy_answers_with_no_terminal() {
+fn run_clip_copy_with_no_terminal_is_1006_and_writes_no_escape() {
     let output = Command::new(codeless())
-        .args(["run", "clip.copy", "text=hello"])
+        .args(["run", "--set", "clipboard=osc52", "clip.copy", "text=hello"])
         .output()
         .unwrap();
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
-    assert_eq!(
-        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
-        json!({ "bytes": 5, "truncated": false })
-    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["code"], 1006, "{error}");
+    assert_eq!(error["data"]["kind"], "term.no_terminal");
     assert!(!output.stdout.contains(&0x1b));
 }
