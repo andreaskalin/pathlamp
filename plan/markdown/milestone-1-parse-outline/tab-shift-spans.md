@@ -33,14 +33,30 @@ so that selection, the mouse and hyperlinks hit the right characters.
 * Split roles: the red tests include the property "every leaf text
   equals its source slice" without the shapes excluded today.
 
+* **As built (2026-10-10; split roles):** established with about 35
+  inputs: on a lazy continuation line that starts with a tab, comrak
+  reports every inline node shifted by one and the same number of
+  bytes (1, or 2 for `"- é\n  1. b"`), start and end alike. The
+  shift of a line is read once from its first node, which starts at
+  the first byte after the line's indent (one more for a text that
+  starts with an escape), and is taken off every position on that
+  line before clamping (`Ctx::line_shifts`, `Ctx::line_shift` in
+  `inlines.rs`). No shift is applied when the indent holds no tab,
+  on a paragraph's first line, in a table cell, or when the
+  difference is not 1 to 3. `anchor_literal` stays as a check.
+  **Left:** a line that a multi-line code span runs onto has no line
+  break to read a shift from; emphasis or a link after the code span
+  on that line keeps comrak's columns. The nesting-depth cap below a
+  link (`MAX_SPAN_DEPTH`) has no test.
+
 ## Acceptance criteria
 
-- [ ] The two examples are named regression tests: each span's range
+- [x] The two examples are named regression tests: each span's range
       holds exactly its source (markers included for emphasis), and
       siblings do not overlap.
-- [ ] The same with a link, inline code and strong emphasis after
+- [x] The same with a link, inline code and strong emphasis after
       the tab.
-- [ ] `tab_literal_props` covers lines with inline markup after a
+- [x] `tab_literal_props` covers lines with inline markup after a
       tab indent and passes with `PROPTEST_CASES=5000`, as do the
       layout properties.
 
