@@ -22,7 +22,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Every client-side registration function.
-const EXTENSIONS: [Register; 2] = [register, codeless_tui::register];
+const EXTENSIONS: [Register; 3] = [
+    register,
+    crate::clip_commands::register,
+    codeless_tui::register,
+];
 
 /// The user's overrides, set once by `main` from the command line
 /// before the session exists. Registration functions are plain `fn`s,

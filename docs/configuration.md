@@ -125,6 +125,31 @@ or `--mouse=never` for one run. `codeless ctl term.mouse` reports
 whether reporting is on; `codeless ctl term.mouse enabled=false` turns
 it off in a running viewer.
 
+## Clipboard
+
+`codeless ctl clip.copy text=...` copies text to the clipboard of the
+terminal you are sitting at, through the terminal itself, with an OSC 52
+escape sequence (`ESC ] 52 ; c ; <base64> ESC \`). It works over ssh,
+et and mosh, because the text travels in the terminal stream. One copy
+takes at most 74 994 bytes of text; above that `clip.copy` is refused
+with error 1003 (`clip.too_large`) and nothing is sent. With
+`truncate=true` it cuts the text at a character boundary instead and
+reports the bytes it sent. This is the only mechanism so far; no
+setting chooses between mechanisms yet. With no terminal, as under
+`codeless run` or in a headless session, nothing reaches a clipboard.
+
+Terminals and multiplexers in between can swallow the sequence:
+
+* **tmux** discards OSC 52 from programs in a pane unless it is told to
+  pass it on: put `set -s set-clipboard on` in `tmux.conf`.
+* **zellij** decodes the sequence and sends it on to the terminal. If
+  `copy_command` is set in the zellij configuration on the remote host,
+  zellij runs that command on the remote host instead, and the text
+  never reaches your local clipboard. Remove `copy_command` there.
+  codeless cannot detect this.
+* **xterm** may ship with OSC 52 off; its `allowWindowOps` setting
+  controls it.
+
 ## Paragraph lines
 
 By default the lines of a paragraph, list item, quote or footnote are

@@ -15,6 +15,7 @@ use codeless_term::{Background, ColorMode, GlyphSet, Overrides};
 use codeless_text::sanitise;
 use serde_json::Value;
 
+mod clip_commands;
 mod ctl;
 mod render;
 mod request;
