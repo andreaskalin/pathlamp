@@ -515,25 +515,46 @@ mouse-release-ui: the status-line indicator (`mouse`, `mouse off`,
 and ticked (how it was built and its decisions are in the story file:
 a click in a pane selects and focuses, it does not open; the wheel
 scrolls what is under the pointer; clicks are ignored while the prompt,
-the hints, a question or a selection is active). **mouse-selection is implemented but not verified or merged**:
-branch `tui/m5-mouse-selection`, worktree
-`../codeless-wt/mouse-selection` (split roles; red tests checked red by
-the orchestrator; the Opus implementer had committed the feature and
-was running its own verification when the session ended, with no
-report delivered). To finish it: read the branch, check the given test
-files are untouched (the list is in the red commits; two older tests,
-`press_motion_and_release_are_one_drag` and
-`a_drag_follows_no_link_and_moves_no_cursor`, were to be updated),
-look at the untracked `crates/codeless-term/tests/
-mouse.proptest-regressions` its run left (a property found a failing
-input: fixed or not?), rebase on `main`, then `cargo fmt --check`,
-`cargo xtask red main..tui/m5-mouse-selection`, `cargo xtask ci`,
-`cargo xtask stress`, `cargo mutants --in-diff`, merge, tick. Decided
-for it: the terminal layer reports each motion with the button held
-(`MouseEvent::Motion`); a drag selects the characters at both its ends,
-as the keyboard's `v` does (the test author had it exclusive; the
-orchestrator changed it); release copies and ends the selection; a
-plain click clears a selection. **Two decisions wait for Andreas:**
+the hints, a question or a selection is active). **mouse-selection is implemented but not verified or merged**
+(checkpoint at shutdown, 2026-10-10): branch `tui/m5-mouse-selection`
+at `b8e5d69`, worktree `../codeless-wt/mouse-selection`, clean, nothing
+uncommitted. Split roles; the red tests were checked red by the
+orchestrator. The implementing agent was stopped by the orchestrator
+while running its final verification; **no verification result exists
+for the current tip**. What is on the branch: the terminal layer
+reports each motion with the button held (`MouseEvent::Motion`);
+`mouse::drag_range` gives a drag's range, the characters at both its
+ends included, by the selection's own cluster rule (the test author had
+it exclusive; the orchestrator changed it); motion is `sel.set`,
+release is `sel.set` and `sel.yank target=selection`, a click with a
+selection active is `sel.clear`. Five given tests could not pass under
+any implementation and were corrected by the implementer on the
+orchestrator's ruling, in commit `e12ff18`, **whose diff the
+orchestrator has not yet read** (a count 3 to 4 in
+`codeless-term/tests/mouse.rs`; the `highlight` helper restricted to
+document rows; a needle that was off screen; the text a drag from
+inside a link copies, `go](other.md) and w`, the source slice; the
+robustness property comparing with the current document). After that
+the orchestrator asked for three behaviour points, red first: a drag
+from the document focuses it (done, `fe3372d`, `b8e5d69`); a separator
+at an end of a drag is the character on the pointer's side (done,
+`298b90b`, `b8e5d69`); **a drag ending on a code fence's frame row
+must take no backtick: no commit names it, check whether `b8e5d69`
+covers it and ask for it if not**. To finish: read `e12ff18` line by
+line against the five points; check that no other given test file
+changed (`git diff --stat 6a699f8..HEAD` on the test files listed in
+the red commits); rebase on `main`; `cargo fmt --check`; `rm -rf
+target/xtask-red && git worktree prune`, then `cargo xtask red
+main..tui/m5-mouse-selection`; `cargo xtask ci`; `cargo xtask stress`;
+`PROPTEST_CASES=1000` on `mouse_select_property`, `mouse_select_robust`
+and `mouse_nav_inert`; `cargo mutants --in-diff` on
+`codeless-tui/src/mouse.rs`, `selection.rs` and
+`codeless-term/src/input/mouse.rs`; then merge, tick, remove the
+worktree. For Andreas at the demo: a selection is a range of the
+source, so a drag from inside a link's text copies the markup between
+its ends (as a selection of bold text copies `**bold**`); whether a
+copy should be the rendered text is a design question.
+**Two decisions wait for Andreas:**
 (1) there is no cursor column, so a keyboard selection is
 line-granular and the demo's "three words" cannot be done with keys: a
 column cursor with its motions is an unplanned story; (2) nothing can
