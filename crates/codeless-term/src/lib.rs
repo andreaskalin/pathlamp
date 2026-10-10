@@ -11,6 +11,7 @@ pub use caps::{
     Overrides, Source, Sources, UnderlineStyle, Unicode, detect,
 };
 pub use degrade::{Decoration, Degraded, degrade};
+pub mod clipboard;
 pub mod frame;
 pub mod input;
 pub mod lifecycle;
