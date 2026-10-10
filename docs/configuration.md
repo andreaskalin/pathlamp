@@ -271,6 +271,57 @@ will pass them on. Without them a link is its text and nothing more.
 `codeless render` writes hyperlinks only together with colour, so piped
 or `--color=never` output never contains one.
 
+## External links
+
+Following a link to an external URL (`enter` on a focused link, a link
+hint, or `view.follow`) never opens a browser. What it does is the
+option `nav.external_open`:
+
+| Value | What following the link does |
+|---|---|
+| `copy` (default) | copies the URL with `clip.copy` (the option `clipboard` above decides the mechanism) and shows `copied: <url>` in the status line, or what `clip.copy` said when it refused |
+| `command` | starts the program of `nav.external_command` with the URL as its last argument. It does not copy |
+| `ask` | asks first, in the status line: `copy <url>? y/n`. `y` does what `copy` does; any other key answers no. It never starts the program |
+
+```toml
+nav.external_open = "command"
+nav.external_command = "xdg-open"
+```
+
+or `--set nav.external_open=ask` for one run, or `config.set` in a
+running session.
+
+**`nav.external_command`** is split on whitespace into a program and
+fixed arguments, with no quoting and no shell; the URL is appended as
+one argument, exactly as the link gives it, so nothing in a URL can
+become a second argument or be read as shell syntax. The program is
+started, not waited for, with nothing on its standard input and its
+output discarded, and it keeps running after codeless quits. When the
+option is empty, or the program cannot be started, the status line says
+so, and nothing is started or copied. For a pipeline or quoting, point
+it at a small script.
+
+**Only `http`, `https` and `mailto` URLs are handed to the program**
+(in any letter case). Any other external URL, such as `ftp:`, is shown
+in the status line and nothing is started.
+
+**A URL holding a control character is refused.** The URL is part of
+the file you are reading. One with a control character in it (an
+escape, a bell, a line break, a C1 control, a delete) or a
+bidirectional control (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066
+to U+2069) is not copied and not handed to any program, under every
+value of the option and also when you answer `y`: the status line says
+`refused` and shows the URL with those characters replaced by U+FFFD.
+It is refused rather than cleaned up, because a URL changed without
+your knowing is worse than none.
+
+While the question of `ask` is open the keys are read in the `hints`
+key context: a printable key or `esc` answers it; a key that context
+does not bind (an arrow, `enter`) is ignored and the question stays.
+
+`codeless ctl nav.follow` only reports an external URL (`kind` is
+`external`); the policy is the viewer's, applied by `view.follow`.
+
 ## Paragraph lines
 
 By default the lines of a paragraph, list item, quote or footnote are
