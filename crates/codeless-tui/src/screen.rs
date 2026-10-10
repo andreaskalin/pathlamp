@@ -52,11 +52,6 @@ impl Screen {
         self.uris.get(link.checked_sub(1)?).map(String::as_str)
     }
 
-    /// Whether any cell is a link's.
-    pub fn has_links(&self) -> bool {
-        !self.uris.is_empty()
-    }
-
     /// Gives the cell at (`x`, `y`) the link the cell at `from` of
     /// `source` has, or none.
     pub(crate) fn copy_link(&mut self, x: u16, y: u16, source: &Screen, from: (u16, u16)) {

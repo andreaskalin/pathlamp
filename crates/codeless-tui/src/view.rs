@@ -1068,43 +1068,36 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     });
     let mut labelled: Vec<String> = Vec::new();
     crate::pane::draw(view, &mut screen.buffer, rows);
-    let mut paint =
-        |target: &mut Screen, x0: u16, y: u16, limit: u16, index: usize, line: &Line| {
-            let mut x = x0;
-            for run in &line.runs {
-                let mut style = view.theme.resolve(&run.class);
-                if record.is_none() && run.link.is_some() && run.link == area.focus {
-                    style = overlaid(style, &focused);
-                }
-                if record.is_none() && index == area.cursor {
-                    style = overlaid(style, &overlay);
-                }
-                let style = cell_style(&style);
-                let start = x;
-                (x, _) = target
-                    .buffer
-                    .set_stringn(x, y, &run.text, usize::from(limit - x), style);
-                if let Some(uri) = run.link.as_ref().and_then(|id| area.uris.get(id)) {
-                    target.link(start, y, x - start, uri);
-                }
-                let hint = run
-                    .link
-                    .as_deref()
-                    .filter(|id| record.is_none() && !labelled.iter().any(|seen| seen == id))
-                    .and_then(|id| Some((id, area.hints.as_ref()?.remaining(id)?)));
-                if let Some((id, label)) = hint {
-                    labelled.push(id.to_owned());
-                    let room = usize::from(x - start).max(label.chars().count());
-                    target.buffer.set_stringn(
-                        start,
-                        y,
-                        label,
-                        room.min(usize::from(limit - start)),
-                        hint_style,
-                    );
-                }
+    let mut paint = |target: &mut Screen, x0: u16, y: u16, index: usize, line: &Line| {
+        let mut x = x0;
+        for run in &line.runs {
+            let mut style = view.theme.resolve(&run.class);
+            if record.is_none() && run.link.is_some() && run.link == area.focus {
+                style = overlaid(style, &focused);
             }
-        };
+            if record.is_none() && index == area.cursor {
+                style = overlaid(style, &overlay);
+            }
+            let style = cell_style(&style);
+            let start = x;
+            (x, _) = target
+                .buffer
+                .set_stringn(x, y, &run.text, usize::MAX, style);
+            if let Some(uri) = run.link.as_ref().and_then(|id| area.uris.get(id)) {
+                target.link(start, y, x - start, uri);
+            }
+            let hint = run
+                .link
+                .as_deref()
+                .filter(|id| record.is_none() && !labelled.iter().any(|seen| seen == id))
+                .and_then(|id| Some((id, area.hints.as_ref()?.remaining(id)?)));
+            if let Some((id, label)) = hint {
+                labelled.push(id.to_owned());
+                let room = usize::from(x - start).max(label.chars().count());
+                target.buffer.set_stringn(start, y, label, room, hint_style);
+            }
+        }
+    };
     let avail = usize::from(size.width - left);
     for (y, (index, line)) in (0..rows).zip(lines) {
         if gutter > 0 {
@@ -1114,12 +1107,12 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         }
         let width = line_width(line);
         if hscroll == 0 || width <= avail {
-            paint(&mut screen, left, y, size.width, index, line);
+            paint(&mut screen, left, y, index, line);
             continue;
         }
         let reach = u16::try_from(width).unwrap_or(u16::MAX);
         let mut row = Screen::empty(Rect::new(0, 0, reach, 1));
-        paint(&mut row, 0, 0, reach, index, line);
+        paint(&mut row, 0, 0, index, line);
         let frozen = area.frozen_width(line).min(avail);
         copy_cells(&row, 0, &mut screen, left, y, frozen);
         copy_cells(
@@ -1152,8 +1145,9 @@ fn copy_cells(row: &Screen, from: usize, target: &mut Screen, x: u16, y: u16, co
         else {
             return;
         };
-        let width = cell.cell_width();
-        let cut = (i == 0 && width == 0) || (width > 1 && i + 1 >= count);
+        // The cell after a wide character is blank already (ratatui
+        // resets it), so only the right edge can show half of one.
+        let cut = cell.cell_width() > 1 && i + 1 >= count;
         let Some(at) = u16::try_from(i).ok().map(|i| x + i) else {
             return;
         };

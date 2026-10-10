@@ -224,13 +224,11 @@ fn all_cells(buffer: &Buffer) -> Vec<(u16, u16, &Cell)> {
 /// nothing, so that a redraw is the same text whatever `caps.osc8` is.
 fn changed<'a>(shown: &Screen, next: &'a Screen) -> Vec<(u16, u16, &'a Cell)> {
     let mut cells = shown.buffer.diff(&next.buffer);
-    if shown.has_links() || next.has_links() {
-        let found: BTreeSet<(u16, u16)> = cells.iter().map(|(x, y, _)| (*y, *x)).collect();
-        cells.extend(all_cells(&next.buffer).into_iter().filter(|(x, y, _)| {
-            shown.link_at(*x, *y) != next.link_at(*x, *y) && !found.contains(&(*y, *x))
-        }));
-        cells.sort_by_key(|(x, y, _)| (*y, *x));
-    }
+    let found: BTreeSet<(u16, u16)> = cells.iter().map(|(x, y, _)| (*y, *x)).collect();
+    cells.extend(all_cells(&next.buffer).into_iter().filter(|(x, y, _)| {
+        shown.link_at(*x, *y) != next.link_at(*x, *y) && !found.contains(&(*y, *x))
+    }));
+    cells.sort_by_key(|(x, y, _)| (*y, *x));
     cells
 }
 
