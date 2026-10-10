@@ -16,14 +16,17 @@
 //!    and its result sent back; a request line goes through
 //!    [`wire::handle_line`] and its response line, if any, is sent back;
 //!    a resize is passed to the front end, and it and a resume ask for a
-//!    full present; a job's worker finishing collects the finished jobs
-//!    (`job.finished` is published then).
+//!    full present; a mouse gesture is passed to the front end, which
+//!    dispatches the commands it stands for at the cells it happened
+//!    at ([`FrontEnd::gesture`]); a job's worker finishing collects the
+//!    finished jobs (`job.finished` is published then).
 //! 3. If `session.close` ran, stop: the loop ends after the batch in
 //!    hand. Otherwise the front end presents the session once.
 //!
 //! So many events between two frames give one present. No event is
 //! handled by anything but the dispatcher: a key bound to
-//! `session.close` and `codeless ctl session.close` take the same path.
+//! `session.close` and `codeless ctl session.close` take the same path,
+//! and so does what a click stands for.
 //!
 //! The front end is the client's: drawing, sizes and anything a
 //! terminal needs live behind [`FrontEnd`]. The loop never looks inside
@@ -59,7 +62,14 @@ pub trait FrontEnd {
     /// the next present must be a full one.
     fn dispatched(&mut self, session: &mut Session) -> bool;
 
-    /// A mouse gesture arrived.
+    /// A mouse gesture arrived. Its cells are the client's: only the
+    /// front end knows what it shows there, so it is the one to turn
+    /// the gesture into commands, which it dispatches through
+    /// `session` like everything else. Returns `None` when it ran
+    /// nothing for the gesture. Otherwise it has brought itself up to
+    /// date with the session, as [`dispatched`](Self::dispatched) does,
+    /// and returns what that returns: whether the next present must be
+    /// a full one. The default has no use for the mouse.
     fn gesture(&mut self, _session: &mut Session, _mouse: Mouse) -> Option<bool> {
         None
     }
@@ -92,7 +102,8 @@ pub enum Event<S> {
     /// A job's worker finished; the loop collects its outcome. Workers
     /// post this through the waker [`Runtime::new`] gives the session.
     JobFinished,
-    /// A mouse gesture, with the cells it happened at.
+    /// A mouse gesture, with the cells it happened at. The loop never
+    /// looks inside a cell; it passes the gesture to the front end.
     Mouse(Mouse),
 }
 
@@ -287,7 +298,12 @@ impl<F: FrontEnd> Runtime<F> {
                 batch.full = true;
             }
             Event::Resumed => batch.full = true,
-            Event::Mouse(_) => {}
+            Event::Mouse(mouse) => {
+                if let Some(full) = self.front_end.gesture(&mut self.session, mouse) {
+                    batch.changed = true;
+                    batch.full |= full;
+                }
+            }
             Event::JobFinished => {
                 self.session.collect_jobs();
                 self.dispatched(batch);

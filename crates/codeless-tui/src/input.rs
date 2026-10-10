@@ -7,16 +7,19 @@
 //! crossterm key event into a key in its canonical notation
 //! (`codeless_keymap`), [`event`] a terminal event into a loop
 //! [`Event`]: keys and resizes; pastes are not used yet and are
-//! dropped. A reply that changed the capabilities is a `view.redraw`:
-//! everything on the screen was drawn for the old ones.
+//! dropped. A mouse gesture is the loop's gesture ([`mouse`]), with the
+//! cells as the terminal counts them: what is at a cell is asked when
+//! the loop handles it ([`crate::mouse`]). A reply that changed the
+//! capabilities is a `view.redraw`: everything on the screen was drawn
+//! for the old ones.
 
 use std::io;
 use std::sync::mpsc::Sender;
 use std::thread::{self, JoinHandle};
 
-use codeless_core::runtime::Mouse;
+use codeless_core::runtime::{Mouse, MouseButton};
 use codeless_keymap::{Key, KeyCode, Modifiers, parse};
-use codeless_term::input::{Input, MouseEvent, Reader};
+use codeless_term::input::{Button, Input, MouseEvent, Reader, Wheel};
 use crossterm::event::{
     Event as TermEvent, KeyCode as TermKeyCode, KeyEvent, KeyEventKind, KeyModifiers,
 };
@@ -82,19 +85,44 @@ pub fn event(event: TermEvent) -> Option<Event> {
     }
 }
 
-/// The gesture `event` is for the loop.
-pub fn mouse(_event: MouseEvent) -> Mouse {
-    Mouse::Wheel {
-        down: false,
-        col: 0,
-        row: 0,
+/// The gesture `event` is for the loop: the same button and cells, the
+/// cells 1-based as the terminal counts them and column first.
+pub fn mouse(event: MouseEvent) -> Mouse {
+    let button = |button| match button {
+        Button::Left => MouseButton::Left,
+        Button::Middle => MouseButton::Middle,
+        Button::Right => MouseButton::Right,
+    };
+    match event {
+        MouseEvent::Click {
+            button: pressed,
+            at,
+        } => Mouse::Click {
+            button: button(pressed),
+            col: at.col,
+            row: at.row,
+        },
+        MouseEvent::Drag {
+            button: pressed,
+            from,
+            to,
+        } => Mouse::Drag {
+            button: button(pressed),
+            from: (from.col, from.row),
+            to: (to.col, to.row),
+        },
+        MouseEvent::Wheel { direction, at } => Mouse::Wheel {
+            down: direction == Wheel::Down,
+            col: at.col,
+            row: at.row,
+        },
     }
 }
 
 /// The loop event `input` is, or `None` when the loop does not use it.
 fn loop_event(input: Input) -> Option<Event> {
     match input {
-        Input::Mouse(_) => None,
+        Input::Mouse(read) => Some(Event::Mouse(mouse(read))),
         Input::Event(read) => event(read),
         Input::CapsChanged => Some(Event::Command {
             method: "view.redraw".into(),

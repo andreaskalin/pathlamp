@@ -1,6 +1,6 @@
 //! Terminal input: the bytes from the controlling terminal, decoded
-//! into keys, pastes and resizes, with the replies to queries taken out
-//! and handed to [`crate::query`] on the way.
+//! into keys, pastes, mouse gestures and resizes, with the replies to
+//! queries taken out and handed to [`crate::query`] on the way.
 //!
 //! Every byte the terminal sends goes through one [`Decoder`], from
 //! start to exit, so a reply is never a keystroke: not one that comes
@@ -67,7 +67,9 @@ pub enum Input {
     /// A reply changed the capabilities ([`query::caps`]): what is on
     /// the screen was drawn for the old ones.
     CapsChanged,
-    /// A mouse gesture.
+    /// A mouse gesture: a click, a drag or a wheel tick, with its cells
+    /// as the terminal counts them. What is shown there is the caller's
+    /// to know.
     Mouse(MouseEvent),
 }
 
@@ -166,8 +168,8 @@ fn take(token: Token) -> Option<Input> {
         Token::Key(key) => Some(Input::Event(Event::Key(key))),
         Token::Paste(text) => Some(Input::Event(Event::Paste(text))),
         Token::Reply(reply) => query::answer(reply).then_some(Input::CapsChanged),
-        // Mouse events reach the caller with the tui track's widgets.
-        Token::Mouse(_) | Token::Ignored => None,
+        Token::Mouse(event) => Some(Input::Mouse(event)),
+        Token::Ignored => None,
     }
 }
 
