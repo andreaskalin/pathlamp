@@ -1,8 +1,8 @@
 //! The key context `ask`: in effect while a yes/no question is open
 //! (P44). It falls through nowhere, and the base layer binds `y` to yes
-//! and every other key to no, the same in every profile. A digit from
-//! `1` to `9` is not in the lists: the resolver takes it as a count
-//! before any context sees it, here as everywhere.
+//! and every other key to no, the same in every profile. A digit is a
+//! key like any other here (see `digits.rs`): the resolver starts no
+//! count for a digit the context binds.
 
 use codeless_keymap::{
     Context, Key, Layers, Lookup, Outcome, Resolver, base, lint_shipped, load_user, parse, profile,
