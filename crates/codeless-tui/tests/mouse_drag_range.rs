@@ -199,9 +199,9 @@ fn the_rows_are_those_the_view_shows_once_it_is_scrolled() {
         "view.scroll",
         json!({"unit": "line", "count": 12}),
     );
-    let top = usize::try_from(top(&mut view)).unwrap();
-    assert!(top > 1, "the fixture is scrolled");
-    let first = format!("line {top}\n");
+    let shown = screen(&mut view)[1].trim().to_owned();
+    assert_ne!(shown, "line 1", "the fixture is scrolled");
+    let first = format!("{shown}\n");
     let wanted = text.find(&first).unwrap();
     assert_eq!(range(&mut view, (1, 2), (1, 2)), Some((wanted, wanted + 1)));
     // Above the first row is the first row, not a line scrolled away.

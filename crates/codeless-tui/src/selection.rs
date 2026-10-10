@@ -125,6 +125,13 @@ impl Source {
             .unwrap_or(self.len()..self.len())
     }
 
+    /// The characters from the one at the lower of two offsets to the
+    /// one at the higher, both included: what a character selection
+    /// with its ends there covers.
+    pub(crate) fn between(&self, a: usize, b: usize) -> Range<usize> {
+        self.cluster(a.min(b)).start..self.cluster(a.max(b)).end
+    }
+
     /// The 1-based line and column (in characters) of `offset`.
     fn position(&self, offset: usize) -> Pos {
         let index = self.line_index(offset);
@@ -182,10 +189,10 @@ pub(crate) struct Selection {
 
 impl Selection {
     fn range(&self, source: &Source, free: usize) -> Range<usize> {
-        let (low, high) = (self.anchor.min(free), self.anchor.max(free));
         match self.mode {
-            Mode::Char => source.cluster(low).start..source.cluster(high).end,
+            Mode::Char => source.between(self.anchor, free),
             Mode::Line => {
+                let (low, high) = (self.anchor.min(free), self.anchor.max(free));
                 source.line_span(source.line_index(low)).start
                     ..source.line_span(source.line_index(high)).end
             }

@@ -153,9 +153,82 @@ pub fn source_offset(view: &ViewState, col: u16, row: u16) -> Option<usize> {
 }
 
 /// The source range a drag from the cell `from` to the cell `to`
-/// selects; each (column, row), 1-based as for [`hit`].
-pub fn drag_range(_view: &ViewState, _from: (u16, u16), _to: (u16, u16)) -> Option<Range<usize>> {
-    None
+/// selects; each (column, row), 1-based as for [`hit`]. `None` for a
+/// drag that does not start in the document area, in the record view,
+/// and where there is no text to select.
+///
+/// It is the characters between the two cells, the one under each
+/// included, whichever way the drag goes: what the keyboard's character
+/// selection covers with its ends at the two offsets
+/// (`crate::selection`). Two cells of one wide character are that
+/// character. A cell that shows nothing of the source stands for the
+/// nearest position ([`nearest_offset`]), so no gutter, line number or
+/// frame is in a range. Pure, and cheap enough to ask for every motion
+/// of the pointer: it reads the layout of the two rows and nothing
+/// else.
+pub fn drag_range(view: &ViewState, from: (u16, u16), to: (u16, u16)) -> Option<Range<usize>> {
+    if !matches!(hit(view, from.0, from.1), Hit::Document(_)) {
+        return None;
+    }
+    let area = view.area();
+    if area.record_view().is_some() {
+        return None;
+    }
+    let source = area.text.as_ref()?;
+    let range = source.between(nearest_offset(view, from)?, nearest_offset(view, to)?);
+    (!range.is_empty()).then_some(range)
+}
+
+/// The source offset of the cell (`col`, `row`), 1-based, or of the
+/// nearest one when it shows none; `None` when the document area shows
+/// no line at all.
+///
+/// A cell outside the document area is the nearest cell in it: the
+/// breadcrumbs row and above are its first row, the status row and
+/// below its last, a pane its first column and what is right of the
+/// screen its last. A row below the last line is the end of the last
+/// line. On a row, a cell with no source is the nearest character left
+/// of it, else the first one right of it: a gutter is the row's first
+/// character, the space after a line its last (the line end is not in
+/// it). A row that shows nothing of the source (an empty line) is
+/// where its source line starts.
+fn nearest_offset(view: &ViewState, (col, row): (u16, u16)) -> Option<usize> {
+    let size = view.size()?;
+    let area = view.area();
+    let last = area.layout.lines.len().checked_sub(1)?;
+    let width = usize::from(view.document_width());
+    let left = usize::from(size.width).saturating_sub(width);
+    let rows = usize::from(size.height).saturating_sub(2);
+    let body = usize::from(row)
+        .saturating_sub(2)
+        .min(rows.saturating_sub(1));
+    let x = usize::from(col)
+        .saturating_sub(left + 1)
+        .min(width.saturating_sub(1));
+    let index = area.top.saturating_add(body);
+    if index > last {
+        return Some(row_offset(area, last, usize::MAX));
+    }
+    let avail = width.saturating_sub(area.gutter);
+    let col = x
+        .checked_sub(area.gutter)
+        .and_then(|x| layout_col(area, &area.layout.lines[index], x, avail));
+    Some(row_offset(area, index, col.unwrap_or(0)))
+}
+
+/// The source offset column `col` of layout line `index` shows, or the
+/// nearest one on that line: left of it first, then right of it, and
+/// where the line's source starts when it shows none.
+fn row_offset(area: &DocView, index: usize, col: usize) -> usize {
+    let line = &area.layout.lines[index];
+    let shown = |col| area.layout.map.to_source(Cell { line: index, col });
+    let width = line_width(line);
+    let from = col.min(width.saturating_sub(1));
+    (0..=from)
+        .rev()
+        .find_map(shown)
+        .or_else(|| (from..width).find_map(shown))
+        .unwrap_or(line.source.start.offset)
 }
 
 /// The entry the pane `name` lists on row `row` of its body (0 is the
