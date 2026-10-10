@@ -29,6 +29,6 @@ the key sheet, which needs both.
 * [x] [Help that is not cut off](milestone-9-demo-follow-ups/help-readable.md) — 3 pts
 * [x] [Every bound command has a short label](milestone-9-demo-follow-ups/key-labels.md) — 3 pts
 * [ ] [The help opens on a one-screen key sheet](milestone-9-demo-follow-ups/key-sheet.md) — 3 pts
-* [ ] [Search highlights do not follow to another document](milestone-9-demo-follow-ups/stale-search-marks.md) — 2 pts (bug, 2026-10-10)
+* [x] [Search highlights do not follow to another document](milestone-9-demo-follow-ups/stale-search-marks.md) — 2 pts (bug, 2026-10-10)
 
 Total: 13 pts

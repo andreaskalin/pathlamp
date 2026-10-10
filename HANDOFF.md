@@ -449,15 +449,23 @@ tui 10 story on the active profile overlaps the sheet's heading, skim
 it then. The contracts for it are written: `docs/decisions.md`, P43
 (`help.open context? columns?`, document kind `help`, key context
 `help` where `q` and the help keys are `nav.back`, `help` no longer a
-pane, `keys.effective` with `label` and `group`). tui 9 is under way:
-prompt-cursor, search-clear-keys and key-labels are merged and ticked
-(2026-10-10; mutants on their diffs: 28, 1 survivor killed by a test).
-help-readable is being implemented on branch `tui/m9-help-readable`,
-worktree `../codeless-wt/help-readable` (Opus); key-sheet follows it.
-The labels are in `crates/codeless-keymap/profiles/labels.toml`; a
-group `prompt` was added for the prompt's editing keys. The prompt
-cursor has a known limit on a terminal with neither reverse nor
-underline (term 5).
+pane, `keys.effective` with `label` and `group`). **tui 9: five of six
+stories merged and ticked** (2026-10-10): prompt-cursor,
+search-clear-keys, key-labels, help-readable, and the bug story
+stale-search-marks (a search now belongs to the document it ran in:
+`Open.searched`, by path and revision). Mutants on their diffs: 97,
+4 survivors, each killed by a test or removed as redundant code.
+key-sheet is being implemented on `tui/m9-key-sheet`, worktree
+`../codeless-wt/key-sheet` (Opus). Notes: labels are in
+`crates/codeless-keymap/profiles/labels.toml` (a group `prompt` was
+added); the prompt cursor has a known limit on a terminal with neither
+reverse nor underline (term 5); an incremental search still open
+during a jump is one global `live_search`, unchanged.
+
+**core 5** bounded-io is being implemented on `core/m5-bounded-io`,
+worktree `../codeless-wt/bounded-io`; its limits are in
+`docs/command-api.md` (1 MiB per request line, 1024 events per
+subscription: the story's suggested values, for Andreas to revisit).
 
 **Next:** tui 9; core 5; term 3 (⚠️ checklist);
 then tui 5 (⚠️).

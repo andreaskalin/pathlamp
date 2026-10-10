@@ -22,13 +22,13 @@ so that the next document does not show marks at meaningless places.
 
 ## Acceptance criteria
 
-- [ ] After an accepted search, `nav.follow` to another document:
+- [x] After an accepted search, `nav.follow` to another document:
       `search.matches` is empty there and `view.render` shows no
       highlight.
-- [ ] `nav.back` to the searched document shows its highlights again
+- [x] `nav.back` to the searched document shows its highlights again
       and `search.next` moves to the next match.
-- [ ] The same holds for `help.open` and `search.filter_lines`.
-- [ ] `search.clear` in the second document does not bring the
+- [x] The same holds for `help.open` and `search.filter_lines`.
+- [x] `search.clear` in the second document does not bring the
       first document's highlights back on return.
 
 ## Execution notes
