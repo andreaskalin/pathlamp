@@ -45,7 +45,7 @@ document = [
     ["w", "pane.focus direction=next"],
     ["ctrl-w w", "pane.focus direction=next"],
     ["g h", "pane.toggle name=history"],
-    ["g ?", "pane.toggle name=help"],
+    ["g ?", "help.open"],
     ["v", "sel.start mode=char"],
     ["V", "sel.start mode=line"],
     ["Y", "sel.yank target=line"],
@@ -149,4 +149,10 @@ prompt = [
     ["ctrl-p", "prompt.edit action=history direction=back"],
     ["down", "prompt.edit action=history direction=forward"],
     ["ctrl-n", "prompt.edit action=history direction=forward"],
+]
+
+# The help document: its key goes back. `f1` and `q` come from the
+# base layer.
+help = [
+    ["g ?", "nav.back"],
 ]

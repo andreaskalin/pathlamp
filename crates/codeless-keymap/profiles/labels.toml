@@ -55,7 +55,6 @@ groups = ["move", "search", "links", "panes", "select", "view", "session", "prom
 "pane.toggle name=toc" = ["panes", "table of contents"]
 "pane.toggle name=dir" = ["panes", "directory pane"]
 "pane.toggle name=history" = ["panes", "history"]
-"pane.toggle name=help" = ["panes", "help"]
 "pane.open name=toc focus=false" = ["panes", "show contents"]
 "pane.focus direction=next" = ["panes", "next pane"]
 "pane.focus name=document" = ["panes", "focus document"]
@@ -86,6 +85,7 @@ groups = ["move", "search", "links", "panes", "select", "view", "session", "prom
 "prompt.open kind=command" = ["session", "command prompt"]
 "term.suspend" = ["session", "suspend"]
 "session.close" = ["session", "quit"]
+"help.open" = ["session", "help"]
 
 # prompt
 "prompt.accept" = ["prompt", "accept"]

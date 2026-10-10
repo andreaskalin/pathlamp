@@ -40,8 +40,8 @@ document = [
     ["' <char>", "mark.jump name={char}"],
     ["esc u", "search.clear"],
     [":", "prompt.open kind=command"],
-    ["h", "pane.toggle name=help"],
-    ["H", "pane.toggle name=help"],
+    ["h", "help.open"],
+    ["H", "help.open"],
     ["r", "view.redraw"],
     ["ctrl-l", "view.redraw"],
     ["ctrl-z", "term.suspend"],
@@ -117,4 +117,11 @@ prompt = [
     ["ctrl-p", "prompt.edit action=history direction=back"],
     ["down", "prompt.edit action=history direction=forward"],
     ["ctrl-n", "prompt.edit action=history direction=forward"],
+]
+
+# The help document: its keys go back. `f1` and `q` come from the base
+# layer.
+help = [
+    ["h", "nav.back"],
+    ["H", "nav.back"],
 ]

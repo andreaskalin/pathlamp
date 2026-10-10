@@ -25,6 +25,14 @@ document = [
     [".", "view.hscroll count=8"],
     ["x", "view.record"],
     ["W", "view.wrap"],
-    ["f1", "pane.toggle name=help"],
+    ["f1", "help.open"],
     ["q", "session.close"],
+]
+
+# The help document (`help.open`): the key that opened it and `q` go
+# back to the place left, so `q` quits only from there. Each profile
+# adds its own help keys. The rest falls through to `document`.
+help = [
+    ["f1", "nav.back"],
+    ["q", "nav.back"],
 ]
