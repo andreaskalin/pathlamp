@@ -1,6 +1,8 @@
 # Short labels for bound commands, shared by every profile.
 #
-# `groups` is the display order of the key sheet. `[labels]` maps a
+# `groups` is the display order of the key sheet; `[titles]` gives a
+# group the title the sheet shows when its name capitalised will not do.
+# The entries of a group are shown in the order written. `[labels]` maps a
 # command string, exactly as the profiles write it, to `[group, label]`.
 # A label is lower case, at most 20 characters, two or three words, and
 # says what the key does for a reader. `keys.lint` fails on a command
@@ -8,6 +10,9 @@
 # shipped profile binds, and on a group that is not listed.
 
 groups = ["move", "search", "links", "panes", "select", "view", "session", "prompt"]
+
+[titles]
+links = "Links & history"
 
 [labels]
 # move

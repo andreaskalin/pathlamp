@@ -1,7 +1,8 @@
 //! Short labels for bound commands, as data keyed by command string.
 //!
-//! `profiles/labels.toml` holds the ordered list of groups and a table
-//! from a command string, as the profiles write it, to `[group, label]`.
+//! `profiles/labels.toml` holds the ordered list of groups, the display
+//! titles of the groups that need one, and a table from a command
+//! string, as the profiles write it, to `[group, label]`.
 //! It is embedded in the binary like the profiles. `keys.lint` keeps it
 //! in step with them (see [`crate::lint_labels`]).
 
@@ -19,6 +20,7 @@ pub struct Label {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Labels {
     groups: Vec<String>,
+    titles: Vec<(String, String)>,
     entries: Vec<(String, Label)>,
 }
 
@@ -40,14 +42,21 @@ impl Labels {
         &self.groups
     }
 
-    /// Every entry: command string and label, sorted by command string.
+    /// Every entry: command string and label, in the order written.
     pub fn entries(&self) -> &[(String, Label)] {
         &self.entries
     }
 
     /// The display title of `group`: its own, or its name capitalised.
-    pub fn title(&self, _group: &str) -> String {
-        String::new()
+    pub fn title(&self, group: &str) -> String {
+        if let Some((_, title)) = self.titles.iter().find(|(name, _)| name == group) {
+            return title.clone();
+        }
+        let mut letters = group.chars();
+        letters
+            .next()
+            .map(|first| first.to_uppercase().chain(letters).collect())
+            .unwrap_or_default()
     }
 
     /// The label of `command`, if the table has it.
@@ -59,7 +68,8 @@ impl Labels {
     }
 }
 
-/// Parses a label table: `groups = [..]` and a `[labels]` table of
+/// Parses a label table: `groups = [..]`, an optional `[titles]` table
+/// of `group = "Title"`, and a `[labels]` table of
 /// `"command string" = [group, label]`.
 pub fn load_labels(text: &str) -> Result<Labels, LabelsError> {
     let error = |what: String| LabelsError(what);
@@ -77,6 +87,22 @@ pub fn load_labels(text: &str) -> Result<Labels, LabelsError> {
             .collect::<Result<Vec<_>, _>>()?,
         _ => return Err(error("`groups` must be an array of strings".into())),
     };
+    let mut titles = Vec::new();
+    match table.get("titles") {
+        None => {}
+        Some(toml::Value::Table(rows)) => {
+            for (group, title) in rows {
+                if !groups.contains(group) {
+                    return Err(error(format!("the title `{group}` names no group")));
+                }
+                let Some(title) = title.as_str() else {
+                    return Err(error(format!("the title of `{group}` must be a string")));
+                };
+                titles.push((group.clone(), title.to_owned()));
+            }
+        }
+        Some(_) => return Err(error("`titles` must be a table".into())),
+    }
     let Some(toml::Value::Table(rows)) = table.get("labels") else {
         return Err(error("`labels` must be a table".into()));
     };
@@ -94,7 +120,11 @@ pub fn load_labels(text: &str) -> Result<Labels, LabelsError> {
             },
         ));
     }
-    Ok(Labels { groups, entries })
+    Ok(Labels {
+        groups,
+        titles,
+        entries,
+    })
 }
 
 const SHIPPED: &str = include_str!("../profiles/labels.toml");
