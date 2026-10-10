@@ -7,7 +7,8 @@
 use std::fmt;
 
 use crate::{
-    Context, Key, KeyCode, LoadError, Loaded, PROFILE_NAMES, RawEntry, load, notation, parse,
+    Context, Key, KeyCode, Labels, LoadError, Loaded, PROFILE_NAMES, RawEntry, load, notation,
+    parse,
 };
 
 /// One finding: where, which command, and what is wrong.
@@ -82,19 +83,82 @@ pub fn lint_shipped(names: &[&str]) -> Result<Report, LintError> {
     let names = if names.is_empty() { &all[..] } else { names };
     let base = crate::base();
     let mut report = Report::default();
+    let mut profiles = Vec::new();
     for name in names {
         let profile =
             crate::profile(name).ok_or_else(|| LintError::UnknownProfile((*name).to_string()))?;
         report.extend(lint(name, &base, &profile));
+        profiles.push(profile);
     }
+    // A subset of the profiles cannot say that no profile binds a label.
+    let all_profiles = names.len() == PROFILE_NAMES.len();
+    report.errors.extend(label_problems(
+        crate::labels(),
+        &base,
+        &profiles,
+        all_profiles,
+    ));
     Ok(report)
 }
 
 /// Checks the label table `labels` against the shipped files `base` and
 /// `profiles`: a bound command with no label, a label for a command no
-/// file binds, a group not in the group list.
-pub fn lint_labels(_labels: &crate::Labels, _base: &Loaded, _profiles: &[Loaded]) -> Vec<Problem> {
-    Vec::new()
+/// file binds, a group not in the group list. These problems have the
+/// profile `labels`; a missing label names the context of the first
+/// binding, and the others `document`, since a table row has none.
+pub fn lint_labels(labels: &Labels, base: &Loaded, profiles: &[Loaded]) -> Vec<Problem> {
+    label_problems(labels, base, profiles, true)
+}
+
+fn label_problems(
+    labels: &Labels,
+    base: &Loaded,
+    profiles: &[Loaded],
+    unused: bool,
+) -> Vec<Problem> {
+    let problem = |context, command: &str, problem: String| Problem {
+        profile: "labels".to_string(),
+        context,
+        command: command.to_string(),
+        problem,
+    };
+    let bound: Vec<&RawEntry> = std::iter::once(base)
+        .chain(profiles)
+        .flat_map(|loaded| &loaded.entries)
+        .collect();
+    let mut found = Vec::new();
+    let mut seen: Vec<&str> = Vec::new();
+    for e in &bound {
+        if labels.get(&e.command).is_none() && !seen.contains(&e.command.as_str()) {
+            seen.push(&e.command);
+            found.push(problem(
+                e.context,
+                &e.command,
+                "bound in a shipped profile but has no label in `profiles/labels.toml`".into(),
+            ));
+        }
+    }
+    for (command, label) in labels.entries() {
+        if unused && !bound.iter().any(|e| &e.command == command) {
+            found.push(problem(
+                Context::Document,
+                command,
+                "has a label, but is bound by no shipped profile".into(),
+            ));
+        }
+        if !labels.groups().contains(&label.group) {
+            found.push(problem(
+                Context::Document,
+                command,
+                format!(
+                    "unknown group `{}`; one of {}",
+                    label.group,
+                    labels.groups().join(", ")
+                ),
+            ));
+        }
+    }
+    found
 }
 
 /// Lints profile file `text`, named `name`, layered on the shipped base.

@@ -1,0 +1,110 @@
+# Short labels for bound commands, shared by every profile.
+#
+# `groups` is the display order of the key sheet. `[labels]` maps a
+# command string, exactly as the profiles write it, to `[group, label]`.
+# A label is lower case, at most 20 characters, two or three words, and
+# says what the key does for a reader. `keys.lint` fails on a command
+# string a shipped profile binds without a label here, on an entry no
+# shipped profile binds, and on a group that is not listed.
+
+groups = ["move", "search", "links", "panes", "select", "view", "session", "prompt"]
+
+[labels]
+# move
+"view.scroll unit=line" = ["move", "line down"]
+"view.scroll unit=line count=-1" = ["move", "line up"]
+"view.scroll unit=page" = ["move", "page down"]
+"view.scroll unit=page count=-1" = ["move", "page up"]
+"view.scroll unit=half_page" = ["move", "half page down"]
+"view.scroll unit=half_page count=-1" = ["move", "half page up"]
+"view.hscroll count=8" = ["move", "scroll right"]
+"view.hscroll count=-8" = ["move", "scroll left"]
+"view.goto target=top" = ["move", "top"]
+"view.goto target=bottom" = ["move", "bottom"]
+"view.goto target=line" = ["move", "bottom"]
+"view.goto target=line value=1" = ["move", "first line"]
+"view.goto target=percent" = ["move", "go to percent"]
+"view.goto target=heading direction=next" = ["move", "next heading"]
+"view.goto target=heading direction=prev" = ["move", "previous heading"]
+"view.goto target=block direction=next" = ["move", "next block"]
+"view.goto target=block direction=prev" = ["move", "previous block"]
+
+# search
+"prompt.open kind=search direction=forward" = ["search", "search forward"]
+"prompt.open kind=search direction=backward" = ["search", "search backward"]
+"search.next" = ["search", "next match"]
+"search.prev" = ["search", "previous match"]
+"search.clear" = ["search", "clear search"]
+"search.filter_lines" = ["search", "filter lines"]
+"prompt.open kind=filter" = ["search", "filter list"]
+"prompt.open kind=find" = ["search", "find in list"]
+
+# links and history
+"view.goto target=link direction=next" = ["links", "next link"]
+"view.goto target=link direction=prev" = ["links", "previous link"]
+"view.follow" = ["links", "follow link"]
+"hints.show" = ["links", "link hints"]
+"hints.type key={char}" = ["links", "pick hint"]
+"hints.cancel" = ["links", "cancel hints"]
+"nav.back" = ["links", "back"]
+"nav.forward" = ["links", "forward"]
+"mark.set name={char}" = ["links", "set mark"]
+"mark.jump name={char}" = ["links", "jump to mark"]
+
+# panes
+"pane.toggle name=toc" = ["panes", "table of contents"]
+"pane.toggle name=dir" = ["panes", "directory pane"]
+"pane.toggle name=history" = ["panes", "history"]
+"pane.toggle name=help" = ["panes", "help"]
+"pane.open name=toc focus=false" = ["panes", "show contents"]
+"pane.focus direction=next" = ["panes", "next pane"]
+"pane.focus name=document" = ["panes", "focus document"]
+"pane.move direction=next" = ["panes", "next item"]
+"pane.move direction=prev" = ["panes", "previous item"]
+"pane.move index=0" = ["panes", "first item"]
+"pane.move index=-1" = ["panes", "last item"]
+"pane.pick" = ["panes", "pick item"]
+"toc.expand" = ["panes", "expand"]
+"toc.collapse" = ["panes", "collapse"]
+"dir.enter" = ["panes", "open entry"]
+"dir.up" = ["panes", "parent directory"]
+
+# select
+"sel.start mode=char" = ["select", "select text"]
+"sel.start mode=line" = ["select", "select lines"]
+"sel.yank target=selection" = ["select", "copy selection"]
+"sel.yank target=line" = ["select", "copy line"]
+"sel.yank target=location" = ["select", "copy location"]
+
+# view
+"view.wrap" = ["view", "toggle wrap"]
+"view.redraw" = ["view", "redraw"]
+"view.record" = ["view", "record view"]
+"config.toggle name=view.line_numbers" = ["view", "line numbers"]
+
+# session
+"prompt.open kind=command" = ["session", "command prompt"]
+"term.suspend" = ["session", "suspend"]
+"session.close" = ["session", "quit"]
+
+# prompt
+"prompt.accept" = ["prompt", "accept"]
+"prompt.abort" = ["prompt", "cancel"]
+"prompt.edit action=complete" = ["prompt", "complete"]
+"prompt.edit action=insert text={char}" = ["prompt", "insert character"]
+"prompt.edit action=insert text=\" \"" = ["prompt", "insert space"]
+"prompt.edit action=delete_char direction=back" = ["prompt", "delete back"]
+"prompt.edit action=delete_char direction=forward" = ["prompt", "delete forward"]
+"prompt.edit action=delete_word_back" = ["prompt", "delete word back"]
+"prompt.edit action=kill_line direction=forward" = ["prompt", "kill to end"]
+"prompt.edit action=kill_to_start" = ["prompt", "kill to start"]
+"prompt.edit action=yank" = ["prompt", "yank"]
+"prompt.edit action=transpose" = ["prompt", "transpose chars"]
+"prompt.edit action=move_char direction=back" = ["prompt", "char left"]
+"prompt.edit action=move_char direction=forward" = ["prompt", "char right"]
+"prompt.edit action=move_word direction=back" = ["prompt", "word left"]
+"prompt.edit action=move_word direction=forward" = ["prompt", "word right"]
+"prompt.edit action=move_line direction=back" = ["prompt", "line start"]
+"prompt.edit action=move_line direction=forward" = ["prompt", "line end"]
+"prompt.edit action=history direction=back" = ["prompt", "previous entry"]
+"prompt.edit action=history direction=forward" = ["prompt", "next entry"]

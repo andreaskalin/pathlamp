@@ -1,6 +1,12 @@
 //! Short labels for bound commands, as data keyed by command string.
+//!
+//! `profiles/labels.toml` holds the ordered list of groups and a table
+//! from a command string, as the profiles write it, to `[group, label]`.
+//! It is embedded in the binary like the profiles. `keys.lint` keeps it
+//! in step with them (see [`crate::lint_labels`]).
 
 use std::fmt;
+use std::sync::OnceLock;
 
 /// A command's group and its label.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,24 +40,64 @@ impl Labels {
         &self.groups
     }
 
-    /// Every entry: command string and label, in the order of the file.
+    /// Every entry: command string and label, sorted by command string.
     pub fn entries(&self) -> &[(String, Label)] {
         &self.entries
     }
 
     /// The label of `command`, if the table has it.
-    pub fn get(&self, _command: &str) -> Option<&Label> {
-        None
+    pub fn get(&self, command: &str) -> Option<&Label> {
+        self.entries
+            .iter()
+            .find(|(c, _)| c == command)
+            .map(|(_, label)| label)
     }
 }
 
-/// Parses a label table.
-pub fn load_labels(_text: &str) -> Result<Labels, LabelsError> {
-    Ok(Labels::default())
+/// Parses a label table: `groups = [..]` and a `[labels]` table of
+/// `"command string" = [group, label]`.
+pub fn load_labels(text: &str) -> Result<Labels, LabelsError> {
+    let error = |what: String| LabelsError(what);
+    let table: toml::Table = text
+        .parse()
+        .map_err(|e: toml::de::Error| error(format!("invalid TOML: {e}")))?;
+    let groups = match table.get("groups") {
+        Some(toml::Value::Array(items)) => items
+            .iter()
+            .map(|g| {
+                g.as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| error("`groups` must be strings".into()))
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        _ => return Err(error("`groups` must be an array of strings".into())),
+    };
+    let Some(toml::Value::Table(rows)) = table.get("labels") else {
+        return Err(error("`labels` must be a table".into()));
+    };
+    let mut entries = Vec::new();
+    for (command, value) in rows {
+        let pair = value.as_array().map_or(&[][..], Vec::as_slice);
+        let [toml::Value::String(group), toml::Value::String(label)] = pair else {
+            return Err(error(format!("`{command}` must be [group, label]")));
+        };
+        entries.push((
+            command.clone(),
+            Label {
+                group: group.clone(),
+                label: label.clone(),
+            },
+        ));
+    }
+    Ok(Labels { groups, entries })
 }
+
+const SHIPPED: &str = include_str!("../profiles/labels.toml");
 
 /// The shipped table.
 pub fn labels() -> &'static Labels {
-    static EMPTY: std::sync::OnceLock<Labels> = std::sync::OnceLock::new();
-    EMPTY.get_or_init(Labels::default)
+    static LABELS: OnceLock<Labels> = OnceLock::new();
+    LABELS.get_or_init(|| {
+        load_labels(SHIPPED).unwrap_or_else(|e| panic!("shipped label data is invalid: {e}"))
+    })
 }
