@@ -222,7 +222,7 @@ fn following_reports_the_cursor_so_that_back_restores_it() {
 }
 
 #[test]
-fn an_external_link_is_shown_in_the_message_line_and_nothing_is_opened() {
+fn an_external_link_followed_where_nothing_can_copy_says_so_and_nothing_is_opened() {
     let mut view = viewing("[x](https://example.org/page)\n");
     ok(&mut view, "keys.feed", json!({"keys": "tab"}));
     let before = ok(&mut view, "doc.info", json!({}));
@@ -231,7 +231,10 @@ fn an_external_link_is_shown_in_the_message_line_and_nothing_is_opened() {
     assert_eq!(ok(&mut view, "doc.info", json!({})), before);
     let screen = ok(&mut view, "view.render", json!({}));
     let status = screen["lines"][7].as_str().unwrap();
-    assert!(status.contains("https://"), "{status}");
+    // The default policy copies (`nav.external_open`), and this
+    // session has no `clip.copy`: its absence is what is told.
+    assert!(status.contains("unknown command"), "{status}");
+    assert!(!status.contains("copied:"), "{status}");
 }
 
 /// The rows of the document, each cell marked `R` when drawn reversed,
