@@ -651,11 +651,24 @@ pub(crate) fn release(session: &mut Session) {
     }
 }
 
+/// The style of the cell under the cursor: the row's own with the
+/// reverse attribute toggled, so that the cursor is the one cell of a
+/// reversed row that is not. A row that is not reversed gets the cursor
+/// cell underlined.
+fn cursor_style(row: ratatui::style::Style) -> ratatui::style::Style {
+    use ratatui::style::Modifier;
+    if row.add_modifier.contains(Modifier::REVERSED) {
+        row.remove_modifier(Modifier::REVERSED)
+    } else {
+        row.add_modifier(Modifier::UNDERLINED)
+    }
+}
+
 /// The most rows the candidates take above the prompt.
 const CANDIDATE_ROWS: usize = 4;
 
 /// Draws the open prompt of `view` on row `y` of `buffer`: its kind's
-/// character and the line on the row with the cursor reversed, the
+/// character and the line on the row with the cursor cell set apart, the
 /// message on the row above it and the candidates above that.
 pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     let Some(prompt) = &view.prompt else { return };
@@ -673,14 +686,11 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     let under = graphemes.get(at).cloned().unwrap_or_else(|| " ".to_owned());
     let after = graphemes.get(at + 1..).unwrap_or_default().concat();
     let before = truncate_left(&before, width.saturating_sub(3), ellipsis(view.glyphs));
-    let cursor = style("status");
+    let cursor = cursor_style(base);
     let mut x = 1;
     for (text, reversed) in [(&before, false), (&under, true), (&after, false)] {
         let Ok(column) = u16::try_from(x) else { break };
-        let mut cell_style = if reversed { cursor } else { base };
-        if reversed {
-            cell_style = cell_style.add_modifier(ratatui::style::Modifier::REVERSED);
-        }
+        let cell_style = if reversed { cursor } else { base };
         buffer.set_stringn(column, y, text, width.saturating_sub(x + 1), cell_style);
         x += text_width(text);
     }
