@@ -44,5 +44,6 @@ codeless run doc.links path=idea-review.md | jq -r '.links[] | "\(.id) \(.kind) 
 * [x] [GitHub-flavoured extras](milestone-1-parse-outline/gfm-extras.md) — 3 pts
 * [x] [Outline](milestone-1-parse-outline/outline.md) — 2 pts
 * [x] [Parsing on command](milestone-1-parse-outline/parse-command.md) — 3 pts
+* [ ] [An HTML block in a list does not overlap what follows](milestone-1-parse-outline/html-block-overlap.md) — 2 pts (bug, 2026-10-10)
 
-Total: 21 pts
+Total: 23 pts

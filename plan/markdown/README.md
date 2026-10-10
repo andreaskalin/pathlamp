@@ -96,7 +96,7 @@ Design stances:
 
 ## Milestones
 
-* [x] **Milestone 1 — Parse and outline** ([milestone-1-parse-outline.md](milestone-1-parse-outline.md)) — 21 pts
+* [x] **Milestone 1 — Parse and outline** ([milestone-1-parse-outline.md](milestone-1-parse-outline.md)) — 23 pts
   Markdown files become documents in the model, with blocks, spans,
   links, GFM extras and a heading outline, reachable from the
   command line.
@@ -131,4 +131,4 @@ Design stances:
   Demo: rewrite a file underneath an open view and watch it stay on
   the same section.
 
-Total: 104 pts across 5 milestones.
+Total: 106 pts across 5 milestones.
