@@ -578,10 +578,11 @@ impl ViewState {
         &self.dir
     }
 
-    /// Whether the keys resolve in the `help` context: the document
-    /// area shows the help document and has focus (P43).
+    /// Whether the document area shows the help document: its keys
+    /// resolve in the `help` context while it has focus (P43), which
+    /// `Panes::context` decides.
     pub(crate) fn help_focused(&self) -> bool {
-        self.area.help && self.panes.focused().is_none()
+        self.area.help
     }
 
     /// Whether the session's current document is a directory.

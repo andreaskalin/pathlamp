@@ -80,6 +80,17 @@ fn line_of(text: &str, command: &str) -> String {
 }
 
 #[test]
+fn opening_the_help_again_gives_it_a_new_revision() {
+    let mut session = Session::new();
+    let first = call(&mut session, "help.open", json!({}));
+    let second = call(&mut session, "help.open", json!({}));
+    let third = call(&mut session, "help.open", json!({}));
+    let revision = |info: &serde_json::Value| info["revision"].as_u64().unwrap();
+    assert_eq!(revision(&second), revision(&first) + 1);
+    assert_eq!(revision(&third), revision(&first) + 2);
+}
+
+#[test]
 fn help_open_makes_the_help_document_current_and_returns_its_info() {
     let mut session = Session::new();
     call(

@@ -176,11 +176,6 @@ impl Panes {
             .collect()
     }
 
-    /// The name of the focused pane; `None` is the document view.
-    pub(crate) fn focused(&self) -> Option<&str> {
-        self.focus.as_deref()
-    }
-
     /// The key context above `document`, if any: the focused pane's, or
     /// `help` while the document view has focus and shows the help.
     fn above_document(&self, help: bool) -> Option<&'static str> {
