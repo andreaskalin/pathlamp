@@ -21,7 +21,7 @@ groups = ["move", "search", "links", "panes", "select", "view", "session", "prom
 "view.hscroll count=-8" = ["move", "scroll left"]
 "view.goto target=top" = ["move", "top"]
 "view.goto target=bottom" = ["move", "bottom"]
-"view.goto target=line" = ["move", "bottom"]
+"view.goto target=line" = ["move", "go to line"]
 "view.goto target=line value=1" = ["move", "first line"]
 "view.goto target=percent" = ["move", "go to percent"]
 "view.goto target=heading direction=next" = ["move", "next heading"]
