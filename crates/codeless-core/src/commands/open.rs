@@ -164,6 +164,27 @@ impl Open {
         self.jump(document, start)
     }
 
+    /// Replaces the current document, which has `document`'s path, by
+    /// `document` in place: no jump and no history entry. The location
+    /// keeps its line, or the last line `document` has, and its view;
+    /// the generation is raised. Nothing when another document is
+    /// current.
+    pub(crate) fn replace_derived(&mut self, document: Document) {
+        if self.current.as_deref() != Some(document.path.as_str()) {
+            return;
+        }
+        let (Some(slot), Some(location)) = (
+            self.documents.iter_mut().find(|d| d.path == document.path),
+            self.location.clone(),
+        ) else {
+            return;
+        };
+        let line = location.pos.line.min(document.text.line_count().max(1));
+        let pos = codeless_nav::line_start(&document, line);
+        *slot = document;
+        self.move_to(Location { pos, ..location });
+    }
+
     /// The incremental search in progress, if any.
     pub(crate) fn live_search(&self) -> Option<&LiveSearch> {
         self.search.as_ref()

@@ -171,7 +171,7 @@ impl Entry<'_> {
 /// [`OTHER`] of the command strings without a label. A sheet of more
 /// than [`BUDGET`] rows keeps its blocks, in order, while they fit
 /// whole; of the first that does not and of every later one only the
-/// rows of user bindings stay, and the sheet is `cut`.
+/// rows of user bindings stay, and the sheet is `cut` if a row went.
 pub fn sheet(context: &str, bound: &[Bound], groups: &[(String, String)]) -> Sheet {
     let mut entries: Vec<Entry<'_>> = Vec::new();
     for b in bound {
@@ -201,18 +201,20 @@ pub fn sheet(context: &str, bound: &[Bound], groups: &[(String, String)]) -> She
         blocks.push(block(title, &|e| in_group(e, name)));
     }
     blocks.push(block(OTHER, &|e| !own(e) && !listed(e)));
-    let cut = entries.len() > BUDGET;
-    if cut {
-        let mut room = Some(BUDGET);
-        for block in &mut blocks {
-            room = room.and_then(|room| room.checked_sub(block.rows.len()));
-            if room.is_none() {
-                block.rows.retain(|row| row.user);
-            }
+    let mut room = (entries.len() > BUDGET).then_some(BUDGET);
+    let over = room.is_some();
+    for block in &mut blocks {
+        room = room.and_then(|room| room.checked_sub(block.rows.len()));
+        if over && room.is_none() {
+            block.rows.retain(|row| row.user);
         }
     }
+    let kept: usize = blocks.iter().map(|block| block.rows.len()).sum();
     blocks.retain(|block| !block.rows.is_empty());
-    Sheet { blocks, cut }
+    Sheet {
+        blocks,
+        cut: kept < entries.len(),
+    }
 }
 
 /// The first line of the help: the context and the profiles the sheet
