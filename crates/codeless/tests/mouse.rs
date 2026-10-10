@@ -368,3 +368,34 @@ fn ctl_term_mouse_toggles_without_leaving_the_alternate_screen() {
     assert!(!bytes.contains(ALT_SCREEN_LEAVE), "{bytes:?}");
     quit(&harness);
 }
+
+#[test]
+fn the_status_line_shows_mouse_then_mouse_off_after_ctl_releases_it() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--session m5");
+    harness
+        .wait_for(|s| status_line(s).contains("mouse  "), TIMEOUT)
+        .unwrap();
+    scratch.ctl_result("m5", &["term.mouse", "enabled=false"]);
+    harness
+        .wait_for(|s| status_line(s).contains("mouse off  "), TIMEOUT)
+        .unwrap();
+    scratch.ctl_result("m5", &["term.mouse", "enabled=true"]);
+    harness
+        .wait_for(
+            |s| status_line(s).contains("mouse  ") && !status_line(s).contains("mouse off"),
+            TIMEOUT,
+        )
+        .unwrap();
+    quit(&harness);
+}
+
+#[test]
+fn the_status_line_shows_no_mouse_under_mouse_never() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--session m6 --mouse=never");
+    harness
+        .wait_for(|s| status_line(s).contains("no mouse  "), TIMEOUT)
+        .unwrap();
+    quit(&harness);
+}

@@ -81,6 +81,9 @@ impl Client {
         }
     }
 
+    /// Sets the mouse state the virtual client reports to the view.
+    pub fn set_virtual_mouse(&mut self, _on: bool) {}
+
     /// The terminal's background when a reply to a query changed it
     /// since the client last looked (or was made); `None` otherwise,
     /// and always for the virtual client.

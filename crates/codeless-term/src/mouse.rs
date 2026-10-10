@@ -97,6 +97,23 @@ pub fn enabled() -> bool {
     state.mouse && (state.entered || state.suspended)
 }
 
+/// What the mouse is doing, for a client to show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reporting {
+    /// The terminal reports the mouse to codeless.
+    On,
+    /// Released: the session uses the mouse, but reporting is off now.
+    Off,
+    /// The session does not use the mouse at all (`--mouse=never`, the
+    /// option `term.mouse`, or a terminal without mouse reporting).
+    Unavailable,
+}
+
+/// The mouse as a client shows it; see [`Reporting`].
+pub fn state() -> Reporting {
+    Reporting::Off
+}
+
 /// Writes `sequence`, if any, to standard output and flushes it.
 pub(crate) fn write(sequence: Option<&str>) -> io::Result<()> {
     match sequence {
@@ -175,6 +192,22 @@ mod tests {
         state.suspended = false;
         state.mouse_allowed = false;
         state.mouse = false;
+    }
+
+    #[test]
+    fn the_state_tells_on_and_released_from_unavailable() {
+        with_state(true, false, true, true, || {
+            assert_eq!(state(), Reporting::On)
+        });
+        with_state(true, false, true, false, || {
+            assert_eq!(state(), Reporting::Off);
+        });
+        with_state(true, false, false, false, || {
+            assert_eq!(state(), Reporting::Unavailable);
+        });
+        with_state(false, false, false, false, || {
+            assert_eq!(state(), Reporting::Unavailable);
+        });
     }
 
     #[test]
