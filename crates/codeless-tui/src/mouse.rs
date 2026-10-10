@@ -1,13 +1,39 @@
-//! The mouse: what is at a cell of the screen.
+//! The mouse: what is at a cell of the screen, and what a click there
+//! does.
 //!
 //! [`hit`] is the one function that knows where things are drawn: it
 //! maps a cell to the chrome, a pane's entry or a cell of the document
 //! with its source line and, where the layout's position map has one,
 //! its source offset and link. It follows
 //! [`crate::view::render_screen`] and the panes' own `draw` functions.
+//!
+//! [`handle`] is the thin layer on top: the loop hands the client a
+//! gesture ([`codeless_core::runtime::FrontEnd::gesture`]), one
+//! function decides whether the mouse may do anything now
+//! ([`allowed`]), and what the gesture stands for is dispatched as the
+//! commands a key would run. A command that fails is told in the
+//! message line, as a key's is; nothing a gesture does is an error of
+//! the loop.
+//!
+//! * **A click on a link** is `nav.follow` on that link, with the link
+//!   focused as when `enter` follows it. An external URL then goes
+//!   through `view.follow`, the way `enter` goes, so the external URL
+//!   policy, and with it the message line, is the keyboard's; so is
+//!   the error of a target that is missing. When the view stays on the
+//!   document (the target is missing, the URL is external) the cursor
+//!   goes to the link's line, where moving the focus there with the
+//!   keyboard leaves it.
+//! * **A click elsewhere on a line** of the document is `view.cursor`
+//!   on the source line the row shows, whether the cell shows text, a
+//!   gutter or nothing. A row that shows no line does nothing.
 
+use codeless_core::runtime::{FrontEnd, Mouse, MouseButton};
+use codeless_core::{Ran, Session};
 use codeless_layout::{Cell, Line};
+use codeless_term::mouse::Reporting;
+use serde_json::{Value, json};
 
+use crate::Client;
 use crate::view::{DocView, ViewState, line_width, run_width};
 use crate::{dir_pane, history};
 
@@ -182,4 +208,136 @@ fn link_at(line: &Line, col: usize) -> Option<&str> {
         }
     }
     None
+}
+
+/// Whether `gesture` may do anything now: the one place that decides.
+///
+/// Nothing while the mouse is released or the session does not use it
+/// (a stray report is not a gesture), and nothing while the prompt, a
+/// question or the link hints are open: those are the keyboard's until
+/// they close, and a click answers no question. Only the left button
+/// clicks, and not while a selection is active, which a click neither
+/// ends nor leaves behind by following a link. A drag is selecting with
+/// the mouse, which is not here yet.
+fn allowed(view: &ViewState, reporting: Reporting, gesture: Mouse) -> bool {
+    if reporting != Reporting::On {
+        return false;
+    }
+    let modal = view.prompt.is_some()
+        || view.question.is_some()
+        || view.area().hints.is_some()
+        || view.dir().hints.is_some();
+    if modal {
+        return false;
+    }
+    match gesture {
+        Mouse::Click {
+            button: MouseButton::Left,
+            ..
+        } => view.area().selection.is_none(),
+        Mouse::Click { .. } | Mouse::Drag { .. } => false,
+        Mouse::Wheel { .. } => true,
+    }
+}
+
+/// Does what `gesture` stands for on `client`'s screen, by dispatching
+/// commands. Returns `None` when nothing ran, else whether the next
+/// present must be a full one
+/// ([`codeless_core::runtime::FrontEnd::gesture`]).
+pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse) -> Option<bool> {
+    if !allowed(view_of(session), client.mouse(), gesture) {
+        return None;
+    }
+    let mut run = Gesture {
+        client,
+        session,
+        ran: Vec::new(),
+        full: None,
+    };
+    if let Mouse::Click { col, row, .. } = gesture {
+        click(&mut run, col, row);
+    }
+    run.tell();
+    run.full
+}
+
+/// The commands of one gesture, as they run.
+struct Gesture<'a> {
+    client: &'a mut Client,
+    session: &'a mut Session,
+    /// What ran and the message line has not been told of yet.
+    ran: Vec<Ran>,
+    /// `None` until a command ran; then whether a full present is owed.
+    full: Option<bool>,
+}
+
+impl Gesture<'_> {
+    fn view(&mut self) -> &mut ViewState {
+        view_of(self.session)
+    }
+
+    /// Dispatches a command and brings the client up to date, as the
+    /// loop does after every command, so that the next one meets the
+    /// view that follows the session. Returns its result if it
+    /// succeeded.
+    fn run(&mut self, method: &str, params: Value) -> Option<Value> {
+        let result = self.session.dispatch(method, params);
+        let value = result.as_ref().ok().cloned();
+        self.ran.push((method.to_owned(), result));
+        let full = FrontEnd::dispatched(self.client, self.session);
+        self.full = Some(self.full.unwrap_or(false) | full);
+        value
+    }
+
+    /// Runs a command the message line hears of only if it fails.
+    fn run_quietly(&mut self, method: &str, params: Value) {
+        if self.run(method, params).is_some() {
+            self.ran.pop();
+        }
+    }
+
+    /// Tells the message line how what ran went, as for the commands of
+    /// a key (`FrontEnd::keys_ran`).
+    fn tell(&mut self) {
+        let ran = std::mem::take(&mut self.ran);
+        FrontEnd::keys_ran(self.client, self.session, &ran);
+    }
+}
+
+fn click(run: &mut Gesture<'_>, col: u16, row: u16) {
+    if let Hit::Document(Some(cell)) = hit(run.view(), col, row) {
+        match cell.link {
+            Some(link) => follow(run, link, cell.source_line),
+            None => {
+                run.run("view.cursor", json!({ "line": cell.source_line }));
+            }
+        }
+    }
+}
+
+/// Follows `link`, which is on source line `line`: the link takes the
+/// focus, as it has when `enter` follows it, and `nav.follow` runs. An
+/// external URL opens nothing and is `view.follow`'s to deal with, the
+/// way `enter` goes: the external URL policy copies it, starts the
+/// reader's program or asks. What the message line says is theirs: the
+/// error, or what the policy told.
+fn follow(run: &mut Gesture<'_>, link: String, line: usize) {
+    let generation = run.session.generation();
+    run.view().active_mut().focus = Some(link.clone());
+    let followed = run.run("nav.follow", json!({ "link": link }));
+    if followed.is_some_and(|result| result["kind"] == "external") {
+        run.run("view.follow", json!({}));
+    }
+    run.tell();
+    // The view stayed on the document: the cursor goes to the focused
+    // link's line, where moving the focus with the keyboard has it.
+    if run.session.generation() == generation {
+        run.run_quietly("view.cursor", json!({ "line": line }));
+    }
+}
+
+fn view_of(session: &mut Session) -> &mut ViewState {
+    session
+        .state_mut::<ViewState>()
+        .expect("the session has the view extension (codeless_tui::register)")
 }

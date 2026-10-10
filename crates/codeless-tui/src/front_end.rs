@@ -22,6 +22,9 @@
 //!   `config.toggle` names the option and its new value, `sel.yank`
 //!   says how much it copied, and following an external URL leaves
 //!   what the policy told ([`crate::external`]).
+//! * A mouse gesture is answered by [`crate::mouse`]: a click or a
+//!   wheel tick dispatches the commands it stands for at its cells,
+//!   and reports them as a key's.
 //! * A present renders the view once and hands it to the client, which
 //!   writes only what changed, or everything after a resume or resize.
 //!
@@ -31,7 +34,7 @@
 use std::io;
 
 use codeless_core::command::Error;
-use codeless_core::runtime::{self, FrontEnd, Runtime};
+use codeless_core::runtime::{self, FrontEnd, Mouse, Runtime};
 use codeless_core::{Ran, Session};
 use codeless_layout::Glyphs;
 use codeless_term::suspend;
@@ -81,6 +84,10 @@ impl FrontEnd for Client {
         } else if !ran.is_empty() {
             view_of(session).set_message(None);
         }
+    }
+
+    fn gesture(&mut self, session: &mut Session, mouse: Mouse) -> Option<bool> {
+        crate::mouse::handle(self, session, mouse)
     }
 
     fn dispatched(&mut self, session: &mut Session) -> bool {
