@@ -418,6 +418,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "sel.get",
             "sel.set",
             "sel.start",
+            "sel.yank",
             "session.close",
             "session.info",
             "session.list",
