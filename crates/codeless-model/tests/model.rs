@@ -569,3 +569,10 @@ fn is_token_class_accepts_exactly_the_taxonomy() {
         assert!(!codeless_model::is_token_class(class), "{class}");
     }
 }
+
+#[test]
+fn the_help_kind_is_serialised_as_help() {
+    let kind: DocumentKind = serde_json::from_str("\"help\"").unwrap();
+    assert_eq!(serde_json::to_value(kind).unwrap(), "help");
+    assert_ne!(kind, DocumentKind::Markdown);
+}

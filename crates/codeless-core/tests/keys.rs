@@ -687,3 +687,27 @@ fn keys_lint_still_passes_with_the_label_rules() {
     let result = dispatch(&mut session, "keys.lint", json!({}));
     assert_eq!(result["errors"], json!([]));
 }
+
+#[test]
+fn help_is_a_context_of_keys_bind_and_keys_effective_falling_through_to_document() {
+    let mut session = Session::new();
+    dispatch(
+        &mut session,
+        "keys.bind",
+        json!({"context": "help", "keys": "z", "command": "nav.back"}),
+    );
+    let bindings = effective(&mut session, "help");
+    assert_eq!(
+        find(&bindings, "z"),
+        Some(("nav.back".into(), "user".into(), "help".into()))
+    );
+    assert_eq!(
+        find(&bindings, "pgdn"),
+        Some((
+            "view.scroll unit=page".into(),
+            "base".into(),
+            "document".into()
+        ))
+    );
+    assert_eq!(find(&effective(&mut session, "document"), "z"), None);
+}
