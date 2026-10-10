@@ -141,3 +141,24 @@ fn the_help_lists_esc_as_search_clear() {
         assert_eq!(esc["command"], "search.clear", "{profile}");
     }
 }
+#[test]
+fn esc_with_no_search_active_does_nothing_and_reports_no_error() {
+    for profile in PROFILES {
+        let mut view = viewing(profile);
+        let before = ok(&mut view, "view.render", json!({}));
+        let fed = dispatch(&mut view, "keys.feed", json!({"keys": "esc"}));
+        assert!(fed.is_ok(), "{profile}: {fed:?}");
+        assert_eq!(match_count(&mut view), 0, "{profile}");
+        assert_eq!(ok(&mut view, "view.render", json!({})), before, "{profile}");
+    }
+}
+
+#[test]
+fn alt_chords_still_resolve_in_the_emacs_profile() {
+    let mut view = viewing("emacs");
+    let top = |view: &mut EventLoop| ok(view, "view.info", json!({}))["top"].as_u64().unwrap();
+    key(&mut view, "alt->");
+    assert!(top(&mut view) > 0);
+    key(&mut view, "alt-<");
+    assert_eq!(top(&mut view), 0);
+}
