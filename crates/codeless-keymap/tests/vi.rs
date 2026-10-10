@@ -191,3 +191,14 @@ fn esc_in_the_results_context_leaves_the_pane_open() {
         ["pane.focus name=document"]
     );
 }
+
+#[test]
+fn esc_clears_the_search_highlight_in_the_document() {
+    assert_eq!(resolve(Context::Document, "esc"), ["search.clear"]);
+}
+
+#[test]
+fn a_pending_count_swallows_the_first_esc() {
+    assert_eq!(resolve(Context::Document, "3 esc"), Vec::<String>::new());
+    assert_eq!(resolve(Context::Document, "3 esc esc"), ["search.clear"]);
+}
