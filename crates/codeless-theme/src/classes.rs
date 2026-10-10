@@ -2,11 +2,12 @@
 
 /// Every element class a reader sees, in document order of introduction.
 ///
-/// The last five are the client's, not layout's: `cursor.line` is an
+/// The last six are the client's, not layout's: `cursor.line` is an
 /// overlay, not a class of its own: the cursor line's runs keep the style
 /// of their own class, and the modifiers of `cursor.line` (bold) are
 /// merged on top of each. It sets no colour, so it never hides what a
-/// run means. `status`, `status.pending`, `status.message` and
+/// run means. `selection` is an overlay too (reverse, no colour) on the
+/// cells of the selected text. `status`, `status.pending`, `status.message` and
 /// `status.position` style the parts of the status line (reverse).
 ///
 /// Token classes (`token.keyword`, ...) are not here: they are the fixed
@@ -57,6 +58,7 @@ pub const ELEMENT_CLASSES: &[&str] = &[
     "prefix",
     "html.block",
     "cursor.line",
+    "selection",
     "status",
     "status.pending",
     "status.message",

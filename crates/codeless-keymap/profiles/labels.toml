@@ -76,6 +76,7 @@ links = "Links & history"
 # select
 "sel.start mode=char" = ["select", "select text"]
 "sel.start mode=line" = ["select", "select lines"]
+"sel.clear" = ["select", "end selection"]
 "sel.yank target=selection" = ["select", "copy selection"]
 "sel.yank target=line" = ["select", "copy line"]
 "sel.yank target=location" = ["select", "copy location"]

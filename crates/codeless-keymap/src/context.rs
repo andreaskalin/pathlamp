@@ -50,15 +50,18 @@ impl Context {
         }
     }
 
-    /// The context a miss falls through to: `toc`, `dir`, `results` and
-    /// `help` fall through to `document`; the others (free-text `prompt`,
-    /// `hints`, `select`, and `document` itself) fall through nowhere.
+    /// The context a miss falls through to: `toc`, `dir`, `results`,
+    /// `select` and `help` fall through to `document` (a selection is
+    /// extended with the document's motions); the others (free-text
+    /// `prompt`, `hints`, and `document` itself) fall through nowhere.
     /// Siblings are never searched.
     pub fn fallback(self) -> Option<Context> {
         match self {
-            Context::Toc | Context::Dir | Context::Results | Context::Help => {
-                Some(Context::Document)
-            }
+            Context::Toc
+            | Context::Dir
+            | Context::Results
+            | Context::Select
+            | Context::Help => Some(Context::Document),
             _ => None,
         }
     }

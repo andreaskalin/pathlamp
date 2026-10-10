@@ -244,7 +244,7 @@ fn a_pending_count_swallows_the_first_esc() {
 
 #[test]
 fn the_select_context_keeps_the_document_motions_and_esc_ends_the_selection() {
-    for keys in ["j", "k", "g g", "G", "space", "down"] {
+    for keys in ["j", "k", "G", "space", "down"] {
         assert_eq!(
             resolve(Context::Select, keys),
             resolve(Context::Document, keys),

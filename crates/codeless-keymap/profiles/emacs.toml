@@ -110,6 +110,7 @@ results = [
 ]
 
 select = [
+    ["esc", "sel.clear"],
     ["y", "sel.yank target=selection"],
     ["alt-w", "sel.yank target=selection"],
 ]
