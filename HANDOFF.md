@@ -367,9 +367,7 @@ Milestones with stories left:
 | Milestone | Left |
 |---|---|
 | term 3 ⚠️ | All five (clipboard, hyperlinks, URL policy); real-chain checklist for Andreas |
-| term 4 | Demo only |
 | core 5 | Bounded queues and requests (new; limits into command-api first) |
-| tui 4 | Demo only |
 | tui 5 ⚠️ | All five; needs tui 4, term 3, term 4; demo on the real chain |
 | tui 6 | Line numbers |
 | tui 8 | Opening a directory (`codeless plan/`); paragraphs use the full width (soft breaks joined, `view.join_lines`); both added 2026-10-05 |
@@ -433,17 +431,21 @@ which-key line (now possible with core 3); messages stay until the next
 key; help screen is tui 4 (`F1`, `g ?`); zellij takes
 `alt-n`/`alt-p`/`alt-<`/`alt->`.
 
-**2026-10-10, demos:** term 4 and tui 8 demoed by Andreas and
-ticked (term 4 without click and wheel, which do nothing until tui 5).
-tui 4 and tui 6 were run and passed; Andreas has not yet said "tick".
-What the demos found is planned: **tui 9** (phase 3: help that is not
-cut off, `esc` clears the search highlight in vi and emacs, the prompt
-cursor is invisible because `status` is already reversed) and
-**tui 10** (phase 6: row separation in wrapped tables, row number in
-the record view, the active profile shown). The help story waits for
-Andreas's choice of form (document, pane or popup).
+**2026-10-10, demos:** term 4, tui 4, tui 6, tui 8 and core 4 demoed
+by Andreas and ticked (term 4 without click and wheel, which do nothing
+until tui 5; core 4: Andreas ran `ci-container`, both jobs passed).
+**No demo is pending.** Andreas: bookkeeping for completed items needs
+no asking. What the demos found is planned: **tui 9** (phase 3, in this
+order: a context-aware line of key hints, zellij-like, the glance
+Andreas wants most; `esc` clears the search highlight in vi and emacs;
+the prompt cursor is invisible because `status` is already reversed;
+help as a document, decided, no popup, least urgent) and **tui 10**
+(phase 6: row separation in wrapped tables, row number in the record
+view, the active profile shown). Before dispatch the orchestrator
+changes the contracts: `help` leaves the pane names, and the profile
+row gains an optional label (`keys.effective` reports it).
 
-**Next:** ticks for tui 4 and tui 6 (Andreas); tui 9; core 5; term 3 (⚠️ checklist);
+**Next:** tui 9; core 5; term 3 (⚠️ checklist);
 then tui 5 (⚠️).
 
 Standing items:

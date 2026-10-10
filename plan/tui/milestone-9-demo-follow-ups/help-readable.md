@@ -10,7 +10,7 @@ so that help tells me what a key does, not the first half of it.
   pane on the left, and `help_pane::draw` cuts every line at the
   pane's width. On a normal terminal no line is readable to its end.
 * Andreas: "either a popup, wider pane, or fullscreen."
-* **Proposal, for Andreas to confirm before dispatch:** help is a
+* **Decided by Andreas (2026-10-10): a document, no popup.** Help is a
   generated document shown in the document area, as directories and
   result lists are (`docs/architecture.md`: they are documents so
   that history, marks, search and selection work in them). Lines
@@ -20,9 +20,8 @@ so that help tells me what a key does, not the first half of it.
 * The proposal removes `help` from the pane names in
   `docs/command-signatures.md` and changes what `pane.toggle
   name=help` is bound to. **That is a contract change**: the
-  orchestrator makes it with Andreas, not the implementing agent. If
-  Andreas prefers a pane, the story becomes: the help pane wraps its
-  lines and opens at a width that fits them, and no contract changes.
+  orchestrator makes it before dispatch (Andreas has agreed), not the
+  implementing agent.
 * The content stays generated from `keys.effective` and
   `rpc.discover`, read when help opens.
 

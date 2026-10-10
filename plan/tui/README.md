@@ -113,7 +113,7 @@ Design stances:
   document follows; toggle the directory pane with the current file
   selected, go up and land on the directory just left, type to
   filter.
-* [ ] **Milestone 4 — Prompt and search** ([milestone-4-prompt-search.md](milestone-4-prompt-search.md)) — 23 pts
+* [x] **Milestone 4 — Prompt and search** ([milestone-4-prompt-search.md](milestone-4-prompt-search.md)) — 23 pts
   A command prompt with bash-style completion and incremental
   search.
   Demo: press `:`, type `nav.` and `tab` to complete the common prefix
@@ -125,7 +125,7 @@ Design stances:
   Demo: select three words with the keyboard and yank, paste
   locally; drag with the mouse over a code block with line numbers
   and the pasted text has neither.
-* [ ] **Milestone 6 — Wide content** ([milestone-6-wide-content.md](milestone-6-wide-content.md)) — 10 pts
+* [x] **Milestone 6 — Wide content** ([milestone-6-wide-content.md](milestone-6-wide-content.md)) — 10 pts
   Wide tables and long code lines scroll sideways instead of being
   cut off, with a record view for one row.
   Demo: open a document with a table wider than the terminal, scroll
@@ -144,8 +144,9 @@ Design stances:
   table of contents with `esc`; open an entry of a directory reached
   by a link.
 
-* [ ] **Milestone 9 — Demo follow-ups** ([milestone-9-demo-follow-ups.md](milestone-9-demo-follow-ups.md)) — 5 pts
-  What the demos found: help whose lines are cut off, no key to
+* [ ] **Milestone 9 — Demo follow-ups** ([milestone-9-demo-follow-ups.md](milestone-9-demo-follow-ups.md)) — 10 pts
+  A line of key hints for the quick glance, and what the demos
+  found: help whose lines are cut off, no key to
   clear the search highlight in vi and emacs, an invisible prompt
   cursor.
   Demo: `f1` shows help with no line cut; one key removes the search
@@ -156,4 +157,4 @@ Design stances:
   Demo: a wrapped table shows where each row starts; `x` says "row 3
   of 12"; the viewer names its profile.
 
-Total: 155 pts across 10 milestones.
+Total: 160 pts across 10 milestones.
