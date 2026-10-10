@@ -92,15 +92,30 @@ impl Drop for Headless {
     }
 }
 
+/// Runs a script a test has just written. Another test's thread may
+/// be between `fork` and `exec` with the script still open for
+/// writing, and the kernel then refuses to run it ("text file busy"):
+/// try again until that thread has gone on.
+fn run(command: &mut Command) -> std::process::ExitStatus {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match command.status() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                assert!(Instant::now() < deadline, "the script stayed busy");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            status => return status.unwrap(),
+        }
+    }
+}
+
 #[test]
 fn the_spy_browsers_record_a_spawn_by_name_on_the_path() {
     let rig = Rig::new();
     for name in BROWSERS {
-        let status = Command::new(name)
+        let status = run(Command::new(name)
             .arg("https://example.org")
-            .env("PATH", rig.path_var())
-            .status()
-            .unwrap();
+            .env("PATH", rig.path_var()));
         assert!(status.success(), "{name}");
     }
     assert_eq!(rig.started().len(), BROWSERS.len());
@@ -118,13 +133,7 @@ fn the_argument_spy_tells_a_newline_in_one_argument_from_two_arguments() {
             out = out.display()
         ),
     );
-    assert!(
-        Command::new(&spy)
-            .args(["a\nb", "", "-x y"])
-            .status()
-            .unwrap()
-            .success()
-    );
+    assert!(run(Command::new(&spy).args(["a\nb", "", "-x y"])).success());
     assert_eq!(fs::read_to_string(&out).unwrap(), "3");
     assert_eq!(
         fs::read(format!("{}.args", out.display())).unwrap(),
