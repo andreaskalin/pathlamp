@@ -128,3 +128,16 @@ fn a_message_that_would_be_cut_keeps_its_room_and_the_indicator_goes() {
         "{row:?}"
     );
 }
+
+#[test]
+fn the_indicator_appears_at_the_width_that_leaves_the_path_its_minimum() {
+    let shown = |width: u16| status(&mut viewing(true, width)).contains("mouse");
+    // 16 columns for the path, two between, the word, two more and
+    // the position `1/5 0%` with its margin.
+    assert!(!shown(31));
+    assert_eq!(
+        status(&mut viewing(true, 32)),
+        " story.md         mouse  1/5 0%"
+    );
+    assert!((32..80).all(shown));
+}
