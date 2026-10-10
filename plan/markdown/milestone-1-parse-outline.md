@@ -45,5 +45,6 @@ codeless run doc.links path=idea-review.md | jq -r '.links[] | "\(.id) \(.kind) 
 * [x] [Outline](milestone-1-parse-outline/outline.md) — 2 pts
 * [x] [Parsing on command](milestone-1-parse-outline/parse-command.md) — 3 pts
 * [x] [An HTML block in a list does not overlap what follows](milestone-1-parse-outline/html-block-overlap.md) — 2 pts (bug, 2026-10-10)
+* [ ] [A lone `>` on a lazy quote line keeps its text](milestone-1-parse-outline/lazy-quote-empty-span.md) — 1 pt (bug, 2026-10-10)
 
-Total: 23 pts
+Total: 24 pts
