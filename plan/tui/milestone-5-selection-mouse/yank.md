@@ -47,24 +47,36 @@ selected.
   (`crates/codeless-tui/src/selection.rs`), not a core handler: the
   selection is view state.
 
+* **As built (2026-10-10; split roles):** `sel.yank` is in
+  `crates/codeless-tui/src/yank.rs`. One function turns a target into
+  text, one check passes or refuses it, and only checked text can be
+  handed to `clip.copy`. Selection and line come from `doc.text` of a
+  source range. A link target or a location holding a control, bidi
+  or line-end character is **refused** (1003 `sel.unsafe_text`, the
+  message names the code point), not cleaned: a cleaned path names
+  another file. A file link yields the path `nav.follow` would report,
+  with `:LINE` when the link carries one; an external link its URL;
+  nothing is followed. Only a successful yank of the selection ends
+  it. There is no key for `target=link`.
+
 ## Acceptance criteria
 
-- [ ] `dispatch("sel.yank", {target:"selection"})` with an active
+- [x] `dispatch("sel.yank", {target:"selection"})` with an active
       three-word selection calls `clip.copy` with exactly that text.
-- [ ] `dispatch("sel.yank", {target:"line"})` with no selection copies
+- [x] `dispatch("sel.yank", {target:"line"})` with no selection copies
       the current line's text with no gutter or line-number prefix.
-- [ ] `dispatch("sel.yank", {target:"link"})` with a link focused
+- [x] `dispatch("sel.yank", {target:"link"})` with a link focused
       copies that link's resolved target, not its display text.
-- [ ] `dispatch("sel.yank", {target:"location"})` copies
+- [x] `dispatch("sel.yank", {target:"location"})` copies
       `<path>:<line>` matching the currently open document and cursor
       line.
-- [ ] `dispatch("sel.yank", {target:"selection"})` with no selection
+- [x] `dispatch("sel.yank", {target:"selection"})` with no selection
       active returns error 1002 rather than copying an empty string.
-- [ ] From a file holding ESC, BEL, C1 controls and a bidi override
+- [x] From a file holding ESC, BEL, C1 controls and a bidi override
       inside the selected range, `sel.get`'s text and the text every
       `sel.yank` target hands to `clip.copy` hold none of them, and
       equal `doc.text` of the same range.
-- [ ] After `sel.yank target=selection` no selection is active.
+- [x] After `sel.yank target=selection` no selection is active.
 
 ## Execution notes
 

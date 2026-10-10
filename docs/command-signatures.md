@@ -212,9 +212,9 @@ document, wherever the client draws it (P29).
 | `sel.start` | `mode=char\|line` | — | tui 5, select-mode |
 | `sel.extend` | `to` (a position) | the range | tui 5, select-mode |
 | `sel.set` | `range` | — | tui 5, select-mode |
-| `sel.get` | — | `range`, `text` | tui 5, select-mode |
+| `sel.get` | — | `range`, `text` (sanitised, as `doc.text` of the range) | tui 5, select-mode |
 | `sel.clear` | — | — | tui 5, select-mode |
-| `sel.yank` | `target=selection\|line\|link\|location` | bytes sent | tui 5, yank |
+| `sel.yank` | `target=selection\|line\|link\|location` | what `clip.copy` returns (`bytes`, `truncated`), and its errors; 1002 with nothing to yank; 1003 `sel.unsafe_text` for a link target or location that holds a control, bidi or line-end character | tui 5, yank |
 | `keys.feed` | `keys`, `wait=false` (true: let the pending timeout elapse at once; never sleeps) | `dispatched[]`: `command`, and `result` or `error`; a typed count sets `count`, or multiplies a bound integer `count` | keys 1, feed |
 | `term.caps` | — | capabilities, each with its source | term 1, env-caps |
 | `term.suspend` | — | `{}` once continued; 1004 `term.no_job_control` when there is no job-control shell to return to; 1006 `term.no_terminal` when no terminal is in use; with neither, 1006 | term 1, suspend |
