@@ -439,12 +439,16 @@ impl Ctx<'_> {
 
     /// Byte offsets `[start, end)` of comrak's 1-based `(line, column)`
     /// positions, the end being inclusive. Both are clamped into the text
-    /// and on a character boundary; nothing else is repaired.
+    /// and on a character boundary, and the end into its own line: comrak
+    /// counts columns after tabs and list indents in expanded columns, so a
+    /// block's end can name a column past the end of the line it ends on.
     pub(crate) fn offsets(&self, start: (usize, usize), end: (usize, usize)) -> (usize, usize) {
         let s = self.text.text();
         let mut a = self.offset(start.0, start.1);
         // The end is inclusive: the last byte of the last character.
-        let mut b = (self.offset(end.0, 1) + end.1).min(s.len());
+        let end_line = end.0.clamp(1, self.text.line_count());
+        let line_end = self.offset(end_line, 1) + self.text.line_text(end_line).map_or(0, str::len);
+        let mut b = (self.offset(end.0, 1) + end.1).min(line_end.max(self.offset(end.0, 1)));
         while !s.is_char_boundary(a) {
             a -= 1;
         }
