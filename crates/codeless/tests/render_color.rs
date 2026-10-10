@@ -249,3 +249,46 @@ fn highlighted_code_is_well_formed_sgr_around_its_tokens() {
     let let_ = col_of("let");
     assert_eq!(fg(let_), vt100::Color::Idx(5));
 }
+
+/// More code blocks than a subscription queues events: every block is
+/// highlighted, the last as the first (the render's own consumer of
+/// `doc.progressed` must not lose events to the bus bound).
+#[test]
+fn blocks_past_the_event_queue_bound_are_highlighted_like_the_first() {
+    const BLOCKS: usize = 1030;
+    assert!(BLOCKS > codeless_command::MAX_QUEUED_EVENTS);
+    let mut text = String::new();
+    for i in 0..BLOCKS {
+        text.push_str(&format!(
+            "Block {i}.\n\n```rust\nfn f{i}() {{ let s = \"hi\"; }}\n```\n\n"
+        ));
+    }
+    let file = fixture("many-blocks.md", &text);
+    let output = codeless(
+        &[],
+        &[
+            "render",
+            "--no-query",
+            "--width",
+            "100",
+            "--color",
+            "always",
+            file.to_str().unwrap(),
+        ],
+    );
+    let rendered = stdout(&output);
+    let line_of = |i: usize| {
+        let name = format!("f{i}");
+        let line = rendered
+            .lines()
+            .find(|l| l.contains(&name))
+            .unwrap_or_else(|| panic!("no line with {name}"));
+        sgr_parameters(line)
+    };
+    let first = line_of(0);
+    assert!(
+        first.iter().any(|p| p == "35"),
+        "the first block is not highlighted"
+    );
+    assert_eq!(line_of(BLOCKS - 1), first);
+}
