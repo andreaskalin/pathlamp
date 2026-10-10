@@ -6,8 +6,8 @@
 //! red tests: they hold the loop to doing nothing where nothing is
 //! meant, once `mouse_nav.rs` makes the mouse do something.
 //!
-//! * Dragging to select is the next story; here a drag follows no link
-//!   and moves no cursor.
+//! * A left-button drag in the document selects (`mouse_select.rs`); it
+//!   follows no link and moves no cursor.
 //! * Only the left button navigates. Modifier bits do not reach the
 //!   loop (`codeless_term::input::parse_sgr_mouse` drops them, pinned in
 //!   `codeless-term/tests/mouse.rs`), so a modifier-click and a
