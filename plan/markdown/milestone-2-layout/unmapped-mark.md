@@ -19,11 +19,11 @@ combining marks included.
 
 ## Acceptance criteria
 
-- [ ] The failing input is a committed regression test: a named
+- [x] The failing input is a committed regression test: a named
       unit test in `codeless-layout`'s tests, with the input and the
       width, checking that every non-prefix cell maps into its block
       and maps back to itself.
-- [ ] Every cell of that layout maps into the source, and every
+- [x] Every cell of that layout maps into the source, and every
       source offset maps to a cell; `anything_lays_out_validly` and
       the other layout properties still pass.
 
