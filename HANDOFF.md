@@ -525,9 +525,9 @@ toggle mouse reporting (`term.mouse` without `enabled` reports):
 `term.mouse toggle=true` with one key (`M` proposed), or two keys.
 
 **Bugs found today in older code, each a story:** keys 1
-digits-in-text-contexts (digits `1`–`9` typed in the prompt are
-swallowed as counts; the rule is in `docs/command-signatures.md`), not
-started; markdown 2 list-escape-unmapped (`paragraphs_lay_out_exactly`
+digits-in-text-contexts (digits `1`–`9` typed in the prompt were
+swallowed as counts; the rule is in `docs/command-signatures.md`),
+merged and ticked; markdown 2 list-escape-unmapped (`paragraphs_lay_out_exactly`
 fails on `" * * é\n\t\u{1b}*"` at width 1; seed in the story), not
 started, split roles.
 
