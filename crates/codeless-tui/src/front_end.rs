@@ -19,7 +19,8 @@
 //!   a full one.
 //! * Keys that resolve to commands report how those ran: a failure
 //!   sets the status line's message, a success clears it, except that
-//!   `config.toggle` names the option and its new value.
+//!   `config.toggle` names the option and its new value and `sel.yank`
+//!   says how much it copied.
 //! * A present renders the view once and hands it to the client, which
 //!   writes only what changed, or everything after a resume or resize.
 //!
@@ -73,6 +74,8 @@ impl FrontEnd for Client {
         } else if let Some(url) = external(ran) {
             view_of(session).set_message(Some(url));
         } else if let Some(told) = toggled(ran) {
+            view_of(session).set_message(Some(told));
+        } else if let Some(told) = yanked(ran) {
             view_of(session).set_message(Some(told));
         } else if !ran.is_empty() {
             view_of(session).set_message(None);
@@ -165,6 +168,15 @@ fn toggled(ran: &[Ran]) -> Option<String> {
     let name = words.find_map(|word| word.strip_prefix("name="))?;
     let state = if value.as_bool()? { "on" } else { "off" };
     Some(format!("{name}: {state}"))
+}
+
+/// What a key's last command copied, when it was `sel.yank`: how much.
+fn yanked(ran: &[Ran]) -> Option<String> {
+    let (command, Ok(sent)) = ran.last()? else {
+        return None;
+    };
+    (command.split_whitespace().next()? == "sel.yank").then_some(())?;
+    crate::yank::message(sent)
 }
 
 fn view_of(session: &mut Session) -> &mut ViewState {
