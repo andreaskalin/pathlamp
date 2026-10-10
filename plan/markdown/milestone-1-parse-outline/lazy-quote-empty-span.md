@@ -18,13 +18,19 @@ so that selection and the mouse reach it.
 * A different cause from the tab start column: this is about where
   a block ends.
 
+* **As built (2026-10-10):** a paragraph's last line is text, never
+  a marker (`trim_end` is called with no markers for a paragraph, as
+  for code and HTML), and a container is never trimmed back past the
+  end of its last leaf (`Ctx::content_end`). Also fixed by the same
+  rule: `"> a\n\t>"`, a nested quote and a list in a quote.
+
 ## Acceptance criteria
 
-- [ ] The input is a named regression test: the text `>` has a
+- [x] The input is a named regression test: the text `>` has a
       range of one byte, the byte of its `>`.
-- [ ] `tab_literal_props` no longer excludes `>` and passes with
+- [x] `tab_literal_props` no longer excludes `>` and passes with
       `PROPTEST_CASES=5000`, as do the markdown properties.
-- [ ] A quote whose last line really ends in a marker with nothing
+- [x] A quote whose last line really ends in a marker with nothing
       after it still ends before the marker (the case `trim_end` is
       for), as a test.
 
