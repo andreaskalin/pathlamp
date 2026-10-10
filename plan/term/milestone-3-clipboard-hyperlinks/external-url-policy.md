@@ -32,19 +32,36 @@ display that is not there.
   and is never interpreted as a format string or escape sequence. An
   OSC 8 hyperlink of the URL is the `hyperlinks` story's job.
 
+* **As built (2026-10-10; split roles): `docs/decisions.md`, P44.**
+  One function (`external::vet` in `crates/codeless-tui/src/
+  external.rs`) decides whether a URL may be used; copying and
+  starting a program both need its result. A URL with a control or
+  bidi character is refused. The `command` policy runs `http`,
+  `https` and `mailto` only, from an argument vector with no shell,
+  in a process group of its own, not awaited
+  (`codeless-platform/src/spawn.rs`). `ask` is a question in the
+  status row, answered with `view.answer answer=yes|no` in the key
+  context `ask` (`y` yes, every other key no); it ends when another
+  document is shown. The message line now sanitises when text is
+  stored, and gives a message up to two thirds of the row. Left:
+  `:view.follow` typed at the command prompt clears the message, so
+  `copied: …` is not shown on that path; digits `1`–`9` are taken as
+  a count before they can answer (keys 1,
+  digits-in-text-contexts).
+
 ## Acceptance criteria
 
-- [ ] With the default policy, following an external link results in
+- [x] With the default policy, following an external link results in
       a `clip.copy` of the URL (observed on the virtual client and
       in the PTY harness as an OSC 52 sequence under `osc52`).
-- [ ] With `config.set name=nav.external_open value=ask`, following
+- [x] With `config.set name=nav.external_open value=ask`, following
       the link performs no clipboard or command action until the
       prompt is answered.
-- [ ] With `value=command` and a configured command, the command is
+- [x] With `value=command` and a configured command, the command is
       run with the URL and the clipboard is not touched.
-- [ ] For all three policy values no process other than the
+- [x] For all three policy values no process other than the
       configured one is spawned (test with a spy command).
-- [ ] A URL containing an escape sequence is shown and copied
+- [x] A URL containing an escape sequence is shown and copied
       sanitised or refused, never emitted raw.
 
 ## Execution notes

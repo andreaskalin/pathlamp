@@ -490,25 +490,46 @@ columns after tabs may have the same mismatch; nothing shows it yet.
 hyperlinks merged and ticked (split roles; OSC 8 only through
 `codeless-term`'s `hyperlink::enclose`; its decisions are in the story
 file; mutants: 187 then 115 on the diff, none left but two that loop).
-clipboard-policy merged and ticked (how `auto` decides is in the story
-file). Left in term 3: native-clipboard and external-url-policy, then
-Andreas's real-chain checklist. Decisions taken by the orchestrator for
-Andreas to revisit: only `http`, `https`, `file`, `mailto` become
-hyperlinks, only in markdown documents; `clip.copy` through OSC 52 with
-no terminal is 1006 `term.no_terminal`; a `command:` clipboard program
-is started, not awaited, so its failure is not reported.
+clipboard-policy, native-clipboard and external-url-policy merged and
+ticked: **all five term 3 stories are done; the milestone waits for
+Andreas's real-chain checklist** (in the milestone file, with the et
+environment check). How each was built is in its story file ("As
+built"). Decisions taken by the orchestrator for Andreas to revisit
+(P44 and the story files): only `http`, `https`, `file`, `mailto`
+become hyperlinks, only in markdown documents; `clip.copy` through
+OSC 52 with no terminal is 1006; a clipboard program is started, not
+awaited (a copy waits up to 50 ms for the text to be handed over), and
+the native one is never killed; an external URL with a control or bidi
+character is refused; the `command` policy runs `http`, `https`,
+`mailto` only; `ask` is answered with the new command `view.answer` in
+the new key context `ask`; `codeless-tui` may depend on
+`codeless-platform`; the status line gives a message two thirds of the
+row.
 
-**tui 5** (2026-10-10): select-mode merged and ticked (`sel.*` in
-`crates/codeless-tui/src/selection.rs`; the `select` context falls
-through to `document`). mouse-release-ui: the status-line indicator
-(`mouse`, `mouse off`, `no mouse`) is merged, the story is not ticked.
-**Two decisions wait for Andreas:** (1) there is no cursor column, so
-a keyboard selection is line-granular and the demo's "three words"
-cannot be done with keys: a column cursor with its motions is an
-unplanned story; (2) nothing can toggle mouse reporting
-(`term.mouse` without `enabled` reports): `term.mouse toggle=true`
-with one key (`M` proposed), or two keys. Left: yank (split roles;
-sanitises through `doc.text`), mouse-navigation, mouse-selection.
+**tui 5** (2026-10-10): select-mode and yank merged and ticked
+(`sel.*` in `crates/codeless-tui/src/{selection,yank}.rs`; the `select`
+context falls through to `document`; copied text is `doc.text`'s
+sanitised text, and a hostile path or URL is refused).
+mouse-release-ui: the status-line indicator (`mouse`, `mouse off`,
+`no mouse`) is merged, the story is not ticked. mouse-navigation: red
+tests are on `tui/m5-mouse-navigation`, worktree
+`../codeless-wt/mouse-navigation` (split roles); its decisions are in
+the test author's report: a click in a pane selects and focuses, it
+does not open; the wheel scrolls what is under the pointer; clicks are
+ignored while the prompt, the hints or a selection is active.
+mouse-selection follows it. **Two decisions wait for Andreas:**
+(1) there is no cursor column, so a keyboard selection is
+line-granular and the demo's "three words" cannot be done with keys: a
+column cursor with its motions is an unplanned story; (2) nothing can
+toggle mouse reporting (`term.mouse` without `enabled` reports):
+`term.mouse toggle=true` with one key (`M` proposed), or two keys.
+
+**Bugs found today in older code, each a story:** keys 1
+digits-in-text-contexts (digits `1`–`9` typed in the prompt are
+swallowed as counts; the rule is in `docs/command-signatures.md`), not
+started; markdown 2 list-escape-unmapped (`paragraphs_lay_out_exactly`
+fails on `" * * é\n\t\u{1b}*"` at width 1; seed in the story), not
+started, split roles.
 
 **core 5** bounded-io is merged and ticked (2026-10-10); the milestone
 waits for its demo (the script in the milestone file). Its limits are in
