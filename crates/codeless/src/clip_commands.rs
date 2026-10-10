@@ -227,3 +227,48 @@ fn clip_error(error: ClipError) -> Error {
         ClipError::Io(_) => Error::unavailable("term.io", message),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use codeless_platform::clipboard::Os;
+
+    use super::*;
+
+    fn signals(ssh: bool) -> Signals {
+        Signals {
+            os: Os::Unix,
+            ssh_connection: ssh.then(|| "a 1 b 22".to_owned()),
+            ssh_tty: None,
+            display: (!ssh).then(|| ":0".to_owned()),
+            wayland_display: None,
+        }
+    }
+
+    #[test]
+    fn a_named_mechanism_ignores_the_environment() {
+        for ssh in [true, false] {
+            let s = signals(ssh);
+            assert_eq!(resolve(&Policy::Osc52, &s), Resolved::Osc52);
+            assert_eq!(resolve(&Policy::Native, &s), Resolved::Native);
+            assert_eq!(resolve(&Policy::Off, &s), Resolved::Off);
+            assert_eq!(
+                resolve(&Policy::Command("x -y".to_owned()), &s),
+                Resolved::Command("x -y".to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn auto_follows_the_environment() {
+        assert_eq!(resolve(&Policy::Auto, &signals(true)), Resolved::Osc52);
+        assert_eq!(resolve(&Policy::Auto, &signals(false)), Resolved::Native);
+    }
+
+    #[test]
+    fn mechanisms_are_named_for_the_report() {
+        assert_eq!(Resolved::Osc52.name(), "osc52");
+        assert_eq!(Resolved::Native.name(), "native");
+        assert_eq!(Resolved::Command(String::new()).name(), "command");
+        assert_eq!(Resolved::Off.name(), "off");
+    }
+}
