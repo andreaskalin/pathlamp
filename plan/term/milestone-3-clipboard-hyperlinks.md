@@ -22,6 +22,10 @@ Manual acceptance checklist (on kitty → et → zellij → bash):
       truncated.
 - [ ] The same through tmux with `set-clipboard on`, and through
       mosh.
+- [ ] Inside et, `env | grep -E 'SSH|DISPLAY'`: does et set
+      `SSH_CONNECTION` or `SSH_TTY`? `codeless ctl clip.policy`
+      there reports `osc52` as the mechanism in effect
+      (clipboard-policy).
 
 ## Design notes (apply to all stories)
 

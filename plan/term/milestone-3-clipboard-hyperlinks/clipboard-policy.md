@@ -39,12 +39,18 @@ still force a specific mechanism when the default guesses wrong.
 * Left by `osc52` (2026-10-10), to settle here: with no terminal
   entered (a headless session, `codeless run`), `clip.copy` succeeds
   and reports the bytes, but the sequence goes nowhere
-  (`codeless_term::clipboard::unsent()` keeps it for tests). Under a
-  policy that resolves to `osc52` with no terminal to write to, say
-  so: either an error (1006 `term.no_terminal`, as `term.mouse`) or,
-  for `codeless run` on a terminal, write the sequence to `/dev/tty`.
-  The osc52 criterion "reachable through `codeless ctl` against a
-  headless session" is met by the result today; keep it reachable.
+  (`codeless_term::clipboard::unsent()` keeps it for tests). **Decided
+  (orchestrator, 2026-10-10; Andreas may revisit):** when the
+  mechanism resolves to `osc52` and no terminal is entered,
+  `clip.copy` fails with 1006 `term.no_terminal`, as `term.mouse`
+  does; a copy that reports success has reached a terminal. The
+  osc52 tests that expect success in a headless session and under
+  `codeless run` change to expect that error. Writing to `/dev/tty`
+  from `codeless run` is a later story if wanted.
+* The real et session cannot be checked by an agent. The story
+  records what the simulated environment gives; the real-chain
+  checklist in the milestone file asks Andreas for
+  `env | grep -E 'SSH|DISPLAY'` inside et.
   `clip.copy` is registered in `crates/codeless/src/clip_commands.rs`;
   the mechanism is `codeless_term::clipboard::copy`.
 
