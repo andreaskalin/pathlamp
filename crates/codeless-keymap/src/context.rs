@@ -20,11 +20,12 @@ pub enum Context {
     Prompt,
     Hints,
     Select,
+    Help,
 }
 
 impl Context {
     /// Every context, in declaration order.
-    pub const ALL: [Context; 7] = [
+    pub const ALL: [Context; 8] = [
         Context::Document,
         Context::Toc,
         Context::Dir,
@@ -32,6 +33,7 @@ impl Context {
         Context::Prompt,
         Context::Hints,
         Context::Select,
+        Context::Help,
     ];
 
     /// The lowercase name used in commands and configuration.
@@ -44,16 +46,19 @@ impl Context {
             Context::Prompt => "prompt",
             Context::Hints => "hints",
             Context::Select => "select",
+            Context::Help => "help",
         }
     }
 
-    /// The context a miss falls through to: `toc`, `dir` and `results`
-    /// fall through to `document`; the others (free-text `prompt`,
+    /// The context a miss falls through to: `toc`, `dir`, `results` and
+    /// `help` fall through to `document`; the others (free-text `prompt`,
     /// `hints`, `select`, and `document` itself) fall through nowhere.
     /// Siblings are never searched.
     pub fn fallback(self) -> Option<Context> {
         match self {
-            Context::Toc | Context::Dir | Context::Results => Some(Context::Document),
+            Context::Toc | Context::Dir | Context::Results | Context::Help => {
+                Some(Context::Document)
+            }
             _ => None,
         }
     }
@@ -69,7 +74,7 @@ impl fmt::Display for Context {
     }
 }
 
-/// A context name that is not one of the seven.
+/// A context name that is not one of the contexts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContextParseError(pub String);
 
@@ -96,7 +101,7 @@ impl FromStr for Context {
 /// fall-through chain without copying tries.
 #[derive(Debug, Clone, Default)]
 pub struct Keymap {
-    contexts: [Bindings; 7],
+    contexts: [Bindings; 8],
 }
 
 impl Keymap {

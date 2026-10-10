@@ -30,6 +30,8 @@ pub enum DocumentKind {
     Table,
     Directory,
     Results,
+    /// The generated help (`help.open`): markdown blocks.
+    Help,
 }
 
 /// A parsed file: its text and a tree of blocks over that text.
