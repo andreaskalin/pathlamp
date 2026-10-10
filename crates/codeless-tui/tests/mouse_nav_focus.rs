@@ -118,9 +118,9 @@ fn a_click_on_a_link_in_the_document_while_the_directory_pane_has_focus_follows_
 }
 
 #[test]
-fn a_click_in_an_empty_document_area_while_the_directory_pane_has_it_all_tells_why_not() {
-    // Started on a directory and the pane focused: the area is empty and
-    // there is no file to go back to (`pane.no_document`).
+fn a_click_in_an_empty_document_area_while_the_directory_pane_has_it_all_does_nothing() {
+    // Started on a directory and the pane focused: the area is empty. A
+    // row that shows no line does nothing, and so the focus stays too.
     let root = tree();
     let mut view = viewing_path(&root, size(), true);
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
