@@ -211,7 +211,7 @@ mod tests {
             .iter()
             .map(|method| method["name"].as_str().unwrap().to_owned())
             .collect::<Vec<_>>();
-        for name in ["term.caps", "term.mouse", "term.suspend"] {
+        for name in ["term.caps", "term.mouse", "term.suspend", "clip.copy"] {
             assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
         }
     }
