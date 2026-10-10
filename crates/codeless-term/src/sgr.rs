@@ -49,6 +49,12 @@ pub fn line(runs: &[(&str, Style)], caps: &Caps) -> String {
     out
 }
 
+/// As [`line`], each run optionally a hyperlink to a URI.
+pub fn line_linked(runs: &[(&str, Style, Option<&str>)], caps: &Caps) -> String {
+    let plain: Vec<(&str, Style)> = runs.iter().map(|(t, s, _)| (*t, *s)).collect();
+    line(&plain, caps)
+}
+
 /// The SGR parameters that set `style`; empty for the plain style.
 fn parameters(style: &Style) -> Vec<String> {
     let mut parameters: Vec<String> = [

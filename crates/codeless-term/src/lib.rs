@@ -13,6 +13,7 @@ pub use caps::{
 pub use degrade::{Decoration, Degraded, degrade};
 pub mod clipboard;
 pub mod frame;
+pub mod hyperlink;
 pub mod input;
 pub mod lifecycle;
 pub mod mouse;

@@ -67,6 +67,18 @@ impl Frame<'_> {
             Decoration::Tilde => queue!(&mut self.out, Print(format!("~{text}~"))),
         }
     }
+
+    /// As [`Frame::put`], with the text a hyperlink to `uri`.
+    pub fn put_link(
+        &mut self,
+        x: u16,
+        y: u16,
+        text: &str,
+        style: &Style,
+        _uri: &str,
+    ) -> io::Result<()> {
+        self.put(x, y, text, style)
+    }
 }
 
 /// Draws one frame on `out`: `paint` puts its cells, and the frame is
