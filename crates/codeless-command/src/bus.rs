@@ -11,11 +11,13 @@
 //! `seq` starts at [`FIRST_SEQ`] and increases by exactly one per
 //! published event, whether or not anyone subscribes. Delivery is to
 //! every subscriber whose pattern matches, in subscription order, over
-//! an unbounded channel; a subscriber whose receiver was dropped is
-//! forgotten on the next publish. There is no back-pressure: a client
-//! detects loss from gaps in `seq`.
+//! a channel bounded to [`MAX_QUEUED_EVENTS`]; a subscriber whose
+//! receiver was dropped is forgotten on the next publish. There is no
+//! back-pressure: while a subscriber's queue is full its further events
+//! are dropped (the newest, so the queue keeps the oldest unread ones),
+//! it stays subscribed, and it detects the loss from the gap in `seq`.
 
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::Value;
@@ -38,7 +40,7 @@ pub struct Event {
 
 struct Subscriber {
     pattern: String,
-    sender: Sender<Event>,
+    sender: SyncSender<Event>,
 }
 
 struct Inner {
@@ -73,8 +75,9 @@ impl Bus {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Publishes an event and returns its `seq`. Never fails: a
-    /// subscriber that cannot receive is dropped.
+    /// Publishes an event and returns its `seq`. Never fails and never
+    /// blocks: a subscriber whose receiver is gone is forgotten, and one
+    /// whose queue holds [`MAX_QUEUED_EVENTS`] misses this event.
     pub fn publish(&self, name: &str, data: Value) -> u64 {
         let mut inner = self.lock();
         let seq = inner.next_seq;
@@ -84,16 +87,22 @@ impl Bus {
             seq,
             data,
         };
-        inner
-            .subscribers
-            .retain(|s| !matches(&s.pattern, name) || s.sender.send(event.clone()).is_ok());
+        // `try_send`: a full queue drops this (the newest) event for that
+        // subscriber, and publishing never waits.
+        inner.subscribers.retain(|s| {
+            !matches(&s.pattern, name)
+                || !matches!(
+                    s.sender.try_send(event.clone()),
+                    Err(TrySendError::Disconnected(_))
+                )
+        });
         seq
     }
 
     /// Subscribes to the events whose name [`matches`] `pattern`. Only
     /// events published after this call are received.
     pub fn subscribe(&self, pattern: &str) -> Receiver<Event> {
-        let (sender, receiver) = channel();
+        let (sender, receiver) = sync_channel(MAX_QUEUED_EVENTS);
         self.lock().subscribers.push(Subscriber {
             pattern: pattern.to_string(),
             sender,
