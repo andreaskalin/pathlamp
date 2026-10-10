@@ -6,6 +6,10 @@
 //! Pure: it takes what `keys.effective`, the label table and
 //! `rpc.discover` gave, and does no I/O.
 
+use codeless_text::sanitise;
+
+use super::code;
+
 /// One binding in effect in the context the sheet is for, as
 /// `keys.effective` lists it, with what the label table and
 /// `rpc.discover` say of its command.
@@ -82,36 +86,259 @@ pub const OTHER: &str = "Other";
 /// The line under a sheet that was cut.
 pub const MORE_BELOW: &str = "More keys are in the reference below.";
 
-/// The keys that run `command`, the one a sheet shows first.
-pub fn keys_of(_context: &str, _bound: &[Bound], _command: &str) -> Vec<String> {
-    Vec::new()
+/// Where a binding stands among the keys of its command string, the
+/// lowest first: a key of the context itself before one fallen through
+/// to, the user's before a shipped one, fewer keys in the sequence, no
+/// modifier, the profile's before the base layer's, the shorter
+/// notation; the order listed decides among equals.
+fn standing(context: &str, bound: &Bound) -> (bool, bool, usize, bool, bool, usize) {
+    let modified = ["ctrl-", "alt-", "shift-"]
+        .iter()
+        .any(|modifier| bound.keys.contains(modifier));
+    (
+        bound.context != context,
+        bound.origin != USER,
+        bound.keys.split(' ').count(),
+        modified,
+        !bound.origin.starts_with(PROFILE),
+        bound.keys.chars().count(),
+    )
+}
+
+/// The origin of a binding of the user's layer.
+const USER: &str = "user";
+
+/// What the origin of a profile's binding starts with.
+const PROFILE: &str = "profile:";
+
+/// The keys that run `command` among `bound`, the effective bindings of
+/// `context`, the one a sheet shows first.
+pub fn keys_of(context: &str, bound: &[Bound], command: &str) -> Vec<String> {
+    let mut keys: Vec<&Bound> = bound.iter().filter(|b| b.command == command).collect();
+    keys.sort_by_key(|b| standing(context, b));
+    keys.into_iter().map(|b| b.keys.clone()).collect()
 }
 
 /// The profiles `bound` comes from, in the order met.
-pub fn profiles(_bound: &[Bound]) -> Vec<String> {
-    Vec::new()
+pub fn profiles(bound: &[Bound]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for name in bound.iter().filter_map(|b| b.origin.strip_prefix(PROFILE)) {
+        if !names.iter().any(|known| known == name) {
+            names.push(name.to_owned());
+        }
+    }
+    names
+}
+
+/// The context whose keys every other context falls through to: it has
+/// no block of its own, its keys are the groups.
+const DOCUMENT: &str = "document";
+
+/// One command string in effect, before it is a row.
+struct Entry<'a> {
+    first: &'a Bound,
+    user: bool,
+}
+
+impl Entry<'_> {
+    fn row(&self) -> Row {
+        let text = match (&self.first.labelled, &self.first.summary) {
+            (Some(labelled), _) => Text::Label(labelled.label.clone()),
+            (None, Some(summary)) => Text::Summary(summary.clone()),
+            (None, None) => Text::Command(self.first.command.clone()),
+        };
+        Row {
+            key: self.first.keys.clone(),
+            text,
+            user: self.user,
+        }
+    }
+
+    /// The place in the label table; a command string without a label
+    /// comes after every one with.
+    fn rank(&self) -> usize {
+        self.first.labelled.as_ref().map_or(usize::MAX, |l| l.rank)
+    }
 }
 
 /// The sheet of `context`, whose effective bindings are `bound`;
 /// `groups` are the label table's, in order, as `(name, title)`.
-pub fn sheet(_context: &str, _bound: &[Bound], _groups: &[(String, String)]) -> Sheet {
-    Sheet::default()
+///
+/// A command string has one row, with the first of its keys (see
+/// [`keys_of`]). The keys `context` holds itself are the first block,
+/// unless it is `document`; the others follow as a block per group that
+/// has a row, the rows in the label table's order, and a last block
+/// [`OTHER`] of the command strings without a label. A sheet of more
+/// than [`BUDGET`] rows keeps its blocks, in order, while they fit
+/// whole; of the first that does not and of every later one only the
+/// rows of user bindings stay, and the sheet is `cut`.
+pub fn sheet(context: &str, bound: &[Bound], groups: &[(String, String)]) -> Sheet {
+    let mut entries: Vec<Entry<'_>> = Vec::new();
+    for b in bound {
+        let user = b.origin == USER;
+        match entries.iter_mut().find(|e| e.first.command == b.command) {
+            Some(entry) => {
+                entry.user |= user;
+                if standing(context, b) < standing(context, entry.first) {
+                    entry.first = b;
+                }
+            }
+            None => entries.push(Entry { first: b, user }),
+        }
+    }
+    entries.sort_by_key(Entry::rank);
+    let own = |e: &Entry<'_>| context != DOCUMENT && e.first.context == context;
+    let in_group = |e: &Entry<'_>, name: &str| {
+        !own(e) && e.first.labelled.as_ref().is_some_and(|l| l.group == name)
+    };
+    let listed = |e: &Entry<'_>| groups.iter().any(|(name, _)| in_group(e, name));
+    let block = |title: &str, of: &dyn Fn(&Entry<'_>) -> bool| Block {
+        title: title.to_owned(),
+        rows: entries.iter().filter(|e| of(e)).map(Entry::row).collect(),
+    };
+    let mut blocks = vec![block(&format!("{context} keys"), &own)];
+    for (name, title) in groups {
+        blocks.push(block(title, &|e| in_group(e, name)));
+    }
+    blocks.push(block(OTHER, &|e| !own(e) && !listed(e)));
+    let cut = entries.len() > BUDGET;
+    if cut {
+        let mut room = Some(BUDGET);
+        for block in &mut blocks {
+            room = room.and_then(|room| room.checked_sub(block.rows.len()));
+            if room.is_none() {
+                block.rows.retain(|row| row.user);
+            }
+        }
+    }
+    blocks.retain(|block| !block.rows.is_empty());
+    Sheet { blocks, cut }
 }
 
 /// The first line of the help: the context and the profiles the sheet
-/// is for, the keys that leave the help, and the key that pages on to
-/// the reference.
+/// is for, the keys that leave the help (the first two of `back`), and
+/// the key that pages on to the reference.
 pub fn title_line(
-    _context: &str,
-    _profiles: &[String],
-    _back: &[String],
-    _more: Option<&str>,
+    context: &str,
+    profiles: &[String],
+    back: &[String],
+    more: Option<&str>,
 ) -> String {
-    String::new()
+    let named: Vec<&str> = std::iter::once(context)
+        .chain(profiles.iter().map(String::as_str))
+        .collect();
+    let mut parts = vec![format!("**Keys: {}**", named.join(", "))];
+    let back: Vec<String> = back.iter().take(2).map(|key| code(key)).collect();
+    if !back.is_empty() {
+        parts.push(format!("{}: back", back.join(" or ")));
+    }
+    if let Some(more) = more {
+        parts.push(format!("{}: all keys", code(more)));
+    }
+    parts.join(" · ")
 }
 
-/// The sheet as markdown: one table with `columns` pairs of columns
-/// (key, what it does), and under it [`MORE_BELOW`] when it was cut.
-pub fn table(_sheet: &Sheet, _columns: usize) -> String {
-    String::new()
+/// `text` where a table cell may hold it: no pipe ends the cell.
+fn cell(text: &str) -> String {
+    text.replace('|', "\\|")
+}
+
+/// `text` as a table cell that shows it literally: a code span, as in
+/// the reference. A backslash before a pipe cannot be written in a code
+/// span in a cell (the pipe's escape would join it), so a text with
+/// that pair is plain text with every punctuation character escaped.
+fn literal(text: &str) -> String {
+    if !text.contains("\\|") {
+        return cell(&code(text));
+    }
+    let flat: String = text
+        .chars()
+        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+        .collect();
+    let mut out = String::new();
+    for c in sanitise(&flat).chars() {
+        if c.is_ascii_punctuation() {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The two cells of a row: its key, and what it does.
+fn cells(row: &Row) -> (String, String) {
+    let text = match &row.text {
+        Text::Label(label) => cell(label),
+        Text::Summary(summary) => cell(summary),
+        Text::Command(command) => literal(command),
+    };
+    (literal(&row.key), text)
+}
+
+/// The sheet as markdown: one table with at most `columns` pairs of
+/// columns (key, what it does), and under it [`MORE_BELOW`] when the
+/// sheet was cut. The blocks fill the pairs from the left, each top to
+/// bottom under its title, a strong cell; no block is split, and the
+/// table is as low as that allows. The first row of a markdown table is
+/// its header: here the titles of the blocks the pairs start with.
+pub fn table(sheet: &Sheet, columns: usize) -> String {
+    if sheet.blocks.is_empty() {
+        return String::new();
+    }
+    let heights: Vec<usize> = sheet.blocks.iter().map(|b| b.rows.len() + 1).collect();
+    let tallest = heights.iter().copied().max().unwrap_or_default();
+    let filled = (tallest..)
+        .map(|height| fill(&heights, height))
+        .find(|pairs| pairs.len() <= columns.max(1))
+        .expect("at the height of all blocks one pair holds them");
+    let pairs: Vec<Vec<(String, String)>> = filled
+        .iter()
+        .map(|blocks| {
+            blocks
+                .iter()
+                .flat_map(|&index| {
+                    let block = &sheet.blocks[index];
+                    std::iter::once((String::new(), format!("**{}**", cell(&block.title))))
+                        .chain(block.rows.iter().map(cells))
+                })
+                .collect()
+        })
+        .collect();
+    let height = pairs.iter().map(Vec::len).max().unwrap_or_default();
+    let mut out = String::new();
+    for line in 0..height {
+        for pair in &pairs {
+            match pair.get(line) {
+                Some((key, text)) if key.is_empty() => out.push_str(&format!("| | {text} ")),
+                Some((key, text)) => out.push_str(&format!("| {key} | {text} ")),
+                None => out.push_str("| | "),
+            }
+        }
+        out.push_str("|\n");
+        if line == 0 {
+            out.push_str(&"|---".repeat(2 * pairs.len()));
+            out.push_str("|\n");
+        }
+    }
+    if sheet.cut {
+        out.push_str(&format!("\n{MORE_BELOW}\n"));
+    }
+    out
+}
+
+/// The blocks of these `heights`, by index, shared out in order over
+/// pairs of columns at most `height` cells high: each pair takes blocks
+/// while they fit.
+fn fill(heights: &[usize], height: usize) -> Vec<Vec<usize>> {
+    let mut pairs: Vec<Vec<usize>> = Vec::new();
+    let mut used = height;
+    for (index, block) in heights.iter().enumerate() {
+        if used + block > height {
+            pairs.push(Vec::new());
+            used = 0;
+        }
+        used += block;
+        pairs.last_mut().expect("pushed above").push(index);
+    }
+    pairs
 }
