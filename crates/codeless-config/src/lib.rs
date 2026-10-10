@@ -82,6 +82,16 @@ enum CaseMode {
     Smart,
 }
 
+/// The value of `nav.external_open`: what following an external link
+/// does with its URL.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum ExternalOpen {
+    Copy,
+    Command,
+    Ask,
+}
+
 /// The value of `term.mouse`: whether the viewer uses the mouse.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -208,6 +218,25 @@ impl Options {
              shell) with the text on its standard input; `off` refuses every \
              copy. `clip.policy` reports and changes it in a running session. \
              Read when the session starts.",
+        );
+        options.register(
+            "nav.external_open",
+            ExternalOpen::Copy,
+            "What following an external link (`http`, `https`, `mailto`, \
+             `ftp`) does with its URL: `copy` copies it (`clip.copy`); \
+             `command` starts the program of `nav.external_command` with \
+             it; `ask` asks first, and `y` copies it. codeless never opens \
+             a browser by itself. A URL holding a control character is \
+             refused, whatever the value.",
+        );
+        options.register(
+            "nav.external_command",
+            String::new(),
+            "The program `nav.external_open = command` starts for an \
+             `http`, `https` or `mailto` URL: split on whitespace into the \
+             program and fixed arguments, with the URL as the last \
+             argument. No shell reads it, and it is started, not waited \
+             for. Empty: nothing is configured.",
         );
         options.register(
             "term.alternate_screen",
