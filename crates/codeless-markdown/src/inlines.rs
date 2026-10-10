@@ -57,10 +57,10 @@
 //! * a code span that spans lines ends in comrak before its closing
 //!   backticks; it ends with the next backtick run of the same length.
 //!
-//! Known limit: a tab in the indent of a lazy continuation line inside a
-//! nested container can make comrak report a column that is not the byte
-//! column; the span is then valid and inside its parent, but may start
-//! late.
+//! A tab in the indent of a continuation line inside a nested container
+//! makes comrak report columns that are not byte columns. A text span that
+//! is a literal slice of the source is therefore placed by its content
+//! (see `anchor_literal`): its range holds exactly its text.
 //!
 //! # Nesting cap
 //!
@@ -121,7 +121,10 @@ impl Ctx<'_> {
                 );
             }
             match &ast.value {
-                NodeValue::Text(_) => offsets.0 = self.include_escape(offsets.0, lo),
+                NodeValue::Text(t) => {
+                    offsets = self.anchor_literal(t, offsets, lo, within.end.offset);
+                    offsets.0 = self.include_escape(offsets.0, lo);
+                }
                 NodeValue::SoftBreak => offsets = self.break_offsets(lo, false),
                 NodeValue::LineBreak => offsets = self.break_offsets(lo, true),
                 NodeValue::Code(c) => {
@@ -229,6 +232,50 @@ impl Ctx<'_> {
             pos += 1;
         }
         pos
+    }
+
+    /// comrak counts the columns of a line after a tab in expanded columns
+    /// and a tab inside a list indent is consumed, so a text node's
+    /// `(start, end)` can be shifted from the bytes that hold its text. A
+    /// text node that is a literal slice of the source (no escape or
+    /// entity in it, so comrak's range is no longer than the text) is anchored by its content: the slice of its length
+    /// that ends at `end`, else the one that starts at `start`, else the
+    /// occurrence in the same line nearest to `start`, never before `lo`
+    /// or past `hi`. The range then holds exactly `text`. A text that is
+    /// not found literally (unescaped or decoded) keeps comrak's range.
+    fn anchor_literal(
+        &self,
+        text: &str,
+        (a, b): (usize, usize),
+        lo: usize,
+        hi: usize,
+    ) -> (usize, usize) {
+        let s = self.text.text();
+        let n = text.len();
+        let at = |x: usize| x >= lo && x + n <= hi && s.get(x..x + n) == Some(text);
+        // A range longer than the text is an entity or similar: the text
+        // is decoded and the range is right.
+        if n == 0 || b.saturating_sub(a) > n || (b >= a && b - a == n && at(a)) {
+            return (a, b);
+        }
+        if b >= n && at(b - n) {
+            return (b - n, b);
+        }
+        if at(a) {
+            return (a, a + n);
+        }
+        let from = s[..a.min(s.len())]
+            .rfind(['\n', '\r'])
+            .map_or(0, |i| i + 1)
+            .max(lo);
+        let to = s[from.min(s.len())..]
+            .find(['\n', '\r'])
+            .map_or(s.len(), |i| from + i)
+            .min(hi);
+        let found = (from..to)
+            .filter(|&x| s.is_char_boundary(x) && at(x))
+            .min_by_key(|&x| x.abs_diff(a));
+        found.map_or((a, b), |x| (x, x + n))
     }
 
     /// comrak starts the text of an escaped punctuation character
