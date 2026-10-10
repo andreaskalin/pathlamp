@@ -59,7 +59,7 @@ and a story of its own, not planned yet.
 
 ## Stories
 
-* [ ] [Selecting with the keyboard](milestone-5-selection-mouse/select-mode.md) — 5 pts
+* [x] [Selecting with the keyboard](milestone-5-selection-mouse/select-mode.md) — 5 pts
 * [ ] [Yank](milestone-5-selection-mouse/yank.md) — 2 pts
 * [ ] [Navigating with the mouse](milestone-5-selection-mouse/mouse-navigation.md) — 5 pts
 * [ ] [Selecting with the mouse](milestone-5-selection-mouse/mouse-selection.md) — 5 pts

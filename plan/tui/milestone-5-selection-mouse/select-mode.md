@@ -35,24 +35,36 @@ lines, without touching the mouse.
   and mouse-driven selection (its own story, which reuses `sel.start`/
   `sel.set`/`sel.clear` from here).
 
+* **As built (2026-10-10):** the commands are client commands in
+  `crates/codeless-tui/src/selection.rs`. A character selection is
+  inclusive of the grapheme cluster at its higher end, as vi's `v`;
+  a line selection includes the line end. `sel.get`'s text is the
+  source slice (`**bold**`, not `bold`); `yank` makes it the
+  sanitised `doc.text` of the range. The `select` key context now
+  falls through to `document`; `esc` there is `sel.clear` (vi,
+  emacs). A selection ends on `sel.clear`, on another document and on
+  a new revision. **With keys the selection is line-granular**: there
+  is no cursor column (see the milestone file). The three-words
+  criterion is met through `sel.extend`.
+
 ## Acceptance criteria
 
-- [ ] `dispatch("sel.start", {mode:"char"})` then
+- [x] `dispatch("sel.start", {mode:"char"})` then
       `dispatch("view.scroll", {unit:"line", count:0})`-equivalent
       motions that move the cursor three words forward, then
       `dispatch("sel.get")`, returns exactly those three words' source
       range and text.
-- [ ] `dispatch("sel.start", {mode:"line"})` then a motion into the
+- [x] `dispatch("sel.start", {mode:"line"})` then a motion into the
       middle of the next line, then `sel.get`, returns the full text of
       both lines, not a partial second line.
-- [ ] `sel.set` with an explicit `Range` makes `sel.get` return exactly
+- [x] `sel.set` with an explicit `Range` makes `sel.get` return exactly
       that range's text, with no prior `sel.start` needed.
-- [ ] `sel.clear` after `sel.start` makes a subsequent `sel.get` return
+- [x] `sel.clear` after `sel.start` makes a subsequent `sel.get` return
       error 1002 (nothing to do), not an empty selection object.
-- [ ] A selection spanning into a code block's gutter column (on a
+- [x] A selection spanning into a code block's gutter column (on a
       fixture with line numbers on) excludes the gutter text from
       `sel.get`'s result, checked against the position map.
-- [ ] `keys.feed keys="v"` then motions then `keys.feed keys="y"`
+- [x] `keys.feed keys="v"` then motions then `keys.feed keys="y"`
       produces the same `sel.get` result as the equivalent dispatch
       sequence, before the `y` binding's own effect (yank story) is
       exercised.
