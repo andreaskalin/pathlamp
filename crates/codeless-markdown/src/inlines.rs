@@ -96,9 +96,10 @@ impl Ctx<'_> {
         self.level(node, within, 0, Some(start), &[])
     }
 
-    /// The lines below `node` whose columns comrak reports shifted, as
-    /// `(line, bytes)`. Only a line that follows a break can be: its first
-    /// node, at any depth, is the evidence (see [`Ctx::line_shift`]).
+    /// How far comrak reports the columns of each line below `node` that
+    /// follows a break shifted, as `(line, bytes)`. Only such a line can
+    /// be: its first node, at any depth, is the evidence (see
+    /// [`Ctx::line_shift`]).
     fn line_shifts(&self, node: Node<'_>) -> Vec<(usize, usize)> {
         let mut shifts = Vec::new();
         let mut after_break = false;
@@ -109,10 +110,7 @@ impl Ctx<'_> {
             } else if std::mem::take(&mut after_break) {
                 let at = ast.sourcepos.start;
                 let text = matches!(ast.value, NodeValue::Text(_));
-                let shift = self.line_shift(at.line, at.column, text);
-                if shift > 0 {
-                    shifts.push((at.line, shift));
-                }
+                shifts.push((at.line, self.line_shift(at.line, at.column, text)));
             }
         }
         shifts
