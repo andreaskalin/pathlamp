@@ -29,6 +29,6 @@ codeless ctl --session h events.subscribe patterns='["*"]' | sleep 600 &
 
 ## Stories
 
-* [ ] [Bounded queues and requests](milestone-5-hardening/bounded-io.md) — 3 pts
+* [x] [Bounded queues and requests](milestone-5-hardening/bounded-io.md) — 3 pts
 
 Total: 3 pts

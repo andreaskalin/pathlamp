@@ -23,16 +23,16 @@ so that my viewer stays responsive whatever the scripts around it do.
 
 ## Acceptance criteria
 
-- [ ] A subscriber that stops reading while 10 000 events are
+- [x] A subscriber that stops reading while 10 000 events are
       published holds at most the queue bound; publishing does not
       block, and when it reads again it sees a gap in `seq`.
-- [ ] Over the socket, a client subscribed to `*` that stops reading
+- [x] Over the socket, a client subscribed to `*` that stops reading
       does not make the server's queued events grow past the bound
       (black-box test with `serve --headless`).
-- [ ] A request line longer than the limit, on the socket and in
+- [x] A request line longer than the limit, on the socket and in
       `run --batch`, gets `rpc.request_too_large`, and the next
       request on the same connection is answered normally.
-- [ ] Memory read for an over-long line stays bounded (the line is
+- [x] Memory read for an over-long line stays bounded (the line is
       discarded in chunks, not collected).
 
 ## Execution notes

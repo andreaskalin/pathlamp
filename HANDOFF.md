@@ -499,8 +499,8 @@ in markdown documents; `clip.copy` through OSC 52 with no terminal is
 1006 `term.no_terminal`; a `command:` clipboard program is started, not
 awaited, so its failure is not reported.
 
-**core 5** bounded-io is on `core/m5-bounded-io`, worktree
-`../codeless-wt/bounded-io`, in verification. Its limits are in
+**core 5** bounded-io is merged and ticked (2026-10-10); the milestone
+waits for its demo (the script in the milestone file). Its limits are in
 `docs/command-api.md` (1 MiB per request line, 1024 events per
 subscription: the story's suggested values, for Andreas to revisit).
 The bound first broke `codeless render` (highlighting lost after the
