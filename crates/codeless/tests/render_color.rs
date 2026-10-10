@@ -164,6 +164,21 @@ fn caps_reports_a_depth_value_as_an_override_and_always_as_detected() {
     );
 }
 
+/// `text` without its OSC 8 sequences. On a terminal that has
+/// hyperlinks a link is one (`render_hyperlinks.rs`); the checks here
+/// are on the SGR sequences alone.
+fn without_hyperlinks(text: &str) -> String {
+    let mut plain = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("\x1b]8;;") {
+        plain.push_str(&rest[..at]);
+        let end = rest[at..].find("\x1b\\").expect("a terminated OSC 8");
+        rest = &rest[at + end + 2..];
+    }
+    plain.push_str(rest);
+    plain
+}
+
 /// `codeless render FILE` on a terminal (auto), with `NO_COLOR=1`, and
 /// what it wrote.
 fn render_on_a_terminal(file: &Path, no_color: bool) -> String {
@@ -194,21 +209,27 @@ fn render_on_a_terminal(file: &Path, no_color: bool) -> String {
 fn auto_on_a_terminal_colours() {
     let file = fixture("auto.md", INLINES);
     let text = render_on_a_terminal(&file, false);
-    assert!(!colour_codes(&text).is_empty(), "{text:?}");
+    assert!(
+        !colour_codes(&without_hyperlinks(&text)).is_empty(),
+        "{text:?}"
+    );
 }
 
 #[test]
 fn no_color_on_a_terminal_keeps_bold_italic_and_underline_without_colour() {
     let file = fixture("no-color.md", INLINES);
     let text = render_on_a_terminal(&file, true);
-    assert!(colour_codes(&text).is_empty(), "{text:?}");
+    assert!(
+        colour_codes(&without_hyperlinks(&text)).is_empty(),
+        "{text:?}"
+    );
     assert!(
         text.contains("\x1b[1mloud\x1b[0m"),
         "strong is bold: {text:?}"
     );
     assert!(
-        text.contains("\x1b[4ma link\x1b[0m"),
-        "a link is underlined: {text:?}"
+        text.contains("\x1b[4m\x1b]8;;https://example.com\x1b\\a link\x1b]8;;\x1b\\\x1b[0m"),
+        "a link is underlined, and a hyperlink on a kitty: {text:?}"
     );
     assert!(
         text.contains("\x1b[3msoft\x1b[0m"),
