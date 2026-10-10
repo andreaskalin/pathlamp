@@ -35,6 +35,19 @@ so that I find the key I need without reading a reference.
   rest is below. User bindings are never cut.
 * From the dir pane, help first returns focus to the document as
   `esc` does (P29), then opens.
+* Left by `help-readable` (its report, 2026-10-10), for this story:
+  * `help.open` while the help is current replaces it in place and
+    adds no history entry, so one `q` still leaves after a resize
+    reopened it, and the reading position in the help is kept.
+  * From the dir pane today: `f1` shows help and `q` returns, but the
+    area then still shows the help while the dir pane has focus. The
+    rule above fixes it.
+  * `q` in a help with nothing to go back to (opened through `ctl`
+    with no document) fails with `nav.no_history`; there it closes
+    the session.
+  * The seam: `help::reference(&sections)` gives the reference and
+    the command prepends `# Keys`; the sheet goes between. `columns`
+    is parsed and validated already.
 
 ## Acceptance criteria
 
@@ -51,6 +64,10 @@ so that I find the key I need without reading a reference.
       shows the new key; after `keys.unbind`, no entry.
 - [ ] In the less profile the sheet has no panes group and names
       `less`.
+- [ ] `help.open` in the help adds no history entry: after a resize
+      from 80 to 40 columns one `q` returns to the document.
+- [ ] `f1` from the focused dir pane, then `q`, shows the directory
+      again with the dir pane as it was.
 - [ ] Paging down from the sheet reaches the reference; `/` finds a
       label on the sheet and a command name in the reference.
 
