@@ -67,7 +67,7 @@ fn the_table_resolves_in_the_document() {
         ("w", "pane.focus direction=next"),
         ("ctrl-w w", "pane.focus direction=next"),
         ("g h", "pane.toggle name=history"),
-        ("g ?", "pane.toggle name=help"),
+        ("g ?", "help.open"),
         ("v", "sel.start mode=char"),
         ("V", "sel.start mode=line"),
         ("Y", "sel.yank target=line"),
@@ -78,7 +78,7 @@ fn the_table_resolves_in_the_document() {
         ("Z Z", "session.close"),
         ("r", "view.redraw"),
         ("ctrl-l", "view.redraw"),
-        ("f1", "pane.toggle name=help"),
+        ("f1", "help.open"),
     ];
     for (keys, command) in table {
         assert_eq!(resolve(Context::Document, keys), [command], "{keys}");

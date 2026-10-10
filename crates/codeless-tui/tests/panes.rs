@@ -292,13 +292,13 @@ fn cycling_visits_every_open_pane_in_order_both_ways_and_never_a_closed_one() {
     dispatch(&mut event_loop, "pane.open", json!({"name": "toc"}));
     dispatch(&mut event_loop, "pane.open", json!({"name": "dir"}));
     dispatch(&mut event_loop, "pane.close", json!({"name": "toc"}));
-    dispatch(&mut event_loop, "pane.open", json!({"name": "help"}));
+    dispatch(&mut event_loop, "pane.open", json!({"name": "history"}));
     let mut seen = Vec::new();
     for _ in 0..3 {
         dispatch(&mut event_loop, "pane.focus", json!({"direction": "next"}));
         seen.push(list(&mut event_loop)["focus"].as_str().unwrap().to_owned());
     }
-    assert_eq!(seen, ["document", "dir", "help"]);
+    assert_eq!(seen, ["document", "dir", "history"]);
     dispatch(&mut event_loop, "pane.focus", json!({"direction": "prev"}));
     assert_eq!(list(&mut event_loop)["focus"], "dir");
 }
@@ -329,7 +329,6 @@ fn the_focused_pane_decides_the_key_context() {
         ("toc", "toc"),
         ("dir", "dir"),
         ("history", "results"),
-        ("help", "results"),
         ("results", "results"),
     ] {
         dispatch(&mut event_loop, "pane.open", json!({"name": name}));

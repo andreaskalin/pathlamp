@@ -92,7 +92,7 @@ fn the_table_resolves_in_the_document() {
         ("q", "session.close"),
         ("r", "view.redraw"),
         ("ctrl-l", "view.redraw"),
-        ("f1", "pane.toggle name=help"),
+        ("f1", "help.open"),
     ];
     for (keys, command) in table {
         assert_eq!(resolve(Context::Document, keys), [command], "{keys}");

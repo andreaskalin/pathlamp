@@ -302,7 +302,7 @@ fn the_base_layer_binds_the_safe_core_with_origin_base_in_every_profile() {
         ("left", "nav.back"),
         ("right", "nav.forward"),
         ("q", "session.close"),
-        ("f1", "pane.toggle name=help"),
+        ("f1", "help.open"),
     ];
     let mut session = Session::new();
     for profile in [None, Some("emacs"), Some("less"), Some("vi")] {
@@ -335,7 +335,7 @@ fn vi_rows_are_tagged_profile_vi_and_inherited_rows_base() {
         ("L", "nav.forward"),
         ("ctrl-z", "term.suspend"),
         (":", "prompt.open kind=command"),
-        ("g ?", "pane.toggle name=help"),
+        ("g ?", "help.open"),
     ];
     for (keys, command) in vi {
         let (bound, origin, _) = find(&bindings, keys).unwrap_or_else(|| panic!("{keys}"));
@@ -479,8 +479,8 @@ fn less_rows_are_tagged_profile_less_and_inherited_rows_base() {
         ("' <char>", "mark.jump name={char}"),
         ("esc u", "search.clear"),
         (":", "prompt.open kind=command"),
-        ("h", "pane.toggle name=help"),
-        ("H", "pane.toggle name=help"),
+        ("h", "help.open"),
+        ("H", "help.open"),
         ("r", "view.redraw"),
         ("ctrl-z", "term.suspend"),
     ];

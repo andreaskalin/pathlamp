@@ -369,3 +369,23 @@ fn control_characters_of_a_user_binding_never_reach_the_help_text() {
         "a newline in a command string starts no block"
     );
 }
+
+#[test]
+fn the_breadcrumbs_of_the_help_name_the_context_the_cursor_is_in() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({}));
+    let line = text(&mut session)
+        .lines()
+        .position(|l| l == "## toc")
+        .unwrap()
+        + 3;
+    call(&mut session, "nav.update", json!({ "line": line }));
+    let crumbs = call(&mut session, "nav.breadcrumbs", json!({}));
+    let trail: Vec<&str> = crumbs["heading_trail"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(trail, ["Keys", "toc"]);
+}
