@@ -154,7 +154,8 @@ do, through the same commands:
 * **A click on a link** follows it, as `enter` on that link does. An
   external URL is copied, handed to your program or asked about, as
   `nav.external_open` says, and a link whose target is missing says so
-  in the status line.
+  in the status line. The entries of a directory listing shown as the
+  document are links too: a click opens the entry.
 * **A click anywhere else on a line** of the document puts the cursor
   on that line (`view.cursor`), in the text, in a line-number gutter
   or in the blank space after it.

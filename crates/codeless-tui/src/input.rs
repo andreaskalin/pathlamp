@@ -165,3 +165,101 @@ pub fn spawn(sender: Sender<Event>) -> io::Result<JoinHandle<()>> {
             }
         })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use codeless_term::input::Cell;
+
+    #[test]
+    fn a_mouse_gesture_read_from_the_terminal_is_the_loop_s_gesture() {
+        let at = Cell { col: 7, row: 3 };
+        let to = Cell { col: 12, row: 9 };
+        let cases = [
+            (
+                MouseEvent::Click {
+                    button: Button::Left,
+                    at,
+                },
+                Mouse::Click {
+                    button: MouseButton::Left,
+                    col: 7,
+                    row: 3,
+                },
+            ),
+            (
+                MouseEvent::Click {
+                    button: Button::Middle,
+                    at,
+                },
+                Mouse::Click {
+                    button: MouseButton::Middle,
+                    col: 7,
+                    row: 3,
+                },
+            ),
+            (
+                MouseEvent::Click {
+                    button: Button::Right,
+                    at,
+                },
+                Mouse::Click {
+                    button: MouseButton::Right,
+                    col: 7,
+                    row: 3,
+                },
+            ),
+            (
+                MouseEvent::Drag {
+                    button: Button::Left,
+                    from: at,
+                    to,
+                },
+                Mouse::Drag {
+                    button: MouseButton::Left,
+                    from: (7, 3),
+                    to: (12, 9),
+                },
+            ),
+            (
+                MouseEvent::Wheel {
+                    direction: Wheel::Down,
+                    at,
+                },
+                Mouse::Wheel {
+                    down: true,
+                    col: 7,
+                    row: 3,
+                },
+            ),
+            (
+                MouseEvent::Wheel {
+                    direction: Wheel::Up,
+                    at,
+                },
+                Mouse::Wheel {
+                    down: false,
+                    col: 7,
+                    row: 3,
+                },
+            ),
+        ];
+        for (read, expected) in cases {
+            match loop_event(Input::Mouse(read)) {
+                Some(Event::Mouse(gesture)) => assert_eq!(gesture, expected, "{read:?}"),
+                other => panic!("{read:?} became {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_change_of_capabilities_is_a_redraw_for_the_loop() {
+        match loop_event(Input::CapsChanged) {
+            Some(Event::Command { method, reply, .. }) => {
+                assert_eq!(method, "view.redraw");
+                assert!(reply.is_none());
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}

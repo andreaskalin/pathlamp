@@ -79,3 +79,29 @@ fn a_one_row_table_s_row_is_reached_too() {
     assert_eq!(ok(&mut view, "view.cursor", json!({"line": 5}))["line"], 5);
     assert_eq!(ok(&mut view, "view.cursor", json!({"line": 1}))["line"], 1);
 }
+
+#[test]
+fn a_source_line_that_no_text_shows_is_the_frame_divider_or_blank_line_drawn_for_it() {
+    // A fence is drawn as a frame and a blank line as a blank row: no
+    // layout line shows text of them, and each is the last layout line
+    // that starts at or before it.
+    let text = "para\n\n```\ncode one\ncode two\n```\n\nend\n";
+    let mut view = viewing(text, 40, 20);
+    let row_of = |view: &mut codeless_tui::EventLoop, needle: &str| {
+        u64::from(cell_of(view, needle, 0).1) - 2
+    };
+    let (top, bottom) = (row_of(&mut view, "┌"), row_of(&mut view, "└"));
+    let (one, two) = (row_of(&mut view, "code one"), row_of(&mut view, "code two"));
+    for (line, index) in [
+        (3, top),
+        (4, one),
+        (5, two),
+        (6, bottom),
+        (2, 1),
+        (7, bottom + 1),
+    ] {
+        let result = ok(&mut view, "view.cursor", json!({"line": line}));
+        assert_eq!(result["index"], index, "view.cursor line={line}");
+        assert_eq!(result["line"], line);
+    }
+}

@@ -55,6 +55,11 @@ fn tree() -> PathBuf {
     )
     .unwrap();
     std::fs::write(root.join("b.md"), "# B\n\nThe file b.\n").unwrap();
+    // `beta` lists more than the root does, so that a line of the
+    // root's listing is another entry in `beta`'s.
+    for name in ["p.md", "q.md", "r.md", "s.md", "t.md", "u.md"] {
+        std::fs::write(root.join("beta").join(name), "# x\n").unwrap();
+    }
     let long: String = (1..=60).map(|n| format!("line {n}\n")).collect();
     std::fs::write(root.join("long.txt"), long).unwrap();
     std::fs::canonicalize(root).unwrap()
@@ -164,6 +169,11 @@ fn a_click_on_a_directory_pane_that_shows_another_directory_once_focused_only_fo
     ok(&mut twin, "pane.focus", json!({"name": "dir"}));
     assert_eq!(focus(&mut view), "dir");
     assert_eq!(state(&mut view), state(&mut twin));
+    // The cursor is on the file the document shows, the first of
+    // `beta`'s listing, as focusing the pane puts it: not on the line
+    // the clicked row had in the old listing.
+    assert_ne!(u64::from(row) - 2, 1, "the clicked row was another line");
+    assert_eq!(cursor(&mut view), 1);
 }
 
 // ----- the wheel over the focused pane
@@ -237,10 +247,11 @@ fn a_wheel_tick_over_the_document_while_the_directory_pane_has_focus_does_nothin
     let mut view = with_pane(&root.join("a.md"), "dir");
     let before = state(&mut view);
 
+    // Each tick by itself: the listing's cursor has room both ways.
     wheel(&mut view, true, 50, 6);
+    assert_eq!(state(&mut view), before, "a tick down");
     wheel(&mut view, false, 50, 6);
-
-    assert_eq!(state(&mut view), before);
+    assert_eq!(state(&mut view), before, "a tick up");
     // Over the pane the same tick moves the listing's cursor.
     wheel(&mut view, true, 5, 6);
     assert_ne!(state(&mut view), before);
