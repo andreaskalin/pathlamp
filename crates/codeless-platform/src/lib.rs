@@ -7,4 +7,5 @@ pub mod dirs;
 pub mod host;
 pub mod ipc;
 pub mod signals;
+pub mod spawn;
 pub mod tty;
