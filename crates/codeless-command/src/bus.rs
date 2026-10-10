@@ -17,7 +17,7 @@
 //! are dropped (the newest, so the queue keeps the oldest unread ones),
 //! it stays subscribed, and it detects the loss from the gap in `seq`.
 
-use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::sync::mpsc::{Receiver, Sender, SyncSender, TrySendError, channel, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::Value;
@@ -38,9 +38,25 @@ pub struct Event {
     pub data: Value,
 }
 
+enum Queue {
+    Bounded(SyncSender<Event>),
+    Unbounded(Sender<Event>),
+}
+
+impl Queue {
+    /// Whether the receiver still exists. A full bounded queue drops
+    /// the event and still counts as existing.
+    fn deliver(&self, event: Event) -> bool {
+        match self {
+            Queue::Bounded(s) => !matches!(s.try_send(event), Err(TrySendError::Disconnected(_))),
+            Queue::Unbounded(s) => s.send(event).is_ok(),
+        }
+    }
+}
+
 struct Subscriber {
     pattern: String,
-    sender: SyncSender<Event>,
+    queue: Queue,
 }
 
 struct Inner {
@@ -87,27 +103,43 @@ impl Bus {
             seq,
             data,
         };
-        // `try_send`: a full queue drops this (the newest) event for that
-        // subscriber, and publishing never waits.
-        inner.subscribers.retain(|s| {
-            !matches(&s.pattern, name)
-                || !matches!(
-                    s.sender.try_send(event.clone()),
-                    Err(TrySendError::Disconnected(_))
-                )
-        });
+        // A bounded queue that is full drops this (the newest) event for
+        // that subscriber, and publishing never waits.
+        inner
+            .subscribers
+            .retain(|s| !matches(&s.pattern, name) || s.queue.deliver(event.clone()));
         seq
     }
 
     /// Subscribes to the events whose name [`matches`] `pattern`. Only
-    /// events published after this call are received.
+    /// events published after this call are received. At most
+    /// [`MAX_QUEUED_EVENTS`] are queued; further ones are dropped while
+    /// the queue is full.
     pub fn subscribe(&self, pattern: &str) -> Receiver<Event> {
         let (sender, receiver) = sync_channel(MAX_QUEUED_EVENTS);
+        self.add(pattern, Queue::Bounded(sender));
+        receiver
+    }
+
+    /// Like [`subscribe`](Bus::subscribe), but the queue has no bound.
+    ///
+    /// It exists for a consumer inside the process that the program
+    /// itself guarantees to drain, and whose events must not be lost
+    /// (`codeless render` collects every `doc.progressed` of a job it
+    /// waits for). The bound protects the session from clients that stop
+    /// reading; **nothing reachable from the control socket may use
+    /// this**: a connection's subscription must be [`subscribe`](Bus::subscribe).
+    pub fn subscribe_in_process(&self, pattern: &str) -> Receiver<Event> {
+        let (sender, receiver) = channel();
+        self.add(pattern, Queue::Unbounded(sender));
+        receiver
+    }
+
+    fn add(&self, pattern: &str, queue: Queue) {
         self.lock().subscribers.push(Subscriber {
             pattern: pattern.to_string(),
-            sender,
+            queue,
         });
-        receiver
     }
 }
 
@@ -228,6 +260,23 @@ mod tests {
         assert_eq!(next, FIRST_SEQ + 10_000);
         assert_eq!(rx.try_recv().unwrap().seq, next);
         assert!(next > seqs[seqs.len() - 1] + 1);
+    }
+
+    #[test]
+    fn an_in_process_subscriber_keeps_every_event_where_a_bounded_one_drops() {
+        let bus = Bus::new();
+        let bounded = bus.subscribe("*");
+        let in_process = bus.subscribe_in_process("*");
+        for _ in 0..10_000 {
+            bus.publish("a.b", json!(null));
+        }
+        assert_eq!(bounded.try_iter().count(), MAX_QUEUED_EVENTS);
+        let seqs: Vec<u64> = in_process.try_iter().map(|e| e.seq).collect();
+        assert_eq!(seqs.len(), 10_000);
+        assert!(seqs.windows(2).all(|w| w[1] == w[0] + 1));
+        drop(in_process);
+        bus.publish("a.b", json!(null));
+        assert_eq!(bus.lock().subscribers.len(), 1);
     }
 
     #[test]

@@ -80,7 +80,10 @@ pub fn render_file_styled(
     caps: &Caps,
 ) -> Result<Vec<String>, Error> {
     session.dispatch("doc.open", json!({ "path": path }))?;
-    let events = session.registry().bus().subscribe("doc.progressed");
+    let events = session
+        .registry()
+        .bus()
+        .subscribe_in_process("doc.progressed");
     let job = session.highlight(None, None)?.job;
     session.wait_job(&job, None)?;
     let document = session
