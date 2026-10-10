@@ -69,8 +69,9 @@ pub fn signals_from_env() -> Signals {
 /// clipboard without a `DISPLAY`, so its absence there says nothing.
 /// Remote sessions use OSC 52, local ones the native clipboard.
 pub fn resolve(signals: &Signals) -> Mechanism {
-    let ssh = signals.ssh_connection.is_some() || signals.ssh_tty.is_some();
-    let no_display = signals.display.is_none() && signals.wayland_display.is_none();
+    let set = |value: &Option<String>| value.as_deref().is_some_and(|v| !v.is_empty());
+    let ssh = set(&signals.ssh_connection) || set(&signals.ssh_tty);
+    let no_display = !set(&signals.display) && !set(&signals.wayland_display);
     if ssh || (signals.os == Os::Unix && no_display) {
         Mechanism::Osc52
     } else {
