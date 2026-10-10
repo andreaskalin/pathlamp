@@ -1,0 +1,222 @@
+//! `codeless_tui::mouse::drag_range`: the source range a drag between
+//! two cells selects, as a pure function of the view. Cells are 1-based,
+//! as the terminal counts.
+//!
+//! The range is the characters from the one under the lower of the two
+//! cells' offsets to the one under the higher, both included; a cell
+//! that shows nothing of the source stands for the nearest position of
+//! its row, and a cell outside the document area for the nearest cell
+//! in it. A drag that does not start in the document area has no range.
+
+mod mouse_common;
+
+use codeless_tui::mouse::{Hit, drag_range, hit, source_offset};
+use codeless_tui::{EventLoop, Size, Viewing};
+use mouse_common::*;
+use serde_json::json;
+use unicode_segmentation::UnicodeSegmentation;
+
+const DOC: &str = "\
+# Title 日本
+
+Some words e\u{301}x before the [link text that wraps across rows](other.md) and more.
+
+| a | b |
+|---|---|
+| 日本語 | x |
+
+```text
+fn main() {
+    let x = 1;
+}
+```
+
+end
+";
+
+const LINES: &str = "alpha\nbeta\n\ngamma\ndelta\n";
+
+fn viewer(text: &str, name: &str, width: u16, height: u16) -> EventLoop {
+    viewing_path(&file(name, text), Size { width, height }, true)
+}
+
+fn range(view: &mut EventLoop, from: (u16, u16), to: (u16, u16)) -> Option<(usize, usize)> {
+    drag_range(view.view_mut(), from, to).map(|range| (range.start, range.end))
+}
+
+fn text<'a>(source: &'a str, view: &mut EventLoop, from: (u16, u16), to: (u16, u16)) -> &'a str {
+    let (start, end) = range(view, from, to).expect("a range");
+    &source[start..end]
+}
+
+/// The cluster at `offset`: where it starts and where it ends.
+fn cluster(text: &str, offset: usize) -> (usize, usize) {
+    text.grapheme_indices(true)
+        .map(|(i, g)| (i, i + g.len()))
+        .find(|&(_, end)| end > offset)
+        .unwrap()
+}
+
+#[test]
+fn two_cells_that_show_source_give_the_characters_at_both_included_in_either_direction() {
+    let mut view = viewer(DOC, "doc.md", 40, 24);
+    ok(
+        &mut view,
+        "config.toggle",
+        json!({"name": "view.code_line_numbers"}),
+    );
+    let mut mapped = Vec::new();
+    for row in 1..=24 {
+        for col in 1..=40 {
+            if let Some(offset) = source_offset(view.view_mut(), col, row) {
+                assert!(matches!(
+                    hit(view.view_mut(), col, row),
+                    Hit::Document(Some(_))
+                ));
+                mapped.push(((col, row), offset));
+            }
+        }
+    }
+    assert!(mapped.len() > 100, "{}", mapped.len());
+    // Every seventh pair is enough to cross every kind of block.
+    for (i, &(from, a)) in mapped.iter().enumerate() {
+        for &(to, b) in mapped.iter().skip(i % 7).step_by(7) {
+            let wanted = (cluster(DOC, a.min(b)).0, cluster(DOC, a.max(b)).1);
+            assert_eq!(range(&mut view, from, to), Some(wanted), "{from:?} {to:?}");
+        }
+    }
+}
+
+#[test]
+fn one_cell_is_the_one_character_it_shows() {
+    let mut view = viewer(LINES, "doc.txt", 40, 12);
+    let at = cell_of(&mut view, "beta", 1);
+    assert_eq!(text(LINES, &mut view, at, at), "e");
+}
+
+#[test]
+fn a_drag_that_starts_outside_the_document_area_has_no_range() {
+    let mut view = viewer(LINES, "doc.txt", 80, 12);
+    ok(&mut view, "pane.toggle", json!({"name": "toc"}));
+    ok(&mut view, "pane.focus", json!({"name": "document"}));
+    let doc = (1..=80)
+        .find(|&col| matches!(hit(view.view_mut(), col, 3), Hit::Document(_)))
+        .unwrap();
+    let to = (doc + 2, 3);
+    assert!(range(&mut view, (doc, 3), to).is_some());
+    for from in [
+        (doc + 2, 1),
+        (doc + 2, 12),
+        (doc - 1, 3),
+        (3, 3),
+        (0, 3),
+        (doc + 2, 0),
+        (81, 3),
+        (doc + 2, 13),
+        (u16::MAX, u16::MAX),
+    ] {
+        assert_eq!(range(&mut view, from, to), None, "{from:?}");
+    }
+}
+
+#[test]
+fn a_gutter_cell_is_the_first_character_of_its_row_and_space_after_the_text_the_last() {
+    let mut view = viewer(LINES, "doc.txt", 40, 12);
+    ok(
+        &mut view,
+        "config.toggle",
+        json!({"name": "view.line_numbers"}),
+    );
+    let (col, row) = cell_of(&mut view, "beta", 0);
+    assert!(col > 1, "the fixture draws a gutter");
+    assert_eq!(text(LINES, &mut view, (1, row), (1, row)), "b");
+    assert_eq!(text(LINES, &mut view, (col - 1, row), (col - 1, row)), "b");
+    assert_eq!(text(LINES, &mut view, (col + 4, row), (col + 4, row)), "a");
+    assert_eq!(text(LINES, &mut view, (40, row), (40, row)), "a");
+    assert_eq!(text(LINES, &mut view, (40, row), (1, row)), "beta");
+}
+
+#[test]
+fn a_row_that_shows_an_empty_line_is_that_line() {
+    let mut view = viewer(LINES, "doc.txt", 40, 12);
+    let (_, row) = cell_of(&mut view, "beta", 0);
+    let empty = (7, row + 1);
+    assert_eq!(text(LINES, &mut view, empty, empty), "\n");
+    assert_eq!(text(LINES, &mut view, (3, row), empty), "ta\n\n");
+}
+
+#[test]
+fn a_row_below_the_last_line_is_the_end_of_the_last_line() {
+    let mut view = viewer(LINES, "doc.txt", 40, 12);
+    let from = cell_of(&mut view, "delta", 2);
+    for to in [(1, 9), (40, 11), (1, 11)] {
+        assert_eq!(text(LINES, &mut view, from, to), "lta", "{to:?}");
+        assert_eq!(text(LINES, &mut view, to, to), "a", "{to:?}");
+    }
+}
+
+#[test]
+fn a_cell_outside_the_document_area_is_the_nearest_cell_in_it() {
+    let mut view = viewer(LINES, "doc.txt", 80, 8);
+    ok(&mut view, "pane.toggle", json!({"name": "toc"}));
+    ok(&mut view, "pane.focus", json!({"name": "document"}));
+    let doc = (1..=80)
+        .find(|&col| matches!(hit(view.view_mut(), col, 3), Hit::Document(_)))
+        .unwrap();
+    let from = (doc + 2, 3);
+    let same = |view: &mut EventLoop, outside: (u16, u16), inside: (u16, u16)| {
+        let wanted = range(view, from, inside);
+        assert!(wanted.is_some(), "{inside:?}");
+        assert_eq!(range(view, from, outside), wanted, "{outside:?}");
+    };
+    // The breadcrumbs and above, the status row and below.
+    same(&mut view, (doc + 1, 1), (doc + 1, 2));
+    same(&mut view, (doc + 1, 0), (doc + 1, 2));
+    same(&mut view, (doc + 1, 8), (doc + 1, 7));
+    same(&mut view, (doc + 1, 9), (doc + 1, 7));
+    same(&mut view, (doc + 1, u16::MAX), (doc + 1, 7));
+    // The pane and left of the screen, right of the screen.
+    same(&mut view, (doc - 1, 5), (doc, 5));
+    same(&mut view, (1, 5), (doc, 5));
+    same(&mut view, (0, 5), (doc, 5));
+    same(&mut view, (81, 5), (80, 5));
+    same(&mut view, (u16::MAX, 5), (80, 5));
+    same(&mut view, (0, 0), (doc, 2));
+    same(&mut view, (u16::MAX, u16::MAX), (80, 7));
+    // The first column of the document area is not the pane's last.
+    assert_ne!(
+        range(&mut view, from, (doc, 2)),
+        range(&mut view, from, (doc + 3, 2))
+    );
+}
+
+#[test]
+fn the_rows_are_those_the_view_shows_once_it_is_scrolled() {
+    let text: String = (1..=30).map(|n| format!("line {n}\n")).collect();
+    let mut view = viewer(&text, "doc.txt", 40, 8);
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"unit": "line", "count": 12}),
+    );
+    let top = usize::try_from(top(&mut view)).unwrap();
+    assert!(top > 1, "the fixture is scrolled");
+    let first = format!("line {top}\n");
+    let wanted = text.find(&first).unwrap();
+    assert_eq!(range(&mut view, (1, 2), (1, 2)), Some((wanted, wanted + 1)));
+    // Above the first row is the first row, not a line scrolled away.
+    assert_eq!(range(&mut view, (1, 2), (1, 1)), Some((wanted, wanted + 1)));
+}
+
+#[test]
+fn there_is_no_range_in_the_record_view_or_in_an_empty_document() {
+    let wide = "short words\n\n| name-aaaa | col-bbbbbbbbbb |\n|---|---|\n| row1-aaaa | b1-bbbbbbbbbbb |\n\ntail\n";
+    let mut view = viewer(wide, "wide.md", 40, 12);
+    assert!(range(&mut view, (3, 3), (20, 5)).is_some());
+    ok(&mut view, "view.cursor", json!({"line": 5}));
+    ok(&mut view, "view.record", json!({"enabled": true}));
+    assert_eq!(range(&mut view, (3, 3), (20, 5)), None);
+
+    let mut view = viewer("", "empty.txt", 40, 12);
+    assert_eq!(range(&mut view, (3, 3), (20, 5)), None);
+}

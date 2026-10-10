@@ -39,6 +39,8 @@
 //!   `view.scroll unit=line` over the document, and the focused pane's
 //!   own motion over that pane. It never moves the focus.
 
+use std::ops::Range;
+
 use codeless_core::runtime::{FrontEnd, Mouse, MouseButton};
 use codeless_core::{Ran, Session};
 use codeless_layout::{Cell, Line};
@@ -148,6 +150,12 @@ pub fn source_offset(view: &ViewState, col: u16, row: u16) -> Option<usize> {
         Hit::Document(Some(cell)) => cell.offset,
         _ => None,
     }
+}
+
+/// The source range a drag from the cell `from` to the cell `to`
+/// selects; each (column, row), 1-based as for [`hit`].
+pub fn drag_range(_view: &ViewState, _from: (u16, u16), _to: (u16, u16)) -> Option<Range<usize>> {
+    None
 }
 
 /// The entry the pane `name` lists on row `row` of its body (0 is the
