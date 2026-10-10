@@ -102,6 +102,36 @@ fn a_leading_dot_is_dropped_and_dot_dot_is_kept() {
 }
 
 #[test]
+fn a_colon_after_something_that_is_no_scheme_is_part_of_a_path() {
+    // A scheme starts with a letter and has letters, digits, `+`, `-`
+    // and `.` only: none of these has one.
+    for (target, path) in [
+        ("notes/a:b.md", "notes/a%3Ab.md"),
+        ("1http://x", "1http%3A/x"),
+        ("ht tp://x", "ht%20tp%3A/x"),
+        (":x", "%3Ax"),
+        ("-a:b", "-a%3Ab"),
+        ("a_b:c", "a_b%3Ac"),
+    ] {
+        assert_eq!(
+            in_docs(target),
+            Some(format!("file://box/home/u/my%20docs/{path}")),
+            "{target:?}"
+        );
+    }
+}
+
+#[test]
+fn a_drive_letter_and_a_name_with_a_line_number_read_as_a_scheme() {
+    // Both have the form of a scheme and so stand as they are; neither
+    // is one a hyperlink may have, so they are written as plain text.
+    for target in ["C:\\path\\a.md", "file.md:12", "a+b-c.d:e"] {
+        assert_eq!(in_docs(target).as_deref(), Some(target));
+        assert_eq!(linked(target), "text", "{target:?}");
+    }
+}
+
+#[test]
 fn a_target_that_names_no_file_is_no_candidate() {
     for target in ["", "#section", "//example.com/x"] {
         assert_eq!(in_docs(target), None, "{target:?}");
