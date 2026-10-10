@@ -24,7 +24,7 @@ when moved back with the arrows.
 The two small ones first; then help as a document, the labels, and
 the key sheet, which needs both.
 
-* [ ] [The prompt shows its cursor](milestone-9-demo-follow-ups/prompt-cursor.md) — 1 pt (bug, 2026-10-10)
+* [x] [The prompt shows its cursor](milestone-9-demo-follow-ups/prompt-cursor.md) — 1 pt (bug, 2026-10-10)
 * [ ] [A key that clears the search highlight](milestone-9-demo-follow-ups/search-clear-keys.md) — 1 pt
 * [ ] [Help that is not cut off](milestone-9-demo-follow-ups/help-readable.md) — 3 pts
 * [ ] [Every bound command has a short label](milestone-9-demo-follow-ups/key-labels.md) — 3 pts

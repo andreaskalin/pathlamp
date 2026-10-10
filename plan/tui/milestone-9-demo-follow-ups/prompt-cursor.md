@@ -16,20 +16,23 @@ so that I can go back and fix a typo.
 * The cursor cell is the one cell of the prompt row that is **not**
   reversed. At the end of the line it is a blank cell, which then
   shows as a gap in the bar; that is the cursor.
-* On a terminal without `reverse` the status row is not reversed
-  either; there the cursor cell is underlined, or bold where
-  underline is missing too.
+* Where the `status` style is not reversed (a theme that says so),
+  the cursor cell is underlined.
+* **Known limit:** the drawing code sees styles, not terminal
+  capabilities. On a terminal with neither reverse video nor
+  underline the cursor cell can look like its neighbours; the bold
+  fallback belongs with the terminal tiers (term 5).
 
 ## Acceptance criteria
 
-- [ ] With the prompt open on `abc` and the cursor on `b`, the cell
+- [x] With the prompt open on `abc` and the cursor on `b`, the cell
       of `b` in the frame has a different style from the cells of `a`
       and `c` (virtual client; compare the cells, not a snapshot).
-- [ ] The same with the cursor at the end of the line: the cell after
+- [x] The same with the cursor at the end of the line: the cell after
       `c` differs from the rest of the row.
-- [ ] The search prompt (`/`) and the pane prompts (`f`, `/` in a
+- [x] The search prompt (`/`) and the pane prompts (`f`, `/` in a
       pane) show it too.
-- [ ] In a theme or tier where `status` is not reversed, the cursor
+- [x] In a theme or tier where `status` is not reversed, the cursor
       cell still differs.
 
 ## Execution notes
