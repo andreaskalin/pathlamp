@@ -46,6 +46,7 @@ document = [
     ["?", "prompt.open kind=search direction=backward"],
     ["n", "search.next"],
     ["N", "search.prev"],
+    ["esc", "search.clear"],
     ["#", "config.toggle name=view.line_numbers"],
     ["o", "hints.show"],
     ["enter", "view.follow"],
