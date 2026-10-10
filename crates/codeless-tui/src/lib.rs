@@ -40,6 +40,7 @@ mod breadcrumbs;
 pub mod client;
 mod cursor;
 mod dir_pane;
+mod external;
 pub mod front_end;
 mod gutter;
 mod help;
