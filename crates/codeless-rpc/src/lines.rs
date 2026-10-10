@@ -2,6 +2,8 @@
 
 use std::io::{self, BufRead};
 
+use codeless_command::Error;
+
 /// What [`read_bounded_line`] found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Line {
@@ -14,15 +16,71 @@ pub enum Line {
     TooLong,
 }
 
+/// The response line for a request line over the limit: `id` is null.
+pub fn request_too_large_response() -> String {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": null,
+        "error": Error::request_too_large(),
+    })
+    .to_string()
+}
+
 /// Reads the next line of `reader` into `line` (cleared first), without
-/// its `\n` or `\r\n`.
+/// its `\n` or `\r\n`. A line longer than `limit` bytes (the ending
+/// not counted) is read to its end and dropped chunk by chunk, so the
+/// buffer never holds more than `limit + 2` bytes.
 pub fn read_bounded_line(
     reader: &mut impl BufRead,
     line: &mut Vec<u8>,
     limit: usize,
 ) -> io::Result<Line> {
-    let _ = (reader, line, limit);
-    unimplemented!()
+    line.clear();
+    let mut discarding = false;
+    let mut seen = false;
+    loop {
+        let chunk = reader.fill_buf()?;
+        if chunk.is_empty() {
+            return Ok(match (discarding, seen) {
+                (true, _) => Line::TooLong,
+                (false, true) => finish(line, limit),
+                (false, false) => Line::Eof,
+            });
+        }
+        seen = true;
+        let end = chunk.iter().position(|&b| b == b'\n');
+        let content = &chunk[..end.unwrap_or(chunk.len())];
+        let used = end.map_or(chunk.len(), |i| i + 1);
+        if !discarding {
+            // Room for the content, plus a `\r` that is part of the ending.
+            if line.len() + content.len() > limit + 1 {
+                discarding = true;
+                line.clear();
+            } else {
+                line.extend_from_slice(content);
+            }
+        }
+        reader.consume(used);
+        if end.is_some() {
+            return Ok(if discarding {
+                Line::TooLong
+            } else {
+                finish(line, limit)
+            });
+        }
+    }
+}
+
+/// Drops a trailing `\r` and checks the length against `limit`.
+fn finish(line: &mut Vec<u8>, limit: usize) -> Line {
+    if line.last() == Some(&b'\r') {
+        line.pop();
+    }
+    if line.len() > limit {
+        line.clear();
+        return Line::TooLong;
+    }
+    Line::Complete
 }
 
 #[cfg(test)]
@@ -55,7 +113,8 @@ mod tests {
     #[test]
     fn a_line_of_exactly_the_limit_is_accepted_with_either_ending() {
         for ending in ["\n", "\r\n", ""] {
-            let input = format!("{}{ending}next\n", "x".repeat(20));
+            let rest = if ending.is_empty() { "" } else { "next\n" };
+            let input = format!("{}{ending}{rest}", "x".repeat(20));
             let got = read(input.as_bytes(), 20);
             assert_eq!(got[0], (Line::Complete, vec![b'x'; 20]), "{ending:?}");
             if !ending.is_empty() {

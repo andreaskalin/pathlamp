@@ -83,7 +83,11 @@ impl Error {
     /// `-32600`, kind `rpc.request_too_large`: a request line longer
     /// than [`MAX_REQUEST_LINE`](crate::MAX_REQUEST_LINE).
     pub fn request_too_large() -> Self {
-        unimplemented!()
+        Self::new(
+            code::INVALID_REQUEST,
+            "rpc.request_too_large",
+            format!("a request line is at most {MAX_REQUEST_LINE} bytes"),
+        )
     }
 
     /// `-32601`, kind `rpc.unknown_method`, naming the method.

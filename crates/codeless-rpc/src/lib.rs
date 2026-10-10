@@ -34,8 +34,12 @@
 //! `codeless-command` (which owns [`Bus`]) but not on the core. A
 //! subscription is one [`Bus::subscribe`] receiver per pattern, drained
 //! by a forwarder thread of the connection that writes `event`
-//! notifications; the main loop only ever pushes into an unbounded
-//! channel, so a subscriber that never reads cannot block it. Replies
+//! notifications. The bus queues at most
+//! [`MAX_QUEUED_EVENTS`](codeless_command::MAX_QUEUED_EVENTS) events per
+//! subscription and drops the rest, and the forwarder writes straight to
+//! the socket (no queue of its own), so a subscriber that never reads
+//! holds that bound plus the socket buffers, and cannot block the main
+//! loop. Replies
 //! and notifications share the connection's writer, so their relative
 //! order is not promised; clients use a dedicated connection for events
 //! (`docs/command-api.md`, Events). A pattern subscribed twice counts
@@ -49,7 +53,7 @@ pub mod lines;
 mod wait;
 
 use std::fmt;
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
@@ -57,9 +61,11 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use codeless_command::{Bus, Error as CommandError};
+use codeless_command::{Bus, Error as CommandError, MAX_REQUEST_LINE};
 use codeless_platform::dirs;
 use codeless_platform::ipc::{self, Listener, Stream};
+
+use lines::{Line, read_bounded_line, request_too_large_response};
 
 /// Where request lines go: the main loop, in the binary.
 pub trait Sink: Send + Sync + 'static {
@@ -352,7 +358,9 @@ fn write_line(writer: &mut Stream, line: &str) -> io::Result<()> {
 }
 
 /// Serves one connection until it closes, the sink is gone, or reading
-/// or writing fails. Blank lines are skipped. A line that is not UTF-8
+/// or writing fails. Blank lines are skipped. A line longer than
+/// [`MAX_REQUEST_LINE`] is answered with `rpc.request_too_large` and
+/// discarded unread. A line that is not UTF-8
 /// is delivered with its invalid bytes replaced, so it still gets the
 /// parse error the wire layer gives.
 fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>, stop: &AtomicBool) -> io::Result<()> {
@@ -361,9 +369,13 @@ fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>, stop: &AtomicBool) -
     let mut events = bus.map(|bus| Events::new(bus, Arc::clone(&writer)));
     let mut line = Vec::new();
     loop {
-        line.clear();
-        if reader.read_until(b'\n', &mut line)? == 0 {
-            return Ok(());
+        match read_bounded_line(&mut reader, &mut line, MAX_REQUEST_LINE)? {
+            Line::Eof => return Ok(()),
+            Line::TooLong => {
+                write_line(&mut lock(&writer), &request_too_large_response())?;
+                continue;
+            }
+            Line::Complete => {}
         }
         if line.iter().all(u8::is_ascii_whitespace) {
             continue;

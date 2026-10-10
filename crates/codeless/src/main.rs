@@ -2,15 +2,17 @@
 //! which runs commands in a transient core and exits, `codeless caps`
 //! `codeless render` and `codeless serve --headless`.
 
-use std::io::{self, BufRead, Write};
+use std::io::{self, Write};
 use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
+use codeless_command::MAX_REQUEST_LINE;
 use codeless_core::Session;
 use codeless_core::jobs::handle_job;
 use codeless_core::wire::{encode, handle_line};
 use codeless_layout::Glyphs;
+use codeless_rpc::lines::{Line, read_bounded_line, request_too_large_response};
 use codeless_term::{Background, ColorMode, GlyphSet, Overrides};
 use codeless_text::sanitise;
 use serde_json::Value;
@@ -470,9 +472,14 @@ fn batch() -> io::Result<i32> {
     let mut stdout = io::stdout().lock();
     let mut line = Vec::new();
     loop {
-        line.clear();
-        if stdin.read_until(b'\n', &mut line)? == 0 {
-            return Ok(0);
+        match read_bounded_line(&mut stdin, &mut line, MAX_REQUEST_LINE)? {
+            Line::Eof => return Ok(0),
+            Line::TooLong => {
+                writeln!(stdout, "{}", request_too_large_response())?;
+                stdout.flush()?;
+                continue;
+            }
+            Line::Complete => {}
         }
         if line.iter().all(u8::is_ascii_whitespace) {
             continue;
