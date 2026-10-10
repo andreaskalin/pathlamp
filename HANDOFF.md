@@ -450,7 +450,14 @@ it then. The contracts for it are written: `docs/decisions.md`, P43
 (`help.open context? columns?`, document kind `help`, key context
 `help` where `q` and the help keys are `nav.back`, `help` no longer a
 pane, `keys.effective` with `label` and `group`). tui 9 is under way:
-prompt-cursor and search-clear-keys dispatched 2026-10-10.
+prompt-cursor, search-clear-keys and key-labels are merged and ticked
+(2026-10-10; mutants on their diffs: 28, 1 survivor killed by a test).
+help-readable is being implemented on branch `tui/m9-help-readable`,
+worktree `../codeless-wt/help-readable` (Opus); key-sheet follows it.
+The labels are in `crates/codeless-keymap/profiles/labels.toml`; a
+group `prompt` was added for the prompt's editing keys. The prompt
+cursor has a known limit on a terminal with neither reverse nor
+underline (term 5).
 
 **Next:** tui 9; core 5; term 3 (⚠️ checklist);
 then tui 5 (⚠️).

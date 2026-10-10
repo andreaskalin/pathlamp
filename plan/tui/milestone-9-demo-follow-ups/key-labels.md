@@ -32,15 +32,15 @@ so that a key sheet can tell me what a key does at a glance.
 
 ## Acceptance criteria
 
-- [ ] `codeless run keys.effective` gives `label` and `group` for
+- [x] `codeless run keys.effective` gives `label` and `group` for
       every binding of the vi, emacs and less profiles and the base
       layer.
-- [ ] `keys.lint` reports a bound command string without a label, a
+- [x] `keys.lint` reports a bound command string without a label, a
       label whose command string is bound nowhere, and an unknown
       group; it is clean on the shipped profiles.
-- [ ] A `keys.bind` of a command string in the table reports the
+- [x] A `keys.bind` of a command string in the table reports the
       table's label; one of a string not in it reports none.
-- [ ] Labels are at most 20 characters (a test over the table).
+- [x] Labels are at most 20 characters (a test over the table).
 
 ## Execution notes
 

@@ -20,13 +20,13 @@ search.
 
 ## Acceptance criteria
 
-- [ ] In the vi and the emacs profile, after a search is accepted,
+- [x] In the vi and the emacs profile, after a search is accepted,
       `keys.feed keys="esc"` leaves `search.matches` empty and no
       match highlighted in `view.render`.
-- [ ] With a count typed, the first `esc` cancels the count and the
+- [x] With a count typed, the first `esc` cancels the count and the
       highlight stays; the second clears it.
-- [ ] `esc` with no search active does nothing and reports no error.
-- [ ] `keys.lint` is clean; the help lists the binding.
+- [x] `esc` with no search active does nothing and reports no error.
+- [x] `keys.lint` is clean; the help lists the binding.
 
 ## Execution notes
 
