@@ -584,3 +584,27 @@ fn the_marks_follow_a_line_scrolled_sideways_and_skip_a_gutter_and_a_frame() {
         }
     }
 }
+
+#[test]
+fn a_position_by_line_and_column_reaches_the_end_of_its_line_and_no_further() {
+    let mut view = viewing(WORDS);
+    let set = |view: &mut EventLoop, line: usize, col: usize| {
+        dispatch(
+            view,
+            "sel.set",
+            json!({"range": {"start": {"line": 3, "col": 1}, "end": {"line": line, "col": col}}}),
+        )
+    };
+    set(&mut view, 3, 17).unwrap();
+    assert_eq!(text(&mut view), "second line here");
+    // The line's terminator is its last character: one column more.
+    set(&mut view, 3, 18).unwrap();
+    assert_eq!(text(&mut view), "second line here\n");
+    let error = set(&mut view, 3, 19).unwrap_err();
+    assert_eq!(error["data"]["kind"], "sel.bad_position", "{error}");
+    // The text ends with a line end, so there is an empty sixth line
+    // and no seventh.
+    set(&mut view, 6, 1).unwrap();
+    let error = set(&mut view, 7, 1).unwrap_err();
+    assert_eq!(error["data"]["kind"], "sel.bad_position", "{error}");
+}
