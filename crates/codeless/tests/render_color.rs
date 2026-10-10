@@ -256,7 +256,7 @@ fn highlighted_code_is_well_formed_sgr_around_its_tokens() {
 #[test]
 fn blocks_past_the_event_queue_bound_are_highlighted_like_the_first() {
     const BLOCKS: usize = 1030;
-    assert!(BLOCKS > codeless_command::MAX_QUEUED_EVENTS);
+    const { assert!(BLOCKS > codeless_command::MAX_QUEUED_EVENTS) };
     let mut text = String::new();
     for i in 0..BLOCKS {
         text.push_str(&format!(
