@@ -1188,31 +1188,31 @@ fn the_sheet_of_the_cursor_context_starts_with_its_own_keys_and_the_document_she
     assert_eq!(
         labels,
         [
-            "character left",
-            "character right",
+            "char left",
+            "char right",
             "next word",
             "previous word",
             "end of word",
             "start of line",
             "end of line",
-            "to character",
-            "back to character",
-            "before character",
-            "back after character",
-            "leave cursor mode",
+            "find char",
+            "find char back",
+            "till char",
+            "till char back",
+            "leave mode",
             "select text",
             "select lines",
             "copy selection",
         ]
     );
-    assert_eq!(key_for(&own, "to character"), Some("f <char>"));
-    assert_eq!(key_for(&own, "leave cursor mode"), Some("q"));
+    assert_eq!(key_for(&own, "find char"), Some("f <char>"));
+    assert_eq!(key_for(&own, "leave mode"), Some("q"));
     assert_eq!(key_for(&own, "select text"), Some("v"));
     assert_eq!(key_for(&own, "copy selection"), Some("y"));
 
     call(&mut session, "help.open", json!({"columns": 1}));
     let document = sheet(&mut session);
     assert_eq!(key_for(&document, "cursor mode"), Some("v"));
-    assert_eq!(key_for(&document, "leave cursor mode"), None);
+    assert_eq!(key_for(&document, "leave mode"), None);
     assert_eq!(key_for(&document, "select text"), None);
 }

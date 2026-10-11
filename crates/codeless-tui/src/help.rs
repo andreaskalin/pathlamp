@@ -11,8 +11,9 @@
 //! * `columns`: one per [`COLUMN_WIDTH`] columns of the document area,
 //!   at least 1 and at most [`MAX_COLUMNS`];
 //! * `context`: the focused pane's, so that help opened from the `toc`
-//!   lists the toc's keys first; with focus on the document, the one
-//!   the help was opened with (its first section).
+//!   lists the toc's keys first; `cursor` when it was opened from the
+//!   cursor mode; else, with focus on the document, the one the help
+//!   was opened with (its first section).
 //!
 //! `help.open` in the help replaces it in place, so this adds nothing to
 //! the history. It asks again, too, when the document area's width
@@ -93,7 +94,12 @@ pub(crate) fn fit(session: &mut Session) -> bool {
     let columns = columns(view.document_width());
     let asked = view.help_asked.take().filter(|a| a.revision == revision);
     let from_dir = view.panes.is_focused(dir_pane::NAME) && view.dir_current();
-    let focused = view.panes.focused_context();
+    // The cursor mode is still on here: the jump to the help ends it
+    // when the view follows.
+    let focused = view
+        .panes
+        .focused_context()
+        .or(view.cursor_applied.then_some("cursor"));
     let context = match asked {
         Some(asked) if asked.columns == columns => {
             view_of(session).help_asked = Some(asked);
