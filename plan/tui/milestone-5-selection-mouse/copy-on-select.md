@@ -38,6 +38,16 @@ leave the machine or fill a clipboard history by itself.
   copy should be the rendered text; double and triple click
   (`click-select`).
 
+* **As built:**
+  * The release is `sel.set` on the range to the release cell. With
+    `tui.copy_on_select` on (read with `config.get` at each release,
+    so a toggle takes effect at once) it then runs `sel.yank
+    target=selection`, which ends the selection, and `sel.set` on the
+    range that was selected, so the selection stands. A refused copy
+    never reaches the second step. No command or parameter was added.
+  * The select key context is observed through `keys.feed keys="esc"`
+    (`sel.clear` there).
+
 ## Acceptance criteria
 
 - [ ] With the default configuration a drag over text selects it,
