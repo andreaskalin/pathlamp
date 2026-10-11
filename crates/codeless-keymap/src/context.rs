@@ -386,8 +386,45 @@ mod tests {
             (Context::Document, "g g", "view.top"),
         ]);
         assert_eq!(m.lookup(Context::Toc, &ks("g")), Lookup::Command("toc.g"));
-        assert_eq!(m.lookup(Context::Toc, &ks("g g")), Lookup::Unbound);
         assert_eq!(m.lookup(Context::Document, &ks("g")), Lookup::Prefix);
+        let view = m.view(Context::Toc);
+        let mut r = Resolver::new();
+        let out = r.feed(&view, k("g"));
+        assert!(matches!(&out[..], [Outcome::Resolved(x)] if x.command == "toc.g"));
+        let out = r.feed(&view, k("g"));
+        assert!(matches!(&out[..], [Outcome::Resolved(x)] if x.command == "toc.g"));
+    }
+
+    #[test]
+    fn the_fallback_is_asked_at_every_key_about_the_keys_typed_so_far() {
+        let m = keymap(&[
+            (Context::Help, "g ?", "nav.back"),
+            (Context::Document, "g", "view.first"),
+            (Context::Document, "g g", "view.top"),
+        ]);
+        assert_eq!(m.lookup(Context::Help, &ks("g")), Lookup::Prefix);
+        assert_eq!(
+            m.lookup(Context::Help, &ks("g ?")),
+            Lookup::Command("nav.back")
+        );
+        assert_eq!(
+            m.lookup(Context::Help, &ks("g g")),
+            Lookup::Command("view.top")
+        );
+        let view = m.view(Context::Help);
+        let mut r = Resolver::new();
+        assert_eq!(
+            r.feed(&view, k("g")),
+            vec![Outcome::Pending { timeout: None }]
+        );
+        let out = r.feed(&view, k("g"));
+        assert!(matches!(&out[..], [Outcome::Resolved(x)] if x.command == "view.top"));
+        r.feed(&view, k("g"));
+        let out = r.feed(&view, k("?"));
+        assert!(matches!(&out[..], [Outcome::Resolved(x)] if x.command == "nav.back"));
+        r.feed(&view, k("g"));
+        assert_eq!(r.feed(&view, k("x")), vec![Outcome::Reset]);
+        assert!(r.is_empty());
     }
 
     #[test]
@@ -572,7 +609,7 @@ mod tests {
         }
 
         #[test]
-        fn the_nearer_context_wins_whenever_it_begins_the_sequence(
+        fn the_nearer_context_wins_whenever_it_binds_or_begins_the_keys_typed_so_far(
             nearer in rules(),
             outer in rules(),
             probe in proptest::collection::vec("[a-c]", 1..4),
@@ -588,8 +625,10 @@ mod tests {
                 m.insert(Context::Document, keys, cmd.as_str()).unwrap();
                 far.insert(keys, cmd.as_str()).unwrap();
             }
-            let begun = near.lookup(&probe[..1]) != Lookup::Unbound;
-            let expected = if begun { near.lookup(&probe) } else { far.lookup(&probe) };
+            let expected = match near.lookup(&probe) {
+                Lookup::Unbound => far.lookup(&probe),
+                nearer => nearer,
+            };
             prop_assert_eq!(m.lookup(Context::Toc, &probe), expected);
         }
     }

@@ -110,3 +110,44 @@ fn lint_names_the_hidden_outer_bindings_as_information() {
         }
     }
 }
+
+#[test]
+fn in_vis_help_g_g_goes_to_the_top_and_g_question_goes_back() {
+    let layers = layers("vi");
+    let mut resolver = Resolver::new();
+    let resolved = |out: Vec<Outcome>| -> Vec<String> {
+        out.into_iter()
+            .filter_map(|o| match o {
+                Outcome::Resolved(r) => Some(r.command),
+                _ => None,
+            })
+            .collect()
+    };
+    for (typed, context) in [
+        ("g g", Context::Document),
+        ("g h", Context::Document),
+        ("g y", Context::Document),
+    ] {
+        let in_help = resolved(feed(&mut resolver, &layers, Context::Help, typed));
+        let in_document = resolved(feed(&mut resolver, &layers, context, typed));
+        assert!(!in_help.is_empty(), "{typed}");
+        assert_eq!(in_help, in_document, "{typed}");
+    }
+    assert_eq!(
+        resolved(feed(&mut resolver, &layers, Context::Help, "g ?")),
+        ["nav.back"]
+    );
+}
+
+#[test]
+fn lint_hides_nothing_in_vis_help() {
+    let report = lint_shipped(&["vi"]).unwrap();
+    assert!(
+        !report
+            .info
+            .iter()
+            .any(|p| p.context == Context::Help && p.problem.contains("hidden")),
+        "{:?}",
+        report.info
+    );
+}

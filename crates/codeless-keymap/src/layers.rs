@@ -461,6 +461,31 @@ mod tests {
     }
 
     #[test]
+    fn a_nearer_context_that_begins_a_key_leaves_the_outer_sequences_it_does_not_bind() {
+        let layers = Layers::new(layer(&[
+            (Context::Help, "g ?", "nav.back"),
+            (Context::Document, "g g", "view.top"),
+            (Context::Document, "g h", "pane.history"),
+            (Context::Document, "g", "view.first"),
+            (Context::Document, "f", "hints.show"),
+            (Context::Cursor, "f <char>", "mode.find"),
+        ]));
+        assert_eq!(
+            summary(&layers, Context::Help),
+            [
+                row("g ?", "nav.back", "base"),
+                row("g g", "view.top", "base"),
+                row("g h", "pane.history", "base"),
+                row("f", "hints.show", "base"),
+            ]
+        );
+        assert!(!summary(&layers, Context::Cursor).iter().any(|r| r.0 == "f"));
+        let help = layers.bindings(Context::Help);
+        assert_eq!(help.lookup(&ks("g")), Lookup::Prefix);
+        assert_eq!(help.lookup(&ks("g g")), Lookup::Command("view.top"));
+    }
+
+    #[test]
     fn a_nearer_context_that_does_not_know_the_key_leaves_the_outer_rows_whole() {
         let layers = Layers::new(layer(&[
             (Context::Document, "g g", "view.top"),
@@ -555,8 +580,13 @@ mod tests {
                 layer.bind(Context::Document, keys, cmd.clone()).unwrap();
                 far.insert(keys, cmd.clone()).unwrap();
             }
-            let begun = near.lookup(&probe[..1]) != Lookup::Unbound;
-            let expected = if begun { near.lookup(&probe) } else { far.lookup(&probe) };
+            // A proper prefix the nearer context completes runs at once,
+            // so the probe is never typed.
+            prop_assume!(!(1..probe.len()).any(|n| matches!(near.lookup(&probe[..n]), Lookup::Command(_))));
+            let expected = match near.lookup(&probe) {
+                Lookup::Unbound => far.lookup(&probe),
+                nearer => nearer,
+            };
             let toc = Layers::new(layer).bindings(Context::Toc);
             prop_assert_eq!(toc.lookup(&probe), expected);
         }

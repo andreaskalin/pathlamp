@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 73d7c9efeebe705a0b868742187cef2b8950f40defd64b3af9d789f03e1883ad # shrinks to nearer = [([Key { code: Char('a'), mods: Modifiers { ctrl: false, alt: false, shift: false } }], "aaa")], outer = [([Key { code: Char('a'), mods: Modifiers { ctrl: false, alt: false, shift: false } }, Key { code: Char('a'), mods: Modifiers { ctrl: false, alt: false, shift: false } }], "aaa")], probe = ["a"]
+cc 94eda81ab06af3aaec95e71dab10da7226fc16f210ca21db3503487619cc0b98 # shrinks to nearer = [([Key { code: Char('a'), mods: Modifiers { ctrl: false, alt: false, shift: false } }], "aaa")], outer = [([Key { code: Char('a'), mods: Modifiers { ctrl: false, alt: false, shift: false } }, Key { code: Char('a'), mods: Modifiers { ctrl: false, alt: false, shift: false } }], "aaa")], probe = ["a", "a"]
