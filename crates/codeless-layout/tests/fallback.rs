@@ -57,3 +57,29 @@ fn every_fixture_lays_out_without_losing_or_leaking_characters() {
         }
     }
 }
+
+#[test]
+fn a_line_block_of_token_spans_lays_out_as_the_line_without_spans() {
+    use codeless_layout::{Glyphs, LayoutOptions, layout};
+    use codeless_model::{Document, Span, SpanKind};
+    use codeless_text::TextStore;
+
+    let text = "    indented  line   with   gaps and more than ten columns\n\nx\n";
+    let plain = Document::from_text("a.rs", TextStore::from_bytes(text.as_bytes()));
+    let mut tokens = plain.clone();
+    for (i, block) in tokens.blocks.iter_mut().enumerate() {
+        let line = plain.text.line_text(i + 1).unwrap();
+        if !line.is_empty() {
+            block
+                .spans
+                .push(Span::new(SpanKind::Token, block.source, line));
+        }
+    }
+    let at = |d: &Document| layout(d, 10, &LayoutOptions::default(), Glyphs::Unicode);
+    let (plain, tokens) = (at(&plain), at(&tokens));
+    assert_eq!(texts(&tokens), texts(&plain));
+    assert_eq!(
+        texts(&tokens)[0],
+        "    indented  line   with   gaps and more than ten columns"
+    );
+}
