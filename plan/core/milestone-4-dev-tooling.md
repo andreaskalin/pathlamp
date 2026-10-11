@@ -31,6 +31,6 @@ fails on a branch whose red commit already passes.
 * [x] [Red commits are checked](milestone-4-dev-tooling/xtask-red.md) — 2 pts
 * [x] [Hosted CI on this machine](milestone-4-dev-tooling/ci-container.md) — 2 pts
 * [ ] [A killed red check does not block the next one](milestone-4-dev-tooling/red-stale-run.md) — 1 pt (2026-10-11)
-* [ ] [The licence check reads JSON with a JSON library](milestone-4-dev-tooling/licences-json.md) — 1 pt (2026-10-11)
+* [x] [The licence check reads JSON with a JSON library](milestone-4-dev-tooling/licences-json.md) — 1 pt (2026-10-11)
 
 Total: 6 pts

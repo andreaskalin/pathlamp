@@ -20,12 +20,12 @@ so that `xtask` does not carry a JSON parser of its own.
 
 ## Acceptance criteria
 
-- [ ] `xtask/src/licences.rs` has no JSON parser of its own;
+- [x] `xtask/src/licences.rs` has no JSON parser of its own;
       `cargo metadata`'s output is read with `serde_json`.
-- [ ] `cargo xtask ci` passes, its third-party step included, and
+- [x] `cargo xtask ci` passes, its third-party step included, and
       still fails for a dependency that is not listed (shown once by
       hand or by an existing test).
-- [ ] `cargo deny check` passes and `Cargo.lock` gains no package.
+- [x] `cargo deny check` passes and `Cargo.lock` gains no package.
 
 ## Execution notes
 
