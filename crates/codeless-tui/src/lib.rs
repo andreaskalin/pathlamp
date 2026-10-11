@@ -67,6 +67,7 @@ mod redraw;
 mod resize;
 pub mod screen;
 mod search_marks;
+mod search_mode;
 mod selection;
 mod status;
 mod style;

@@ -186,7 +186,8 @@ fn n_at_the_last_match_does_what_it_does_outside_the_mode_and_the_mode_stays() {
     key(&mut view, "n");
 
     assert!(is_on(&mut view));
-    assert_eq!(here(&mut view).0, wrapped["location"]["pos"]["line"]);
+    assert_eq!(wrapped["wrapped"], true);
+    assert_eq!(here(&mut view).0, wrapped["pos"]["line"]);
     assert_eq!(here(&mut view), (5, 6));
 }
 

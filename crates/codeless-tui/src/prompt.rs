@@ -85,6 +85,9 @@ pub struct PromptState {
     candidates: Vec<String>,
     /// Whether the `prompt` context is on the session's key stack.
     applied: bool,
+    /// Whether a search was accepted and the view has not caught up
+    /// with its jump yet ([`crate::search_mode`]).
+    searched: bool,
 }
 
 /// What `prompt.abort` puts back: the history entry the session was at
@@ -626,6 +629,21 @@ pub(crate) fn is_open(session: &mut Session) -> bool {
     session
         .state_mut::<PromptState>()
         .is_some_and(|prompt| prompt.open)
+}
+
+/// Whether a prompt is open that takes the keys from the cursor mode:
+/// any but the search prompt, which the mode searches with.
+pub(crate) fn leaves_cursor_mode(session: &mut Session) -> bool {
+    session
+        .state_mut::<PromptState>()
+        .is_some_and(|prompt| prompt.open && prompt.kind != PromptKind::Search)
+}
+
+/// Whether a search was accepted since this was last asked.
+pub(crate) fn take_searched(session: &mut Session) -> bool {
+    session
+        .state_mut::<PromptState>()
+        .is_some_and(|prompt| std::mem::take(&mut prompt.searched))
 }
 
 /// Puts the `prompt` context on top of the key stack while a prompt is

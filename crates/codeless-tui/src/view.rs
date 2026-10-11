@@ -544,6 +544,8 @@ pub struct ViewState {
     /// The search matches among the visible lines, as source ranges
     /// ([`crate::search_marks`]).
     pub(crate) marks: Vec<std::ops::Range<usize>>,
+    /// What the history was when the location last moved.
+    pub(crate) search: crate::search_mode::Moves,
     /// The open prompt, as the status row draws it.
     pub(crate) prompt: Option<crate::prompt::PromptLine>,
     /// The keys hint labels are made of.
@@ -602,6 +604,7 @@ impl Default for ViewState {
             select_applied: false,
             cursor_applied: false,
             marks: Vec::new(),
+            search: crate::search_mode::Moves::default(),
             prompt: None,
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
             message: None,
@@ -985,6 +988,7 @@ pub fn follow(session: &mut Session) {
         let list = session.dispatch("nav.history", json!({})).ok();
         view_state(session).history.load(list.as_ref());
     }
+    let moved = crate::search_mode::classify(session);
     let document = session.current_document().cloned();
     let location = session.current_location();
     let line = location.map_or(1, |l| l.pos.line);
@@ -992,6 +996,8 @@ pub fn follow(session: &mut Session) {
     let hscroll = location
         .and_then(|l| l.view.as_ref())
         .map_or(0, |v| v.hscroll);
+    let at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
+    let mut kept = None;
     let view = view_state(session);
     view.shown = Some(generation);
     let before = view.area.identity.clone();
@@ -1011,8 +1017,12 @@ pub fn follow(session: &mut Session) {
             if another {
                 shown.options.block_modes.clear();
             }
-            // A jump leaves the cursor mode, and its selection with it.
-            if another || shown.column.is_some() {
+            if !another {
+                kept = shown.keep_for_search(moved);
+            }
+            // A jump leaves the cursor mode, and its selection with it;
+            // a search within the document does not.
+            if another || (shown.column.is_some() && kept.is_none()) {
                 shown.selection = None;
                 shown.column = None;
             }
@@ -1034,6 +1044,9 @@ pub fn follow(session: &mut Session) {
     if let Ok(rows) = view.active_rows() {
         view.active_mut().hscroll = hscroll;
         view.active_mut().show_line(line, top_line, rows);
+        if let Some(kept) = kept {
+            view.active_mut().land(kept, at, top_line.is_some(), rows);
+        }
     }
     view.reported = view.active().position();
     if view.area.identity == before && view.area.identity.is_some() {

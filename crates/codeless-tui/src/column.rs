@@ -39,8 +39,9 @@
 //!   motions move the selection's free end. It is left, the
 //!   cursor off and the selection ended, by `view.column enabled=false`,
 //!   by `sel.yank target=selection` once the text is copied, by a jump
-//!   ([`crate::view::follow`]), and when a pane takes the focus or the
-//!   prompt opens ([`leave_unfocused`]).
+//!   ([`crate::view::follow`]), and when a pane takes the focus or a
+//!   prompt but the search prompt opens ([`leave_unfocused`]). A search
+//!   within the document keeps it ([`crate::search_mode`]).
 //!
 //! The cursor belongs to the view that shows the session's current
 //! document ([`ViewState::active`]), as the cursor line does; it is
@@ -376,11 +377,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 /// Leaves the cursor mode when it was in effect and the document lost
-/// the keys since: a pane has the focus, or the prompt is open. A column
-/// cursor turned on while a pane had the focus was no mode yet, and
-/// stays.
+/// the keys since: a pane has the focus, or a prompt but the search
+/// prompt is open ([`crate::search_mode`]). A column cursor turned on
+/// while a pane had the focus was no mode yet, and stays.
 pub(crate) fn leave_unfocused(session: &mut codeless_core::Session) {
-    let prompt = crate::prompt::is_open(session);
+    let prompt = crate::prompt::leaves_cursor_mode(session);
     let view = session
         .state_mut::<ViewState>()
         .expect("the session has the view extension (codeless_tui::register)");

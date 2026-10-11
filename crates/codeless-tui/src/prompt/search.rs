@@ -113,6 +113,9 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<E
             return Err(refused(ctx, error));
         }
         ctx.state_mut().accept(line);
+        if kind == PromptKind::Search {
+            ctx.state_mut().searched = true;
+        }
     } else if kind == PromptKind::Search {
         let _ = ctx.dispatch("search.abort", json!({}));
     }
