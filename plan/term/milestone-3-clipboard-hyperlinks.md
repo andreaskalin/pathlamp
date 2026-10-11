@@ -16,16 +16,24 @@ Demo: on the remote host inside zellij,
 
 Manual acceptance checklist (on kitty → et → zellij → bash):
 
-- [ ] `clip.copy` of a short text arrives in the local clipboard.
-- [ ] `clip.copy` of 70 KB of text arrives whole.
+- [x] `clip.copy` of a short text arrives in the local clipboard.
+- [x] `clip.copy` of 70 KB of text arrives whole.
 - [ ] `clip.copy` above the size cap reports that it refused or
       truncated.
 - [ ] The same through tmux with `set-clipboard on`, and through
       mosh.
-- [ ] Inside et, `env | grep -E 'SSH|DISPLAY'`: does et set
+- [x] Inside et, `env | grep -E 'SSH|DISPLAY'`: does et set
       `SSH_CONNECTION` or `SSH_TTY`? `codeless ctl clip.policy`
       there reports `osc52` as the mechanism in effect
       (clipboard-policy).
+
+Run by Andreas 2026-10-11 (kitty → et → zellij, et to the same
+machine): et sets `SSH_CONNECTION` and `SSH_CLIENT`, not `SSH_TTY`,
+and no `DISPLAY`; `clip.policy` reports `osc52` under `auto`. `hello`
+pasted; 70 000 bytes arrived (`DISPLAY=:0 xclip -o -selection
+clipboard | wc -c`). 200 000 bytes as a `text=` argument is refused
+by the shell (one argument holds at most 128 KiB on Linux): the cap
+is checked through `ctl --batch`, with the text on stdin.
 
 ## Design notes (apply to all stories)
 
