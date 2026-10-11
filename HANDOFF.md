@@ -590,24 +590,23 @@ git worktree entry when killed: `rm -rf target/xtask-red && git
 worktree prune`, and run it alone, not chained. An agent that waits
 with `pgrep -f "cargo test"` never returns while other agents test.
 
-**core 5's demo is blocked by a bug found rehearsing it (2026-10-11),
-not yet a story:** the headless session's virtual client keeps every
-redraw it ever made (`Output::Virtual(Vec<Redraw>)`,
-`crates/codeless-tui/src/client.rs`; `Client::redraws` is "every redraw
-so far"). 100 000 `view.goto` to changing lines through `ctl --batch`
-took `serve --headless` from 17 MB to 104 MB, and another 100 000 to
-192 MB; 50 000 to the same line, `rpc.ping` or `view.info` add
-nothing. No event is involved (only `doc.opened` was seen on a `*`
-subscription; `view.goto` and `nav.goto` publish none), so bounded-io
-holds, but the milestone's goal (a session a client cannot make grow)
-does not, and the demo's "memory stays flat" fails for any command
-that redraws. The demo script also lacked `ctl --stream` (without it
-`ctl` exits after the reply and the subscription ends); fixed in the
-milestone file.
+**core 5 has a second story, bounded-redraws, merged and ticked
+(2026-10-11); the milestone waits for its demo.** Found rehearsing the
+demo: the headless session's virtual client kept every redraw it ever
+made, so 100 000 `view.goto` to changing lines took `serve --headless`
+from 17 MB to 105 MB. It now keeps its latest 256
+(`REDRAW_RECORD_BOUND`) and counts all (`Client::redraw_count`); the
+same run ends at 18.6 MB (the implementer's measurement, release
+build). The socket black-box test was dropped as too slow (minutes);
+an in-process test drives a headless loop instead. Mutants on the
+diff: 10, none missed. The demo script lacked `ctl --stream` (fixed in
+the milestone file); only `doc.opened` was seen on a `*` subscription
+while rehearsing, `view.goto` and `nav.goto` publish no event, so the
+demo drives `doc.open`. Left: the implementer measured 0.7 ms per
+`view.goto` on a release server, not looked into.
 
 **Next (2026-10-11):** everything left in phase 3 waits for Andreas:
-the demo of core 5, blocked by the bug above until he decides whether
-it becomes a story; two decisions for tui 5 (how the mouse toggle is
+the demo of core 5; two decisions for tui 5 (how the mouse toggle is
 expressed: `term.mouse toggle=true` and one key, `M` proposed, or two
 keys; whether to add a cursor column, without which a keyboard
 selection is line by line), then its last story mouse-release-ui and

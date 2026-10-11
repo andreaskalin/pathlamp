@@ -52,17 +52,17 @@ so that a script driving it cannot make it grow without bound.
 
 ## Acceptance criteria
 
-- [ ] A virtual client that has redrawn many times more often than
+- [x] A virtual client that has redrawn many times more often than
       the bound holds at most the bound of redraws, the most recent
       ones, and reports the number of redraws it has made in all.
-- [ ] Property test: for any sequence of redraws, the record is the
+- [x] Property test: for any sequence of redraws, the record is the
       last `min(n, bound)` of them in order, and the count is `n`.
-- [ ] Over the socket, `serve --headless` driven with 50 000
+- [x] Over the socket, `serve --headless` driven with 50 000
       `view.goto` to changing lines does not grow: the test measures
       the server as the bounded-io black-box test does, or, where the
       process's memory cannot be read portably, checks the record's
       size through the session it drives.
-- [ ] The existing tests that read the record pass, changed only
+- [x] The existing tests that read the record pass, changed only
       where they depended on the record being whole.
 
 ## Execution notes

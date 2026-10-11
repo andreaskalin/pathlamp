@@ -30,6 +30,6 @@ codeless ctl --session h --stream events.subscribe patterns='["*"]' | sleep 600 
 ## Stories
 
 * [x] [Bounded queues and requests](milestone-5-hardening/bounded-io.md) — 3 pts
-* [ ] [A headless session does not keep every redraw](milestone-5-hardening/bounded-redraws.md) — 3 pts (bug, 2026-10-11)
+* [x] [A headless session does not keep every redraw](milestone-5-hardening/bounded-redraws.md) — 3 pts (bug, 2026-10-11)
 
 Total: 6 pts
