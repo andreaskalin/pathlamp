@@ -155,3 +155,20 @@ fn view_code_line_numbers_is_a_boolean_off_by_default_and_toggles_back() {
         &json!(false)
     );
 }
+
+#[test]
+fn copy_on_select_is_a_described_boolean_that_starts_off() {
+    let options = Options::builtin();
+    let info = options
+        .list()
+        .into_iter()
+        .find(|o| o.name == "tui.copy_on_select")
+        .expect("tui.copy_on_select is listed");
+    assert_eq!(info.default, json!(false));
+    assert_eq!(info.value, json!(false));
+    assert!(info.description.contains("clipboard"), "{}", info.description);
+    let mut options = options;
+    options.set("tui.copy_on_select", json!(true)).unwrap();
+    assert!(options.set("tui.copy_on_select", json!("yes")).is_err());
+    assert_eq!(options.get("tui.copy_on_select").unwrap(), &json!(true));
+}
