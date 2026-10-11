@@ -599,3 +599,17 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
         },
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Source;
+
+    #[test]
+    fn a_line_end_and_the_end_of_the_text_are_no_word() {
+        let source = Source::new("ab\ncd\r\nef");
+        assert_eq!(source.word_at(1), Some(0..2));
+        assert_eq!(source.word_at(2), None, "the line feed");
+        assert_eq!(source.word_at(5), None, "the carriage return");
+        assert_eq!(source.word_at(9), None, "the end of the text");
+    }
+}
