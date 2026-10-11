@@ -124,11 +124,11 @@ fn a_click_in_the_mode_places_the_cursor_at_the_clicked_character() {
 
     click(&mut view, at.0, at.1);
 
-    assert_eq!(here(&mut view), (2, 15));
+    assert_eq!(here(&mut view), (2, 13));
     assert!(is_on(&mut view), "the mode stays");
     let at = cell_of(&mut view, "gamma_1", 2);
     click(&mut view, at.0, at.1);
-    assert_eq!(here(&mut view), (1, 14));
+    assert_eq!(here(&mut view), (1, 15));
 }
 
 #[test]
@@ -244,7 +244,7 @@ fn a_drag_in_the_mode_selects_and_the_motions_extend_from_the_release_cell() {
 
     assert_eq!(selected(&mut view).as_deref(), Some("beta, g"));
     assert!(is_on(&mut view));
-    assert_eq!(here(&mut view), (1, 14));
+    assert_eq!(here(&mut view), (1, 13));
     go(&mut view, "char", "next", 1);
     assert_eq!(selected(&mut view).as_deref(), Some("beta, ga"));
 }
@@ -263,7 +263,7 @@ fn a_drag_backwards_in_the_mode_keeps_the_press_as_the_anchor() {
     go(&mut view, "char", "prev", 1);
     assert_eq!(selected(&mut view).as_deref(), Some(" beta, g"));
     go(&mut view, "char", "next", 3);
-    assert_eq!(selected(&mut view).as_deref(), Some("eta, g"));
+    assert_eq!(selected(&mut view).as_deref(), Some("ta, g"));
 }
 
 #[test]

@@ -64,6 +64,18 @@
 //! * **A click while a selection is active** is `sel.clear`, wherever
 //!   it is, and nothing else: it copies nothing, follows no link and
 //!   moves no cursor.
+//! * **In the cursor mode** (the column cursor is on,
+//!   [`crate::column`]) a click on a line of the document is
+//!   `view.cursor` with the line and the column of the character
+//!   clicked ([`cursor_target`]); a cell that shows none takes the
+//!   nearest one of its row, and a row that draws no text its line's
+//!   column 1. It follows no link, ends no selection and leaves the
+//!   mode: with an anchor the selection reaches the cursor. A double
+//!   or triple click selects as outside the mode, the cursor going to
+//!   the end of the range; a drag selects as it does, and at its
+//!   release anchors the selection at the press and puts the cursor
+//!   at the release ([`anchor_drag`]), unless it copies, which leaves
+//!   the mode.
 
 use std::ops::Range;
 use std::time::Duration;
@@ -76,6 +88,7 @@ use serde_json::{Value, json};
 
 use crate::Client;
 use crate::client::LastClick;
+use crate::selection::Source;
 use crate::view::{DocView, ViewState, line_width, run_width};
 use crate::{dir_pane, history};
 
@@ -468,7 +481,9 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
     };
     match gesture {
         Mouse::Click { col, row, .. } if count > 1 => multi_click(&mut run, (col, row), count),
-        Mouse::Click { .. } if run.view().area().selection.is_some() => {
+        Mouse::Click { .. }
+            if run.view().area().selection.is_some() && run.view().area().column.is_none() =>
+        {
             run.run("sel.clear", json!({}));
         }
         Mouse::Click { col, row, .. } => click(&mut run, col, row),
@@ -477,8 +492,13 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
             select(&mut run, from, to);
         }
         Mouse::Drag { from, to, .. } => {
-            if select(&mut run, from, to) && copies_on_select(run.session) {
-                copy_selection(&mut run);
+            let mode = run.view().area().column.is_some();
+            if select(&mut run, from, to) {
+                if copies_on_select(run.session) {
+                    copy_selection(&mut run);
+                } else if mode {
+                    anchor_drag(&mut run, from, to);
+                }
             }
         }
     }
@@ -563,9 +583,55 @@ fn multi_click(run: &mut Gesture<'_>, at: (u16, u16), count: u8) {
     let Some(range) = click_range(run.view(), at, count) else {
         return;
     };
+    if run.view().area().column.is_some() {
+        // The cursor goes to the end of the range first, so that the
+        // selection stands with the cursor where its free end is.
+        let end = run
+            .view()
+            .area()
+            .text
+            .as_ref()
+            .map(|source| source.line_col(last_char(source, &range)));
+        if let Some((line, col)) = end {
+            run.run("view.cursor", json!({ "line": line, "col": col }));
+        }
+    }
     if set_selection(run, &range) && copies_on_select(run.session) {
         copy_selection(run);
     }
+}
+
+/// The offset of the last character of the non-empty `range`.
+fn last_char(source: &Source, range: &Range<usize>) -> usize {
+    source.text()[..range.end]
+        .char_indices()
+        .next_back()
+        .map_or(range.start, |(at, _)| at)
+}
+
+/// Makes the selection a drag from `from` to `to` has made the cursor
+/// mode's: anchored at the press, the cursor, and with it the free end,
+/// at the release, whichever way the drag went.
+fn anchor_drag(run: &mut Gesture<'_>, from: (u16, u16), to: (u16, u16)) {
+    let view = run.view();
+    let Some(range) = drag_range(view, from, to) else {
+        return;
+    };
+    let Some(source) = view.area().text.as_ref() else {
+        return;
+    };
+    let (low, high) = (range.start, last_char(source, &range));
+    let (press, release) = if place(view, from) <= place(view, to) {
+        (low, high)
+    } else {
+        (high, low)
+    };
+    let (press, release) = (source.line_col(press), source.line_col(release));
+    let at = |(line, col): (usize, usize)| json!({ "line": line, "col": col });
+    run.run("sel.clear", json!({}));
+    run.run("view.cursor", at(press));
+    run.run("sel.start", json!({ "mode": "char" }));
+    run.run("view.cursor", at(release));
 }
 
 fn click(run: &mut Gesture<'_>, col: u16, row: u16) {
@@ -597,11 +663,29 @@ fn document_click(run: &mut Gesture<'_>, col: u16, row: u16) {
     let Hit::Document(Some(cell)) = hit(run.view(), col, row) else {
         return;
     };
+    if run.view().area().column.is_some() {
+        let (line, col) = cursor_target(run.view(), (col, row), &cell);
+        run.run("view.cursor", json!({ "line": line, "col": col }));
+        return;
+    }
     match cell.link {
         Some(link) => follow(run, link, cell.source_line),
         None => {
             run.run("view.cursor", json!({ "line": cell.source_line }));
         }
+    }
+}
+
+/// Where a click on `cell` (`col`, `row`) puts the column cursor: the
+/// source line and the column of the character the cell shows, else of
+/// the nearest one on its row ([`nearest`]); on a row that draws no
+/// text, column 1 of the line it shows.
+fn cursor_target(view: &ViewState, at: (u16, u16), cell: &DocCell) -> (usize, usize) {
+    let area = view.area();
+    let shown = area.layout.lines.get(cell.line).filter(|l| !markup_only(l));
+    match (area.text.as_ref(), shown, place(view, at)) {
+        (Some(source), Some(_), Some(place)) => source.line_col(nearest(area, place, false).1),
+        _ => (cell.source_line, 1),
     }
 }
 
