@@ -67,6 +67,16 @@ a track when it earns a milestone. Each entry says why it waits.
 
 ## Navigation
 
+* **Type to find a link, an entry, a heading**: a prefix key, then
+  typing narrows incrementally to the links on screen whose text
+  matches, and `enter` follows the one left (or the first); the same
+  in the directory pane and the contents pane, where it moves the
+  selection as you type. Wanted by Andreas (2026-10-11) after using
+  `f <char>` in the cursor mode: hints (`f`) need you to read a label,
+  typing the link's own text does not. The panes have `f` (filter) and
+  `/` (find) already; this is the same idea for links in the document,
+  and one way of doing it everywhere.
+
 * **Persistent sessions**: restore open documents and history after a
   restart.
 * **Multi-line regular expressions** in search.

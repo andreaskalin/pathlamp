@@ -8,53 +8,62 @@ editor, with no second highlighting engine to maintain.
 
 ## Refinement
 
-* Feeds each `line` block from `source-documents` through the
-  `Highlighter` trait implemented in the markdown track's
-  `codeless-highlight` crate; this story supplies the language (from
-  detection) and the line text, and receives back `token` spans with
-  classes such as `token.keyword`, `token.string`, `token.comment`
-  (`docs/architecture.md`, Document model: "Styling is by class").
-  This story does not add a second highlighting path.
-* Backing engine is syntect 5.3.0 (MIT, `default-fancy`, pure Rust, no
-  Oniguruma C dependency) plus two-face 0.5.2 (MIT OR Apache-2.0) for
-  its curated syntax set (`docs/research/code-intelligence.md`,
-  section 1). This story does not choose or vendor the engine; it is a
-  consumer of the trait.
-* syntect parses line by line carrying state forward, so "highlight
-  line 500" from cold needs state from line 1. Startup and large-file
-  timing is CNV in the research; the usual mitigation is caching parse
-  state every N lines, off the main thread. Measuring the cost and
-  confirming the caching approach is part of this story.
-* Highlighting must not block the main loop for longer than a frame
-  (`docs/architecture.md`, Process model): over a size threshold,
-  highlighting runs as a job, and the document shows plain
-  unclassified spans first, upgraded in place when the job finishes.
-* Out of scope: choosing which two-face syntaxes to enable and syntax
-  licence acknowledgement text (both markdown-track concerns for
-  `codeless-highlight`), and tree-sitter-based highlighting (not
-  adopted for v1 per the research, section 1).
+* **Rewritten before dispatch (2026-10-11); the first version was
+  older than the highlighting that exists.** Markdown 4 built lazy
+  highlighting as a job: `Session::highlight` starts it for an open
+  document, a worker highlights the code of its fenced blocks a chunk
+  at a time, nearest the viewport first, keeping the parser's state at
+  checkpoints, and each chunk's token spans arrive as `doc.progressed`
+  (`crates/codeless-core/src/highlight.rs`). Tokens are not stored in
+  the document and `doc.parse` does not return them. `codeless render
+  --color` consumes the events and colours code blocks.
+* This story makes that job cover a `source` document: the whole file
+  is one run of code in the document's `language` (from
+  `source-documents`), chunked and checkpointed exactly as a code
+  block is. A `source` document with no language, or one the
+  highlighter does not know, has nothing to highlight: the job
+  finishes at once with no tokens and no error. No second
+  highlighting path, no stored spans, no new command.
+* `codeless render --color always FILE` then colours a source file,
+  because it already waits for the job and paints its tokens; where it
+  only looks at code blocks today, it looks at a source document's
+  lines too.
+* Classes are the theme's (`token.keyword`, `token.string`,
+  `token.comment`, …) as for code blocks.
+* The cost is measured here, as the first version asked: a large
+  file's cold start, and that a chunk far down the file starts from
+  the nearest checkpoint, not from line 1.
+* The viewer painting the tokens is `viewer-colours-code`, the next
+  story; here the viewer shows a source file as before.
+* Out of scope: choosing syntaxes, tree-sitter highlighting, long
+  lines (`long-lines`).
 
 ## Acceptance criteria
 
-- [ ] `codeless run doc.parse path=src/main.rs` returns `token` spans
-      classified as `token.keyword`, `token.string` and
-      `token.comment` at least once each, matching a hand-checked
-      fixture file.
-- [ ] A file with no detected language returns spans with no token
-      class, not an error.
-- [ ] Opening a source fixture larger than the size threshold returns
-      a document immediately with unclassified spans, followed by a
-      `doc.reloaded`-style update once the highlighting job finishes,
-      observed as a job event.
-- [ ] A timing test on a large fixture file (10,000+ lines) records
-      the cold-start highlighting cost and confirms the parse-state
-      cache is used: spot-highlighting a line past the cache interval
-      does not re-parse from line 1 (an instrumented call counter).
+- [ ] The highlighting job of a `source` document with language
+      `rust` publishes `doc.progressed` chunks whose tokens include
+      `token.keyword`, `token.string` and `token.comment`, at the
+      byte ranges of a hand-checked fixture.
+- [ ] The chunks nearest the viewport given come first; the whole
+      file is covered when the job finishes, and its result says how
+      many lines were highlighted.
+- [ ] A `source` document with no language, and one whose language
+      the highlighter does not know, finish at once with no tokens
+      and no error.
+- [ ] `codeless render --color always` of a Rust, a Python and a
+      shell fixture colours keywords, strings and comments; with
+      `--color never` the output is what it was.
+- [ ] On a fixture of 10 000 lines or more, highlighting a chunk far
+      down the file starts from the nearest checkpoint (an
+      instrumented counter of lines parsed), and the cold-start time
+      is recorded in "As built".
+- [ ] A markdown document's code blocks are highlighted as before
+      (the existing tests pass untouched).
 
 ## Execution notes
 
-* **Crates:** codeless-source.
-* **Commands:** doc.parse (existing, extended: token classes on
-  `source` documents).
+* **Crates:** codeless-core (`highlight.rs`), codeless (`render.rs`).
+* **Commands:** none new (the job `doc.highlight` covers `source`
+  documents).
 * **Depends on:** source-documents.
 * **Model:** sonnet.

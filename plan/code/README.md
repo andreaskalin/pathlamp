@@ -84,7 +84,7 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — Source viewing** ([milestone-1-source-viewing.md](milestone-1-source-viewing.md)) — 20 pts
+* [ ] **Milestone 1 — Source viewing** ([milestone-1-source-viewing.md](milestone-1-source-viewing.md)) — 25 pts
   Source files as documents: highlighted, with line numbers, sane
   tabs, and long lines handled, on Tier 0/1 alone.
   Demo: `codeless src/main.rs:120:5` opens the file at that line,
@@ -105,4 +105,4 @@ Design stances:
   Demo: go to definition in a Rust project shows the name-based
   answer at once, then the precise one once rust-analyzer responds.
 
-Total: 106 pts across 4 milestones.
+Total: 111 pts across 4 milestones.
