@@ -590,8 +590,10 @@ git worktree entry when killed: `rm -rf target/xtask-red && git
 worktree prune`, and run it alone, not chained. An agent that waits
 with `pgrep -f "cargo test"` never returns while other agents test.
 
-**core 5 has a second story, bounded-redraws, merged and ticked
-(2026-10-11); the milestone waits for its demo.** Found rehearsing the
+**core 5 is done: demoed by Andreas and ticked (2026-10-11)** (the
+script in the milestone file: 12 MB to 20 MB and flat, 1 753 of 6 001
+events read, a gap in `seq` from 1752 to 6001). It has a second
+story, bounded-redraws, merged and ticked the same day. Found rehearsing the
 demo: the headless session's virtual client kept every redraw it ever
 made, so 100 000 `view.goto` to changing lines took `serve --headless`
 from 17 MB to 105 MB. It now keeps its latest 256
@@ -606,7 +608,7 @@ demo drives `doc.open`. Left: the implementer measured 0.7 ms per
 `view.goto` on a release server, not looked into.
 
 **Next (2026-10-11):** everything left in phase 3 waits for Andreas:
-the demo of core 5; two decisions for tui 5 (how the mouse toggle is
+two decisions for tui 5 (how the mouse toggle is
 expressed: `term.mouse toggle=true` and one key, `M` proposed, or two
 keys; whether to add a cursor column, without which a keyboard
 selection is line by line), then its last story mouse-release-ui and

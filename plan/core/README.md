@@ -97,7 +97,7 @@ Design stances:
   Demo: `cargo xtask ci-container` passes both jobs; `cargo xtask red`
   lists a story branch's red commits and their failing tests.
 
-* [ ] **Milestone 5 — Hardening** ([milestone-5-hardening.md](milestone-5-hardening.md)) — 6 pts
+* [x] **Milestone 5 — Hardening** ([milestone-5-hardening.md](milestone-5-hardening.md)) — 6 pts
   A session's memory stays bounded whatever its socket clients do:
   bounded event queues, bounded request lines.
   Demo: a subscriber that stops reading; the server's memory stays
