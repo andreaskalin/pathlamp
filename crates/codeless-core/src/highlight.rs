@@ -34,7 +34,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use codeless_command::{Error, Registry};
 use codeless_highlight::{
-    CHECKPOINT_INTERVAL, Checkpointed, LanguageId, SyntectHighlighter, SyntectState, chunk_lines,
+    CHECKPOINT_INTERVAL, Checkpointed, Highlighter, LanguageId, SyntectHighlighter, chunk_lines,
     resolve_language, viewport_order,
 };
 use codeless_model::{Block, BlockKind, Document};
@@ -137,7 +137,8 @@ struct Unit {
     doc_lines: Vec<usize>,
 }
 
-/// The worker: highlights every chunk of every unit in viewport order.
+/// The worker: highlights every chunk of every unit in viewport order,
+/// publishing each as it is done.
 fn run(
     highlighter: &SyntectHighlighter,
     document: &Document,
@@ -145,9 +146,46 @@ fn run(
     worker: &Worker,
     live: &Mutex<bool>,
 ) -> Result<Value, Error> {
+    let highlighted = highlight_chunks(highlighter, document, viewport, |doc, tokens| {
+        let live = live.lock().unwrap_or_else(|e| e.into_inner());
+        if !*live || worker.is_cancelled() {
+            return Err(Error::cancelled(
+                "job.cancelled",
+                "highlighting was cancelled",
+            ));
+        }
+        worker.progress(json!({
+            "path": document.path,
+            "revision": document.revision,
+            "first_line": doc.start,
+            "last_line": doc.end - 1,
+            "tokens": tokens,
+        }));
+        Ok(())
+    })?;
+    Ok(json!({
+        "path": document.path,
+        "revision": document.revision,
+        "lines": highlighted,
+    }))
+}
+
+/// Highlights every chunk of every unit of `document` in viewport order
+/// and hands `publish` each chunk's 1-based document lines (the end
+/// excluded) and token spans; an error from `publish` ends the work.
+/// Returns how many lines were highlighted.
+fn highlight_chunks<H: Highlighter>(
+    highlighter: &H,
+    document: &Document,
+    viewport: Option<Range<usize>>,
+    mut publish: impl FnMut(&Range<usize>, Vec<Value>) -> Result<(), Error>,
+) -> Result<usize, Error>
+where
+    H::State: Clone,
+{
     let text = document.text.text();
     let units = units(document);
-    let mut caches: Vec<Checkpointed<SyntectState>> = units
+    let mut caches: Vec<Checkpointed<H::State>> = units
         .iter()
         .map(|u| Checkpointed::new(u.language))
         .collect();
@@ -185,28 +223,10 @@ fn run(
                 })
             })
             .collect();
-        let live = live.lock().unwrap_or_else(|e| e.into_inner());
-        if !*live || worker.is_cancelled() {
-            return Err(Error::cancelled(
-                "job.cancelled",
-                "highlighting was cancelled",
-            ));
-        }
-        worker.progress(json!({
-            "path": document.path,
-            "revision": document.revision,
-            "first_line": doc.start,
-            "last_line": doc.end - 1,
-            "tokens": tokens,
-        }));
-        drop(live);
+        publish(doc, tokens)?;
         highlighted += lines.len();
     }
-    Ok(json!({
-        "path": document.path,
-        "revision": document.revision,
-        "lines": highlighted,
-    }))
+    Ok(highlighted)
 }
 
 /// The fenced code blocks of `document` whose language is known, in
