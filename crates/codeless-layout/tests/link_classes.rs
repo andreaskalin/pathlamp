@@ -82,3 +82,14 @@ fn text_beside_a_link_is_as_before() {
         ]
     );
 }
+
+#[test]
+fn the_text_of_the_layout_does_not_depend_on_the_classes() {
+    let md = "A [plain](a.md) and [**bold**](b.md) and **[inner](c.md)** and \
+              [`code`](d.md) and [*em*](e.md) and ~~[struck](s.md)~~.";
+    let l = at(md, 80);
+    assert_eq!(
+        common::texts(&l),
+        vec!["A plain and bold and inner and code and em and struck."]
+    );
+}
