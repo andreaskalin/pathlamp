@@ -628,9 +628,29 @@ and mosh would turn it into a clipboard write).
 modes. From it a bug story, markdown 2 `link-in-emphasis` (a link
 with bold, italic or code inside is not drawn as a link), written
 with a decision of the orchestrator's for him to revisit. He went
-away with "go ahead as far as you get"; in work when he left: tui 5
-mouse-release-ui (the key `M`) and click-select, tui 11 column-cursor
-(split roles, red tests checked).
+away with "go ahead as far as you get". Merged and ticked since, each
+verified by the orchestrator (red check, `cargo xtask ci`, mutants on
+the diff; stress where a PTY test is involved): **tui 5
+mouse-release-ui** (`term.mouse toggle=true`, `M` in the three
+profiles, the sheet's budget 48, the vi sheet still 22 rows at 80x24),
+**tui 5 click-select** (a second click on a cell within 400 ms selects
+the word, a third the source line, by the client's clock, which tests
+advance; the first click acts at once), **markdown 2
+link-in-emphasis** (`Theme::resolve_run(class, linked)`: a linked run
+has the link's underline and colour over its class, code keeps its
+colour; the help sheet's keys are underlined now), and **tui 11
+column-cursor** (split roles; `view.column`, `view.cursor col`,
+`PositionMap::units`, the cursor one source offset in
+`crates/codeless-tui/src/column.rs`, the sticky column read from where
+the character is drawn; two given tests corrected by ruling). **All
+stories of tui 5 are done; it waits for its demo on the real chain.**
+None of this has been tried in a terminal. For Andreas at the tui 11
+demo: on a cell already reversed (a search mark, a selection) the
+cursor differs only by bold; on a table's rule the column cursor
+reports the delimiter's line. Limits left: no cursor in the record
+view; the view does not scroll sideways to a cursor outside it. Next
+in tui 11, in order: column-motions (split roles), cursor-select,
+cursor-placement.
 
 **Next (2026-10-11):** everything left in phase 3 waits for Andreas:
 two decisions for tui 5 (how the mouse toggle is

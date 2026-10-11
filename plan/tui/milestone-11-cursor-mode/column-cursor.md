@@ -75,24 +75,24 @@ As built:
 
 ## Acceptance criteria
 
-- [ ] `view.column enabled=true` returns `enabled`, `line`, `col`,
+- [x] `view.column enabled=true` returns `enabled`, `line`, `col`,
       `offset` of the first drawn character of the cursor line;
       omitted it toggles; `enabled=false` clears a selection.
-- [ ] `view.cursor col=N` places the cursor on the unit that shows
+- [x] `view.cursor col=N` places the cursor on the unit that shows
       the source character N of the line and turns the column on; on
       `**bold**` a `col` on a `*` is the `b` or the place before the
       markup, whichever is nearer.
-- [ ] `view.render` shows exactly the cells of the cursor's unit
+- [x] `view.render` shows exactly the cells of the cursor's unit
       reversed: one cell for a narrow character, two for a wide one,
       the whole cluster for a combining sequence; in a code block
       with line numbers and in a table cell.
-- [ ] Moving the cursor line down and up over lines of different
+- [x] Moving the cursor line down and up over lines of different
       lengths returns to the column it started from (sticky), on
       wrapped lines too; the cursor is never on a gutter, a frame, a
       separator or past the end of the text.
-- [ ] With the column off, `view.render` and `view.cursor` are what
+- [x] With the column off, `view.render` and `view.cursor` are what
       they were before this story.
-- [ ] Property test: for any document, width and sequence of
+- [x] Property test: for any document, width and sequence of
       `view.cursor`, `view.column` and line motions, the cursor's
       offset is the start of a unit drawn on the cursor line (or the
       line's start when nothing is drawn), and `col` and `offset`
