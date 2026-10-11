@@ -20,7 +20,7 @@ use codeless_text::{Pos, Range, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// What a document holds. This milestone only produces `text`.
+/// What a document holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DocumentKind {
@@ -48,6 +48,11 @@ pub struct Document {
     /// part of `blocks`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub front_matter: Option<Range>,
+    /// The lower-case name of a `source` document's language (`rust`,
+    /// `python`, ...); absent when none was detected and for every
+    /// other kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 /// The revision a freshly built document starts at.
@@ -73,12 +78,19 @@ impl Document {
             text,
             blocks,
             front_matter: None,
+            language: None,
         }
     }
 
     /// The document with its front matter range set.
     pub fn with_front_matter(mut self, range: Range) -> Self {
         self.front_matter = Some(range);
+        self
+    }
+
+    /// The document with its language set.
+    pub fn with_language(mut self, language: impl Into<String>) -> Self {
+        self.language = Some(language.into());
         self
     }
 

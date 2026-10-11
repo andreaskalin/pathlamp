@@ -362,6 +362,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "codeless-source"
+version = "0.1.0"
+dependencies = [
+ "codeless-model",
+ "codeless-text",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
 name = "codeless-term"
 version = "0.1.0"
 dependencies = [
