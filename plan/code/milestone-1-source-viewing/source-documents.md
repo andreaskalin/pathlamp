@@ -51,19 +51,19 @@ the way they already do in prose.
 
 ## Acceptance criteria
 
-- [ ] `codeless run doc.parse path=src/main.rs` returns a document of
+- [x] `codeless run doc.parse path=src/main.rs` returns a document of
       kind `source` with one block per line and the file's total line
       count.
-- [ ] Every block and span in the result carries a `source` range whose
+- [x] Every block and span in the result carries a `source` range whose
       `start.offset`/`end.offset` round-trips through the position map
       to the same `line`/`col` as counted by hand on a fixture file.
-- [ ] A `.py` file is detected as Python by extension; a `Dockerfile`
+- [x] A `.py` file is detected as Python by extension; a `Dockerfile`
       (no extension) is detected by file name; a shebang-only script
       named `run` is detected from its first line.
-- [ ] A file with an unknown extension and no shebang parses
+- [x] A file with an unknown extension and no shebang parses
       successfully with `language: null` and unclassified spans, not
       an error.
-- [ ] Property test: for any fixture file, splitting the parsed
+- [x] Property test: for any fixture file, splitting the parsed
       `line` blocks' `source` ranges and re-joining them by offset
       reproduces the original byte content exactly.
 

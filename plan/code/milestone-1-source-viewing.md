@@ -46,7 +46,7 @@ codeless src/main.rs:120:5
 
 ## Stories
 
-* [ ] [Source files as documents](milestone-1-source-viewing/source-documents.md) — 5 pts
+* [x] [Source files as documents](milestone-1-source-viewing/source-documents.md) — 5 pts
 * [ ] [Highlighting source files](milestone-1-source-viewing/source-highlighting.md) — 3 pts
 * [ ] [The viewer colours code](milestone-1-source-viewing/viewer-colours-code.md) — 5 pts (found 2026-10-11)
 * [ ] [Tabs and editorconfig](milestone-1-source-viewing/tabs-and-editorconfig.md) — 5 pts
