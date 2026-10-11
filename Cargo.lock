@@ -287,7 +287,6 @@ dependencies = [
  "codeless-markdown",
  "codeless-model",
  "codeless-text",
- "codeless-theme",
  "proptest",
 ]
 

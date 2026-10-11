@@ -124,7 +124,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
             if left == 0 {
                 break;
             }
-            let mut style = view.theme.resolve(&run.class);
+            let mut style = view.theme.resolve_run(&run.class, run.link.is_some());
             if on {
                 style = overlaid(style, &overlay);
             }

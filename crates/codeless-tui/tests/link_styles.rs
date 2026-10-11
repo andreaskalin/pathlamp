@@ -140,3 +140,42 @@ fn the_text_drawn_is_the_text_of_the_document() {
         ["A plain and bold and inner and", "code and em and struck."]
     );
 }
+
+mod property {
+    use super::*;
+    use proptest::prelude::*;
+
+    /// Inline markdown with links in it; no heading (underlined by
+    /// its own class), image or footnote (a link id without a place).
+    fn markdown() -> impl Strategy<Value = String> {
+        let piece = prop_oneof![
+            4 => "[a-z]{1,5}".boxed(),
+            3 => Just(" ".to_string()).boxed(),
+            2 => Just("*".to_string()).boxed(),
+            2 => Just("**".to_string()).boxed(),
+            2 => Just("~~".to_string()).boxed(),
+            2 => Just("`".to_string()).boxed(),
+            3 => Just("[".to_string()).boxed(),
+            3 => Just("](a.md)".to_string()).boxed(),
+            1 => Just("<https://example.com>".to_string()).boxed(),
+            1 => Just("> ".to_string()).boxed(),
+            1 => Just("- ".to_string()).boxed(),
+            2 => Just("\n".to_string()).boxed(),
+            1 => Just("\n\n".to_string()).boxed(),
+        ];
+        prop::collection::vec(piece, 0..30).prop_map(|v| v.concat())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(48))]
+
+        /// Every cell of a link is underlined and no other cell is.
+        #[test]
+        fn a_linked_cell_is_underlined_and_no_other(md in markdown(), depth in 0..DEPTHS.len()) {
+            let screen = screen(&md, DEPTHS[depth]);
+            for (linked, underlined, symbol) in cells(&screen) {
+                prop_assert_eq!(linked, underlined, "cell {:?} of {:?}", symbol, md);
+            }
+        }
+    }
+}
