@@ -165,7 +165,10 @@ impl DocView {
     pub(crate) fn place_column(&mut self, line: usize, col: usize) {
         let first = first_layout_line(&self.layout, line);
         self.cursor = first;
-        let Some(source) = &self.text else { return };
+        let Some(source) = &self.text else {
+            self.column = Some(0);
+            return;
+        };
         let span = source.line_text(line).unwrap_or(0..0);
         let text = source.text();
         let target = text[span.clone()]
