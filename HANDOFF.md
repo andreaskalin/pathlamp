@@ -674,10 +674,28 @@ lines, which in a joined paragraph are arbitrary pieces of the rows
 drawn (proposed: the rows seen); and `j`/`k` in a selection scroll the
 text under the cursor, so the selection's start leaves the screen
 (proposed: in `select` and `cursor` they move the cursor and scroll at
-the edge; needs a command for "move the cursor a row"). The tui 5 demo
-passed for the code-block drag, the double click and `M`. tui 5's
-milestone-end mutants run (389): 3 survivors, all in
-`Source::line_of`; a cleanup. Next in tui 11: cursor-placement.
+the edge; needs a command for "move the cursor a row"). **tui 5 is done:
+demoed by Andreas and ticked (2026-10-11)**; the code-block drag, the
+double click and `M` passed, and what he found about lines and
+scrolling went to tui 11 with his agreement. Its milestone-end mutants
+run (389) left 3 survivors, all in `Source::line_of`, pinned by the
+cleanup story test-hygiene (merged; it also gives each `mouse_state`
+test a file of its own). **tui 11 cursor-placement merged and ticked**
+(the mode starts on the first search mark of the cursor line; a click
+in the mode places the cursor). **Decided by Andreas the same day, P48,
+contracts written:** the innermost key context wins; a line when
+selecting is a row as drawn; in the mode the cursor moves and the text
+stays (`view.goto target=row`, no scroll margin); `sel.start` turns the
+column on, so `V` enters the mode; the cursor shows on an empty line; a
+search in the mode keeps it. Stories innermost-context and
+rows-and-cursor are in work, search-in-mode waits for the second.
+Working method from now on: the orchestrator (and the implementing
+agent) walks through a story's result in a real terminal with `tmux`
+before a demo, and stories that move things on screen carry stability
+criteria; Andreas's finds were all behaviour the tests had been told
+to expect. Andreas: cleanup stories need no asking in this project
+(memory); and "language support is more important" than selection
+polish — asked what he means, not answered yet.
 
 **core 4 gained two tooling cleanups, asked for by Andreas, both
 merged and ticked (2026-10-11):** `cargo xtask red` writes

@@ -31,11 +31,11 @@ that passes alone also passes in the full suite.
 
 ## Acceptance criteria
 
-- [ ] `cargo mutants` on `selection.rs` (`Source::line_of`) and on
+- [x] `cargo mutants` on `selection.rs` (`Source::line_of`) and on
       `help.rs` (`fit`) leaves no survivor.
-- [ ] `mouse_state.rs` passes 50 times in a row with its tests run in
+- [x] `mouse_state.rs` passes 50 times in a row with its tests run in
       parallel, and no two of its tests write the same path.
-- [ ] `cargo xtask ci` passes; no source file but `help.rs`, if the
+- [x] `cargo xtask ci` passes; no source file but `help.rs`, if the
       mutant there is removed by simpler code, changes.
 
 ## Execution notes
