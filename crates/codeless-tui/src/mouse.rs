@@ -59,7 +59,8 @@
 //!   (`Client::now`), so the first click acts at once and nothing
 //!   waits for a second. A link followed by a click ends the count: the
 //!   next click is a click in the new document. Any other gesture ends
-//!   it too.
+//!   it too, and so does a click anywhere but on a line of the
+//!   document: a pane's entry is clicked, not counted.
 //! * **A click while a selection is active** is `sel.clear`, wherever
 //!   it is, and nothing else: it copies nothing, follows no link and
 //!   moves no cursor.
@@ -455,10 +456,14 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
         left: false,
     };
     let count = match gesture {
-        Mouse::Click { col, row, .. } => counted(run.client, (col, row)),
+        Mouse::Click { col, row, .. }
+            if matches!(hit(run.view(), col, row), Hit::Document(Some(_))) =>
+        {
+            counted(run.client, (col, row))
+        }
         _ => {
             run.client.last_click = None;
-            0
+            1
         }
     };
     match gesture {
