@@ -48,6 +48,7 @@ use codeless_layout::{Cell, Layout, Line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::column_motion::{ColumnMotion, Steps};
 use crate::view::{DocView, ViewState};
 
 /// How far `view.scroll` moves for one count.
@@ -88,6 +89,31 @@ enum Target {
     Heading,
     /// The next or previous link among the visible ones.
     Link,
+    /// The next or previous character drawn, with the column cursor.
+    Char,
+    /// The start of the next or previous word, with the column cursor.
+    Word,
+    /// The end of this or the next word, or of the previous one, with
+    /// the column cursor.
+    WordEnd,
+    /// The first character drawn of the column cursor's source line.
+    LineStart,
+    /// The last character drawn of the column cursor's source line.
+    LineEnd,
+    /// The next or previous occurrence of the character `value` on the
+    /// column cursor's source line.
+    Find,
+    /// The character next to that occurrence, on the cursor's side.
+    Till,
+}
+
+/// The `value` of `view.goto`: a number for a line or a percent, one
+/// character for `find` and `till`.
+#[derive(Deserialize, JsonSchema)]
+#[serde(untagged)]
+enum GotoValue {
+    Number(i64),
+    Text(String),
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
@@ -100,14 +126,61 @@ pub(crate) enum Direction {
 #[derive(Deserialize, JsonSchema)]
 struct GotoParams {
     target: Target,
-    /// For `block`, `heading` and `link`.
+    /// For `block`, `heading` and `link`, and for `char`, `word`,
+    /// `word_end`, `find` and `till`.
     direction: Option<Direction>,
-    /// For `line` (from 1) and `percent`. A typed `count` replaces it.
-    value: Option<i64>,
-    /// For `block` and `heading`, how many to move; a negative count
-    /// reverses the direction. For `line` and `percent`, it is `value`.
-    /// Default 1.
+    /// For `line` (from 1) and `percent`, a number; a typed `count`
+    /// replaces it. For `find` and `till`, one character.
+    value: Option<GotoValue>,
+    /// For `block`, `heading`, `char`, `word`, `word_end`, `find` and
+    /// `till`, how many to move; a negative count reverses the
+    /// direction. For `line` and `percent`, it is `value`. Default 1.
     count: Option<i64>,
+}
+
+impl GotoParams {
+    /// The line or the percent to go to: the typed count, else `value`,
+    /// which is a number.
+    fn position(&self) -> Result<Option<i64>, Error> {
+        match (self.count, &self.value) {
+            (Some(count), _) => Ok(Some(count)),
+            (None, Some(GotoValue::Number(value))) => Ok(Some(*value)),
+            (None, None) => Ok(None),
+            (None, Some(GotoValue::Text(text))) => Err(Error::invalid_params(
+                "view.bad_value",
+                format!("a line or a percent is a number, not `{text}`"),
+            )),
+        }
+    }
+
+    /// The character `find` and `till` look for: `value`, one character.
+    /// A digit may come as a number, as a command string gives it.
+    fn character(&self) -> Result<char, Error> {
+        let text = match &self.value {
+            Some(GotoValue::Text(text)) => text.clone(),
+            Some(GotoValue::Number(number)) => number.to_string(),
+            None => String::new(),
+        };
+        let mut chars = text.chars();
+        match (chars.next(), chars.next()) {
+            (Some(c), None) => Ok(c),
+            _ => Err(Error::invalid_params(
+                "view.bad_character",
+                "find and till need `value`, one character",
+            )),
+        }
+    }
+
+    /// Which way a motion of the column cursor goes, and how many times.
+    fn steps(&self) -> Result<Steps, Error> {
+        let Some(direction) = self.direction else {
+            return Err(Error::invalid_params(
+                "view.no_direction",
+                "a motion of the column cursor needs `direction=next|prev`",
+            ));
+        };
+        Ok(Steps::new(direction, self.count.unwrap_or(1)))
+    }
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -163,12 +236,23 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `heading` by `direction` (`count` times; at the last one it \
              does nothing), or `link`: the focus moves to the next or \
              previous link among the visible ones and stops at the last. A typed `count` is `value` for `line` and \
-             `percent`. Stops at the ends of the document. Returns the new \
-             top layout line (from 0) and its source line. Error 1006 \
+             `percent`. Stops at the ends of the document. Seven targets \
+             move the column cursor over the characters drawn and scroll \
+             only as far as showing it needs: `char`, `word` (the start of \
+             the next or previous word) and `word_end` by `direction`, \
+             `count` times or as far as there is; `line_start` and \
+             `line_end` of the cursor's source line; `find` (onto the \
+             `count`th next or previous occurrence of the character \
+             `value` on that line) and `till` (next to it); with nowhere \
+             to go they do nothing. Returns the new \
+             top layout line (from 0) and its source line. Error 1002 \
+             (view.no_column) for those seven while the column cursor is \
+             off (`view.column`). Error 1006 \
              (view.no_client) when no client is attached.",
         ),
         |view: &mut ViewState, p: GotoParams| {
             let height = view.active_rows()?;
+            let margin = view.effective_margin(height);
             let view = view.active_mut();
             let last_top = view.last_top(height);
             match p.target {
@@ -181,7 +265,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     view.cursor = first_layout_line(&view.layout, view.source_lines.max(1));
                 }
                 Target::Line => {
-                    let line = match p.count.or(p.value) {
+                    let line = match p.position()? {
                         Some(line) => clamp_to(line, 1, view.source_lines.max(1)),
                         None => view.source_lines.max(1),
                     };
@@ -190,7 +274,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     view.cursor = target;
                 }
                 Target::Percent => {
-                    let Some(percent) = p.count.or(p.value) else {
+                    let Some(percent) = p.position()? else {
                         return Err(Error::nothing_to_do(
                             "view.no_value",
                             "a percent needs a value, or a typed count",
@@ -237,6 +321,21 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                         view.top = target;
                         view.cursor = target;
                     }
+                }
+                Target::Char => view.move_column(ColumnMotion::Char(p.steps()?), height, margin)?,
+                Target::Word => view.move_column(ColumnMotion::Word(p.steps()?), height, margin)?,
+                Target::WordEnd => {
+                    view.move_column(ColumnMotion::WordEnd(p.steps()?), height, margin)?;
+                }
+                Target::LineStart => view.move_column(ColumnMotion::LineStart, height, margin)?,
+                Target::LineEnd => view.move_column(ColumnMotion::LineEnd, height, margin)?,
+                Target::Find => {
+                    let motion = ColumnMotion::Find(p.character()?, p.steps()?);
+                    view.move_column(motion, height, margin)?;
+                }
+                Target::Till => {
+                    let motion = ColumnMotion::Till(p.character()?, p.steps()?);
+                    view.move_column(motion, height, margin)?;
                 }
             }
             Ok::<_, Error>(result(view))

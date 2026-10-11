@@ -52,6 +52,12 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::style::{cell_style, overlaid, theme_style};
 use crate::view::{DocView, ViewState, line_width};
 
+/// Whether `c` is a character of a word: alphanumeric, which a wide CJK
+/// character is too, or `_`.
+pub(crate) fn is_word_char(c: char) -> bool {
+    c == '_' || c.is_alphanumeric()
+}
+
 /// The source text of the shown document, and where its lines start,
 /// counted as `codeless_text::TextStore` counts them (`\n`, `\r\n` and
 /// a lone `\r` end a line).
@@ -150,11 +156,7 @@ impl Source {
     pub(crate) fn word_at(&self, offset: usize) -> Option<Range<usize>> {
         let under = self.cluster(offset);
         let line = self.line_span(self.line_index(under.start));
-        let wordy = |g: &str| {
-            g.chars()
-                .next()
-                .is_some_and(|c| c == '_' || c.is_alphanumeric())
-        };
+        let wordy = |g: &str| g.chars().next().is_some_and(is_word_char);
         if under.is_empty() || self.text[under.clone()].starts_with(['\n', '\r']) {
             return None;
         }

@@ -44,6 +44,7 @@
 mod breadcrumbs;
 pub mod client;
 mod column;
+mod column_motion;
 mod cursor;
 mod dir_pane;
 mod external;

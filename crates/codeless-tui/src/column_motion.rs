@@ -1,0 +1,344 @@
+//! Moving the column cursor: the targets `char`, `word`, `word_end`,
+//! `line_start`, `line_end`, `find` and `till` of `view.goto`.
+//!
+//! The cursor moves over the places of the layout ([`crate::column`]),
+//! in the order they are drawn: along a layout line, then to the next
+//! line that has a place, so a blank line, a rule and a frame row are
+//! stepped over, and markup that is not drawn, a gutter and a table's
+//! bars are never stepped on. A motion reads the layout lines it
+//! crosses and no others.
+//!
+//! * **What a place shows** is the character drawn in its first cell,
+//!   read from the line's runs: it is what `find` and `till` compare
+//!   with and what makes a word, so an entity counts as the character
+//!   it is drawn as.
+//! * **Words.** A run of alphanumeric characters and `_` is a word
+//!   ([`is_word_char`], as a double click has it), a run of other
+//!   characters that are not spaces is one too, and spaces separate.
+//!   Two places next to one another are of one word when they are of
+//!   one kind and nothing lies between them: on one layout line no
+//!   column (the padding and the bar between two cells of a table do),
+//!   on two no white space in the source (a word too long for a row is
+//!   one word; two words wrapped at their space are two).
+//! * **The source line.** `line_start`, `line_end`, `find` and `till`
+//!   stay on the source line of the cursor's character, over all the
+//!   rows it is drawn on.
+//! * **Nowhere to go.** A motion that finds no place leaves the cursor
+//!   where it is and is no error; `char`, `word` and `word_end` with a
+//!   count go as far as there is, `find` and `till` only to the
+//!   occurrence asked for. From a line with no place `char`, `word` and
+//!   `word_end` go on to the nearest line that has one; the other four
+//!   stay.
+//! * **Afterwards** the cursor's offset is that of the place it landed
+//!   on, which is its sticky column too, and the viewport is scrolled
+//!   as far as the scroll margin needs to show its line.
+
+use std::ops::Range;
+
+use codeless_core::command::Error;
+use codeless_layout::LineUnit;
+use ratatui::text::Span;
+use unicode_segmentation::UnicodeSegmentation;
+
+use crate::motion::Direction;
+use crate::selection::is_word_char;
+use crate::view::DocView;
+
+/// Which way a motion goes and how many times.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Steps {
+    forward: bool,
+    count: u64,
+}
+
+impl Steps {
+    /// `count` steps in `direction`; a negative count goes the other
+    /// way, as it does for the block and heading motions.
+    pub(crate) fn new(direction: Direction, count: i64) -> Self {
+        Steps {
+            forward: matches!(direction, Direction::Next) == (count >= 0),
+            count: count.unsigned_abs(),
+        }
+    }
+
+    /// Where `once` lands when it is done `count` times, or as many
+    /// times as it lands anywhere; `None` when it never does.
+    fn repeat(self, mut once: impl FnMut() -> Option<Spot>) -> Option<Spot> {
+        (0..self.count).map_while(|_| once()).last()
+    }
+}
+
+/// A motion of the column cursor.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ColumnMotion {
+    /// To the next or previous place.
+    Char(Steps),
+    /// To the start of the next or previous word.
+    Word(Steps),
+    /// To the end of this or the next word, or of the previous one.
+    WordEnd(Steps),
+    /// To the first place of the source line.
+    LineStart,
+    /// To the last place of the source line.
+    LineEnd,
+    /// Onto an occurrence of the character on the source line.
+    Find(char, Steps),
+    /// To the place just before an occurrence of the character.
+    Till(char, Steps),
+}
+
+/// A place and what it shows.
+#[derive(Debug, Clone, Copy)]
+struct Spot {
+    /// The layout line.
+    index: usize,
+    unit: LineUnit,
+    /// The character drawn in the place's first cell.
+    shown: char,
+}
+
+/// What a character is to the word motions.
+#[derive(PartialEq, Eq)]
+enum Kind {
+    Space,
+    Word,
+    Other,
+}
+
+fn kind(c: char) -> Kind {
+    if c.is_whitespace() {
+        Kind::Space
+    } else if is_word_char(c) {
+        Kind::Word
+    } else {
+        Kind::Other
+    }
+}
+
+impl DocView {
+    /// The places of layout line `index` in column order, each with the
+    /// character the line draws at its column.
+    fn spots(&self, index: usize) -> Vec<Spot> {
+        let Some(line) = self.layout.lines.get(index) else {
+            return Vec::new();
+        };
+        let mut col = 0;
+        let mut drawn = line
+            .runs
+            .iter()
+            .flat_map(|run| run.text.graphemes(true))
+            .filter_map(|cluster| {
+                let at = col;
+                col += Span::raw(cluster).width();
+                (col > at).then_some((at, cluster))
+            });
+        self.places(index)
+            .filter_map(|unit| {
+                let (_, cluster) = drawn.find(|&(at, _)| at == unit.col)?;
+                let shown = cluster.chars().next()?;
+                Some(Spot { index, unit, shown })
+            })
+            .collect()
+    }
+
+    /// Whether two places, `first` drawn before `second` with no place
+    /// between them, are of one word (see the module docs).
+    fn one_word(&self, first: Spot, second: Spot) -> bool {
+        let same = kind(first.shown) == kind(second.shown);
+        let apart = if first.index == second.index {
+            first.unit.col + first.unit.width != second.unit.col
+        } else {
+            let (low, high) = (
+                first.unit.offset.min(second.unit.offset),
+                first.unit.offset.max(second.unit.offset),
+            );
+            self.text
+                .as_ref()
+                .and_then(|source| source.text().get(low..high))
+                .is_none_or(|between| between.contains(char::is_whitespace))
+        };
+        same && kind(first.shown) != Kind::Space && !apart
+    }
+
+    /// Moves the column cursor by `motion` and scrolls the viewport of
+    /// `rows` rows as far as `margin` needs to show it. A motion with
+    /// nowhere to go moves nothing. Error 1002 (view.no_column) while
+    /// the column cursor is off.
+    pub(crate) fn move_column(
+        &mut self,
+        motion: ColumnMotion,
+        rows: usize,
+        margin: usize,
+    ) -> Result<(), Error> {
+        let place = self.column_place().ok_or_else(|| {
+            Error::nothing_to_do(
+                "view.no_column",
+                "the column cursor is off: `view.column` turns it on",
+            )
+        })?;
+        let line = self
+            .text
+            .as_ref()
+            .map_or(0..0, |source| source.line_around(place.offset));
+        let mut walk = Walk::start(self, place.offset);
+        let landed = match motion {
+            ColumnMotion::Char(steps) => steps.repeat(|| walk.step(steps.forward)),
+            ColumnMotion::Word(steps) if steps.forward => steps.repeat(|| walk.word_edge(true)),
+            ColumnMotion::Word(steps) => steps.repeat(|| walk.far_edge(false)),
+            ColumnMotion::WordEnd(steps) if steps.forward => steps.repeat(|| walk.far_edge(true)),
+            ColumnMotion::WordEnd(steps) => steps.repeat(|| walk.word_edge(false)),
+            ColumnMotion::LineStart => walk.line_edge(false, &line),
+            ColumnMotion::LineEnd => walk.line_edge(true, &line),
+            ColumnMotion::Find(c, steps) => walk.occurrence(c, steps, &line).map(|(on, _)| on),
+            ColumnMotion::Till(c, steps) => walk.occurrence(c, steps, &line).map(|(_, by)| by),
+        };
+        if let Some(spot) = landed {
+            self.cursor = spot.index;
+            self.column = Some(spot.unit.offset);
+            self.reveal_cursor(rows, margin);
+        }
+        Ok(())
+    }
+}
+
+/// A walk over the places of a view, from the column cursor.
+struct Walk<'a> {
+    view: &'a DocView,
+    /// The layout line the walk is on.
+    index: usize,
+    /// The places of that line; none on a line that has no place.
+    row: Vec<Spot>,
+    /// Where the walk is in `row`.
+    at: usize,
+}
+
+impl<'a> Walk<'a> {
+    /// A walk that starts on the place of the cursor line that shows
+    /// `offset`, or on the cursor line itself when it has no place.
+    fn start(view: &'a DocView, offset: usize) -> Self {
+        let row = view.spots(view.cursor);
+        let at = row.iter().position(|spot| spot.unit.offset == offset);
+        Walk {
+            view,
+            index: view.cursor,
+            row,
+            at: at.unwrap_or(0),
+        }
+    }
+
+    /// The place the walk is on; `None` on a line that has no place.
+    fn here(&self) -> Option<Spot> {
+        self.row.get(self.at).copied()
+    }
+
+    /// Goes to the next place (`forward`) or the previous one: on the
+    /// line, or else the first of the nearest line after it that has
+    /// one, or the last of the nearest before it. `None`, and the walk
+    /// stays, when there is none.
+    fn step(&mut self, forward: bool) -> Option<Spot> {
+        let on_the_line = if forward {
+            Some(self.at + 1).filter(|&at| at < self.row.len())
+        } else {
+            self.at.checked_sub(1)
+        };
+        if let Some(at) = on_the_line {
+            self.at = at;
+            return self.here();
+        }
+        let mut index = self.index;
+        loop {
+            index = if forward {
+                Some(index + 1).filter(|&next| next < self.view.layout.lines.len())?
+            } else {
+                index.checked_sub(1)?
+            };
+            let row = self.view.spots(index);
+            if let Some(last) = row.len().checked_sub(1) {
+                self.at = if forward { 0 } else { last };
+                self.index = index;
+                self.row = row;
+                return self.here();
+            }
+        }
+    }
+
+    /// Whether `from` and `to`, the place the walk came to from it, are
+    /// of one word.
+    fn one_word(&self, from: Spot, to: Spot, forward: bool) -> bool {
+        if forward {
+            self.view.one_word(from, to)
+        } else {
+            self.view.one_word(to, from)
+        }
+    }
+
+    /// Goes to the nearest edge of a word that faces the walk: the
+    /// start of the next word (`forward`), or the end of the previous
+    /// one. `None` when there is no word that way.
+    fn word_edge(&mut self, forward: bool) -> Option<Spot> {
+        let mut from = self.here();
+        loop {
+            let to = self.step(forward)?;
+            let inside = from.is_some_and(|from| self.one_word(from, to, forward));
+            if kind(to.shown) != Kind::Space && !inside {
+                return Some(to);
+            }
+            from = Some(to);
+        }
+    }
+
+    /// Goes to the far edge of the word the next place is in, over the
+    /// spaces before it: the end of this word or the next (`forward`),
+    /// or the start of this word or the previous. `None` when there is
+    /// no word that way.
+    fn far_edge(&mut self, forward: bool) -> Option<Spot> {
+        let mut edge = self.step(forward)?;
+        while kind(edge.shown) == Kind::Space {
+            edge = self.step(forward)?;
+        }
+        while let Some(to) = self.step(forward) {
+            if !self.one_word(edge, to, forward) {
+                self.step(!forward);
+                break;
+            }
+            edge = to;
+        }
+        Some(edge)
+    }
+
+    /// Goes to the last place (`forward`) or the first whose source is
+    /// in `line`, the source line of the place the walk is on. `None` on
+    /// a line that has no place.
+    fn line_edge(&mut self, forward: bool, line: &Range<usize>) -> Option<Spot> {
+        let mut edge = self.here()?;
+        while let Some(to) = self.step(forward) {
+            if !line.contains(&to.unit.offset) {
+                break;
+            }
+            edge = to;
+        }
+        Some(edge)
+    }
+
+    /// Looks for the `steps.count`th place after the walk's
+    /// (`steps.forward`), or before it, that shows `c` and whose source
+    /// is in `line`: that place, and the one the walk came to it from.
+    /// `None` when there are not that many, and on a line that has no
+    /// place.
+    fn occurrence(&mut self, c: char, steps: Steps, line: &Range<usize>) -> Option<(Spot, Spot)> {
+        let mut from = self.here()?;
+        let mut left = steps.count.checked_sub(1)?;
+        loop {
+            let to = self
+                .step(steps.forward)
+                .filter(|to| line.contains(&to.unit.offset))?;
+            if to.shown == c {
+                match left.checked_sub(1) {
+                    Some(fewer) => left = fewer,
+                    None => return Some((to, from)),
+                }
+            }
+            from = to;
+        }
+    }
+}

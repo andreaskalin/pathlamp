@@ -65,7 +65,7 @@ impl DocView {
     /// column cursor may stand on. A line that draws markup only has
     /// none, and neither has a line that is all rule (a thematic
     /// break), whose cells show the markup it stands for.
-    fn places(&self, index: usize) -> impl Iterator<Item = LineUnit> + '_ {
+    pub(crate) fn places(&self, index: usize) -> impl Iterator<Item = LineUnit> + '_ {
         let text = self.layout.lines.get(index).is_some_and(|line| {
             !markup_only(line) && line.runs.iter().any(|run| run.class != "rule")
         });
