@@ -355,14 +355,14 @@ fn a_selection_over_a_numbered_code_block_has_no_gutter_and_no_frame_in_its_text
 }
 
 #[test]
-fn v_then_motions_gives_the_selection_the_dispatches_give() {
+fn shift_v_then_motions_gives_the_selection_the_dispatches_give() {
     let mut keyed = viewing(WORDS);
-    let fed = key(&mut keyed, "v");
-    assert_eq!(fed["dispatched"][0]["command"], "sel.start mode=char");
+    let fed = key(&mut keyed, "V");
+    assert_eq!(fed["dispatched"][0]["command"], "sel.start mode=line");
     key(&mut keyed, "j");
     key(&mut keyed, "j");
     let mut dispatched = viewing(WORDS);
-    start(&mut dispatched, "char");
+    start(&mut dispatched, "line");
     ok(
         &mut dispatched,
         "view.scroll",
@@ -377,8 +377,20 @@ fn v_then_motions_gives_the_selection_the_dispatches_give() {
         ok(&mut keyed, "sel.get", json!({})),
         ok(&mut dispatched, "sel.get", json!({}))
     );
-    assert_eq!(text(&mut keyed), "alpha beta gamma delta\n\ns");
-    // `V` is the line mode, and a count is the motions' own.
+    assert_eq!(
+        text(&mut keyed),
+        "alpha beta gamma delta\n\nsecond line here\n"
+    );
+    // `v` is the cursor mode's entry (`cursor_mode_keys.rs`): it starts
+    // no selection.
+    let mut entered = viewing(WORDS);
+    let fed = key(&mut entered, "v");
+    assert_eq!(fed["dispatched"][0]["command"], "view.column enabled=true");
+    assert_eq!(
+        dispatch(&mut entered, "sel.get", json!({})).unwrap_err()["code"],
+        1002
+    );
+    // A count is the motions' own.
     let mut lines = viewing(WORDS);
     key(&mut lines, "V");
     key(&mut lines, "2 j");
@@ -397,7 +409,7 @@ fn y_is_bound_only_while_a_selection_is_active_and_esc_ends_it() {
         json!([]),
         "nothing selected, nothing bound"
     );
-    key(&mut view, "v");
+    key(&mut view, "V");
     let fed = key(&mut view, "y");
     assert_eq!(fed["dispatched"][0]["command"], "sel.yank target=selection");
     let fed = key(&mut view, "esc");

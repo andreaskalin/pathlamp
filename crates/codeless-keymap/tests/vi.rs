@@ -68,7 +68,7 @@ fn the_table_resolves_in_the_document() {
         ("ctrl-w w", "pane.focus direction=next"),
         ("g h", "pane.toggle name=history"),
         ("g ?", "help.open"),
-        ("v", "sel.start mode=char"),
+        ("v", "view.column enabled=true"),
         ("V", "sel.start mode=line"),
         ("Y", "sel.yank target=line"),
         ("g y", "sel.yank target=location"),
@@ -84,6 +84,70 @@ fn the_table_resolves_in_the_document() {
     for (keys, command) in table {
         assert_eq!(resolve(Context::Document, keys), [command], "{keys}");
     }
+}
+
+#[test]
+fn the_cursor_mode_has_its_keys_and_the_documents_line_motions() {
+    let table = [
+        ("h", "view.goto target=char direction=prev"),
+        ("l", "view.goto target=char direction=next"),
+        ("w", "view.goto target=word direction=next"),
+        ("b", "view.goto target=word direction=prev"),
+        ("e", "view.goto target=word_end direction=next"),
+        ("0", "view.goto target=line_start"),
+        ("$", "view.goto target=line_end"),
+        ("f x", "view.goto target=find value=\"x\" direction=next"),
+        ("F x", "view.goto target=find value=\"x\" direction=prev"),
+        ("t x", "view.goto target=till value=\"x\" direction=next"),
+        ("T x", "view.goto target=till value=\"x\" direction=prev"),
+        ("v", "sel.start mode=char"),
+        ("space", "sel.start mode=char"),
+        ("V", "sel.start mode=line"),
+        ("y", "sel.yank target=selection"),
+        ("enter", "sel.yank target=selection"),
+        ("q", "view.column enabled=false"),
+        ("esc", "view.column enabled=false"),
+    ];
+    for (keys, command) in table {
+        assert_eq!(resolve(Context::Cursor, keys), [command], "{keys}");
+    }
+    // The line motions are the document's.
+    assert_eq!(resolve(Context::Cursor, "j"), ["view.scroll unit=line"]);
+    assert_eq!(
+        resolve(Context::Cursor, "k"),
+        ["view.scroll unit=line count=-1"]
+    );
+    // Outside the mode the keys are the document's again.
+    assert_eq!(
+        resolve(Context::Document, "w"),
+        ["pane.focus direction=next"]
+    );
+    assert_eq!(resolve(Context::Select, "w"), ["pane.focus direction=next"]);
+}
+
+#[test]
+fn a_digit_after_f_is_the_character_to_find_and_zero_is_the_line_start_or_a_counts_digit() {
+    assert_eq!(
+        resolve(Context::Cursor, "f 3"),
+        ["view.goto target=find value=\"3\" direction=next"]
+    );
+    let bindings = vi_layers().bindings(Context::Cursor);
+    let mut resolver = Resolver::new();
+    let mut resolved = Vec::new();
+    for key in ks("0 1 0 l") {
+        for outcome in resolver.feed(&bindings, key) {
+            if let Outcome::Resolved(r) = outcome {
+                resolved.push((r.command, r.count));
+            }
+        }
+    }
+    assert_eq!(
+        resolved,
+        [
+            ("view.goto target=line_start".to_string(), None),
+            ("view.goto target=char direction=next".to_string(), Some(10)),
+        ]
+    );
 }
 
 #[test]

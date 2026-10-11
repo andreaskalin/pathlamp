@@ -455,9 +455,9 @@ fn after_yanking_the_selection_none_is_active() {
 }
 
 #[test]
-fn after_v_and_y_the_select_context_is_gone_and_j_moves_without_a_selection() {
+fn after_shift_v_and_y_the_select_context_is_gone_and_j_moves_without_a_selection() {
     let mut view = viewing(WORDS);
-    key(&mut view, "v");
+    key(&mut view, "V");
     key(&mut view, "j");
     let wanted = sel_text(&mut view);
     let fed = key(&mut view, "y");

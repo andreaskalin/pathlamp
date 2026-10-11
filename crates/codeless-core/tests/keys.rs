@@ -402,7 +402,7 @@ fn emacs_rows_are_tagged_profile_emacs_and_inherited_rows_base() {
         ("t", "pane.toggle name=toc"),
         ("ctrl-x o", "pane.focus direction=next"),
         ("H", "pane.toggle name=history"),
-        ("v", "sel.start mode=char"),
+        ("v", "view.column enabled=true"),
         ("c", "sel.yank target=location"),
         (":", "prompt.open kind=command"),
         ("alt-x", "prompt.open kind=command"),
