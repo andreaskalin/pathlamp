@@ -26,21 +26,21 @@ away without leaving the mode.
 
 ## Acceptance criteria
 
-- [ ] In the mode, `/`, a word and `enter` leave the column on, the
+- [x] In the mode, `/`, a word and `enter` leave the column on, the
       context `cursor`, and the cursor on the first character of the
       match the search went to; `esc` in the prompt leaves the cursor
       where it was and the mode on.
-- [ ] `n` and `N` in the mode move the cursor from match to match;
+- [x] `n` and `N` in the mode move the cursor from match to match;
       at the last match what the search does outside the mode happens
       and the mode stays.
-- [ ] With an anchor set, accepting a search and `n` extend the
+- [x] With an anchor set, accepting a search and `n` extend the
       selection to the match's first character, and `y` copies from
       the anchor to there.
-- [ ] A match on a row off the screen scrolls the view as a search
+- [x] A match on a row off the screen scrolls the view as a search
       does outside the mode, and the cursor is on it.
-- [ ] `:` in the mode, a followed link, `nav.back` and a pane taking
+- [x] `:` in the mode, a followed link, `nav.back` and a pane taking
       the focus still leave the mode.
-- [ ] Outside the mode the search behaves as before.
+- [x] Outside the mode the search behaves as before.
 
 ## Execution notes
 

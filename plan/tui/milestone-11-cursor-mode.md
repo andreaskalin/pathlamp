@@ -48,6 +48,6 @@ side by side, the third needs the second:
 
 * [x] [The innermost key context wins](milestone-11-cursor-mode/innermost-context.md) — 3 pts
 * [x] [Selecting follows the rows on screen, and the text stays put](milestone-11-cursor-mode/rows-and-cursor.md) — 5 pts
-* [ ] [Searching moves the cursor in the cursor mode](milestone-11-cursor-mode/search-in-mode.md) — 3 pts
+* [x] [Searching moves the cursor in the cursor mode](milestone-11-cursor-mode/search-in-mode.md) — 3 pts
 
 Total: 28 pts
