@@ -1007,3 +1007,38 @@ fn the_vi_sheet_at_80x24_is_drawn_character_for_character_as_before_the_keys_wer
     key(&mut view, "f1");
     assert_eq!(rows(&mut view), VI_SHEET_AT_80X24);
 }
+
+#[test]
+fn f1_from_the_cursor_mode_shows_the_modes_keys_first_and_leaves_the_mode() {
+    let mut view = viewing_sized(80, 24);
+    let left = scrolled(&mut view);
+    key(&mut view, "v");
+    key(&mut view, "f1");
+
+    assert!(in_help(&mut view));
+    let rows = rows(&mut view);
+    assert!(rows[0].starts_with("Keys: cursor, vi · "), "{}", rows[0]);
+    assert!(rows[2].contains("cursor keys"), "{}", rows[2]);
+    let first = rows[4..]
+        .iter()
+        .map(|row| row.split('│').take(2).map(str::trim).collect::<Vec<_>>())
+        .take(4)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        first,
+        [
+            ["h", "character left"],
+            ["l", "character right"],
+            ["w", "next word"],
+            ["b", "previous word"],
+        ]
+    );
+
+    key(&mut view, "f1");
+    assert_eq!(place(&mut view).0, left.0, "back in the document");
+    assert!(
+        ok(&mut view, "view.cursor", json!({})).get("col").is_none(),
+        "the mode was left by the jump"
+    );
+    assert_eq!(ran(&mut view, "w"), ["pane.focus direction=next"]);
+}
