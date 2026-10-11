@@ -18,7 +18,7 @@ Manual acceptance checklist (on kitty → et → zellij → bash):
 
 - [x] `clip.copy` of a short text arrives in the local clipboard.
 - [x] `clip.copy` of 70 KB of text arrives whole.
-- [ ] `clip.copy` above the size cap reports that it refused or
+- [x] `clip.copy` above the size cap reports that it refused or
       truncated.
 - [ ] The same through tmux with `set-clipboard on`, and through
       mosh.
@@ -34,6 +34,12 @@ pasted; 70 000 bytes arrived (`DISPLAY=:0 xclip -o -selection
 clipboard | wc -c`). 200 000 bytes as a `text=` argument is refused
 by the shell (one argument holds at most 128 KiB on Linux): the cap
 is checked through `ctl --batch`, with the text on stdin.
+Above the cap: refused with `clip.too_large` (200 000 bytes, at most
+74 994) and the clipboard left as it was; with `truncate=true`,
+`{"bytes":74994,"truncated":true}` and 74 994 bytes arrived. mosh
+1.4.0 (`mosh localhost`, viewer and `ctl` in two mosh windows):
+`clip.copy` returned `{"bytes":8,"truncated":false}` and **nothing
+arrived**; not yet diagnosed.
 
 ## Design notes (apply to all stories)
 
