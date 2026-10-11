@@ -694,4 +694,38 @@ mod tests {
         assert_eq!(source.word_at(5), None, "the carriage return");
         assert_eq!(source.word_at(9), None, "the end of the text");
     }
+
+    #[test]
+    fn line_of_is_the_first_line_that_starts_in_the_range() {
+        let source = Source::new("ab\ncd\nef");
+        assert_eq!(source.line_of(0..0), 1, "the first line, an empty range");
+        assert_eq!(source.line_of(0..8), 1, "the first of several");
+        assert_eq!(source.line_of(1..4), 2, "a line starts inside");
+        assert_eq!(
+            source.line_of(1..3),
+            2,
+            "a line starts at the end, included"
+        );
+        assert_eq!(source.line_of(3..3), 2, "a line starts at the start");
+        assert_eq!(source.line_of(4..8), 3);
+    }
+
+    #[test]
+    fn line_of_is_the_line_the_range_starts_in_when_none_starts_in_it() {
+        let source = Source::new("ab\ncd\nef");
+        assert_eq!(
+            source.line_of(4..5),
+            2,
+            "inside a line, the next starts later"
+        );
+        assert_eq!(source.line_of(1..2), 1, "inside the first line");
+        assert_eq!(source.line_of(7..8), 3, "inside the last line");
+    }
+
+    #[test]
+    fn line_of_at_the_end_of_the_text_is_the_last_line() {
+        let source = Source::new("ab\ncd\nef");
+        assert_eq!(source.line_of(8..8), 3, "the end of the text");
+        assert_eq!(source.line_of(20..20), 3, "past the end of the text");
+    }
 }
