@@ -42,7 +42,8 @@ another profile. `--profile NAME`, repeatable, replaces it.
 Your own key bindings go in the user file under `[keys.<context>]`, one
 `"key notation" = "command string"` entry each, on top of the active
 profile. The contexts are `document`, `toc`, `dir`, `results`,
-`prompt`, `hints`, `ask`, `select` and `help`.
+`prompt`, `hints`, `ask`, `select`, `help` and `cursor` (the cursor
+mode, see Selecting with the keyboard).
 
 ```toml
 [keys.document]
@@ -68,8 +69,8 @@ it started with. Nothing watches the file; reloading is always explicit.
 opens the help. Its first screen is a key sheet: the keys that work
 where you opened it, one row per command with its first key and a short
 label, in groups (move, search, links and history, panes, select, view,
-session). Opened from the table of contents, the directory pane or a
-result list, that pane's own keys come first. The key shown is your own
+session). Opened from the table of contents, the directory pane, a
+result list or the cursor mode, the keys of that place come first. The key shown is your own
 binding when you made one, else the shortest way to type the command,
 without a modifier where there is one, the profile's before the base
 layer's. A key you bound to a command without a label is under `Other`.
@@ -128,6 +129,50 @@ a monochrome `TERM` such as `vt100`; `none` keeps the attributes without
 colour, even when piped. So `codeless render README.md --color=always |
 less -R` pages a coloured document, highlighted code included. In the
 viewer, `always` is the detected depth and `never` is `none`.
+
+## Selecting with the keyboard
+
+`V` selects whole lines from the cursor line: `j`, `k` and the other
+motions extend the selection, `y` copies it (`sel.yank
+target=selection`) and `esc` ends it. The keys are the document's
+otherwise (the `select` context), so `w` is still the next pane.
+
+To select by character, enter the **cursor mode**: `v` in the vi and
+emacs profiles, `esc v` in the less profile (`view.column
+enabled=true`). One character of the cursor line is drawn reversed, the
+column cursor, and the status line says `cursor`. While the mode lasts
+the keys resolve in the `cursor` context, the same in every profile:
+
+| Key | Does |
+|---|---|
+| `h`, `l` | a character left, right |
+| `w`, `b` | the next word, the previous word |
+| `e` | the end of the word |
+| `0`, `$` | the start, the end of the line (`0` after a digit is part of a count) |
+| `f` and a character, `F` and one | onto the next, the previous one on the line |
+| `t` and a character, `T` and one | to just before the next, just after the previous one |
+| `j`, `k` and the document's other motions | another line, keeping the column |
+| `v`, `space` | anchor a selection at the cursor; the status line says `select` |
+| `V` | select whole lines instead; the status line says `lines` |
+| `y`, `enter` | copy the selection and leave the mode |
+| `esc`, `q` | leave the mode; nothing is copied |
+
+A count goes before a motion (`3 w`). In the emacs profile `ctrl-f`,
+`ctrl-b`, `alt-f`, `alt-b`, `ctrl-a` and `ctrl-e` move as well,
+`ctrl-space` anchors and `alt-w` copies. Once anchored, every motion
+moves the other end of the selection, and the character under the
+cursor is part of it, whichever way you move. The cursor moves over
+what is drawn: never onto a line number, a frame, a table's separator
+or markup that is not shown, and what is copied is the source text
+between the two ends, as for a drag.
+
+Opening the prompt, giving a pane the focus and a jump (a link, a
+search match, the history, the help) leave the mode too, and end its
+selection. `f1` in the mode opens the help with the mode's keys first.
+Where the document binds `f`, `F`, `t` or `T` by itself (link hints and
+the table of contents in the vi profile, say), the character has to
+follow within the key timeout, 50 ms; after it the document's key runs.
+Your own bindings for the mode go under `[keys.cursor]`.
 
 ## Mouse
 
