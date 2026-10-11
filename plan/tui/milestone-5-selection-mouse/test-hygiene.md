@@ -44,3 +44,19 @@ that passes alone also passes in the full suite.
 * **Commands:** none.
 * **Depends on:** —
 * **Model:** sonnet.
+
+## As built
+
+* `Source::line_of`: three unit tests in `selection.rs` (a line starts
+  in the range, its end included; none does; the end of the text).
+  `cargo mutants` on it: 14 mutants, 14 caught.
+* `mouse_state.rs`: `viewing` takes its file from
+  `mouse_common::file`, a fresh directory per call. 0 failures in 50
+  runs before the change and 0 in 50 after (the race did not show on
+  a quiet machine).
+* `help.rs` `fit`: the two conditions are `View::dir_shown()` already
+  (`dir_current && focused(dir)`), so `fit` calls it; the mutant has
+  nothing to change. A test for `||` was tried and cannot fail: with a
+  directory in the area the mutant's extra `nav.back` and the help
+  that follows leave the same history. `cargo mutants` on `fit`: 7
+  mutants, 7 caught.
