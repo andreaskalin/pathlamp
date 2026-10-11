@@ -132,6 +132,15 @@ fn a_character_that_takes_no_cell_is_no_place_for_the_cursor() {
     assert_eq!(highlight(&view, 40, 12), vec![(1, 2)]);
     assert_eq!(at(&place(&mut view, 1, 1)), (1, 2, 2));
     assert_eq!(highlight(&view, 40, 12), vec![(1, 2)]);
+    // A zero-width space after the last letter: the letter is the last
+    // place of the line.
+    let mut view = selecting("ab\u{200b}\n\nabcdef\n", "doc.md", 40, 12);
+    assert_eq!(at(&place(&mut view, 1, 99)), (1, 2, 1));
+    assert_eq!(highlight(&view, 40, 12), vec![(2, 2)]);
+    place(&mut view, 3, 6);
+    let back = ok(&mut view, "view.cursor", json!({"line": 1}));
+    assert_eq!(at(&back), (1, 2, 1), "the sticky column finds the letter");
+    assert_eq!(highlight(&view, 40, 12), vec![(2, 2)]);
 }
 
 #[test]
