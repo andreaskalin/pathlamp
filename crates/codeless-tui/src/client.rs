@@ -27,7 +27,7 @@
 
 use std::collections::BTreeSet;
 use std::io;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use codeless_term::frame::{self, Frame};
 use codeless_term::mouse::{self, Reporting};
@@ -75,6 +75,17 @@ enum Output {
     Virtual(Record),
 }
 
+/// The last left click, for counting a multi-click.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LastClick {
+    /// When it happened, by the client's clock.
+    pub(crate) at: Duration,
+    /// The cell, as the gesture has it.
+    pub(crate) cell: (u16, u16),
+    /// Which click of a multi-click it was: 1, 2 or 3.
+    pub(crate) count: u8,
+}
+
 /// A front-end showing the view; see the module documentation.
 pub struct Client {
     caps: Caps,
@@ -88,6 +99,12 @@ pub struct Client {
     /// What the virtual client's clock says: it stands still until
     /// [`Client::advance_clock`].
     virtual_time: Duration,
+    /// When the client was made: the terminal client's clock counts
+    /// from here.
+    started: Instant,
+    /// The last left click while the next one may still be part of its
+    /// multi-click.
+    pub(crate) last_click: Option<LastClick>,
 }
 
 impl Client {
@@ -99,6 +116,8 @@ impl Client {
             shown: None,
             virtual_mouse: true,
             virtual_time: Duration::ZERO,
+            started: Instant::now(),
+            last_click: None,
         }
     }
 
@@ -110,6 +129,8 @@ impl Client {
             shown: None,
             virtual_mouse: true,
             virtual_time: Duration::ZERO,
+            started: Instant::now(),
+            last_click: None,
         }
     }
 
@@ -124,6 +145,16 @@ impl Client {
     /// client's clock is the real one.
     pub fn advance_clock(&mut self, by: Duration) {
         self.virtual_time += by;
+    }
+
+    /// The client's clock: time since it was made for the terminal
+    /// client, and what [`Client::advance_clock`] has made it for the
+    /// virtual one.
+    pub(crate) fn now(&self) -> Duration {
+        match self.output {
+            Output::Terminal => self.started.elapsed(),
+            Output::Virtual(_) => self.virtual_time,
+        }
     }
 
     /// What the mouse is doing, for the status line: the terminal's own

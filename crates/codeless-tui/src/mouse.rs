@@ -65,6 +65,7 @@ use codeless_term::mouse::Reporting;
 use serde_json::{Value, json};
 
 use crate::Client;
+use crate::client::LastClick;
 use crate::view::{DocView, ViewState, line_width, run_width};
 use crate::{dir_pane, history};
 
@@ -442,8 +443,17 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
         session,
         ran: Vec::new(),
         full: None,
+        left: false,
+    };
+    let count = match gesture {
+        Mouse::Click { col, row, .. } => counted(run.client, (col, row)),
+        _ => {
+            run.client.last_click = None;
+            0
+        }
     };
     match gesture {
+        Mouse::Click { col, row, .. } if count > 1 => multi_click(&mut run, (col, row), count),
         Mouse::Click { .. } if run.view().area().selection.is_some() => {
             run.run("sel.clear", json!({}));
         }
@@ -458,6 +468,9 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
             }
         }
     }
+    if run.left {
+        run.client.last_click = None;
+    }
     run.tell();
     run.full
 }
@@ -470,6 +483,8 @@ struct Gesture<'a> {
     ran: Vec<Ran>,
     /// `None` until a command ran; then whether a full present is owed.
     full: Option<bool>,
+    /// A link was followed and the view left the document it was on.
+    left: bool,
 }
 
 impl Gesture<'_> {
@@ -502,6 +517,40 @@ impl Gesture<'_> {
     fn tell(&mut self) {
         let ran = std::mem::take(&mut self.ran);
         FrontEnd::keys_ran(self.client, self.session, &ran);
+    }
+}
+
+/// Which click of a multi-click the left click at `cell` is, from the
+/// client's clock: the one after the last if that was at the same cell
+/// no longer than [`MULTI_CLICK_INTERVAL`] ago and not the third,
+/// else the first. Remembers it. A click is never waited for: the
+/// first one acts at once.
+fn counted(client: &mut Client, cell: (u16, u16)) -> u8 {
+    let at = client.now();
+    let count = match client.last_click {
+        Some(last)
+            if last.cell == cell
+                && last.count < 3
+                && at.saturating_sub(last.at) <= MULTI_CLICK_INTERVAL =>
+        {
+            last.count + 1
+        }
+        _ => 1,
+    };
+    client.last_click = Some(LastClick { at, cell, count });
+    count
+}
+
+/// The second and third click of a multi-click select the word under
+/// the cell and the source line ([`click_range`]), as a drag selects,
+/// and copy it as the release of a drag does. The first click has done
+/// its part; a cell that shows nothing of the source changes nothing.
+fn multi_click(run: &mut Gesture<'_>, at: (u16, u16), count: u8) {
+    let Some(range) = click_range(run.view(), at, count) else {
+        return;
+    };
+    if set_selection(run, &range) && copies_on_select(run.session) {
+        copy_selection(run);
     }
 }
 
@@ -594,7 +643,13 @@ fn select(run: &mut Gesture<'_>, from: (u16, u16), to: (u16, u16)) -> bool {
     let Some(range) = drag_range(view, from, to) else {
         return false;
     };
-    if view.area().selected().as_ref() == Some(&range) {
+    set_selection(run, &range)
+}
+
+/// Makes `range` the selection with `sel.set`, unless it is already.
+/// Returns whether it is the selection now.
+fn set_selection(run: &mut Gesture<'_>, range: &Range<usize>) -> bool {
+    if run.view().area().selected().as_ref() == Some(range) {
         return true;
     }
     let range = json!({ "start": { "offset": range.start }, "end": { "offset": range.end } });
@@ -682,7 +737,8 @@ fn follow(run: &mut Gesture<'_>, link: String, line: usize) {
     run.tell();
     // The view stayed on the document: the cursor goes to the focused
     // link's line, where moving the focus with the keyboard has it.
-    if run.session.generation() == generation {
+    run.left = run.session.generation() != generation;
+    if !run.left {
         run.run_quietly("view.cursor", json!({ "line": line }));
     }
 }
