@@ -17,6 +17,7 @@
 //! * `external`: the external URL policy, what following a link to an
 //!   external URL does (`nav.external_open`), and `view.answer`.
 //! * `cursor`: `view.cursor`, the current line.
+//! * `column`: the column cursor, `view.column`, and its highlight.
 //! * `selection`: `sel.*`, selecting with the keyboard, and its highlight.
 //! * [`mouse`]: what is at a cell of the screen, and the commands a
 //!   click or a wheel tick there stands for.
@@ -42,6 +43,7 @@
 
 mod breadcrumbs;
 pub mod client;
+mod column;
 mod cursor;
 mod dir_pane;
 mod external;

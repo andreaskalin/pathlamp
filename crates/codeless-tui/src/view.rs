@@ -30,6 +30,8 @@
 //! a cursor line ([`crate::cursor`]) in the layout, separate from the
 //! top line, drawn with the `cursor.line` overlay of the theme: its
 //! modifiers are merged on top of the style each run of the line has.
+//! The column cursor ([`crate::column`]), while it is on, is drawn over
+//! the cells of one character of that line.
 //!
 //! [`render`] is the one renderer: the terminal client and the virtual
 //! client both draw its buffer, and `view.render` returns its text.
@@ -209,6 +211,9 @@ pub(crate) struct DocView {
     /// The current line, as a layout line counted from 0. The cursor
     /// commands and the motions move it.
     pub(crate) cursor: usize,
+    /// The column cursor, while it is on: the source offset it was last
+    /// placed at ([`crate::column`]).
+    pub(crate) column: Option<usize>,
     /// The path the document was opened with, for the status line.
     pub(crate) path: Option<String>,
     /// The candidate URI of each of the document's links that has one,
@@ -248,6 +253,7 @@ impl DocView {
         show_document!(self, document, glyphs);
         self.identity = None;
         self.options.block_modes.clear();
+        self.column = None;
         self.restart();
         Ok(())
     }
@@ -334,6 +340,7 @@ impl DocView {
         self.identity = None;
         self.text = None;
         self.selection = None;
+        self.column = None;
         self.path = None;
         self.uris.clear();
         self.top = 0;
@@ -991,6 +998,7 @@ pub fn follow(session: &mut Session) {
             if another {
                 shown.options.block_modes.clear();
                 shown.selection = None;
+                shown.column = None;
             }
             show_document!(shown, document, glyphs);
             shown.restart();
@@ -1175,6 +1183,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     let buffer = &mut screen.buffer;
     crate::search_marks::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::selection::paint(view, buffer, left, size.height.saturating_sub(1));
+    crate::column::paint(view, buffer, left, size.height.saturating_sub(1));
     if size.height > 0 {
         crate::status::draw(view, buffer, size.height - 1);
         crate::external::draw(view, buffer, size.height - 1);
@@ -1284,6 +1293,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::wrap::register(registry)?;
     crate::redraw::register(registry)?;
     crate::cursor::register(registry)?;
+    crate::column::register(registry)?;
     crate::selection::register(registry)?;
     crate::yank::register(registry)?;
     crate::link::register(registry)?;

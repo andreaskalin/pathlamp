@@ -82,6 +82,11 @@ impl Source {
         }
     }
 
+    /// The whole text.
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+
     fn len(&self) -> usize {
         self.text.len()
     }
@@ -108,6 +113,19 @@ impl Source {
             .or_else(|| text.strip_suffix(['\n', '\r']))
             .unwrap_or(text);
         Some(span.start..span.start + ended.len())
+    }
+
+    /// The line, from 1, that a layout line whose source is `range`
+    /// stands for when it draws nothing of it: the first line that
+    /// starts in the range, its end included, else the line the range
+    /// starts in. A table's divider, whose range reaches from the end of
+    /// the header's cells to the first row's, is the delimiter line.
+    pub(crate) fn line_of(&self, range: Range<usize>) -> usize {
+        let next = self.starts.partition_point(|&start| start < range.start);
+        match self.starts.get(next) {
+            Some(&start) if start <= range.end => next + 1,
+            _ => self.line_index(range.start.min(self.len())) + 1,
+        }
     }
 
     /// The grapheme cluster `offset` is in, which may start before it;
@@ -170,15 +188,17 @@ impl Source {
         self.cluster(a.min(b)).start..self.cluster(a.max(b)).end
     }
 
-    /// The 1-based line and column (in characters) of `offset`.
-    fn position(&self, offset: usize) -> Pos {
+    /// The 1-based line of `offset` and its column in characters.
+    pub(crate) fn line_col(&self, offset: usize) -> (usize, usize) {
         let index = self.line_index(offset);
         let start = self.starts[index];
-        Pos {
-            offset,
-            line: index + 1,
-            col: self.text[start..offset].chars().count() + 1,
-        }
+        (index + 1, self.text[start..offset].chars().count() + 1)
+    }
+
+    /// The 1-based line and column (in characters) of `offset`.
+    fn position(&self, offset: usize) -> Pos {
+        let (line, col) = self.line_col(offset);
+        Pos { offset, line, col }
     }
 
     /// The offset a position names, or why it names none.

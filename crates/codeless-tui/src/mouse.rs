@@ -293,7 +293,7 @@ fn place(view: &ViewState, (col, row): (u16, u16)) -> Option<(usize, usize)> {
 /// block's frame, or a table's rule. A line of a frame that has code
 /// between its borders has a run of the code's class, and an empty line
 /// has no run.
-fn markup_only(line: &Line) -> bool {
+pub(crate) fn markup_only(line: &Line) -> bool {
     !line.runs.is_empty()
         && line.runs.iter().all(|run| {
             matches!(

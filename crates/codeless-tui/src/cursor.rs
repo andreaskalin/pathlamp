@@ -8,6 +8,12 @@
 //! cursor `margin` lines from the top and the bottom of the document
 //! rows (`ViewState::set_margin`, default 2), and no further than the
 //! ends of the document.
+//!
+//! `col` places the column cursor ([`crate::column`]) on a character of
+//! the line and turns it on. While the column cursor is on, the result
+//! also has its `col` and `offset`, and `line` is the source line the
+//! cursor's character is on: a layout line may show several source
+//! lines joined, and the column is counted on one.
 
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use schemars::JsonSchema;
@@ -23,16 +29,24 @@ struct CursorParams {
     line: Option<i64>,
     /// The column, from 1, in characters of the source line: places the
     /// column cursor and turns it on.
-    #[allow(dead_code)]
     col: Option<i64>,
 }
 
 #[derive(Serialize, JsonSchema)]
 struct CursorResult {
-    /// The source line, from 1, that the cursor's layout line starts on.
+    /// The source line, from 1, that the cursor's layout line starts on;
+    /// with the column cursor on, the one its character is on.
     line: usize,
     /// The cursor's layout line, counted from 0.
     index: usize,
+    /// The column cursor's column on `line`, from 1, in characters;
+    /// only while the column cursor is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    col: Option<usize>,
+    /// The column cursor's offset in bytes from the start of the text;
+    /// only while the column cursor is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offset: Option<usize>,
 }
 
 /// Registers `view.cursor`.
@@ -45,23 +59,37 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Sets the current line to source line `line` (from 1; the \
              nearest line of the document when outside it) and scrolls the \
              viewport only as far as the scroll margin needs, or only \
-             reports it without `line`. Returns the source line and the \
-             layout line (from 0). Error 1006 (view.no_client) when no \
-             client is attached.",
+             reports it without `line`. `col` (from 1, in characters of \
+             the source line; of the current line without `line`) places \
+             the column cursor on that character and turns it on: a \
+             character that is not drawn (markup, or past the end of the \
+             line) is the nearest drawn one. Returns the source line and \
+             the layout line (from 0), and while the column cursor is on \
+             (`view.column`) its `col` and its `offset` in bytes of the \
+             text. Error 1006 (view.no_client) when no client is attached.",
         ),
         |view: &mut ViewState, p: CursorParams| {
             let rows = view.active_rows()?;
-            if let Some(line) = p.line {
-                let line = usize::try_from(line.max(1)).unwrap_or(usize::MAX);
+            let from_one = |value: i64| usize::try_from(value.max(1)).unwrap_or(usize::MAX);
+            if p.line.is_some() || p.col.is_some() {
                 let shown = view.active_mut();
-                let line = line.min(shown.source_lines.max(1));
-                shown.cursor = first_layout_line(&shown.layout, line);
+                let line = p.line.map_or_else(
+                    || shown.current_line(),
+                    |line| from_one(line).min(shown.source_lines.max(1)),
+                );
+                match p.col {
+                    Some(col) => shown.place_column(line, from_one(col)),
+                    None => shown.cursor = first_layout_line(&shown.layout, line),
+                }
                 view.reveal_cursor(rows);
             }
             let shown = view.active();
+            let place = shown.column_place();
             Ok::<_, Error>(CursorResult {
-                line: shown.cursor_source_line().unwrap_or(1),
+                line: shown.current_line(),
                 index: shown.cursor,
+                col: place.map(|place| place.col),
+                offset: place.map(|place| place.offset),
             })
         },
     )

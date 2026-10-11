@@ -1,0 +1,291 @@
+//! The column cursor: `view.column`, where the cursor stands, and its
+//! highlight.
+//!
+//! The column cursor is one character of the cursor line. Like the
+//! selection it lives in source positions: the view keeps the source
+//! offset it was last placed at ([`DocView::column`]), the start of a
+//! unit the layout draws, and layout's position map says which cells
+//! show it. So it is never on a gutter, a frame, a table's separator or
+//! the space after a line, which show no source, nor on markup that is
+//! not drawn.
+//!
+//! * **Places.** The cursor stands on a unit of the position map that is
+//!   at least one cell wide, on a line that does not draw markup only
+//!   ([`markup_only`]) and is not all rule: the cells of the top and
+//!   the bottom of a code block's frame show the fence and those of a
+//!   thematic break its dashes, and that is no text.
+//! * **Sticky column.** The display column of the place the cursor was
+//!   last put at is its column. When the cursor line moves, the cursor
+//!   is on the unit of the new line at that column, or the nearest one
+//!   left of it, or the first one: [`DocView::column_place`] reads it
+//!   from the offset kept, the layout and the cursor line, so nothing
+//!   has to follow the motions, and coming back to the line the cursor
+//!   was put on finds it where it was. Laid out at another width the
+//!   offset is the same character, at whatever column it has then.
+//! * **Nothing drawn.** A line with no place (an empty line, a rule, a
+//!   frame row) has no column: the cursor is at the start of its source
+//!   line, column 1, and no cell is drawn for it.
+//! * **Columns** are counted in characters (Unicode scalar values) of
+//!   the source line, from 1, as the selection counts them.
+//!
+//! The cursor belongs to the view that shows the session's current
+//! document ([`ViewState::active`]), as the cursor line does; it is
+//! drawn in the document area only.
+
+use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_layout::LineUnit;
+use ratatui::buffer::Buffer;
+use ratatui::style::Modifier;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::motion::first_layout_line;
+use crate::mouse::markup_only;
+use crate::style::{cell_style, overlaid, theme_style};
+use crate::view::{DocView, ViewState};
+
+/// Where the column cursor stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Place {
+    /// The source line, from 1.
+    pub(crate) line: usize,
+    /// The column on it, from 1, in characters.
+    pub(crate) col: usize,
+    /// The source offset: the start of the unit the cursor is on, or of
+    /// the source line when the cursor line draws nothing.
+    pub(crate) offset: usize,
+    /// Whether the cursor is on a unit, which is drawn.
+    drawn: bool,
+}
+
+impl DocView {
+    /// The places of layout line `index`, in column order: the units a
+    /// column cursor may stand on. A line that draws markup only has
+    /// none, and neither has a line that is all rule (a thematic
+    /// break), whose cells show the markup it stands for.
+    fn places(&self, index: usize) -> impl Iterator<Item = LineUnit> + '_ {
+        let text = self.layout.lines.get(index).is_some_and(|line| {
+            !markup_only(line) && line.runs.iter().any(|run| run.class != "rule")
+        });
+        self.layout
+            .map
+            .units(index)
+            .filter(move |unit| text && unit.width > 0)
+    }
+
+    /// The place of layout line `index` at display column `col`, or the
+    /// nearest one left of it, or the first one; `None` for a line that
+    /// has no place.
+    fn place_at(&self, index: usize, col: usize) -> Option<LineUnit> {
+        let mut places = self.places(index);
+        let first = places.next()?;
+        Some(
+            places
+                .take_while(|unit| unit.col <= col)
+                .last()
+                .unwrap_or(first),
+        )
+    }
+
+    /// The display column of the place that shows `offset`; 0 when no
+    /// place does (the start of a line that draws nothing).
+    fn sticky(&self, offset: usize) -> usize {
+        self.layout
+            .map
+            .to_cell(offset)
+            .and_then(|cell| self.places(cell.line).find(|unit| unit.offset == offset))
+            .map_or(0, |unit| unit.col)
+    }
+
+    /// Where the column cursor is on a cursor line that has no place:
+    /// at the start of the source line that layout line stands for
+    /// (`Source::line_of`), in column 1.
+    fn no_place(&self) -> Place {
+        let found = || {
+            let source = self.text.as_ref()?;
+            let shown = &self.layout.lines.get(self.cursor)?.source;
+            let line = source.line_of(shown.start.offset..shown.end.offset);
+            Some((line, source.line_text(line)?.start))
+        };
+        let (line, offset) = found().unwrap_or((1, 0));
+        Place {
+            line,
+            col: 1,
+            offset,
+            drawn: false,
+        }
+    }
+
+    /// Where the column cursor stands, while it is on: on the place of
+    /// the cursor line at the column it was last put at (see the module
+    /// docs), or at the start of a line that has no place.
+    pub(crate) fn column_place(&self) -> Option<Place> {
+        let sticky = self.sticky(self.column?);
+        let place = self
+            .place_at(self.cursor, sticky)
+            .zip(self.text.as_ref())
+            .map(|(unit, source)| {
+                let (line, col) = source.line_col(unit.offset);
+                Place {
+                    line,
+                    col,
+                    offset: unit.offset,
+                    drawn: true,
+                }
+            });
+        Some(place.unwrap_or_else(|| self.no_place()))
+    }
+
+    /// The source line, from 1, the cursor is on: the one the column
+    /// cursor's character is on while it is on, else the one the
+    /// cursor's layout line starts on; 1 while there is no document.
+    pub(crate) fn current_line(&self) -> usize {
+        self.column_place().map_or_else(
+            || self.cursor_source_line().unwrap_or(1),
+            |place| place.line,
+        )
+    }
+
+    /// Turns the column cursor on, on the first place of the cursor
+    /// line. One that is on already stays where it is.
+    fn column_on(&mut self) {
+        if self.column.is_none() {
+            let first = self.places(self.cursor).next();
+            self.column = Some(first.map_or_else(|| self.no_place().offset, |unit| unit.offset));
+        }
+    }
+
+    /// Puts the column cursor on the place that shows character `col`
+    /// (from 1) of source line `line` (from 1, a line of the document),
+    /// turns it on and moves the cursor line to the layout line of that
+    /// place. A character that is not drawn (markup, or one past the end
+    /// of the line) is the nearest place of the line, counted in source
+    /// characters, and of two as near the one after it; a line with no
+    /// place has the cursor at its start.
+    pub(crate) fn place_column(&mut self, line: usize, col: usize) {
+        let first = first_layout_line(&self.layout, line);
+        self.cursor = first;
+        let Some(source) = &self.text else { return };
+        let span = source.line_text(line).unwrap_or(0..0);
+        let text = source.text();
+        let target = text[span.clone()]
+            .char_indices()
+            .nth(col.saturating_sub(1))
+            .map_or(span.end, |(at, _)| span.start + at);
+        // The layout lines that show the source line follow one another.
+        let rows = (first..self.layout.lines.len()).take_while(|&index| {
+            index == first || self.layout.lines[index].source.start.offset < span.end
+        });
+        let (mut before, mut after) = (None, None);
+        for index in rows {
+            for unit in self.places(index).filter(|u| span.contains(&u.offset)) {
+                let found = Some((unit.offset, index));
+                if unit.offset <= target && before < found {
+                    before = found;
+                } else if unit.offset > target && after.is_none_or(|a| found < Some(a)) {
+                    after = found;
+                }
+            }
+        }
+        let map = &self.layout.map;
+        let shown = map.to_cell(target).and_then(|cell| map.to_source(cell));
+        let chars = |from: usize, to: usize| text[from..to].chars().count();
+        let nearest = match (before, after) {
+            (Some(b), _) if shown == Some(b.0) => Some(b),
+            (Some(b), Some(a)) if chars(b.0, target) < chars(target, a.0) => Some(b),
+            (b, a) => a.or(b),
+        };
+        self.column = Some(nearest.map_or(span.start, |(offset, _)| offset));
+        if let Some((_, index)) = nearest {
+            self.cursor = index;
+        }
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ColumnParams {
+    /// Whether the column cursor is on. Omitted: flips it.
+    enabled: Option<bool>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ColumnResult {
+    /// Whether the column cursor is on now.
+    enabled: bool,
+    /// The source line, from 1, the cursor is on; only while it is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<usize>,
+    /// The cursor's column on that line, from 1, in characters; only
+    /// while it is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    col: Option<usize>,
+    /// The cursor's offset in bytes from the start of the text; only
+    /// while it is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offset: Option<usize>,
+}
+
+/// Registers `view.column`.
+pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register_with_state(
+        CommandSpec::new(
+            "view.column",
+            Layer::View,
+            Stability::Unstable,
+            "Turns the column cursor on with `enabled` true, off with false, \
+             or flips it without. Turned on, it stands on the first \
+             character drawn of the cursor line; one that is on already \
+             stays where it is. Turned off, a selection is cleared as by \
+             `sel.clear`. Returns `enabled`, and while it is on the source \
+             `line` (from 1), the `col` on it (from 1, in characters) and \
+             the `offset` (in bytes of the text) the cursor is on: a line \
+             that draws no character has `col` 1 and the offset of its \
+             start. Error 1006 (view.no_client) when no client is attached.",
+        ),
+        |view: &mut ViewState, p: ColumnParams| {
+            view.client_size()?;
+            let enabled = p.enabled.unwrap_or(view.active().column.is_none());
+            if enabled {
+                view.active_mut().column_on();
+            } else {
+                view.active_mut().column = None;
+                view.area_mut().selection = None;
+            }
+            let place = view.active().column_place();
+            Ok::<_, Error>(ColumnResult {
+                enabled,
+                line: place.map(|place| place.line),
+                col: place.map(|place| place.col),
+                offset: place.map(|place| place.offset),
+            })
+        },
+    )
+}
+
+/// Draws the column cursor over the document rows already in `buffer`:
+/// the document starts at column `left`, `rows` rows from row 0. The
+/// cells of the unit the cursor is on get the `cursor` overlay of the
+/// theme (reverse) on top of the style they have. A cell that is
+/// reversed already, by a search mark or the selection, would not show
+/// it: there the cell stays reversed and its underline and its bold are
+/// flipped, the bold for a terminal that draws no underline.
+pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16) {
+    let Some(place) = view.area().column_place().filter(|place| place.drawn) else {
+        return;
+    };
+    let overlay = view.theme.resolve("cursor");
+    crate::search_marks::paint_cells(
+        view,
+        buffer,
+        left,
+        rows,
+        |offset| offset == place.offset,
+        |cell| {
+            let reversed = cell.modifier.contains(Modifier::REVERSED);
+            cell.set_style(cell_style(&overlaid(theme_style(cell), &overlay)));
+            if reversed && overlay.reverse {
+                cell.modifier.toggle(Modifier::BOLD | Modifier::UNDERLINED);
+            }
+        },
+    );
+}
