@@ -22,7 +22,9 @@ use std::path::Path;
 
 use codeless_command::Error;
 use codeless_core::Session;
-use codeless_layout::{Glyphs, LayoutOptions, Line, TokenSpan, apply_tokens, layout, render_plain};
+use codeless_layout::{
+    Glyphs, Layout, LayoutOptions, Line, TokenSpan, apply_tokens, layout, render_plain,
+};
 use codeless_model::{Document, DocumentKind, LinkKind};
 use codeless_term::{Background, Caps, GlyphSet, hyperlink, sgr};
 use codeless_theme::Theme;
@@ -107,6 +109,9 @@ pub fn render_file_styled(
         .collect();
     let options = layout_options(session)?;
     let mut laid_out = layout(&document, width, &options, glyphs);
+    if document.kind == DocumentKind::Source && !tokens.is_empty() {
+        code_runs(&mut laid_out);
+    }
     apply_tokens(&mut laid_out, &tokens, options.width);
     let theme = Theme::builtin(match caps.background {
         Background::Dark => "dark",
@@ -132,6 +137,18 @@ pub fn render_file_styled(
             sgr::line_linked(&runs, caps)
         })
         .collect())
+}
+
+/// Makes the text of a highlighted source document's lines code, which
+/// is what [`apply_tokens`] puts token classes on: a source file is all
+/// code, and the layout gives its lines the class of plain text. A file
+/// with nothing highlighted keeps them.
+fn code_runs(laid_out: &mut Layout) {
+    for run in laid_out.lines.iter_mut().flat_map(|line| &mut line.runs) {
+        if run.class == "text" {
+            run.class = "code.block".to_owned();
+        }
+    }
 }
 
 /// The token spans of a `doc.progressed` event's `tokens`.
