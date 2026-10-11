@@ -218,6 +218,16 @@ do, through the same commands:
   selection stays; if the copy is refused, the status line says why
   and the selection stays too. A second drag replaces the selection,
   and with the option on copies again.
+* **A double click** selects the word under it and a **triple click**
+  the source line (the whole line of the source, not the screen row of
+  a wrapped line). Clicks count as one multi-click when they are on the
+  same cell and less than 400 ms apart; the first click does what a
+  click does, at once. A word is a run of letters, digits and `_`; on
+  punctuation or a space the double click selects that one character,
+  and on a gutter, a frame or below the last line it selects nothing.
+  The selection stands and is copied by `tui.copy_on_select` as a
+  drag's is. A double click on a link follows it with its first click
+  only.
 * **A click while a selection is active** ends it, and does nothing
   else: nothing is copied, no link is followed and the cursor stays.
   So does letting go on the cell you pressed on.

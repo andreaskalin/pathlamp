@@ -62,3 +62,31 @@ so that the mouse selects as it does in every terminal and editor.
 * **Commands:** none new (sel.set, sel.yank).
 * **Depends on:** copy-on-select.
 * **Model:** sonnet.
+
+## As built
+
+* The client counts the clicks: `Client` has a clock (`now()`: real
+  time since the client was made; the virtual client's stands still
+  until `Client::advance_clock`, the seam tests use instead of
+  sleeping) and remembers the last left click. `MouseEvent` and
+  `Mouse` are unchanged, and the loop has no clock.
+* A click is the 2nd or 3rd when the last left click was on the same
+  cell, at most `mouse::MULTI_CLICK_INTERVAL` (400 ms) before it, and
+  was not the 3rd; the 4th starts again as a first click. The interval
+  runs from the click before, not from the first. Wheel, motion and
+  drag gestures, and a link followed (the location moved), forget the
+  last click.
+* The word rule: `codeless-text` offers no word helper, so a word is a
+  run of grapheme clusters of one source line that start with an
+  alphanumeric character or `_` (a combining mark stays with its
+  letter); any other cluster is a word of its own. A line end, the end
+  of the text and a cell without source select nothing; so does a
+  triple click on an empty line.
+* `mouse::click_range(view, cell, count)` is the pure function (2 is
+  the word, 3 the line, otherwise `None`); the gesture sets it with
+  `sel.set` and copies by `copies_on_select` through `copy_selection`.
+  A triple click leaves the double click's selection in place (it is
+  not a click that clears it).
+* Tests: `tests/mouse_click_range.rs` (pure and the property),
+  `tests/mouse_click_select.rs` (gestures with the clock), and a PTY
+  test in `crates/codeless/tests/mouse_select.rs`.

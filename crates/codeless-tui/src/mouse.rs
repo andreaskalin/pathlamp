@@ -51,6 +51,15 @@
 //!   drag is kept here. A motion that leaves the range as it is runs
 //!   nothing, and so draws nothing. Dragging follows no link, moves no
 //!   cursor and scrolls nothing.
+//! * **A double click and a triple click** select the word under the
+//!   cell and the source line ([`click_range`]) with `sel.set`, and
+//!   copy as the release of a drag does. A click is the second or third
+//!   of a multi-click when the left button clicked the same cell no
+//!   more than [`MULTI_CLICK_INTERVAL`] before, by the client's clock
+//!   (`Client::now`), so the first click acts at once and nothing
+//!   waits for a second. A link followed by a click ends the count: the
+//!   next click is a click in the new document. Any other gesture ends
+//!   it too.
 //! * **A click while a selection is active** is `sel.clear`, wherever
 //!   it is, and nothing else: it copies nothing, follows no link and
 //!   moves no cursor.

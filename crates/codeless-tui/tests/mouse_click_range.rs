@@ -74,7 +74,18 @@ fn a_cell_that_shows_nothing_of_the_source_has_no_range() {
 
 fn word() -> impl Strategy<Value = &'static str> {
     prop::sample::select(vec![
-        "alpha", "beta", "é", "日本", "e\u{301}x", "x", "gamma_1", ",", "-", "(z9)", "..", "日",
+        "alpha",
+        "beta",
+        "é",
+        "日本",
+        "e\u{301}x",
+        "x",
+        "gamma_1",
+        ",",
+        "-",
+        "(z9)",
+        "..",
+        "日",
     ])
 }
 

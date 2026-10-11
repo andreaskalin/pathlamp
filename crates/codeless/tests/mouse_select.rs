@@ -214,3 +214,22 @@ fn a_click_on_one_cell_clears_a_selection_and_copies_nothing() {
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
 }
+
+#[test]
+fn two_quick_clicks_on_a_word_copy_it_and_a_third_selects_the_line() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "s5", true);
+    let click = "\x1b[<0;8;2M\x1b[<0;8;2m";
+
+    send(&harness, &format!("{click}{click}"));
+
+    assert_eq!(scratch.handed(), b"beta");
+    assert_eq!(scratch.selected("s5").as_deref(), Some("beta"));
+    send(&harness, click);
+    scratch.until(
+        || scratch.selected("s5").as_deref() == Some("alpha beta gamma"),
+        "the third click selects the line",
+    );
+    harness.send_keys("q").unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+}
