@@ -144,14 +144,18 @@ term.mouse = "never"
 
 or `--mouse=never` for one run. `codeless ctl term.mouse` reports
 whether reporting is on; `codeless ctl term.mouse enabled=false` turns
-it off in a running viewer.
+it off in a running viewer, and `toggle=true` flips it.
+
+The key `M` (the vi, emacs and less profiles) flips it, as `term.mouse
+toggle=true` does: release the mouse to select with the terminal's or
+zellij's own selection, press `M` again to take it back. In a session
+that has no mouse to flip (`--mouse=never`) the key does nothing.
 
 The status line shows the state, left of the position: `mouse` when
 reporting is on, `mouse off` when it has been released, and `no mouse`
 when the session cannot use the mouse at all (`--mouse=never`, the
 option above, or a terminal without mouse reporting). On a narrow
-terminal it is the first thing to go. There is no key for releasing the
-mouse yet.
+terminal it is the first thing to go.
 
 While reporting is on, the left button and the wheel do what the keys
 do, through the same commands:

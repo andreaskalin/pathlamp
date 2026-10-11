@@ -61,6 +61,21 @@ outside codeless, without restarting.
   1004 and 1006 from the key; `ctl term.mouse toggle=true` still
   reports them).
 
+* **As built (2026-10-11):** `term.mouse toggle=true` is
+  `!enabled()` then `set`, so the errors are `enabled=true`'s (1006 with
+  no terminal, 1004 `term.mouse_never`); `toggle` with `enabled` is
+  -32602 `term.mouse_toggle_and_enabled`. `M` is bound in vi, emacs
+  and less (`term.mouse toggle=true`, label `mouse on/off`, "record
+  view" last in View), `BUDGET` is 48. The client's `keys_ran` drops a
+  `term.mouse` failure of kind `term.mouse_never` or `term.no_terminal`
+  (`front_end.rs`), so the key neither sets a message nor clears one;
+  `term.io` is still shown. The virtual client has no `term.mouse` of
+  its own (the command is the binary's, over the entered terminal), so
+  the key's effect on the status line is tested in a PTY
+  (`crates/codeless/tests/mouse.rs`) and the swallowing on the virtual
+  client with stand-in commands (`crates/codeless-tui/tests/mouse_key.rs`).
+  The vi sheet at 80x24 still fits: the third column took the new row.
+
 ## Acceptance criteria
 
 - [ ] `term.mouse toggle=true` flips the state and returns it;
