@@ -207,7 +207,7 @@ fn two_cells_of_one_wide_character_are_a_drag_over_that_character_and_it_is_copi
     release(&mut view, (col, row), (col + 1, row));
 
     assert_eq!(copied(), ["日"]);
-    no_selection(&mut view);
+    assert_eq!(selected(&mut view).as_deref(), Some("日"));
 }
 
 #[test]

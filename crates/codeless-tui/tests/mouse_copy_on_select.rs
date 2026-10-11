@@ -14,11 +14,11 @@ use serde_json::json;
 
 const WORDS: &str = "alpha beta gamma delta\nsecond line here\nthird line ends\n";
 
-fn context(view: &mut EventLoop) -> String {
-    ok(view, "pane.list", json!({}))["context"]
-        .as_str()
-        .unwrap()
-        .to_owned()
+/// Whether the key context is `select`: `esc` is `sel.clear` there. It
+/// ends the selection, so this is asked last.
+fn in_select_context(view: &mut EventLoop) -> bool {
+    let fed = ok(view, "keys.feed", json!({"keys": "esc"}));
+    fed["dispatched"][0]["command"] == "sel.clear"
 }
 
 fn dragged() -> (EventLoop, Cell, Cell) {
@@ -36,7 +36,7 @@ fn by_default_a_release_after_a_drag_leaves_the_selection_and_copies_nothing() {
 
     assert_eq!(selected(&mut view).as_deref(), Some("beta g"));
     assert!(copied().is_empty(), "{:?}", copied());
-    assert_eq!(context(&mut view), "select");
+    assert!(in_select_context(&mut view));
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn y_copies_the_dragged_selection_once_and_ends_it() {
 
     assert_eq!(copied(), ["beta g"]);
     assert_eq!(selected(&mut view), None);
-    assert_ne!(context(&mut view), "select");
+    assert!(!in_select_context(&mut view));
 }
 
 #[test]
@@ -82,8 +82,8 @@ fn with_the_option_on_the_release_copies_once_says_how_much_and_keeps_the_select
 
     assert_eq!(copied(), ["beta g"]);
     assert_eq!(selected(&mut view).as_deref(), Some("beta g"));
-    assert_eq!(context(&mut view), "select");
     assert!(status(&mut view).contains("copied 6 bytes"), "{}", status(&mut view));
+    assert!(in_select_context(&mut view));
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn a_refused_copy_with_the_option_on_leaves_the_selection() {
 
     assert!(copied().is_empty());
     assert_eq!(selected(&mut view).as_deref(), Some("beta g"));
-    assert_eq!(context(&mut view), "select");
+    assert!(in_select_context(&mut view));
 }
 
 #[derive(Debug, Clone)]
