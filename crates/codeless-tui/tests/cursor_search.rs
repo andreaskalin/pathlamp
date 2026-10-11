@@ -357,3 +357,63 @@ fn outside_the_mode_a_search_does_not_turn_the_cursor_on() {
 
     assert!(!is_on(&mut view));
 }
+
+// ---- a cursor on a row that is not the first of its line ---------------
+
+/// Source lines (from 1): 1 `intro words`, 2 blank, 3 `## Heading here`
+/// (drawn with a spacer row above it), 4 blank, 5 a paragraph of one
+/// source line that wraps at 40 columns.
+const MARKDOWN: &str = "intro words\n\n## Heading here\n\nalpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon\n";
+
+fn markdown() -> EventLoop {
+    selecting(MARKDOWN, "doc.md", 40, 14)
+}
+
+/// The cursor's `(col, index, offset)` and the cells drawn reversed.
+fn state(view: &mut EventLoop) -> (Vec<serde_json::Value>, Vec<Cell>) {
+    let at = report(view);
+    let shown = vec![at["col"].clone(), at["index"].clone(), at["offset"].clone()];
+    (shown, highlight(view, 40, 14))
+}
+
+/// Puts the cursor on `pattern`'s match by a search, in the mode, and
+/// checks that nothing typed afterwards moves it, and that cancelling
+/// puts it back, the cell drawn where it was.
+fn holds(view: &mut EventLoop, line: u64, index: u64, pattern: &str) {
+    column_on(view);
+    search(view, pattern);
+    let at = report(view);
+    // The fixture: the row of the match is not the first layout row
+    // that starts at its source line (the spacer row above a heading,
+    // the first row of a wrapped line).
+    assert_eq!(
+        (at["line"].as_u64(), at["index"].as_u64()),
+        (Some(line), Some(index))
+    );
+    let before = state(view);
+    assert!(!before.1.is_empty(), "the cursor is drawn");
+
+    key(view, "/");
+    type_in(view, "zzzz");
+    assert_eq!(state(view), before, "typing what is not found");
+    key(view, "esc");
+    assert_eq!(state(view), before, "cancelling it");
+
+    key(view, "/");
+    type_in(view, "intro");
+    key(view, "esc");
+    assert_eq!(state(view), before, "cancelling what was found elsewhere");
+    assert!(is_on(view));
+}
+
+#[test]
+fn a_cursor_on_a_heading_under_its_spacer_row_stays_while_typing_and_after_cancelling() {
+    let mut view = markdown();
+    holds(&mut view, 3, 3, "Heading");
+}
+
+#[test]
+fn a_cursor_on_the_second_row_of_a_wrapped_line_stays_while_typing_and_after_cancelling() {
+    let mut view = markdown();
+    holds(&mut view, 5, 6, "kappa");
+}
