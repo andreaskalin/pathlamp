@@ -1,6 +1,6 @@
 //! Selecting with the mouse in the real viewer on a PTY: raw SGR press,
-//! motion and release reports written to the terminal select text and
-//! copy it on release, through the real `clip.copy` with a `command:`
+//! motion and release reports written to the terminal select text and,
+//! with `tui.copy_on_select` on, copy it on release, through the real `clip.copy` with a `command:`
 //! policy whose program writes its standard input to a file. Every wait
 //! has a timeout.
 
@@ -100,14 +100,21 @@ impl Drop for Scratch {
     }
 }
 
-fn view(scratch: &Scratch, session: &str) -> Harness {
+/// The viewer on the scratch file; `copying` turns `tui.copy_on_select`
+/// on for the run.
+fn view(scratch: &Scratch, session: &str, copying: bool) -> Harness {
     let policy = format!(
         "clipboard=command:{} {}",
         scratch.0.join("sink").display(),
         scratch.out().display()
     );
+    let copy = if copying {
+        "--set tui.copy_on_select=true"
+    } else {
+        ""
+    };
     let line = format!(
-        "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --set '{policy}' --session {session} '{}'",
+        "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --set '{policy}' {copy} --session {session} '{}'",
         scratch.0.display(),
         codeless().display(),
         scratch.0.join("words.txt").display()
@@ -137,14 +144,31 @@ const MOTION: &str = "\x1b[<32;9;2M\x1b[<32;12;2M";
 const RELEASE: &str = "\x1b[<0;12;2m";
 
 #[test]
-fn a_press_motion_and_release_written_to_the_terminal_copy_the_dragged_text() {
+fn with_the_option_on_a_press_motion_and_release_copy_the_dragged_text_and_keep_the_selection() {
     let scratch = Scratch::new();
-    let harness = view(&scratch, "s1");
+    let harness = view(&scratch, "s1", true);
 
     send(&harness, &format!("{PRESS}{MOTION}{RELEASE}"));
 
     assert_eq!(scratch.handed(), b"beta g");
-    scratch.until(|| scratch.selected("s1").is_none(), "the selection ends");
+    assert_eq!(scratch.selected("s1").as_deref(), Some("beta g"));
+    harness.send_keys("q").unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+}
+
+#[test]
+fn by_default_a_press_motion_and_release_copy_nothing_and_the_selection_stands() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "s4", false);
+
+    send(&harness, &format!("{PRESS}{MOTION}{RELEASE}"));
+
+    scratch.until(
+        || scratch.selected("s4").as_deref() == Some("beta g"),
+        "the selection stands",
+    );
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!scratch.out().exists(), "the clipboard program got text");
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
 }
@@ -152,7 +176,7 @@ fn a_press_motion_and_release_written_to_the_terminal_copy_the_dragged_text() {
 #[test]
 fn while_the_button_is_held_the_selection_follows_the_pointer_and_nothing_is_copied() {
     let scratch = Scratch::new();
-    let harness = view(&scratch, "s2");
+    let harness = view(&scratch, "s2", true);
 
     send(&harness, &format!("{PRESS}{MOTION}"));
 
@@ -174,7 +198,7 @@ fn while_the_button_is_held_the_selection_follows_the_pointer_and_nothing_is_cop
 #[test]
 fn a_click_on_one_cell_clears_a_selection_and_copies_nothing() {
     let scratch = Scratch::new();
-    let harness = view(&scratch, "s3");
+    let harness = view(&scratch, "s3", false);
     scratch.ok(
         "s3",
         "sel.set",
