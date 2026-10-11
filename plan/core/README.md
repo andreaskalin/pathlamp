@@ -91,7 +91,7 @@ Design stances:
   Demo: start with no configuration file, add a profile, then run
   `codeless run config.sources` to show where each value came from.
 
-* [x] **Milestone 4 — Development tooling** ([milestone-4-dev-tooling.md](milestone-4-dev-tooling.md)) — 4 pts
+* [ ] **Milestone 4 — Development tooling** ([milestone-4-dev-tooling.md](milestone-4-dev-tooling.md)) — 6 pts
   Hosted CI reproduced locally in its own image, and red commits
   checked by a command.
   Demo: `cargo xtask ci-container` passes both jobs; `cargo xtask red`
@@ -103,4 +103,4 @@ Design stances:
   Demo: a subscriber that stops reading; the server's memory stays
   flat and the subscriber sees a gap in `seq`.
 
-Total: 109 pts across 6 milestones.
+Total: 111 pts across 6 milestones.

@@ -76,13 +76,13 @@ their `Depends on:` lines allow.
 |---|---|---|---|---|
 | 1 | First light | A markdown file rendered as markless would, scrolled by keyboard, suspended with Ctrl-Z | 50 | 171 |
 | 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 45 | 182 |
-| 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 68 | 225 |
+| 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 70 | 227 |
 | 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; packages | 56 | 206 |
 | 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 25 | 107 |
 | 6 | Servers and web | Language servers, plugins, web client | 23 | 100 |
-| | **Total** | | **267** | **991** |
+| | **Total** | | **269** | **993** |
 
-The MVP is phases 1 to 3: 162 stories, 576 points.
+The MVP is phases 1 to 3: 164 stories, 578 points.
 
 Milestones per phase:
 
@@ -106,7 +106,7 @@ All tracks are fully broken out to story files.
 * [**Core**](core/README.md) — workspace and quality gates, text
   handling, the document model, the command dispatcher, the command
   line, sessions, the control socket, events, jobs, configuration.
-  6 milestones (0–5), 109 pts.
+  6 milestones (0–5), 111 pts.
 * [**Markdown**](markdown/README.md) — markdown to model, the layout
   engine, tables that reflow, highlighting, themes, live documents.
   5 milestones, 114 pts.
