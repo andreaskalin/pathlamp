@@ -693,6 +693,14 @@ fn opened_for_the_toc_its_own_keys_come_first_and_the_line_names_it() {
 fn a_sheet_over_the_budget_shows_whole_groups_says_so_and_keeps_user_bindings() {
     let mut session = Session::new();
     bind(&mut session, "document", "z", "term.suspend");
+    // Rows of the toc's own, enough to run the sheet over its budget.
+    for (keys, command) in [
+        ("y a", "doc.info"),
+        ("y b", "doc.text"),
+        ("y c", "doc.blocks"),
+    ] {
+        bind(&mut session, "toc", keys, command);
+    }
     call(&mut session, "help.open", json!({"context": "toc"}));
     let sheet = sheet(&mut session);
     let entries = sheet.iter().filter(|(key, _)| !key.is_empty()).count();
