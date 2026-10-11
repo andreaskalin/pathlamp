@@ -33,3 +33,7 @@ so that `xtask` does not carry a JSON parser of its own.
 * **Commands:** none.
 * **Depends on:** —
 * **Model:** haiku.
+* **As built (2026-10-11):** `external_packages` reads `cargo metadata`
+  with `serde_json::Value`; the hand-written parser and its two tests
+  are gone; `external_packages` gained two tests (names, malformed
+  input). `Cargo.lock` gains only `serde_json` in xtask's dependencies.
