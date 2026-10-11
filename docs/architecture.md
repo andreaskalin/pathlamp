@@ -336,6 +336,11 @@ Platforms:
   fall through to `document`, so motions work in them;
   `prompt`, `hints` and `ask` (a yes/no question is open; P44) fall
   through nowhere.
+- **The innermost context wins** (P48): keys typed are looked up in the
+  context in effect first, and its fallback is asked only for a key
+  sequence that the nearer context neither binds nor begins. So in
+  `cursor`, `f` begins `f <char>` and waits for the character; the
+  `f` of `document` is not a candidate there.
 - Layers, later wins: `base` → profile (`vi`, `emacs`, `less`) → user.
 - Profiles are data: TOML files in `crates/codeless-keymap/profiles/`,
   embedded in the binary.

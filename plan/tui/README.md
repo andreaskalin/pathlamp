@@ -156,11 +156,11 @@ Design stances:
   apart, a row number in the record view, the active profile shown.
   Demo: a wrapped table shows where each row starts; `x` says "row 3
   of 12"; the viewer names its profile.
-* [ ] **Milestone 11 — Cursor mode** ([milestone-11-cursor-mode.md](milestone-11-cursor-mode.md)) — 17 pts
+* [ ] **Milestone 11 — Cursor mode** ([milestone-11-cursor-mode.md](milestone-11-cursor-mode.md)) — 28 pts
   Phase 3, decided 2026-10-11 (P45): a mode entered on purpose with a
   column cursor, so that a keyboard selection is by characters and
   words and the document loses no key.
   Demo: `v`, `w`, `v`, `e` `e` `e`, `y` copies three words; `w` is
   "next pane" again.
 
-Total: 193 pts across 11 milestones.
+Total: 204 pts across 11 milestones.

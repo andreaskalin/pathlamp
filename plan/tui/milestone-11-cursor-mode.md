@@ -43,4 +43,11 @@ In order; each needs the one before it.
 * [x] [The cursor mode: anchor, extend, copy](milestone-11-cursor-mode/cursor-select.md) — 5 pts
 * [x] [The cursor starts where the reader is looking](milestone-11-cursor-mode/cursor-placement.md) — 2 pts
 
-Total: 17 pts
+From Andreas trying the mode (2026-10-11, P48); the first two can run
+side by side, the third needs the second:
+
+* [ ] [The innermost key context wins](milestone-11-cursor-mode/innermost-context.md) — 3 pts
+* [ ] [Selecting follows the rows on screen, and the text stays put](milestone-11-cursor-mode/rows-and-cursor.md) — 5 pts
+* [ ] [Searching moves the cursor in the cursor mode](milestone-11-cursor-mode/search-in-mode.md) — 3 pts
+
+Total: 28 pts

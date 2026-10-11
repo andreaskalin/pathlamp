@@ -42,13 +42,16 @@ Two targets of `view.goto` take a position, not a repetition:
 count replaces `value`. `target=line` with no `value` means the last
 line.
 
-Seven targets of `view.goto` move the column cursor (P45) and need it
+Eight targets of `view.goto` move the column cursor (P45, P48) and need it
 on (`view.column`); with it off they are error 1002 `view.no_column`.
-`char`, `word` (the start of the next or previous word) and `word_end`
-take `direction=next|prev` and `count`; `line_start` and `line_end`
-take neither; `find` and `till` take `value`, one character, and
-`direction`, and move onto it or next to it on the cursor's line (at
-the last one they do nothing). They move over what the view shows, a
+`char`, `word` (the start of the next or previous word), `word_end`
+and `row` (the row drawn below or above, keeping the column) take
+`direction=next|prev` and `count`; `line_start` and `line_end` take
+neither and go to the ends of the row the cursor is drawn on; `find`
+and `till` take `value`, one character, and `direction`, and move
+onto it or next to it on the cursor's row (at the last one they do
+nothing). A motion scrolls the view only when the cursor would leave
+it (P48). They move over what the view shows, a
 character at a time, never onto markup that is not drawn, and with a
 selection started they move its free end.
 
@@ -224,7 +227,7 @@ document, wherever the client draws it (P29).
 | `prompt.edit` | `action` (incl. `complete`, P42), `text?`, `direction?` | `text`, `cursor` | tui 4, line-editor |
 | `prompt.complete` | `line`, `cursor` | `prefix`, `candidates[]` | tui 4, completion |
 | `prompt.accept`, `prompt.abort` | — | — | tui 4, command-prompt |
-| `sel.start` | `mode=char\|line` | —; with the column cursor on, `mode=char` anchors at its character | tui 5, select-mode; tui 11, cursor-select |
+| `sel.start` | `mode=char\|line` | —; it turns the column cursor on if it is off, and anchors at its character (`char`) or at its row (`line`: whole rows as drawn, from the anchor's row to the cursor's) | tui 5, select-mode; tui 11, cursor-select |
 | `sel.extend` | `to` (a position) | the range | tui 5, select-mode |
 | `sel.set` | `range` | — | tui 5, select-mode |
 | `sel.get` | — | `range`, `text` (sanitised, as `doc.text` of the range) | tui 5, select-mode |

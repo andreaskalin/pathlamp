@@ -1,0 +1,90 @@
+# Selecting follows the rows on screen, and the text stays put
+
+As a reader selecting text with the keyboard or by clicking
+I want a line to be the row I see, the cursor to move while the text
+stays where it is, and the cursor to be visible wherever it stands
+so that selecting does not make the screen jump or take pieces of
+rows I did not mean.
+
+## Refinement
+
+* Found by Andreas trying the tui 5 demo and the cursor mode
+  (2026-10-11), decided the same day (P48). Paragraphs are drawn with
+  their source lines joined, so a source line is an arbitrary piece of
+  one or two rows: `V` marked part of a row and then jumped by several
+  source lines, a triple click took a fragment, `0` and `$` went to
+  places that were not the ends of anything seen. `j` and `k` are the
+  pager's scroll, so the text moved under the cursor and a selection's
+  start left the screen. On an empty line the cursor vanished.
+* **A line, when selecting, is a row as drawn.**
+  * `sel.start mode=line` selects whole rows: from the row the anchor
+    is drawn on to the row the cursor is drawn on, each in full (what
+    is copied is the source those rows show, from the first row's
+    first character to the last row's last, with the line end after
+    it when the row ends its source line).
+  * A triple click selects the row clicked.
+  * `view.goto target=line_start|line_end` go to the first and last
+    place of the cursor's row; `find` and `till` stay on that row.
+* **In the mode the cursor moves and the text stays.**
+  * New target `view.goto target=row direction=next|prev count`: the
+    column cursor goes to the row drawn below or above, keeping its
+    sticky column, over rows of the same source line too; a row with
+    nothing drawn is a row to stand on. `j`, `k` (and the arrows that
+    `document` binds to the line scroll) are bound to it in `cursor`,
+    in all three profiles.
+  * Every motion of the column cursor scrolls the view only when the
+    cursor would leave it, and then by as little as brings it back
+    (the scroll margin of the pager's cursor line does not apply in
+    the mode). Entering the mode scrolls nothing.
+  * `sel.start` turns the column cursor on if it is off: `V` from the
+    document enters the mode with the cursor's row selected. A
+    selection made with the mouse outside the mode is as it was
+    (context `select`, the pager's keys).
+* **The cursor is always visible**: on a row with nothing drawn (an
+  empty line; not a frame row or a rule, which `row` steps over) one
+  cell at the row's start is drawn as the cursor.
+* Stability is part of the behaviour and is tested as such: see the
+  criteria on what does not move.
+* The orchestrator walks through the result in a real terminal
+  (`tmux`) before the story is ticked: select three rows with `V j j`,
+  select words across two rows, on `docs/architecture.md` at 80x24.
+* Contract rows are written (`docs/command-signatures.md`: the eight
+  targets, `sel.start`).
+
+## Acceptance criteria
+
+- [ ] `V` on a row of a joined paragraph selects exactly that row
+      (`sel.get`'s text is what the row shows, by `doc.text`); each
+      `j` adds exactly one row and each `k` takes one back; the
+      highlight covers whole rows and nothing else.
+- [ ] While rows are added with `j` from the middle of the screen, the
+      screen row the selection started on does not change
+      (`view.info`'s top is constant) until the cursor would pass the
+      last row of the view; then the view moves by one row per `j`.
+- [ ] A triple click selects the row clicked, in a joined paragraph,
+      a wrapped code line and a table row.
+- [ ] `0` and `$` in the mode go to the first and last character of
+      the cursor's row; `f`/`t` do not leave the row.
+- [ ] `view.goto target=row` keeps the sticky column over rows of
+      different lengths and over an empty line, where the cursor is
+      drawn as one cell; with the column off it is 1002
+      `view.no_column`.
+- [ ] `h l w b e` at the edges of the view scroll by what brings the
+      cursor back and no more; entering the mode with `v` or `V`
+      leaves `view.info`'s top as it was.
+- [ ] Outside the mode `j`, `k` and a mouse selection behave as
+      before (the pager's tests pass untouched).
+- [ ] Property test: for any document, width and sequence of the
+      mode's motions, the cursor's cell is inside the view after every
+      step, and the view's top changes only on a step whose cursor
+      would otherwise have been outside it.
+
+## Execution notes
+
+* **Crates:** codeless-tui (`column.rs`, `column_motion.rs`,
+  `selection.rs`, `mouse.rs` for the triple click, the view's
+  scrolling); codeless-keymap (profiles and labels for `row`).
+* **Commands:** view.goto (target `row`; `line_start`, `line_end`,
+  `find`, `till` by the row), sel.start (rows; turns the column on).
+* **Depends on:** cursor-placement, click-select.
+* **Model:** opus.
