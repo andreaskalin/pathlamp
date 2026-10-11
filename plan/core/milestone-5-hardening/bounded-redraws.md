@@ -31,6 +31,25 @@ so that a script driving it cannot make it grow without bound.
   test shows growth that the record does not explain, stop and
   report.
 
+* As built:
+  * `REDRAW_RECORD_BOUND` = 256 (exported from `codeless-tui`): about
+    230 kB at the observed 0.9 kB per redraw; every test that reads
+    the record sees fewer than 256 redraws, so none changed.
+  * `Client::redraws()` is still a slice, now the latest at most 256;
+    `Client::redraw_count()` is the number made in all (0 for the
+    terminal client). A frame without changes is not a redraw and is
+    not counted.
+  * Measured on a release build, 100 000 changing `view.goto` through
+    `ctl --batch`: 17.2 MB to 105.7 MB before, 17.1 MB to 18.6 MB
+    after. The record explains the growth.
+  * The third criterion is met in process, not over the socket: a
+    socket run of 50 000 `view.goto` takes 250 s with a debug server
+    (0.7 ms each even in release, 70 s for 100 000), too slow for a
+    test, and no command shows the record's size. The test drives the
+    event loop with 5 000 `view.goto` as `serve --headless` does, and
+    asserts the bound and the count
+    (`tests/redraw_record.rs`).
+
 ## Acceptance criteria
 
 - [ ] A virtual client that has redrawn many times more often than
