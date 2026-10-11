@@ -68,6 +68,7 @@ document = [
     ["ctrl-z", "term.suspend"],
     ["r", "view.redraw"],
     ["ctrl-l", "view.redraw"],
+    ["M", "term.mouse toggle=true"],
 ]
 
 toc = [

@@ -55,6 +55,7 @@ document = [
     ["Z Z", "session.close"],
     ["r", "view.redraw"],
     ["ctrl-l", "view.redraw"],
+    ["M", "term.mouse toggle=true"],
 ]
 
 toc = [

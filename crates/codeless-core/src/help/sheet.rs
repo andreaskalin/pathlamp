@@ -83,7 +83,7 @@ pub struct Sheet {
 
 /// How many rows one screen holds: a sheet with more shows whole blocks
 /// up to this many.
-pub const BUDGET: usize = 45;
+pub const BUDGET: usize = 48;
 
 /// The title of the block of command strings without a label.
 pub const OTHER: &str = "Other";

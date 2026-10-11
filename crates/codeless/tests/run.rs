@@ -1149,7 +1149,7 @@ fn help_open_with_three_columns_and_with_one_holds_the_same_entries_in_the_same_
         ]
     );
     assert!(one.contains(&("j".to_owned(), "line down".to_owned())));
-    assert_eq!(one.len(), 45 + 7);
+    assert_eq!(one.len(), 46 + 7);
 }
 
 #[test]

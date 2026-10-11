@@ -86,8 +86,9 @@ links = "Links & history"
 # view
 "view.wrap" = ["view", "toggle wrap"]
 "view.redraw" = ["view", "redraw"]
-"view.record" = ["view", "record view"]
 "config.toggle name=view.line_numbers" = ["view", "line numbers"]
+"term.mouse toggle=true" = ["view", "mouse on/off"]
+"view.record" = ["view", "record view"]
 
 # session
 "prompt.open kind=command" = ["session", "command prompt"]
