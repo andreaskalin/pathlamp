@@ -43,6 +43,12 @@ use crate::EventLoop;
 use crate::style::{cell_style, overlaid};
 use crate::view::ViewState;
 
+/// How many documents' spans are kept: the ones shown most recently.
+pub(crate) const MAX_DOCUMENTS: usize = 8;
+
+/// How many spans are kept of one document.
+pub(crate) const MAX_TOKENS: usize = 200_000;
+
 /// The token spans the client holds, and its subscription to the
 /// events that bring them.
 #[derive(Default)]
@@ -63,13 +69,20 @@ struct Held {
     revision: u64,
     /// The chunks that arrived, by the offset of their first span.
     chunks: BTreeMap<usize, Chunk>,
+    /// How many spans the chunks hold.
+    count: usize,
     /// The 1-based source lines, end excluded, the job was last started
     /// for; `None` until it was.
     viewport: Option<Range<usize>>,
+    /// Whether chunks were dropped to stay within [`MAX_TOKENS`].
+    trimmed: bool,
 }
 
-/// The spans of one `doc.progressed`, in source order.
+/// The spans of one `doc.progressed`: the 1-based source lines it
+/// covers, both included, and its spans in source order.
 struct Chunk {
+    first: usize,
+    last: usize,
     spans: Vec<Span>,
 }
 
@@ -111,10 +124,12 @@ impl Tokens {
         else {
             return;
         };
-        // A chunk says which lines it covers.
-        if number(&progress["first_line"]).is_none() || number(&progress["last_line"]).is_none() {
+        let (Some(first), Some(last)) = (
+            number(&progress["first_line"]),
+            number(&progress["last_line"]),
+        ) else {
             return;
-        }
+        };
         let classes = &mut self.classes;
         let mut spans: Vec<Span> = progress["tokens"]
             .as_array()
@@ -129,7 +144,7 @@ impl Tokens {
             })
             .collect();
         spans.sort_by_key(|span| span.start);
-        held.insert(Chunk { spans });
+        held.insert(Chunk { first, last, spans });
     }
 
     /// Makes `shown` the document held, holding nothing for it when it
@@ -146,7 +161,7 @@ impl Tokens {
 
     /// Notes that the job was started for `shown`, with its lines as
     /// the viewport.
-    fn started(&mut self, shown: &Shown) {
+    fn started(&mut self, shown: &Shown, _job: String) {
         if let Some(held) = self.of(&shown.path, shown.revision) {
             held.viewport = Some(shown.lines.clone());
         }
@@ -176,7 +191,9 @@ impl Held {
             path: shown.path.clone(),
             revision: shown.revision,
             chunks: BTreeMap::new(),
+            count: 0,
             viewport: None,
+            trimmed: false,
         }
     }
 
@@ -187,6 +204,12 @@ impl Held {
             return;
         };
         self.chunks.insert(key, chunk);
+    }
+
+    /// How many lines `chunk` is from the viewport last given; 0 when
+    /// they overlap.
+    fn distance(&self, _chunk: &Chunk) -> usize {
+        0
     }
 
     /// The class of the span `offset` is in, if any.
@@ -256,11 +279,8 @@ pub(crate) fn refresh(session: &mut Session, coloured: bool) {
         return;
     }
     // A document the session no longer has open is not highlighted.
-    if session
-        .highlight(Some(&shown.path), Some(shown.lines.clone()))
-        .is_ok()
-    {
-        view_of(session).tokens.started(&shown);
+    if let Ok(handle) = session.highlight(Some(&shown.path), Some(shown.lines.clone())) {
+        view_of(session).tokens.started(&shown, handle.job);
     }
 }
 
@@ -348,10 +368,10 @@ mod tests {
 
     /// Shows `shown` as [`refresh`] does, the job started when it is
     /// due as `job`; whether it was.
-    fn show(tokens: &mut Tokens, shown: &Shown, _job: &str) -> bool {
+    fn show(tokens: &mut Tokens, shown: &Shown, job: &str) -> bool {
         let start = tokens.show(shown);
         if start {
-            tokens.started(shown);
+            tokens.started(shown, job.to_owned());
         }
         start
     }
@@ -370,6 +390,10 @@ mod tests {
             "path": path, "revision": revision,
             "first_line": lines.0, "last_line": lines.1, "tokens": tokens,
         }})
+    }
+
+    fn finished(tokens: &mut Tokens, job: &str, state: &str) {
+        tokens.take("doc.finished", &json!({"job": job, "state": state}));
     }
 
     /// The class name of the span at `offset` of the document at `path`.
@@ -455,6 +479,185 @@ mod tests {
         assert!(show(&mut tokens, &revised, "j2"));
         assert_eq!(class_of(&tokens, "/a", 3), None, "the old spans are gone");
         assert_eq!(tokens.held.len(), 1);
+    }
+
+    #[test]
+    fn a_view_far_from_the_viewport_given_starts_a_running_job_again() {
+        let mut tokens = Tokens::default();
+        show(&mut tokens, &document("/a", 1000..1040), "j1");
+        for near in [1000..1040, 1039..1079, 1539..1579, 461..501, 1..1100] {
+            assert!(
+                !show(&mut tokens, &document("/a", near.clone()), "j2"),
+                "{near:?}"
+            );
+        }
+        assert!(show(&mut tokens, &document("/a", 1540..1580), "j2"));
+        assert!(!show(&mut tokens, &document("/a", 2079..2119), "j3"));
+        assert!(show(&mut tokens, &document("/a", 1000..1040), "j3"));
+        assert!(show(&mut tokens, &document("/a", 460..500), "j4"));
+    }
+
+    #[test]
+    fn a_job_that_ran_to_its_end_is_not_started_again() {
+        let mut tokens = Tokens::default();
+        show(&mut tokens, &document("/a", 1..40), "j1");
+        finished(&mut tokens, "j9", "done");
+        tokens.take("doc.finished", &json!({"state": "done"}));
+        assert!(
+            show(&mut tokens, &document("/a", 5000..5040), "j2"),
+            "another job's end"
+        );
+        finished(&mut tokens, "j2", "done");
+        assert!(!show(&mut tokens, &document("/a", 1..40), "j3"));
+        assert!(!show(&mut tokens, &document("/a", 9000..9040), "j3"));
+    }
+
+    #[test]
+    fn a_job_that_was_cancelled_or_failed_is_started_again_by_a_far_view_only() {
+        for state in ["cancelled", "error"] {
+            let mut tokens = Tokens::default();
+            show(&mut tokens, &document("/a", 1..40), "j1");
+            finished(&mut tokens, "j1", state);
+            assert!(!show(&mut tokens, &document("/a", 30..70), "j2"), "{state}");
+            assert!(
+                show(&mut tokens, &document("/a", 5000..5040), "j2"),
+                "{state}"
+            );
+            // The job started again is the one whose end counts.
+            finished(&mut tokens, "j1", "done");
+            assert!(show(&mut tokens, &document("/a", 1..40), "j3"), "{state}");
+        }
+    }
+
+    #[test]
+    fn a_closed_document_loses_its_spans_and_is_highlighted_when_shown_again() {
+        let mut tokens = Tokens::default();
+        show(&mut tokens, &document("/a", 1..40), "j1");
+        show(&mut tokens, &document("/b", 1..40), "j2");
+        tokens.take(
+            "doc.progressed",
+            &progressed("/a", 1, (1, 1), &[(0, 9, "token.keyword")]),
+        );
+        tokens.take("doc.closed", &json!({"path": "/a"}));
+        tokens.take("doc.opened", &json!({"path": "/b"}));
+        assert_eq!(tokens.held.len(), 1);
+        assert_eq!(tokens.held[0].path, "/b");
+        assert!(show(&mut tokens, &document("/a", 1..40), "j3"));
+        assert_eq!(class_of(&tokens, "/a", 3), None);
+    }
+
+    #[test]
+    fn the_documents_shown_most_recently_are_held_and_no_more() {
+        let mut tokens = Tokens::default();
+        for n in 0..MAX_DOCUMENTS {
+            assert!(show(&mut tokens, &document(&format!("/{n}"), 1..40), "j"));
+        }
+        assert_eq!(tokens.held.len(), MAX_DOCUMENTS);
+        assert!(
+            !show(&mut tokens, &document("/0", 1..40), "j"),
+            "still held"
+        );
+        assert!(show(&mut tokens, &document("/new", 1..40), "j"));
+        let held: Vec<&str> = tokens.held.iter().map(|held| held.path.as_str()).collect();
+        assert_eq!(held, ["/2", "/3", "/4", "/5", "/6", "/7", "/0", "/new"]);
+        assert!(
+            show(&mut tokens, &document("/1", 1..40), "j"),
+            "dropped, so again"
+        );
+    }
+
+    /// A chunk of `count` one-byte spans over the 500 lines from
+    /// `first`, at offsets that follow the lines.
+    fn chunk(first: usize, count: usize) -> Chunk {
+        let spans = (0..count)
+            .map(|n| Span {
+                start: first * 1000 + n * 2,
+                end: first * 1000 + n * 2 + 1,
+                class: 0,
+            })
+            .collect();
+        Chunk {
+            first,
+            last: first + 499,
+            spans,
+        }
+    }
+
+    /// A document with the viewport `viewport` and five chunks of a
+    /// quarter of [`MAX_TOKENS`] spans each, from lines 1, 501, 1001,
+    /// 1501 and 2001, of which four fit: the first lines of those kept.
+    fn kept(viewport: Option<Range<usize>>) -> (Held, Vec<usize>) {
+        let mut held = Held::new(&document("/a", 1..2));
+        held.viewport = viewport;
+        for first in [1, 501, 1001, 1501] {
+            held.insert(chunk(first, MAX_TOKENS / 4));
+        }
+        assert!(!held.trimmed, "the bound itself is kept");
+        held.insert(chunk(2001, MAX_TOKENS / 4));
+        let firsts = held.chunks.values().map(|chunk| chunk.first).collect();
+        (held, firsts)
+    }
+
+    #[test]
+    fn the_chunks_farthest_from_the_viewport_are_dropped_beyond_the_bound() {
+        let (held, firsts) = kept(Some(1000..1040));
+        assert_eq!(firsts, [1, 501, 1001, 1501], "the last is 962 lines away");
+        assert!(held.trimmed);
+        assert_eq!(held.count, MAX_TOKENS);
+        assert_eq!(held.class_at(1_501_000), Some(0));
+        assert_eq!(held.class_at(2_001_000), None);
+
+        assert_eq!(kept(Some(2400..2440)).1, [501, 1001, 1501, 2001]);
+        assert_eq!(kept(Some(1260..1300)).1, [501, 1001, 1501, 2001]);
+        let top = kept(None).1;
+        assert_eq!(top, [1, 501, 1001, 1501], "before a job is started");
+    }
+
+    #[test]
+    fn of_two_chunks_equally_far_the_later_is_dropped() {
+        // Lines 1..=500 end 750 lines before 1250; 2001.. starts 750
+        // after 1251, the last line of the viewport.
+        let (held, firsts) = kept(Some(1250..1252));
+        assert_eq!(held.distance(&chunk(1, 1)), 750);
+        assert_eq!(held.distance(&chunk(2001, 1)), 750);
+        assert_eq!(held.distance(&chunk(1001, 1)), 0);
+        assert_eq!(
+            held.distance(&chunk(751, 1)),
+            0,
+            "its last line is the first in view"
+        );
+        assert_eq!(held.distance(&chunk(1252, 1)), 1);
+        assert_eq!(firsts, [1, 501, 1001, 1501]);
+    }
+
+    #[test]
+    fn a_chunk_that_arrives_again_takes_the_place_of_the_first() {
+        let mut held = Held::new(&document("/a", 1..2));
+        held.insert(chunk(1, MAX_TOKENS));
+        held.insert(chunk(1, MAX_TOKENS));
+        held.insert(chunk(501, 0));
+        assert_eq!(held.count, MAX_TOKENS);
+        assert_eq!(held.chunks.len(), 1);
+        assert!(!held.trimmed, "the bound is not passed at the bound");
+        held.insert(chunk(501, 1));
+        assert!(held.trimmed);
+        assert_eq!(held.count, MAX_TOKENS);
+    }
+
+    #[test]
+    fn starting_the_job_again_forgets_that_chunks_were_dropped() {
+        let mut tokens = Tokens::default();
+        show(&mut tokens, &document("/a", 1..40), "j1");
+        tokens.held[0].insert(chunk(1, MAX_TOKENS));
+        tokens.held[0].insert(chunk(501, 1));
+        finished(&mut tokens, "j1", "done");
+        assert!(!show(&mut tokens, &document("/a", 100..140), "j2"), "near");
+        assert!(
+            show(&mut tokens, &document("/a", 5000..5040), "j2"),
+            "cut, and far"
+        );
+        finished(&mut tokens, "j2", "done");
+        assert!(!show(&mut tokens, &document("/a", 9000..9040), "j3"));
     }
 
     const POOL: [&str; 6] = [
