@@ -94,6 +94,69 @@ pub fn sections(
         .collect()
 }
 
+/// The command that pages on from the sheet to the reference.
+const PAGE_DOWN: &str = "view.scroll unit=page";
+
+/// The command that leaves the help.
+const BACK: &str = "nav.back";
+
+/// The key context the help is read in.
+const HELP_CONTEXT: &str = "help";
+
+/// The heading of the reference.
+const REFERENCE: &str = "All keys";
+
+/// The help as markdown: the title line, the key sheet of `first` in
+/// `columns` pairs of columns, and the reference. `contexts` holds the
+/// bindings in effect in each key context, `first` among them and the
+/// section of `first` in front; `groups` are the label table's, as
+/// `(name, title)`; `descriptions` are the commands' `(name,
+/// description)`.
+pub fn document(
+    first: &str,
+    columns: usize,
+    contexts: &[(String, Vec<sheet::Bound>)],
+    groups: &[(String, String)],
+    descriptions: &[(String, String)],
+) -> String {
+    let shown = contexts
+        .iter()
+        .find(|(name, _)| name == first)
+        .map_or(&[][..], |(_, bound)| bound.as_slice());
+    let in_help = contexts
+        .iter()
+        .find(|(name, _)| name == HELP_CONTEXT)
+        .map_or(&[][..], |(_, bound)| bound.as_slice());
+    let title = sheet::title_line(
+        first,
+        &sheet::profiles(shown),
+        &sheet::keys_of(HELP_CONTEXT, in_help, BACK),
+        sheet::keys_of(HELP_CONTEXT, in_help, PAGE_DOWN)
+            .first()
+            .map(String::as_str),
+    );
+    let table = sheet::table(&sheet::sheet(first, shown, groups), columns);
+    let own: Vec<(String, Vec<Binding>)> = contexts
+        .iter()
+        .map(|(name, bound)| {
+            let held = bound
+                .iter()
+                .filter(|b| b.context == *name)
+                .map(|b| Binding {
+                    keys: b.keys.clone(),
+                    command: b.command.clone(),
+                    origin: b.origin.clone(),
+                })
+                .collect();
+            (name.clone(), held)
+        })
+        .collect();
+    format!(
+        "{title}\n\n{table}\n# {REFERENCE}\n\n{}",
+        reference(&sections(&own, descriptions))
+    )
+}
+
 /// The paragraph of a section with no entry.
 const NO_BINDINGS: &str = "No bindings.";
 

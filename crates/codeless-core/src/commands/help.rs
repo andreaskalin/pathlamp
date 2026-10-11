@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 
 use super::doc::DocInfo;
 use super::open::Open;
-use crate::help::sheet::{self, Bound, Labelled};
-use crate::help::{Binding, reference, sections, summary};
+use crate::help::sheet::{Bound, Labelled};
+use crate::help::{document, summary};
 
 /// The id and the path of the help document.
 const HELP: &str = "help:keys";
@@ -71,15 +71,6 @@ fn effective(context: &mut Context<'_, Open>, name: &str) -> Result<Vec<Bound>, 
         .collect())
 }
 
-/// The command that pages on from the sheet to the reference.
-const PAGE_DOWN: &str = "view.scroll unit=page";
-
-/// The command that leaves the help.
-const BACK: &str = "nav.back";
-
-/// The key context the help is read in.
-const HELP_CONTEXT: &str = "help";
-
 /// The help as markdown: the title line, the key sheet of `first` in
 /// `columns` pairs of columns, and the reference, the section of
 /// `first` in front.
@@ -99,42 +90,9 @@ fn markdown(context: &mut Context<'_, Open>, first: &str, columns: u8) -> Result
         .iter()
         .map(|group| (group.clone(), labels.title(group)))
         .collect();
-    let shown = &contexts[0].1;
-    let in_help = contexts
-        .iter()
-        .find(|(name, _)| name == HELP_CONTEXT)
-        .map_or(&[][..], |(_, bound)| bound.as_slice());
-    let title = sheet::title_line(
-        first,
-        &sheet::profiles(shown),
-        &sheet::keys_of(HELP_CONTEXT, in_help, BACK),
-        sheet::keys_of(HELP_CONTEXT, in_help, PAGE_DOWN)
-            .first()
-            .map(String::as_str),
-    );
-    let table = sheet::table(&sheet::sheet(first, shown, &groups), columns.into());
     let mut descriptions: Vec<(String, String)> = Vec::new();
-    let own: Vec<(String, Vec<Binding>)> = contexts
-        .iter()
-        .map(|(name, bound)| {
-            let held = bound
-                .iter()
-                .filter(|b| b.context == *name)
-                .map(|b| Binding {
-                    keys: b.keys.clone(),
-                    command: b.command.clone(),
-                    origin: b.origin.clone(),
-                })
-                .collect();
-            (name.clone(), held)
-        })
-        .collect();
-    for binding in own.iter().flat_map(|(_, bindings)| bindings) {
-        let name = binding
-            .command
-            .split_whitespace()
-            .next()
-            .unwrap_or_default();
+    for bound in contexts.iter().flat_map(|(_, bound)| bound) {
+        let name = bound.command.split_whitespace().next().unwrap_or_default();
         if descriptions.iter().any(|(known, _)| known == name) {
             continue;
         }
@@ -142,14 +100,14 @@ fn markdown(context: &mut Context<'_, Open>, first: &str, columns: u8) -> Result
             descriptions.push((name.to_owned(), info.description().to_owned()));
         }
     }
-    Ok(format!(
-        "{title}\n\n{table}\n# {REFERENCE}\n\n{}",
-        reference(&sections(&own, &descriptions))
+    Ok(document(
+        first,
+        columns.into(),
+        &contexts,
+        &groups,
+        &descriptions,
     ))
 }
-
-/// The heading of the reference.
-const REFERENCE: &str = "All keys";
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.register_with_context(
