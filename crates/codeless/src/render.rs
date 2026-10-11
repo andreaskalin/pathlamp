@@ -126,7 +126,7 @@ pub fn render_file_styled(
                 .into_iter()
                 .map(|(text, class, link)| {
                     let uri = link.and_then(|id| uris.get(id)).map(String::as_str);
-                    (text, theme.resolve(class), uri)
+                    (text, theme.resolve_run(class, link.is_some()), uri)
                 })
                 .collect();
             sgr::line_linked(&runs, caps)

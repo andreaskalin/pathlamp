@@ -1120,7 +1120,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     let mut paint = |target: &mut Screen, x0: u16, y: u16, index: usize, line: &Line| {
         let mut x = x0;
         for run in &line.runs {
-            let mut style = view.theme.resolve(&run.class);
+            let mut style = view.theme.resolve_run(&run.class, run.link.is_some());
             if record.is_none() && run.link.is_some() && run.link == area.focus {
                 style = overlaid(style, &focused);
             }
