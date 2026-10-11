@@ -387,17 +387,73 @@ mod tests {
     }
 
     #[test]
-    fn whole_sequences_fall_through_not_single_keys() {
+    fn the_nearer_context_that_binds_a_key_keeps_the_sequences_that_start_with_it() {
         let m = keymap(&[
             (Context::Toc, "g", "toc.g"),
             (Context::Document, "g g", "view.top"),
         ]);
-        assert_eq!(m.lookup(Context::Toc, &ks("g")), Lookup::Both("toc.g"));
-        assert_eq!(
-            m.lookup(Context::Toc, &ks("g g")),
-            Lookup::Command("view.top")
-        );
+        assert_eq!(m.lookup(Context::Toc, &ks("g")), Lookup::Command("toc.g"));
+        assert_eq!(m.lookup(Context::Toc, &ks("g g")), Lookup::Unbound);
         assert_eq!(m.lookup(Context::Document, &ks("g")), Lookup::Prefix);
+    }
+
+    #[test]
+    fn a_nearer_prefix_hides_the_outer_binding_of_its_first_key() {
+        let m = keymap(&[
+            (Context::Cursor, "f x", "mode.find"),
+            (Context::Document, "f", "hints.show"),
+            (Context::Document, "j", "view.down"),
+        ]);
+        assert_eq!(m.lookup(Context::Cursor, &ks("f")), Lookup::Prefix);
+        assert_eq!(
+            m.lookup(Context::Cursor, &ks("f x")),
+            Lookup::Command("mode.find")
+        );
+        assert_eq!(m.lookup(Context::Cursor, &ks("f y")), Lookup::Unbound);
+        assert_eq!(
+            m.lookup(Context::Cursor, &ks("j")),
+            Lookup::Command("view.down")
+        );
+        assert_eq!(
+            m.lookup(Context::Document, &ks("f")),
+            Lookup::Command("hints.show")
+        );
+    }
+
+    #[test]
+    fn a_nearer_prefix_waits_for_ever_with_no_timeout_to_the_outer_binding() {
+        let m = keymap(&[
+            (Context::Cursor, "f <char>", "mode.find {char}"),
+            (Context::Document, "f", "hints.show"),
+        ]);
+        let view = m.view(Context::Cursor);
+        let mut r = Resolver::new();
+        assert_eq!(
+            r.feed(&view, k("f")),
+            vec![Outcome::Pending { timeout: None }]
+        );
+        assert_eq!(r.timeout(), None);
+        let mut r = Resolver::new();
+        r.feed(&view, k("f"));
+        let out = r.feed(&view, k("x"));
+        assert!(matches!(&out[..], [Outcome::Resolved(x)] if x.command == "mode.find \"x\""));
+    }
+
+    #[test]
+    fn a_binding_that_is_also_a_prefix_in_the_nearer_context_resolves_after_the_timeout() {
+        let m = keymap(&[
+            (Context::Toc, "g", "toc.g"),
+            (Context::Toc, "g x", "toc.gx"),
+            (Context::Document, "g g", "view.top"),
+        ]);
+        assert_eq!(m.lookup(Context::Toc, &ks("g")), Lookup::Both("toc.g"));
+        let view = m.view(Context::Toc);
+        let mut r = Resolver::new();
+        assert!(matches!(
+            r.feed(&view, k("g"))[..],
+            [Outcome::Pending { timeout: Some(_) }]
+        ));
+        assert_eq!(r.timeout().unwrap().command, "toc.g");
     }
 
     #[test]
@@ -418,14 +474,21 @@ mod tests {
                 keys: ks("j"),
             })]
         );
-        assert!(matches!(
-            r.feed(&view, k("g"))[..],
-            [Outcome::Pending { timeout: Some(_) }]
-        ));
-        assert_eq!(r.timeout().unwrap().command, "toc.g");
+        let out = r.feed(&view, k("g"));
+        assert!(matches!(&out[..], [Outcome::Resolved(x)] if x.command == "toc.g"));
+    }
+
+    #[test]
+    fn a_key_the_nearer_context_does_not_know_falls_through_with_its_sequence() {
+        let m = keymap(&[
+            (Context::Toc, "j", "toc.j"),
+            (Context::Document, "g g", "view.top"),
+        ]);
+        let view = m.view(Context::Toc);
+        let mut r = Resolver::new();
         r.feed(&view, k("g"));
         let out = r.feed(&view, k("g"));
-        assert!(matches!(&out[0], Outcome::Resolved(x) if x.command == "view.top"));
+        assert!(matches!(&out[..], [Outcome::Resolved(x)] if x.command == "view.top"));
     }
 
     #[test]
@@ -471,6 +534,17 @@ mod tests {
         })
     }
 
+    /// Bindings of sequences over a small alphabet, so that sequences
+    /// of two generated sets share prefixes.
+    fn rules() -> impl Strategy<Value = Vec<(Vec<Key>, String)>> {
+        proptest::collection::vec((proptest::collection::vec("[a-c]", 1..4), "[a-z]{3}"), 0..6)
+            .prop_map(|rows| {
+                rows.into_iter()
+                    .map(|(keys, cmd)| (keys.iter().map(|s| k(s)).collect(), cmd))
+                    .collect()
+            })
+    }
+
     proptest! {
         #[test]
         fn balanced_push_pop_returns_to_start(ops in balanced(), pre in proptest::collection::vec(any_context(), 0..4)) {
@@ -500,6 +574,28 @@ mod tests {
             for c in [Context::Prompt, Context::Hints, Context::Ask] {
                 prop_assert_eq!(m.lookup(c, &probe), Lookup::Unbound);
             }
+        }
+
+        #[test]
+        fn the_nearer_context_wins_whenever_it_begins_the_sequence(
+            nearer in rules(),
+            outer in rules(),
+            probe in proptest::collection::vec("[a-c]", 1..4),
+        ) {
+            let probe: Vec<Key> = probe.iter().map(|s| k(s)).collect();
+            let mut m = Keymap::new();
+            let (mut near, mut far) = (Bindings::new(), Bindings::new());
+            for (keys, cmd) in &nearer {
+                m.insert(Context::Toc, keys, cmd.as_str()).unwrap();
+                near.insert(keys, cmd.as_str()).unwrap();
+            }
+            for (keys, cmd) in &outer {
+                m.insert(Context::Document, keys, cmd.as_str()).unwrap();
+                far.insert(keys, cmd.as_str()).unwrap();
+            }
+            let begun = near.lookup(&probe[..1]) != Lookup::Unbound;
+            let expected = if begun { near.lookup(&probe) } else { far.lookup(&probe) };
+            prop_assert_eq!(m.lookup(Context::Toc, &probe), expected);
         }
     }
 }

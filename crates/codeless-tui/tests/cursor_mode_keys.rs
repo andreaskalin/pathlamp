@@ -405,3 +405,33 @@ fn a_sequence_typed_key_by_key_in_a_focused_pane_is_not_dropped_between_its_keys
     keys(&mut view, "g g");
     assert_eq!(cursor(&mut view), 1, "`g` was still pending for the second");
 }
+
+// ---- the innermost context wins -----------------------------------------
+
+#[test]
+fn a_find_key_alone_waits_for_its_character_and_the_documents_binding_never_runs() {
+    for (name, find_keys) in [
+        ("vi", &["f", "F", "t", "T"][..]),
+        ("emacs", &["F", "t", "T"][..]),
+        ("less", &["f"][..]),
+    ] {
+        let mut view = line();
+        profile(&mut view, name);
+        ran(&mut view, if name == "less" { "esc v" } else { "v" });
+        for find in find_keys {
+            // `ran` lets the pending sequence time out.
+            assert_eq!(ran(&mut view, find), Vec::<String>::new(), "{name} {find}");
+            assert!(column_is_on(&mut view), "{name} {find}");
+        }
+    }
+}
+
+#[test]
+fn in_less_esc_leaves_the_mode_without_waiting_for_esc_v() {
+    let mut view = line();
+    profile(&mut view, "less");
+    ran(&mut view, "esc v");
+    let fed = ok(&mut view, "keys.feed", json!({ "keys": "esc" }));
+    assert_eq!(fed["dispatched"].as_array().unwrap().len(), 1);
+    assert!(!column_is_on(&mut view));
+}

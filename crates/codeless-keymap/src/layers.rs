@@ -419,6 +419,42 @@ mod tests {
     }
 
     #[test]
+    fn a_nearer_prefix_hides_the_outer_bindings_that_start_with_its_key() {
+        let mut layers = Layers::new(layer(&[
+            (Context::Document, "f", "hints.show"),
+            (Context::Document, "g g", "view.top"),
+            (Context::Document, "j", "view.down"),
+            (Context::Cursor, "f <char>", "mode.find"),
+            (Context::Cursor, "g", "mode.g"),
+        ]));
+        layers.set_profile("vi", Layer::new());
+        assert_eq!(
+            summary(&layers, Context::Cursor),
+            [
+                row("f <char>", "mode.find", "base"),
+                row("g", "mode.g", "base"),
+                row("j", "view.down", "base"),
+            ]
+        );
+        let cursor = layers.bindings(Context::Cursor);
+        assert_eq!(cursor.lookup(&ks("f")), Lookup::Prefix);
+        assert_eq!(cursor.lookup(&ks("g g")), Lookup::Unbound);
+        assert_eq!(summary(&layers, Context::Document).len(), 3);
+    }
+
+    #[test]
+    fn a_nearer_context_that_does_not_know_the_key_leaves_the_outer_rows_whole() {
+        let layers = Layers::new(layer(&[
+            (Context::Document, "g g", "view.top"),
+            (Context::Toc, "j", "toc.j"),
+        ]));
+        assert_eq!(
+            summary(&layers, Context::Toc),
+            [row("g g", "view.top", "base"), row("j", "toc.j", "base")]
+        );
+    }
+
+    #[test]
     fn non_falling_contexts_do_not_inherit() {
         assert!(sample().effective(Context::Prompt).is_empty());
     }
@@ -440,6 +476,15 @@ mod tests {
     fn any_keys() -> impl Strategy<Value = Vec<Key>> {
         proptest::collection::vec("[a-z]|ctrl-[a-z]|enter|space", 1..4)
             .prop_map(|v| v.iter().map(|s| parse(s).unwrap()).collect())
+    }
+
+    fn small_rules() -> impl Strategy<Value = Vec<(Vec<Key>, String)>> {
+        proptest::collection::vec((proptest::collection::vec("[a-c]", 1..4), "[a-z]{3}"), 0..6)
+            .prop_map(|rows| {
+                rows.into_iter()
+                    .map(|(keys, cmd)| (keys.iter().map(|s| parse(s).unwrap()).collect(), cmd))
+                    .collect()
+            })
     }
 
     proptest! {
@@ -473,6 +518,29 @@ mod tests {
             let mut layers = Layers::new(base);
             layers.unbind(context, &keys).unwrap();
             prop_assert!(!layers.effective(context).iter().any(|e| e.keys == keys));
+        }
+
+        #[test]
+        fn the_effective_trie_resolves_by_the_innermost_rule(
+            nearer in small_rules(),
+            outer in small_rules(),
+            probe in proptest::collection::vec("[a-c]", 1..4),
+        ) {
+            let probe: Vec<Key> = probe.iter().map(|s| parse(s).unwrap()).collect();
+            let mut layer = Layer::new();
+            let (mut near, mut far) = (Bindings::new(), Bindings::new());
+            for (keys, cmd) in &nearer {
+                layer.bind(Context::Toc, keys, cmd.clone()).unwrap();
+                near.insert(keys, cmd.clone()).unwrap();
+            }
+            for (keys, cmd) in &outer {
+                layer.bind(Context::Document, keys, cmd.clone()).unwrap();
+                far.insert(keys, cmd.clone()).unwrap();
+            }
+            let begun = near.lookup(&probe[..1]) != Lookup::Unbound;
+            let expected = if begun { near.lookup(&probe) } else { far.lookup(&probe) };
+            let toc = Layers::new(layer).bindings(Context::Toc);
+            prop_assert_eq!(toc.lookup(&probe), expected);
         }
     }
 }

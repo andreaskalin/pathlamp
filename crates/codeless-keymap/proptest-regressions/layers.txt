@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a6c821dd5251f23e41c6e61fc608c47cdd550ebe55c4440f5b78bf75d2693a2e # shrinks to nearer = [([Key { code: Char('a'), mods: Modifiers { ctrl: false, alt: false, shift: false } }], "aaa")], outer = [([Key { code: Char('a'), mods: Modifiers { ctrl: false, alt: false, shift: false } }, Key { code: Char('a'), mods: Modifiers { ctrl: false, alt: false, shift: false } }], "aaa")], probe = ["a"]

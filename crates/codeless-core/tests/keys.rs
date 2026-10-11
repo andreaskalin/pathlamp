@@ -711,3 +711,41 @@ fn help_is_a_context_of_keys_bind_and_keys_effective_falling_through_to_document
     );
     assert_eq!(find(&effective(&mut session, "document"), "z"), None);
 }
+
+#[test]
+fn the_cursor_context_does_not_list_the_documents_bindings_its_find_keys_hide() {
+    let mut session = Session::new();
+    for (profile, hidden, kept) in [
+        ("vi", &["f", "F", "t", "T"][..], "f <char>"),
+        ("emacs", &["F", "t", "T"][..], "F <char>"),
+        ("less", &["f"][..], "f <char>"),
+    ] {
+        dispatch(&mut session, "keys.profile", json!({ "name": profile }));
+        let cursor = effective(&mut session, "cursor");
+        assert_eq!(find(&cursor, kept).unwrap().2, "cursor", "{profile}");
+        for key in hidden {
+            assert_eq!(find(&cursor, key), None, "{profile} {key}");
+        }
+        let document = effective(&mut session, "document");
+        for key in hidden {
+            assert!(
+                find(&document, key).is_some(),
+                "{profile} {key} in document"
+            );
+        }
+    }
+}
+
+#[test]
+fn keys_lint_reports_the_hidden_outer_bindings_as_information_not_errors() {
+    let mut session = Session::new();
+    let report = dispatch(&mut session, "keys.lint", json!({}));
+    assert_eq!(report["errors"], json!([]));
+    let info = report["info"].as_array().unwrap();
+    assert!(
+        info.iter().any(|p| p["context"] == "cursor"
+            && p["profile"] == "vi"
+            && p["problem"].as_str().unwrap().contains("hidden")),
+        "{info:?}"
+    );
+}
