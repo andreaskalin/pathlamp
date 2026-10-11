@@ -629,6 +629,14 @@ fn keys_of(value: &Value) -> Vec<String> {
     keys
 }
 
+/// The screen without its status row, which shows the path of the
+/// viewer's own scratch file and so differs between two viewers.
+fn rows(view: &mut EventLoop) -> Vec<String> {
+    let mut rows = screen(view);
+    rows.pop();
+    rows
+}
+
 #[test]
 fn with_the_column_off_the_render_and_the_cursor_are_what_they_were() {
     let moves = |view: &mut EventLoop| -> (Vec<String>, Value, Vec<(u16, u16)>) {
@@ -637,7 +645,7 @@ fn with_the_column_off_the_render_and_the_cursor_are_what_they_were() {
         }
         goto_line(view, 9);
         down(view);
-        (screen(view), report(view), lit(view, W, H))
+        (rows(view), report(view), lit(view, W, H))
     };
     let mut plain = doc_view();
     let baseline = moves(&mut plain);
@@ -662,7 +670,7 @@ fn with_the_column_off_the_render_and_the_cursor_are_what_they_were() {
     ok(&mut late, "view.cursor", json!({"line": 9}));
     down(&mut late);
     assert_eq!(
-        (screen(&mut late), report(&mut late), lit(&late, W, H)),
+        (rows(&mut late), report(&mut late), lit(&late, W, H)),
         baseline
     );
     assert_eq!(baseline.2, vec![], "no cell is reversed");
