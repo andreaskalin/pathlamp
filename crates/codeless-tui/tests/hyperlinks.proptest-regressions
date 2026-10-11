@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc db2f20bedff14acb491bd04c299e9ef4e1457c16cc20b07c6ecd9640e4c37fa7 # shrinks to paragraphs = ["a", "日 [aa aaw dekjn ååå](<javascript:alert(1)>) [日å f å日 ftomwynw oamunua](</abs/å x.md>) nszcqjsx daqwkuz 日å [å wshewjbao mnq å i 日 åå](<javascript:alert(1)>) åå åå日"], width = 28
