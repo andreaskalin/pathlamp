@@ -48,7 +48,7 @@ codeless src/main.rs:120:5
 
 * [x] [Source files as documents](milestone-1-source-viewing/source-documents.md) — 5 pts
 * [x] [Highlighting source files](milestone-1-source-viewing/source-highlighting.md) — 3 pts
-* [ ] [The viewer colours code](milestone-1-source-viewing/viewer-colours-code.md) — 5 pts (found 2026-10-11)
+* [x] [The viewer colours code](milestone-1-source-viewing/viewer-colours-code.md) — 5 pts (found 2026-10-11)
 * [ ] [Tabs and editorconfig](milestone-1-source-viewing/tabs-and-editorconfig.md) — 5 pts
 * [ ] [Long lines](milestone-1-source-viewing/long-lines.md) — 3 pts
 * [ ] [Opening at a line](milestone-1-source-viewing/goto-line-arguments.md) — 2 pts

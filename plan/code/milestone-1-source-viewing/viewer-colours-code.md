@@ -44,26 +44,26 @@ so that reading code in codeless looks as it does in an editor.
 
 ## Acceptance criteria
 
-- [ ] In the viewer, the cells of a fenced Rust block's keyword,
+- [x] In the viewer, the cells of a fenced Rust block's keyword,
       string and comment have the theme's colours for
       `token.keyword`, `token.string` and `token.comment` once the
       job has finished; the frame, the gutter and prose do not.
-- [ ] `view.render` right after opening returns at once with the code
+- [x] `view.render` right after opening returns at once with the code
       uncoloured, and a later render has it coloured; the text, the
       cursor and the view's top are the same in both.
-- [ ] After a jump far down a long document the rows in view are
+- [x] After a jump far down a long document the rows in view are
       coloured without waiting for the rows above them (the chunks
       around the new viewport arrive first).
-- [ ] A search mark, a selection, the column cursor and the focused
+- [x] A search mark, a selection, the column cursor and the focused
       link show over coloured code as they do over plain text.
-- [ ] `nav.back` to a document seen before shows its colours; a
+- [x] `nav.back` to a document seen before shows its colours; a
       reload (a new revision) drops the old tokens and colours again.
-- [ ] With `--color never` and under `NO_COLOR` no cell differs from
+- [x] With `--color never` and under `NO_COLOR` no cell differs from
       what it was before this story.
-- [ ] A source file with a detected language is coloured in the
+- [x] A source file with a detected language is coloured in the
       viewer (with `source-highlighting` merged); one without a
       language is shown as before.
-- [ ] Property test: for any markdown document with code blocks and
+- [x] Property test: for any markdown document with code blocks and
       any order of chunk arrivals, the text drawn is the same as with
       no tokens at all, and every coloured cell shows a byte of some
       token of that class.
