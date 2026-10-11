@@ -29,6 +29,60 @@ so that I reach the text I want in a few keys.
 * No key is bound here.
 * Split roles (layout's source mapping).
 
+As built:
+
+* The motions are in `codeless-tui`, `column_motion.rs`: a walk over
+  the places of `column-cursor`, along a layout line and then to the
+  nearest line that has a place. Only the layout lines crossed are
+  read; `codeless-layout` did not change.
+* What a place shows is the first character of what the line draws at
+  its column, read from the line's runs: `find`, `till` and the word
+  rule compare with that, so an entity is the character it is drawn
+  as, and a combining sequence is found by its base character.
+* The word rule is in `codeless-tui`, not `codeless-text`:
+  `selection::is_word_char`, taken out of the double click's
+  `word_at`, which is what it was. Alphanumeric (a wide CJK character
+  too) or `_` is a word character; a run of other characters that are
+  not spaces is a word; spaces separate.
+* Two places next to one another are of one word when they are of one
+  kind and nothing lies between: on one layout line no column (the
+  cells of a table are apart), on two no white space in the source (a
+  word too long for a row is one word, two words wrapped at their
+  space are two).
+* `word` and `word_end` do not stop on a line with no place. `word
+  next` at or inside the last word does nothing, and `word prev` at
+  the first; `word prev` from inside a word is its start; `word_end
+  next` on a word's last character is the next word's end; `word_end
+  prev` is the end of the word before.
+* A count beyond the end goes as far as there is for `char`, `word`
+  and `word_end`. `find` and `till` take the `count`th occurrence
+  after (before) the cursor's own place and do nothing with fewer;
+  the comparison is exact, and a space can be found. `till` onto the
+  neighbour does not move.
+* `count` is what it is for `block` and `heading`: 0 moves nothing, a
+  negative count goes the other way.
+* From a line with no place `char`, `word` and `word_end` go on to
+  the nearest line that has one and apply their rule from its edge;
+  `line_start`, `line_end`, `find` and `till` stay, without an error.
+* A motion that goes nowhere leaves the cursor's kept offset, and so
+  the sticky column, as it was. One that lands scrolls the viewport
+  only as far as the scroll margin needs (`reveal_cursor`).
+* Parameters: a missing `direction` is -32602 `view.no_direction`, as
+  for `block`; `value` for `find` and `till` that is missing, empty
+  or longer than one character is -32602 `view.bad_character`, and a
+  digit may come as a number (a command string makes `value=1` one).
+  They are checked before the column cursor is, so with the column
+  off a missing `direction` is `view.no_direction`, not 1002.
+* `value` is a number or a text now. A text for `line` or `percent`
+  is -32602 `view.bad_value`, where it was `rpc.invalid_params` (the
+  same code); a typed `count` still replaces it.
+* The result is `view.goto`'s `{ top, line }`, nothing added.
+* A selection's free end is not moved by these motions; that is
+  `cursor-select`.
+* Limit: in a table whose cells wrap, the places of a row are walked
+  in drawn order (cell by cell along each layout line), which is not
+  source order.
+
 ## Acceptance criteria
 
 - [ ] `view.goto target=char` steps one unit, `count` units, in both
