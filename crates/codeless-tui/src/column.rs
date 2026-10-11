@@ -42,6 +42,7 @@
 //! drawn in the document area only.
 
 use std::cmp::Ordering;
+use std::ops::Range;
 
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_layout::LineUnit;
@@ -165,12 +166,30 @@ impl DocView {
     }
 
     /// Turns the column cursor on, on the first place of the cursor
-    /// line. One that is on already stays where it is.
-    fn column_on(&mut self) {
-        if self.column.is_none() {
+    /// line, or on its first search mark ([`DocView::first_mark`]) in
+    /// `marks`. One that is on already stays where it is.
+    fn column_on(&mut self, marks: &[Range<usize>]) {
+        if self.column.is_some() {
+            return;
+        }
+        if let Some((line, col)) = self.first_mark(marks) {
+            self.place_column(line, col);
+        } else {
             let first = self.places(self.cursor).next();
             self.column = Some(first.map_or_else(|| self.no_place().offset, |unit| unit.offset));
         }
+    }
+
+    /// The source line and the column of the first of `marks` (source
+    /// ranges in order) that starts on the source line the cursor line
+    /// shows, or on a line joined to it or wrapped from it.
+    fn first_mark(&self, marks: &[Range<usize>]) -> Option<(usize, usize)> {
+        let source = self.text.as_ref()?;
+        let shown = &self.layout.lines.get(self.cursor)?.source;
+        let first = source.line_text(shown.start.line)?;
+        let span = first.start..first.end.max(shown.end.offset);
+        let mark = marks.iter().find(|mark| span.contains(&mark.start))?;
+        Some(source.line_col(mark.start))
     }
 
     /// Puts the column cursor on the place that shows character `col`
@@ -224,6 +243,16 @@ impl DocView {
     }
 }
 
+impl ViewState {
+    /// Turns the column cursor on in the active view, which knows the
+    /// search marks.
+    fn column_on(&mut self) {
+        let marks = std::mem::take(&mut self.marks);
+        self.active_mut().column_on(&marks);
+        self.marks = marks;
+    }
+}
+
 #[derive(Deserialize, JsonSchema)]
 struct ColumnParams {
     /// Whether the column cursor is on. Omitted: flips it.
@@ -268,7 +297,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             view.client_size()?;
             let enabled = p.enabled.unwrap_or(view.active().column.is_none());
             if enabled {
-                view.active_mut().column_on();
+                view.column_on();
             } else {
                 view.active_mut().column = None;
                 view.area_mut().selection = None;
