@@ -77,3 +77,84 @@ so that reading code in codeless looks as it does in an editor.
 * **Depends on:** source-documents; markdown/milestone-4. Meets
   source-highlighting in its seventh criterion.
 * **Model:** opus.
+
+## As built
+
+* `codeless-tui` only, in a new module `tokens`; no command, no
+  option, nothing in `codeless-core`. Hooks outside it: a field on
+  `ViewState`, `DocView::revision`, `Client::coloured`, one call in
+  the paint sequence (`render_body`, before the search marks), one
+  call in `FrontEnd::dispatched` (after `view::follow`), three lines
+  in `Viewing::open`, and `search_marks::paint_source`, which
+  `paint_cells` is now a case of (the painter is told the layout line
+  and the source offset, and hands what it found to the cell).
+* **How chunks reach the loop.** The client holds an in-process
+  subscription to the session's `doc.*` events
+  (`Bus::subscribe_in_process`: it empties the queue after every
+  dispatch) and takes `doc.progressed`, `doc.finished` and
+  `doc.closed` from it in `tokens::refresh`. So that a chunk is drawn
+  when it arrives and not at the next key, `Viewing::open` starts one
+  thread per loop (`tokens::listen`) that holds a bounded subscription
+  to `doc.progressed` and posts the loop an event per chunk. The
+  core's loop has no event meaning "something arrived", and its
+  events are not this story's to extend: the thread posts
+  `Event::JobFinished`, which collects finished jobs (none, usually)
+  and has the front end catch up. **For the orchestrator:** an event
+  of its own (`Woken`, say) in `codeless_core::runtime` would say
+  what is meant. A loop whose client never called `Viewing::open`
+  (`serve --headless`) has no such thread; it takes the chunks at its
+  next dispatch and when the job finishes.
+* **Painting.** A token's style (`Theme::resolve` of its class)
+  replaces the colour and the attributes of the cells that show its
+  bytes, with the `cursor.line` overlay kept on the cursor line; the
+  marks, the selection and the column cursor are painted after, as
+  before. Cells are found through the position map, so a token that
+  wraps paints both rows, and frames, gutters, line numbers and prose
+  are never touched. Lookup is a `BTreeMap` of chunks by offset and a
+  binary search in the chunk, per cell on screen: nothing scans a
+  document's tokens.
+* **Redraws.** Colour arriving is a present like any other: the
+  client's diff writes only the rows whose cells changed.
+* **When the job is started.** For the document the area shows, when
+  nothing is held for its path and revision: it became the one shown
+  (and is not among those held), its revision changed, or it was
+  closed and opened again. The viewport is the source lines on
+  screen. It is started again, with the lines then on screen, when
+  the view is 500 lines or more (`FAR_LINES`, one chunk of the job's)
+  past either end of the viewport last given **and** spans are
+  missing: the job is still running, was cancelled or failed, or
+  chunks were dropped to the bound. A job that ran to its end with
+  everything kept is never started again. Scrolling and paging near
+  the viewport start nothing. Without colour (`ColorDepth::None`:
+  `--color never`, `NO_COLOR`, a monochrome terminal) nothing is
+  started and nothing held.
+* **What is held.** The spans of the 8 documents shown most recently
+  (`MAX_DOCUMENTS`; the story's "in the history's reach" is this: the
+  client does not read the history), the one shown longest ago
+  dropped; of one document 200 000 spans (`MAX_TOKENS`, about 5 MB),
+  the chunks farthest from the viewport last given dropped first. A
+  document whose job is still running when it is dropped keeps its
+  job to the end; its chunks are discarded on arrival.
+* **Source files (criterion 7).** Tested by publishing
+  `doc.progressed` chunks for a `source` document on the session's
+  bus, since the job publishes none for them on this branch's base.
+  The check against the real job is for the orchestrator once
+  `source-highlighting` is merged.
+* **Tests.** No test waits on a thread's timing for what it asserts:
+  `settle` turns the loop until `job.list` has no running job, and
+  `feed` publishes a chunk on the bus and turns the loop once. The
+  far-jump test asserts the order of the second job's chunks when
+  the first was still running at the jump, and only that one job ran
+  otherwise; the rule itself is pinned by unit tests.
+* **Seen in a terminal** (tmux, 256 colours): keywords, strings,
+  comments, function names and operators in different colours in a
+  Rust and a Python block, frames and prose as before, the text
+  identical to an uncoloured capture, the search mark reversed over
+  the keyword's colour, nothing coloured under `NO_COLOR`.
+* **Not done here, found on the way:** after a jump to the end of
+  one very long code block the first colour takes as long as
+  highlighting the block up to there (the job's state at a line
+  needs the lines before it, and a job started again starts from the
+  block's first line): in a debug build 5 to 10 seconds for 20 000
+  lines. Keeping the highlighter's checkpoints across jobs of one
+  revision would be the core's.

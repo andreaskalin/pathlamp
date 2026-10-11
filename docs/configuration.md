@@ -148,6 +148,22 @@ less -R` pages a coloured document, highlighted code included, and
 `codeless render src/main.rs --color=always` colours a source file's
 keywords, strings and comments. In the viewer, `always` is the detected depth and `never` is `none`.
 
+The viewer colours code as an editor does: the code of a markdown
+file's fenced blocks whose language is known, each token in its class's
+style from the theme (`token.keyword`, `token.string`, `token.comment`
+and the others). The document is shown at once without colour and the
+colours come as the highlighting job delivers them, the lines around
+what is on screen first; nothing waits for it, and the text, the cursor
+and the place in the document never move when colour arrives. After a
+jump of 500 lines or more in a document still being highlighted, the
+job starts again around the new place. The search marks, the selection,
+the column cursor and the focused link are drawn over the colours. The
+viewer keeps the colours of the eight documents shown most recently, so
+going back to one shows them at once; of one document it keeps 200 000
+tokens, those farthest from where it was last read dropped first. With
+no colour (`--color=never` or `none`, `NO_COLOR`, a monochrome
+terminal) code is not highlighted at all.
+
 ## Selecting with the keyboard
 
 Selecting follows what you see. A line, when selecting, is a row as it
