@@ -50,15 +50,15 @@ As built:
 
 ## Acceptance criteria
 
-- [ ] After a search accepted on a line with two matches, entering
+- [x] After a search accepted on a line with two matches, entering
       the mode puts the cursor on the first match's first character;
       on a line without a match, on the first drawn character.
-- [ ] A click in the mode moves the cursor to the clicked unit; on a
+- [x] A click in the mode moves the cursor to the clicked unit; on a
       gutter or past the end of the text, to the nearest unit of that
       row; a click on a link follows nothing.
-- [ ] With an anchor set, a click extends the selection to the
+- [x] With an anchor set, a click extends the selection to the
       clicked unit, and `y` copies it.
-- [ ] A click outside the mode is unchanged (the tests of
+- [x] A click outside the mode is unchanged (the tests of
       `mouse-navigation` pass untouched).
 
 ## Execution notes
