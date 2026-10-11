@@ -301,6 +301,11 @@ impl DocView {
         }
     }
 
+    /// How the selection selects, if there is one.
+    pub(crate) fn selecting(&self) -> Option<Mode> {
+        self.selection.map(|selection| selection.mode)
+    }
+
     /// The source range selected, if there is a selection.
     pub(crate) fn selected(&self) -> Option<Range<usize>> {
         let selection = self.selection.as_ref()?;

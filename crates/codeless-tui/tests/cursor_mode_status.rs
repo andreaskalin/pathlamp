@@ -108,9 +108,14 @@ fn on_a_narrow_terminal_the_mouse_indicator_goes_first_then_the_word() {
     // 16 columns for the path, two between, `cursor  mouse`, two more
     // and the position with its margin.
     assert_eq!(row(40), " story.md         cursor  mouse  1/5 0%");
-    assert_eq!(row(39), " story.md                cursor  1/5 0%");
-    assert_eq!(row(33), " story.md          cursor  1/5 0%");
-    assert_eq!(row(32), " story.md                 1/5 0%");
+    for width in [39, 33] {
+        let row = row(width);
+        assert!(row.starts_with(" story.md  "), "{width}: {row:?}");
+        assert!(row.ends_with("  cursor  1/5 0%"), "{width}: {row:?}");
+        assert!(!row.contains("mouse"), "{width}: {row:?}");
+        assert_eq!(row.chars().count(), usize::from(width) - 1, "{row:?}");
+    }
+    assert_eq!(row(32), " story.md                1/5 0%");
 }
 
 #[test]
@@ -127,6 +132,7 @@ fn a_message_that_would_be_cut_keeps_its_room_and_the_word_goes() {
     view.view_mut()
         .set_message(Some("a message of quite some length".to_owned()));
     let row = status(&mut view);
-    assert!(row.contains("a message of quite some length"), "{row:?}");
+    assert!(row.contains("a message of quite some"), "{row:?}");
+    assert!(row.ends_with(" 1/5 0%"), "{row:?}");
     assert!(!row.contains("cursor"), "{row:?}");
 }

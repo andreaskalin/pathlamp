@@ -22,6 +22,10 @@
 //! on, `mouse off` when released, `no mouse` when the session cannot
 //! use it; it is dropped first, when the rest of the line would keep
 //! fewer than `MIN_LEFT` columns.
+//! The cursor mode is a word left of that: `cursor` while the mode
+//! lasts, `select` once a selection is anchored in it by characters,
+//! `lines` by lines. It goes when the line is too narrow for it without
+//! the mouse state.
 //! The path and the message come from outside: control characters and
 //! the like are replaced before they are drawn.
 
@@ -31,6 +35,7 @@ use ratatui::buffer::Buffer;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
+use crate::selection::Mode;
 use crate::style::cell_style;
 use crate::view::ViewState;
 
@@ -48,6 +53,16 @@ fn indicator(mouse: Reporting) -> &'static str {
         Reporting::Off => "mouse off",
         Reporting::Unavailable => "no mouse",
     }
+}
+
+/// The cursor mode as a word, while it is in effect: what its keys
+/// are doing.
+fn mode(view: &ViewState) -> Option<&'static str> {
+    view.cursor_applied.then(|| match view.area().selecting() {
+        None => "cursor",
+        Some(Mode::Char) => "select",
+        Some(Mode::Line) => "lines",
+    })
 }
 
 /// Draws the status line of `view` on row `y` of `buffer`.
@@ -72,18 +87,25 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     let message = view.message.as_deref().map(clean).unwrap_or_default();
     let glyph = ellipsis(view.glyphs);
     let left = |room: usize| fit(&path, &view.pending, &message, room, glyph);
-    // The mouse indicator sits left of the position. It is the first
-    // to go: when the left part would keep less than `MIN_LEFT`
-    // columns, or the pending keys or the message would be cut.
+    // The cursor mode's word and the mouse indicator sit left of the
+    // position. They are the first to go, the indicator before the
+    // word: when the left part would keep less than `MIN_LEFT` columns,
+    // or the pending keys or the message would be cut.
     let mut parts = left(x.saturating_sub(2));
-    if let Some(word) = view.mouse.map(indicator) {
-        let word_x = x.saturating_sub(text_width(word) + SEPARATOR.len());
+    let words: Vec<&str> = [mode(view), view.mouse.map(indicator)]
+        .into_iter()
+        .flatten()
+        .collect();
+    for kept in (1..=words.len()).rev() {
+        let words = words[..kept].join(SEPARATOR);
+        let word_x = x.saturating_sub(text_width(&words) + SEPARATOR.len());
         let with = left(word_x.saturating_sub(2));
         let costs_text = text_width(&with.message) < text_width(&parts.message)
             || text_width(&with.pending) < text_width(&parts.pending);
         if word_x >= MIN_LEFT + SEPARATOR.len() && !costs_text {
-            put(buffer, word_x, y, word, base);
+            put(buffer, word_x, y, &words, base);
             parts = with;
+            break;
         }
     }
     let mut x = 1;
