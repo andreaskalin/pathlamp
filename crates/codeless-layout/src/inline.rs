@@ -11,7 +11,9 @@
 //!   `image` or `link`;
 //! * otherwise the class of the innermost enclosing container: the
 //!   container's own `class` if set, else `emphasis`, `strong`, `strike`
-//!   or `link` by kind;
+//!   or `link` by kind, except that a link directly inside emphasis,
+//!   strong or strike keeps that class (the run's link id says it is a
+//!   link, and the theme draws it as one);
 //! * otherwise `text`.
 //!
 //! A leaf inside a link, or a link or image leaf itself, carries the
@@ -97,7 +99,7 @@ fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
                 SpanKind::Emphasis => "emphasis",
                 SpanKind::Strong => "strong",
                 SpanKind::Strike => "strike",
-                SpanKind::Link => "link",
+                SpanKind::Link => link_class(style.class),
                 _ => style.class,
             });
             walk(b, text, &s.children, Style { class, link });
@@ -105,7 +107,7 @@ fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
             let class = s.class.as_deref().unwrap_or(match s.kind {
                 SpanKind::Code => "code.inline",
                 SpanKind::Image => "image",
-                SpanKind::Link => "link",
+                SpanKind::Link => link_class(style.class),
                 SpanKind::Emphasis => "emphasis",
                 SpanKind::Strong => "strong",
                 SpanKind::Strike => "strike",
@@ -117,6 +119,15 @@ fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
                 b.push(g, range, class, link);
             }
         }
+    }
+}
+
+/// The class of a link inside a span of class `enclosing`: that class
+/// when it is emphasis, strong or strike, else `link`.
+fn link_class(enclosing: &str) -> &str {
+    match enclosing {
+        "emphasis" | "strong" | "strike" => enclosing,
+        _ => "link",
     }
 }
 

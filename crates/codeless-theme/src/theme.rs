@@ -3,7 +3,7 @@ use std::fmt;
 
 use serde::Deserialize;
 
-use crate::{BackgroundMode, Style};
+use crate::{BackgroundMode, Style, Underline};
 
 const DARK: &str = include_str!("../themes/dark.toml");
 const LIGHT: &str = include_str!("../themes/light.toml");
@@ -131,9 +131,26 @@ impl Theme {
         self.classes.get("text").copied().unwrap_or_default()
     }
 
-    /// The style of a run of `class`; stub.
+    /// The style of a run of `class`, `linked` when it belongs to a link:
+    /// the style of `class`, and for a linked run the `link` class's
+    /// underline over it, and its colour unless `class` has a colour of
+    /// its own (`code.inline` keeps its colour and is underlined).
+    /// Bold, italic and strikethrough are the class's.
     #[must_use]
-    pub fn resolve_run(&self, class: &str, _linked: bool) -> Style {
-        self.resolve(class)
+    pub fn resolve_run(&self, class: &str, linked: bool) -> Style {
+        let style = self.resolve(class);
+        if !linked {
+            return style;
+        }
+        let link = self.resolve("link");
+        Style {
+            fg: style.fg.or(link.fg),
+            underline: if link.underline == Underline::None {
+                style.underline
+            } else {
+                link.underline
+            },
+            ..style
+        }
     }
 }
