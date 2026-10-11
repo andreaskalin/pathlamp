@@ -709,17 +709,59 @@ reported; he was asked whether to make that a standing rule and had
 not answered. A brief for an agent must forbid `pkill -f`: one killed
 by name across worktrees today.
 
-**Next (2026-10-11):** everything left in phase 3 waits for Andreas:
-two decisions for tui 5 (how the mouse toggle is
-expressed: `term.mouse toggle=true` and one key, `M` proposed, or two
-keys; whether to add a cursor column, without which a keyboard
-selection is line by line), then its last story mouse-release-ui and
-its demo on the real chain; a review of the decisions the orchestrator
-took alone on 2026-10-10 (P43, P44, and the "As built" bullets in the
-story files of term 3 and tui 5), among them the limits of core 5, the
-inclusive drag, and the status line giving a message two thirds of the
-row. `main` is over 200 commits ahead of `origin/main`; Andreas
-pushes. Phase 4 has not started.
+**Later on 2026-10-11, merged and ticked** (each verified by the
+orchestrator: red check, `cargo xtask ci`, a walk through the result in
+`tmux`): tui 11 innermost-context (the nearer key context is asked
+about the keys typed so far at every key, its fallback only for what
+it neither binds nor begins; `f` then a character works by hand in the
+cursor mode, vi's help keeps `g g`), tui 11 rows-and-cursor (`V` and a
+triple click select rows as drawn, `view.goto target=row` on `j`/`k` in
+the mode, a motion scrolls only at the view's edge, the cursor shows on
+an empty line, `sel.start` turns the column on), **code 1
+source-documents** (crate `codeless-source`; kind `source`,
+`language?`), **code 1 source-highlighting** (the job covers a source
+document; `render --color` colours a Rust, Python or shell file) and
+tui 11 search-in-mode (a search made in the mode keeps it and puts the
+cursor on the match, `n`/`N` too, `esc` in the prompt puts it back; the
+orchestrator's walkthrough found the cursor lost on a heading's spacer
+row after a search that found nothing, fixed before merging), and
+**code 1 viewer-colours-code** (the viewer starts the job and paints
+tokens as chunks arrive, `crates/codeless-tui/src/tokens.rs`; seen in a
+terminal on the release build: a Rust file and a markdown Python block
+in colour). Andreas: source code matters more than keyboard selection;
+"syntax highlighting already makes it a good codeless, navigation will
+be a killer".
+
+**Next (end of the 2026-10-11 session):**
+
+1. **tui 11's demo**, by Andreas on the real chain: `v`, `w`, `v`,
+   `e e e`, `y`; `V j j`; `f` and a character at his own pace; `/` in
+   the mode. All seven stories are merged and ticked. To look at there: a blank row inside a row selection is
+   not marked (a gap); above a heading `j`/`k` stop on one of two blank
+   rows; the cursor is invisible on a code block's frame row or a rule;
+   on a reversed cell the cursor differs only by bold. Then tui 11 and
+   phase 3 are done.
+2. **Andreas has not seen the viewer in colour yet**: `target/release/
+   codeless crates/codeless-source/src/detect.rs`, and a markdown file
+   with code blocks.
+3. **code 1, what is left**: tabs-and-editorconfig (5), goto-line-
+   arguments (2), long-lines (3), csv-tables (2). Skim each before
+   dispatch: the first two stories were older than the code. Found on
+   the way, not planned: languages the highlighter has no id for
+   (`lua`, `php`, …) are detected and not coloured; `fs.classify` calls
+   an unknown extension `text` while it opens as `source`; a far jump
+   inside one very long code block colours late (the job starts at the
+   block's first line; keeping checkpoints across jobs is a core
+   change); the viewer's wake-up borrows `Event::JobFinished`.
+4. **code 2 (tree-sitter outline: the contents pane and `] ]` for
+   code) needs a decision first**: tree-sitter is C, and the hard rule
+   says no C dependencies in the default build. Bring it to Andreas
+   before starting.
+5. Backlog added today: a markdown file shown as its source; type to
+   find a link (and in the panes).
+6. A review by Andreas of the decisions taken alone on 2026-10-10 is
+   still open (P43, P44, the "As built" bullets of term 3 and tui 5).
+   `main` is far ahead of `origin/main`; Andreas pushes.
 
 Standing items:
 
