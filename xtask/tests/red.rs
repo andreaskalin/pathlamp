@@ -218,7 +218,11 @@ fn leftover_of_a_live_run_is_refused_naming_the_process_and_left_alone() {
     let _ = live.kill();
     let _ = live.wait();
     assert!(!out.status.success(), "{}", text(&out));
-    assert!(text(&out).contains(&live.id().to_string()), "{}", text(&out));
+    assert!(
+        text(&out).contains(&live.id().to_string()),
+        "{}",
+        text(&out)
+    );
     let path = repo.0.join("target/xtask-red");
     assert_eq!(fs::read_to_string(path.join("keep")).unwrap(), "mine");
     assert_eq!(fs::read_to_string(pid_file).unwrap(), live.id().to_string());

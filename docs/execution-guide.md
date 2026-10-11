@@ -50,7 +50,8 @@ method around it.
    runs `cargo xtask ci` itself — subagent claims are not evidence —
    and `cargo xtask red main..<branch>`, which checks out each `red:`
    commit and requires it to compile and fail. A missing or passing
-   red commit sends the story back.
+   red commit sends the story back. A run that was killed needs no
+   cleanup: the next one clears its leftovers.
    For a story that touches the terminal lifecycle, signals, sockets,
    the main loop or threads, it also runs `cargo xtask stress`: the
    timing-sensitive tests, ten times, pinned to one CPU. A fast

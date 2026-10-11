@@ -46,3 +46,16 @@ hand before every rerun.
 * **Commands:** none.
 * **Depends on:** xtask-red.
 * **Model:** sonnet.
+* **As built (2026-10-11):**
+  * The pid file is `target/xtask-red.pid`, written after the leftovers
+    are cleared and removed when the run ends (a guard, so also on a
+    failing run).
+  * Liveness is `kill -0 <pid>` run as a program; where `kill` cannot be
+    started, the process counts as live. An unreadable pid file counts
+    as no pid file: dead.
+  * A leftover is the worktree directory or the pid file; a pid file
+    alone (a kill between two commits) is cleared too.
+  * The refusal reads "`<path>` exists and process `<pid>` is still
+    running; another run is using it" and removes nothing.
+  * The old test of a bare directory refused with a hint is gone: a
+    directory without a pid file is now dead by the story.

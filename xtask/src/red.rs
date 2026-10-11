@@ -4,10 +4,10 @@
 //!
 //! Each red commit is checked out in a temporary detached worktree under
 //! `target/`, built into the workspace's own target directory. The
-//! worktree is removed afterwards, also when a check fails. A hard kill
-//! leaves it behind; the next run then refuses to start until
-//! `git worktree remove --force target/xtask-red` and
-//! `git worktree prune` clear it.
+//! worktree is removed afterwards, also when a check fails. The run
+//! writes its process id to `target/xtask-red.pid`. A hard kill leaves
+//! both behind; the next run reads the pid, clears the leftovers of a
+//! process that is gone, and refuses only while that process runs.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Output};
@@ -33,15 +33,12 @@ pub fn run(args: impl Iterator<Item = String>) -> ExitCode {
     };
     let root = args.root.canonicalize().unwrap_or(args.root.clone());
     let path = worktree_path(&root);
-    if path.exists() {
-        eprintln!(
-            "xtask: red: {} exists; another run may be using it. If not, remove it with \
-             `git worktree remove --force {}` and `git worktree prune`",
-            path.display(),
-            path.display()
-        );
+    let pid_file = pid_file_path(&root);
+    if let Err(why) = clear_leftovers(&root, &path, &pid_file) {
+        eprintln!("xtask: red: {why}");
         return ExitCode::FAILURE;
     }
+    let _pid = PidFile::write(pid_file);
     let commits = match red_commits(&root, &args.range) {
         Ok(commits) => commits,
         Err(why) => {
@@ -136,6 +133,68 @@ fn worktree_path(root: &Path) -> PathBuf {
     root.join("target").join("xtask-red")
 }
 
+fn pid_file_path(root: &Path) -> PathBuf {
+    root.join("target").join("xtask-red.pid")
+}
+
+/// Removes what a killed run left, unless the process that wrote the pid
+/// file is still running. A leftover with no readable pid is dead.
+fn clear_leftovers(root: &Path, path: &Path, pid_file: &Path) -> Result<(), String> {
+    if !path.exists() && !pid_file.exists() {
+        return Ok(());
+    }
+    let pid = std::fs::read_to_string(pid_file)
+        .ok()
+        .and_then(|text| text.trim().parse::<u32>().ok());
+    if let Some(pid) = pid.filter(|&pid| is_alive(pid)) {
+        return Err(format!(
+            "{} exists and process {pid} is still running; another run is using it",
+            path.display()
+        ));
+    }
+    remove_worktree(root, path);
+    let _ = std::fs::remove_file(pid_file);
+    Ok(())
+}
+
+/// Asks `kill -0`, so `xtask` holds no platform-specific code. Where that
+/// cannot be run the process is taken to be alive.
+fn is_alive(pid: u32) -> bool {
+    Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .output()
+        .map_or(true, |out| out.status.success())
+}
+
+fn remove_worktree(root: &Path, path: &Path) {
+    let _ = Command::new("git")
+        .current_dir(root)
+        .args(["worktree", "remove", "--force"])
+        .arg(path)
+        .output();
+    let _ = std::fs::remove_dir_all(path);
+    let _ = Command::new("git")
+        .current_dir(root)
+        .args(["worktree", "prune"])
+        .output();
+}
+
+/// The run's process id on disk, removed on drop.
+struct PidFile(PathBuf);
+
+impl PidFile {
+    fn write(path: PathBuf) -> Self {
+        let _ = std::fs::write(&path, std::process::id().to_string());
+        PidFile(path)
+    }
+}
+
+impl Drop for PidFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// A detached worktree that is removed on drop.
 struct Worktree {
     root: PathBuf,
@@ -166,16 +225,7 @@ impl Worktree {
 
 impl Drop for Worktree {
     fn drop(&mut self) {
-        let _ = Command::new("git")
-            .current_dir(&self.root)
-            .args(["worktree", "remove", "--force"])
-            .arg(&self.path)
-            .output();
-        let _ = std::fs::remove_dir_all(&self.path);
-        let _ = Command::new("git")
-            .current_dir(&self.root)
-            .args(["worktree", "prune"])
-            .output();
+        remove_worktree(&self.root, &self.path);
     }
 }
 
