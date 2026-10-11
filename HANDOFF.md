@@ -623,6 +623,15 @@ pts), `term.mouse toggle=true` (`ctrl-x m` fails the safe-keys lint,
 `M` is free in all three profiles), and no primary selection (zellij
 and mosh would turn it into a clipboard write).
 
+**Tried by Andreas in the terminal (2026-10-11):** the help's links
+("works great"), and mouse selection with copy-on-select in both
+modes. From it a bug story, markdown 2 `link-in-emphasis` (a link
+with bold, italic or code inside is not drawn as a link), written
+with a decision of the orchestrator's for him to revisit. He went
+away with "go ahead as far as you get"; in work when he left: tui 5
+mouse-release-ui (the key `M`) and click-select, tui 11 column-cursor
+(split roles, red tests checked).
+
 **Next (2026-10-11):** everything left in phase 3 waits for Andreas:
 two decisions for tui 5 (how the mouse toggle is
 expressed: `term.mouse toggle=true` and one key, `M` proposed, or two
