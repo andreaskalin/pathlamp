@@ -6,7 +6,8 @@
 //! * A block with children lays out each child in turn (through the
 //!   block dispatch), each line carrying the child's own id.
 //! * A table lays out one line per non-empty cell, header row first.
-//! * A block with spans lays them out like a paragraph.
+//! * A block with spans lays them out like a paragraph, except a
+//!   `line` block, whose `token` spans are laid out as its source text.
 //! * Any other block (`html`, `rule`, `line`) lays out its source text,
 //!   one line per source line, delimiters included, with class
 //!   `html.block` or `text`.
@@ -29,7 +30,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
                 b.end(last.source.end.offset);
             }
         }
-    } else if !block.spans.is_empty() {
+    } else if !block.spans.is_empty() && block.kind != BlockKind::Line {
         paragraph::lay_out(b, text, block);
     } else {
         let class = match block.kind {
