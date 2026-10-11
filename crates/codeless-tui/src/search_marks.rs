@@ -93,6 +93,27 @@ pub(crate) fn paint_cells(
     wanted: impl Fn(usize) -> bool,
     apply: impl Fn(&mut ratatui::buffer::Cell),
 ) {
+    paint_source(
+        view,
+        buffer,
+        left,
+        rows,
+        |_, offset| wanted(offset).then_some(()),
+        |cell, ()| apply(cell),
+    );
+}
+
+/// [`paint_cells`] for a painter that needs more than the cell: `found`
+/// is asked about the layout line and the source offset a cell shows,
+/// and what it finds is handed to `apply` with the cell.
+pub(crate) fn paint_source<T>(
+    view: &ViewState,
+    buffer: &mut Buffer,
+    left: u16,
+    rows: u16,
+    found: impl Fn(usize, usize) -> Option<T>,
+    apply: impl Fn(&mut ratatui::buffer::Cell, T),
+) {
     let area = view.area();
     if area.record_view().is_some() {
         return;
@@ -112,9 +133,9 @@ pub(crate) fn paint_cells(
             let Some(offset) = area.layout.map.to_source(cell) else {
                 continue;
             };
-            if !wanted(offset) {
+            let Some(found) = found(index, offset) else {
                 continue;
-            }
+            };
             let shown = if !scrolled || col < frozen {
                 Some(col)
             } else {
@@ -124,7 +145,7 @@ pub(crate) fn paint_cells(
                 continue;
             };
             if let Some(target) = buffer.cell_mut((left + x, y)) {
-                apply(target);
+                apply(target, found);
             }
         }
     }

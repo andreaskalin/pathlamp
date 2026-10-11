@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 
 use codeless_term::frame::{self, Frame};
 use codeless_term::mouse::{self, Reporting};
-use codeless_term::{Background, Caps, degrade};
+use codeless_term::{Background, Caps, ColorDepth, degrade};
 use codeless_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
 
@@ -179,6 +179,12 @@ impl Client {
         let changed = caps.background != self.caps.background;
         self.caps = caps;
         changed.then_some(self.caps.background)
+    }
+
+    /// Whether the client draws colour at all: not with `--color never`,
+    /// under `NO_COLOR`, or on a terminal without colour.
+    pub(crate) fn coloured(&self) -> bool {
+        self.caps.color != ColorDepth::None
     }
 
     /// The number of redraws made so far; always 0 for the terminal

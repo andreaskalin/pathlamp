@@ -1197,6 +1197,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         );
     }
     let buffer = &mut screen.buffer;
+    crate::tokens::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::search_marks::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::selection::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::column::paint(view, buffer, left, size.height.saturating_sub(1));
