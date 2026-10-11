@@ -5,8 +5,14 @@
 
 mod token_colours_common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::time::Duration;
+
 use codeless_term::ColorDepth;
 use codeless_theme::Style;
+use codeless_tui::Event;
 use serde_json::json;
 use token_colours_common::{SIZE, Viewer, caps, viewing, viewing_with};
 
@@ -121,6 +127,42 @@ fn a_chunk_redraws_only_the_rows_it_colours() {
     let keyword = viewer.class("token.keyword");
     assert!(all(&viewer.styles_of("fn main")[..2], keyword));
     assert_ne!(viewer.styles_of("fn main")[3], keyword);
+}
+
+/// A chunk wakes the loop: it is drawn without a key or a command. A
+/// loop that is not woken would wait for ever, so a watchdog sends it a
+/// command after ten seconds, and the test fails if that is what ended
+/// the turn.
+#[test]
+fn a_chunk_is_drawn_when_it_arrives_without_another_event() {
+    let text = DOC.replace("rust", "nolang");
+    let mut viewer = viewing(&[("doc.md", &text)]);
+    viewer.settle();
+    let before = viewer.view.front_end().redraw_count();
+    let (sender, done) = (viewer.view.sender(), mpsc::channel::<()>());
+    let barked = Arc::new(AtomicBool::new(false));
+    let watchdog = {
+        let barked = Arc::clone(&barked);
+        std::thread::spawn(move || {
+            if done.1.recv_timeout(Duration::from_secs(10)).is_err() {
+                barked.store(true, Ordering::SeqCst);
+                let _ = sender.send(Event::Resumed);
+            }
+        })
+    };
+    let start = text.find("fn main").unwrap();
+    let path = viewer.path("doc.md");
+    viewer.publish(&path, 1, (5, 5), &[(start, start + 2, "token.keyword")]);
+    viewer.view.turn().unwrap();
+    done.0.send(()).unwrap();
+    watchdog.join().unwrap();
+    assert!(
+        !barked.load(Ordering::SeqCst),
+        "the chunk did not wake the loop"
+    );
+    assert_eq!(viewer.view.front_end().redraw_count(), before + 1);
+    let keyword = viewer.class("token.keyword");
+    assert!(all(&viewer.styles_of("fn main")[..2], keyword));
 }
 
 #[test]

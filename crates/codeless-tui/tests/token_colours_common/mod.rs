@@ -160,6 +160,19 @@ impl Viewer {
         lines: (usize, usize),
         tokens: &[(usize, usize, &str)],
     ) {
+        self.publish(path, revision, lines, tokens);
+        self.ok("view.info", json!({}));
+    }
+
+    /// Publishes a chunk as the highlighting job does, and no more:
+    /// the loop is sent nothing.
+    pub fn publish(
+        &mut self,
+        path: &str,
+        revision: u64,
+        lines: (usize, usize),
+        tokens: &[(usize, usize, &str)],
+    ) {
         let tokens: Vec<Value> = tokens
             .iter()
             .map(|(start, end, class)| json!({"start": start, "end": end, "class": class}))
@@ -171,7 +184,6 @@ impl Viewer {
                 "first_line": lines.0, "last_line": lines.1, "tokens": tokens,
             }}),
         );
-        self.ok("view.info", json!({}));
     }
 
     /// The `doc.*` events published since this was last called.

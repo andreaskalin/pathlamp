@@ -810,6 +810,22 @@ mod tests {
         (session, size, opened["path"].as_str().unwrap().to_owned())
     }
 
+    #[test]
+    fn the_viewport_is_the_source_lines_on_screen_with_the_end_excluded() {
+        let text: String = (1..=100).map(|n| format!("Paragraph {n}.\n\n")).collect();
+        let (mut session, _, path) = viewing(&text, 40);
+        let view = view_of(&mut session);
+        // 58 document rows: 29 paragraphs and the blank lines between.
+        let top = shown(view).expect("a document is shown");
+        assert_eq!((top.path, top.revision), (path, 1));
+        assert_eq!(top.lines, 1..59);
+        view.area_mut().top = 10;
+        assert_eq!(shown(view).unwrap().lines, 11..69);
+        view.area_mut().top = view.area().layout.lines.len() - 3;
+        let end = shown(view).unwrap().lines;
+        assert_eq!(end.len(), 3, "{end:?}: the rows the document still has");
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(48))]
 
