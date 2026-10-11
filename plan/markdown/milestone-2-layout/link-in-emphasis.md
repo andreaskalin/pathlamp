@@ -48,23 +48,23 @@ so that I can see what can be followed without asking for the hints.
 
 ## Acceptance criteria
 
-- [ ] `codeless render --color always` of `[plain](a)`,
+- [x] `codeless render --color always` of `[plain](a)`,
       `[**bold**](b)`, `[*em*](e)`, `` [`code`](d) ``, `**[inner](c)**`
       and `~~[struck](s)~~`: every link's text is underlined; all but
       the code span have the link colour; bold, italic and strike are
       kept; text outside links is as before.
-- [ ] The same in the viewer (`view.render` with styles, or the cell
+- [x] The same in the viewer (`view.render` with styles, or the cell
       styles a test reads): each cell of a link's text is underlined,
       at every colour depth and under `NO_COLOR` (underline carries it
       where there is no colour).
-- [ ] A link that wraps over two rows is decorated on both; a soft
+- [x] A link that wraps over two rows is decorated on both; a soft
       break joined inside a link is too.
-- [ ] The position map and the plain text of a layout are unchanged:
+- [x] The position map and the plain text of a layout are unchanged:
       for the fixtures above, `view.render` without styles and
       `doc.text` are what they were.
-- [ ] The key sheet's rendered text at 80x24 is character for
+- [x] The key sheet's rendered text at 80x24 is character for
       character what it was (styles aside).
-- [ ] Property test: for any markdown document, every run with a
+- [x] Property test: for any markdown document, every run with a
       link is drawn underlined and no run without one gains an
       underline it did not have.
 
