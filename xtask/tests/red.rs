@@ -160,16 +160,79 @@ fn usage_lists_red() {
     assert!(text(&out).contains("xtask red"), "{}", text(&out));
 }
 
+/// A pid that names no running process: a child that has been reaped.
+fn dead_pid() -> u32 {
+    let mut child = Command::new("true").spawn().unwrap();
+    child.wait().unwrap();
+    child.id()
+}
+
+/// Leaves what a killed run leaves: a real worktree entry and a pid file.
+fn leave_worktree(repo: &Repo, pid: Option<u32>) {
+    repo.git(&["worktree", "add", "--detach", "target/xtask-red", "HEAD"]);
+    if let Some(pid) = pid {
+        fs::write(repo.0.join("target/xtask-red.pid"), pid.to_string()).unwrap();
+    }
+}
+
+fn leaves_nothing(repo: &Repo, before: &(String, String)) {
+    assert!(!repo.0.join("target/xtask-red").exists());
+    assert!(!repo.0.join("target/xtask-red.pid").exists());
+    assert_eq!(&repo.snapshot(), before);
+}
+
 #[test]
-fn existing_worktree_path_fails_and_is_left_alone() {
+fn leftover_of_a_dead_run_is_cleared_and_the_range_is_checked() {
     let repo = Repo::new();
     repo.commit("red: adding", FAILING);
-    let path = repo.0.join("target/xtask-red");
-    fs::create_dir_all(&path).unwrap();
-    fs::write(path.join("keep"), "mine").unwrap();
+    let before = repo.snapshot();
+    leave_worktree(&repo, Some(dead_pid()));
     let out = repo.red(&["HEAD~1..HEAD"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("adds_one_and_one"), "{}", text(&out));
+    leaves_nothing(&repo, &before);
+}
+
+#[test]
+fn leftover_without_a_pid_file_is_cleared_and_the_range_is_checked() {
+    let repo = Repo::new();
+    repo.commit("red: adding", FAILING);
+    let before = repo.snapshot();
+    leave_worktree(&repo, None);
+    let out = repo.red(&["HEAD~1..HEAD"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("adds_one_and_one"), "{}", text(&out));
+    leaves_nothing(&repo, &before);
+}
+
+#[test]
+fn leftover_of_a_live_run_is_refused_naming_the_process_and_left_alone() {
+    let repo = Repo::new();
+    repo.commit("red: adding", FAILING);
+    leave_worktree(&repo, None);
+    let mut live = Command::new("sleep").arg("60").spawn().unwrap();
+    let pid_file = repo.0.join("target/xtask-red.pid");
+    fs::write(&pid_file, live.id().to_string()).unwrap();
+    fs::write(repo.0.join("target/xtask-red/keep"), "mine").unwrap();
+    let out = repo.red(&["HEAD~1..HEAD"]);
+    let _ = live.kill();
+    let _ = live.wait();
     assert!(!out.status.success(), "{}", text(&out));
-    assert!(text(&out).contains("target/xtask-red"), "{}", text(&out));
-    assert!(text(&out).contains("git worktree remove"), "{}", text(&out));
+    assert!(text(&out).contains(&live.id().to_string()), "{}", text(&out));
+    let path = repo.0.join("target/xtask-red");
     assert_eq!(fs::read_to_string(path.join("keep")).unwrap(), "mine");
+    assert_eq!(fs::read_to_string(pid_file).unwrap(), live.id().to_string());
+    assert!(repo.git(&["worktree", "list"]).contains("xtask-red"));
+}
+
+#[test]
+fn passing_and_failing_runs_leave_no_worktree_and_no_pid_file() {
+    let repo = Repo::new();
+    repo.commit("red: adding", FAILING);
+    repo.commit("red: not really red", PASSING);
+    let before = repo.snapshot();
+    assert!(!repo.red(&["HEAD~2..HEAD"]).status.success());
+    leaves_nothing(&repo, &before);
+    assert!(repo.red(&["HEAD~2..HEAD~1"]).status.success());
+    leaves_nothing(&repo, &before);
 }
