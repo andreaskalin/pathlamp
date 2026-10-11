@@ -49,6 +49,9 @@ pub struct Redraw {
     pub bytes: Vec<u8>,
 }
 
+/// How many of its most recent redraws the virtual client keeps.
+pub const REDRAW_RECORD_BOUND: usize = 256;
+
 enum Output {
     Terminal,
     Virtual(Vec<Redraw>),
@@ -116,6 +119,12 @@ impl Client {
         let changed = caps.background != self.caps.background;
         self.caps = caps;
         changed.then_some(self.caps.background)
+    }
+
+    /// The number of redraws made so far; always 0 for the terminal
+    /// client.
+    pub fn redraw_count(&self) -> usize {
+        0
     }
 
     /// Every redraw so far, oldest first; always empty for the terminal

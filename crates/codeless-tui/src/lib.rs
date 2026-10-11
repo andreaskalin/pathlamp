@@ -71,7 +71,7 @@ pub mod view;
 mod wrap;
 mod yank;
 
-pub use client::{Client, Redraw};
+pub use client::{Client, REDRAW_RECORD_BOUND, Redraw};
 pub use codeless_core::runtime::Turn;
 pub use front_end::{Event, EventLoop, Viewing};
 pub use hints::DEFAULT_ALPHABET;
