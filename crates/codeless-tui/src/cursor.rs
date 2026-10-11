@@ -10,7 +10,10 @@
 //! ends of the document.
 //!
 //! `col` places the column cursor ([`crate::column`]) on a character of
-//! the line and turns it on. While the column cursor is on, the result
+//! the line and turns it on; that is a motion of the column cursor, so
+//! the viewport scrolls only if the character's row is outside it, and
+//! then until it is on the nearest edge: the margin is the pager's.
+//! While the column cursor is on, the result
 //! also has its `col` and `offset`, and `line` is the source line the
 //! cursor's character is on: a layout line may show several source
 //! lines joined, and the column is counted on one.
@@ -63,7 +66,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the source line; of the current line without `line`) places \
              the column cursor on that character and turns it on: a \
              character that is not drawn (markup, or past the end of the \
-             line) is the nearest drawn one. Returns the source line and \
+             line) is the nearest drawn one, and the viewport scrolls \
+             only when its row is outside it. Returns the source line and \
              the layout line (from 0), and while the column cursor is on \
              (`view.column`) its `col` and its `offset` in bytes of the \
              text. Error 1006 (view.no_client) when no client is attached.",
@@ -78,10 +82,15 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     |line| from_one(line).min(shown.source_lines.max(1)),
                 );
                 match p.col {
-                    Some(col) => shown.place_column(line, from_one(col)),
-                    None => shown.cursor = first_layout_line(&shown.layout, line),
+                    Some(col) => {
+                        shown.place_column(line, from_one(col));
+                        shown.reveal_cursor(rows, 0);
+                    }
+                    None => {
+                        shown.cursor = first_layout_line(&shown.layout, line);
+                        view.reveal_cursor(rows);
+                    }
                 }
-                view.reveal_cursor(rows);
             }
             let shown = view.active();
             let place = shown.column_place();

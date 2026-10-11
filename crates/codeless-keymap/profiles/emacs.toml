@@ -118,16 +118,23 @@ select = [
 ]
 
 # The cursor mode (`view.column`, P45): the column cursor is on and its
-# keys move it by characters and words, to the ends of the line and to
-# a character typed after `f`, `F`, `t` or `T`. `v` or `space` anchors a
-# selection there, the same keys extend it, `y` or `enter` copies it and
-# leaves the mode, `esc` or `q` leaves it. `0` is the line's start
-# unless a count is being typed. The rest falls through to `document`:
-# `j` and `k` change lines.
+# keys move it by characters, words and rows (`j`, `k` and the arrows:
+# the cursor moves and the text stays, P48), to the ends of the row and
+# to a character typed after `f`, `F`, `t` or `T`. `v` or `space`
+# anchors a selection there and `V` one of whole rows, the same keys
+# extend it, `y` or `enter` copies it and leaves the mode, `esc` or `q`
+# leaves it. `0` is the row's start unless a count is being typed. The
+# rest falls through to `document`: the pages and half pages scroll.
 # The emacs chords are aliases of those keys.
 cursor = [
     ["h", "view.goto target=char direction=prev"],
     ["l", "view.goto target=char direction=next"],
+    ["j", "view.goto target=row direction=next"],
+    ["k", "view.goto target=row direction=prev"],
+    ["down", "view.goto target=row direction=next"],
+    ["up", "view.goto target=row direction=prev"],
+    ["ctrl-n", "view.goto target=row direction=next"],
+    ["ctrl-p", "view.goto target=row direction=prev"],
     ["w", "view.goto target=word direction=next"],
     ["b", "view.goto target=word direction=prev"],
     ["e", "view.goto target=word_end direction=next"],

@@ -35,6 +35,8 @@ links = "Links & history"
 "view.goto target=block direction=prev" = ["move", "previous block"]
 "view.goto target=char direction=prev" = ["move", "char left"]
 "view.goto target=char direction=next" = ["move", "char right"]
+"view.goto target=row direction=next" = ["move", "row down"]
+"view.goto target=row direction=prev" = ["move", "row up"]
 "view.goto target=word direction=next" = ["move", "next word"]
 "view.goto target=word direction=prev" = ["move", "previous word"]
 "view.goto target=word_end direction=next" = ["move", "end of word"]

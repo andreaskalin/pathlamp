@@ -129,6 +129,13 @@ impl Source {
         Some(span.start..span.start + ended.len())
     }
 
+    /// Where the line numbered `line`, from 1, ends, its terminator
+    /// included; `None` for a line the text does not have.
+    pub(crate) fn line_end(&self, line: usize) -> Option<usize> {
+        let index = line.checked_sub(1).filter(|&i| i < self.starts.len())?;
+        Some(self.line_span(index).end)
+    }
+
     /// The line, from 1, that a layout line whose source is `range`
     /// stands for when it draws nothing of it: the first line that
     /// starts in the range, its end included, else the line the range

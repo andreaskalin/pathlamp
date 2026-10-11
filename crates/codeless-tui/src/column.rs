@@ -85,6 +85,33 @@ impl DocView {
             .filter(move |unit| text && unit.width > 0)
     }
 
+    /// Whether layout line `index` is an empty line: it has no place and
+    /// is no frame row and no rule, and no other line shows the source
+    /// line it stands for (`Source::line_of`). The blank line the
+    /// layout puts between two blocks the source has nothing between
+    /// stands for the line of the block below, which is drawn there.
+    pub(crate) fn empty_row(&self, index: usize) -> bool {
+        let found = || {
+            let line = self.layout.lines.get(index)?;
+            let source = self.text.as_ref()?;
+            let rule = !line.runs.is_empty() && line.runs.iter().all(|run| run.class == "rule");
+            let shown = line.source.start.offset..line.source.end.offset;
+            let end = source.line_end(source.line_of(shown))?;
+            let mut below =
+                (index + 1..self.layout.lines.len()).filter_map(|i| self.places(i).next());
+            let drawn = below.next().is_some_and(|unit| unit.offset < end);
+            let marks = markup_only(line) || rule;
+            Some(!marks && self.places(index).next().is_none() && !drawn)
+        };
+        found().unwrap_or(false)
+    }
+
+    /// Whether the column cursor may stand on layout line `index`, for
+    /// the motion by rows: it has a place, or it is an empty line.
+    pub(crate) fn stands(&self, index: usize) -> bool {
+        self.places(index).next().is_some() || self.empty_row(index)
+    }
+
     /// The place of layout line `index` at display column `col`, or the
     /// nearest one left of it, or the first one; `None` for a line that
     /// has no place.

@@ -96,12 +96,15 @@ enum Target {
     /// The end of this or the next word, or of the previous one, with
     /// the column cursor.
     WordEnd,
-    /// The first character drawn of the column cursor's source line.
+    /// The row drawn below or above, with the column cursor, which
+    /// keeps its column.
+    Row,
+    /// The first character of the row the column cursor is drawn on.
     LineStart,
-    /// The last character drawn of the column cursor's source line.
+    /// The last character of the row the column cursor is drawn on.
     LineEnd,
     /// The next or previous occurrence of the character `value` on the
-    /// column cursor's source line.
+    /// column cursor's row.
     Find,
     /// The character next to that occurrence, on the cursor's side.
     Till,
@@ -127,13 +130,13 @@ pub(crate) enum Direction {
 struct GotoParams {
     target: Target,
     /// For `block`, `heading` and `link`, and for `char`, `word`,
-    /// `word_end`, `find` and `till`.
+    /// `word_end`, `row`, `find` and `till`.
     direction: Option<Direction>,
     /// For `line` (from 1) and `percent`, a number; a typed `count`
     /// replaces it. For `find` and `till`, one character.
     value: Option<GotoValue>,
-    /// For `block`, `heading`, `char`, `word`, `word_end`, `find` and
-    /// `till`, how many to move; a negative count reverses the
+    /// For `block`, `heading`, `char`, `word`, `word_end`, `row`, `find`
+    /// and `till`, how many to move; a negative count reverses the
     /// direction. For `line` and `percent`, it is `value`. Default 1.
     count: Option<i64>,
 }
@@ -236,23 +239,23 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `heading` by `direction` (`count` times; at the last one it \
              does nothing), or `link`: the focus moves to the next or \
              previous link among the visible ones and stops at the last. A typed `count` is `value` for `line` and \
-             `percent`. Stops at the ends of the document. Seven targets \
+             `percent`. Stops at the ends of the document. Eight targets \
              move the column cursor over the characters drawn and scroll \
-             only as far as showing it needs: `char`, `word` (the start of \
-             the next or previous word) and `word_end` by `direction`, \
-             `count` times or as far as there is; `line_start` and \
-             `line_end` of the cursor's source line; `find` (onto the \
-             `count`th next or previous occurrence of the character \
-             `value` on that line) and `till` (next to it); with nowhere \
-             to go they do nothing. Returns the new \
+             the view only when the cursor would leave it: `char`, `word` \
+             (the start of the next or previous word), `word_end` and \
+             `row` (the row drawn below or above, keeping the column) by \
+             `direction`, `count` times or as far as there is; \
+             `line_start` and `line_end` of the row the cursor is drawn \
+             on; `find` (onto the `count`th next or previous occurrence \
+             of the character `value` on that row) and `till` (next to \
+             it); with nowhere to go they do nothing. Returns the new \
              top layout line (from 0) and its source line. Error 1002 \
-             (view.no_column) for those seven while the column cursor is \
+             (view.no_column) for those eight while the column cursor is \
              off (`view.column`). Error 1006 \
              (view.no_client) when no client is attached.",
         ),
         |view: &mut ViewState, p: GotoParams| {
             let height = view.active_rows()?;
-            let margin = view.effective_margin(height);
             let view = view.active_mut();
             let last_top = view.last_top(height);
             match p.target {
@@ -322,20 +325,19 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                         view.cursor = target;
                     }
                 }
-                Target::Char => view.move_column(ColumnMotion::Char(p.steps()?), height, margin)?,
-                Target::Word => view.move_column(ColumnMotion::Word(p.steps()?), height, margin)?,
-                Target::WordEnd => {
-                    view.move_column(ColumnMotion::WordEnd(p.steps()?), height, margin)?;
-                }
-                Target::LineStart => view.move_column(ColumnMotion::LineStart, height, margin)?,
-                Target::LineEnd => view.move_column(ColumnMotion::LineEnd, height, margin)?,
+                Target::Char => view.move_column(ColumnMotion::Char(p.steps()?), height)?,
+                Target::Word => view.move_column(ColumnMotion::Word(p.steps()?), height)?,
+                Target::WordEnd => view.move_column(ColumnMotion::WordEnd(p.steps()?), height)?,
+                Target::Row => view.move_rows(p.steps()?, height)?,
+                Target::LineStart => view.move_column(ColumnMotion::LineStart, height)?,
+                Target::LineEnd => view.move_column(ColumnMotion::LineEnd, height)?,
                 Target::Find => {
                     let motion = ColumnMotion::Find(p.character()?, p.steps()?);
-                    view.move_column(motion, height, margin)?;
+                    view.move_column(motion, height)?;
                 }
                 Target::Till => {
                     let motion = ColumnMotion::Till(p.character()?, p.steps()?);
-                    view.move_column(motion, height, margin)?;
+                    view.move_column(motion, height)?;
                 }
             }
             Ok::<_, Error>(result(view))

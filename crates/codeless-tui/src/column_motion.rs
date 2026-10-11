@@ -1,5 +1,5 @@
 //! Moving the column cursor: the targets `char`, `word`, `word_end`,
-//! `line_start`, `line_end`, `find` and `till` of `view.goto`.
+//! `row`, `line_start`, `line_end`, `find` and `till` of `view.goto`.
 //!
 //! The cursor moves over the places of the layout ([`crate::column`]),
 //! in the order they are drawn: along a layout line, then to the next
@@ -20,26 +20,33 @@
 //!   column (the padding and the bar between two cells of a table do),
 //!   on two no white space in the source (a word too long for a row is
 //!   one word; two words wrapped at their space are two).
-//! * **The source line.** `line_start`, `line_end`, `find` and `till`
-//!   stay on the source line of the cursor's character, over all the
-//!   rows it is drawn on.
+//! * **The row.** `line_start`, `line_end`, `find` and `till` stay on
+//!   the row the cursor is drawn on: a line, when selecting, is a row
+//!   as drawn (`docs/decisions.md`, P48), whatever piece of a source
+//!   line or of two joined ones it shows.
+//! * **Rows.** `row` goes to the row drawn below or above that the
+//!   cursor may stand on ([`DocView::stands`]): one with a place, or
+//!   an empty line; a frame row and a rule are stepped over. The
+//!   cursor keeps its sticky column, so it is on the place of the new
+//!   row at that column ([`DocView::column_place`]).
 //! * **Nowhere to go.** A motion that finds no place leaves the cursor
-//!   where it is and is no error; `char`, `word` and `word_end` with a
-//!   count go as far as there is, `find` and `till` only to the
+//!   where it is and is no error; `char`, `word`, `word_end` and `row`
+//!   with a count go as far as there is, `find` and `till` only to the
 //!   occurrence asked for. From a line with no place `char`, `word` and
-//!   `word_end` go on to the nearest line that has one; the other four
-//!   stay.
+//!   `word_end` go on to the nearest line that has one; `line_start`,
+//!   `line_end`, `find` and `till` stay.
 //! * **Afterwards** the cursor's offset is that of the place it landed
-//!   on, which is its sticky column too, and the viewport is scrolled
-//!   as far as the scroll margin needs to show its line.
-
-use std::ops::Range;
+//!   on, which is its sticky column too (`row` keeps the one it had),
+//!   and the viewport is scrolled only when the cursor's row would be
+//!   outside it, and then by what brings that row to its nearest edge:
+//!   in the mode the cursor moves and the text stays.
 
 use codeless_core::command::Error;
 use codeless_layout::LineUnit;
 use ratatui::text::Span;
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::column::Place;
 use crate::motion::Direction;
 use crate::selection::is_word_char;
 use crate::view::DocView;
@@ -63,7 +70,7 @@ impl Steps {
 
     /// Where `once` lands when it is done `count` times, or as many
     /// times as it lands anywhere; `None` when it never does.
-    fn repeat(self, mut once: impl FnMut() -> Option<Spot>) -> Option<Spot> {
+    fn repeat<T>(self, mut once: impl FnMut() -> Option<T>) -> Option<T> {
         (0..self.count).map_while(|_| once()).last()
     }
 }
@@ -77,11 +84,11 @@ pub(crate) enum ColumnMotion {
     Word(Steps),
     /// To the end of this or the next word, or of the previous one.
     WordEnd(Steps),
-    /// To the first place of the source line.
+    /// To the first place of the row.
     LineStart,
-    /// To the last place of the source line.
+    /// To the last place of the row.
     LineEnd,
-    /// Onto an occurrence of the character on the source line.
+    /// Onto an occurrence of the character on the row.
     Find(char, Steps),
     /// To the place just before an occurrence of the character.
     Till(char, Steps),
@@ -160,26 +167,23 @@ impl DocView {
         same && kind(first.shown) != Kind::Space && !apart
     }
 
-    /// Moves the column cursor by `motion` and scrolls the viewport of
-    /// `rows` rows as far as `margin` needs to show it. A motion with
-    /// nowhere to go moves nothing. Error 1002 (view.no_column) while
-    /// the column cursor is off.
-    pub(crate) fn move_column(
-        &mut self,
-        motion: ColumnMotion,
-        rows: usize,
-        margin: usize,
-    ) -> Result<(), Error> {
-        let place = self.column_place().ok_or_else(|| {
+    /// Where the column cursor stands. Error 1002 (view.no_column)
+    /// while it is off.
+    fn column_on_place(&self) -> Result<Place, Error> {
+        self.column_place().ok_or_else(|| {
             Error::nothing_to_do(
                 "view.no_column",
                 "the column cursor is off: `view.column` turns it on",
             )
-        })?;
-        let line = self
-            .text
-            .as_ref()
-            .map_or(0..0, |source| source.line_around(place.offset));
+        })
+    }
+
+    /// Moves the column cursor by `motion` and scrolls the viewport of
+    /// `rows` rows only if its row would be outside it. A motion with
+    /// nowhere to go moves nothing. Error 1002 (view.no_column) while
+    /// the column cursor is off.
+    pub(crate) fn move_column(&mut self, motion: ColumnMotion, rows: usize) -> Result<(), Error> {
+        let place = self.column_on_place()?;
         let mut walk = Walk::start(self, place.offset);
         let landed = match motion {
             ColumnMotion::Char(steps) => steps.repeat(|| walk.step(steps.forward)),
@@ -187,15 +191,41 @@ impl DocView {
             ColumnMotion::Word(steps) => steps.repeat(|| walk.far_edge(false)),
             ColumnMotion::WordEnd(steps) if steps.forward => steps.repeat(|| walk.far_edge(true)),
             ColumnMotion::WordEnd(steps) => steps.repeat(|| walk.word_edge(false)),
-            ColumnMotion::LineStart => walk.line_edge(false, &line),
-            ColumnMotion::LineEnd => walk.line_edge(true, &line),
-            ColumnMotion::Find(c, steps) => walk.occurrence(c, steps, &line).map(|(on, _)| on),
-            ColumnMotion::Till(c, steps) => walk.occurrence(c, steps, &line).map(|(_, by)| by),
+            ColumnMotion::LineStart => walk.row_edge(false),
+            ColumnMotion::LineEnd => walk.row_edge(true),
+            ColumnMotion::Find(c, steps) => walk.occurrence(c, steps).map(|(on, _)| on),
+            ColumnMotion::Till(c, steps) => walk.occurrence(c, steps).map(|(_, by)| by),
         };
         if let Some(spot) = landed {
             self.cursor = spot.index;
             self.column = Some(spot.unit.offset);
-            self.reveal_cursor(rows, margin);
+            self.reveal_cursor(rows, 0);
+        }
+        Ok(())
+    }
+
+    /// Moves the column cursor `steps` rows it may stand on down or up,
+    /// or as many as there are, and scrolls the viewport of `rows` rows
+    /// only if its row would be outside it. The offset kept stays, and
+    /// with it the sticky column. Error 1002 (view.no_column) while the
+    /// column cursor is off.
+    pub(crate) fn move_rows(&mut self, steps: Steps, rows: usize) -> Result<(), Error> {
+        self.column_on_place()?;
+        let mut beyond = if steps.forward {
+            self.cursor + 1..self.layout.lines.len()
+        } else {
+            0..self.cursor
+        };
+        let landed = steps.repeat(|| {
+            if steps.forward {
+                beyond.find(|&index| self.stands(index))
+            } else {
+                beyond.rfind(|&index| self.stands(index))
+            }
+        });
+        if let Some(index) = landed {
+            self.cursor = index;
+            self.reveal_cursor(rows, 0);
         }
         Ok(())
     }
@@ -231,19 +261,24 @@ impl<'a> Walk<'a> {
         self.row.get(self.at).copied()
     }
 
+    /// Goes to the next place of the row (`forward`) or the previous
+    /// one. `None`, and the walk stays, at the row's end.
+    fn along(&mut self, forward: bool) -> Option<Spot> {
+        self.at = if forward {
+            Some(self.at + 1).filter(|&at| at < self.row.len())
+        } else {
+            self.at.checked_sub(1)
+        }?;
+        self.here()
+    }
+
     /// Goes to the next place (`forward`) or the previous one: on the
     /// line, or else the first of the nearest line after it that has
     /// one, or the last of the nearest before it. `None`, and the walk
     /// stays, when there is none.
     fn step(&mut self, forward: bool) -> Option<Spot> {
-        let on_the_line = if forward {
-            Some(self.at + 1).filter(|&at| at < self.row.len())
-        } else {
-            self.at.checked_sub(1)
-        };
-        if let Some(at) = on_the_line {
-            self.at = at;
-            return self.here();
+        if let Some(spot) = self.along(forward) {
+            return Some(spot);
         }
         let mut beyond = if forward {
             self.index + 1..self.view.layout.lines.len()
@@ -310,32 +345,23 @@ impl<'a> Walk<'a> {
         Some(edge)
     }
 
-    /// Goes to the last place (`forward`) or the first whose source is
-    /// in `line`, the source line of the place the walk is on. `None` on
-    /// a line that has no place.
-    fn line_edge(&mut self, forward: bool, line: &Range<usize>) -> Option<Spot> {
-        let mut edge = self.here()?;
-        while let Some(to) = self.step(forward) {
-            if !line.contains(&to.unit.offset) {
-                break;
-            }
-            edge = to;
-        }
-        Some(edge)
+    /// Goes to the last place of the row (`forward`) or the first.
+    /// `None` on a line that has no place.
+    fn row_edge(&mut self, forward: bool) -> Option<Spot> {
+        let last = self.row.len().checked_sub(1)?;
+        self.at = if forward { last } else { 0 };
+        self.here()
     }
 
-    /// Looks for the `steps.count`th place after the walk's
-    /// (`steps.forward`), or before it, that shows `c` and whose source
-    /// is in `line`: that place, and the one the walk came to it from.
-    /// `None` when there are not that many, and on a line that has no
-    /// place.
-    fn occurrence(&mut self, c: char, steps: Steps, line: &Range<usize>) -> Option<(Spot, Spot)> {
+    /// Looks for the `steps.count`th place of the row after the walk's
+    /// (`steps.forward`), or before it, that shows `c`: that place, and
+    /// the one the walk came to it from. `None` when there are not that
+    /// many, and on a line that has no place.
+    fn occurrence(&mut self, c: char, steps: Steps) -> Option<(Spot, Spot)> {
         let mut from = self.here()?;
         let mut left = steps.count.checked_sub(1)?;
         loop {
-            let to = self
-                .step(steps.forward)
-                .filter(|to| line.contains(&to.unit.offset))?;
+            let to = self.along(steps.forward)?;
             if to.shown == c {
                 match left.checked_sub(1) {
                     Some(fewer) => left = fewer,
