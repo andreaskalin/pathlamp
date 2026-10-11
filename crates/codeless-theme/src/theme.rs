@@ -130,4 +130,10 @@ impl Theme {
         }
         self.classes.get("text").copied().unwrap_or_default()
     }
+
+    /// The style of a run of `class`; stub.
+    #[must_use]
+    pub fn resolve_run(&self, class: &str, _linked: bool) -> Style {
+        self.resolve(class)
+    }
 }

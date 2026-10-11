@@ -373,3 +373,67 @@ fn every_token_class_is_styled_with_a_foreground_in_both_themes() {
         }
     }
 }
+
+#[test]
+fn a_run_that_is_not_linked_is_its_class() {
+    for class in ["text", "strong", "code.inline", "heading.2", "link"] {
+        assert_eq!(
+            dark().resolve_run(class, false),
+            dark().resolve(class),
+            "{class}"
+        );
+    }
+}
+
+#[test]
+fn a_linked_run_of_the_link_class_is_the_link_style() {
+    for theme in [dark(), light()] {
+        assert_eq!(theme.resolve_run("link", true), theme.resolve("link"));
+    }
+}
+
+#[test]
+fn a_linked_emphasis_run_keeps_its_modifiers_and_gains_the_link_look() {
+    for theme in [dark(), light()] {
+        let link = theme.resolve("link");
+        for (class, bold, italic, strike) in [
+            ("strong", true, false, false),
+            ("emphasis", false, true, false),
+            ("strike", false, false, true),
+        ] {
+            let s = theme.resolve_run(class, true);
+            assert_eq!(s.fg, link.fg, "{class}");
+            assert_eq!(s.underline, Underline::Single, "{class}");
+            assert_eq!(
+                (s.bold, s.italic, s.strikethrough),
+                (bold, italic, strike),
+                "{class}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_linked_code_run_keeps_its_colour_and_gains_the_underline() {
+    for theme in [dark(), light()] {
+        let code = theme.resolve("code.inline");
+        let s = theme.resolve_run("code.inline", true);
+        assert_eq!(s.fg, code.fg);
+        assert_ne!(s.fg, theme.resolve("link").fg);
+        assert!(s.bold);
+        assert_eq!(s.underline, Underline::Single);
+    }
+}
+
+#[test]
+fn a_linked_run_is_underlined_whatever_its_class() {
+    for theme in [dark(), light()] {
+        for class in ELEMENT_CLASSES.iter().chain(PLAIN_CLASSES) {
+            assert_ne!(
+                theme.resolve_run(class, true).underline,
+                Underline::None,
+                "{class}"
+            );
+        }
+    }
+}
