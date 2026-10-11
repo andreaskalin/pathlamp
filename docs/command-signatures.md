@@ -197,7 +197,7 @@ document, wherever the client draws it (P29).
 | `view.goto` | `target`, `direction?`, `value?`, `count=1` | the position | tui 1, motions |
 | `view.follow` | — | the location; error 1002 if no link is focused | tui 2, link-focus |
 | `view.cursor` | `line?`, `col?` | the cursor line; with the column cursor on also `col` and `offset`. `col` (from 1, in characters of the source line) places the column cursor and turns it on; a place that is not drawn is the nearest drawn one | tui 1, cursor-line; tui 11, column-cursor |
-| `view.column` | `enabled?` | `{enabled}`, and `line`, `col`, `offset` when on. Omitted: toggles. Turned on, the column cursor stands on the first character drawn of the cursor line; turned off, a selection is cleared as by `sel.clear` | tui 11, column-cursor |
+| `view.column` | `enabled?` | `{enabled}`, and `line`, `col`, `offset` when on. Omitted: toggles. Turned on, the column cursor stands on the first character drawn of the cursor line, or, where search marks are shown and one starts on that line, on the first of them; turned off, a selection is cleared as by `sel.clear` | tui 11, column-cursor |
 | `view.info` | — | size, top line, cursor, percent, panes; `document`: the rows and columns the document is shown in (tui 2); `hscroll`: the horizontal offset in cells (tui 6) | tui 1, document-view |
 | `view.render` | — | the screen as text | tui 1, document-view |
 | `view.redraw` | — | — | term 1, resize-and-redraw |

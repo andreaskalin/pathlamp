@@ -285,8 +285,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Turns the column cursor on with `enabled` true, off with false, \
              or flips it without. Turned on, it stands on the first \
-             character drawn of the cursor line; one that is on already \
-             stays where it is. Turned off, a selection is cleared as by \
+             character drawn of the cursor line, or on the first search \
+             mark that starts on that line where marks are shown; one \
+             that is on already stays where it is. Turned off, a selection is cleared as by \
              `sel.clear`. Returns `enabled`, and while it is on the source \
              `line` (from 1), the `col` on it (from 1, in characters) and \
              the `offset` (in bytes of the text) the cursor is on: a line \
