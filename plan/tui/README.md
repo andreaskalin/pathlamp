@@ -119,7 +119,7 @@ Design stances:
   Demo: press `:`, type `nav.` and `tab` to complete the common prefix
   and list the candidates; press `/` and watch the view move to the
   first match as you type, `esc` returns to where you were.
-* [ ] **Milestone 5 — Selection and mouse** ([milestone-5-selection-mouse.md](milestone-5-selection-mouse.md)) — 26 pts
+* [ ] **Milestone 5 — Selection and mouse** ([milestone-5-selection-mouse.md](milestone-5-selection-mouse.md)) — 27 pts
   Copy text with the keyboard and with the mouse, over the whole
   chain, excluding gutters and frames by construction.
   Demo: select three words with the keyboard and yank, paste
@@ -163,4 +163,4 @@ Design stances:
   Demo: `v`, `w`, `v`, `e` `e` `e`, `y` copies three words; `w` is
   "next pane" again.
 
-Total: 192 pts across 11 milestones.
+Total: 193 pts across 11 milestones.
