@@ -282,23 +282,29 @@ fn literal(text: &str) -> String {
     out
 }
 
-/// The two cells of a row: its key, and what it does.
-fn cells(row: &Row) -> (String, String) {
+/// The two cells of a row: its key, a link to the line `line_of` gives
+/// when there is one, and what it does.
+fn cells(row: &Row, line_of: &dyn Fn(&Row) -> Option<usize>) -> (String, String) {
     let text = match &row.text {
         Text::Label(label) => cell(label),
         Text::Summary(summary) => cell(summary),
         Text::Command(command) => literal(command),
     };
-    (literal(&row.key), text)
+    let key = match line_of(row) {
+        Some(line) => format!("[{}](#L{line})", literal(&row.key)),
+        None => literal(&row.key),
+    };
+    (key, text)
 }
 
 /// The sheet as markdown: one table with at most `columns` pairs of
 /// columns (key, what it does), and under it [`MORE_BELOW`] when the
-/// sheet was cut. The blocks fill the pairs from the left, each top to
+/// sheet was cut. A key is a link `#L<n>` to the line `line_of` gives
+/// for its row, its text still the key as a code span. The blocks fill the pairs from the left, each top to
 /// bottom under its title, a strong cell; no block is split, and the
 /// table is as low as that allows. The first row of a markdown table is
 /// its header: here the titles of the blocks the pairs start with.
-pub fn table(sheet: &Sheet, columns: usize, _line_of: &dyn Fn(&Row) -> Option<usize>) -> String {
+pub fn table(sheet: &Sheet, columns: usize, line_of: &dyn Fn(&Row) -> Option<usize>) -> String {
     if sheet.blocks.is_empty() {
         return String::new();
     }
@@ -316,7 +322,7 @@ pub fn table(sheet: &Sheet, columns: usize, _line_of: &dyn Fn(&Row) -> Option<us
                 .flat_map(|&index| {
                     let block = &sheet.blocks[index];
                     std::iter::once((String::new(), format!("**{}**", cell(&block.title))))
-                        .chain(block.rows.iter().map(cells))
+                        .chain(block.rows.iter().map(|row| cells(row, line_of)))
                 })
                 .collect()
         })

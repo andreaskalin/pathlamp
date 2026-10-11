@@ -59,6 +59,31 @@ page.
 * Out of scope: generating the help once per `f1` instead of twice;
   a "reference only" flag in `labels.toml`.
 
+* **As built:**
+  * The target test is "the resolved path is the current document's
+    path" (`in_document` in `commands/nav.rs`), not "the target starts
+    with `#`": `[x](main.md#L3)` written in `main.md` also counts, as
+    it did for a file. A directory document whose link names its own
+    path no longer reloads the directory but moves within it.
+  * No shipped generated document other than the help links to itself
+    (a directory or results document links to files), so the
+    "one other generated kind" criterion is covered by a unit test in
+    `commands/nav.rs` on hand-built directory and results documents,
+    not through the dispatcher.
+  * The help is assembled by one pure function, `help::document`; the
+    reference reports the line of each entry (`help::Reference`), the
+    sheet takes a function from a row (its context and command string)
+    to a line (`sheet::table`). The links do not change the height of
+    the table, so the lines before the reference are counted with the
+    table unlinked.
+  * The fall-through line is derived from `Context::fallback`, so it
+    follows the keymap if that changes.
+  * Existing tests that pinned the old reference changed: the order
+    and the label in `reference` and `sections` unit tests, the
+    tui help tests that search for or match an entry's text, and the
+    test that the help holds no link span (it now holds only links
+    within itself).
+
 ## Acceptance criteria
 
 - [ ] `nav.follow` of a `#L<n>` link and of a `#slug` link in a help

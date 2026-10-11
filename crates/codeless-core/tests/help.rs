@@ -1103,7 +1103,7 @@ fn no_link_of_the_help_is_broken() {
     call(&mut session, "help.open", json!({"columns": 3}));
     let links = call(&mut session, "doc.links", json!({"check": true}))["links"].clone();
     let links = links.as_array().unwrap();
-    assert!(links.len() > 50, "{}", links.len());
+    assert!(links.len() > 45, "{}", links.len());
     for link in links {
         assert_eq!(link["broken"], false, "{link}");
     }

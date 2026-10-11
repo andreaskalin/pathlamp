@@ -146,7 +146,7 @@ pub fn document(
             .first()
             .map(String::as_str),
     );
-    let table = sheet::table(&sheet::sheet(first, shown, groups), columns, &|_| None);
+    let sheet = sheet::sheet(first, shown, groups);
     let own: Vec<(String, Vec<Binding>)> = contexts
         .iter()
         .map(|(name, bound)| {
@@ -163,10 +163,21 @@ pub fn document(
             (name.clone(), held)
         })
         .collect();
-    format!(
-        "{title}\n\n{table}\n# {REFERENCE}\n\n{}",
-        reference(&sections(&own, descriptions)).text
-    )
+    let reference = reference(&sections(&own, descriptions));
+    // A link does not change the height of the table, so the lines
+    // before the reference are the same with or without the links.
+    let before = |table: &str| format!("{title}\n\n{table}\n# {REFERENCE}\n\n");
+    let offset = before(&sheet::table(&sheet, columns, &|_| None))
+        .matches('\n')
+        .count();
+    let table = sheet::table(&sheet, columns, &|row| {
+        reference
+            .entries
+            .iter()
+            .find(|at| at.context == row.context && at.command == row.command)
+            .map(|at| offset + at.line)
+    });
+    format!("{}{}", before(&table), reference.text)
 }
 
 /// Where an entry stands in the reference.
@@ -198,40 +209,43 @@ const NO_BINDINGS: &str = "No bindings.";
 /// strings are code spans: they show as written, whatever markdown
 /// they hold.
 pub fn reference(sections: &[Section]) -> Reference {
-    let sections: Vec<String> = sections
-        .iter()
-        .map(|section| {
-            let mut out = format!("## {}\n\n", section.context);
-            if section.entries.is_empty() {
-                out.push_str(NO_BINDINGS);
-                out.push('\n');
-            }
-            for entry in &section.entries {
-                let keys: Vec<String> = entry.keys.iter().map(|k| code(k)).collect();
-                let label = entry
-                    .label
-                    .as_ref()
-                    .map_or(String::new(), |label| format!("{label} - "));
-                out.push_str(&format!(
-                    "- {} - {label}{} - {} ({})\n",
-                    keys.join(", "),
-                    code(&entry.command),
-                    entry.summary.as_deref().unwrap_or(NO_DESCRIPTION),
-                    entry.origins.join(", ")
-                ));
-            }
-            if let Some(next) = fallback(&section.context) {
-                out.push_str(&format!(
-                    "\nThe keys of [{next}](#{next}) work here too, unless bound above.\n"
-                ));
-            }
-            out
-        })
-        .collect();
-    Reference {
-        text: sections.join("\n"),
-        entries: Vec::new(),
+    let mut text = String::new();
+    let mut entries = Vec::new();
+    for (i, section) in sections.iter().enumerate() {
+        if i > 0 {
+            text.push('\n');
+        }
+        text.push_str(&format!("## {}\n\n", section.context));
+        if section.entries.is_empty() {
+            text.push_str(NO_BINDINGS);
+            text.push('\n');
+        }
+        for entry in &section.entries {
+            entries.push(EntryAt {
+                context: section.context.clone(),
+                command: entry.command.clone(),
+                line: text.matches('\n').count() + 1,
+            });
+            let keys: Vec<String> = entry.keys.iter().map(|k| code(k)).collect();
+            let label = entry
+                .label
+                .as_ref()
+                .map_or(String::new(), |label| format!("{label} - "));
+            text.push_str(&format!(
+                "- {} - {label}{} - {} ({})\n",
+                keys.join(", "),
+                code(&entry.command),
+                entry.summary.as_deref().unwrap_or(NO_DESCRIPTION),
+                entry.origins.join(", ")
+            ));
+        }
+        if let Some(next) = fallback(&section.context) {
+            text.push_str(&format!(
+                "\nThe keys of [{next}](#{next}) work here too, unless bound above.\n"
+            ));
+        }
     }
+    Reference { text, entries }
 }
 
 /// The name of the key context that `context` falls through to.

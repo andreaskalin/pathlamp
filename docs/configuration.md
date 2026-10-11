@@ -76,12 +76,17 @@ layer's. A key you bound to a command without a label is under `Other`.
 The sheet stands in as many columns as the width allows, one per 26
 columns and at most four, and is laid out again when the terminal is
 resized. With more than 45 rows it shows whole groups up to that and
-says that the rest is below; your own bindings are never left out.
+says that the rest is below; your own bindings are never left out. Each
+key on the sheet is a link: click it, or press `f` and its hint, to jump
+to its entry in the reference; `q` returns to the sheet.
 
 Page down from the sheet to the reference, `All keys`: every binding in
-effect, context by context, with every alias, its command string, what
-the command does and the layer it comes from. The help is read
-like any document: it scrolls, wraps at any width, and `/` searches it.
+effect, context by context, in the order of the first key without regard
+to case, with every alias, the label the sheet shows, its command string,
+what the command does and the layer it comes from. A context that falls
+through to `document` ends with a line linking to its keys. The help is
+read like any document: it scrolls, wraps at any width, and `/` searches
+it.
 From the directory pane, help first returns focus to the document, as
 `esc` does.
 While it is shown the keys resolve in the `help` context, which falls

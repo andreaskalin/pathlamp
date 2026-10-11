@@ -132,13 +132,18 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              summary. `columns` lays the groups that many side by side, \
              as pairs of table columns. A sheet of more than 45 rows \
              shows whole groups up to that and says the rest is below; \
-             rows of user bindings are never left out. Then the \
-             reference under `All keys`: a section per key context, the \
-             one named by `context` first, with an entry per bound \
-             command string: its keys, the command string, the first \
+             rows of user bindings are never left out. The key of a row is \
+             a link to the line of its entry in the reference (`#L<n>`), \
+             its text still the key. Then the reference under `All keys`: \
+             a section per key context, the one named by `context` first, \
+             with an entry per bound command string, in the order of its \
+             first key without regard to case: its keys, its label when \
+             the command string has one, the command string, the first \
              sentence of the command's description as `rpc.discover` \
              gives it, and the layers the binding comes from, as \
-             `keys.effective` lists them. It is built afresh each time, \
+             `keys.effective` lists them. A section whose context falls \
+             through to another ends with a line that links to that \
+             section. It is built afresh each time, \
              with a new revision. Error -32602 for a `context` that is \
              no key context (keys.unknown_context) or `columns` outside \
              1 to 4 (help.bad_columns). Returns the document's info, as \
