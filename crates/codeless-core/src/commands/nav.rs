@@ -330,12 +330,18 @@ fn resolve_link(link: &Link, document: &Document) -> Resolution {
         return Resolution { exists: true };
     }
     let resolved = resolve_target(&link.target, std::path::Path::new(&document.path));
-    let exists = resolved.exists
+    let exists = (resolved.exists || in_document(&resolved, &document.path))
         && resolved
             .anchor
             .as_ref()
             .is_none_or(|slug| has_heading(&resolved.path, document, slug));
     Resolution { exists }
+}
+
+/// Whether `resolved` is the document at `path` itself: such a target
+/// exists whatever the document is, a file or not.
+fn in_document(resolved: &codeless_fs::Resolved, path: &str) -> bool {
+    resolved.path == std::path::Path::new(path)
 }
 
 /// Whether the markdown document at `path` has a heading with `slug`.
@@ -414,30 +420,36 @@ fn follow(open: &mut Open, id: &str) -> Result<FollowResult, Error> {
     }
     let resolved = resolve_target(&link.target, std::path::Path::new(&current.path));
     let path = resolved.path.to_string_lossy().into_owned();
-    if !resolved.exists {
-        return Err(Error::not_found(
-            "nav.no_target",
-            format!("the target `{}` does not exist", link.target),
-        ));
-    }
-    if resolved.path.is_dir() {
-        let directory = std::fs::canonicalize(&resolved.path)
-            .map_or(path, |p| p.to_string_lossy().into_owned());
-        return Ok(FollowResult {
-            location: Some(super::dir::go(open, &directory, None)?),
-            ..FollowResult::new("directory")
-        });
-    }
-    let document = match readable_file(open, &resolved.path, &path)? {
-        Readable::Image { width, height } => {
+    let document = if in_document(&resolved, &current.path) {
+        open.current()
+            .expect("the link was found in the current document")
+            .clone()
+    } else {
+        if !resolved.exists {
+            return Err(Error::not_found(
+                "nav.no_target",
+                format!("the target `{}` does not exist", link.target),
+            ));
+        }
+        if resolved.path.is_dir() {
+            let directory = std::fs::canonicalize(&resolved.path)
+                .map_or(path, |p| p.to_string_lossy().into_owned());
             return Ok(FollowResult {
-                path: Some(path),
-                width,
-                height,
-                ..FollowResult::new("image")
+                location: Some(super::dir::go(open, &directory, None)?),
+                ..FollowResult::new("directory")
             });
         }
-        Readable::Document(document) => *document,
+        match readable_file(open, &resolved.path, &path)? {
+            Readable::Image { width, height } => {
+                return Ok(FollowResult {
+                    path: Some(path),
+                    width,
+                    height,
+                    ..FollowResult::new("image")
+                });
+            }
+            Readable::Document(document) => *document,
+        }
     };
     let pos = match (&resolved.anchor, resolved.pos) {
         (Some(slug), _) => {
