@@ -392,3 +392,16 @@ fn keys_lint_is_clean_in_the_three_profiles() {
     }
     assert_eq!(ok(&mut view, "keys.lint", json!({}))["errors"], json!([]));
 }
+
+// ---- the keys typed so far --------------------------------------------
+
+#[test]
+fn a_sequence_typed_key_by_key_in_a_focused_pane_is_not_dropped_between_its_keys() {
+    let mut view = selecting("# One\n\ntext\n\n# Two\n\nmore\n", "doc.md", 60, 14);
+    ok(&mut view, "pane.open", json!({ "name": "toc" }));
+    keys(&mut view, "G");
+    assert_eq!(cursor(&mut view), 7);
+
+    keys(&mut view, "g g");
+    assert_eq!(cursor(&mut view), 1, "`g` was still pending for the second");
+}
