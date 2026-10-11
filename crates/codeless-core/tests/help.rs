@@ -602,6 +602,43 @@ fn every_number_of_columns_holds_the_same_entries_in_the_same_group_order() {
 }
 
 #[test]
+fn the_vi_document_sheet_keeps_every_group_and_ends_view_with_mouse_then_record_view() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({"columns": 3}));
+    let sheet = sheet(&mut session);
+    assert_eq!(
+        titles(&sheet),
+        [
+            "Move",
+            "Search",
+            "Links & history",
+            "Panes",
+            "Select",
+            "View",
+            "Session"
+        ]
+    );
+    let view: Vec<&str> = sheet
+        .iter()
+        .skip_while(|(key, title)| !(key.is_empty() && title == "View"))
+        .skip(1)
+        .take_while(|(key, _)| !key.is_empty())
+        .map(|(_, text)| text.as_str())
+        .collect();
+    assert_eq!(
+        view,
+        [
+            "toggle wrap",
+            "redraw",
+            "line numbers",
+            "mouse on/off",
+            "record view"
+        ]
+    );
+    assert_eq!(key_for(&sheet, "mouse on/off"), Some("M"));
+}
+
+#[test]
 fn three_columns_of_the_vi_document_keys_are_twenty_lines() {
     // Header, divider and 18 rows: what the 22 document rows of an
     // 80x24 screen hold under the title line and a blank row.

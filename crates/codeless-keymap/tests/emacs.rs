@@ -92,6 +92,7 @@ fn the_table_resolves_in_the_document() {
         ("q", "session.close"),
         ("r", "view.redraw"),
         ("ctrl-l", "view.redraw"),
+        ("M", "term.mouse toggle=true"),
         ("f1", "help.open"),
     ];
     for (keys, command) in table {
