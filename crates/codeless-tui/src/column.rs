@@ -35,7 +35,8 @@
 //! * **The cursor mode** is the column cursor on while the document
 //!   has the focus: the key context is `cursor` then
 //!   ([`crate::selection::apply`]), `sel.start` anchors at the cursor
-//!   and its motions move the selection's free end. It is left, the
+//!   (and turns it on if it is off, so it enters the mode too) and its
+//!   motions move the selection's free end. It is left, the
 //!   cursor off and the selection ended, by `view.column enabled=false`,
 //!   by `sel.yank target=selection` once the text is copied, by a jump
 //!   ([`crate::view::follow`]), and when a pane takes the focus or the
@@ -91,16 +92,14 @@ impl DocView {
 
     /// Whether layout line `index` is an empty line: it has no place and
     /// is no frame row and no rule, and no other line shows the source
-    /// line it stands for (`Source::line_of`). The blank line the
+    /// line it stands for ([`DocView::stands_for`]). The blank line the
     /// layout puts between two blocks the source has nothing between
     /// stands for the line of the block below, which is drawn there.
     pub(crate) fn empty_row(&self, index: usize) -> bool {
         let found = || {
             let line = self.layout.lines.get(index)?;
-            let source = self.text.as_ref()?;
+            let end = self.text.as_ref()?.line_end(self.stands_for(index)?.0)?;
             let rule = !line.runs.is_empty() && line.runs.iter().all(|run| run.class == "rule");
-            let shown = line.source.start.offset..line.source.end.offset;
-            let end = source.line_end(source.line_of(shown))?;
             let mut below =
                 (index + 1..self.layout.lines.len()).filter_map(|i| self.places(i).next());
             let drawn = below.next().is_some_and(|unit| unit.offset < end);
@@ -167,17 +166,21 @@ impl DocView {
             .map_or(0, |unit| unit.col)
     }
 
+    /// The source line, from 1, that layout line `index` stands for when
+    /// it draws nothing of it (`Source::line_of`), and the offset that
+    /// line starts at.
+    fn stands_for(&self, index: usize) -> Option<(usize, usize)> {
+        let source = self.text.as_ref()?;
+        let shown = &self.layout.lines.get(index)?.source;
+        let line = source.line_of(shown.start.offset..shown.end.offset);
+        Some((line, source.line_text(line)?.start))
+    }
+
     /// Where the column cursor is on a cursor line that has no place:
     /// at the start of the source line that layout line stands for
     /// (`Source::line_of`), in column 1.
     fn no_place(&self) -> Place {
-        let found = || {
-            let source = self.text.as_ref()?;
-            let shown = &self.layout.lines.get(self.cursor)?.source;
-            let line = source.line_of(shown.start.offset..shown.end.offset);
-            Some((line, source.line_text(line)?.start))
-        };
-        let (line, offset) = found().unwrap_or((1, 0));
+        let (line, offset) = self.stands_for(self.cursor).unwrap_or((1, 0));
         Place {
             line,
             col: 1,

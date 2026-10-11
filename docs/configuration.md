@@ -149,42 +149,69 @@ viewer, `always` is the detected depth and `never` is `none`.
 
 ## Selecting with the keyboard
 
-`V` selects whole lines from the cursor line: `j`, `k` and the other
-motions extend the selection, `y` copies it (`sel.yank
-target=selection`) and `esc` ends it. The keys are the document's
-otherwise (the `select` context), so `w` is still the next pane.
+Selecting follows what you see. A line, when selecting, is a row as it
+is drawn: a paragraph is drawn with its source lines joined and wrapped
+to the width, so a row is whatever piece of the source it shows.
 
-To select by character, enter the **cursor mode**: `v` in the vi and
-emacs profiles, `esc v` in the less profile (`view.column
-enabled=true`). One character of the cursor line is drawn reversed, the
-column cursor, and the status line says `cursor`. It starts on the first
-character of the line, or, when you have just searched and the matches
-are still shown, on the first match on the cursor line. While the mode lasts
-the keys resolve in the `cursor` context, the same in every profile:
+To select, enter the **cursor mode**: `v` in the vi and emacs profiles,
+`esc v` in the less profile (`view.column enabled=true`). One character
+of the cursor line is drawn reversed, the column cursor, and the status
+line says `cursor`. It starts on the first character of the row, or,
+when you have just searched and the matches are still shown, on the
+first match on the cursor line. `V` (vi and emacs) enters the mode too,
+with the cursor's row selected. Entering the mode scrolls nothing, and
+in it the cursor moves while the text stays: the view scrolls only when
+the cursor would leave it, a row at a time. While the mode lasts the
+keys resolve in the `cursor` context, the same in every profile:
 
 | Key | Does |
 |---|---|
 | `h`, `l` | a character left, right |
 | `w`, `b` | the next word, the previous word |
 | `e` | the end of the word |
-| `0`, `$` | the start, the end of the line (`0` after a digit is part of a count) |
-| `f` and a character, `F` and one | onto the next, the previous one on the line |
+| `j`, `k`, `down`, `up` | the row below, above, keeping the column (`view.goto target=row`) |
+| `0`, `$` | the start, the end of the row (`0` after a digit is part of a count) |
+| `f` and a character, `F` and one | onto the next, the previous one on the row |
 | `t` and a character, `T` and one | to just before the next, just after the previous one |
-| `j`, `k` and the document's other motions | another line, keeping the column |
 | `v`, `space` | anchor a selection at the cursor; the status line says `select` |
-| `V` | select whole lines instead; the status line says `lines` |
+| `V` | select whole rows instead; the status line says `lines` |
 | `y`, `enter` | copy the selection and leave the mode |
 | `esc`, `q` | leave the mode; nothing is copied |
 
-A count goes before a motion (`3 w`). In the emacs profile `ctrl-f`,
-`ctrl-b`, `alt-f`, `alt-b`, `ctrl-a` and `ctrl-e` move as well,
-`ctrl-space` anchors and `alt-w` copies. Once anchored, every motion
-moves the other end of the selection, and the character under the
-cursor is part of it, whichever way you move. The cursor moves over
-what is drawn: never onto a line number, a frame, a table's separator
-or markup that is not shown, and what is copied is the source text
-between the two ends, as for a drag. The mouse works in the mode too
-(see Mouse): a click puts the cursor where you click.
+A count goes before a motion (`3 w`, `5 j`). In the emacs profile
+`ctrl-f`, `ctrl-b`, `alt-f`, `alt-b`, `ctrl-a`, `ctrl-e`, `ctrl-n` and
+`ctrl-p` move as well, `ctrl-space` anchors and `alt-w` copies; in the
+less profile `ctrl-e` and `ctrl-y` are the row below and above. Once
+anchored, every motion moves the other end of the selection, and the
+character under the cursor is part of it, whichever way you move. The
+cursor moves over what is drawn: never onto a line number, a frame, a
+table's separator or markup that is not shown, and what is copied is
+the source text between the two ends, as for a drag. The mouse works in
+the mode too (see Mouse): a click puts the cursor where you click.
+
+The rows `j` and `k` go to are the ones with text and the empty lines;
+the top and bottom of a code block's frame, a table's rule and a
+thematic break are stepped over. On an empty line the cursor is one
+reversed cell where the line's text would start. The document's keys
+that the mode does not take still work in it (`d` and `u` for half a
+page, say): they scroll as they always do, with the pager's margin, and
+the cursor rides along.
+
+With `V` the selection is whole rows, from the row it was started on to
+the row the cursor is on. What is copied is the source those rows show.
+A row that is all of its source line (a line of code, a heading, a list
+item, a table row) is that line as the source has it, markup and line
+end included. A row of a wrapped or joined paragraph is the text it
+shows, from its first character to its last, and has the line end only
+when it is the last row of its source line; an empty line is its line
+end. `v` and `V` switch between characters and rows without moving the
+ends.
+
+A selection made with the mouse outside the mode (see Mouse) is not the
+mode's: the keys are the document's (the `select` context), so `j` and
+`k` scroll and `w` is still the next pane; `y` copies it and `esc` ends
+it. `V` or `sel.start` on it enters the mode with the selection as it
+is and the cursor at its end.
 
 Opening the prompt, giving a pane the focus and a jump (a link, a
 search match, the history, the help) leave the mode too, and end its
@@ -281,10 +308,12 @@ do, through the same commands:
   and the selection stays too. A second drag replaces the selection,
   and with the option on copies again.
 * **A double click** selects the word under it and a **triple click**
-  the source line (the whole line of the source, not the screen row of
-  a wrapped line). Clicks count as one multi-click when they are on the
-  same cell and less than 400 ms apart; the first click does what a
-  click does, at once. A word is a run of letters, digits and `_`; on
+  the row clicked, as it is drawn: the whole source line where the row
+  is all of it (a line of code, a table row), and of a wrapped or
+  joined paragraph the text that row shows, without the line end.
+  Clicks count as one multi-click when they are on the same cell and
+  less than 400 ms apart; the first click does what a click does, at
+  once. A word is a run of letters, digits and `_`; on
   punctuation or a space the double click selects that one character,
   and on a gutter, a frame or below the last line it selects nothing.
   The selection stands and is copied by `tui.copy_on_select` as a

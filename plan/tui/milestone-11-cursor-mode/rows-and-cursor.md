@@ -51,6 +51,80 @@ rows I did not mean.
 * Contract rows are written (`docs/command-signatures.md`: the eight
   targets, `sel.start`).
 
+As built:
+
+* **Rows to stand on** (`DocView::stands`, `column.rs`): a layout line
+  with a place, or an empty line (`DocView::empty_row`): no place, no
+  frame row, no rule, and no line below draws the source line it
+  stands for. So the blank row the layout puts above a heading or
+  between two blocks the source has nothing between is no row to stand
+  on: `row` steps over it, as over a frame row, a table's rule and a
+  thematic break. An empty line of a code block and of a quote is one.
+* **`view.goto target=row`** (`DocView::move_rows`,
+  `column_motion.rs`) moves the cursor line to the next or previous
+  such row, `count` times or as far as there are, and leaves the
+  offset the cursor was last put at, so the sticky column is kept over
+  short rows and empty lines. `line_start`, `line_end`, `find` and
+  `till` walk the places of the cursor's row only (`Walk::row_edge`,
+  `Walk::along`); the bound by `Source::line_around` is gone.
+* **Scrolling only at the edge**: the motions of the column cursor and
+  `view.cursor` with a `col` (so a click in the mode) call
+  `DocView::reveal_cursor(rows, 0)`: with no margin it leaves the top
+  alone while the cursor's row is in the view and else brings that row
+  to the nearest edge. Entering the mode calls nothing that scrolls.
+  The pager's motions are as they were, with the column on too:
+  `view.scroll`, `view.goto` with the old targets and `view.cursor`
+  with only a `line` keep the scroll margin, and the column cursor
+  follows the cursor line at its sticky column. They may leave the
+  cursor line on a frame row or a rule, where no cell is drawn.
+* **The cursor on an empty line** (`column::paint`) is one cell: in the
+  first column of a row that draws nothing; else where the nearest
+  line of the same block that has a place starts its text (a code
+  block's lines, after the frame and the gutter); else after the bars
+  the row starts with (a quote's). Its `col` is 1 and its offset the
+  start of its source line, as before.
+* **A row's source** (`DocView::row_source`, `selection.rs`), for
+  `sel.start mode=line` and the triple click: from the row's first
+  place to the end of its last character; out to the start of the
+  source line when no row above shows that line, and to the end of the
+  line's text when no row below does. So a row that is all of its
+  source line is that line with its markup (`# Head`, `- item`,
+  `| a | b |`), and a row of a wrapped or joined paragraph is what it
+  shows: the white space it was wrapped at is not in it, and the line
+  end of a source line joined inside it is.
+* **`sel.start mode=line`** covers from the row that shows the anchor
+  to the row that shows the cursor, whichever comes first, and adds
+  the line terminator when the last row ends its source line (the last
+  line of a text without a final line end has none). An end no row
+  shows (an empty line, a fence given to `sel.extend`) stands for its
+  source line, so an empty line selected is its line end. The
+  highlight is the cells that show the range, as before: an empty line
+  inside a selection has no cell of its own.
+* **`sel.start` turns the column cursor on**, on the first place of
+  the cursor line (not on a search mark: the selection is the area's
+  and the marks are the active view's), and anchors there. With a
+  selection the mouse made outside the mode it puts the cursor at that
+  selection's free end, keeps the range and sets the mode. A selection
+  with the column off now only comes from `sel.set`; the `select`
+  context and the pager's motions on it are as they were.
+* **Triple click** (`mouse::click_range` count 3) is `row_source` of
+  the row clicked, without the line terminator, in the mode and
+  outside it.
+* **Keys**: `j`, `k`, `down`, `up` in `cursor` of the three profiles,
+  `ctrl-n`/`ctrl-p` in emacs and `ctrl-e`/`ctrl-y` in less (the chords
+  `document` binds to the line scroll); labels `row down`, `row up` in
+  the Move group. less's `enter`, `e` and `y` stay the mode's own
+  (copy, end of word, copy).
+* Limits left: a line scrolled sideways does not scroll to a cursor
+  outside the columns shown (as in the earlier stories). In a table
+  whose cells wrap, a row's range runs from its first to its last
+  character in source order and so covers cells drawn on its other
+  rows. `char`, `word` and `word_end` still step over empty lines.
+* The tests are `tests/column_rows.rs`, `column_scroll.rs`,
+  `column_scroll_property.rs`, `column_empty_row.rs`,
+  `row_selection.rs`, and the triple clicks in `mouse_click_select.rs`
+  and `mouse_click_range.rs`.
+
 ## Acceptance criteria
 
 - [ ] `V` on a row of a joined paragraph selects exactly that row
