@@ -93,3 +93,32 @@ fn the_text_of_the_layout_does_not_depend_on_the_classes() {
         vec!["A plain and bold and inner and code and em and struck."]
     );
 }
+
+#[test]
+fn an_image_is_the_image_class() {
+    let r = runs("see ![alt](x.png) here");
+    assert!(
+        r.iter().any(|(_, class, _)| class == "image"),
+        "no image run in {r:?}"
+    );
+}
+
+/// A generated document's link is a span with no children (a directory
+/// listing's entry): it is the link class too.
+#[test]
+fn a_link_span_with_no_children_is_the_link_class() {
+    use codeless_model::{Document, Link, LinkKind, Span, SpanKind};
+    use codeless_text::TextStore;
+
+    let mut document = Document::from_text("gen", TextStore::from_bytes(b"entry"));
+    let source = document.blocks[0].source;
+    document.blocks[0].spans = vec![
+        Span::new(SpanKind::Link, source, "entry").with_link(Link::new("a.md", LinkKind::Explicit)),
+    ];
+    let laid = layout(&document, 80, &LayoutOptions::default(), Glyphs::Unicode);
+    let run = &laid.lines[0].runs[0];
+    assert_eq!(
+        (run.text.as_str(), run.class.as_str(), run.link.is_some()),
+        ("entry", "link", true)
+    );
+}
