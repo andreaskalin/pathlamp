@@ -99,6 +99,9 @@ struct Continued {}
 struct MouseParams {
     /// Turn mouse reporting on or off. Omitted: report it unchanged.
     enabled: Option<bool>,
+    /// Flip mouse reporting. Not together with `enabled`.
+    #[serde(default)]
+    toggle: bool,
 }
 
 /// What `term.mouse` reports.
@@ -149,21 +152,31 @@ fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Reports whether the terminal reports the mouse to codeless \
              (`enabled`), and with `enabled` turns that on or off: clicks, \
              drags and the wheel (modes 1000, 1002 and 1006), never every \
-             movement. Turning it on is refused with 1004 \
+             movement. `toggle=true` flips it instead, and is invalid \
+             together with `enabled`. Turning it on is refused with 1004 \
              (term.mouse_never) when the session does not use the mouse \
              (`--mouse=never`, the option `term.mouse`, or a terminal \
              without mouse reporting); changing it with no terminal \
              entered is 1006 (term.no_terminal).",
         ),
-        |params: MouseParams| match params.enabled {
-            None => Ok(MouseState {
+        |params: MouseParams| match (params.enabled, params.toggle) {
+            (Some(_), true) => Err(Error::invalid_params(
+                "term.mouse_toggle_and_enabled",
+                "`toggle` and `enabled` cannot be given together",
+            )),
+            (None, false) => Ok(MouseState {
                 enabled: mouse::enabled(),
             }),
-            Some(enabled) => mouse::set(enabled)
-                .map(|enabled| MouseState { enabled })
-                .map_err(mouse_error),
+            (Some(enabled), false) => set_mouse(enabled),
+            (None, true) => set_mouse(!mouse::enabled()),
         },
     )
+}
+
+fn set_mouse(on: bool) -> Result<MouseState, Error> {
+    mouse::set(on)
+        .map(|enabled| MouseState { enabled })
+        .map_err(mouse_error)
 }
 
 fn mouse_error(error: MouseError) -> Error {
