@@ -77,8 +77,16 @@ pub const MULTI_CLICK_INTERVAL: Duration = Duration::from_millis(400);
 /// it for 2, the source line for 3. `None` for any other count and for
 /// a cell that shows nothing of the source.
 pub fn click_range(view: &ViewState, at: (u16, u16), count: u8) -> Option<Range<usize>> {
-    let _ = (view, at, count);
-    None
+    if !matches!(count, 2 | 3) {
+        return None;
+    }
+    let offset = source_offset(view, at.0, at.1)?;
+    let source = view.area().text.as_ref()?;
+    let range = match count {
+        2 => source.word_at(offset)?,
+        _ => source.line_around(offset),
+    };
+    (!range.is_empty()).then_some(range)
 }
 
 /// What is at a cell of the screen.

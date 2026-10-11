@@ -49,7 +49,7 @@ fn punctuation_and_a_space_are_a_word_of_one_character() {
 fn a_letter_with_a_combining_mark_is_not_cut_from_it() {
     let text = "e\u{301}x yz\n";
     let mut view = viewer(text, "doc.txt", 40, 12);
-    let at = cell_of(&mut view, "x", 0);
+    let at = cell_of(&mut view, "e\u{301}x", 0);
 
     assert_eq!(range(&mut view, at, 2), Some((0, 4)));
 }

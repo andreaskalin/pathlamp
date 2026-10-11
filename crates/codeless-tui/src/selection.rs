@@ -125,6 +125,44 @@ impl Source {
             .unwrap_or(self.len()..self.len())
     }
 
+    /// The word under `offset`: the run of grapheme clusters on its
+    /// line that start with an alphanumeric character or `_`, or the
+    /// one cluster under it when that is anything else. `None` where
+    /// there is no character, at the end of the text and on a line end.
+    pub(crate) fn word_at(&self, offset: usize) -> Option<Range<usize>> {
+        let under = self.cluster(offset);
+        let line = self.line_span(self.line_index(under.start));
+        let wordy = |g: &str| {
+            g.chars()
+                .next()
+                .is_some_and(|c| c == '_' || c.is_alphanumeric())
+        };
+        if under.is_empty() || self.text[under.clone()].starts_with(['\n', '\r']) {
+            return None;
+        }
+        if !wordy(&self.text[under.clone()]) {
+            return Some(under);
+        }
+        let clusters: Vec<(usize, &str)> = self.text[line.clone()]
+            .grapheme_indices(true)
+            .map(|(i, g)| (line.start + i, g))
+            .collect();
+        let at = clusters.iter().position(|&(i, _)| i == under.start)?;
+        let first = clusters[..at].iter().rposition(|&(_, g)| !wordy(g));
+        let last = clusters[at..].iter().position(|&(_, g)| !wordy(g));
+        let start = first.map_or(0, |i| i + 1);
+        let end = last.map_or(clusters.len(), |i| at + i);
+        let (last_start, last_text) = clusters[end - 1];
+        Some(clusters[start].0..last_start + last_text.len())
+    }
+
+    /// The bytes of the line `offset` is in, without its terminator.
+    pub(crate) fn line_around(&self, offset: usize) -> Range<usize> {
+        let index = self.line_index(offset.min(self.len()));
+        self.line_text(index + 1)
+            .expect("an index from line_index is a line")
+    }
+
     /// The characters from the one at the lower of two offsets to the
     /// one at the higher, both included: what a character selection
     /// with its ends there covers.
