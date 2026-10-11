@@ -24,6 +24,22 @@ the way they already do in prose.
   language (or its absence) is a field on the document, read by later
   stories (highlighting, tree-sitter grammar selection) rather than
   re-detected by each of them.
+* **Skimmed and brought up to date before dispatch (2026-10-11).**
+  Today a source file opens as a document of kind `text` with `line`
+  blocks and no spans to speak of (seen in a terminal: plain text,
+  line numbers with `#`, search works; no colour, an empty contents
+  pane, `] ]` does nothing). The crate `codeless-source` does not
+  exist yet; whatever makes `text` documents today is the starting
+  point, and plain text files stay kind `text`. The field is
+  `language?` on the document (`docs/architecture.md`, Document
+  model, added for this story): a lower-case language name, absent
+  when none was detected (the story's `language: null` means absent).
+  What decides between `source` and `text`: a file with a detected
+  language, or with an extension that is not a prose one (`.txt`,
+  `.log`, none with no shebang…), is `source`; settle the exact rule
+  from what the viewer does with `text` today, write it in "As
+  built", and keep every existing behaviour of text files (line
+  numbers, search, selection, the cursor) working for `source`.
 * A file with no detected language is still a valid `source` document:
   `line` blocks with unclassified `token` spans, so the viewer degrades
   to plain text with line numbers rather than failing.

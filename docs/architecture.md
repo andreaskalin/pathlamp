@@ -159,6 +159,7 @@ A document is a tree of **blocks** containing **spans**.
 ```
 Document
 ├─ id, kind, path, revision, front_matter?  (source range of a leading --- block; never a block)
+├─ language?                      (a `source` document's detected language, a lower-case name; absent when none was detected)
 ├─ text: TextStore                 (the file's content; escaped in JSON, sanitised as raw text)
 └─ blocks: [Block]
      Block { id, kind, source: Range, children | spans | rows }
