@@ -127,6 +127,9 @@ fg = "bright-black"
 [classes."cursor.line"]
 bold = true
 
+[classes.cursor]
+reverse = true
+
 [classes.selection]
 reverse = true
 
