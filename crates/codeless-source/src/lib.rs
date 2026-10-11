@@ -22,12 +22,27 @@
 
 mod detect;
 
-use codeless_model::Document;
+use codeless_model::{Document, DocumentKind, Span, SpanKind};
 use codeless_text::TextStore;
 
 pub use detect::{detect_language, is_source};
 
-/// A document of kind `source` for `text`.
+/// A document of kind `source` for `text`: one `line` block per line,
+/// each non-empty line holding one `token` span with no class that covers
+/// the line's text. The document's `language` is the one
+/// [`detect_language`] names for `path` and `text`, if any.
 pub fn parse(path: &str, text: TextStore) -> Document {
-    Document::from_text(path, text)
+    let language = detect_language(path, text.text());
+    let mut document = Document::from_text(path, text);
+    document.kind = DocumentKind::Source;
+    document.language = language.map(str::to_owned);
+    for (i, block) in document.blocks.iter_mut().enumerate() {
+        let line = document.text.line_text(i + 1).unwrap_or_default();
+        if !line.is_empty() {
+            block
+                .spans
+                .push(Span::new(SpanKind::Token, block.source, line));
+        }
+    }
+    document
 }

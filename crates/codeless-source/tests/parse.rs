@@ -56,6 +56,7 @@ fn each_non_empty_line_holds_one_unclassified_token_span_over_its_text() {
 
 #[test]
 fn ranges_cover_the_line_without_its_terminator_in_bytes() {
+    // Columns count characters, offsets bytes.
     let d = doc("a.rs", "héllo\r\nw\rx\ny");
     let ranges: Vec<(usize, usize)> = d
         .blocks
@@ -77,7 +78,7 @@ fn ranges_cover_the_line_without_its_terminator_in_bytes() {
         .collect();
     assert_eq!(
         positions,
-        [(1, 1, 1, 7), (2, 1, 2, 2), (3, 1, 3, 2), (4, 1, 4, 2)]
+        [(1, 1, 1, 6), (2, 1, 2, 2), (3, 1, 3, 2), (4, 1, 4, 2)]
     );
 }
 
