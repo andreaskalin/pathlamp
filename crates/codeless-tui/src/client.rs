@@ -52,9 +52,26 @@ pub struct Redraw {
 /// How many of its most recent redraws the virtual client keeps.
 pub const REDRAW_RECORD_BOUND: usize = 256;
 
+/// The virtual client's redraws: the latest ones and how many in all.
+#[derive(Default)]
+struct Record {
+    kept: Vec<Redraw>,
+    made: usize,
+}
+
+impl Record {
+    fn push(&mut self, redraw: Redraw) {
+        if self.kept.len() == REDRAW_RECORD_BOUND {
+            self.kept.remove(0);
+        }
+        self.kept.push(redraw);
+        self.made += 1;
+    }
+}
+
 enum Output {
     Terminal,
-    Virtual(Vec<Redraw>),
+    Virtual(Record),
 }
 
 /// A front-end showing the view; see the module documentation.
@@ -80,11 +97,11 @@ impl Client {
         }
     }
 
-    /// The virtual client: draws into memory and records every redraw.
+    /// The virtual client: draws into memory and records its latest redraws.
     pub fn new_virtual(caps: Caps) -> Client {
         Client {
             caps,
-            output: Output::Virtual(Vec::new()),
+            output: Output::Virtual(Record::default()),
             shown: None,
             virtual_mouse: true,
         }
@@ -124,15 +141,18 @@ impl Client {
     /// The number of redraws made so far; always 0 for the terminal
     /// client.
     pub fn redraw_count(&self) -> usize {
-        0
+        match &self.output {
+            Output::Terminal => 0,
+            Output::Virtual(record) => record.made,
+        }
     }
 
-    /// Every redraw so far, oldest first; always empty for the terminal
-    /// client.
+    /// The latest redraws, oldest first, at most `REDRAW_RECORD_BOUND`
+    /// of them; always empty for the terminal client.
     pub fn redraws(&self) -> &[Redraw] {
         match &self.output {
             Output::Terminal => &[],
-            Output::Virtual(redraws) => redraws,
+            Output::Virtual(record) => &record.kept,
         }
     }
 
@@ -202,10 +222,10 @@ impl Client {
         };
         let drawn = match &mut self.output {
             Output::Terminal => frame::draw_terminal(&self.caps, paint)?,
-            Output::Virtual(redraws) => {
+            Output::Virtual(record) => {
                 let mut bytes = Vec::new();
                 frame::draw(&mut bytes, &self.caps, paint)?;
-                redraws.push(Redraw {
+                record.push(Redraw {
                     full,
                     lines: runs.iter().map(|run| run.y).collect(),
                     bytes,
