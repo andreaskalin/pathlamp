@@ -124,6 +124,23 @@ fn cancelling_a_search_in_the_mode_puts_the_cursor_and_the_view_back_and_keeps_t
 }
 
 #[test]
+fn a_cursor_moved_by_rows_is_where_it_was_while_typing_and_after_cancelling() {
+    let mut view = doc();
+    place(&mut view, 2, 3);
+    go(&mut view, "row", "next", 2);
+    let at = here(&mut view);
+    assert_eq!(at.0, 4);
+
+    key(&mut view, "/");
+    type_in(&mut view, "needle");
+    assert_eq!(here(&mut view), at);
+    key(&mut view, "esc");
+
+    assert_eq!(here(&mut view), at);
+    assert!(is_on(&mut view));
+}
+
+#[test]
 fn the_cursor_stays_where_it_was_while_the_search_is_typed_and_the_mode_stays_on() {
     let mut view = doc();
     place(&mut view, 2, 3);

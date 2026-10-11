@@ -68,7 +68,7 @@ pub(crate) struct Kept {
     typing: bool,
     top: usize,
     hscroll: usize,
-    origin: usize,
+    cursor: usize,
 }
 
 impl DocView {
@@ -78,17 +78,18 @@ impl DocView {
         let Moved::Search { typing } = moved else {
             return None;
         };
+        self.column?;
         Some(Kept {
             typing,
             top: self.top,
             hscroll: self.hscroll,
-            origin: self.column?,
+            cursor: self.cursor,
         })
     }
 
     /// Puts the column cursor where the search left it, after the view
-    /// was shown at the new location (`line` and `col`, with `restored` when the
-    /// location is one that was kept with its view: where the search
+    /// was shown at the new location (`line` and `col`, with `restored`
+    /// when it is one that was kept with its view: where the search
     /// began): on the match, unless the line is still being typed or the
     /// search was cancelled, when it is where it was. A match on the
     /// screen that was shown keeps the top.
@@ -101,13 +102,12 @@ impl DocView {
     ) {
         let landing = !restored && !kept.typing;
         let match_row = self.cursor;
-        let at = if landing {
-            Some((line, col))
-        } else {
-            self.text.as_ref().map(|text| text.line_col(kept.origin))
-        };
-        if let Some((line, col)) = at {
+        if landing {
             self.place_column(line, col);
+        } else if !restored {
+            // The row shown is the line it began on after a cancel; the
+            // sticky column is the offset kept.
+            self.cursor = kept.cursor;
         }
         if !restored && (kept.top..kept.top + rows).contains(&match_row) {
             self.top = kept.top;

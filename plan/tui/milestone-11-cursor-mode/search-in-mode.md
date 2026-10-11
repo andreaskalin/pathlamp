@@ -68,9 +68,10 @@ As built:
   stays under the `prompt` context, which wins while the prompt is open.
 * Landing (`DocView::land`, called from `follow` after `show_line`): on
   `n`, `N` and accept the column cursor is placed with `place_column` on
-  the line and column of the location; while the line is typed, and
-  after a cancel (the location is the one saved with its view), it is
-  placed on the offset it had. The selection is not touched, so its
+  the line and column of the location; while the line is typed it keeps
+  its row and its sticky column, and after a cancel (the location is the
+  one saved with its view) it is on the first row of the line it began
+  on, with its sticky column. The selection is not touched, so its
   free end follows the cursor as for any motion. The top of the view is
   the one before when the match's row was in it, else the one the
   search sets outside the mode (the match's line at the top).
