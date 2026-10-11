@@ -140,7 +140,9 @@ otherwise (the `select` context), so `w` is still the next pane.
 To select by character, enter the **cursor mode**: `v` in the vi and
 emacs profiles, `esc v` in the less profile (`view.column
 enabled=true`). One character of the cursor line is drawn reversed, the
-column cursor, and the status line says `cursor`. While the mode lasts
+column cursor, and the status line says `cursor`. It starts on the first
+character of the line, or, when you have just searched and the matches
+are still shown, on the first match on the cursor line. While the mode lasts
 the keys resolve in the `cursor` context, the same in every profile:
 
 | Key | Does |
@@ -164,7 +166,8 @@ moves the other end of the selection, and the character under the
 cursor is part of it, whichever way you move. The cursor moves over
 what is drawn: never onto a line number, a frame, a table's separator
 or markup that is not shown, and what is copied is the source text
-between the two ends, as for a drag.
+between the two ends, as for a drag. The mouse works in the mode too
+(see Mouse): a click puts the cursor where you click.
 
 Opening the prompt, giving a pane the focus and a jump (a link, a
 search match, the history, the help) leave the mode too, and end its
@@ -273,6 +276,18 @@ do, through the same commands:
   The selection stands and is copied by `tui.copy_on_select` as a
   drag's is. A double click on a link follows it with its first click
   only.
+* **In the cursor mode** a click on the document puts the column
+  cursor on the character clicked (`view.cursor` with `line` and
+  `col`), follows no link and leaves the mode on; with an anchor set
+  the selection reaches the cursor, as it does after any motion. A
+  cell that shows no text, a gutter or the blank space after a line,
+  takes the nearest character of its row; a row that draws no text (an
+  empty line, the top of a code block's frame) puts the cursor on its
+  line. A double or a triple click selects as it does outside the
+  mode, with the cursor at the end of the selection; a drag selects as
+  usual and, once released, is anchored at where you pressed with the
+  cursor at where you let go, so the motions extend it from there. A
+  drag that copies (`tui.copy_on_select`) leaves the mode, as `y` does.
 * **A click while a selection is active** ends it, and does nothing
   else: nothing is copied, no link is followed and the cursor stays.
   So does letting go on the cell you pressed on.
