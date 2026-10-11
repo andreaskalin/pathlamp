@@ -220,6 +220,9 @@ fn on_a_unit(
             "a frame row or a rule has no column: {:?}",
             text
         );
+    } else if text.is_empty() && start == end {
+        // An empty line of the source: one cell is the cursor (P48).
+        prop_assert_eq!(lit, vec![(1, row)], "an empty line, {:?}", got);
     } else {
         prop_assert_eq!(&lit, &shown, "row {:?}, {:?}", text, got);
         prop_assert!(
@@ -295,7 +298,10 @@ proptest! {
                     continue;
                 }
                 let before = stand(&mut view);
-                let drawn = !highlight(&view, width, height).is_empty();
+                // On a character: an empty line shows the cursor too (P48),
+                // and `char` does not come back to it.
+                let drawn = !highlight(&view, width, height).is_empty()
+                    && !doc[before.2..].starts_with('\n');
                 ok(&mut view, "view.goto", params.clone());
                 let after = stand(&mut view);
                 let target = params["target"].as_str().unwrap();

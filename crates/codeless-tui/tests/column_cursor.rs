@@ -298,21 +298,29 @@ fn a_col_agrees_with_the_document_text() {
 // ---- lines with nothing drawn ----------------------------------------
 
 #[test]
-fn a_line_with_nothing_drawn_has_no_column_and_paints_nothing() {
+fn a_line_with_nothing_drawn_has_no_column_and_only_an_empty_one_shows_the_cursor() {
     let mut view = doc_view();
     column(&mut view, Some(true));
-    for line in [2, 4, 11, 14, 17] {
-        // blank lines, both fences of the code block, the table's rule
+    // Blank lines show the cursor as the first cell of their row (P48);
+    // both fences of the code block and the table's rule show nothing.
+    let cells = [
+        (2, vec![(1, 3)]),
+        (4, vec![(1, 5)]),
+        (11, vec![]),
+        (14, vec![]),
+        (17, vec![]),
+    ];
+    for (line, cell) in cells {
         let moved = ok(&mut view, "view.cursor", json!({ "line": line }));
         assert_eq!(
             at(&moved),
             (line, 1, line_start(DOC, line)),
             "line {line} shows no character"
         );
-        assert_eq!(lit(&view, W, H), vec![], "line {line}");
+        assert_eq!(lit(&view, W, H), cell, "line {line}");
         let asked = place(&mut view, line, 5);
         assert_eq!(at(&asked), (line, 1, line_start(DOC, line)), "line {line}");
-        assert_eq!(lit(&view, W, H), vec![], "line {line}");
+        assert_eq!(lit(&view, W, H), cell, "line {line}");
     }
 }
 
@@ -472,7 +480,7 @@ fn the_reversed_cells_follow_the_sticky_column_down_the_lines() {
     down(&mut view);
     assert_eq!(lit(&view, 40, 12), vec![(2, 3)]);
     down(&mut view);
-    assert_eq!(lit(&view, 40, 12), vec![]);
+    assert_eq!(lit(&view, 40, 12), vec![(1, 4)], "the blank line (P48)");
     down(&mut view);
     assert_eq!(lit(&view, 40, 12), vec![(8, 5)]);
     down(&mut view);

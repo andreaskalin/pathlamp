@@ -1030,8 +1030,8 @@ fn f1_from_the_cursor_mode_shows_the_modes_keys_first_and_leaves_the_mode() {
         [
             ["h", "char left"],
             ["l", "char right"],
-            ["w", "next word"],
-            ["b", "previous word"],
+            ["j", "row down"],
+            ["k", "row up"],
         ]
     );
 

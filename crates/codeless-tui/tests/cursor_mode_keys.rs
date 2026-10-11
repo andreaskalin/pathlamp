@@ -70,7 +70,7 @@ fn column_is_on(view: &mut EventLoop) -> bool {
 
 /// The keys the mode has in every profile, as `keys.effective` writes
 /// them.
-const MODE_KEYS: [(&str, &str); 18] = [
+const MODE_KEYS: [(&str, &str); 22] = [
     ("$", "view.goto target=line_end"),
     ("0", "view.goto target=line_start"),
     (
@@ -83,6 +83,7 @@ const MODE_KEYS: [(&str, &str); 18] = [
     ),
     ("V", "sel.start mode=line"),
     ("b", "view.goto target=word direction=prev"),
+    ("down", "view.goto target=row direction=next"),
     ("e", "view.goto target=word_end direction=next"),
     ("enter", "sel.yank target=selection"),
     ("esc", "view.column enabled=false"),
@@ -91,6 +92,8 @@ const MODE_KEYS: [(&str, &str); 18] = [
         "view.goto target=find value={char} direction=next",
     ),
     ("h", "view.goto target=char direction=prev"),
+    ("j", "view.goto target=row direction=next"),
+    ("k", "view.goto target=row direction=prev"),
     ("l", "view.goto target=char direction=next"),
     ("q", "view.column enabled=false"),
     ("space", "sel.start mode=char"),
@@ -98,6 +101,7 @@ const MODE_KEYS: [(&str, &str); 18] = [
         "t <char>",
         "view.goto target=till value={char} direction=next",
     ),
+    ("up", "view.goto target=row direction=prev"),
     ("v", "sel.start mode=char"),
     ("w", "view.goto target=word direction=next"),
     ("y", "sel.yank target=selection"),
@@ -173,7 +177,13 @@ fn the_cursor_context_lists_the_modes_keys_in_every_profile() {
     assert_eq!(sorted(own_keys(&mut view)), mode_keys(&[]));
 
     profile(&mut view, "less");
-    assert_eq!(sorted(own_keys(&mut view)), mode_keys(&[]));
+    assert_eq!(
+        sorted(own_keys(&mut view)),
+        mode_keys(&[
+            ("ctrl-e", "view.goto target=row direction=next"),
+            ("ctrl-y", "view.goto target=row direction=prev"),
+        ])
+    );
 
     profile(&mut view, "emacs");
     assert_eq!(
@@ -186,6 +196,8 @@ fn the_cursor_context_lists_the_modes_keys_in_every_profile() {
             ("ctrl-b", "view.goto target=char direction=prev"),
             ("ctrl-e", "view.goto target=line_end"),
             ("ctrl-f", "view.goto target=char direction=next"),
+            ("ctrl-n", "view.goto target=row direction=next"),
+            ("ctrl-p", "view.goto target=row direction=prev"),
             ("ctrl-space", "sel.start mode=char"),
         ])
     );

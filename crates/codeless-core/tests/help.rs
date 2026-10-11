@@ -1190,6 +1190,8 @@ fn the_sheet_of_the_cursor_context_starts_with_its_own_keys_and_the_document_she
         [
             "char left",
             "char right",
+            "row down",
+            "row up",
             "next word",
             "previous word",
             "end of word",
@@ -1206,6 +1208,8 @@ fn the_sheet_of_the_cursor_context_starts_with_its_own_keys_and_the_document_she
         ]
     );
     assert_eq!(key_for(&own, "find char"), Some("f <char>"));
+    assert_eq!(key_for(&own, "row down"), Some("j"));
+    assert_eq!(key_for(&own, "row up"), Some("k"));
     assert_eq!(key_for(&own, "leave mode"), Some("q"));
     assert_eq!(key_for(&own, "select text"), Some("v"));
     assert_eq!(key_for(&own, "copy selection"), Some("y"));

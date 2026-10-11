@@ -87,7 +87,7 @@ fn the_table_resolves_in_the_document() {
 }
 
 #[test]
-fn the_cursor_mode_has_its_keys_and_the_documents_line_motions() {
+fn the_cursor_mode_has_its_keys_the_rows_and_the_documents_half_pages() {
     let table = [
         ("h", "view.goto target=char direction=prev"),
         ("l", "view.goto target=char direction=next"),
@@ -123,11 +123,25 @@ fn the_cursor_mode_has_its_keys_and_the_documents_line_motions() {
     for (keys, command) in table {
         assert_eq!(resolve(Context::Cursor, keys), [command], "{keys}");
     }
-    // The line motions are the document's.
-    assert_eq!(resolve(Context::Cursor, "j"), ["view.scroll unit=line"]);
+    // The keys the document scrolls a line with move the cursor a row
+    // (P48): the cursor moves and the text stays.
+    let rows = [
+        ("j", "view.goto target=row direction=next"),
+        ("k", "view.goto target=row direction=prev"),
+        ("down", "view.goto target=row direction=next"),
+        ("up", "view.goto target=row direction=prev"),
+    ];
+    for (keys, command) in rows {
+        assert_eq!(resolve(Context::Cursor, keys), [command], "{keys}");
+    }
+    // The half pages are the document's.
     assert_eq!(
-        resolve(Context::Cursor, "k"),
-        ["view.scroll unit=line count=-1"]
+        resolve(Context::Cursor, "d"),
+        ["view.scroll unit=half_page"]
+    );
+    assert_eq!(
+        resolve(Context::Cursor, "u"),
+        ["view.scroll unit=half_page count=-1"]
     );
     // Outside the mode the keys are the document's again.
     assert_eq!(

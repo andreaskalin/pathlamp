@@ -369,36 +369,38 @@ fn wrapped() -> EventLoop {
 }
 
 #[test]
-fn on_a_wrapped_line_the_ends_are_those_of_the_source_line_over_all_its_rows() {
+fn on_a_wrapped_line_the_ends_are_those_of_the_row_the_cursor_is_drawn_on() {
     let mut view = wrapped();
     place(&mut view, 1, 7);
     assert_eq!(report(&mut view)["index"], 0);
     assert_eq!(
         edge(&mut view, "line_end"),
-        (1, 34),
-        "the last g, on the second row"
+        (1, 19),
+        "the last d, the end of the first row"
     );
-    assert_eq!(report(&mut view)["index"], 1);
-    assert_eq!(highlight(&view, 20, 12), vec![(14, 3)]);
-    assert_eq!(edge(&mut view, "line_end"), (1, 34), "already there");
-    assert_eq!(
-        edge(&mut view, "line_start"),
-        (1, 1),
-        "the first a, on the first row"
-    );
+    assert_eq!(report(&mut view)["index"], 0);
+    assert_eq!(highlight(&view, 20, 12), vec![(19, 2)]);
+    assert_eq!(edge(&mut view, "line_end"), (1, 19), "already there");
+    assert_eq!(edge(&mut view, "line_start"), (1, 1), "the first a");
     assert_eq!(report(&mut view)["index"], 0);
     assert_eq!(highlight(&view, 20, 12), vec![(1, 2)]);
-    // From the second row, line_start is on the first.
+    // On the second row the ends are that row's.
     place(&mut view, 1, 27);
     assert_eq!(report(&mut view)["index"], 1);
-    assert_eq!(edge(&mut view, "line_start"), (1, 1));
-    assert_eq!(report(&mut view)["index"], 0);
+    assert_eq!(edge(&mut view, "line_start"), (1, 21), "the first e");
+    assert_eq!(report(&mut view)["index"], 1);
+    assert_eq!(highlight(&view, 20, 12), vec![(1, 3)]);
+    assert_eq!(edge(&mut view, "line_end"), (1, 34), "the last g");
+    assert_eq!(report(&mut view)["index"], 1);
     // A line that wraps without a space.
     place(&mut view, 3, 3);
-    assert_eq!(edge(&mut view, "line_end"), (3, 25));
-    assert_eq!(report(&mut view)["index"], 4);
-    assert_eq!(edge(&mut view, "line_start"), (3, 1));
+    assert_eq!(edge(&mut view, "line_end"), (3, 20));
     assert_eq!(report(&mut view)["index"], 3);
+    assert_eq!(edge(&mut view, "line_start"), (3, 1));
+    place(&mut view, 3, 23);
+    assert_eq!(edge(&mut view, "line_start"), (3, 21));
+    assert_eq!(report(&mut view)["index"], 4);
+    assert_eq!(edge(&mut view, "line_end"), (3, 25));
 }
 
 #[test]

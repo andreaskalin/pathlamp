@@ -243,7 +243,7 @@ fn the_character_is_compared_with_what_is_shown_not_with_the_markup() {
 }
 
 #[test]
-fn find_follows_a_wrapped_source_line_over_all_its_rows() {
+fn find_and_till_stay_on_the_row_of_a_wrapped_source_line() {
     let mut view = selecting(
         "aaaa bbbb cccc dddd eeee ffff gggg\n\nshort\n",
         "w.md",
@@ -252,17 +252,25 @@ fn find_follows_a_wrapped_source_line_over_all_its_rows() {
     );
     assert_eq!(screen(&mut view)[2], "eeee ffff gggg");
     place(&mut view, 1, 1);
-    assert_eq!(seek(&mut view, "find", "g", "next", 1), (1, 31));
-    assert_eq!(report(&mut view)["index"], 1, "on the second row");
-    assert_eq!(highlight(&view, 20, 12), vec![(11, 3)]);
-    assert_eq!(seek(&mut view, "find", "a", "prev", 1), (1, 4));
+    assert_eq!(
+        seek(&mut view, "find", "g", "next", 1),
+        (1, 1),
+        "the g is on the row below"
+    );
+    assert_eq!(seek(&mut view, "till", "e", "next", 1), (1, 1));
+    assert_eq!(seek(&mut view, "find", "d", "next", 4), (1, 19));
     assert_eq!(report(&mut view)["index"], 0);
-    place(&mut view, 1, 1);
-    assert_eq!(seek(&mut view, "till", "g", "next", 1), (1, 30));
-    assert_eq!(seek(&mut view, "find", "e", "prev", 1), (1, 24));
+    assert_eq!(highlight(&view, 20, 12), vec![(19, 2)]);
+    // On the second row the row above is not looked at.
     place(&mut view, 1, 34);
-    assert_eq!(seek(&mut view, "find", "b", "prev", 1), (1, 9));
-    assert_eq!(seek(&mut view, "find", "e", "next", 1), (1, 21));
+    assert_eq!(report(&mut view)["index"], 1);
+    assert_eq!(seek(&mut view, "find", "b", "prev", 1), (1, 34));
+    assert_eq!(seek(&mut view, "till", "a", "prev", 1), (1, 34));
+    assert_eq!(seek(&mut view, "find", "e", "prev", 1), (1, 24));
+    assert_eq!(seek(&mut view, "till", "e", "prev", 3), (1, 22));
+    assert_eq!(seek(&mut view, "find", "g", "next", 2), (1, 32));
+    assert_eq!(report(&mut view)["index"], 1);
+    assert_eq!(highlight(&view, 20, 12), vec![(12, 3)]);
 }
 
 #[test]
