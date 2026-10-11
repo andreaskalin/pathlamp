@@ -2,7 +2,8 @@
 //! two cells that both map to a source position, the selection is
 //! exactly the source from the cluster under the lower mapped offset to
 //! the end of the cluster under the higher one, and so a substring of the document's source; the
-//! release copies that text and ends the selection.
+//! release leaves the selection standing and, with `tui.copy_on_select`
+//! on, copies that text.
 //!
 //! Documents are made of paragraphs, headings, lists, tables and code
 //! blocks with wide characters, accents and combining marks in them,
@@ -85,6 +86,7 @@ proptest! {
     ) {
         let height = 16;
         let mut view = selecting(&doc, "doc.md", width, height);
+        copy_on_select(&mut view, true);
         if numbers {
             toggle(&mut view, "view.code_line_numbers");
             toggle(&mut view, "view.line_numbers");
@@ -120,8 +122,12 @@ proptest! {
         if from == to {
             prop_assert!(copied().is_empty());
         } else {
-            prop_assert_eq!(copied(), vec![text]);
+            prop_assert_eq!(copied(), vec![text.clone()]);
         }
-        prop_assert_eq!(selected(&mut view), None);
+        if from == to {
+            prop_assert_eq!(selected(&mut view), None);
+        } else {
+            prop_assert_eq!(selected(&mut view), Some(text));
+        }
     }
 }

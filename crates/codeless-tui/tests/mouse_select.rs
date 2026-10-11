@@ -1,6 +1,8 @@
 //! Selecting with the mouse: a left-button drag selects by character
 //! from the press cell to the pointer, through the layout's position
-//! map, and releasing copies it.
+//! map. Releasing copies it only with `tui.copy_on_select` on, which
+//! the tests that look at a copy set; the selection stays either way
+//! (`mouse_copy_on_select`).
 //!
 //! What the terminal layer delivers for a drag, and so what these tests
 //! send: one `Mouse::Motion { from, to }` for every motion report with
@@ -89,6 +91,7 @@ fn forbidden(text: &str) -> Option<char> {
 #[test]
 fn dragging_down_a_numbered_code_block_selects_the_code_and_no_number_or_frame() {
     let mut view = selecting(CODE, "doc.md", 50, 16);
+    copy_on_select(&mut view, true);
     toggle(&mut view, "view.code_line_numbers");
     let from = cell_of(&mut view, "fn main", 0);
     let to = cell_of(&mut view, "println", 0);
@@ -110,6 +113,7 @@ fn dragging_down_a_numbered_code_block_selects_the_code_and_no_number_or_frame()
 #[test]
 fn dragging_down_a_numbered_source_file_selects_the_source_and_no_line_number() {
     let mut view = selecting(NUMBERED, "doc.txt", 40, 12);
+    copy_on_select(&mut view, true);
     toggle(&mut view, "view.line_numbers");
     let from = cell_of(&mut view, "alpha", 0);
     let to = cell_of(&mut view, "gamma", 2);
@@ -188,6 +192,7 @@ fn a_drag_that_comes_back_to_its_press_cell_selects_one_character_until_the_rele
 fn two_cells_of_one_wide_character_are_a_drag_over_that_character_and_it_is_copied() {
     let text = "日本語 text\nsecond\n";
     let mut view = selecting(text, "doc.txt", 40, 12);
+    copy_on_select(&mut view, true);
     let (col, row) = cell_of(&mut view, "日", 0);
     let offset = |view: &mut EventLoop, col| source_offset(view.view_mut(), col, row);
     assert_eq!(
@@ -271,20 +276,22 @@ fn a_selection_across_an_empty_line_includes_the_line_ends_between_the_two_cells
 // ----- acceptance 3: release copies
 
 #[test]
-fn releasing_after_a_drag_hands_clip_copy_the_dragged_text_and_ends_the_selection() {
+fn with_the_option_on_releasing_after_a_drag_hands_clip_copy_the_dragged_text_and_keeps_the_selection() {
     let mut view = selecting_wide(WORDS, "doc.txt");
+    copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "beta", 0);
     let to = cell_of(&mut view, "gamma", 0);
 
     drag(&mut view, from, to);
 
     assert_eq!(copied(), ["beta g"]);
-    no_selection(&mut view);
+    assert_eq!(selected(&mut view).as_deref(), Some("beta g"));
 }
 
 #[test]
 fn the_message_line_says_how_much_was_copied() {
     let mut view = selecting_wide(WORDS, "doc.txt");
+    copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "alpha", 0);
     let to = cell_of(&mut view, "second", 0);
     assert!(!status_line(&mut view).contains("copied"));
@@ -316,6 +323,7 @@ fn nothing_is_copied_while_the_button_is_still_held_and_the_selection_follows_th
 #[test]
 fn a_drag_whose_motion_was_never_reported_selects_and_copies_the_same() {
     let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "beta", 0);
     let to = cell_of(&mut view, "line", 0);
 
@@ -323,12 +331,13 @@ fn a_drag_whose_motion_was_never_reported_selects_and_copies_the_same() {
 
     let wanted = span(WORDS, find(WORDS, "beta"), find(WORDS, "line"));
     assert_eq!(copied(), [wanted]);
-    no_selection(&mut view);
+    assert_eq!(selected(&mut view).as_deref(), Some(wanted));
 }
 
 #[test]
-fn a_second_drag_after_a_copy_copies_again() {
+fn with_the_option_on_a_second_drag_replaces_the_selection_and_copies_again() {
     let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    copy_on_select(&mut view, true);
     let alpha = cell_of(&mut view, "alpha", 0);
     let beta = cell_of(&mut view, "beta", 0);
     let gamma = cell_of(&mut view, "gamma", 0);
@@ -337,11 +346,13 @@ fn a_second_drag_after_a_copy_copies_again() {
     drag(&mut view, beta, gamma);
 
     assert_eq!(copied(), ["alpha b", "beta g"]);
+    assert_eq!(selected(&mut view).as_deref(), Some("beta g"));
 }
 
 #[test]
 fn a_refused_copy_leaves_the_selection_and_the_message_line_shows_the_refusal() {
     let mut view = selecting_wide(WORDS, "doc.txt");
+    copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "beta", 0);
     let to = cell_of(&mut view, "gamma", 0);
     refuse_copies(true);
@@ -377,6 +388,7 @@ fn wide_table() -> EventLoop {
 #[test]
 fn a_drag_across_a_wide_tables_column_separators_leaves_the_separators_out() {
     let mut view = wide_table();
+    copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "row1-aaaa", 0);
     let to = cell_of(&mut view, "b2-b", 0);
     let row = usize::from(from.1) - 1;
@@ -454,6 +466,7 @@ fn dragging_up_or_left_gives_the_same_text_as_dragging_down_or_right() {
         let mut results = Vec::new();
         for backwards in [false, true] {
             let mut view = selecting(WORDS, "doc.txt", 40, 12);
+            copy_on_select(&mut view, true);
             let (x, y) = (cell_of(&mut view, first, 0), cell_of(&mut view, second, 0));
             let (lo, hi) = if a < b { (x, y) } else { (y, x) };
             let (press, to) = if backwards { (hi, lo) } else { (lo, hi) };
@@ -518,6 +531,7 @@ fn a_drag_replaces_a_selection_made_with_the_keyboard() {
 #[test]
 fn a_drag_that_starts_on_a_link_selects_and_follows_nothing() {
     let mut view = selecting("[go](other.md) and words here\n", "start.md", 40, 12);
+    copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "go", 0);
     let to = cell_of(&mut view, "words", 0);
 
@@ -643,6 +657,7 @@ fn a_drag_that_ends_over_a_pane_is_clamped_to_the_documents_first_column() {
 fn what_a_drag_copies_is_what_doc_text_returns_for_the_range_and_holds_no_control() {
     let text = "x\u{1b}[31mred\u{7}bell\u{85}c1\u{202e}rtl end\nsecond line\nthird\n";
     let mut view = selecting(text, "doc.txt", 60, 12);
+    copy_on_select(&mut view, true);
     let from = (1, 2);
     let to = cell_of(&mut view, "third", 0);
     let end = find(text, "third") + 1;

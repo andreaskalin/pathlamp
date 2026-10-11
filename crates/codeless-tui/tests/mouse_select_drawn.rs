@@ -65,6 +65,7 @@ fn pane_focused() -> (EventLoop, u16) {
 #[test]
 fn a_drag_in_the_document_gives_the_document_the_focus_as_a_click_there_does() {
     let (mut view, doc) = pane_focused();
+    copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "one", 0);
     let to = cell_of(&mut view, "two", 0);
     assert!(from.0 >= doc);
@@ -81,6 +82,7 @@ fn a_drag_in_the_document_gives_the_document_the_focus_as_a_click_there_does() {
 #[test]
 fn a_release_with_no_motion_before_it_gives_the_document_the_focus_too() {
     let (mut view, _) = pane_focused();
+    copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "one", 0);
     let to = cell_of(&mut view, "two", 0);
 

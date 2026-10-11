@@ -109,6 +109,15 @@ pub fn selecting_wide(text: &str, name: &str) -> EventLoop {
     selecting(text, name, 200, 14)
 }
 
+/// Sets `tui.copy_on_select`.
+pub fn copy_on_select(view: &mut EventLoop, on: bool) {
+    ok(
+        view,
+        "config.set",
+        json!({ "name": "tui.copy_on_select", "value": on }),
+    );
+}
+
 pub fn toggle(view: &mut EventLoop, name: &str) {
     ok(view, "config.toggle", json!({ "name": name }));
 }
