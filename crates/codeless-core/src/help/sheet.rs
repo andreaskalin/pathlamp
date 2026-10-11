@@ -60,6 +60,11 @@ pub struct Row {
     /// Whether a binding of the `user` layer runs it: such a row is
     /// never cut.
     pub user: bool,
+    /// The key context that holds the binding: the section of the
+    /// reference the row's entry is in.
+    pub context: String,
+    /// The bound command string.
+    pub command: String,
 }
 
 /// A titled run of rows: a group, the context's own keys, or the rest.
@@ -151,6 +156,8 @@ impl Entry<'_> {
             key: self.first.keys.clone(),
             text,
             user: self.user,
+            context: self.first.context.clone(),
+            command: self.first.command.clone(),
         }
     }
 
@@ -291,7 +298,7 @@ fn cells(row: &Row) -> (String, String) {
 /// bottom under its title, a strong cell; no block is split, and the
 /// table is as low as that allows. The first row of a markdown table is
 /// its header: here the titles of the blocks the pairs start with.
-pub fn table(sheet: &Sheet, columns: usize) -> String {
+pub fn table(sheet: &Sheet, columns: usize, _line_of: &dyn Fn(&Row) -> Option<usize>) -> String {
     if sheet.blocks.is_empty() {
         return String::new();
     }

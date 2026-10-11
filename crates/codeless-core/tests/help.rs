@@ -974,3 +974,137 @@ fn the_sections_that_fall_through_end_with_the_line_about_the_keys_of_document()
         );
     }
 }
+
+/// The links under `spans`, as `(id, target)`.
+fn links_of(spans: &Value, out: &mut Vec<(String, String)>) {
+    for span in spans.as_array().into_iter().flatten() {
+        if let Some(link) = span.get("link") {
+            out.push((
+                link["id"].as_str().unwrap().to_owned(),
+                link["target"].as_str().unwrap().to_owned(),
+            ));
+        }
+        links_of(&span["children"], out);
+    }
+}
+
+/// A row of the sheet: the key it shows, what it says it does, and the
+/// `(id, target)` of the link the key is, if it is one.
+type SheetRow = (String, String, Option<(String, String)>);
+
+fn sheet_rows(session: &mut Session) -> Vec<SheetRow> {
+    let blocks = call(session, "doc.blocks", json!({}))["blocks"].clone();
+    let table = blocks
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["kind"] == "table")
+        .expect("the help has a sheet")
+        .clone();
+    let mut out = Vec::new();
+    for row in table["rows"].as_array().unwrap() {
+        for pair in row.as_array().unwrap().chunks(2) {
+            let key = plain(&pair[0]);
+            if key.is_empty() {
+                continue;
+            }
+            let mut links = Vec::new();
+            links_of(&pair[0], &mut links);
+            out.push((key, plain(&pair[1]), links.pop()));
+        }
+    }
+    out
+}
+
+fn follow(session: &mut Session, id: &str) -> Value {
+    call(session, "nav.follow", json!({ "link": id }))
+}
+
+#[test]
+fn following_the_key_of_a_sheet_row_goes_to_the_reference_line_with_that_key_and_label() {
+    for profile in ["vi", "emacs", "less"] {
+        for context in ["document", "toc"] {
+            let mut session = Session::new();
+            call(&mut session, "keys.profile", json!({ "name": profile }));
+            call(
+                &mut session,
+                "help.open",
+                json!({"columns": 3, "context": context}),
+            );
+            let text = text(&mut session);
+            let lines: Vec<&str> = text.lines().collect();
+            let rows = sheet_rows(&mut session);
+            assert!(rows.len() > 30, "{profile} {context}: {}", rows.len());
+            for (key, label, link) in rows {
+                let (id, target) = link.unwrap_or_else(|| panic!("{key} is a link"));
+                assert!(target.starts_with("#L"), "{target}");
+                let at = follow(&mut session, &id);
+                assert_eq!(at["location"]["path"], HELP, "{profile} {context} {key}");
+                let line = at["location"]["pos"]["line"].as_u64().unwrap() as usize;
+                assert_eq!(target, format!("#L{line}"));
+                let entry = lines[line - 1];
+                assert!(
+                    entry.starts_with("- ") && entry.contains(&key),
+                    "{profile} {context} {key}: {entry}"
+                );
+                assert!(
+                    entry.contains(&format!(" - {label} - ")),
+                    "{profile} {context} {key} {label}: {entry}"
+                );
+                call(&mut session, "nav.back", json!({}));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_line_link_and_a_slug_link_of_the_help_move_within_it_and_back_returns() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({"columns": 3}));
+    call(&mut session, "nav.update", json!({"line": 5}));
+    let revision = call(&mut session, "doc.info", json!({}))["revision"].clone();
+    let rows = sheet_rows(&mut session);
+    let (_, _, link) = rows.into_iter().find(|(key, _, _)| key == "j").unwrap();
+    let at = follow(&mut session, &link.unwrap().0);
+    assert_eq!(at["kind"], "location");
+    assert_eq!(at["location"]["path"], HELP);
+    let line = at["location"]["pos"]["line"].as_u64().unwrap();
+    assert!(line > 20, "{line}");
+    let back = call(&mut session, "nav.back", json!({}));
+    assert_eq!(
+        (back["path"].as_str().unwrap(), back["pos"]["line"].as_u64()),
+        (HELP, Some(5))
+    );
+
+    let links = call(&mut session, "doc.links", json!({}))["links"].clone();
+    let slug = links
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["target"] == "#document")
+        .expect("the sections that fall through link to document");
+    let at = follow(&mut session, slug["id"].as_str().unwrap());
+    let text = text(&mut session);
+    let heading = text.lines().position(|l| l == "## document").unwrap() + 1;
+    assert_eq!(at["location"]["path"], HELP);
+    assert_eq!(at["location"]["pos"]["line"].as_u64(), Some(heading as u64));
+    let back = call(&mut session, "nav.back", json!({}));
+    assert_eq!(back["pos"]["line"], 5);
+    assert_eq!(
+        call(&mut session, "doc.info", json!({}))["revision"],
+        revision,
+        "the help is not generated again"
+    );
+}
+
+#[test]
+fn no_link_of_the_help_is_broken() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({"columns": 3}));
+    let links = call(&mut session, "doc.links", json!({"check": true}))["links"].clone();
+    let links = links.as_array().unwrap();
+    assert!(links.len() > 50, "{}", links.len());
+    for link in links {
+        assert_eq!(link["broken"], false, "{link}");
+    }
+}

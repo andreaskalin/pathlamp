@@ -407,6 +407,8 @@ fn rows(title: &str, keys: &[&str]) -> Block {
                 key: (*key).into(),
                 text: Text::Label(format!("does {key}")),
                 user: false,
+                context: "document".into(),
+                command: format!("do {key}"),
             })
             .collect(),
     }
@@ -426,7 +428,7 @@ fn three_blocks() -> Sheet {
 #[test]
 fn one_column_is_a_table_of_two_columns_with_the_titles_as_strong_cells() {
     assert_eq!(
-        table(&three_blocks(), 1),
+        table(&three_blocks(), 1, &|_| None),
         "| | **Move** |\n\
          |---|---|\n\
          | `j` | does j |\n\
@@ -443,7 +445,7 @@ fn one_column_is_a_table_of_two_columns_with_the_titles_as_strong_cells() {
 #[test]
 fn columns_stand_side_by_side_filled_top_to_bottom_with_no_block_split() {
     assert_eq!(
-        table(&three_blocks(), 2),
+        table(&three_blocks(), 2, &|_| None),
         "| | **Move** | | **Search** |\n\
          |---|---|---|---|\n\
          | `j` | does j | `/` | does / |\n\
@@ -452,7 +454,7 @@ fn columns_stand_side_by_side_filled_top_to_bottom_with_no_block_split() {
          | | | `w` | does w |\n"
     );
     assert_eq!(
-        table(&three_blocks(), 3),
+        table(&three_blocks(), 3, &|_| None),
         "| | **Move** | | **Search** | | **Panes** |\n\
          |---|---|---|---|---|---|\n\
          | `j` | does j | `/` | does / | `t` | does t |\n\
@@ -460,8 +462,8 @@ fn columns_stand_side_by_side_filled_top_to_bottom_with_no_block_split() {
          | `d` | does d | | | | |\n"
     );
     assert_eq!(
-        table(&three_blocks(), 4),
-        table(&three_blocks(), 3),
+        table(&three_blocks(), 4, &|_| None),
+        table(&three_blocks(), 3, &|_| None),
         "no more columns than there are blocks"
     );
 }
@@ -479,8 +481,8 @@ fn the_columns_are_as_low_as_whole_blocks_allow() {
         cut: false,
     };
     // 16 cells in 3 columns: 6, 5 and 5.
-    assert_eq!(table(&sheet, 3).lines().count(), 6 + 1);
-    assert_eq!(table(&sheet, 2).lines().count(), 8 + 1);
+    assert_eq!(table(&sheet, 3, &|_| None).lines().count(), 6 + 1);
+    assert_eq!(table(&sheet, 2, &|_| None).lines().count(), 8 + 1);
 }
 
 /// The cells of the table `markdown` is, read down each pair of columns
@@ -533,13 +535,13 @@ fn every_number_of_columns_holds_the_same_entries_in_the_same_order() {
     ]
     .concat();
     let sheet = sheet("document", &bound, &groups());
-    let one = column_major(&table(&sheet, 1));
+    let one = column_major(&table(&sheet, 1, &|_| None));
     assert_eq!(one.len(), 37 + 5);
     assert_eq!(one[0], (String::new(), "Move".to_owned()));
     assert_eq!(one[1], ("move0".to_owned(), "move 0".to_owned()));
     assert_eq!(one[18], (String::new(), "Search".to_owned()));
     for columns in 2..=4 {
-        let markdown = table(&sheet, columns);
+        let markdown = table(&sheet, columns, &|_| None);
         assert_eq!(column_major(&markdown), one, "{columns} columns");
         let pairs = markdown.lines().next().unwrap().matches('|').count() / 2;
         assert!((2..=columns).contains(&pairs), "{columns} columns: {pairs}");
@@ -549,9 +551,9 @@ fn every_number_of_columns_holds_the_same_entries_in_the_same_order() {
 #[test]
 fn a_cut_sheet_says_under_the_table_that_the_rest_is_below() {
     let mut sheet = three_blocks();
-    assert!(!table(&sheet, 2).contains(MORE_BELOW));
+    assert!(!table(&sheet, 2, &|_| None).contains(MORE_BELOW));
     sheet.cut = true;
-    let markdown = table(&sheet, 2);
+    let markdown = table(&sheet, 2, &|_| None);
     assert!(
         markdown.ends_with(&format!("| | | `w` | does w |\n\n{MORE_BELOW}\n")),
         "{markdown}"
@@ -560,7 +562,7 @@ fn a_cut_sheet_says_under_the_table_that_the_rest_is_below() {
 
 #[test]
 fn a_sheet_without_a_row_is_no_table() {
-    assert_eq!(table(&Sheet::default(), 3), "");
+    assert_eq!(table(&Sheet::default(), 3, &|_| None), "");
 }
 
 /// Every span of `kind` in the cells of the table `markdown` is.
@@ -618,7 +620,7 @@ fn markdown_in_a_key_or_a_command_string_shows_literally_in_its_cell() {
     }
     let sheet = sheet("document", &bound, &groups());
     for columns in [1, 3] {
-        let markdown = table(&sheet, columns);
+        let markdown = table(&sheet, columns, &|_| None);
         let code = cell_spans(&markdown, SpanKind::Code);
         let cells = column_major(&markdown);
         for shown in keys.iter().chain(&commands) {
@@ -652,7 +654,7 @@ fn markdown_in_a_key_or_a_command_string_shows_literally_in_its_cell() {
 fn a_pipe_in_a_summary_stays_in_its_cell() {
     let mut described = bound("z", "x.y", "user");
     described.summary = Some("Reads `a|b` or c | d.".into());
-    let markdown = table(&sheet("document", &[described], &groups()), 1);
+    let markdown = table(&sheet("document", &[described], &groups()), 1, &|_| None);
     let cells = column_major(&markdown);
     assert_eq!(
         cells,
@@ -670,9 +672,72 @@ fn a_control_or_bidi_character_of_a_binding_never_reaches_the_table() {
         "x.y a=\u{1b}[31mred\nline\u{202e}two\u{7}",
         "user",
     )];
-    let markdown = table(&sheet("document", &bound, &groups()), 2);
+    let markdown = table(&sheet("document", &bound, &groups()), 2, &|_| None);
     for bad in ['\u{1b}', '\u{202e}', '\u{7}', '\u{9b}'] {
         assert!(!markdown.contains(bad), "{bad:?}");
     }
     assert_eq!(markdown.lines().count(), 3, "one row: {markdown}");
+}
+
+#[test]
+fn a_key_with_a_line_is_a_link_to_it_whose_text_is_the_key_as_a_code_span() {
+    let markdown = table(&three_blocks(), 1, &|row| {
+        (row.key != "k").then(|| 10 + row.key.len() + usize::from(row.key == "d"))
+    });
+    assert!(
+        markdown.contains("| [`j`](#L11) | does j |\n"),
+        "{markdown}"
+    );
+    assert!(markdown.contains("| `k` | does k |\n"), "{markdown}");
+    assert!(
+        markdown.contains("| [`d`](#L12) | does d |\n"),
+        "{markdown}"
+    );
+    assert!(
+        markdown.contains("| | **Move** |\n"),
+        "titles are not links"
+    );
+}
+
+#[test]
+fn the_line_is_asked_for_by_the_command_string_and_the_context_of_the_row() {
+    let bound = [
+        held("toc", "t", "toc", "base"),
+        bound("j", "scroll down", "profile:vi"),
+    ];
+    let sheet = sheet("toc", &bound, &groups());
+    let asked = std::cell::RefCell::new(Vec::new());
+    table(&sheet, 1, &|row| {
+        asked
+            .borrow_mut()
+            .push((row.context.clone(), row.command.clone()));
+        None
+    });
+    let mut asked = asked.into_inner();
+    asked.sort();
+    assert_eq!(
+        asked,
+        [
+            ("document".to_owned(), "scroll down".to_owned()),
+            ("toc".to_owned(), "toc".to_owned())
+        ]
+    );
+}
+
+#[test]
+fn a_link_does_not_change_the_number_of_lines_of_the_table() {
+    let plain = table(&three_blocks(), 2, &|_| None);
+    let linked = table(&three_blocks(), 2, &|_| Some(99));
+    assert_eq!(plain.lines().count(), linked.lines().count());
+}
+
+#[test]
+fn markdown_in_a_linked_key_still_shows_literally() {
+    let bound = [
+        bound("|", "scroll down", "base"),
+        bound("\\|", "scroll up", "base"),
+    ];
+    let markdown = table(&sheet("document", &bound, &groups()), 1, &|_| Some(5));
+    let keys = cell_spans(&markdown, SpanKind::Link);
+    assert_eq!(keys, ["|", "\\|"], "{markdown}");
 }

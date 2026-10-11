@@ -967,3 +967,38 @@ fn leaving_the_dir_pane_with_esc_and_opening_help_is_what_help_from_the_pane_doe
         "file, directory, file, help: {expected:?}"
     );
 }
+
+/// The document area of the vi sheet at 80x24 as it was drawn before
+/// the keys were links: a link changes the style of its text, not its
+/// width.
+const VI_SHEET_AT_80X24: [&str; 22] = [
+    "Keys: document, vi · q, f1 or g ?: back · space: all keys",
+    "",
+    "       │ Move             │       │ Search            │        │ Select",
+    "───────┼──────────────────┼───────┼───────────────────┼────────┼────────────────",
+    " j     │ line down        │ /     │ search forward    │ v      │ select text",
+    " k     │ line up          │ ?     │ search backward   │ V      │ select lines",
+    " space │ page down        │ n     │ next match        │ Y      │ copy line",
+    " b     │ page up          │ N     │ previous match    │ g y    │ copy location",
+    " d     │ half page down   │ esc   │ clear search      │        │ View",
+    " u     │ half page up     │       │ Links & history   │ W      │ toggle wrap",
+    " .     │ scroll right     │ tab   │ next link         │ r      │ redraw",
+    " ,     │ scroll left      │ F     │ previous link     │ x      │ record view",
+    " home  │ top              │ enter │ follow link       │ #      │ line numbers",
+    " end   │ bottom           │ f     │ link hints        │        │ Session",
+    " G     │ go to line       │ H     │ back              │ :      │ command prompt",
+    " g g   │ first line       │ L     │ forward           │ ctrl-z │ suspend",
+    " %     │ go to percent    │       │ Panes             │ q      │ quit",
+    " ] ]   │ next heading     │ t     │ table of contents │ f1     │ help",
+    " [ [   │ previous heading │ -     │ directory pane    │        │",
+    " }     │ next block       │ g h   │ history           │        │",
+    " {     │ previous block   │ T     │ show contents     │        │",
+    "       │                  │ w     │ next pane         │        │",
+];
+
+#[test]
+fn the_vi_sheet_at_80x24_is_drawn_character_for_character_as_before_the_keys_were_links() {
+    let mut view = viewing_sized(80, 24);
+    key(&mut view, "f1");
+    assert_eq!(rows(&mut view), VI_SHEET_AT_80X24);
+}

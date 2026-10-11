@@ -146,7 +146,7 @@ pub fn document(
             .first()
             .map(String::as_str),
     );
-    let table = sheet::table(&sheet::sheet(first, shown, groups), columns);
+    let table = sheet::table(&sheet::sheet(first, shown, groups), columns, &|_| None);
     let own: Vec<(String, Vec<Binding>)> = contexts
         .iter()
         .map(|(name, bound)| {
@@ -165,8 +165,26 @@ pub fn document(
         .collect();
     format!(
         "{title}\n\n{table}\n# {REFERENCE}\n\n{}",
-        reference(&sections(&own, descriptions))
+        reference(&sections(&own, descriptions)).text
     )
+}
+
+/// Where an entry stands in the reference.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryAt {
+    /// The context of the section the entry is in.
+    pub context: String,
+    /// The bound command string the entry is for.
+    pub command: String,
+    /// The 1-based line of the reference text that holds the entry.
+    pub line: usize,
+}
+
+/// The reference as markdown, and where each entry stands in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reference {
+    pub text: String,
+    pub entries: Vec<EntryAt>,
 }
 
 /// The paragraph of a section with no entry.
@@ -179,7 +197,7 @@ const NO_BINDINGS: &str = "No bindings.";
 /// with a line saying so, linked to that section. Keys and command
 /// strings are code spans: they show as written, whatever markdown
 /// they hold.
-pub fn reference(sections: &[Section]) -> String {
+pub fn reference(sections: &[Section]) -> Reference {
     let sections: Vec<String> = sections
         .iter()
         .map(|section| {
@@ -210,7 +228,10 @@ pub fn reference(sections: &[Section]) -> String {
             out
         })
         .collect();
-    sections.join("\n")
+    Reference {
+        text: sections.join("\n"),
+        entries: Vec::new(),
+    }
 }
 
 /// The name of the key context that `context` falls through to.
@@ -368,7 +389,7 @@ mod tests {
             },
         ];
         assert_eq!(
-            reference(&sections),
+            reference(&sections).text,
             "## document\n\n\
              - `j`, `down` - line down - `view.scroll unit=line` - Scrolls the view. (profile:vi, base)\n\
              - `z` - `no.such` - (no description) (user)\n\n\
@@ -394,12 +415,55 @@ mod tests {
             })
             .collect();
         let line = "The keys of [document](#document) work here too, unless bound above.";
-        let text = reference(&sections);
+        let text = reference(&sections).text;
         let blocks: Vec<&str> = text.split("\n## ").collect();
         for (block, falls) in blocks.iter().zip([false, true, false, false, false]) {
             assert_eq!(block.contains(line), falls, "{block}");
         }
         assert!(blocks[1].contains(&format!("(user)\n\n{line}\n")));
+    }
+
+    #[test]
+    fn every_entry_has_the_line_of_the_reference_that_holds_it() {
+        let entry = |key: &str, command: &str| Entry {
+            keys: vec![key.into()],
+            command: command.into(),
+            origins: vec!["base".into()],
+            label: None,
+            summary: None,
+        };
+        let sections = [
+            Section {
+                context: "document".into(),
+                entries: vec![entry("a", "one.x"), entry("b", "two.x")],
+            },
+            Section {
+                context: "toc".into(),
+                entries: vec![entry("c", "three.x")],
+            },
+            Section {
+                context: "dir".into(),
+                entries: vec![],
+            },
+        ];
+        let reference = reference(&sections);
+        let lines: Vec<&str> = reference.text.lines().collect();
+        let at: Vec<(&str, &str, usize)> = reference
+            .entries
+            .iter()
+            .map(|e| (e.context.as_str(), e.command.as_str(), e.line))
+            .collect();
+        assert_eq!(
+            at,
+            [
+                ("document", "one.x", 3),
+                ("document", "two.x", 4),
+                ("toc", "three.x", 8)
+            ]
+        );
+        for (_, command, line) in at {
+            assert!(lines[line - 1].contains(&format!("`{command}`")), "{line}");
+        }
     }
 
     #[test]
