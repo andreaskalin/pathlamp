@@ -9,6 +9,8 @@
 //! * `value` for `find` and `till` is one character: missing, empty or
 //!   longer it is invalid parameters, `view.bad_character`. A digit may
 //!   come as a number, as a command string gives it (`value=1`).
+//! * The parameters are checked before the column cursor is: with it
+//!   off, a motion that lacks one answers that, not `view.no_column`.
 //! * `count` is what it is for `block` and `heading`: 0 moves nothing, a
 //!   negative count goes the other way.
 //! * From a line that draws nothing `word` and `word_end` go on to the
@@ -53,6 +55,25 @@ fn a_missing_direction_is_the_error_block_and_heading_give() {
     ] {
         assert_eq!(error(&mut view, params.clone()), expected, "{params}");
         assert_eq!(here(&mut view), (1, 3), "{params} moved nothing");
+    }
+}
+
+#[test]
+fn the_parameters_are_checked_before_the_column_cursor_is() {
+    let mut view = text_view();
+    for target in ["char", "word", "word_end", "find", "till"] {
+        assert_eq!(
+            error(&mut view, json!({"target": target, "value": "a"})),
+            (json!(-32602), json!("view.no_direction")),
+            "{target} with the column off"
+        );
+    }
+    for target in ["find", "till"] {
+        assert_eq!(
+            error(&mut view, json!({"target": target, "direction": "next"})),
+            (json!(-32602), json!("view.bad_character")),
+            "{target} with the column off"
+        );
     }
 }
 
