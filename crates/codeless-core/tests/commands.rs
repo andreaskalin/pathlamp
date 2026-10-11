@@ -433,7 +433,7 @@ fn extensionless_files_are_sniffed() {
         (b"\n\n## Heading\ntext\n", "markdown"),
         (b"###### six\n", "markdown"),
         (b"plain words\n# later heading\n", "text"),
-        (b"#!/bin/sh\necho\n", "text"),
+        (b"#!/bin/sh\necho\n", "source"),
         (b"####### seven\n", "text"),
     ];
     for (bytes, expected) in cases {

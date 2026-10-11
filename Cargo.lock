@@ -243,6 +243,7 @@ dependencies = [
  "codeless-model",
  "codeless-nav",
  "codeless-search",
+ "codeless-source",
  "codeless-text",
  "proptest",
  "schemars",
