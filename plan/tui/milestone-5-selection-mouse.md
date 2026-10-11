@@ -59,7 +59,7 @@ toggles mouse reporting (P47, `mouse-release-ui`).
 * [x] [Yank](milestone-5-selection-mouse/yank.md) — 2 pts
 * [x] [Navigating with the mouse](milestone-5-selection-mouse/mouse-navigation.md) — 5 pts
 * [x] [Selecting with the mouse](milestone-5-selection-mouse/mouse-selection.md) — 5 pts
-* [ ] [Releasing the mouse](milestone-5-selection-mouse/mouse-release-ui.md) — 3 pts
+* [x] [Releasing the mouse](milestone-5-selection-mouse/mouse-release-ui.md) — 3 pts
 * [x] [Selecting with the mouse copies only when asked to](milestone-5-selection-mouse/copy-on-select.md) — 3 pts (decided 2026-10-11)
 * [ ] [A double click selects a word, a triple click a line](milestone-5-selection-mouse/click-select.md) — 3 pts (asked for 2026-10-11)
 

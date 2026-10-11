@@ -78,20 +78,20 @@ outside codeless, without restarting.
 
 ## Acceptance criteria
 
-- [ ] `term.mouse toggle=true` flips the state and returns it;
+- [x] `term.mouse toggle=true` flips the state and returns it;
       together with `enabled` it is error -32602; without a mouse it
       fails as `enabled=true` does (1004, 1006).
-- [ ] `keys.feed keys="M"` in the vi, emacs and less profile turns
+- [x] `keys.feed keys="M"` in the vi, emacs and less profile turns
       mouse reporting off, and the status line's indicator changes
       from `mouse` to `mouse off` in the next `view.render`.
-- [ ] Pressing `M` again turns it on, and the indicator returns.
-- [ ] `keys.lint` is clean; the key sheet shows "mouse on/off" in the
+- [x] Pressing `M` again turns it on, and the indicator returns.
+- [x] `keys.lint` is clean; the key sheet shows "mouse on/off" in the
       View group with "record view" last, and no group has left the
       vi document sheet.
-- [ ] On a virtual client whose capabilities report no mouse support
+- [x] On a virtual client whose capabilities report no mouse support
       at all, the status line shows `no mouse`, not `mouse off`, and
       the toggle key does nothing observable (no message, no error).
-- [ ] `dispatch("term.mouse", {enabled:false})` directly produces the
+- [x] `dispatch("term.mouse", {enabled:false})` directly produces the
       same status-line state as the key binding, proving both paths
       agree.
 
