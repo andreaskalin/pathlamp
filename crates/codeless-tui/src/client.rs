@@ -27,6 +27,7 @@
 
 use std::collections::BTreeSet;
 use std::io;
+use std::time::Duration;
 
 use codeless_term::frame::{self, Frame};
 use codeless_term::mouse::{self, Reporting};
@@ -84,6 +85,9 @@ pub struct Client {
     /// Whether the virtual client's mouse reports; see
     /// [`Client::set_virtual_mouse`].
     virtual_mouse: bool,
+    /// What the virtual client's clock says: it stands still until
+    /// [`Client::advance_clock`].
+    virtual_time: Duration,
 }
 
 impl Client {
@@ -94,6 +98,7 @@ impl Client {
             output: Output::Terminal,
             shown: None,
             virtual_mouse: true,
+            virtual_time: Duration::ZERO,
         }
     }
 
@@ -104,6 +109,7 @@ impl Client {
             output: Output::Virtual(Record::default()),
             shown: None,
             virtual_mouse: true,
+            virtual_time: Duration::ZERO,
         }
     }
 
@@ -112,6 +118,12 @@ impl Client {
     /// capabilities have no mouse is unavailable whatever is set.
     pub fn set_virtual_mouse(&mut self, on: bool) {
         self.virtual_mouse = on;
+    }
+
+    /// Moves the virtual client's clock on by `by`. The terminal
+    /// client's clock is the real one.
+    pub fn advance_clock(&mut self, by: Duration) {
+        self.virtual_time += by;
     }
 
     /// What the mouse is doing, for the status line: the terminal's own
