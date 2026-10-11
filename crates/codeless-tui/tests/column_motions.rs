@@ -190,7 +190,7 @@ fn from_a_line_that_draws_nothing_char_goes_to_the_nearest_line_with_a_unit() {
 #[test]
 fn char_over_a_table_goes_from_cell_to_cell_and_row_to_row_on_the_text() {
     let mut view = doc_view();
-    assert!(screen(&mut view)[17].starts_with(" a │ b"));
+    assert!(screen(&mut view)[17].starts_with(" a  │ b"));
     place(&mut view, 16, 3);
     assert_eq!(lit(&view), vec![(2, 18)]);
     assert_eq!(

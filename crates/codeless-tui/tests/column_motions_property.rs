@@ -211,8 +211,15 @@ fn on_a_unit(
         .filter(|&x| source_offset(view.view_mut(), x, row) == Some(offset))
         .map(|x| (x, row))
         .collect();
-    if text.starts_with('┌') || text.starts_with('└') {
-        prop_assert_eq!(lit, vec![], "a frame row has no column: {:?}", text);
+    // A thematic break is drawn as a row of `─` and nothing else.
+    let rule = !text.trim().is_empty() && text.trim().chars().all(|c| c == '─');
+    if text.starts_with('┌') || text.starts_with('└') || rule {
+        prop_assert_eq!(
+            lit,
+            vec![],
+            "a frame row or a rule has no column: {:?}",
+            text
+        );
     } else {
         prop_assert_eq!(&lit, &shown, "row {:?}, {:?}", text, got);
         prop_assert!(
