@@ -329,6 +329,11 @@ impl DocView {
         self.identity.as_ref().map(|(id, _)| id.as_str())
     }
 
+    /// The revision of the session's document shown, if any.
+    pub(crate) fn revision(&self) -> Option<u64> {
+        self.identity.as_ref().map(|(_, revision)| *revision)
+    }
+
     /// Shows no document.
     fn clear(&mut self) {
         self.document = None;
@@ -569,6 +574,9 @@ pub struct ViewState {
     pub(crate) resized: bool,
     /// The help this client asked for last ([`crate::help`]).
     pub(crate) help_asked: Option<crate::help::Asked>,
+    /// The token spans of the documents shown lately, for colouring
+    /// their code ([`crate::tokens`]).
+    pub(crate) tokens: crate::tokens::Tokens,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -605,6 +613,7 @@ impl Default for ViewState {
             reported: None,
             resized: false,
             help_asked: None,
+            tokens: crate::tokens::Tokens::default(),
         }
     }
 }
