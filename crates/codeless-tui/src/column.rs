@@ -32,6 +32,8 @@
 //! document ([`ViewState::active`]), as the cursor line does; it is
 //! drawn in the document area only.
 
+use std::cmp::Ordering;
+
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_layout::LineUnit;
 use ratatui::buffer::Buffer;
@@ -176,28 +178,29 @@ impl DocView {
             .nth(col.saturating_sub(1))
             .map_or(span.end, |(at, _)| span.start + at);
         // The layout lines that show the source line follow one another.
-        let rows = (first..self.layout.lines.len()).take_while(|&index| {
-            index == first || self.layout.lines[index].source.start.offset < span.end
-        });
-        let (mut before, mut after) = (None, None);
+        let rows = (first..self.layout.lines.len())
+            .take_while(|&index| self.layout.lines[index].source.start.line <= line);
+        // A character inside a unit is the unit: its start is what the
+        // character's cell shows, where markup shows what follows it.
+        let map = &self.layout.map;
+        let shown = map.to_cell(target).and_then(|cell| map.to_source(cell));
+        let target = shown.map_or(target, |shown| shown.min(target));
+        let (mut before, mut on, mut after) = (None, None, None);
         for index in rows {
             for unit in self.places(index).filter(|u| span.contains(&u.offset)) {
                 let found = Some((unit.offset, index));
-                if unit.offset <= target && before < found {
-                    before = found;
-                } else if unit.offset > target && after.is_none_or(|a| found < Some(a)) {
-                    after = found;
+                match unit.offset.cmp(&target) {
+                    Ordering::Less => before = before.max(found),
+                    Ordering::Equal => on = found,
+                    Ordering::Greater => after = after.min(found).or(found),
                 }
             }
         }
-        let map = &self.layout.map;
-        let shown = map.to_cell(target).and_then(|cell| map.to_source(cell));
         let chars = |from: usize, to: usize| text[from..to].chars().count();
-        let nearest = match (before, after) {
-            (Some(b), _) if shown == Some(b.0) => Some(b),
+        let nearest = on.or(match (before, after) {
             (Some(b), Some(a)) if chars(b.0, target) < chars(target, a.0) => Some(b),
             (b, a) => a.or(b),
-        };
+        });
         self.column = Some(nearest.map_or(span.start, |(offset, _)| offset));
         if let Some((_, index)) = nearest {
             self.cursor = index;
@@ -287,7 +290,8 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
             let reversed = cell.modifier.contains(Modifier::REVERSED);
             cell.set_style(cell_style(&overlaid(theme_style(cell), &overlay)));
             if reversed && overlay.reverse {
-                cell.modifier.toggle(Modifier::BOLD | Modifier::UNDERLINED);
+                cell.modifier
+                    .toggle(Modifier::BOLD.union(Modifier::UNDERLINED));
             }
         },
     );

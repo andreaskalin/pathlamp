@@ -122,3 +122,48 @@ fn a_column_that_went_off_leaves_the_document_rows_and_the_cursor_as_they_were()
     ok(&mut late, "view.column", json!({"enabled": false}));
     assert_eq!(look(&mut late), baseline);
 }
+
+#[test]
+fn a_character_that_takes_no_cell_is_no_place_for_the_cursor() {
+    // A combining accent with nothing to stand on is drawn in no cell.
+    let mut view = selecting("\u{301}x y\n", "doc.md", 40, 12);
+    let on = ok(&mut view, "view.column", json!({"enabled": true}));
+    assert_eq!(at(&on), (1, 2, 2), "the x, the first character with a cell");
+    assert_eq!(highlight(&view, 40, 12), vec![(1, 2)]);
+    assert_eq!(at(&place(&mut view, 1, 1)), (1, 2, 2));
+    assert_eq!(highlight(&view, 40, 12), vec![(1, 2)]);
+}
+
+#[test]
+fn markup_as_near_to_the_character_before_as_to_the_one_after_is_the_one_after() {
+    // `x *b* y`: the stars are characters 3 and 5, one character from
+    // the drawn character on either side.
+    let mut view = selecting("x *b* y\n", "doc.md", 40, 12);
+    assert_eq!(screen(&mut view)[1], "x b y");
+    assert_eq!(
+        at(&place(&mut view, 1, 3)),
+        (1, 4, 3),
+        "the b, not the space"
+    );
+    assert_eq!(at(&place(&mut view, 1, 5)), (1, 6, 5), "the space after");
+    // On a drawn character next to markup the cursor is on that one.
+    assert_eq!(at(&place(&mut view, 1, 2)), (1, 2, 1));
+    assert_eq!(at(&place(&mut view, 1, 4)), (1, 4, 3));
+    assert_eq!(at(&place(&mut view, 1, 6)), (1, 6, 5));
+}
+
+#[test]
+fn the_cursor_on_a_search_mark_stays_reversed_and_is_not_bold_on_the_bold_cursor_line() {
+    let mut view = selecting("alpha beta gamma\n", "doc.md", 40, 12);
+    ok(&mut view, "search.start", json!({"pattern": "beta"}));
+    place(&mut view, 1, 8);
+    let style = |view: &EventLoop, x: u16| view.front_end().style_at(x - 1, 1).unwrap();
+    let mark = style(&view, 7);
+    assert!(mark.bold && mark.reverse, "the mark on the cursor line");
+    let cursor = style(&view, 8);
+    assert!(cursor.reverse && !cursor.bold, "the cursor on it");
+    // Off the mark the cursor is the overlay alone: reversed, bold kept.
+    place(&mut view, 1, 2);
+    let cursor = style(&view, 2);
+    assert!(cursor.reverse && cursor.bold);
+}
