@@ -97,6 +97,25 @@ fn parse_of_a_text_file_has_one_block_per_line() {
 }
 
 #[test]
+fn parse_of_a_source_file_has_kind_source_and_a_line_block_per_line() {
+    let path = "crates/codeless-text/src/lib.rs";
+    let output = run(&["doc.parse", &format!("path={path}")]);
+    assert_eq!(output.status.code(), Some(0));
+    let document = &stdout_json(&output)["document"];
+    assert_eq!(document["kind"], "source");
+    assert_eq!(document["language"], "rust");
+    let text = std::fs::read_to_string(repo_root().join(path)).unwrap();
+    let blocks = document["blocks"].as_array().unwrap();
+    assert_eq!(blocks.len(), text.lines().count());
+    // Block ranges are byte offsets: the line, without its terminator.
+    for (block, line) in blocks.iter().zip(text.lines()) {
+        let start = block["source"]["start"]["offset"].as_u64().unwrap() as usize;
+        let end = block["source"]["end"]["offset"].as_u64().unwrap() as usize;
+        assert_eq!(&text[start..end], line);
+    }
+}
+
+#[test]
 fn text_raw_prints_the_first_line_unquoted() {
     let output = run(&[
         "doc.text",

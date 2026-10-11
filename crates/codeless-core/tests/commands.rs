@@ -500,3 +500,75 @@ fn session_list_without_a_socket_is_1004() {
     assert_eq!(error.code(), code::UNAVAILABLE);
     assert_eq!(error.kind(), "session.no_socket");
 }
+
+fn parse_document(name: &str, bytes: &[u8]) -> Value {
+    let path = temp_file(name, bytes);
+    let result = dispatch("doc.parse", json!({"path": path.to_str().unwrap()}));
+    remove_temp(&path);
+    result.unwrap()["document"].clone()
+}
+
+#[test]
+fn parse_of_a_source_file_gives_kind_source_with_its_language_and_line_blocks() {
+    let document = parse_document("main.rs", b"fn main() {\n    run();\n}\n");
+    assert_eq!(document["kind"], "source");
+    assert_eq!(document["language"], "rust");
+    let blocks = document["blocks"].as_array().unwrap();
+    assert_eq!(blocks.len(), 3);
+    assert_eq!(blocks[1]["kind"], "line");
+    assert_eq!(blocks[1]["spans"][0]["kind"], "token");
+    assert_eq!(blocks[1]["spans"][0]["text"], "    run();");
+    assert!(blocks[1]["spans"][0].get("class").is_none());
+}
+
+#[test]
+fn parse_detects_python_by_extension_dockerfile_by_name_and_a_script_by_shebang() {
+    assert_eq!(parse_document("a.py", b"x = 1\n")["language"], "python");
+    assert_eq!(
+        parse_document("Dockerfile", b"FROM scratch\n")["language"],
+        "dockerfile"
+    );
+    let script = parse_document("run", b"#!/usr/bin/env bash\necho\n");
+    assert_eq!(script["kind"], "source");
+    assert_eq!(script["language"], "shell");
+}
+
+#[test]
+fn parse_of_an_unknown_extension_is_a_source_document_without_a_language_field() {
+    let document = parse_document("data.frobnicate", b"one\ntwo\n");
+    assert_eq!(document["kind"], "source");
+    assert!(document.get("language").is_none(), "{document}");
+    assert_eq!(document["blocks"].as_array().unwrap().len(), 2);
+    assert_eq!(document["blocks"][0]["spans"][0]["text"], "one");
+}
+
+#[test]
+fn parse_keeps_prose_and_extensionless_plain_files_as_text_and_markdown_as_markdown() {
+    assert_eq!(parse_document("notes.txt", b"hello\n")["kind"], "text");
+    assert_eq!(parse_document("build.log", b"hello\n")["kind"], "text");
+    assert_eq!(parse_document("NOTES", b"hello\n")["kind"], "text");
+    assert_eq!(parse_document("a.md", b"# T\n")["kind"], "markdown");
+    assert!(
+        parse_document("notes.txt", b"hello\n")
+            .get("language")
+            .is_none()
+    );
+}
+
+#[test]
+fn a_source_file_opens_and_its_blocks_and_text_are_those_of_a_text_file() {
+    let path = temp_file("a.py", b"a = 1\nb = 2\n");
+    let path = path.to_str().unwrap();
+    let mut session = Session::new();
+    session.dispatch("doc.open", json!({"path": path})).unwrap();
+    let info = session.dispatch("doc.info", json!({})).unwrap();
+    assert_eq!(info["kind"], "source");
+    assert_eq!(info["blocks"], 2);
+    let blocks = session.dispatch("doc.blocks", json!({})).unwrap();
+    assert_eq!(blocks["blocks"].as_array().unwrap().len(), 2);
+    let text = session.dispatch("doc.text", json!({})).unwrap();
+    assert_eq!(text["text"], "a = 1\nb = 2\n");
+    let links = session.dispatch("doc.links", json!({})).unwrap();
+    assert_eq!(links["links"], json!([]));
+    remove_temp(std::path::Path::new(path));
+}
