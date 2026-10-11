@@ -269,12 +269,13 @@ fn markup_only(line: &Line) -> bool {
 }
 
 /// The index of the nearest layout line after (`forward`) or before
-/// line `index` that does not draw markup only, if there is one.
+/// line `index`, which draws markup only, that does not, if there is
+/// one.
 fn beyond(area: &DocView, index: usize, forward: bool) -> Option<usize> {
     let lines = &area.layout.lines;
     let shows_text = |i: &usize| !markup_only(&lines[*i]);
     if forward {
-        (index + 1..lines.len()).find(shows_text)
+        (index..lines.len()).find(shows_text)
     } else {
         (0..index).rev().find(shows_text)
     }
