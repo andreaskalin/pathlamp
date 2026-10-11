@@ -86,31 +86,31 @@ page.
 
 ## Acceptance criteria
 
-- [ ] `nav.follow` of a `#L<n>` link and of a `#slug` link in a help
+- [x] `nav.follow` of a `#L<n>` link and of a `#slug` link in a help
       document moves within it (the location's path stays
       `help:keys`, the line is the target's), and `nav.back` returns
       to where the link was followed from. The same holds in one
       other generated kind (a directory or a results document) with
       a target in the current document.
-- [ ] `doc.links check=true` on the help reports no broken link.
-- [ ] For every row of the sheet, in the vi, emacs and less profile
+- [x] `doc.links check=true` on the help reports no broken link.
+- [x] For every row of the sheet, in the vi, emacs and less profile
       and from the `document` and the `toc` context, following the
       key's link puts the cursor on the reference line that holds
       that key and the row's label.
-- [ ] `view.render` of the vi sheet at 80x24 is, character for
+- [x] `view.render` of the vi sheet at 80x24 is, character for
       character, what it was before the keys were links.
-- [ ] Every reference entry of a labelled command string holds its
+- [x] Every reference entry of a labelled command string holds its
       label; a search for a label of the sheet has a match in the
       reference.
-- [ ] In every section of the reference the entries are in
+- [x] In every section of the reference the entries are in
       case-insensitive order of their first key; `keys.effective`
       returns what it returned before (order included).
-- [ ] The `toc`, `dir`, `results`, `select` and `help` sections end
+- [x] The `toc`, `dir`, `results`, `select` and `help` sections end
       with the line about the keys of `document`, whose link can be
       followed; the `document` section has no such line, and neither
       have the contexts that fall through nowhere (`prompt`, `hints`,
       `ask`).
-- [ ] Property test: for any set of bindings and labels, every link
+- [x] Property test: for any set of bindings and labels, every link
       of the generated help resolves to a line inside it, and the
       line a sheet key points at holds that key.
 

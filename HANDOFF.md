@@ -458,7 +458,19 @@ the sheet; `esc` does not leave the help (it does not close a pane
 either); the emacs sheet not fitting 80x24 is accepted. Offered and
 not taken: a "reference only" flag in `labels.toml`; the client giving
 its column count on the first `help.open`, so the help is generated
-once. All six stories were merged and ticked 2026-10-10: prompt-cursor, search-clear-keys, key-labels, help-readable,
+once. From the demo came a seventh story, **help-links, merged and
+ticked 2026-10-11** (decided by Andreas after an opinion by Fable):
+each key on the sheet is a link to the line of its entry in the
+reference (`#L<n>`; a click or `f` follows it, `q` returns to the
+sheet); the reference line leads with the sheet's label and is in
+case-insensitive order (in the help only, `keys.effective` is as it
+was); a section whose context falls through says that the keys of
+document work there too. Under it a bug in `nav.follow` and
+`doc.links check`: a link to the current document was refused in a
+document that is not a file. Mutants on the diff: 42, none missed.
+Not tried in a real terminal by anyone but Andreas. P43's wording of
+the reference does not mention the label; amend it when it is next
+touched. The first six stories were merged and ticked 2026-10-10: prompt-cursor, search-clear-keys, key-labels, help-readable,
 stale-search-marks (a search belongs to the document it ran in:
 `Open.searched`, by path and revision), key-sheet. For the demo and
 after it:
