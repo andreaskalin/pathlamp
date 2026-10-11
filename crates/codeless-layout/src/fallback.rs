@@ -7,14 +7,15 @@
 //!   block dispatch), each line carrying the child's own id.
 //! * A table lays out one line per non-empty cell, header row first.
 //! * A block with spans lays them out like a paragraph, except a
-//!   `line` block, whose `token` spans are laid out as its source text.
+//!   `line` block of `token` spans (a source document's), which is laid
+//!   out as its source text.
 //! * Any other block (`html`, `rule`, `line`) lays out its source text,
 //!   one line per source line, delimiters included, with class
 //!   `html.block` or `text`.
 
 use crate::builder::Builder;
 use crate::{inline, lay_out_block, paragraph};
-use codeless_model::{Block, BlockKind};
+use codeless_model::{Block, BlockKind, SpanKind};
 use codeless_text::graphemes;
 
 pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
@@ -30,7 +31,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
                 b.end(last.source.end.offset);
             }
         }
-    } else if !block.spans.is_empty() && block.kind != BlockKind::Line {
+    } else if !block.spans.is_empty() && !is_token_line(block) {
         paragraph::lay_out(b, text, block);
     } else {
         let class = match block.kind {
@@ -39,6 +40,12 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         };
         source_lines(b, text, block, class);
     }
+}
+
+/// Whether `block` is a `line` of a source document: its spans are
+/// `token` spans, which carry no layout of their own.
+fn is_token_line(block: &Block) -> bool {
+    block.kind == BlockKind::Line && block.spans.iter().all(|s| s.kind == SpanKind::Token)
 }
 
 /// The block's source text, a line per source line.
