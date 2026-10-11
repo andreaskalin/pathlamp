@@ -3,7 +3,7 @@
 # Schema (shared by every profile file and checked by the loader in
 # `codeless-keymap`): one array per key context, named after it
 # (`document`, `toc`, `dir`, `results`, `prompt`, `hints`, `ask`,
-# `select`, `help`).
+# `select`, `help`, `cursor`).
 # Each row is `[keys, command]`: a key sequence in the notation of
 # docs/command-signatures.md, and a command string. A binding may end in
 # the pseudo-key `<char>`, and `{char}` in its command stands for the

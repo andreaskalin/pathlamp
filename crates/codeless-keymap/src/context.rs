@@ -22,11 +22,12 @@ pub enum Context {
     Ask,
     Select,
     Help,
+    Cursor,
 }
 
 impl Context {
     /// Every context, in declaration order.
-    pub const ALL: [Context; 9] = [
+    pub const ALL: [Context; 10] = [
         Context::Document,
         Context::Toc,
         Context::Dir,
@@ -36,6 +37,7 @@ impl Context {
         Context::Ask,
         Context::Select,
         Context::Help,
+        Context::Cursor,
     ];
 
     /// The lowercase name used in commands and configuration.
@@ -50,21 +52,26 @@ impl Context {
             Context::Ask => "ask",
             Context::Select => "select",
             Context::Help => "help",
+            Context::Cursor => "cursor",
         }
     }
 
     /// The context a miss falls through to: `toc`, `dir`, `results`,
-    /// `select` and `help` fall through to `document` (a selection is
-    /// extended with the document's motions); the others (free-text
+    /// `select`, `help` and `cursor` fall through to `document` (a
+    /// selection is extended with the document's motions, and the
+    /// column cursor changes lines with them); the others (free-text
     /// `prompt`, `hints`, `ask`, where a yes/no question is open and
     /// every key is its answer, and `document` itself) fall through
     /// nowhere.
     /// Siblings are never searched.
     pub fn fallback(self) -> Option<Context> {
         match self {
-            Context::Toc | Context::Dir | Context::Results | Context::Select | Context::Help => {
-                Some(Context::Document)
-            }
+            Context::Toc
+            | Context::Dir
+            | Context::Results
+            | Context::Select
+            | Context::Help
+            | Context::Cursor => Some(Context::Document),
             _ => None,
         }
     }
@@ -107,7 +114,7 @@ impl FromStr for Context {
 /// fall-through chain without copying tries.
 #[derive(Debug, Clone, Default)]
 pub struct Keymap {
-    contexts: [Bindings; 9],
+    contexts: [Bindings; 10],
 }
 
 impl Keymap {

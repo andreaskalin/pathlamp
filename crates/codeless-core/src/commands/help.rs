@@ -21,8 +21,8 @@ const MAX_COLUMNS: u8 = 4;
 #[derive(Deserialize, JsonSchema)]
 struct OpenParams {
     /// The key context whose keys come first: `document`, `toc`, `dir`,
-    /// `results`, `prompt`, `hints`, `select` or `help`. Omitted:
-    /// `document`.
+    /// `results`, `prompt`, `hints`, `select`, `help` or `cursor`.
+    /// Omitted: `document`.
     #[serde(default)]
     context: Option<String>,
     /// How many groups of the key sheet stand side by side, 1 to 4;

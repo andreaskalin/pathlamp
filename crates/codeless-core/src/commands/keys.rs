@@ -51,7 +51,8 @@ impl KeysState {
 #[derive(Deserialize, JsonSchema)]
 struct EffectiveParams {
     /// The context to resolve: `document`, `toc`, `dir`, `results`,
-    /// `prompt`, `hints`, `select` or `help`. Omitted: `document`.
+    /// `prompt`, `hints`, `select`, `help` or `cursor`. Omitted:
+    /// `document`.
     #[serde(default)]
     context: Option<String>,
     /// `json` (the default) or `markdown`: a cheat sheet with a table per

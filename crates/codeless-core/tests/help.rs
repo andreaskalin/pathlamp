@@ -220,7 +220,8 @@ fn the_help_is_markdown_with_a_heading_per_context_document_first() {
     assert_eq!(
         headings[1..],
         [
-            "document", "toc", "dir", "results", "prompt", "hints", "ask", "select", "help"
+            "document", "toc", "dir", "results", "prompt", "hints", "ask", "select", "help",
+            "cursor"
         ]
     );
     let blocks = call(&mut session, "doc.blocks", json!({}))["blocks"].clone();
@@ -254,7 +255,8 @@ fn the_requested_context_comes_first_then_the_others() {
     assert_eq!(
         headings(&mut session)[1..],
         [
-            "toc", "document", "dir", "results", "prompt", "hints", "ask", "select", "help"
+            "toc", "document", "dir", "results", "prompt", "hints", "ask", "select", "help",
+            "cursor"
         ]
     );
 }
@@ -274,7 +276,7 @@ fn every_binding_of_every_context_is_listed_with_keys_command_origin_and_summary
         })
         .collect();
     let contexts = [
-        "document", "toc", "dir", "results", "prompt", "hints", "ask", "select", "help",
+        "document", "toc", "dir", "results", "prompt", "hints", "ask", "select", "help", "cursor",
     ];
     let mut bindings = Vec::new();
     for context in contexts {
@@ -463,7 +465,7 @@ fn control_characters_of_a_user_binding_never_reach_the_help_text() {
     );
     assert_eq!(
         headings(&mut session).len(),
-        10,
+        11,
         "a newline in a command string starts no block"
     );
 }
@@ -1011,7 +1013,7 @@ fn the_sections_that_fall_through_end_with_the_line_about_the_keys_of_document()
     let line = "The keys of [document](#document) work here too, unless bound above.";
     for (context, lines) in reference_sections(&text) {
         let last = lines.iter().rev().find(|l| !l.is_empty()).copied();
-        let falls = ["toc", "dir", "results", "select", "help"].contains(&context);
+        let falls = ["toc", "dir", "results", "select", "help", "cursor"].contains(&context);
         assert_eq!(last == Some(line), falls, "{context}: {last:?}");
         assert!(
             falls || !lines.contains(&line),
