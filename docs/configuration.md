@@ -144,8 +144,9 @@ non-empty value) turns colour off but keeps the attributes: strong text
 stays bold and links stay underlined. `always` beats both `NO_COLOR` and
 a monochrome `TERM` such as `vt100`; `none` keeps the attributes without
 colour, even when piped. So `codeless render README.md --color=always |
-less -R` pages a coloured document, highlighted code included. In the
-viewer, `always` is the detected depth and `never` is `none`.
+less -R` pages a coloured document, highlighted code included, and
+`codeless render src/main.rs --color=always` colours a source file's
+keywords, strings and comments. In the viewer, `always` is the detected depth and `never` is `none`.
 
 ## Selecting with the keyboard
 

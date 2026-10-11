@@ -67,3 +67,45 @@ editor, with no second highlighting engine to maintain.
   documents).
 * **Depends on:** source-documents.
 * **Model:** sonnet.
+
+## As built
+
+* One mechanism: `units(document)` in `codeless-core`'s `highlight.rs`
+  returns the one `Unit` of a `source` document (all its `line`
+  blocks, in the document's language, document line `i` for block `i`)
+  or the fenced blocks of any other kind. The worker loop, now
+  `highlight_chunks`, is generic over `Highlighter` (it was fixed to
+  syntect) so a unit test can count the lines a highlighter is given;
+  it hands each chunk to a `publish` closure, and `run` is the closure
+  that checks cancellation and publishes `doc.progressed`. Token
+  offsets are those of the document text; a `line` block's range is
+  its line without the terminator, so tokens never reach a `\r` or
+  `\n`.
+* Not known is what a fence does: `resolve_language(language)` returns
+  `None` (no language, `lua`, `makefile`, ... which the highlighter has
+  no id for), so there is no unit, the job finishes at once with
+  `lines: 0` and no chunk. Only the ids `resolve_language` knows
+  (`rust python shell c cpp go ruby java json toml yaml html css sql
+  diff javascript typescript`) are highlighted; the plain-name
+  languages of `source-documents` (`php lua ...`) are not, and no
+  alias was added.
+* `render`: layout gives a source line's text the class `text`, and
+  `apply_tokens` only classes `code.block` runs, so `render.rs` turns
+  those runs into `code.block` for a source document that has tokens
+  (a file with none keeps plain text, so an unknown language is not
+  tinted). The viewer will not need this: it paints through the
+  position map.
+* The checkpoint test is a unit test in `highlight.rs` (a counting
+  highlighter on a 12 000 line generated file, viewport at the end):
+  the cold first chunk replays the 11 500 lines before it once, every
+  later chunk replays none, so the total is `lines + (lines - 500)`,
+  not one replay per chunk.
+* Cold start, observed by hand once each, `codeless render --color
+  always` of a generated 20 000 line Rust file (one-line functions
+  with a string and a comment, ~1.1 MB): debug build 17.9 s, release
+  build 2.3 s for the whole job and render (plain, `--color never`,
+  release: 0.4 s). Render waits for every chunk; the viewer shows
+  the first chunk after the cold replay up to the viewport's chunk
+  only.
+* `docs/configuration.md` says `render --color` colours a source
+  file's code. No new command, option or dependency.
