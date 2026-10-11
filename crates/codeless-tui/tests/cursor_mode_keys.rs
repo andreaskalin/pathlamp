@@ -58,6 +58,12 @@ fn ran(view: &mut EventLoop, keys: &str) -> Vec<String> {
         .collect()
 }
 
+/// The column the cursor is on once `typed` was typed.
+fn at(view: &mut EventLoop, typed: &str) -> usize {
+    keys(view, typed);
+    here(view).1
+}
+
 fn column_is_on(view: &mut EventLoop) -> bool {
     report(view).get("col").is_some()
 }
@@ -212,24 +218,19 @@ fn w_moves_the_cursor_in_the_mode_and_is_the_next_pane_again_after_esc() {
 fn the_motion_keys_move_the_column_cursor() {
     let mut view = line();
     keys(&mut view, "v");
-    let mut at = |typed: &str| {
-        keys(&mut view, typed);
-        here(&mut view).1
-    };
-    assert_eq!(at("l"), 2);
-    assert_eq!(at("h"), 1);
-    assert_eq!(at("w"), 5);
-    assert_eq!(at("e"), 7);
-    assert_eq!(at("b"), 5);
-    assert_eq!(at("$"), 35);
-    assert_eq!(at("0"), 1);
-    assert_eq!(at("f r"), 11);
-    assert_eq!(at("t r"), 17);
-    assert_eq!(at("F t"), 9);
-    assert_eq!(at("T o"), 8);
-    assert_eq!(at("3 w"), 20);
-    assert_eq!(at("2 f e"), 32);
-    drop(at);
+    assert_eq!(at(&mut view, "l"), 2);
+    assert_eq!(at(&mut view, "h"), 1);
+    assert_eq!(at(&mut view, "w"), 5);
+    assert_eq!(at(&mut view, "e"), 7);
+    assert_eq!(at(&mut view, "b"), 5);
+    assert_eq!(at(&mut view, "$"), 35);
+    assert_eq!(at(&mut view, "0"), 1);
+    assert_eq!(at(&mut view, "f r"), 11);
+    assert_eq!(at(&mut view, "t r"), 17);
+    assert_eq!(at(&mut view, "F t"), 9);
+    assert_eq!(at(&mut view, "T o"), 8);
+    assert_eq!(at(&mut view, "3 w"), 20);
+    assert_eq!(at(&mut view, "2 f e"), 32);
     keys(&mut view, "j");
     assert_eq!(here(&mut view), (2, 11), "the document's line motion");
     keys(&mut view, "k");
@@ -371,18 +372,13 @@ fn the_emacs_chords_are_the_motions_the_anchor_and_the_copy() {
     let mut view = line();
     profile(&mut view, "emacs");
     keys(&mut view, "v");
-    let mut at = |typed: &str| {
-        keys(&mut view, typed);
-        here(&mut view).1
-    };
-    assert_eq!(at("ctrl-f"), 2);
-    assert_eq!(at("ctrl-b"), 1);
-    assert_eq!(at("alt-f"), 5);
-    assert_eq!(at("alt-f"), 9);
-    assert_eq!(at("alt-b"), 5);
-    assert_eq!(at("ctrl-e"), 35);
-    assert_eq!(at("ctrl-a"), 1);
-    drop(at);
+    assert_eq!(at(&mut view, "ctrl-f"), 2);
+    assert_eq!(at(&mut view, "ctrl-b"), 1);
+    assert_eq!(at(&mut view, "alt-f"), 5);
+    assert_eq!(at(&mut view, "alt-f"), 9);
+    assert_eq!(at(&mut view, "alt-b"), 5);
+    assert_eq!(at(&mut view, "ctrl-e"), 35);
+    assert_eq!(at(&mut view, "ctrl-a"), 1);
     keys(&mut view, "ctrl-space e alt-w");
     assert_eq!(copied(), ["one"]);
 }
