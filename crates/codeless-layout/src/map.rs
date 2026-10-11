@@ -153,8 +153,13 @@ impl PositionMap {
     /// prefix, which shows none, is left out, and so is every line that
     /// does not exist.
     pub fn units(&self, line: usize) -> impl Iterator<Item = LineUnit> + '_ {
-        let _ = line;
-        std::iter::empty()
+        self.lines.get(line).into_iter().flatten().filter_map(|u| {
+            Some(LineUnit {
+                col: u.col,
+                width: u.width,
+                offset: u.source.as_ref()?.start,
+            })
+        })
     }
 
     /// The cell where source offset `offset` is shown, or where the text
