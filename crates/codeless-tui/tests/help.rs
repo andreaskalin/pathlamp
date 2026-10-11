@@ -174,6 +174,7 @@ fn entries(view: &mut EventLoop) -> Vec<Entry> {
                     keys: b["keys"].as_str().unwrap().into(),
                     command: b["command"].as_str().unwrap().into(),
                     origin: b["origin"].as_str().unwrap().into(),
+                    label: b["label"].as_str().map(Into::into),
                 })
                 .collect();
             ((*context).to_owned(), bindings)
@@ -185,11 +186,16 @@ fn entries(view: &mut EventLoop) -> Vec<Entry> {
         .collect()
 }
 
-/// An entry as the reader sees it: keys, command string, summary and
-/// origins, the code spans of the summary without their backticks.
+/// An entry as the reader sees it: keys, label if any, command string,
+/// summary and origins, the code spans of the summary without their
+/// backticks.
 fn shown(entry: &Entry) -> String {
+    let label = entry
+        .label
+        .as_ref()
+        .map_or(String::new(), |label| format!("{label} - "));
     format!(
-        "{} - {} - {} ({})",
+        "{} - {label}{} - {} ({})",
         entry.keys.join(", "),
         entry.command,
         entry

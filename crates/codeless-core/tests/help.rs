@@ -831,3 +831,138 @@ fn opening_the_help_from_another_document_after_it_was_shown_is_a_jump_to_its_to
     assert_eq!(location["pos"]["line"], 1);
     assert_eq!(history(&mut session), [file, HELP.to_owned()]);
 }
+
+/// The sections of the reference in the text of the help: the context
+/// and the lines under its heading.
+fn reference_sections(text: &str) -> Vec<(&str, Vec<&str>)> {
+    let reference = text.split_once("\n# All keys\n").expect("a reference").1;
+    let mut sections: Vec<(&str, Vec<&str>)> = Vec::new();
+    for line in reference.lines() {
+        if let Some(name) = line.strip_prefix("## ") {
+            sections.push((name, Vec::new()));
+        } else if let Some((_, lines)) = sections.last_mut() {
+            lines.push(line);
+        }
+    }
+    sections
+}
+
+/// The bindings `keys.effective` lists for `context`, in its order.
+fn effective_keys(session: &mut Session, context: &str) -> Vec<Value> {
+    call(session, "keys.effective", json!({ "context": context }))["bindings"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+#[test]
+fn every_reference_entry_of_a_labelled_command_string_holds_its_label() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({}));
+    let text = text(&mut session);
+    let mut checked = 0;
+    for context in ["document", "toc", "dir", "results", "select", "help"] {
+        for b in effective_keys(&mut session, context) {
+            let Some(label) = b["label"].as_str().filter(|_| b["context"] == context) else {
+                continue;
+            };
+            let command = b["command"].as_str().unwrap();
+            let line = line_of(&text, command);
+            let at = line
+                .find(label)
+                .unwrap_or_else(|| panic!("{label}: {line}"));
+            let keys_end = line.find(" - ").unwrap();
+            let command_at = line.find(&format!("`{command}`")).unwrap();
+            assert!(
+                keys_end < at && at < command_at,
+                "keys, label, command: {line}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 40, "{checked}");
+}
+
+#[test]
+fn a_label_of_the_sheet_is_found_in_the_reference() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({}));
+    let labels: Vec<String> = sheet(&mut session)
+        .into_iter()
+        .filter(|(key, _)| !key.is_empty())
+        .map(|(_, label)| label)
+        .collect();
+    let text = text(&mut session);
+    let reference = text.split_once("\n# All keys\n").unwrap().1;
+    for label in labels {
+        assert!(reference.contains(&format!(" - {label} - ")), "{label}");
+    }
+}
+
+#[test]
+fn a_command_string_without_a_label_has_the_entry_it_had() {
+    let mut session = Session::new();
+    bind(&mut session, "document", "z", "no.such_command a=1");
+    call(&mut session, "help.open", json!({}));
+    assert_eq!(
+        line_of(&text(&mut session), "no.such_command a=1"),
+        "- `z` - `no.such_command a=1` - (no description) (user)"
+    );
+}
+
+#[test]
+fn the_entries_of_every_section_are_in_case_insensitive_order_of_their_first_key() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({}));
+    let text = text(&mut session);
+    let mut together = false;
+    for (context, lines) in reference_sections(&text) {
+        let firsts: Vec<&str> = lines
+            .iter()
+            .filter_map(|line| line.strip_prefix("- `"))
+            .map(|rest| rest.split('`').next().unwrap())
+            .collect();
+        let mut sorted = firsts.clone();
+        sorted.sort_by_key(|key| (key.to_lowercase(), key.to_string()));
+        assert_eq!(firsts, sorted, "{context}");
+        together |= context == "toc"
+            && firsts
+                .windows(2)
+                .any(|pair| pair[0].eq_ignore_ascii_case(pair[1]));
+    }
+    assert!(together, "t and T stand together in the toc section");
+}
+
+#[test]
+fn opening_the_help_leaves_the_order_of_keys_effective_alone() {
+    let mut session = Session::new();
+    let contexts = ["document", "toc", "results"];
+    let before: Vec<Vec<Value>> = contexts.map(|c| effective_keys(&mut session, c)).to_vec();
+    call(&mut session, "help.open", json!({}));
+    let after: Vec<Vec<Value>> = contexts.map(|c| effective_keys(&mut session, c)).to_vec();
+    assert_eq!(before, after);
+    let toc: Vec<&str> = before[1]
+        .iter()
+        .map(|b| b["keys"].as_str().unwrap())
+        .collect();
+    let mut sorted = toc.clone();
+    sorted.sort_by_key(|key| (key.to_lowercase(), key.to_string()));
+    assert_ne!(toc, sorted, "keys.effective keeps its own order");
+}
+
+#[test]
+fn the_sections_that_fall_through_end_with_the_line_about_the_keys_of_document() {
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({}));
+    let text = text(&mut session);
+    let line = "The keys of [document](#document) work here too, unless bound above.";
+    for (context, lines) in reference_sections(&text) {
+        let last = lines.iter().rev().find(|l| !l.is_empty()).copied();
+        let falls = ["toc", "dir", "results", "select", "help"].contains(&context);
+        assert_eq!(last == Some(line), falls, "{context}: {last:?}");
+        assert!(
+            falls || !lines.contains(&line),
+            "{context} falls through nowhere"
+        );
+    }
+}

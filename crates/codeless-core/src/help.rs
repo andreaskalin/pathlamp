@@ -20,6 +20,8 @@ pub struct Binding {
     pub command: String,
     /// The layer it comes from: `base`, `profile:<name>` or `user`.
     pub origin: String,
+    /// The label the label table gives the command string, if any.
+    pub label: Option<String>,
 }
 
 /// A row of a section: one command string and every key that runs it.
@@ -29,6 +31,8 @@ pub struct Entry {
     /// The bound command string.
     pub command: String,
     pub origins: Vec<String>,
+    /// The label the label table gives the command string, if any.
+    pub label: Option<String>,
     /// The first sentence of the command's description; `None` when
     /// `rpc.discover` does not know the command.
     pub summary: Option<String>,
@@ -78,6 +82,7 @@ pub fn sections(
                             keys: vec![b.keys.clone()],
                             command: b.command.clone(),
                             origins: vec![b.origin.clone()],
+                            label: None,
                             summary: descriptions
                                 .iter()
                                 .find(|(n, _)| n == name)
@@ -146,6 +151,7 @@ pub fn document(
                     keys: b.keys.clone(),
                     command: b.command.clone(),
                     origin: b.origin.clone(),
+                    label: b.labelled.as_ref().map(|l| l.label.clone()),
                 })
                 .collect();
             (name.clone(), held)
@@ -225,6 +231,7 @@ mod tests {
             keys: keys.into(),
             command: command.into(),
             origin: origin.into(),
+            label: None,
         }
     }
 
@@ -273,12 +280,14 @@ mod tests {
                     keys: vec!["j".into(), "down".into()],
                     command: "view.scroll unit=line".into(),
                     origins: vec!["profile:vi".into(), "base".into()],
+                    label: None,
                     summary: Some("Scrolls the view.".into()),
                 },
                 Entry {
                     keys: vec!["f1".into()],
                     command: "pane.toggle name=toc".into(),
                     origins: vec!["base".into()],
+                    label: None,
                     summary: Some("Opens or closes a pane".into()),
                 },
             ]
@@ -315,12 +324,14 @@ mod tests {
                         keys: vec!["j".into(), "down".into()],
                         command: "view.scroll unit=line".into(),
                         origins: vec!["profile:vi".into(), "base".into()],
+                        label: Some("line down".into()),
                         summary: Some("Scrolls the view.".into()),
                     },
                     Entry {
                         keys: vec!["z".into()],
                         command: "no.such".into(),
                         origins: vec!["user".into()],
+                        label: None,
                         summary: None,
                     },
                 ],
@@ -333,11 +344,57 @@ mod tests {
         assert_eq!(
             reference(&sections),
             "## document\n\n\
-             - `j`, `down` - `view.scroll unit=line` - Scrolls the view. (profile:vi, base)\n\
+             - `j`, `down` - line down - `view.scroll unit=line` - Scrolls the view. (profile:vi, base)\n\
              - `z` - `no.such` - (no description) (user)\n\n\
              ## results\n\n\
-             No bindings.\n"
+             No bindings.\n\n\
+             The keys of [document](#document) work here too, unless bound above.\n"
         );
+    }
+
+    #[test]
+    fn a_section_that_falls_through_to_document_says_so_after_its_entries_and_no_other_does() {
+        let sections: Vec<Section> = ["document", "toc", "prompt", "hints", "ask"]
+            .into_iter()
+            .map(|context| Section {
+                context: context.into(),
+                entries: vec![Entry {
+                    keys: vec!["z".into()],
+                    command: "no.such".into(),
+                    origins: vec!["user".into()],
+                    label: None,
+                    summary: None,
+                }],
+            })
+            .collect();
+        let line = "The keys of [document](#document) work here too, unless bound above.";
+        let text = reference(&sections);
+        let blocks: Vec<&str> = text.split("\n## ").collect();
+        for (block, falls) in blocks.iter().zip([false, true, false, false, false]) {
+            assert_eq!(block.contains(line), falls, "{block}");
+        }
+        assert!(blocks[1].contains(&format!("(user)\n\n{line}\n")));
+    }
+
+    #[test]
+    fn the_entries_of_a_section_are_in_case_insensitive_order_of_their_first_key() {
+        let contexts = vec![(
+            "toc".to_owned(),
+            vec![
+                binding("tab", "c.tab", "base"),
+                binding("t", "c.t", "base"),
+                binding("z", "c.z", "base"),
+                binding("T", "c.big", "base"),
+                binding("a", "c.a", "base"),
+                binding("Y", "c.y", "base"),
+            ],
+        )];
+        let keys: Vec<String> = sections(&contexts, &described())[0]
+            .entries
+            .iter()
+            .map(|entry| entry.keys[0].clone())
+            .collect();
+        assert_eq!(keys, ["a", "T", "t", "tab", "Y", "z"]);
     }
 
     #[test]
