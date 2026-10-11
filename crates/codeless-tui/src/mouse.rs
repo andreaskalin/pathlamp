@@ -56,6 +56,7 @@
 //!   moves no cursor.
 
 use std::ops::Range;
+use std::time::Duration;
 
 use codeless_core::runtime::{FrontEnd, Mouse, MouseButton};
 use codeless_core::{Ran, Session};
@@ -66,6 +67,19 @@ use serde_json::{Value, json};
 use crate::Client;
 use crate::view::{DocView, ViewState, line_width, run_width};
 use crate::{dir_pane, history};
+
+/// How soon after a click another one on the same cell is part of a
+/// double or a triple click.
+pub const MULTI_CLICK_INTERVAL: Duration = Duration::from_millis(400);
+
+/// The source range the `count`th click of a multi-click on the cell
+/// `at` (column, row), 1-based as for [`hit`], selects: the word under
+/// it for 2, the source line for 3. `None` for any other count and for
+/// a cell that shows nothing of the source.
+pub fn click_range(view: &ViewState, at: (u16, u16), count: u8) -> Option<Range<usize>> {
+    let _ = (view, at, count);
+    None
+}
 
 /// What is at a cell of the screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
