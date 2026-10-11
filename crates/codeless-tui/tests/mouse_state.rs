@@ -3,7 +3,8 @@
 //! when the terminal or the session cannot report it at all. The
 //! indicator sits left of the position and gives way before it.
 
-use std::path::PathBuf;
+mod mouse_common;
+
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -28,10 +29,8 @@ fn caps(mouse: bool) -> Caps {
 }
 
 fn viewing(mouse: bool, width: u16) -> EventLoop {
-    let dir = std::env::temp_dir().join(format!("codeless-tui-mouse-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path: PathBuf = dir.join(format!("doc-{mouse}-{width}.md"));
-    std::fs::write(&path, "one\n\ntwo\n\nthree\n").unwrap();
+    // A file of its own in a fresh directory: tests run in parallel.
+    let path = mouse_common::file("doc.md", "one\n\ntwo\n\nthree\n");
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size { width, height: 8 };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps(mouse)), size);
