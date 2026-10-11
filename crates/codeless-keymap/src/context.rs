@@ -283,6 +283,27 @@ mod tests {
     }
 
     #[test]
+    fn cursor_is_the_last_context_and_falls_through_to_document() {
+        let cursor: Context = "cursor".parse().expect("`cursor` is a key context");
+        assert_eq!(cursor.name(), "cursor");
+        assert_eq!(Context::ALL.last(), Some(&cursor));
+        assert_eq!(cursor.fallback(), Some(Context::Document));
+        let m = keymap(&[
+            (Context::Document, "j", "view.down"),
+            (Context::Document, "w", "pane.next"),
+            (cursor, "w", "word.next"),
+            (Context::Select, "y", "sel.y"),
+        ]);
+        assert_eq!(m.lookup(cursor, &ks("j")), Lookup::Command("view.down"));
+        assert_eq!(m.lookup(cursor, &ks("w")), Lookup::Command("word.next"));
+        assert_eq!(
+            m.lookup(Context::Document, &ks("w")),
+            Lookup::Command("pane.next")
+        );
+        assert_eq!(m.lookup(cursor, &ks("y")), Lookup::Unbound);
+    }
+
+    #[test]
     fn push_then_pop_restores_document() {
         let mut s = ContextStack::new();
         assert_eq!(s.active(), Context::Document);
