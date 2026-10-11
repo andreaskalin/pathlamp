@@ -36,6 +36,43 @@ so that there is a place for a selection to start.
 * No key is bound here; the mode and its keys are `cursor-select`.
 * Split roles (layout's source mapping).
 
+As built:
+
+* `PositionMap::units(line)` yields the units of a layout line that
+  have a source, in column order, as `LineUnit { col, width, offset }`.
+  A prefix (list marker, quote bar, hanging indent), a gutter, padding
+  and a table's separators are not among them; the frame rows of a code
+  block and a thematic break are, since their cells map to the fence
+  and to the dashes.
+* The state is one field, `DocView::column`: the source offset the
+  cursor was last placed at, `None` while off (`codeless-tui`,
+  `column.rs`). Where the cursor stands is read, not stored: the place
+  of the cursor's layout line at the display column of that offset, or
+  the nearest left of it, or the first. So no motion had to change, a
+  line the cursor was put on finds it again, and another width keeps
+  the character. Another document or revision turns the column off.
+* A place is a unit at least one cell wide on a line that is not
+  markup only (`mouse::markup_only`: frame rows, a table's rule) and
+  not all rule (a thematic break). The gutter of a numbered code block
+  has the class `rule` too, so "all" matters.
+* `view.cursor col` looks for the character on the layout lines of the
+  source line only; of two drawn characters as near, the one after the
+  markup is taken. `col` without `line` is a column of the cursor's
+  line.
+* With the column on, `line` in both results is the source line of the
+  cursor's character (a layout line may join several). On a line with
+  nothing drawn it is the first source line that starts in the layout
+  line's source range, so a table's rule is the delimiter line, where
+  `view.cursor` with the column off says the header's.
+* Painting: the theme overlay `cursor` (reverse) over the unit's cells,
+  after the search marks and the selection. On a cell that is reversed
+  already the cell stays reversed and its bold and underline are
+  flipped, bold because a terminal may draw no underline.
+* Limits: the cursor is not drawn in the record view, nor in a pane
+  (the directory pane has a column of its own that is not painted);
+  the view does not scroll sideways to show a cursor outside the
+  window of `view.hscroll` (a cursor inside it is drawn in place).
+
 ## Acceptance criteria
 
 - [ ] `view.column enabled=true` returns `enabled`, `line`, `col`,
