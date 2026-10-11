@@ -56,7 +56,22 @@ mode, see Selecting with the keyboard).
 options loader skips it. A key that does not parse, a command string
 that does not parse and a command that does not exist are each reported
 with the file and line (see Inspecting) and skipped; the other bindings
-still apply. `codeless run keys.effective context=document` shows the
+still apply.
+
+A context that falls through to `document` (`toc`, `dir`, `results`,
+`select`, `help` and `cursor`) is asked first, and the innermost context
+wins: a key it binds or begins a sequence with is its own, and
+`document` is asked only about a key it knows nothing of. So a key that
+begins a sequence there, `f` and a character in the cursor mode, waits
+for the rest however long it takes, and never runs `document`'s `f`;
+a sequence the context binds in full runs at once, though `document` has
+a longer one that begins the same way. A binding of `document` hidden
+this way is not listed for the inner context by `keys.effective`, and
+`keys.lint` reports it as information. In one context a key that is both
+bound and the start of a longer sequence still runs after the key
+timeout, 50 ms, if nothing follows.
+
+`codeless run keys.effective context=document` shows the
 result, with `origin` `user` for yours; `format=markdown` gives the same
 map as a cheat sheet, a table per context. The bindings are read when the
 session starts, and again by `codeless ctl config.reload`, which
@@ -172,9 +187,6 @@ between the two ends, as for a drag. The mouse works in the mode too
 Opening the prompt, giving a pane the focus and a jump (a link, a
 search match, the history, the help) leave the mode too, and end its
 selection. `f1` in the mode opens the help with the mode's keys first.
-Where the document binds `f`, `F`, `t` or `T` by itself (link hints and
-the table of contents in the vi profile, say), the character has to
-follow within the key timeout, 50 ms; after it the document's key runs.
 Your own bindings for the mode go under `[keys.cursor]`.
 
 ## Mouse

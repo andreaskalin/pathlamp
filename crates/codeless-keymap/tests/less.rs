@@ -118,13 +118,14 @@ fn the_cursor_mode_has_its_keys_and_the_documents_line_motions() {
         resolve(Context::Cursor, "k"),
         ["view.scroll unit=line count=-1"]
     );
-    // `esc` starts `esc u` and `esc v` in the document, so in the mode
-    // it leaves once nothing follows it.
+    // `esc` starts `esc u` and `esc v` in the document, but the mode's
+    // own `esc` wins: it leaves at once, and those two are not reached.
     let bindings = less_layers().bindings(Context::Cursor);
     assert_eq!(
         bindings.lookup(&ks("esc")),
-        Lookup::Both("view.column enabled=false")
+        Lookup::Command("view.column enabled=false")
     );
+    assert_eq!(bindings.lookup(&ks("esc v")), Lookup::Unbound);
 }
 
 #[test]
@@ -252,11 +253,11 @@ fn the_directory_pane_enters_goes_up_and_returns_to_the_document() {
     for (keys, command) in table {
         assert_eq!(resolve(Context::Dir, keys), [command], "{keys}");
     }
-    // `esc u` falls through from the document, so a lone `esc` waits
-    // for the sequence timeout before it returns to the document.
+    // The pane's `esc` wins over the document's `esc u`: it returns to
+    // the document at once.
     assert_eq!(
         less_layers().bindings(Context::Dir).lookup(&ks("esc")),
-        Lookup::Both("pane.focus name=document")
+        Lookup::Command("pane.focus name=document")
     );
     // Moving falls through to the document.
     assert_eq!(resolve(Context::Dir, "j"), resolve(Context::Document, "j"));

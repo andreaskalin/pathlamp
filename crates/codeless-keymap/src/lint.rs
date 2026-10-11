@@ -6,9 +6,10 @@
 
 use std::fmt;
 
+use crate::layers::hidden_by;
 use crate::{
-    Context, Key, KeyCode, Labels, LoadError, Loaded, Modifiers, PROFILE_NAMES, RawEntry, load,
-    notation, parse,
+    Bindings, Context, Key, KeyCode, Labels, LoadError, Loaded, Modifiers, PROFILE_NAMES, RawEntry,
+    load, notation, parse,
 };
 
 /// One finding: where, which command, and what is wrong.
@@ -179,6 +180,7 @@ pub fn lint(name: &str, base: &Loaded, profile: &Loaded) -> Report {
     cx.reachability();
     cx.backspace();
     cx.prefixes();
+    cx.hidden();
     cx.intercepted();
     cx.digits();
     cx.report
@@ -269,9 +271,21 @@ impl<'a> Cx<'a> {
     }
 
     /// Bindings of `context` and the contexts it falls through to, minus
-    /// the ones a nearer context shadows by binding the same sequence.
+    /// the ones a nearer context shadows by binding the same sequence
+    /// and the ones it hides by binding or beginning their first key.
     fn visible(&self, context: Context) -> Vec<&'a RawEntry> {
+        self.layered(context)
+            .into_iter()
+            .filter_map(|(row, hidden_by)| hidden_by.is_none().then_some(row))
+            .collect()
+    }
+
+    /// The rows `visible` walks, each with the nearest row of a nearer
+    /// context that hides it, if any. Rows a nearer context binds under
+    /// the same sequence are left out.
+    fn layered(&self, context: Context) -> Vec<(&'a RawEntry, Option<&'a RawEntry>)> {
         let mut seen: Vec<&[Key]> = Vec::new();
+        let mut nearer: Vec<&'a RawEntry> = Vec::new();
         let mut out = Vec::new();
         let mut at = Some(context);
         while let Some(c) = at {
@@ -283,13 +297,44 @@ impl<'a> Cx<'a> {
                 .collect();
             for e in &here {
                 if !seen.contains(&e.keys.as_slice()) {
-                    out.push(*e);
+                    let hider = nearer.iter().copied().find(|n| {
+                        let mut trie = Bindings::new();
+                        trie.insert(&n.keys, "")
+                            .expect("a row holds no empty sequence");
+                        hidden_by(&trie, &e.keys)
+                    });
+                    out.push((*e, hider));
                 }
             }
             seen.extend(here.iter().map(|e| e.keys.as_slice()));
+            nearer.extend(here);
             at = c.fallback();
         }
         out
+    }
+
+    /// A binding of a fallback context that a nearer context hides by
+    /// binding or beginning its first key: a choice of the profile, so
+    /// information and not an error.
+    fn hidden(&mut self) {
+        for context in Context::ALL {
+            for (row, hider) in self.layered(context) {
+                let Some(hider) = hider else { continue };
+                self.report.info.push(Problem {
+                    profile: self.name.to_string(),
+                    context,
+                    command: row.command.clone(),
+                    problem: format!(
+                        "`{}` of `{}` is hidden by `{}`, which binds or begins `{}` \
+                         here, so it is not reached in `{context}`",
+                        row.notation,
+                        row.context,
+                        hider.notation,
+                        crate::format(&row.keys[0]),
+                    ),
+                });
+            }
+        }
     }
 
     /// Check (c): the same sequence twice in one context of one file.

@@ -70,3 +70,54 @@ command while I am in the mode.
 * **Commands:** none new; keys.effective and keys.lint follow the rule.
 * **Depends on:** cursor-select.
 * **Model:** sonnet.
+
+As built:
+
+* `Keymap::lookup` (`codeless-keymap/src/context.rs`) classifies a
+  sequence in the nearest context of the chain that binds or begins its
+  first key, and there alone. `Layers::effective` (`layers.rs`), and
+  with it the trie `Layers::bindings` builds for the client and
+  `keys.effective`, leaves out a sequence of a fallback context whose
+  first key a nearer context binds or begins (`hidden_by`). The two
+  agree; a property test in each checks them against the same model.
+* A sequence begun in a context is resolved there: a begun `g` followed
+  by a key the context has no binding for is `Lookup::Unbound`, so the
+  resolver does what it did for any prefix followed by a key that
+  completes nothing: it clears the sequence and the count, reports
+  `Outcome::Reset`, and the key is not fed again (only a pending
+  binding-and-prefix re-feeds the key). The outer context is not asked
+  about the later keys.
+* `keys.lint` (`lint.rs`, `Cx::hidden`) gives an information line for
+  each row of a fallback context a nearer context hides, naming the row
+  that hides it; `visible`, which the reachability checks use, no longer
+  counts a hidden row as a path in the inner context. Errors are
+  unchanged.
+* The audit of the shipped profiles (every row of `toc`, `dir`,
+  `results`, `select`, `help`, `cursor` whose first key `document`
+  binds with a longer sequence or the nearer one begins a longer one),
+  from the lint's information lines:
+  * vi `cursor`: `f`, `F`, `t`, `T` (document: link hints, previous link,
+    the table of contents toggle and open) are hidden by the mode's
+    `<key> <char>`. Expected.
+  * emacs `cursor`: `F`, `t`, `T`. Expected (`f` is not bound by emacs'
+    document).
+  * less `cursor`: `f` (page forward). `esc u` and `esc v` of the
+    document are hidden by the mode's `esc`, which now leaves the mode
+    at once. Expected.
+  * less `dir`: `esc u` and `esc v` hidden by the pane's `esc` (back to
+    the document), which now runs at once. The same family as the mode's
+    `esc`.
+  * vi `help`: `g g`, `g h` and `g y` of the document are hidden by
+    help's `g ?` (back), because `g` now begins a sequence of the help
+    context. Not expected: `g g` (top) no longer works in the help in
+    vi; reported to the orchestrator, no profile changed.
+  * No other context binds a multi-key sequence or a key that begins a
+    document sequence.
+* Pins updated: `tests/less.rs` (the mode's `esc` and the directory
+  pane's `esc` are `Command` and no longer `Both`: they do not wait for
+  `esc v`/`esc u`); in `context.rs` the tests `whole_sequences_fall_through_not_single_keys`
+  (now: a nearer `g` hides the outer `g g`) and `resolver_uses_the_chain`.
+  The sheet and reference are generated from `keys.effective` and no
+  pinned output changed.
+* `docs/configuration.md` explains the rule under Key bindings, and the
+  sentence about `f`/`t` needing the character within 50 ms is gone.

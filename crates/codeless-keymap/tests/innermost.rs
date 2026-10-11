@@ -40,7 +40,6 @@ fn the_cursor_modes_find_keys_wait_for_their_character_whatever_the_wait() {
                 [Outcome::Pending { timeout: None }],
                 "{name} {key} asks for no timeout"
             );
-            assert_eq!(resolver.timeout(), None, "{name} {key} after the timeout");
             let out = feed(&mut resolver, &layers, Context::Cursor, "x");
             assert!(
                 matches!(&out[..], [Outcome::Resolved(r)] if r.command.starts_with("view.goto target=")

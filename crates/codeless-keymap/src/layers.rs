@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
-use crate::{BindError, Bindings, Context, Key, format};
+use crate::{BindError, Bindings, Context, Key, Lookup, format};
 
 /// What a layer says about one key sequence.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +105,13 @@ impl Effective {
 /// A key sequence in notation.
 pub fn notation(keys: &[Key]) -> String {
     keys.iter().map(format).collect::<Vec<_>>().join(" ")
+}
+
+/// Whether a sequence of a fallback context is out of reach because
+/// the nearer contexts' `bindings` bind or begin its first key.
+pub(crate) fn hidden_by(nearer: &Bindings, keys: &[Key]) -> bool {
+    keys.first()
+        .is_some_and(|first| nearer.lookup(std::slice::from_ref(first)) != Lookup::Unbound)
 }
 
 /// `base`, an optional named `profile` and `user`.
@@ -212,13 +219,18 @@ impl Layers {
     /// context in the fall-through chain is resolved from its layers
     /// first; a sequence is then taken from the nearest context that
     /// says anything about it, so an unbind in `toc` also hides
-    /// `document`'s binding of that sequence for `toc`. Entries that
-    /// come from a fallback context carry that context.
+    /// `document`'s binding of that sequence for `toc`. The innermost
+    /// context wins: a sequence of a fallback context whose first key a
+    /// nearer context binds or begins is not listed, since typed in the
+    /// nearer context it never reaches the fallback. Entries that come
+    /// from a fallback context carry that context.
     pub fn effective(&self, context: Context) -> Vec<Effective> {
         let mut seen: BTreeSet<Vec<Key>> = BTreeSet::new();
-        let mut out = Vec::new();
+        let mut out: Vec<Effective> = Vec::new();
+        let mut nearer = Bindings::new();
         let mut current = Some(context);
         while let Some(c) = current {
+            let mut here = Vec::new();
             let mut sequences: BTreeSet<&Vec<Key>> = BTreeSet::new();
             for layer in [Some(&self.base), self.profile.as_ref().map(|p| &p.1)]
                 .into_iter()
@@ -228,11 +240,11 @@ impl Layers {
                 sequences.extend(layer.map(c).keys());
             }
             for keys in sequences {
-                if !seen.insert(keys.clone()) {
+                if !seen.insert(keys.clone()) || hidden_by(&nearer, keys) {
                     continue;
                 }
                 if let Some((Some(command), origin)) = self.resolve(c, keys) {
-                    out.push(Effective {
+                    here.push(Effective {
                         context: c,
                         keys: keys.clone(),
                         command,
@@ -240,6 +252,12 @@ impl Layers {
                     });
                 }
             }
+            for e in &here {
+                nearer
+                    .insert(&e.keys, e.command.as_str())
+                    .expect("a layer holds no empty sequence");
+            }
+            out.extend(here);
             current = c.fallback();
         }
         out.sort_by_cached_key(Effective::notation);
