@@ -110,6 +110,8 @@ fn arguments_split_on_whitespace_and_there_is_no_shell() {
 
 #[test]
 fn a_missing_program_is_a_spawn_error() {
+    // It forks too, so it waits its turn like the tests with a script.
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     assert!(matches!(
         run_command("/no/such/clipboard-program", "x", LONG),
         Err(CommandError::Spawn { .. })
