@@ -34,22 +34,22 @@ so that the mouse selects as it does in every terminal and editor.
 
 ## Acceptance criteria
 
-- [ ] Two clicks on one cell within the interval select the word
+- [x] Two clicks on one cell within the interval select the word
       under it (`sel.get`), in the middle, at the start and at the
       end of the word, and for a word of wide characters.
-- [ ] Three clicks select the source line, for a line that wraps over
+- [x] Three clicks select the source line, for a line that wraps over
       several rows and for a line of a code block (no frame, no line
       number in the text).
-- [ ] Two clicks further apart than the interval, or on different
+- [x] Two clicks further apart than the interval, or on different
       cells, are two clicks: no selection.
-- [ ] A double click on punctuation or a space selects that
+- [x] A double click on punctuation or a space selects that
       character; on a gutter, a frame or below the last line it
       selects nothing and changes nothing.
-- [ ] With `tui.copy_on_select` true a double and a triple click
+- [x] With `tui.copy_on_select` true a double and a triple click
       copy what they select; with it false they copy nothing.
-- [ ] A double click on a link's text follows the link once, by its
+- [x] A double click on a link's text follows the link once, by its
       first click, and selects nothing in the new document.
-- [ ] Property test: for any cell and any document, what a double
+- [x] Property test: for any cell and any document, what a double
       click selects is a substring of the source that contains the
       character under the cell and no line end, and what a triple
       click selects is exactly one source line.
