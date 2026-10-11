@@ -159,7 +159,7 @@ impl Session {
         self.jobs().wait(job, timeout)
     }
 
-    /// Starts highlighting the code blocks of the open document `path`
+    /// Starts highlighting the code of the open document `path`
     /// (`None`: the current one) as a job, and returns its handle at
     /// once. The chunks nearest `viewport`, 1-based document lines with
     /// the end excluded, are highlighted first; each arrives as a

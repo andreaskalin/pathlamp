@@ -1,6 +1,8 @@
-//! Lazy highlighting of an open document's fenced code blocks, as a
-//! job (`docs/command-api.md`, Jobs). [`start`] returns the job's
-//! handle at once; the worker highlights each block's code a chunk of
+//! Lazy highlighting of an open document's code, as a job
+//! (`docs/command-api.md`, Jobs): the fenced code blocks of a markdown
+//! document, the whole of a `source` document in its language.
+//! [`start`] returns the job's handle at once; the worker highlights
+//! each block's code a chunk of
 //! [`CHECKPOINT_INTERVAL`] lines at a time, the chunks nearest the
 //! viewport first, and publishes each chunk's token spans as
 //! `doc.progressed`:
@@ -37,7 +39,7 @@ use codeless_highlight::{
     CHECKPOINT_INTERVAL, Checkpointed, Highlighter, LanguageId, SyntectHighlighter, chunk_lines,
     resolve_language, viewport_order,
 };
-use codeless_model::{Block, BlockKind, Document};
+use codeless_model::{Block, BlockKind, Document, DocumentKind};
 use serde_json::{Value, json};
 
 use crate::commands::Open;
@@ -61,7 +63,7 @@ struct Running {
     live: Arc<Mutex<bool>>,
 }
 
-/// Starts highlighting the code blocks of the open document `path`
+/// Starts highlighting the code of the open document `path`
 /// (`None`: the current one), nearest the 1-based document lines
 /// `viewport` first. A job already highlighting that document is
 /// cancelled first.
@@ -129,7 +131,8 @@ impl Highlights {
     }
 }
 
-/// A code block to highlight: its language, and its code lines as byte
+/// A run of code to highlight, a fenced block or a whole source file:
+/// its language, and its code lines as byte
 /// ranges of the document text with the 0-based document line of each.
 struct Unit {
     language: LanguageId,
@@ -229,9 +232,13 @@ where
     Ok(highlighted)
 }
 
-/// The fenced code blocks of `document` whose language is known, in
-/// document order.
+/// What `document` has to highlight: the whole of a `source` document
+/// as one unit, in its language when the highlighter knows it; the
+/// fenced code blocks of any other kind, in document order.
 fn units(document: &Document) -> Vec<Unit> {
+    if document.kind == DocumentKind::Source {
+        return source_unit(document).into_iter().collect();
+    }
     let mut blocks = Vec::new();
     code_blocks(&document.blocks, &mut blocks);
     let store = &document.text;
@@ -258,6 +265,23 @@ fn units(document: &Document) -> Vec<Unit> {
         })
         .filter(|unit| !unit.lines.is_empty())
         .collect()
+}
+
+/// A `source` document's lines as one unit: each `line` block's text,
+/// without its terminator. `None` without a language the highlighter
+/// knows, as for a fence with an unknown info string.
+fn source_unit(document: &Document) -> Option<Unit> {
+    let language = resolve_language(document.language.as_deref()?)?;
+    let lines: Vec<Range<usize>> = document
+        .blocks
+        .iter()
+        .map(|block| block.source.start.offset..block.source.end.offset)
+        .collect();
+    (!lines.is_empty()).then(|| Unit {
+        language,
+        doc_lines: (0..lines.len()).collect(),
+        lines,
+    })
 }
 
 fn code_blocks<'a>(blocks: &'a [Block], out: &mut Vec<&'a Block>) {
@@ -305,9 +329,10 @@ mod tests {
         )
     }
 
-    /// A chunk far down a large file is reached from the nearest
-    /// checkpoint: parsing every chunk, the one at the end first, takes
-    /// each line once, not once per chunk plus the lines before it.
+    /// The chunk at the end, asked for first from cold, replays the
+    /// lines before it once; every later chunk, anywhere in the file,
+    /// starts from a checkpoint and replays nothing. Without
+    /// checkpoints each chunk would replay all the lines before it.
     #[test]
     fn a_chunk_far_down_a_large_source_file_starts_from_the_nearest_checkpoint() {
         let document = source(LINES);
@@ -325,6 +350,10 @@ mod tests {
             LINES - CHECKPOINT_INTERVAL + 1,
             "the viewport first"
         );
-        assert_eq!(counting.lines.get(), LINES, "each line parsed once");
+        assert_eq!(
+            counting.lines.get(),
+            LINES + (LINES - CHECKPOINT_INTERVAL),
+            "the cold start replays the lines before the viewport's chunk, once"
+        );
     }
 }
