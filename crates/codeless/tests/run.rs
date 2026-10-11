@@ -638,6 +638,22 @@ fn term_mouse_turning_reporting_on_or_off_without_a_terminal_is_1006() {
 }
 
 #[test]
+fn term_mouse_toggle_without_a_terminal_is_1006() {
+    let output = run(&["term.mouse", "toggle=true"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let error = stderr_json(&output);
+    assert_eq!(error["code"], 1006, "{error}");
+    assert_eq!(error["data"]["kind"], "term.no_terminal");
+}
+
+#[test]
+fn term_mouse_toggle_together_with_enabled_is_invalid_params() {
+    let output = run(&["term.mouse", "toggle=true", "enabled=false"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(stderr_json(&output)["code"], -32602);
+}
+
+#[test]
 fn config_list_prints_valid_json_with_every_option() {
     let output = run(&["config.list"]);
     assert!(output.status.success(), "{output:?}");

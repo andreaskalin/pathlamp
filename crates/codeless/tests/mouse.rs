@@ -370,6 +370,59 @@ fn ctl_term_mouse_toggles_without_leaving_the_alternate_screen() {
 }
 
 #[test]
+fn ctl_term_mouse_toggle_flips_the_state_and_returns_it() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--session m7");
+    let toggle = || scratch.ctl_result("m7", &["term.mouse", "toggle=true"]);
+    assert_eq!(toggle(), json!({ "enabled": false }));
+    harness
+        .wait_for_output(
+            |bytes| String::from_utf8_lossy(bytes).contains(MOUSE_OFF),
+            TIMEOUT,
+        )
+        .unwrap();
+    assert_eq!(
+        scratch.ctl_result("m7", &["term.mouse"]),
+        json!({ "enabled": false })
+    );
+    assert_eq!(toggle(), json!({ "enabled": true }));
+    harness
+        .wait_for_output(
+            |bytes| String::from_utf8_lossy(bytes).matches(MOUSE_ON).count() == 2,
+            TIMEOUT,
+        )
+        .unwrap();
+    quit(&harness);
+}
+
+#[test]
+fn ctl_term_mouse_toggle_with_enabled_is_invalid_params_and_changes_nothing() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--session m8");
+    let refused = scratch.ctl("m8", &["term.mouse", "toggle=true", "enabled=false"]);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    let error: Value = serde_json::from_slice(&refused.stderr).unwrap();
+    assert_eq!(error["code"], -32602, "{error}");
+    assert_eq!(
+        scratch.ctl_result("m8", &["term.mouse"]),
+        json!({ "enabled": true })
+    );
+    quit(&harness);
+}
+
+#[test]
+fn ctl_term_mouse_toggle_under_mouse_never_is_refused_with_1004() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--session m9 --mouse=never");
+    let refused = scratch.ctl("m9", &["term.mouse", "toggle=true"]);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    let error: Value = serde_json::from_slice(&refused.stderr).unwrap();
+    assert_eq!(error["code"], 1004, "{error}");
+    assert_eq!(error["data"]["kind"], "term.mouse_never");
+    quit(&harness);
+}
+
+#[test]
 fn the_status_line_shows_mouse_then_mouse_off_after_ctl_releases_it() {
     let scratch = Scratch::new();
     let harness = view(&scratch, "--session m5");
