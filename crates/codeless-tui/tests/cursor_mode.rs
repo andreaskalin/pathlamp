@@ -173,7 +173,7 @@ fn sel_start_by_line_in_the_mode_selects_whole_lines() {
     anchor(&mut view);
     assert_eq!(
         selected(&mut view).as_deref(),
-        Some("three four five six\nsecond line of w")
+        Some("three four five six\nsecond line of ")
     );
 }
 
@@ -199,7 +199,7 @@ fn sel_extend_with_the_column_on_puts_the_free_end_until_the_cursor_moves() {
     go(&mut view, "char", "next", 1);
     assert_eq!(
         selected(&mut view).as_deref(),
-        Some("three fo"),
+        Some("th"),
         "from the cursor again"
     );
 }
@@ -368,7 +368,7 @@ fn a_jump_to_another_document_leaves_the_mode() {
 
     ok(
         &mut view,
-        "doc.open",
+        "nav.goto",
         json!({ "path": other.to_str().unwrap() }),
     );
     left(&mut view);

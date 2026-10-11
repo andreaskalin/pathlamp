@@ -621,6 +621,13 @@ fn complete(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
     Ok(())
 }
 
+/// Whether a prompt is open.
+pub(crate) fn is_open(session: &mut Session) -> bool {
+    session
+        .state_mut::<PromptState>()
+        .is_some_and(|prompt| prompt.open)
+}
+
 /// Puts the `prompt` context on top of the key stack while a prompt is
 /// open, and takes it off when it is not: the last of the layers, so it
 /// is above the panes' and the hints'.

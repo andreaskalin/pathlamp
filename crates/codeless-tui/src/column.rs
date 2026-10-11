@@ -28,6 +28,15 @@
 //! * **Columns** are counted in characters (Unicode scalar values) of
 //!   the source line, from 1, as the selection counts them.
 //!
+//! * **The cursor mode** is the column cursor on while the document
+//!   has the focus: the key context is `cursor` then
+//!   ([`crate::selection::apply`]), `sel.start` anchors at the cursor
+//!   and its motions move the selection's free end. It is left, the
+//!   cursor off and the selection ended, by `view.column enabled=false`,
+//!   by `sel.yank target=selection` once the text is copied, by a jump
+//!   ([`crate::view::follow`]), and when a pane takes the focus or the
+//!   prompt opens ([`leave_unfocused`]).
+//!
 //! The cursor belongs to the view that shows the session's current
 //! document ([`ViewState::active`]), as the cursor line does; it is
 //! drawn in the document area only.
@@ -148,6 +157,13 @@ impl DocView {
         )
     }
 
+    /// Turns the column cursor off and ends the selection: what leaving
+    /// the cursor mode is.
+    pub(crate) fn leave_cursor_mode(&mut self) {
+        self.column = None;
+        self.selection = None;
+    }
+
     /// Turns the column cursor on, on the first place of the cursor
     /// line. One that is on already stays where it is.
     fn column_on(&mut self) {
@@ -266,6 +282,20 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             })
         },
     )
+}
+
+/// Leaves the cursor mode when it was in effect and the document lost
+/// the keys since: a pane has the focus, or the prompt is open. A column
+/// cursor turned on while a pane had the focus was no mode yet, and
+/// stays.
+pub(crate) fn leave_unfocused(session: &mut codeless_core::Session) {
+    let prompt = crate::prompt::is_open(session);
+    let view = session
+        .state_mut::<ViewState>()
+        .expect("the session has the view extension (codeless_tui::register)");
+    if view.cursor_applied && (prompt || view.panes.focused_context().is_some()) {
+        view.area_mut().leave_cursor_mode();
+    }
 }
 
 /// Draws the column cursor over the document rows already in `buffer`:

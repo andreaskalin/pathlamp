@@ -24,7 +24,7 @@
 //! held such a character would be refused too.
 //!
 //! Only a yank of the selection that `clip.copy` accepted ends the
-//! selection. The size cap and the clipboard policy are `clip.copy`'s:
+//! selection, and with it the cursor mode: the column cursor goes off. The size cap and the clipboard policy are `clip.copy`'s:
 //! its result and its refusals are returned as they are. The message
 //! line says how much was copied, or why nothing was; the command sets
 //! it itself, since `keys.feed` and `codeless ctl` run it with no key,
@@ -203,12 +203,12 @@ fn hand_over(context: &mut Context<'_, ViewState>, text: Checked) -> Result<Valu
 }
 
 /// Resolves, checks and hands over; the selection ends once `clip.copy`
-/// took it.
+/// took it, and the column cursor goes off.
 fn yank(context: &mut Context<'_, ViewState>, target: Target) -> Result<Value, Error> {
     let text = checked(resolve(context, target)?)?;
     let sent = hand_over(context, text)?;
     if target == Target::Selection {
-        context.state_mut().area_mut().selection = None;
+        context.state_mut().area_mut().leave_cursor_mode();
     }
     Ok(sent)
 }
@@ -230,7 +230,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Copies the text of `target` with `clip.copy` and returns its \
              result (`bytes`, `truncated`); the message line says how much \
              was copied. `selection`: the text `sel.get` returns, after \
-             which the selection ends; error 1002 (sel.none) without one. \
+             which the selection ends and the column cursor goes off \
+             (`view.column`); error 1002 (sel.none) without one. \
              `line`: the cursor's source line without its line end, \
              sanitised as `doc.text` returns it, with no gutter, line \
              number or frame. `link`: the focused link's target, not \

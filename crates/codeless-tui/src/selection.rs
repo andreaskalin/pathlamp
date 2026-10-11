@@ -11,9 +11,12 @@
 //!   cursor line's text. While the selection is active the cursor's
 //!   motions (`view.scroll`, `view.goto`, `view.cursor`) move the free
 //!   end: it is the start of the text of whatever line the cursor is on.
-//!   The view has no column cursor, so a motion has line granularity;
+//!   Without a column cursor a motion has line granularity;
 //!   `sel.extend` and `sel.set` reach any character, and move the cursor
 //!   to the line of the free end.
+//! * **With the column cursor on** ([`crate::column`]) the two ends are
+//!   put at its character instead, and the free end is the character
+//!   it stands on after any motion of it: the cursor mode's selection.
 //! * **Character mode** covers the characters between the two ends, the
 //!   one under each end included, as vi's `v` does: the range is
 //!   `[start of the cluster at the lower end, end of the cluster at the
@@ -26,7 +29,12 @@
 //!   cluster boundaries; `sel.get` returns the snapped range.
 //! * **It ends** with `sel.clear`, and when the area shows another
 //!   document or a new revision of it ([`crate::view::follow`]); a jump
-//!   inside the same text keeps it.
+//!   inside the same text keeps it, unless the column cursor is on:
+//!   leaving the cursor mode ends its selection.
+//! * **The key context** is `cursor` while the column cursor is on and
+//!   the document has the focus, with a selection or without, so that
+//!   the mode's keys stay its motions; `select` for a selection while
+//!   the column cursor is off ([`apply`]).
 //!
 //! The text is the document's source text: a selection over the rendered
 //! `bold` of `**bold**` that includes the markup's source characters
@@ -238,7 +246,7 @@ pub(crate) enum Mode {
 }
 
 /// The selection: where it started, where its free end was put, and
-/// which start of a cursor line that was put with (see [`DocView::free`]).
+/// where the cursor was when it was put (see [`DocView::free`]).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Selection {
     mode: Mode,
@@ -274,12 +282,21 @@ impl DocView {
         Some(first.unwrap_or(line.source.start.offset))
     }
 
+    /// Where the cursor is, as an end of a selection: the character the
+    /// column cursor stands on while it is on, else the start of the
+    /// cursor line's text.
+    fn point(&self) -> Option<usize> {
+        self.column_place()
+            .map(|place| place.offset)
+            .or_else(|| self.cursor_start())
+    }
+
     /// The free end now: the one `sel.extend` put, while the cursor is
-    /// still on the line it was put with; the start of the cursor line's
-    /// text once a motion moved it.
+    /// still where it was then; where the cursor is ([`DocView::point`])
+    /// once a motion moved it.
     fn free(&self, selection: &Selection) -> usize {
-        match self.cursor_start() {
-            Some(start) if start != selection.parked => start,
+        match self.point() {
+            Some(point) if point != selection.parked => point,
             _ => selection.free,
         }
     }
@@ -436,10 +453,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "sel.start",
             Layer::View,
             Stability::Unstable,
-            "Starts a selection at the start of the cursor line's text, by \
-             `mode` char (default: the characters between the ends) or line \
-             (whole lines). While it is active the cursor's motions move \
-             its free end. With a selection active it only changes the \
+            "Starts a selection at the start of the cursor line's text, or \
+             with the column cursor on (`view.column`) at its character, \
+             by `mode` char (default: the characters between the ends) or \
+             line (whole lines). While it is active the cursor's motions \
+             move its free end: to the start of the cursor line's text, \
+             or with the column cursor on to its character, which is \
+             selected too. With a selection active it only changes the \
              mode. Error 1006 (view.no_client) when no client is attached, \
              1002 (sel.no_document) when no text is shown.",
         ),
@@ -453,7 +473,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 selection.mode = mode;
                 return Ok::<_, Error>(Empty {});
             }
-            let start = area.cursor_start().ok_or_else(no_document)?;
+            let start = area.point().ok_or_else(no_document)?;
             area.selection = Some(Selection {
                 mode,
                 anchor: start,
@@ -483,7 +503,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             if let Some(cell) = area.layout.map.to_cell(free) {
                 area.cursor = cell.line;
             }
-            let parked = area.cursor_start().unwrap_or(free);
+            let parked = area.point().unwrap_or(free);
             let selection = Selection {
                 free,
                 parked,
@@ -528,7 +548,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 mode: Mode::Char,
                 anchor: start,
                 free: last,
-                parked: area.cursor_start().unwrap_or(0),
+                parked: area.point().unwrap_or(0),
             };
             area.selection = Some(selection);
             Ok(Empty {})
@@ -569,28 +589,37 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
-/// Takes the `select` context off the key stack, if the front end put
-/// it there: before the pane layer syncs.
+/// Takes the `cursor` or the `select` context off the key stack, if
+/// the front end put it there: before the pane layer syncs.
 pub(crate) fn release(session: &mut codeless_core::Session) {
     let view = view_of(session);
-    if std::mem::take(&mut view.select_applied) {
+    let cursor = std::mem::take(&mut view.cursor_applied);
+    if std::mem::take(&mut view.select_applied) || cursor {
         session.key_contexts_mut().pop();
     }
 }
 
-/// Puts the `select` context on the key stack while the document area
-/// has a selection and focus: after the pane layer synced.
+/// Puts one context on the key stack while the document area has the
+/// focus, after the pane layer synced: `cursor` while the column cursor
+/// is on, with a selection or without, else `select` while there is a
+/// selection.
 pub(crate) fn apply(session: &mut codeless_core::Session) {
     let view = view_of(session);
-    if view.area().selection.is_some()
-        && view.panes.focused_context().is_none()
-        && !view.help_focused()
-    {
-        view.select_applied = true;
-        session
-            .key_contexts_mut()
-            .push("select".parse().expect("`select` is a key context"));
+    if view.panes.focused_context().is_some() {
+        return;
     }
+    let context = if view.area().column.is_some() {
+        view.cursor_applied = true;
+        "cursor"
+    } else if view.area().selection.is_some() && !view.help_focused() {
+        view.select_applied = true;
+        "select"
+    } else {
+        return;
+    };
+    session
+        .key_contexts_mut()
+        .push(context.parse().expect("a key context"));
 }
 
 fn view_of(session: &mut codeless_core::Session) -> &mut ViewState {

@@ -103,6 +103,7 @@ impl FrontEnd for Client {
         crate::search_marks::refresh(session);
         report_view(session);
         crate::breadcrumbs::refresh(session);
+        crate::column::leave_unfocused(session);
         // Hints sit on top of the pane layer's entry, which pops only its
         // own: lift them off while the panes sync, put them back after.
         crate::external::release(session);

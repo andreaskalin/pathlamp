@@ -533,6 +533,9 @@ pub struct ViewState {
     pub(crate) ask_applied: bool,
     /// Whether the `select` context is on the session's key stack.
     pub(crate) select_applied: bool,
+    /// Whether the `cursor` context is on the session's key stack: the
+    /// cursor mode was in effect when the contexts were last synced.
+    pub(crate) cursor_applied: bool,
     /// The search matches among the visible lines, as source ranges
     /// ([`crate::search_marks`]).
     pub(crate) marks: Vec<std::ops::Range<usize>>,
@@ -589,6 +592,7 @@ impl Default for ViewState {
             hints_applied: false,
             ask_applied: false,
             select_applied: false,
+            cursor_applied: false,
             marks: Vec::new(),
             prompt: None,
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
@@ -997,6 +1001,9 @@ pub fn follow(session: &mut Session) {
             let another = shown.identity != identity;
             if another {
                 shown.options.block_modes.clear();
+            }
+            // A jump leaves the cursor mode, and its selection with it.
+            if another || shown.column.is_some() {
                 shown.selection = None;
                 shown.column = None;
             }
