@@ -157,8 +157,10 @@ pub fn hit(view: &ViewState, col: u16, row: u16) -> Hit {
 
 /// The source offset the cell (`col`, `row`) shows, 1-based as for
 /// [`hit`]: `None` for a cell that is not in the document area, and for
-/// one there that shows nothing of the source (a gutter, a frame, the
-/// blank space after a line, a row below the end).
+/// one there that shows nothing of the source (a gutter, the blank
+/// space after a line, a row below the end). That includes every cell of
+/// the top and bottom of a code block's frame and of a table's rule,
+/// rows that draw markup only.
 pub fn source_offset(view: &ViewState, col: u16, row: u16) -> Option<usize> {
     match hit(view, col, row) {
         Hit::Document(Some(cell)) => cell.offset,
@@ -179,7 +181,12 @@ pub fn source_offset(view: &ViewState, col: u16, row: u16) -> Option<usize> {
 /// nearest character of its row on the pointer's side ([`nearest`]),
 /// so no gutter, line number or separator is in a range, and no
 /// character beyond where the pointer is; a drag between two such
-/// cells with no character between them has no range. Pure, and cheap
+/// cells with no character between them has no range. A row that draws
+/// markup only (the top or bottom of a code block's frame, a table's
+/// rule) stands for the nearest row with text on the side the drag
+/// covers ([`beyond`]): the end that comes first looks forward, the
+/// other one backward, so a drag with both ends on such a row has no
+/// range. Pure, and cheap
 /// enough to ask for every motion of the pointer: it reads the layout
 /// of the two rows and nothing else.
 pub fn drag_range(view: &ViewState, from: (u16, u16), to: (u16, u16)) -> Option<Range<usize>> {
@@ -193,9 +200,20 @@ pub fn drag_range(view: &ViewState, from: (u16, u16), to: (u16, u16)) -> Option<
     let source = area.text.as_ref()?;
     let (a, b) = (place(view, from)?, place(view, to)?);
     let (first, last) = (a.min(b), a.max(b));
+    let looks_right = first != last;
+    let first = if markup_only(&area.layout.lines[first.0]) {
+        (beyond(area, first.0, true)?, 0)
+    } else {
+        first
+    };
+    let last = if markup_only(&area.layout.lines[last.0]) {
+        (beyond(area, last.0, false)?, usize::MAX)
+    } else {
+        last
+    };
     // The end that comes first on the screen looks right for its
     // character, the other one left; one cell alone looks left.
-    let (start, low) = nearest(area, first, first != last);
+    let (start, low) = nearest(area, first, looks_right);
     let (end, high) = nearest(area, last, false);
     if start > end {
         return None;
@@ -234,6 +252,32 @@ fn place(view: &ViewState, (col, row): (u16, u16)) -> Option<(usize, usize)> {
         .checked_sub(area.gutter)
         .and_then(|x| layout_col(area, &area.layout.lines[index], x, avail));
     Some((index, col.unwrap_or(0)))
+}
+
+/// Whether `line` draws markup only: the top or bottom of a code
+/// block's frame, or a table's rule. A line of a frame that has code
+/// between its borders has a run of the code's class, and an empty line
+/// has no run.
+fn markup_only(line: &Line) -> bool {
+    !line.runs.is_empty()
+        && line.runs.iter().all(|run| {
+            matches!(
+                run.class.as_str(),
+                "code.frame" | "code.lang" | "table.border"
+            )
+        })
+}
+
+/// The index of the nearest layout line after (`forward`) or before
+/// line `index` that does not draw markup only, if there is one.
+fn beyond(area: &DocView, index: usize, forward: bool) -> Option<usize> {
+    let lines = &area.layout.lines;
+    let shows_text = |i: &usize| !markup_only(&lines[*i]);
+    if forward {
+        (index + 1..lines.len()).find(shows_text)
+    } else {
+        (0..index).rev().find(shows_text)
+    }
 }
 
 /// The place on layout line `index` nearest to column `col` that shows
@@ -299,7 +343,9 @@ fn doc_cell(view: &ViewState, x: usize, row: usize) -> Option<DocCell> {
     Some(DocCell {
         line: index,
         source_line: line.source.start.line,
-        offset: col.and_then(|col| area.layout.map.to_source(Cell { line: index, col })),
+        offset: col
+            .filter(|_| !markup_only(line))
+            .and_then(|col| area.layout.map.to_source(Cell { line: index, col })),
         link: col.and_then(|col| link_at(line, col)).map(str::to_owned),
     })
 }
