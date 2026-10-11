@@ -30,7 +30,6 @@
 use codeless_core::Session;
 use serde_json::json;
 
-use crate::dir_pane;
 use crate::view::ViewState;
 
 /// The columns of the document area one group of the sheet needs.
@@ -93,7 +92,7 @@ pub(crate) fn fit(session: &mut Session) -> bool {
     }
     let columns = columns(view.document_width());
     let asked = view.help_asked.take().filter(|a| a.revision == revision);
-    let from_dir = view.panes.is_focused(dir_pane::NAME) && view.dir_current();
+    let from_dir = view.dir_shown();
     // The cursor mode is still on here: the jump to the help ends it
     // when the view follows.
     let focused = view
