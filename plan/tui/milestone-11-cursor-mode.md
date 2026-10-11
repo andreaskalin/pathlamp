@@ -40,7 +40,7 @@ In order; each needs the one before it.
 
 * [x] [A column cursor](milestone-11-cursor-mode/column-cursor.md) — 5 pts
 * [x] [Moving the column cursor](milestone-11-cursor-mode/column-motions.md) — 5 pts
-* [ ] [The cursor mode: anchor, extend, copy](milestone-11-cursor-mode/cursor-select.md) — 5 pts
+* [x] [The cursor mode: anchor, extend, copy](milestone-11-cursor-mode/cursor-select.md) — 5 pts
 * [ ] [The cursor starts where the reader is looking](milestone-11-cursor-mode/cursor-placement.md) — 2 pts
 
 Total: 17 pts

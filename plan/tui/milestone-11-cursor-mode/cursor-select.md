@@ -113,27 +113,27 @@ As built:
 
 ## Acceptance criteria
 
-- [ ] `keys.feed keys="v"` in the vi and the emacs profile, `esc v`
+- [x] `keys.feed keys="v"` in the vi and the emacs profile, `esc v`
       in less, turns the column on; `keys.effective context=cursor`
       lists the keys above; `w` in the mode moves the cursor and after
       `esc` is "next pane" again.
-- [ ] `v w w v e e e y` on a fixture line copies the three words from
+- [x] `v w w v e e e y` on a fixture line copies the three words from
       the third on (one `clip.copy` call with exactly that text),
       ends the selection and leaves the mode.
-- [ ] Extending backwards over the anchor selects the other way and
+- [x] Extending backwards over the anchor selects the other way and
       includes the anchor's character; `V` in the mode selects whole
       lines; `esc` leaves with nothing copied and no selection.
-- [ ] A selection made in the mode never holds a gutter, a frame or a
+- [x] A selection made in the mode never holds a gutter, a frame or a
       separator, and what is copied is `doc.text` of the range
       (sanitised), as for the mouse.
-- [ ] In the emacs profile `space` anchors and `alt-w` copies;
+- [x] In the emacs profile `space` anchors and `alt-w` copies;
       `keys.lint` is clean in all three profiles.
-- [ ] The status line shows `cursor`, then `select`, then neither
+- [x] The status line shows `cursor`, then `select`, then neither
       after `y`; the document sheet has a "cursor mode" row and the
       help opened from the mode shows the mode's keys first.
-- [ ] A jump, a pane taking the focus and the prompt opening each
+- [x] A jump, a pane taking the focus and the prompt opening each
       leave the mode.
-- [ ] Property test: for any sequence of the mode's keys, what
+- [x] Property test: for any sequence of the mode's keys, what
       `sel.get` returns is a substring of the source between the
       anchor's unit and the cursor's, both included, and `clip.copy`
       is called only by the copy key with that text.

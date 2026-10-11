@@ -655,8 +655,29 @@ walking the places of `column.rs`; two given tests corrected by
 ruling; its rulings and limits are in the story's "As built": vi's
 word rule except that an empty line is no stop and `w` at the last
 word does nothing, wrapped table cells walked in drawn order, a text
-`value` for `line`/`percent` is now `view.bad_value`). Next in tui 11,
-in order: cursor-select, cursor-placement.
+`value` for `line`/`percent` is now `view.bad_value`). **tui 11
+cursor-select merged and ticked**: `v` (`esc v` in less) enters the
+mode, context `cursor` above the pane layer while the column is on,
+`sel.start` anchors at the column cursor and the free end follows it,
+a yank, any jump (a search match too), a pane taking the focus and the
+prompt leave it; the status line says `cursor`, `select` or `lines`;
+the vi sheet still has 22 rows. It also fixed the `select` context
+dropping a count or a sequence typed key by key. **Known hole, waiting
+for Andreas's decision on a keymap rule:** `f`/`F`/`t`/`T` plus a
+character cannot be typed by hand where the document binds the key
+alone (all four in vi): the keymap resolves by whole sequence over the
+context chain and runs the document's key after 50 ms. Proposed: a
+nearer context's longer binding hides a farther context's binding of
+its prefix. **Found by Andreas on the tui 5 demo (2026-10-11), also
+waiting for his decision:** `V` and a triple click select source
+lines, which in a joined paragraph are arbitrary pieces of the rows
+drawn (proposed: the rows seen); and `j`/`k` in a selection scroll the
+text under the cursor, so the selection's start leaves the screen
+(proposed: in `select` and `cursor` they move the cursor and scroll at
+the edge; needs a command for "move the cursor a row"). The tui 5 demo
+passed for the code-block drag, the double click and `M`. tui 5's
+milestone-end mutants run (389): 3 survivors, all in
+`Source::line_of`; a cleanup. Next in tui 11: cursor-placement.
 
 **core 4 gained two tooling cleanups, asked for by Andreas, both
 merged and ticked (2026-10-11):** `cargo xtask red` writes
