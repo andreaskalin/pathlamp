@@ -37,6 +37,14 @@ so that I can see what can be followed without asking for the hints.
   colour stays). No cell is added.
 * Not changed: what a link's hyperlink (OSC 8) covers, the position
   map, the focused link's marking, images.
+* As built: `Theme::resolve_run(class, linked)` in `codeless-theme`
+  (colour: the class's own, else `link`'s; underline: `link`'s, else
+  the class's; bold, italic, strike: the class's), used by the viewer's
+  document painter and by `codeless render`. `inline::link_class` keeps
+  emphasis, strong or strike for a link directly inside one. The
+  directory pane is not changed (its runs have no links). No existing
+  test or snapshot needed changing: they pin text. `codeless-layout`
+  gained `codeless-theme` as a dev-dependency for the property test.
 
 ## Acceptance criteria
 
