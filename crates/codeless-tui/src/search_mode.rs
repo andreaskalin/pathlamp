@@ -72,6 +72,14 @@ pub(crate) struct Kept {
 }
 
 impl DocView {
+    /// Whether layout line `index` starts at source line `line`.
+    fn row_starts_at(&self, index: usize, line: usize) -> bool {
+        self.layout
+            .lines
+            .get(index)
+            .is_some_and(|row| row.source.start.line == line)
+    }
+
     /// What to keep of this view for a search that moved the location,
     /// if the cursor mode is on: its column and selection are kept.
     pub(crate) fn keep_for_search(&self, moved: Moved) -> Option<Kept> {
@@ -104,9 +112,11 @@ impl DocView {
         let match_row = self.cursor;
         if landing {
             self.place_column(line, col);
-        } else if !restored {
-            // The row shown is the line it began on after a cancel; the
-            // sticky column is the offset kept.
+        } else if !restored || self.row_starts_at(kept.cursor, line) {
+            // The row it was on, with the sticky column the offset kept;
+            // a restored location shows only the line, whose first row
+            // may be the spacer above the text, so the row kept is used
+            // when it is on that line.
             self.cursor = kept.cursor;
         }
         if !restored && (kept.top..kept.top + rows).contains(&match_row) {

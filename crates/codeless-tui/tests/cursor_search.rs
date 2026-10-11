@@ -369,11 +369,13 @@ fn markdown() -> EventLoop {
     selecting(MARKDOWN, "doc.md", 40, 14)
 }
 
-/// The cursor's `(col, index, offset)` and the cells drawn reversed.
-fn state(view: &mut EventLoop) -> (Vec<serde_json::Value>, Vec<Cell>) {
+/// The cursor's `(col, index, offset)` and the first cell drawn
+/// reversed, which is the cursor's: the search marks that go with the
+/// pattern typed come and go.
+fn state(view: &mut EventLoop) -> (Vec<serde_json::Value>, Option<Cell>) {
     let at = report(view);
     let shown = vec![at["col"].clone(), at["index"].clone(), at["offset"].clone()];
-    (shown, highlight(view, 40, 14))
+    (shown, highlight(view, 40, 14).first().copied())
 }
 
 /// Puts the cursor on `pattern`'s match by a search, in the mode, and
@@ -391,7 +393,7 @@ fn holds(view: &mut EventLoop, line: u64, index: u64, pattern: &str) {
         (Some(line), Some(index))
     );
     let before = state(view);
-    assert!(!before.1.is_empty(), "the cursor is drawn");
+    assert!(before.1.is_some(), "the cursor is drawn");
 
     key(view, "/");
     type_in(view, "zzzz");
