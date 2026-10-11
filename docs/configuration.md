@@ -194,10 +194,26 @@ do, through the same commands:
   drag in the document gives it the focus, as a click there does. The
   selected text is the source text, so a drag across formatted text
   includes the markup between its two ends.
-* **Letting go copies** what the drag selected (`sel.yank
-  target=selection`, to the clipboard as `clipboard` says below). The
-  status line says how much was copied and the selection ends; if the
-  copy is refused, the status line says why and the selection stays.
+* **Letting go leaves the selection standing** and, by default,
+  copies nothing: what you mark, a secret on the screen perhaps, does
+  not reach the clipboard (and, over a remote session, your local
+  one) by itself. `y` copies it (`sel.yank target=selection`, to the
+  clipboard as `clipboard` says below) and ends it; so do `esc` and a
+  click, which copy nothing. While it stands the keys are those of
+  the selection.
+* **Copy on select.** To have letting go copy the selection, as many
+  terminals do:
+
+  ```toml
+  tui.copy_on_select = true
+  ```
+
+  or `--set tui.copy_on_select=true` for one run. In a running viewer,
+  `config.toggle name=tui.copy_on_select` changes what the next
+  release does. The status line says how much was copied, and the
+  selection stays; if the copy is refused, the status line says why
+  and the selection stays too. A second drag replaces the selection,
+  and with the option on copies again.
 * **A click while a selection is active** ends it, and does nothing
   else: nothing is copied, no link is followed and the cursor stays.
   So does letting go on the cell you pressed on.

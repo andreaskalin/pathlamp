@@ -276,7 +276,7 @@ fn a_selection_across_an_empty_line_includes_the_line_ends_between_the_two_cells
 // ----- acceptance 3: release copies
 
 #[test]
-fn with_the_option_on_releasing_after_a_drag_hands_clip_copy_the_dragged_text_and_keeps_the_selection() {
+fn with_the_option_on_a_release_hands_clip_copy_the_dragged_text_and_keeps_the_selection() {
     let mut view = selecting_wide(WORDS, "doc.txt");
     copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "beta", 0);

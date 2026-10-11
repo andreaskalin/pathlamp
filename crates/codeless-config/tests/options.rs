@@ -166,7 +166,11 @@ fn copy_on_select_is_a_described_boolean_that_starts_off() {
         .expect("tui.copy_on_select is listed");
     assert_eq!(info.default, json!(false));
     assert_eq!(info.value, json!(false));
-    assert!(info.description.contains("clipboard"), "{}", info.description);
+    assert!(
+        info.description.contains("clipboard"),
+        "{}",
+        info.description
+    );
     let mut options = options;
     options.set("tui.copy_on_select", json!(true)).unwrap();
     assert!(options.set("tui.copy_on_select", json!("yes")).is_err());

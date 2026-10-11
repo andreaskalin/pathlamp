@@ -82,7 +82,11 @@ fn with_the_option_on_the_release_copies_once_says_how_much_and_keeps_the_select
 
     assert_eq!(copied(), ["beta g"]);
     assert_eq!(selected(&mut view).as_deref(), Some("beta g"));
-    assert!(status(&mut view).contains("copied 6 bytes"), "{}", status(&mut view));
+    assert!(
+        status(&mut view).contains("copied 6 bytes"),
+        "{}",
+        status(&mut view)
+    );
     assert!(in_select_context(&mut view));
 }
 
