@@ -46,8 +46,8 @@
 //!   the release also copies it, by `sel.yank target=selection` and a
 //!   `sel.set` of the same range after it, or says in the message line
 //!   why it did not copy; with the option off, the default, nothing
-//!   is copied and `y` copies it. The document takes the focus first if a pane has it, as for
-//!   a click. The gesture carries the press cell, so no state of a
+//!   is copied and `y` copies it. The document takes the focus first
+//!   if a pane has it, as for a click. The gesture carries the press cell, so no state of a
 //!   drag is kept here. A motion that leaves the range as it is runs
 //!   nothing, and so draws nothing. Dragging follows no link, moves no
 //!   cursor and scrolls nothing.
