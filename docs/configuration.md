@@ -236,7 +236,11 @@ clipboard = "osc52"
 
 or `--set clipboard=osc52` for one run. OSC 52 works over ssh, et and
 mosh, because the text travels in the terminal stream. `auto` never
-writes to two places for one copy.
+writes to two places for one copy. Through mosh, copying the same text
+twice in a row sends it once: mosh does not pass on a copy identical
+to the last one of its session, so a text you have since replaced in
+the clipboard does not come back by copying it again. Through tmux it
+needs `set -g set-clipboard on`.
 
 **The `native` programs.** codeless looks for these on `PATH`, in this
 order, and starts the first one it finds:

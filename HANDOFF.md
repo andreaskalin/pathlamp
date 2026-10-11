@@ -509,9 +509,11 @@ hyperlinks merged and ticked (split roles; OSC 8 only through
 `codeless-term`'s `hyperlink::enclose`; its decisions are in the story
 file; mutants: 187 then 115 on the diff, none left but two that loop).
 clipboard-policy, native-clipboard and external-url-policy merged and
-ticked: **all five term 3 stories are done; the milestone waits for
-Andreas's real-chain checklist** (in the milestone file, with the et
-environment check). How each was built is in its story file ("As
+ticked: **term 3 is done: Andreas ran the real-chain checklist on
+2026-10-11 and every item passed** (results in the milestone file: et
+sets `SSH_CONNECTION` and `SSH_CLIENT`, not `SSH_TTY`; mosh does not
+pass on a copy identical to its last one, now in
+`docs/configuration.md`). How each was built is in its story file ("As
 built"). Decisions taken by the orchestrator for Andreas to revisit
 (P44 and the story files): only `http`, `https`, `file`, `mailto`
 become hyperlinks, only in markdown documents; `clip.copy` through
@@ -604,8 +606,8 @@ that redraws. The demo script also lacked `ctl --stream` (without it
 milestone file.
 
 **Next (2026-10-11):** everything left in phase 3 waits for Andreas:
-the demo of core 5; the real-chain checklist of term 3 (with the et
-environment check); two decisions for tui 5 (how the mouse toggle is
+the demo of core 5, blocked by the bug above until he decides whether
+it becomes a story; two decisions for tui 5 (how the mouse toggle is
 expressed: `term.mouse toggle=true` and one key, `M` proposed, or two
 keys; whether to add a cursor column, without which a keyboard
 selection is line by line), then its last story mouse-release-ui and

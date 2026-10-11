@@ -20,7 +20,7 @@ Manual acceptance checklist (on kitty → et → zellij → bash):
 - [x] `clip.copy` of 70 KB of text arrives whole.
 - [x] `clip.copy` above the size cap reports that it refused or
       truncated.
-- [ ] The same through tmux with `set-clipboard on`, and through
+- [x] The same through tmux with `set-clipboard on`, and through
       mosh.
 - [x] Inside et, `env | grep -E 'SSH|DISPLAY'`: does et set
       `SSH_CONNECTION` or `SSH_TTY`? `codeless ctl clip.policy`
@@ -37,9 +37,12 @@ is checked through `ctl --batch`, with the text on stdin.
 Above the cap: refused with `clip.too_large` (200 000 bytes, at most
 74 994) and the clipboard left as it was; with `truncate=true`,
 `{"bytes":74994,"truncated":true}` and 74 994 bytes arrived. mosh
-1.4.0 (`mosh localhost`, viewer and `ctl` in two mosh windows):
-`clip.copy` returned `{"bytes":8,"truncated":false}` and **nothing
-arrived**; not yet diagnosed.
+1.4.0 (`mosh localhost`, viewer and `ctl` in two mosh windows): a
+copy arrives. A second copy of the same text in one mosh session does
+not: mosh does not pass on a copy identical to its last one (mosh
+issue 1090), which looked like a failure at first; raw OSC 52 with
+either terminator, and from the alternate screen, pass. tmux with
+`set-clipboard on`: arrives. In `docs/configuration.md`.
 
 ## Design notes (apply to all stories)
 
