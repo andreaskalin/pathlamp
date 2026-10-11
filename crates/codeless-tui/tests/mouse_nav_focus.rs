@@ -282,8 +282,11 @@ fn a_wheel_tick_while_a_selection_is_active_moves_its_free_end_as_j_does() {
     let path = root.join("long.txt");
     let mut view = viewing_path(&path, size(), true);
     let mut twin = viewing_path(&path, size(), true);
+    // A selection outside the cursor mode, as a drag makes it:
+    // `sel.start` would enter the mode, where `j` is the row (P48).
+    let range = json!({"start": {"offset": 0}, "end": {"offset": 3}});
     for each in [&mut view, &mut twin] {
-        ok(each, "sel.start", json!({"mode": "char"}));
+        ok(each, "sel.set", json!({ "range": range }));
     }
     let started = ok(&mut view, "sel.get", json!({}));
 

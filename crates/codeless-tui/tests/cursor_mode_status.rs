@@ -74,9 +74,24 @@ fn a_selection_by_lines_in_the_mode_shows_lines_and_esc_shows_nothing() {
 #[test]
 fn a_selection_without_the_mode_shows_no_word() {
     let mut view = viewing(48);
-    anchor(&mut view, "char");
+    // One the mouse made: `sel.start` would enter the mode (P48).
+    set(&mut view, 0, 3);
     let row = status(&mut view);
     assert_eq!(row, " story.md                         mouse  1/5 0%");
+}
+
+#[test]
+fn sel_start_from_the_document_enters_the_mode_and_shows_its_word() {
+    let mut view = viewing(48);
+    anchor(&mut view, "line");
+    let row = status(&mut view);
+    assert_eq!(row, " story.md                  lines  mouse  1/5 0%");
+    ok(&mut view, "sel.clear", json!({}));
+    assert_eq!(
+        status(&mut view),
+        " story.md                 cursor  mouse  1/5 0%",
+        "the mode stays without the selection"
+    );
 }
 
 #[test]

@@ -1,5 +1,5 @@
 //! A double click selects the word under it and a triple click the
-//! source line, with `sel.set`, as a drag selects. The terminal layer
+//! row it is on (P48), with `sel.set`, as a drag selects. The terminal layer
 //! delivers every click as it is; the client counts them from the times
 //! of its clock, which these tests move with `Client::advance_clock`
 //! rather than by sleeping. The first click does what a click does; the
@@ -81,8 +81,10 @@ fn a_double_click_on_either_cell_of_a_wide_character_selects_the_word_of_wide_ch
 }
 
 #[test]
-fn a_triple_click_selects_the_source_line_over_all_its_rows() {
+fn a_triple_click_on_a_line_wider_than_the_view_selects_all_of_its_one_row() {
+    // A line of a text file is one row, scrolled sideways, not wrapped.
     let mut view = selecting(WRAPPED, "doc.txt", 24, 14);
+    assert_eq!(screen(&mut view)[2], "after");
     let at = cell_of(&mut view, "five", 1);
 
     triple(&mut view, at);
@@ -90,6 +92,106 @@ fn a_triple_click_selects_the_source_line_over_all_its_rows() {
     let line = WRAPPED.lines().next().unwrap();
     assert_eq!(selected(&mut view).as_deref(), Some(line));
     assert_eq!(sel_range(&mut view), Some((0, line.len())));
+}
+
+/// Three source lines drawn joined, as three rows at 20 columns.
+const JOINED: &str = "aaaa bbbb cccc\ndddd eeee ffff gggg\nhhhh iiii\n\nlast\n";
+
+fn joined() -> EventLoop {
+    let mut view = selecting(JOINED, "para.md", 20, 12);
+    let rows = screen(&mut view);
+    assert_eq!(rows[1], "aaaa bbbb cccc dddd");
+    assert_eq!(rows[2], "eeee ffff gggg hhhh");
+    assert_eq!(rows[3], "iiii");
+    view
+}
+
+#[test]
+fn a_triple_click_in_a_joined_paragraph_selects_the_row_clicked_and_no_more() {
+    let at = |needle: &str| JOINED.find(needle).unwrap();
+    let mut view = joined();
+    let cell = cell_of(&mut view, "ffff", 1);
+    triple(&mut view, cell);
+    assert_eq!(
+        selected(&mut view).as_deref(),
+        Some("eeee ffff gggg\nhhhh"),
+        "the second row: the end of one source line and the start of the next"
+    );
+    assert_eq!(sel_range(&mut view), Some((at("eeee"), at("hhhh") + 4)));
+    assert_eq!(
+        highlight(&view, 20, 12),
+        (1..=19).map(|x| (x, 3)).collect::<Vec<_>>(),
+        "the row and nothing else"
+    );
+
+    let mut view = joined();
+    let cell = cell_of(&mut view, "bbbb", 0);
+    triple(&mut view, cell);
+    assert_eq!(selected(&mut view).as_deref(), Some("aaaa bbbb cccc\ndddd"));
+
+    let mut view = joined();
+    let cell = cell_of(&mut view, "iiii", 2);
+    triple(&mut view, cell);
+    assert_eq!(
+        selected(&mut view).as_deref(),
+        Some("iiii"),
+        "the last row, without the line end, as a line is"
+    );
+}
+
+#[test]
+fn a_triple_click_on_a_wrapped_code_line_selects_the_row_clicked() {
+    let doc = "```\nlet alpha = beta + gamma + delta;\nx\n```\n";
+    let mut view = selecting(doc, "code.md", 20, 12);
+    ok(&mut view, "view.cursor", json!({"line": 2}));
+    ok(&mut view, "view.wrap", json!({"enabled": true}));
+    let rows = screen(&mut view);
+    assert_eq!(rows[2], "│ let alpha = beta │", "{rows:?}");
+    assert_eq!(rows[3], "│  + gamma + delta │", "{rows:?}");
+    assert_eq!(rows[4], "│ ;                │", "{rows:?}");
+
+    for (needle, row) in [
+        ("gamma", " + gamma + delta"),
+        ("alpha", "let alpha = beta"),
+        (";", ";"),
+    ] {
+        click(&mut view, 1, 1);
+        apart(&mut view, MULTI_CLICK_INTERVAL * 2);
+        let cell = cell_of(&mut view, needle, 0);
+        triple(&mut view, cell);
+        assert_eq!(selected(&mut view).as_deref(), Some(row), "{needle}");
+        apart(&mut view, MULTI_CLICK_INTERVAL * 2);
+        click(&mut view, cell.0, cell.1);
+    }
+}
+
+#[test]
+fn a_triple_click_on_a_table_row_selects_the_row_of_the_source() {
+    let doc = "| aa | bb |\n|---|---|\n| cc | dd |\n";
+    let mut view = selecting(doc, "t.md", 40, 12);
+    let cell = cell_of(&mut view, "dd", 0);
+    triple(&mut view, cell);
+    assert_eq!(selected(&mut view).as_deref(), Some("| cc | dd |"));
+
+    let mut view = selecting(doc, "t.md", 40, 12);
+    let cell = cell_of(&mut view, "aa", 0);
+    triple(&mut view, cell);
+    assert_eq!(selected(&mut view).as_deref(), Some("| aa | bb |"));
+}
+
+#[test]
+fn a_triple_click_in_the_cursor_mode_selects_the_row_and_puts_the_cursor_at_its_end() {
+    let mut view = joined();
+    ok(&mut view, "view.column", json!({"enabled": true}));
+    let cell = cell_of(&mut view, "ffff", 1);
+    triple(&mut view, cell);
+    assert_eq!(selected(&mut view).as_deref(), Some("eeee ffff gggg\nhhhh"));
+    let cursor = ok(&mut view, "view.cursor", json!({}));
+    assert_eq!(
+        (cursor["line"].clone(), cursor["col"].clone()),
+        (json!(3), json!(4))
+    );
+    assert_eq!(cursor["index"], 1, "the last h of the row");
 }
 
 #[test]

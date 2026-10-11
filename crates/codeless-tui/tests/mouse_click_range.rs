@@ -4,8 +4,10 @@
 //!
 //! A word is a run of alphanumeric characters and `_`; on anything else
 //! the second click selects that one character. The third click selects
-//! the source line, without its end. A cell that shows nothing of the
-//! source has no range, and nor has any other count.
+//! the row as drawn (P48): what the row shows, which is the whole
+//! source line when the row is all of it, without the line end. A cell
+//! that shows nothing of the source has no range, and nor has any other
+//! count.
 
 mod mouse_common;
 
@@ -32,6 +34,33 @@ fn the_second_click_selects_the_word_the_third_the_line_and_no_other_count_anyth
     assert_eq!(range(&mut view, at, 2), Some((0, 7)));
     assert_eq!(range(&mut view, at, 3), Some((0, 12)));
     assert_eq!(range(&mut view, at, 4), None);
+}
+
+#[test]
+fn the_third_click_selects_the_row_of_a_paragraph_drawn_on_several() {
+    let text = "aaaa bbbb cccc\ndddd eeee ffff gggg\nhhhh iiii\n";
+    let mut view = viewer(text, "para.md", 20, 12);
+    assert_eq!(screen(&mut view)[2], "eeee ffff gggg hhhh");
+    let at = |needle: &str| text.find(needle).unwrap();
+
+    let first = cell_of(&mut view, "cccc", 0);
+    assert_eq!(range(&mut view, first, 3), Some((0, at("dddd") + 4)));
+    let second = cell_of(&mut view, "hhhh", 0);
+    assert_eq!(
+        range(&mut view, second, 3),
+        Some((at("eeee"), at("hhhh") + 4))
+    );
+    let third = cell_of(&mut view, "iiii", 0);
+    assert_eq!(
+        range(&mut view, third, 3),
+        Some((at("iiii"), at("iiii") + 4)),
+        "to the end of the source line, without its end"
+    );
+    // The word is the word, whatever row it is on.
+    assert_eq!(
+        range(&mut view, second, 2),
+        Some((at("hhhh"), at("hhhh") + 4))
+    );
 }
 
 #[test]

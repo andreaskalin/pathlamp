@@ -361,17 +361,19 @@ fn shift_v_then_motions_gives_the_selection_the_dispatches_give() {
     assert_eq!(fed["dispatched"][0]["command"], "sel.start mode=line");
     key(&mut keyed, "j");
     key(&mut keyed, "j");
+    // `V` enters the cursor mode, where `j` is the row below (P48).
     let mut dispatched = viewing(WORDS);
     start(&mut dispatched, "line");
-    ok(
-        &mut dispatched,
-        "view.scroll",
-        json!({"unit": "line", "count": 1}),
-    );
-    ok(
-        &mut dispatched,
-        "view.scroll",
-        json!({"unit": "line", "count": 1}),
+    for _ in 0..2 {
+        ok(
+            &mut dispatched,
+            "view.goto",
+            json!({"target": "row", "direction": "next"}),
+        );
+    }
+    assert_eq!(
+        ok(&mut keyed, "view.cursor", json!({})),
+        ok(&mut dispatched, "view.cursor", json!({}))
     );
     assert_eq!(
         ok(&mut keyed, "sel.get", json!({})),
@@ -409,7 +411,10 @@ fn y_is_bound_only_while_a_selection_is_active_and_esc_ends_it() {
         json!([]),
         "nothing selected, nothing bound"
     );
-    key(&mut view, "V");
+    // A selection outside the cursor mode, as the mouse makes it: `V`
+    // enters the mode, which has its own keys (P48).
+    let range = json!({"start": {"offset": 0}, "end": {"offset": 3}});
+    ok(&mut view, "sel.set", json!({ "range": range }));
     let fed = key(&mut view, "y");
     assert_eq!(fed["dispatched"][0]["command"], "sel.yank target=selection");
     let fed = key(&mut view, "esc");

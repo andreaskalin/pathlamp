@@ -159,15 +159,25 @@ fn v_turns_the_column_on_in_vi_and_emacs_and_esc_v_in_less() {
 }
 
 #[test]
-fn shift_v_in_the_document_still_selects_lines_without_the_column() {
+fn shift_v_in_the_document_enters_the_mode_with_the_cursor_s_row_selected() {
     for name in ["vi", "emacs"] {
         let mut view = line();
         profile(&mut view, name);
         assert_eq!(ran(&mut view, "V"), ["sel.start mode=line"]);
-        assert!(!column_is_on(&mut view));
+        // `sel.start` turns the column cursor on (P48).
+        assert!(column_is_on(&mut view));
+        assert_eq!(here(&mut view), (1, 1), "{name}");
         assert_eq!(selected(&mut view).as_deref(), Some(&LINE[..36]));
-        // The context is `select`: `w` is the next pane, as after a drag.
-        assert_eq!(ran(&mut view, "w"), ["pane.focus direction=next"]);
+        // The context is `cursor`: `w` is the mode's motion, `j` its row.
+        assert_eq!(
+            ran(&mut view, "w"),
+            ["view.goto target=word direction=next"]
+        );
+        assert_eq!(ran(&mut view, "j"), ["view.goto target=row direction=next"]);
+        assert_eq!(selected(&mut view).as_deref(), Some(LINE), "{name}");
+        assert_eq!(ran(&mut view, "esc"), ["view.column enabled=false"]);
+        assert!(!column_is_on(&mut view), "{name}");
+        assert_eq!(selected(&mut view), None, "{name}");
     }
 }
 
