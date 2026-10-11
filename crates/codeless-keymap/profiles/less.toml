@@ -79,8 +79,8 @@ dir = [
 # extend it, `y` or `enter` copies it and leaves the mode, `esc` or `q`
 # leaves it. `0` is the row's start unless a count is being typed. The
 # rest falls through to `document`: the pages and half pages scroll.
-# `esc` also starts `esc u` and `esc v`, so it leaves once nothing
-# follows it.
+# `esc` also starts `esc u` and `esc v` in the document; the mode's own
+# `esc` wins over them and leaves at once (P48).
 cursor = [
     ["h", "view.goto target=char direction=prev"],
     ["l", "view.goto target=char direction=next"],
