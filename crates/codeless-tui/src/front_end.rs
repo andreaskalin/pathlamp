@@ -19,6 +19,8 @@
 //!   a full one.
 //! * Keys that resolve to commands report how those ran: a failure
 //!   sets the status line's message, a success clears it, except that
+//!   `term.mouse` refused because the session has no mouse to toggle
+//!   (`--mouse=never`, no terminal) is not reported at all, and that
 //!   `config.toggle` names the option and its new value, `sel.yank`
 //!   says how much it copied, and following an external URL leaves
 //!   what the policy told ([`crate::external`]).
@@ -67,8 +69,11 @@ impl FrontEnd for Client {
     }
 
     /// A command a key ran that failed shows its message; the next
-    /// one that succeeds clears it. Nothing ran, nothing changes.
+    /// one that succeeds clears it. Nothing ran, nothing changes; and
+    /// the mouse toggle refused for want of a mouse is nothing.
     fn keys_ran(&mut self, session: &mut Session, ran: &[Ran]) {
+        let ran: Vec<Ran> = ran.iter().filter(|r| !no_mouse(r)).cloned().collect();
+        let ran = ran.as_slice();
         let failed = ran
             .iter()
             .rev()
@@ -154,6 +159,15 @@ fn report_view(session: &mut Session) {
     }
     view.reported = Some(position);
     let _ = session.dispatch("nav.update", position.params());
+}
+
+/// Whether a command is `term.mouse` refused because the session has no
+/// mouse to toggle: `--mouse=never` (1004) or no terminal entered
+/// (1006).
+fn no_mouse((command, result): &Ran) -> bool {
+    command.split_whitespace().next() == Some("term.mouse")
+        && matches!(result, Err(error)
+            if matches!(error.kind(), "term.mouse_never" | "term.no_terminal"))
 }
 
 /// Whether a key's last command followed a link to an external URL:
