@@ -284,3 +284,110 @@ fn one_cell_of_a_separator_is_the_character_left_of_it() {
     let a = TABLE.find("aa").unwrap() + 1;
     assert_eq!(range(&mut view, at, at), Some((a, a + 1)));
 }
+
+// ----- rows that draw markup only: a code block's frame, a table's rule
+
+const CODE_TEXT: &str = "fn main() {\n    let x = 1;\n}";
+
+/// `DOC` at 40 by 24, and the cells of `fn main` and of the closing
+/// brace. The row above the first is the top of the code block's frame,
+/// the row below the second its bottom; neither shows any source.
+fn framed() -> (EventLoop, (u16, u16), (u16, u16)) {
+    let mut view = viewer(DOC, "doc.md", 40, 24);
+    let first = cell_of(&mut view, "fn main", 0);
+    let last = cell_of(&mut view, "}", 0);
+    let rows = screen(&mut view);
+    assert!(rows[usize::from(first.1) - 2].starts_with('┌'), "{rows:?}");
+    assert!(rows[usize::from(last.1)].starts_with('└'), "{rows:?}");
+    for row in [first.1 - 1, last.1 + 1] {
+        for col in 1..=40 {
+            assert_eq!(source_offset(view.view_mut(), col, row), None);
+        }
+    }
+    (view, first, last)
+}
+
+#[test]
+fn the_bottom_of_a_code_frame_at_an_end_of_a_drag_is_the_end_of_the_code_and_no_fence() {
+    let (mut view, first, last) = framed();
+    for col in [1, first.0, 20, 40] {
+        let frame = (col, last.1 + 1);
+        assert_eq!(text(DOC, &mut view, first, frame), CODE_TEXT, "{col}");
+        assert_eq!(text(DOC, &mut view, frame, first), CODE_TEXT, "{col}");
+    }
+}
+
+#[test]
+fn the_top_of_a_code_frame_at_an_end_of_a_drag_is_the_start_of_the_code_and_no_fence() {
+    let (mut view, first, last) = framed();
+    for col in [1, first.0, 20, 40] {
+        let frame = (col, first.1 - 1);
+        assert_eq!(text(DOC, &mut view, frame, last), CODE_TEXT, "{col}");
+        assert_eq!(text(DOC, &mut view, last, frame), CODE_TEXT, "{col}");
+    }
+}
+
+#[test]
+fn a_drag_from_the_top_of_a_code_frame_to_its_bottom_is_the_code() {
+    let (mut view, first, last) = framed();
+    let (top, bottom) = ((5, first.1 - 1), (30, last.1 + 1));
+    assert_eq!(text(DOC, &mut view, top, bottom), CODE_TEXT);
+    assert_eq!(text(DOC, &mut view, bottom, top), CODE_TEXT);
+}
+
+#[test]
+fn a_drag_that_stays_on_one_row_of_a_code_frame_has_no_range() {
+    let (mut view, first, last) = framed();
+    for row in [first.1 - 1, last.1 + 1] {
+        assert_eq!(range(&mut view, (3, row), (3, row)), None, "{row}");
+        assert_eq!(range(&mut view, (3, row), (30, row)), None, "{row}");
+        assert_eq!(range(&mut view, (30, row), (3, row)), None, "{row}");
+    }
+}
+
+#[test]
+fn a_drag_from_outside_a_code_block_to_its_frame_takes_nothing_of_the_block() {
+    let (mut view, first, last) = framed();
+    let title = cell_of(&mut view, "# Title", 2);
+    let end = cell_of(&mut view, "end", 2);
+    let top = (10, first.1 - 1);
+    let bottom = (10, last.1 + 1);
+    for (from, to) in [(title, top), (top, title)] {
+        let got = text(DOC, &mut view, from, to);
+        assert!(got.starts_with("Title"), "{got:?}");
+        assert!(got.contains("| x |"), "{got:?}");
+        assert!(!got.contains('`'), "{got:?}");
+    }
+    for (from, to) in [(bottom, end), (end, bottom)] {
+        let got = text(DOC, &mut view, from, to);
+        assert!(got.ends_with("end"), "{got:?}");
+        assert!(!got.contains('`'), "{got:?}");
+        assert!(!got.contains('}'), "{got:?}");
+    }
+}
+
+#[test]
+fn the_rule_of_a_table_at_an_end_of_a_drag_takes_nothing_of_the_rule() {
+    let mut view = viewer(DOC, "doc.md", 40, 24);
+    let a = cell_of(&mut view, "a      │", 0);
+    // `日本語` is six cells wide, so `x` is not where its characters count to.
+    let x = (11, a.1 + 2);
+    assert_eq!(
+        source_offset(view.view_mut(), x.0, x.1),
+        Some(DOC.find("x |").unwrap())
+    );
+    let rule = (6, a.1 + 1);
+    for col in 1..=40 {
+        assert_eq!(source_offset(view.view_mut(), col, rule.1), None);
+    }
+    for (from, to) in [(a, rule), (rule, a)] {
+        assert_eq!(text(DOC, &mut view, from, to), "a | b");
+    }
+    for (from, to) in [(rule, x), (x, rule)] {
+        let got = text(DOC, &mut view, from, to);
+        assert!(got.starts_with("日本語"), "{got:?}");
+        assert!(got.ends_with('x'), "{got:?}");
+        assert!(!got.contains('-'), "{got:?}");
+    }
+    assert_eq!(range(&mut view, rule, (20, rule.1)), None);
+}
