@@ -133,6 +133,8 @@ fn a_program_that_exits_at_once_leaves_no_zombie() {
 
 #[test]
 fn a_missing_program_is_still_a_spawn_error_at_once() {
+    // It forks too, so it waits its turn like the tests with a script.
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let started = Instant::now();
     let result = run_command("/no/such/clipboard-program", "x", GUARD);
     assert!(

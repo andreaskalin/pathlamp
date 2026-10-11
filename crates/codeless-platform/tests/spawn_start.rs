@@ -132,6 +132,8 @@ fn the_program_is_in_a_process_group_of_its_own() {
 
 #[test]
 fn a_program_that_cannot_be_started_is_an_error_that_names_it() {
+    // It forks too, so it waits its turn like the tests with a script.
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let error = start(&["/no/such/opener".into(), "https://e.org".into()]).unwrap_err();
     assert!(matches!(&error, StartError::Spawn { program, .. } if program == "/no/such/opener"));
     assert!(error.to_string().contains("/no/such/opener"), "{error}");
