@@ -144,7 +144,7 @@ Design stances:
   table of contents with `esc`; open an entry of a directory reached
   by a link.
 
-* [x] **Milestone 9 — Demo follow-ups** ([milestone-9-demo-follow-ups.md](milestone-9-demo-follow-ups.md)) — 13 pts
+* [ ] **Milestone 9 — Demo follow-ups** ([milestone-9-demo-follow-ups.md](milestone-9-demo-follow-ups.md)) — 17 pts
   A one-screen key sheet for the quick glance, and what the demos
   found: help whose lines are cut off, no key to
   clear the search highlight in vi and emacs, an invisible prompt
@@ -157,4 +157,4 @@ Design stances:
   Demo: a wrapped table shows where each row starts; `x` says "row 3
   of 12"; the viewer names its profile.
 
-Total: 165 pts across 10 milestones.
+Total: 169 pts across 10 milestones.

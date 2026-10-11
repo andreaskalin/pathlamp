@@ -30,5 +30,6 @@ the key sheet, which needs both.
 * [x] [Every bound command has a short label](milestone-9-demo-follow-ups/key-labels.md) — 3 pts
 * [x] [The help opens on a one-screen key sheet](milestone-9-demo-follow-ups/key-sheet.md) — 3 pts
 * [x] [Search highlights do not follow to another document](milestone-9-demo-follow-ups/stale-search-marks.md) — 2 pts (bug, 2026-10-10)
+* [ ] [From a key on the sheet to its entry in the reference](milestone-9-demo-follow-ups/help-links.md) — 4 pts (from the demo, 2026-10-11)
 
-Total: 13 pts
+Total: 17 pts
