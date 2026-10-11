@@ -443,6 +443,100 @@ fn the_status_line_shows_mouse_then_mouse_off_after_ctl_releases_it() {
     quit(&harness);
 }
 
+/// The status line once the mouse indicator has settled on `word`,
+/// which is `mouse` or `mouse off`.
+fn indicator(harness: &Harness, word: &str) -> String {
+    let at = |s: &Screen| status_line(s).contains(&format!("{word}  "));
+    harness
+        .wait_for(
+            |s| at(s) && (word == "mouse off" || !status_line(s).contains("mouse off")),
+            TIMEOUT,
+        )
+        .unwrap();
+    status_line(&harness.screen())
+}
+
+#[test]
+fn the_key_m_releases_and_takes_back_the_mouse_in_every_profile() {
+    for (index, profile) in ["vi", "emacs", "less"].into_iter().enumerate() {
+        let scratch = Scratch::new();
+        let session = format!("mk{index}");
+        let harness = view(
+            &scratch,
+            &format!("--session {session} --profile {profile}"),
+        );
+        indicator(&harness, "mouse");
+        harness.send_keys("M").unwrap();
+        indicator(&harness, "mouse off");
+        assert_eq!(
+            scratch.ctl_result(&session, &["term.mouse"]),
+            json!({ "enabled": false }),
+            "{profile}"
+        );
+        harness.send_keys("M").unwrap();
+        indicator(&harness, "mouse");
+        assert_eq!(
+            scratch.ctl_result(&session, &["term.mouse"]),
+            json!({ "enabled": true }),
+            "{profile}"
+        );
+        quit(&harness);
+    }
+}
+
+#[test]
+fn keys_feed_m_toggles_the_mouse_and_the_status_line_follows_in_the_next_render() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--session mf");
+    let last_line = || {
+        let rendered = scratch.ctl_result("mf", &["view.render"]);
+        rendered["lines"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert!(last_line().contains("mouse  "), "{}", last_line());
+    scratch.ctl_result("mf", &["keys.feed", "keys=M"]);
+    assert!(last_line().contains("mouse off  "), "{}", last_line());
+    scratch.ctl_result("mf", &["keys.feed", "keys=M"]);
+    assert!(
+        last_line().contains("mouse  ") && !last_line().contains("mouse off"),
+        "{}",
+        last_line()
+    );
+    quit(&harness);
+}
+
+#[test]
+fn the_key_and_the_command_leave_the_same_status_line() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--session md");
+    harness.send_keys("M").unwrap();
+    let by_key = indicator(&harness, "mouse off");
+    scratch.ctl_result("md", &["term.mouse", "enabled=true"]);
+    indicator(&harness, "mouse");
+    scratch.ctl_result("md", &["term.mouse", "enabled=false"]);
+    assert_eq!(indicator(&harness, "mouse off"), by_key);
+    quit(&harness);
+}
+
+#[test]
+fn the_key_m_under_mouse_never_does_nothing_observable() {
+    let scratch = Scratch::new();
+    let harness = view(&scratch, "--session mn --mouse=never");
+    let before = indicator(&harness, "no mouse");
+    harness.send_keys("M").unwrap();
+    // The refusal, were it shown, is drawn within a frame of the key.
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(status_line(&harness.screen()), before);
+    quit(&harness);
+    assert_no_mouse_mode(&written(&harness));
+}
+
 #[test]
 fn the_status_line_shows_no_mouse_under_mouse_never() {
     let scratch = Scratch::new();
