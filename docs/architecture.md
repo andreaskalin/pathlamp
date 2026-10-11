@@ -331,8 +331,9 @@ Platforms:
   string** in the same syntax `codeless ctl` accepts.
 - Contexts: `document`, `toc`, `dir`, `results`, `prompt`, `hints`,
   `ask`, `select`, `help` (the document area showing the `help` document;
-  falls through to `document`; P43). `toc`, `dir`, `results`, `help`
-  and `select` fall through to `document`, so motions work in them;
+  falls through to `document`; P43), `cursor` (the column cursor is
+  on; P45). `toc`, `dir`, `results`, `help`, `select` and `cursor`
+  fall through to `document`, so motions work in them;
   `prompt`, `hints` and `ask` (a yes/no question is open; P44) fall
   through nowhere.
 - Layers, later wins: `base` → profile (`vi`, `emacs`, `less`) → user.

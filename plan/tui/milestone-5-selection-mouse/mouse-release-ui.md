@@ -45,19 +45,37 @@ outside codeless, without restarting.
   rows on the key sheet. The orchestrator and the implementing agent
   recommend (1). The vi key sheet has no row to spare at 80x24, so
   either option moves a group to the reference unless a row goes.
+* **Decided by Andreas (2026-10-11), P47:** `term.mouse toggle=true`
+  (in `docs/command-signatures.md`), bound to `M` in the vi, emacs
+  and less profiles, label `["view", "mouse on/off"]`. In the `view`
+  group of `labels.toml` "record view" (`x`) goes last (Andreas: the
+  least important key last). The sheet's `BUDGET`
+  (`crates/codeless-core/src/help/sheet.rs`) is 45 and the vi
+  document sheet has 45 rows today: raise it by what this story and
+  tui 11 add (to 48), so no group leaves the sheet; the third column
+  has four cells free, so the vi sheet should still fit 80x24, and if
+  it does not, the overflow is accepted (Andreas) and the pinned
+  render changes.
 * With the key: the criteria below about the binding, and that the
-  key does nothing with no mouse available.
+  key does nothing with no mouse available (the client swallows
+  1004 and 1006 from the key; `ctl term.mouse toggle=true` still
+  reports them).
 
 ## Acceptance criteria
 
-- [ ] `keys.feed` for the release binding calls `term.mouse
-      {enabled:false}`, and the status line's rendered mouse indicator
-      changes from "on" to "off" in the next `view.render`.
-- [ ] Pressing the same binding again re-enables the mouse, calling
-      `term.mouse {enabled:true}`, and the indicator returns to "on".
+- [ ] `term.mouse toggle=true` flips the state and returns it;
+      together with `enabled` it is error -32602; without a mouse it
+      fails as `enabled=true` does (1004, 1006).
+- [ ] `keys.feed keys="M"` in the vi, emacs and less profile turns
+      mouse reporting off, and the status line's indicator changes
+      from `mouse` to `mouse off` in the next `view.render`.
+- [ ] Pressing `M` again turns it on, and the indicator returns.
+- [ ] `keys.lint` is clean; the key sheet shows "mouse on/off" in the
+      View group with "record view" last, and no group has left the
+      vi document sheet.
 - [ ] On a virtual client whose capabilities report no mouse support
-      at all, the status line shows "unavailable", not "off", and the
-      toggle key does nothing observable (no `term.mouse` call).
+      at all, the status line shows `no mouse`, not `mouse off`, and
+      the toggle key does nothing observable (no message, no error).
 - [ ] `dispatch("term.mouse", {enabled:false})` directly produces the
       same status-line state as the key binding, proving both paths
       agree.

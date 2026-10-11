@@ -42,6 +42,16 @@ Two targets of `view.goto` take a position, not a repetition:
 count replaces `value`. `target=line` with no `value` means the last
 line.
 
+Seven targets of `view.goto` move the column cursor (P45) and need it
+on (`view.column`); with it off they are error 1002 `view.no_column`.
+`char`, `word` (the start of the next or previous word) and `word_end`
+take `direction=next|prev` and `count`; `line_start` and `line_end`
+take neither; `find` and `till` take `value`, one character, and
+`direction`, and move onto it or next to it on the cursor's line (at
+the last one they do nothing). They move over what the view shows, a
+character at a time, never onto markup that is not drawn, and with a
+selection started they move its free end.
+
 | Binding | Bare key | With a count |
 |---|---|---|
 | `%` = `view.goto target=percent` | nothing to do (error 1002) | `50 %` goes to the middle |
@@ -186,7 +196,8 @@ document, wherever the client draws it (P29).
 | `view.scroll` | `unit=line\|half_page\|page`, `count=1` | top line | tui 1, motions |
 | `view.goto` | `target`, `direction?`, `value?`, `count=1` | the position | tui 1, motions |
 | `view.follow` | — | the location; error 1002 if no link is focused | tui 2, link-focus |
-| `view.cursor` | `line?` | the cursor line | tui 1, cursor-line |
+| `view.cursor` | `line?`, `col?` | the cursor line; with the column cursor on also `col` and `offset`. `col` (from 1, in characters of the source line) places the column cursor and turns it on; a place that is not drawn is the nearest drawn one | tui 1, cursor-line; tui 11, column-cursor |
+| `view.column` | `enabled?` | `{enabled}`, and `line`, `col`, `offset` when on. Omitted: toggles. Turned on, the column cursor stands on the first character drawn of the cursor line; turned off, a selection is cleared as by `sel.clear` | tui 11, column-cursor |
 | `view.info` | — | size, top line, cursor, percent, panes; `document`: the rows and columns the document is shown in (tui 2); `hscroll`: the horizontal offset in cells (tui 6) | tui 1, document-view |
 | `view.render` | — | the screen as text | tui 1, document-view |
 | `view.redraw` | — | — | term 1, resize-and-redraw |
@@ -213,7 +224,7 @@ document, wherever the client draws it (P29).
 | `prompt.edit` | `action` (incl. `complete`, P42), `text?`, `direction?` | `text`, `cursor` | tui 4, line-editor |
 | `prompt.complete` | `line`, `cursor` | `prefix`, `candidates[]` | tui 4, completion |
 | `prompt.accept`, `prompt.abort` | — | — | tui 4, command-prompt |
-| `sel.start` | `mode=char\|line` | — | tui 5, select-mode |
+| `sel.start` | `mode=char\|line` | —; with the column cursor on, `mode=char` anchors at its character | tui 5, select-mode; tui 11, cursor-select |
 | `sel.extend` | `to` (a position) | the range | tui 5, select-mode |
 | `sel.set` | `range` | — | tui 5, select-mode |
 | `sel.get` | — | `range`, `text` (sanitised, as `doc.text` of the range) | tui 5, select-mode |
@@ -222,7 +233,7 @@ document, wherever the client draws it (P29).
 | `keys.feed` | `keys`, `wait=false` (true: let the pending timeout elapse at once; never sleeps) | `dispatched[]`: `command`, and `result` or `error`; a typed count sets `count`, or multiplies a bound integer `count` | keys 1, feed |
 | `term.caps` | — | capabilities, each with its source | term 1, env-caps |
 | `term.suspend` | — | `{}` once continued; 1004 `term.no_job_control` when there is no job-control shell to return to; 1006 `term.no_terminal` when no terminal is in use; with neither, 1006 | term 1, suspend |
-| `term.mouse` | `enabled?` | `{enabled}`, the state after the call; omitted reports it; 1004 `term.mouse_never` turning it on in a session that does not use the mouse (`--mouse=never`, option `term.mouse = "never"`, or a terminal without mouse reporting); 1006 `term.no_terminal` changing it when no terminal is entered | term 4, mouse-modes |
+| `term.mouse` | `enabled?`, `toggle=false` | `{enabled}`, the state after the call; with neither it reports it; `toggle=true` flips it (-32602 with `enabled`); 1004 `term.mouse_never` turning it on in a session that does not use the mouse (`--mouse=never`, option `term.mouse = "never"`, or a terminal without mouse reporting); 1006 `term.no_terminal` changing it when no terminal is entered | term 4, mouse-modes |
 
 Names of panes: `toc`, `dir`, `history`, `results`. Help is a
 document, opened with `help.open` (P43). The
