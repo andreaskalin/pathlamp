@@ -40,24 +40,24 @@ editor, with no second highlighting engine to maintain.
 
 ## Acceptance criteria
 
-- [ ] The highlighting job of a `source` document with language
+- [x] The highlighting job of a `source` document with language
       `rust` publishes `doc.progressed` chunks whose tokens include
       `token.keyword`, `token.string` and `token.comment`, at the
       byte ranges of a hand-checked fixture.
-- [ ] The chunks nearest the viewport given come first; the whole
+- [x] The chunks nearest the viewport given come first; the whole
       file is covered when the job finishes, and its result says how
       many lines were highlighted.
-- [ ] A `source` document with no language, and one whose language
+- [x] A `source` document with no language, and one whose language
       the highlighter does not know, finish at once with no tokens
       and no error.
-- [ ] `codeless render --color always` of a Rust, a Python and a
+- [x] `codeless render --color always` of a Rust, a Python and a
       shell fixture colours keywords, strings and comments; with
       `--color never` the output is what it was.
-- [ ] On a fixture of 10 000 lines or more, highlighting a chunk far
+- [x] On a fixture of 10 000 lines or more, highlighting a chunk far
       down the file starts from the nearest checkpoint (an
       instrumented counter of lines parsed), and the cold-start time
       is recorded in "As built".
-- [ ] A markdown document's code blocks are highlighted as before
+- [x] A markdown document's code blocks are highlighted as before
       (the existing tests pass untouched).
 
 ## Execution notes
