@@ -52,7 +52,7 @@
 //!   nothing, and so draws nothing. Dragging follows no link, moves no
 //!   cursor and scrolls nothing.
 //! * **A double click and a triple click** select the word under the
-//!   cell and the source line ([`click_range`]) with `sel.set`, and
+//!   cell and the row it is on ([`click_range`]) with `sel.set`, and
 //!   copy as the release of a drag does. A click is the second or third
 //!   of a multi-click when the left button clicked the same cell no
 //!   more than [`MULTI_CLICK_INTERVAL`] before, by the client's clock
@@ -98,17 +98,20 @@ pub const MULTI_CLICK_INTERVAL: Duration = Duration::from_millis(400);
 
 /// The source range the `count`th click of a multi-click on the cell
 /// `at` (column, row), 1-based as for [`hit`], selects: the word under
-/// it for 2, the source line for 3. `None` for any other count and for
-/// a cell that shows nothing of the source.
+/// it for 2, the row as drawn for 3 ([`DocView::row_source`]: what the
+/// row shows, which is the whole source line when the row is all of
+/// it; without the line end). `None` for any other count and for a cell
+/// that shows nothing of the source.
 pub fn click_range(view: &ViewState, at: (u16, u16), count: u8) -> Option<Range<usize>> {
-    if !matches!(count, 2 | 3) {
+    let Hit::Document(Some(cell)) = hit(view, at.0, at.1) else {
         return None;
-    }
-    let offset = source_offset(view, at.0, at.1)?;
-    let source = view.area().text.as_ref()?;
+    };
+    let offset = cell.offset?;
+    let area = view.area();
     let range = match count {
-        2 => source.word_at(offset)?,
-        _ => source.line_around(offset),
+        2 => area.text.as_ref()?.word_at(offset)?,
+        3 => area.row_source(cell.line)?,
+        _ => return None,
     };
     (!range.is_empty()).then_some(range)
 }
@@ -576,7 +579,7 @@ fn counted(client: &mut Client, cell: (u16, u16)) -> u8 {
 }
 
 /// The second and third click of a multi-click select the word under
-/// the cell and the source line ([`click_range`]), as a drag selects,
+/// the cell and the row it is on ([`click_range`]), as a drag selects,
 /// and copy it as the release of a drag does. The first click has done
 /// its part; a cell that shows nothing of the source changes nothing.
 fn multi_click(run: &mut Gesture<'_>, at: (u16, u16), count: u8) {

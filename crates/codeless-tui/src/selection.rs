@@ -7,24 +7,35 @@
 //! a line number and a frame, which show none, are never selected and
 //! never in the text (`sel.get` reads the source range, not the screen).
 //!
-//! * **Anchor and free end.** `sel.start` puts both at the start of the
-//!   cursor line's text. While the selection is active the cursor's
-//!   motions (`view.scroll`, `view.goto`, `view.cursor`) move the free
-//!   end: it is the start of the text of whatever line the cursor is on.
-//!   Without a column cursor a motion has line granularity;
-//!   `sel.extend` and `sel.set` reach any character, and move the cursor
-//!   to the line of the free end.
-//! * **With the column cursor on** ([`crate::column`]) the two ends are
-//!   put at its character instead, and the free end is the character
-//!   it stands on after any motion of it: the cursor mode's selection.
+//! * **Anchor and free end.** `sel.start` turns the column cursor on
+//!   ([`crate::column`]) if it is off, on the first character of the
+//!   cursor line, and puts both ends at its character: the cursor
+//!   mode's selection. The free end is the character the cursor stands
+//!   on after any motion of it. `sel.extend` and `sel.set` reach any
+//!   character; `sel.extend` moves the cursor to the line of the free
+//!   end.
+//! * **Without the column cursor** there is a selection only when
+//!   `sel.set` made it, as the mouse does outside the mode. The pager's
+//!   motions (`view.scroll`, `view.goto`, `view.cursor`) then move its
+//!   free end to the start of the text of the line the cursor is on.
+//!   `sel.start` on it turns the column cursor on at its free end and
+//!   sets the mode: the selection stands, and is the cursor mode's.
 //! * **Character mode** covers the characters between the two ends, the
 //!   one under each end included, as vi's `v` does: the range is
 //!   `[start of the cluster at the lower end, end of the cluster at the
 //!   higher end)`. A cluster is a grapheme cluster, so a range never
 //!   splits a character, an emoji sequence or a combining mark from its
 //!   base.
-//! * **Line mode** covers whole source lines, their terminator included
-//!   (the last line has none): both ends snapped out to line boundaries.
+//! * **Line mode** covers whole rows as drawn (`docs/decisions.md`,
+//!   P48), from the row that shows one end to the row that shows the
+//!   other ([`DocView::row_source`]): a row's first character to its
+//!   last, out to the start of the source line when no row above shows
+//!   that line, and to its end when no row below does, with the line's
+//!   terminator then. So a row that is all of its source line is that
+//!   line as the source has it, markup and line end included, and a
+//!   row of a wrapped or joined paragraph is what it shows and no line
+//!   end, the white space it was wrapped at left out. An end no row
+//!   shows (an empty line, a fence) stands for its source line.
 //! * **`sel.set`** takes a range directly and snaps it outward to
 //!   cluster boundaries; `sel.get` returns the snapped range.
 //! * **It ends** with `sel.clear`, and when the area shows another
@@ -198,6 +209,16 @@ impl Source {
             .expect("an index from line_index is a line")
     }
 
+    /// `end`, or when a line's text ends there, the end of that line's
+    /// terminator.
+    fn terminated(&self, end: usize) -> usize {
+        if self.line_around(end).end == end {
+            self.line_span(self.line_index(end)).end
+        } else {
+            end
+        }
+    }
+
     /// The characters from the one at the lower of two offsets to the
     /// one at the higher, both included: what a character selection
     /// with its ends there covers.
@@ -262,20 +283,57 @@ pub(crate) struct Selection {
     parked: usize,
 }
 
-impl Selection {
-    fn range(&self, source: &Source, free: usize) -> Range<usize> {
-        match self.mode {
-            Mode::Char => source.between(self.anchor, free),
+impl DocView {
+    /// The source the row of layout line `index` shows, for a selection
+    /// by rows and a triple click: from its first place to its last,
+    /// out to the start of the source line when no row above shows that
+    /// line and to the end of its text when no row below does (see the
+    /// module docs). `None` for a line that has no place.
+    pub(crate) fn row_source(&self, index: usize) -> Option<Range<usize>> {
+        let source = self.text.as_ref()?;
+        let offsets = |i: usize| self.places(i).map(|unit| unit.offset);
+        let (first, last) = (offsets(index).min()?, offsets(index).max()?);
+        let above = (0..index).rev().find_map(|i| offsets(i).max());
+        let below = (index + 1..self.layout.lines.len()).find_map(|i| offsets(i).min());
+        let (head, tail) = (source.line_around(first), source.line_around(last));
+        let start = match above {
+            Some(shown) if shown >= head.start => first,
+            _ => head.start,
+        };
+        let end = match below {
+            Some(shown) if shown < tail.end => source.cluster(last).end,
+            _ => tail.end,
+        };
+        Some(start..end)
+    }
+
+    /// The source of the row that shows the character at `offset`, or
+    /// of its source line when no row shows it (an empty line, markup
+    /// that is not drawn).
+    fn row_around(&self, source: &Source, offset: usize) -> Range<usize> {
+        let map = &self.layout.map;
+        let cell = map.to_cell(offset);
+        // An offset that draws nothing has the cell of what follows it.
+        let shows = cell.filter(|&cell| map.to_source(cell).is_some_and(|shown| shown <= offset));
+        shows
+            .and_then(|cell| self.row_source(cell.line))
+            .unwrap_or_else(|| source.line_around(offset))
+    }
+
+    /// The source range `selection` covers with its free end at `free`.
+    fn range_of(&self, source: &Source, selection: &Selection, free: usize) -> Range<usize> {
+        match selection.mode {
+            Mode::Char => source.between(selection.anchor, free),
             Mode::Line => {
-                let (low, high) = (self.anchor.min(free), self.anchor.max(free));
-                source.line_span(source.line_index(low)).start
-                    ..source.line_span(source.line_index(high)).end
+                let (a, b) = (
+                    self.row_around(source, selection.anchor),
+                    self.row_around(source, free),
+                );
+                a.start.min(b.start)..source.terminated(a.end.max(b.end))
             }
         }
     }
-}
 
-impl DocView {
     /// The offset the cursor line's text starts at: that of its first
     /// cell that shows source, else where the line's source starts.
     fn cursor_start(&self) -> Option<usize> {
@@ -317,7 +375,7 @@ impl DocView {
     pub(crate) fn selected(&self) -> Option<Range<usize>> {
         let selection = self.selection.as_ref()?;
         let source = self.text.as_ref()?;
-        Some(selection.range(source, self.free(selection)))
+        Some(self.range_of(source, selection, self.free(selection)))
     }
 }
 
@@ -465,15 +523,17 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "sel.start",
             Layer::View,
             Stability::Unstable,
-            "Starts a selection at the start of the cursor line's text, or \
-             with the column cursor on (`view.column`) at its character, \
-             by `mode` char (default: the characters between the ends) or \
-             line (whole lines). While it is active the cursor's motions \
-             move its free end: to the start of the cursor line's text, \
-             or with the column cursor on to its character, which is \
-             selected too. With a selection active it only changes the \
-             mode. Error 1006 (view.no_client) when no client is attached, \
-             1002 (sel.no_document) when no text is shown.",
+            "Starts a selection at the column cursor's character, turning \
+             the column cursor on if it is off (`view.column`: on the \
+             first character drawn of the cursor line), by `mode` char \
+             (default: the characters between the ends) or line (whole \
+             rows as drawn, from the anchor's row to the cursor's). While \
+             it is active the cursor's motions move its free end to the \
+             cursor's character, which is selected too. With a selection \
+             active it only changes the mode, and turns the column cursor \
+             on at the selection's free end if it is off. Error 1006 \
+             (view.no_client) when no client is attached, 1002 \
+             (sel.no_document) when no text is shown.",
         ),
         |view: &mut ViewState, p: StartParams| {
             let mode = match p.mode.unwrap_or(ModeParam::Char) {
@@ -481,18 +541,31 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 ModeParam::Line => Mode::Line,
             };
             let area = shown(view)?;
-            if let Some(selection) = &mut area.selection {
-                selection.mode = mode;
-                return Ok::<_, Error>(Empty {});
-            }
-            let start = area.point().ok_or_else(no_document)?;
+            let (anchor, free) = match area.selection {
+                Some(selection) => {
+                    // One the mouse made outside the mode stands, with
+                    // the cursor where its free end is.
+                    let free = area.free(&selection);
+                    if area.column.is_none() {
+                        let source = area.text.as_ref().expect("shown checked");
+                        let (line, col) = source.line_col(free);
+                        area.place_column(line, col);
+                    }
+                    (selection.anchor, free)
+                }
+                None => {
+                    area.column_on(&[]);
+                    let start = area.point().ok_or_else(no_document)?;
+                    (start, start)
+                }
+            };
             area.selection = Some(Selection {
                 mode,
-                anchor: start,
-                free: start,
-                parked: start,
+                anchor,
+                free,
+                parked: area.point().unwrap_or(free),
             });
-            Ok(Empty {})
+            Ok::<_, Error>(Empty {})
         },
     )?;
     registry.register_with_state(
@@ -523,7 +596,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             };
             area.selection = Some(selection);
             let source = area.text.as_ref().expect("shown checked");
-            let range = range_out(source, &selection.range(source, free));
+            let range = range_out(source, &area.range_of(source, &selection, free));
             let margin = view.effective_margin(rows);
             view.area_mut().reveal_cursor(rows, margin);
             Ok::<_, Error>(Ranged { range })

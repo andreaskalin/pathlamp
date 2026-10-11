@@ -226,7 +226,7 @@ impl DocView {
     /// Turns the column cursor on, on the first place of the cursor
     /// line, or on its first search mark ([`DocView::first_mark`]) in
     /// `marks`. One that is on already stays where it is.
-    fn column_on(&mut self, marks: &[Range<usize>]) {
+    pub(crate) fn column_on(&mut self, marks: &[Range<usize>]) {
         if self.column.is_some() {
             return;
         }
