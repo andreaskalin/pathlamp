@@ -29,6 +29,10 @@ use crate::view::{DocView, ViewState};
 #[derive(Default)]
 pub(crate) struct Moves {
     history: Option<(u64, usize)>,
+    /// The layout line the cursor stood on when the search prompt
+    /// opened: a match typed on the way can scroll it off the screen,
+    /// which moves the cursor, but not the row to come back to.
+    row: Option<usize>,
 }
 
 /// How the session's location moved.
@@ -37,7 +41,7 @@ pub(crate) enum Moved {
     /// A jump of any other kind.
     Jump,
     /// A search within the document; `typing` while the prompt is open.
-    Search { typing: bool },
+    Search { typing: bool, row: usize },
 }
 
 /// Tells how the location moved, and remembers the history for the
@@ -55,11 +59,17 @@ pub(crate) fn classify(session: &mut Session) -> Moved {
         .expect("the session has the view extension (codeless_tui::register)");
     let unchanged = view.search.history.is_some() && view.search.history == now;
     view.search.history = now;
-    if unchanged || searched {
-        Moved::Search { typing }
-    } else {
-        Moved::Jump
+    if !(unchanged || searched) {
+        view.search.row = None;
+        return Moved::Jump;
     }
+    let here = view.active().cursor;
+    let row = if typing {
+        *view.search.row.get_or_insert(here)
+    } else {
+        view.search.row.take().unwrap_or(here)
+    };
+    Moved::Search { typing, row }
 }
 
 /// What the view had before a search moved the location, to be put on
@@ -83,7 +93,7 @@ impl DocView {
     /// What to keep of this view for a search that moved the location,
     /// if the cursor mode is on: its column and selection are kept.
     pub(crate) fn keep_for_search(&self, moved: Moved) -> Option<Kept> {
-        let Moved::Search { typing } = moved else {
+        let Moved::Search { typing, row } = moved else {
             return None;
         };
         self.column?;
@@ -91,7 +101,7 @@ impl DocView {
             typing,
             top: self.top,
             hscroll: self.hscroll,
-            cursor: self.cursor,
+            cursor: row,
         })
     }
 
