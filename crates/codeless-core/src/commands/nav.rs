@@ -555,3 +555,59 @@ pub(super) fn position(
             Error::invalid_params("nav.invalid_position", format!("invalid position: {e}"))
         })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A generated document of `kind` whose first line links to `target`
+    /// and which has three lines, open and current.
+    fn generated(kind: DocumentKind, target: &str) -> Open {
+        let path = "generated:test";
+        let text = TextStore::from_bytes(b"first\nsecond\nthird");
+        let mut blocks = Document::from_text(path, text.clone()).blocks;
+        let source = blocks[0].source;
+        blocks[0].spans.push(
+            codeless_model::Span::new(codeless_model::SpanKind::Link, source, "first")
+                .with_link(Link::new(target, LinkKind::Explicit)),
+        );
+        let document = Document::new(
+            path,
+            kind,
+            path,
+            codeless_model::INITIAL_REVISION,
+            text,
+            blocks,
+        );
+        let mut open = Open::default();
+        open.open(document);
+        open
+    }
+
+    #[test]
+    fn a_line_link_in_a_generated_document_moves_within_it_and_back_returns() {
+        for kind in [DocumentKind::Directory, DocumentKind::Results] {
+            let mut open = generated(kind, "#L3");
+            let followed = follow(&mut open, "l1").unwrap();
+            let location = followed.location.expect("a location");
+            assert_eq!(
+                (location.path.as_str(), location.pos.line),
+                ("generated:test", 3)
+            );
+            let left = open
+                .history_entry(-1)
+                .expect("the place left is in the history");
+            assert_eq!((left.path.as_str(), left.pos.line), ("generated:test", 1));
+        }
+    }
+
+    #[test]
+    fn a_link_to_the_current_generated_document_is_not_broken() {
+        for kind in [DocumentKind::Directory, DocumentKind::Results] {
+            let open = generated(kind, "#L3");
+            let document = open.current().unwrap();
+            let link = document.links().next().unwrap();
+            assert!(resolve_link(link, document).exists);
+        }
+    }
+}
