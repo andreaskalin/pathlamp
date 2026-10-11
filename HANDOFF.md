@@ -648,9 +648,15 @@ None of this has been tried in a terminal. For Andreas at the tui 11
 demo: on a cell already reversed (a search mark, a selection) the
 cursor differs only by bold; on a table's rule the column cursor
 reports the delimiter's line. Limits left: no cursor in the record
-view; the view does not scroll sideways to a cursor outside it. Next
-in tui 11, in order: column-motions (split roles), cursor-select,
-cursor-placement.
+view; the view does not scroll sideways to a cursor outside it. **tui 11
+column-motions merged and ticked** too (split roles; the seven
+`view.goto` targets in `crates/codeless-tui/src/column_motion.rs`,
+walking the places of `column.rs`; two given tests corrected by
+ruling; its rulings and limits are in the story's "As built": vi's
+word rule except that an empty line is no stop and `w` at the last
+word does nothing, wrapped table cells walked in drawn order, a text
+`value` for `line`/`percent` is now `view.bad_value`). Next in tui 11,
+in order: cursor-select, cursor-placement.
 
 **Next (2026-10-11):** everything left in phase 3 waits for Andreas:
 two decisions for tui 5 (how the mouse toggle is

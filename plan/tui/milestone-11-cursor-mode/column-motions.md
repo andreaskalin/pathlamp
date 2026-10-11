@@ -85,23 +85,23 @@ As built:
 
 ## Acceptance criteria
 
-- [ ] `view.goto target=char` steps one unit, `count` units, in both
+- [x] `view.goto target=char` steps one unit, `count` units, in both
       directions, over a wide character in one step, over `**` and a
       link's hidden target in no step, and from a line's end to the
       next line's first unit.
-- [ ] `target=word` and `word_end` on a line with words, punctuation,
+- [x] `target=word` and `word_end` on a line with words, punctuation,
       several spaces and wide characters stop where the rule above
       says, forwards and backwards, and across an empty line.
-- [ ] `target=line_start` and `line_end` on a wrapped line go to the
+- [x] `target=line_start` and `line_end` on a wrapped line go to the
       first and the last unit of the source line.
-- [ ] `target=find value=x` and `till`, both directions, with one,
+- [x] `target=find value=x` and `till`, both directions, with one,
       several and no occurrence; with `count`.
-- [ ] Every one of them with the column off is 1002 `view.no_column`,
+- [x] Every one of them with the column off is 1002 `view.no_column`,
       and the existing targets of `view.goto` are what they were.
-- [ ] In a table cell and a code block with a gutter the cursor stays
+- [x] In a table cell and a code block with a gutter the cursor stays
       on text; at the document's first and last unit a motion does
       nothing.
-- [ ] Property test: any sequence of the seven motions leaves the
+- [x] Property test: any sequence of the seven motions leaves the
       cursor on the start of a drawn unit, and `char next` then `char
       prev` returns to the unit it left, except at the document's
       ends.
