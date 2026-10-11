@@ -419,3 +419,28 @@ fn a_cursor_on_the_second_row_of_a_wrapped_line_stays_while_typing_and_after_can
     let mut view = markdown();
     holds(&mut view, 5, 6, "kappa");
 }
+
+#[test]
+fn a_cursor_under_a_spacer_row_survives_a_match_off_the_screen_typed_on_the_way() {
+    let mut text = String::from("intro words\n\n## Heading here\n\n");
+    for n in 1..=30 {
+        text.push_str(&format!("filler {n}\n\n"));
+    }
+    text.push_str("last zebra word\n");
+    let mut view = selecting(&text, "doc.md", 40, 14);
+    column_on(&mut view);
+    search(&mut view, "Heading");
+    let before = state(&mut view);
+    assert_eq!(report(&mut view)["index"], 3, "the fixture: under a spacer");
+    let shown = top(&mut view);
+
+    key(&mut view, "/");
+    type_in(&mut view, "zebra");
+    assert_ne!(top(&mut view), shown, "the match is off the screen");
+    type_in(&mut view, "zzzz");
+    assert_eq!(state(&mut view), before, "typing what is not found");
+    key(&mut view, "esc");
+
+    assert_eq!(state(&mut view), before);
+    assert_eq!(top(&mut view), shown);
+}
