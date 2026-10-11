@@ -12,7 +12,7 @@ Depends on: core/milestone-2.
 Demo:
 ```
 codeless serve --headless --size 80x24 --session h &
-codeless ctl --session h events.subscribe patterns='["*"]' | sleep 600 &
+codeless ctl --session h --stream events.subscribe patterns='["*"]' | sleep 600 &
 # drive many events; the server's memory stays flat, and the
 # subscriber, once it reads again, sees a gap in `seq`
 ```
