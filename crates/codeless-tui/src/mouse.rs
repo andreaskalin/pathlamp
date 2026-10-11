@@ -41,10 +41,12 @@
 //! * **A drag with the left button** that starts in the document area
 //!   selects: every motion of the pointer is `sel.set` on the range
 //!   between the press cell and the pointer ([`drag_range`]), and the
-//!   release is `sel.set` on the range to the release cell and then
-//!   `sel.yank target=selection`, which copies the text and ends the
-//!   selection, or says in the message line why it did not and leaves
-//!   it. The document takes the focus first if a pane has it, as for
+//!   release is `sel.set` on the range to the release cell. The
+//!   selection stands after the release. With `tui.copy_on_select` on
+//!   the release also copies it, by `sel.yank target=selection` and a
+//!   `sel.set` of the same range after it, or says in the message line
+//!   why it did not copy; with the option off, the default, nothing
+//!   is copied and `y` copies it. The document takes the focus first if a pane has it, as for
 //!   a click. The gesture carries the press cell, so no state of a
 //!   drag is kept here. A motion that leaves the range as it is runs
 //!   nothing, and so draws nothing. Dragging follows no link, moves no
@@ -429,8 +431,8 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
             select(&mut run, from, to);
         }
         Mouse::Drag { from, to, .. } => {
-            if select(&mut run, from, to) {
-                run.run("sel.yank", json!({ "target": "selection" }));
+            if select(&mut run, from, to) && copies_on_select(run.session) {
+                copy_selection(&mut run);
             }
         }
     }
@@ -575,6 +577,33 @@ fn select(run: &mut Gesture<'_>, from: (u16, u16), to: (u16, u16)) -> bool {
     }
     let range = json!({ "start": { "offset": range.start }, "end": { "offset": range.end } });
     run.run("sel.set", json!({ "range": range })).is_some()
+}
+
+/// Whether the release of a drag copies the selection
+/// (`tui.copy_on_select`).
+fn copies_on_select(session: &mut Session) -> bool {
+    session
+        .dispatch("config.get", json!({ "name": "tui.copy_on_select" }))
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
+}
+
+/// Copies the selection with `sel.yank target=selection`, which ends
+/// it, and selects the same range again so that it stands after the
+/// release. A copy that fails leaves the selection as it is, and the
+/// message line says why.
+fn copy_selection(run: &mut Gesture<'_>) {
+    let Some(range) = run.view().area().selected() else {
+        return;
+    };
+    if run
+        .run("sel.yank", json!({ "target": "selection" }))
+        .is_some()
+    {
+        let range = json!({ "start": { "offset": range.start }, "end": { "offset": range.end } });
+        run.run_quietly("sel.set", json!({ "range": range }));
+    }
 }
 
 /// A wheel tick scrolls what is under the pointer, by what `j` and `k`
