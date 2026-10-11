@@ -150,6 +150,14 @@ impl Options {
              in effect.",
         );
         options.register(
+            "tui.copy_on_select",
+            false,
+            "Copy the selection to the clipboard when the mouse button is \
+             released after a drag. False leaves the clipboard alone: the \
+             selection stands, and `y` copies it. Either way the selection \
+             stays after the release.",
+        );
+        options.register(
             "view.wrap",
             true,
             "Wrap long lines to the width of the view; false chops them \
