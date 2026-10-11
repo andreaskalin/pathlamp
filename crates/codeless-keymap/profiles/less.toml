@@ -4,8 +4,9 @@
 # `f`, `y`, `g` keep their less meaning here (page forward, line up,
 # go to line 1; with a count, go to line N), the opposite choice from the
 # vi and emacs profiles. `v` (editor) and `t`/`T` (tags) are left unbound
-# until the commands exist. `esc u` clears the search highlight; it is the
-# only esc-prefixed sequence, and a lone `esc` does nothing. `ctrl-z` has
+# until the commands exist. `esc u` clears the search highlight and
+# `esc v` enters the cursor mode; they are the only esc-prefixed
+# sequences, and a lone `esc` does nothing in the document. `ctrl-z` has
 # no bare key: the command prompt (`:`) is its unmodified path. Quit
 # (`q`) and `f1` for help come from the base layer.
 
@@ -39,6 +40,7 @@ document = [
     ["m <char>", "mark.set name={char}"],
     ["' <char>", "mark.jump name={char}"],
     ["esc u", "search.clear"],
+    ["esc v", "view.column enabled=true"],
     [":", "prompt.open kind=command"],
     ["h", "help.open"],
     ["H", "help.open"],
@@ -67,6 +69,35 @@ dir = [
     ["h", "dir.up"],
     ["left", "dir.up"],
     ["esc", "pane.focus name=document"],
+]
+
+# The cursor mode (`view.column`, P45): the column cursor is on and its
+# keys move it by characters and words, to the ends of the line and to
+# a character typed after `f`, `F`, `t` or `T`. `v` or `space` anchors a
+# selection there, the same keys extend it, `y` or `enter` copies it and
+# leaves the mode, `esc` or `q` leaves it. `0` is the line's start
+# unless a count is being typed. The rest falls through to `document`:
+# `j` and `k` change lines. `esc` also starts `esc u` and `esc v`, so it
+# leaves once nothing follows it.
+cursor = [
+    ["h", "view.goto target=char direction=prev"],
+    ["l", "view.goto target=char direction=next"],
+    ["w", "view.goto target=word direction=next"],
+    ["b", "view.goto target=word direction=prev"],
+    ["e", "view.goto target=word_end direction=next"],
+    ["0", "view.goto target=line_start"],
+    ["$", "view.goto target=line_end"],
+    ["f <char>", "view.goto target=find value={char} direction=next"],
+    ["F <char>", "view.goto target=find value={char} direction=prev"],
+    ["t <char>", "view.goto target=till value={char} direction=next"],
+    ["T <char>", "view.goto target=till value={char} direction=prev"],
+    ["v", "sel.start mode=char"],
+    ["space", "sel.start mode=char"],
+    ["V", "sel.start mode=line"],
+    ["y", "sel.yank target=selection"],
+    ["enter", "sel.yank target=selection"],
+    ["esc", "view.column enabled=false"],
+    ["q", "view.column enabled=false"],
 ]
 
 # Link hints: every key typed is one key of a label; `esc` ends them.

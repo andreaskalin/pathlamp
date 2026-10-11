@@ -3,8 +3,9 @@
 #
 # Every action has a primary binding on unmodified keys; the chords are
 # aliases. `ctrl-n`, `ctrl-p`, `alt-n` and `alt-p` are only aliases, since
-# zellij claims them. `ctrl-s` and `ctrl-space` are not bound, and no
-# binding starts with `ctrl-c` or `ctrl-h`. A bare `g` is not bound:
+# zellij claims them. `ctrl-s` is not bound, `ctrl-space` only in the
+# cursor mode as an alias of `space`, and no binding starts with
+# `ctrl-c` or `ctrl-h`. A bare `g` is not bound:
 # `G` goes to the last line, or to line N with a count. In a pane
 # (`toc`, `dir`, `results`), `f` and `/` open the filter and find
 # prompts; the rest falls through to `document`. `ctrl-z` has no bare
@@ -59,7 +60,7 @@ document = [
     ["w", "pane.focus direction=next"],
     ["ctrl-x o", "pane.focus direction=next"],
     ["H", "pane.toggle name=history"],
-    ["v", "sel.start mode=char"],
+    ["v", "view.column enabled=true"],
     ["V", "sel.start mode=line"],
     ["Y", "sel.yank target=line"],
     ["c", "sel.yank target=location"],
@@ -113,6 +114,43 @@ results = [
 select = [
     ["esc", "sel.clear"],
     ["y", "sel.yank target=selection"],
+    ["alt-w", "sel.yank target=selection"],
+]
+
+# The cursor mode (`view.column`, P45): the column cursor is on and its
+# keys move it by characters and words, to the ends of the line and to
+# a character typed after `f`, `F`, `t` or `T`. `v` or `space` anchors a
+# selection there, the same keys extend it, `y` or `enter` copies it and
+# leaves the mode, `esc` or `q` leaves it. `0` is the line's start
+# unless a count is being typed. The rest falls through to `document`:
+# `j` and `k` change lines.
+# The emacs chords are aliases of those keys.
+cursor = [
+    ["h", "view.goto target=char direction=prev"],
+    ["l", "view.goto target=char direction=next"],
+    ["w", "view.goto target=word direction=next"],
+    ["b", "view.goto target=word direction=prev"],
+    ["e", "view.goto target=word_end direction=next"],
+    ["0", "view.goto target=line_start"],
+    ["$", "view.goto target=line_end"],
+    ["f <char>", "view.goto target=find value={char} direction=next"],
+    ["F <char>", "view.goto target=find value={char} direction=prev"],
+    ["t <char>", "view.goto target=till value={char} direction=next"],
+    ["T <char>", "view.goto target=till value={char} direction=prev"],
+    ["v", "sel.start mode=char"],
+    ["space", "sel.start mode=char"],
+    ["V", "sel.start mode=line"],
+    ["y", "sel.yank target=selection"],
+    ["enter", "sel.yank target=selection"],
+    ["esc", "view.column enabled=false"],
+    ["q", "view.column enabled=false"],
+    ["ctrl-f", "view.goto target=char direction=next"],
+    ["ctrl-b", "view.goto target=char direction=prev"],
+    ["alt-f", "view.goto target=word direction=next"],
+    ["alt-b", "view.goto target=word direction=prev"],
+    ["ctrl-a", "view.goto target=line_start"],
+    ["ctrl-e", "view.goto target=line_end"],
+    ["ctrl-space", "sel.start mode=char"],
     ["alt-w", "sel.yank target=selection"],
 ]
 

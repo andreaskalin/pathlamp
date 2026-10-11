@@ -33,6 +33,17 @@ links = "Links & history"
 "view.goto target=heading direction=prev" = ["move", "previous heading"]
 "view.goto target=block direction=next" = ["move", "next block"]
 "view.goto target=block direction=prev" = ["move", "previous block"]
+"view.goto target=char direction=prev" = ["move", "character left"]
+"view.goto target=char direction=next" = ["move", "character right"]
+"view.goto target=word direction=next" = ["move", "next word"]
+"view.goto target=word direction=prev" = ["move", "previous word"]
+"view.goto target=word_end direction=next" = ["move", "end of word"]
+"view.goto target=line_start" = ["move", "start of line"]
+"view.goto target=line_end" = ["move", "end of line"]
+"view.goto target=find value={char} direction=next" = ["move", "to character"]
+"view.goto target=find value={char} direction=prev" = ["move", "back to character"]
+"view.goto target=till value={char} direction=next" = ["move", "before character"]
+"view.goto target=till value={char} direction=prev" = ["move", "back after character"]
 
 # search
 "prompt.open kind=search direction=forward" = ["search", "search forward"]
@@ -76,6 +87,8 @@ links = "Links & history"
 "dir.up" = ["panes", "parent directory"]
 
 # select
+"view.column enabled=true" = ["select", "cursor mode"]
+"view.column enabled=false" = ["select", "leave cursor mode"]
 "sel.start mode=char" = ["select", "select text"]
 "sel.start mode=line" = ["select", "select lines"]
 "sel.clear" = ["select", "end selection"]

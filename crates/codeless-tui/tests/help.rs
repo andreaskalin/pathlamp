@@ -412,7 +412,12 @@ fn the_keys_of_the_document_work_in_the_help() {
     assert_eq!(ran(&mut view, "j"), ["view.scroll unit=line"]);
     assert_ne!(place(&mut view), before);
     assert_eq!(ran(&mut view, "G"), ["view.goto target=line"]);
-    assert!(rows(&mut view).join("\n").contains("cursor"));
+    assert!(
+        rows(&mut view)
+            .join("\n")
+            .contains("The keys of document work here too"),
+        "the end of the help's last section"
+    );
 }
 
 #[test]
@@ -976,7 +981,7 @@ const VI_SHEET_AT_80X24: [&str; 22] = [
     "",
     "       │ Move             │       │ Search            │        │ Select",
     "───────┼──────────────────┼───────┼───────────────────┼────────┼────────────────",
-    " j     │ line down        │ /     │ search forward    │ v      │ select text",
+    " j     │ line down        │ /     │ search forward    │ v      │ cursor mode",
     " k     │ line up          │ ?     │ search backward   │ V      │ select lines",
     " space │ page down        │ n     │ next match        │ Y      │ copy line",
     " b     │ page up          │ N     │ previous match    │ g y    │ copy location",

@@ -86,10 +86,22 @@ fn the_cursor_mode_has_its_keys_and_the_documents_line_motions() {
         ("e", "view.goto target=word_end direction=next"),
         ("0", "view.goto target=line_start"),
         ("$", "view.goto target=line_end"),
-        ("f x", "view.goto target=find value=\"x\" direction=next"),
-        ("F x", "view.goto target=find value=\"x\" direction=prev"),
-        ("t x", "view.goto target=till value=\"x\" direction=next"),
-        ("T x", "view.goto target=till value=\"x\" direction=prev"),
+        (
+            "f x",
+            "view.goto target=find value=\"\\\"x\\\"\" direction=next",
+        ),
+        (
+            "F x",
+            "view.goto target=find value=\"\\\"x\\\"\" direction=prev",
+        ),
+        (
+            "t x",
+            "view.goto target=till value=\"\\\"x\\\"\" direction=next",
+        ),
+        (
+            "T x",
+            "view.goto target=till value=\"\\\"x\\\"\" direction=prev",
+        ),
         ("v", "sel.start mode=char"),
         ("space", "sel.start mode=char"),
         ("V", "sel.start mode=line"),
@@ -119,7 +131,7 @@ fn the_cursor_mode_has_its_keys_and_the_documents_line_motions() {
 fn a_digit_after_f_is_the_character_to_find_and_zero_is_the_line_start_or_a_counts_digit() {
     assert_eq!(
         resolve(Context::Cursor, "f 3"),
-        ["view.goto target=find value=\"3\" direction=next"]
+        ["view.goto target=find value=\"\\\"3\\\"\" direction=next"]
     );
     let bindings = less_layers().bindings(Context::Cursor);
     let mut resolver = Resolver::new();

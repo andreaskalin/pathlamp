@@ -589,34 +589,60 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
-/// Takes the `cursor` or the `select` context off the key stack, if
-/// the front end put it there: before the pane layer syncs.
-pub(crate) fn release(session: &mut codeless_core::Session) {
-    let view = view_of(session);
-    let cursor = std::mem::take(&mut view.cursor_applied);
-    if std::mem::take(&mut view.select_applied) || cursor {
-        session.key_contexts_mut().pop();
+/// The context the document area wants on the key stack, above the
+/// pane layer's: while it has the focus, `cursor` while the column
+/// cursor is on, with a selection or without, else `select` while there
+/// is a selection.
+fn wanted(view: &ViewState) -> Option<&'static str> {
+    if view.panes.focused_context().is_some() {
+        None
+    } else if view.area().column.is_some() {
+        Some("cursor")
+    } else if view.area().selection.is_some() && !view.help_focused() {
+        Some("select")
+    } else {
+        None
     }
 }
 
-/// Puts one context on the key stack while the document area has the
-/// focus, after the pane layer synced: `cursor` while the column cursor
-/// is on, with a selection or without, else `select` while there is a
-/// selection.
-pub(crate) fn apply(session: &mut codeless_core::Session) {
+/// The context [`apply`] put on the key stack, if it is there.
+fn applied(view: &ViewState) -> Option<&'static str> {
+    if view.cursor_applied {
+        Some("cursor")
+    } else if view.select_applied {
+        Some("select")
+    } else {
+        None
+    }
+}
+
+/// Takes the `cursor` or the `select` context off the key stack, if
+/// the front end put it there: before the pane layer syncs. It stays
+/// when it is still the one wanted and the pane layer under it will not
+/// change: touching the stack drops the keys typed so far, and a count
+/// or `f` and its character are typed over several dispatches.
+pub(crate) fn release(session: &mut codeless_core::Session) {
     let view = view_of(session);
-    if view.panes.focused_context().is_some() {
+    let applied = applied(view);
+    let stays = wanted(view) == applied && view.panes.context_synced(view.help_focused());
+    if applied.is_none() || stays {
         return;
     }
-    let context = if view.area().column.is_some() {
-        view.cursor_applied = true;
-        "cursor"
-    } else if view.area().selection.is_some() && !view.help_focused() {
-        view.select_applied = true;
-        "select"
-    } else {
+    view.cursor_applied = false;
+    view.select_applied = false;
+    session.key_contexts_mut().pop();
+}
+
+/// Puts the context the document area wants ([`wanted`]) on the key
+/// stack, unless it is there: after the pane layer synced.
+pub(crate) fn apply(session: &mut codeless_core::Session) {
+    let view = view_of(session);
+    let wanted = wanted(view);
+    let Some(context) = wanted.filter(|_| wanted != applied(view)) else {
         return;
     };
+    view.cursor_applied = context == "cursor";
+    view.select_applied = context == "select";
     session
         .key_contexts_mut()
         .push(context.parse().expect("a key context"));

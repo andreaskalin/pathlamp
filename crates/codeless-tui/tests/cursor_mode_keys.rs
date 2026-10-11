@@ -31,15 +31,30 @@ fn keys(view: &mut EventLoop, keys: &str) {
     }
 }
 
-/// Feeds `keys` and returns the command strings that ran; a sequence
-/// left pending is let time out.
+/// Feeds `keys` and returns the command strings that ran, as the
+/// profiles write them (`keys.feed` writes the parameters in its own
+/// order); a sequence left pending is let time out.
 fn ran(view: &mut EventLoop, keys: &str) -> Vec<String> {
     let fed = ok(view, "keys.feed", json!({ "keys": keys, "wait": true }));
-    fed["dispatched"]
-        .as_array()
-        .unwrap()
+    let dispatched = fed["dispatched"].as_array().unwrap();
+    let written = |command: &str| {
+        let wanted: Vec<&str> = command.split(' ').collect();
+        MODE_KEYS
+            .iter()
+            .map(|(_, bound)| *bound)
+            .find(|bound| {
+                let mut words: Vec<&str> = bound.split(' ').collect();
+                words.sort_unstable();
+                let mut wanted = wanted.clone();
+                wanted.sort_unstable();
+                words == wanted
+            })
+            .unwrap_or(command)
+            .to_owned()
+    };
+    dispatched
         .iter()
-        .map(|d| d["command"].as_str().unwrap().to_owned())
+        .map(|d| written(d["command"].as_str().unwrap()))
         .collect()
 }
 

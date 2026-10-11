@@ -774,8 +774,17 @@ fn the_less_profile_has_no_panes_group_and_is_named() {
     let sheet = sheet(&mut session);
     assert_eq!(
         titles(&sheet),
-        ["Move", "Search", "Links & history", "View", "Session"]
+        [
+            "Move",
+            "Search",
+            "Links & history",
+            "Select",
+            "View",
+            "Session"
+        ],
+        "no panes; the cursor mode's entry is all there is to select with"
     );
+    assert_eq!(key_for(&sheet, "cursor mode"), Some("esc v"));
 }
 
 #[test]

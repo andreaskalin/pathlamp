@@ -109,12 +109,7 @@ impl Panes {
     /// the stack, and this does nothing when it has not.
     pub(crate) fn sync_context(&mut self, session: &mut Session, help: bool) {
         let wanted = self.above_document(help);
-        let changed = match (self.applied, wanted) {
-            (false, None) => false,
-            (true, Some(c)) => self.applied_context != Some(c),
-            _ => true,
-        };
-        if !changed {
+        if self.context_synced(help) {
             return;
         }
         let contexts = session.key_contexts_mut();
@@ -126,6 +121,16 @@ impl Panes {
         }
         self.applied = wanted.is_some();
         self.applied_context = wanted;
+    }
+
+    /// Whether the key stack holds what [`Panes::sync_context`] would
+    /// put there: it would change nothing.
+    pub(crate) fn context_synced(&self, help: bool) -> bool {
+        match (self.applied, self.above_document(help)) {
+            (false, None) => true,
+            (true, Some(wanted)) => self.applied_context == Some(wanted),
+            _ => false,
+        }
     }
 
     pub(crate) fn is_open(&self, name: &str) -> bool {
