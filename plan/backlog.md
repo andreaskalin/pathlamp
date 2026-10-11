@@ -19,6 +19,13 @@ a track when it earns a milestone. Each entry says why it waits.
   200-column terminal stays comfortable to read. Wanted by Andreas
   (2026-10-05), not urgent; it is a `LayoutOptions` field like
   `join_lines` (tui 8).
+* **A markdown file as its source**: a toggle that shows the file as
+  the text it is, markup and all (the targets of links, the fences,
+  the table pipes), and back to the rendered view at the same place.
+  Wanted by Andreas (2026-10-11), low priority. Once source files are
+  documents (code 1) it is the same file opened as kind `source` with
+  language `markdown`, so mostly a command to switch and a position
+  to carry over.
 * **PDF text.** Better handed to another program (`open-with`, ext 2).
 
 ## Editing
