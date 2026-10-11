@@ -115,7 +115,7 @@ mod tokens;
 mod wrap;
 
 pub use code::code_lines;
-pub use map::{Cell, PositionMap};
+pub use map::{Cell, LineUnit, PositionMap};
 pub use plain::{plain_lines, render_plain};
 pub use table::TALL_ROW;
 pub use tokens::{TokenSpan, apply_tokens};

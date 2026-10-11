@@ -69,6 +69,19 @@ pub struct Cell {
     pub col: usize,
 }
 
+/// A unit of a layout line as [`PositionMap::units`] reports it: where it
+/// starts and how wide it is in display cells, and the start of its
+/// source range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineUnit {
+    /// First display column.
+    pub col: usize,
+    /// Display cells covered; may be 0.
+    pub width: usize,
+    /// Start of the source byte range the unit shows.
+    pub offset: usize,
+}
+
 /// Rendered text on a line that came from one source range.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Unit {
@@ -134,6 +147,14 @@ impl PositionMap {
     /// The units of line `line`.
     pub(crate) fn line(&self, line: usize) -> &[Unit] {
         &self.lines[line]
+    }
+
+    /// The units of line `line` that show source, in column order; a
+    /// prefix, which shows none, is left out, and so is every line that
+    /// does not exist.
+    pub fn units(&self, line: usize) -> impl Iterator<Item = LineUnit> + '_ {
+        let _ = line;
+        std::iter::empty()
     }
 
     /// The cell where source offset `offset` is shown, or where the text

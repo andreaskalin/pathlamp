@@ -21,6 +21,10 @@ struct CursorParams {
     /// The source line, from 1, to make current; a line outside the
     /// document is the nearest one inside it. Omitted: only reports.
     line: Option<i64>,
+    /// The column, from 1, in characters of the source line: places the
+    /// column cursor and turns it on.
+    #[allow(dead_code)]
+    col: Option<i64>,
 }
 
 #[derive(Serialize, JsonSchema)]
