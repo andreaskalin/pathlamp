@@ -143,8 +143,8 @@ impl Source {
     /// Where the line numbered `line`, from 1, ends, its terminator
     /// included; `None` for a line the text does not have.
     pub(crate) fn line_end(&self, line: usize) -> Option<usize> {
-        let index = line.checked_sub(1).filter(|&i| i < self.starts.len())?;
-        Some(self.line_span(index).end)
+        let text = self.line_text(line)?;
+        Some(self.terminated(text.end))
     }
 
     /// The line, from 1, that a layout line whose source is `range`
@@ -297,11 +297,11 @@ impl DocView {
         let below = (index + 1..self.layout.lines.len()).find_map(|i| offsets(i).min());
         let (head, tail) = (source.line_around(first), source.line_around(last));
         let start = match above {
-            Some(shown) if shown >= head.start => first,
+            Some(shown) if head.contains(&shown) => first,
             _ => head.start,
         };
         let end = match below {
-            Some(shown) if shown < tail.end => source.cluster(last).end,
+            Some(shown) if tail.contains(&shown) => source.cluster(last).end,
             _ => tail.end,
         };
         Some(start..end)

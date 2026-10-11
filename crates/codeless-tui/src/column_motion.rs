@@ -264,12 +264,14 @@ impl<'a> Walk<'a> {
     /// Goes to the next place of the row (`forward`) or the previous
     /// one. `None`, and the walk stays, at the row's end.
     fn along(&mut self, forward: bool) -> Option<Spot> {
-        self.at = if forward {
-            Some(self.at + 1).filter(|&at| at < self.row.len())
+        let at = if forward {
+            self.at.checked_add(1)
         } else {
             self.at.checked_sub(1)
         }?;
-        self.here()
+        let spot = *self.row.get(at)?;
+        self.at = at;
+        Some(spot)
     }
 
     /// Goes to the next place (`forward`) or the previous one: on the
