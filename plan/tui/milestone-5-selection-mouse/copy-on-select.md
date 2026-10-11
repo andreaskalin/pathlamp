@@ -50,26 +50,26 @@ leave the machine or fill a clipboard history by itself.
 
 ## Acceptance criteria
 
-- [ ] With the default configuration a drag over text selects it,
+- [x] With the default configuration a drag over text selects it,
       and after the release `sel.get` still returns it, nothing has
       reached `clip.copy`, and the key context is `select`.
-- [ ] After such a drag `keys.feed keys="y"` copies the dragged text
+- [x] After such a drag `keys.feed keys="y"` copies the dragged text
       (one `clip.copy` call) and ends the selection; `esc` instead
       ends it and copies nothing; so does a click.
-- [ ] With `tui.copy_on_select` true, the release calls `clip.copy`
+- [x] With `tui.copy_on_select` true, the release calls `clip.copy`
       once with the dragged text, the message line says how much was
       copied, and `sel.get` still returns the selection.
-- [ ] `config.toggle name=tui.copy_on_select` in a running session
+- [x] `config.toggle name=tui.copy_on_select` in a running session
       changes what the next release does; the option is listed by
       `config.list` with its description and default, and
       `docs/configuration.md` describes it in the mouse section.
-- [ ] A second drag replaces a standing selection; with the option
+- [x] A second drag replaces a standing selection; with the option
       on it copies again.
-- [ ] Property test: for any sequence of drags, clicks, `y` and `esc`
+- [x] Property test: for any sequence of drags, clicks, `y` and `esc`
       with the option off, `clip.copy` is called only by a `y` with a
       selection standing, and with the text `sel.get` returned just
       before it.
-- [ ] Through the `codeless` binary on a PTY (as
+- [x] Through the `codeless` binary on a PTY (as
       `crates/codeless/tests/mouse_select.rs`): with the default
       configuration a press, motion and release copy nothing; with
       `--set tui.copy_on_select=true` they copy the dragged text.

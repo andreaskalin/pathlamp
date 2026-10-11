@@ -607,6 +607,22 @@ while rehearsing, `view.goto` and `nav.goto` publish no event, so the
 demo drives `doc.open`. Left: the implementer measured 0.7 ms per
 `view.goto` on a release server, not looked into.
 
+**tui 5 copy-on-select merged and ticked (2026-10-11)**, decided by
+Andreas after trying the idea out in conversation: a drag no longer
+copies by itself. Option `tui.copy_on_select`, boolean, default false;
+the selection stays after the release in both modes and ends with a
+click, `esc`, a new drag or `y`. With the option on the release copies
+through `sel.yank` and selects the same range again (no contract
+change). Mutants on the diff: 8, none missed. Written and waiting in
+tui 5: `click-select` (double and triple click; skim before dispatch),
+and mouse-release-ui's key. Designed with Fable the same day and
+waiting for Andreas's approval of the contract additions: a cursor
+mode for keyboard selection (key context `cursor`, `view.column`,
+`view.cursor col`, motion targets on `view.goto`; four stories, 17
+pts), `term.mouse toggle=true` (`ctrl-x m` fails the safe-keys lint,
+`M` is free in all three profiles), and no primary selection (zellij
+and mosh would turn it into a clipboard write).
+
 **Next (2026-10-11):** everything left in phase 3 waits for Andreas:
 two decisions for tui 5 (how the mouse toggle is
 expressed: `term.mouse toggle=true` and one key, `M` proposed, or two
