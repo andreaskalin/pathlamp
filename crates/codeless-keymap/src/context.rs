@@ -138,22 +138,17 @@ impl Keymap {
     }
 
     /// Classifies `keys` for `context`; the innermost context wins. The
-    /// sequence belongs to the nearest context of the chain that binds
-    /// or begins its first key, and is classified there alone: the
-    /// fallback is asked only about a key the nearer context neither
-    /// binds nor begins, and a sequence the nearer context began is never
-    /// completed by an outer one.
+    /// answer is the nearest context's of the chain that binds or begins
+    /// the keys typed so far, from that context alone: the fallback is
+    /// asked only about keys the nearer context neither binds nor
+    /// begins, and again at every further key.
     pub fn lookup(&self, context: Context, keys: &[Key]) -> Lookup<'_> {
-        let Some(first) = keys.first() else {
-            return Lookup::Unbound;
-        };
         let mut current = Some(context);
         while let Some(c) = current {
-            let bindings = self.bindings(c);
-            if bindings.lookup(std::slice::from_ref(first)) != Lookup::Unbound {
-                return bindings.lookup(keys);
+            match self.bindings(c).lookup(keys) {
+                Lookup::Unbound => current = c.fallback(),
+                found => return found,
             }
-            current = c.fallback();
         }
         Lookup::Unbound
     }

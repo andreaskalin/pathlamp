@@ -286,6 +286,7 @@ impl<'a> Cx<'a> {
     fn layered(&self, context: Context) -> Vec<(&'a RawEntry, Option<&'a RawEntry>)> {
         let mut seen: Vec<&[Key]> = Vec::new();
         let mut nearer: Vec<&'a RawEntry> = Vec::new();
+        let mut trie = Bindings::new();
         let mut out = Vec::new();
         let mut at = Some(context);
         while let Some(c) = at {
@@ -297,16 +298,27 @@ impl<'a> Cx<'a> {
                 .collect();
             for e in &here {
                 if !seen.contains(&e.keys.as_slice()) {
-                    let hider = nearer.iter().copied().find(|n| {
-                        let mut trie = Bindings::new();
-                        trie.insert(&n.keys, "")
-                            .expect("a row holds no empty sequence");
-                        hidden_by(&trie, &e.keys)
+                    let hider = hidden_by(&trie, &e.keys).then(|| {
+                        let alone = |n: &RawEntry| {
+                            let mut one = Bindings::new();
+                            one.insert(&n.keys, "")
+                                .expect("a row holds no empty sequence");
+                            hidden_by(&one, &e.keys)
+                        };
+                        nearer
+                            .iter()
+                            .copied()
+                            .find(|n| alone(n))
+                            .unwrap_or(nearer[0])
                     });
                     out.push((*e, hider));
                 }
             }
             seen.extend(here.iter().map(|e| e.keys.as_slice()));
+            for n in &here {
+                trie.insert(&n.keys, "")
+                    .expect("a row holds no empty sequence");
+            }
             nearer.extend(here);
             at = c.fallback();
         }
@@ -325,12 +337,9 @@ impl<'a> Cx<'a> {
                     context,
                     command: row.command.clone(),
                     problem: format!(
-                        "`{}` of `{}` is hidden by `{}`, which binds or begins `{}` \
-                         here, so it is not reached in `{context}`",
-                        row.notation,
-                        row.context,
-                        hider.notation,
-                        crate::format(&row.keys[0]),
+                        "`{}` of `{}` is hidden by `{}`, which this context binds or \
+                         begins, so it is not reached in `{context}`",
+                        row.notation, row.context, hider.notation,
                     ),
                 });
             }

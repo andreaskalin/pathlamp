@@ -108,10 +108,14 @@ pub fn notation(keys: &[Key]) -> String {
 }
 
 /// Whether a sequence of a fallback context is out of reach because
-/// the nearer contexts' `bindings` bind or begin its first key.
+/// the nearer contexts' `bindings` bind or begin it (`keys` is a
+/// strict prefix of one of their bindings, or one of them), or complete
+/// a proper prefix of it, which runs at once. A proper prefix that is
+/// also the start of a longer binding does not hide it: the keys that
+/// follow may still leave the nearer context.
 pub(crate) fn hidden_by(nearer: &Bindings, keys: &[Key]) -> bool {
-    keys.first()
-        .is_some_and(|first| nearer.lookup(std::slice::from_ref(first)) != Lookup::Unbound)
+    nearer.lookup(keys) != Lookup::Unbound
+        || (1..keys.len()).any(|n| matches!(nearer.lookup(&keys[..n]), Lookup::Command(_)))
 }
 
 /// `base`, an optional named `profile` and `user`.
@@ -220,10 +224,11 @@ impl Layers {
     /// first; a sequence is then taken from the nearest context that
     /// says anything about it, so an unbind in `toc` also hides
     /// `document`'s binding of that sequence for `toc`. The innermost
-    /// context wins: a sequence of a fallback context whose first key a
-    /// nearer context binds or begins is not listed, since typed in the
-    /// nearer context it never reaches the fallback. Entries that come
-    /// from a fallback context carry that context.
+    /// context wins: a sequence of a fallback context that a nearer
+    /// context binds or begins, or whose proper prefix it completes, is
+    /// not listed, since typed in the nearer context it never reaches
+    /// the fallback. Entries that come from a fallback context carry
+    /// that context.
     pub fn effective(&self, context: Context) -> Vec<Effective> {
         let mut seen: BTreeSet<Vec<Key>> = BTreeSet::new();
         let mut out: Vec<Effective> = Vec::new();
@@ -473,10 +478,10 @@ mod tests {
         assert_eq!(
             summary(&layers, Context::Help),
             [
+                row("f", "hints.show", "base"),
                 row("g ?", "nav.back", "base"),
                 row("g g", "view.top", "base"),
                 row("g h", "pane.history", "base"),
-                row("f", "hints.show", "base"),
             ]
         );
         assert!(!summary(&layers, Context::Cursor).iter().any(|r| r.0 == "f"));

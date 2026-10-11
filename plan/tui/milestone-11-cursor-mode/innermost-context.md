@@ -73,50 +73,40 @@ command while I am in the mode.
 
 As built:
 
-* `Keymap::lookup` (`codeless-keymap/src/context.rs`) classifies a
-  sequence in the nearest context of the chain that binds or begins its
-  first key, and there alone. `Layers::effective` (`layers.rs`), and
-  with it the trie `Layers::bindings` builds for the client and
-  `keys.effective`, leaves out a sequence of a fallback context whose
-  first key a nearer context binds or begins (`hidden_by`). The two
-  agree; a property test in each checks them against the same model.
-* A sequence begun in a context is resolved there: a begun `g` followed
-  by a key the context has no binding for is `Lookup::Unbound`, so the
-  resolver does what it did for any prefix followed by a key that
-  completes nothing: it clears the sequence and the count, reports
-  `Outcome::Reset`, and the key is not fed again (only a pending
-  binding-and-prefix re-feeds the key). The outer context is not asked
-  about the later keys.
+* `Keymap::lookup` (`codeless-keymap/src/context.rs`) asks the chain
+  at every key: the answer is the first context's, nearest first, that
+  does not find the keys typed so far `Unbound`, from that context
+  alone. `Layers::effective` (`layers.rs`), and with it the trie
+  `Layers::bindings` builds for the client and `keys.effective`, leaves
+  out an outer sequence that a nearer context binds or begins, or whose
+  proper prefix it completes with no longer binding (`hidden_by`). A
+  proper prefix that is also the start of a longer nearer binding does
+  not hide it: the keys that follow may still leave the nearer context.
+  A property test in each of the two checks them against the same
+  model (the layers one skips probes whose proper prefix the nearer
+  context completes, since they are never typed).
+* A begun sequence followed by a key that nothing completes, in the
+  nearer or an outer context, is `Unbound`: the resolver clears the
+  sequence and the count, reports `Outcome::Reset`, and does not feed
+  the key again (only a pending binding-and-prefix does).
 * `keys.lint` (`lint.rs`, `Cx::hidden`) gives an information line for
   each row of a fallback context a nearer context hides, naming the row
   that hides it; `visible`, which the reachability checks use, no longer
   counts a hidden row as a path in the inner context. Errors are
   unchanged.
-* The audit of the shipped profiles (every row of `toc`, `dir`,
-  `results`, `select`, `help`, `cursor` whose first key `document`
-  binds with a longer sequence or the nearer one begins a longer one),
-  from the lint's information lines:
-  * vi `cursor`: `f`, `F`, `t`, `T` (document: link hints, previous link,
-    the table of contents toggle and open) are hidden by the mode's
-    `<key> <char>`. Expected.
-  * emacs `cursor`: `F`, `t`, `T`. Expected (`f` is not bound by emacs'
-    document).
-  * less `cursor`: `f` (page forward). `esc u` and `esc v` of the
-    document are hidden by the mode's `esc`, which now leaves the mode
-    at once. Expected.
-  * less `dir`: `esc u` and `esc v` hidden by the pane's `esc` (back to
-    the document), which now runs at once. The same family as the mode's
-    `esc`.
-  * vi `help`: `g g`, `g h` and `g y` of the document are hidden by
-    help's `g ?` (back), because `g` now begins a sequence of the help
-    context. Not expected: `g g` (top) no longer works in the help in
-    vi; reported to the orchestrator, no profile changed.
-  * No other context binds a multi-key sequence or a key that begins a
-    document sequence.
+* The audit of the shipped profiles, from the lint's information lines:
+  * vi `cursor`: `f`, `F`, `t`, `T`. emacs `cursor`: `F`, `t`, `T`.
+    less `cursor`: `f`, `esc u`, `esc v`. less `dir`: `esc u`, `esc v`.
+    All expected; the mode's and the pane's `esc` run at once.
+  * vi `help`: `g ?` goes back and `g g`, `g h`, `g y` are the
+    document's (the first version of the rule, by the first key, hid
+    them; the rule is by the keys typed so far).
+  * No other context shows a case.
 * Pins updated: `tests/less.rs` (the mode's `esc` and the directory
   pane's `esc` are `Command` and no longer `Both`: they do not wait for
   `esc v`/`esc u`); in `context.rs` the tests `whole_sequences_fall_through_not_single_keys`
-  (now: a nearer `g` hides the outer `g g`) and `resolver_uses_the_chain`.
+  (now `the_nearer_context_that_binds_a_key_keeps_the_sequences_that_start_with_it`:
+  a nearer `g` runs at once, in the resolver) and `resolver_uses_the_chain`.
   The sheet and reference are generated from `keys.effective` and no
   pinned output changed.
 * `docs/configuration.md` explains the rule under Key bindings, and the

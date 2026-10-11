@@ -60,16 +60,18 @@ still apply.
 
 A context that falls through to `document` (`toc`, `dir`, `results`,
 `select`, `help` and `cursor`) is asked first, and the innermost context
-wins: a key it binds or begins a sequence with is its own, and
-`document` is asked only about a key it knows nothing of. So a key that
-begins a sequence there, `f` and a character in the cursor mode, waits
-for the rest however long it takes, and never runs `document`'s `f`;
-a sequence the context binds in full runs at once, though `document` has
-a longer one that begins the same way. A binding of `document` hidden
-this way is not listed for the inner context by `keys.effective`, and
-`keys.lint` reports it as information. In one context a key that is both
-bound and the start of a longer sequence still runs after the key
-timeout, 50 ms, if nothing follows.
+wins: at every key, the keys typed so far are looked up in the context,
+and `document` is asked only if the context neither binds nor begins
+them. So a key that begins a sequence there, `f` and a character in the
+cursor mode, waits for the rest however long it takes, and never runs
+`document`'s `f`; a key the context binds on its own runs at once,
+though `document` has a longer sequence that begins with it. In the vi
+help, `g ?` goes back, and `g g` is still the top, since the help binds
+`g ?` and not `g g`. A binding of `document` hidden this way is not
+listed for the inner context by `keys.effective`, and `keys.lint`
+reports it as information. In one context a key that is both bound and
+the start of a longer sequence still runs after the key timeout, 50 ms,
+if nothing follows.
 
 `codeless run keys.effective context=document` shows the
 result, with `origin` `user` for yours; `format=markdown` gives the same
