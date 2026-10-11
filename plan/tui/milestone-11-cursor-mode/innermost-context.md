@@ -44,19 +44,19 @@ command while I am in the mode.
 
 ## Acceptance criteria
 
-- [ ] In `cursor`, in the vi, emacs and less profile, `f` then (after
+- [x] In `cursor`, in the vi, emacs and less profile, `f` then (after
       longer than the timeout) `x` runs the mode's find; the document's
       `f` does not run, whatever the wait. The same for `F`, `t`, `T`.
-- [ ] In less, `esc` in the mode leaves it at once.
-- [ ] A key the nearer context neither binds nor begins runs the
+- [x] In less, `esc` in the mode leaves it at once.
+- [x] A key the nearer context neither binds nor begins runs the
       outer context's binding as before (`w` in `toc`; `g g` in
       `cursor`).
-- [ ] In one context a binding that is a prefix of another still
+- [x] In one context a binding that is a prefix of another still
       resolves after the timeout.
-- [ ] `keys.effective context=cursor` lists `f <char>` and no `f`
+- [x] `keys.effective context=cursor` lists `f <char>` and no `f`
       alone; `keys.lint` is clean and names the hidden outer bindings
       as information.
-- [ ] Property test: for any two layered contexts and any key
+- [x] Property test: for any two layered contexts and any key
       sequence, the command that runs is the nearer context's whenever
       the nearer context binds or begins the sequence typed so far,
       and otherwise what the outer context alone would run.
