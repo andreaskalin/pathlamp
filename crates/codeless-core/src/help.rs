@@ -58,8 +58,10 @@ pub fn summary(description: &str) -> String {
     words[..end].join(" ")
 }
 
-/// Joins the bindings of each context (own bindings only, in the order
-/// given) with the command descriptions `(name, description)`.
+/// Joins the bindings of each context (own bindings only) with the
+/// command descriptions `(name, description)`. The entries of a section
+/// are in the order of their first key without regard to case, then as
+/// the key is written, so that `t`, `T` and `tab` stand together.
 pub fn sections(
     contexts: &[(String, Vec<Binding>)],
     descriptions: &[(String, String)],
@@ -82,7 +84,7 @@ pub fn sections(
                             keys: vec![b.keys.clone()],
                             command: b.command.clone(),
                             origins: vec![b.origin.clone()],
-                            label: None,
+                            label: b.label.clone(),
                             summary: descriptions
                                 .iter()
                                 .find(|(n, _)| n == name)
@@ -91,6 +93,10 @@ pub fn sections(
                     }
                 }
             }
+            entries.sort_by_cached_key(|entry| {
+                let first = entry.keys.first().cloned().unwrap_or_default();
+                (first.to_lowercase(), first)
+            });
             Section {
                 context: context.clone(),
                 entries,
@@ -167,10 +173,12 @@ pub fn document(
 const NO_BINDINGS: &str = "No bindings.";
 
 /// The reference as markdown: a heading per section and a list item
-/// per entry (its keys, its command string, the summary, the layers it
-/// comes from), so that every entry wraps at any width. Keys and
-/// command strings are code spans: they show as written, whatever
-/// markdown they hold.
+/// per entry (its keys, its label if it has one, its command string,
+/// the summary, the layers it comes from), so that every entry wraps at
+/// any width; a section whose context falls through to another ends
+/// with a line saying so, linked to that section. Keys and command
+/// strings are code spans: they show as written, whatever markdown
+/// they hold.
 pub fn reference(sections: &[Section]) -> String {
     let sections: Vec<String> = sections
         .iter()
@@ -182,18 +190,36 @@ pub fn reference(sections: &[Section]) -> String {
             }
             for entry in &section.entries {
                 let keys: Vec<String> = entry.keys.iter().map(|k| code(k)).collect();
+                let label = entry
+                    .label
+                    .as_ref()
+                    .map_or(String::new(), |label| format!("{label} - "));
                 out.push_str(&format!(
-                    "- {} - {} - {} ({})\n",
+                    "- {} - {label}{} - {} ({})\n",
                     keys.join(", "),
                     code(&entry.command),
                     entry.summary.as_deref().unwrap_or(NO_DESCRIPTION),
                     entry.origins.join(", ")
                 ));
             }
+            if let Some(next) = fallback(&section.context) {
+                out.push_str(&format!(
+                    "\nThe keys of [{next}](#{next}) work here too, unless bound above.\n"
+                ));
+            }
             out
         })
         .collect();
     sections.join("\n")
+}
+
+/// The name of the key context that `context` falls through to.
+fn fallback(context: &str) -> Option<&'static str> {
+    context
+        .parse::<codeless_keymap::Context>()
+        .ok()?
+        .fallback()
+        .map(codeless_keymap::Context::name)
 }
 
 /// `text` as a markdown code span that shows it literally, on one line:
@@ -277,18 +303,18 @@ mod tests {
             sections[0].entries,
             [
                 Entry {
-                    keys: vec!["j".into(), "down".into()],
-                    command: "view.scroll unit=line".into(),
-                    origins: vec!["profile:vi".into(), "base".into()],
-                    label: None,
-                    summary: Some("Scrolls the view.".into()),
-                },
-                Entry {
                     keys: vec!["f1".into()],
                     command: "pane.toggle name=toc".into(),
                     origins: vec!["base".into()],
                     label: None,
                     summary: Some("Opens or closes a pane".into()),
+                },
+                Entry {
+                    keys: vec!["j".into(), "down".into()],
+                    command: "view.scroll unit=line".into(),
+                    origins: vec!["profile:vi".into(), "base".into()],
+                    label: None,
+                    summary: Some("Scrolls the view.".into()),
                 },
             ]
         );

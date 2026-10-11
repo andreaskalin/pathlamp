@@ -404,10 +404,18 @@ fn markdown_significant_characters_in_keys_and_commands_show_literally() {
         assert!(code.iter().any(|c| c == command), "{command:?} in {code:?}");
     }
     let blocks = call(&mut session, "doc.blocks", json!({}))["blocks"].clone();
-    for kind in ["emphasis", "link", "image"] {
+    for kind in ["emphasis", "image"] {
         let mut found = Vec::new();
         spans(&blocks, kind, &mut found);
         assert_eq!(found, Vec::<String>::new(), "{kind}");
+    }
+    let links = call(&mut session, "doc.links", json!({}))["links"].clone();
+    for link in links.as_array().unwrap() {
+        let target = link["target"].as_str().unwrap();
+        assert!(
+            target.starts_with('#'),
+            "only the help's own links: {target}"
+        );
     }
     let mut strong = Vec::new();
     spans(&blocks, "strong", &mut strong);
@@ -925,12 +933,12 @@ fn the_entries_of_every_section_are_in_case_insensitive_order_of_their_first_key
         let mut sorted = firsts.clone();
         sorted.sort_by_key(|key| (key.to_lowercase(), key.to_string()));
         assert_eq!(firsts, sorted, "{context}");
-        together |= context == "toc"
+        together |= context == "document"
             && firsts
                 .windows(2)
                 .any(|pair| pair[0].eq_ignore_ascii_case(pair[1]));
     }
-    assert!(together, "t and T stand together in the toc section");
+    assert!(together, "t and T stand together in the document section");
 }
 
 #[test]

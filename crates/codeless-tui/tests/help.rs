@@ -275,7 +275,11 @@ fn paging_down_reaches_the_end_of_the_last_entry() {
         let end = squeezed(&rows(&mut view).join("\n"));
         let tail = squeezed(&shown(&last));
         let tail = &tail[tail.len().saturating_sub(30)..];
-        assert!(end.ends_with(tail), "{width} columns: {tail} at {end}");
+        let closing = squeezed("The keys of document work here too, unless bound above.");
+        assert!(
+            end.ends_with(&format!("{tail}{closing}")),
+            "{width} columns: {tail} at {end}"
+        );
     }
 }
 
@@ -288,7 +292,7 @@ fn a_literal_entry_shows_both_keys_of_an_alias_the_command_and_the_summary() {
     assert!(
         shown
             .iter()
-            .any(|row| row.contains("f1, g ? - help.open - Generates the help")),
+            .any(|row| row.contains("f1, g ? - help - help.open - Generates the help")),
         "{shown:#?}"
     );
 }
@@ -493,7 +497,7 @@ fn opening_help_again_shows_a_rebound_key() {
     assert!(
         shown
             .iter()
-            .any(|row| row.contains("n, z - search.next - ")),
+            .any(|row| row.contains("n, z - next match - search.next - ")),
         "{shown:#?}"
     );
 }
@@ -858,7 +862,7 @@ fn search(view: &mut EventLoop, text: &str) -> Vec<u64> {
 }
 
 #[test]
-fn slash_finds_a_label_on_the_sheet_and_a_command_name_in_the_reference() {
+fn slash_finds_a_label_on_the_sheet_and_in_the_reference_and_a_command_name_in_the_reference() {
     let mut view = viewing_sized(80, 24);
     key(&mut view, "f1");
     let reference = ok(&mut view, "doc.text", json!({}))["text"]
@@ -869,8 +873,9 @@ fn slash_finds_a_label_on_the_sheet_and_a_command_name_in_the_reference() {
         .unwrap() as u64
         + 1;
     let label = search(&mut view, "half page down");
-    assert_eq!(label.len(), 1, "{label:?}");
+    assert_eq!(label.len(), 2, "{label:?}");
     assert!(label[0] < reference, "on the sheet");
+    assert!(label[1] > reference, "in the reference");
     assert!(in_help(&mut view));
     assert!(rows(&mut view).join("\n").contains("half page down"));
     let command = search(&mut view, "view.scroll unit=half_page count=-1");
