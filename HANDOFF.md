@@ -658,6 +658,18 @@ word does nothing, wrapped table cells walked in drawn order, a text
 `value` for `line`/`percent` is now `view.bad_value`). Next in tui 11,
 in order: cursor-select, cursor-placement.
 
+**core 4 gained two tooling cleanups, asked for by Andreas, both
+merged and ticked (2026-10-11):** `cargo xtask red` writes
+`target/xtask-red.pid` and a new run clears the leftovers of a dead
+run by itself (it refuses only while that process lives, asked with
+`kill -0`), so the `rm -rf target/xtask-red && git worktree prune`
+ritual is gone; and `xtask/src/licences.rs` reads `cargo metadata`
+with `serde_json` (335 lines to 139). Andreas on asking first: small
+cleanups already listed here as wrinkles could have been started and
+reported; he was asked whether to make that a standing rule and had
+not answered. A brief for an agent must forbid `pkill -f`: one killed
+by name across worktrees today.
+
 **Next (2026-10-11):** everything left in phase 3 waits for Andreas:
 two decisions for tui 5 (how the mouse toggle is
 expressed: `term.mouse toggle=true` and one key, `M` proposed, or two

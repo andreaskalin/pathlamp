@@ -29,15 +29,15 @@ hand before every rerun.
 
 ## Acceptance criteria
 
-- [ ] With `target/xtask-red` left by a run that is no longer alive
+- [x] With `target/xtask-red` left by a run that is no longer alive
       (a pid file naming a dead process, and the same with no pid
       file), `cargo xtask red <range>` starts, checks the range and
       leaves nothing behind.
-- [ ] With a pid file naming a live process, it refuses, names the
+- [x] With a pid file naming a live process, it refuses, names the
       process id, and removes nothing.
-- [ ] A run that passes and a run that fails both leave no worktree,
+- [x] A run that passes and a run that fails both leave no worktree,
       no entry in `git worktree list` and no pid file.
-- [ ] The module comment and `docs/execution-guide.md` no longer tell
+- [x] The module comment and `docs/execution-guide.md` no longer tell
       the reader to clean up by hand.
 
 ## Execution notes
