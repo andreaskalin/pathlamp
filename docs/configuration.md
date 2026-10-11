@@ -230,10 +230,23 @@ mode's: the keys are the document's (the `select` context), so `j` and
 it. `V` or `sel.start` on it enters the mode with the selection as it
 is and the cursor at its end.
 
-Opening the prompt, giving a pane the focus and a jump (a link, a
-search match, the history, the help) leave the mode too, and end its
-selection. `f1` in the mode opens the help with the mode's keys first.
-Your own bindings for the mode go under `[keys.cursor]`.
+A search keeps the mode, and takes the cursor along. `/` and `?` open
+the search prompt, where typing is typing: the cursor stays where it
+was, and the view shows the match as it does outside the mode. `enter`
+puts the cursor on the first character of the match (with a selection
+anchored, its other end goes there too, so `/`, a word, `enter`, `y`
+copies from the anchor to the word), `n` and `N` go on to the next and
+the previous match, and `esc` puts the cursor and the view back. The
+view scrolls only when the match is off the screen. The status line
+shows the prompt while it is open, not the word `cursor`. The same keys
+do this in every profile, since no profile's `cursor` context binds `/`,
+`?`, `n` or `N`.
+
+Opening the command prompt, a prompt of a pane, giving a pane the focus
+and a jump that is no search (a link, a mark, the history, the help)
+leave the mode, and end its selection. `f1` in the mode opens the help
+with the mode's keys first. Your own bindings for the mode go under
+`[keys.cursor]`.
 
 ## Mouse
 

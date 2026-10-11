@@ -50,3 +50,37 @@ away without leaving the mode.
   view.cursor).
 * **Depends on:** rows-and-cursor.
 * **Model:** sonnet.
+
+As built:
+
+* A search within the document is told from other jumps in
+  `view::follow` by what it did to the history (`search_mode::classify`):
+  `search.update`, `search.next`, `search.prev` and a cancel move the
+  location with no history entry, where a link, `nav.back`, a mark and
+  `nav.goto` push or step one. Accepting is the one search that pushes
+  an entry, so `prompt/search.rs` flags it (`PromptState::searched`,
+  taken by `prompt::take_searched`). A search run as a command
+  (`search.next` through `ctl`) is told apart by the history alone; a
+  bare `search.start` and `search.accept` through `ctl`, with no
+  prompt, are a jump and leave the mode.
+* The prompt: `column::leave_unfocused` asks `prompt::leaves_cursor_mode`,
+  which is any open prompt but the search prompt. The `cursor` context
+  stays under the `prompt` context, which wins while the prompt is open.
+* Landing (`DocView::land`, called from `follow` after `show_line`): on
+  `n`, `N` and accept the column cursor is placed with `place_column` on
+  the line and column of the location; while the line is typed, and
+  after a cancel (the location is the one saved with its view), it is
+  placed on the offset it had. The selection is not touched, so its
+  free end follows the cursor as for any motion. The top of the view is
+  the one before when the match's row was in it, else the one the
+  search sets outside the mode (the match's line at the top).
+* While the line is typed the column cursor is drawn at its place when
+  that row is still on the screen the search scrolled to; when the
+  search scrolled it away, the cursor is drawn on the row the view
+  keeps in range (`settle`), at the same column, and comes back on
+  cancel. The prompt takes the whole status row, so the word `cursor`
+  is not shown while it is open.
+* Profiles: `/`, `?`, `n`, `N` are the `document` context's in less, vi
+  and emacs alike, and none of the three `cursor` contexts binds them
+  (or `ctrl-s`/`ctrl-r`), so they fall through unchanged.
+* Tests: `tests/cursor_search.rs`. No existing test needed changing.
