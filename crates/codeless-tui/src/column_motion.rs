@@ -245,12 +245,16 @@ impl<'a> Walk<'a> {
             self.at = at;
             return self.here();
         }
-        let mut index = self.index;
+        let mut beyond = if forward {
+            self.index + 1..self.view.layout.lines.len()
+        } else {
+            0..self.index
+        };
         loop {
-            index = if forward {
-                Some(index + 1).filter(|&next| next < self.view.layout.lines.len())?
+            let index = if forward {
+                beyond.next()?
             } else {
-                index.checked_sub(1)?
+                beyond.next_back()?
             };
             let row = self.view.spots(index);
             if let Some(last) = row.len().checked_sub(1) {

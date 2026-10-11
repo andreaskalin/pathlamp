@@ -254,3 +254,15 @@ fn a_word_drawn_over_two_rows_is_one_word_and_words_wrapped_at_a_space_are_two()
     place(&mut view, 3, 22);
     assert_eq!(prev(&mut view, "word"), (3, 21), "the row's first e");
 }
+
+/// A zero-width space is drawn in no cell: the place after it shows its
+/// own character, which is what is found and what makes the word.
+#[test]
+fn a_place_after_a_zero_width_character_shows_its_own_character() {
+    let mut view = selecting("ab\u{200b}cd ef\n", "zero.md", 40, 8);
+    assert_eq!(place(&mut view, 1, 1), (1, 1));
+    assert_eq!(seek(&mut view, "find", "c", "next", 1), (1, 4));
+    assert_eq!(place(&mut view, 1, 1), (1, 1));
+    assert_eq!(next(&mut view, "word_end"), (1, 5), "abcd is one word");
+    assert_eq!(next(&mut view, "word"), (1, 7));
+}
