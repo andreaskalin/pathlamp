@@ -127,28 +127,28 @@ As built:
 
 ## Acceptance criteria
 
-- [ ] `V` on a row of a joined paragraph selects exactly that row
+- [x] `V` on a row of a joined paragraph selects exactly that row
       (`sel.get`'s text is what the row shows, by `doc.text`); each
       `j` adds exactly one row and each `k` takes one back; the
       highlight covers whole rows and nothing else.
-- [ ] While rows are added with `j` from the middle of the screen, the
+- [x] While rows are added with `j` from the middle of the screen, the
       screen row the selection started on does not change
       (`view.info`'s top is constant) until the cursor would pass the
       last row of the view; then the view moves by one row per `j`.
-- [ ] A triple click selects the row clicked, in a joined paragraph,
+- [x] A triple click selects the row clicked, in a joined paragraph,
       a wrapped code line and a table row.
-- [ ] `0` and `$` in the mode go to the first and last character of
+- [x] `0` and `$` in the mode go to the first and last character of
       the cursor's row; `f`/`t` do not leave the row.
-- [ ] `view.goto target=row` keeps the sticky column over rows of
+- [x] `view.goto target=row` keeps the sticky column over rows of
       different lengths and over an empty line, where the cursor is
       drawn as one cell; with the column off it is 1002
       `view.no_column`.
-- [ ] `h l w b e` at the edges of the view scroll by what brings the
+- [x] `h l w b e` at the edges of the view scroll by what brings the
       cursor back and no more; entering the mode with `v` or `V`
       leaves `view.info`'s top as it was.
-- [ ] Outside the mode `j`, `k` and a mouse selection behave as
+- [x] Outside the mode `j`, `k` and a mouse selection behave as
       before (the pager's tests pass untouched).
-- [ ] Property test: for any document, width and sequence of the
+- [x] Property test: for any document, width and sequence of the
       mode's motions, the cursor's cell is inside the view after every
       step, and the view's top changes only on a step whose cursor
       would otherwise have been outside it.
