@@ -24,7 +24,11 @@
 //!   offset is the same character, at whatever column it has then.
 //! * **Nothing drawn.** A line with no place (an empty line, a rule, a
 //!   frame row) has no column: the cursor is at the start of its source
-//!   line, column 1, and no cell is drawn for it.
+//!   line, column 1. On an empty line ([`DocView::empty_row`]) one cell
+//!   is drawn as the cursor, where the line's text would start
+//!   ([`DocView::empty_col`]), so that the cursor is seen wherever the
+//!   motion by rows puts it; on a rule and a frame row, which that
+//!   motion steps over, none is.
 //! * **Columns** are counted in characters (Unicode scalar values) of
 //!   the source line, from 1, as the selection counts them.
 //!
@@ -54,7 +58,7 @@ use serde::{Deserialize, Serialize};
 use crate::motion::first_layout_line;
 use crate::mouse::markup_only;
 use crate::style::{cell_style, overlaid, theme_style};
-use crate::view::{DocView, ViewState};
+use crate::view::{DocView, ViewState, run_width};
 
 /// Where the column cursor stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,6 +108,33 @@ impl DocView {
             Some(!marks && self.places(index).next().is_none() && !drawn)
         };
         found().unwrap_or(false)
+    }
+
+    /// The display column the cursor is drawn in on the empty line
+    /// `index`. A line that draws nothing has it in its first column.
+    /// One that draws its block's bars has it where the nearest line of
+    /// the block that has a place starts its text (a code block's lines
+    /// start after the frame and the gutter), else after the bars it
+    /// starts with (a quote's).
+    fn empty_col(&self, index: usize) -> usize {
+        let lines = &self.layout.lines;
+        let Some(line) = lines.get(index).filter(|line| !line.runs.is_empty()) else {
+            return 0;
+        };
+        let of_block = |i: &usize| lines[*i].block == line.block;
+        let above = (0..index).rev().take_while(of_block);
+        let below = (index + 1..lines.len()).take_while(of_block);
+        let text = above.chain(below).find_map(|i| self.places(i).next());
+        text.map_or_else(
+            || {
+                let bars = line
+                    .runs
+                    .iter()
+                    .take_while(|run| matches!(run.class.as_str(), "code.frame" | "quote.bar"));
+                bars.map(run_width).sum()
+            },
+            |unit| unit.col,
+        )
     }
 
     /// Whether the column cursor may stand on layout line `index`, for
@@ -358,28 +389,34 @@ pub(crate) fn leave_unfocused(session: &mut codeless_core::Session) {
 /// Draws the column cursor over the document rows already in `buffer`:
 /// the document starts at column `left`, `rows` rows from row 0. The
 /// cells of the unit the cursor is on get the `cursor` overlay of the
-/// theme (reverse) on top of the style they have. A cell that is
+/// theme (reverse) on top of the style they have, and so does the one
+/// cell that stands for the cursor on an empty line. A cell that is
 /// reversed already, by a search mark or the selection, would not show
 /// it: there the cell stays reversed and its underline and its bold are
 /// flipped, the bold for a terminal that draws no underline.
 pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16) {
-    let Some(place) = view.area().column_place().filter(|place| place.drawn) else {
+    let area = view.area();
+    let Some(place) = area.column_place() else {
         return;
     };
     let overlay = view.theme.resolve("cursor");
-    crate::search_marks::paint_cells(
-        view,
-        buffer,
-        left,
-        rows,
-        |offset| offset == place.offset,
-        |cell| {
-            let reversed = cell.modifier.contains(Modifier::REVERSED);
-            cell.set_style(cell_style(&overlaid(theme_style(cell), &overlay)));
-            if reversed && overlay.reverse {
-                cell.modifier
-                    .toggle(Modifier::BOLD.union(Modifier::UNDERLINED));
-            }
-        },
-    );
+    let lit = |cell: &mut ratatui::buffer::Cell| {
+        let reversed = cell.modifier.contains(Modifier::REVERSED);
+        cell.set_style(cell_style(&overlaid(theme_style(cell), &overlay)));
+        if reversed && overlay.reverse {
+            cell.modifier
+                .toggle(Modifier::BOLD.union(Modifier::UNDERLINED));
+        }
+    };
+    if place.drawn {
+        let shows = |offset| offset == place.offset;
+        crate::search_marks::paint_cells(view, buffer, left, rows, shows, lit);
+    } else if area.empty_row(area.cursor) {
+        let x = u16::try_from(area.empty_col(area.cursor)).ok();
+        let y = area.cursor.checked_sub(area.top).map(u16::try_from);
+        let cell = x.zip(y.and_then(Result::ok)).filter(|&(_, y)| y < rows);
+        if let Some(cell) = cell.and_then(|(x, y)| buffer.cell_mut((left.saturating_add(x), y))) {
+            lit(cell);
+        }
+    }
 }
