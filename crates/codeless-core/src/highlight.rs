@@ -268,3 +268,63 @@ fn code_blocks<'a>(blocks: &'a [Block], out: &mut Vec<&'a Block>) {
         code_blocks(&block.children, out);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use codeless_highlight::Highlighted;
+
+    use super::*;
+
+    /// A highlighter that classes nothing and counts the lines it is given.
+    #[derive(Default)]
+    struct Counting {
+        lines: Cell<usize>,
+    }
+
+    impl Highlighter for Counting {
+        type State = ();
+
+        fn highlight(&self, _: LanguageId, _: &str, _: Option<&()>) -> Highlighted<Self::State> {
+            self.lines.set(self.lines.get() + 1);
+            Highlighted {
+                spans: Vec::new(),
+                state: (),
+            }
+        }
+    }
+
+    const LINES: usize = 12_000;
+
+    fn source(lines: usize) -> Document {
+        let text: String = (0..lines).map(|i| format!("let x{i} = {i};\n")).collect();
+        codeless_source::parse(
+            "big.rs",
+            codeless_text::TextStore::from_bytes(text.as_bytes()),
+        )
+    }
+
+    /// A chunk far down a large file is reached from the nearest
+    /// checkpoint: parsing every chunk, the one at the end first, takes
+    /// each line once, not once per chunk plus the lines before it.
+    #[test]
+    fn a_chunk_far_down_a_large_source_file_starts_from_the_nearest_checkpoint() {
+        let document = source(LINES);
+        let counting = Counting::default();
+        let mut order = Vec::new();
+        let highlighted =
+            highlight_chunks(&counting, &document, Some(LINES - 10..LINES), |doc, _| {
+                order.push(doc.start);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(highlighted, LINES);
+        assert_eq!(
+            order[0],
+            LINES - CHECKPOINT_INTERVAL + 1,
+            "the viewport first"
+        );
+        assert_eq!(counting.lines.get(), LINES, "each line parsed once");
+    }
+}
