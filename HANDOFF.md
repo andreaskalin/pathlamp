@@ -451,8 +451,14 @@ it then. The contracts for it are written: `docs/decisions.md`, P43
 `help` where `q` and the help keys are `nav.back`, `help` no longer a
 pane, `keys.effective` with `label` and `group`).
 
-**tui 9: all six stories merged and ticked (2026-10-10); waits for its
-demo.** prompt-cursor, search-clear-keys, key-labels, help-readable,
+**tui 9 is done: demoed by Andreas and ticked (2026-10-11).** He
+decided: `G` keeps "go to line"; `T` keeps "show contents" (the sheet
+needs brief labels; the difference from `t` is focus); `x` stays on
+the sheet; `esc` does not leave the help (it does not close a pane
+either); the emacs sheet not fitting 80x24 is accepted. Offered and
+not taken: a "reference only" flag in `labels.toml`; the client giving
+its column count on the first `help.open`, so the help is generated
+once. All six stories were merged and ticked 2026-10-10: prompt-cursor, search-clear-keys, key-labels, help-readable,
 stale-search-marks (a search belongs to the document it ran in:
 `Open.searched`, by path and revision), key-sheet. For the demo and
 after it:
@@ -515,42 +521,19 @@ mouse-release-ui: the status-line indicator (`mouse`, `mouse off`,
 and ticked (how it was built and its decisions are in the story file:
 a click in a pane selects and focuses, it does not open; the wheel
 scrolls what is under the pointer; clicks are ignored while the prompt,
-the hints, a question or a selection is active). **mouse-selection is implemented but not verified or merged**
-(checkpoint at shutdown, 2026-10-10): branch `tui/m5-mouse-selection`
-at `b8e5d69`, worktree `../codeless-wt/mouse-selection`, clean, nothing
-uncommitted. Split roles; the red tests were checked red by the
-orchestrator. The implementing agent was stopped by the orchestrator
-while running its final verification; **no verification result exists
-for the current tip**. What is on the branch: the terminal layer
-reports each motion with the button held (`MouseEvent::Motion`);
-`mouse::drag_range` gives a drag's range, the characters at both its
-ends included, by the selection's own cluster rule (the test author had
-it exclusive; the orchestrator changed it); motion is `sel.set`,
-release is `sel.set` and `sel.yank target=selection`, a click with a
-selection active is `sel.clear`. Five given tests could not pass under
-any implementation and were corrected by the implementer on the
-orchestrator's ruling, in commit `e12ff18`, **whose diff the
-orchestrator has not yet read** (a count 3 to 4 in
-`codeless-term/tests/mouse.rs`; the `highlight` helper restricted to
-document rows; a needle that was off screen; the text a drag from
-inside a link copies, `go](other.md) and w`, the source slice; the
-robustness property comparing with the current document). After that
-the orchestrator asked for three behaviour points, red first: a drag
-from the document focuses it (done, `fe3372d`, `b8e5d69`); a separator
-at an end of a drag is the character on the pointer's side (done,
-`298b90b`, `b8e5d69`); **a drag ending on a code fence's frame row
-must take no backtick: no commit names it, check whether `b8e5d69`
-covers it and ask for it if not**. To finish: read `e12ff18` line by
-line against the five points; check that no other given test file
-changed (`git diff --stat 6a699f8..HEAD` on the test files listed in
-the red commits); rebase on `main`; `cargo fmt --check`; `rm -rf
-target/xtask-red && git worktree prune`, then `cargo xtask red
-main..tui/m5-mouse-selection`; `cargo xtask ci`; `cargo xtask stress`;
-`PROPTEST_CASES=1000` on `mouse_select_property`, `mouse_select_robust`
-and `mouse_nav_inert`; `cargo mutants --in-diff` on
-`codeless-tui/src/mouse.rs`, `selection.rs` and
-`codeless-term/src/input/mouse.rs`; then merge, tick, remove the
-worktree. For Andreas at the demo: a selection is a range of the
+the hints, a question or a selection is active). **mouse-selection merged and ticked** (2026-10-11, split
+roles; how it was built is in the story file). A drag selects from the
+press cell to the pointer, both characters included, and copies on
+release; a click with a selection active clears it. Found on resuming:
+a drag that ended on the top or bottom of a code block's frame took a
+backtick or the whole fence, and on a table's rule a character of the
+rule; such a row now stands for the nearest row with text on the drag's
+side, and `mouse::source_offset` gives `None` for its cells. Mutants on
+the diff: 74, one survivor, removed as redundant code. The first CI
+run failed on a flake in older code, fixed: `codeless-platform`'s
+`clipboard_command` test of a missing program forked without the
+file's serial lock (6 of 300 runs failed, then none).
+For Andreas at the demo: a selection is a range of the
 source, so a drag from inside a link's text copies the markup between
 its ends (as a selection of bold text copies `**bold**`); whether a
 copy should be the rendered text is a design question.
@@ -593,21 +576,18 @@ git worktree entry when killed: `rm -rf target/xtask-red && git
 worktree prune`, and run it alone, not chained. An agent that waits
 with `pgrep -f "cargo test"` never returns while other agents test.
 
-**Next (end of the 2026-10-10 session):** verify and merge
-mouse-selection (above). Then everything left in phase 3 waits for
-Andreas: the demos of tui 9 and core 5; the real-chain checklist of
-term 3 (with the et environment check); two decisions for tui 5 (how
-the mouse toggle is expressed: `term.mouse toggle=true` and one key,
-`M` proposed, or two keys; whether to add a cursor column, without
-which a keyboard selection is line by line) and then its demo on the
-real chain; a review of the decisions the orchestrator took alone
-today (P43, P44, and the "As built" bullets in the story files of
-tui 9, term 3 and tui 5), among them the labels in
-`profiles/labels.toml`, the limits of core 5, the inclusive drag, and
-the status line giving a message two thirds of the row. `main` is
-about 200 commits ahead of `origin/main`; Andreas pushes. All seven
-bugs found today in older code are fixed and ticked. Phase 4 has not
-started.
+**Next (2026-10-11):** everything left in phase 3 waits for Andreas:
+the demo of core 5; the real-chain checklist of term 3 (with the et
+environment check); two decisions for tui 5 (how the mouse toggle is
+expressed: `term.mouse toggle=true` and one key, `M` proposed, or two
+keys; whether to add a cursor column, without which a keyboard
+selection is line by line), then its last story mouse-release-ui and
+its demo on the real chain; a review of the decisions the orchestrator
+took alone on 2026-10-10 (P43, P44, and the "As built" bullets in the
+story files of term 3 and tui 5), among them the limits of core 5, the
+inclusive drag, and the status line giving a message two thirds of the
+row. `main` is over 200 commits ahead of `origin/main`; Andreas
+pushes. Phase 4 has not started.
 
 Standing items:
 
