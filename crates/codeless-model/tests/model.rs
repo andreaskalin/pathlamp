@@ -597,3 +597,27 @@ fn the_json_schema_of_a_block_describes_guarded() {
     let schema = serde_json::to_value(schemars::schema_for!(Block)).unwrap();
     assert!(schema["properties"]["guarded"].is_object());
 }
+
+#[test]
+fn a_document_says_its_tab_width_in_the_json_only_when_it_has_one() {
+    let text = TextStore::from_bytes(b"\tx\n");
+    let mut document = Document::from_text("a.go", text);
+    assert_eq!(document.tab_width, None);
+    let json = serde_json::to_value(&document).unwrap();
+    assert!(json.as_object().unwrap().get("tab_width").is_none());
+    document.tab_width = Some(2);
+    let json = serde_json::to_value(&document).unwrap();
+    assert_eq!(json["tab_width"], 2);
+    let back: Document = serde_json::from_value(json).unwrap();
+    assert_eq!(back, document);
+}
+
+#[test]
+fn the_json_schema_of_a_document_gives_tab_width_from_1_to_16() {
+    let schema = serde_json::to_value(schemars::schema_for!(Document)).unwrap();
+    let tab_width = &schema["properties"]["tab_width"];
+    assert_eq!(tab_width["minimum"], 1, "{tab_width}");
+    assert_eq!(tab_width["maximum"], 16, "{tab_width}");
+    let required = schema["required"].as_array().unwrap();
+    assert!(!required.contains(&json!("tab_width")));
+}

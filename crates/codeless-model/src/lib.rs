@@ -53,6 +53,9 @@ pub struct Document {
     /// other kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// The tab width the file's `.editorconfig` gives it.
+    #[serde(skip)]
+    pub tab_width: Option<u8>,
 }
 
 /// The revision a freshly built document starts at.
@@ -79,6 +82,7 @@ impl Document {
             blocks,
             front_matter: None,
             language: None,
+            tab_width: None,
         }
     }
 
