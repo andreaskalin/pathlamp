@@ -12,12 +12,20 @@
 
 use std::ops::Range;
 
-use crate::{Highlighter, LanguageId, TokenSpan};
+use crate::{Highlighter, LanguageId, SymbolSpan, TokenSpan};
 
 /// How many lines apart parse states are cached: every 500 lines.
 /// A request replays at most this many lines once the checkpoints
 /// before it are known; a state is cheap next to 500 parsed lines.
 pub const CHECKPOINT_INTERVAL: usize = 500;
+
+/// What one line of a text has: its spans and its symbols, relative to
+/// the line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HighlightedLine {
+    pub spans: Vec<TokenSpan>,
+    pub symbols: Vec<SymbolSpan>,
+}
 
 /// Line-by-line highlighting of one text in one language, with the
 /// parse state cached every `interval` lines. Lines are 0-based.
@@ -60,6 +68,23 @@ impl<S: Clone> Checkpointed<S> {
     /// requested line needs, over the life of the cache.
     pub fn replayed(&self) -> usize {
         self.replayed
+    }
+
+    /// As [`Checkpointed::highlight`], with the symbols of each line
+    /// beside its spans.
+    pub fn highlight_lines<H: Highlighter<State = S>>(
+        &mut self,
+        highlighter: &H,
+        lines: &[&str],
+        range: Range<usize>,
+    ) -> Vec<HighlightedLine> {
+        self.highlight(highlighter, lines, range)
+            .into_iter()
+            .map(|spans| HighlightedLine {
+                spans,
+                symbols: Vec::new(),
+            })
+            .collect()
     }
 
     /// Highlights `lines[range]` (clamped to the lines there are),

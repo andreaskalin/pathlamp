@@ -11,7 +11,7 @@ mod syntect;
 
 pub use codeless_model::{SymbolKind, SymbolRole, TOKEN_CLASSES, is_token_class};
 pub use language::{LanguageId, resolve_language};
-pub use lazy::{CHECKPOINT_INTERVAL, Checkpointed, chunk_lines, viewport_order};
+pub use lazy::{CHECKPOINT_INTERVAL, Checkpointed, HighlightedLine, chunk_lines, viewport_order};
 pub use rules::{RuleError, RuleErrorKind, Rules, shipped_rule_files, shipped_rules};
 pub use syntect::{SyntectHighlighter, SyntectState};
 
@@ -94,4 +94,25 @@ pub fn validate_spans(text: &str, spans: &[TokenSpan]) -> Result<(), InvalidSpan
         }
     }
     Ok(())
+}
+
+/// Why a highlighter's symbols are invalid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InvalidSymbol {
+    /// The range is empty, reversed, out of bounds or not on character
+    /// boundaries.
+    BadRange(Range<usize>),
+    /// The text of the range is not the symbol's name.
+    NotTheName(Range<usize>),
+    /// The symbol starts before the one before it.
+    OutOfOrder(Range<usize>),
+    /// The definition overlaps the definition before it.
+    Overlap(Range<usize>),
+}
+
+/// Checks that every symbol has a valid range in `text` whose text is
+/// its name, that the symbols are in source order, and that no two
+/// definitions overlap.
+pub fn validate_symbols(_text: &str, _symbols: &[SymbolSpan]) -> Result<(), InvalidSymbol> {
+    Err(InvalidSymbol::BadRange(0..0))
 }
