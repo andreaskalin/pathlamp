@@ -759,6 +759,11 @@ built". To know:
   markdown 5's large-files story; it is not a matter of long lines.
 * The repository has an `.editorconfig` (`root = true`, no section),
   so no fixture reads one from above it.
+* Still open from 2026-10-11, not planned: `fs.classify` calls an
+  unknown extension `text` while it opens as `source`; a far jump
+  inside one very long code block colours late (the job starts at the
+  block's first line); the viewer's wake-up borrows
+  `Event::JobFinished`.
 * `python3 plan/check.py .` checks the plan tree (links, totals,
   sections, a model per story); the script the earlier handoff
   mentions was never in the repository.
