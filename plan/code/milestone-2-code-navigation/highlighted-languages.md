@@ -43,22 +43,22 @@ them at all.
 
 ## Acceptance criteria
 
-- [ ] For every `(extension, language)` row of `detect_language`'s
+- [x] For every `(extension, language)` row of `detect_language`'s
       table whose language two-face has a syntax for, highlighting a
       small fixture of that language gives at least one `token.*`
       span; a test iterates the table and lists the languages that
       resolve to `None`, which must equal a fixed expected list
       (recorded in "As built").
-- [ ] A C# fixture, a Julia fixture, a Kotlin fixture and an awk
+- [x] A C# fixture, a Julia fixture, a Kotlin fixture and an awk
       fixture each get `token.keyword` and `token.comment` spans at
       hand-checked ranges.
-- [ ] `resolve_language("rust")`, `("rs")`, `("c++")`, `("sh")` and
+- [x] `resolve_language("rust")`, `("rs")`, `("c++")`, `("sh")` and
       `("python3")` resolve as before (the alias table's tests pass
       untouched).
-- [ ] `codeless render --color always` of the C# fixture colours its
+- [x] `codeless render --color always` of the C# fixture colours its
       keywords; `codeless run doc.parse path=x.jl` reports `language:
       julia`.
-- [ ] Property test: for any string, `resolve_language` returns either
+- [x] Property test: for any string, `resolve_language` returns either
       `None` or an id that resolves to the same id again (resolution
       is idempotent), and never panics.
 
@@ -70,3 +70,31 @@ them at all.
   highlighting job, cover more languages).
 * **Depends on:** none.
 * **Model:** sonnet.
+
+## As built (2026-10-12)
+
+* **The languages are listed twice, against the refinement.**
+  `resolve_language` did not come to ask the syntax set: a
+  `LanguageId` holds a `&'static str`, and `codeless-highlight` cannot
+  see `detect_language`'s table (the crates do not depend on each
+  other). The alias table in `language.rs` gained thirty rows, the
+  detected names, and `syntax_for` three tokens (`csharp` → `cs`,
+  `batch` → `bat`, `scheme` → `scm`). A test in `codeless-core`, which
+  sees both crates, reads `detect.rs`'s table and fails when a
+  detected language has no sample or the lists below change. Accepted
+  by the orchestrator. What it leaves: a language neither table names
+  needs a rebuild, whatever syntax or rule file exists; `user-rules`
+  has to say so or lift it.
+* Detected and without a syntax (plain text): `powershell` only.
+  With a syntax and no `token.*` span: `diff`, whose scopes are
+  `markup.*`, which the class table leaves plain; the first
+  criterion is wrong for it as written.
+* awk's `BEGIN` is `token.constant` (the syntax says
+  `constant.language`); `print` is its keyword.
+* `detect_language` names `.jl`, `.awk`, `.lisp`, `.el`, `.cl`,
+  `.scm`, `.ss`. `highlight_source.rs`'s unknown language is now
+  `a.ps1`; Lua is coloured.
+* Walked through by the orchestrator: C#, Julia, awk and Lua are
+  coloured in `render --color` and in the viewer. Mutants on the
+  diff: the change is a table; one mutant, not viable.
+
