@@ -70,23 +70,6 @@ impl<S: Clone> Checkpointed<S> {
         self.replayed
     }
 
-    /// As [`Checkpointed::highlight`], with the symbols of each line
-    /// beside its spans.
-    pub fn highlight_lines<H: Highlighter<State = S>>(
-        &mut self,
-        highlighter: &H,
-        lines: &[&str],
-        range: Range<usize>,
-    ) -> Vec<HighlightedLine> {
-        self.highlight(highlighter, lines, range)
-            .into_iter()
-            .map(|spans| HighlightedLine {
-                spans,
-                symbols: Vec::new(),
-            })
-            .collect()
-    }
-
     /// Highlights `lines[range]` (clamped to the lines there are),
     /// resuming from the nearest known checkpoint at or before
     /// `range.start`: one list of spans per line, relative to the line.
@@ -97,6 +80,21 @@ impl<S: Clone> Checkpointed<S> {
         lines: &[&str],
         range: Range<usize>,
     ) -> Vec<Vec<TokenSpan>> {
+        self.highlight_lines(highlighter, lines, range)
+            .into_iter()
+            .map(|line| line.spans)
+            .collect()
+    }
+
+    /// As [`Checkpointed::highlight`], with the symbols of each line
+    /// beside its spans. A name never crosses a line, so the symbols
+    /// are those of the text highlighted whole.
+    pub fn highlight_lines<H: Highlighter<State = S>>(
+        &mut self,
+        highlighter: &H,
+        lines: &[&str],
+        range: Range<usize>,
+    ) -> Vec<HighlightedLine> {
         let end = range.end.min(lines.len());
         if range.start >= end {
             return Vec::new();
@@ -114,7 +112,10 @@ impl<S: Clone> Checkpointed<S> {
             if at < range.start {
                 self.replayed += 1;
             } else {
-                out.push(highlighted.spans);
+                out.push(HighlightedLine {
+                    spans: highlighted.spans,
+                    symbols: highlighted.symbols,
+                });
             }
             let next = at + 1;
             if next.is_multiple_of(self.interval) && next / self.interval == self.states.len() + 1 {

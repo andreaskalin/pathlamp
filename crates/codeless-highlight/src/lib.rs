@@ -3,6 +3,11 @@
 //! output. Pure: no I/O, no process-global state; every highlighter
 //! instance owns its own state. Highlighters produce token classes from
 //! the fixed taxonomy (`codeless_model::TOKEN_CLASSES`), never colours.
+//!
+//! The scope tier of symbols lives here too: a highlighter given rule
+//! files ([`Rules`], [`shipped_rules`]) returns the definitions and
+//! references of a text beside its spans, from the same pass. Raw
+//! scopes never leave this crate.
 
 mod language;
 mod lazy;
@@ -113,6 +118,31 @@ pub enum InvalidSymbol {
 /// Checks that every symbol has a valid range in `text` whose text is
 /// its name, that the symbols are in source order, and that no two
 /// definitions overlap.
-pub fn validate_symbols(_text: &str, _symbols: &[SymbolSpan]) -> Result<(), InvalidSymbol> {
-    Err(InvalidSymbol::BadRange(0..0))
+pub fn validate_symbols(text: &str, symbols: &[SymbolSpan]) -> Result<(), InvalidSymbol> {
+    let mut last_start = 0;
+    let mut definitions_end = 0;
+    for symbol in symbols {
+        let r = &symbol.range;
+        let ok = r.start < r.end
+            && r.end <= text.len()
+            && text.is_char_boundary(r.start)
+            && text.is_char_boundary(r.end);
+        if !ok {
+            return Err(InvalidSymbol::BadRange(r.clone()));
+        }
+        if text[r.clone()] != symbol.name {
+            return Err(InvalidSymbol::NotTheName(r.clone()));
+        }
+        if r.start < last_start {
+            return Err(InvalidSymbol::OutOfOrder(r.clone()));
+        }
+        last_start = r.start;
+        if symbol.role == SymbolRole::Definition {
+            if r.start < definitions_end {
+                return Err(InvalidSymbol::Overlap(r.clone()));
+            }
+            definitions_end = r.end;
+        }
+    }
+    Ok(())
 }
