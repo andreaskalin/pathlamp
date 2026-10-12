@@ -6,7 +6,9 @@
 //! Offsets are byte offsets into the *decoded* (lossy UTF-8) text, which
 //! equals the file for valid UTF-8. Each invalid sequence becomes one
 //! U+FFFD, and a [`Replacement`] records its decoded offset together with
-//! the original byte offset and length.
+//! the original byte offset and length. A file declared to be Latin-1
+//! is decoded with [`TextStore::from_latin1`] instead, which replaces
+//! nothing.
 
 mod sanitise;
 mod store;

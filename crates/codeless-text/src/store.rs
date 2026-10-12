@@ -201,9 +201,15 @@ impl TextStore {
         Self::index(text, replacements)
     }
 
-    /// Decode `bytes` as ISO 8859-1 (Latin-1) and build the line index.
+    /// Decode `bytes` as ISO 8859-1 (Latin-1) and build the line index:
+    /// each byte is the code point of the same number, so every byte
+    /// sequence is valid and there are no replacements. A byte from
+    /// 0x80 on is two bytes of the decoded text, which is what offsets
+    /// count; nothing maps them back to the original bytes. The bytes
+    /// 0x80 to 0x9F become the C1 controls, which [`crate::sanitise`]
+    /// replaces like any other.
     pub fn from_latin1(bytes: &[u8]) -> Self {
-        Self::from_bytes(bytes)
+        Self::index(bytes.iter().copied().map(char::from).collect(), Vec::new())
     }
 
     /// Build the line index over already decoded text.
