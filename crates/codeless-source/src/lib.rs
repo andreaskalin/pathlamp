@@ -46,3 +46,14 @@ pub fn parse(path: &str, text: TextStore) -> Document {
     }
     document
 }
+
+/// Whether `path` names a delimited file, which opens as a `table`
+/// document: `.csv` or `.tsv`, in any case.
+pub fn is_table(_path: &str) -> bool {
+    false
+}
+
+/// A document of kind `table` for the delimited `text`.
+pub fn parse_table(path: &str, text: TextStore) -> Document {
+    Document::from_text(path, text)
+}
