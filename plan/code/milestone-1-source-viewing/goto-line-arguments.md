@@ -65,18 +65,18 @@ These rulings replace what the refinement says where they differ.
 
 ## Acceptance criteria
 
-- [ ] `codeless run doc.open path=src/main.rs` composed with the `+120`
+- [x] `codeless run doc.open path=src/main.rs` composed with the `+120`
       argument form (via the binary's argument parser, tested at the
       CLI level) yields a result whose location has `line: 120`.
-- [ ] `file:line:col` given as `src/main.rs:120:5` yields a location
+- [x] `file:line:col` given as `src/main.rs:120:5` yields a location
       with `line: 120, col: 5`.
-- [ ] `+/TODO` on a fixture file with one `TODO` comment on line 42
+- [x] `+/TODO` on a fixture file with one `TODO` comment on line 42
       yields a location at that line; on a fixture with no match, the
       command succeeds and reports no match found, with the location
       at line 1.
-- [ ] `+9999` on a fixture file with 50 lines yields a location at
+- [x] `+9999` on a fixture file with 50 lines yields a location at
       line 50, not an error.
-- [ ] A malformed argument such as `+abc` produces a usage error
+- [x] A malformed argument such as `+abc` produces a usage error
       (exit status 2, per `docs/command-api.md`), not a panic or a
       silent no-op.
 
@@ -87,3 +87,30 @@ These rulings replace what the refinement says where they differ.
   changed).
 * **Depends on:** source-documents.
 * **Model:** haiku.
+
+## As built (2026-10-12)
+
+* `crates/codeless/src/opening.rs`: `parse` tells the arguments apart,
+  `Request::locate` splits a `:LINE[:COL]` suffix with `fs.resolve`
+  unless a file exists under the name as written. The viewer places
+  the view after `doc.open`, before the terminal is entered
+  (`viewer.rs`, `place`): `view.goto target=line`, and for a pattern
+  `text.search mode=regex` first.
+* Rulings of the implementer, kept: `+N` wins over a suffix; more than
+  one `+` argument, more than one FILE or no FILE is a usage error;
+  `+0` is line 1; `+/` with nothing after it is a usage error; a file
+  whose name starts with `+` is written `./+name`; the message for no
+  match is `pattern not found: PATTERN` in the status line.
+* **The column is parsed and not applied** (`FILE:120:5` puts the
+  cursor on line 120): applying it would turn the column cursor on,
+  which is the cursor mode. The criterion's `col: 5` is checked on the
+  parsed target only. For Andreas to revisit with the cursor mode.
+* The criteria that say "`codeless run doc.open` composed with" are
+  checked on the viewer (PTY, `ctl view.info`), as the adjustment
+  says; `doc.open` has no position.
+* `cargo xtask stress` found two races in one new test (a screen read
+  once, and the cursor asked for right after typing); fixed by the
+  orchestrator, then 10 of 10.
+* Walked through by the orchestrator in `tmux`. Mutants on the diff:
+  28, none missed.
+
