@@ -43,6 +43,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 |
 | crossterm | 0.29.0 | MIT |
 | crossterm_winapi | 0.9.1 | MIT |
+| csv-core | 0.1.13 | Unlicense OR MIT |
 | darling | 0.24.1 | MIT |
 | darling_core | 0.24.1 | MIT |
 | darling_macro | 0.24.1 | MIT |
