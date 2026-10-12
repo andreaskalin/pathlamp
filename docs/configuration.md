@@ -605,6 +605,24 @@ numbers are not part of the text: they map to no source position.
 It is off by default; `config.toggle name=view.code_line_numbers` flips
 it in a running viewer, which lays the document out again.
 
+## Long lines
+
+A minified bundle or a one-line data file is not highlighted: a line of
+a source file longer than `source.long_line_threshold` bytes (default
+20 000, at least 1; the line terminator does not count) is shown as
+plain text, and so is a line of a markdown code block that long. The
+highlighter is never given the line, so the file opens at once; the
+lines around it are coloured as usual. In the document model the line's
+block has `"guarded": true`. A project with long lines it still wants
+highlighted raises the option:
+
+```toml
+source.long_line_threshold = 200000
+```
+
+or `--set source.long_line_threshold=200000` for one run. A change made
+with `config.set` applies to the documents opened afterwards.
+
 ## Inspecting
 
 ```bash
