@@ -201,6 +201,11 @@ impl TextStore {
         Self::index(text, replacements)
     }
 
+    /// Decode `bytes` as ISO 8859-1 (Latin-1) and build the line index.
+    pub fn from_latin1(bytes: &[u8]) -> Self {
+        Self::from_bytes(bytes)
+    }
+
     /// Build the line index over already decoded text.
     fn index(text: String, replacements: Vec<Replacement>) -> Self {
         let raw = text.as_bytes();
@@ -420,6 +425,39 @@ mod tests {
     }
 
     #[test]
+    fn latin1_decodes_bytes_that_are_invalid_utf8_without_replacements() {
+        let s = TextStore::from_latin1(b"caf\xe9\r\nna\xefve \xa3\n");
+        assert_eq!(s.text(), "caf\u{e9}\r\nna\u{ef}ve \u{a3}\n");
+        assert!(s.replacements().is_empty());
+        assert_eq!(s.line_count(), 2);
+        assert_eq!(s.line_ending(1), Some(LineEnding::CrLf));
+        assert_eq!(s.line_text(2), Some("na\u{ef}ve \u{a3}"));
+    }
+
+    #[test]
+    fn latin1_offsets_are_into_the_decoded_text() {
+        let s = TextStore::from_latin1(b"\xe9\xe9x\n\xfc");
+        // offsets: é0(2 bytes) é2 x4 \n5 | ü6
+        assert_eq!(
+            s.offset_to_pos(4).unwrap(),
+            Pos {
+                offset: 4,
+                line: 1,
+                col: 3
+            }
+        );
+        assert_eq!(s.pos_to_offset(&PosSpec::at_line_col(2, 1)).unwrap(), 6);
+        assert_eq!(s.offset_to_pos(1), Err(TextError::NotCharBoundary));
+    }
+
+    #[test]
+    fn latin1_c1_bytes_become_c1_code_points_that_sanitising_replaces() {
+        let s = TextStore::from_latin1(b"a\x9b31m\x85\x9cb");
+        assert_eq!(s.text(), "a\u{9b}31m\u{85}\u{9c}b");
+        assert_eq!(crate::sanitise(s.text()), "a\u{fffd}31m\u{fffd}\u{fffd}b");
+    }
+
+    #[test]
     fn decoded_offsets_shift_after_multibyte_replacement() {
         let s = TextStore::from_bytes(b"a\xC0\xAFb\xFFc");
         assert_eq!(s.text(), "a\u{FFFD}\u{FFFD}b\u{FFFD}c");
@@ -582,6 +620,19 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn latin1_decoding_is_lossless(
+            head in proptest::collection::vec(any::<u8>(), 0..64),
+            high in 0x80u8..=0xff,
+            tail in proptest::collection::vec(any::<u8>(), 0..64),
+        ) {
+            let bytes = [head, vec![high], tail].concat();
+            let s = TextStore::from_latin1(&bytes);
+            let back: Vec<u8> = s.text().chars().map(|c| u8::try_from(u32::from(c)).unwrap()).collect();
+            prop_assert_eq!(back, bytes);
+            prop_assert!(s.replacements().is_empty());
+        }
+
         #[test]
         fn round_trip_every_valid_offset(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
             let s = TextStore::from_bytes(&bytes);
