@@ -1,0 +1,118 @@
+//! The rule-file format: what parses, and that a mistake is reported
+//! with the file and the line it is on.
+
+use codeless_highlight::{RuleError, RuleErrorKind, Rules};
+
+/// The example the format is documented by.
+const EXAMPLE: &str = r#"# rules/rust.toml: what a definition and a reference look like in
+# the scopes of the Rust syntax.
+[[definition]]
+scope = "entity.name.function"
+kind = "function"
+
+[[definition]]
+scope = "entity.name.struct"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.type"
+kind = "type"
+within = ["meta.type"]          # only with one of these on the stack
+
+[[reference]]
+scope = "variable.function"
+kind = "function"
+
+[ignore]
+scopes = ["meta.use"]           # nothing under these is a symbol
+names = []                      # names that are never symbols
+"#;
+
+fn error(text: &str) -> RuleError {
+    Rules::parse("rules/x.toml", text).expect_err("the file must not parse")
+}
+
+#[test]
+fn the_documented_example_parses() {
+    assert!(Rules::parse("rules/rust.toml", EXAMPLE).is_ok());
+}
+
+#[test]
+fn an_empty_file_parses_to_no_rules() {
+    assert!(Rules::parse("rules/x.toml", "").is_ok());
+}
+
+#[test]
+fn an_unknown_kind_is_an_error_naming_the_line() {
+    let e = error("[[definition]]\nscope = \"entity.name.struct\"\nkind = \"struct\"\n");
+    assert_eq!(e.kind, RuleErrorKind::UnknownKind("struct".into()));
+    assert_eq!((e.file.as_str(), e.line), ("rules/x.toml", 3));
+    assert_eq!(e.to_string(), "rules/x.toml, line 3: unknown kind `struct`");
+}
+
+#[test]
+fn a_scope_that_does_not_parse_is_an_error_naming_the_line() {
+    let e = error("[[reference]]\nkind = \"function\"\n\nscope = \"variable function\"\n");
+    assert_eq!(e.kind, RuleErrorKind::BadScope("variable function".into()));
+    assert_eq!(e.line, 4);
+    let e = error(
+        "[[definition]]\nscope = \"entity.name\"\nkind = \"type\"\nwithin = [\n  \"meta.type\",\n  \"meta..x\",\n]\n",
+    );
+    assert_eq!(e.kind, RuleErrorKind::BadScope("meta..x".into()));
+    assert_eq!(e.line, 6);
+    let e = error("[ignore]\nscopes = [\"\"]\n");
+    assert_eq!(e.kind, RuleErrorKind::BadScope(String::new()));
+    assert_eq!(e.line, 2);
+    let e = error("[ignore]\nscopes = [\"a.b.c.d.e.f.g.h.i\"]\n");
+    assert_eq!(e.kind, RuleErrorKind::BadScope("a.b.c.d.e.f.g.h.i".into()));
+}
+
+#[test]
+fn an_unknown_key_is_an_error_naming_the_line() {
+    let e = error(
+        "[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\nwhitin = []\n",
+    );
+    assert_eq!(e.kind, RuleErrorKind::UnknownKey("whitin".into()));
+    assert_eq!(e.line, 4);
+    assert_eq!(e.to_string(), "rules/x.toml, line 4: unknown key `whitin`");
+    let e = error(
+        "# a comment\n\n[[definitions]]\nscope = \"entity.name.function\"\nkind = \"function\"\n",
+    );
+    assert_eq!(e.kind, RuleErrorKind::UnknownKey("definitions".into()));
+    assert_eq!(e.line, 3);
+    let e = error("[ignore]\nscopes = []\nname = []\n");
+    assert_eq!(e.kind, RuleErrorKind::UnknownKey("name".into()));
+    assert_eq!(e.line, 3);
+}
+
+#[test]
+fn a_rule_without_scope_or_kind_is_an_error_naming_its_table() {
+    let e = error(
+        "[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\n\n[[definition]]\nkind = \"function\"\n",
+    );
+    assert_eq!(e.kind, RuleErrorKind::MissingKey("scope"));
+    assert_eq!(e.line, 5);
+    let e = error("[[reference]]\nscope = \"variable.function\"\n");
+    assert_eq!(e.kind, RuleErrorKind::MissingKey("kind"));
+    assert_eq!(e.line, 1);
+}
+
+#[test]
+fn a_value_of_the_wrong_type_is_an_error_naming_the_line() {
+    let e = error("[[definition]]\nscope = \"entity.name.function\"\nkind = 3\n");
+    assert_eq!(e.kind, RuleErrorKind::BadValue("a string"));
+    assert_eq!(e.line, 3);
+    let e = error("[ignore]\nnames = \"if\"\n");
+    assert_eq!(e.kind, RuleErrorKind::BadValue("an array of strings"));
+    assert_eq!(e.line, 2);
+    let e = error("definition = 1\n");
+    assert_eq!(e.kind, RuleErrorKind::BadValue("an array of tables"));
+    assert_eq!(e.line, 1);
+}
+
+#[test]
+fn invalid_toml_is_an_error_naming_the_line() {
+    let e = error("[[definition]]\nscope = \n");
+    assert!(matches!(e.kind, RuleErrorKind::Syntax(_)), "{e:?}");
+    assert_eq!(e.line, 2);
+}

@@ -6,11 +6,13 @@
 
 mod language;
 mod lazy;
+mod rules;
 mod syntect;
 
 pub use codeless_model::{TOKEN_CLASSES, is_token_class};
 pub use language::{LanguageId, resolve_language};
 pub use lazy::{CHECKPOINT_INTERVAL, Checkpointed, chunk_lines, viewport_order};
+pub use rules::{RuleError, RuleErrorKind, Rules};
 pub use syntect::{SyntectHighlighter, SyntectState};
 
 use std::ops::Range;
