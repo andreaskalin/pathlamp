@@ -31,6 +31,17 @@ fn extension_decides_before_content() {
 }
 
 #[test]
+fn csv_and_tsv_are_tables_without_the_file_being_read() {
+    let d = dir("table");
+    // The files do not exist: reading them would fail.
+    for name in ["a.csv", "a.tsv", "A.CSV", "b.Tsv"] {
+        assert_eq!(classify(&d.join(name)).unwrap(), Class::Table, "{name}");
+    }
+    assert!(Class::Table.is_text());
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn known_binary_extension_is_not_read() {
     let d = dir("png");
     // The file does not exist: reading it would fail.

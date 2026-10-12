@@ -134,3 +134,19 @@ fn a_csv_file_opens_as_a_table_document_with_one_block() {
     assert_eq!(text["text"], "a,b\n1,2\n");
     remove_temp(std::path::Path::new(path));
 }
+
+#[test]
+fn fs_classify_says_table_for_csv_and_tsv_in_any_case() {
+    for name in ["a.csv", "a.tsv", "A.CSV", "b.Tsv"] {
+        let path = temp_file(name, b"a,b\n");
+        let result = Session::new()
+            .dispatch("fs.classify", json!({"path": path.to_str().unwrap()}))
+            .unwrap();
+        assert_eq!(
+            result,
+            json!({"text": true, "document_kind": "table"}),
+            "{name}"
+        );
+        remove_temp(&path);
+    }
+}

@@ -40,6 +40,7 @@ const BINARY: &[&str] = &[
 pub enum Class {
     Markdown,
     Source,
+    Table,
     Text,
     Binary,
 }

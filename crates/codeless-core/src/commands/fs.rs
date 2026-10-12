@@ -277,6 +277,7 @@ struct ClassifyParams {
 enum DocumentKind {
     Markdown,
     Source,
+    Table,
     Text,
     Binary,
 }
@@ -319,6 +320,7 @@ fn register_classify(registry: &mut Registry) -> Result<(), RegisterError> {
                 document_kind: match class {
                     codeless_fs::Class::Markdown => DocumentKind::Markdown,
                     codeless_fs::Class::Source => DocumentKind::Source,
+                    codeless_fs::Class::Table => DocumentKind::Table,
                     codeless_fs::Class::Text => DocumentKind::Text,
                     codeless_fs::Class::Binary => DocumentKind::Binary,
                 },
