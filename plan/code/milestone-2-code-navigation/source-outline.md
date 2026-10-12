@@ -62,6 +62,25 @@ already does.
   user rule files, references beyond storing them (`find-references`
   reads them), nesting.
 
+## Adjusted 2026-10-12 (orchestrator, against the code as built)
+
+* **There is no `doc.reload`.** A file document never gets a new
+  revision today (reloading is markdown 5, live documents); only a
+  directory document does (`Open::replace_directory`). The third
+  criterion's first half reads: the store answers only for the
+  revision it was filled for (a test on the store with an entry of
+  another revision gives `complete: false` and nothing), and an entry
+  is dropped when its document is closed. No reload command is added
+  here. The second half (closing while the job runs) stands.
+* scope-symbols as built: `SyntectHighlighter::new()` has no rules;
+  the session's highlighter becomes `.with_rules(shipped_rules())`.
+  `Checkpointed::highlight_lines` gives each line's symbols beside its
+  spans. A rule file finds no constants and no path calls yet
+  (`rule-neighbours`).
+* Measured there: the rules cost about 3% of a highlighting pass
+  (782 ms to 802 ms on 14 770 lines of Rust, release). Measure the
+  job again here all the same.
+
 ## Acceptance criteria
 
 - [ ] `codeless run doc.outline path=fixture.rs` on the Rust fixture
