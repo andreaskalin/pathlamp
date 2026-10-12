@@ -33,10 +33,12 @@
 //! **Symbols.** The highlighter has the shipped symbol rules, so the
 //! pass that classes a `source` document's tokens finds its symbols
 //! too (`docs/architecture.md`, Symbols; P50). The worker gathers them
-//! chunk by chunk and sorts them into source order; the job's result
-//! carries them as `symbols`. The session gets them through a hook the
-//! job leaves with [`Jobs::when_done`]: on the main thread, when the
-//! job is collected, it moves them into the [`Symbols`] store and
+//! chunk by chunk and sorts them into source order. The job's result
+//! says only how many there are, as `symbols`: it is copied for
+//! `job.status` and for each finished event, on the main thread, so it
+//! stays small. The session gets the symbols through a hook the job
+//! leaves with [`Jobs::when_done`]: on the main thread, when the job
+//! is collected, it moves them into the [`Symbols`] store and
 //! publishes `sym.upgraded` with the document's `sym.outline` result,
 //! which the worker built. A cancelled job stores and publishes
 //! nothing. [`Highlights::extract`] is the same extraction for a file
@@ -379,7 +381,7 @@ fn run(
         "path": document.path,
         "revision": document.revision,
         "lines": highlighted,
-        "symbols": symbols,
+        "symbols": symbols.len(),
     });
     Ok((result, symbols))
 }
