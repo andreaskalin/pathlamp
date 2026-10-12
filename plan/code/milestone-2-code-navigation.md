@@ -97,10 +97,11 @@ codeless ctl sym.definition name=dispatch | jq -r '.candidates[] | "\(.location.
 * [ ] [Symbols from scopes](milestone-2-code-navigation/scope-symbols.md) — 5 pts
 * [ ] [Outline of a source file](milestone-2-code-navigation/source-outline.md) — 5 pts
 * [ ] [The contents pane for code](milestone-2-code-navigation/contents-pane-for-code.md) — 3 pts
+* [ ] [Rules that look at the neighbours of a name](milestone-2-code-navigation/rule-neighbours.md) — 3 pts (found 2026-10-12)
 * [ ] [Rule files of your own](milestone-2-code-navigation/user-rules.md) — 3 pts
 * [ ] [Project symbol index](milestone-2-code-navigation/symbol-index.md) — 8 pts
 * [ ] [Go to definition](milestone-2-code-navigation/goto-definition.md) — 5 pts
 * [ ] [Find references](milestone-2-code-navigation/find-references.md) — 3 pts
 * [ ] [Symbols in prose](milestone-2-code-navigation/symbols-in-prose.md) — 3 pts
 
-Total: 38 pts
+Total: 41 pts
