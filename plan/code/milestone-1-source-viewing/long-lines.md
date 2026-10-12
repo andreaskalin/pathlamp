@@ -107,10 +107,13 @@ line one `token` span with no class already.
   between the parse and the job can make the two differ.
 * The `config.set` criterion is checked through the dispatcher and,
   black box, through `render --set`.
-* **Found, not fixed (a story of its own, main loop):** a 5 MB file of
-  one line takes about 1.7 s and 1.4 GB to lay out, in `render` and in
-  the viewer's first paint. A 200 kB line opens in 0.1 s. The cost is
-  in layout of the one span, not in highlighting.
+* **Measured, not a matter of long lines:** a 5 MB file of one line
+  takes about 1.8 s and 1.4 GB to lay out, in `render` and in the
+  viewer's first paint; a 5 MB file of 70 000 ordinary lines takes
+  2.4 s and 0.7 GB (release build, orchestrator, 2026-10-12). The
+  whole document is laid out at once whatever its lines are. That is
+  markdown 5's large-files story, which has these numbers now. A
+  200 kB line opens in 0.1 s.
 * Walked through by the orchestrator in `tmux` and `render --color`.
   Mutants on the diff: 35, one survivor (a code block line exactly as
   long as the threshold), killed by a test.

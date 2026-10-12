@@ -61,3 +61,14 @@ so that opening a gigabyte log or document does not make me wait.
   the progressive result.
 * **Depends on:** markdown/milestone-2.
 * **Model:** opus.
+
+## Measured 2026-10-12 (orchestrator, during code 1 long-lines)
+
+Release build, `codeless render --width 100`, the whole document laid
+out at once: a 5.8 MB source file of 70 000 ordinary lines takes 2.4 s
+and 0.7 GB; a 5.2 MB file of one line takes 1.8 s and 1.4 GB. The
+viewer's first paint costs the same. Highlighting is not the cost (it
+is a job, and a guarded line is skipped). Skim this story against
+these numbers before it is dispatched: laying out only what is near
+the view is what it has to bring, for source files too.
+
