@@ -150,3 +150,10 @@ fn every_shipped_rule_file_parses_and_is_named_after_its_language() {
     let parsed: Vec<&str> = shipped_rules().iter().map(|(id, _)| id.as_str()).collect();
     assert_eq!(parsed, languages);
 }
+
+#[test]
+fn an_array_with_an_entry_that_is_no_string_is_an_error_naming_the_line() {
+    let e = error("[ignore]\nscopes = []\nnames = [\"if\", 3]\n");
+    assert_eq!(e.kind, RuleErrorKind::BadValue("an array of strings"));
+    assert_eq!(e.line, 3);
+}

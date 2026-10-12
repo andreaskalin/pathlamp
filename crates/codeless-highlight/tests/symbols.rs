@@ -381,3 +381,20 @@ fn the_toml_fixtures_tables_are_sections_a_dotted_one_whole() {
         ])
     );
 }
+
+/// A rule on line comments, with the `//` kept out of the name.
+const COMMENTS: &str = "[[definition]]\nscope = \"comment.line\"\nkind = \"section\"\n\n[ignore]\nscopes = [\"punctuation.definition.comment\"]\n";
+
+#[test]
+fn a_name_is_trimmed_and_its_range_starts_at_its_first_character() {
+    let text = "//  padded\nfn f() {}\n";
+    let symbols = rust_symbols(COMMENTS, text);
+    assert_eq!(named(&symbols), ["padded"]);
+    assert_eq!(symbols[0].range, 4..10);
+}
+
+#[test]
+fn a_stretch_of_several_words_or_of_none_is_no_name() {
+    let symbols = rust_symbols(COMMENTS, "// two words\n//\n//   \n// one\n");
+    assert_eq!(named(&symbols), ["one"]);
+}
