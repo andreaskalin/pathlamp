@@ -1,0 +1,147 @@
+//! `codeless render` expands tabs at the width the file's
+//! `.editorconfig` gives it, else at the option `tabs.width`, and reads
+//! a file declared Latin-1 as such, as a black box. On
+//! `fixtures/editorconfig`, whose trees have `root = true` at their
+//! top, and on scratch trees that have it too.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn repo_root() -> &'static Path {
+    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+}
+
+/// `codeless ARGS` in the repository root with no configuration and a
+/// bare environment.
+fn codeless(args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+    command
+        .args(args)
+        .current_dir(repo_root())
+        .env_clear()
+        .env("XDG_CONFIG_HOME", repo_root().join("target/no-config"))
+        .env("LANG", "C.UTF-8");
+    command
+}
+
+/// The lines `codeless BEFORE render --no-query --width 80 FILE AFTER`
+/// prints.
+fn render(before: &[&str], file: &Path, after: &[&str]) -> Vec<String> {
+    let output = codeless(before)
+        .args(["render", "--no-query", "--width", "80"])
+        .arg(file)
+        .args(after)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn fixture(name: &str) -> PathBuf {
+    repo_root().join("fixtures/editorconfig").join(name)
+}
+
+/// A scratch directory holding an `.editorconfig` that is the root and
+/// says nothing else.
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "codeless-render-tabs-{name}-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(".editorconfig"), "root = true\n").unwrap();
+    dir
+}
+
+/// `text` with its SGR sequences taken out.
+fn strip(text: &str) -> String {
+    let mut plain = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('\x1b') {
+        plain.push_str(&rest[..at]);
+        let end = rest[at..].find('m').unwrap();
+        rest = &rest[at + end + 1..];
+    }
+    plain.push_str(rest);
+    plain
+}
+
+const PYTHON_AT_2: [&str; 3] = ["def f():", "  if True:", "    return 1"];
+
+#[test]
+fn a_python_file_is_at_its_editorconfig_width_and_a_go_file_beside_it_at_4() {
+    assert_eq!(render(&[], &fixture("project/tabs.py"), &[]), PYTHON_AT_2);
+    let go = render(&[], &fixture("project/main.go"), &[]);
+    assert_eq!(go[3], "    println(\"hi\")");
+    assert_eq!(go[5], "        return");
+}
+
+#[test]
+fn the_option_sets_the_width_of_a_file_no_editorconfig_speaks_for() {
+    let set = ["--set", "tabs.width=8"];
+    let go = render(&set, &fixture("project/main.go"), &[]);
+    assert_eq!(go[3], "        println(\"hi\")");
+    assert_eq!(go[5], "                return");
+    assert_eq!(render(&set, &fixture("project/tabs.py"), &[]), PYTHON_AT_2);
+
+    let dir = scratch("file");
+    std::fs::create_dir_all(dir.join("xdg/codeless")).unwrap();
+    std::fs::write(dir.join("xdg/codeless/config.toml"), "tabs.width = 2\n").unwrap();
+    let output = codeless(&["render", "--no-query", "--width", "80"])
+        .arg(fixture("project/main.go"))
+        .env("XDG_CONFIG_HOME", dir.join("xdg"))
+        .output()
+        .unwrap();
+    let go = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(go.lines().nth(3), Some("  println(\"hi\")"));
+}
+
+#[test]
+fn a_makefile_takes_the_later_section_of_its_editorconfig() {
+    assert_eq!(
+        render(&[], &fixture("precedence/Makefile"), &[]),
+        ["all:", "   echo hi"]
+    );
+    assert_eq!(
+        render(&[], &fixture("precedence/other.c"), &[])[1],
+        "        return 0;"
+    );
+}
+
+#[test]
+fn the_coloured_rendering_has_the_same_tab_stops() {
+    let colour = ["--color", "always"];
+    let python: Vec<String> = render(&[], &fixture("project/tabs.py"), &colour)
+        .iter()
+        .map(|line| strip(line))
+        .collect();
+    assert_eq!(python, PYTHON_AT_2);
+    let go = render(
+        &["--set", "tabs.width=8"],
+        &fixture("project/main.go"),
+        &colour,
+    );
+    assert_eq!(strip(&go[3]), "        println(\"hi\")");
+}
+
+#[test]
+fn the_option_sets_the_width_in_a_markdown_code_block_and_a_text_file() {
+    let dir = scratch("kinds");
+    let markdown = dir.join("a.md");
+    std::fs::write(&markdown, "```\n\tx\n```\n").unwrap();
+    let text = dir.join("a.txt");
+    std::fs::write(&text, "a\tb\n").unwrap();
+    let code = |set: &[&str]| render(set, &markdown, &[])[1].clone();
+    assert!(code(&[]).starts_with("│     x  "), "{}", code(&[]));
+    let wide = code(&["--set", "tabs.width=8"]);
+    assert!(wide.starts_with("│         x  "), "{wide}");
+    assert_eq!(
+        render(&["--set", "tabs.width=8"], &text, &[]),
+        ["a       b"]
+    );
+    assert_eq!(render(&["--set", "tabs.width=1"], &text, &[]), ["a b"]);
+}
