@@ -83,31 +83,31 @@ first day, in pure Rust, and a language costs a few lines of data.
 
 ## Acceptance criteria
 
-- [ ] A Rust fixture with three functions, a struct, an enum, a trait
+- [x] A Rust fixture with three functions, a struct, an enum, a trait
       with one method signature, an `impl` with two methods, a `const`,
       a `macro_rules!` and a `mod` yields exactly those definitions,
       named, with kinds `function` (6), `class` (2), `interface`,
       `constant`, `macro`, `module`, in source order, each `location`
       at the first byte of the name; and the fixture's five call sites
       yield five `function` references.
-- [ ] A Python fixture with a module function and a class holding two
+- [x] A Python fixture with a module function and a class holding two
       methods yields four definitions (`function`, `class`, `function`,
       `function`); a TypeScript fixture with an interface, a class, a
       type alias, a function and ten type annotations yields exactly
       four definitions and no `type` definition for an annotation.
-- [ ] A Go, a C, a C++, a Java, a C#, a Julia, a shell and a TOML
+- [x] A Go, a C, a C++, a Java, a C#, a Julia, a shell and a TOML
       fixture each yield the definitions the fixture's comment header
       lists (names and kinds), and nothing else; the C++ fixture's
       `#define` is a `macro`, its class a `class`.
-- [ ] Every shipped rule file parses; a rule file with an unknown
+- [x] Every shipped rule file parses; a rule file with an unknown
       `kind`, a scope that does not parse, or an unknown key fails to
       parse with an error naming the line; a test asserts each of the
       three.
-- [ ] Property test: for any fixture text and any chunking of its
+- [x] Property test: for any fixture text and any chunking of its
       lines, highlighting the chunks in any order through
       `Checkpointed` yields the same symbols, at the same offsets, as
       one cold pass over the whole text.
-- [ ] Property test: for any text of generated identifiers and
+- [x] Property test: for any text of generated identifiers and
       keywords in Rust, every symbol satisfies the validation above
       (in bounds, on boundaries, text equals name, ordered, no
       overlapping definitions).
@@ -119,3 +119,45 @@ first day, in pure Rust, and a language costs a few lines of data.
 * **Commands:** none (pure; `source-outline` exposes it).
 * **Depends on:** highlighted-languages.
 * **Model:** sonnet.
+
+## As built (2026-10-12)
+
+* **Two things the first criterion asks for are not found, and it is
+  ticked without them** (the orchestrator's ruling; they are story
+  `rule-neighbours`): a Rust `const` (its name has the scope of its
+  uses), and a call through a path (`Point::new(..)`, where `new` has
+  no scope of its own). The Rust fixture yields 11 of the 12
+  definitions and five of six call sites; its header says so.
+* Built: `Symbol`, `SymbolKind`, `SymbolRole` in `codeless-model`;
+  `Rules::parse`, `shipped_rules()` and `rules/*.toml` (twelve
+  languages) in `codeless-highlight` (`rules.rs`); the pass in
+  `syntect.rs` puts each stretch's stack to the rules
+  (`SyntectHighlighter::with_rules`; `new()` has none, so nothing
+  pays yet); `Highlighted::symbols` (`SymbolSpan`, byte ranges);
+  `Checkpointed::highlight_lines`; `validate_symbols`. `toml` is a
+  dependency of `codeless-highlight` (parsing an embedded string).
+* Rulings of the implementer, kept: the innermost scope that has a
+  rule decides, and an outer scope is not tried when that rule's
+  `within` fails; file order runs across `[[definition]]` and
+  `[[reference]]`; a name never crosses a line; a TOML section is
+  `meta.tag.table`, so `[profile.release]` is one section.
+* **What the scopes cannot tell, per language** (each fixture's
+  header and rule file says it too): Rust constants and path calls;
+  Python module constants; TypeScript constructors; Go's package
+  name, and struct, interface and named type are all `type`; a C
+  prototype and a C++ member declaration are listed beside the
+  definition, and `T()` and `p{..}` are false references in C++;
+  Java's interface and enum are `class`, and the first enum constant
+  is missed; Julia's module, `const`, short-form functions and all
+  calls. A method is a `function` everywhere. Shell references
+  include every external command.
+* Seen on this repository: `commands/doc.rs` gives all 28 functions,
+  its structs and `mod tests`, without its two constants;
+  `xtask/src/red.rs` 19 definitions with `drop` twice and nothing
+  saying whose.
+* Cost: 782 ms without rules and 802 ms with them for 14 770 lines of
+  Rust (release), under 3%.
+* Mutants on the diff: 105, three survivors (a name's range after
+  trimming, a stretch of several words, an array entry that is no
+  string), each killed by a test.
+
