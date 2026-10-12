@@ -80,11 +80,14 @@ struct Cli {
     session: Option<String>,
     #[command(subcommand)]
     mode: Option<Mode>,
-    /// View FILE, or a directory as a listing. Where there is no
-    /// terminal to draw on (output piped or redirected, or TERM=dumb)
-    /// this is `codeless render FILE`.
-    #[arg(value_name = "FILE")]
-    file: Option<String>,
+    /// View FILE, or a directory as a listing, opened at a place:
+    /// `+LINE` or `+/PATTERN` (a regular expression; the first match)
+    /// before or after FILE, or `FILE:LINE[:COL]`. A name that starts
+    /// with a plus is given as `./+name`. Where there is no terminal to
+    /// draw on (output piped or redirected, or TERM=dumb) this is
+    /// `codeless render FILE`, and the place is ignored.
+    #[arg(value_name = "[+LINE | +/PATTERN] FILE[:LINE[:COL]]")]
+    file: Vec<String>,
 }
 
 /// The values of `--mouse`, those of the option `term.mouse`: auto
@@ -272,14 +275,16 @@ fn main() -> ExitCode {
         (Some(Mode::Render(args)), _) => render_command(args, glyphs, color),
         (Some(Mode::Serve(args)), _) => serve::run(args.session, args.size.0),
         (Some(Mode::Ctl(args)), _) => ctl::run(args),
-        (None, Some(file)) => view(
-            file,
-            viewer::Socket::new(no_socket, session),
-            glyphs,
-            color,
-            (!no_query).then_some(Duration::from_millis(query_timeout)),
-        ),
-        (None, None) => unreachable!("clap shows help when there is no argument"),
+        (None, args) => match opening::parse(&args) {
+            Ok(request) => view(
+                request.locate(&mut Session::new()),
+                viewer::Socket::new(no_socket, session),
+                glyphs,
+                color,
+                (!no_query).then_some(Duration::from_millis(query_timeout)),
+            ),
+            Err(message) => usage_error(&message),
+        },
     })
 }
 
@@ -293,17 +298,17 @@ fn render_command(args: RenderArgs, glyphs: Option<GlyphSet>, color: ColorMode) 
 /// rendering anywhere else. `query` is the deadline for the terminal's
 /// replies, `None` for `--no-query`.
 fn view(
-    file: String,
+    opening: opening::Opening,
     socket: viewer::Socket,
     glyphs: Option<GlyphSet>,
     color: ColorMode,
     query: Option<Duration>,
 ) -> io::Result<i32> {
     if render::stdout_is_interactive() {
-        return viewer::run(&file, socket, query);
+        return viewer::run(&opening.path, opening.target, socket, query);
     }
     print_rendered(
-        &file,
+        &opening.path,
         render::resolve_width(None),
         requested_glyphs(glyphs),
         color,
@@ -426,6 +431,13 @@ fn caps() -> io::Result<i32> {
     }
     write_text(&mut io::stdout(), &sanitise(&text))?;
     Ok(0)
+}
+
+/// A usage error of the viewer, on stderr; status 2.
+fn usage_error(message: &str) -> io::Result<i32> {
+    let text = format!("codeless: {message}\nFor more information, try 'codeless --help'.\n");
+    write_text(&mut io::stderr(), &sanitise(&text))?;
+    Ok(USAGE_ERROR)
 }
 
 fn usage(message: &str) -> io::Result<i32> {

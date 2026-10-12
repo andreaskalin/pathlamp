@@ -12,7 +12,11 @@
 //! 2. The session has core's, the terminal's and the view's commands.
 //!    The document is opened into the view before the terminal is
 //!    touched, so a file that cannot be read is reported on a terminal
-//!    left as it was, like `codeless render` reports it.
+//!    left as it was, like `codeless render` reports it. A place given
+//!    on the command line (`+N`, `+/PATTERN`, `FILE:LINE`) is then
+//!    applied with the commands `text.search` and `view.goto`, and a
+//!    pattern that does not compile is a usage error, also before the
+//!    terminal is touched.
 //! 3. The terminal is entered, with mouse reporting on unless the
 //!    capabilities have no mouse or the option `term.mouse` (`--mouse`)
 //!    is `never`; the input thread started (a resize
@@ -44,8 +48,9 @@ use codeless_rpc::{Error as SocketError, Server, socket_path};
 use codeless_term::query::{self, Query};
 use codeless_term::{lifecycle, mouse, suspend};
 use codeless_tui::{Client, Event, EventLoop, Size, Viewing, input};
-use serde_json::json;
+use serde_json::{Value, json};
 
+use crate::opening::Target;
 use crate::render;
 use crate::serve::LoopSink;
 use crate::term_commands;
@@ -84,8 +89,15 @@ enum Binding {
 /// Views the file at `path`; returns the exit status: 0 when the viewer
 /// was quit, 1 when the file could not be opened (the error object goes
 /// to stderr as JSON). `query` is the deadline for the terminal's
-/// replies, or `None` to ask nothing (`--no-query`).
-pub fn run(path: &str, socket: Socket, query: Option<Duration>) -> io::Result<i32> {
+/// replies, or `None` to ask nothing (`--no-query`). With a `target` the
+/// view opens at that place; a pattern that is not a regular expression
+/// is a usage error, status 2.
+pub fn run(
+    path: &str,
+    target: Option<Target>,
+    socket: Socket,
+    query: Option<Duration>,
+) -> io::Result<i32> {
     let report = term_commands::detected();
     let caps = report.caps.clone();
     let term = std::env::var("TERM").ok();
@@ -111,6 +123,11 @@ pub fn run(path: &str, socket: Socket, query: Option<Duration>) -> io::Result<i3
     if let Err(error) = event_loop.open(path, glyphs) {
         crate::write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
         return Ok(1);
+    }
+    if let Some(target) = target
+        && let Err(message) = place(&mut event_loop, &target)
+    {
+        return crate::usage_error(&message);
     }
     let bound = match bind(&socket, &event_loop, bus) {
         Err(error)
@@ -148,6 +165,42 @@ pub fn run(path: &str, socket: Socket, query: Option<Duration>) -> io::Result<i3
         bound.server.shutdown();
     }
     shown.and(left).and(discarded).map(|()| 0)
+}
+
+/// Puts the view of the open document at `target`: the cursor on the
+/// line, as `view.goto target=line` does. A pattern with no match leaves
+/// the view at the top and says so in the status line. A directory has
+/// no place to open at. The error is the message of a pattern that does
+/// not compile.
+fn place(event_loop: &mut EventLoop, target: &Target) -> Result<(), String> {
+    let session = event_loop.session_mut();
+    let info = session.dispatch("doc.info", Value::Null).ok();
+    let Some(info) = info.filter(|info| info["kind"] != "directory") else {
+        return Ok(());
+    };
+    let line = match target {
+        Target::Line { line, .. } => Some(*line),
+        Target::Pattern(pattern) => {
+            let found = session
+                .dispatch(
+                    "text.search",
+                    json!({ "path": info["path"], "pattern": pattern, "mode": "regex" }),
+                )
+                .map_err(|error| format!("+/{pattern}: {}", error.message()))?;
+            let first = found["ranges"][0]["start"]["line"].as_u64();
+            if first.is_none() {
+                event_loop
+                    .view_mut()
+                    .set_message(Some(format!("pattern not found: {pattern}")));
+            }
+            first.and_then(|line| usize::try_from(line).ok())
+        }
+    };
+    if let Some(line) = line {
+        let session = event_loop.session_mut();
+        let _ = session.dispatch("view.goto", json!({ "target": "line", "value": line }));
+    }
+    Ok(())
 }
 
 /// Whether the option `term.mouse` lets the viewer use the mouse: not
