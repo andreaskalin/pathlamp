@@ -91,7 +91,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `codeless-model` | Document model types: blocks, spans, links, anchors, token classes. Serialisable. No I/O. | text |
 | `codeless-markdown` | Markdown → model | model |
 | `codeless-source` | Source and plain text → model; language detection | model |
-| `codeless-highlight` | `Highlighter` trait and the syntect implementation; produces token classes, never colours | model |
+| `codeless-highlight` | `Highlighter` trait and the syntect implementation; produces token classes, never colours. Symbols of a text from the highlighter's scopes, by rule files (the scope tier, P50): raw scopes never leave this crate | model |
 | `codeless-theme` | Element and token classes → abstract styles | model |
 | `codeless-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables | model, text |
 | `codeless-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | — |
@@ -112,7 +112,7 @@ Later tracks add four crates without changing the ones above:
 
 | Crate | Responsibility | May depend on |
 |---|---|---|
-| `codeless-index` | Tree-sitter grammars and queries; the symbol index; the provider interface; readers for external indexes | model, text, fs |
+| `codeless-index` | The symbol index and its cache; the symbol source interface (the scope tier through `codeless-highlight`; tree-sitter grammars and queries behind the cargo feature `tree-sitter`); ranking; the provider interface; readers for external indexes | model, text, fs, highlight |
 | `codeless-lsp` | The language server client, as one more symbol provider | index |
 | `codeless-git` | Running `git` and parsing its output into `blame` and `diff` documents | model, text |
 | `codeless-web` | The web client: a separate program that talks to a session over the socket | rpc |
@@ -150,7 +150,10 @@ Rules:
   and `codeless-term` on crossterm. A ratatui breaking release touches one
   crate.
 - **No C dependencies** in the default build, so a static musl binary
-  stays trivial.
+  stays trivial. The one exception is opt-in: the cargo feature
+  `tree-sitter` compiles generated C grammars (D7, P50). It is off by
+  default, on in the release binaries the project ships, and nothing
+  the default build does depends on it.
 
 ## Document model
 
@@ -237,6 +240,34 @@ reload instead of trusted blindly.
 "back" restores the screen and not just the cursor. `top_line` is a
 1-based source line, not a screen row, so a location survives a resize.
 `Location` lives in `codeless-model`.
+
+### Symbols
+
+A symbol is a named thing a source file defines or uses. Every symbol
+source (the scope tier, tree-sitter, an external index, a language
+server) produces the one type, in `codeless-model` (P50):
+
+```
+Symbol { name, kind, role, location, extent?, level }
+   kind:  module | class | interface | type | function | method
+        | constant | variable | macro | section
+   role:  definition | reference
+```
+
+- `kind` is one closed vocabulary for every source. `class` also
+  covers struct, enum and union; `interface` also trait and protocol;
+  `type` aliases and other named types; `module` also namespace and
+  package; `section` a table of a TOML file or a section of an ini
+  file. A source whose own kinds are richer maps them here (a
+  tree-sitter `@definition.X` capture, LSP's `SymbolKind`); a kind
+  outside the list is rejected, never passed through.
+- `location.pos` is the start of the name, so a jump lands on it.
+- `extent` is the range of the whole definition when the source knows
+  it (tree-sitter, a language server); absent at the scope tier.
+- `level` is 1 for a definition at the top of its file and the
+  enclosing definition's level plus one when the source knows nesting;
+  the scope tier gives 1 throughout. It is what the contents pane
+  indents by, as it indents headings.
 
 ## Views and clients
 
@@ -379,12 +410,18 @@ Platforms:
 | Tier | Source | Available |
 |---|---|---|
 | 0 | No index: markdown outline, highlighting, text search, paths verified against the filesystem | Always |
-| 1 | Bundled tree-sitter grammars: code outline, name-based definition and reference pickers | Always, for supported languages |
+| 1 | The files themselves. **Scopes**: symbols from the highlighter's scopes, driven by a rule file per language (every bundled syntax with a rule file; a user adds or overrides one in the configuration directory without rebuilding). **Tree-sitter**: grammars and `tags.scm` queries compiled in behind the cargo feature `tree-sitter`, winning per language they cover, adding nesting and extents. Code outline, the project symbol index, name-based definition and reference pickers | Scopes always; tree-sitter when compiled in (release binaries), for its languages |
 | 2 | External index found in the project: `tags`, `.codegraph/`, SCIP | When present |
 | 3 | Language server found on `$PATH` | When installed |
 
 Answers from a lower tier are shown at once and upgraded when a higher
-tier responds. Nothing is downloaded automatically.
+tier responds; the event `sym.upgraded` carries the better answer.
+Within tier 1 there is no upgrade: for one language one source answers,
+tree-sitter when it is compiled in and has a query for the language,
+else the scopes. A source document's outline is the tier-0 answer
+(empty, `complete: false`) until its highlighting job has run, which
+extracts the symbols in the same pass; then `sym.upgraded` carries the
+tier-1 outline (P50). Nothing is downloaded automatically.
 
 ## Stack
 
@@ -394,6 +431,8 @@ tier responds. Nothing is downloaded automatically.
 | Terminal UI | ratatui 0.30, crossterm 0.29 | MIT |
 | Markdown | comrak | BSD-2-Clause |
 | Highlighting | syntect (`default-fancy`) + two-face | MIT; MIT OR Apache-2.0 |
+| Symbols, scope tier | The highlighter's scopes and TOML rule files in `crates/codeless-highlight/rules/` | — |
+| Symbols, tree-sitter (feature `tree-sitter`) | tree-sitter, tree-sitter-tags, the grammar crates of the covered languages and their `tags.scm`; queries of our own for Bash and TOML. Never Helix's queries (MPL-2.0, D2) | MIT |
 | Search | `regex`, `grep-*`, `ignore` | MIT OR Apache-2.0; Unlicense OR MIT |
 | Fuzzy matching | frizbee | MIT |
 | Serialisation | serde, serde_json, schemars | MIT OR Apache-2.0; MIT |

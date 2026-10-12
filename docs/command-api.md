@@ -198,7 +198,9 @@ already gives a `count`, the two are multiplied.
   it reads again (core 5).
 - Event names: past tense, same namespaces as commands: `doc.opened`,
   `doc.reloaded`, `nav.moved`, `search.progressed`, `search.finished`,
-  `sel.changed`, `job.finished`, `session.closing`.
+  `sel.changed`, `job.finished`, `session.closing`, `sym.upgraded` (a
+  better answer to a `sym.*` query than the one already given; see
+  `command-signatures.md`).
 
 ## Jobs
 
@@ -279,7 +281,7 @@ Reserved for later phases:
 
 | Namespace | Commands | Track |
 |---|---|---|
-| `sym` | `outline`, `definition`, `references`, `search`, `callers`, `callees`; with a language server: `declaration`, `type_definition`, `implementation` | code 2, code 3, code 4 |
+| `sym` | `outline`, `rules`, `index`, `search`, `definition`, `references`, `callers`, `callees`; with a language server: `declaration`, `type_definition`, `implementation` | code 2, code 3, code 4 |
 | `lsp` | `servers`, `status`, `hover` | code 4 |
 | `git` | `blame`, `show`, `status`, `diff` | git 1, git 2 |
 

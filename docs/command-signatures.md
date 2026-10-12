@@ -80,7 +80,7 @@ view.goto target=<kind> direction=next|prev [count=N]
 | `line` | The line given by `value` | tui 1 |
 | `percent` | The position given by `value`, 0 to 100 | tui 1 |
 | `block` | The next or previous block (paragraph motion) | tui 1 |
-| `heading` | The next or previous heading | tui 1 |
+| `heading` | The next or previous heading; in a `source` document, the next or previous entry of its outline (a symbol is the heading of code, P50) | tui 1; code 2, contents-pane-for-code |
 | `link` | The next or previous link in view; it becomes the focused link | tui 2 |
 | `match` | The next or previous search match; same as `search.next` and `search.prev` | tui 4 |
 | `result` | The next or previous result of the last project search | tui 7 |
@@ -99,7 +99,7 @@ No session. Each takes `path`.
 | `doc.parse` | `path` | `document` | core 1, run-cli; kinds added by markdown 1 and code 1 |
 | `doc.blocks` | `path` | `blocks[]` | markdown 1, parse-command |
 | `doc.text` | `path`, `range?` (whole file when absent) | `text`, sanitised | core 1, run-cli |
-| `doc.outline` | `path?` | `headings[]`: `level`, `slug`, `text`, `location` | markdown 1, outline |
+| `doc.outline` | `path?` | `headings[]`: `level`, `slug`, `text`, `location`, and for a `source` document `kind`; `complete` (false while a `source` document's symbols are still being extracted, P50) | markdown 1, outline; code 2, source-outline |
 | `doc.links` | `path?`, `check=false`, `range?` | `links[]`: `id`, `kind`, `target`, `broken?` | markdown 1, links |
 | `text.search` | `path`, `pattern`, `mode=plain\|regex`, `case=smart\|sensitive\|insensitive`, `word=false` | `ranges[]` | search 1, matcher |
 | `fs.list` | `path`, `hidden=false`, `ignore=false`, `sort?` | `entries[]` | nav 3, listing |
@@ -250,10 +250,12 @@ The namespaces `sym`, `lsp` and `git` arrive in phases 5 and 6.
 
 | Command | Parameters | Result | Owner |
 |---|---|---|---|
-| `sym.outline` | `path?` | `symbols[]`: `name`, `kind`, `location` | code 2, code-outline |
-| `sym.search` | `name`, `match=exact\|prefix` | `symbols[]` | code 2, symbol-index |
-| `sym.definition` | `name`, or a position (`path?`, `line`, `col`) | `followed`, `candidates[]` | code 2, goto-definition |
-| `sym.references` | `name`, or a position | a `results` document | code 2, find-references |
+| `sym.outline` | `path?` | `symbols[]` (the definitions, in source order: `name`, `kind`, `level`, `location`, `extent?`), `source` (`scopes`, `tree-sitter`, or `none` for a language with neither), `complete`. For an open document: what its highlighting job has extracted, `complete: false` and no symbols until it finishes; for a path not open: extracted in the calling thread, as `doc.parse` parses | code 2, source-outline |
+| `sym.rules` | `language?` (default: the current document's) | `language`, `source` (`builtin`, or the path of the user's file), `rules` (the file's text); 1001 `sym.no_rules` for a language without a rule file | code 2, user-rules |
+| `sym.index` | `path?` (a directory; default the project root of the current document, else of the working directory), `rebuild=false` (true: ignore the cache) | a job; progress `sym.progressed` (`files`, `symbols` so far); result `root`, `files`, `symbols`, `cached` (files taken from the cache unchanged) | code 2, symbol-index |
+| `sym.search` | `name`, `match=exact\|prefix`, `limit=100` | `symbols[]` (definitions, each with its `location.path`), `complete` (false while `sym.index` runs or has not run for the root) | code 2, symbol-index |
+| `sym.definition` | `name`, or a position (`path?`, `line`, `col`), or nothing (the identifier at the session cursor) | `name`, `followed`, `candidates[]` (ranked `Symbol`s). One candidate: followed at once, a jump. Several: a `results` document of them becomes current, a jump, and `followed` is false. 1002 `sym.no_identifier` when there is none at the position; 1001 `sym.not_found` when the index has no definition of the name | code 2, goto-definition |
+| `sym.references` | `name`, or a position, or nothing (as `sym.definition`) | a `results` document (a jump), one entry per reference with its line's text; zero entries is not an error | code 2, find-references |
 | `sym.callers`, `sym.callees` | `name` | a `results` document | code 3, call-hierarchy |
 | `sym.declaration`, `sym.type_definition`, `sym.implementation` | a position (`path?`, `line`, `col`) | `followed`, `candidates[]`; error 1004 without a language server | code 4, lsp-navigation |
 | `lsp.servers` | — | the server table, and which were found | code 4, server-table |
@@ -266,10 +268,30 @@ The namespaces `sym`, `lsp` and `git` arrive in phases 5 and 6.
 
 `doc.outline` on a document of kind `source` gives what `sym.outline`
 gives, in the shape of headings, so that the table of contents pane
-works for code without knowing the difference.
+works for code without knowing the difference: `level` is the symbol's
+level, `slug` its name made unique as heading slugs are, `text` its
+name, `location` its location, and `kind` its kind. `complete` is
+`sym.outline`'s.
 
-Event `sym.upgraded`: a higher tier has improved an answer already
-given. It carries `command`, `query` and `result`.
+Event `sym.upgraded`: a better answer to a `sym.*` query than the one
+already given, from a higher tier, or from the scope tier after the
+tier-0 answer (an open `source` document's outline, once its
+highlighting job has extracted the symbols). It carries `command` (the
+command whose answer improved, `sym.outline` first), `query` (its
+parameters, `path` resolved) and `result` (the full new result, as the
+command would return it now).
+
+A `sym.*` command that takes "a position" names the identifier there:
+the longest run of identifier characters (letters, digits, `_`, and
+what the language's syntax treats as a word) around the position. With
+no `name` and no position it uses the session cursor, which the client
+reports with `nav.update` (exact with the column cursor on, tui 11).
+
+The `sym.*` commands and the outline of a `source` document answer
+from the symbol sources that exist in the build: the scope tier
+always; tree-sitter, for the languages it covers, when the binary was
+built with the feature `tree-sitter` (P50). The results say which in
+`source`, and nothing else differs.
 
 ## Decisions recorded here
 
@@ -290,4 +312,6 @@ given. It carries `command`, `query` and `result`.
 | `text.at`, `text.word_at` | Dropped. No story needs them yet. |
 | Who holds the cursor | The session (`nav.update`); see `docs/decisions.md`, P1. A pane showing a session document (`dir`, `results`) has no selection of its own: the session cursor, moved with `view.*`. A pane listing what the client fetched (`history`, `help`) has a client cursor: `pane.move`, `pane.pick`. The `toc` has none (P28, P29). |
 | `nav.follow` on an external URL | Returns `kind=external` and the `url`, and does nothing else until term 3 brings copying and the open policy. |
+| A name with several definitions | `sym.definition` opens the candidates as a `results` document, a jump, as a bare file name with several matches does (nav 4); `enter` on one follows it. No picker widget. (P50) |
+| A key for definition and references with nothing to type | `sym.definition` and `sym.references` with no parameters take the identifier at the session cursor; `g d` and `g r` in vi. (P50) |
 | Documents are keyed by | Their resolved absolute path. |

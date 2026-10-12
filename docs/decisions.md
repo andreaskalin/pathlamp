@@ -15,8 +15,8 @@ disagrees.
 | D3 | Where the repository and CI are hosted | **Decided 2026-09-27: GitLab, public from the start.** macOS testing is open until term 5. | macOS and Windows testing in term 5 | term 5 |
 | D4 | Reserve the crate name `codeless` | **Decided 2026-10-03:** a name cannot be reserved without publishing code. Publish the whole workspace at 0.1 (about twenty `codeless-*` crates, each described as an internal crate with no stable API); test-only crates stay unpublished. crates.io login is GitHub-only: use the private account. | Publishing | release 2 |
 | D5 | Control socket open by default | Yes | Nothing | core 2 |
-| D6 | Bundled grammar set and binary size budget | Twelve languages; budget set after measuring | The grammar story | code 2 |
-| D7 | Allow generated C for tree-sitter grammars | Yes, as the one exception to "no C" | The tree-sitter tier | code 2 |
+| D6 | Bundled grammar set and binary size budget | **Decided 2026-10-12: scopes first, tree-sitter as a feature.** Ten grammars behind the feature (Rust, Python, TypeScript, JavaScript, Go, C, C++, Java, Bash, TOML; about 10 MB); Julia and C# on the scope tier. Budget: the measured size, revisited at release 2 | — | code 5 |
+| D7 | Allow generated C for tree-sitter grammars | **Decided 2026-10-12: yes, behind the cargo feature `tree-sitter`, off by default, on in release binaries.** The default build stays free of C | — | code 5 |
 | D8 | Level of Windows support | Best-effort: builds and passes a smoke test | Scope of term 5 | term 5 |
 | D9 | Default key profile | vi | Nothing | keys 2 |
 
@@ -100,19 +100,41 @@ off.
 
 ### D6. Grammar set and size
 
-Proposed set: Rust, Python, TypeScript, JavaScript, Go, C, C++, Java,
-C#, Julia, Bash, TOML. The only size figure found in the research is
-alarming but for a much larger set: one project grew from 22 MB to
-171 MB with 96 grammars. Size per grammar could not be verified. The
-grammar story measures first; the budget is set from the measurement.
+**Decided by Andreas, 2026-10-12, after
+`research/tree-sitter-consequences.md`: scopes first, tree-sitter as a
+feature.** "Negative consequences are what is important, not some no C
+dependencies dogma." The outline and name lookup come from the
+highlighter's scopes, pure Rust, for every bundled syntax at once,
+driven by rule files a user can add; tree-sitter sits behind a cargo
+feature, on in release binaries, winning per language where it has a
+working query. No one ever gets a build error. The whole replan is P50.
+
+The measurement: the twelve proposed grammars add 22.6 MB to the
+binary (14.4 MB today), of which Julia and C# are 12 MB, and neither
+has a usable `tags.scm` (C#'s is rejected by `tree-sitter-tags`;
+Julia's crate ships none). Their scope outlines looked fine (92 and 30
+entries). So the feature covers **ten**: Rust, Python, TypeScript (with
+TSX), JavaScript, Go, C, C++, Java, Bash, TOML, about 10 MB; Julia and
+C# stay on the scope tier. A default Andreas can revisit: adding a
+grammar is one dependency, one registry line and one query.
+
+Languages he may want later (awk, Kotlin, a Lisp) cost a rule file
+each on the scope tier, in the configuration directory or shipped; no
+rebuild. "No rush."
 
 ### D7. Generated C
 
+**Decided 2026-10-12: yes, behind the cargo feature `tree-sitter`.**
 The rule "no C dependencies" exists so that a static binary stays
-trivial to build. Tree-sitter grammars are generated C, compiled by the
-build and linked statically; they need a C compiler at build time but
-no system library. The static musl build in CI is the test that the
-exception has not broken the purpose of the rule.
+trivial to build, and it stands: the default build has no C, so `cargo
+install` and the musl build are as they were. The feature compiles the
+grammars' generated C with `cc` and links them statically; it needs a
+C compiler at build time and no system library. It is on in the
+release binaries the project ships, whose users build nothing. The
+`linux-musl` CI job builds with the feature and `musl-tools`
+installed, the proof that the exception keeps the purpose of the rule;
+the glibc job builds without it, the proof that the default needs no
+C. `CLAUDE.md`'s hard rule is unchanged.
 
 ### D8. Windows
 
@@ -226,3 +248,4 @@ corrected. They stand unless Andreas disagrees.
 | P47 | Nothing could toggle mouse reporting: `term.mouse` with `enabled` omitted reports the state | **`term.mouse toggle=true`** flips it. Bound to `M` in all three profiles: a sequence under `ctrl-x` alone fails the safe-keys lint, and `M` is unbound everywhere. (Andreas, 2026-10-11) |
 | P48 | Andreas tried the cursor mode and line selection (2026-10-11): `f` plus a character could not be typed in the mode (after 50 ms the document's `f` ran); `V` and a triple click took source lines, arbitrary pieces of the rows of a joined paragraph; `j`/`k` scrolled the text under the cursor so a selection's start left the screen; `0`/`$` went by source line; the cursor vanished on empty lines; `/` left the mode | **Selecting follows what is seen.** (1) *The innermost key context wins*: its fallback is asked only for a sequence the nearer context neither binds nor begins (`docs/architecture.md`). (2) *A line, when selecting, is a row as drawn*: `sel.start mode=line`, a triple click, `line_start`, `line_end`, `find` and `till` go by the row. (3) *In the mode the cursor moves, the text stays*: new target `view.goto target=row` (`j`, `k` in `cursor`), and every motion of the column cursor scrolls only when the cursor would leave the view. `sel.start` turns the column cursor on, so `V` from the document enters the mode with rows selected. (4) The column cursor shows on a row with nothing drawn, as one cell at its start. (5) A search made in the mode keeps the mode and puts the cursor on the match; `n` and `N` move it there. Other jumps still leave. Stories tui 11 innermost-context, rows-and-cursor, search-in-mode. (Andreas, 2026-10-11) |
 | P49 | code 1's stories on tabs and long lines were written before the code: tabs are expanded by the client's layout, not by `doc.parse`, so the width a file's `.editorconfig` gives had no way to reach the client; highlighting is a job, so a guard on long lines cannot live in parsing alone; the story's default width of 8 differed from the layout's 4 | **Two fields in the document model, both serialised only when set**: `tab_width` on a document (from `.editorconfig`: `tab_width`, else a numeric `indent_size`; read by `codeless-fs` with ec4rs, since `codeless-source` is pure) and `guarded: true` on a `line` block longer than `source.long_line_threshold` bytes (default 20 000), which the highlighting job skips, in markdown code blocks too. **The default tab width stays 4 everywhere**; option `tabs.width` (1 to 16) sets it for every kind of document, and a document's `tab_width` wins over it. `charset = latin1` is honoured when a file is decoded; UTF-16 is not read. (Andreas, 2026-10-12) |
+| P50 | code 2 was planned as "the tree-sitter tier": twelve grammars of generated C in the default build, against the hard rule, and the research (`research/tree-sitter-consequences.md`) found 22.6 MB of binary, two grammars without a usable query, a musl job that breaks without `musl-tools`, and that the highlighter's scopes already give an outline as good as the tags for Rust, Go, Python, C and JavaScript | **Scopes first, tree-sitter as a feature** (Andreas, 2026-10-12; D6, D7). (1) *The scope tier*: `codeless-highlight` extracts symbols from the scope stack of the same syntect pass that highlights, by a **TOML rule file per language** (`crates/codeless-highlight/rules/<language>.toml`, embedded; `[[definition]]` and `[[reference]]` rows of `scope`, `kind`, `within?`; `[ignore]` `scopes` and `names`); a user adds or replaces a language's file in `<config>/rules/` with no rebuild, `sym.rules` prints the one in effect; raw scopes never leave the crate. (2) *One type*: `Symbol { name, kind, role, location, extent?, level }` in `codeless-model`, with one closed `kind` vocabulary for every source (architecture, Symbols). (3) *The cost*: an open `source` document's symbols come from its highlighting job, no second parse; `doc.outline` and `sym.outline` answer `complete: false` and nothing until it finishes, then `sym.upgraded` (`command: sym.outline`) carries the outline, which the contents pane reloads on; `sym.outline path=` on a file not open extracts in the calling thread, as `doc.parse` parses, for `codeless run`. (4) *Shape*: `doc.outline` on a `source` document gives the symbols as headings (`level`, `slug`, `text`, `location`, plus `kind`), so the pane and `view.goto target=heading` (`] ]`) work for code with no new command; `sym.outline` gives the `Symbol`s. (5) *Commands*: `sym.index` (a job; the cache under the cache directory, keyed by root, invalidated per file by mtime and size and wholly by a change of rules or extractor), `sym.search`, `sym.definition` (one candidate followed, several opened as a `results` document, as nav 4 does for a bare file name; with no parameters, the identifier at the session cursor), `sym.references` (a `results` document), `sym.rules`. (6) *Crates*: `codeless-index` may depend on `codeless-highlight`; the project walk the index needs is `codeless_fs::walk`, shared with search 2 whichever lands first. (7) *Tree-sitter* is its own milestone, code 5: cargo feature `tree-sitter`, off by default, on in release binaries; ten grammars (D6), queries from the grammar crates (MIT) or our own, never Helix's (MPL-2.0); a user overrides a `tags.scm` in `<config>/queries/<language>/`; `tree-sitter-tags` kinds map to the one vocabulary; the `linux-musl` job installs `musl-tools` and builds with the feature. `CLAUDE.md`'s hard rule needs no change: the default build has no C. (8) *Deferred* to the backlog: user `.sublime-syntax` files (syntect's YAML loading brings yaml-rust, P34), identifiers in code and comments as links, the enclosing symbol in the breadcrumbs. (Architect, from Andreas's decision; the rule format, the kind vocabulary, the keys `g d`/`g r` and the ten languages are his to revisit.) |
