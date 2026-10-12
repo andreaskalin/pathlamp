@@ -245,6 +245,22 @@ fn the_tab_stops_are_counted_from_the_text_not_from_the_gutter() {
     assert_eq!(rows(&mut view), ["1   ab  cd", "2 xy  z", "3     deep"]);
 }
 
+#[test]
+fn the_record_view_of_a_table_row_has_the_tab_stops_of_the_table() {
+    let table = "| name | note |\n|---|---|\n| x | a\tb |\n";
+    let mut view = selecting(table, "t.md", W, H);
+    set_width(&mut view, 8);
+    assert_eq!(screen(&mut view)[3], " x    │ a       b");
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": 3}),
+    );
+    let record = ok(&mut view, "view.record", json!({"enabled": true}));
+    assert_eq!(record["row"], 1);
+    assert_eq!(screen(&mut view)[1..3], ["name │ x", "note │ a       b"]);
+}
+
 /// `line` with its tabs expanded to stops every `width` columns.
 fn expanded(line: &str, width: usize) -> String {
     let mut out = String::new();
