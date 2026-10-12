@@ -132,3 +132,18 @@ fn a_long_line_of_a_markdown_code_block_is_not_highlighted() {
     }
     assert_eq!(result["lines"], 3);
 }
+
+#[test]
+fn a_code_block_line_as_long_as_the_threshold_is_highlighted() {
+    let line = format!("let s = \"{}\";", "a".repeat(80));
+    let text = format!("```rust\n{line}\n```\n");
+    let path = write("edge.md", &text);
+    let (_, tokens, _) = highlight(&path, Some(line.len() as u64));
+    let at = text.find("let s").unwrap();
+    assert!(
+        tokens
+            .iter()
+            .any(|&(s, _, ref c)| s == at && c == "token.keyword"),
+        "{tokens:?}"
+    );
+}
