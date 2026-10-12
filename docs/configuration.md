@@ -605,6 +605,56 @@ numbers are not part of the text: they map to no source position.
 It is off by default; `config.toggle name=view.code_line_numbers` flips
 it in a running viewer, which lays the document out again.
 
+## Tabs
+
+A tab moves to the next tab stop. The stops are `tabs.width` columns
+apart (an integer from 1 to 16, default 4) in every document: source
+and text files, the code blocks of markdown, and table cells, where the
+stops are counted from the start of the cell.
+
+```toml
+tabs.width = 8
+```
+
+or `--set tabs.width=8` for one run. `config.set name=tabs.width
+value=8` in a running viewer lays the document out again, on the line
+it showed. `codeless render` follows the option too. A file without
+tabs is drawn the same whatever the width.
+
+The document keeps its tabs: a selection across a tab copies the tab,
+and the column cursor is one cursor on a tab, as wide as the tab is
+drawn.
+
+### `.editorconfig`
+
+A file is shown at the width its own project declares, when it declares
+one. codeless reads the `.editorconfig` files of the file being viewed,
+as [EditorConfig](https://editorconfig.org) defines them: every
+`.editorconfig` from the file's directory upwards, as far as one with
+`root = true`; a nearer file wins over a farther one, and within a file
+a later section wins over an earlier one (so a `[Makefile]` section
+below a `[*]` section decides for the Makefile). They are read when the
+file is opened and not again while it stays open. Two things are taken
+from them:
+
+* **The tab width**: `tab_width`, else `indent_size` when that is a
+  number. A width outside 1 to 16 is ignored. The file's width wins
+  over `tabs.width`; a file no section gives a width is shown at
+  `tabs.width`. In the document model the document has `tab_width`.
+* **The charset**: with `charset = latin1` the file is read as ISO
+  8859-1 instead of UTF-8, so its accented letters are shown and not
+  replaced. Positions (offsets and columns) are in the decoded text.
+  The file's control bytes are replaced as everywhere else: a viewed
+  file cannot emit an escape sequence, whatever its charset. `utf-8`
+  and `utf-8-bom` are read as any file is. **UTF-16 is not read**: a
+  file declared `utf-16le` or `utf-16be` is read as UTF-8, and does
+  not show as text.
+
+Every other key (`indent_style`, `end_of_line`, ...) is for editors and
+is ignored: codeless never writes. An `.editorconfig` that cannot be
+read or parsed is skipped without a message. Standard input, directory
+listings, search results and the help have no `.editorconfig`.
+
 ## Long lines
 
 A minified bundle or a one-line data file is not highlighted: a line of
