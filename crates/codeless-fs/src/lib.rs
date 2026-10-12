@@ -7,10 +7,12 @@
 //! reads no environment: the project root's fallback is an argument.
 
 mod classify;
+mod editorconfig;
 mod image;
 mod list;
 
 pub use classify::{Class, MARKDOWN_EXTENSIONS, classify};
+pub use editorconfig::{EditorConfig, editorconfig};
 pub use image::{HEADER_BYTES, image_size, image_size_of, is_image};
 
 pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp, sort, stat};

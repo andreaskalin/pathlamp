@@ -34,6 +34,16 @@ them to a terminal; inspect with `od -c` or `xxd`.
 | hostile/escape-sequences.txt | hostile escape/bidi | Valid UTF-8 with CSI, OSC 0, OSC 52, OSC 8, DCS, U+009B, BEL, backspace, NUL, DEL, bidi controls and zero-width characters | Synthetic, this project | MIT |
 | hostile/c1-controls.bin | hostile escape/bidi | Raw 8-bit C1 bytes (0x90, 0x9B, 0x9C, 0x9D, 0x9F); invalid UTF-8 | Synthetic, this project | MIT |
 | hostile/deep-nesting.md | hostile deep nesting | 10 000 nested block quotes, 10 000 nested list items and 3 000 alternating quote/list levels, each on one line | Synthetic, this project | MIT |
+| editorconfig/project/.editorconfig | editorconfig | `root = true`; `tab_width = 2` for `*.py`, `charset = latin1` for `*.txt`, nothing for `*.go` | Synthetic, this project | MIT |
+| editorconfig/project/tabs.py | editorconfig | Python indented with one and two tabs; its section gives it a tab width of 2 | Synthetic, this project | MIT |
+| editorconfig/project/main.go | editorconfig | Go indented with one and two tabs; no section matches it | Synthetic, this project | MIT |
+| editorconfig/project/latin1.txt | editorconfig | ISO 8859-1 text, invalid as UTF-8: 0xE9, 0xEF, a tab and the C1 byte 0x9B (CSI) before `31m` | Synthetic, this project | MIT |
+| editorconfig/precedence/.editorconfig | editorconfig | `root = true`; `tab_width = 8` for `*`, then `tab_width = 3` for `Makefile`: the later section wins | Synthetic, this project | MIT |
+| editorconfig/precedence/Makefile | editorconfig | A recipe line starting with a tab; matched by both sections | Synthetic, this project | MIT |
+| editorconfig/precedence/other.c | editorconfig | C indented with a tab; matched by `*` only | Synthetic, this project | MIT |
+| editorconfig/precedence/nested/.editorconfig | editorconfig | No `root`; `indent_size = 2` for `*.c`, so the files above it still apply | Synthetic, this project | MIT |
+| editorconfig/precedence/nested/Makefile | editorconfig | A recipe line starting with a tab, one directory below the sections that match it | Synthetic, this project | MIT |
+| editorconfig/precedence/nested/deep.c | editorconfig | C indented with a tab; `indent_size` from its own directory and `tab_width` from the one above | Synthetic, this project | MIT |
 
 ## Notes
 
