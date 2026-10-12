@@ -621,3 +621,73 @@ fn the_json_schema_of_a_document_gives_tab_width_from_1_to_16() {
     let required = schema["required"].as_array().unwrap();
     assert!(!required.contains(&json!("tab_width")));
 }
+
+fn symbol(kind: SymbolKind, role: SymbolRole) -> Symbol {
+    Symbol {
+        name: "dispatch".into(),
+        kind,
+        role,
+        location: at("/a/b.rs", 7, 4),
+        extent: None,
+        level: 1,
+    }
+}
+
+#[test]
+fn a_symbol_serialises_in_snake_case_without_an_absent_extent() {
+    assert_eq!(
+        serde_json::to_value(symbol(SymbolKind::Function, SymbolRole::Definition)).unwrap(),
+        json!({
+            "name": "dispatch",
+            "kind": "function",
+            "role": "definition",
+            "location": {"path": "/a/b.rs", "pos": {"offset": 704, "line": 7, "col": 4}},
+            "level": 1,
+        })
+    );
+}
+
+#[test]
+fn a_symbol_with_an_extent_round_trips_through_json_text() {
+    let store = TextStore::from_bytes(b"fn dispatch() {}\n");
+    let full = Symbol {
+        extent: Some(whole(&store)),
+        ..symbol(SymbolKind::Interface, SymbolRole::Reference)
+    };
+    let text = serde_json::to_string(&full).unwrap();
+    assert!(text.contains("\"role\":\"reference\""), "{text}");
+    assert_eq!(serde_json::from_str::<Symbol>(&text).unwrap(), full);
+    let bare: Symbol = serde_json::from_value(json!({
+        "name": "dispatch",
+        "kind": "macro",
+        "role": "definition",
+        "location": {"path": "/a/b.rs", "pos": {"offset": 704, "line": 7, "col": 4}},
+        "level": 1,
+    }))
+    .unwrap();
+    assert_eq!(bare, symbol(SymbolKind::Macro, SymbolRole::Definition));
+}
+
+#[test]
+fn the_symbol_kinds_are_the_closed_vocabulary() {
+    let names = [
+        "module",
+        "class",
+        "interface",
+        "type",
+        "function",
+        "method",
+        "constant",
+        "variable",
+        "macro",
+        "section",
+    ];
+    assert_eq!(SymbolKind::ALL.map(SymbolKind::name), names);
+    for kind in SymbolKind::ALL {
+        assert_eq!(serde_json::to_value(kind).unwrap(), json!(kind.name()));
+        assert_eq!(SymbolKind::from_name(kind.name()), Some(kind));
+    }
+    assert_eq!(SymbolKind::from_name("struct"), None);
+    assert_eq!(SymbolKind::from_name("Function"), None);
+    assert!(serde_json::from_value::<SymbolKind>(json!("struct")).is_err());
+}

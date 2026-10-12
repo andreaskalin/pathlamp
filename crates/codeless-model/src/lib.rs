@@ -468,3 +468,75 @@ pub const TOKEN_CLASSES: &[&str] = &[
 pub fn is_token_class(class: &str) -> bool {
     TOKEN_CLASSES.contains(&class)
 }
+
+/// What a symbol is: one closed vocabulary for every symbol source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub enum SymbolKind {
+    /// Also a namespace or a package.
+    Module,
+    /// Also a struct, an enum or a union.
+    Class,
+    /// Also a trait or a protocol.
+    Interface,
+    /// An alias or another named type.
+    Type,
+    Function,
+    Method,
+    Constant,
+    Variable,
+    Macro,
+    /// A table of a TOML file, a section of an ini file.
+    Section,
+}
+
+impl SymbolKind {
+    /// Every kind, in the order the vocabulary lists them.
+    pub const ALL: [SymbolKind; 10] = [
+        SymbolKind::Module,
+        SymbolKind::Class,
+        SymbolKind::Interface,
+        SymbolKind::Type,
+        SymbolKind::Function,
+        SymbolKind::Method,
+        SymbolKind::Constant,
+        SymbolKind::Variable,
+        SymbolKind::Macro,
+        SymbolKind::Section,
+    ];
+
+    /// The kind's name as it is serialised, `function`.
+    pub fn name(self) -> &'static str {
+        ""
+    }
+
+    /// The kind called `name`; `None` for a name outside the
+    /// vocabulary, which a source rejects and never passes through.
+    pub fn from_name(_name: &str) -> Option<SymbolKind> {
+        None
+    }
+}
+
+/// Whether a symbol is where a name is defined or where it is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub enum SymbolRole {
+    Definition,
+    Reference,
+}
+
+/// A named thing a source file defines or uses. Every symbol source
+/// (the scope tier, tree-sitter, an external index, a language server)
+/// produces this one type.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Symbol {
+    pub name: String,
+    pub kind: SymbolKind,
+    pub role: SymbolRole,
+    /// The start of the name, so a jump lands on it.
+    pub location: Location,
+    /// The range of the whole definition when the source knows it;
+    /// absent at the scope tier.
+    pub extent: Option<Range>,
+    /// 1 for a definition at the top of its file, the enclosing
+    /// definition's level plus one when the source knows nesting.
+    pub level: u8,
+}
