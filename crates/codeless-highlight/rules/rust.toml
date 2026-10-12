@@ -9,17 +9,35 @@
 #           variable, macro or section
 #   within  optional: the rule holds only with one of these scope
 #           prefixes somewhere on the stack
+#   after   optional: a list of texts; the rule holds only if the
+#           stretch before the name has one of them
+#   before  optional: the same for the stretch after the name
 #
-# For every stretch of text the scope stack is walked from the
-# innermost scope outwards. The first scope that some rule's `scope` is
-# a prefix of decides: among the rules matching that scope, the first
-# in this file whose `within` holds. The stretch's text is the name.
+# A stretch is a run of text with one scope stack, as the syntax cuts
+# the line: `const`, `UNIT` and `:` are three stretches of
+# `const UNIT: f64`, and the `(` of a call is one that does not come
+# with the name before it. For every stretch of text the scope stack is
+# walked from the innermost scope outwards. The first scope that some
+# rule's `scope` is a prefix of decides: among the rules matching that
+# scope, the first in this file whose `within`, `after` and `before`
+# hold. The stretch's text is the name.
+#
+# `after` and `before` compare with the neighbour's text, trimmed,
+# exactly: no patterns. The neighbour is the nearest stretch on the
+# same line that is not white space; a name first (last) on its line
+# has none before (after) it, and a rule with `after` (`before`) fails
+# for it. They are for names the syntax gives no scope of their own, or
+# the scope of their uses. A rule on a language's base scope
+# (`source.rust`, `text.html`: a scope every stretch has) must have one
+# of them, or the file does not parse. Use them for a name of one
+# stretch: touching stretches are each put to the rule on their own,
+# and each has the other for a neighbour.
 #
 # `[ignore]` `scopes`: nothing under these is a symbol. `names`: names
 # that are never symbols.
 #
-# Not found: a constant's definition (its name has the scope of its
-# uses, `constant.other`), and a call through a path (`Point::new`).
+# Not found: `static mut` (the word before the name is `mut`, which
+# also stands before a use of a constant).
 
 [[definition]]
 scope = "entity.name.module"
@@ -53,9 +71,20 @@ kind = "function"
 scope = "entity.name.macro"
 kind = "macro"
 
+[[definition]]
+scope = "constant.other"
+kind = "constant"
+after = ["const", "static"]
+
 [[reference]]
 scope = "support.function"
 kind = "function"
+
+[[reference]]
+scope = "source.rust"
+kind = "function"
+after = ["::"]
+before = ["("]
 
 [ignore]
 names = ["macro_rules!"]

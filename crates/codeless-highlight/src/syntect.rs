@@ -44,14 +44,18 @@
 //! was given a rule file for the language ([`Rules`]): every stretch's
 //! scope stack, before it is reduced to a class, is put to the rules.
 //! Touching stretches of one line that select the same rule are one
-//! name (a syntax may split a name at punctuation). A name never
-//! crosses a line, so a text highlighted line by line has the symbols
-//! of the text highlighted whole.
+//! name (a syntax may split a name at punctuation). A rule that looks
+//! at the neighbours of a name (`after`, `before`) is put to the
+//! stretches of the whole line, which are therefore kept until the
+//! line ends. A name and its neighbours never cross a line, so a text
+//! highlighted line by line has the symbols of the text highlighted
+//! whole.
 
 use std::ops::Range;
 
 use syntect::parsing::{ParseState, Scope, ScopeStack, ScopeStackOp, SyntaxReference, SyntaxSet};
 
+use crate::rules::Selection;
 use crate::{Highlighted, Highlighter, LanguageId, Rules, SymbolSpan, TokenSpan, resolve_language};
 
 /// Rule prefix to class, most specific first within a scope.
@@ -197,7 +201,7 @@ impl SyntectHighlighter {
                     start: line_start,
                     spans: &mut spans,
                     symbols: &mut symbols,
-                    name: None,
+                    stretches: Vec::new(),
                 };
                 self.collect(&mut state.stack, &ops, symbol_rules, &mut out);
             }
@@ -226,7 +230,8 @@ impl SyntectHighlighter {
                 return;
             }
             if let Some(rules) = symbol_rules {
-                line.name_stretch(rules, rules.select(stack.as_slice()), range.clone());
+                line.stretches
+                    .push((range.clone(), rules.select(stack.as_slice())));
             }
             if let Some(class) = class_of(&self.rules, stack.as_slice()) {
                 line.class_stretch(class, range);
@@ -246,7 +251,7 @@ impl SyntectHighlighter {
             stretch(stack, pos..end);
         }
         if let Some(rules) = symbol_rules {
-            line.close_name(rules);
+            line.find_names(rules);
         }
     }
 }
@@ -259,9 +264,8 @@ struct Line<'a> {
     start: usize,
     spans: &'a mut Vec<TokenSpan>,
     symbols: &'a mut Vec<SymbolSpan>,
-    /// The name being read: the rule its stretches select, and their
-    /// range in the line so far.
-    name: Option<(usize, Range<usize>)>,
+    /// Every stretch of the line, with what its scopes select.
+    stretches: Vec<(Range<usize>, Option<Selection>)>,
 }
 
 impl Line<'_> {
@@ -275,26 +279,48 @@ impl Line<'_> {
         }
     }
 
-    /// A stretch that selects `rule`: it continues the name being read
-    /// when it touches it and selects the same rule, and else ends it.
-    fn name_stretch(&mut self, rules: &Rules, rule: Option<usize>, range: Range<usize>) {
-        match (&mut self.name, rule) {
-            (Some((open, name)), Some(rule)) if *open == rule && name.end == range.start => {
-                name.end = range.end;
+    /// Puts the line's stretches to the rules: touching stretches that
+    /// select the same rule are one name.
+    fn find_names(&mut self, rules: &Rules) {
+        let text = self.text;
+        let stretches = std::mem::take(&mut self.stretches);
+        let trimmed = |range: &Range<usize>| text[range.clone()].trim();
+        let mut name: Option<(usize, Range<usize>)> = None;
+        for (at, (range, selection)) in stretches.iter().enumerate() {
+            let rule = selection.as_ref().and_then(|selection| {
+                // White space is no name, and has no neighbours to speak of.
+                if trimmed(range).is_empty() && matches!(selection, Selection::Neighbours(_)) {
+                    return None;
+                }
+                let previous = stretches[..at].iter().rev().map(|(r, _)| trimmed(r));
+                let next = stretches[at + 1..].iter().map(|(r, _)| trimmed(r));
+                rules.choose(
+                    selection,
+                    previous.into_iter().find(|t| !t.is_empty()),
+                    next.into_iter().find(|t| !t.is_empty()),
+                )
+            });
+            match (&mut name, rule) {
+                (Some((open, name)), Some(rule)) if *open == rule && name.end == range.start => {
+                    name.end = range.end;
+                }
+                _ => {
+                    if let Some((rule, name)) = name.take() {
+                        self.emit_name(rules, rule, name);
+                    }
+                    name = rule.map(|rule| (rule, range.clone()));
+                }
             }
-            _ => {
-                self.close_name(rules);
-                self.name = rule.map(|rule| (rule, range));
-            }
+        }
+        if let Some((rule, name)) = name {
+            self.emit_name(rules, rule, name);
         }
     }
 
-    /// Ends the name being read: its text, trimmed, is a symbol unless
-    /// it is empty, holds whitespace or is one of the ignored names.
-    fn close_name(&mut self, rules: &Rules) {
-        let Some((rule, range)) = self.name.take() else {
-            return;
-        };
+    /// A name read under `rule`, at `range` in the line: its text,
+    /// trimmed, is a symbol unless it is empty, holds whitespace or is
+    /// one of the ignored names.
+    fn emit_name(&mut self, rules: &Rules, rule: usize, range: Range<usize>) {
         let text = &self.text[range.clone()];
         let name = text.trim();
         if name.is_empty() || name.contains(char::is_whitespace) || rules.ignores(name) {

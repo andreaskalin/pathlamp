@@ -3,8 +3,9 @@
 //! text, and the shipped files embedded in the binary.
 //!
 //! A file has `[[definition]]` and `[[reference]]` tables of `scope`,
-//! `kind` and an optional `within`, and one `[ignore]` table of
-//! `scopes` and `names` (see `rules/rust.toml` for the schema comment).
+//! `kind` and optional `within`, `after` and `before`, and one
+//! `[ignore]` table of `scopes` and `names` (see `rules/rust.toml` for
+//! the schema comment).
 
 use std::fmt;
 use std::ops::Range;
@@ -24,6 +25,37 @@ struct Rule {
     role: SymbolRole,
     /// Empty, or the rule holds only with one of these on the stack.
     within: Vec<Scope>,
+    /// Empty, or the rule holds only when the nearest stretch before
+    /// the name that is not white space has one of these texts.
+    after: Vec<String>,
+    /// The same for the nearest stretch after the name.
+    before: Vec<String>,
+}
+
+impl Rule {
+    fn looks_at_neighbours(&self) -> bool {
+        !self.after.is_empty() || !self.before.is_empty()
+    }
+
+    /// Whether the neighbours of a stretch, as trimmed text, are the
+    /// ones the rule wants.
+    fn neighbours_hold(&self, previous: Option<&str>, next: Option<&str>) -> bool {
+        let wants = |texts: &[String], neighbour: Option<&str>| {
+            texts.is_empty() || neighbour.is_some_and(|n| texts.iter().any(|t| t == n))
+        };
+        wants(&self.after, previous) && wants(&self.before, next)
+    }
+}
+
+/// What the scopes of a stretch select, before its neighbours are
+/// known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Selection {
+    /// A rule that looks at no neighbour.
+    Rule(usize),
+    /// The rules that hold for the scopes, in file order, the first of
+    /// which looks at its neighbours: the neighbours choose.
+    Neighbours(Vec<usize>),
 }
 
 /// One language's rules, parsed.
@@ -87,14 +119,14 @@ impl std::error::Error for RuleError {}
 type At = (Range<usize>, RuleErrorKind);
 
 impl Rules {
-    /// The rule a stretch of text with the scope stack `stack` selects,
-    /// as an index for [`Rules::kind_of`]. The stack is walked
-    /// innermost out; the first scope that some rule's `scope` is a
-    /// prefix of selects, among the rules matching that scope, the
-    /// first in file order whose `within` is empty or has an entry that
-    /// is a prefix of some scope on the stack. Nothing under an ignored
-    /// scope selects a rule.
-    pub(crate) fn select(&self, stack: &[Scope]) -> Option<usize> {
+    /// What a stretch of text with the scope stack `stack` selects.
+    /// The stack is walked innermost out; the first scope that some
+    /// rule's `scope` is a prefix of selects, among the rules matching
+    /// that scope, the first in file order whose `within` is empty or
+    /// has an entry that is a prefix of some scope on the stack, and
+    /// whose `after` and `before` hold ([`Rules::choose`]). Nothing
+    /// under an ignored scope selects a rule.
+    pub(crate) fn select(&self, stack: &[Scope]) -> Option<Selection> {
         let scope = stack
             .iter()
             .rev()
@@ -103,9 +135,36 @@ impl Rules {
         if self.ignore_scopes.iter().any(on_stack) {
             return None;
         }
-        self.rules.iter().position(|r| {
+        let mut holding = (0..self.rules.len()).filter(|&i| {
+            let r = &self.rules[i];
             r.scope.is_prefix_of(*scope) && (r.within.is_empty() || r.within.iter().any(on_stack))
-        })
+        });
+        let first = holding.next()?;
+        if !self.rules[first].looks_at_neighbours() {
+            return Some(Selection::Rule(first));
+        }
+        Some(Selection::Neighbours(
+            std::iter::once(first).chain(holding).collect(),
+        ))
+    }
+
+    /// The rule a stretch selects, as an index for [`Rules::kind_of`],
+    /// given the trimmed texts of the nearest stretches before
+    /// (`previous`) and after it (`next`) that are not white space: the
+    /// first rule of the selection whose neighbours hold.
+    pub(crate) fn choose(
+        &self,
+        selection: &Selection,
+        previous: Option<&str>,
+        next: Option<&str>,
+    ) -> Option<usize> {
+        match selection {
+            Selection::Rule(rule) => Some(*rule),
+            Selection::Neighbours(rules) => rules
+                .iter()
+                .copied()
+                .find(|&i| self.rules[i].neighbours_hold(previous, next)),
+        }
     }
 
     /// What the symbols of rule `rule` are.
@@ -166,6 +225,7 @@ fn parse_rule(table: &Spanned<DeValue<'_>>, role: SymbolRole) -> Result<Rule, At
         return Err((table.span(), RuleErrorKind::BadValue("an array of tables")));
     };
     let (mut scope, mut kind, mut within) = (None, None, Vec::new());
+    let (mut after, mut before) = (Vec::new(), Vec::new());
     for (key, value) in entries {
         match key.get_ref().as_ref() {
             "scope" => scope = Some(parse_scope(value)?),
@@ -176,16 +236,25 @@ fn parse_rule(table: &Spanned<DeValue<'_>>, role: SymbolRole) -> Result<Rule, At
                 kind = Some(known);
             }
             "within" => within = parse_scopes(value)?,
+            "after" => after = parse_texts(value)?,
+            "before" => before = parse_texts(value)?,
             other => return Err((key.span(), RuleErrorKind::UnknownKey(other.to_string()))),
         }
     }
     let missing = |key| (table.span(), RuleErrorKind::MissingKey(key));
-    Ok(Rule {
+    let rule = Rule {
         scope: scope.ok_or_else(|| missing("scope"))?,
         kind: kind.ok_or_else(|| missing("kind"))?,
         role,
         within,
-    })
+        after,
+        before,
+    };
+    let base = rule.scope.build_string();
+    if !rule.looks_at_neighbours() && matches!(base.split('.').next(), Some("source" | "text")) {
+        return Err((table.span(), RuleErrorKind::BaseScope(base)));
+    }
+    Ok(rule)
 }
 
 fn parse_ignore(table: &Spanned<DeValue<'_>>, rules: &mut Rules) -> Result<(), At> {
@@ -219,6 +288,21 @@ fn strings<'a, 'i>(value: &'a Spanned<DeValue<'i>>) -> Result<&'a [Spanned<DeVal
         DeValue::Array(entries) if entries.iter().all(|e| e.get_ref().is_str()) => Ok(entries),
         _ => Err((value.span(), RuleErrorKind::BadValue("an array of strings"))),
     }
+}
+
+/// The texts of `after` or `before`: at least one.
+fn parse_texts(value: &Spanned<DeValue<'_>>) -> Result<Vec<String>, At> {
+    let texts = strings(value)?;
+    if texts.is_empty() {
+        return Err((
+            value.span(),
+            RuleErrorKind::BadValue("a non-empty array of strings"),
+        ));
+    }
+    texts
+        .iter()
+        .map(|t| string(t).map(str::to_string))
+        .collect()
 }
 
 fn parse_scopes(value: &Spanned<DeValue<'_>>) -> Result<Vec<Scope>, At> {

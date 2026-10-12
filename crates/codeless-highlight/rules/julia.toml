@@ -1,9 +1,10 @@
 # rules/julia.toml: what a definition looks like in the scopes of the
 # Julia syntax. The format is described in `rust.toml`.
 #
-# Not found, because the syntax gives the name no scope of its own: a
-# module, a constant, a function in its short form (`f(x) = x`), and
-# every call, so there are no references.
+# A constant is told from its uses by the `const` before it. Not found,
+# because the syntax gives the name no scope of its own: a module, a
+# function in its short form (`f(x) = x`), and every call, so there are
+# no references.
 
 [[definition]]
 scope = "entity.name.struct"
@@ -20,3 +21,8 @@ kind = "function"
 [[definition]]
 scope = "entity.name.macro"
 kind = "macro"
+
+[[definition]]
+scope = "source.julia"
+kind = "constant"
+after = ["const"]
