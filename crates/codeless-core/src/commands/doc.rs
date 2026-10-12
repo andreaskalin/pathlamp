@@ -490,17 +490,11 @@ fn io_error(path: &str, e: &io::Error) -> Error {
 
 /// The value of the option `source.long_line_threshold`, in bytes.
 pub(super) fn long_line_threshold<S: 'static>(context: &mut Context<'_, S>) -> usize {
-    let value = context
+    context
         .other_state::<ConfigLoad>()
-        .and_then(|config| {
-            config
-                .options
-                .get("source.long_line_threshold")
-                .ok()?
-                .as_u64()
+        .map_or(ConfigLoad::DEFAULT_LONG_LINE_THRESHOLD, |config| {
+            config.long_line_threshold()
         })
-        .unwrap_or(codeless_config::DEFAULT_LONG_LINE_THRESHOLD);
-    usize::try_from(value).unwrap_or(usize::MAX)
 }
 
 /// Reads a file and parses it by its detected kind: table (`.csv`,

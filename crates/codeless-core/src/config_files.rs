@@ -77,6 +77,21 @@ impl Default for ConfigLoad {
 }
 
 impl ConfigLoad {
+    /// The default of `source.long_line_threshold`, in bytes.
+    pub(crate) const DEFAULT_LONG_LINE_THRESHOLD: usize =
+        codeless_config::DEFAULT_LONG_LINE_THRESHOLD as usize;
+
+    /// The value of `source.long_line_threshold`, in bytes.
+    pub(crate) fn long_line_threshold(&self) -> usize {
+        self.options
+            .get("source.long_line_threshold")
+            .ok()
+            .and_then(serde_json::Value::as_u64)
+            .map_or(Self::DEFAULT_LONG_LINE_THRESHOLD, |value| {
+                usize::try_from(value).unwrap_or(usize::MAX)
+            })
+    }
+
     /// Reads every file again. What `config.set` changed is kept; a file
     /// that is broken now contributes only what is valid in it.
     pub fn reload(&mut self) {

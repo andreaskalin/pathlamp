@@ -43,6 +43,7 @@ use codeless_model::{Block, BlockKind, Document, DocumentKind};
 use serde_json::{Value, json};
 
 use crate::commands::Open;
+use crate::config_files::ConfigLoad;
 use crate::jobs::{Handle, Jobs, Worker, number};
 
 /// The command a highlighting job reports.
@@ -85,6 +86,11 @@ pub(crate) fn start(
             .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))?,
     }
     .clone();
+    let threshold = registry
+        .state::<ConfigLoad>()
+        .map_or(ConfigLoad::DEFAULT_LONG_LINE_THRESHOLD, |config| {
+            config.long_line_threshold()
+        });
     let highlights = registry
         .state_mut::<Highlights>()
         .expect("the highlighting slot is inserted at registration");
@@ -96,7 +102,7 @@ pub(crate) fn start(
         let live = Arc::clone(&live);
         move |worker: &Worker| {
             let highlighter = highlighter.get_or_init(SyntectHighlighter::new);
-            run(highlighter, &document, viewport, worker, &live)
+            run(highlighter, &document, threshold, viewport, worker, &live)
         }
     };
     let jobs = registry
@@ -137,6 +143,9 @@ impl Highlights {
 struct Unit {
     language: LanguageId,
     lines: Vec<Range<usize>>,
+    /// Per line: too long to give to the highlighter, which sees an
+    /// empty line in its place.
+    guarded: Vec<bool>,
     doc_lines: Vec<usize>,
 }
 
@@ -145,27 +154,29 @@ struct Unit {
 fn run(
     highlighter: &SyntectHighlighter,
     document: &Document,
+    threshold: usize,
     viewport: Option<Range<usize>>,
     worker: &Worker,
     live: &Mutex<bool>,
 ) -> Result<Value, Error> {
-    let highlighted = highlight_chunks(highlighter, document, viewport, |doc, tokens| {
-        let live = live.lock().unwrap_or_else(|e| e.into_inner());
-        if !*live || worker.is_cancelled() {
-            return Err(Error::cancelled(
-                "job.cancelled",
-                "highlighting was cancelled",
-            ));
-        }
-        worker.progress(json!({
-            "path": document.path,
-            "revision": document.revision,
-            "first_line": doc.start,
-            "last_line": doc.end - 1,
-            "tokens": tokens,
-        }));
-        Ok(())
-    })?;
+    let highlighted =
+        highlight_chunks(highlighter, document, threshold, viewport, |doc, tokens| {
+            let live = live.lock().unwrap_or_else(|e| e.into_inner());
+            if !*live || worker.is_cancelled() {
+                return Err(Error::cancelled(
+                    "job.cancelled",
+                    "highlighting was cancelled",
+                ));
+            }
+            worker.progress(json!({
+                "path": document.path,
+                "revision": document.revision,
+                "first_line": doc.start,
+                "last_line": doc.end - 1,
+                "tokens": tokens,
+            }));
+            Ok(())
+        })?;
     Ok(json!({
         "path": document.path,
         "revision": document.revision,
@@ -180,6 +191,7 @@ fn run(
 fn highlight_chunks<H: Highlighter>(
     highlighter: &H,
     document: &Document,
+    threshold: usize,
     viewport: Option<Range<usize>>,
     mut publish: impl FnMut(&Range<usize>, Vec<Value>) -> Result<(), Error>,
 ) -> Result<usize, Error>
@@ -187,7 +199,7 @@ where
     H::State: Clone,
 {
     let text = document.text.text();
-    let units = units(document);
+    let units = units(document, threshold);
     let mut caches: Vec<Checkpointed<H::State>> = units
         .iter()
         .map(|u| Checkpointed::new(u.language))
@@ -209,7 +221,13 @@ where
     let spans: Vec<Range<usize>> = chunks.iter().map(|(_, _, d)| d.clone()).collect();
     let code: Vec<Vec<&str>> = units
         .iter()
-        .map(|u| u.lines.iter().map(|r| &text[r.clone()]).collect())
+        .map(|u| {
+            u.lines
+                .iter()
+                .zip(&u.guarded)
+                .map(|(r, &guarded)| if guarded { "" } else { &text[r.clone()] })
+                .collect()
+        })
         .collect();
     let mut highlighted = 0;
     for at in viewport_order(&spans, viewport.as_ref()) {
@@ -234,8 +252,10 @@ where
 
 /// What `document` has to highlight: the whole of a `source` document
 /// as one unit, in its language when the highlighter knows it; the
-/// fenced code blocks of any other kind, in document order.
-fn units(document: &Document) -> Vec<Unit> {
+/// fenced code blocks of any other kind, in document order. A line of a
+/// fence longer than `threshold` bytes is guarded, as a `line` block of a
+/// `source` document is when the parser marks it.
+fn units(document: &Document, threshold: usize) -> Vec<Unit> {
     if document.kind == DocumentKind::Source {
         return source_unit(document).into_iter().collect();
     }
@@ -257,9 +277,11 @@ fn units(document: &Document) -> Vec<Unit> {
                 .iter()
                 .map(|r| store.offset_to_pos(r.start).map_or(0, |p| p.line - 1))
                 .collect();
+            let guarded = lines.iter().map(|r| r.len() > threshold).collect();
             Some(Unit {
                 language,
                 lines,
+                guarded,
                 doc_lines,
             })
         })
@@ -280,6 +302,7 @@ fn source_unit(document: &Document) -> Option<Unit> {
     (!lines.is_empty()).then(|| Unit {
         language,
         doc_lines: (0..lines.len()).collect(),
+        guarded: document.blocks.iter().map(|block| block.guarded).collect(),
         lines,
     })
 }
@@ -339,12 +362,17 @@ mod tests {
         let document = source(LINES);
         let counting = Counting::default();
         let mut order = Vec::new();
-        let highlighted =
-            highlight_chunks(&counting, &document, Some(LINES - 10..LINES), |doc, _| {
+        let highlighted = highlight_chunks(
+            &counting,
+            &document,
+            20_000,
+            Some(LINES - 10..LINES),
+            |doc, _| {
                 order.push(doc.start);
                 Ok(())
-            })
-            .unwrap();
+            },
+        )
+        .unwrap();
         assert_eq!(highlighted, LINES);
         assert_eq!(
             order[0],
