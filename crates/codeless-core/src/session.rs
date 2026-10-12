@@ -180,8 +180,10 @@ impl Session {
     /// extracted nothing. Not part of the command API.
     #[doc(hidden)]
     pub fn hold_highlighting(&mut self, hook: impl Fn() + Send + Sync + 'static) {
-        // Stub of the red commit: no worker calls the hook yet.
-        drop(hook);
+        self.registry
+            .state_mut::<highlight::Highlights>()
+            .expect("the highlighting slot is inserted at registration")
+            .hold(hook);
     }
 
     fn jobs(&mut self) -> &mut Jobs {

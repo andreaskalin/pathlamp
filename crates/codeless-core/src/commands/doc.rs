@@ -1,19 +1,22 @@
 //! `doc.*`: queries on one file, given by `path` or, without one, the
 //! session's current document; and the open documents themselves.
 
+use std::collections::HashMap;
 use std::io;
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use codeless_model::{Block, Document, DocumentKind, Link, LinkKind, Span};
+use codeless_model::{Block, Document, DocumentKind, Link, LinkKind, Span, SymbolKind};
 use codeless_text::{Pos, Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::open::Open;
+use super::sym::{Asked, asked};
 use crate::config_files::ConfigLoad;
 use crate::highlight::Highlights;
 use crate::jobs::Jobs;
+use crate::symbols::Outline;
 
 #[derive(Deserialize, JsonSchema)]
 struct ParseParams {
@@ -80,28 +83,35 @@ struct BlocksResult {
 
 #[derive(Deserialize, JsonSchema)]
 struct OutlineParams {
-    /// The markdown file. Omitted: the current document, parsed as
-    /// markdown.
+    /// The file. Omitted: the current document.
     #[serde(default)]
     path: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
 struct OutlineResult {
-    /// The document's headings in order, whatever their nesting.
+    /// The document's headings in order, whatever their nesting; of a
+    /// `source` document, its definitions.
     headings: Vec<OutlineHeading>,
+    /// False while an open `source` document's symbols are still being
+    /// extracted: `headings` is empty until they are.
+    complete: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
 struct OutlineHeading {
-    /// 1 to 6.
+    /// 1 to 6; a definition's level.
     level: u8,
-    /// The GitHub-style anchor, unique within the document.
+    /// The GitHub-style anchor, unique within the document; of a
+    /// definition, its name made unique the same way.
     slug: String,
-    /// The heading's plain text.
+    /// The heading's plain text; a definition's name.
     text: String,
-    /// Where the heading starts.
+    /// Where the heading starts; of a definition, its name.
     location: HeadingLocation,
+    /// What a definition is; absent for a heading.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<SymbolKind>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -242,30 +252,49 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok(LinksResult { links })
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "doc.outline",
             Layer::Primitive,
             Stability::Unstable,
-            "Returns the headings of a markdown file, or of the current \
-             document when `path` is omitted, in order: level, GitHub-style \
-             slug, plain text and location.",
+            "Returns the headings of a file, or of the current document when \
+             `path` is omitted, in order: level, GitHub-style slug, plain \
+             text and location. A source file's headings are its \
+             definitions, as `sym.outline` gives them: `text` is the name, \
+             `slug` the name made unique as heading slugs are, and `kind` \
+             says what is defined. Any other file is read as markdown. \
+             `complete` is false, with no headings, while an open source \
+             document's symbols are still being extracted; `sym.upgraded` \
+             says when they are.",
         ),
-        |open: &mut Open, p: OutlineParams| {
-            let doc = markdown_of(open, p.path.as_deref())?;
-            let headings = codeless_markdown::outline(&doc)
+        |context: &mut Context<'_, Open>, p: OutlineParams| {
+            let document = match asked(context, p.path.as_deref())? {
+                Asked::Source(outline) => return Ok(definitions_as_headings(outline)),
+                Asked::Other(Some(document)) if document.kind == DocumentKind::Markdown => {
+                    *document
+                }
+                Asked::Other(Some(document)) => {
+                    codeless_markdown::parse(&document.path, document.text)
+                }
+                Asked::Other(None) => markdown_of(context.state_mut(), None)?,
+            };
+            let headings = codeless_markdown::outline(&document)
                 .into_iter()
                 .map(|h| OutlineHeading {
                     level: h.level,
                     slug: h.slug,
                     text: h.text,
                     location: HeadingLocation {
-                        path: p.path.clone().unwrap_or_else(|| doc.path.clone()),
+                        path: document.path.clone(),
                         pos: h.pos,
                     },
+                    kind: None,
                 })
                 .collect();
-            Ok(OutlineResult { headings })
+            Ok(OutlineResult {
+                headings,
+                complete: true,
+            })
         },
     )?;
     registry.register_with_state(
@@ -414,19 +443,51 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
     }
 }
 
-/// Stops the highlighting of the document at `path` and cancels its
-/// job, if one is running.
+/// Stops the highlighting of the closed document at `path` and
+/// cancels its job, if one is running; its symbols are dropped.
 fn cancel_highlighting(context: &mut Context<'_, Open>, path: &str) {
     let stopped = context
         .other_state::<Highlights>()
-        .and_then(|highlights| highlights.stop(path));
+        .and_then(|highlights| highlights.close(path));
     if let (Some(n), Some(jobs)) = (stopped, context.other_state::<Jobs>()) {
         jobs.cancel(n);
     }
 }
 
+/// A source document's outline in the shape of headings: each
+/// definition's name is its text, and its slug once made unique.
+fn definitions_as_headings(outline: Outline) -> OutlineResult {
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let headings = outline
+        .symbols
+        .into_iter()
+        .map(|definition| {
+            let count = seen.entry(definition.name.clone()).or_insert(0);
+            let slug = match *count {
+                0 => definition.name.clone(),
+                n => format!("{}-{n}", definition.name),
+            };
+            *count += 1;
+            OutlineHeading {
+                level: definition.level,
+                slug,
+                text: definition.name,
+                location: HeadingLocation {
+                    path: definition.location.path,
+                    pos: definition.location.pos,
+                },
+                kind: Some(definition.kind),
+            }
+        })
+        .collect();
+    OutlineResult {
+        headings,
+        complete: outline.complete,
+    }
+}
+
 /// The current document, or `1001 doc.no_current`.
-fn current(open: &Open) -> Result<&Document, Error> {
+pub(super) fn current(open: &Open) -> Result<&Document, Error> {
     open.current()
         .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))
 }
@@ -467,7 +528,7 @@ fn resolve(path: &str) -> Result<String, Error> {
 
 /// Like [`resolve`], but a path that cannot be resolved stays as given:
 /// for naming a document that is open, whatever became of its file.
-fn resolve_lenient(path: &str) -> String {
+pub(super) fn resolve_lenient(path: &str) -> String {
     resolve(path).unwrap_or_else(|_| path.to_string())
 }
 

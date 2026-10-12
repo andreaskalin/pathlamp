@@ -20,6 +20,7 @@ mod prompt;
 mod rpc;
 mod search;
 mod session;
+mod sym;
 mod text;
 
 pub use keys::{KeyFeed, Ran};
@@ -48,6 +49,7 @@ const NAMESPACES: &[Register] = &[
     prompt::register,
     search::register,
     session::register,
+    sym::register,
     text::register,
 ];
 

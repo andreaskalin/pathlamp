@@ -94,6 +94,7 @@ fn every_command_is_registered_once_in_the_session() {
             "session.close",
             "session.info",
             "session.list",
+            "sym.outline",
             "text.search"
         ]
     );
@@ -334,7 +335,7 @@ fn outline_locations_point_at_the_heading_source() {
 }
 
 #[test]
-fn outline_parses_as_markdown_whatever_the_extension() {
+fn outline_of_a_text_file_parses_it_as_markdown() {
     let result = dispatch("doc.outline", json!({"path": fixture("text/crlf.txt")})).unwrap();
     assert!(result["headings"].is_array());
 }

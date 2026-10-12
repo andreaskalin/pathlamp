@@ -18,12 +18,20 @@
 //! so a session without a loop (`codeless run`) sees completions when
 //! it asks.
 //!
+//! **What a finished job changes in the session.** A job whose result
+//! belongs in a state slot (a document's symbols) leaves a hook with
+//! [`Jobs::when_done`]. It runs on the main thread, wherever the job's
+//! outcome is collected, before the job's `finished` events, and only
+//! for a job that ends `done`: a cancelled or failed job's hook is
+//! dropped unrun.
+//!
 //! Cancellation is cooperative: `job.cancel` sets a flag the worker
 //! reads with [`Worker::is_cancelled`] and marks the job `cancelled` at
 //! once; whatever the worker returns afterwards is dropped.
 
 mod table;
 
+use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -93,6 +101,9 @@ pub(crate) type Work = Box<dyn FnOnce(&Worker) -> Result<Value, Error> + Send>;
 /// Called by a worker after it sends its outcome.
 type Waker = Box<dyn Fn() + Send>;
 
+/// What [`Jobs::when_done`] is given.
+pub(crate) type Done = Box<dyn FnOnce() + Send>;
+
 /// A worker's outcome.
 struct Completion {
     number: u64,
@@ -102,6 +113,8 @@ struct Completion {
 /// The session's jobs: the table, and the channel workers report on.
 pub(crate) struct Jobs {
     table: Table,
+    /// What to run when a job is collected `done`, by job number.
+    done: HashMap<u64, Done>,
     completions: Receiver<Completion>,
     sender: Sender<Completion>,
     waker: Arc<Mutex<Option<Waker>>>,
@@ -113,6 +126,7 @@ impl Jobs {
         let (sender, completions) = mpsc::channel();
         Jobs {
             table: Table::default(),
+            done: HashMap::new(),
             completions,
             sender,
             waker: Arc::default(),
@@ -157,6 +171,12 @@ impl Jobs {
         }
     }
 
+    /// Leaves `hook` to run on the main thread when the outcome of the
+    /// running job `number` is collected and the job is `done`.
+    pub(crate) fn when_done(&mut self, number: u64, hook: Done) {
+        self.done.insert(number, hook);
+    }
+
     /// Cancels the running job `number`, publishing that it finished;
     /// a finished or unknown job is left as it is.
     pub(crate) fn cancel(&mut self, number: u64) {
@@ -173,7 +193,11 @@ impl Jobs {
     }
 
     fn apply(&mut self, completion: Completion) {
+        let hook = self.done.remove(&completion.number);
         if let Some(status) = self.table.finish(completion.number, completion.outcome) {
+            if let (State::Done, Some(hook)) = (status.state, hook) {
+                hook();
+            }
             self.publish_finished(&status);
         }
     }

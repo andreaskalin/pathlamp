@@ -29,6 +29,18 @@
 //! no further chunk. A worker publishes a chunk only while holding its
 //! job's `live` flag, which [`Highlights::stop`] clears under the same lock, so no
 //! chunk is published once `stop` returns.
+//!
+//! **Symbols.** The highlighter has the shipped symbol rules, so the
+//! pass that classes a `source` document's tokens finds its symbols
+//! too (`docs/architecture.md`, Symbols; P50). The worker gathers them
+//! chunk by chunk and sorts them into source order; the job's result
+//! carries them as `symbols`. The session gets them through a hook the
+//! job leaves with [`Jobs::when_done`]: on the main thread, when the
+//! job is collected, it moves them into the [`Symbols`] store and
+//! publishes `sym.upgraded` with the document's `sym.outline` result,
+//! which the worker built. A cancelled job stores and publishes
+//! nothing. [`Highlights::extract`] is the same extraction for a file
+//! that is not open, in the calling thread.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -36,32 +48,57 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use codeless_command::{Error, Registry};
 use codeless_highlight::{
-    CHECKPOINT_INTERVAL, Checkpointed, Highlighter, LanguageId, SyntectHighlighter, chunk_lines,
-    resolve_language, viewport_order,
+    CHECKPOINT_INTERVAL, Checkpointed, HighlightedLine, Highlighter, LanguageId,
+    SyntectHighlighter, chunk_lines, resolve_language, shipped_rule_files, shipped_rules,
+    viewport_order,
 };
-use codeless_model::{Block, BlockKind, Document, DocumentKind};
+use codeless_model::{Block, BlockKind, Document, DocumentKind, Location, Symbol};
 use serde_json::{Value, json};
 
 use crate::commands::Open;
 use crate::config_files::ConfigLoad;
 use crate::jobs::{Handle, Jobs, Worker, number};
+use crate::symbols::{Outline, Source, Symbols};
 
 /// The command a highlighting job reports.
 const COMMAND: &str = "doc.highlight";
 
 /// The session's highlighting: its highlighter, loaded on first use,
-/// and the job running for each document.
+/// the job running for each document, and the symbols the finished
+/// jobs extracted.
 #[derive(Default)]
 pub(crate) struct Highlights {
     highlighter: Arc<OnceLock<SyntectHighlighter>>,
     running: HashMap<String, Running>,
+    /// Shared with the jobs' completion hooks, which run on the main
+    /// thread as every other user of it does: the lock is never
+    /// contended.
+    symbols: Arc<Mutex<Symbols>>,
+    /// Called by every worker before it highlights anything
+    /// ([`Session::hold_highlighting`](crate::Session::hold_highlighting)).
+    hold: Option<Hold>,
 }
+
+/// What a test holds a highlighting job with.
+type Hold = Arc<dyn Fn() + Send + Sync>;
 
 /// A document's highlighting job.
 struct Running {
     job: String,
     /// Cleared by [`Highlights::stop`]; a chunk is published only while it is set.
     live: Arc<Mutex<bool>>,
+}
+
+/// What a worker leaves for its job's completion hook.
+struct Extracted {
+    symbols: Vec<Symbol>,
+    /// The document's `sym.outline` result, for `sym.upgraded`.
+    outline: Value,
+}
+
+/// The highlighter of a session: syntect with the shipped symbol rules.
+fn load() -> SyntectHighlighter {
+    SyntectHighlighter::new().with_rules(shipped_rules())
 }
 
 /// Starts highlighting the code of the open document `path`
@@ -91,18 +128,60 @@ pub(crate) fn start(
         .map_or(ConfigLoad::DEFAULT_LONG_LINE_THRESHOLD, |config| {
             config.long_line_threshold()
         });
+    let bus = registry.bus().clone();
     let highlights = registry
         .state_mut::<Highlights>()
         .expect("the highlighting slot is inserted at registration");
     let stopped = highlights.stop(&document.path);
     let highlighter = Arc::clone(&highlights.highlighter);
+    let hold = highlights.hold.clone();
     let live = Arc::new(Mutex::new(true));
     let path = document.path.clone();
+    // A `source` document's symbols go to the store when the job is
+    // collected; no other kind has any.
+    let extracted = (document.kind == DocumentKind::Source).then(|| Arc::new(Mutex::new(None)));
+    let done = extracted.clone().map(|extracted| {
+        let symbols = Arc::clone(&highlights.symbols);
+        let path = path.clone();
+        let revision = document.revision;
+        move || {
+            let extracted: Option<Extracted> =
+                extracted.lock().unwrap_or_else(|e| e.into_inner()).take();
+            let Some(extracted) = extracted else {
+                return;
+            };
+            symbols.lock().unwrap_or_else(|e| e.into_inner()).store(
+                &path,
+                revision,
+                extracted.symbols,
+            );
+            bus.publish(
+                "sym.upgraded",
+                json!({
+                    "command": "sym.outline",
+                    "query": {"path": path},
+                    "result": extracted.outline,
+                }),
+            );
+        }
+    });
     let work = {
         let live = Arc::clone(&live);
         move |worker: &Worker| {
-            let highlighter = highlighter.get_or_init(SyntectHighlighter::new);
-            run(highlighter, &document, threshold, viewport, worker, &live)
+            if let Some(hold) = hold {
+                hold();
+            }
+            let highlighter = highlighter.get_or_init(load);
+            let (result, symbols) =
+                run(highlighter, &document, threshold, viewport, worker, &live)?;
+            if let Some(extracted) = extracted {
+                let outline = Outline::complete(&symbols, symbol_source(&document));
+                *extracted.lock().unwrap_or_else(|e| e.into_inner()) = Some(Extracted {
+                    symbols,
+                    outline: serde_json::to_value(outline).expect("an outline serialises"),
+                });
+            }
+            Ok(result)
         }
     };
     let jobs = registry
@@ -112,6 +191,9 @@ pub(crate) fn start(
         jobs.cancel(n);
     }
     let handle = jobs.spawn(COMMAND, Box::new(work));
+    if let (Some(done), Some(n)) = (done, number(&handle.job)) {
+        jobs.when_done(n, Box::new(done));
+    }
     registry
         .state_mut::<Highlights>()
         .expect("the highlighting slot is inserted at registration")
@@ -135,6 +217,66 @@ impl Highlights {
         *running.live.lock().unwrap_or_else(|e| e.into_inner()) = false;
         number(&running.job)
     }
+
+    /// The document at `path` was closed: stops its highlighting as
+    /// [`stop`](Highlights::stop) does, and drops its symbols.
+    pub(crate) fn close(&mut self, path: &str) -> Option<u64> {
+        self.symbols().forget(path);
+        self.stop(path)
+    }
+
+    /// Sets what every worker calls before it highlights anything.
+    pub(crate) fn hold(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.hold = Some(Arc::new(hook));
+    }
+
+    fn symbols(&self) -> std::sync::MutexGuard<'_, Symbols> {
+        self.symbols.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The outline of the open `source` document at `path` as the
+    /// highlighting job of its `revision` extracted it; empty and not
+    /// complete until that job has been collected.
+    pub(crate) fn outline(&self, path: &str, revision: u64, source: Source) -> Outline {
+        match self.symbols().of(path, revision) {
+            Some(symbols) => Outline::complete(symbols, source),
+            None => Outline::pending(source),
+        }
+    }
+
+    /// The outline of the `source` document `document`, which is not
+    /// open: extracted here, in the calling thread, in one pass over
+    /// the whole of it.
+    pub(crate) fn extract(&self, document: &Document, threshold: usize) -> Outline {
+        let highlighter = self.highlighter.get_or_init(load);
+        let mut symbols = Vec::new();
+        let extracted: Result<usize, Error> =
+            highlight_chunks(highlighter, document, threshold, None, |chunk| {
+                symbols.extend(chunk.symbols(document));
+                Ok(())
+            });
+        debug_assert!(extracted.is_ok(), "nothing cancels the pass");
+        Outline::complete(&symbols, symbol_source(document))
+    }
+}
+
+/// Which symbol source reads `document`: the scopes for a `source`
+/// document in a language with a rule file, none for any other.
+pub(crate) fn symbol_source(document: &Document) -> Source {
+    let language = match document.kind {
+        DocumentKind::Source => document.language.as_deref().and_then(resolve_language),
+        _ => None,
+    };
+    let has_rules = |language| {
+        shipped_rule_files()
+            .iter()
+            .any(|(id, _)| resolve_language(id) == Some(language))
+    };
+    if language.is_some_and(has_rules) {
+        Source::Scopes
+    } else {
+        Source::None
+    }
 }
 
 /// A run of code to highlight, a fenced block or a whole source file:
@@ -149,8 +291,57 @@ struct Unit {
     doc_lines: Vec<usize>,
 }
 
+/// A chunk of a unit, highlighted.
+struct Chunk<'a> {
+    /// Its 1-based document lines, the end excluded.
+    doc: Range<usize>,
+    unit: &'a Unit,
+    /// Its lines of the unit, and what the highlighter found in each.
+    lines: Range<usize>,
+    highlighted: Vec<HighlightedLine>,
+}
+
+impl Chunk<'_> {
+    /// The chunk's token spans, as `doc.progressed` gives them.
+    fn tokens(&self) -> Vec<Value> {
+        self.lines
+            .clone()
+            .zip(&self.highlighted)
+            .flat_map(|(line, highlighted)| {
+                let base = self.unit.lines[line].start;
+                highlighted.spans.iter().map(move |s| {
+                    json!({"start": base + s.range.start, "end": base + s.range.end, "class": s.class})
+                })
+            })
+            .collect()
+    }
+
+    /// The chunk's symbols, in the order of `document`'s text, each at
+    /// its name. The scope tier knows no extent and no nesting.
+    fn symbols<'a>(&'a self, document: &'a Document) -> impl Iterator<Item = Symbol> + 'a {
+        self.lines
+            .clone()
+            .zip(&self.highlighted)
+            .flat_map(move |(line, highlighted)| {
+                let base = self.unit.lines[line].start;
+                highlighted.symbols.iter().filter_map(move |s| {
+                    let pos = document.text.offset_to_pos(base + s.range.start).ok()?;
+                    Some(Symbol {
+                        name: s.name.clone(),
+                        kind: s.kind,
+                        role: s.role,
+                        location: Location::new(document.path.as_str(), pos),
+                        extent: None,
+                        level: 1,
+                    })
+                })
+            })
+    }
+}
+
 /// The worker: highlights every chunk of every unit in viewport order,
-/// publishing each as it is done.
+/// publishing each as it is done. Returns the job's result, and the
+/// symbols of a `source` document in source order.
 fn run(
     highlighter: &SyntectHighlighter,
     document: &Document,
@@ -158,42 +349,50 @@ fn run(
     viewport: Option<Range<usize>>,
     worker: &Worker,
     live: &Mutex<bool>,
-) -> Result<Value, Error> {
-    let highlighted =
-        highlight_chunks(highlighter, document, threshold, viewport, |doc, tokens| {
-            let live = live.lock().unwrap_or_else(|e| e.into_inner());
-            if !*live || worker.is_cancelled() {
-                return Err(Error::cancelled(
-                    "job.cancelled",
-                    "highlighting was cancelled",
-                ));
-            }
-            worker.progress(json!({
-                "path": document.path,
-                "revision": document.revision,
-                "first_line": doc.start,
-                "last_line": doc.end - 1,
-                "tokens": tokens,
-            }));
-            Ok(())
-        })?;
-    Ok(json!({
+) -> Result<(Value, Vec<Symbol>), Error> {
+    let source = document.kind == DocumentKind::Source;
+    let mut symbols = Vec::new();
+    let highlighted = highlight_chunks(highlighter, document, threshold, viewport, |chunk| {
+        let tokens = chunk.tokens();
+        if source {
+            symbols.extend(chunk.symbols(document));
+        }
+        let live = live.lock().unwrap_or_else(|e| e.into_inner());
+        if !*live || worker.is_cancelled() {
+            return Err(Error::cancelled(
+                "job.cancelled",
+                "highlighting was cancelled",
+            ));
+        }
+        worker.progress(json!({
+            "path": document.path,
+            "revision": document.revision,
+            "first_line": chunk.doc.start,
+            "last_line": chunk.doc.end - 1,
+            "tokens": tokens,
+        }));
+        Ok(())
+    })?;
+    // The chunks came in viewport order.
+    symbols.sort_by_key(|symbol| symbol.location.pos.offset);
+    let result = json!({
         "path": document.path,
         "revision": document.revision,
         "lines": highlighted,
-    }))
+        "symbols": symbols,
+    });
+    Ok((result, symbols))
 }
 
 /// Highlights every chunk of every unit of `document` in viewport order
-/// and hands `publish` each chunk's 1-based document lines (the end
-/// excluded) and token spans; an error from `publish` ends the work.
-/// Returns how many lines were highlighted.
+/// and hands `publish` each chunk as it is done; an error from
+/// `publish` ends the work. Returns how many lines were highlighted.
 fn highlight_chunks<H: Highlighter>(
     highlighter: &H,
     document: &Document,
     threshold: usize,
     viewport: Option<Range<usize>>,
-    mut publish: impl FnMut(&Range<usize>, Vec<Value>) -> Result<(), Error>,
+    mut publish: impl FnMut(Chunk<'_>) -> Result<(), Error>,
 ) -> Result<usize, Error>
 where
     H::State: Clone,
@@ -232,19 +431,12 @@ where
     let mut highlighted = 0;
     for at in viewport_order(&spans, viewport.as_ref()) {
         let (i, lines, doc) = &chunks[at];
-        let unit = &units[*i];
-        let classes = caches[*i].highlight(highlighter, &code[*i], lines.clone());
-        let tokens: Vec<Value> = lines
-            .clone()
-            .zip(classes)
-            .flat_map(|(line, spans)| {
-                let base = unit.lines[line].start;
-                spans.into_iter().map(move |s| {
-                    json!({"start": base + s.range.start, "end": base + s.range.end, "class": s.class})
-                })
-            })
-            .collect();
-        publish(doc, tokens)?;
+        publish(Chunk {
+            doc: doc.clone(),
+            unit: &units[*i],
+            lines: lines.clone(),
+            highlighted: caches[*i].highlight_lines(highlighter, &code[*i], lines.clone()),
+        })?;
         highlighted += lines.len();
     }
     Ok(highlighted)
@@ -368,8 +560,8 @@ mod tests {
             &document,
             20_000,
             Some(LINES - 10..LINES),
-            |doc, _| {
-                order.push(doc.start);
+            |chunk| {
+                order.push(chunk.doc.start);
                 Ok(())
             },
         )

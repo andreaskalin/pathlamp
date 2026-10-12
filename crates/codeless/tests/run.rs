@@ -441,6 +441,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "session.close",
             "session.info",
             "session.list",
+            "sym.outline",
             "term.caps",
             "term.mouse",
             "term.suspend",

@@ -4,12 +4,12 @@
 //! `doc.outline` answer from it, and answer `complete: false` and
 //! nothing for a document with no entry of its revision.
 
-// Nothing outside the tests uses the store yet.
-#![cfg_attr(not(test), expect(dead_code))]
-
 use std::collections::HashMap;
 
-use codeless_model::Symbol;
+use codeless_model::{Location, Symbol, SymbolKind, SymbolRole};
+use codeless_text::Range;
+use schemars::JsonSchema;
+use serde::Serialize;
 
 /// What has been extracted, by document path: the definitions and the
 /// references of one revision of each document, in source order.
@@ -36,6 +36,74 @@ impl Symbols {
     /// Drops the entry of the document at `path`, which was closed.
     pub(crate) fn forget(&mut self, path: &str) {
         self.entries.remove(path);
+    }
+}
+
+/// Which symbol source answers for a document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Source {
+    /// The highlighter's scopes, by the language's rule file.
+    Scopes,
+    /// No source knows the document's language, or it has none.
+    None,
+}
+
+/// What `sym.outline` returns, and `sym.upgraded` carries.
+#[derive(Serialize, JsonSchema)]
+pub(crate) struct Outline {
+    /// The document's definitions, in source order.
+    pub(crate) symbols: Vec<Definition>,
+    /// `scopes`, or `none` for a document no symbol source reads.
+    pub(crate) source: Source,
+    /// False while an open document's symbols are still being
+    /// extracted: `symbols` is empty until they are.
+    pub(crate) complete: bool,
+}
+
+/// A definition of `sym.outline`: a symbol without its role.
+#[derive(Serialize, JsonSchema)]
+pub(crate) struct Definition {
+    pub(crate) name: String,
+    pub(crate) kind: SymbolKind,
+    /// 1 for a definition at the top of its file.
+    pub(crate) level: u8,
+    /// The start of the name.
+    pub(crate) location: Location,
+    /// The range of the whole definition, when the source knows it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) extent: Option<Range>,
+}
+
+impl Outline {
+    /// The outline of a document whose extracted `symbols` these are:
+    /// its definitions.
+    pub(crate) fn complete(symbols: &[Symbol], source: Source) -> Self {
+        Outline {
+            symbols: symbols
+                .iter()
+                .filter(|symbol| symbol.role == SymbolRole::Definition)
+                .map(|symbol| Definition {
+                    name: symbol.name.clone(),
+                    kind: symbol.kind,
+                    level: symbol.level,
+                    location: symbol.location.clone(),
+                    extent: symbol.extent,
+                })
+                .collect(),
+            source,
+            complete: true,
+        }
+    }
+
+    /// The outline of an open document whose symbols are not extracted
+    /// yet.
+    pub(crate) fn pending(source: Source) -> Self {
+        Outline {
+            symbols: Vec::new(),
+            source,
+            complete: false,
+        }
     }
 }
 
