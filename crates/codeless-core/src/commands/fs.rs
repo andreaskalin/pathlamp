@@ -296,12 +296,13 @@ fn register_classify(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Primitive,
             Stability::Unstable,
             "Says whether the file `path` is text or binary and which \
-             document kind it would open as: `markdown`, `source`, `text`, \
-             or `binary` (a refusal, not a document kind). A known \
+             document kind it would open as: `markdown`, `source`, `table`, \
+             `text`, or `binary` (a refusal, not a document kind). A known \
              extension decides without the file being read; for any other \
              extension a NUL byte in the first block of the file makes it \
              `binary`, and an empty file is `text`. `source` is reported \
-             for recognised source extensions. A `path` \
+             for recognised source extensions and `table` for `.csv` and \
+             `.tsv`. A `path` \
              that has to be read and does not exist is error 1001, one \
              that cannot be read is error 1003.",
         ),

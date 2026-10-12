@@ -23,9 +23,10 @@ const SOURCE: &[&str] = &[
     "scm", "rkt", "asm", "s", "tex", "diff", "patch",
 ];
 
-const TEXT: &[&str] = &[
-    "txt", "text", "log", "csv", "tsv", "rst", "adoc", "org", "env",
-];
+/// Extensions (lower case) of delimited files, which open as a table.
+const TABLE: &[&str] = &["csv", "tsv"];
+
+const TEXT: &[&str] = &["txt", "text", "log", "rst", "adoc", "org", "env"];
 
 const BINARY: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "bmp", "ico", "webp", "tif", "tiff", "psd", "heic", "avif", "mp3",
@@ -65,6 +66,9 @@ pub fn classify(path: &Path) -> io::Result<Class> {
         }
         if SOURCE.contains(&ext) {
             return Ok(Class::Source);
+        }
+        if TABLE.contains(&ext) {
+            return Ok(Class::Table);
         }
         if TEXT.contains(&ext) {
             return Ok(Class::Text);
