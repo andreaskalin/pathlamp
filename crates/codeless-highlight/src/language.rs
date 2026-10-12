@@ -11,7 +11,9 @@ impl LanguageId {
     }
 }
 
-/// Alias table: canonical id first, then the aliases.
+/// Alias table: canonical id first, then the aliases. The ids are the
+/// names `codeless_source::detect_language` returns for the languages the
+/// bundled syntax set has a syntax for.
 const LANGUAGES: &[(&str, &[&str])] = &[
     ("rust", &["rs"]),
     ("javascript", &["js", "node", "mjs"]),
@@ -31,6 +33,36 @@ const LANGUAGES: &[(&str, &[&str])] = &[
     ("css", &[]),
     ("sql", &[]),
     ("diff", &["patch"]),
+    ("csharp", &["cs", "c#"]),
+    ("kotlin", &["kt", "kts"]),
+    ("scala", &[]),
+    ("swift", &[]),
+    ("php", &[]),
+    ("perl", &["pl", "pm"]),
+    ("lua", &[]),
+    ("r", &[]),
+    ("haskell", &["hs"]),
+    ("ocaml", &["ml", "mli"]),
+    ("elixir", &["ex", "exs"]),
+    ("erlang", &["erl"]),
+    ("clojure", &["clj"]),
+    ("dart", &[]),
+    ("zig", &[]),
+    ("fish", &[]),
+    ("batch", &["bat", "cmd"]),
+    ("xml", &[]),
+    ("scss", &[]),
+    ("sass", &[]),
+    ("less", &[]),
+    ("ini", &[]),
+    ("latex", &["tex"]),
+    ("cmake", &[]),
+    ("makefile", &["make", "mk"]),
+    ("dockerfile", &[]),
+    ("julia", &["jl"]),
+    ("awk", &[]),
+    ("lisp", &["cl", "el"]),
+    ("scheme", &["scm", "ss"]),
 ];
 
 /// Resolves a fence info string to a language id. Only the first word is

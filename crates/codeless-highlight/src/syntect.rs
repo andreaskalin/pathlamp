@@ -137,6 +137,9 @@ impl SyntectHighlighter {
             "python" => &["py"],
             "rust" => &["rs"],
             "yaml" => &["yml"],
+            "csharp" => &["cs"],
+            "batch" => &["bat"],
+            "scheme" => &["scm"],
             other => &[other],
         };
         tokens

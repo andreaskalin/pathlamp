@@ -47,7 +47,7 @@ them to a terminal; inspect with `od -c` or `xxd`.
 | code/hello.cs | source highlighting | C#: a comment, `class` and `static`/`void` keywords; ranges checked by hand | Synthetic, this project | MIT |
 | code/hello.jl | source highlighting | Julia: a comment, `function`, `return` and `end` keywords | Synthetic, this project | MIT |
 | code/hello.kt | source highlighting | Kotlin: a comment, `fun` and `return` keywords | Synthetic, this project | MIT |
-| code/hello.awk | source highlighting | awk: a comment, `BEGIN` and `print` keywords, a string | Synthetic, this project | MIT |
+| code/hello.awk | source highlighting | awk: a comment, the `BEGIN` pattern (a constant in the syntax), the `print` keyword, a string | Synthetic, this project | MIT |
 
 ## Notes
 

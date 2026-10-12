@@ -80,10 +80,11 @@ fn kotlin_has_keyword_and_comment_spans() {
 #[test]
 fn awk_has_keyword_and_comment_spans() {
     let text = fixture("hello.awk");
-    assert_eq!(&text[8..13], "BEGIN");
+    assert_eq!(&text[16..21], "print");
     assert_eq!(&text[22..26], "\"hi\"");
     let spans = spans("awk", &text);
     assert!(covers(&spans, "token.comment", 0..7), "{spans:?}");
-    assert!(has(&spans, "token.keyword", 8..13), "{spans:?}");
+    assert!(has(&spans, "token.constant", 8..13), "BEGIN {spans:?}");
+    assert!(has(&spans, "token.keyword", 16..21), "{spans:?}");
     assert!(covers(&spans, "token.string", 22..26), "{spans:?}");
 }
