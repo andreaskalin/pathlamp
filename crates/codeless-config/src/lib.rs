@@ -7,6 +7,7 @@
 //! accepted exactly when it deserialises as that type. Pure: no I/O.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU64;
 use std::path::PathBuf;
 
 use codeless_command::Error;
@@ -20,6 +21,9 @@ mod env;
 mod file;
 
 pub use file::{Issue, config_file};
+
+/// The default of `source.long_line_threshold`, in bytes.
+pub const DEFAULT_LONG_LINE_THRESHOLD: u64 = 20_000;
 
 /// The kind of configuration file a value was read from, lowest layer
 /// first: base, then named profiles, then the user file.
@@ -199,6 +203,15 @@ impl Options {
             "How letter case counts in a search: `sensitive`, \
              `insensitive`, or `smart` (ignore case unless the pattern has \
              an upper-case letter). Not yet in effect.",
+        );
+        options.register(
+            "source.long_line_threshold",
+            NonZeroU64::new(DEFAULT_LONG_LINE_THRESHOLD).expect("the default is not zero"),
+            "The length in bytes, without the line terminator, above which a \
+             line of a source file, or of a markdown code block, is too long \
+             to highlight: it is shown as plain text, so a minified bundle \
+             or a one-line data file opens without stalling. At least 1. A \
+             change applies to documents opened afterwards.",
         );
         options.register(
             "term.quit_if_one_screen",
