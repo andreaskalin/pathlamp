@@ -40,7 +40,7 @@ which source actually answered.
 ## Acceptance criteria
 
 - [ ] A test double provider tagged Tier 2, with candidates differing
-      from the tree-sitter tier's, causes `sym.definition` to return
+      from tier 1's, causes `sym.definition` to return
       the Tier 2 candidates for the same name.
 - [ ] Two Tier 2 test doubles with overlapping candidates (same
       location from both) produce one merged entry, not a duplicate.
