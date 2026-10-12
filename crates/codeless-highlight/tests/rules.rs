@@ -25,6 +25,12 @@ within = ["meta.type"]          # only with one of these on the stack
 scope = "variable.function"
 kind = "function"
 
+[[reference]]
+scope = "source.rust"          # on every stretch: needs a neighbour
+kind = "function"
+after = ["::"]                 # the nearest stretch before, not blank
+before = ["(", "::<"]          # the nearest stretch after, not blank
+
 [ignore]
 scopes = ["meta.use"]           # nothing under these is a symbol
 names = []                      # names that are never symbols
@@ -67,6 +73,56 @@ fn a_scope_that_does_not_parse_is_an_error_naming_the_line() {
     assert_eq!(e.line, 2);
     let e = error("[ignore]\nscopes = [\"a.b.c.d.e.f.g.h.i\"]\n");
     assert_eq!(e.kind, RuleErrorKind::BadScope("a.b.c.d.e.f.g.h.i".into()));
+}
+
+#[test]
+fn a_rule_on_a_base_scope_without_after_or_before_is_an_error_naming_the_line() {
+    let rule = |scope: &str, keys: &str| {
+        format!(
+            "[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\n\n[[reference]]\nscope = \"{scope}\"\nkind = \"function\"\n{keys}"
+        )
+    };
+    for scope in [
+        "source.rust",
+        "source",
+        "text.html.markdown",
+        "source.rust.x",
+    ] {
+        let e = error(&rule(scope, ""));
+        assert_eq!(e.kind, RuleErrorKind::BaseScope(scope.into()), "{scope}");
+        assert_eq!(e.line, 5, "{scope}");
+        let e = error(&rule(scope, "within = [\"meta.block\"]\n"));
+        assert_eq!(e.kind, RuleErrorKind::BaseScope(scope.into()), "{scope}");
+        for keys in ["after = [\"::\"]\n", "before = [\"(\"]\n"] {
+            assert!(Rules::parse("rules/x.toml", &rule(scope, keys)).is_ok());
+        }
+    }
+    assert!(Rules::parse("rules/x.toml", &rule("meta.block", "")).is_ok());
+    let e = error(&rule("source.rust", ""));
+    assert_eq!(
+        e.to_string(),
+        "rules/x.toml, line 5: `source.rust` is on every stretch: the rule needs `after` or `before`"
+    );
+}
+
+#[test]
+fn after_and_before_are_non_empty_arrays_of_strings() {
+    let rule = |keys: &str| {
+        format!("[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\n{keys}")
+    };
+    for key in ["after", "before"] {
+        let e = error(&rule(&format!("{key} = \"fn\"\n")));
+        assert_eq!(e.kind, RuleErrorKind::BadValue("an array of strings"));
+        assert_eq!(e.line, 4);
+        let e = error(&rule(&format!("{key} = [3]\n")));
+        assert_eq!(e.kind, RuleErrorKind::BadValue("an array of strings"));
+        let e = error(&rule(&format!("{key} = []\n")));
+        assert_eq!(
+            e.kind,
+            RuleErrorKind::BadValue("a non-empty array of strings")
+        );
+        assert_eq!(e.line, 4);
+    }
 }
 
 #[test]

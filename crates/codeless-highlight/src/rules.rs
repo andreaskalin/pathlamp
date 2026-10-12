@@ -46,6 +46,9 @@ pub enum RuleErrorKind {
     UnknownKind(String),
     /// A `scope`, `within` or `ignore.scopes` entry that is no scope.
     BadScope(String),
+    /// A rule on a base scope, which every stretch of the file has,
+    /// with neither `after` nor `before`.
+    BaseScope(String),
     /// A rule lacks its `scope` or its `kind`.
     MissingKey(&'static str),
     /// A value is not of the type named.
@@ -68,6 +71,10 @@ impl fmt::Display for RuleError {
             RuleErrorKind::UnknownKey(key) => write!(f, "unknown key `{key}`"),
             RuleErrorKind::UnknownKind(kind) => write!(f, "unknown kind `{kind}`"),
             RuleErrorKind::BadScope(scope) => write!(f, "`{scope}` is not a scope"),
+            RuleErrorKind::BaseScope(scope) => write!(
+                f,
+                "`{scope}` is on every stretch: the rule needs `after` or `before`"
+            ),
             RuleErrorKind::MissingKey(key) => write!(f, "the rule has no `{key}`"),
             RuleErrorKind::BadValue(expected) => write!(f, "expected {expected}"),
         }
