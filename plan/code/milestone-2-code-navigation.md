@@ -47,8 +47,10 @@ codeless ctl sym.definition name=dispatch | jq -r '.candidates[] | "\(.location.
   replaces the shipped one wholly (`user-rules`).
 * **The cost is paid once.** An open `source` document's symbols are
   extracted in the highlighting job's pass (`crates/codeless-core/src/
-  highlight.rs`), never by a second parse; the job's result carries
-  them, the main loop stores them when it collects the job, and
+  highlight.rs`), never by a second parse; the worker hands them to
+  the main loop, which stores them when it collects the job (the
+  job's result carries only their number: a list of thousands in
+  `job.finished` cost the main thread more than a frame), and
   `sym.upgraded` says so. Until then `doc.outline` and `sym.outline`
   answer `complete: false` and nothing. `sym.outline path=` on a file
   that is not open extracts in the calling thread, as `doc.parse`
