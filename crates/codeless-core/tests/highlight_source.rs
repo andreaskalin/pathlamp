@@ -134,7 +134,7 @@ fn a_file_with_no_language_finishes_at_once_with_no_tokens() {
 
 #[test]
 fn a_language_the_highlighter_does_not_know_finishes_at_once_with_no_tokens() {
-    let path = write("a.lua", "local s = \"x\"\n");
+    let path = write("a.ps1", "function F { \"x\" }\n");
     let (result, chunks) = highlight(&path, None).unwrap();
     assert!(chunks.is_empty(), "{chunks:?}");
     assert_eq!(result["lines"], 0);
