@@ -499,7 +499,7 @@ fn parse_text(path: &str, text: TextStore) -> Document {
     } else if is_markdown(path, text.text()) {
         codeless_markdown::parse(path, text)
     } else if codeless_source::is_source(path, text.text()) {
-        codeless_source::parse(path, text)
+        codeless_source::parse(path, text, 20_000)
     } else {
         Document::from_text(path, text)
     }

@@ -8,7 +8,7 @@ use codeless_text::TextStore;
 use proptest::prelude::*;
 
 fn doc(path: &str, text: &str) -> codeless_model::Document {
-    parse(path, TextStore::from_bytes(text.as_bytes()))
+    parse(path, TextStore::from_bytes(text.as_bytes()), 20_000)
 }
 
 #[test]
@@ -145,7 +145,7 @@ proptest! {
 
     #[test]
     fn arbitrary_bytes_parse_to_a_consistent_document(bytes in proptest::collection::vec(any::<u8>(), 0..200)) {
-        let d = parse("x.rs", TextStore::from_bytes(&bytes));
+        let d = parse("x.rs", TextStore::from_bytes(&bytes), 20_000);
         prop_assert_eq!(rejoin(&d), d.text.text());
     }
 }

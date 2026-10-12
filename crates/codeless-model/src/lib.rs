@@ -190,6 +190,11 @@ pub struct Block {
     /// Table rows: each row is a list of cells, each cell a list of spans.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rows: Vec<Vec<Vec<Span>>>,
+    /// For a `line` block of a `source` document: the line is longer
+    /// than `source.long_line_threshold` and is never given to the
+    /// highlighter. Absent otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guarded: bool,
 }
 
 impl Block {
@@ -203,6 +208,7 @@ impl Block {
             children: Vec::new(),
             spans: Vec::new(),
             rows: Vec::new(),
+            guarded: false,
         }
     }
 }

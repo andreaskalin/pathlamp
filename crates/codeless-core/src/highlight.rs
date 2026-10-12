@@ -326,6 +326,7 @@ mod tests {
         codeless_source::parse(
             "big.rs",
             codeless_text::TextStore::from_bytes(text.as_bytes()),
+            20_000,
         )
     }
 

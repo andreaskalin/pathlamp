@@ -33,7 +33,7 @@ pub use table::{is_table, parse_table};
 /// each non-empty line holding one `token` span with no class that covers
 /// the line's text. The document's `language` is the one
 /// [`detect_language`] names for `path` and `text`, if any.
-pub fn parse(path: &str, text: TextStore) -> Document {
+pub fn parse(path: &str, text: TextStore, _long_line_threshold: usize) -> Document {
     let language = detect_language(path, text.text());
     let mut document = Document::from_text(path, text);
     document.kind = DocumentKind::Source;

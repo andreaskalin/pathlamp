@@ -576,3 +576,24 @@ fn the_help_kind_is_serialised_as_help() {
     assert_eq!(serde_json::to_value(kind).unwrap(), "help");
     assert_ne!(kind, DocumentKind::Markdown);
 }
+
+#[test]
+fn a_guarded_line_block_says_so_in_the_json_and_others_do_not() {
+    let doc = Document::from_text("a.txt", TextStore::from_bytes(b"ab\ncd"));
+    let mut block = doc.blocks[0].clone();
+    assert!(!block.guarded);
+    let json = serde_json::to_value(&block).unwrap();
+    assert!(json.as_object().unwrap().get("guarded").is_none());
+    block.guarded = true;
+    let json = serde_json::to_value(&block).unwrap();
+    assert_eq!(json["guarded"], true);
+    assert_eq!(json["kind"], "line");
+    let back: Block = serde_json::from_value(json).unwrap();
+    assert!(back.guarded);
+}
+
+#[test]
+fn the_json_schema_of_a_block_describes_guarded() {
+    let schema = serde_json::to_value(schemars::schema_for!(Block)).unwrap();
+    assert!(schema["properties"]["guarded"].is_object());
+}
