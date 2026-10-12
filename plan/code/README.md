@@ -3,19 +3,21 @@
 Source code as a first-class kind of document, and navigation in it:
 outline, go to definition, find references, callers and callees. This
 track owns `codeless-source` (source and plain text into the document
-model, language detection), `codeless-index` (the tree-sitter symbol
-index, external index providers, ranking, the provider interface) and
-`codeless-lsp` (a read-only language server client). It also owns the
-`sym` and `lsp` command namespaces reserved for it by
-`docs/command-api.md`.
+model, language detection), `codeless-index` (the symbol index and
+its cache, the symbol sources, ranking, the provider interface,
+external index providers) and `codeless-lsp` (a read-only language
+server client). It also owns the `sym` and `lsp` command namespaces
+reserved for it by `docs/command-api.md`, and the scope tier's rule
+files in `codeless-highlight`.
 
 The track is built in tiers, so the tool is useful the moment it opens
 a file on a fresh remote machine with nothing installed, and gets
-better as more is available: no index, then bundled tree-sitter
-grammars, then an index already in the project, then a language server
-on the path. A lower tier answers at once; a higher tier upgrades the
-answer when it responds. The reader is never blocked on an index or a
-server.
+better as more is available: no index, then the files themselves
+(symbols from the highlighter's scopes always, and from tree-sitter
+grammars where the binary has them), then an index already in the
+project, then a language server on the path. A lower tier answers at
+once; a higher tier upgrades the answer when it responds. The reader
+is never blocked on an index or a server.
 
 This track exists on its own because code navigation is a large,
 self-contained problem with its own dependency chain (grammars, index
@@ -26,8 +28,8 @@ the highlighter markdown built and the wide-content layout the TUI
 built, and it sits ahead of nothing else: no other track depends on
 `sym` or `lsp`.
 
-Execution order: milestone 1 is phase 4. Milestones 2 and 3 are phase
-5. Milestone 4 is phase 6.
+Execution order: milestone 1 is phase 4. Milestones 2, 5 and 3 are
+phase 5, in that order. Milestone 4 is phase 6.
 
 Design stances:
 
@@ -49,11 +51,30 @@ Design stances:
   provider interface (milestone 3) is designed around merging tiers
   and upgrading in place, before the LSP tier (milestone 4) exists to
   need it.
+* **Scopes first, tree-sitter as a feature** (Andreas, 2026-10-12;
+  D6, D7, P50; `docs/research/tree-sitter-consequences.md`). The
+  highlighter's scopes already give an outline as good as tree-sitter's
+  tags for Rust, Go, Python, C and JavaScript, in pure Rust, for every
+  syntax two-face bundles. So tier 1's first source is the scopes,
+  driven by a rule file per language, and tree-sitter is a cargo
+  feature, on in release binaries, that wins per language where it
+  has a working query and adds nesting and extents. "Negative
+  consequences are what is important, not some no C dependencies
+  dogma": the consequence that mattered was a build error for whoever
+  lacks a C toolchain, and the feature removes it. No one ever gets a
+  build error.
+* **A language is a rule file, not code.** Adding a language to the
+  scope tier is a few lines of TOML naming which scopes are
+  definitions, of which kind, and which to ignore; a user drops one
+  into the configuration directory without rebuilding, and a query
+  for tree-sitter the same way. Hard-coded support is the exception
+  (a grammar needs a rebuild), never the rule.
 * **Name-based navigation gives a picker.** Without a language server,
-  tree-sitter's `tags.scm` gives go-to-definition with "no scope,
-  import or type resolution", so multiple candidates are the normal
-  case, not an error (`docs/research/code-intelligence.md`, section
-  2). codeless ranks and returns them rather than guessing.
+  tree-sitter's `tags.scm` and the scopes alike give go-to-definition
+  with "no scope, import or type resolution", so multiple candidates
+  are the normal case, not an error
+  (`docs/research/code-intelligence.md`, section 2). codeless ranks
+  them and opens them as a `results` document rather than guessing.
 * **Nothing is downloaded.** Language servers are discovered on
   `$PATH` only. Zed was criticised for downloading binaries without
   consent and later added a worktree-trust mechanism
@@ -62,19 +83,19 @@ Design stances:
   unannounced download is worse than an inconvenience.
 * **External indexes are read, never required.** A `tags` file or a
   `.codegraph/` directory upgrades the answer when present, but every
-  feature this track builds works without one, on the tree-sitter tier
+  feature this track builds works without one, on the scope tier
   alone.
 * **GPL tools are run, never linked.** universal-ctags is GPL-2.0 and
   GNU Global's licence is unverified in the research
   (`docs/research/code-intelligence.md`, sections 3 and 4). Running
   them as subprocesses and reading their output creates no licence
   obligation on codeless; linking their code would.
-* **A curated grammar set.** Compiling in every available tree-sitter
-  grammar is expensive: arborium's author reports rustdoc growing from
-  22 MB to 171 MB with all 96 grammars compiled in
-  (`docs/research/code-intelligence.md`, section 1). codeless links a
-  curated set of about twelve languages statically instead of chasing
-  coverage.
+* **Ten grammars, measured.** The research measured the twelve
+  proposed grammars at 22.6 MB of binary, Julia and C# being 12 MB of
+  it with no usable query, while their scope outlines were fine. The
+  feature covers the other ten (about 10 MB); the two stay on the
+  scope tier, a default to revisit. Queries come from the grammar
+  crates (MIT) or are written here; never Helix's (MPL-2.0, D2).
 * **Our own table of language servers.** Helix's `languages.toml` is
   MPL-2.0, which is file-level copyleft; using it, or a file derived
   from it, would put that obligation on a file of ours
@@ -89,14 +110,16 @@ Design stances:
   tabs, and long lines handled, on Tier 0/1 alone.
   Demo: `codeless src/main.rs:120:5` opens the file at that line,
   highlighted, with tabs expanded per `.editorconfig`.
-* [ ] **Milestone 2 — Tree-sitter tier** ([milestone-2-tree-sitter.md](milestone-2-tree-sitter.md)) — 31 pts
-  Outline, go to definition and find references for a curated set of
-  bundled languages, with nothing installed and no external index.
-  Demo: `codeless ctl sym.definition name=dispatch --wait` returns
-  ranked candidates from the bundled grammars alone.
+* [ ] **Milestone 2 — Code navigation** ([milestone-2-code-navigation.md](milestone-2-code-navigation.md)) — 38 pts
+  Outline, go to definition, find references and a project index
+  from the highlighter's scopes, for every bundled language, by rule
+  files; the contents pane and `] ]` for code.
+  Demo: `t` on a Rust file lists its functions; `codeless ctl
+  sym.definition name=dispatch` returns ranked candidates with
+  nothing installed.
 * [ ] **Milestone 3 — External indexes** ([milestone-3-external-indexes.md](milestone-3-external-indexes.md)) — 21 pts
-  A provider interface that merges the tree-sitter tier with an
-  index the project already has: `tags` or `.codegraph/`.
+  A provider interface that merges tier 1 with an index the project
+  already has: `tags` or `.codegraph/`.
   Demo: in a project with a `.codegraph/` directory,
   `codeless ctl sym.callers name=dispatch --wait` lists real callers.
 * [ ] **Milestone 4 — Language servers** ([milestone-4-language-servers.md](milestone-4-language-servers.md)) — 34 pts
@@ -104,5 +127,12 @@ Design stances:
   once a server on `$PATH` has indexed, and adds hover.
   Demo: go to definition in a Rust project shows the name-based
   answer at once, then the precise one once rust-analyzer responds.
+* [ ] **Milestone 5 — Tree-sitter** ([milestone-5-tree-sitter.md](milestone-5-tree-sitter.md)) — 15 pts
+  Ten grammars and their queries behind the cargo feature
+  `tree-sitter`, on in release binaries, winning per language: nesting
+  in the contents pane, clean C++ and TypeScript, user queries.
+  Demo: `cargo build --release --features tree-sitter`; the contents
+  pane of a Python file indents methods under their class; `cargo
+  build --release` needs no C compiler.
 
-Total: 111 pts across 4 milestones.
+Total: 133 pts across 5 milestones.

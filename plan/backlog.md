@@ -52,7 +52,30 @@ a track when it earns a milestone. Each entry says why it waits.
 * **More language server requests**: call hierarchy, type hierarchy,
   semantic tokens, folding ranges, document links.
 * **Tree-sitter highlighting**, per language, where it is clearly better
-  than syntect.
+  than syntect. With the feature `tree-sitter` (code 5) the grammars
+  are in the release binary already; what waits is the evidence.
+* **User-supplied `.sublime-syntax` files** from the configuration
+  directory, so a language two-face lacks gets highlighting and, with
+  a rule file, an outline without a rebuild. Waits because syntect
+  loads YAML syntaxes through `yaml-rust`, unmaintained (P34: revisit
+  if codeless loads syntaxes at run time); the rule file alone covers
+  every syntax two-face bundles (code 2, user-rules).
+* **Identifiers in code and in comments as links**: a verified call
+  site or a name in a comment as an `implicit-symbol` link, so `f`
+  and `enter` follow it. Waits because a source line is one `token`
+  span and links need a span of their own; `g d` on the cursor (code
+  2) covers the key, and extents from tree-sitter (code 5) make
+  comments findable.
+* **The index follows the file watcher**: a changed file re-indexed
+  without a new `sym.index`. Waits for markdown 5's watcher to be in
+  the session; until then the next `sym.index` re-reads changed files
+  by mtime and size (code 2, symbol-index).
+* **The enclosing symbol in the breadcrumbs** of a source file, as the
+  heading trail is for markdown. Needs extents (code 5).
+* **Partial outlines**: a progress event carrying symbols, so a
+  20 000-line file's outline lands before its colours. Waits for
+  evidence that the job's result is too late (code 2, source-outline;
+  code 5, tree-sitter-symbols).
 * **Structural search** with ast-grep (MIT).
 * **GNU Global and cscope providers.**
 

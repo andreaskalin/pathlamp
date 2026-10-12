@@ -60,11 +60,14 @@ Full text: [`docs/architecture.md`](../docs/architecture.md).
   Primary acceptance target: **kitty → Eternal Terminal → zellij →
   bash**.
 * Default key bindings use only keys that survive a multiplexer.
-* Code intelligence in tiers: none → bundled tree-sitter → an index
-  found in the project → a language server found on the path.
+* Code intelligence in tiers: none → the files themselves (the
+  highlighter's scopes by rule files; tree-sitter grammars where the
+  binary has them) → an index found in the project → a language
+  server found on the path.
 * Stack: Rust (edition 2024), ratatui + crossterm, comrak, syntect +
-  two-face, ripgrep's library crates, serde. No C dependencies. Licence
-  MIT.
+  two-face, ripgrep's library crates, serde. No C dependencies in the
+  default build; tree-sitter's generated C behind a cargo feature, on
+  in release binaries. Licence MIT.
 
 ## Phases
 
@@ -78,9 +81,9 @@ their `Depends on:` lines allow.
 | 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 45 | 182 |
 | 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 74 | 239 |
 | 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; packages | 57 | 211 |
-| 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 25 | 107 |
+| 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 32 | 129 |
 | 6 | Servers and web | Language servers, plugins, web client | 23 | 100 |
-| | **Total** | | **274** | **1010** |
+| | **Total** | | **281** | **1032** |
 
 The MVP is phases 1 to 3: 168 stories, 590 points.
 
@@ -92,7 +95,7 @@ Milestones per phase:
 | 2 | core 2, nav 1, nav 2, nav 3, keys 2, tui 2, tui 3 |
 | 3 | core 3, core 4, core 5, markdown 3, markdown 4, search 1, term 2, term 3, term 4, keys 3, tui 4, tui 5, tui 6, tui 8, tui 9, tui 11 |
 | 4 | markdown 5, nav 4, nav 5, search 2, search 3, term 5, tui 7, ext 1, ext 2, code 1, release 1, release 2, release 3 |
-| 5 | ext 3, ext 4, code 2, code 3, git 1, git 2 |
+| 5 | ext 3, ext 4, code 2, code 5, code 3, git 1, git 2 |
 | 6 | ext 5, code 4, web 1, web 2, tui 10 |
 
 ## Tracks
@@ -127,9 +130,10 @@ All tracks are fully broken out to story files.
 * [**Extension**](ext/README.md) — user commands as external programs,
   hooks, editor handoff, send to a terminal running an agent, follow an
   agent's changes, plugins. 5 milestones, 71 pts.
-* [**Code**](code/README.md) — source files as documents, tree-sitter
-  outline and name-based navigation, external indexes (tags,
-  codegraph), language servers; delimited files as tables. 4 milestones, 111 pts.
+* [**Code**](code/README.md) — source files as documents, outline and
+  name-based navigation from the highlighter's scopes, external
+  indexes (tags, codegraph), language servers, tree-sitter as a
+  feature; delimited files as tables. 5 milestones, 133 pts.
 * [**Git**](git/README.md) — blame and review of working-tree changes,
   read-only. 2 milestones, 29 pts.
 * [**Web**](web/README.md) — a web client as a second client of the
@@ -161,7 +165,7 @@ The owner's wishes from `prompt.md` and the conversation of
 | Navigation history view | tui 2 |
 | Navigate links by keyboard, more than nine | tui 2 |
 | Navigate links by mouse | tui 5 |
-| Symbols in code files | code 2, 3, 4 |
+| Symbols in code files | code 2, 3, 4, 5 |
 | Symbols and file names in markdown and code comments | nav 4, code 2 |
 | Move by line, paragraph, half screen, screen, percent, top and bottom | tui 1 |
 | Incremental search | search 1, tui 4 |
