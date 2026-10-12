@@ -97,3 +97,35 @@ proptest! {
         prop_assert_eq!(deduped(walk(&csv, width)), expected);
     }
 }
+
+#[test]
+fn the_record_view_changes_nothing_but_the_record_shown() {
+    let csv = "name,age\nann,31\nbob,47\n";
+    let mut view = viewing_path(
+        &file("data.csv", csv),
+        Size {
+            width: 60,
+            height: 12,
+        },
+        false,
+    );
+    key(&mut view, "j");
+    key(&mut view, "j");
+    key(&mut view, "j");
+    let before = state(&mut view);
+    ok(&mut view, "view.record", json!({"enabled": true}));
+    let shown = screen(&mut view);
+    assert!(shown.iter().any(|line| line.contains("bob")), "{shown:#?}");
+    assert_eq!(
+        status(&mut view),
+        before["screen"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .as_str()
+            .unwrap()
+    );
+    ok(&mut view, "view.record", json!({"enabled": false}));
+    assert_eq!(state(&mut view), before);
+}

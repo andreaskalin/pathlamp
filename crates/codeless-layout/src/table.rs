@@ -256,7 +256,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
                 line.text(&" ".repeat(1 + right), "text");
             }
             let from = if k == 0 { start } else { end };
-            b.line(id, line.runs, line.units, from, end);
+            b.table_line(id, i, line.runs, line.units, from, end);
         }
         at = end;
         if i == 0 {
@@ -271,7 +271,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
                 .join(g.cross);
             let mut line = Row::default();
             line.text(&divider, "table.border");
-            b.line(id, line.runs, line.units, end, next.max(end));
+            b.table_line(id, 0, line.runs, line.units, end, next.max(end));
         }
     }
 }

@@ -203,6 +203,10 @@ pub struct Line {
     pub source: Range,
     /// The innermost block the line belongs to.
     pub block: BlockId,
+    /// The row of the table the line shows, the header row being 0: the
+    /// row's every line when it wraps, the header's for the divider.
+    /// `None` for a line that is not of a table row.
+    pub row: Option<usize>,
 }
 
 /// Sanitised text with one class and one link.

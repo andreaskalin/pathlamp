@@ -127,3 +127,22 @@ fn the_stage_survives_incremental_reuse() {
     assert_eq!(again.tables, full.tables);
     assert_eq!(again.tables.len(), 1);
 }
+
+#[test]
+fn a_line_says_the_table_row_it_shows_and_the_divider_the_header() {
+    let l = uni("intro\n\n| a | b |\n|---|---|\n| c | d |\n| e | f |", 80);
+    let rows: Vec<_> = l.lines.iter().map(|line| line.row).collect();
+    assert_eq!(rows, [None, None, Some(0), Some(0), Some(1), Some(2)]);
+}
+
+#[test]
+fn every_line_of_a_wrapped_row_says_that_row() {
+    let md = "| head one | head two |\n|---|---|\n| aaa bbb ccc ddd eee | x |\n| y | z |";
+    let l = uni(md, 24);
+    let rows: Vec<_> = l.lines.iter().map(|line| line.row.unwrap()).collect();
+    assert!(rows.len() > 4, "the second row wraps: {:?}", texts(&l));
+    let mut once = rows.clone();
+    once.dedup();
+    assert_eq!(once, [0, 1, 2]);
+    assert!(rows.windows(2).all(|pair| pair[0] <= pair[1]));
+}

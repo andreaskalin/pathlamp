@@ -383,8 +383,25 @@ impl<'a> Builder<'a> {
             runs: all_runs,
             source: self.range(start, end.max(start)),
             block: block.to_string(),
+            row: None,
         });
         self.units.push(all_units);
+    }
+
+    /// Like [`Builder::line`], for a line of row `row` of a table.
+    pub fn table_line(
+        &mut self,
+        block: &str,
+        row: usize,
+        runs: Vec<Run>,
+        units: Vec<Unit>,
+        start: usize,
+        end: usize,
+    ) {
+        self.line(block, runs, units, start, end);
+        if let Some(line) = self.lines.last_mut() {
+            line.row = Some(row);
+        }
     }
 
     /// The runs and units of `prefix`, and its width.
@@ -448,6 +465,7 @@ impl<'a> Builder<'a> {
             runs,
             source: self.range(start, end.max(start)),
             block: block.to_string(),
+            row: None,
         });
         self.units.push(units);
     }

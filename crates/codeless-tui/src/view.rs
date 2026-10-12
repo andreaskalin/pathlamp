@@ -75,9 +75,9 @@ pub struct Size {
 type Relayout = Box<dyn Fn(usize, &LayoutOptions) -> (Layout, usize) + Send>;
 
 /// Lays out the record view of the table row a line is on: the id of
-/// the line's block, its source line (from 1), the width in columns
-/// and the columns between tab stops. `None` when the block is not a
-/// table.
+/// the line's block, the table row the line shows (the header being
+/// 0), the width in columns and the columns between tab stops. `None`
+/// when the block is not a table.
 type RecordLayout = Box<dyn Fn(&str, usize, usize, usize) -> Option<RecordRow> + Send>;
 
 /// The record view of one table row.
@@ -90,14 +90,16 @@ struct RecordRow {
 /// Makes `$view` show `$document` (of `codeless-model`'s type, which the
 /// crate table does not let this crate name: it is inferred from the
 /// uses): how to lay it out, and how to lay out the record view of a
-/// table row of it. A table row is one source line: the header is the
-/// table's first, the divider its second, and the rows follow; the
-/// divider shows the header's record. Each link of a markdown document
-/// that is not a footnote gets its candidate URI: the target itself
-/// when it has a scheme, the `file://` URI of the path it names
-/// otherwise, a relative one taken from the document's directory. In
-/// the other kinds of document a target is not written that way (a
-/// search hit is `path:line`), and no link has one.
+/// table row of it. The row is the one the layout drew on the line
+/// (`Line::row`), not worked out from source lines: a markdown table's
+/// divider shows the header's record, a delimited file has no divider
+/// line and its records may span lines or be separated by blank ones.
+/// Each link of a markdown document that is not a footnote gets its
+/// candidate URI: the target itself when it has a scheme, the `file://`
+/// URI of the path it names otherwise, a relative one taken from the
+/// document's directory. In the other kinds of document a target is not
+/// written that way (a search hit is `path:line`), and no link has
+/// one.
 macro_rules! show_document {
     ($view:expr, $document:expr, $glyphs:expr) => {{
         let document = std::sync::Arc::new($document);
@@ -132,7 +134,7 @@ macro_rules! show_document {
             })
             .collect();
         $view.record_layout = Some(Box::new(
-            move |block: &str, line: usize, width: usize, tab_width: usize| {
+            move |block: &str, row: usize, width: usize, tab_width: usize| {
                 let mut stack: Vec<_> = document.blocks.iter().collect();
                 let table = loop {
                     let found = stack.pop()?;
@@ -144,9 +146,6 @@ macro_rules! show_document {
                 if table.rows.is_empty() {
                     return None;
                 }
-                let row = line
-                    .saturating_sub(table.source.start.line + 1)
-                    .min(table.rows.len() - 1);
                 let layout = codeless_layout::layout_record(
                     &document,
                     block,
@@ -274,12 +273,7 @@ impl DocView {
     /// the cursor's line is not in a table.
     fn record_row(&self) -> Option<RecordRow> {
         let line = self.layout.lines.get(self.cursor)?;
-        (self.record_layout.as_ref()?)(
-            &line.block,
-            line.source.start.line,
-            self.width,
-            self.tab_width(),
-        )
+        (self.record_layout.as_ref()?)(&line.block, line.row?, self.width, self.tab_width())
     }
 
     /// The layout of the record view, when it is on and the cursor is in
