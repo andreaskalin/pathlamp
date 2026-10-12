@@ -13,6 +13,7 @@ mod highlight;
 pub mod jobs;
 pub mod runtime;
 mod session;
+mod symbols;
 pub mod wire;
 
 pub use codeless_command as command;
