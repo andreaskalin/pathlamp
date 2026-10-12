@@ -206,3 +206,34 @@ fn source_long_line_threshold_is_bytes_defaulting_to_20_000_and_at_least_1() {
         &json!(5_000_000)
     );
 }
+
+#[test]
+fn tabs_width_is_an_integer_from_1_to_16_defaulting_to_4() {
+    let mut options = Options::builtin();
+    assert_eq!(options.get("tabs.width").unwrap(), &json!(4));
+    let info = options
+        .list()
+        .into_iter()
+        .find(|o| o.name == "tabs.width")
+        .unwrap();
+    assert!(info.description.contains(".editorconfig"));
+    assert_eq!(info.schema["type"], json!("integer"));
+    assert_eq!(info.schema["minimum"], json!(1));
+    assert_eq!(info.schema["maximum"], json!(16));
+    for good in [1, 8, 16] {
+        options.set("tabs.width", json!(good)).unwrap();
+        assert_eq!(options.get("tabs.width").unwrap(), &json!(good));
+    }
+    for bad in [
+        json!(0),
+        json!(17),
+        json!(-1),
+        json!(2.5),
+        json!("8"),
+        json!(null),
+    ] {
+        let error = options.set("tabs.width", bad.clone()).unwrap_err();
+        assert_eq!(error.kind(), "config.invalid_value", "{bad}");
+    }
+    assert_eq!(options.get("tabs.width").unwrap(), &json!(16));
+}
