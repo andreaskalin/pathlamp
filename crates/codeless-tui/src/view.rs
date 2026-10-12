@@ -109,6 +109,7 @@ macro_rules! show_document {
             )
         }));
         let kind = serde_json::to_value(document.kind).unwrap_or_default();
+        $view.own_tab_width = document.tab_width.map(usize::from);
         $view.source = kind == "source" || kind == "text";
         $view.help = kind == "help";
         $view.text = Some(crate::selection::Source::new(document.text.text()));
@@ -176,6 +177,11 @@ pub(crate) struct DocView {
     /// scroll override of each table and code block (`view.wrap`),
     /// kept while the same revision of the document is shown.
     pub(crate) options: LayoutOptions,
+    /// The columns between tab stops that the document asks for itself
+    /// (its `tab_width`, from the file's `.editorconfig`); `None` when
+    /// it has none, and `options.tab_width` decides, which is the
+    /// option `tabs.width`.
+    own_tab_width: Option<usize>,
     /// The columns the layout is made for, the gutter included; 0
     /// without a client.
     width: usize,
@@ -341,6 +347,7 @@ impl DocView {
         self.record = false;
         self.source = false;
         self.help = false;
+        self.own_tab_width = None;
         self.options.block_modes.clear();
         self.identity = None;
         self.text = None;
@@ -353,14 +360,24 @@ impl DocView {
         self.cursor = 0;
     }
 
+    /// The columns between tab stops the document is laid out with: its
+    /// own when it has one, else the option's.
+    fn tab_width(&self) -> usize {
+        self.own_tab_width.unwrap_or(self.options.tab_width)
+    }
+
     /// Lays the document out at `width` columns; empty without a width
     /// (no client) or a document. The focused link and the hints end.
     pub(crate) fn lay_out(&mut self, width: Option<u16>) {
         self.focus = None;
         self.hints = None;
         self.width = usize::from(width.unwrap_or(0));
+        let options = LayoutOptions {
+            tab_width: self.tab_width(),
+            ..self.options.clone()
+        };
         (self.layout, self.source_lines) = match (&self.document, width) {
-            (Some(document), Some(width)) => document(usize::from(width), &self.options),
+            (Some(document), Some(width)) => document(usize::from(width), &options),
             _ => (Layout::default(), 0),
         };
         self.gutter = 0;
@@ -369,7 +386,7 @@ impl DocView {
         {
             self.gutter = crate::gutter::width(self.source_lines);
             let text = usize::from(width).saturating_sub(self.gutter).max(1);
-            self.layout = document(text, &self.options).0;
+            self.layout = document(text, &options).0;
         }
         let widest = self.layout.lines.iter().map(line_width).max().unwrap_or(0);
         self.max_hscroll = widest.saturating_sub(self.width.saturating_sub(self.gutter));
@@ -910,6 +927,19 @@ impl ViewState {
         self.relayout_in_place();
     }
 
+    /// Lays both views out with tab stops every `width` columns
+    /// (`tabs.width`), when that changes, and puts the active view back
+    /// on the source lines it showed. A document that has a tab width
+    /// of its own keeps it.
+    pub(crate) fn set_tab_width(&mut self, width: usize) {
+        if self.area.options.tab_width == width {
+            return;
+        }
+        self.area.options.tab_width = width;
+        self.dir.options.tab_width = width;
+        self.relayout_in_place();
+    }
+
     /// Lays both views out with the line-number gutter on or off
     /// (`view.line_numbers`), when that changes, and puts the active
     /// view back on the source lines it showed.
@@ -1058,9 +1088,9 @@ pub fn follow(session: &mut Session) {
 }
 
 /// Brings the view's layout options up to date with the session's
-/// configuration: `view.join_lines`, `view.line_numbers` and
-/// `view.code_line_numbers`, as they stand at start and after `config.set`, `config.toggle` or
-/// `config.reload`.
+/// configuration: `view.join_lines`, `view.line_numbers`,
+/// `view.code_line_numbers` and `tabs.width`, as they stand at start and
+/// after `config.set`, `config.toggle` or `config.reload`.
 ///
 /// # Panics
 ///
@@ -1084,6 +1114,13 @@ pub(crate) fn follow_config(session: &mut Session) {
         .and_then(|value| value.as_bool())
         .unwrap_or(false);
     view_state(session).set_code_line_numbers(code);
+    let tab_width = session
+        .dispatch("config.get", json!({ "name": "tabs.width" }))
+        .ok()
+        .and_then(|value| value.as_u64())
+        .and_then(|width| usize::try_from(width).ok())
+        .unwrap_or(LayoutOptions::default().tab_width);
+    view_state(session).set_tab_width(tab_width);
 }
 
 fn view_state(session: &mut Session) -> &mut ViewState {

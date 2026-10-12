@@ -121,7 +121,7 @@ fn the_option_does_not_move_a_document_that_has_its_own_width() {
     set_width(&mut view, 8);
     assert_eq!(rows(&mut view), AT_2);
     let other = tree().join("plain.go");
-    ok(&mut view, "doc.open", json!({"path": other}));
+    ok(&mut view, "nav.goto", json!({"path": other}));
     assert_eq!(rows(&mut view), AT_8, "the next document has none");
     ok(&mut view, "nav.back", json!({}));
     assert_eq!(rows(&mut view), AT_2);
@@ -220,9 +220,11 @@ fn the_view_scrolls_sideways_as_far_as_the_tabs_make_the_lines_wide() {
     let mut view = narrow("eight.go");
     let moved = ok(&mut view, "view.hscroll", json!({"count": 100}));
     assert_eq!(moved["offset"], 8, "the widest row is 20 columns");
-    assert_eq!(rows(&mut view), ["ab      cd", "z", "        deep"]);
+    // Only the rows wider than the view scroll: the second one fits.
+    assert_eq!(rows(&mut view), ["ab      cd", "xy      z", "        deep"]);
     let mut view = narrow("two.go");
-    assert!(dispatch(&mut view, "view.hscroll", json!({"count": 100})).is_err());
+    let moved = ok(&mut view, "view.hscroll", json!({"count": 100}));
+    assert_eq!(moved["offset"], 0, "the widest row is 8 columns");
     assert_eq!(rows(&mut view), AT_2);
 }
 
