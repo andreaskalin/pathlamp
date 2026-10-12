@@ -26,6 +26,39 @@ markdown tables.
 * Out of scope: sniffing a delimiter from file content when the
   extension is missing or wrong.
 
+## Adjusted 2026-10-12 (orchestrator, against the code as built)
+
+* `codeless-source` is pure: it gets the decoded text (`TextStore`)
+  and parses from memory, as `codeless_source::parse` does. Reading
+  the file stays in core (`doc.rs`, `parse_text`), which routes by
+  extension (`.csv`, `.tsv`, any case) before the markdown and source
+  checks. `fs.classify` and `codeless-fs`'s classes say `table` for
+  the same files, so the directory view and `doc.open` agree.
+* The table block has the shape markdown's has (read
+  `codeless-markdown`'s table code and its tests first): the same
+  children, `alignments` (all default) and `widths` computed the same
+  way, so layout, the cascade and the record view need no change.
+* Source ranges: a cell's range covers its field as written in the
+  file, quotes included; its text is the field's value, unquoted and
+  with `""` read as `"`. A row's range covers its record without the
+  terminator. An empty cell added as padding has an empty range at the
+  end of its row. Property test: every cell range lies inside its
+  row's range, rows are in order and do not overlap, and for an
+  unquoted field the text equals the source slice.
+* The `csv` crate gives no file offsets per field; `csv-core` (same
+  repository, same licence) does the same state machine a byte at a
+  time and may be used instead of, or with, `csv`. Whichever is used
+  is recorded in `THIRD-PARTY.md`, and `cargo deny check` passes. No
+  hand-written quote parser.
+* A line break inside a quoted field is part of the field; in the
+  cell's text it is shown as a space (a table cell is one line).
+* An empty file is a `table` document with no blocks. A file with only
+  a header has a table with no body rows.
+* Walk through `codeless data.csv` in a terminal: the table is drawn,
+  `x` opens the record view, a wide file takes the cascade.
+* Out of scope, noted for the backlog if it shows: a very large file
+  (the whole table is one block and is laid out at once).
+
 ## Acceptance criteria
 
 - [ ] `codeless run doc.parse path=data.csv` returns a document of

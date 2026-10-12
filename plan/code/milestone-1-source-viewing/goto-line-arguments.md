@@ -32,6 +32,37 @@ pointed at takes one command, not a navigation afterward.
   exercised elsewhere) and any key binding for jumping to a line once
   inside the viewer — only startup arguments belong here.
 
+## Adjusted 2026-10-12 (orchestrator, against the code as built)
+
+These rulings replace what the refinement says where they differ.
+
+* `doc.open` takes only `path` and is not changed. A position is
+  applied after the open with existing commands: `nav.goto path line
+  col` in a session, and whatever the viewer already uses to place its
+  cursor line (`view.goto target=line value=N`). No command, parameter
+  or result field is added.
+* `file:line[:col]` is split by `codeless-fs`'s existing rule
+  (`fs.resolve`, `split_suffix`); the binary does not get a second
+  parser for it. A file that exists under the literal name given
+  (`notes:12`) is opened as that file.
+* `+N` and `+/pattern` come before or after FILE. `+/pattern` is a
+  regex, searched with `text.search mode=regex`; the first match's
+  line is the target. No match: the file opens at line 1 and the
+  status line says so (`codeless run`-level: the composed result
+  carries no match). An invalid regex is a usage error like `+abc`.
+* The parsing is a pure function in the binary, unit-tested: arguments
+  in, `(path, target)` out. The criteria's "yields a location" is
+  checked on the viewer through the PTY harness and `ctl`
+  (`view.info`), as `crates/codeless/tests/viewer.rs` and
+  `viewer_socket.rs` do.
+* Where there is no terminal (`codeless FILE | cat`, `render`), a
+  position is accepted and ignored: the whole file is printed, as
+  `less +N file | cat` does. A directory with a position: ignored too.
+* Stability: the target line is the cursor line, and the view is
+  placed as `view.goto target=line` places it; nothing else on screen
+  differs from opening the file and typing `120 G`.
+* Model: sonnet (the story needed interpreting).
+
 ## Acceptance criteria
 
 - [ ] `codeless run doc.open path=src/main.rs` composed with the `+120`
