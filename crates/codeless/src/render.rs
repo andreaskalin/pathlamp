@@ -46,8 +46,8 @@ pub fn layout_glyphs(set: GlyphSet) -> Glyphs {
 /// The plain-text lines of the file or directory at `path`, laid out
 /// at `width` columns: a file is parsed by `doc.parse` (so kind
 /// detection is the core's), a directory listed by `dir.open`; then
-/// laid out, with the session's `view.join_lines`, and flattened. The
-/// lines carry no colour or
+/// laid out, with the session's `view.join_lines` and the tab width of
+/// [`layout_options`], and flattened. The lines carry no colour or
 /// escape sequences, have no trailing whitespace and no newline. The
 /// errors are `doc.parse`'s: `1001 doc.not_found`, `1003 doc.unreadable`.
 ///
@@ -70,7 +70,7 @@ pub fn render_file(
     };
     let Parsed { document } =
         serde_json::from_value(result).expect("doc.parse and dir.open return a document");
-    let options = layout_options(session)?;
+    let options = layout_options(session, &document)?;
     Ok(render_plain(&document, width, &options, glyphs))
 }
 
@@ -107,7 +107,7 @@ pub fn render_file_styled(
         .filter(|event| event.data["progress"]["path"] == document.path.as_str())
         .flat_map(|event| tokens(&event.data["progress"]["tokens"]))
         .collect();
-    let options = layout_options(session)?;
+    let options = layout_options(session, &document)?;
     let mut laid_out = layout(&document, width, &options, glyphs);
     if document.kind == DocumentKind::Source && !tokens.is_empty() {
         code_runs(&mut laid_out);
@@ -216,14 +216,25 @@ fn trimmed(line: &Line) -> Vec<(&str, &str, Option<&str>)> {
     runs
 }
 
-/// The layout options the session's configuration asks for.
-fn layout_options(session: &mut Session) -> Result<LayoutOptions, Error> {
+/// The layout options the session's configuration asks for, for
+/// `document`: its own tab width when its `.editorconfig` gave it one,
+/// else the option `tabs.width`.
+fn layout_options(session: &mut Session, document: &Document) -> Result<LayoutOptions, Error> {
     let join_lines = session
         .dispatch("config.get", json!({ "name": "view.join_lines" }))?
         .as_bool()
         .expect("view.join_lines is a boolean option");
+    let tab_width = match document.tab_width {
+        Some(width) => usize::from(width),
+        None => session
+            .dispatch("config.get", json!({ "name": "tabs.width" }))?
+            .as_u64()
+            .and_then(|width| usize::try_from(width).ok())
+            .expect("tabs.width is an integer option"),
+    };
     Ok(LayoutOptions {
         join_lines,
+        tab_width,
         ..LayoutOptions::default()
     })
 }

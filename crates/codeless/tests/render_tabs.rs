@@ -145,3 +145,29 @@ fn the_option_sets_the_width_in_a_markdown_code_block_and_a_text_file() {
     );
     assert_eq!(render(&["--set", "tabs.width=1"], &text, &[]), ["a b"]);
 }
+
+#[test]
+fn a_latin1_file_is_readable_and_its_c1_bytes_never_reach_the_output() {
+    for colour in [&[][..], &["--color", "always"][..]] {
+        let output = codeless(&["render", "--no-query", "--width", "80"])
+            .arg(fixture("project/latin1.txt"))
+            .args(colour)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        let text = strip(&String::from_utf8(output.stdout).unwrap());
+        assert_eq!(text, "caf\u{e9} na\u{ef}ve\n    csi \u{fffd}31mred\n");
+        assert!(!text.chars().any(|c| ('\u{80}'..='\u{9f}').contains(&c)));
+    }
+}
+
+#[test]
+fn a_file_without_tabs_is_the_same_at_every_width() {
+    let file = repo_root().join("fixtures/markdown/blocks.md");
+    assert!(!std::fs::read_to_string(&file).unwrap().contains('\t'));
+    let default = render(&[], &file, &[]);
+    for width in ["1", "8", "16"] {
+        let set = format!("tabs.width={width}");
+        assert_eq!(render(&["--set", &set], &file, &[]), default, "{width}");
+    }
+}
