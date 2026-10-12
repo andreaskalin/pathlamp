@@ -1,0 +1,5 @@
+# The top of this project for EditorConfig. codeless reads the
+# `.editorconfig` files above every file it shows, and the fixtures and
+# snapshots here must not depend on one in a directory above the
+# repository. No section: nothing is declared for the project's files.
+root = true
