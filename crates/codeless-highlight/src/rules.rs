@@ -240,6 +240,11 @@ const SHIPPED: [(&str, &str); 3] = [
     ("typescript", include_str!("../rules/typescript.toml")),
 ];
 
+/// Every shipped rule file as `(language id, text)`.
+pub fn shipped_rule_files() -> &'static [(&'static str, &'static str)] {
+    &SHIPPED
+}
+
 /// The shipped rules of every language that has a file, parsed.
 pub fn shipped_rules() -> Vec<(LanguageId, Rules)> {
     SHIPPED

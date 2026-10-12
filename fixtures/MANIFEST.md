@@ -51,6 +51,15 @@ them to a terminal; inspect with `od -c` or `xxd`.
 | code/symbols.rs | symbols from scopes | Rust: a module, a struct, an enum, a trait, six functions, a macro and a constant, with call sites; the comment header lists the definitions and references the scope rules find, and what they cannot | Synthetic, this project | MIT |
 | code/symbols.py | symbols from scopes | Python: a module function and a class holding two methods; the comment header lists the definitions | Synthetic, this project | MIT |
 | code/symbols.ts | symbols from scopes | TypeScript: an interface, a class, a type alias, a function and ten type annotations; the comment header lists the four definitions | Synthetic, this project | MIT |
+| code/symbols.js | symbols from scopes | JavaScript: a class with a constructor and a method, a function and an arrow function; the comment header lists the definitions | Synthetic, this project | MIT |
+| code/symbols.go | symbols from scopes | Go: a constant, a struct, an interface with a method, a named type, a method and two functions; the comment header lists the definitions and what the syntax does not tell | Synthetic, this project | MIT |
+| code/symbols.c | symbols from scopes | C: two macros, a struct, a typedef, an enum, a prototype and three functions; the comment header lists the definitions and what the syntax does not tell | Synthetic, this project | MIT |
+| code/symbols.cpp | symbols from scopes | C++: a `#define`, a namespace, a class with an inline and an out-of-class member, a template function; the comment header lists the definitions and what the syntax does not tell | Synthetic, this project | MIT |
+| code/symbols.java | symbols from scopes | Java: a package, an interface, an enum, a class with a constant, a constructor and methods; the comment header lists the definitions and what the syntax does not tell | Synthetic, this project | MIT |
+| code/symbols.cs | symbols from scopes | C#: a namespace, an interface, an enum, a class with a constructor and methods; the comment header lists the definitions | Synthetic, this project | MIT |
+| code/symbols.jl | symbols from scopes | Julia: a module, a constant, an abstract type, a struct, two functions and a macro; the comment header lists the definitions the scope rules find, and what they cannot | Synthetic, this project | MIT |
+| code/symbols.sh | symbols from scopes | Shell: three functions in both spellings, and calls; the comment header lists the definitions | Synthetic, this project | MIT |
+| code/symbols.toml | symbols from scopes | TOML: three tables, one dotted, and an array of tables; the comment header lists the sections | Synthetic, this project | MIT |
 
 ## Notes
 

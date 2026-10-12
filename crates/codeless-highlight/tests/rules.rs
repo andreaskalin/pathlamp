@@ -1,7 +1,9 @@
 //! The rule-file format: what parses, and that a mistake is reported
 //! with the file and the line it is on.
 
-use codeless_highlight::{RuleError, RuleErrorKind, Rules};
+use codeless_highlight::{
+    RuleError, RuleErrorKind, Rules, resolve_language, shipped_rule_files, shipped_rules,
+};
 
 /// The example the format is documented by.
 const EXAMPLE: &str = r#"# rules/rust.toml: what a definition and a reference look like in
@@ -115,4 +117,36 @@ fn invalid_toml_is_an_error_naming_the_line() {
     let e = error("[[definition]]\nscope = \n");
     assert!(matches!(e.kind, RuleErrorKind::Syntax(_)), "{e:?}");
     assert_eq!(e.line, 2);
+}
+
+#[test]
+fn every_shipped_rule_file_parses_and_is_named_after_its_language() {
+    let languages: Vec<&str> = shipped_rule_files().iter().map(|(id, _)| *id).collect();
+    assert_eq!(
+        languages,
+        [
+            "rust",
+            "python",
+            "typescript",
+            "javascript",
+            "go",
+            "c",
+            "cpp",
+            "java",
+            "csharp",
+            "julia",
+            "shell",
+            "toml",
+        ]
+    );
+    for (language, text) in shipped_rule_files() {
+        let file = format!("rules/{language}.toml");
+        if let Err(e) = Rules::parse(&file, text) {
+            panic!("{e}");
+        }
+        let id = resolve_language(language).unwrap_or_else(|| panic!("{file}: no such language"));
+        assert_eq!(id.as_str(), *language);
+    }
+    let parsed: Vec<&str> = shipped_rules().iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(parsed, languages);
 }

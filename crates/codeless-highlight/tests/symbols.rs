@@ -288,3 +288,96 @@ fn the_typescript_fixture_yields_four_definitions_and_none_for_an_annotation() {
         ])
     );
 }
+
+#[test]
+fn the_javascript_fixture_yields_the_definitions_its_header_lists() {
+    let definitions = fixture_definitions("javascript", "symbols.js");
+    assert_eq!(definitions.len(), 5);
+    assert!(definitions.contains(&(SymbolKind::Function, "report".into())));
+}
+
+#[test]
+fn the_go_fixture_yields_the_definitions_its_header_lists() {
+    let definitions = fixture_definitions("go", "symbols.go");
+    assert_eq!(definitions.len(), 8);
+    assert_eq!(definitions[0], (SymbolKind::Constant, "Unit".into()));
+}
+
+#[test]
+fn the_c_fixture_yields_the_definitions_its_header_lists() {
+    let definitions = fixture_definitions("c", "symbols.c");
+    assert_eq!(definitions.len(), 9);
+    assert_eq!(definitions[1], (SymbolKind::Macro, "SQUARE".into()));
+    assert_eq!(definitions[3], (SymbolKind::Type, "point_t".into()));
+}
+
+#[test]
+fn the_cpp_fixtures_define_is_a_macro_and_its_class_a_class() {
+    let definitions = fixture_definitions("cpp", "symbols.cpp");
+    assert_eq!(definitions.len(), 8);
+    assert_eq!(definitions[0], (SymbolKind::Macro, "LIMIT".into()));
+    assert_eq!(definitions[1], (SymbolKind::Module, "geometry".into()));
+    assert_eq!(definitions[2], (SymbolKind::Class, "Point".into()));
+}
+
+#[test]
+fn the_java_fixture_yields_the_definitions_its_header_lists() {
+    let definitions = fixture_definitions("java", "symbols.java");
+    assert_eq!(definitions.len(), 11);
+    assert_eq!(definitions[0], (SymbolKind::Module, "shapes".into()));
+    assert_eq!(definitions[6], (SymbolKind::Constant, "UNIT".into()));
+}
+
+#[test]
+fn a_dotted_java_package_is_one_module() {
+    let symbols = symbols("java", "package org.example.shapes;\n\nclass A {}\n");
+    assert_eq!(
+        with_role(&symbols, SymbolRole::Definition),
+        names(&[
+            (SymbolKind::Module, "org.example.shapes"),
+            (SymbolKind::Class, "A")
+        ])
+    );
+    assert_eq!(symbols[0].range, 8..26);
+}
+
+#[test]
+fn the_csharp_fixture_yields_the_definitions_its_header_lists() {
+    let definitions = fixture_definitions("csharp", "symbols.cs");
+    assert_eq!(definitions.len(), 8);
+    assert_eq!(definitions[1], (SymbolKind::Interface, "IArea".into()));
+}
+
+#[test]
+fn the_julia_fixture_yields_the_definitions_its_header_lists() {
+    let definitions = fixture_definitions("julia", "symbols.jl");
+    assert_eq!(definitions.len(), 4);
+    assert_eq!(definitions[3], (SymbolKind::Macro, "twice".into()));
+}
+
+#[test]
+fn the_shell_fixture_yields_the_definitions_its_header_lists() {
+    let definitions = fixture_definitions("shell", "symbols.sh");
+    assert_eq!(
+        definitions,
+        names(&[
+            (SymbolKind::Function, "greet"),
+            (SymbolKind::Function, "cleanup"),
+            (SymbolKind::Function, "main"),
+        ])
+    );
+}
+
+#[test]
+fn the_toml_fixtures_tables_are_sections_a_dotted_one_whole() {
+    let definitions = fixture_definitions("toml", "symbols.toml");
+    assert_eq!(
+        definitions,
+        names(&[
+            (SymbolKind::Section, "package"),
+            (SymbolKind::Section, "dependencies"),
+            (SymbolKind::Section, "profile.release"),
+            (SymbolKind::Section, "bin"),
+        ])
+    );
+}

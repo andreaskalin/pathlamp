@@ -1,0 +1,20 @@
+# Symbols of a TOML file: its tables.
+#
+# Definitions:
+#   section package
+#   section dependencies
+#   section profile.release
+#   section bin
+[package]
+name = "shapes"
+version = "0.1.0"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[profile.release]
+lto = true
+
+[[bin]]
+name = "shapes"
+path = "src/main.rs"
