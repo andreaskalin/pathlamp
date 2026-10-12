@@ -100,8 +100,20 @@ a track when it earns a milestone. Each entry says why it waits.
   `/` (find) already; this is the same idea for links in the document,
   and one way of doing it everywhere.
 
-* **Persistent sessions**: restore open documents and history after a
-  restart.
+* **Resume where I was** (persistent sessions): after a `q` pressed
+  by accident, or the next morning, come back to the document, the
+  place in it and the history I had. Wanted by Andreas (2026-10-12).
+  The pieces exist: a `Location` carries `view` (`top_line`,
+  `hscroll`) and an anchor for finding the place again in a file that
+  changed, and history and marks are made of locations. What it needs
+  is a state file per project (or per directory codeless was started
+  in) under the state directory, written on quit and on a timer, and a
+  way back in: `codeless --resume` (or `codeless` with no file), and
+  perhaps a "reopen last" on the first screen. To decide then: what a
+  session is keyed by, whether marks and the search history come
+  along, and whether `q` on a session with history should ask or
+  just be undoable this way. Waits only for its turn; nothing blocks
+  it.
 * **Multi-line regular expressions** in search.
 * **Two documents side by side.**
 * **Miller columns** as an alternative directory view.
