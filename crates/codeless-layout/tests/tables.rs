@@ -146,3 +146,18 @@ fn every_line_of_a_wrapped_row_says_that_row() {
     assert_eq!(once, [0, 1, 2]);
     assert!(rows.windows(2).all(|pair| pair[0] <= pair[1]));
 }
+
+#[test]
+fn only_the_first_line_of_a_wrapped_row_covers_the_row_in_the_source() {
+    let md = "| head one | head two |\n|---|---|\n| aaa bbb ccc ddd eee | x |\n| y | z |";
+    let l = uni(md, 24);
+    let row: Vec<_> = l.lines.iter().filter(|line| line.row == Some(1)).collect();
+    assert!(row.len() > 1, "the row wraps: {:?}", texts(&l));
+    let first = row[0].source;
+    assert_eq!(first.start.offset, md.find("aaa").unwrap());
+    assert!(first.end.offset > first.start.offset);
+    for line in &row[1..] {
+        assert_eq!(line.source.start.offset, first.end.offset);
+        assert_eq!(line.source.end.offset, first.end.offset);
+    }
+}
