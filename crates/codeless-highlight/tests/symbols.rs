@@ -1,0 +1,224 @@
+//! Symbols from scopes: the definitions and references the shipped rule
+//! files find in the fixtures of `fixtures/code/`, and what a rule file
+//! means.
+
+use codeless_highlight::{
+    Highlighter, Rules, SymbolKind, SymbolRole, SymbolSpan, SyntectHighlighter, resolve_language,
+    shipped_rules,
+};
+
+fn fixture(name: &str) -> String {
+    let path = format!("{}/../../fixtures/code/{name}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(path).unwrap()
+}
+
+fn symbols_with(highlighter: &SyntectHighlighter, language: &str, text: &str) -> Vec<SymbolSpan> {
+    let language =
+        resolve_language(language).unwrap_or_else(|| panic!("{language} resolves to no language"));
+    highlighter.highlight(language, text, None).symbols
+}
+
+/// The symbols the shipped rules find.
+fn symbols(language: &str, text: &str) -> Vec<SymbolSpan> {
+    let highlighter = SyntectHighlighter::new().with_rules(shipped_rules());
+    symbols_with(&highlighter, language, text)
+}
+
+/// The symbols of Rust `text` under the rule file `rules`.
+fn rust_symbols(rules: &str, text: &str) -> Vec<SymbolSpan> {
+    let rules = Rules::parse("rules/rust.toml", rules).unwrap();
+    let rust = resolve_language("rust").unwrap();
+    let highlighter = SyntectHighlighter::new().with_rules(vec![(rust, rules)]);
+    symbols_with(&highlighter, "rust", text)
+}
+
+fn with_role(symbols: &[SymbolSpan], role: SymbolRole) -> Vec<(SymbolKind, String)> {
+    symbols
+        .iter()
+        .filter(|s| s.role == role)
+        .map(|s| (s.kind, s.name.clone()))
+        .collect()
+}
+
+/// The `kind name` lines a fixture's comment header lists under
+/// `title`, up to the first line that is not one.
+fn listed(text: &str, title: &str) -> Vec<(SymbolKind, String)> {
+    let content = |line: &str| line.trim_start_matches(['/', '#']).trim().to_string();
+    text.lines()
+        .map(content)
+        .skip_while(|line| line != title)
+        .skip(1)
+        .map_while(|line| {
+            let (kind, name) = line.split_once(' ')?;
+            Some((SymbolKind::from_name(kind)?, name.to_string()))
+        })
+        .collect()
+}
+
+fn names(list: &[(SymbolKind, &str)]) -> Vec<(SymbolKind, String)> {
+    list.iter().map(|(k, n)| (*k, n.to_string())).collect()
+}
+
+#[test]
+fn the_rust_fixture_yields_its_definitions_in_source_order() {
+    use SymbolKind::{Class, Function, Interface, Macro, Module};
+    let text = fixture("symbols.rs");
+    let symbols = symbols("rust", &text);
+    // What comes before each name in the source: the range starts at
+    // the first byte of the name.
+    let expected = [
+        (Module, "geometry", "mod "),
+        (Class, "Point", "struct "),
+        (Class, "Shape", "enum "),
+        (Interface, "Area", "trait "),
+        (Function, "area", "    fn "),
+        (Function, "new", "    fn "),
+        (Function, "norm", "    fn "),
+        (Macro, "square", "macro_rules! "),
+        (Function, "scaled", "\nfn "),
+        (Function, "total", "\nfn "),
+        (Function, "main", "\nfn "),
+    ];
+    let definitions: Vec<&SymbolSpan> = symbols
+        .iter()
+        .filter(|s| s.role == SymbolRole::Definition)
+        .collect();
+    assert_eq!(
+        with_role(&symbols, SymbolRole::Definition),
+        names(&expected.map(|(kind, name, _)| (kind, name)))
+    );
+    for (symbol, (_, name, before)) in definitions.iter().zip(expected) {
+        assert_eq!(&text[symbol.range.clone()], name);
+        assert!(text[..symbol.range.start].ends_with(before), "{symbol:?}");
+    }
+    assert_eq!(
+        with_role(&symbols, SymbolRole::Definition),
+        listed(&text, "Definitions:")
+    );
+}
+
+#[test]
+fn the_rust_fixtures_call_sites_are_function_references() {
+    use SymbolKind::Function;
+    let text = fixture("symbols.rs");
+    let symbols = symbols("rust", &text);
+    let references = with_role(&symbols, SymbolRole::Reference);
+    assert_eq!(
+        references,
+        names(&[
+            (Function, "scaled"),
+            (Function, "norm"),
+            (Function, "total"),
+            (Function, "scaled"),
+            (Function, "total"),
+        ])
+    );
+    assert_eq!(references, listed(&text, "References:"));
+    for symbol in symbols.iter().filter(|s| s.role == SymbolRole::Reference) {
+        assert_eq!(text[symbol.range.clone()], symbol.name);
+        assert!(text[symbol.range.end..].starts_with('('), "{symbol:?}");
+    }
+}
+
+const RUST: &str = "\
+trait Area {
+    fn area(&self) -> f64;
+}
+
+impl Point {
+    fn norm(&self) -> f64 {
+        scaled(self.x)
+    }
+}
+
+fn scaled(value: f64) -> f64 {
+    value
+}
+";
+
+const FUNCTIONS: &str = "[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\n";
+
+fn named(symbols: &[SymbolSpan]) -> Vec<&str> {
+    symbols.iter().map(|s| s.name.as_str()).collect()
+}
+
+#[test]
+fn a_rule_selects_the_stretches_its_scope_is_a_prefix_of() {
+    let symbols = rust_symbols(FUNCTIONS, RUST);
+    assert_eq!(named(&symbols), ["area", "norm", "scaled"]);
+    assert!(symbols.iter().all(|s| s.kind == SymbolKind::Function));
+    assert!(symbols.iter().all(|s| s.role == SymbolRole::Definition));
+    assert_eq!(
+        symbols[2].range,
+        RUST.rfind("scaled").unwrap()..RUST.rfind("scaled").unwrap() + 6
+    );
+}
+
+#[test]
+fn an_ignored_name_is_never_a_symbol() {
+    let rules = format!("{FUNCTIONS}\n[ignore]\nnames = [\"norm\"]\n");
+    assert_eq!(named(&rust_symbols(&rules, RUST)), ["area", "scaled"]);
+}
+
+#[test]
+fn nothing_under_an_ignored_scope_is_a_symbol() {
+    let rules = format!("{FUNCTIONS}\n[ignore]\nscopes = [\"meta.impl\", \"meta.zzz\"]\n");
+    assert_eq!(named(&rust_symbols(&rules, RUST)), ["area", "scaled"]);
+}
+
+#[test]
+fn a_rule_with_within_needs_one_of_its_scopes_on_the_stack() {
+    let rules = "[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\nwithin = [\"meta.zzz\", \"meta.trait\"]\n";
+    assert_eq!(named(&rust_symbols(rules, RUST)), ["area"]);
+}
+
+#[test]
+fn among_the_rules_of_a_scope_the_first_in_the_file_that_holds_wins() {
+    let method = "[[reference]]\nscope = \"entity.name.function\"\nkind = \"method\"\nwithin = [\"meta.impl\"]\n";
+    let kinds = |rules: &str| -> Vec<(SymbolKind, SymbolRole)> {
+        rust_symbols(rules, RUST)
+            .iter()
+            .map(|s| (s.kind, s.role))
+            .collect()
+    };
+    let function = (SymbolKind::Function, SymbolRole::Definition);
+    assert_eq!(
+        kinds(&format!("{method}\n{FUNCTIONS}")),
+        [
+            function,
+            (SymbolKind::Method, SymbolRole::Reference),
+            function
+        ]
+    );
+    assert_eq!(
+        kinds(&format!("{FUNCTIONS}\n{method}")),
+        [function, function, function]
+    );
+}
+
+#[test]
+fn the_innermost_scope_with_a_rule_selects_whatever_the_file_order() {
+    let rules =
+        format!("[[definition]]\nscope = \"meta.function\"\nkind = \"module\"\n\n{FUNCTIONS}");
+    let symbols = rust_symbols(&rules, RUST);
+    let scaled: Vec<&SymbolSpan> = symbols.iter().filter(|s| s.name == "scaled").collect();
+    assert_eq!(scaled.len(), 1, "{symbols:?}");
+    assert_eq!(scaled[0].kind, SymbolKind::Function);
+}
+
+#[test]
+fn a_scope_whose_rules_do_not_hold_does_not_fall_through_to_an_outer_scope() {
+    let rules = "[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\nwithin = [\"meta.trait\"]\n\n[[definition]]\nscope = \"meta.function\"\nkind = \"module\"\n";
+    let symbols = rust_symbols(rules, RUST);
+    assert!(
+        symbols
+            .iter()
+            .any(|s| s.name == "area" && s.kind == SymbolKind::Function)
+    );
+    assert!(
+        !symbols
+            .iter()
+            .any(|s| s.name == "scaled" || s.name == "norm"),
+        "{symbols:?}"
+    );
+}

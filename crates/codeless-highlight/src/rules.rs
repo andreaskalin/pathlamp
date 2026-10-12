@@ -10,6 +10,8 @@ use std::fmt;
 use std::ops::Range;
 
 use codeless_model::{SymbolKind, SymbolRole};
+
+use crate::LanguageId;
 use syntect::parsing::Scope;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue};
@@ -197,4 +199,9 @@ fn parse_scope(value: &Spanned<DeValue<'_>>) -> Result<Scope, At> {
         return Err(bad());
     }
     Scope::new(text).map_err(|_| bad())
+}
+
+/// The shipped rules of every language that has a file, parsed.
+pub fn shipped_rules() -> Vec<(LanguageId, Rules)> {
+    Vec::new()
 }

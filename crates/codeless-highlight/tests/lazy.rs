@@ -32,6 +32,7 @@ impl Highlighter for Counting {
         let open = (open || text.contains("/*")) && !text.contains("*/");
         Highlighted {
             spans,
+            symbols: Vec::new(),
             state: (seen + 1, open),
         }
     }

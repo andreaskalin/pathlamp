@@ -9,10 +9,10 @@ mod lazy;
 mod rules;
 mod syntect;
 
-pub use codeless_model::{TOKEN_CLASSES, is_token_class};
+pub use codeless_model::{SymbolKind, SymbolRole, TOKEN_CLASSES, is_token_class};
 pub use language::{LanguageId, resolve_language};
 pub use lazy::{CHECKPOINT_INTERVAL, Checkpointed, chunk_lines, viewport_order};
-pub use rules::{RuleError, RuleErrorKind, Rules};
+pub use rules::{RuleError, RuleErrorKind, Rules, shipped_rules};
 pub use syntect::{SyntectHighlighter, SyntectState};
 
 use std::ops::Range;
@@ -26,10 +26,27 @@ pub struct TokenSpan {
     pub class: &'static str,
 }
 
-/// The result of one call: the spans, and the state to resume from.
+/// A name the text defines or uses, found from the highlighter's scopes
+/// by the language's rule file. The caller, which knows the path, makes
+/// a `codeless_model::Symbol` of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SymbolSpan {
+    pub name: String,
+    pub kind: SymbolKind,
+    pub role: SymbolRole,
+    /// Byte range of the name in the text given to
+    /// [`Highlighter::highlight`].
+    pub range: Range<usize>,
+}
+
+/// The result of one call: the spans, the symbols, and the state to
+/// resume from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Highlighted<S> {
     pub spans: Vec<TokenSpan>,
+    /// In source order; empty for a backend or a language without
+    /// rules.
+    pub symbols: Vec<SymbolSpan>,
     /// Pass this to the next call to continue where this text ended.
     pub state: S,
 }

@@ -337,6 +337,7 @@ mod tests {
             self.lines.set(self.lines.get() + 1);
             Highlighted {
                 spans: Vec::new(),
+                symbols: Vec::new(),
                 state: (),
             }
         }

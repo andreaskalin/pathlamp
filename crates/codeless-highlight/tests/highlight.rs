@@ -24,6 +24,7 @@ impl Highlighter for Mock {
             .collect();
         Highlighted {
             spans,
+            symbols: Vec::new(),
             state: state.copied().unwrap_or(0) + 1,
         }
     }

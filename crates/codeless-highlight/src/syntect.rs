@@ -42,7 +42,7 @@ use std::ops::Range;
 
 use syntect::parsing::{ParseState, Scope, ScopeStack, ScopeStackOp, SyntaxReference, SyntaxSet};
 
-use crate::{Highlighted, Highlighter, LanguageId, TokenSpan, resolve_language};
+use crate::{Highlighted, Highlighter, LanguageId, Rules, TokenSpan, resolve_language};
 
 /// Rule prefix to class, most specific first within a scope.
 const SCOPE_CLASSES: &[(&str, &str)] = &[
@@ -111,6 +111,12 @@ impl SyntectHighlighter {
         }
     }
 
+    /// The highlighter that also finds the symbols of a text in a
+    /// language `rules` has a file for.
+    pub fn with_rules(self, _rules: Vec<(LanguageId, Rules)>) -> Self {
+        self
+    }
+
     /// Highlights text fenced with the info string `info`. An info
     /// string that names no known language falls back to plain text:
     /// no spans, never an error.
@@ -174,7 +180,11 @@ impl SyntectHighlighter {
             }
             line_start += line.len();
         }
-        Highlighted { spans, state }
+        Highlighted {
+            spans,
+            symbols: Vec::new(),
+            state,
+        }
     }
 
     /// Turns one line's scope operations into spans (absolute offsets),
