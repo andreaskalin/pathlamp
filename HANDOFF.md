@@ -750,6 +750,10 @@ code and were adjusted before dispatch ("Adjusted 2026-10-12" in each;
 contracts P49, approved by Andreas). What each left is in its "As
 built". To know:
 
+* Milestone-end mutants on what code 1's first three stories changed
+  (183, on top of each of today's diffs): one survivor, equivalent
+  (`tokens.rs`, `Held::distance`, `<` against `<=` where both sides
+  give 0), and one that loops.
 * `FILE:120:5` goes to the line; the column is parsed and not applied
   (it would turn the cursor mode on). For Andreas.
 * An invalid `--set` value (`--set tabs.width=17`) is ignored without
