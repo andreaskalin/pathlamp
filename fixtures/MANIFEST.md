@@ -44,6 +44,10 @@ them to a terminal; inspect with `od -c` or `xxd`.
 | editorconfig/precedence/nested/.editorconfig | editorconfig | No `root`; `indent_size = 2` for `*.c`, so the files above it still apply | Synthetic, this project | MIT |
 | editorconfig/precedence/nested/Makefile | editorconfig | A recipe line starting with a tab, one directory below the sections that match it | Synthetic, this project | MIT |
 | editorconfig/precedence/nested/deep.c | editorconfig | C indented with a tab; `indent_size` from its own directory and `tab_width` from the one above | Synthetic, this project | MIT |
+| code/hello.cs | source highlighting | C#: a comment, `class` and `static`/`void` keywords; ranges checked by hand | Synthetic, this project | MIT |
+| code/hello.jl | source highlighting | Julia: a comment, `function`, `return` and `end` keywords | Synthetic, this project | MIT |
+| code/hello.kt | source highlighting | Kotlin: a comment, `fun` and `return` keywords | Synthetic, this project | MIT |
+| code/hello.awk | source highlighting | awk: a comment, `BEGIN` and `print` keywords, a string | Synthetic, this project | MIT |
 
 ## Notes
 
