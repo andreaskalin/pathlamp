@@ -151,4 +151,91 @@ mod tests {
             assert!(!error.is_empty(), "{bad:?}");
         }
     }
+
+    /// A directory of its own, removed on drop.
+    struct Scratch(std::path::PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Scratch {
+            let dir =
+                std::env::temp_dir().join(format!("cl-opening-{}-{name}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            Scratch(dir)
+        }
+
+        fn file(&self, name: &str) -> String {
+            let path = self.0.join(name);
+            std::fs::write(&path, "one\ntwo\nthree\n").unwrap();
+            path.to_string_lossy().into_owned()
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn located(file: &str, plus: Option<Target>) -> Opening {
+        Request {
+            file: file.to_owned(),
+            plus,
+        }
+        .locate(&mut Session::new())
+    }
+
+    #[test]
+    fn file_line_col_is_the_file_at_that_line_and_column() {
+        let scratch = Scratch::new("line-col");
+        let file = scratch.file("main.rs");
+        let opening = located(&format!("{file}:120:5"), None);
+        assert_eq!(opening.path, file);
+        assert_eq!(opening.target, Some(Target::Line { line: 120, col: 5 }));
+    }
+
+    #[test]
+    fn file_line_is_column_1() {
+        let scratch = Scratch::new("line");
+        let file = scratch.file("main.rs");
+        let opening = located(&format!("{file}:7"), None);
+        assert_eq!(opening.path, file);
+        assert_eq!(opening.target, Some(Target::Line { line: 7, col: 1 }));
+    }
+
+    #[test]
+    fn a_file_that_exists_under_the_name_given_is_that_file() {
+        let scratch = Scratch::new("literal");
+        let file = scratch.file("notes:12");
+        let opening = located(&file, None);
+        assert_eq!(opening.path, file);
+        assert_eq!(opening.target, None);
+    }
+
+    #[test]
+    fn a_suffix_on_a_file_that_does_not_exist_is_left_for_the_open_to_report() {
+        let scratch = Scratch::new("missing");
+        let name = format!("{}/absent.rs:12", scratch.0.display());
+        let opening = located(&name, None);
+        assert_eq!(opening.path, name);
+        assert_eq!(opening.target, None);
+    }
+
+    #[test]
+    fn a_plain_file_has_no_target() {
+        let scratch = Scratch::new("plain");
+        let file = scratch.file("main.rs");
+        let opening = located(&file, None);
+        assert_eq!(opening.path, file);
+        assert_eq!(opening.target, None);
+    }
+
+    #[test]
+    fn the_plus_argument_wins_over_a_suffix() {
+        let scratch = Scratch::new("wins");
+        let file = scratch.file("main.rs");
+        let plus = Some(Target::Pattern("two".to_owned()));
+        let opening = located(&format!("{file}:3:2"), plus.clone());
+        assert_eq!(opening.path, file);
+        assert_eq!(opening.target, plus);
+    }
 }
