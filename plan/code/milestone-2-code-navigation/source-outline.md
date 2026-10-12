@@ -81,6 +81,34 @@ already does.
   (782 ms to 802 ms on 14 770 lines of Rust, release). Measure the
   job again here all the same.
 
+## Rulings on the red tests (orchestrator, 2026-10-12)
+
+The tests were written first by one agent (split roles); these are the
+readings they fix, and those left to the implementer.
+
+* An open `source` document's outline is `complete: false` until a
+  highlighting job for it has been collected, also when no client has
+  started one. `doc.open` starts none; the client does. A session
+  nobody highlights in (`serve --headless` with only `ctl` clients)
+  therefore never completes: a limit, recorded for the handoff.
+* `path=` naming an open `source` document is answered from the
+  session, for `doc.outline` as for `sym.outline`.
+* A symbol's slug is its name as written (`Point`, not `point`), made
+  unique with `-1`, `-2`.
+* A finished highlighting job fills the store and publishes
+  `sym.upgraded` wherever the job is collected, `job.status` included.
+* `sym.upgraded`'s data is `{command, query: {path}, result}`.
+* Left to the implementer, with these defaults: a `text` document's
+  `doc.outline` is as it was (parsed as markdown); `sym.outline` of a
+  markdown, directory, results or help document is `symbols: []`,
+  `source: "none"`, `complete: true`; a cold `path=` keeps the path as
+  given; an entry of `sym.outline` has no `role` (they are all
+  definitions).
+* The seam: `Session::hold_highlighting(hook)` (hidden from the
+  documentation): every highlighting job's worker calls the hook once,
+  on its own thread, before it highlights anything. The store's API is
+  fixed by its unit tests in `crates/codeless-core/src/symbols.rs`.
+
 ## Acceptance criteria
 
 - [ ] `codeless run doc.outline path=fixture.rs` on the Rust fixture
