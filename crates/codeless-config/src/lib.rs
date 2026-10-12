@@ -104,6 +104,22 @@ enum MouseMode {
     Never,
 }
 
+/// The value of `tabs.width`: the columns between tab stops.
+#[derive(Serialize, JsonSchema)]
+#[serde(transparent)]
+struct TabWidth(#[schemars(range(min = 1, max = 16))] u8);
+
+impl<'de> Deserialize<'de> for TabWidth {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let width = u8::deserialize(deserializer)?;
+        if (1..=16).contains(&width) {
+            Ok(TabWidth(width))
+        } else {
+            Err(serde::de::Error::custom("a tab width is from 1 to 16"))
+        }
+    }
+}
+
 /// One option as `config.list` reports it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OptionInfo {
@@ -212,6 +228,14 @@ impl Options {
              to highlight: it is shown as plain text, so a minified bundle \
              or a one-line data file opens without stalling. At least 1. A \
              change applies to documents opened afterwards.",
+        );
+        options.register(
+            "tabs.width",
+            TabWidth(4),
+            "The columns between tab stops, from 1 to 16, in every document: \
+             source and text files, and the code blocks of markdown. A file \
+             whose `.editorconfig` gives it a `tab_width`, or a numeric \
+             `indent_size`, is shown with that instead.",
         );
         options.register(
             "term.quit_if_one_screen",
