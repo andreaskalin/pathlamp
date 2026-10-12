@@ -83,18 +83,18 @@ its tabs, and the client's layout expands them
 
 ## Acceptance criteria
 
-- [ ] A fixture project with a `.editorconfig` setting `tab_width = 2`
+- [x] A fixture project with a `.editorconfig` setting `tab_width = 2`
       for `*.py` renders a Python file's tabs at 2 columns; a `.go`
       file in the same tree, not matched by that section, falls back
       to the `tabs.width` option or 8.
-- [ ] A fixture with `charset = latin1` decodes correctly where a
+- [x] A fixture with `charset = latin1` decodes correctly where a
       naive UTF-8 decode would corrupt the file (verified against a
       byte sequence that is invalid UTF-8 but valid Latin-1).
-- [ ] With no `.editorconfig` anywhere above the file and no
+- [x] With no `.editorconfig` anywhere above the file and no
       `tabs.width` set, tabs expand at 8 columns.
-- [ ] `codeless run config.set name=tabs.width value=4` then opening a
+- [x] `codeless run config.set name=tabs.width value=4` then opening a
       file with no `.editorconfig` expands tabs at 4 columns.
-- [ ] `.editorconfig` section matching respects glob precedence
+- [x] `.editorconfig` section matching respects glob precedence
       (a more specific pattern such as `Makefile` overrides a broader
       `*` section in the same file), checked against an `ec4rs` test
       fixture.
@@ -107,3 +107,35 @@ its tabs, and the client's layout expands them
   `tabs.width`).
 * **Depends on:** source-documents.
 * **Model:** sonnet.
+
+## As built (2026-10-12)
+
+* `codeless_fs::editorconfig(path)` (`crates/codeless-fs/src/
+  editorconfig.rs`, ec4rs 1.2) gives `tab_width` and whether the file
+  is Latin-1; core's `read` decodes by it and `parse` sets
+  `Document.tab_width` (`doc.parse`, `doc.open`, `doc.text`, `nav.*`,
+  `dir.enter`, `mark.*`). `TextStore::from_latin1` in `codeless-text`.
+  Option `tabs.width`. The viewer (`view.rs`: `own_tab_width`,
+  `set_tab_width`, followed from the configuration) and `render`
+  use the document's width, else the option's; the record view too.
+* **The glob criterion was wrong as written:** in EditorConfig the
+  later section of a file wins, whatever its pattern; `[*]` then
+  `[Makefile]` gives the Makefile's value, the other order `*`'s.
+  Both orders are tested, and the documentation says it so.
+* Rulings of the implementer, kept: a `tab_width` out of range falls
+  through to `indent_size`; an `.editorconfig` that does not parse is
+  skipped alone and those above it still apply; the lookup uses the
+  path as given (`doc.open` has resolved it first); the files are read
+  when a document is parsed, and there is no reload of an open
+  document to hook (it keeps its width until opened again).
+* The repository has an `.editorconfig` with `root = true` and no
+  section, so no fixture or snapshot reads one from above it. Tests in
+  the temp directory are not protected from a `/tmp/.editorconfig`.
+* Found, older, not fixed: an invalid `--set` value (`--set
+  tabs.width=17`) is ignored without a message; `config.set` refuses
+  it. And the record view's row in a CSV file: story csv-record-row.
+* Walked through by the orchestrator in `tmux` (4, 2 from
+  `.editorconfig`, 8 by `--set` and by `config.set` in a running
+  viewer, a refused 40, a Latin-1 file whose C1 byte is replaced).
+  Stress 10 of 10. Mutants on the diff: 32, none missed.
+
