@@ -222,3 +222,18 @@ fn a_scope_whose_rules_do_not_hold_does_not_fall_through_to_an_outer_scope() {
         "{symbols:?}"
     );
 }
+
+#[test]
+fn a_highlighter_without_rules_for_the_language_finds_no_symbols() {
+    assert!(symbols_with(&SyntectHighlighter::new(), "rust", RUST).is_empty());
+    let python = resolve_language("python").unwrap();
+    let rules = Rules::parse("rules/python.toml", FUNCTIONS).unwrap();
+    let highlighter = SyntectHighlighter::new().with_rules(vec![(python, rules)]);
+    assert!(symbols_with(&highlighter, "rust", RUST).is_empty());
+    assert!(
+        highlighter
+            .highlight_info("no-such-language", RUST, None)
+            .symbols
+            .is_empty()
+    );
+}

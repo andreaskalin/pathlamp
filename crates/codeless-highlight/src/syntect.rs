@@ -37,12 +37,22 @@
 //!
 //! Everything else (variables, punctuation, `invalid`, `markup`, scopes
 //! a future syntax introduces) is plain.
+//!
+//! # Symbols
+//!
+//! The same pass finds the symbols of the text when the highlighter
+//! was given a rule file for the language ([`Rules`]): every stretch's
+//! scope stack, before it is reduced to a class, is put to the rules.
+//! Touching stretches of one line that select the same rule are one
+//! name (a syntax may split a name at punctuation). A name never
+//! crosses a line, so a text highlighted line by line has the symbols
+//! of the text highlighted whole.
 
 use std::ops::Range;
 
 use syntect::parsing::{ParseState, Scope, ScopeStack, ScopeStackOp, SyntaxReference, SyntaxSet};
 
-use crate::{Highlighted, Highlighter, LanguageId, Rules, TokenSpan, resolve_language};
+use crate::{Highlighted, Highlighter, LanguageId, Rules, SymbolSpan, TokenSpan, resolve_language};
 
 /// Rule prefix to class, most specific first within a scope.
 const SCOPE_CLASSES: &[(&str, &str)] = &[
@@ -91,6 +101,8 @@ pub struct SyntectState {
 pub struct SyntectHighlighter {
     syntaxes: SyntaxSet,
     rules: Vec<(Scope, &'static str)>,
+    /// The symbol rules, per language that has a rule file.
+    symbol_rules: Vec<(LanguageId, Rules)>,
 }
 
 impl Default for SyntectHighlighter {
@@ -108,12 +120,14 @@ impl SyntectHighlighter {
         SyntectHighlighter {
             syntaxes: two_face::syntax::extra_newlines(),
             rules,
+            symbol_rules: Vec::new(),
         }
     }
 
     /// The highlighter that also finds the symbols of a text in a
     /// language `rules` has a file for.
-    pub fn with_rules(self, _rules: Vec<(LanguageId, Rules)>) -> Self {
+    pub fn with_rules(mut self, rules: Vec<(LanguageId, Rules)>) -> Self {
+        self.symbol_rules = rules;
         self
     }
 
@@ -128,7 +142,7 @@ impl SyntectHighlighter {
     ) -> Highlighted<SyntectState> {
         match resolve_language(info) {
             Some(language) => self.highlight(language, text, state),
-            None => self.run(self.syntaxes.find_syntax_plain_text(), text, state),
+            None => self.run(self.syntaxes.find_syntax_plain_text(), None, text, state),
         }
     }
 
@@ -157,6 +171,7 @@ impl SyntectHighlighter {
     fn run(
         &self,
         syntax: &SyntaxReference,
+        symbol_rules: Option<&Rules>,
         text: &str,
         state: Option<&SyntectState>,
     ) -> Highlighted<SyntectState> {
@@ -165,6 +180,7 @@ impl SyntectHighlighter {
             stack: ScopeStack::new(),
         });
         let mut spans: Vec<TokenSpan> = Vec::new();
+        let mut symbols: Vec<SymbolSpan> = Vec::new();
         let mut line_start = 0;
         for line in text.split_inclusive('\n') {
             // Syntaxes are loaded "with newlines": every line ends in one.
@@ -176,52 +192,122 @@ impl SyntectHighlighter {
                 &owned
             };
             if let Ok(ops) = state.parse.parse_line(parsed, &self.syntaxes) {
-                self.collect(&mut state.stack, &ops, line, line_start, &mut spans);
+                let mut out = Line {
+                    text: line,
+                    start: line_start,
+                    spans: &mut spans,
+                    symbols: &mut symbols,
+                    name: None,
+                };
+                self.collect(&mut state.stack, &ops, symbol_rules, &mut out);
             }
             line_start += line.len();
         }
         Highlighted {
             spans,
-            symbols: Vec::new(),
+            symbols,
             state,
         }
     }
 
-    /// Turns one line's scope operations into spans (absolute offsets),
-    /// merging neighbours of the same class.
+    /// Turns one line's scope operations into spans, merging neighbours
+    /// of the same class, and into symbols when the language has rules.
     fn collect(
         &self,
         stack: &mut ScopeStack,
         ops: &[(usize, ScopeStackOp)],
-        line: &str,
-        line_start: usize,
-        spans: &mut Vec<TokenSpan>,
+        symbol_rules: Option<&Rules>,
+        line: &mut Line,
     ) {
-        let mut pos = 0;
-        let mut push = |stack: &ScopeStack, range: Range<usize>| {
-            let range = range.start..range.end.min(line.len());
+        let end = line.text.len();
+        let mut stretch = |stack: &ScopeStack, range: Range<usize>| {
+            let range = range.start..range.end.min(end);
             if range.start >= range.end {
                 return;
             }
-            let Some(class) = class_of(&self.rules, stack.as_slice()) else {
-                return;
-            };
-            let range = line_start + range.start..line_start + range.end;
-            match spans.last_mut() {
-                Some(last) if last.class == class && last.range.end == range.start => {
-                    last.range.end = range.end;
-                }
-                _ => spans.push(TokenSpan { range, class }),
+            if let Some(rules) = symbol_rules {
+                line.name_stretch(rules, rules.select(stack.as_slice()), range.clone());
+            }
+            if let Some(class) = class_of(&self.rules, stack.as_slice()) {
+                line.class_stretch(class, range);
             }
         };
+        let mut pos = 0;
+        let mut applied = true;
         for (at, op) in ops {
-            push(stack, pos..*at);
+            stretch(stack, pos..*at);
             pos = *at;
             if stack.apply(op).is_err() {
-                return;
+                applied = false;
+                break;
             }
         }
-        push(stack, pos..line.len());
+        if applied {
+            stretch(stack, pos..end);
+        }
+        if let Some(rules) = symbol_rules {
+            line.close_name(rules);
+        }
+    }
+}
+
+/// One line of the text being highlighted, and what has been found.
+struct Line<'a> {
+    text: &'a str,
+    /// Where the line starts in the text: spans and symbols are
+    /// relative to the text.
+    start: usize,
+    spans: &'a mut Vec<TokenSpan>,
+    symbols: &'a mut Vec<SymbolSpan>,
+    /// The name being read: the rule its stretches select, and their
+    /// range in the line so far.
+    name: Option<(usize, Range<usize>)>,
+}
+
+impl Line<'_> {
+    fn class_stretch(&mut self, class: &'static str, range: Range<usize>) {
+        let range = self.start + range.start..self.start + range.end;
+        match self.spans.last_mut() {
+            Some(last) if last.class == class && last.range.end == range.start => {
+                last.range.end = range.end;
+            }
+            _ => self.spans.push(TokenSpan { range, class }),
+        }
+    }
+
+    /// A stretch that selects `rule`: it continues the name being read
+    /// when it touches it and selects the same rule, and else ends it.
+    fn name_stretch(&mut self, rules: &Rules, rule: Option<usize>, range: Range<usize>) {
+        match (&mut self.name, rule) {
+            (Some((open, name)), Some(rule)) if *open == rule && name.end == range.start => {
+                name.end = range.end;
+            }
+            _ => {
+                self.close_name(rules);
+                self.name = rule.map(|rule| (rule, range));
+            }
+        }
+    }
+
+    /// Ends the name being read: its text, trimmed, is a symbol unless
+    /// it is empty, holds whitespace or is one of the ignored names.
+    fn close_name(&mut self, rules: &Rules) {
+        let Some((rule, range)) = self.name.take() else {
+            return;
+        };
+        let text = &self.text[range.clone()];
+        let name = text.trim();
+        if name.is_empty() || name.contains(char::is_whitespace) || rules.ignores(name) {
+            return;
+        }
+        let start = self.start + range.start + (text.len() - text.trim_start().len());
+        let (kind, role) = rules.kind_of(rule);
+        self.symbols.push(SymbolSpan {
+            name: name.to_string(),
+            kind,
+            role,
+            range: start..start + name.len(),
+        });
     }
 }
 
@@ -234,7 +320,12 @@ impl Highlighter for SyntectHighlighter {
         text: &str,
         state: Option<&SyntectState>,
     ) -> Highlighted<SyntectState> {
-        self.run(self.syntax_for(language), text, state)
+        let rules = self
+            .symbol_rules
+            .iter()
+            .find(|(id, _)| *id == language)
+            .map(|(_, rules)| rules);
+        self.run(self.syntax_for(language), rules, text, state)
     }
 }
 

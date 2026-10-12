@@ -11,28 +11,28 @@ use std::ops::Range;
 
 use codeless_model::{SymbolKind, SymbolRole};
 
-use crate::LanguageId;
+use crate::{LanguageId, resolve_language};
 use syntect::parsing::Scope;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
 /// One `[[definition]]` or `[[reference]]` table.
 #[derive(Debug, Clone)]
-pub(crate) struct Rule {
-    pub(crate) scope: Scope,
-    pub(crate) kind: SymbolKind,
-    pub(crate) role: SymbolRole,
+struct Rule {
+    scope: Scope,
+    kind: SymbolKind,
+    role: SymbolRole,
     /// Empty, or the rule holds only with one of these on the stack.
-    pub(crate) within: Vec<Scope>,
+    within: Vec<Scope>,
 }
 
 /// One language's rules, parsed.
 #[derive(Debug, Clone, Default)]
 pub struct Rules {
     /// Definitions and references together, in file order.
-    pub(crate) rules: Vec<Rule>,
-    pub(crate) ignore_scopes: Vec<Scope>,
-    pub(crate) ignore_names: Vec<String>,
+    rules: Vec<Rule>,
+    ignore_scopes: Vec<Scope>,
+    ignore_names: Vec<String>,
 }
 
 /// Why a rule file did not parse.
@@ -80,6 +80,37 @@ impl std::error::Error for RuleError {}
 type At = (Range<usize>, RuleErrorKind);
 
 impl Rules {
+    /// The rule a stretch of text with the scope stack `stack` selects,
+    /// as an index for [`Rules::kind_of`]. The stack is walked
+    /// innermost out; the first scope that some rule's `scope` is a
+    /// prefix of selects, among the rules matching that scope, the
+    /// first in file order whose `within` is empty or has an entry that
+    /// is a prefix of some scope on the stack. Nothing under an ignored
+    /// scope selects a rule.
+    pub(crate) fn select(&self, stack: &[Scope]) -> Option<usize> {
+        let scope = stack
+            .iter()
+            .rev()
+            .find(|scope| self.rules.iter().any(|r| r.scope.is_prefix_of(**scope)))?;
+        let on_stack = |prefix: &Scope| stack.iter().any(|s| prefix.is_prefix_of(*s));
+        if self.ignore_scopes.iter().any(on_stack) {
+            return None;
+        }
+        self.rules.iter().position(|r| {
+            r.scope.is_prefix_of(*scope) && (r.within.is_empty() || r.within.iter().any(on_stack))
+        })
+    }
+
+    /// What the symbols of rule `rule` are.
+    pub(crate) fn kind_of(&self, rule: usize) -> (SymbolKind, SymbolRole) {
+        (self.rules[rule].kind, self.rules[rule].role)
+    }
+
+    /// Whether `name` is one of the names that are never symbols.
+    pub(crate) fn ignores(&self, name: &str) -> bool {
+        self.ignore_names.iter().any(|ignored| ignored == name)
+    }
+
     /// Parses rule file `text`. `file` names it in errors.
     pub fn parse(file: &str, text: &str) -> Result<Rules, RuleError> {
         parse(text).map_err(|(span, kind)| RuleError {
@@ -201,7 +232,21 @@ fn parse_scope(value: &Spanned<DeValue<'_>>) -> Result<Scope, At> {
     Scope::new(text).map_err(|_| bad())
 }
 
+/// The shipped files as `(language id, text)`: a file is named after
+/// its language, `rust` for `rules/rust.toml`.
+const SHIPPED: [(&str, &str); 1] = [("rust", include_str!("../rules/rust.toml"))];
+
 /// The shipped rules of every language that has a file, parsed.
 pub fn shipped_rules() -> Vec<(LanguageId, Rules)> {
-    Vec::new()
+    SHIPPED
+        .iter()
+        .map(|(language, text)| {
+            let file = format!("rules/{language}.toml");
+            let id = resolve_language(language)
+                .unwrap_or_else(|| panic!("shipped rule file {file} names no language"));
+            let rules = Rules::parse(&file, text)
+                .unwrap_or_else(|e| panic!("shipped rule data is invalid: {e}"));
+            (id, rules)
+        })
+        .collect()
 }

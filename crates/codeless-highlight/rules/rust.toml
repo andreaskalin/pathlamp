@@ -1,0 +1,61 @@
+# rules/rust.toml: what a definition and a reference look like in the
+# scopes of the Rust syntax.
+#
+# A file is `[[definition]]` and `[[reference]]` tables and one
+# `[ignore]` table:
+#
+#   scope   a scope prefix: `entity.name` matches `entity.name.struct`
+#   kind    module, class, interface, type, function, method, constant,
+#           variable, macro or section
+#   within  optional: the rule holds only with one of these scope
+#           prefixes somewhere on the stack
+#
+# For every stretch of text the scope stack is walked from the
+# innermost scope outwards. The first scope that some rule's `scope` is
+# a prefix of decides: among the rules matching that scope, the first
+# in this file whose `within` holds. The stretch's text is the name.
+#
+# `[ignore]` `scopes`: nothing under these is a symbol. `names`: names
+# that are never symbols.
+#
+# Not found: a constant's definition (its name has the scope of its
+# uses, `constant.other`), and a call through a path (`Point::new`).
+
+[[definition]]
+scope = "entity.name.module"
+kind = "module"
+
+[[definition]]
+scope = "entity.name.struct"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.enum"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.union"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.trait"
+kind = "interface"
+
+[[definition]]
+scope = "entity.name.type"
+kind = "type"
+
+[[definition]]
+scope = "entity.name.function"
+kind = "function"
+
+[[definition]]
+scope = "entity.name.macro"
+kind = "macro"
+
+[[reference]]
+scope = "support.function"
+kind = "function"
+
+[ignore]
+names = ["macro_rules!"]
