@@ -34,8 +34,41 @@ pub struct Opening {
 /// # Errors
 ///
 /// The usage error, as a message.
-pub fn parse(_args: &[String]) -> Result<Request, String> {
-    Err(String::new())
+pub fn parse(args: &[String]) -> Result<Request, String> {
+    let mut file = None;
+    let mut plus = None;
+    for arg in args {
+        match arg.strip_prefix('+') {
+            Some(spec) => {
+                if plus.replace(plus_target(arg, spec)?).is_some() {
+                    return Err("only one +N or +/PATTERN is allowed".to_owned());
+                }
+            }
+            None => {
+                if file.replace(arg.clone()).is_some() {
+                    return Err("only one FILE is allowed".to_owned());
+                }
+            }
+        }
+    }
+    let file = file.ok_or_else(|| "a FILE is required".to_owned())?;
+    Ok(Request { file, plus })
+}
+
+/// The target `spec`, what follows the `+` of `arg`, stands for.
+fn plus_target(arg: &str, spec: &str) -> Result<Target, String> {
+    if let Some(pattern) = spec.strip_prefix('/')
+        && !pattern.is_empty()
+    {
+        return Ok(Target::Pattern(pattern.to_owned()));
+    }
+    if !spec.is_empty()
+        && spec.bytes().all(|b| b.is_ascii_digit())
+        && let Ok(line) = spec.parse()
+    {
+        return Ok(Target::Line { line, col: 1 });
+    }
+    Err(format!("{arg}: expected +LINE or +/PATTERN"))
 }
 
 impl Request {
