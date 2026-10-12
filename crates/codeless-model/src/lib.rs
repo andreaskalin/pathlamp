@@ -53,8 +53,12 @@ pub struct Document {
     /// other kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
-    /// The tab width the file's `.editorconfig` gives it.
-    #[serde(skip)]
+    /// The columns between tab stops that the file's `.editorconfig`
+    /// gives it, 1 to 16; absent when none does, and for a document
+    /// that is not a file. A client lays the document out with it, else
+    /// with the option `tabs.width`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 16))]
     pub tab_width: Option<u8>,
 }
 
