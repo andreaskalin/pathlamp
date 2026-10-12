@@ -53,6 +53,6 @@ codeless src/main.rs:120:5
 * [x] [Long lines](milestone-1-source-viewing/long-lines.md) — 3 pts
 * [x] [Opening at a line](milestone-1-source-viewing/goto-line-arguments.md) — 2 pts
 * [x] [CSV and TSV as tables](milestone-1-source-viewing/csv-tables.md) — 2 pts
-* [ ] [The record view shows the row under the cursor in a CSV file](milestone-1-source-viewing/csv-record-row.md) — 2 pts (found 2026-10-12)
+* [x] [The record view shows the row under the cursor in a CSV file](milestone-1-source-viewing/csv-record-row.md) — 2 pts (found 2026-10-12)
 
 Total: 27 pts

@@ -30,23 +30,23 @@ above it.
 
 ## Acceptance criteria
 
-- [ ] In a CSV fixture of a header and three records, `view.record`
+- [x] In a CSV fixture of a header and three records, `view.record`
       with the cursor on each drawn row reports that row: the header
       0, the records 1, 2 and 3. On the rule drawn under the header
       it reports the header's.
-- [ ] A record whose quoted field holds a line break is one row: the
+- [x] A record whose quoted field holds a line break is one row: the
       record after it is reported as the next row, not skipped or
       doubled.
-- [ ] A blank line in the file does not shift the rows after it.
-- [ ] A record of only empty fields (`,,`) is reported as its own
+- [x] A blank line in the file does not shift the rows after it.
+- [x] A record of only empty fields (`,,`) is reported as its own
       row.
-- [ ] A markdown table's rows, header and divider report what they
+- [x] A markdown table's rows, header and divider report what they
       did before (the existing tests pass unchanged).
-- [ ] Property test: for a generated delimited file (quoted fields
+- [x] Property test: for a generated delimited file (quoted fields
       with line breaks, blank lines, short and long records), going
       down the drawn rows of the table reports the rows 0, 1, 2, …
       in order, each once.
-- [ ] Stability: nothing but the record shown changes; the table as
+- [x] Stability: nothing but the record shown changes; the table as
       drawn, the cursor and the status line are as before.
 
 ## Execution notes
@@ -57,3 +57,21 @@ above it.
 * **Depends on:** csv-tables, tabs-and-editorconfig (it changed the
   same lines).
 * **Model:** sonnet.
+
+## As built (2026-10-12)
+
+* `codeless_layout::Line::row`: the table row a line shows, the header
+  0, every line of a wrapped row, the divider the header's; `None`
+  elsewhere (`Builder::table_line`, `table.rs`). The client's
+  `record_row` takes it; no arithmetic on source lines is left. The
+  position map is untouched.
+* It also corrects a markdown table whose row wraps: its continuation
+  lines gave the wrong record before.
+* A table with no columns has no row lines, so `view.record` says
+  there is no table there (it showed an empty record before).
+* Walked through by the orchestrator in `tmux` (a blank line, a `,`
+  record and a quoted line break in the file: every drawn row shows
+  its own record). Mutants on the diff: 7, one survivor in older code
+  beside the change (which line of a wrapped row covers the row in the
+  source), killed by a test.
+
