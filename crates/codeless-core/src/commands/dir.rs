@@ -6,7 +6,9 @@
 use std::io;
 use std::path::Path;
 
-use codeless_command::{Bus, CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{
+    Bus, CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+};
 use codeless_fs::{EntryError, ListOptions, SortKey};
 use codeless_model::{Document, DocumentKind, Location};
 use codeless_nav::TreeNode;
@@ -14,6 +16,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use super::doc::long_line_threshold;
 use super::nav::{Readable, START, readable_file};
 use super::open::{DirView, Filter, Open};
 
@@ -333,7 +336,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             relist(open, view)
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "dir.enter",
             Layer::Session,
@@ -352,7 +355,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              directory, or the cursor is on no entry: error 1001. Returns \
              the new `location`.",
         ),
-        |open: &mut Open, _: NoParams| {
+        |context: &mut Context<'_, Open>, _: NoParams| {
+            let threshold = long_line_threshold(context);
+            let open = context.state_mut();
             let (document, view) = current_directory(open)?;
             let directory = document.path.clone();
             let line = open.location().map_or(1, |l| l.pos.line);
@@ -369,7 +374,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let location = if entry.is_dir_like {
                 go(open, &target, None)?
             } else {
-                match readable_file(open, Path::new(&target), &target)? {
+                match readable_file(open, threshold, Path::new(&target), &target)? {
                     Readable::Image { width, height } => {
                         return Err(image_refusal(&target, width, height));
                     }

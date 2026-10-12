@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::open::Open;
+use crate::config_files::ConfigLoad;
 use crate::highlight::Highlights;
 use crate::jobs::Jobs;
 
@@ -169,7 +170,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     let bus = registry.bus().clone();
     registry.insert_state(Open::default())?;
     registry.insert_state(Highlights::default())?;
-    registry.register(
+    registry.register_with_context(
         CommandSpec::new(
             "doc.parse",
             Layer::Primitive,
@@ -179,13 +180,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              no extension) get kind `markdown` and their block tree; any \
              other file is kind `text` and gets one `line` block per line.",
         ),
-        |p: ParseParams| {
+        |context: &mut Context<'_, Open>, p: ParseParams| {
+            let threshold = long_line_threshold(context);
             Ok(ParseResult {
-                document: parse(&p.path)?,
+                document: parse(&p.path, threshold)?,
             })
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "doc.blocks",
             Layer::Primitive,
@@ -194,10 +196,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the current document when `path` is omitted: the same blocks, \
              without the text and metadata.",
         ),
-        |open: &mut Open, p: OptionalPath| {
+        |context: &mut Context<'_, Open>, p: OptionalPath| {
+            let threshold = long_line_threshold(context);
             let blocks = match p.path {
-                Some(path) => parse(&path)?.blocks,
-                None => current(open)?.blocks.clone(),
+                Some(path) => parse(&path, threshold)?.blocks,
+                None => current(context.state_mut())?.blocks.clone(),
             };
             Ok(BlocksResult { blocks })
         },
@@ -292,7 +295,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             })
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "doc.open",
             Layer::Session,
@@ -308,12 +311,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         {
             let bus = bus.clone();
-            move |open: &mut Open, p: OpenParams| {
+            move |context: &mut Context<'_, Open>, p: OpenParams| {
+                let threshold = long_line_threshold(context);
+                let open = context.state_mut();
                 if p.path != STDIN && std::path::Path::new(&p.path).is_dir() {
                     let document = super::dir::open_path(open, &bus, &p.path)?;
                     return Ok(DocInfo::of(&document));
                 }
-                let document = load(open, &p.path)?;
+                let document = load(open, threshold, &p.path)?;
                 let info = DocInfo::of(open.open(document));
                 open.seed_history();
                 bus.publish("doc.opened", json!({"path": info.path}));
@@ -387,7 +392,7 @@ const STDIN: &str = "-";
 /// its resolved path is open, else read from disk (or standard input
 /// for `-`) and parsed. Does not open it. The errors are those of
 /// [`read`].
-pub(super) fn load(open: &Open, path: &str) -> Result<Document, Error> {
+pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document, Error> {
     if let Some(open_already) = open.get(path) {
         return Ok(open_already.clone());
     }
@@ -403,9 +408,9 @@ pub(super) fn load(open: &Open, path: &str) -> Result<Document, Error> {
             io::Read::read_to_end(&mut io::stdin(), &mut bytes).map_err(|e| {
                 Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
             })?;
-            Ok(parse_bytes(&key, &bytes))
+            Ok(parse_bytes(&key, &bytes, threshold))
         }
-        None => parse(&key),
+        None => parse(&key, threshold),
     }
 }
 
@@ -483,23 +488,39 @@ fn io_error(path: &str, e: &io::Error) -> Error {
     error.with_data("path", path.into())
 }
 
+/// The value of the option `source.long_line_threshold`, in bytes.
+pub(super) fn long_line_threshold<S: 'static>(context: &mut Context<'_, S>) -> usize {
+    let value = context
+        .other_state::<ConfigLoad>()
+        .and_then(|config| {
+            config
+                .options
+                .get("source.long_line_threshold")
+                .ok()?
+                .as_u64()
+        })
+        .unwrap_or(codeless_config::DEFAULT_LONG_LINE_THRESHOLD);
+    usize::try_from(value).unwrap_or(usize::MAX)
+}
+
 /// Reads a file and parses it by its detected kind: table (`.csv`,
-/// `.tsv`), markdown, source or text.
-pub(super) fn parse(path: &str) -> Result<Document, Error> {
-    Ok(parse_text(path, read(path)?))
+/// `.tsv`), markdown, source or text. A line of a source file longer
+/// than `threshold` bytes is guarded.
+pub(super) fn parse(path: &str, threshold: usize) -> Result<Document, Error> {
+    Ok(parse_text(path, read(path)?, threshold))
 }
 
-fn parse_bytes(path: &str, bytes: &[u8]) -> Document {
-    parse_text(path, TextStore::from_bytes(bytes))
+fn parse_bytes(path: &str, bytes: &[u8], threshold: usize) -> Document {
+    parse_text(path, TextStore::from_bytes(bytes), threshold)
 }
 
-fn parse_text(path: &str, text: TextStore) -> Document {
+fn parse_text(path: &str, text: TextStore, threshold: usize) -> Document {
     if codeless_source::is_table(path) {
         codeless_source::parse_table(path, text)
     } else if is_markdown(path, text.text()) {
         codeless_markdown::parse(path, text)
     } else if codeless_source::is_source(path, text.text()) {
-        codeless_source::parse(path, text, 20_000)
+        codeless_source::parse(path, text, threshold)
     } else {
         Document::from_text(path, text)
     }

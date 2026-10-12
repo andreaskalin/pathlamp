@@ -2,13 +2,13 @@
 //! those moves. The history itself is `codeless_nav::HistoryStack`,
 //! held in the session's [`Open`] state next to the location it records.
 
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_model::{Document, DocumentKind, Link, LinkKind, Location};
 use codeless_text::{Pos, PosSpec, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::{load, markdown_of, parse};
+use super::doc::{load, long_line_threshold, markdown_of, parse};
 use super::fs::{project_root, resolve_target};
 use super::open::{Open, Resolution};
 
@@ -159,7 +159,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         .state_mut::<Open>()
         .expect("doc registers the Open slot before nav")
         .set_link_resolver(Box::new(resolve_link));
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "nav.goto",
             Layer::Session,
@@ -171,13 +171,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              discards the entries ahead; a jump to the place the history is \
              at (same path and line) adds no entry. Returns the location.",
         ),
-        |open: &mut Open, p: GotoParams| {
-            let document = load(open, &p.path)?;
+        |context: &mut Context<'_, Open>, p: GotoParams| {
+            let threshold = long_line_threshold(context);
+            let open = context.state_mut();
+            let document = load(open, threshold, &p.path)?;
             let pos = position(&document.text, p.offset, p.line, p.col)?.unwrap_or(START);
             Ok::<Location, Error>(open.jump(document, pos).clone())
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "nav.follow",
             Layer::Session,
@@ -201,9 +203,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `document_kind` in the error data; any other file returns \
              `kind` `location` and the `location`.",
         ),
-        |open: &mut Open, p: FollowParams| follow(open, &p.link),
+        |context: &mut Context<'_, Open>, p: FollowParams| {
+            let threshold = long_line_threshold(context);
+            follow(context.state_mut(), threshold, &p.link)
+        },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "nav.back",
             Layer::Session,
@@ -213,9 +218,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              so `nav.forward` returns to it. Fewer than `count` entries back: \
              nothing moves, error 1002. Returns the location.",
         ),
-        |open: &mut Open, p: StepParams| step(open, p.count.unwrap_or(1).saturating_neg()),
+        |context: &mut Context<'_, Open>, p: StepParams| {
+            let threshold = long_line_threshold(context);
+            step(
+                context.state_mut(),
+                threshold,
+                p.count.unwrap_or(1).saturating_neg(),
+            )
+        },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "nav.forward",
             Layer::Session,
@@ -224,7 +236,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              Fewer than `count` entries ahead: nothing moves, error 1002. \
              Returns the location.",
         ),
-        |open: &mut Open, p: StepParams| step(open, p.count.unwrap_or(1)),
+        |context: &mut Context<'_, Open>, p: StepParams| {
+            let threshold = long_line_threshold(context);
+            step(context.state_mut(), threshold, p.count.unwrap_or(1))
+        },
     )?;
     registry.register_with_state(
         CommandSpec::new(
@@ -251,7 +266,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             })
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "nav.jump",
             Layer::Session,
@@ -262,14 +277,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              outside the history: error 1001, nothing moves. Returns the \
              location.",
         ),
-        |open: &mut Open, p: JumpParams| {
+        |context: &mut Context<'_, Open>, p: JumpParams| {
+            let threshold = long_line_threshold(context);
+            let open = context.state_mut();
             let Some(entry) = open.history().entries().get(p.index) else {
                 return Err(Error::not_found(
                     "nav.no_such_index",
                     format!("the history has no entry {}", p.index),
                 ));
             };
-            let document = load(open, &entry.path.clone())?;
+            let document = load(open, threshold, &entry.path.clone())?;
             Ok(open
                 .jump_to(p.index, document)
                 .expect("the entry was there a moment ago")
@@ -356,7 +373,8 @@ fn has_heading(path: &std::path::Path, current: &Document, slug: &str) -> bool {
     if path == std::path::Path::new(&current.path) {
         return headings_of(current);
     }
-    match parse(&path.to_string_lossy()) {
+    // Only the kind and the headings matter here, so no line is guarded.
+    match parse(&path.to_string_lossy(), usize::MAX) {
         Ok(target) if target.kind == DocumentKind::Markdown => headings_of(&target),
         _ => true,
     }
@@ -404,7 +422,7 @@ fn breadcrumbs(open: &Open) -> Result<Breadcrumbs, Error> {
 }
 
 /// `nav.follow`: opens the target of the current document's link `id`.
-fn follow(open: &mut Open, id: &str) -> Result<FollowResult, Error> {
+fn follow(open: &mut Open, threshold: usize, id: &str) -> Result<FollowResult, Error> {
     let current = markdown_of(open, None)?;
     let link = current.links().find(|l| l.id == id).ok_or_else(|| {
         Error::not_found(
@@ -439,7 +457,7 @@ fn follow(open: &mut Open, id: &str) -> Result<FollowResult, Error> {
                 ..FollowResult::new("directory")
             });
         }
-        match readable_file(open, &resolved.path, &path)? {
+        match readable_file(open, threshold, &resolved.path, &path)? {
             Readable::Image { width, height } => {
                 return Ok(FollowResult {
                     path: Some(path),
@@ -492,6 +510,7 @@ pub(super) enum Readable {
 /// other file loaded. Shared by `nav.follow` and `dir.enter`.
 pub(super) fn readable_file(
     open: &Open,
+    threshold: usize,
     file: &std::path::Path,
     path: &str,
 ) -> Result<Readable, Error> {
@@ -503,7 +522,7 @@ pub(super) fn readable_file(
         });
     }
     refuse_binary(file, path)?;
-    load(open, path).map(|d| Readable::Document(Box::new(d)))
+    load(open, threshold, path).map(|d| Readable::Document(Box::new(d)))
 }
 
 /// Error 1003 `fs.binary_file` when the file at `path` classifies as
@@ -524,7 +543,7 @@ fn refuse_binary(file: &std::path::Path, path: &str) -> Result<(), Error> {
 
 /// `nav.back` and `nav.forward`: move `delta` entries (negative: back),
 /// reading the document of the entry reached again if it was closed.
-fn step(open: &mut Open, delta: i64) -> Result<Location, Error> {
+fn step(open: &mut Open, threshold: usize, delta: i64) -> Result<Location, Error> {
     let Some(entry) = open.history_entry(delta) else {
         let count = delta.unsigned_abs();
         let direction = if delta < 0 { "back" } else { "forward" };
@@ -535,7 +554,7 @@ fn step(open: &mut Open, delta: i64) -> Result<Location, Error> {
         };
         return Err(Error::nothing_to_do("nav.no_history", message));
     };
-    let document = load(open, &entry.path)?;
+    let document = load(open, threshold, &entry.path)?;
     Ok(open
         .step(delta, document)
         .expect("the entry was there a moment ago")
@@ -600,7 +619,7 @@ mod tests {
     fn a_line_link_in_a_generated_document_moves_within_it_and_back_returns() {
         for kind in [DocumentKind::Directory, DocumentKind::Results] {
             let mut open = generated(kind, "#L3");
-            let followed = follow(&mut open, "l1").unwrap();
+            let followed = follow(&mut open, usize::MAX, "l1").unwrap();
             let location = followed.location.expect("a location");
             assert_eq!(
                 (location.path.as_str(), location.pos.line),

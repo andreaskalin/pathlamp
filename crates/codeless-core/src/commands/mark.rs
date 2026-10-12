@@ -2,13 +2,13 @@
 //! `codeless_nav::Marks`, held in the session's [`Open`] state; `mark.jump`
 //! goes through [`Open::jump`], so it is a jump like `nav.goto` is.
 
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_model::Location;
 use codeless_nav::PREVIOUS;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::load;
+use super::doc::{load, long_line_threshold};
 use super::nav::{START, position};
 use super::open::Open;
 
@@ -54,7 +54,7 @@ struct MarkList {
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "mark.set",
             Layer::Session,
@@ -67,13 +67,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the position before the last jump. With no location to use, \
              error 1001. Returns an empty object.",
         ),
-        |open: &mut Open, p: SetParams| {
+        |context: &mut Context<'_, Open>, p: SetParams| {
+            let threshold = long_line_threshold(context);
+            let open = context.state_mut();
             let name = letter(&p.name)?;
             let location = if p.path.is_none() && p.line.is_none() && p.col.is_none() {
                 open.location().cloned().ok_or_else(no_document)?
             } else {
                 let document = match &p.path {
-                    Some(path) => load(open, path)?,
+                    Some(path) => load(open, threshold, path)?,
                     None => open.current().cloned().ok_or_else(no_document)?,
                 };
                 let pos = position(&document.text, None, p.line, p.col)?.unwrap_or(START);
@@ -138,7 +140,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "mark.jump",
             Layer::Session,
@@ -151,9 +153,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              is gone: error 1001, `mark.target_missing`. Returns the \
              location.",
         ),
-        |open: &mut Open, p: NameParams| {
+        |context: &mut Context<'_, Open>, p: NameParams| {
+            let threshold = long_line_threshold(context);
+            let open = context.state_mut();
             let mark = find(open, &p.name)?;
-            let document = load(open, &mark.path).map_err(|e| {
+            let document = load(open, threshold, &mark.path).map_err(|e| {
                 if e.kind() == "doc.not_found" {
                     Error::not_found(
                         "mark.target_missing",
