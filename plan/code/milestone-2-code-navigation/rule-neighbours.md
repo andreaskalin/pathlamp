@@ -55,22 +55,22 @@ for the uses of `new` finds `Point::new(..)`.
 
 ## Acceptance criteria
 
-- [ ] The Rust fixture of scope-symbols yields its `const` as a
+- [x] The Rust fixture of scope-symbols yields its `const` as a
       `constant` definition, and no definition for a use of that name;
       its path call `Point::new(..)` is a `function` reference named
       `new`. The fixture's header no longer lists them as not found.
-- [ ] A Go fixture's `const Limit = 10` and a Julia fixture's
+- [x] A Go fixture's `const Limit = 10` and a Julia fixture's
       `const LIMIT = 10` are `constant` definitions; their uses are
       not.
-- [ ] `after` and `before` each hold only for the nearest stretch on
+- [x] `after` and `before` each hold only for the nearest stretch on
       the same line that is not white space; a name first or last on
       its line fails a rule that has the key. A test for each.
-- [ ] A rule on a language's base scope with neither key fails to
+- [x] A rule on a language's base scope with neither key fails to
       parse, with an error naming the line.
-- [ ] Property test: for any chunking of a fixture's lines in any
+- [x] Property test: for any chunking of a fixture's lines in any
       order through `Checkpointed`, with a rule file using `after`
       and `before`, the symbols equal those of one cold pass.
-- [ ] Every shipped rule file still parses, and the fixtures of
+- [x] Every shipped rule file still parses, and the fixtures of
       scope-symbols yield what they yielded, plus only what this
       story adds.
 
@@ -81,3 +81,31 @@ for the uses of `new` finds `Point::new(..)`.
 * **Commands:** none.
 * **Depends on:** scope-symbols.
 * **Model:** sonnet.
+
+## As built (2026-10-12)
+
+* `after` and `before` in `rules.rs` (`Selection`, `Rules::choose`)
+  and the pass (`syntect.rs`: a line's stretches are kept until the
+  line ends, `find_names`). A neighbour is the nearest stretch on the
+  line whose trimmed text is not empty; the texts compare exactly.
+  A base scope is one whose first atom is `source` or `text`.
+* **A rule with the keys is put to each stretch on its own**, and
+  touching stretches that resolve to the same rule are then one name:
+  grouped first, a rule on `source.rust` would make `Point::new(` one
+  name. The rule-file comment says to use the keys for a name of one
+  stretch.
+* Rule files changed: `rust` (`const`, `static`; a call through a
+  path, also after a turbofish) and `julia` (`const`, on the base
+  scope, since a rule on `meta.generic-name` shadowed the names of
+  functions). Go needed nothing: its syntax tells a constant's
+  declaration from its uses already. The other nine are as they were.
+* Still not found: `static mut` (the word before the name is `mut`),
+  and a path call split over two lines. Every `x::y(..)` is a function
+  reference, `Arc::new` included.
+* On this repository: `commands/doc.rs` 48 definitions (`STDIN`,
+  `SNIFF_BYTES` are in) and `xtask/src/red.rs` 20 (`USAGE`), with
+  `Command::new` among the references.
+* Cost: 782 ms without rules, about 815 ms with (805 before) for
+  14 770 lines of Rust.
+* Mutants on the diff: 41, none missed.
+
