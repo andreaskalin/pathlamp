@@ -1,4 +1,5 @@
-//! Document model types: blocks, spans, links, anchors, token classes.
+//! Document model types: blocks, spans, links, anchors, token classes,
+//! symbols.
 //!
 //! Serialisable and pure; no I/O is performed.
 //!
@@ -471,6 +472,7 @@ pub fn is_token_class(class: &str) -> bool {
 
 /// What a symbol is: one closed vocabulary for every symbol source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum SymbolKind {
     /// Also a namespace or a package.
     Module,
@@ -506,18 +508,30 @@ impl SymbolKind {
 
     /// The kind's name as it is serialised, `function`.
     pub fn name(self) -> &'static str {
-        ""
+        match self {
+            SymbolKind::Module => "module",
+            SymbolKind::Class => "class",
+            SymbolKind::Interface => "interface",
+            SymbolKind::Type => "type",
+            SymbolKind::Function => "function",
+            SymbolKind::Method => "method",
+            SymbolKind::Constant => "constant",
+            SymbolKind::Variable => "variable",
+            SymbolKind::Macro => "macro",
+            SymbolKind::Section => "section",
+        }
     }
 
     /// The kind called `name`; `None` for a name outside the
     /// vocabulary, which a source rejects and never passes through.
-    pub fn from_name(_name: &str) -> Option<SymbolKind> {
-        None
+    pub fn from_name(name: &str) -> Option<SymbolKind> {
+        SymbolKind::ALL.into_iter().find(|kind| kind.name() == name)
     }
 }
 
 /// Whether a symbol is where a name is defined or where it is used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum SymbolRole {
     Definition,
     Reference,
@@ -535,6 +549,7 @@ pub struct Symbol {
     pub location: Location,
     /// The range of the whole definition when the source knows it;
     /// absent at the scope tier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extent: Option<Range>,
     /// 1 for a definition at the top of its file, the enclosing
     /// definition's level plus one when the source knows nesting.
