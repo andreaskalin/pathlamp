@@ -696,6 +696,43 @@ mod tests {
         assert!(!sniff_markdown(&text));
     }
 
+    fn definition(name: &str) -> crate::symbols::Definition {
+        crate::symbols::Definition {
+            name: name.to_owned(),
+            kind: SymbolKind::Function,
+            level: 1,
+            location: codeless_model::Location::new(
+                "/x.sh",
+                Pos {
+                    offset: 0,
+                    line: 1,
+                    col: 1,
+                },
+            ),
+            extent: None,
+        }
+    }
+
+    /// As github-slugger does it: a slug made unique is checked against
+    /// the slugs handed out so far, so it never repeats a name that is
+    /// written that way.
+    #[test]
+    fn a_slug_made_unique_never_repeats_a_name_written_with_the_suffix() {
+        let outline = Outline {
+            symbols: ["run", "run-1", "run", "run", "run-1"]
+                .map(definition)
+                .into(),
+            source: crate::symbols::Source::Scopes,
+            complete: true,
+        };
+        let slugs: Vec<String> = definitions_as_headings(outline)
+            .headings
+            .into_iter()
+            .map(|h| h.slug)
+            .collect();
+        assert_eq!(slugs, ["run", "run-1", "run-2", "run-3", "run-1-1"]);
+    }
+
     fn registry_with_resolver(resolver: Option<super::super::open::LinkResolver>) -> Registry {
         let mut registry = Registry::new();
         register(&mut registry).unwrap();
