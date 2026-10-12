@@ -70,18 +70,18 @@ line one `token` span with no class already.
 
 ## Acceptance criteria
 
-- [ ] A fixture line at 200,000 bytes (well over the default
+- [x] A fixture line at 200,000 bytes (well over the default
       threshold) parses with `guarded: true` and a single unclassified
       span, in well under the per-frame time budget (measured against
       a wall-clock ceiling in the test).
-- [ ] A fixture line just under the threshold is highlighted normally
+- [x] A fixture line just under the threshold is highlighted normally
       (`guarded: false`, multiple classified spans).
-- [ ] `codeless run config.set name=source.long_line_threshold
+- [x] `codeless run config.set name=source.long_line_threshold
       value=1000` then reparsing a 1,500-byte line marks it guarded,
       showing the option is honoured.
-- [ ] A file mixing ordinary and guarded lines parses successfully as
+- [x] A file mixing ordinary and guarded lines parses successfully as
       one document; only the guarded lines lose classification.
-- [ ] Property test: for lines from 0 to well past the threshold, the
+- [x] Property test: for lines from 0 to well past the threshold, the
       guarded span's `source` range always covers the full line, so no
       byte of a guarded line is ever silently dropped.
 
@@ -92,3 +92,26 @@ line one `token` span with no class already.
   (existing, for `source.long_line_threshold`).
 * **Depends on:** source-highlighting.
 * **Model:** sonnet.
+
+## As built (2026-10-12)
+
+* `guarded` is a field of `Block` (serialised only when true), set by
+  `codeless_source::parse(path, text, long_line_threshold)`; no match
+  on `BlockKind::Line` changed. Option `source.long_line_threshold`
+  (`NonZeroU64`, default 20 000).
+* Core reads the option wherever it parses a file (`doc.parse`,
+  `doc.blocks`, `doc.open`, `nav.*`, `mark.*`, `dir.enter`). The job
+  (`highlight.rs`, `Unit::guarded`) hands the highlighter an empty line
+  for a guarded one; for a markdown code block it compares the line
+  with the threshold as it is when the job starts, so a `config.set`
+  between the parse and the job can make the two differ.
+* The `config.set` criterion is checked through the dispatcher and,
+  black box, through `render --set`.
+* **Found, not fixed (a story of its own, main loop):** a 5 MB file of
+  one line takes about 1.7 s and 1.4 GB to lay out, in `render` and in
+  the viewer's first paint. A 200 kB line opens in 0.1 s. The cost is
+  in layout of the one span, not in highlighting.
+* Walked through by the orchestrator in `tmux` and `render --color`.
+  Mutants on the diff: 35, one survivor (a code block line exactly as
+  long as the threshold), killed by a test.
+
