@@ -12,11 +12,14 @@ which source actually answered.
   for `sym.definition`/`sym.references`/`sym.search`, or a call-graph
   lookup for the next milestone's `sym.callers`/`sym.callees`), a
   provider returns its own candidates or "no answer", tagged with its
-  tier. The tree-sitter tier from milestone 2 becomes the first
-  implementation, refactored to fit rather than kept as a special
-  case.
+  tier. Tier 1 from milestone 2 (the index over the `SymbolSource`:
+  scopes, or tree-sitter per language with milestone 5's feature)
+  becomes the first implementation, refactored to fit rather than
+  kept as a special case. The choice between scopes and tree-sitter
+  stays below this interface: one tier-1 provider.
 * Tiers rank per `docs/architecture.md` (Code intelligence tiers): 0
-  (none) < 1 (tree-sitter) < 2 (external index) < 3 (language server,
+  (none) < 1 (the files: scopes, tree-sitter) < 2 (external index) <
+  3 (language server,
   milestone 4). A `sym.*` command asks every registered provider and
   merges by rank: a higher tier's candidates for the same name replace
   a lower tier's, since a higher tier is assumed more precise, not

@@ -10,19 +10,19 @@ search both improve without a new command to learn.
 
 * `textDocument/documentSymbol` registers this client as a Tier 3
   `Provider` behind the existing `sym.outline` command
-  (`plan/code/milestone-2-tree-sitter/code-outline.md`), the same
+  (`plan/code/milestone-2-code-navigation/source-outline.md`), the same
   upgrade-in-place mechanism `lsp-navigation` uses. `doc.outline`,
   which already dispatches to `sym.outline` for source documents,
   needs no change — the upgrade is invisible above the `sym` layer.
 * `workspace/symbol` registers as a Tier 3 provider behind
-  `sym.search` (`plan/code/milestone-2-tree-sitter/symbol-index.md`),
+  `sym.search` (`plan/code/milestone-2-code-navigation/symbol-index.md`),
   giving project-wide name search the server's own resolution, which
-  typically covers symbols the tree-sitter tier never saw, such as
+  typically covers symbols tier 1 never saw, such as
   ones from dependencies the server indexed.
 * Server-reported symbol kinds (LSP's `SymbolKind` enum) map onto the
-  same `kind` field `sym.outline` already returns from `tags.scm`
-  captures, so a caller sees one vocabulary regardless of which tier
-  answered — this story defines that mapping.
+  one `kind` vocabulary of `codeless_model::Symbol`
+  (`docs/architecture.md`, Symbols), so a caller sees one vocabulary
+  regardless of which tier answered — this story defines that mapping.
 * Both requests can be answered before indexing is fully complete; a
   server still reports on `$/progress` while warming up
   (`progress-and-upgrade` surfaces that), this story just wires the

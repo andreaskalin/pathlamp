@@ -6,19 +6,24 @@ never required, and never trusted blindly — an index can be stale, and
 this milestone is the first place codeless has to say so.
 
 Phase: 5
-Depends on: code/milestone-2.
+Depends on: code/milestone-2. Milestone 5 (tree-sitter) is
+independent: it changes which source answers inside tier 1, below the
+provider interface built here.
 
 Demo: in a project with a `.codegraph/` directory,
 `codeless ctl sym.callers name=dispatch --wait` lists the callers.
 
 ## Design notes (apply to all stories)
 
-* One provider interface. Every tier — the tree-sitter tier from
-  milestone 2, and each external index this milestone adds — is a
-  provider behind the same interface, merged by rank when more than
-  one has an answer, and the existing `sym.*` commands are how a
-  caller reaches them; no new namespace is added for "external"
-  answers specifically.
+* One provider interface. Every tier — tier 1 from milestone 2 (the
+  scope source, or tree-sitter per language with milestone 5's
+  feature; one `SymbolSource`, one provider), and each external index
+  this milestone adds — is a provider behind the same interface,
+  merged by rank when more than one has an answer, and the existing
+  `sym.*` commands are how a caller reaches them; no new namespace is
+  added for "external" answers specifically. Results keep saying which
+  source answered in `source` (`tags`, `codegraph` join `scopes` and
+  `tree-sitter`).
 * `tags`: the extended tags format is tab-separated, sorted and
   binary-searchable. There is no established Rust reader crate
   (`docs/research/code-intelligence.md`, section 3: searches found
