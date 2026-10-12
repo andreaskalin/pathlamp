@@ -176,3 +176,33 @@ fn copy_on_select_is_a_described_boolean_that_starts_off() {
     assert!(options.set("tui.copy_on_select", json!("yes")).is_err());
     assert_eq!(options.get("tui.copy_on_select").unwrap(), &json!(true));
 }
+
+#[test]
+fn source_long_line_threshold_is_bytes_defaulting_to_20_000_and_at_least_1() {
+    let mut options = Options::builtin();
+    assert_eq!(
+        options.get("source.long_line_threshold").unwrap(),
+        &json!(20_000)
+    );
+    let info = options
+        .list()
+        .into_iter()
+        .find(|o| o.name == "source.long_line_threshold")
+        .unwrap();
+    assert!(info.description.contains("bytes"));
+    assert_eq!(info.schema["minimum"], json!(1));
+    options.set("source.long_line_threshold", json!(1)).unwrap();
+    options
+        .set("source.long_line_threshold", json!(5_000_000))
+        .unwrap();
+    for bad in [json!(0), json!(-5), json!(1.5), json!("1000"), json!(null)] {
+        let error = options
+            .set("source.long_line_threshold", bad.clone())
+            .unwrap_err();
+        assert_eq!(error.kind(), "config.invalid_value", "{bad}");
+    }
+    assert_eq!(
+        options.get("source.long_line_threshold").unwrap(),
+        &json!(5_000_000)
+    );
+}
