@@ -61,14 +61,14 @@ markdown tables.
 
 ## Acceptance criteria
 
-- [ ] `codeless run doc.parse path=data.csv` returns a document of
+- [x] `codeless run doc.parse path=data.csv` returns a document of
       kind `table` containing exactly one table block, with rows and columns matching its comma-separated
       fields.
-- [ ] A `.tsv` file parses using tab as the delimiter.
-- [ ] The first row becomes the table's header row.
-- [ ] A quoted field containing a comma (`"a,b"`) parses as one
+- [x] A `.tsv` file parses using tab as the delimiter.
+- [x] The first row becomes the table's header row.
+- [x] A quoted field containing a comma (`"a,b"`) parses as one
       field, not two.
-- [ ] Malformed quoting in a CSV file does not panic; the file still
+- [x] Malformed quoting in a CSV file does not panic; the file still
       parses into a table block.
 
 ## Execution notes
@@ -77,3 +77,20 @@ markdown tables.
 * **Commands:** doc.parse (kind `table`).
 * **Depends on:** source-documents, markdown/milestone-3.
 * **Model:** sonnet.
+
+## As built (2026-10-12)
+
+* `crates/codeless-source/src/table.rs` (`is_table`, `parse_table`),
+  on `csv-core` alone; routed in core's `parse_text` before markdown;
+  `codeless-fs` has `Class::Table`, and `fs.classify` says `table`.
+* An empty cell, written or padded, has no span, as in a markdown
+  table; the ruling about an empty range has nothing to attach to. The
+  model has no range per row; the property test checks the cells.
+* Blank lines are not records (`csv-core` skips them). A quote in the
+  middle of a field is text. An unterminated quote takes the rest of
+  the file into one field.
+* Walked through by the orchestrator in `tmux`: the table, the record
+  view of the cursor's row, and sideways scrolling of a 30-column file
+  with the first column frozen all work as for a markdown table.
+* Mutants on the diff: 28, none missed (2 loop).
+
