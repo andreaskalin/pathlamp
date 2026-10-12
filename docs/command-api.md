@@ -43,7 +43,7 @@ them.
 - Namespaces: `doc`, `text`, `fs`, `dir`, `nav`, `mark`, `bookmark`,
   `search`,
   `sel`, `clip`, `view`, `pane`, `hints`, `prompt`, `keys`, `config`,
-  `events`, `job`, `session`, `term`, `rpc`, `user`. Later: `sym`,
+  `events`, `job`, `session`, `term`, `rpc`, `sym`, `user`. Later:
   `lsp`, `git`.
 - `user.*` is reserved for commands defined in configuration or
   registered by plugins.
