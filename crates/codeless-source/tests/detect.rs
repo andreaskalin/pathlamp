@@ -42,6 +42,21 @@ fn the_extension_names_the_language() {
 }
 
 #[test]
+fn the_extension_names_julia_awk_lisp_and_scheme() {
+    for (path, want) in [
+        ("a.jl", "julia"),
+        ("a.awk", "awk"),
+        ("a.lisp", "lisp"),
+        ("a.el", "lisp"),
+        ("a.cl", "lisp"),
+        ("a.scm", "scheme"),
+        ("a.ss", "scheme"),
+    ] {
+        assert_eq!(lang(path, ""), Some(want), "{path}");
+    }
+}
+
+#[test]
 fn the_extension_is_matched_without_regard_to_case() {
     assert_eq!(lang("MAIN.RS", ""), Some("rust"));
     assert_eq!(lang("Script.Py", ""), Some("python"));
