@@ -1,0 +1,39 @@
+# rules/typescript.toml: what a definition and a reference look like in
+# the scopes of the TypeScript syntax. The format is described in
+# `rust.toml`.
+#
+# The syntax gives `entity.name.type` to every type reference and
+# `entity.name.function` to every call, so a type is a definition only
+# by its more specific scope, and a function by what is around it.
+#
+# Not found: a constructor (`constructor` is a keyword to the syntax).
+
+[[definition]]
+scope = "entity.name.type.interface"
+kind = "interface"
+
+[[definition]]
+scope = "entity.name.type.class"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.type.enum"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.type.alias"
+kind = "type"
+
+[[definition]]
+scope = "entity.name.type.module"
+kind = "module"
+
+[[definition]]
+scope = "entity.name.function"
+kind = "function"
+within = ["meta.definition"]
+
+[[reference]]
+scope = "entity.name.function"
+kind = "function"
+within = ["meta.function-call"]

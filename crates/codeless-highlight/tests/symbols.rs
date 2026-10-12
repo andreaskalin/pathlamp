@@ -41,12 +41,14 @@ fn with_role(symbols: &[SymbolSpan], role: SymbolRole) -> Vec<(SymbolKind, Strin
 }
 
 /// The `kind name` lines a fixture's comment header lists under
-/// `title`, up to the first line that is not one.
+/// `title`, up to the first comment line that is not one.
 fn listed(text: &str, title: &str) -> Vec<(SymbolKind, String)> {
-    let content = |line: &str| line.trim_start_matches(['/', '#']).trim().to_string();
     text.lines()
-        .map(content)
-        .skip_while(|line| line != title)
+        .map_while(|line| {
+            let comment = line.strip_prefix("//").or_else(|| line.strip_prefix('#'))?;
+            Some(comment.trim())
+        })
+        .skip_while(|line| *line != title)
         .skip(1)
         .map_while(|line| {
             let (kind, name) = line.split_once(' ')?;
@@ -270,7 +272,12 @@ fn the_python_fixture_yields_a_function_a_class_and_its_two_methods() {
 fn the_typescript_fixture_yields_four_definitions_and_none_for_an_annotation() {
     use SymbolKind::{Class, Function, Interface, Type};
     let text = fixture("symbols.ts");
-    assert_eq!(text.matches(": ").count(), 10, "ten type annotations");
+    let code = text.lines().filter(|line| !line.starts_with("//"));
+    assert_eq!(
+        code.map(|line| line.matches(": ").count()).sum::<usize>(),
+        10,
+        "ten type annotations"
+    );
     assert_eq!(
         fixture_definitions("typescript", "symbols.ts"),
         names(&[

@@ -234,7 +234,11 @@ fn parse_scope(value: &Spanned<DeValue<'_>>) -> Result<Scope, At> {
 
 /// The shipped files as `(language id, text)`: a file is named after
 /// its language, `rust` for `rules/rust.toml`.
-const SHIPPED: [(&str, &str); 1] = [("rust", include_str!("../rules/rust.toml"))];
+const SHIPPED: [(&str, &str); 3] = [
+    ("rust", include_str!("../rules/rust.toml")),
+    ("python", include_str!("../rules/python.toml")),
+    ("typescript", include_str!("../rules/typescript.toml")),
+];
 
 /// The shipped rules of every language that has a file, parsed.
 pub fn shipped_rules() -> Vec<(LanguageId, Rules)> {
