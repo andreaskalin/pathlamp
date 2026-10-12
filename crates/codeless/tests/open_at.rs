@@ -143,9 +143,11 @@ fn plus_n_shows_what_opening_the_file_and_typing_n_g_shows() {
     let typed = scratch.view("s2", &[&file]);
     typed.send_keys("120G").unwrap();
     assert_eq!(scratch.cursor("s2"), 120);
-    let wanted = typed.screen();
-    opened
-        .wait_for(|s| s.rows() == wanted.rows(), TIMEOUT)
+    // Both screens are read at every poll: one read of either may catch
+    // a frame half drawn.
+    opened.wait_for(|s| s.contains("120/200"), TIMEOUT).unwrap();
+    typed
+        .wait_for(|s| s.rows() == opened.screen().rows(), TIMEOUT)
         .unwrap();
     quit(&opened);
     quit(&typed);
