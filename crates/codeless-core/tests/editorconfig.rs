@@ -85,7 +85,7 @@ fn doc_open_nav_goto_and_dir_enter_give_the_document_its_tab_width() {
         .find(|&line| listing.text.line_text(line).unwrap().contains("Makefile"))
         .unwrap();
     session
-        .dispatch("nav.update", json!({"pos": {"line": line}}))
+        .dispatch("nav.update", json!({"line": line}))
         .unwrap();
     session.dispatch("dir.enter", json!({})).unwrap();
     let entered = session.current_document().unwrap();

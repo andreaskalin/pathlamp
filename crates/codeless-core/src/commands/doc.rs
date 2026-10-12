@@ -474,8 +474,23 @@ fn resolve_lenient(path: &str) -> String {
 /// Reads and decodes a file. Missing is `1001 doc.not_found`; present
 /// but unreadable (a directory, no permission) is `1003 doc.unreadable`.
 pub(super) fn read(path: &str) -> Result<TextStore, Error> {
+    read_as_declared(path).map(|(text, _)| text)
+}
+
+/// Reads a file and decodes it as its `.editorconfig` declares it:
+/// ISO 8859-1 under `charset = latin1`, lossy UTF-8 otherwise. Also
+/// returns the tab width the `.editorconfig` gives the file. The
+/// `.editorconfig` files are read again on every call. The errors are
+/// those of [`read`].
+fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
     let bytes = std::fs::read(path).map_err(|e| io_error(path, &e))?;
-    Ok(TextStore::from_bytes(&bytes))
+    let declared = codeless_fs::editorconfig(std::path::Path::new(path));
+    let text = if declared.latin1 {
+        TextStore::from_latin1(&bytes)
+    } else {
+        TextStore::from_bytes(&bytes)
+    };
+    Ok((text, declared.tab_width))
 }
 
 fn io_error(path: &str, e: &io::Error) -> Error {
@@ -499,11 +514,17 @@ pub(super) fn long_line_threshold<S: 'static>(context: &mut Context<'_, S>) -> u
 
 /// Reads a file and parses it by its detected kind: table (`.csv`,
 /// `.tsv`), markdown, source or text. A line of a source file longer
-/// than `threshold` bytes is guarded.
+/// than `threshold` bytes is guarded. The document has the tab width
+/// the file's `.editorconfig` gives it.
 pub(super) fn parse(path: &str, threshold: usize) -> Result<Document, Error> {
-    Ok(parse_text(path, read(path)?, threshold))
+    let (text, tab_width) = read_as_declared(path)?;
+    let mut document = parse_text(path, text, threshold);
+    document.tab_width = tab_width;
+    Ok(document)
 }
 
+/// Parses bytes that are no file (standard input): no `.editorconfig`
+/// applies to them.
 fn parse_bytes(path: &str, bytes: &[u8], threshold: usize) -> Document {
     parse_text(path, TextStore::from_bytes(bytes), threshold)
 }
