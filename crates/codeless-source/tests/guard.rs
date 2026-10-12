@@ -93,7 +93,11 @@ proptest! {
         let line = unit.repeat(len);
         let d = doc("a.js", &format!("{before}{line}{after}"), threshold);
         let at = before.matches('\n').count();
-        let block = &d.blocks[at];
+        // An empty line at the very end of the text is no line at all.
+        let Some(block) = d.blocks.get(at) else {
+            prop_assert!(line.is_empty() && after.is_empty());
+            return Ok(());
+        };
         prop_assert_eq!(block.guarded, line.len() > threshold);
         prop_assert_eq!(block.source.end.offset - block.source.start.offset, line.len());
         if !line.is_empty() {
