@@ -157,6 +157,12 @@ impl Toc {
         Some(self.entries[visible[hit]].line)
     }
 
+    /// The source line `count` entries on from the one at `line` (back
+    /// if negative): the line itself where there is no entry that far.
+    pub(crate) fn step(&self, line: usize, _count: i64) -> usize {
+        line
+    }
+
     fn set_collapsed(&mut self, slug: &str, collapse: bool) {
         let Some(path) = self.path.clone() else {
             return;
@@ -315,5 +321,49 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
         let line = format!("{}{indent}{fold}{text}", if on { '>' } else { ' ' });
         buffer.set_string(x, row, " ".repeat(room), style);
         buffer.set_stringn(x, row, line, room, style);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+    use serde_json::json;
+
+    use super::*;
+
+    fn outline_of(lines: &[usize]) -> Toc {
+        let headings: Vec<Value> = lines
+            .iter()
+            .enumerate()
+            .map(|(n, line)| {
+                json!({
+                    "level": 1,
+                    "slug": format!("f{n}"),
+                    "text": format!("f{n}"),
+                    "location": {"pos": {"line": line}},
+                })
+            })
+            .collect();
+        let mut toc = Toc::default();
+        toc.load(
+            Some("/a.rs".to_owned()),
+            Some(&json!({"headings": headings, "complete": true})),
+        );
+        toc
+    }
+
+    proptest! {
+        #[test]
+        fn stepping_next_then_prev_returns_to_the_top_and_never_passes_the_last(
+            lines in proptest::collection::btree_set(1_usize..500, 1..40),
+            n in 0_usize..60,
+        ) {
+            let lines: Vec<usize> = lines.into_iter().collect();
+            let toc = outline_of(&lines);
+            let count = i64::try_from(n).unwrap();
+            let down = toc.step(lines[0], count);
+            prop_assert_eq!(down, lines[n.min(lines.len() - 1)]);
+            prop_assert_eq!(toc.step(down, -count), lines[0]);
+        }
     }
 }

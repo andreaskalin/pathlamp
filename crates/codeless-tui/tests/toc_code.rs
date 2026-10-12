@@ -1,0 +1,228 @@
+//! The contents pane for a source file: its definitions as
+//! `doc.outline` gives them once the highlighting job has finished,
+//! `view.goto target=heading` stepping through them, and `pane.filter`
+//! and `pane.find` on their names.
+//!
+//! The viewer is 60 columns by 14 rows; the pane is what stands left of
+//! the divider, below its title row.
+
+mod token_colours_common;
+
+use serde_json::{Value, json};
+use token_colours_common::{Viewer, viewing};
+
+const FIXTURE: &str = include_str!("../../../fixtures/code/symbols.rs");
+
+const SHAPES: &str = "\
+fn display() {}
+
+fn other() {}
+
+fn distance() {}
+
+fn last() {}
+";
+
+fn fixture() -> Viewer {
+    viewing(&[("symbols.rs", FIXTURE)])
+}
+
+/// The definitions `doc.outline` gives, as `(name, line)`, once the
+/// job has finished and the session has the symbols.
+fn definitions(viewer: &mut Viewer) -> Vec<(String, u64)> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        let outline = viewer.ok("doc.outline", json!({}));
+        if outline["complete"] == true {
+            return outline["headings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|h| {
+                    (
+                        h["text"].as_str().unwrap().to_owned(),
+                        h["location"]["pos"]["line"].as_u64().unwrap(),
+                    )
+                })
+                .collect();
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the outline never completed"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// The pane's rows, marker column included, trailing blanks trimmed,
+/// without the empty ones.
+fn rows(viewer: &mut Viewer) -> Vec<String> {
+    viewer
+        .lines()
+        .iter()
+        .skip(2)
+        .take(11)
+        .map(|row| row.split('│').next().unwrap_or("").trim_end().to_owned())
+        .filter(|row| !row.is_empty())
+        .collect()
+}
+
+fn names(rows: &[String]) -> Vec<String> {
+    rows.iter()
+        .map(|row| row.chars().skip(1).collect::<String>().trim().to_owned())
+        .collect()
+}
+
+fn selected(viewer: &mut Viewer) -> Vec<String> {
+    names(
+        &rows(viewer)
+            .into_iter()
+            .filter(|row| row.starts_with('>'))
+            .collect::<Vec<_>>(),
+    )
+}
+
+fn line(viewer: &mut Viewer) -> u64 {
+    viewer.ok("view.cursor", json!({}))["line"]
+        .as_u64()
+        .unwrap()
+}
+
+/// Puts the cursor on the first definition, as a reader who has
+/// stepped there.
+fn on_first(viewer: &mut Viewer, defined: &[(String, u64)]) {
+    viewer.ok(
+        "view.goto",
+        json!({"target": "line", "value": defined[0].1}),
+    );
+}
+
+fn next(viewer: &mut Viewer, count: u64) -> Result<Value, Value> {
+    viewer.dispatch(
+        "view.goto",
+        json!({"target": "heading", "direction": "next", "count": count}),
+    )
+}
+
+#[test]
+fn the_pane_lists_the_definitions_one_per_row_in_source_order_with_the_first_selected() {
+    let mut viewer = fixture();
+    viewer.ok("pane.open", json!({"name": "toc"}));
+    let defined = definitions(&mut viewer);
+    assert!(defined.len() >= 4, "{defined:?}");
+    let listed = rows(&mut viewer);
+    assert!(!listed.is_empty());
+    let expected: Vec<String> = defined.iter().map(|(name, _)| name.clone()).collect();
+    assert_eq!(
+        names(&listed)[..expected.len().min(listed.len())],
+        expected[..expected.len().min(listed.len())]
+    );
+    assert!(
+        selected(&mut viewer).is_empty(),
+        "above the first definition"
+    );
+    on_first(&mut viewer, &defined);
+    assert_eq!(selected(&mut viewer), [expected[0].clone()]);
+}
+
+#[test]
+fn before_the_job_has_finished_the_pane_is_empty() {
+    let mut viewer = fixture();
+    viewer.ok("pane.open", json!({"name": "toc"}));
+    let before = viewer.ok("doc.outline", json!({}))["complete"] == true;
+    let listed = rows(&mut viewer);
+    let after = viewer.ok("doc.outline", json!({}))["complete"] == true;
+    if !before && !after {
+        assert!(listed.is_empty(), "{listed:?}");
+    }
+    let defined = definitions(&mut viewer);
+    assert!(!defined.is_empty());
+    assert!(!rows(&mut viewer).is_empty());
+}
+
+#[test]
+fn heading_motion_steps_through_the_definitions_and_the_selection_follows() {
+    let mut viewer = fixture();
+    viewer.ok("pane.open", json!({"name": "toc"}));
+    let defined = definitions(&mut viewer);
+    assert!(defined.len() >= 4);
+    next(&mut viewer, 1).unwrap();
+    assert_eq!(line(&mut viewer), defined[0].1, "from the top of the file");
+    on_first(&mut viewer, &defined);
+    next(&mut viewer, 1).unwrap();
+    assert_eq!(line(&mut viewer), defined[1].1);
+    assert_eq!(selected(&mut viewer), [defined[1].0.clone()]);
+    next(&mut viewer, 2).unwrap();
+    assert_eq!(line(&mut viewer), defined[3].1);
+    assert_eq!(selected(&mut viewer), [defined[3].0.clone()]);
+    viewer
+        .dispatch(
+            "view.goto",
+            json!({"target": "heading", "direction": "prev"}),
+        )
+        .unwrap();
+    assert_eq!(line(&mut viewer), defined[2].1);
+    assert_eq!(selected(&mut viewer), [defined[2].0.clone()]);
+}
+
+#[test]
+fn vi_and_emacs_keys_step_through_the_definitions() {
+    for (name, forward, back) in [("vi", "] ]", "[ ["), ("emacs", "]", "[")] {
+        let mut viewer = fixture();
+        viewer.ok("keys.profile", json!({"name": name}));
+        let defined = definitions(&mut viewer);
+        on_first(&mut viewer, &defined);
+        viewer.key(forward);
+        assert_eq!(line(&mut viewer), defined[1].1, "{name}");
+        viewer.key(forward);
+        assert_eq!(line(&mut viewer), defined[2].1, "{name}");
+        viewer.key(back);
+        assert_eq!(line(&mut viewer), defined[1].1, "{name}");
+    }
+}
+
+#[test]
+fn j_and_k_in_the_pane_step_through_the_definitions_in_vi_and_emacs() {
+    for name in ["vi", "emacs"] {
+        let mut viewer = fixture();
+        viewer.ok("keys.profile", json!({"name": name}));
+        let defined = definitions(&mut viewer);
+        viewer.ok("pane.open", json!({"name": "toc"}));
+        on_first(&mut viewer, &defined);
+        viewer.key("j");
+        viewer.key("j");
+        viewer.key("j");
+        assert_eq!(line(&mut viewer), defined[3].1, "{name}");
+        viewer.key("k");
+        assert_eq!(line(&mut viewer), defined[2].1, "{name}");
+    }
+}
+
+#[test]
+fn filtering_narrows_the_rows_to_the_names_containing_the_text() {
+    let mut viewer = viewing(&[("shapes.rs", SHAPES)]);
+    viewer.ok("pane.open", json!({"name": "toc"}));
+    let defined = definitions(&mut viewer);
+    assert_eq!(defined.len(), 4, "{defined:?}");
+    viewer.ok("pane.filter", json!({"text": "dis"}));
+    assert_eq!(names(&rows(&mut viewer)), ["display", "distance"]);
+    viewer.ok("pane.filter", json!({"text": ""}));
+    assert_eq!(names(&rows(&mut viewer)).len(), 4);
+}
+
+#[test]
+fn finding_steps_between_the_names_containing_the_text() {
+    let mut viewer = fixture();
+    viewer.ok("pane.open", json!({"name": "toc"}));
+    let defined = definitions(&mut viewer);
+    let hits: Vec<u64> = defined
+        .iter()
+        .filter(|(name, _)| name.contains("ea"))
+        .map(|(_, line)| *line)
+        .collect();
+    assert!(hits.len() >= 2, "{defined:?}");
+    for hit in hits.iter().chain(hits.iter().take(1)) {
+        viewer.ok("pane.find", json!({"text": "ea", "direction": "next"}));
+        assert_eq!(line(&mut viewer), *hit);
+    }
+}
