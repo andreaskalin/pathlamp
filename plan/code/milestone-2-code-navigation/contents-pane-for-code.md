@@ -47,6 +47,58 @@ glance at the structure, jump to a function, step to the next one.
   back; `/` in the pane finds `outline`; then `codeless README.md`,
   and the pane shows headings as before.
 
+## State 2026-10-12: built on its branch, not merged
+
+Branch `contents-pane-for-code` (worktree `../codeless-wt/contents-pane`),
+two commits on top of source-outline. Verified by the orchestrator:
+`cargo xtask ci` passes, the red commit is red (1 of 1), the
+implementer's stress run was 10 of 10 (the orchestrator's own was
+still to run). **Not merged because four mutants survive**, each a
+missing test or redundant code, to settle first:
+
+* `motion.rs:320`, the guard `Some(line) == view.cursor_source_line()`
+  replaced by false: with nowhere to go the cursor must stay on its
+  row. It shows only on a continuation row of a wrapped definition
+  line: a test at a narrow width with the cursor on the second row of
+  the last definition, then `next`.
+* `motion.rs:370`, `||` to `&&` in `outline_target`: nothing tests
+  `view.goto target=block` in a source document (it must step blocks,
+  not the outline).
+* `toc.rs:225`, `&&` to `||` in `refresh`: the `shown.is_some()` half
+  is redundant unless an event has no path; write the comparison so
+  that there is one condition.
+* `toc.rs:236`, `listen` replaced by nothing: no test needs the
+  thread that wakes the loop on `sym.upgraded`. First find out whether
+  it is needed at all: the job is collected on the main thread, and
+  `refresh` runs in `dispatched` in that same turn. If nothing can
+  show a difference, remove the thread; else a PTY test that opens a
+  long file, presses `t` at once and waits for the pane to fill with
+  no further key.
+
+Rulings on what the implementer found (kept):
+
+* With the cursor above the first definition nothing is selected in
+  the pane, as with text above a markdown file's first heading; the
+  first criterion's "the selection on the first" holds once the
+  cursor is on it.
+* Heading motion at the last entry, or with none, is no error today,
+  in markdown either; the tests demand the same no-op in a source
+  document. The criterion's "the same error" is wrong as written.
+* The fixture has no name with `dis`; the filter test uses an inline
+  source, the find test `ea`.
+* The less profile binds no heading motion and no `toc` keys; vi and
+  emacs have the key tests.
+* A reload of the outline clears a filter typed in the pane.
+* **No outline without colour**: story outline-without-colour.
+
+Seen in the terminal by the implementer, for the demo: `] ]` and `j`
+in the pane put the definition on the top row, as for headings;
+methods are flat among functions, with several `new` and nothing
+saying whose; a long name is cut at the pane's edge; on a 20 000-line
+file the pane fills after about 8 s (debug build) and keys stay
+responsive meanwhile; `prev` from a continuation row of a wrapped
+definition goes to the definition before, not to its own start.
+
 ## Acceptance criteria
 
 - [ ] On the virtual client, `doc.open` of the Rust fixture of
