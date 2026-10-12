@@ -74,6 +74,13 @@ const EXTENSIONS: &[(&str, &str)] = &[
     ("cmake", "cmake"),
     ("mk", "makefile"),
     ("dockerfile", "dockerfile"),
+    ("jl", "julia"),
+    ("awk", "awk"),
+    ("lisp", "lisp"),
+    ("el", "lisp"),
+    ("cl", "lisp"),
+    ("scm", "scheme"),
+    ("ss", "scheme"),
 ];
 
 /// Whole file names (lower case) to language name, for files without a
