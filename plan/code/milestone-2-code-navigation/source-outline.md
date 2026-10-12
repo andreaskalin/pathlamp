@@ -111,33 +111,33 @@ readings they fix, and those left to the implementer.
 
 ## Acceptance criteria
 
-- [ ] `codeless run doc.outline path=fixture.rs` on the Rust fixture
+- [x] `codeless run doc.outline path=fixture.rs` on the Rust fixture
       of `scope-symbols` returns its definitions as headings in source
       order, `level` 1, `kind` set, unique slugs, `location.pos` at
       each name, `complete: true`; `codeless run sym.outline
       path=fixture.rs` returns the same definitions as `Symbol`s with
       `source: "scopes"`. A test checks the two agree entry by entry.
-- [ ] In a session, right after `doc.open` of the fixture and before
+- [x] In a session, right after `doc.open` of the fixture and before
       its highlighting job has finished (the job held by a test
       highlighter that waits), `doc.outline` returns `headings: []`
       and `complete: false`; after the job finishes, `sym.upgraded`
       was published once with `command: "sym.outline"`, the path and
       the full result, and `doc.outline` returns the definitions with
       `complete: true`.
-- [ ] `doc.reload` of the open fixture (a new revision) makes
+- [x] `doc.reload` of the open fixture (a new revision) makes
       `complete` false until the new job finishes; closing the
       document while its job runs stores nothing and publishes no
       `sym.upgraded`.
-- [ ] `doc.outline` of a markdown fixture returns exactly what it
+- [x] `doc.outline` of a markdown fixture returns exactly what it
       returned before plus `complete: true` (the existing outline
       tests pass with that one addition); `doc.progressed` events of
       the highlighting job are unchanged (the existing render and
       viewer tests pass untouched).
-- [ ] A `.txt` fixture and a `source` document in a language without
+- [x] A `.txt` fixture and a `source` document in a language without
       a rule file return `headings: []`, `complete: true`, and
       `sym.outline` says `source: "none"`; a guarded line holding a
       definition yields no symbol.
-- [ ] Property test: for any fixture and any viewport, the symbols the
+- [x] Property test: for any fixture and any viewport, the symbols the
       job stores equal those `sym.outline path=` extracts cold for the
       same file (chunk order does not matter).
 
@@ -152,3 +152,45 @@ readings they fix, and those left to the implementer.
 * **Model:** opus. Split roles: the main loop's job collection is
   touched (one agent writes the `red:` commits, the orchestrator
   checks them, a second implements).
+
+## As built (2026-10-12)
+
+* Split roles: the tests (26, in `symbols.rs`, `tests/source_outline
+  .rs`, `source_outline_props.rs`, `crates/codeless/tests/run_outline
+  .rs`) were written first by one agent and checked red; a second
+  implemented without changing them. The orchestrator changed only the
+  fixture's counts in them, after rule-neighbours added a constant and
+  a path call to it.
+* **The job's result carries the number of symbols, not the symbols**
+  (the orchestrator's ruling, against the first refinement): with the
+  list in the result, collecting a 20 000-line file's job took 17 to
+  31 ms on the main thread and `job.finished` carried thousands of
+  entries; with the count it is about 1 ms. The worker hands the typed
+  symbols to a hook.
+* `Jobs::when_done(number, hook)` (`jobs/mod.rs`): the hook runs on
+  the main thread in `Jobs::apply`, wherever a job is collected
+  (`job.status` too), only for a job that ends `done`, before its
+  `finished` events. The store (`symbols.rs`, one revision's symbols
+  per path) lives in the `Highlights` slot; an entry goes when its
+  document is closed or a newer revision is stored.
+* `commands/sym.rs`: `sym.outline`. `doc.outline` shares its `asked()`.
+  The session's highlighter has the shipped rules.
+  `Session::hold_highlighting` is the tests' seam.
+* Rulings of the implementer, kept: `sym.upgraded` is published for
+  every `source` document whose job is collected, also one with no
+  rule file (empty, `source: "none"`); it comes before `job.finished`;
+  an open document with nothing stored yet says the `source` it will
+  have; slugs are made unique against every slug handed out
+  (`run`, `run-1`, `run` gives `run`, `run-1`, `run-2`).
+* **Limit:** nothing starts the job but a client that paints colour;
+  story outline-without-colour.
+* Measured (release): the job on 20 000 lines of Rust takes 1.15 to
+  1.29 s with or without the rules; `sym.outline` of that open
+  document 0.7 ms; `codeless run sym.outline path=` on 2 000 lines
+  0.15 s.
+* Stress 10 of 10. Mutants on the diff: 54; three survivors on one
+  guard in `doc.outline` (a text file read as markdown), two killed by
+  a test and one equivalent (a markdown document parsed again gives
+  the same); two that loop. Tried by the orchestrator on real files
+  through `codeless run`.
+

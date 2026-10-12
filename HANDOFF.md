@@ -790,7 +790,36 @@ signatures, rule files `crates/codeless-highlight/rules/<language>
 .toml` that a user replaces from `<config>/rules/`. Merged and ticked:
 highlighted-languages (thirty more languages are coloured; the list is
 kept in two places against the story, see its "As built").
-scope-symbols is in work when this is written.
+**scope-symbols** (definitions and references from
+the highlighter's scopes, twelve rule files) and **rule-neighbours**
+(a story added on the way: a rule may have `after` and `before`, the
+literal text beside a name, which finds Rust and Julia constants and
+calls through a path) are merged and ticked too. What the scopes
+cannot tell is listed per language in scope-symbols' "As built".
+
+**source-outline** (`doc.outline` and `sym.outline` for source files;
+the symbols come from the highlighting job and are stored when the
+main loop collects it; `sym.upgraded`): merged and ticked (split roles; stress 10 of 10; its
+"As built" has the hook, the store and the measurements). The job's
+result carries the number of symbols, not the list: with the list,
+collecting a large file's job cost the main thread 17 to 31 ms.
+
+**contents-pane-for-code** (the pane lists a source file's
+definitions; `] ]` and `[ [` step through them) is **built on its
+branch and not merged**: branch `contents-pane-for-code`, worktree
+`../codeless-wt/contents-pane`, two commits on top of source-outline.
+Its suite passes and its red commit is red; **four mutants survive**
+and must be settled first (two missing tests, one redundant
+condition, and a thread that wakes the loop on `sym.upgraded` which
+may not be needed at all). The story file says exactly which and how
+("State 2026-10-12"). Then: `cargo xtask ci`, `cargo xtask stress`,
+a walk through in `tmux`, merge, tick.
+
+**Found and planned, not started:** outline-without-colour (3 pts,
+opus, split roles): only a client that paints colour starts the
+highlighting job, so with `NO_COLOR` or in a headless session a
+source file's outline never arrives. Proposed: asking for the outline
+starts the job.
 
 **For Andreas to review in P50** (each was taken with a default):
 Julia and C# stay on the scope tier; keys vi `g d`/`g r`, emacs
@@ -798,15 +827,41 @@ Julia and C# stay on the scope tier; keys vi `g d`/`g r`, emacs
 `results` document, no picker; a user's rule file replaces the shipped
 one whole; the outline of an open file arrives when its highlighting
 job ends; `sym.definition` and `sym.references` start the index once
-per session.
+per session; a rule's `after` and `before`; asking for an outline
+starts the job (outline-without-colour).
+
+**Andreas, 2026-10-12, evening:** he has switched from markless to
+codeless for daily use, and wants to publish it as a crate ("not
+today"). That is release 2 (packaging: the whole workspace from
+GitLab CI with trusted publishing; crates.io login is GitHub-only,
+the private account, never `andreaskalin-rs`), which is ⚠️ on his
+accounts; skim it against the workspace as it is now (twenty crates)
+before it is dispatched, and decide with him whether a first publish
+waits for phase 4 or goes out as 0.1 now that phase 3 is built.
+Reserving the name `codeless` on crates.io is still his to do. He
+works on this some evenings, not daily: write so that a session days
+later starts cold.
+
+**Where the versions stand:** 0.1 (phases 1 to 3) is built; only tui
+11's demo is open. 0.2 (phase 4, 213 pts): code 1 is built (27 pts),
+the other twelve milestones are not started. 0.3 (phase 5, 135 pts):
+code 2 has four stories merged and two more built. code 2 runs ahead
+of the rest of 0.2 by Andreas's priority (code navigation first).
 
 **Next:**
 
-1. **code 2 in story order**: scope-symbols, source-outline (opus,
-   split roles: the main loop), contents-pane-for-code, user-rules,
-   symbol-index, goto-definition, find-references; symbols-in-prose
-   after nav 4.
-2. **Demos by Andreas**: tui 11 (from 2026-10-11: `v`, `w`, `v`,
+1. **contents-pane-for-code**: settle its four surviving mutants (the
+   story file's "State 2026-10-12" says which and how), then `cargo
+   xtask ci`, `cargo xtask stress`, a walk through in `tmux`, merge,
+   tick. The branch is rebased on `main` (two commits ahead); its
+   worktree is `../codeless-wt/contents-pane`. It is the first thing
+   of code 2 that shows on screen.
+2. **code 2 in story order** after that: outline-without-colour,
+   user-rules (it must say that a language neither `detect_language`
+   nor the alias table names needs a rebuild, or lift that; see
+   highlighted-languages' "As built"), symbol-index (8 pts, opus),
+   goto-definition, find-references; symbols-in-prose after nav 4.
+3. **Demos by Andreas**: tui 11 (from 2026-10-11: `v`, `w`, `v`,
    `e e e`, `y`; `V j j`; `f` and a character; `/` in the mode; to look
    at: a blank row inside a row selection is not marked, `j`/`k` stop
    on one of two blank rows above a heading, the cursor is invisible on
@@ -814,11 +869,22 @@ per session.
    then tui 11 and phase 3 are done; and code 1 (`codeless
    crates/codeless-text/src/lib.rs`, `codeless +120 FILE`, `codeless
    FILE:120:5`, a `.csv`, a Go file under an `.editorconfig`).
-3. Backlog added: resume where I was (after an accidental `q`, or the
+4. **Publishing** (above), when Andreas has the time.
+5. Backlog added: resume where I was (after an accidental `q`, or the
    next day).
-4. A review by Andreas of the decisions taken alone on 2026-10-10 is
+6. A review by Andreas of the decisions taken alone on 2026-10-10 is
    still open (P43, P44, the "As built" bullets of term 3 and tui 5).
    `main` is far ahead of `origin/main`; Andreas pushes.
+
+Working notes from 2026-10-12: never run two cargo commands in one
+worktree at once, and that includes `cargo xtask red`, which shares
+the worktree's `target` (an implementer saw stub-built test binaries
+run under its own cargo); two `cargo xtask stress` runs at once pin to
+the same CPU and take three times as long. A Sonnet agent that ends
+with background work of its own may report again and again: stop it
+(`TaskStop`) once its work is committed. A branch started on another
+unmerged branch (contents-pane on source-outline) saved an hour;
+rebase it with `git rebase --onto`.
 
 Standing items:
 

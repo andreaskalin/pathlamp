@@ -97,7 +97,7 @@ codeless ctl sym.definition name=dispatch | jq -r '.candidates[] | "\(.location.
 
 * [x] [Every bundled syntax highlights](milestone-2-code-navigation/highlighted-languages.md) — 3 pts
 * [x] [Symbols from scopes](milestone-2-code-navigation/scope-symbols.md) — 5 pts
-* [ ] [Outline of a source file](milestone-2-code-navigation/source-outline.md) — 5 pts
+* [x] [Outline of a source file](milestone-2-code-navigation/source-outline.md) — 5 pts
 * [ ] [The contents pane for code](milestone-2-code-navigation/contents-pane-for-code.md) — 3 pts
 * [x] [Rules that look at the neighbours of a name](milestone-2-code-navigation/rule-neighbours.md) — 3 pts (found 2026-10-12)
 * [ ] [An outline without colour](milestone-2-code-navigation/outline-without-colour.md) — 3 pts (found 2026-10-12)
