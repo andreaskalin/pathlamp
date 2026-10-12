@@ -1,0 +1,49 @@
+# rules/cpp.toml: what a definition and a reference look like in the
+# scopes of the C++ syntax. The format is described in `rust.toml`.
+#
+# A macro with parameters has a function's scope with one more atom,
+# so its rule stands before the function's.
+#
+# Not told by the syntax: a declaration from a definition; both are
+# found. A member defined outside its class is named without the
+# class (`scaled` for `Point::scaled`).
+
+[[definition]]
+scope = "entity.name.constant.preprocessor"
+kind = "macro"
+
+[[definition]]
+scope = "entity.name.function.preprocessor"
+kind = "macro"
+
+[[definition]]
+scope = "entity.name.namespace"
+kind = "module"
+
+[[definition]]
+scope = "entity.name.class"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.struct"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.union"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.enum"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.type"
+kind = "type"
+
+[[definition]]
+scope = "entity.name.function"
+kind = "function"
+
+[[reference]]
+scope = "variable.function"
+kind = "function"

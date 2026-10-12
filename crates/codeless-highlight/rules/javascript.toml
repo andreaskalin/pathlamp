@@ -1,0 +1,15 @@
+# rules/javascript.toml: what a definition and a reference look like in
+# the scopes of the JavaScript syntax. The format is described in
+# `rust.toml`.
+
+[[definition]]
+scope = "entity.name.class"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.function"
+kind = "function"
+
+[[reference]]
+scope = "variable.function"
+kind = "function"

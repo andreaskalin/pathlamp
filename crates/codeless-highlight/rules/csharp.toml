@@ -1,0 +1,30 @@
+# rules/csharp.toml: what a definition and a reference look like in
+# the scopes of the C# syntax. The format is described in `rust.toml`.
+
+[[definition]]
+scope = "entity.name.namespace"
+kind = "module"
+
+[[definition]]
+scope = "entity.name.interface"
+kind = "interface"
+
+[[definition]]
+scope = "entity.name.class"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.struct"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.enum"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.function"
+kind = "function"
+
+[[reference]]
+scope = "variable.function"
+kind = "function"

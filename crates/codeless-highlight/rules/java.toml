@@ -1,0 +1,25 @@
+# rules/java.toml: what a definition and a reference look like in the
+# scopes of the Java syntax. The format is described in `rust.toml`.
+#
+# Not told by the syntax: an interface or an enum from a class; the
+# first constant of an enum, which it takes for a class name.
+
+[[definition]]
+scope = "entity.name.namespace"
+kind = "module"
+
+[[definition]]
+scope = "entity.name.class"
+kind = "class"
+
+[[definition]]
+scope = "entity.name.constant"
+kind = "constant"
+
+[[definition]]
+scope = "entity.name.function"
+kind = "function"
+
+[[reference]]
+scope = "variable.function"
+kind = "function"

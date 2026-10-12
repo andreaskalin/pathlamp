@@ -1,0 +1,10 @@
+# rules/toml.toml: the tables of a TOML file are its sections. The
+# format is described in `rust.toml`.
+#
+# The rule is on the scope around a table's name and not on the name's
+# own, so that the parts of a dotted name and the dots between them
+# are one name: `profile.release`.
+
+[[definition]]
+scope = "meta.tag.table"
+kind = "section"

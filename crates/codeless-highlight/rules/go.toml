@@ -1,0 +1,21 @@
+# rules/go.toml: what a definition and a reference look like in the
+# scopes of the Go syntax. The format is described in `rust.toml`.
+#
+# Not told by the syntax: the package name, and a struct from an
+# interface from another named type: all three are a `type`.
+
+[[definition]]
+scope = "variable.other.constant.declaration"
+kind = "constant"
+
+[[definition]]
+scope = "entity.name.type"
+kind = "type"
+
+[[definition]]
+scope = "entity.name.function"
+kind = "function"
+
+[[reference]]
+scope = "variable.function"
+kind = "function"

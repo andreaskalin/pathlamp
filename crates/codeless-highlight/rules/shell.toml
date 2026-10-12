@@ -1,0 +1,13 @@
+# rules/shell.toml: what a definition and a reference look like in the
+# scopes of the shell syntax. The format is described in `rust.toml`.
+#
+# A reference is any command run that is not a builtin: a function of
+# the script or a program.
+
+[[definition]]
+scope = "entity.name.function"
+kind = "function"
+
+[[reference]]
+scope = "variable.function"
+kind = "function"
