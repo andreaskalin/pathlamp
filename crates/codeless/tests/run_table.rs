@@ -5,7 +5,8 @@ use std::process::Command;
 use serde_json::Value;
 
 fn parse(name: &str, text: &str) -> Value {
-    let dir = std::env::temp_dir().join(format!("codeless-run-table-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("codeless-run-table-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();

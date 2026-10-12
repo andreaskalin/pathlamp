@@ -483,8 +483,8 @@ fn io_error(path: &str, e: &io::Error) -> Error {
     error.with_data("path", path.into())
 }
 
-/// Reads a file and parses it by its detected kind: markdown, source or
-/// text.
+/// Reads a file and parses it by its detected kind: table (`.csv`,
+/// `.tsv`), markdown, source or text.
 pub(super) fn parse(path: &str) -> Result<Document, Error> {
     Ok(parse_text(path, read(path)?))
 }
@@ -494,7 +494,9 @@ fn parse_bytes(path: &str, bytes: &[u8]) -> Document {
 }
 
 fn parse_text(path: &str, text: TextStore) -> Document {
-    if is_markdown(path, text.text()) {
+    if codeless_source::is_table(path) {
+        codeless_source::parse_table(path, text)
+    } else if is_markdown(path, text.text()) {
         codeless_markdown::parse(path, text)
     } else if codeless_source::is_source(path, text.text()) {
         codeless_source::parse(path, text)
