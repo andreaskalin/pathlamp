@@ -174,6 +174,16 @@ impl Session {
         highlight::start(&mut self.registry, path, viewport)
     }
 
+    /// Sets a hook that every highlighting job's worker calls once, on
+    /// its own thread, before it highlights anything. A test holds a
+    /// job with it: while the hook waits, the job is running and has
+    /// extracted nothing. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_highlighting(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        // Stub of the red commit: no worker calls the hook yet.
+        drop(hook);
+    }
+
     fn jobs(&mut self) -> &mut Jobs {
         self.registry
             .state_mut::<Jobs>()
