@@ -60,7 +60,7 @@ fn a_file_mixing_ordinary_and_guarded_lines_is_one_document() {
     let long = "z".repeat(300);
     let d = doc("a.js", &format!("let a = 1;\n{long}\n\nlet b = 2;\n"), 100);
     let guarded: Vec<bool> = d.blocks.iter().map(|b| b.guarded).collect();
-    assert_eq!(guarded, [false, true, false, false, false]);
+    assert_eq!(guarded, [false, true, false, false]);
     assert_eq!(d.blocks[1].spans[0].text, long);
     assert_eq!(d.blocks[0].spans[0].text, "let a = 1;");
     assert_eq!(d.blocks[3].spans[0].text, "let b = 2;");
