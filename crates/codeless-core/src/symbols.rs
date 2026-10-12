@@ -4,30 +4,39 @@
 //! `doc.outline` answer from it, and answer `complete: false` and
 //! nothing for a document with no entry of its revision.
 
-// Stub of the red commit: nothing outside the tests uses the store yet.
+// Nothing outside the tests uses the store yet.
 #![cfg_attr(not(test), expect(dead_code))]
+
+use std::collections::HashMap;
 
 use codeless_model::Symbol;
 
 /// What has been extracted, by document path: the definitions and the
 /// references of one revision of each document, in source order.
 #[derive(Default)]
-pub(crate) struct Symbols {}
+pub(crate) struct Symbols {
+    entries: HashMap<String, (u64, Vec<Symbol>)>,
+}
 
 impl Symbols {
     /// Stores the symbols of the document at `path` as extracted from
     /// its `revision`, in place of whatever was stored for the path.
-    pub(crate) fn store(&mut self, _path: &str, _revision: u64, _symbols: Vec<Symbol>) {}
+    pub(crate) fn store(&mut self, path: &str, revision: u64, symbols: Vec<Symbol>) {
+        self.entries.insert(path.to_owned(), (revision, symbols));
+    }
 
     /// The symbols of the document at `path`, when they were extracted
     /// from `revision`: `None` for a path with no entry and for an
     /// entry of another revision, which is as good as none.
-    pub(crate) fn of(&self, _path: &str, _revision: u64) -> Option<&[Symbol]> {
-        None
+    pub(crate) fn of(&self, path: &str, revision: u64) -> Option<&[Symbol]> {
+        let (stored, symbols) = self.entries.get(path)?;
+        (*stored == revision).then_some(symbols.as_slice())
     }
 
     /// Drops the entry of the document at `path`, which was closed.
-    pub(crate) fn forget(&mut self, _path: &str) {}
+    pub(crate) fn forget(&mut self, path: &str) {
+        self.entries.remove(path);
+    }
 }
 
 #[cfg(test)]
