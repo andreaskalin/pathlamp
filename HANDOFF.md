@@ -732,34 +732,82 @@ in colour). Andreas: source code matters more than keyboard selection;
 "syntax highlighting already makes it a good codeless, navigation will
 be a killer".
 
-**Next (end of the 2026-10-11 session):**
+**2026-10-12** (Andreas away, answering short questions; no demos).
+**code 1 is built: every story is merged and ticked, and the milestone
+waits for its demo.** Merged today, each verified by the orchestrator
+(red check, `cargo xtask ci`, a walk through in `tmux`, mutants on the
+diff; stress where there is a PTY test or a thread): csv-tables (a
+`.csv` or `.tsv` is a `table` document, on `csv-core`),
+goto-line-arguments (`+N`, `+/PATTERN`, `FILE:LINE[:COL]`;
+`crates/codeless/src/opening.rs`), long-lines (`guarded` on a block,
+`source.long_line_threshold`, the job skips such lines),
+tabs-and-editorconfig (`Document.tab_width` from `.editorconfig`
+through ec4rs in `codeless-fs`, option `tabs.width`, default 4 by
+Andreas's choice, `charset = latin1`), and csv-record-row, a bug found
+on the way (`Line::row` in the layout; the record view took the row
+above in a CSV file). All four older stories were stale against the
+code and were adjusted before dispatch ("Adjusted 2026-10-12" in each;
+contracts P49, approved by Andreas). What each left is in its "As
+built". To know:
 
-1. **tui 11's demo**, by Andreas on the real chain: `v`, `w`, `v`,
-   `e e e`, `y`; `V j j`; `f` and a character at his own pace; `/` in
-   the mode. All seven stories are merged and ticked. To look at there: a blank row inside a row selection is
-   not marked (a gap); above a heading `j`/`k` stop on one of two blank
-   rows; the cursor is invisible on a code block's frame row or a rule;
-   on a reversed cell the cursor differs only by bold. Then tui 11 and
-   phase 3 are done.
-2. **Andreas has not seen the viewer in colour yet**: `target/release/
-   codeless crates/codeless-source/src/detect.rs`, and a markdown file
-   with code blocks.
-3. **code 1, what is left**: tabs-and-editorconfig (5), goto-line-
-   arguments (2), long-lines (3), csv-tables (2). Skim each before
-   dispatch: the first two stories were older than the code. Found on
-   the way, not planned: languages the highlighter has no id for
-   (`lua`, `php`, …) are detected and not coloured; `fs.classify` calls
-   an unknown extension `text` while it opens as `source`; a far jump
-   inside one very long code block colours late (the job starts at the
-   block's first line; keeping checkpoints across jobs is a core
-   change); the viewer's wake-up borrows `Event::JobFinished`.
-4. **code 2 (tree-sitter outline: the contents pane and `] ]` for
-   code) needs a decision first**: tree-sitter is C, and the hard rule
-   says no C dependencies in the default build. Bring it to Andreas
-   before starting.
-5. Backlog added today: a markdown file shown as its source; type to
-   find a link (and in the panes).
-6. A review by Andreas of the decisions taken alone on 2026-10-10 is
+* `FILE:120:5` goes to the line; the column is parsed and not applied
+  (it would turn the cursor mode on). For Andreas.
+* An invalid `--set` value (`--set tabs.width=17`) is ignored without
+  a message; `config.set` refuses it. Older, not planned.
+* A 5 MB file takes about 2 s and 0.7 to 1.4 GB to open, whatever its
+  lines: the whole document is laid out at once. The numbers are in
+  markdown 5's large-files story; it is not a matter of long lines.
+* The repository has an `.editorconfig` (`root = true`, no section),
+  so no fixture reads one from above it.
+* `python3 plan/check.py .` checks the plan tree (links, totals,
+  sections, a model per story); the script the earlier handoff
+  mentions was never in the repository.
+
+**code 2 is replanned and begun (P50, D6, D7; Andreas, 2026-10-12).**
+He asked what tree-sitter's C really costs; the answer is
+`docs/research/tree-sitter-consequences.md` (nothing new for a native
+build, a broken build on musl without `musl-gcc`, 23 MB more binary,
+C parsing untrusted files, and queries missing or broken for four of
+twelve languages; the highlighter's scopes give nearly the same
+outline in pure Rust). He chose **scopes first, tree-sitter as a cargo
+feature**. A Fable agent rewrote the milestone: **code 2 is "code
+navigation"** (nine stories, 38 pts: the outline of a source file in
+the contents pane and under `] ]` first, then `sym.index`,
+`sym.definition`, `sym.references`; nothing needs search 2 before
+story 9, which needs nav 4), and **code 5 is tree-sitter** (four
+stories, 15 pts, feature `tree-sitter`, on in release binaries).
+Contracts: `Symbol` in the model, tier 1 rewritten, the `sym.*`
+signatures, rule files `crates/codeless-highlight/rules/<language>
+.toml` that a user replaces from `<config>/rules/`. Merged and ticked:
+highlighted-languages (thirty more languages are coloured; the list is
+kept in two places against the story, see its "As built").
+scope-symbols is in work when this is written.
+
+**For Andreas to review in P50** (each was taken with a default):
+Julia and C# stay on the scope tier; keys vi `g d`/`g r`, emacs
+`D`/`R` with `alt-.`/`alt-,`, less `t`/`T`; several candidates open a
+`results` document, no picker; a user's rule file replaces the shipped
+one whole; the outline of an open file arrives when its highlighting
+job ends; `sym.definition` and `sym.references` start the index once
+per session.
+
+**Next:**
+
+1. **code 2 in story order**: scope-symbols, source-outline (opus,
+   split roles: the main loop), contents-pane-for-code, user-rules,
+   symbol-index, goto-definition, find-references; symbols-in-prose
+   after nav 4.
+2. **Demos by Andreas**: tui 11 (from 2026-10-11: `v`, `w`, `v`,
+   `e e e`, `y`; `V j j`; `f` and a character; `/` in the mode; to look
+   at: a blank row inside a row selection is not marked, `j`/`k` stop
+   on one of two blank rows above a heading, the cursor is invisible on
+   a frame row or a rule, on a reversed cell it differs only by bold),
+   then tui 11 and phase 3 are done; and code 1 (`codeless
+   crates/codeless-text/src/lib.rs`, `codeless +120 FILE`, `codeless
+   FILE:120:5`, a `.csv`, a Go file under an `.editorconfig`).
+3. Backlog added: resume where I was (after an accidental `q`, or the
+   next day).
+4. A review by Andreas of the decisions taken alone on 2026-10-10 is
    still open (P43, P44, the "As built" bullets of term 3 and tui 5).
    `main` is far ahead of `origin/main`; Andreas pushes.
 
