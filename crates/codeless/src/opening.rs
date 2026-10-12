@@ -1,0 +1,121 @@
+//! Where `codeless` opens a file: the `+N` and `+/PATTERN` arguments and
+//! the `FILE:LINE[:COL]` form.
+
+use codeless_core::Session;
+
+/// A place to open at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    /// A line and column, both from 1.
+    Line { line: usize, col: usize },
+    /// The first match of a regular expression.
+    Pattern(String),
+}
+
+/// The positional arguments, told apart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Request {
+    /// The file as written, maybe with a `:LINE[:COL]` suffix.
+    pub file: String,
+    /// The `+N` or `+/PATTERN` argument.
+    pub plus: Option<Target>,
+}
+
+/// What to open, and where.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opening {
+    pub path: String,
+    pub target: Option<Target>,
+}
+
+/// Tells the positional arguments apart: at most one `+N` or `+/PATTERN`,
+/// before or after the one FILE.
+///
+/// # Errors
+///
+/// The usage error, as a message.
+pub fn parse(_args: &[String]) -> Result<Request, String> {
+    Err(String::new())
+}
+
+impl Request {
+    /// The file and the place to open it at. A file that exists under the
+    /// name as written is that file; otherwise `fs.resolve` splits a
+    /// `:LINE[:COL]` suffix off. The `+` argument wins over a suffix.
+    pub fn locate(self, _session: &mut Session) -> Opening {
+        Opening {
+            path: String::new(),
+            target: None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|a| (*a).to_owned()).collect()
+    }
+
+    fn request(list: &[&str]) -> Request {
+        parse(&args(list)).unwrap()
+    }
+
+    #[test]
+    fn plus_n_is_the_line_n_from_column_1() {
+        let parsed = request(&["+120", "src/main.rs"]);
+        assert_eq!(parsed.file, "src/main.rs");
+        assert_eq!(parsed.plus, Some(Target::Line { line: 120, col: 1 }));
+    }
+
+    #[test]
+    fn plus_n_may_come_after_the_file() {
+        assert_eq!(
+            request(&["src/main.rs", "+120"]),
+            request(&["+120", "src/main.rs"])
+        );
+    }
+
+    #[test]
+    fn plus_slash_is_a_pattern_taken_whole() {
+        let parsed = request(&["+/TODO: \\d+/x", "a.rs"]);
+        assert_eq!(
+            parsed.plus,
+            Some(Target::Pattern("TODO: \\d+/x".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_file_alone_has_no_plus_argument() {
+        let parsed = request(&["src/main.rs:120:5"]);
+        assert_eq!(parsed.file, "src/main.rs:120:5");
+        assert_eq!(parsed.plus, None);
+    }
+
+    #[test]
+    fn a_line_past_any_file_is_still_a_line() {
+        assert_eq!(
+            request(&["+9999", "a.rs"]).plus,
+            Some(Target::Line { line: 9999, col: 1 })
+        );
+    }
+
+    #[test]
+    fn malformed_arguments_are_usage_errors() {
+        for bad in [
+            &["+abc", "a.rs"][..],
+            &["+", "a.rs"],
+            &["+/", "a.rs"],
+            &["+-5", "a.rs"],
+            &["+12x", "a.rs"],
+            &["+99999999999999999999999", "a.rs"],
+            &["+1", "+2", "a.rs"],
+            &["+1"],
+            &["a.rs", "b.rs"],
+        ] {
+            let error = parse(&args(bad)).unwrap_err();
+            assert!(!error.is_empty(), "{bad:?}");
+        }
+    }
+}

@@ -19,6 +19,7 @@ use serde_json::Value;
 
 mod clip_commands;
 mod ctl;
+mod opening;
 mod render;
 mod request;
 mod serve;
