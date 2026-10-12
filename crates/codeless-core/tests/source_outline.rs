@@ -203,7 +203,7 @@ fn woken(session: &mut Session) -> Receiver<()> {
 fn doc_outline_of_a_rust_file_that_is_not_open_gives_its_definitions_as_headings() {
     let (path, text) = rust_fixture();
     let definitions = definitions("rust", &text);
-    assert_eq!(definitions.len(), 11, "the fixture's header");
+    assert_eq!(definitions.len(), 12, "the fixture's header");
     let result = cold("doc.outline", &path);
     assert_eq!(
         result,
@@ -247,8 +247,8 @@ fn doc_outline_and_sym_outline_agree_entry_by_entry() {
     assert_eq!(outline["complete"], symbols["complete"]);
     let headings = outline["headings"].as_array().unwrap();
     let symbols = symbols["symbols"].as_array().unwrap();
-    assert_eq!(headings.len(), 11);
-    assert_eq!(symbols.len(), 11);
+    assert_eq!(headings.len(), 12);
+    assert_eq!(symbols.len(), 12);
     for (heading, symbol) in headings.iter().zip(symbols) {
         assert_eq!(heading["text"], symbol["name"]);
         assert_eq!(heading["kind"], symbol["kind"], "{heading}");
@@ -513,7 +513,7 @@ fn the_symbols_are_stored_and_the_upgrade_published_when_the_main_loop_collects_
 
     let symbols = call(&mut session, "sym.outline", json!({}));
     assert_eq!(symbols["complete"], true);
-    assert_eq!(symbols["symbols"].as_array().unwrap().len(), 11);
+    assert_eq!(symbols["symbols"].as_array().unwrap().len(), 12);
     assert_eq!(
         upgrades(&events),
         [json!({
@@ -538,7 +538,7 @@ fn a_client_that_sees_the_job_done_in_job_status_gets_the_complete_outline() {
 
     let outline = call(&mut session, "doc.outline", json!({}));
     assert_eq!(outline["complete"], true);
-    assert_eq!(outline["headings"].as_array().unwrap().len(), 11);
+    assert_eq!(outline["headings"].as_array().unwrap().len(), 12);
     assert_eq!(upgrades(&events).len(), 1);
 }
 
@@ -588,7 +588,7 @@ fn a_job_cancelled_by_highlighting_again_stores_nothing_and_the_second_publishes
 
     let outline = call(&mut session, "doc.outline", json!({}));
     assert_eq!(outline["complete"], true);
-    assert_eq!(outline["headings"].as_array().unwrap().len(), 11);
+    assert_eq!(outline["headings"].as_array().unwrap().len(), 12);
     assert_eq!(upgrades(&events).len(), 1, "one upgrade for the document");
 }
 

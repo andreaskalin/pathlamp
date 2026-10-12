@@ -117,10 +117,10 @@ fn the_jobs_result_counts_the_symbols_and_the_stored_ones_are_in_source_order() 
     call(&mut session, "doc.open", json!({ "path": path }));
     let handle = session.highlight(None, Some(1100..1150)).unwrap();
     let result = session.wait_job(&handle.job, None).unwrap();
-    assert_eq!(result["symbols"], (11 + 5) * times);
+    assert_eq!(result["symbols"], (12 + 6) * times);
     let outline = call(&mut session, "sym.outline", json!({}));
     let outline = outline["symbols"].as_array().unwrap();
-    assert_eq!(outline.len(), 11 * times);
+    assert_eq!(outline.len(), 12 * times);
     let offsets: Vec<u64> = outline
         .iter()
         .map(|s| s["location"]["pos"]["offset"].as_u64().unwrap())
@@ -149,7 +149,7 @@ fn the_finished_events_of_a_file_with_many_definitions_hold_no_symbol_list() {
     for event in &finished {
         assert_eq!(
             event.data["result"]["symbols"],
-            16 * times,
+            18 * times,
             "{}",
             event.name
         );
@@ -161,5 +161,5 @@ fn the_finished_events_of_a_file_with_many_definitions_hold_no_symbol_list() {
         );
     }
     let status = call(&mut session, "job.status", json!({"job": handle.job}));
-    assert_eq!(status["result"]["symbols"], 16 * times);
+    assert_eq!(status["result"]["symbols"], 18 * times);
 }

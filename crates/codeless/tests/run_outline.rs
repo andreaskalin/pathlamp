@@ -55,7 +55,7 @@ fn listed(text: &str) -> Vec<(String, String)> {
 fn doc_outline_of_the_rust_fixture_lists_its_definitions_as_headings() {
     let (path, text) = fixture();
     let listed = listed(&text);
-    assert_eq!(listed.len(), 11, "the fixture's header");
+    assert_eq!(listed.len(), 12, "the fixture's header");
     let result = run("doc.outline", &path);
     assert_eq!(result["complete"], true);
     let headings = result["headings"].as_array().unwrap();
@@ -88,7 +88,7 @@ fn doc_outline_of_the_rust_fixture_lists_its_definitions_as_headings() {
     let geometry = text.find("mod geometry").unwrap() + "mod ".len();
     assert_eq!(headings[0]["location"]["pos"]["offset"], geometry);
     let main = text.find("fn main").unwrap() + "fn ".len();
-    assert_eq!(headings[10]["location"]["pos"]["offset"], main);
+    assert_eq!(headings[11]["location"]["pos"]["offset"], main);
 }
 
 #[test]
@@ -100,8 +100,8 @@ fn sym_outline_of_the_rust_fixture_gives_the_same_definitions_as_symbols() {
     let symbols = result["symbols"].as_array().unwrap();
     let outline = run("doc.outline", &path);
     let headings = outline["headings"].as_array().unwrap();
-    assert_eq!(symbols.len(), 11);
-    assert_eq!(headings.len(), 11);
+    assert_eq!(symbols.len(), 12);
+    assert_eq!(headings.len(), 12);
     for (symbol, heading) in symbols.iter().zip(headings) {
         assert_eq!(symbol["name"], heading["text"]);
         assert_eq!(symbol["kind"], heading["kind"], "{symbol}");
