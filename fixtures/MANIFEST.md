@@ -49,6 +49,8 @@ them to a terminal; inspect with `od -c` or `xxd`.
 | code/hello.kt | source highlighting | Kotlin: a comment, `fun` and `return` keywords | Synthetic, this project | MIT |
 | code/hello.awk | source highlighting | awk: a comment, the `BEGIN` pattern (a constant in the syntax), the `print` keyword, a string | Synthetic, this project | MIT |
 | code/symbols.rs | symbols from scopes | Rust: a module, a struct, an enum, a trait, six functions, a macro and a constant, with call sites; the comment header lists the definitions and references the scope rules find, and what they cannot | Synthetic, this project | MIT |
+| code/symbols.py | symbols from scopes | Python: a module function and a class holding two methods; the comment header lists the definitions | Synthetic, this project | MIT |
+| code/symbols.ts | symbols from scopes | TypeScript: an interface, a class, a type alias, a function and ten type annotations; the comment header lists the four definitions | Synthetic, this project | MIT |
 
 ## Notes
 

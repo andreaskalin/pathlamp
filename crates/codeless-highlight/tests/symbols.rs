@@ -237,3 +237,47 @@ fn a_highlighter_without_rules_for_the_language_finds_no_symbols() {
             .is_empty()
     );
 }
+
+/// The definitions the shipped rules find in fixture `file`, which must
+/// be the ones its comment header lists, and at least one.
+fn fixture_definitions(language: &str, file: &str) -> Vec<(SymbolKind, String)> {
+    let text = fixture(file);
+    let symbols = symbols(language, &text);
+    let definitions = with_role(&symbols, SymbolRole::Definition);
+    assert_eq!(definitions, listed(&text, "Definitions:"), "{file}");
+    assert!(!definitions.is_empty(), "{file} lists no definitions");
+    for symbol in &symbols {
+        assert_eq!(text[symbol.range.clone()], symbol.name, "{file}");
+    }
+    definitions
+}
+
+#[test]
+fn the_python_fixture_yields_a_function_a_class_and_its_two_methods() {
+    use SymbolKind::{Class, Function};
+    assert_eq!(
+        fixture_definitions("python", "symbols.py"),
+        names(&[
+            (Function, "greet"),
+            (Class, "Counter"),
+            (Function, "__init__"),
+            (Function, "bump"),
+        ])
+    );
+}
+
+#[test]
+fn the_typescript_fixture_yields_four_definitions_and_none_for_an_annotation() {
+    use SymbolKind::{Class, Function, Interface, Type};
+    let text = fixture("symbols.ts");
+    assert_eq!(text.matches(": ").count(), 10, "ten type annotations");
+    assert_eq!(
+        fixture_definitions("typescript", "symbols.ts"),
+        names(&[
+            (Interface, "Shape"),
+            (Class, "Circle"),
+            (Type, "Pair"),
+            (Function, "describe"),
+        ])
+    );
+}
