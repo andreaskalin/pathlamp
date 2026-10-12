@@ -226,3 +226,59 @@ fn finding_steps_between_the_names_containing_the_text() {
         assert_eq!(line(&mut viewer), *hit);
     }
 }
+
+#[test]
+fn heading_motion_at_the_last_definition_is_as_at_the_last_heading_of_markdown() {
+    let mut viewer = fixture();
+    let defined = definitions(&mut viewer);
+    viewer.ok(
+        "view.goto",
+        json!({"target": "line", "value": defined.last().unwrap().1}),
+    );
+    let info = viewer.ok("view.info", json!({}));
+    let source = next(&mut viewer, 1);
+
+    let mut markdown = viewing(&[("doc.md", "text\n\n# Only\n")]);
+    markdown.ok("view.goto", json!({"target": "line", "value": 3}));
+    let reference = next(&mut markdown, 1);
+
+    assert_eq!(
+        source.is_ok(),
+        reference.is_ok(),
+        "{source:?} {reference:?}"
+    );
+    assert_eq!(viewer.ok("view.info", json!({})), info);
+}
+
+#[test]
+fn heading_motion_in_a_source_file_with_no_definitions_is_as_in_markdown_with_no_headings() {
+    let mut viewer = viewing(&[("empty.rs", "// nothing here\n")]);
+    definitions(&mut viewer);
+    let source = next(&mut viewer, 1);
+    let mut markdown = viewing(&[("doc.md", "just text\n")]);
+    let reference = next(&mut markdown, 1);
+    assert_eq!(
+        source.is_ok(),
+        reference.is_ok(),
+        "{source:?} {reference:?}"
+    );
+}
+
+#[test]
+fn a_text_document_has_an_empty_pane() {
+    let mut viewer = viewing(&[("notes.txt", "one\n\ntwo\n")]);
+    viewer.ok("pane.open", json!({"name": "toc"}));
+    viewer.ok("view.info", json!({}));
+    assert!(rows(&mut viewer).is_empty());
+}
+
+#[test]
+fn a_markdown_document_after_a_source_one_lists_its_headings() {
+    let mut viewer = fixture();
+    viewer.ok("pane.open", json!({"name": "toc"}));
+    definitions(&mut viewer);
+    let other = viewer.dir.join("doc.md");
+    std::fs::write(&other, "# One\n\ntext\n\n## Two\n").unwrap();
+    viewer.ok("doc.open", json!({"path": other.to_str().unwrap()}));
+    assert_eq!(names(&rows(&mut viewer)), ["▾ One", "Two"]);
+}

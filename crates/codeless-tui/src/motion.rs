@@ -41,7 +41,10 @@
 //!   a blank line inside is one block.
 //! * **Headings** are found in the layout: the first line of a block
 //!   whose runs have a `heading.N…` class. The view holds no outline
-//!   data (`codeless-markdown` is not a dependency of this crate).
+//!   data (`codeless-markdown` is not a dependency of this crate). In a
+//!   `source` document there are none in the layout: the motion steps
+//!   the entries of the contents pane's outline ([`crate::toc::Toc`]),
+//!   by their source lines.
 
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_layout::{Cell, Layout, Line};
@@ -237,7 +240,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `value`, the last one without), `percent` (`value` 0 to 100; \
              error 1002 without one), or the next or previous `block` or \
              `heading` by `direction` (`count` times; at the last one it \
-             does nothing), or `link`: the focus moves to the next or \
+             does nothing; in a source document the headings are its \
+             definitions, as `doc.outline` gives them), or `link`: the focus moves to the next or \
              previous link among the visible ones and stops at the last. A typed `count` is `value` for `line` and \
              `percent`. Stops at the ends of the document. Eight targets \
              move the column cursor over the characters drawn and scroll \
@@ -256,6 +260,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |view: &mut ViewState, p: GotoParams| {
             let height = view.active_rows()?;
+            let outlined = outline_target(view, &p);
             let view = view.active_mut();
             let last_top = view.last_top(height);
             match p.target {
@@ -311,15 +316,17 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                             "block and heading motion need `direction=next|prev`",
                         ));
                     };
-                    let starts = match p.target {
-                        Target::Block => block_starts(&view.layout),
-                        _ => heading_starts(&view.layout),
+                    let target = match outlined {
+                        Some(line) if Some(line) == view.cursor_source_line() => view.cursor,
+                        Some(line) => first_layout_line(&view.layout, line),
+                        None => {
+                            let starts = match p.target {
+                                Target::Block => block_starts(&view.layout),
+                                _ => heading_starts(&view.layout),
+                            };
+                            stepped(&starts, view.cursor, signed(p.count, direction))
+                        }
                     };
-                    let mut count = p.count.unwrap_or(1);
-                    if matches!(direction, Direction::Prev) {
-                        count = count.saturating_neg();
-                    }
-                    let target = stepped(&starts, view.cursor, count);
                     if target != view.cursor {
                         view.top = target;
                         view.cursor = target;
@@ -343,6 +350,28 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok::<_, Error>(result(view))
         },
     )
+}
+
+/// `count` (default 1) as a step: negative for `Prev`.
+fn signed(count: Option<i64>, direction: Direction) -> i64 {
+    let count = count.unwrap_or(1);
+    match direction {
+        Direction::Next => count,
+        Direction::Prev => count.saturating_neg(),
+    }
+}
+
+/// For heading motion in a `source` document, the source line the
+/// outline the client holds steps to from the cursor's line, which is
+/// the cursor's own where there is nowhere to go; `None` for any other
+/// motion or document, which find their targets in the layout.
+fn outline_target(view: &ViewState, p: &GotoParams) -> Option<usize> {
+    let direction = p.direction?;
+    if !matches!(p.target, Target::Heading) || !view.active().source {
+        return None;
+    }
+    let line = view.active().cursor_source_line()?;
+    Some(view.toc.step(line, signed(p.count, direction)))
 }
 
 /// Puts the cursor inside the scroll margin of the viewport, and inside
@@ -498,7 +527,7 @@ fn heading_starts(layout: &Layout) -> Vec<usize> {
 /// `top` moved `count` starts on (back if negative), or where it is
 /// when there is none that far: a motion stops at the last or the first
 /// start, and at none it is a no-op.
-fn stepped(starts: &[usize], top: usize, count: i64) -> usize {
+pub(crate) fn stepped(starts: &[usize], top: usize, count: i64) -> usize {
     let mut top = top;
     for _ in 0..count.unsigned_abs() {
         let next = if count > 0 {

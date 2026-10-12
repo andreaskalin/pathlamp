@@ -193,7 +193,7 @@ pub(crate) struct DocView {
     /// Whether the document is source code or plain text, a document of
     /// line blocks: those have line numbers. (`doc.open` makes every file
     /// that is not markdown `text` until `codeless-source` exists.)
-    source: bool,
+    pub(crate) source: bool,
     /// Whether the document is the generated help (kind `help`).
     help: bool,
     /// Whether line numbers are on (`view.line_numbers`).
