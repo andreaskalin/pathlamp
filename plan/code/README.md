@@ -105,7 +105,7 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — Source viewing** ([milestone-1-source-viewing.md](milestone-1-source-viewing.md)) — 25 pts
+* [ ] **Milestone 1 — Source viewing** ([milestone-1-source-viewing.md](milestone-1-source-viewing.md)) — 27 pts
   Source files as documents: highlighted, with line numbers, sane
   tabs, and long lines handled, on Tier 0/1 alone.
   Demo: `codeless src/main.rs:120:5` opens the file at that line,
@@ -135,4 +135,4 @@ Design stances:
   pane of a Python file indents methods under their class; `cargo
   build --release` needs no C compiler.
 
-Total: 133 pts across 5 milestones.
+Total: 135 pts across 5 milestones.
