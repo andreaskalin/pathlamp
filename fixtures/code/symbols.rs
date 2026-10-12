@@ -3,6 +3,7 @@
 //
 // Definitions:
 //   module geometry
+//   constant UNIT
 //   class Point
 //   class Shape
 //   interface Area
@@ -17,13 +18,13 @@
 // References:
 //   function scaled
 //   function norm
+//   function new
 //   function total
 //   function scaled
 //   function total
 //
-// Not found, because the syntax gives the name no scope that tells it
-// apart: the definition of the constant UNIT (a constant's name has the
-// scope of its uses), and the path call Point::new.
+// The constant UNIT is told from its use by the word before it, and the
+// path call Point::new by the `::` before and the `(` after.
 mod geometry {
     pub const UNIT: f64 = 1.0;
 }

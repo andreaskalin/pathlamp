@@ -63,13 +63,14 @@ fn names(list: &[(SymbolKind, &str)]) -> Vec<(SymbolKind, String)> {
 
 #[test]
 fn the_rust_fixture_yields_its_definitions_in_source_order() {
-    use SymbolKind::{Class, Function, Interface, Macro, Module};
+    use SymbolKind::{Class, Constant, Function, Interface, Macro, Module};
     let text = fixture("symbols.rs");
     let symbols = symbols("rust", &text);
     // What comes before each name in the source: the range starts at
     // the first byte of the name.
     let expected = [
         (Module, "geometry", "mod "),
+        (Constant, "UNIT", "pub const "),
         (Class, "Point", "struct "),
         (Class, "Shape", "enum "),
         (Interface, "Area", "trait "),
@@ -110,6 +111,7 @@ fn the_rust_fixtures_call_sites_are_function_references() {
         names(&[
             (Function, "scaled"),
             (Function, "norm"),
+            (Function, "new"),
             (Function, "total"),
             (Function, "scaled"),
             (Function, "total"),
@@ -304,6 +306,25 @@ fn the_go_fixture_yields_the_definitions_its_header_lists() {
 }
 
 #[test]
+fn a_use_of_a_constant_is_no_definition_in_go_and_julia() {
+    for (language, file, name) in [
+        ("go", "symbols.go", "Unit"),
+        ("julia", "symbols.jl", "UNIT"),
+    ] {
+        let text = fixture(file);
+        let symbols = symbols(language, &text);
+        let of_name = |role| {
+            symbols
+                .iter()
+                .filter(|s| s.name == name && s.role == role)
+                .count()
+        };
+        assert_eq!(of_name(SymbolRole::Definition), 1, "{file}");
+        assert!(text.matches(name).count() > 2, "{file} uses {name}");
+    }
+}
+
+#[test]
 fn the_c_fixture_yields_the_definitions_its_header_lists() {
     let definitions = fixture_definitions("c", "symbols.c");
     assert_eq!(definitions.len(), 9);
@@ -351,8 +372,9 @@ fn the_csharp_fixture_yields_the_definitions_its_header_lists() {
 #[test]
 fn the_julia_fixture_yields_the_definitions_its_header_lists() {
     let definitions = fixture_definitions("julia", "symbols.jl");
-    assert_eq!(definitions.len(), 4);
-    assert_eq!(definitions[3], (SymbolKind::Macro, "twice".into()));
+    assert_eq!(definitions.len(), 5);
+    assert_eq!(definitions[0], (SymbolKind::Constant, "UNIT".into()));
+    assert_eq!(definitions[4], (SymbolKind::Macro, "twice".into()));
 }
 
 #[test]
@@ -397,4 +419,82 @@ fn a_name_is_trimmed_and_its_range_starts_at_its_first_character() {
 fn a_stretch_of_several_words_or_of_none_is_no_name() {
     let symbols = rust_symbols(COMMENTS, "// two words\n//\n//   \n// one\n");
     assert_eq!(named(&symbols), ["one"]);
+}
+
+#[test]
+fn a_constant_is_told_from_its_use_by_the_word_before_it() {
+    let text = "const MAX: u32 = 1;\nstatic NAMES: u32 = 2;\nfn f() -> u32 { MAX + NAMES }\n";
+    let symbols = symbols("rust", text);
+    assert_eq!(
+        with_role(&symbols, SymbolRole::Definition),
+        names(&[
+            (SymbolKind::Constant, "MAX"),
+            (SymbolKind::Constant, "NAMES"),
+            (SymbolKind::Function, "f"),
+        ])
+    );
+    assert!(with_role(&symbols, SymbolRole::Reference).is_empty());
+}
+
+#[test]
+fn a_call_through_a_path_is_a_reference_to_its_last_segment() {
+    let text = "fn f() {\n    let a = std::cmp::max(1, 2);\n    let b = Vec::<u8>::new();\n    let c = a::b;\n    let d = Point::new (1);\n}\n";
+    let references = with_role(&symbols("rust", text), SymbolRole::Reference);
+    assert_eq!(
+        references,
+        names(&[
+            (SymbolKind::Function, "max"),
+            (SymbolKind::Function, "new"),
+            (SymbolKind::Function, "new"),
+        ])
+    );
+}
+
+const AFTER_FN: &str =
+    "[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\nafter = [\"fn\"]\n";
+
+#[test]
+fn after_holds_for_the_nearest_stretch_before_that_is_not_white_space() {
+    let text = "fn a() {}\n  fn   b() {}\npub fn c() {}\n";
+    assert_eq!(named(&rust_symbols(AFTER_FN, text)), ["a", "b", "c"]);
+    let after_pub = AFTER_FN.replace("\"fn\"", "\"pub\"");
+    assert!(rust_symbols(&after_pub, text).is_empty());
+}
+
+#[test]
+fn after_fails_for_a_name_first_on_its_line() {
+    let text = "fn\na() {}\nfn b() {}\n";
+    assert_eq!(named(&rust_symbols(AFTER_FN, text)), ["b"]);
+}
+
+const BEFORE_PAREN: &str =
+    "[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\nbefore = [\"(\"]\n";
+
+#[test]
+fn before_holds_for_the_nearest_stretch_after_that_is_not_white_space() {
+    let text = "fn a(x: u8) {}\nfn b  (x: u8) {}\nfn c<T>(x: T) {}\n";
+    assert_eq!(named(&rust_symbols(BEFORE_PAREN, text)), ["a", "b"]);
+}
+
+#[test]
+fn before_fails_for_a_name_last_on_its_line() {
+    let text = "fn a\n(x: u8) {}\nfn b(x: u8) {}\n";
+    assert_eq!(named(&rust_symbols(BEFORE_PAREN, text)), ["b"]);
+}
+
+#[test]
+fn a_rule_with_both_keys_needs_both_to_hold() {
+    let rules = "[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\nafter = [\"fn\"]\nbefore = [\"<\"]\n";
+    let text = "fn a(x: u8) {}\nfn b<T>(x: T) {}\n";
+    assert_eq!(named(&rust_symbols(rules, text)), ["b"]);
+}
+
+#[test]
+fn the_first_rule_whose_neighbours_hold_is_selected() {
+    let rules = "[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\nbefore = [\"<\"]\n\n[[definition]]\nscope = \"entity.name.function\"\nkind = \"method\"\n";
+    let kinds: Vec<SymbolKind> = rust_symbols(rules, "fn a<T>() {}\nfn b() {}\n")
+        .iter()
+        .map(|s| s.kind)
+        .collect();
+    assert_eq!(kinds, [SymbolKind::Function, SymbolKind::Method]);
 }

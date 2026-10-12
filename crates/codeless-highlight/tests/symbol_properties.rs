@@ -4,7 +4,7 @@
 //! cold pass over the whole text finds.
 
 use codeless_highlight::{
-    Checkpointed, Highlighter, InvalidSymbol, SymbolKind, SymbolRole, SymbolSpan,
+    Checkpointed, Highlighter, InvalidSymbol, Rules, SymbolKind, SymbolRole, SymbolSpan,
     SyntectHighlighter, resolve_language, shipped_rules, validate_symbols,
 };
 use proptest::prelude::*;
@@ -193,6 +193,24 @@ fn chunked_fixture() -> impl Strategy<Value = (usize, Vec<std::ops::Range<usize>
         })
 }
 
+/// The Rust fixture's lines cut into chunks at any lines, the chunks
+/// in any order.
+fn chunked_rust_fixture() -> impl Strategy<Value = Vec<std::ops::Range<usize>>> {
+    let lines = FIXTURES[0].1.lines().count();
+    prop::collection::vec(any::<bool>(), lines - 1).prop_flat_map(move |cuts| {
+        let mut chunks = Vec::new();
+        let mut start = 0;
+        for (line, cut) in cuts.iter().enumerate() {
+            if *cut {
+                chunks.push(start..line + 1);
+                start = line + 1;
+            }
+        }
+        chunks.push(start..lines);
+        Just(chunks).prop_shuffle()
+    })
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
@@ -231,6 +249,66 @@ proptest! {
             }
         }
         lazy.sort_by_key(|s| s.range.start);
+        prop_assert_eq!(lazy, cold);
+    }
+}
+
+/// A rule file whose rules look at both neighbours of a name, most of
+/// them on the base scope, so that many stretches are put to them.
+const NEIGHBOUR_RULES: &str = r#"
+[[definition]]
+scope = "constant.other"
+kind = "constant"
+after = ["const", "static"]
+
+[[reference]]
+scope = "source.rust"
+kind = "function"
+after = ["::", "."]
+before = ["(", "::", ";"]
+
+[[definition]]
+scope = "source.rust"
+kind = "variable"
+after = ["let", "mut"]
+before = ["=", ":"]
+"#;
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// A neighbour is looked for on the same line only, so a rule
+    /// file with `after` and `before` finds through `Checkpointed`, in
+    /// any chunks and any order, what one cold pass finds.
+    #[test]
+    fn checkpointed_neighbour_symbols_equal_a_cold_pass(
+        chunks in chunked_rust_fixture(),
+        interval in 1usize..16,
+    ) {
+        let text = FIXTURES[0].1;
+        let rust = resolve_language("rust").unwrap();
+        let rules = Rules::parse("rules/rust.toml", NEIGHBOUR_RULES).unwrap();
+        let highlighter = SyntectHighlighter::new().with_rules(vec![(rust, rules)]);
+        let cold = highlighter.highlight(rust, text, None).symbols;
+        prop_assert!(cold.iter().any(|s| s.kind == SymbolKind::Constant));
+        prop_assert!(cold.iter().any(|s| s.kind == SymbolKind::Variable));
+        prop_assert!(cold.iter().any(|s| s.kind == SymbolKind::Function));
+
+        let lines: Vec<&str> = text.split('\n').collect();
+        let mut cache = Checkpointed::with_interval(rust, interval);
+        let mut lazy: Vec<SymbolSpan> = Vec::new();
+        for chunk in chunks {
+            let highlighted = cache.highlight_lines(&highlighter, &lines, chunk.clone());
+            for (line, highlighted) in chunk.zip(highlighted) {
+                let start: usize = lines[..line].iter().map(|l| l.len() + 1).sum();
+                lazy.extend(highlighted.symbols.into_iter().map(|s| SymbolSpan {
+                    range: start + s.range.start..start + s.range.end,
+                    ..s
+                }));
+            }
+        }
+        lazy.sort_by_key(|s| s.range.start);
+        prop_assert_eq!(validate_symbols(text, &lazy), Ok(()));
         prop_assert_eq!(lazy, cold);
     }
 }
