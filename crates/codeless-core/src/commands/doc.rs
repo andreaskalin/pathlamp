@@ -455,19 +455,22 @@ fn cancel_highlighting(context: &mut Context<'_, Open>, path: &str) {
 }
 
 /// A source document's outline in the shape of headings: each
-/// definition's name is its text, and its slug once made unique.
+/// definition's name is its text, and its slug once made unique as
+/// github-slugger makes a heading's (`codeless_markdown::outline`): a
+/// slug already handed out gets the first free suffix `-1`, `-2`, …
 fn definitions_as_headings(outline: Outline) -> OutlineResult {
-    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut occurrences: HashMap<String, usize> = HashMap::new();
     let headings = outline
         .symbols
         .into_iter()
         .map(|definition| {
-            let count = seen.entry(definition.name.clone()).or_insert(0);
-            let slug = match *count {
-                0 => definition.name.clone(),
-                n => format!("{}-{n}", definition.name),
-            };
-            *count += 1;
+            let mut slug = definition.name.clone();
+            while occurrences.contains_key(&slug) {
+                let n = occurrences.entry(definition.name.clone()).or_insert(0);
+                *n += 1;
+                slug = format!("{}-{n}", definition.name);
+            }
+            occurrences.insert(slug.clone(), 0);
             OutlineHeading {
                 level: definition.level,
                 slug,
