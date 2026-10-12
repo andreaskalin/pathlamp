@@ -1,7 +1,10 @@
 //! Where `codeless` opens a file: the `+N` and `+/PATTERN` arguments and
 //! the `FILE:LINE[:COL]` form.
 
+use std::path::Path;
+
 use codeless_core::Session;
+use serde_json::json;
 
 /// A place to open at.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,14 +74,43 @@ fn plus_target(arg: &str, spec: &str) -> Result<Target, String> {
     Err(format!("{arg}: expected +LINE or +/PATTERN"))
 }
 
+/// The file and the position `fs.resolve` finds in `file`, when it
+/// names a file that exists.
+fn suffix(session: &mut Session, file: &str) -> Option<(String, Option<Target>)> {
+    let resolved = session
+        .dispatch("fs.resolve", json!({ "target": file, "from": "" }))
+        .ok()?;
+    if resolved["exists"] != json!(true) {
+        return None;
+    }
+    let line = usize::try_from(resolved["pos"]["line"].as_u64()?).ok()?;
+    let col = usize::try_from(resolved["pos"]["col"].as_u64()?).ok()?;
+    Some((
+        resolved["path"].as_str()?.to_owned(),
+        Some(Target::Line { line, col }),
+    ))
+}
+
 impl Request {
     /// The file and the place to open it at. A file that exists under the
     /// name as written is that file; otherwise `fs.resolve` splits a
     /// `:LINE[:COL]` suffix off. The `+` argument wins over a suffix.
-    pub fn locate(self, _session: &mut Session) -> Opening {
-        Opening {
-            path: String::new(),
-            target: None,
+    pub fn locate(self, session: &mut Session) -> Opening {
+        let Request { file, plus } = self;
+        let split = if Path::new(&file).exists() {
+            None
+        } else {
+            suffix(session, &file)
+        };
+        match split {
+            Some((path, suffix)) => Opening {
+                path,
+                target: plus.or(suffix),
+            },
+            None => Opening {
+                path: file,
+                target: plus,
+            },
         }
     }
 }
