@@ -31,6 +31,43 @@ least readable, instead of freezing the viewer.
   covers minified files, generated single-line files and any other
   pathological line without needing to name the cause.
 
+## Adjusted 2026-10-12 (orchestrator, against the code as built; P49)
+
+These rulings replace what the refinement and the criteria say where
+they differ. Highlighting is no longer part of parsing: it is a job in
+core (`crates/codeless-core/src/highlight.rs`) that publishes tokens as
+`doc.progressed`, and `codeless_source::parse` gives every non-empty
+line one `token` span with no class already.
+
+* **Model** (`docs/architecture.md`, approved by Andreas): a `line`
+  block longer than the threshold serialises `"guarded": true`; the
+  field is absent otherwise. Nothing else in the block differs: it
+  still has its one `token` span over the whole line.
+* **Option** `source.long_line_threshold`: bytes, an integer of at
+  least 1, default 20 000. A line is guarded when its text, without
+  the terminator, is longer than the threshold.
+* **Pure crate**: `codeless-source` takes the threshold as a parameter
+  of `parse`; core reads the option when it parses (`doc.parse`,
+  `doc.open`, reload). A change of the option applies to documents
+  parsed afterwards.
+* **The job**: a guarded line of a `source` document, and a line of a
+  markdown code block longer than the threshold, is not given to the
+  highlighter. The highlighter sees an empty line in its place, so its
+  state carries to the next line, and no token is published for the
+  line. `codeless render --color` follows, since it consumes the same
+  job.
+* The criteria read so: "a single unclassified span" is the document's
+  one `token` span plus no tokens from the job for that line;
+  "highlighted normally" is `guarded` absent and tokens from the job
+  inside that line; the wall-clock ceiling is on `doc.parse` and on
+  the job finishing for the 200 000-byte fixture.
+* **Not in this story:** a visual cue in the viewer, and any change to
+  layout. Walk through the result in a terminal with a 200 kB and a
+  5 MB one-line file (`.js`, `.json`), in the viewer and in `render`,
+  and report how long opening, scrolling, `G` and a search take. If
+  the viewer stalls, that is a separate main-loop story: report the
+  numbers, do not fix it here.
+
 ## Acceptance criteria
 
 - [ ] A fixture line at 200,000 bytes (well over the default
@@ -50,7 +87,7 @@ least readable, instead of freezing the viewer.
 
 ## Execution notes
 
-* **Crates:** codeless-source.
+* **Crates:** codeless-model, codeless-source, codeless-config, codeless-core.
 * **Commands:** doc.parse (existing, extended), config.get / config.set
   (existing, for `source.long_line_threshold`).
 * **Depends on:** source-highlighting.

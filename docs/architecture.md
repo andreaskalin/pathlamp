@@ -160,6 +160,7 @@ A document is a tree of **blocks** containing **spans**.
 Document
 ├─ id, kind, path, revision, front_matter?  (source range of a leading --- block; never a block)
 ├─ language?                      (a `source` document's detected language, a lower-case name; absent when none was detected)
+├─ tab_width?                     (the tab width the file's `.editorconfig` gives it, 1 to 16; absent when none does, and the client then uses the option `tabs.width`; P49)
 ├─ text: TextStore                 (the file's content; escaped in JSON, sanitised as raw text)
 └─ blocks: [Block]
      Block { id, kind, source: Range, children | spans | rows }
@@ -196,7 +197,10 @@ Document
   Colours exist only in themes.
 - **A source file is not a fenced code block.** It is a document of
   `line` blocks with `token` spans, with line numbers as a layout
-  option.
+  option. A `line` block longer than the option
+  `source.long_line_threshold` (bytes) has `guarded: true`, absent
+  otherwise: it is never given to the highlighter, and a client can
+  say so without measuring the line (P49).
 
 ### Links come from providers
 
@@ -395,7 +399,8 @@ tier responds. Nothing is downloaded automatically.
 | Serialisation | serde, serde_json, schemars | MIT OR Apache-2.0; MIT |
 | Arguments | clap | MIT OR Apache-2.0 |
 | Config | toml | MIT OR Apache-2.0 |
-| Delimited files | csv | Unlicense OR MIT |
+| Delimited files | csv-core | Unlicense OR MIT |
+| EditorConfig | ec4rs (in `codeless-fs`) | Apache-2.0 |
 | Signals | signal-hook | MIT OR Apache-2.0 |
 | File watching | notify | CC0-1.0 |
 | Width and graphemes | unicode-width, unicode-segmentation | MIT OR Apache-2.0 |

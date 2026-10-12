@@ -32,6 +32,55 @@ without me setting anything.
   project root walked for other purposes; this story reuses that walk
   rather than defining a second notion of "project root".
 
+## Adjusted 2026-10-12 (orchestrator, against the code as built; P49)
+
+These rulings replace what the refinement and the criteria say where
+they differ. Tabs are not expanded by `doc.parse`: the document keeps
+its tabs, and the client's layout expands them
+(`LayoutOptions::tab_width`, 4 today, in `codeless-layout`).
+
+* **Default 4, everywhere** (Andreas, 2026-10-12), not 8. Where a
+  criterion says 8, read 4.
+* **Option** `tabs.width`: an integer from 1 to 16, default 4. It is
+  the tab width of every document a client lays out: source, text and
+  the code blocks of markdown. The viewer and `codeless render` both
+  honour it; a change in a running viewer lays the document out again,
+  as `view.join_lines` does.
+* **Model** (`docs/architecture.md`, approved by Andreas): a document
+  has `tab_width`, serialised only when set. Core sets it when it
+  parses a file (`doc.parse`, `doc.open`, reload) from the file's
+  `.editorconfig`: `tab_width`, else `indent_size` when that is a
+  number. A value outside 1 to 16 is no value. A client uses the
+  document's `tab_width`, else the option.
+* **Where the lookup lives:** `codeless-source` is pure and stays so.
+  `codeless-fs` reads `.editorconfig` with `ec4rs` (the dependency is
+  `codeless-fs`'s; recorded in `THIRD-PARTY.md`; `cargo deny check`
+  passes) and gives core the two properties. The walk upward is
+  EditorConfig's own, ending at `root = true` or the file system's
+  root; it is not cut at the project root, and it is not
+  reimplemented. Standard input and generated documents (directory,
+  results, help) have no lookup. An `.editorconfig` that cannot be
+  read or parsed is as if absent: no error, no message.
+* **Charset:** with `charset = latin1` core decodes the file's bytes as
+  ISO 8859-1 (each byte is its code point; `codeless-text` gets the
+  pure constructor); offsets are into the decoded text, as
+  `docs/architecture.md` (Positions) says already. `utf-8`,
+  `utf-8-bom` and no charset decode as today. `utf-16be` and
+  `utf-16le` are not read: the file decodes as today (out of scope,
+  noted in the user documentation).
+* Criterion 4 is checked with `codeless --set tabs.width=4 ...` or a
+  `run --batch`: one `codeless run` is one transient core.
+* **Stability:** with no `.editorconfig` and the option unset, every
+  existing snapshot is unchanged. A file without tabs is drawn the
+  same whatever the width. Walk through in a terminal: a Go file and a
+  Makefile with tabs, with and without an `.editorconfig`, the column
+  cursor and a mouse selection across tabs at width 2 and 8, and
+  `config.set name=tabs.width value=8` through `ctl` in a running
+  viewer.
+* User documentation: `docs/configuration.md` (the two options of this
+  milestone that exist by then, and what `.editorconfig` gives).
+* Model: opus (five crates, one model field).
+
 ## Acceptance criteria
 
 - [ ] A fixture project with a `.editorconfig` setting `tab_width = 2`
@@ -52,7 +101,7 @@ without me setting anything.
 
 ## Execution notes
 
-* **Crates:** codeless-source, codeless-text.
+* **Crates:** codeless-fs, codeless-text, codeless-model, codeless-config, codeless-core, codeless-layout (read), codeless-tui, codeless (render).
 * **Commands:** doc.parse (existing, extended: tab width applied to
   `source` documents), config.get / config.set (existing, for
   `tabs.width`).
