@@ -7,12 +7,10 @@
 //!
 //! # Language names
 //!
-//! A name is lower case. For the languages the highlighter knows (`rust`,
-//! `python`, `javascript`, `typescript`, `shell`, `c`, `cpp`, `go`,
-//! `ruby`, `java`, `json`, `toml`, `yaml`, `html`, `css`, `sql`, `diff`)
-//! it is the highlighter's own canonical id. The other names (`php`,
-//! `dockerfile`, `makefile`, ...) are the common name of the language, which
-//! the highlighter may or may not know.
+//! A name is lower case, and for every language the highlighter has a
+//! syntax for it is the highlighter's own canonical id. A few names
+//! (`powershell`) are the common name of a language the highlighter has
+//! no syntax for: such a file is shown in plain text.
 //!
 //! # Lines
 //!
