@@ -75,9 +75,10 @@ pub struct Size {
 type Relayout = Box<dyn Fn(usize, &LayoutOptions) -> (Layout, usize) + Send>;
 
 /// Lays out the record view of the table row a line is on: the id of
-/// the line's block, its source line (from 1) and the width in columns.
-/// `None` when the block is not a table.
-type RecordLayout = Box<dyn Fn(&str, usize, usize) -> Option<RecordRow> + Send>;
+/// the line's block, its source line (from 1), the width in columns
+/// and the columns between tab stops. `None` when the block is not a
+/// table.
+type RecordLayout = Box<dyn Fn(&str, usize, usize, usize) -> Option<RecordRow> + Send>;
 
 /// The record view of one table row.
 struct RecordRow {
@@ -130,31 +131,36 @@ macro_rules! show_document {
                 Some((link.id.clone(), uri))
             })
             .collect();
-        $view.record_layout = Some(Box::new(move |block: &str, line: usize, width: usize| {
-            let mut stack: Vec<_> = document.blocks.iter().collect();
-            let table = loop {
-                let found = stack.pop()?;
-                if found.id == block {
-                    break found;
+        $view.record_layout = Some(Box::new(
+            move |block: &str, line: usize, width: usize, tab_width: usize| {
+                let mut stack: Vec<_> = document.blocks.iter().collect();
+                let table = loop {
+                    let found = stack.pop()?;
+                    if found.id == block {
+                        break found;
+                    }
+                    stack.extend(found.children.iter());
+                };
+                if table.rows.is_empty() {
+                    return None;
                 }
-                stack.extend(found.children.iter());
-            };
-            if table.rows.is_empty() {
-                return None;
-            }
-            let row = line
-                .saturating_sub(table.source.start.line + 1)
-                .min(table.rows.len() - 1);
-            let layout = codeless_layout::layout_record(
-                &document,
-                block,
-                row,
-                width,
-                &LayoutOptions::default(),
-                glyphs,
-            );
-            Some(RecordRow { row, layout })
-        }));
+                let row = line
+                    .saturating_sub(table.source.start.line + 1)
+                    .min(table.rows.len() - 1);
+                let layout = codeless_layout::layout_record(
+                    &document,
+                    block,
+                    row,
+                    width,
+                    &LayoutOptions {
+                        tab_width,
+                        ..LayoutOptions::default()
+                    },
+                    glyphs,
+                );
+                Some(RecordRow { row, layout })
+            },
+        ));
     }};
 }
 
@@ -268,7 +274,12 @@ impl DocView {
     /// the cursor's line is not in a table.
     fn record_row(&self) -> Option<RecordRow> {
         let line = self.layout.lines.get(self.cursor)?;
-        (self.record_layout.as_ref()?)(&line.block, line.source.start.line, self.width)
+        (self.record_layout.as_ref()?)(
+            &line.block,
+            line.source.start.line,
+            self.width,
+            self.tab_width(),
+        )
     }
 
     /// The layout of the record view, when it is on and the cursor is in
