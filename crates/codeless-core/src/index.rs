@@ -9,7 +9,9 @@
 //! parses a source file, so that a line too long to highlight is
 //! skipped here as it is there, and put to the symbol source. A file
 //! with no language the source covers has an entry with no symbols,
-//! so it is not read again either. Every [`PROGRESS_INTERVAL`] files
+//! so it is not read again either; a file that cannot be read has no
+//! entry, so the next job tries it again, and counts among the job's
+//! `files`, which are those walked. Every [`PROGRESS_INTERVAL`] files
 //! the worker publishes `sym.progressed` with the files and symbols so
 //! far; between files it looks for cancellation.
 //!
@@ -205,19 +207,21 @@ impl Plan<'_> {
         let files = codeless_fs::walk(self.root, WalkOptions::default());
         for (at, file) in files.iter().enumerate() {
             cancelled(worker)?;
+            let path = file.to_string_lossy();
+            // A file that cannot be read now has no entry: the next
+            // job tries it again.
             let Ok(metadata) = fs::metadata(file) else {
                 continue;
             };
-            let path = file.to_string_lossy();
             let stamp = Stamp::of(&metadata);
             let entry = match known.and_then(|known| known.file(&path)) {
                 Some(entry) if entry.stamp == stamp => {
                     cached += 1;
                     entry.clone()
                 }
-                _ => FileEntry {
-                    stamp,
-                    symbols: self.extract(&path),
+                _ => match self.extract(&path) {
+                    Some(symbols) => FileEntry { stamp, symbols },
+                    None => continue,
                 },
             };
             symbols += entry.symbols.len();
@@ -236,29 +240,25 @@ impl Plan<'_> {
         }
         let result = json!({
             "root": self.root.to_string_lossy(),
-            "files": index.file_count(),
+            "files": files.len(),
             "symbols": symbols,
             "cached": cached,
         });
         Ok((result, index))
     }
 
-    /// The symbols of the file at `path`: none for a file that cannot
-    /// be read, has no language, or one the source does not cover.
-    fn extract(&self, path: &str) -> Vec<Symbol> {
-        let Ok(bytes) = fs::read(path) else {
-            return Vec::new();
-        };
-        let text = TextStore::from_bytes(&bytes);
+    /// The symbols of the file at `path`: none for a file with no
+    /// language, or one the source does not cover; `None` for a file
+    /// that cannot be read.
+    fn extract(&self, path: &str) -> Option<Vec<Symbol>> {
+        let text = TextStore::from_bytes(&fs::read(path).ok()?);
         if codeless_source::detect_language(path, text.text()).is_none() {
-            return Vec::new();
+            return Some(Vec::new());
         }
         let document = codeless_source::parse(path, text, self.threshold);
         let language = document.language.as_deref().unwrap_or_default();
-        self.source
-            .symbols(language, &unguarded(&document))
-            .map(|spans| located(path, &document.text, spans))
-            .unwrap_or_default()
+        let spans = self.source.symbols(language, &unguarded(&document));
+        Some(spans.map_or_else(Vec::new, |spans| located(path, &document.text, spans)))
     }
 }
 
