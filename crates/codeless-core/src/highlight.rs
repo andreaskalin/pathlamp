@@ -48,7 +48,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use codeless_command::{Error, Registry};
+use codeless_command::{Bus, Error, Registry};
 use codeless_highlight::{
     CHECKPOINT_INTERVAL, Checkpointed, HighlightedLine, Highlighter, LanguageId,
     SyntectHighlighter, chunk_lines, resolve_language, shipped_rule_files, shipped_rules,
@@ -59,7 +59,7 @@ use serde_json::{Value, json};
 
 use crate::commands::Open;
 use crate::config_files::ConfigLoad;
-use crate::jobs::{Handle, Jobs, Worker, number};
+use crate::jobs::{Done, Handle, Jobs, Work, Worker, number};
 use crate::symbols::{Outline, Source, Symbols};
 
 /// The command a highlighting job reports.
@@ -68,7 +68,6 @@ const COMMAND: &str = "doc.highlight";
 /// The session's highlighting: its highlighter, loaded on first use,
 /// the job running for each document, and the symbols the finished
 /// jobs extracted.
-#[derive(Default)]
 pub(crate) struct Highlights {
     highlighter: Arc<OnceLock<SyntectHighlighter>>,
     running: HashMap<String, Running>,
@@ -79,6 +78,8 @@ pub(crate) struct Highlights {
     /// Called by every worker before it highlights anything
     /// ([`Session::hold_highlighting`](crate::Session::hold_highlighting)).
     hold: Option<Hold>,
+    /// Where a collected job's `sym.upgraded` is published.
+    bus: Bus,
 }
 
 /// What a test holds a highlighting job with.
@@ -130,87 +131,157 @@ pub(crate) fn start(
         .map_or(ConfigLoad::DEFAULT_LONG_LINE_THRESHOLD, |config| {
             config.long_line_threshold()
         });
-    let bus = registry.bus().clone();
-    let highlights = registry
+    let plan = registry
         .state_mut::<Highlights>()
-        .expect("the highlighting slot is inserted at registration");
-    let stopped = highlights.stop(&document.path);
-    let highlighter = Arc::clone(&highlights.highlighter);
-    let hold = highlights.hold.clone();
-    let live = Arc::new(Mutex::new(true));
-    let path = document.path.clone();
-    // A `source` document's symbols go to the store when the job is
-    // collected; no other kind has any.
-    let extracted = (document.kind == DocumentKind::Source).then(|| Arc::new(Mutex::new(None)));
-    let done = extracted.clone().map(|extracted| {
-        let symbols = Arc::clone(&highlights.symbols);
-        let path = path.clone();
-        let revision = document.revision;
-        move || {
-            let extracted: Option<Extracted> =
-                extracted.lock().unwrap_or_else(|e| e.into_inner()).take();
-            let Some(extracted) = extracted else {
-                return;
-            };
-            symbols.lock().unwrap_or_else(|e| e.into_inner()).store(
-                &path,
-                revision,
-                extracted.symbols,
-            );
-            bus.publish(
-                "sym.upgraded",
-                json!({
-                    "command": "sym.outline",
-                    "query": {"path": path},
-                    "result": extracted.outline,
-                }),
-            );
-        }
-    });
-    let work = {
-        let live = Arc::clone(&live);
-        move |worker: &Worker| {
-            if let Some(hold) = hold {
-                hold();
-            }
-            let highlighter = highlighter.get_or_init(load);
-            let (result, symbols) =
-                run(highlighter, &document, threshold, viewport, worker, &live)?;
-            if let Some(extracted) = extracted {
-                let outline = Outline::complete(&symbols, symbol_source(&document));
-                *extracted.lock().unwrap_or_else(|e| e.into_inner()) = Some(Extracted {
-                    symbols,
-                    outline: serde_json::to_value(outline).expect("an outline serialises"),
-                });
-            }
-            Ok(result)
-        }
-    };
-    let jobs = registry
-        .state_mut::<Jobs>()
-        .expect("the jobs slot is inserted at registration");
-    if let Some(n) = stopped {
-        jobs.cancel(n);
-    }
-    let handle = jobs.spawn(COMMAND, Box::new(work));
-    if let (Some(done), Some(n)) = (done, number(&handle.job)) {
-        jobs.when_done(n, Box::new(done));
-    }
+        .expect("the highlighting slot is inserted at registration")
+        .plan(document, threshold, viewport);
+    let (handle, started) = plan.spawn(
+        registry
+            .state_mut::<Jobs>()
+            .expect("the jobs slot is inserted at registration"),
+    );
     registry
         .state_mut::<Highlights>()
         .expect("the highlighting slot is inserted at registration")
-        .running
-        .insert(
-            path,
-            Running {
-                job: handle.job.clone(),
-                live,
-            },
-        );
+        .started(started);
     Ok(handle)
 }
 
+/// A highlighting job that [`Highlights::plan`] planned and nothing has
+/// started yet.
+pub(crate) struct Plan {
+    path: String,
+    /// The job that was highlighting the document, to cancel.
+    stopped: Option<u64>,
+    work: Work,
+    done: Option<Done>,
+    live: Arc<Mutex<bool>>,
+}
+
+/// A highlighting job that runs, for [`Highlights::started`].
+pub(crate) struct Started {
+    path: String,
+    running: Running,
+}
+
+impl Plan {
+    /// Starts the job in `jobs`, cancelling the one it replaces.
+    pub(crate) fn spawn(self, jobs: &mut Jobs) -> (Handle, Started) {
+        if let Some(n) = self.stopped {
+            jobs.cancel(n);
+        }
+        let handle = jobs.spawn(COMMAND, self.work);
+        if let (Some(done), Some(n)) = (self.done, number(&handle.job)) {
+            jobs.when_done(n, done);
+        }
+        let started = Started {
+            path: self.path,
+            running: Running {
+                job: handle.job.clone(),
+                live: self.live,
+            },
+        };
+        (handle, started)
+    }
+}
+
 impl Highlights {
+    /// The highlighting of a session that publishes on `bus`.
+    pub(crate) fn new(bus: Bus) -> Self {
+        Highlights {
+            highlighter: Arc::default(),
+            running: HashMap::new(),
+            symbols: Arc::default(),
+            hold: None,
+            bus,
+        }
+    }
+
+    /// Plans the highlighting of `document`, nearest the 1-based
+    /// document lines `viewport` first, and stops the job already
+    /// highlighting it. The caller starts the plan with [`Plan::spawn`]
+    /// and reports it with [`started`](Highlights::started): the jobs
+    /// are another slot of the session.
+    pub(crate) fn plan(
+        &mut self,
+        document: Document,
+        threshold: usize,
+        viewport: Option<Range<usize>>,
+    ) -> Plan {
+        let stopped = self.stop(&document.path);
+        let highlighter = Arc::clone(&self.highlighter);
+        let hold = self.hold.clone();
+        let live = Arc::new(Mutex::new(true));
+        let path = document.path.clone();
+        // A `source` document's symbols go to the store when the job is
+        // collected; no other kind has any.
+        let extracted = (document.kind == DocumentKind::Source).then(|| Arc::new(Mutex::new(None)));
+        let done = extracted.clone().map(|extracted| {
+            let symbols = Arc::clone(&self.symbols);
+            let bus = self.bus.clone();
+            let path = path.clone();
+            let revision = document.revision;
+            let done: Done = Box::new(move || {
+                let extracted: Option<Extracted> =
+                    extracted.lock().unwrap_or_else(|e| e.into_inner()).take();
+                let Some(extracted) = extracted else {
+                    return;
+                };
+                symbols.lock().unwrap_or_else(|e| e.into_inner()).store(
+                    &path,
+                    revision,
+                    extracted.symbols,
+                );
+                bus.publish(
+                    "sym.upgraded",
+                    json!({
+                        "command": "sym.outline",
+                        "query": {"path": path},
+                        "result": extracted.outline,
+                    }),
+                );
+            });
+            done
+        });
+        let work = {
+            let live = Arc::clone(&live);
+            move |worker: &Worker| {
+                if let Some(hold) = hold {
+                    hold();
+                }
+                let highlighter = highlighter.get_or_init(load);
+                let (result, symbols) =
+                    run(highlighter, &document, threshold, viewport, worker, &live)?;
+                if let Some(extracted) = extracted {
+                    let outline = Outline::complete(&symbols, symbol_source(&document));
+                    *extracted.lock().unwrap_or_else(|e| e.into_inner()) = Some(Extracted {
+                        symbols,
+                        outline: serde_json::to_value(outline).expect("an outline serialises"),
+                    });
+                }
+                Ok(result)
+            }
+        };
+        Plan {
+            path,
+            stopped,
+            work: Box::new(work),
+            done,
+            live,
+        }
+    }
+
+    /// The job `started` runs is the one highlighting its document.
+    pub(crate) fn started(&mut self, started: Started) {
+        self.running.insert(started.path, started.running);
+    }
+
+    /// The number of the job last started for the document at `path`
+    /// and not stopped since; it may have finished.
+    pub(crate) fn job(&self, path: &str) -> Option<u64> {
+        number(&self.running.get(path)?.job)
+    }
+
     /// Stops the highlighting of the document at `path`, if any: its
     /// worker publishes nothing more. Returns the job's number, for the
     /// caller to cancel it in [`Jobs`].
@@ -238,10 +309,12 @@ impl Highlights {
 
     /// The outline of the open `source` document at `path` as the
     /// highlighting job of its `revision` extracted it; empty and not
-    /// complete until that job has been collected.
+    /// complete until that job has been collected. A document no
+    /// symbol source reads has none to wait for: empty and complete.
     pub(crate) fn outline(&self, path: &str, revision: u64, source: Source) -> Outline {
         match self.symbols().of(path, revision) {
             Some(symbols) => Outline::complete(symbols, source),
+            None if source == Source::None => Outline::complete(&[], source),
             None => Outline::pending(source),
         }
     }

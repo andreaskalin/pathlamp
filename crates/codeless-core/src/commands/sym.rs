@@ -63,7 +63,11 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
     });
     Ok(match (open_source, path) {
         (Some((path, revision, source)), _) => {
-            Asked::Source(highlights(context).outline(&path, revision, source))
+            let outline = highlights(context).outline(&path, revision, source);
+            if !outline.complete {
+                extract(context, &path);
+            }
+            Asked::Source(outline)
         }
         (None, None) => Asked::Other(None),
         (None, Some(path)) => {
@@ -75,6 +79,24 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
             }
         }
     })
+}
+
+/// Has the symbols of the open document at `path` extracted, for an
+/// outline that was asked for before they were: starts the document's
+/// highlighting job, unless one is running. Whoever asked hears
+/// `sym.upgraded` when the main loop collects it.
+fn extract(context: &mut Context<'_, Open>, path: &str) {
+    let running = highlights(context).job(path);
+    if running.is_some_and(|job| jobs(context).table().state(job) == Some(State::Running)) {
+        return;
+    }
+    let Some(document) = context.state_mut().get(path).cloned() else {
+        return;
+    };
+    let threshold = long_line_threshold(context);
+    let plan = highlights(context).plan(document, threshold, None);
+    let (_, started) = plan.spawn(jobs(context));
+    highlights(context).started(started);
 }
 
 fn highlights<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Highlights {

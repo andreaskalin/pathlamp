@@ -179,7 +179,7 @@ struct LinkEntry {
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     let bus = registry.bus().clone();
     registry.insert_state(Open::default())?;
-    registry.insert_state(Highlights::default())?;
+    registry.insert_state(Highlights::new(bus.clone()))?;
     registry.register_with_context(
         CommandSpec::new(
             "doc.parse",
