@@ -33,12 +33,26 @@ struct CopyParams {
 }
 
 /// What `clip.copy` reports.
-#[derive(Serialize, JsonSchema)]
+#[derive(Debug, Serialize, JsonSchema)]
 struct Sent {
     /// Bytes of text sent.
     bytes: usize,
     /// Whether the text was cut to fit.
     truncated: bool,
+    /// With `osc52+native`: the leg that failed while the other went.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    failed: Option<Failed>,
+}
+
+/// A leg of a double copy that did not go while the other did.
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
+struct Failed {
+    /// The leg: `osc52` or `native`.
+    mechanism: &'static str,
+    /// The error kind the leg would have been as a mechanism of its own.
+    kind: String,
+    /// That error's message.
+    message: String,
 }
 
 /// What `clip.policy` reports.
@@ -87,6 +101,7 @@ fn policy(config: &ConfigLoad) -> Policy {
 enum Resolved {
     Osc52,
     Native,
+    Osc52Native,
     Command(String),
     Off,
 }
@@ -96,6 +111,7 @@ impl Resolved {
         match self {
             Resolved::Osc52 => "osc52",
             Resolved::Native => "native",
+            Resolved::Osc52Native => todo!("osc52+native"),
             Resolved::Command(_) => "command",
             Resolved::Off => "off",
         }
@@ -190,7 +206,11 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
         }
         Resolved::Osc52 => {
             return clipboard::copy(text, truncate)
-                .map(|Copied { bytes, truncated }| Sent { bytes, truncated })
+                .map(|Copied { bytes, truncated }| Sent {
+                    bytes,
+                    truncated,
+                    failed: None,
+                })
                 .map_err(clip_error);
         }
         _ => clipboard::fit(text, truncate).map_err(clip_error)?,
@@ -202,6 +222,7 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
                 .map(|_| Sent {
                     bytes: sent.len(),
                     truncated: sent.len() < text.len(),
+                    failed: None,
                 })
                 .map_err(native_error)
         }
@@ -209,10 +230,21 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
             .map(|()| Sent {
                 bytes: sent.len(),
                 truncated: sent.len() < text.len(),
+                failed: None,
             })
             .map_err(command_error),
+        Resolved::Osc52Native => todo!("osc52+native"),
         Resolved::Osc52 | Resolved::Off => unreachable!("handled above"),
     }
+}
+
+/// The outcome of a copy that went both ways, from what each leg gave.
+fn both_ways(
+    osc52: Result<(), Error>,
+    native: Result<(), Error>,
+    sent: Sent,
+) -> Result<Sent, Error> {
+    todo!("osc52+native")
 }
 
 fn native_error(error: NativeError) -> Error {
@@ -291,8 +323,114 @@ mod tests {
         assert_eq!(resolve(&Policy::Auto, &signals(false)), Resolved::Native);
     }
 
+    fn mux(display: bool) -> Signals {
+        Signals {
+            zellij: Some("0".to_owned()),
+            display: display.then(|| ":0".to_owned()),
+            ..signals(false)
+        }
+    }
+
+    #[test]
+    fn auto_in_a_multiplexer_includes_osc52() {
+        assert_eq!(resolve(&Policy::Auto, &mux(true)), Resolved::Osc52Native);
+        assert_eq!(resolve(&Policy::Auto, &mux(false)), Resolved::Osc52);
+    }
+
+    #[test]
+    fn the_named_policy_is_both_ways_in_every_environment() {
+        let remote = signals(true);
+        for s in [signals(false), remote, mux(true), mux(false)] {
+            assert_eq!(resolve(&Policy::Osc52Native, &s), Resolved::Osc52Native);
+        }
+    }
+
+    #[test]
+    fn explicit_policies_resolve_to_their_own_mechanism_in_any_environment() {
+        let some = |on: bool| on.then(|| "x".to_owned());
+        for bits in 0..128u8 {
+            let s = Signals {
+                os: Os::Unix,
+                ssh_connection: some(bits & 1 != 0),
+                ssh_tty: some(bits & 2 != 0),
+                display: some(bits & 4 != 0),
+                wayland_display: some(bits & 8 != 0),
+                zellij: some(bits & 16 != 0),
+                tmux: some(bits & 32 != 0),
+                sty: some(bits & 64 != 0),
+            };
+            assert_eq!(resolve(&Policy::Osc52, &s), Resolved::Osc52, "{bits:07b}");
+            assert_eq!(resolve(&Policy::Native, &s), Resolved::Native, "{bits:07b}");
+            assert_eq!(resolve(&Policy::Off, &s), Resolved::Off, "{bits:07b}");
+            assert_eq!(
+                resolve(&Policy::Osc52Native, &s),
+                Resolved::Osc52Native,
+                "{bits:07b}"
+            );
+        }
+    }
+
+    fn sent() -> Sent {
+        Sent {
+            bytes: 5,
+            truncated: false,
+            failed: None,
+        }
+    }
+
+    fn no_terminal() -> Error {
+        Error::no_client("term.no_terminal", "no terminal is entered")
+    }
+
+    fn native_missing() -> Error {
+        Error::unavailable("clip.native_missing", "no native clipboard program")
+    }
+
+    #[test]
+    fn both_legs_going_is_a_plain_success() {
+        let result = both_ways(Ok(()), Ok(()), sent()).unwrap();
+        assert_eq!(result.failed, None);
+        assert_eq!(result.bytes, 5);
+    }
+
+    #[test]
+    fn the_native_leg_failing_while_osc52_went_is_reported_not_an_error() {
+        let result = both_ways(Ok(()), Err(native_missing()), sent()).unwrap();
+        assert_eq!(
+            result.failed,
+            Some(Failed {
+                mechanism: "native",
+                kind: "clip.native_missing".to_owned(),
+                message: "no native clipboard program".to_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn the_osc52_leg_failing_while_native_went_is_reported_not_an_error() {
+        let result = both_ways(Err(no_terminal()), Ok(()), sent()).unwrap();
+        let failed = result.failed.unwrap();
+        assert_eq!(failed.mechanism, "osc52");
+        assert_eq!(failed.kind, "term.no_terminal");
+    }
+
+    #[test]
+    fn both_legs_failing_is_the_osc52_error_with_the_native_one_in_data() {
+        let error = both_ways(Err(no_terminal()), Err(native_missing()), sent()).unwrap_err();
+        assert_eq!(error.code(), no_terminal().code());
+        assert_eq!(error.kind(), "term.no_terminal");
+        assert_eq!(
+            error.data("native"),
+            Some(&json!({
+                "kind": "clip.native_missing",
+                "message": "no native clipboard program"
+            }))
+        );
+    }
+
     #[test]
     fn mechanisms_are_named_for_the_report() {
+        assert_eq!(Resolved::Osc52Native.name(), "osc52+native");
         assert_eq!(Resolved::Osc52.name(), "osc52");
         assert_eq!(Resolved::Native.name(), "native");
         assert_eq!(Resolved::Command(String::new()).name(), "command");
