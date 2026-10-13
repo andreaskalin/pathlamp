@@ -364,3 +364,25 @@ fn in_a_headless_session_sym_index_is_a_job_that_reports_progress_then_finishes(
     assert_eq!(again["cached"], 60);
     assert_eq!(sandbox.cache_files("xdg-cache").len(), 1);
 }
+
+#[test]
+fn a_headless_session_leaves_the_cache_to_the_job_and_then_takes_every_file_from_it() {
+    let sandbox = project();
+    sandbox.run(&["sym.index", "--wait"]);
+    let server = Server::start(&sandbox);
+    let mut caller = server.connect();
+    assert_eq!(
+        caller.result("sym.search", json!({"name": "dispatch"})),
+        json!({"symbols": [], "complete": false}),
+        "the session's loop does not read the cache"
+    );
+    let indexed =
+        sandbox.result(&mut sandbox.codeless(&["ctl", "--session", "t1", "sym.index", "--wait"]));
+    assert_eq!(indexed["cached"], 4);
+    let search = caller.result("sym.search", json!({"name": "dispatch"}));
+    assert_eq!(search["complete"], true);
+    assert_eq!(
+        found(&sandbox, &search),
+        ["src/main.rs:1 dispatch", "tools/run.py:1 dispatch"]
+    );
+}

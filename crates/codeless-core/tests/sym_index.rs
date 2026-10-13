@@ -590,6 +590,35 @@ fn a_session_with_no_index_answers_from_the_cache_of_the_current_documents_proje
 }
 
 #[test]
+fn a_session_with_a_main_loop_never_reads_the_cache_to_answer_a_search() {
+    let scratch = Scratch::new("looped");
+    let root = project(&scratch);
+    fs::create_dir(root.join(".git")).unwrap();
+    index_root(&mut scratch.session(), &root);
+    let mut session = scratch.session();
+    // What a main loop does when it takes a session: reading a cache
+    // of any size in a command would hold the loop up.
+    session.set_job_waker(|| {});
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": scratch.path("tools/run.py")}),
+    );
+    assert_eq!(
+        search(&mut session, json!({"name": "dispatch"})),
+        json!({"symbols": [], "complete": false})
+    );
+    assert_eq!(
+        index(&mut session, json!({}))["cached"],
+        4,
+        "the job reads it"
+    );
+    let result = search(&mut session, json!({"name": "dispatch"}));
+    assert_eq!(result["complete"], true);
+    assert_eq!(result["symbols"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn without_a_path_the_project_of_the_current_document_is_indexed() {
     let scratch = Scratch::new("default-root");
     let root = project(&scratch);
