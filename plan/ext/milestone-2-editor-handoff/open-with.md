@@ -19,7 +19,11 @@ and source code.
   dispatcher rather than depending on `codeless-fs` directly (composition
   across domains happens in `codeless-core`, `docs/architecture.md`,
   Crates: "Rules"); example rules: `[open_with.image] run =
-  "xdg-open"`, `[open_with.pdf] run = "xdg-open"`.
+  "xdg-open"`, `[open_with.pdf] run = "xdg-open"`. The opener differs
+  by platform: `xdg-open` on Linux and the BSDs, `open` on macOS
+  (`open -W` waits, for a `foreground` rule). The documentation's
+  examples show both, so a reader on a Mac is not sent to a program
+  that does not exist there.
 * A file kind with no configured rule returns error 1003 ("not
   permitted": binary file), unchanged from what happens today when
   codeless is asked to view an unclassified binary.
