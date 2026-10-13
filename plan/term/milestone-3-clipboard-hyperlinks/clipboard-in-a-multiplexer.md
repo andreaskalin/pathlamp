@@ -138,9 +138,19 @@ session, and mostly works for anyone else's setup too.
   and does not fall back"; as a `failed.message` it reads oddly but is
   the message that leg has alone, as the story defines.
 
+## State 2026-10-13: merged, waits for the real-chain check
+
+Verified by the orchestrator: red check 3 of 3, `cargo xtask ci`,
+stress 10 of 10, mutants on the diff 28 (21 caught, 7 not viable), and
+a walk through with a fake `xclip` (`native` locally; `osc52+native`
+with `ZELLIJ` or `TMUX` and a display; `osc52` over ssh; `V y` in the
+viewer under `ZELLIJ=0` says "copied 14 bytes" and the program had the
+text). The story's box in the milestone is ticked when Andreas has
+run the last criterion.
+
 ## Acceptance criteria
 
-- [ ] `resolve` as a pure function of a `Signals` value, a table:
+- [x] `resolve` as a pure function of a `Signals` value, a table:
       plain local with a display → `native`; `SSH_TTY` set → `osc52`;
       et as simulated (no ssh variables, no display) → `osc52`;
       zellij local with a display → `osc52+native`; zellij with ssh
@@ -149,12 +159,12 @@ session, and mostly works for anyone else's setup too.
       `osc52+native`, macOS outside one → `native`; zellij with no
       display on a Unix → `osc52`; every variable set to the empty
       string is the plain-local row.
-- [ ] Property test: for any environment (each operating system, each
+- [x] Property test: for any environment (each operating system, each
       variable absent, empty or some text) the explicit policies
       resolve to their own mechanism; `auto` inside a multiplexer
       always includes OSC 52 (`osc52` or `osc52+native`); outside one
       it is what the rule of 2026-10-10 gives.
-- [ ] `clip.copy` through `dispatch` with the policy `osc52+native`,
+- [x] `clip.copy` through `dispatch` with the policy `osc52+native`,
       the native program faked as `clip_native.rs` fakes it (a script
       on a scratch `PATH` that records its stdin), `DISPLAY` set: in a
       session with the terminal entered, the OSC 52 bytes are written
@@ -164,20 +174,20 @@ session, and mostly works for anyone else's setup too.
       headless session with the fake: success, `failed` is `osc52` /
       `term.no_terminal`; with none: 1006 `term.no_terminal` with
       `data.native.kind` `clip.native_missing`.
-- [ ] Above the cap, `osc52+native` is 1003 and neither leg sends;
+- [x] Above the cap, `osc52+native` is 1003 and neither leg sends;
       with `truncate=true` both get the same 74 994 bytes and the
       result says so.
-- [ ] `clip.policy` under `auto` with `ZELLIJ` and `DISPLAY` set
+- [x] `clip.policy` under `auto` with `ZELLIJ` and `DISPLAY` set
       reports `mechanism: "osc52+native"`; `policy=osc52+native` is
       accepted and `config.get name=clipboard` gives it; `policy=osc52`
       in the same environment reports `osc52` and copies one way.
-- [ ] Black box on a PTY (`crates/codeless/tests/clip_policy.rs`'s
+- [x] Black box on a PTY (`crates/codeless/tests/clip_policy.rs`'s
       harness): the viewer started with `ZELLIJ=0`, `DISPLAY=:0`, a
       `PATH` holding a fake `xclip` and the policy `auto`; `ctl
       clip.copy text=hello` makes the harness see exactly one OSC 52
       sequence with `c` and the base64 of `hello`, and the fake's
       stdin file holds `hello`.
-- [ ] Stability: the tests of osc52, clipboard-policy and
+- [x] Stability: the tests of osc52, clipboard-policy and
       native-clipboard pass with no change but the multiplexer
       variables removed from their environment; `sel.yank` passes
       `failed` through as it passes `bytes` and `truncated`.
