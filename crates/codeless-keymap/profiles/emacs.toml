@@ -51,6 +51,8 @@ document = [
     ["#", "config.toggle name=view.line_numbers"],
     ["o", "hints.show"],
     ["enter", "view.follow"],
+    ["D", "sym.definition"],
+    ["alt-.", "sym.definition"],
     ["l", "nav.back"],
     ["L", "nav.forward"],
     ["t", "pane.toggle name=toc"],

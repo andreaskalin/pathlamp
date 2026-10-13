@@ -36,6 +36,7 @@ document = [
     ["#", "config.toggle name=view.line_numbers"],
     ["f", "hints.show"],
     ["enter", "view.follow"],
+    ["g d", "sym.definition"],
     ["H", "nav.back"],
     ["L", "nav.forward"],
     ["ctrl-o", "nav.back"],
