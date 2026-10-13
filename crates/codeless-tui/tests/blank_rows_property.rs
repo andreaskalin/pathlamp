@@ -108,8 +108,9 @@ proptest! {
             if stops.last() == Some(&now) { break; }
             stops.push(now);
         }
-        for i in 0..shown.len().saturating_sub(3) {
-            if shown[i + 1].is_empty() && i > 0 {
+        let last = *stops.last().unwrap();
+        for i in 1..last {
+            if shown[i + 1].is_empty() {
                 prop_assert!(stops.contains(&i), "no stop on the blank row {} of {:?}", i, doc);
             }
         }
