@@ -441,3 +441,120 @@ fn removing_the_users_file_and_reloading_brings_the_shipped_rules_back() {
     call(&mut session, "config.reload", json!({}));
     assert_eq!(outline(&mut session, &fixture("code/symbols.rs")).len(), 12);
 }
+
+/// The highlighting jobs `job.list` has, as `(job, state)`.
+fn highlighting(session: &mut Session) -> Vec<(String, String)> {
+    call(session, "job.list", json!({}))["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|j| j["command"] == "doc.highlight")
+        .map(|j| {
+            (
+                j["job"].as_str().unwrap().to_owned(),
+                j["state"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// A session with the Rust fixture open and its outline made once.
+fn outlined(config: &Config) -> (Session, Receiver<Event>, String) {
+    let mut session = config.session();
+    let events = session.registry().bus().subscribe("sym.upgraded");
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": fixture("code/symbols.rs")}),
+    );
+    call(&mut session, "sym.outline", json!({}));
+    let first = newest_job(&mut session, &[]);
+    session
+        .wait_job(&first, Some(Duration::from_secs(30)))
+        .unwrap();
+    assert_eq!(upgrades(&events), 1);
+    (session, events, first)
+}
+
+#[test]
+fn config_reload_with_a_changed_file_starts_the_highlighting_job_of_the_open_document_unasked() {
+    let config = Config::new("reload-unasked");
+    let (mut session, events, first) = outlined(&config);
+
+    config.rules("rust", FUNCTIONS_ONLY);
+    call(&mut session, "config.reload", json!({}));
+    let second = newest_job(&mut session, &[first]);
+    session
+        .wait_job(&second, Some(Duration::from_secs(30)))
+        .unwrap();
+    assert_eq!(
+        upgrades(&events),
+        1,
+        "sym.upgraded came once, with no outline asked for"
+    );
+
+    let outline = call(&mut session, "doc.outline", json!({}));
+    assert_eq!(outline["complete"], true);
+    let names: Vec<&str> = outline["headings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["area", "new", "norm", "scaled", "total", "main"]);
+    assert_eq!(
+        highlighting(&mut session).len(),
+        2,
+        "no job but the reload's"
+    );
+}
+
+#[test]
+fn config_reload_starts_the_job_of_every_open_source_document_with_rules() {
+    let config = Config::new("reload-all");
+    let (mut session, events, first) = outlined(&config);
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": fixture("code/symbols.py")}),
+    );
+    call(&mut session, "sym.outline", json!({}));
+    let python = newest_job(&mut session, &[first.clone()]);
+    session
+        .wait_job(&python, Some(Duration::from_secs(30)))
+        .unwrap();
+    assert_eq!(upgrades(&events), 1);
+
+    config.rules("rust", FUNCTIONS_ONLY);
+    call(&mut session, "config.reload", json!({}));
+    let started: Vec<String> = highlighting(&mut session)
+        .into_iter()
+        .map(|(job, _)| job)
+        .filter(|job| *job != first && *job != python)
+        .collect();
+    assert_eq!(
+        started.len(),
+        2,
+        "one job per open source document: {started:?}"
+    );
+    for job in &started {
+        session
+            .wait_job(job, Some(Duration::from_secs(30)))
+            .unwrap();
+    }
+    assert_eq!(upgrades(&events), 2);
+}
+
+#[test]
+fn config_reload_with_unchanged_files_starts_no_job_and_keeps_the_outline() {
+    let config = Config::new("reload-same");
+    config.rules("rust", FUNCTIONS_ONLY);
+    let (mut session, events, first) = outlined(&config);
+
+    call(&mut session, "config.reload", json!({}));
+    assert_eq!(highlighting(&mut session), [(first, "done".to_owned())]);
+    let outline = call(&mut session, "doc.outline", json!({}));
+    assert_eq!(outline["complete"], true);
+    assert_eq!(outline["headings"].as_array().unwrap().len(), 6);
+    assert_eq!(upgrades(&events), 0);
+}
