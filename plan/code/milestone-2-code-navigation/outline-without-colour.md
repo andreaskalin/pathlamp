@@ -41,27 +41,27 @@ viewer paints tokens.
 
 ## Acceptance criteria
 
-- [ ] In a session where nothing has called `Session::highlight`,
+- [x] In a session where nothing has called `Session::highlight`,
       `doc.open` of the Rust fixture then `doc.outline` answers
       `complete: false` and a highlighting job is running
       (`job.list`); after it is collected, `sym.upgraded` was
       published once and `doc.outline` is complete. The same through
       `sym.outline`.
-- [ ] Asking twice before the job finishes starts one job, not two;
+- [x] Asking twice before the job finishes starts one job, not two;
       asking after it has finished starts none.
-- [ ] A client's own `Session::highlight` after the outline was asked
+- [x] A client's own `Session::highlight` after the outline was asked
       for cancels the first job and the outline still completes, once.
-- [ ] A `.kt` file and a file with no language start no job and
+- [x] A `.kt` file and a file with no language start no job and
       answer `complete: true` at once.
-- [ ] On the virtual client with colour off, `doc.open` of the fixture
+- [x] On the virtual client with colour off, `doc.open` of the fixture
       and `pane.open name=toc`: after the job the pane lists the
       definitions, and `view.goto target=heading direction=next`
       moves. `view.render` of the document area is what it was (no
       colour).
-- [ ] Black box: `codeless serve --headless`, `ctl doc.open`, then
+- [x] Black box: `codeless serve --headless`, `ctl doc.open`, then
       `ctl doc.outline` polled (or `--wait`, if the contracts give
       one for it) ends with `complete: true`.
-- [ ] Stability: with colour on, the number of highlighting jobs
+- [x] Stability: with colour on, the number of highlighting jobs
       started for one opened document is what it was (the client's
       job and the outline's are not both run to the end: a test
       counts the jobs that end `done`).
@@ -142,3 +142,8 @@ viewer paints tokens.
   document's revision does not change while it is open today (only a
   directory's does), so "another revision" is reached only through
   close and open.
+* **Verified by the orchestrator** (2026-10-13): red check 3 of 3,
+  `cargo xtask ci`, stress 10 of 10, mutants on the diff 31 (26 caught,
+  5 not viable), and a walk through in `tmux` with `NO_COLOR=1` (the
+  pane fills, `] ]` steps, no colour sequence on screen, a jump to a
+  markdown file shows its headings) and with colour.
