@@ -33,7 +33,11 @@ impl Scratch {
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join("project")).unwrap();
+        // Each tree is a project of its own: a `.git` marks its root,
+        // and the walk never enters it.
+        for tree in ["project", "other"] {
+            fs::create_dir_all(dir.join(tree).join(".git")).unwrap();
+        }
         Scratch {
             dir: fs::canonicalize(dir).unwrap(),
         }
@@ -42,6 +46,11 @@ impl Scratch {
     /// The project's root, canonical.
     pub fn root(&self) -> PathBuf {
         self.dir.join("project")
+    }
+
+    /// The root of a second project beside the first, canonical.
+    pub fn other_root(&self) -> PathBuf {
+        self.dir.join("other")
     }
 
     /// A file of the project, as the index names it.
@@ -77,10 +86,23 @@ impl Scratch {
         self.cached_in(&self.cache())
     }
 
-    /// A session whose index cache is this scratch's.
+    /// A session whose index cache is this scratch's, and whose
+    /// current document is the project's directory: what it searches
+    /// is the project.
     pub fn session(&self) -> Session {
+        self.session_caching(Some(self.cache()))
+    }
+
+    /// Like [`session`](Self::session), caching in `cache`; `None`
+    /// for nowhere.
+    pub fn session_caching(&self, cache: Option<PathBuf>) -> Session {
         let mut session = Session::new();
-        session.set_cache_dir(Some(self.cache()));
+        session.set_cache_dir(cache);
+        call(
+            &mut session,
+            "doc.open",
+            json!({"path": self.root().to_str().unwrap()}),
+        );
         session
     }
 }

@@ -85,11 +85,10 @@ fn content(file: &str, names: &[usize]) -> String {
 /// A session caching under `cache`. Every session of the test reads
 /// with the one scope source: loading it per session is most of the
 /// time a case would take.
-fn session(cache: &Path) -> Session {
+fn session(scratch: &Scratch, cache: &Path) -> Session {
     static SOURCE: OnceLock<Arc<ScopeSource>> = OnceLock::new();
     let source = SOURCE.get_or_init(|| Arc::new(ScopeSource::shipped()));
-    let mut session = Session::new();
-    session.set_cache_dir(Some(cache.to_owned()));
+    let mut session = scratch.session_caching(Some(cache.to_owned()));
     session.set_symbol_source(Arc::clone(source) as Arc<dyn SymbolSource>);
     session
 }
@@ -121,7 +120,7 @@ proptest! {
         );
         // One session lives through every round: it has its own index
         // to start from.
-        let mut kept_session = session(&kept);
+        let mut kept_session = session(&scratch, &kept);
         // Every version of a file has a modification time of its own.
         let mut clock = WRITTEN;
         for edits in &rounds {
@@ -139,10 +138,10 @@ proptest! {
             let incremental = index(&mut kept_session, path.clone());
 
             // A session that starts from the cache on disk.
-            let mut from_disk = session(&reopened);
+            let mut from_disk = session(&scratch, &reopened);
             let from_cache = index(&mut from_disk, path.clone());
 
-            let mut rebuilt_session = session(&fresh);
+            let mut rebuilt_session = session(&scratch, &fresh);
             let rebuilt = index(&mut rebuilt_session, rebuild.clone());
 
             prop_assert_eq!(rebuilt["cached"].as_u64(), Some(0));

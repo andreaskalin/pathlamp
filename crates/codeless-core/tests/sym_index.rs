@@ -567,7 +567,6 @@ fn an_open_file_that_is_also_indexed_is_found_once_and_as_it_is_open() {
 fn a_session_with_no_index_answers_from_the_cache_of_the_current_documents_project() {
     let scratch = Scratch::new("from-cache");
     let root = project(&scratch);
-    fs::create_dir(root.join(".git")).unwrap();
     index_root(&mut scratch.session(), &root);
     let source = Instrumented::counting();
     let mut session = scratch.session();
@@ -593,7 +592,6 @@ fn a_session_with_no_index_answers_from_the_cache_of_the_current_documents_proje
 fn a_session_with_a_main_loop_never_reads_the_cache_to_answer_a_search() {
     let scratch = Scratch::new("looped");
     let root = project(&scratch);
-    fs::create_dir(root.join(".git")).unwrap();
     index_root(&mut scratch.session(), &root);
     let mut session = scratch.session();
     // What a main loop does when it takes a session: reading a cache
@@ -622,7 +620,6 @@ fn a_session_with_a_main_loop_never_reads_the_cache_to_answer_a_search() {
 fn without_a_path_the_project_of_the_current_document_is_indexed() {
     let scratch = Scratch::new("default-root");
     let root = project(&scratch);
-    fs::create_dir(root.join(".git")).unwrap();
     let mut session = scratch.session();
     call(
         &mut session,
@@ -645,11 +642,89 @@ fn a_path_names_the_directory_to_index_and_a_second_root_replaces_the_first() {
     assert_eq!(result["root"], tools.to_str().unwrap());
     assert_eq!(result["files"], 1);
     assert_eq!(result["cached"], 0, "another root, another cache");
-    assert_eq!(
-        found(&root, &search(&mut session, json!({"name": "dispatch"}))),
-        ["tools/run.py:1 function dispatch"]
-    );
     assert_eq!(scratch.cache_files_in(&scratch.cache()).len(), 2);
+    // The current document's project is the whole tree, which the
+    // session's index is no longer of.
+    assert_eq!(
+        search(&mut session, json!({"name": "dispatch"})),
+        json!({"symbols": [], "complete": false})
+    );
+}
+
+/// A second project beside the first, defining `dispatch` and `other`.
+fn other_project(scratch: &Scratch) -> std::path::PathBuf {
+    let other = scratch.other_root();
+    write(&other, "lib.rs", "fn dispatch() {}\n\nfn other() {}\n");
+    other
+}
+
+#[test]
+fn an_index_of_another_root_than_the_current_documents_is_not_searched() {
+    let scratch = Scratch::new("other-root");
+    let root = project(&scratch);
+    let other = other_project(&scratch);
+    let mut session = scratch.session();
+    index_root(&mut session, &root);
+    assert_eq!(
+        search(&mut session, json!({"name": "dispatch"}))["complete"],
+        true
+    );
+
+    let lib = other.join("lib.rs").to_string_lossy().into_owned();
+    call(&mut session, "doc.open", json!({ "path": lib }));
+    assert_eq!(
+        search(&mut session, json!({"name": "dispatch"})),
+        json!({"symbols": [], "complete": false}),
+        "the index is of the first project, the document of the second"
+    );
+    let handle = session.highlight(None, None).unwrap();
+    session.wait_job(&handle.job, None).unwrap();
+    let opened = search(&mut session, json!({"name": "", "match": "prefix"}));
+    assert_eq!(opened["complete"], false);
+    assert_eq!(
+        found(&other, &opened),
+        ["lib.rs:1 function dispatch", "lib.rs:3 function other"],
+        "the open document's own definitions, and nothing of the other project"
+    );
+
+    // Back in the first project its index answers again, and the open
+    // document of the second is still found.
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": scratch.path("notes.txt")}),
+    );
+    let back = search(&mut session, json!({"name": "dispatch"}));
+    assert_eq!(back["complete"], true);
+    assert_eq!(back["symbols"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn indexing_the_second_project_makes_its_search_complete_and_the_firsts_not() {
+    let scratch = Scratch::new("second-root");
+    let root = project(&scratch);
+    let other = other_project(&scratch);
+    let mut session = scratch.session();
+    index_root(&mut session, &root);
+    let lib = other.join("lib.rs").to_string_lossy().into_owned();
+    call(&mut session, "doc.open", json!({ "path": lib }));
+    assert_eq!(
+        index(&mut session, json!({}))["root"],
+        other.to_str().unwrap()
+    );
+    let result = search(&mut session, json!({"name": "dispatch"}));
+    assert_eq!(result["complete"], true);
+    assert_eq!(found(&other, &result), ["lib.rs:1 function dispatch"]);
+
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": scratch.path("notes.txt")}),
+    );
+    assert_eq!(
+        search(&mut session, json!({"name": "dispatch"})),
+        json!({"symbols": [], "complete": false})
+    );
 }
 
 #[test]
@@ -691,8 +766,7 @@ fn a_path_that_is_missing_is_1001_and_one_that_is_a_file_1003() {
 fn without_a_cache_directory_the_index_works_and_the_session_keeps_it() {
     let scratch = Scratch::new("no-cache");
     let root = project(&scratch);
-    let mut session = Session::new();
-    session.set_cache_dir(None);
+    let mut session = scratch.session_caching(None);
     assert_eq!(index_root(&mut session, &root)["cached"], 0);
     assert_eq!(index_root(&mut session, &root)["cached"], 4);
     assert_eq!(
@@ -711,8 +785,7 @@ fn a_cache_directory_that_cannot_be_written_does_not_fail_the_index() {
     let blocked = scratch.cache_named("blocked");
     fs::create_dir_all(blocked.parent().unwrap()).unwrap();
     fs::write(&blocked, "a file where the directory belongs").unwrap();
-    let mut session = Session::new();
-    session.set_cache_dir(Some(blocked));
+    let mut session = scratch.session_caching(Some(blocked));
     assert_eq!(index_root(&mut session, &root)["files"], 4);
     assert_eq!(
         search(&mut session, json!({"name": "dispatch"}))["complete"],
