@@ -1,24 +1,286 @@
-//! The session's symbol index.
+//! The session's symbol index, built by a job (`docs/command-api.md`,
+//! Jobs; `docs/architecture.md`, Symbols; P50). `sym.index` starts the
+//! job and `sym.search` answers from what the last one left.
+//!
+//! **The worker** walks the root by the ignore rules
+//! (`codeless_fs::walk`) and gives each file an entry. A file whose
+//! modification time and size are those of the index it starts from is
+//! taken from it unread; any other is read, parsed as the viewer
+//! parses a source file, so that a line too long to highlight is
+//! skipped here as it is there, and put to the symbol source. A file
+//! with no language the source covers has an entry with no symbols,
+//! so it is not read again either. Every [`PROGRESS_INTERVAL`] files
+//! the worker publishes `sym.progressed` with the files and symbols so
+//! far; between files it looks for cancellation.
+//!
+//! **What it starts from.** The session's own index when that is of
+//! the same root and source, else the cache of the root
+//! (`codeless_index::cache`), else nothing; nothing with `rebuild`.
+//! The cache is written when the walk is done and never by a cancelled
+//! job; a cache that cannot be written is not an error, the index is
+//! in the session all the same.
+//!
+//! **Installing.** The worker never touches the session: it leaves the
+//! index for the hook the job has with [`Jobs::when_done`], which
+//! moves it into the [`Indexing`] slot on the main thread when the job
+//! is collected, as a document's symbols are stored
+//! ([`highlight`](crate::highlight)). The job's result is four
+//! numbers. One root per session: a second root's index replaces the
+//! first.
+//!
+//! [`Jobs::when_done`]: crate::jobs::Jobs::when_done
 
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::borrow::Cow;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
-use codeless_index::SymbolSource;
+use codeless_command::Error;
+use codeless_fs::WalkOptions;
+use codeless_index::{FileEntry, Index, ScopeSource, Stamp, SymbolSource, cache, located};
+use codeless_model::{Document, Symbol};
+use codeless_text::TextStore;
+use serde_json::{Value, json};
 
-/// The session's indexing: where its cache is and which source reads
-/// the files.
+use crate::jobs::{Done, Work, Worker};
+
+/// How many files lie between two `sym.progressed` events.
+const PROGRESS_INTERVAL: usize = 50;
+
+/// The session's indexing: its symbol source, loaded on first use,
+/// where its cache is, the index the last finished job left and the
+/// job running now.
 #[derive(Default)]
 pub(crate) struct Indexing {
+    /// `None` until asked for or set: the user's cache directory.
     cache_dir: Option<Option<PathBuf>>,
-    source: Option<Arc<dyn SymbolSource>>,
+    source: Arc<OnceLock<Arc<dyn SymbolSource>>>,
+    /// Shared with the jobs' completion hooks, which run on the main
+    /// thread as every other user of it does: the lock is never
+    /// contended.
+    installed: Arc<Mutex<Option<Installed>>>,
+    /// The number of the last job started.
+    job: Option<u64>,
+}
+
+/// An index, and what it is the index of.
+#[derive(Clone)]
+struct Installed {
+    /// Canonical.
+    root: PathBuf,
+    /// The id of the source that found the symbols.
+    source: String,
+    index: Arc<Index>,
 }
 
 impl Indexing {
+    /// Sets where the cache is; `None` for nowhere.
     pub(crate) fn set_cache_dir(&mut self, cache_dir: Option<PathBuf>) {
         self.cache_dir = Some(cache_dir);
     }
 
+    /// Sets the source that reads the files.
     pub(crate) fn set_source(&mut self, source: Arc<dyn SymbolSource>) {
-        self.source = Some(source);
+        self.source = Arc::new(OnceLock::from(source));
     }
+
+    fn cache_dir(&mut self) -> Option<PathBuf> {
+        self.cache_dir
+            .get_or_insert_with(codeless_platform::dirs::cache_dir)
+            .clone()
+    }
+
+    fn installed(&self) -> Option<Installed> {
+        self.installed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// The number of the last `sym.index` job started, running or not.
+    pub(crate) fn job(&self) -> Option<u64> {
+        self.job
+    }
+
+    /// Notes that job `number` is the one indexing now.
+    pub(crate) fn started(&mut self, number: u64) {
+        self.job = Some(number);
+    }
+
+    /// The work of a job that indexes the tree at the canonical `root`,
+    /// and the hook that installs its index when it is collected.
+    /// `threshold` is the length from which a line is not highlighted.
+    pub(crate) fn plan(&mut self, root: PathBuf, rebuild: bool, threshold: usize) -> (Work, Done) {
+        let cache_dir = self.cache_dir();
+        let source = Arc::clone(&self.source);
+        let previous = self.installed().filter(|_| !rebuild);
+        let built: Arc<Mutex<Option<Installed>>> = Arc::default();
+        let work = {
+            let built = Arc::clone(&built);
+            move |worker: &Worker| {
+                let source = source.get_or_init(load);
+                let plan = Plan {
+                    root: &root,
+                    rebuild,
+                    threshold,
+                    cache_dir: cache_dir.as_deref(),
+                    source: source.as_ref(),
+                };
+                let (result, index) = plan.run(previous.as_ref(), worker)?;
+                *built.lock().unwrap_or_else(|e| e.into_inner()) = Some(Installed {
+                    source: source.id(),
+                    index: Arc::new(index),
+                    root,
+                });
+                Ok(result)
+            }
+        };
+        let installed = Arc::clone(&self.installed);
+        let done = move || {
+            let built = built.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if built.is_some() {
+                *installed.lock().unwrap_or_else(|e| e.into_inner()) = built;
+            }
+        };
+        (Box::new(work), Box::new(done))
+    }
+
+    /// The session's index. A session in which no `sym.index` has been
+    /// started takes the cache of the tree at `root`, when there is
+    /// one, as its index: what `codeless run sym.search` answers from
+    /// after another process indexed. The cache is read in the calling
+    /// thread, once.
+    pub(crate) fn index(&mut self, root: impl FnOnce() -> PathBuf) -> Option<Arc<Index>> {
+        if let Some(installed) = self.installed() {
+            return Some(installed.index);
+        }
+        if self.job.is_some() {
+            return None;
+        }
+        let cache_dir = self.cache_dir()?;
+        let root = root();
+        let source = self.source.get_or_init(load).id();
+        let index = Arc::new(cache::load(&cache_dir, &root, &source)?);
+        *self.installed.lock().unwrap_or_else(|e| e.into_inner()) = Some(Installed {
+            root,
+            source,
+            index: Arc::clone(&index),
+        });
+        Some(index)
+    }
+}
+
+/// The symbol source of a session: the scope tier.
+fn load() -> Arc<dyn SymbolSource> {
+    Arc::new(ScopeSource::shipped())
+}
+
+/// What one job indexes, and how.
+struct Plan<'a> {
+    root: &'a Path,
+    rebuild: bool,
+    threshold: usize,
+    cache_dir: Option<&'a Path>,
+    source: &'a dyn SymbolSource,
+}
+
+impl Plan<'_> {
+    /// The worker: returns the job's result and the index. `previous`
+    /// is the session's index when the job started.
+    fn run(&self, previous: Option<&Installed>, worker: &Worker) -> Result<(Value, Index), Error> {
+        let id = self.source.id();
+        let from_session = previous
+            .filter(|installed| installed.root == self.root && installed.source == id)
+            .map(|installed| installed.index.as_ref());
+        let from_disk = match (from_session, self.cache_dir) {
+            (None, Some(dir)) if !self.rebuild => cache::load(dir, self.root, &id),
+            _ => None,
+        };
+        let known = from_session.or(from_disk.as_ref());
+
+        let mut index = Index::new();
+        let (mut cached, mut symbols) = (0, 0);
+        let files = codeless_fs::walk(self.root, WalkOptions::default());
+        for (at, file) in files.iter().enumerate() {
+            cancelled(worker)?;
+            let Ok(metadata) = fs::metadata(file) else {
+                continue;
+            };
+            let path = file.to_string_lossy();
+            let stamp = Stamp::of(&metadata);
+            let entry = match known.and_then(|known| known.file(&path)) {
+                Some(entry) if entry.stamp == stamp => {
+                    cached += 1;
+                    entry.clone()
+                }
+                _ => FileEntry {
+                    stamp,
+                    symbols: self.extract(&path),
+                },
+            };
+            symbols += entry.symbols.len();
+            index.insert(&path, entry);
+            if (at + 1).is_multiple_of(PROGRESS_INTERVAL) {
+                worker.progress(json!({"files": at + 1, "symbols": symbols}));
+            }
+        }
+        cancelled(worker)?;
+        if let Some(dir) = self.cache_dir
+            && from_disk.as_ref() != Some(&index)
+        {
+            // The index is whole without its cache: the next job reads
+            // the files again, that is all.
+            let _ = cache::save(dir, self.root, &id, &index);
+        }
+        let result = json!({
+            "root": self.root.to_string_lossy(),
+            "files": index.file_count(),
+            "symbols": symbols,
+            "cached": cached,
+        });
+        Ok((result, index))
+    }
+
+    /// The symbols of the file at `path`: none for a file that cannot
+    /// be read, has no language, or one the source does not cover.
+    fn extract(&self, path: &str) -> Vec<Symbol> {
+        let Ok(bytes) = fs::read(path) else {
+            return Vec::new();
+        };
+        let text = TextStore::from_bytes(&bytes);
+        if codeless_source::detect_language(path, text.text()).is_none() {
+            return Vec::new();
+        }
+        let document = codeless_source::parse(path, text, self.threshold);
+        let language = document.language.as_deref().unwrap_or_default();
+        self.source
+            .symbols(language, &unguarded(&document))
+            .map(|spans| located(path, &document.text, spans))
+            .unwrap_or_default()
+    }
+}
+
+/// 1005 once the job has been cancelled.
+fn cancelled(worker: &Worker) -> Result<(), Error> {
+    if worker.is_cancelled() {
+        return Err(Error::cancelled("job.cancelled", "indexing was cancelled"));
+    }
+    Ok(())
+}
+
+/// The text of a `source` document as a symbol source gets it: each
+/// guarded line, which the highlighter never sees, is blank, and every
+/// offset is where it was.
+fn unguarded(document: &Document) -> Cow<'_, str> {
+    let text = document.text.text();
+    if !document.blocks.iter().any(|block| block.guarded) {
+        return Cow::Borrowed(text);
+    }
+    let mut blanked = text.to_owned();
+    for block in document.blocks.iter().filter(|block| block.guarded) {
+        let line = block.source.start.offset..block.source.end.offset;
+        let blank = " ".repeat(line.len());
+        blanked.replace_range(line, &blank);
+    }
+    Cow::Owned(blanked)
 }

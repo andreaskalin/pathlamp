@@ -5,8 +5,11 @@
 mod sym_support;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
+use codeless_core::Session;
+use codeless_index::{ScopeSource, SymbolSource};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -79,8 +82,20 @@ fn content(file: &str, names: &[usize]) -> String {
     text
 }
 
+/// A session caching under `cache`. Every session of the test reads
+/// with the one scope source: loading it per session is most of the
+/// time a case would take.
+fn session(cache: &Path) -> Session {
+    static SOURCE: OnceLock<Arc<ScopeSource>> = OnceLock::new();
+    let source = SOURCE.get_or_init(|| Arc::new(ScopeSource::shipped()));
+    let mut session = Session::new();
+    session.set_cache_dir(Some(cache.to_owned()));
+    session.set_symbol_source(Arc::clone(source) as Arc<dyn SymbolSource>);
+    session
+}
+
 /// Every definition the session's index has, by name.
-fn everything(session: &mut codeless_core::Session) -> Value {
+fn everything(session: &mut Session) -> Value {
     call(
         session,
         "sym.search",
@@ -89,7 +104,7 @@ fn everything(session: &mut codeless_core::Session) -> Value {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(24))]
+    #![proptest_config(ProptestConfig::with_cases(48))]
 
     #[test]
     fn the_index_after_any_edits_is_the_index_a_rebuild_gives(
@@ -99,15 +114,14 @@ proptest! {
         let root = scratch.root();
         let path = json!({"path": root.to_str().unwrap()});
         let rebuild = json!({"path": root.to_str().unwrap(), "rebuild": true});
-        let (kept, reopened, fresh) = (
+        let (kept, reopened, fresh): (PathBuf, PathBuf, PathBuf) = (
             scratch.cache_named("kept"),
             scratch.cache_named("reopened"),
             scratch.cache_named("fresh"),
         );
         // One session lives through every round: it has its own index
         // to start from.
-        let mut session = codeless_core::Session::new();
-        session.set_cache_dir(Some(kept.clone()));
+        let mut kept_session = session(&kept);
         // Every version of a file has a modification time of its own.
         let mut clock = WRITTEN;
         for edits in &rounds {
@@ -122,20 +136,18 @@ proptest! {
                     }
                 }
             }
-            let incremental = index(&mut session, path.clone());
+            let incremental = index(&mut kept_session, path.clone());
 
             // A session that starts from the cache on disk.
-            let mut from_disk = codeless_core::Session::new();
-            from_disk.set_cache_dir(Some(reopened.clone()));
+            let mut from_disk = session(&reopened);
             let from_cache = index(&mut from_disk, path.clone());
 
-            let mut rebuilt_session = codeless_core::Session::new();
-            rebuilt_session.set_cache_dir(Some(fresh.clone()));
+            let mut rebuilt_session = session(&fresh);
             let rebuilt = index(&mut rebuilt_session, rebuild.clone());
 
             prop_assert_eq!(rebuilt["cached"].as_u64(), Some(0));
             for (result, cache, found) in [
-                (&incremental, &kept, everything(&mut session)),
+                (&incremental, &kept, everything(&mut kept_session)),
                 (&from_cache, &reopened, everything(&mut from_disk)),
             ] {
                 prop_assert_eq!(&result["files"], &rebuilt["files"]);

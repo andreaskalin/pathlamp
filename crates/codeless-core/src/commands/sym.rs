@@ -3,17 +3,27 @@
 //! highlighting job extracted, so no command parses it a second time
 //! on the main thread; a file that is not open is extracted in the
 //! calling thread, which is what `codeless run` wants.
+//!
+//! `sym.index` is a job that indexes a whole project
+//! ([`index`](crate::index)); `sym.search` finds definitions by name in
+//! that index and in the open documents.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use codeless_model::{Document, DocumentKind};
+use codeless_index::Match;
+use codeless_model::{Document, DocumentKind, Symbol, SymbolRole};
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::doc::{current, long_line_threshold, parse, resolve_lenient};
+use super::fs::project_root;
 use super::open::Open;
 use crate::highlight::{Highlights, symbol_source};
 use crate::index::Indexing;
-use crate::symbols::{Outline, Source};
+use crate::jobs::{Handle, Jobs, State, number};
+use crate::symbols::{Definition, Outline, Source};
 
 #[derive(Deserialize, JsonSchema)]
 struct OutlineParams {
@@ -73,8 +83,227 @@ fn highlights<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Highlights {
         .expect("the highlighting slot is inserted at registration")
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct IndexParams {
+    /// The directory to index. Omitted: the project root of the
+    /// current document, else of the working directory.
+    #[serde(default)]
+    path: Option<String>,
+    /// Read every file again, whatever the cache holds.
+    #[serde(default)]
+    rebuild: bool,
+}
+
+/// How `sym.search` compares names.
+#[derive(Clone, Copy, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum Matching {
+    /// The name itself.
+    #[default]
+    Exact,
+    /// Every name that starts with `name`.
+    Prefix,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct SearchParams {
+    /// The name to find, or with `match=prefix` its start.
+    name: String,
+    /// `exact` or `prefix`.
+    #[serde(default, rename = "match")]
+    matching: Matching,
+    /// How many definitions to return at most.
+    #[serde(default = "default_limit")]
+    limit: usize,
+}
+
+fn default_limit() -> usize {
+    100
+}
+
+#[derive(Serialize, JsonSchema)]
+struct SearchResult {
+    /// The definitions, by name, then path, then position.
+    symbols: Vec<Definition>,
+    /// False while `sym.index` runs or has not run: the open
+    /// documents, and an older index if there is one, were searched.
+    complete: bool,
+}
+
+/// The root `sym.index` indexes, canonical: `path`, which must be a
+/// directory, or the project root of the current document, else of the
+/// working directory.
+fn index_root(open: &Open, path: Option<&str>) -> Result<PathBuf, Error> {
+    let Some(path) = path else {
+        return Ok(default_root(open));
+    };
+    let root = std::fs::canonicalize(path).map_err(|e| {
+        let message = format!("cannot index `{path}`: {e}");
+        if e.kind() == std::io::ErrorKind::NotFound {
+            Error::not_found("sym.root_not_found", message)
+        } else {
+            Error::not_permitted("sym.unreadable", message)
+        }
+        .with_data("path", path.into())
+    })?;
+    if !root.is_dir() {
+        return Err(Error::not_permitted(
+            "sym.not_a_directory",
+            format!("cannot index `{path}`: it is not a directory"),
+        )
+        .with_data("path", path.into()));
+    }
+    Ok(root)
+}
+
+/// The project root of the current document, else of the working
+/// directory, canonical where it exists.
+fn default_root(open: &Open) -> PathBuf {
+    let root = match open.current() {
+        Some(document) => project_root(Path::new(&document.path)),
+        None => project_root(&std::env::current_dir().unwrap_or_default()),
+    };
+    std::fs::canonicalize(&root).unwrap_or(root)
+}
+
+/// Starts the job that indexes `root`; one already indexing is
+/// cancelled first.
+fn start_index(context: &mut Context<'_, Open>, root: PathBuf, rebuild: bool) -> Handle {
+    let threshold = long_line_threshold(context);
+    let slot = indexing(context);
+    let before = slot.job();
+    let (work, done) = slot.plan(root, rebuild, threshold);
+    let jobs = jobs(context);
+    if let Some(before) = before {
+        jobs.cancel(before);
+    }
+    let handle = jobs.spawn("sym.index", work);
+    if let Some(started) = number(&handle.job) {
+        jobs.when_done(started, done);
+        indexing(context).started(started);
+    }
+    handle
+}
+
+/// The definitions `p` asks for: those of the open documents whose
+/// highlighting jobs have extracted them, and those the index has for
+/// every other file.
+fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
+    let wanted = |symbol: &Symbol| {
+        symbol.role == SymbolRole::Definition
+            && match p.matching {
+                Matching::Exact => symbol.name == p.name,
+                Matching::Prefix => symbol.name.starts_with(&p.name),
+            }
+    };
+    let open = context.state_mut();
+    let root = default_root(open);
+    let documents: Vec<(String, u64)> = open
+        .documents()
+        .iter()
+        .filter(|document| document.kind == DocumentKind::Source)
+        .map(|document| (document.path.clone(), document.revision))
+        .collect();
+    // An open document answers for itself once its symbols are
+    // extracted: they are those of the text the reader sees.
+    let extracted = highlights(context);
+    let mut opened = HashSet::new();
+    let mut found = Vec::new();
+    for (path, revision) in &documents {
+        if let Some(symbols) = extracted.symbols_where(path, *revision, wanted) {
+            opened.insert(path.as_str());
+            found.extend(symbols);
+        }
+    }
+
+    let slot = indexing(context);
+    let job = slot.job();
+    let index = slot.index(|| root);
+    if let Some(index) = &index {
+        let matching = match p.matching {
+            Matching::Exact => Match::Exact,
+            Matching::Prefix => Match::Prefix,
+        };
+        found.extend(
+            index
+                .lookup(&p.name, SymbolRole::Definition, matching, usize::MAX)
+                .into_iter()
+                .filter(|symbol| !opened.contains(symbol.location.path.as_str()))
+                .cloned(),
+        );
+    }
+    found.sort_by(|a, b| {
+        (&a.name, &a.location.path, a.location.pos.offset).cmp(&(
+            &b.name,
+            &b.location.path,
+            b.location.pos.offset,
+        ))
+    });
+    found.truncate(p.limit);
+    let running = job.is_some_and(|job| jobs(context).table().state(job) == Some(State::Running));
+    SearchResult {
+        symbols: found.iter().map(Definition::of).collect(),
+        complete: index.is_some() && !running,
+    }
+}
+
+fn indexing<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Indexing {
+    context
+        .other_state::<Indexing>()
+        .expect("the indexing slot is inserted at registration")
+}
+
+fn jobs<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Jobs {
+    context
+        .other_state::<Jobs>()
+        .expect("the jobs slot is inserted at registration")
+}
+
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Indexing::default())?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "sym.index",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Indexes the symbols of every text file under the directory \
+             `path`, by the ignore rules, as a job: it returns the job's \
+             handle at once. Without `path` the project root of the current \
+             document is indexed, else that of the working directory. Every \
+             fifty files `sym.progressed` says how many files and symbols \
+             there are so far. The result is the `root`, the number of \
+             `files` and `symbols`, and how many files were `cached`: taken \
+             unread from the session's index or from the cache, because \
+             their modification time and size had not changed. \
+             `rebuild=true` reads every file again. The index is cached \
+             under the user's cache directory when the job finishes, and is \
+             the session's from then on: one root per session. A job \
+             already indexing is cancelled. A `path` that does not exist is \
+             1001, one that is no directory 1003.",
+        ),
+        |context: &mut Context<'_, Open>, p: IndexParams| {
+            let root = index_root(context.state_mut(), p.path.as_deref())?;
+            Ok::<_, Error>(start_index(context, root, p.rebuild))
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "sym.search",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Returns the definitions called `name`, or with `match=prefix` \
+             those whose name starts with it, `limit` at most, by name, \
+             then path, then position: from the session's index, and from \
+             the open documents whose symbols have been extracted, so a \
+             file just opened is found before anything is indexed. \
+             `complete` is false while `sym.index` runs or has not run. A \
+             session in which it has not run answers from the cache of the \
+             project root of the current document, else of the working \
+             directory, when another process left one. Nothing matching is \
+             an empty list.",
+        ),
+        |context: &mut Context<'_, Open>, p: SearchParams| Ok::<_, Error>(search(context, &p)),
+    )?;
     registry.register_with_context(
         CommandSpec::new(
             "sym.outline",

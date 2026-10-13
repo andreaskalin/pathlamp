@@ -246,6 +246,20 @@ impl Highlights {
         }
     }
 
+    /// The symbols `keep` picks of the open document at `path`, as the
+    /// highlighting job of its `revision` extracted them, in source
+    /// order; `None` until that job has been collected.
+    pub(crate) fn symbols_where(
+        &self,
+        path: &str,
+        revision: u64,
+        keep: impl Fn(&Symbol) -> bool,
+    ) -> Option<Vec<Symbol>> {
+        let symbols = self.symbols();
+        let extracted = symbols.of(path, revision)?;
+        Some(extracted.iter().filter(|s| keep(s)).cloned().collect())
+    }
+
     /// The outline of the `source` document `document`, which is not
     /// open: extracted here, in the calling thread, in one pass over
     /// the whole of it.

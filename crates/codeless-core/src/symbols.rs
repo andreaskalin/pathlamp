@@ -75,6 +75,19 @@ pub(crate) struct Definition {
     pub(crate) extent: Option<Range>,
 }
 
+impl Definition {
+    /// The definition `symbol` is.
+    pub(crate) fn of(symbol: &Symbol) -> Self {
+        Definition {
+            name: symbol.name.clone(),
+            kind: symbol.kind,
+            level: symbol.level,
+            location: symbol.location.clone(),
+            extent: symbol.extent,
+        }
+    }
+}
+
 impl Outline {
     /// The outline of a document whose extracted `symbols` these are:
     /// its definitions.
@@ -83,13 +96,7 @@ impl Outline {
             symbols: symbols
                 .iter()
                 .filter(|symbol| symbol.role == SymbolRole::Definition)
-                .map(|symbol| Definition {
-                    name: symbol.name.clone(),
-                    kind: symbol.kind,
-                    level: symbol.level,
-                    location: symbol.location.clone(),
-                    extent: symbol.extent,
-                })
+                .map(Definition::of)
                 .collect(),
             source,
             complete: true,
