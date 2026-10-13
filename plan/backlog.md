@@ -121,6 +121,9 @@ a track when it earns a milestone. Each entry says why it waits.
   without entering the cursor mode. Waits for a way to show one place
   that is neither the cursor nor a selection; `view.cursor col=`
   would turn the column cursor on.
+* **A blank line above each group heading of the key sheet**, to set
+  the sections apart (Andreas, 2026-10-13, "not now"). The sheet is
+  no longer held to 80x24 (P56), so the rows are there to spend.
 * **Multi-line regular expressions** in search.
 * **Two documents side by side.**
 * **Miller columns** as an alternative directory view.
