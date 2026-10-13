@@ -19,6 +19,15 @@ fn the_five_forms_parse() {
 }
 
 #[test]
+fn both_ways_parses_and_displays_as_osc52_plus_native() {
+    assert_eq!("osc52+native".parse(), Ok(Policy::Osc52Native));
+    assert_eq!(Policy::Osc52Native.to_string(), "osc52+native");
+    for near in ["osc52 + native", "native+osc52", "osc52+", "OSC52+native"] {
+        assert!(near.parse::<Policy>().is_err(), "{near:?}");
+    }
+}
+
+#[test]
 fn anything_else_is_refused_with_a_message_naming_the_forms() {
     for bad in [
         "",
@@ -41,6 +50,7 @@ fn display_is_the_form_that_parses_back() {
         Policy::Auto,
         Policy::Osc52,
         Policy::Native,
+        Policy::Osc52Native,
         Policy::Off,
         Policy::Command("wl-copy".to_owned()),
     ] {
@@ -74,13 +84,25 @@ fn the_option_exists_with_default_auto_a_description_and_a_schema() {
         .find(|o| o.name == "clipboard")
         .unwrap();
     assert!(info.description.contains("osc52"), "{}", info.description);
+    assert!(
+        info.description.contains("osc52+native"),
+        "{}",
+        info.description
+    );
     assert_eq!(info.schema["type"], "string");
 }
 
 #[test]
 fn the_option_takes_valid_policies_and_rejects_the_rest() {
     let mut options = Options::builtin();
-    for ok in ["osc52", "native", "off", "auto", "command:wl-copy"] {
+    for ok in [
+        "osc52",
+        "native",
+        "osc52+native",
+        "off",
+        "auto",
+        "command:wl-copy",
+    ] {
         options.set("clipboard", json!(ok)).unwrap();
         assert_eq!(options.get("clipboard").unwrap(), &json!(ok));
     }

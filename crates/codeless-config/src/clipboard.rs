@@ -18,6 +18,7 @@ pub enum Policy {
     Auto,
     Osc52,
     Native,
+    Osc52Native,
     Command(String),
     Off,
 }
@@ -52,6 +53,7 @@ impl fmt::Display for Policy {
             Policy::Auto => f.write_str("auto"),
             Policy::Osc52 => f.write_str("osc52"),
             Policy::Native => f.write_str("native"),
+            Policy::Osc52Native => f.write_str("osc52+native"),
             Policy::Command(command) => write!(f, "command:{command}"),
             Policy::Off => f.write_str("off"),
         }

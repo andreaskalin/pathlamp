@@ -112,6 +112,7 @@ fn resolve(policy: &Policy, signals: &Signals) -> Resolved {
         },
         Policy::Osc52 => Resolved::Osc52,
         Policy::Native => Resolved::Native,
+        Policy::Osc52Native => unimplemented!("osc52+native"),
         Policy::Command(command) => Resolved::Command(command.clone()),
         Policy::Off => Resolved::Off,
     }
