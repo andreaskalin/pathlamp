@@ -102,7 +102,7 @@ fn the_cursor_is_one_cell_on_each_of_the_blank_rows() {
     row(&mut view, "next");
     assert_eq!(lit(&view), vec![(1, 4)], "the blank above the heading");
     row(&mut view, "next");
-    assert_eq!(lit(&view), vec![(1, 5), (2, 5), (3, 5), (4, 5), (5, 5), (6, 5)]);
+    assert_eq!(lit(&view), vec![(3, 5)], "the H: the markup has no cell");
     row(&mut view, "next");
     assert_eq!(lit(&view), vec![(1, 6)], "the blank under the heading");
 }
@@ -232,7 +232,11 @@ fn the_same_in_the_mode_from_a_word_to_a_word() {
         "the cursor keeps its column: the d of delta"
     );
     let marked = lit(&view);
-    assert_eq!(marked.iter().filter(|&&(_, y)| y == 3).count(), 1, "{marked:?}");
+    assert_eq!(
+        marked.iter().filter(|&&(_, y)| y == 3).count(),
+        1,
+        "{marked:?}"
+    );
 }
 
 // ---- blank rows inside blocks ----------------------------------------------

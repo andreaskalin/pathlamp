@@ -57,7 +57,7 @@ fn block() -> impl Strategy<Value = String> {
                 .collect();
             quote.join("\n")
         }),
-        1 => Just("---".to_string()),
+        1 => Just("***".to_string()),
     ]
 }
 
