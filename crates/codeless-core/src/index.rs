@@ -69,8 +69,8 @@ pub(crate) struct Indexing {
     /// thread as every other user of it does: the lock is never
     /// contended.
     installed: Arc<Mutex<Option<Installed>>>,
-    /// The number of the last job started.
-    job: Option<u64>,
+    /// The number of the last job started, and the root it indexes.
+    job: Option<(u64, PathBuf)>,
 }
 
 /// An index, and what it is the index of.
@@ -129,12 +129,22 @@ impl Indexing {
 
     /// The number of the last `sym.index` job started, running or not.
     pub(crate) fn job(&self) -> Option<u64> {
-        self.job
+        self.job.as_ref().map(|(number, _)| *number)
     }
 
-    /// Notes that job `number` is the one indexing now.
-    pub(crate) fn started(&mut self, number: u64) {
-        self.job = Some(number);
+    /// The number of the last job started, when it indexes the
+    /// canonical `root`.
+    pub(crate) fn job_of(&self, root: &Path) -> Option<u64> {
+        self.job
+            .as_ref()
+            .filter(|(_, indexed)| indexed == root)
+            .map(|(number, _)| *number)
+    }
+
+    /// Notes that job `number` is the one indexing now, and `root`
+    /// what it indexes.
+    pub(crate) fn started(&mut self, number: u64, root: PathBuf) {
+        self.job = Some((number, root));
     }
 
     /// The work of a job that indexes the tree at the canonical `root`,

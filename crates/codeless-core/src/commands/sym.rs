@@ -12,7 +12,9 @@
 //! **What `sym.definition` trusts.** The index may come from the cache,
 //! a file the user can write: a candidate is offered only once its
 //! position has been found in its file ([`checked`]), and the name
-//! leaves this module only as [`flat`] makes it.
+//! leaves this module only as [`flat`] makes it. Checking reads files
+//! on the main thread: those of the first [`READ_AT_MOST`] candidates
+//! and no more.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -256,7 +258,7 @@ fn start_index(context: &mut Context<'_, Open>, root: PathBuf, rebuild: bool) ->
     let threshold = long_line_threshold(context);
     let slot = indexing(context);
     let before = slot.job();
-    let (work, done) = slot.plan(root, rebuild, threshold);
+    let (work, done) = slot.plan(root.clone(), rebuild, threshold);
     let jobs = jobs(context);
     if let Some(before) = before {
         jobs.cancel(before);
@@ -264,7 +266,7 @@ fn start_index(context: &mut Context<'_, Open>, root: PathBuf, rebuild: bool) ->
     let handle = jobs.spawn("sym.index", work);
     if let Some(started) = number(&handle.job) {
         jobs.when_done(started, done);
-        indexing(context).started(started);
+        indexing(context).started(started, root);
     }
     handle
 }
@@ -468,6 +470,9 @@ struct DefinitionResult {
     complete: bool,
 }
 
+/// How many candidates `sym.definition` checks against their files.
+const READ_AT_MOST: usize = 200;
+
 /// A candidate found where the index says it is, and its line there.
 struct Checked {
     symbol: Symbol,
@@ -502,14 +507,32 @@ fn checked(open: &Open, root: &Path, candidates: Vec<Symbol>) -> Vec<Checked> {
 }
 
 /// The text of the file at `path`, decoded as the index decodes it,
-/// when `path` is under `root`; `None` for any other path and for a
-/// file that cannot be read.
+/// when the file is under the canonical `root` with every symbolic
+/// link and `..` on the way followed: a link out of the project is
+/// not read. `None` for any other path, for what is no regular file
+/// and for a file that cannot be read.
 fn read_under(root: &Path, path: &Path) -> Option<TextStore> {
-    if !path.starts_with(root) {
+    let file = std::fs::canonicalize(path).ok()?;
+    if !file.starts_with(root) || !file.metadata().ok()?.is_file() {
         return None;
     }
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = std::fs::read(file).ok()?;
     Some(TextStore::from_bytes(&bytes))
+}
+
+/// Has the project at the canonical `root` indexed, as `sym.index`
+/// does, unless a job is indexing it now. Only in a session with a
+/// main loop, which collects the job: under `codeless run` the
+/// process would end before the index is there.
+fn ensure_index(context: &mut Context<'_, Open>, root: &Path) {
+    if !jobs(context).has_loop() {
+        return;
+    }
+    let job = indexing(context).job_of(root);
+    if job.is_some_and(|job| jobs(context).table().state(job) == Some(State::Running)) {
+        return;
+    }
+    start_index(context, root.to_owned(), false);
 }
 
 /// `sym.definition`: see the command's description.
@@ -517,10 +540,12 @@ fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Definit
     let Named { name, from, root } = named(context.state_mut(), p)?;
     let found = definitions(context, &root, &name, Matching::Exact, usize::MAX);
     if !found.indexed {
-        start_index(context, root.clone(), false);
+        ensure_index(context, &root);
     }
     let mut candidates = found.symbols;
     rank(&mut candidates, from.as_deref());
+    let unread = candidates.len().saturating_sub(READ_AT_MOST);
+    candidates.truncate(READ_AT_MOST);
     let threshold = long_line_threshold(context);
     let open = context.state_mut();
     let checked = checked(open, &root, candidates);
@@ -534,7 +559,7 @@ fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Definit
     }
     // With no document there is nowhere to jump from: the result is
     // the answer.
-    let followed = open.current().is_some() && checked.len() == 1;
+    let followed = open.current().is_some() && checked.len() == 1 && unread == 0;
     if followed {
         let at = &checked[0].symbol.location;
         let document = load(open, threshold, &at.path)?;
@@ -542,18 +567,26 @@ fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Definit
             position(&document.text, None, Some(at.pos.line), Some(at.pos.col))?.unwrap_or(START);
         open.jump(document, pos);
     } else if open.current().is_some() {
-        let entries: Vec<Entry> = checked
+        let mut entries: Vec<Entry> = checked
             .iter()
             .map(|candidate| {
                 let at = &candidate.symbol.location;
                 let path = Path::new(&at.path);
                 let shown = path.strip_prefix(&root).unwrap_or(path).display();
+                // `nav.follow` decodes `%XX` in a target.
+                let target = at.path.replace('%', "%25");
                 Entry {
                     text: format!("{shown}:{}: {}", at.pos.line, candidate.line),
-                    target: format!("{}:{}:{}", at.path, at.pos.line, at.pos.col),
+                    target: Some(format!("{target}:{}:{}", at.pos.line, at.pos.col)),
                 }
             })
             .collect();
+        if unread > 0 {
+            entries.push(Entry {
+                text: format!("not listed: {unread} more"),
+                target: None,
+            });
+        }
         open.jump_derived(results_document(
             format!("results:sym.definition:{name}"),
             &entries,
@@ -656,13 +689,19 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `nav.follow` opens; `followed` is false. With no document \
              open, as under `codeless run`, nothing is opened and the \
              result is the answer. `complete` is false while the project \
-             is not indexed: the first call in a session with no index of \
-             it starts `sym.index` and answers from the open documents, \
-             and `sym.finished` is the signal to ask again. A candidate \
-             the index names outside the project, in a file that cannot \
-             be read, or at a position the file does not have is left \
-             out, and control and bidi characters in the name are \
-             replaced wherever it is returned. No definition is 1001 \
+             is not indexed: the first call in a served session with no \
+             index of it starts `sym.index`, unless that is running, and \
+             answers from the open documents; `sym.finished` is the \
+             signal to ask again. Under `codeless run` the cache of an \
+             earlier `sym.index` answers and nothing is started. The \
+             files of the first 200 candidates are read, for their lines \
+             and to check what the index says: a candidate outside the \
+             project, with symbolic links followed, or in a file that \
+             cannot be read, or at a position the file does not have, is \
+             left out. Beyond 200 the candidates are not returned, and \
+             the last line of the `results` document counts them. \
+             Control and bidi characters in the name are replaced \
+             wherever it is returned. No definition is 1001 \
              `sym.not_found`, with `complete` in its data.",
         ),
         |context: &mut Context<'_, Open>, p: NameParams| definition(context, &p),

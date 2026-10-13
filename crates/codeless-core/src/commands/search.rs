@@ -420,7 +420,7 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
         .iter()
         .map(|l| Entry {
             text: l.text.clone(),
-            target: format!("{path}:{}", l.line),
+            target: Some(format!("{path}:{}", l.line)),
         })
         .collect();
     open.jump_derived(results_document(
@@ -437,8 +437,9 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
 pub(super) struct Entry {
     /// The line as it was read.
     pub(super) text: String,
-    /// Where the line's link goes, as `nav.follow` reads a target.
-    pub(super) target: String,
+    /// Where the line's link goes, as `nav.follow` reads a target;
+    /// `None` for a line that is no link.
+    pub(super) target: Option<String>,
 }
 
 /// `text` on one row and safe to show: control characters are
@@ -453,17 +454,19 @@ pub(super) fn flat(text: &str) -> String {
 }
 
 /// The `results` document `id` of `entries`: their texts, one per
-/// line, each block linking to its entry's target.
+/// line, each block linking to its entry's target if it has one.
 pub(super) fn results_document(id: String, entries: &[Entry]) -> Document {
     let shown: Vec<String> = entries.iter().map(|entry| flat(&entry.text)).collect();
     let text = TextStore::from_bytes(shown.join("\n").as_bytes());
     let mut blocks = Document::from_text(&id, text.clone()).blocks;
     blocks.truncate(entries.len());
     for ((block, entry), shown) in blocks.iter_mut().zip(entries).zip(shown) {
-        let link = Link::new(entry.target.clone(), LinkKind::Explicit);
-        block
-            .spans
-            .push(Span::new(SpanKind::Link, block.source, shown).with_link(link));
+        if let Some(target) = &entry.target {
+            let link = Link::new(target.clone(), LinkKind::Explicit);
+            block
+                .spans
+                .push(Span::new(SpanKind::Link, block.source, shown).with_link(link));
+        }
     }
     Document::new(
         id.clone(),
