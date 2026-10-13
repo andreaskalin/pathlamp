@@ -43,6 +43,15 @@
 //! which the worker built. A cancelled job stores and publishes
 //! nothing. [`Highlights::extract`] is the same extraction for a file
 //! that is not open, in the calling thread.
+//!
+//! **Who starts it.** A client that paints colour, with its viewport
+//! ([`Session::highlight`](crate::Session::highlight)); and the session
+//! itself when `doc.outline` or `sym.outline` is asked of an open
+//! `source` document in a language with symbol rules whose symbols are
+//! not stored and whose job is not running, so that a client without
+//! colour and a script get the outline too. That is done once for a
+//! document and revision ([`Highlights::first_ask`]): a job that was
+//! cancelled or failed is not started again by the next outline.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -75,6 +84,9 @@ pub(crate) struct Highlights {
     /// thread as every other user of it does: the lock is never
     /// contended.
     symbols: Arc<Mutex<Symbols>>,
+    /// The revision of each document an outline has started a job for
+    /// ([`first_ask`](Highlights::first_ask)).
+    asked: HashMap<String, u64>,
     /// Called by every worker before it highlights anything
     /// ([`Session::hold_highlighting`](crate::Session::hold_highlighting)).
     hold: Option<Hold>,
@@ -192,6 +204,7 @@ impl Highlights {
             highlighter: Arc::default(),
             running: HashMap::new(),
             symbols: Arc::default(),
+            asked: HashMap::new(),
             hold: None,
             bus,
         }
@@ -282,6 +295,13 @@ impl Highlights {
         number(&self.running.get(path)?.job)
     }
 
+    /// Whether an outline of the document at `path` may start a job
+    /// for its `revision`: true once, so a job that was cancelled or
+    /// failed is not started again by every outline asked after it.
+    pub(crate) fn first_ask(&mut self, path: &str, revision: u64) -> bool {
+        self.asked.insert(path.to_owned(), revision) != Some(revision)
+    }
+
     /// Stops the highlighting of the document at `path`, if any: its
     /// worker publishes nothing more. Returns the job's number, for the
     /// caller to cancel it in [`Jobs`].
@@ -295,6 +315,7 @@ impl Highlights {
     /// [`stop`](Highlights::stop) does, and drops its symbols.
     pub(crate) fn close(&mut self, path: &str) -> Option<u64> {
         self.symbols().forget(path);
+        self.asked.remove(path);
         self.stop(path)
     }
 

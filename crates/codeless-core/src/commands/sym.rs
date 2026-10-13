@@ -65,7 +65,7 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
         (Some((path, revision, source)), _) => {
             let outline = highlights(context).outline(&path, revision, source);
             if !outline.complete {
-                extract(context, &path);
+                extract(context, &path, revision);
             }
             Asked::Source(outline)
         }
@@ -83,11 +83,15 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
 
 /// Has the symbols of the open document at `path` extracted, for an
 /// outline that was asked for before they were: starts the document's
-/// highlighting job, unless one is running. Whoever asked hears
-/// `sym.upgraded` when the main loop collects it.
-fn extract(context: &mut Context<'_, Open>, path: &str) {
+/// highlighting job, unless one is running or an outline has started
+/// one for this `revision` before. Whoever asked hears `sym.upgraded`
+/// when the main loop collects it.
+fn extract(context: &mut Context<'_, Open>, path: &str, revision: u64) {
     let running = highlights(context).job(path);
     if running.is_some_and(|job| jobs(context).table().state(job) == Some(State::Running)) {
+        return;
+    }
+    if !highlights(context).first_ask(path, revision) {
         return;
     }
     let Some(document) = context.state_mut().get(path).cloned() else {
@@ -349,8 +353,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              symbols. An open document is answered from what its \
              highlighting job extracted: `complete` is false, with no \
              symbols, until that job has finished, and `sym.upgraded` then \
-             carries the result. A file that is not open is extracted at \
-             once.",
+             carries the result. Asking starts the job when none is \
+             running, once for a document and revision. A file that is not \
+             open is extracted at once.",
         ),
         |context: &mut Context<'_, Open>, p: OutlineParams| {
             Ok(match asked(context, p.path.as_deref())? {

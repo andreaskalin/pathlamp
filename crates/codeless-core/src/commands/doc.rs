@@ -265,7 +265,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              says what is defined. Any other file is read as markdown. \
              `complete` is false, with no headings, while an open source \
              document's symbols are still being extracted; `sym.upgraded` \
-             says when they are.",
+             says when they are. Asking starts that, as `sym.outline` does.",
         ),
         |context: &mut Context<'_, Open>, p: OutlineParams| {
             let document = match asked(context, p.path.as_deref())? {
