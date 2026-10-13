@@ -154,8 +154,12 @@ proptest! {
         let got = dispatch(&mut view, "sel.get", json!({})).unwrap();
         let start = usize::try_from(got["range"]["start"]["offset"].as_u64().unwrap()).unwrap();
         let end = usize::try_from(got["range"]["end"]["offset"].as_u64().unwrap()).unwrap();
+        // The model: the cells of the selected characters, and one cell
+        // on each blank row between the first and the last row that has
+        // a selected character (P53).
         let mut offset = 0;
-        for (y, line) in lines.iter().enumerate() {
+        let mut model: Vec<Vec<char>> = Vec::new();
+        for line in &lines {
             let mut expected = vec!['.'; 40];
             let mut col = 0;
             for c in line.chars() {
@@ -167,6 +171,17 @@ proptest! {
                 offset += c.len_utf8();
             }
             offset += 1;
+            model.push(expected);
+        }
+        let marked: Vec<usize> = (0..lines.len()).filter(|&y| model[y].contains(&'S')).collect();
+        if let (Some(&first), Some(&last)) = (marked.first(), marked.last()) {
+            for y in first..last {
+                if lines[y].is_empty() {
+                    model[y][0] = 'S';
+                }
+            }
+        }
+        for (y, expected) in model.into_iter().enumerate() {
             let shown: Vec<char> = (0..40u16)
                 .map(|x| {
                     let style = view

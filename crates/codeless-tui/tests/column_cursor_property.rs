@@ -194,8 +194,8 @@ proptest! {
                 .collect();
             if text.starts_with('┌') || text.starts_with('└') {
                 prop_assert_eq!(lit, vec![], "a frame row has no column: {:?}", text);
-            } else if text.is_empty() && start == end {
-                // An empty line of the source: one cell is the cursor (P48).
+            } else if text.is_empty() {
+                // A blank row, an empty line or a spacer: one cell is the cursor (P48, P53).
                 prop_assert_eq!(lit, vec![(1, row)], "an empty line, {:?}", got);
             } else {
                 prop_assert_eq!(&lit, &shown, "row {:?}, {:?}", text, got);

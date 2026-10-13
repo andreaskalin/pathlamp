@@ -144,7 +144,7 @@ fn the_cell_of_the_cursor_shows_inside_a_selection_that_spans_the_empty_line() {
     row(&mut view, "next");
     assert_eq!(lit(&view), vec![(2, 2), (3, 2), (1, 3)]);
     row(&mut view, "next");
-    assert_eq!(lit(&view), vec![(2, 2), (3, 2), (1, 4), (2, 4)]);
+    assert_eq!(lit(&view), vec![(2, 2), (3, 2), (1, 3), (1, 4), (2, 4)]);
 }
 
 #[test]

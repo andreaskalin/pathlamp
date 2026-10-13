@@ -66,7 +66,7 @@ fn block() -> impl Strategy<Value = String> {
                 .collect();
             format!("```text\n{}\n```", code.join("\n"))
         }),
-        1 => Just("---".to_string()),
+        1 => Just("***".to_string()),
     ]
 }
 
@@ -220,8 +220,8 @@ fn on_a_unit(
             "a frame row or a rule has no column: {:?}",
             text
         );
-    } else if text.is_empty() && start == end {
-        // An empty line of the source: one cell is the cursor (P48).
+    } else if text.is_empty() {
+        // A blank row, an empty line or a spacer: one cell is the cursor (P48, P53).
         prop_assert_eq!(lit, vec![(1, row)], "an empty line, {:?}", got);
     } else {
         prop_assert_eq!(&lit, &shown, "row {:?}, {:?}", text, got);
@@ -299,9 +299,13 @@ proptest! {
                 }
                 let before = stand(&mut view);
                 // On a character: an empty line shows the cursor too (P48),
-                // and `char` does not come back to it.
-                let drawn = !highlight(&view, width, height).is_empty()
-                    && !doc[before.2..].starts_with('\n');
+                // as does a spacer (P53), and `char` does not come back
+                // to them.
+                let lit = highlight(&view, width, height);
+                let blank = lit
+                    .first()
+                    .is_some_and(|&(_, y)| screen(&mut view)[usize::from(y) - 1].is_empty());
+                let drawn = !lit.is_empty() && !blank && !doc[before.2..].starts_with('\n');
                 ok(&mut view, "view.goto", params.clone());
                 let after = stand(&mut view);
                 let target = params["target"].as_str().unwrap();

@@ -165,8 +165,9 @@ fn each_row_down_adds_exactly_one_row_and_each_row_up_takes_one_back() {
     let mut all = cells(1, 19, 2);
     all.extend(cells(1, 19, 3));
     all.extend(cells(1, 4, 4));
+    all.extend(cells(1, 1, 5));
     all.extend(cells(1, 4, 6));
-    assert_eq!(lit(&view), all, "whole rows; the empty line has no cell");
+    assert_eq!(lit(&view), all, "whole rows; the empty line has one cell");
     for (text, _) in grown.iter().rev().skip(1) {
         row(&mut view, "prev");
         assert_eq!(selected(&mut view).as_deref(), Some(*text));
