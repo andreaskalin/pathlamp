@@ -48,13 +48,21 @@ fn each_profile_binds_its_key_to_sym_definition_in_the_document() {
 
 #[test]
 fn the_cursor_mode_has_the_same_keys_by_fall_through() {
-    for (name, keys) in KEYS {
+    for (name, keys) in KEYS.iter().filter(|(name, _)| *name != "less") {
         assert_eq!(
             resolve(name, Context::Cursor, keys),
             ["sym.definition"],
             "{name}: {keys}"
         );
     }
+}
+
+#[test]
+fn in_the_cursor_mode_of_less_t_and_a_character_is_still_the_till_motion() {
+    assert_eq!(
+        resolve("less", Context::Cursor, "t x"),
+        ["view.goto target=till value=\"\\\"x\\\"\" direction=next"]
+    );
 }
 
 #[test]
