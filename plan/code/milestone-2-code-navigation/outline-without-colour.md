@@ -97,45 +97,47 @@ viewer paints tokens.
 * **A document no symbol source reads is complete at once**
   (`Highlights::outline`): a language without a rule file, or no
   language, answers `source: "none"`, `complete: true` with nothing
-  stored and starts no job. Before, an open one answered
-  `complete: false` until some job of its had been collected; the two
-  tests of this in `outline_without_colour_stable.rs` did not pass
-  before the story, whatever their commit says.
+  stored and starts no job.
 * **Once per document and revision** holds also for a job that did
   not end `done`: after `job.cancel` of the outline's job the next
   outline starts no second one (`outline_without_colour_more.rs`,
   with its own red commit). A client's `Session::highlight` still
   completes the outline then. Closing the document forgets that it
   was asked, so a document opened again gets its job again.
-* **The client needed no change.** Without colour `tokens::refresh`
-  still starts nothing, and drains the `doc.progressed` chunks it is
-  sent and keeps none; the pane's own `doc.outline` (`view::follow`)
-  starts the job, the job's waker turns the loop, and `toc::refresh`
-  reads the outline again after `sym.upgraded`, as contents-pane's
-  "As built" describes.
+* **The client asks for the outline after it has started its own
+  job.** `view::follow` no longer reads `doc.outline`; `toc::refresh`
+  does, when the area shows another document or revision than the one
+  it last read for, and it runs after `tokens::refresh` wherever both
+  are driven from (`dispatched`, and `Viewing::open`, which got the
+  call). With colour on the outline's rule so finds the client's job
+  running and starts none: one job per document shown, none cancelled
+  (`crates/codeless-tui/tests/outline_one_job.rs`, its own red
+  commit). `tokens::refresh` could not go first instead: it needs the
+  viewport `follow` lays out. Without colour `tokens::refresh` starts
+  nothing, drains the `doc.progressed` chunks it is sent and keeps
+  none; the pane's `doc.outline` starts the job, the job's waker turns
+  the loop, and `toc::refresh` reads the outline again after
+  `sym.upgraded`, as contents-pane's "As built" describes.
 * **Correction to the Refinement:** `serve --headless` did start the
   job before this story: its virtual client paints colour. The black
   box test is a stability test, and `serve` got no colour switch.
-* **Limit: with colour on, two jobs are started for every source
-  document opened.** `view::follow` asks for the outline before
-  `tokens::refresh` starts the client's job, so the outline's job is
-  started and cancelled a moment later; its worker gives up at its
-  first chunk (at most 500 lines highlighted and thrown away), and
-  `job.list` has a `cancelled` job beside the `done` one. The
-  stability criterion (one job ends `done`) holds. Asking for the
-  outline after the client's job is started would avoid it: a change
-  of order in `codeless-tui` (`view.rs`, `front_end.rs`), not made
-  here.
-* Two earlier tests changed, because they observe that job:
-  `source_outline.rs` (two workers reach the gate, not one) and
-  `toc_code.rs` (the viewer's own job is the last listed, not the
-  first).
-* **One given test cannot pass and was left as written:**
-  `asking_after_the_job_has_finished_starts_none` compares `job.list`
-  taken while the job was `running` with `job.list` after it
-  finished, so it asks for a finished job that is still `running`.
-  `asking_after_the_job_has_finished_leaves_it_the_only_job_and_done`
-  in `outline_without_colour_more.rs` tests what it meant.
+* The two "stability" tests for kt and no language
+  (`crates/codeless-core/tests/outline_without_colour_stable.rs`) did
+  not pass before the story: an open document with `source: "none"`
+  answered `complete: false` until a job of its had been collected.
+  They pass now.
+* One earlier test changed, because it observes the outline's job:
+  `source_outline.rs` asks `doc.outline` and then calls
+  `Session::highlight` itself, so two workers reach its gate, not
+  one. `toc_code.rs` stands as it was written.
+* One given test was corrected by the orchestrator's ruling:
+  `asking_after_the_job_has_finished_starts_none` compared `job.list`
+  taken while the job ran with the list after it finished; it now
+  expects that job `done`.
+* **Limit:** after an outline's job was cancelled or failed, the
+  outline stays `complete: false` until a client highlights the
+  document (`Session::highlight`) or it is closed and opened again:
+  the outline starts no second job for the revision.
 * The outline's job has no viewport: it highlights from the top. A
   document's revision does not change while it is open today (only a
   directory's does), so "another revision" is reached only through
