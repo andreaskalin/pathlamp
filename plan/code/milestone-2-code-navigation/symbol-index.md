@@ -74,30 +74,30 @@ actually defined in.
 
 ## Acceptance criteria
 
-- [ ] `codeless run sym.index path=<fixture project> --wait` on a
+- [x] `codeless run sym.index path=<fixture project> --wait` on a
       fixture project of five files in three languages (two of them
       defining `dispatch`, one file ignored by `.gitignore`, one `.txt`)
       returns `files: 4`, the right `symbols` count, `cached: 0`; a
       second run returns `cached: 4`, and a test reading the cache
       file finds four entries with mtime and size.
-- [ ] `codeless run sym.search name=dispatch` after that returns both
+- [x] `codeless run sym.search name=dispatch` after that returns both
       definitions with their paths, `complete: true`; `match=prefix
       name=dis` returns them and any other `dis…` definition;
       `name=zzz` returns `symbols: []`.
-- [ ] In a headless session, `sym.index` returns a job handle at once;
+- [x] In a headless session, `sym.index` returns a job handle at once;
       `job.status` shows it running; at least one `sym.progressed`
       arrives before `sym.finished`; `job.cancel` stops it and writes
       no cache; `sym.search` while it runs says `complete: false`.
-- [ ] After one fixture file is modified (content and mtime), the next
+- [x] After one fixture file is modified (content and mtime), the next
       `sym.index` reads only that file (an instrumented count of files
       extracted is 1), and `sym.search` reflects its new definitions
       while the other files' entries are unchanged.
-- [ ] A cache written with another source id (a hand-edited header) is
+- [x] A cache written with another source id (a hand-edited header) is
       ignored and rebuilt; `rebuild=true` ignores a valid cache.
-- [ ] With no `sym.index` run and a fixture open in the session,
+- [x] With no `sym.index` run and a fixture open in the session,
       `sym.search` finds the open file's definitions and says
       `complete: false`.
-- [ ] Property test: for any set of generated source files and any
+- [x] Property test: for any set of generated source files and any
       sequence of edits (add, remove, modify) between `sym.index`
       runs, the index after each run equals a fresh index built with
       `rebuild=true` of the same tree.
@@ -256,3 +256,16 @@ actually defined in.
   match=prefix` (limit 100) 1.31 ms, `name=dispatch` 1.22 ms, so 0.2
   to 0.4 ms in the command; `name= match=prefix limit=100000` 44.7 ms.
   `ctl sym.index --wait` 7.1 s cold and 0.05 s after.
+* **Verified by the orchestrator** (2026-10-13): red check 8 of 8,
+  `cargo xtask ci`, `cargo deny check`, stress 10 of 10, a walk
+  through with the built binary, and a review by a second agent whose
+  six findings are the fixes above. Mutants on the diff: 132, of which
+  10 time out (a mutated job leaves tests waiting) and 4 were missed.
+  Two got a test (the cache's name for a root, a stamp before 1970).
+  The other two, `dirs::cache_dir` giving nothing or an empty path,
+  are caught only by the black-box tests of `crates/codeless`, which a
+  mutants run of the platform crate alone does not execute.
+* **For Andreas**: a served session does not read the cache in
+  `sym.search` (40 ms on the main thread); `limit` has no upper bound;
+  the three error kinds of `sym.index` were added to
+  `docs/command-signatures.md` by the orchestrator.
