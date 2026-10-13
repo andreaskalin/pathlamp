@@ -234,6 +234,7 @@ impl Viewing for EventLoop {
         crate::toc::subscribe(self.session_mut());
         let coloured = self.front_end().coloured();
         crate::tokens::refresh(self.session_mut(), coloured);
+        crate::toc::refresh(self.session_mut());
         Ok(())
     }
 

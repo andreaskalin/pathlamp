@@ -1008,8 +1008,8 @@ impl ViewState {
 ///
 /// The document is the session's (`Session::current_document`): it is
 /// not read again, so a deleted file or standard input still shows.
-/// The outline for the `toc` pane (`doc.outline`) is read only when
-/// the area's document changes.
+/// The outline for the `toc` pane is not read here but after the
+/// highlighting is started ([`crate::toc::refresh`]).
 ///
 /// # Panics
 ///
@@ -1035,7 +1035,6 @@ pub fn follow(session: &mut Session) {
     let mut kept = None;
     let view = view_state(session);
     view.shown = Some(generation);
-    let before = view.area.identity.clone();
     view.dir_current = document
         .as_ref()
         .is_some_and(|d| serde_json::to_value(d.kind).is_ok_and(|kind| kind == "directory"));
@@ -1084,12 +1083,6 @@ pub fn follow(session: &mut Session) {
         }
     }
     view.reported = view.active().position();
-    if view.area.identity == before && view.area.identity.is_some() {
-        return;
-    }
-    let path = view.area.path.clone();
-    let outline = session.dispatch("doc.outline", json!({})).ok();
-    view_state(session).toc.load(path, outline.as_ref());
 }
 
 /// Brings the view's layout options up to date with the session's

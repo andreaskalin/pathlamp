@@ -30,7 +30,9 @@
 //! more past the viewport last given while spans are still missing: the
 //! job is running, was stopped, or its spans were cut to the bound.
 //! Starting it cancels the one running for the document (the core
-//! does). With no colour to draw it is never started.
+//! does). With no colour to draw the client never starts it; the
+//! session does, when the client asks for a source document's outline
+//! ([`crate::toc::refresh`]).
 //!
 //! **What is kept.** The spans of the [`MAX_DOCUMENTS`] documents shown
 //! most recently, so coming back to one of them shows its colours at

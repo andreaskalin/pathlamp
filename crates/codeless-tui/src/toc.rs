@@ -3,8 +3,8 @@
 //! the heading the reading position is under, and `toc.collapse` and
 //! `toc.expand`.
 //!
-//! The outline is read when the view follows the session to a new
-//! document ([`Toc::load`]); it is not part of the layout. What is
+//! The outline is read when the view has followed the session to a new
+//! document ([`refresh`], [`Toc::load`]); it is not part of the layout. What is
 //! collapsed is client state kept per document, so it survives closing
 //! and reopening the pane and moving away from the document and back.
 //!
@@ -57,6 +57,8 @@ struct Entry {
 pub(crate) struct Toc {
     /// The path of the document `entries` belong to.
     path: Option<String>,
+    /// The document and revision the outline was last read for.
+    read: Option<(String, u64)>,
     entries: Vec<Entry>,
     /// The slugs collapsed, by the path of the document.
     collapsed: HashMap<String, BTreeSet<String>>,
@@ -209,13 +211,21 @@ pub(crate) fn subscribe(session: &mut Session) {
     view_of(session).toc.events = Some(events);
 }
 
-/// Reads the outline again when the symbols of the document shown
-/// arrived since the last dispatch; those of any other document are
-/// not wanted.
+/// Reads the outline when the area shows another document or revision
+/// than the one it was read for, and again when the symbols of the
+/// document shown arrived since the last dispatch; those of any other
+/// document are not wanted. It runs after [`crate::tokens::refresh`]:
+/// asking for a source document's outline starts its highlighting job
+/// when none runs, and a client that paints colour has started its own
+/// by then.
 pub(crate) fn refresh(session: &mut Session) {
     subscribe(session);
     let view = view_of(session);
-    let shown = view.area().path.clone();
+    let area = view.area();
+    let shown = area.path.clone();
+    let identity = area.id().map(str::to_owned).zip(area.revision());
+    let another = view.toc.read != identity;
+    view.toc.read = identity;
     let upgraded = view
         .toc
         .events
@@ -223,7 +233,7 @@ pub(crate) fn refresh(session: &mut Session) {
         .flat_map(Receiver::try_iter)
         .filter_map(|event| event.data["query"]["path"].as_str().map(str::to_owned))
         .any(|path| Some(path) == shown);
-    if upgraded {
+    if another || upgraded {
         let outline = session.dispatch("doc.outline", json!({})).ok();
         view_of(session).toc.load(shown, outline.as_ref());
     }
