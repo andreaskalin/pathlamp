@@ -156,9 +156,7 @@ Against symbol-index as built (orchestrator):
   jumped to at once, though the project may define it elsewhere too.
   Seen in the walk: `g d` on `parse` in `doc.rs` jumped to the
   file's own `parse`; the same key after indexing listed twelve.
-  Nothing on the screen tells the two apart but `indexing…`. For
-  Andreas: follow, or list the one with a line saying the project is
-  not indexed.
+  Ruled: it is followed, and the client says so (below).
 * **With no document open nothing is opened** and `followed` is
   false, with one candidate as with several: the result is the
   answer. That is `codeless run`, and a served session before its
@@ -203,39 +201,79 @@ Against symbol-index as built (orchestrator):
   project of fewer files never shows the word. A thread posts the
   loop an event per `sym.progressed`, as `tokens::listen` does.
 * **Messages**: 1001 reads ``no definition of `x` ``, and with
-  `complete: false` adds that the project is not indexed yet; 1002
-  `no identifier at the position`.
-* **Not done, and why.**
-  * `crates/codeless-core/tests/sym_definition.rs`,
-    `a_name_with_an_escape_and_a_bidi_control_reaches_no_id_message_or_text_unsanitised`
-    cannot pass: its `assert_clean` refuses every control character
-    in `doc.text` of the current document, and after its first call
-    that document is the two-line list of `dispatch`, whose text has
-    a line feed whatever the second call does. The same test with
-    line feeds allowed is in `sym_definition_names.rs` and passes.
-  * `crates/codeless-keymap/tests/sym_definition_keys.rs`,
-    `the_cursor_mode_has_the_same_keys_by_fall_through`, fails for
-    less: its `cursor` context binds `t <char>` (till), which
-    `tests/less.rs` asserts, so `t` there is a prefix. vi and emacs
-    pass.
-  * The vi help sheet is one row over 80x24 (19 rows in the middle
-    column, 18 fit): `three_columns_of_the_vi_document_keys_are_twenty_lines`
-    (21), and in `codeless-tui/tests/help.rs` the snapshot and
-    `at_80x24_in_the_vi_profile_every_group_and_entry_is_on_the_first_screen`
-    (`w next pane` is below the screen). Not raised. The `move` group
-    has room for one row; `links` has not.
-  * **The client reports the cursor's line, not its column**
-    (`view::Position`, `front_end::report_view`), also in the cursor
-    mode, so `g d` reads the name at the first column of the line
-    unless a search has just put the session's cursor on a match. The
-    story assumed tui 11 reports the column.
-* **Limits.** A path with `#` cannot be a link target (`fs.resolve`
-  splits there), so such an entry is listed and does not follow; the
-  same holds for `search.filter_lines`. A named pipe under the root
-  is refused by the regular-file check, which has no test: without
-  the check the test would hang. The less profile has no key for
-  `view.follow`, so its list is read, not followed. `q` on the list
-  quits; back is `H` (vi), `l` (emacs).
+  `complete: false` ``no definition of `x` yet: the project is not
+  indexed``; 1002 `no identifier at the position`.
 * **Tests without a red commit**: `sym_definition_names.rs` but its
   last test (positions, a session with no document, the hostile
   name), written after the code the given tests drove.
+
+### After the orchestrator's rulings (2026-10-13)
+
+* **The hostile-name test** allowed no line feed in `doc.text`, which
+  a list of two lines has: corrected to allow line feeds there and
+  nothing else anywhere (a given test, by ruling).
+* **less**: `t` is go to definition in the document context only. In
+  its cursor mode `t <char>` stays the till motion (the innermost
+  context wins, P48) and the command has no key; the given test
+  asserts the fall-through for vi and emacs and the till motion for
+  less (by ruling). **A limit, for Andreas**: in less the exact
+  position is reached only by a search that lands on the name.
+* **The vi key sheet is one row longer than 80x24** (provisional
+  ruling, for Andreas). The middle column holds Search (5 rows),
+  Links & history (a title row and 7) and Panes (a title row and 5):
+  19 rows where 18 fit under the title line, a blank row, the header
+  and the divider. `help.open columns=3` is 21 table lines (was 20);
+  at 80x24 exactly one entry, `w` next pane, is below the first
+  screen, and at 80x25 none is. No layout code and no constant was
+  changed: three tests say the new numbers. The label stays in
+  `links`. **`sym.references` adds another row to the same column**,
+  so two entries will be below the screen at 80x24 unless a row
+  goes.
+* **The column cursor is the session's cursor.** With the column
+  cursor on, the client reports `nav.update offset=` with the source
+  offset of the character it stands on (`view::Position`, sent by
+  `front_end::report_view` whenever it differs from what was last
+  told); with it off it reports `line=` as before. `nav.update`
+  took `offset` already: no contract change. So `v`, `w` onto a
+  call, `g d` reads that name. What else reads the session's cursor
+  while the column cursor is on:
+  * `search.start`, `search.next`, `search.prev` start at the
+    cursor's character, not at the start of its line: a match
+    earlier on the line is no longer the first one found forward.
+  * a location left by a jump, a mark (`mark.set`) and `nav.history`
+    record the column; going back still shows the line, and a jump
+    leaves the cursor mode as before, so the column cursor is not
+    put back.
+  * `session.info` gives the column.
+  * breadcrumbs (the heading above the offset), `dir.*` (the line)
+    and `sel.yank target=location` (`path:line`) are unchanged.
+  Nothing changes with the column cursor off.
+* **A single candidate is followed also while the answer is not
+  complete** (the story's rule). The client then says `not indexed
+  yet: there may be more definitions` in the status line, from the
+  result's `followed` and `complete`, as it makes the messages of
+  `config.toggle` and `sel.yank` from their results
+  (`front_end::keys_ran`). A script has `complete`.
+* **1002 with the column cursor off** reads `no identifier at the
+  line's start: use the cursor mode`. The command cannot know that a
+  position came from a report of a line only, so the client says it:
+  `keys_ran` replaces the message of `sym.no_identifier` while the
+  cursor mode is off. Through `ctl` the command's own message comes
+  back.
+* **Limits.**
+  * A path with `#` cannot be a link target (`fs.resolve` splits
+    there), so such an entry is listed and does not follow; the same
+    holds for `search.filter_lines`.
+  * The less profile has no key for `view.follow`, so its list is
+    read, not followed; and no key for the command in its cursor
+    mode.
+  * A candidate's file is read whole on the main thread, 200
+    candidates at most: a very large file costs its read.
+  * Paths in `candidates` are as the index has them, not sanitised,
+    as every command returns paths; the `results` document's lines
+    are.
+  * A named pipe under the root is refused by the regular-file
+    check, which has no test: without the check the test would hang.
+  * A project of fewer than fifty files never shows `indexing…`.
+  * `q` on the list quits; back is `H` (vi), `l` (emacs).
+  * `enter` follows the focused link (`tab`), not the cursor line.
