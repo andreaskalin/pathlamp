@@ -144,8 +144,7 @@ a track when it earns a milestone. Each entry says why it waits.
 
 ## Internals
 
-From an external review (Codex, 2026-10-06,
-`untracked/code-review-2026-10-06.md`).
+From an external review (Codex, 2026-10-06).
 
 * **Typed command facade.** The TUI and `codeless render` call commands
   by name with `json!` parameters and parse results by hand (a local

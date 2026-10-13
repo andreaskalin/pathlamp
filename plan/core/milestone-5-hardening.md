@@ -2,7 +2,7 @@
 
 Goal: a long-running session cannot be made to grow without bound by
 a client of its own socket. Found by an external review (Codex,
-2026-10-06, `untracked/code-review-2026-10-06.md`): the trust model
+2026-10-06): the trust model
 is the same user (socket 0600 in a 0700 directory), so this is
 robustness, not a security boundary.
 

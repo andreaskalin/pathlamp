@@ -299,7 +299,7 @@ all killed by new tests. keys 2's real-chain boxes ticked (Andreas ran
 vi and emacs on kitty → et → zellij). Merged and ticked: term 4
 mouse-modes (`term.mouse`, option `term.mouse`, `--mouse`), tui 4
 command-prompt (P42: `prompt.edit action=complete` for `tab`). An
-external review by Codex (`untracked/code-review-2026-10-06.md`) led
+external review by Codex led
 to core 5 (hardening: bounded event queues and request lines; limits
 go into `docs/command-api.md` before dispatch), a character-device
 criterion in markdown 5's large-files story, and an Internals section
