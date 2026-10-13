@@ -96,6 +96,7 @@ fn every_command_is_registered_once_in_the_session() {
             "session.list",
             "sym.index",
             "sym.outline",
+            "sym.rules",
             "sym.search",
             "text.search"
         ]

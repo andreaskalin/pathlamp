@@ -113,6 +113,7 @@ fn methods_are_every_command_sorted_by_name() {
             "session.list",
             "sym.index",
             "sym.outline",
+            "sym.rules",
             "sym.search",
             "text.search"
         ]

@@ -443,6 +443,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "session.list",
             "sym.index",
             "sym.outline",
+            "sym.rules",
             "sym.search",
             "term.caps",
             "term.mouse",

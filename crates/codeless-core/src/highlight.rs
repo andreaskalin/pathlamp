@@ -30,9 +30,10 @@
 //! job's `live` flag, which [`Highlights::stop`] clears under the same lock, so no
 //! chunk is published once `stop` returns.
 //!
-//! **Symbols.** The highlighter has the shipped symbol rules, so the
-//! pass that classes a `source` document's tokens finds its symbols
-//! too (`docs/architecture.md`, Symbols; P50). The worker gathers them
+//! **Symbols.** The highlighter has the symbol rules in effect (the
+//! shipped files, and the user's over them; `config.reload` puts new
+//! ones in effect, dropping the stored symbols), so the pass that
+//! classes a `source` document's tokens finds its symbols too (`docs/architecture.md`, Symbols; P50). The worker gathers them
 //! chunk by chunk and sorts them into source order. The job's result
 //! says only how many there are, as `symbols`: it is copied for
 //! `job.status` and for each finished event, on the main thread, so it
@@ -55,7 +56,6 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use codeless_command::{Bus, Error, Registry};
@@ -81,9 +81,6 @@ pub(crate) struct Highlights {
     /// The symbol rules in effect, which the highlighter is built with.
     rules: Arc<RuleSet>,
     highlighter: Arc<OnceLock<SyntectHighlighter>>,
-    /// Raised each time the rules change: a job that began under
-    /// other rules stores nothing when it is collected.
-    epoch: Arc<AtomicU64>,
     running: HashMap<String, Running>,
     /// Shared with the jobs' completion hooks, which run on the main
     /// thread as every other user of it does: the lock is never
@@ -209,7 +206,6 @@ impl Highlights {
         Highlights {
             rules: Arc::new(RuleSet::shipped()),
             highlighter: Arc::default(),
-            epoch: Arc::default(),
             running: HashMap::new(),
             symbols: Arc::default(),
             asked: HashMap::new(),
@@ -228,11 +224,11 @@ impl Highlights {
     /// an outline asked for are dropped, so that the next outline of an
     /// open document starts its job. Stops the jobs running, which
     /// began under the old rules; returns their numbers for the caller
-    /// to cancel in [`Jobs`].
+    /// to cancel in [`Jobs`], which also drops what a finished one has
+    /// not yet handed over.
     pub(crate) fn set_rules(&mut self, rules: Arc<RuleSet>) -> Vec<u64> {
         self.rules = rules;
         self.highlighter = Arc::default();
-        self.epoch.fetch_add(1, Ordering::SeqCst);
         self.symbols().clear();
         self.asked.clear();
         let paths: Vec<String> = self.running.keys().cloned().collect();
@@ -254,7 +250,6 @@ impl Highlights {
         let highlighter = Arc::clone(&self.highlighter);
         let rules = Arc::clone(&self.rules);
         let source = symbol_source(&document, &rules);
-        let epoch = (Arc::clone(&self.epoch), self.epoch.load(Ordering::SeqCst));
         let hold = self.hold.clone();
         let live = Arc::new(Mutex::new(true));
         let path = document.path.clone();
@@ -272,9 +267,6 @@ impl Highlights {
                 let Some(extracted) = extracted else {
                     return;
                 };
-                if epoch.0.load(Ordering::SeqCst) != epoch.1 {
-                    return;
-                }
                 symbols.lock().unwrap_or_else(|e| e.into_inner()).store(
                     &path,
                     revision,

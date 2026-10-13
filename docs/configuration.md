@@ -677,6 +677,73 @@ source.long_line_threshold = 200000
 or `--set source.long_line_threshold=200000` for one run. A change made
 with `config.set` applies to the documents opened afterwards.
 
+## Rule files
+
+The outline of source code, the symbol index and (later) goto-definition
+find a language's definitions and references by its **rule file**: TOML
+that says which scopes of the syntax are names, and of what kind. codeless
+ships a file for thirteen languages. Your own
+`rules/<language>.toml` in the configuration directory (beside the user
+file, so `~/.config/codeless/rules/rust.toml`) **replaces** the shipped
+file of that language whole, or gives a language that has none its first
+file. There is no merging: what is in effect is always one file you can
+read.
+
+`<language>` is a language id as `codeless run doc.parse` reports it for a
+file of that language: `rust`, `python`, `awk`, `kotlin`, `csharp`, `cpp`,
+`shell` and so on (the ids are those of the table in
+`crates/codeless-source/src/detect.rs`). A file named otherwise, `rs.toml`
+or `zzz.toml`, is reported as an unknown language and ignored. A language
+the table does not have needs a rebuild of codeless, whatever file you
+write.
+
+A file is `[[definition]]` and `[[reference]]` tables and one `[ignore]`
+table. This is `awk.toml` as shipped:
+
+```toml
+# A function's name is the word after `function`; any other is a call.
+[[definition]]
+scope = "entity.name.function"
+kind = "function"
+after = ["function", "func"]
+
+[[reference]]
+scope = "entity.name.function"
+kind = "function"
+
+[ignore]
+names = ["if", "for", "while", "switch", "return", "print", "printf", "getline"]
+```
+
+`scope` is a scope prefix of the language's syntax; `kind` is one of
+`module`, `class`, `interface`, `type`, `function`, `method`, `constant`,
+`variable`, `macro` or `section`; `within`, `after` and `before` narrow a
+rule. The comment at the top of the shipped `rules/rust.toml` in
+`crates/codeless-highlight/` describes every key.
+
+To start from the shipped file:
+
+```bash
+mkdir -p ~/.config/codeless/rules
+codeless run sym.rules language=rust | jq -r .rules > ~/.config/codeless/rules/rust.toml
+$EDITOR ~/.config/codeless/rules/rust.toml
+codeless run sym.outline path=src/main.rs     # the new rules, at once
+codeless ctl config.reload                     # a running session: read the files again
+```
+
+`sym.rules` returns the file in effect for a language (without
+`language`, that of the current document): its `source`, which is `builtin`
+or the path of your file, and its text as `rules`. A language with no file
+is error 1001, `sym.no_rules`.
+
+A file that does not parse is reported with its path and line, in the
+start-up message and in the `failures` of `config.reload`, and the shipped
+file stays in effect; codeless never fails to start over a rule file.
+After `config.reload` the open documents' outlines are empty until their
+highlighting has run once more, and `sym.search` is not complete until
+`sym.index` has run again, since an index belongs to the rules that made
+it.
+
 ## The symbol index and its cache
 
 Nothing indexes a project unasked. `sym.index` does, as a job, and
