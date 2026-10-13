@@ -51,12 +51,17 @@ version of this demo presses, per the milestone design.
   at all and would read `+LINE` as a file name, so it has a row that
   says "no position": the one known exception to the `+LINE` fallback,
   and the reason the table can say so for an editor. (P54.)
+* **The table is data.** `crates/codeless-ext/editors.toml`, embedded,
+  with a user file `<config>/editors.toml` that replaces entries by
+  name, in the pattern of P50's rule files; the documentation's editor
+  table is generated from the shipped file. The `open-in-editor` story
+  has the format.
 * **Verified, not recalled.** The forms above are not established by
   this track's research and are verified against each editor's own
   documentation or `--help` as part of building the table (see the
-  `open-in-editor` story's execution notes); an entry that cannot be
-  confirmed is marked unverified in a code comment and falls back to
-  `+LINE` rather than a guess.
+  `open-in-editor` story); an entry that cannot be confirmed carries
+  `verified = false`, which the documentation shows, rather than a
+  guess.
 * After return: reload and re-anchor, as in markdown/milestone-5. This
   milestone consumes that reload-and-re-anchor mechanism; it does not
   build it.
@@ -65,8 +70,8 @@ version of this demo presses, per the milestone design.
 
 ## Stories
 
-* [ ] [Open in the editor](milestone-2-editor-handoff/open-in-editor.md) — 3 pts
+* [ ] [Open in the editor](milestone-2-editor-handoff/open-in-editor.md) — 5 pts
 * [ ] [Return and reload](milestone-2-editor-handoff/return-and-reload.md) — 2 pts
 * [ ] [Open with another program](milestone-2-editor-handoff/open-with.md) — 3 pts
 
-Total: 8 pts
+Total: 10 pts
