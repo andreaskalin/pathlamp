@@ -48,7 +48,7 @@ fn rich_block() -> impl Strategy<Value = String> {
                 .collect();
             quote.join("\n")
         }),
-        1 => Just("---".to_string()),
+        1 => Just("***".to_string()),
         1 => Just("| a | b |\n|---|---|\n| x | y |".to_string()),
     ]
 }

@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc 0bd452178602677921875b147720336e763061ef80feaeb019c50a80699085db # shrinks to doc = "alpha\n\nalpha\n", ops = [(false, 1)]
 cc 643bfcccb7e5bfa39d5831b136c379964919b09ab1973764e780ae6f8246cda0 # shrinks to doc = "alpha\n\nalpha\n\nalpha\n", from = 1, moves = [(false, 1)]
+cc b4a699be584abea9f49a12eaa41ea8330b831226a3d22ad09d4ce805130b2cc7 # shrinks to doc = "---\n\n---\n", ops = [(false, 1)]
