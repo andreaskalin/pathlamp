@@ -19,7 +19,15 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// The cap on text in one copy.
 const CAP: usize = 74_994;
 /// The variables `auto` reads; every test removes them all and sets its own.
-const SIGNALS: [&str; 4] = ["SSH_CONNECTION", "SSH_TTY", "DISPLAY", "WAYLAND_DISPLAY"];
+const SIGNALS: [&str; 7] = [
+    "SSH_CONNECTION",
+    "SSH_TTY",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "ZELLIJ",
+    "TMUX",
+    "STY",
+];
 
 fn codeless() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_codeless"))

@@ -16,7 +16,15 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 const HELLO: &str = "\x1b]52;c;aGVsbG8=\x1b\\";
 /// The variables `auto` reads; every test removes them all and sets its own.
-const SIGNALS: [&str; 4] = ["SSH_CONNECTION", "SSH_TTY", "DISPLAY", "WAYLAND_DISPLAY"];
+const SIGNALS: [&str; 7] = [
+    "SSH_CONNECTION",
+    "SSH_TTY",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "ZELLIJ",
+    "TMUX",
+    "STY",
+];
 
 fn codeless() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_codeless"))
