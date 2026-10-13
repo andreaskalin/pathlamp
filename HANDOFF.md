@@ -848,19 +848,54 @@ the other twelve milestones are not started. 0.3 (phase 5, 135 pts):
 code 2 has four stories merged and two more built. code 2 runs ahead
 of the rest of 0.2 by Andreas's priority (code navigation first).
 
+**2026-10-13** (Andreas away; no demos). Merged and ticked in code 2,
+each verified by the orchestrator (red check, `cargo xtask ci`, stress,
+mutants on the diff, a walk through in `tmux` or with the binary):
+
+* **contents-pane-for-code**: its four mutants settled. The thread
+  that woke the loop on `sym.upgraded` was not needed and is gone (the
+  turn that collects the job refreshes the pane); the client
+  subscribes when the loop opens its first document. The guard for a
+  cursor on a continuation row was removed instead of tested: a source
+  line never wraps (one commit, revertible).
+* **symbol-index** (8 pts): crate `codeless-index`, `codeless_fs::walk`
+  and `walk_while`, the cache directory in `codeless-platform`,
+  `sym.index` (a job) and `sym.search`. This repository: 1 005 files,
+  70 000 symbols, 7 s cold and 0.08 s from the cache (release). A
+  second agent reviewed it; its six findings were fixed before the
+  merge (the story's "As built"). **For Andreas:** a served session
+  never reads the cache in `sym.search` (40 ms on the main thread), so
+  it says `complete: false` until `sym.index` has run in it; `limit`
+  has no upper bound (100 000 results hold the main thread 45 ms); the
+  error kinds 1001 `sym.root_not_found`, 1003 `sym.not_a_directory`
+  and `sym.unreadable` were added to `docs/command-signatures.md` by
+  the orchestrator.
+* **outline-without-colour** (split roles): `doc.outline` and
+  `sym.outline` of an open source document start its highlighting job
+  when none runs, once per document and revision; the viewer reads the
+  outline after it has started its own job, so with colour on there is
+  still one job per document. The story was wrong that `serve
+  --headless` had no outline (its virtual client paints colour). One
+  given test was corrected by ruling. Limit: after a cancelled or
+  failed outline job the outline stays incomplete until a client
+  highlights or the document is reopened.
+
+user-rules and goto-definition each got an "Adjusted 2026-10-13"
+section against symbol-index as built (what is read from the cache
+file is not trusted; the index and open documents take the rules from
+one place; a rule file for a language codeless does not detect is
+reported and ignored).
+
 **Next:**
 
-1. **contents-pane-for-code**: settle its four surviving mutants (the
-   story file's "State 2026-10-12" says which and how), then `cargo
-   xtask ci`, `cargo xtask stress`, a walk through in `tmux`, merge,
-   tick. The branch is rebased on `main` (two commits ahead); its
-   worktree is `../codeless-wt/contents-pane`. It is the first thing
-   of code 2 that shows on screen.
-2. **code 2 in story order** after that: outline-without-colour,
-   user-rules (it must say that a language neither `detect_language`
-   nor the alias table names needs a rebuild, or lift that; see
-   highlighted-languages' "As built"), symbol-index (8 pts, opus),
-   goto-definition, find-references; symbols-in-prose after nav 4.
+1. **code 2 in story order**: user-rules (in work on 2026-10-13,
+   branch `user-rules`, worktree `../codeless-wt/user-rules`; if the
+   branch exists and is not merged, read its log and the story's "As
+   built" first), goto-definition, find-references; symbols-in-prose
+   after nav 4. One at a time: all change `codeless-core`.
+2. **Milestone end of code 2**, when its stories are in: `cargo
+   mutants` on the milestone's changed code, the demo from the
+   milestone file.
 3. **Demos by Andreas**: tui 11 (from 2026-10-11: `v`, `w`, `v`,
    `e e e`, `y`; `V j j`; `f` and a character; `/` in the mode; to look
    at: a blank row inside a row selection is not marked, `j`/`k` stop
