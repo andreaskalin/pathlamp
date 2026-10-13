@@ -190,13 +190,14 @@ fn marks_bind_a_typed_character() {
 
 #[test]
 fn unbound_keys_dispatch_nothing() {
-    // `v` (editor) and `t`/`T` (tags) wait for their commands; there is
-    // no bare `z` (ctrl-z suspends, P11); a lone `esc` is only a prefix.
-    for keys in ["t", "T", "v", "z", "esc"] {
+    // `v` (editor) and `T` (the previous tag) wait for their commands;
+    // there is no bare `z` (ctrl-z suspends, P11); a lone `esc` is only
+    // a prefix.
+    for keys in ["T", "v", "z", "esc"] {
         assert!(resolve(Context::Document, keys).is_empty(), "{keys}");
     }
     for context in [Context::Toc, Context::Dir, Context::Results] {
-        assert!(resolve(context, "t").is_empty());
+        assert!(resolve(context, "T").is_empty());
     }
 }
 

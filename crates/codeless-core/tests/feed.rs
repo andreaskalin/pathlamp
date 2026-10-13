@@ -464,7 +464,7 @@ mod less_profile {
     #[test]
     fn ctrl_z_suspends_and_the_editor_and_tag_keys_are_unbound() {
         assert_eq!(fed("ctrl-z"), ["term.suspend"]);
-        for keys in ["t", "T", "v", "z"] {
+        for keys in ["T", "v", "z"] {
             assert!(fed(keys).is_empty(), "{keys}");
         }
     }
