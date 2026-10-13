@@ -128,6 +128,96 @@ fn contribution(text: &str, (offset, spacer): End) -> (usize, usize) {
     }
 }
 
+/// Types `typed` in the mode from source line `line` of `doc` and
+/// checks the selection, the copies and the mode after every key.
+fn check(doc: &str, line: usize, typed: &[&str]) -> Result<(), TestCaseError> {
+    let mut view = selecting(doc, "doc.md", 60, 30);
+    ok(&mut view, "view.cursor", json!({ "line": line }));
+    ok(&mut view, "view.column", json!({ "enabled": false }));
+    let mut anchor: Option<(End, By)> = None;
+    let mut copies: Vec<String> = Vec::new();
+    for &notation in typed {
+        let before = column(&mut view, doc);
+        let notation = if before.is_some() { notation } else { "v" };
+        let selection = selected(&mut view);
+        for one in notation.split(' ') {
+            key(&mut view, one);
+        }
+        let stays = match (before, notation) {
+            (Some(at), "v" | "space") => {
+                anchor = Some((anchor.map_or(at, |a| a.0), By::Char));
+                true
+            }
+            (Some(at), "V") => {
+                anchor = Some((anchor.map_or(at, |a| a.0), By::Line));
+                true
+            }
+            (Some(_), "y" | "enter") => match selection {
+                Some(text) => {
+                    copies.push(text);
+                    anchor = None;
+                    false
+                }
+                None => true,
+            },
+            (Some(_), "esc" | "q") => {
+                anchor = None;
+                false
+            }
+            _ => true,
+        };
+        let cursor = column(&mut view, doc);
+        prop_assert_eq!(copied(), copies.clone(), "after {}", notation);
+        match anchor {
+            None => prop_assert_eq!(selected(&mut view), None, "after {}", notation),
+            Some((anchor, by)) => {
+                let cursor = cursor.expect("an anchored selection is in the mode");
+                let (low, high) = (anchor.0.min(cursor.0), anchor.0.max(cursor.0));
+                let wanted = match by {
+                    By::Char => (low, high + character(doc, high)),
+                    By::Line => {
+                        let (a, c) = (contribution(doc, anchor), contribution(doc, cursor));
+                        (a.0.min(c.0), a.1.max(c.1))
+                    }
+                };
+                if by == By::Line && wanted.0 == wanted.1 {
+                    // Spacers alone: nothing is selected, and the
+                    // mode stays (`stays` below).
+                    prop_assert!(anchor.1 && cursor.1, "only spacers select nothing");
+                    let none = dispatch(&mut view, "sel.get", json!({})).unwrap_err();
+                    prop_assert_eq!(&none["code"], &json!(1002), "after {}", notation);
+                } else {
+                    prop_assert_eq!(sel_range(&mut view), Some(wanted), "after {}", notation);
+                    let text = selected(&mut view).unwrap();
+                    prop_assert_eq!(
+                        text.as_str(),
+                        &doc[wanted.0..wanted.1],
+                        "after {}",
+                        notation
+                    );
+                    prop_assert_eq!(text, doc_text(&mut view, wanted.0, wanted.1));
+                }
+            }
+        }
+        prop_assert_eq!(cursor.is_some(), stays, "the mode after {}", notation);
+    }
+    Ok(())
+}
+
+/// The two inputs CI found when blank rows became rows (P53): `V` on the
+/// blank above a heading, and on the blank between two items of a loose
+/// list. Each stands for the line below it and selects nothing.
+#[test]
+fn rows_from_a_spacer_alone_select_nothing() {
+    check("- alpha\n\n# alpha\n", 1, &["h", "2 w", "k", "V", "y", "j"]).unwrap();
+    check(
+        "- alpha\n- alpha\n\n- alpha\n",
+        2,
+        &["h", "k", "V", "y", "j"],
+    )
+    .unwrap();
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
@@ -137,70 +227,6 @@ proptest! {
         line in 1usize..12,
         typed in prop::collection::vec(typed(), 1..40),
     ) {
-        let mut view = selecting(&doc, "doc.md", 60, 30);
-        ok(&mut view, "view.cursor", json!({ "line": line }));
-        ok(&mut view, "view.column", json!({ "enabled": false }));
-        let mut anchor: Option<(End, By)> = None;
-        let mut copies: Vec<String> = Vec::new();
-        for notation in typed {
-            let before = column(&mut view, &doc);
-            let notation = if before.is_some() { notation } else { "v" };
-            let selection = selected(&mut view);
-            for one in notation.split(' ') {
-                key(&mut view, one);
-            }
-            let stays = match (before, notation) {
-                (Some(at), "v" | "space") => {
-                    anchor = Some((anchor.map_or(at, |a| a.0), By::Char));
-                    true
-                }
-                (Some(at), "V") => {
-                    anchor = Some((anchor.map_or(at, |a| a.0), By::Line));
-                    true
-                }
-                (Some(_), "y" | "enter") => match selection {
-                    Some(text) => {
-                        copies.push(text);
-                        anchor = None;
-                        false
-                    }
-                    None => true,
-                },
-                (Some(_), "esc" | "q") => {
-                    anchor = None;
-                    false
-                }
-                _ => true,
-            };
-            let cursor = column(&mut view, &doc);
-            prop_assert_eq!(copied(), copies.clone(), "after {}", notation);
-            match anchor {
-                None => prop_assert_eq!(selected(&mut view), None, "after {}", notation),
-                Some((anchor, by)) => {
-                    let cursor = cursor.expect("an anchored selection is in the mode");
-                    let (low, high) = (anchor.0.min(cursor.0), anchor.0.max(cursor.0));
-                    let wanted = match by {
-                        By::Char => (low, high + character(&doc, high)),
-                        By::Line => {
-                            let (a, c) = (contribution(&doc, anchor), contribution(&doc, cursor));
-                            (a.0.min(c.0), a.1.max(c.1))
-                        }
-                    };
-                    if by == By::Line && wanted.0 == wanted.1 {
-                        // Spacers alone: nothing is selected, and the
-                        // mode stays (`stays` below).
-                        prop_assert!(anchor.1 && cursor.1, "only spacers select nothing");
-                        let none = dispatch(&mut view, "sel.get", json!({})).unwrap_err();
-                        prop_assert_eq!(&none["code"], &json!(1002), "after {}", notation);
-                    } else {
-                        prop_assert_eq!(sel_range(&mut view), Some(wanted), "after {}", notation);
-                        let text = selected(&mut view).unwrap();
-                        prop_assert_eq!(&text, &doc[wanted.0..wanted.1], "after {}", notation);
-                        prop_assert_eq!(text, doc_text(&mut view, wanted.0, wanted.1));
-                    }
-                }
-            }
-            prop_assert_eq!(cursor.is_some(), stays, "the mode after {}", notation);
-        }
+        check(&doc, line, &typed)?;
     }
 }

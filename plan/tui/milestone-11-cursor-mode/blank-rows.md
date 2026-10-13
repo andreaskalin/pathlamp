@@ -140,6 +140,39 @@ As built:
   `column_rows.rs`, `column_empty_row.rs`, `column_scroll_property.rs`
   (the last also draws a rule as `***`: a document that began with
   `---` is front matter).
+* **After the merge** (2026-10-13, branch `blank-rows-v`): CI found
+  two inputs of `cursor_mode_property.rs` that failed on `main`:
+  `- alpha\n\n# alpha\n` with `h`, `2 w`, `k`, `V`, and
+  `- alpha\n- alpha\n\n- alpha\n` from line 2 with `h`, `k`, `V`. In
+  the first the rows are the item, the empty line 2 (offset 8), the
+  spacer that stands for the heading (offset 9) and `# alpha`; `k`
+  from the heading stops on the spacer and `V` there selects nothing.
+  In the second the blank between the items of the loose list stands
+  for line 2, a spacer too. The product follows P53; the model was the
+  sixth earlier test that held the old rule: its motions were never
+  modelled (it reads the cursor back), but `V` took the source line at
+  the cursor's offset, which on a spacer is the line below. It now
+  gives each end what its row contributes, nothing on a spacer, and
+  wants 1002 from `sel.get` and the mode kept for spacers alone. A
+  spacer is told from the screen: a row drawn blank above a drawn row
+  whose reported source line is not empty. Both inputs are fixed cases
+  (`rows_from_a_spacer_alone_select_nothing`), the first is a seed too.
+* **A product bug found on the way** (`selection.rs`): the free end
+  followed the cursor once its offset differed from the one parked
+  when the selection was made, and a spacer has the offset of the line
+  it stands for. `V` on the blank under a heading and `j` onto column
+  1 of the line below (`text\n\n# Head\nmore\n`, the blank under
+  `# Head`, then `more`) left the free end on the spacer: `sel.get`
+  was 1002 where it is `more\n`. `Selection::parked` is now the offset
+  and whether the cursor was on a spacer (`DocView::end`). The test is
+  `blank_rows.rs`
+  `from_the_spacer_down_onto_the_first_character_of_the_line_it_stands_for_is_that_line`,
+  with its `red:` commit. No property found it: in their documents a
+  spacer is above a heading or a list item, whose first character
+  drawn is past the offset the spacer reports.
+* Not decided by P53 and left as it is: `v` (by characters) on a
+  spacer selects the first character of the line it stands for, so on
+  the blank above `# Head` it is the `#`.
 
 ## Acceptance criteria
 
