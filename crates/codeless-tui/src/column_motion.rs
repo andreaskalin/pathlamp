@@ -4,7 +4,7 @@
 //! The cursor moves over the places of the layout ([`crate::column`]),
 //! in the order they are drawn: along a layout line, then to the next
 //! line that has a place, so a blank line, a rule and a frame row are
-//! stepped over, and markup that is not drawn, a gutter and a table's
+//! stepped over by these (not by `row`), and markup that is not drawn, a gutter and a table's
 //! bars are never stepped on. A motion reads the layout lines it
 //! crosses and no others.
 //!
@@ -26,7 +26,8 @@
 //!   line or of two joined ones it shows.
 //! * **Rows.** `row` goes to the row drawn below or above that the
 //!   cursor may stand on ([`DocView::stands`]): one with a place, or
-//!   an empty line; a frame row and a rule are stepped over. The
+//!   an empty line, every blank line of the layout included (P53); a
+//!   frame row and a rule are stepped over. The
 //!   cursor keeps its sticky column, so it is on the place of the new
 //!   row at that column ([`DocView::column_place`]).
 //! * **Nowhere to go.** A motion that finds no place leaves the cursor

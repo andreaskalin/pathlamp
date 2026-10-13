@@ -24,11 +24,12 @@
 //!   offset is the same character, at whatever column it has then.
 //! * **Nothing drawn.** A line with no place (an empty line, a rule, a
 //!   frame row) has no column: the cursor is at the start of its source
-//!   line, column 1. On an empty line ([`DocView::empty_row`]) one cell
-//!   is drawn as the cursor, where the line's text would start
-//!   ([`DocView::empty_col`]), so that the cursor is seen wherever the
-//!   motion by rows puts it; on a rule and a frame row, which that
-//!   motion steps over, none is.
+//!   line, column 1. On an empty line ([`DocView::empty_row`]), which
+//!   is every blank line of the layout (P53) and the empty line of a
+//!   code block or a quote, one cell is drawn as the cursor, where the
+//!   line's text would start ([`DocView::empty_col`]), so that the
+//!   cursor is seen wherever the motion by rows puts it; on a rule and
+//!   a frame row, which that motion steps over, none is.
 //! * **Columns** are counted in characters (Unicode scalar values) of
 //!   the source line, from 1, as the selection counts them.
 //!
@@ -92,20 +93,29 @@ impl DocView {
     }
 
     /// Whether layout line `index` is an empty line: it has no place and
-    /// is no frame row and no rule, and no other line shows the source
-    /// line it stands for ([`DocView::stands_for`]). The blank line the
-    /// layout puts between two blocks the source has nothing between
-    /// stands for the line of the block below, which is drawn there.
+    /// is no frame row and no rule, and it either has no runs at all (a
+    /// blank line of the layout, whether it stands for an empty source
+    /// line or is put there between two blocks) or no other line shows
+    /// the source line it stands for ([`DocView::stands_for`]): the
+    /// empty line of a code block or of a quote.
     pub(crate) fn empty_row(&self, index: usize) -> bool {
+        let Some(line) = self.layout.lines.get(index) else {
+            return false;
+        };
+        let rule = !line.runs.is_empty() && line.runs.iter().all(|run| run.class == "rule");
+        let marks = markup_only(line) || rule;
+        let blank = line.runs.is_empty() || !self.drawn_below(index);
+        !marks && self.places(index).next().is_none() && blank
+    }
+
+    /// Whether a line below layout line `index` shows the source line it
+    /// stands for ([`DocView::stands_for`]).
+    fn drawn_below(&self, index: usize) -> bool {
         let found = || {
-            let line = self.layout.lines.get(index)?;
             let end = self.text.as_ref()?.line_end(self.stands_for(index)?.0)?;
-            let rule = !line.runs.is_empty() && line.runs.iter().all(|run| run.class == "rule");
             let mut below =
                 (index + 1..self.layout.lines.len()).filter_map(|i| self.places(i).next());
-            let drawn = below.next().is_some_and(|unit| unit.offset < end);
-            let marks = markup_only(line) || rule;
-            Some(!marks && self.places(index).next().is_none() && !drawn)
+            Some(below.next().is_some_and(|unit| unit.offset < end))
         };
         found().unwrap_or(false)
     }
