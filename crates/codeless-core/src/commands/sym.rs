@@ -216,9 +216,12 @@ fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
         }
     }
 
+    // Reading a cache takes longer than a frame: only a session with
+    // no loop to hold up does it here.
+    let may_read_cache = !jobs(context).has_loop();
     let slot = indexing(context);
     let job = slot.job();
-    let index = slot.index(|| root);
+    let index = slot.index(may_read_cache.then_some(root));
     if let Some(index) = &index {
         let matching = match p.matching {
             Matching::Exact => Match::Exact,
@@ -297,11 +300,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              then path, then position: from the session's index, and from \
              the open documents whose symbols have been extracted, so a \
              file just opened is found before anything is indexed. \
-             `complete` is false while `sym.index` runs or has not run. A \
-             session in which it has not run answers from the cache of the \
-             project root of the current document, else of the working \
-             directory, when another process left one. Nothing matching is \
-             an empty list.",
+             `complete` is false while `sym.index` runs or has not run. \
+             Under `codeless run`, where it has not run in the process, the \
+             answer comes from the cache of the project root of the current \
+             document, else of the working directory, when an earlier \
+             `sym.index` left one; a served session reads the cache only in \
+             its `sym.index` job. Nothing matching is an empty list.",
         ),
         |context: &mut Context<'_, Open>, p: SearchParams| Ok::<_, Error>(search(context, &p)),
     )?;

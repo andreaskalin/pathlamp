@@ -144,6 +144,16 @@ impl Jobs {
         *self.waker.lock().unwrap_or_else(|e| e.into_inner()) = Some(waker);
     }
 
+    /// Whether a main loop serves this session: one has set the waker.
+    /// A session without (`codeless run`) answers one caller, who may
+    /// wait; a command in a session with a loop may not hold it up.
+    pub(crate) fn has_loop(&self) -> bool {
+        self.waker
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
+    }
+
     /// Starts `work` for a job of `command` on a worker thread.
     pub(crate) fn spawn(&mut self, command: &str, work: Work) -> Handle {
         let (number, cancel) = self.table.start(command);
