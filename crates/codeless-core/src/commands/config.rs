@@ -8,10 +8,9 @@ use codeless_model::{Document, DocumentKind};
 use super::keys;
 use super::open::Open;
 use crate::config_files::ConfigLoad;
-use crate::highlight::{Highlights, symbol_source};
+use crate::highlight::Highlights;
 use crate::index::Indexing;
 use crate::jobs::Jobs;
-use crate::symbols::Source as SymbolSource;
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_config::{OptionInfo, Source};
 use schemars::JsonSchema;
@@ -124,10 +123,11 @@ pub(crate) fn apply_rules(registry: &mut Registry) {
 
 /// The same after a reload. When the files are not those that were in
 /// effect, the jobs that began under the old rules are cancelled, and
-/// the highlighting of each open `source` document that has symbol
-/// rules or lost its job is started again, as an outline would start
-/// it, so that `sym.upgraded` follows for each and every client
-/// refreshes by what it already does.
+/// the highlighting of each open `source` document that had a job is
+/// started again, as an outline would start it, so that `sym.upgraded`
+/// follows for each and every client refreshes by what it already
+/// does. A document never highlighted has nothing to renew: its first
+/// outline starts its job.
 fn renew_rules(ctx: &mut Context<'_, ConfigLoad>) {
     let rules = Arc::new(ctx.state_mut().rules.clone());
     let threshold = ctx.state_mut().long_line_threshold();
@@ -151,10 +151,7 @@ fn renew_rules(ctx: &mut Context<'_, ConfigLoad>) {
             open.documents()
                 .iter()
                 .filter(|document| document.kind == DocumentKind::Source)
-                .filter(|document| {
-                    symbol_source(document, &rules) == SymbolSource::Scopes
-                        || stopped.iter().any(|(path, _)| *path == document.path)
-                })
+                .filter(|document| stopped.iter().any(|(path, _)| *path == document.path))
                 .cloned()
                 .collect()
         })
