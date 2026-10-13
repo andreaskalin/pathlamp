@@ -43,7 +43,10 @@ version of this demo presses, per the milestone design.
   come from `CODELESS_LINE` and `CODELESS_COL`; an editor whose form
   takes no column gets the line alone. On macOS since 13 `nano` is a
   symlink to pico, which takes `+LINE` but no column, so the `nano`
-  row must work with pico behind the name. (P54.)
+  row must work with pico behind the name. `notepad` takes no position
+  at all and would read `+LINE` as a file name, so it has a row that
+  says "no position": the one known exception to the `+LINE` fallback,
+  and the reason the table can say so for an editor. (P54.)
 * **Verified, not recalled.** The forms above are not established by
   this track's research and are verified against each editor's own
   documentation or `--help` as part of building the table (see the

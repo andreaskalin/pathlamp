@@ -46,6 +46,8 @@ editing setup.
 - [ ] With `$EDITOR=hx` on line 42, column 7, the stub is launched
       with `FILE:42:7`; with an editor whose form takes no column
       (`pico`), the stub receives the line alone.
+- [ ] With `$EDITOR=notepad`, the stub receives the file path only:
+      a table row may say "no position", and then `+LINE` is not sent.
 - [ ] With `$EDITOR="code --wait"`, the program run is `code`, its
       first argument is `--wait`, and the file and position follow in
       that editor's form.
