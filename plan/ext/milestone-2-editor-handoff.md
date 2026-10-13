@@ -27,15 +27,29 @@ version of this demo presses, per the milestone design.
 * Resolution order for the program to run: `$VISUAL`, then `$EDITOR`,
   then a configured editor command. None set is an error, naming which
   of the three the reader can set.
-* Editors take the line in different ways. A small lookup table, keyed
-  by the resolved program's basename, covers the common ones: `vi`,
-  `vim`, `nvim`, `hx`, `emacs`, `nano`, `code`, `kak`, `micro`. An
-  editor not in the table gets the file without a line argument. The
-  exact line-argument syntax for each editor is not established by
-  this track's research and is verified against each editor's own
-  documentation as part of building the table (see the `open-in-editor`
-  story's execution notes); an entry that cannot be confirmed is marked
-  unverified in a code comment rather than guessed.
+* **The editor's argument.** `$VISUAL` and `$EDITOR` may hold
+  arguments (`code --wait`, `emacsclient -t`): the value is split into
+  words, the first word is the program, and the lookup is keyed by its
+  basename. The table covers the editors a terminal user is likely to
+  have, on Linux and macOS, with their line-and-column forms as far as
+  each supports them: `vi`, `vim`, `nvim`, `hx`, `emacs`,
+  `emacsclient`, `nano`, `pico`, `micro`, `kak`, `joe`, `mcedit`, and
+  the GUI editors `code`, `cursor`, `windsurf`, `zed` and `subl`, which
+  cost a row each and are a common `$EDITOR` on macOS (they need their
+  wait flag to be a foreground program). **An editor not in the table
+  gets `+LINE`**, as less has passed to any editor for decades through
+  `LESSEDIT`'s default; nearly every terminal editor accepts it, so the
+  unknown case is positioned, not bare. Both the line and the column
+  come from `CODELESS_LINE` and `CODELESS_COL`; an editor whose form
+  takes no column gets the line alone. On macOS since 13 `nano` is a
+  symlink to pico, which takes `+LINE` but no column, so the `nano`
+  row must work with pico behind the name. (P54.)
+* **Verified, not recalled.** The forms above are not established by
+  this track's research and are verified against each editor's own
+  documentation or `--help` as part of building the table (see the
+  `open-in-editor` story's execution notes); an entry that cannot be
+  confirmed is marked unverified in a code comment and falls back to
+  `+LINE` rather than a guess.
 * After return: reload and re-anchor, as in markdown/milestone-5. This
   milestone consumes that reload-and-re-anchor mechanism; it does not
   build it.
