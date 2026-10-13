@@ -1,0 +1,157 @@
+//! The column cursor is the session's cursor: with it on, the client
+//! reports the character it stands on (`nav.update offset=`), so
+//! `sym.definition` with no parameters reads the name under it. With it
+//! off the client reports the line, as it always did.
+
+mod token_colours_common;
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
+
+use codeless_core::Session;
+use codeless_layout::Glyphs;
+use codeless_term::ColorDepth;
+use codeless_tui::{Client, Event, EventLoop, Viewing};
+use serde_json::{Value, json};
+use token_colours_common::{SIZE, caps};
+
+const MAIN_RS: &str = "\
+fn helper() {}
+
+fn main() {
+    helper();
+}
+";
+
+/// A viewer on `main.rs` of a project of its own, with the symbols of
+/// the file extracted and no cache directory.
+fn viewing() -> EventLoop {
+    static RUNS: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "codeless-tui-cursor-definition-{}-{}",
+        std::process::id(),
+        RUNS.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    let file = dir.canonicalize().unwrap().join("main.rs");
+    std::fs::write(&file, MAIN_RS).unwrap();
+    let mut session = Session::with_extensions(&[codeless_tui::register]);
+    session.set_cache_dir(None);
+    let mut view = EventLoop::new(session, Client::new_virtual(caps(ColorDepth::Rgb)), SIZE);
+    view.open(file.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    view.draw().unwrap();
+    // The highlighting job of the file brings its symbols.
+    loop {
+        let jobs = ok(&mut view, "job.list", json!({}));
+        let highlighting: Vec<&Value> = jobs["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|job| job["command"] == "doc.highlight")
+            .collect();
+        if !highlighting.is_empty() && highlighting.iter().all(|job| job["state"] != "running") {
+            return view;
+        }
+        std::thread::yield_now();
+    }
+}
+
+fn dispatch(view: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
+    let (reply, answer) = mpsc::channel();
+    view.sender()
+        .send(Event::Command {
+            method: method.into(),
+            params,
+            reply: Some(reply),
+        })
+        .unwrap();
+    loop {
+        view.turn().unwrap();
+        if let Ok(result) = answer.try_recv() {
+            return result.map_err(|error| serde_json::to_value(error).unwrap());
+        }
+    }
+}
+
+fn ok(view: &mut EventLoop, method: &str, params: Value) -> Value {
+    dispatch(view, method, params).unwrap_or_else(|e| panic!("{method}: {e}"))
+}
+
+/// Turns the column cursor on and puts it on character `col` of `line`.
+fn cursor_on(view: &mut EventLoop, line: usize, col: usize) {
+    ok(view, "view.column", json!({"enabled": true}));
+    ok(view, "view.cursor", json!({"line": line, "col": col}));
+}
+
+/// The line and column of the session's cursor.
+fn session_cursor(view: &mut EventLoop) -> (u64, u64) {
+    let pos = &ok(view, "session.info", json!({}))["location"]["pos"];
+    (pos["line"].as_u64().unwrap(), pos["col"].as_u64().unwrap())
+}
+
+fn kind_of(error: &Value) -> (i64, &str) {
+    (
+        error["code"].as_i64().unwrap(),
+        error["data"]["kind"].as_str().unwrap(),
+    )
+}
+
+#[test]
+fn with_the_column_cursor_on_a_call_the_definition_of_that_name_is_followed() {
+    let mut view = viewing();
+    cursor_on(&mut view, 4, 7);
+    let result = ok(&mut view, "sym.definition", json!({}));
+    assert_eq!(result["name"], "helper");
+    assert_eq!(result["followed"], true);
+    assert_eq!(session_cursor(&mut view), (1, 4));
+}
+
+#[test]
+fn with_the_column_cursor_on_the_last_letter_of_the_name_it_is_still_that_name() {
+    let mut view = viewing();
+    cursor_on(&mut view, 4, 10);
+    assert_eq!(ok(&mut view, "sym.definition", json!({}))["name"], "helper");
+}
+
+#[test]
+fn with_the_column_cursor_on_indentation_or_a_bracket_there_is_no_identifier() {
+    for col in [2, 11] {
+        let mut view = viewing();
+        cursor_on(&mut view, 4, col);
+        let error = dispatch(&mut view, "sym.definition", json!({})).unwrap_err();
+        assert_eq!(kind_of(&error), (1002, "sym.no_identifier"), "column {col}");
+    }
+}
+
+#[test]
+fn with_the_column_cursor_off_the_first_column_of_the_line_is_read_as_before() {
+    let mut view = viewing();
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": 4}),
+    );
+    assert_eq!(session_cursor(&mut view), (4, 1));
+    let error = dispatch(&mut view, "sym.definition", json!({})).unwrap_err();
+    assert_eq!(kind_of(&error), (1002, "sym.no_identifier"));
+
+    // Having been in the cursor mode changes nothing once it is left.
+    cursor_on(&mut view, 4, 7);
+    ok(&mut view, "view.column", json!({"enabled": false}));
+    assert_eq!(session_cursor(&mut view), (4, 1));
+}
+
+#[test]
+fn moving_the_column_cursor_along_a_line_moves_the_sessions_cursor() {
+    let mut view = viewing();
+    cursor_on(&mut view, 4, 7);
+    assert_eq!(session_cursor(&mut view), (4, 7));
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "char", "direction": "next"}),
+    );
+    assert_eq!(session_cursor(&mut view), (4, 8));
+    ok(&mut view, "view.goto", json!({"target": "line_start"}));
+    assert_eq!(session_cursor(&mut view), (4, 1));
+}
