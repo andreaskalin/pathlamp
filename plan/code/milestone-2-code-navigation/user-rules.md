@@ -116,3 +116,80 @@ Against the code after symbol-index and outline-without-colour
   highlighter).
 * **Depends on:** source-outline.
 * **Model:** sonnet.
+
+## As built (2026-10-13)
+
+* **One place**: `ConfigLoad::rules` (`config_files.rs`), a
+  `codeless_highlight::RuleSet` that `load` builds from the shipped
+  files and `<config>/rules/*.toml`, sorted by name. `RuleSet` is pure
+  (`rules.rs` in `codeless-highlight`): `shipped()`, `replace(language,
+  file, text)` (parses; unchanged on error), `has`, `text`, `origin`,
+  `files()` (by language id, which is what identifies the rules) and
+  `rules()`. From it come the session's highlighter (`Highlights::set_rules`),
+  the index's scope source (`Indexing::set_rules`,
+  `ScopeSource::with_rules`, so `codeless-index/src/source.rs` changed,
+  which the brief's file list did not name) and `sym.rules`. At
+  start-up `Session::with_config` puts it in effect; `config.reload`
+  reads the files again and does the same.
+* **What a reload does**: the highlighter is rebuilt on next use, the
+  stored symbols and the record of what an outline asked for are
+  dropped, and the running highlighting jobs are stopped and cancelled
+  (so a client's colour job for the viewport ends too; its next job is
+  the client's to start). The next `doc.outline` or `sym.outline` of an
+  open document starts a job as outline-without-colour does and
+  `sym.upgraded` follows. The index in the session keeps the id of the
+  source that made it; `Indexing::index` now compares it to the
+  current source's (with the long-line threshold) before answering, so
+  after a reload `sym.search` is `complete: false` until `sym.index`
+  has run, whose cache is of the old id: `cached: 0`. That check also
+  makes a changed `source.long_line_threshold` void the session's index
+  for `sym.search`, which only the cache and `sym.index` did before.
+* **Which names a file can have**: the language id itself
+  (`resolve_language(name)` giving an id equal to `name`), so `rs.toml`
+  is "unknown language". A file with another extension than `.toml` is
+  not looked at. Failures are `ConfigIssue`s with the file's path, and
+  the line for a parse error (the message is the `RuleErrorKind`, now
+  `Display`); they are in the start-up message of `codeless run` and
+  in `config.reload`'s `failures`. **`config.sources` lists options
+  only**, so "`config.sources`' failures" in the criteria is read as
+  `config.reload`'s `failures` and `Session::config_issues` (the
+  start-up message); the contract for `config.sources` was not
+  extended.
+* **`sym.rules`**: `language` as `resolve_language` takes it (an alias
+  such as `rs` too; the answer's `language` is the id), else the
+  current document's language; 1001 `sym.no_rules` with `data.language`
+  for a language with no file, also when none is given and no document
+  has one.
+* **`--raw` does not give the file**: `raw_text` prints a result of
+  one field as text, and `sym.rules` has three, so `codeless run
+  sym.rules language=rust --raw` prints JSON; the guide uses `| jq -r
+  .rules`. Changing `--raw` is outside this story (main.rs); to be
+  decided if the story's one-liner is wanted.
+* **awk**: `rules/awk.toml` ships. The installed syntax scopes both
+  the definition and the call of a function `entity.name.function`, and
+  `if(` and `for(` are `keyword.control` here, so the file finds a
+  definition by `after = ["function", "func"]`, takes every other as a
+  reference, and `ignore.names` guards the keywords older syntaxes
+  call functions. Fixture `fixtures/code/functions.awk`.
+* **Bundled syntaxes with no rule file yet**: of the languages
+  `detect_language` names, those without a shipped file are: ruby,
+  json, yaml, markdown, html, css, sql, diff, kotlin, scala, swift,
+  php, perl, lua, r, haskell, ocaml, elixir, erlang, clojure, dart,
+  zig, fish, batch, xml, scss, sass, less, ini, latex, cmake,
+  makefile, dockerfile, lisp, scheme (powershell has no syntax).
+  Kotlin or a Lisp is one file in `<config>/rules/` by this story.
+* **Tests**: `codeless-highlight/tests/user_rules.rs`, `awk_rules.rs`;
+  `codeless-core/tests/user_rules.rs`, `user_rules_stale.rs`;
+  `codeless/tests/user_rules.rs`. The black-box file and
+  `user_rules_stale.rs` passed when first written, as the
+  implementation they test was already in; the red commits are those
+  of the library and of core. The command lists in `commands.rs`,
+  `discover.rs`, `run.rs` gained `sym.rules`; `rules.rs`'s list of
+  shipped files gained `awk`.
+* **Limits**: a rule file for a language neither table names needs a
+  rebuild (`highlighted-languages`); `rules/` is read at start-up and by
+  `config.reload` only, not watched; a client that paints colour has
+  its viewport job cancelled by a reload and starts another only when
+  its viewport changes or the outline is asked for; `sym.search` after a
+  reload answers `complete: false` and leaves the old index unused,
+  also if the changed file was for a language the project has no file in.
