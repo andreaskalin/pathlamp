@@ -24,9 +24,16 @@ and source code.
   (`open -W` waits, for a `foreground` rule). The documentation's
   examples show both, so a reader on a Mac is not sent to a program
   that does not exist there.
-* A file kind with no configured rule returns error 1003 ("not
+* A file kind with no configured rule falls back to the platform's
+  opener, mode `async`: `xdg-open` on Linux and the BSDs, `open` on
+  macOS, `start` on Windows. The opener's name comes from
+  `codeless-platform`, the only crate that may know the platform, and
+  reaches the command through `codeless-core`, which already depends on
+  it. So a reader on a Mac opens a PDF with no configuration written.
+  A configured rule for the kind wins over the fallback. Only a file
+  the classifier cannot place at all returns error 1003 ("not
   permitted": binary file), unchanged from what happens today when
-  codeless is asked to view an unclassified binary.
+  codeless is asked to view an unclassified binary. (P55.)
 * The file path is passed as the program's single argument, not on
   stdin — there is no "document" to feed a binary file, so this command
   always declares `stdin = "none"`.
@@ -41,7 +48,11 @@ and source code.
       opened via `codeless ctl user.open_with path=...`, spawns the
       configured `run` program with the file path as its only argument
       (stub captures argv).
-- [ ] A file kind with no configured rule returns error 1003, unchanged
+- [ ] A file kind with no configured rule is opened with the
+      platform's opener, with the file path as its only argument; the
+      test learns the opener's name from `codeless-platform`, so it
+      passes on Linux and macOS alike.
+- [ ] A file the classifier cannot place returns error 1003, unchanged
       from the no-open-with-configured case.
 - [ ] `[open_with.pdf]` and `[open_with.image]` can be configured
       independently; changing one rule's `run` value does not affect
@@ -54,7 +65,8 @@ and source code.
 ## Execution notes
 
 * **Crates:** codeless-ext, codeless-core (composes with codeless-fs's
-  classification; codeless-ext itself depends only on codeless-command).
+  classification and takes the default opener from codeless-platform;
+  codeless-ext itself depends only on codeless-command).
 * **Commands:** adds user.open_with.
 * **Depends on:** ext/milestone-1.
 * **Model:** sonnet.
