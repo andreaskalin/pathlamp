@@ -864,6 +864,21 @@ fn a_path_that_is_missing_is_1001_and_one_that_is_a_file_1003() {
 }
 
 #[test]
+fn a_path_that_cannot_be_looked_up_at_all_is_1003_unreadable() {
+    let scratch = Scratch::new("unreadable-path");
+    let mut session = scratch.session();
+    // No system has a path with a NUL in it: looking it up fails, and
+    // not because nothing is there.
+    let path = format!("{}\0", scratch.path("src"));
+    let error = session
+        .dispatch("sym.index", json!({ "path": path }))
+        .unwrap_err();
+    assert_eq!((error.code(), error.kind()), (1003, "sym.unreadable"));
+    assert_eq!(error.data("path"), Some(&json!(path)));
+    assert_eq!(call(&mut session, "job.list", json!({}))["jobs"], json!([]));
+}
+
+#[test]
 fn without_a_cache_directory_the_index_works_and_the_session_keeps_it() {
     let scratch = Scratch::new("no-cache");
     let root = project(&scratch);

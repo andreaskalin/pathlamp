@@ -116,7 +116,8 @@ actually defined in.
 
 ## As built (2026-10-13)
 
-* Built: `codeless_fs::walk` and `WalkOptions` (`walk.rs`);
+* Built: `codeless_fs::walk`, `walk_while` and `WalkOptions`
+  (`walk.rs`);
   `dirs::cache_dir` in `codeless-platform`; the crate
   `codeless-index` (`SymbolSource`, `ScopeSource`, `located`, `Index`
   with `Stamp`, `FileEntry` and `Match`, the module `cache`);
@@ -140,26 +141,46 @@ actually defined in.
   ending, as the viewer does, so a CRLF file has the symbols of the
   same file with LF. Its id is `scopes/<crate version>/<FNV-1a of the
   rule files>`; it loads the syntax set when it first reads a text.
-* **The index**: files by path (`BTreeMap`), and per role the files
-  that have each name, so a lookup scans only the files that have the
-  name. `lookup(name, role, match, limit)`: the role is a parameter,
-  which is how definitions and references are apart; `sym.search`
-  asks for definitions, the tests for both.
+* **The index**: files by path (`BTreeMap`), and per role and name
+  the files that have such a symbol with its places in each file's
+  list, so a lookup reads no symbol it does not return.
+  `lookup(name, role, match)` is an iterator, by name, path, position;
+  the caller takes as many as it wants, so there is no `limit`
+  parameter (review, 2026-10-13: the first version collected every
+  match and scanned a file once per matching name). The role is a
+  parameter, which is how definitions and references are apart;
+  `sym.search` asks for definitions, the tests for both.
 * **The cache**: `<cache>/codeless/index/<FNV-1a of the canonical root,
   16 hex digits>.json`, compact JSON: `version` (1), `source`, `root`
   (checked on load, against a collision of names), `files` by path
   with `mtime` (nanoseconds since the epoch), `size` and `symbols`
-  (a `Symbol` without its path). Written beside itself and renamed.
+  (a `Symbol` without its path). Written beside itself, under a name
+  of the write's own (`<hash>.<pid>.<n>.tmp`, so two jobs of one
+  process cannot write through one another), and renamed.
   Missing, damaged, of another version, source or root: no cache, no
   error. A cache that cannot be written is not an error either, and
   nothing says so: the index is in the session all the same.
-* **Every walked file has an entry**, also one with no language or
-  one the source does not cover (`notes.txt`, a markdown file), with
-  no symbols: that is `files: 4` for the fixture, and such a file is
-  not read again until it changes. `symbols` counts definitions and
-  references, as the highlighting job's does.
+* **Every walked file that can be read has an entry**, also one with
+  no language or one the source does not cover (`notes.txt`, a
+  markdown file), with no symbols: that is `files: 4` for the
+  fixture, and such a file is not read again until it changes. A file
+  that cannot be read, or is gone when its turn comes, has no entry in
+  the index or the cache, so the next job tries it; it counts in
+  `files`, which is the number walked, and never in `cached`.
+  `symbols` counts definitions and references, as the highlighting
+  job's does.
+* **What an index is valid for** is the source's id and the
+  long-line threshold in effect (`source.long_line_threshold`), as
+  `<source id>/long-line-<bytes>`: that is the `source` of the cache's
+  header and what the session's index is compared by, so a changed
+  threshold reads every file again.
+* **The walk is read as it goes** (`walk_while`): each directory's
+  entries in name order, a file handed to the worker as it is found,
+  and the walk ends at the next entry once the job is cancelled, so a
+  cancelled index of a home directory does not walk to its end.
+  `walk` is the same walk collected and sorted, for search 2.
 * **What a job starts from**: the session's own index when it is of
-  the same root and source, else the cache, else nothing. Files that
+  the same root and valid for the same, else the cache, else nothing. Files that
   left the tree leave the index, since each job builds it anew from
   the walk. `sym.progressed` counts cached files too. A second
   `sym.index` cancels the one running. The cache is written by the
@@ -170,8 +191,17 @@ actually defined in.
   its highlighting job has extracted its symbols, and the index's
   entries for that path are then left out, so a changed file is found
   once and as the reader sees it; until then the index answers for
-  it. Order: name, path, position. `complete` is true when the
-  session has an index and no `sym.index` job is running.
+  it. Order: name, path, position. **The project asked about** is
+  that of the current document, else of the working directory (the
+  root `sym.index` would take without a `path`): the session's index
+  is searched only when it is of that root, and `complete` is true
+  only then and with no `sym.index` job running. With an index of
+  another root the answer is the open documents' definitions and
+  `complete: false` (the orchestrator's ruling). The root is found
+  once per call: `.git` looked for in the ancestors of the current
+  document and one `canonicalize`, inside the 0.3 to 0.4 ms below.
+  An empty `name` with `match=prefix` is accepted and means every
+  definition.
 * **Reading the cache in `sym.search` is for a session with no main
   loop** (a ruling of the implementer, for the hard rule on blocking
   the loop): loading this repository's cache takes about 40 ms, more
@@ -179,26 +209,50 @@ actually defined in.
   a served session (`Jobs::has_loop`: a waker is set) answers
   `complete: false` until `sym.index` has run in it, whose worker
   reads the cache. `goto-definition` starts that job, as planned.
-* Errors: `path` missing is 1001 `sym.root_not_found` (not
-  `sym.not_found`, which `sym.definition` has for a name), no
-  directory 1003 `sym.not_a_directory`, unreadable 1003
-  `sym.unreadable`.
+* Errors of `sym.index`: `path` missing is 1001 `sym.root_not_found`
+  (not `sym.not_found`, which `sym.definition` has for a name); `path`
+  no directory 1003 `sym.not_a_directory`; `path` that cannot be
+  looked up for another reason (no permission on the way, a NUL in
+  it) 1003 `sym.unreadable`. `sym.search` has none of its own.
 * Test seams on `Session`, hidden from the docs: `set_cache_dir` and
   `set_symbol_source` (a counting, holdable source in
-  `tests/sym_support`). An in-process test must set the cache
-  directory, or it writes the user's.
-* **Limits.** Files are decoded as UTF-8 (`TextStore::from_bytes`),
+  `tests/sym_support`, which can also run a hook while the first file
+  is read). An in-process test must set the cache directory, or it
+  writes the user's; and it must have a document of the project
+  current, or `sym.search` asks about the working directory's project
+  (the helper opens the project's directory).
+* **Tests without a red commit**: the writers test of the cache
+  (`writers_of_one_process_on_one_root_each_leave_a_whole_cache`)
+  failed three times of three against the one temporary name, but by
+  a race, so it was committed with its fix. The unreadable-file tests
+  were changed after their red commit when the walk became lazy: they
+  spoil a file of a directory the walk has already listed, which
+  relies on the directory listing giving each entry's type.
+* **Limits.** A file edited to the same size within one granule of
+  the filesystem's modification times (a second on some) is not seen
+  as changed; `rebuild=true` is the remedy. **Names, paths and
+  positions read from a cache file are not validated on load**: the
+  cache is data the user can write, so `goto-definition` and the
+  `results` documents must sanitise names and check positions against
+  the file they open. `limit` has no upper bound: a served session
+  asked for every definition of this repository (10 289, 2.1 MB of
+  JSON) spends tens of milliseconds on the main thread building and
+  sending the answer. Files are decoded as UTF-8 (`TextStore::from_bytes`),
   not by their `.editorconfig`: in a Latin-1 file, lines and columns
   are right and byte offsets after a non-ASCII byte are not those of
   the open document. Hidden files are not indexed. A path that is not
   UTF-8 is indexed under its lossy name. An index in memory repeats
   the path in every symbol's location, which is most of what an index
   of 70 000 symbols weighs (not measured apart from the process).
-* **Measured** (release, this repository, 1 004 walked files, 544 with
-  symbols, 69 514 symbols, 32 cores of which the job uses one):
-  `codeless run sym.index rebuild=true --wait` 7.4 to 7.6 s, 255 MB
-  peak (the syntax set's compiled regexes, as in the viewer); from the
-  cache 0.07 to 0.08 s, 74 MB; the cache file 7.8 MB; `codeless run
-  sym.search name=dispatch` 0.04 s, nearly all of it loading the
-  cache. In a headless session: `ctl sym.index --wait` 7.1 s cold and
-  0.05 s after.
+* **Measured** (release, this repository after the review fixes,
+  1 004 walked files, 69 835 symbols, 32 cores of which the job uses
+  one): `codeless run sym.index rebuild=true --wait` 7.0 to 7.4 s,
+  259 MB peak (not traced; the syntax set's compiled regexes are the
+  likely part); from the cache 0.08 to 0.09 s, 84 MB; the cache file
+  7.8 MB; `codeless run sym.search` 0.04 to 0.05 s whatever is asked,
+  nearly all of it loading the cache. In a headless session, per
+  `ctl` call over 200 calls, against 0.98 ms for `rpc.ping`:
+  `sym.search name=a match=prefix limit=100` 1.41 ms, `name=
+  match=prefix` (limit 100) 1.31 ms, `name=dispatch` 1.22 ms, so 0.2
+  to 0.4 ms in the command; `name= match=prefix limit=100000` 44.7 ms.
+  `ctl sym.index --wait` 7.1 s cold and 0.05 s after.

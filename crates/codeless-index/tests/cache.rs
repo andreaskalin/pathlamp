@@ -280,7 +280,7 @@ fn writers_of_one_process_on_one_root_each_leave_a_whole_cache() {
         .collect();
     assert_eq!(
         left,
-        [cache::file(&cache_dir, root())],
+        [cache::file(cache_dir, root())],
         "nothing left beside it"
     );
 }
