@@ -918,6 +918,85 @@ fn a_line_too_long_to_highlight_is_skipped_as_the_outline_skips_it() {
     assert_eq!(indexed["symbols"], Value::Array(outlined));
 }
 
+/// A file whose second function is on a line of some 300 bytes.
+fn wide(scratch: &Scratch) -> std::path::PathBuf {
+    let root = scratch.root();
+    let long = format!("fn long() {{ let _ = \"{}\"; }}\n", "x".repeat(300));
+    write(&root, "wide.rs", &format!("fn before() {{}}\n{long}"));
+    root
+}
+
+fn set_threshold(session: &mut Session, bytes: u64) {
+    call(
+        session,
+        "config.set",
+        json!({"name": "source.long_line_threshold", "value": bytes}),
+    );
+}
+
+#[test]
+fn another_long_line_threshold_reads_every_file_again_whatever_the_cache_holds() {
+    let scratch = Scratch::new("threshold");
+    let root = wide(&scratch);
+    let all = json!({"name": "", "match": "prefix"});
+    let mut first = scratch.session();
+    assert_eq!(index_root(&mut first, &root)["symbols"], 2);
+    assert_eq!(
+        found(&root, &search(&mut first, all.clone())),
+        ["wide.rs:1 function before", "wide.rs:2 function long"]
+    );
+
+    // Another process, with a threshold the second line is over.
+    let mut second = scratch.session();
+    set_threshold(&mut second, 100);
+    let result = index_root(&mut second, &root);
+    assert_eq!(result["cached"], 0, "the cache is of another threshold");
+    assert_eq!(result["symbols"], 1);
+    assert_eq!(
+        found(&root, &search(&mut second, all.clone())),
+        ["wide.rs:1 function before"]
+    );
+    assert_eq!(index_root(&mut second, &root)["cached"], 1);
+
+    // And back: the first threshold's cache was replaced.
+    assert_eq!(index_root(&mut scratch.session(), &root)["cached"], 0);
+}
+
+#[test]
+fn a_threshold_changed_in_the_session_reads_every_file_again() {
+    let scratch = Scratch::new("threshold-session");
+    let root = wide(&scratch);
+    let mut session = scratch.session_caching(None);
+    assert_eq!(index_root(&mut session, &root)["symbols"], 2);
+    set_threshold(&mut session, 100);
+    let result = index_root(&mut session, &root);
+    assert_eq!(
+        result["cached"], 0,
+        "the session's index is of another threshold"
+    );
+    assert_eq!(result["symbols"], 1);
+    assert_eq!(index_root(&mut session, &root)["cached"], 1);
+}
+
+#[test]
+fn run_sym_search_reads_the_cache_of_the_threshold_in_effect_only() {
+    let scratch = Scratch::new("threshold-search");
+    let root = wide(&scratch);
+    index_root(&mut scratch.session(), &root);
+    let mut session = scratch.session();
+    set_threshold(&mut session, 100);
+    assert_eq!(
+        search(&mut session, json!({"name": "before"})),
+        json!({"symbols": [], "complete": false}),
+        "a cache of another threshold is no cache"
+    );
+    let mut same = scratch.session();
+    assert_eq!(
+        search(&mut same, json!({"name": "before"}))["complete"],
+        true
+    );
+}
+
 #[test]
 fn the_index_of_a_file_is_the_outline_of_the_same_file() {
     let fixtures =
