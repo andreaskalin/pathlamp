@@ -11,8 +11,13 @@ Depends on: release/milestone-1.
 Demo: `cargo install codeless`; an Arch package; a Debian package; a
 static binary copied to a fresh remote host runs.
 
-⚠️ Andreas: the crate name `codeless` was unregistered on crates.io on
-2026-09-27. Reserving it needs his crates.io account.
+⚠️ Andreas: `codeless` and the nineteen `codeless-*` library crate
+names were free on crates.io on 2026-10-13. There is no reservation:
+the names are taken by publishing the workspace, which needs his
+crates.io account (login is by GitHub account; the private one), a
+token for the first publish, and about 45 minutes of his time plus
+two and a half hours of rate-limited waiting
+([Publishing 0.1.0](milestone-2-packaging/crate-publish.md)).
 
 ⚠️ Andreas: publishing to the AUR and a Homebrew tap needs his
 accounts.
@@ -29,9 +34,17 @@ accounts.
 
 ## Stories
 
+* [ ] [Publishable workspace](milestone-2-packaging/publishable-workspace.md) — 5 pts
+* [ ] [Publishing 0.1.0](milestone-2-packaging/crate-publish.md) — 3 pts
 * [ ] [Release builds](milestone-2-packaging/release-builds.md) — 5 pts
 * [ ] [Packages](milestone-2-packaging/packages.md) — 5 pts
 * [ ] [Manual page and completions](milestone-2-packaging/man-and-completions.md) — 3 pts
-* [ ] [Publishing the crate](milestone-2-packaging/crate-publish.md) — 3 pts
 
-Total: 16 pts
+The crate stories come first: they depend on nothing else in the
+milestone, the source-based AUR package builds from the published
+crate, and Andreas wants `cargo install codeless` before the rest
+(HANDOFF, 2026-10-12). The old single story "Publishing the crate"
+(3 pts) was rewritten on 2026-10-13 against the workspace as built
+and split in two, since the internal crates must be published too.
+
+Total: 21 pts
