@@ -206,9 +206,10 @@ table's separator or markup that is not shown, and what is copied is
 the source text between the two ends, as for a drag. The mouse works in
 the mode too (see Mouse): a click puts the cursor where you click.
 
-The rows `j` and `k` go to are the ones with text and the empty lines;
-the top and bottom of a code block's frame, a table's rule and a
-thematic break are stepped over. On an empty line the cursor is one
+The rows `j` and `k` go to are the ones with text and every blank row,
+the empty lines of the source and the blank rows between two blocks
+alike; the top and bottom of a code block's frame, a table's rule and a
+thematic break are stepped over. On a blank row the cursor is one
 reversed cell where the line's text would start. The document's keys
 that the mode does not take still work in it (`d` and `u` for half a
 page, say): they scroll as they always do, with the pager's margin, and
@@ -221,8 +222,11 @@ item, a table row) is that line as the source has it, markup and line
 end included. A row of a wrapped or joined paragraph is the text it
 shows, from its first character to its last, and has the line end only
 when it is the last row of its source line; an empty line is its line
-end. `v` and `V` switch between characters and rows without moving the
-ends.
+end, and a blank row between two blocks adds nothing to the text. A
+blank row inside a selection, by rows or by characters, is marked with
+one cell, as in vi; a selection of such rows alone is empty, and `y`
+copies nothing and stays in the mode. `v` and `V` switch between
+characters and rows without moving the ends.
 
 A selection made with the mouse outside the mode (see Mouse) is not the
 mode's: the keys are the document's (the `select` context), so `j` and

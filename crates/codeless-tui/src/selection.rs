@@ -35,7 +35,15 @@
 //!   line as the source has it, markup and line end included, and a
 //!   row of a wrapped or joined paragraph is what it shows and no line
 //!   end, the white space it was wrapped at left out. An end no row
-//!   shows (an empty line, a fence) stands for its source line.
+//!   shows (an empty line, a fence) stands for its source line. A
+//!   spacer (a blank row the layout puts above a block, P53) shows no
+//!   source and contributes the empty range at the offset it stands
+//!   for, which the selection remembers for its ends: one by rows of
+//!   spacers alone is empty, and `sel.get` and `sel.yank` say so.
+//! * **Blank rows are marked.** A blank row ([`DocView::empty_row`])
+//!   from the first to the last row of a selection, the rows of its
+//!   ends and of the cursor included for one made in the mode, shows
+//!   one marked cell, where the cursor's would be ([`paint`]).
 //! * **`sel.set`** takes a range directly and snaps it outward to
 //!   cluster boundaries; `sel.get` returns the snapped range.
 //! * **It ends** with `sel.clear`, and when the area shows another
