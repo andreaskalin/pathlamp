@@ -32,6 +32,7 @@ pub struct Signals {
 pub enum Mechanism {
     Osc52,
     Native,
+    /// Both at once, for one text.
     Osc52Native,
 }
 
@@ -67,19 +68,34 @@ pub fn signals_from_env() -> Signals {
     signals_with(current_os(), &|name| std::env::var(name).ok())
 }
 
-/// The mechanism `auto` uses for `signals`.
+/// The mechanism `auto` uses for `signals`, in two steps.
 ///
-/// A session is remote when ssh says so (`SSH_CONNECTION` or `SSH_TTY`),
-/// and, on a Unix that is not macOS, when there is no graphical display
-/// (`DISPLAY`, `WAYLAND_DISPLAY`): that also catches Eternal Terminal,
-/// which is not known to set the ssh variables. macOS and Windows have a
-/// clipboard without a `DISPLAY`, so its absence there says nothing.
-/// Remote sessions use OSC 52, local ones the native clipboard.
+/// Outside a multiplexer: a session is remote when ssh says so
+/// (`SSH_CONNECTION` or `SSH_TTY`), and, on a Unix that is not macOS,
+/// when there is no graphical display (`DISPLAY`, `WAYLAND_DISPLAY`):
+/// that also catches Eternal Terminal, which is not known to set the ssh
+/// variables. macOS and Windows have a clipboard without a `DISPLAY`, so
+/// its absence there says nothing. Remote sessions use OSC 52, local ones
+/// the native clipboard.
+///
+/// Inside a multiplexer (`ZELLIJ`, `TMUX`, screen's `STY`) the
+/// environment is the session's start, not where the reader sits, so it
+/// is no evidence: the copy goes by OSC 52, and by the native program as
+/// well where one would be used locally, that is with a display or on
+/// macOS and Windows.
 pub fn resolve(signals: &Signals) -> Mechanism {
     let set = |value: &Option<String>| value.as_deref().is_some_and(|v| !v.is_empty());
+    let multiplexer = set(&signals.zellij) || set(&signals.tmux) || set(&signals.sty);
     let ssh = set(&signals.ssh_connection) || set(&signals.ssh_tty);
     let no_display = !set(&signals.display) && !set(&signals.wayland_display);
-    if ssh || (signals.os == Os::Unix && no_display) {
+    let native_possible = signals.os != Os::Unix || !no_display;
+    if multiplexer {
+        if native_possible {
+            Mechanism::Osc52Native
+        } else {
+            Mechanism::Osc52
+        }
+    } else if ssh || !native_possible {
         Mechanism::Osc52
     } else {
         Mechanism::Native
