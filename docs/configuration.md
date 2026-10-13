@@ -717,7 +717,7 @@ with `config.set` applies to the documents opened afterwards.
 
 ## Rule files
 
-The outline of source code, the symbol index and (later) goto-definition
+The outline of source code, the symbol index and go to definition
 find a language's definitions and references by its **rule file**: TOML
 that says which scopes of the syntax are names, and of what kind. codeless
 ships a file for thirteen languages. Your own
@@ -803,6 +803,36 @@ changed; `rebuild=true` reads them all. The files walked are the text
 files that `.gitignore` and `.ignore` do not exclude, hidden files left
 out. The cache is safe to delete at any time: deleting it costs the
 next index, nothing else. Nothing there is configuration.
+
+## Going to a definition
+
+`sym.definition` goes to where the name at the cursor is defined: `g d`
+in the vi profile, `D` (or `alt-.`) in emacs, `t` in less. One
+definition is jumped to. Several are listed, those of the file you are
+in first, then those of its directory, then the rest: move to one with
+`tab` and follow it with `enter` (vi and emacs; the less profile has no
+key for following a link); going back returns to the list, and
+again to where you were.
+
+```bash
+codeless ctl sym.definition                       # the name at the cursor
+codeless ctl sym.definition name=dispatch
+codeless run sym.definition path=src/main.rs line=10 col=5
+```
+
+The first time in a session, the project is not indexed: the answer is
+what the open documents define, the session starts `sym.index`, and the
+status line says `indexing…` while it reads (a project of fewer than
+fifty files is done before the word shows). Ask again when it is gone.
+A name nothing defines is error 1001, whose message says when the
+project was not indexed yet; a position on no name is error 1002.
+
+Of a name with more than 200 definitions the first 200 are listed, and
+the last line counts the rest. `codeless run sym.definition` opens
+nothing: its result is the list.
+
+The name is the one the session's cursor is on. After a search that is
+the match; otherwise it is the first column of the cursor's line.
 
 ## Inspecting
 
