@@ -357,7 +357,8 @@ const HOSTILE: &str = "evil\u{1b}[31m\u{202e}name";
 fn assert_clean(what: &str, value: &Value) {
     match value {
         Value::String(text) => {
-            for c in text.chars() {
+            // The lines of a document's text are parted by line feeds.
+            for c in text.chars().filter(|c| !(what == "doc.text" && *c == '\n')) {
                 assert!(
                     !c.is_control()
                         && !matches!(c, '\u{200e}' | '\u{200f}' | '\u{061c}')
