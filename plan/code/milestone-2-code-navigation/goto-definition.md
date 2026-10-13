@@ -56,6 +56,33 @@ key.
 * Out of scope: identifiers in code as links (backlog), import
   resolution, a picker widget, `sym.references` (next story).
 
+## Adjusted 2026-10-13
+
+Against symbol-index as built (orchestrator):
+
+* **Candidates come through what `sym.search` uses**, with its root
+  rule: the session's index is asked only when it is of the project
+  of the position's file (or of the current document); otherwise only
+  the open documents answer, `complete: false`, and the `sym.index`
+  this command starts is for that project's root, replacing the other
+  index. `Index::lookup(name, role, match)` is an iterator; ranking
+  takes all exact matches of one name, which is small.
+* **A served session never reads the cache on the main thread**
+  (symbol-index, "As built"); the job this command starts reads it,
+  so in a project indexed before, the second answer comes in well
+  under a second. `codeless run` reads the cache itself.
+* **What comes from the cache is not trusted**: it is a file the user
+  can write. A candidate whose path is not under the index's root, or
+  whose file cannot be read, or whose position lies beyond the file,
+  is left out of the candidates and of the `results` document; the
+  line's text is read from the file and goes through the document
+  pipeline, so it is sanitised as any content is; a name with a
+  control or bidi character is never put in a document id or a
+  message unsanitised (tests with a hand-written cache).
+* The error kinds 1001 `sym.root_not_found` and the others of
+  `sym.index` can come back from the job this command starts; the
+  command itself still answers from what it has.
+
 ## Acceptance criteria
 
 - [ ] On the fixture project of `symbol-index`, indexed, `codeless ctl
@@ -85,6 +112,11 @@ key.
 - [ ] `keys.feed keys="g d"` in vi (and the emacs and less keys)
       dispatches `sym.definition`; `keys.lint` passes; the help sheet
       lists "go to definition".
+- [ ] With a hand-written cache that holds a candidate outside the
+      root, one beyond its file's end and one whose name has an escape
+      character, `codeless run sym.definition` returns none of the
+      first two, and no output or document id carries the raw
+      character.
 - [ ] Property test: for any set of candidates with random paths and
       positions and any current file, the ranking puts every
       same-file candidate before every same-directory one, those
