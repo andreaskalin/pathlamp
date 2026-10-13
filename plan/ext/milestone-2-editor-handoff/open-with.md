@@ -26,7 +26,9 @@ and source code.
   that does not exist there.
 * A file kind with no configured rule falls back to the platform's
   opener, mode `async`: `xdg-open` on Linux and the BSDs, `open` on
-  macOS, `start` on Windows. The opener's name comes from
+  macOS, and on Windows `cmd /c start "" FILE`, since `start` is a
+  `cmd.exe` builtin, not a program, and codeless runs programs without
+  a shell. The opener's name comes from
   `codeless-platform`, the only crate that may know the platform, and
   reaches the command through `codeless-core`, which already depends on
   it. So a reader on a Mac opens a PDF with no configuration written.
