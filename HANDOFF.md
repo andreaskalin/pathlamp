@@ -939,19 +939,56 @@ in `sym.search`; the three error kinds of `sym.index`; the guard for
 a continuation row removed in contents-pane (a source line never
 wraps).
 
+**2026-10-13, evening.** Decided by Andreas (P56, after a second
+opinion by Fable): the key sheet is not held to 80x24; the less
+profile's cursor mode has no till, so `t` and `T` there are go to
+definition and references; a single candidate is followed even when
+the answer is not complete. Also from him: references go untracked to
+plan to docs only (`CLAUDE.md`, "Where things live"; the references
+from `docs/` to `plan/` that exist stay until `plan/` is removed), and
+the three references to a file under `untracked/` are gone. The key
+sheet's layout (titles that read as column headings) is an open
+question in the backlog, with `docs/research/key-sheet-layout.md` as
+its background; he likes how the table adapts to the width. **release
+2's crate publishing is rewritten** against the workspace and split in
+two: publishable-workspace (5 pts) and crate-publish (3 pts, the
+runbook; twenty crates, a token for the first publish, about 45
+minutes of his time and two and a half hours of rate-limit waiting).
+All `codeless*` names were free on crates.io that day.
+
+**code 2 goto-definition is built on its branch and was in the
+orchestrator's verification when the session ended**: branch
+`goto-definition`, worktree `../codeless-wt/goto-definition`, rebased
+on `main` (31 commits; split roles, the given tests corrected twice by
+ruling). The implementer's own runs were green (stress 10 of 10) but
+for `cursor_mode_property`, which was fixed on `main` since. What it
+does and what was ruled is in the story's "As built": `sym.definition`
+with ranking, `g d` (vi), `D` and `alt-.` (emacs), `t` (less), the
+status line's `indexing…`, the client reporting the column cursor's
+offset with `nav.update` (so a search in the cursor mode now starts at
+the cursor's character), and what a cache file says is not trusted.
+**If the branch is not merged: run on it, in this order,** `cargo
+xtask red main..goto-definition`, `cargo xtask ci`, the tui property
+files at `PROPTEST_CASES=3000`, `cargo xtask stress`, mutants on the
+diff, and a walk in `tmux` (`v`, `w` onto a call, `g d`; a name with
+several definitions; `tab`, `enter`, `H`; the less profile with `esc
+v` and `t`); then merge, tick, and correct nothing else.
+
 **Next:**
 
-1. **code 2 goto-definition** (split roles; in work on 2026-10-13,
-   branch `goto-definition`, worktree `../codeless-wt/goto-definition`:
-   three red commits checked red, an Opus implementer on them; if the
-   branch is unmerged, read its log and the story's "As built"), then
-   find-references; symbols-in-prose after nav 4.
-2. **keys 3 key-profile-option** (3 pts, sonnet; not started: it
-   changes `codeless-core` as goto-definition does). Then keys 3 can
-   be ticked again.
+1. **code 2 goto-definition**: finish the verification above if it
+   is not merged. Then a small story to write (Fable) and build:
+   **the client asks again by itself when the index it started has
+   finished** (P56, point 3), unless a key was pressed meanwhile; and
+   **find-references** (`g r`; it adds the 48th entry to the vi sheet,
+   which is the sheet's budget: the next key after it needs a
+   decision). symbols-in-prose after nav 4.
+2. **keys 3 key-profile-option** (3 pts, sonnet; not started). Then
+   keys 3 can be ticked again.
 2a. **Milestone end of code 2**, when its stories are in: `cargo
    mutants` on the milestone's changed code, the demo from the
    milestone file.
+2b. **release 2 publishable-workspace**, when Andreas says go.
 3. **Demos by Andreas**: the real-chain check of the clipboard (`y`
    over et into the zellij started on the desktop, paste on the
    laptop; and at the desk), blank rows in a selection; what follows
