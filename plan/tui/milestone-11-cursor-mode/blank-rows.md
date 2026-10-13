@@ -143,27 +143,28 @@ As built:
 
 ## Acceptance criteria
 
-- [ ] In `text\n\n# Head\nmore\n` at a width that wraps nothing,
+- [x] In `text\n\n# Head\nmore\n` at a width that wraps nothing,
       `view.goto target=row direction=next` from `text` stops on the
-      empty line, then on the spacer, then on `# Head`: four steps
-      reach `more`, and `prev` goes the same way back; `view.render`
+      empty line, then on the spacer, then on `# Head`, then on the
+      blank the layout puts under the heading: five steps reach
+      `more`, and `prev` goes the same way back; `view.render`
       shows the cursor's one cell on each of the two blank rows.
-- [ ] `V` on `text`, `j`, `j`: `sel.get` is `text\n\n`, and the
+- [x] `V` on `text`, `j`, `j`: `sel.get` is `text\n\n`, and the
       highlight is the cells of `text` and one cell on each of the two
       blank rows; a third `j` adds `# Head` with its line end. `V` on
       the spacer, `k`, `k`: `text\n\n` too; `V` on the spacer, `j`:
       `# Head\n`. `V` on the spacer alone: `sel.get` is 1002 and `y`
       copies nothing and stays in the mode.
-- [ ] A selection by characters from a word of one paragraph to a word
+- [x] A selection by characters from a word of one paragraph to a word
       of the next shows one marked cell on the blank row between them,
       and `sel.get` is what it was.
-- [ ] A blank row inside a quote and inside a code block, and the
+- [x] A blank row inside a quote and inside a code block, and the
       blank between two items of a loose list, are rows to stand on
       and are marked inside a selection; a frame row and a table's
       rule are stepped over and draw no cursor, as before.
-- [ ] `view.column` on a spacer reports `col` 1 and the offset of the
+- [x] `view.column` on a spacer reports `col` 1 and the offset of the
       start of the line it stands for.
-- [ ] Stability: the selection and motion tests that do not involve
+- [x] Stability: the selection and motion tests that do not involve
       blank rows pass untouched (`row_selection.rs`,
       `column_motions*.rs`, `column_scroll.rs`, `mouse_select*.rs`,
       the mouse clicks); of the tests that do,
@@ -173,7 +174,7 @@ As built:
       `a_frame_row_a_rule_and_the_layout_s_own_blank_line_draw_no_cursor`
       and the spacer case of `column_scroll_property.rs` are rewritten
       to the new rule and renamed, and no other test changes.
-- [ ] Property test: for any document, width and sequence of `row`
+- [x] Property test: for any document, width and sequence of `row`
       motions, every layout line the cursor lands on has a place or no
       runs, never a frame row or a rule; and for any row selection,
       `sel.get`'s text is the source from the first selected row's
@@ -190,3 +191,11 @@ As built:
   (what rows cover); none new.
 * **Depends on:** rows-and-cursor, cursor-select.
 * **Model:** sonnet.
+* **Verified by the orchestrator** (2026-10-13): red check 2 of 2,
+  `cargo xtask ci`, mutants on the diff 75 (54 caught, 21 not viable),
+  and a walk through in `tmux` (`V j j j j` over two paragraphs to the
+  blank above a heading: each blank row has its one cell, the cursor
+  shows on the spacer). The criterion said four steps; five is right
+  and is what it says now. Ruled: the five earlier tests that held the
+  old rule follow P53; from a blank row `char` does not come back to
+  it.

@@ -52,6 +52,6 @@ side by side, the third needs the second:
 
 From the milestone demo (2026-10-13, P53), the one thing it found:
 
-* [ ] [Every blank row is a row](milestone-11-cursor-mode/blank-rows.md) — 3 pts
+* [x] [Every blank row is a row](milestone-11-cursor-mode/blank-rows.md) — 3 pts
 
 Total: 31 pts
