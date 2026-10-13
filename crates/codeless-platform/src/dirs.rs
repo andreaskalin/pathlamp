@@ -54,8 +54,21 @@ pub fn cache_dir() -> Option<PathBuf> {
 
 /// [`cache_dir`], reading the environment variables through `var`. A
 /// variable that is empty or not an absolute path counts as unset.
-pub fn cache_dir_in(_var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    todo!("cache_dir_in")
+pub fn cache_dir_in(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let absolute = |name| {
+        var(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    let caches = absolute("XDG_CACHE_HOME").or_else(|| {
+        let (variable, under) = imp::CACHES;
+        Some(
+            under
+                .iter()
+                .fold(absolute(variable)?, |dir, part| dir.join(part)),
+        )
+    })?;
+    Some(caches.join("codeless"))
 }
 
 #[cfg(unix)]
@@ -67,6 +80,14 @@ mod imp {
 
     /// Whether `$TMPDIR` is consulted: on macOS it is per user.
     pub const TEMP_DIR_FROM_ENV: bool = cfg!(target_os = "macos");
+
+    /// Where the user's caches are without `$XDG_CACHE_HOME`: the
+    /// variable naming a directory, and the path under it.
+    pub const CACHES: (&str, &[&str]) = if cfg!(target_os = "macos") {
+        ("HOME", &["Library", "Caches"])
+    } else {
+        ("HOME", &[".cache"])
+    };
 
     pub fn uid() -> io::Result<u32> {
         // SAFETY: getuid(2) has no preconditions and cannot fail.
@@ -112,6 +133,8 @@ mod imp {
     use std::path::Path;
 
     pub const TEMP_DIR_FROM_ENV: bool = false;
+
+    pub const CACHES: (&str, &[&str]) = ("LOCALAPPDATA", &[]);
 
     fn unsupported() -> io::Error {
         io::Error::new(

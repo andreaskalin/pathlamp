@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::classify::{Class, classify};
+
 /// Which files a walk leaves out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WalkOptions {
@@ -23,7 +25,23 @@ impl Default for WalkOptions {
 }
 
 /// The files under `root` that [`classify`](crate::classify) calls
-/// text, in path order.
-pub fn walk(_root: &Path, _options: WalkOptions) -> Vec<PathBuf> {
-    todo!("walk")
+/// text, in path order. Symbolic links are not followed and `.git` is
+/// never entered. What cannot be read (a directory, a file whose
+/// content would decide) is left out: a walk never fails.
+pub fn walk(root: &Path, options: WalkOptions) -> Vec<PathBuf> {
+    let walk = ignore::WalkBuilder::new(root)
+        .standard_filters(options.ignore)
+        .hidden(!options.hidden)
+        .git_global(false)
+        .require_git(false)
+        .filter_entry(|entry| entry.file_name() != ".git")
+        .build();
+    let mut files: Vec<PathBuf> = walk
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
+        .map(ignore::DirEntry::into_path)
+        .filter(|path| classify(path).is_ok_and(Class::is_text))
+        .collect();
+    files.sort();
+    files
 }
