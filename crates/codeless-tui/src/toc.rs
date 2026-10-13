@@ -10,7 +10,11 @@
 //!
 //! A source document's outline is empty until its highlighting job has
 //! finished; the client then hears `sym.upgraded` and reads it again
-//! ([`refresh`], woken by [`listen`]).
+//! ([`refresh`]). The event is published on the main thread, in the
+//! turn of the loop that collects the job, and that turn ends with a
+//! `refresh`: nothing has to wake the loop for it. The client must have
+//! subscribed by then, so the loop does when it opens its first
+//! document ([`subscribe`]), before any turn.
 //!
 //! * **Following.** The selected entry is the last heading that starts
 //!   at or before the cursor's source line, or, when that heading is
@@ -25,19 +29,16 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::mpsc::Receiver;
-use std::thread;
 
 use codeless_core::Session;
 use codeless_core::command::Event as Published;
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_core::runtime::Event;
 use codeless_layout::Glyphs;
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::EventLoop;
 use crate::style::{cell_style, overlaid};
 use crate::view::ViewState;
 
@@ -63,8 +64,6 @@ pub(crate) struct Toc {
     filter: String,
     /// The session's `sym.upgraded` events, once subscribed.
     events: Option<Receiver<Published>>,
-    /// Whether [`listen`] started its thread.
-    listening: bool,
 }
 
 impl Toc {
@@ -199,7 +198,7 @@ fn view_of(session: &mut Session) -> &mut ViewState {
 
 /// Subscribes the client to `sym.upgraded`, once. The queue has no
 /// bound: [`refresh`] empties it after every dispatch.
-fn subscribe(session: &mut Session) {
+pub(crate) fn subscribe(session: &mut Session) {
     if view_of(session).toc.events.is_some() {
         return;
     }
@@ -222,33 +221,12 @@ pub(crate) fn refresh(session: &mut Session) {
         .events
         .iter()
         .flat_map(Receiver::try_iter)
-        .any(|event| shown.is_some() && event.data["query"]["path"].as_str() == shown.as_deref());
+        .filter_map(|event| event.data["query"]["path"].as_str().map(str::to_owned))
+        .any(|path| Some(path) == shown);
     if upgraded {
         let outline = session.dispatch("doc.outline", json!({})).ok();
         view_of(session).toc.load(shown, outline.as_ref());
     }
-}
-
-/// Has every `sym.upgraded` the session publishes wake `event_loop`,
-/// which then [`refresh`]es; once per loop. The thread ends with the
-/// loop or the session, whichever goes first.
-pub(crate) fn listen(event_loop: &mut EventLoop) {
-    let sender = event_loop.sender();
-    let session = event_loop.session_mut();
-    if std::mem::replace(&mut view_of(session).toc.listening, true) {
-        return;
-    }
-    // The client's own subscription comes first: the event is in its
-    // queue before the loop is woken for it.
-    subscribe(session);
-    let upgrades = session.registry().bus().subscribe("sym.upgraded");
-    thread::spawn(move || {
-        for _ in upgrades {
-            if sender.send(Event::JobFinished).is_err() {
-                return;
-            }
-        }
-    });
 }
 
 #[derive(Deserialize, JsonSchema)]

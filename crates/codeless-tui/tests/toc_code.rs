@@ -8,6 +8,9 @@
 
 mod token_colours_common;
 
+use std::time::{Duration, Instant};
+
+use codeless_tui::Event;
 use serde_json::{Value, json};
 use token_colours_common::{Viewer, viewing};
 
@@ -30,7 +33,7 @@ fn fixture() -> Viewer {
 /// The definitions `doc.outline` gives, as `(name, line)`, once the
 /// job has finished and the session has the symbols.
 fn definitions(viewer: &mut Viewer) -> Vec<(String, u64)> {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         let outline = viewer.ok("doc.outline", json!({}));
         if outline["complete"] == true {
@@ -46,11 +49,8 @@ fn definitions(viewer: &mut Viewer) -> Vec<(String, u64)> {
                 })
                 .collect();
         }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the outline never completed"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        assert!(Instant::now() < deadline, "the outline never completed");
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -290,4 +290,48 @@ fn block_motion_in_a_source_file_steps_blocks_not_definitions() {
     assert_eq!(defined, [("one".to_owned(), 1), ("two".to_owned(), 5)]);
     viewer.ok("view.goto", json!({"target": "block", "direction": "next"}));
     assert_eq!(line(&mut viewer), 3, "the remark is the next block");
+}
+
+#[test]
+fn the_pane_lists_the_definitions_of_a_job_collected_before_any_command_ran() {
+    let mut viewer = fixture();
+    let session = viewer.view.session_mut();
+    let jobs = session.dispatch("job.list", json!({})).unwrap();
+    let job = jobs["jobs"][0]["job"].as_str().unwrap().to_owned();
+    session
+        .wait_job(&job, Some(Duration::from_secs(60)))
+        .unwrap();
+    viewer.ok("pane.open", json!({"name": "toc"}));
+    assert!(!rows(&mut viewer).is_empty());
+}
+
+/// No command and no key goes through the loop: the job's worker wakes
+/// it, and the frames it then draws are all there is to see.
+#[test]
+fn the_pane_fills_when_the_job_finishes_with_no_key_pressed() {
+    let source = format!("// top\n{}fn far_below() {{}}\n", "\n".repeat(30));
+    let mut viewer = viewing(&[("far.rs", &source)]);
+    viewer
+        .view
+        .session_mut()
+        .dispatch("pane.open", json!({"name": "toc"}))
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        // A frame is asked for, so that a turn never waits for an event.
+        viewer.view.sender().send(Event::Resumed).unwrap();
+        viewer.view.turn().unwrap();
+        let drawn: Vec<u8> = viewer
+            .view
+            .front_end()
+            .redraws()
+            .iter()
+            .flat_map(|redraw| redraw.bytes.clone())
+            .collect();
+        if String::from_utf8_lossy(&drawn).contains("far_below") {
+            return;
+        }
+        assert!(Instant::now() < deadline, "the pane never filled");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
