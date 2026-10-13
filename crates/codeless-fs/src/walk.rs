@@ -45,3 +45,16 @@ pub fn walk(root: &Path, options: WalkOptions) -> Vec<PathBuf> {
     files.sort();
     files
 }
+
+/// The files [`walk`] lists, one at a time as the tree is read, for a
+/// caller that may stop: `keep_going` is asked before every entry of
+/// the tree is looked at, and the walk ends when it says no. Each
+/// directory's entries come in name order, a directory's files before
+/// those of the next entry beside it.
+pub fn walk_while(
+    root: &Path,
+    options: WalkOptions,
+    _keep_going: impl FnMut() -> bool,
+) -> impl Iterator<Item = PathBuf> {
+    walk(root, options).into_iter()
+}

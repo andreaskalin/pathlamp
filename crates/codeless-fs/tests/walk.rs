@@ -3,7 +3,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use codeless_fs::{WalkOptions, walk};
+use std::cell::Cell;
+
+use codeless_fs::{WalkOptions, walk, walk_while};
 
 fn dir(name: &str) -> PathBuf {
     let base = std::env::temp_dir().join(format!("codeless-fs-walk-{name}-{}", std::process::id()));
@@ -140,4 +142,76 @@ fn a_symbolic_link_is_not_followed() {
     std::os::unix::fs::symlink(&outside, root.join("out")).unwrap();
     std::os::unix::fs::symlink(root.join("near.rs"), root.join("alias.rs")).unwrap();
     assert_eq!(walked(&root, WalkOptions::default()), ["near.rs"]);
+}
+
+/// The files of `walk_while`, relative to `root`.
+fn relative(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+#[test]
+fn a_walk_that_is_never_stopped_lists_the_files_walk_lists() {
+    for options in [
+        WalkOptions::default(),
+        WalkOptions {
+            ignore: false,
+            hidden: true,
+        },
+    ] {
+        let root = tree("while-all");
+        let mut one_by_one: Vec<String> = walk_while(&root, options, || true)
+            .map(|path| relative(&root, &path))
+            .collect();
+        one_by_one.sort();
+        assert_eq!(one_by_one, walked(&root, options));
+    }
+}
+
+#[test]
+fn a_walk_gives_each_directorys_entries_in_name_order() {
+    let root = dir("while-order");
+    for file in ["b.rs", "a/z.rs", "a/y.rs", "a.rs", "c/d/e.rs"] {
+        write(&root, file, b"fn f() {}\n");
+    }
+    let files: Vec<String> = walk_while(&root, WalkOptions::default(), || true)
+        .map(|path| relative(&root, &path))
+        .collect();
+    assert_eq!(files, ["a/y.rs", "a/z.rs", "a.rs", "b.rs", "c/d/e.rs"]);
+}
+
+#[test]
+fn a_walk_told_to_stop_gives_no_further_file() {
+    let root = dir("while-stop");
+    for file in ["a.rs", "b.rs", "c/d.rs", "e.rs"] {
+        write(&root, file, b"fn f() {}\n");
+    }
+    let stop = Cell::new(false);
+    let mut files = Vec::new();
+    for path in walk_while(&root, WalkOptions::default(), || !stop.get()) {
+        files.push(relative(&root, &path));
+        stop.set(files.len() == 2);
+    }
+    assert_eq!(files, ["a.rs", "b.rs"]);
+    let none: Vec<PathBuf> = walk_while(&root, WalkOptions::default(), || false).collect();
+    assert_eq!(none, [] as [PathBuf; 0]);
+}
+
+#[test]
+fn a_walk_reads_a_directory_only_when_it_comes_to_it() {
+    let root = dir("while-lazy");
+    write(&root, "a/first.rs", b"fn f() {}\n");
+    write(&root, "z/last.rs", b"fn f() {}\n");
+    let mut files = Vec::new();
+    for path in walk_while(&root, WalkOptions::default(), || true) {
+        if files.is_empty() {
+            // Not read yet: a walk that listed the tree before giving
+            // its first file would not see this one.
+            write(&root, "z/added.rs", b"fn f() {}\n");
+        }
+        files.push(relative(&root, &path));
+    }
+    assert_eq!(files, ["a/first.rs", "z/added.rs", "z/last.rs"]);
 }
