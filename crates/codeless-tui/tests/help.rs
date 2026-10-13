@@ -595,8 +595,11 @@ const GROUPS: [&str; 7] = [
     "Session",
 ];
 
+/// The vi sheet is one row longer than the screen at 80x24 since go to
+/// definition (a provisional ruling, for Andreas): one entry, and only
+/// that one, is below the first screen.
 #[test]
-fn at_80x24_in_the_vi_profile_every_group_and_entry_is_on_the_first_screen() {
+fn at_80x24_in_the_vi_profile_every_group_and_every_entry_but_next_pane_is_on_the_first_screen() {
     let mut view = viewing_sized(80, 24);
     key(&mut view, "f1");
     let (entries, pairs) = sheet(&mut view);
@@ -612,11 +615,34 @@ fn at_80x24_in_the_vi_profile_every_group_and_entry_is_on_the_first_screen() {
             "{group}: {shown:#?}"
         );
     }
+    let below: Vec<_> = entries.iter().filter(|e| !screen.contains(e)).collect();
+    assert_eq!(
+        below,
+        [&("w".to_owned(), "next pane".to_owned())],
+        "{shown:#?}"
+    );
+    assert!(screen.contains(&("j".to_owned(), "line down".to_owned())));
+    assert!(screen.contains(&("t".to_owned(), "table of contents".to_owned())));
+}
+
+#[test]
+fn at_80x25_in_the_vi_profile_every_group_and_entry_is_on_the_first_screen() {
+    let mut view = viewing_sized(80, 25);
+    key(&mut view, "f1");
+    let (entries, pairs) = sheet(&mut view);
+    assert_eq!(pairs, 3);
+    assert_eq!(ok(&mut view, "view.info", json!({}))["top"], 0);
+    let shown = rows(&mut view);
+    let screen = on_screen(&mut view);
+    for group in GROUPS {
+        assert!(
+            screen.contains(&(String::new(), group.to_owned())),
+            "{group}: {shown:#?}"
+        );
+    }
     for entry in &entries {
         assert!(screen.contains(entry), "{entry:?}: {shown:#?}");
     }
-    assert!(screen.contains(&("j".to_owned(), "line down".to_owned())));
-    assert!(screen.contains(&("t".to_owned(), "table of contents".to_owned())));
 }
 
 #[test]
@@ -975,7 +1001,7 @@ fn leaving_the_dir_pane_with_esc_and_opening_help_is_what_help_from_the_pane_doe
 
 /// The document area of the vi sheet at 80x24 as it was drawn before
 /// the keys were links: a link changes the style of its text, not its
-/// width.
+/// width. Its last row, `w` for the next pane, is below the screen.
 const VI_SHEET_AT_80X24: [&str; 22] = [
     "Keys: document, vi · q, f1 or g ?: back · space: all keys",
     "",
@@ -990,15 +1016,15 @@ const VI_SHEET_AT_80X24: [&str; 22] = [
     " .     │ scroll right     │ tab   │ next link         │ r      │ redraw",
     " ,     │ scroll left      │ F     │ previous link     │ #      │ line numbers",
     " home  │ top              │ enter │ follow link       │ M      │ mouse on/off",
-    " end   │ bottom           │ f     │ link hints        │ x      │ record view",
-    " G     │ go to line       │ H     │ back              │        │ Session",
-    " g g   │ first line       │ L     │ forward           │ :      │ command prompt",
-    " %     │ go to percent    │       │ Panes             │ ctrl-z │ suspend",
-    " ] ]   │ next heading     │ t     │ table of contents │ q      │ quit",
-    " [ [   │ previous heading │ -     │ directory pane    │ f1     │ help",
-    " }     │ next block       │ g h   │ history           │        │",
-    " {     │ previous block   │ T     │ show contents     │        │",
-    "       │                  │ w     │ next pane         │        │",
+    " end   │ bottom           │ g d   │ go to definition  │ x      │ record view",
+    " G     │ go to line       │ f     │ link hints        │        │ Session",
+    " g g   │ first line       │ H     │ back              │ :      │ command prompt",
+    " %     │ go to percent    │ L     │ forward           │ ctrl-z │ suspend",
+    " ] ]   │ next heading     │       │ Panes             │ q      │ quit",
+    " [ [   │ previous heading │ t     │ table of contents │ f1     │ help",
+    " }     │ next block       │ -     │ directory pane    │        │",
+    " {     │ previous block   │ g h   │ history           │        │",
+    "       │                  │ T     │ show contents     │        │",
 ];
 
 #[test]

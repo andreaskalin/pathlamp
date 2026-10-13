@@ -641,13 +641,14 @@ fn the_vi_document_sheet_keeps_every_group_and_ends_view_with_mouse_then_record_
 }
 
 #[test]
-fn three_columns_of_the_vi_document_keys_are_twenty_lines() {
-    // Header, divider and 18 rows: what the 22 document rows of an
-    // 80x24 screen hold under the title line and a blank row.
+fn three_columns_of_the_vi_document_keys_are_twenty_one_lines() {
+    // Header, divider and 19 rows: one more than the 22 document rows
+    // of an 80x24 screen hold under the title line and a blank row,
+    // since go to definition (a provisional ruling, for Andreas).
     let mut session = Session::new();
     call(&mut session, "help.open", json!({"columns": 3}));
     let lines = text(&mut session);
-    assert_eq!(lines.lines().filter(|l| l.starts_with('|')).count(), 20);
+    assert_eq!(lines.lines().filter(|l| l.starts_with('|')).count(), 21);
 }
 
 #[test]
