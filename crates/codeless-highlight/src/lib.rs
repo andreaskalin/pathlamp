@@ -17,7 +17,7 @@ mod syntect;
 pub use codeless_model::{SymbolKind, SymbolRole, TOKEN_CLASSES, is_token_class};
 pub use language::{LanguageId, resolve_language};
 pub use lazy::{CHECKPOINT_INTERVAL, Checkpointed, HighlightedLine, chunk_lines, viewport_order};
-pub use rules::{RuleError, RuleErrorKind, Rules, shipped_rule_files, shipped_rules};
+pub use rules::{RuleError, RuleErrorKind, RuleSet, Rules, shipped_rule_files, shipped_rules};
 pub use syntect::{SyntectHighlighter, SyntectState};
 
 use std::ops::Range;

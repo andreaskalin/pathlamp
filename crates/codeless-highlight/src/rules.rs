@@ -359,3 +359,71 @@ pub fn shipped_rules() -> Vec<(LanguageId, Rules)> {
         })
         .collect()
 }
+
+/// The rule files in effect: the shipped ones, over which the files a
+/// user wrote replace the file of their language, or add a language.
+#[derive(Debug, Clone)]
+pub struct RuleSet {
+    files: Vec<RuleFile>,
+}
+
+/// One language's file in a [`RuleSet`].
+#[derive(Debug, Clone)]
+struct RuleFile {
+    language: LanguageId,
+    text: String,
+    /// The user's file, as named when it was given; `None` for a
+    /// shipped one.
+    origin: Option<String>,
+    rules: Rules,
+}
+
+impl RuleSet {
+    /// The shipped files alone.
+    pub fn shipped() -> Self {
+        todo!()
+    }
+
+    /// Puts the user's file `text`, named `file` in errors and in
+    /// [`origin`](RuleSet::origin), in place of `language`'s file, or
+    /// as its first. The set is unchanged when the text does not parse.
+    pub fn replace(
+        &mut self,
+        language: LanguageId,
+        file: &str,
+        text: &str,
+    ) -> Result<(), RuleError> {
+        let _ = (language, file, text);
+        todo!()
+    }
+
+    /// Whether some file gives `language` rules.
+    pub fn has(&self, language: LanguageId) -> bool {
+        let _ = language;
+        todo!()
+    }
+
+    /// The text of `language`'s file.
+    pub fn text(&self, language: LanguageId) -> Option<&str> {
+        let _ = language;
+        todo!()
+    }
+
+    /// Where `language`'s file came from: the name the user's file was
+    /// given, `None` for a shipped one and for a language without.
+    pub fn origin(&self, language: LanguageId) -> Option<&str> {
+        let _ = language;
+        todo!()
+    }
+
+    /// Every file as `(language id, text)`, by language id: what
+    /// identifies these rules.
+    pub fn files(&self) -> Vec<(&'static str, &str)> {
+        todo!()
+    }
+
+    /// The parsed rules, for [`SyntectHighlighter::with_rules`](crate::SyntectHighlighter::with_rules).
+    pub fn rules(&self) -> Vec<(LanguageId, Rules)> {
+        todo!()
+    }
+}
