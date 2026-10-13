@@ -125,10 +125,13 @@ a track when it earns a milestone. Each entry says why it waits.
   is a markdown table, so the first group of each column reads as a
   column heading and the others as sub-sections (Andreas,
   2026-10-13). Three routes were looked at, with what each costs, in
-  `docs/research/key-sheet-layout.md`; the cheapest is a markdown
-  paragraph with hard breaks. With it or after it: **a blank line
-  above each group title** (Andreas, "not now"); the sheet is no
-  longer held to 80x24 (P56), so the rows are there to spend.
+  `docs/research/key-sheet-layout.md`. **An open question, not
+  decided:** the cheapest route gives up the table, and Andreas likes
+  how the table adapts to the width; the route that keeps it changes
+  the document model. Decide from the research note when this is
+  taken up. With it or after it: **a blank line above each group
+  title** (Andreas, "not now"); the sheet is no longer held to 80x24
+  (P56), so the rows are there to spend.
 * **Delimited files without a header line.** A CSV or TSV with no
   header has its first record taken for one. Needs a way to say so, a
   table without a header in the model, and column numbers as the

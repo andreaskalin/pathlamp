@@ -27,7 +27,9 @@ through one command API. See `plan/README.md` for the project plan and
 References go one way only: `untracked/` may refer to `plan/`, and
 `plan/` may refer to `docs/`. Nothing tracked refers to a file under
 `untracked/` (say what it found in words, or move what matters into
-`docs/`), and `docs/` does not refer to `plan/`.
+`docs/`), and `docs/` does not refer to `plan/`. The references from
+`docs/` to `plan/` that exist are left as they are until `plan/` is
+removed; do not add new ones.
 
 ## Definition of Done
 
