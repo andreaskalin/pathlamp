@@ -194,6 +194,23 @@ fn the_spacer_alone_selects_nothing_and_a_yank_copies_nothing_and_stays() {
     assert_eq!(selected(&mut view).as_deref(), Some("# Head\n"));
 }
 
+/// The blank under the heading and `more` report the same offset, the
+/// start of `more`: the selection tells them apart by the row.
+#[test]
+fn from_the_spacer_down_onto_the_first_character_of_the_line_it_stands_for_is_that_line() {
+    let mut view = doc();
+    place(&mut view, 1, 1);
+    rows(&mut view, "next", 4);
+    assert_eq!(index(&mut view), 4);
+    start_rows(&mut view);
+    row(&mut view, "next");
+    assert_eq!((index(&mut view), here(&mut view)), (5, (4, 1)));
+    assert_eq!(selected(&mut view).as_deref(), Some("more\n"));
+    row(&mut view, "prev");
+    let error = dispatch(&mut view, "sel.get", json!({})).unwrap_err();
+    assert!(is_nothing_selected(&error), "{error}");
+}
+
 #[test]
 fn a_yank_of_rows_over_blanks_copies_what_sel_get_says() {
     let mut view = doc();
