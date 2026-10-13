@@ -7,7 +7,9 @@
 //! configuration at each call; `clip.policy` sets that option. It names
 //! a mechanism, or `auto`, which
 //! [`codeless_platform::clipboard::resolve`] settles from the
-//! environment. Exactly one mechanism is used per copy.
+//! environment. A copy uses one mechanism, except `osc52+native`
+//! (named, or what `auto` settles on inside a multiplexer), which sends
+//! the one text both ways.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -59,17 +61,17 @@ struct Failed {
 #[derive(Serialize, JsonSchema)]
 struct PolicyState {
     /// The policy as configured: `auto`, `osc52`, `native`,
-    /// `command:<cmd>` or `off`.
+    /// `osc52+native`, `command:<cmd>` or `off`.
     policy: String,
-    /// The mechanism a copy uses now: `osc52`, `native`, `command` or
-    /// `off`. For `auto` it is what the environment decided.
+    /// The mechanism a copy uses now: `osc52`, `native`,
+    /// `osc52+native`, `command` or `off`. For `auto` it is what the environment decided.
     mechanism: &'static str,
 }
 
 #[derive(Deserialize, JsonSchema)]
 struct PolicyParams {
     /// Set the policy for this session: `auto`, `osc52`, `native`,
-    /// `command:<cmd>` or `off`. Omitted: report it unchanged.
+    /// `osc52+native`, `command:<cmd>` or `off`. Omitted: report it unchanged.
     policy: Option<String>,
 }
 
@@ -111,7 +113,7 @@ impl Resolved {
         match self {
             Resolved::Osc52 => "osc52",
             Resolved::Native => "native",
-            Resolved::Osc52Native => todo!("osc52+native"),
+            Resolved::Osc52Native => "osc52+native",
             Resolved::Command(_) => "command",
             Resolved::Off => "off",
         }
@@ -124,11 +126,11 @@ fn resolve(policy: &Policy, signals: &Signals) -> Resolved {
         Policy::Auto => match platform::resolve(signals) {
             Mechanism::Osc52 => Resolved::Osc52,
             Mechanism::Native => Resolved::Native,
-            Mechanism::Osc52Native => unimplemented!("osc52+native"),
+            Mechanism::Osc52Native => Resolved::Osc52Native,
         },
         Policy::Osc52 => Resolved::Osc52,
         Policy::Native => Resolved::Native,
-        Policy::Osc52Native => unimplemented!("osc52+native"),
+        Policy::Osc52Native => Resolved::Osc52Native,
         Policy::Command(command) => Resolved::Command(command.clone()),
         Policy::Off => Resolved::Off,
     }
@@ -140,8 +142,8 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "clip.copy",
             Layer::Primitive,
             Stability::Unstable,
-            "Copies `text` to the user's clipboard with exactly one \
-             mechanism, the one the policy (`clip.policy`, the option \
+            "Copies `text` to the user's clipboard with the \
+             mechanism the policy (`clip.policy`, the option \
              `clipboard`) stands for, and returns the number of bytes of \
              text sent (`bytes`). One copy takes at most 74 994 bytes: above \
              that it is refused with 1003 (clip.too_large) and nothing is \
@@ -157,6 +159,11 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              when it is done, so its success is not known; a program that \
              cannot be started is 1004 (clip.command_missing, or \
              clip.command_spawn). \
+             `osc52+native` sends the one text both ways, OSC 52 first and \
+             then the native program, and succeeds when either leg does; \
+             `failed` (`mechanism`, `kind`, `message`) names a leg that did \
+             not go while the other did, and when both fail the error is the \
+             OSC 52 leg's with the native leg's in `data.native`. \
              `off` is refused with 1004 (clip.off).",
         ),
         |config: &mut ConfigLoad, params: CopyParams| {
@@ -170,10 +177,13 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Reports the clipboard policy of the session (`policy`) and the \
              mechanism it resolves to now (`mechanism`: osc52, native, \
-             command or off); with `policy` (`auto`, `osc52`, `native`, \
-             `command:<cmd>` or `off`) it sets the policy for the running \
-             session first. `auto` is osc52 in a remote session (SSH_CONNECTION \
-             or SSH_TTY set, or on a Unix that is not macOS with neither DISPLAY \
+             osc52+native, command or off); with `policy` (`auto`, `osc52`, \
+             `native`, `osc52+native`, `command:<cmd>` or `off`) it sets the \
+             policy for the running session first. `auto` inside a \
+             multiplexer (ZELLIJ, TMUX or STY set) is osc52+native with a \
+             display or on macOS and Windows, and osc52 with none on a Unix; \
+             outside one it is osc52 in a remote session (SSH_CONNECTION or \
+             SSH_TTY set, or on a Unix that is not macOS with neither DISPLAY \
              nor WAYLAND_DISPLAY) and native otherwise. A policy that is not \
              one of those is -32602 (clip.bad_policy).",
         ),
@@ -233,18 +243,54 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
                 failed: None,
             })
             .map_err(command_error),
-        Resolved::Osc52Native => todo!("osc52+native"),
+        Resolved::Osc52Native => {
+            let osc52 = clipboard::copy(sent, false).map(|_| ()).map_err(clip_error);
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let native = platform::copy_native(signals(), &path, sent)
+                .map(|_| ())
+                .map_err(native_error);
+            both_ways(
+                osc52,
+                native,
+                Sent {
+                    bytes: sent.len(),
+                    truncated: sent.len() < text.len(),
+                    failed: None,
+                },
+            )
+        }
         Resolved::Osc52 | Resolved::Off => unreachable!("handled above"),
     }
 }
 
-/// The outcome of a copy that went both ways, from what each leg gave.
+/// The outcome of a copy that went both ways, from what each leg gave:
+/// a success when either leg went, with `failed` naming the other; when
+/// both failed, the OSC 52 leg's error with the native leg's in `data`.
 fn both_ways(
     osc52: Result<(), Error>,
     native: Result<(), Error>,
     sent: Sent,
 ) -> Result<Sent, Error> {
-    todo!("osc52+native")
+    let failed = |mechanism, error: &Error| Failed {
+        mechanism,
+        kind: error.kind().to_owned(),
+        message: error.message().to_owned(),
+    };
+    match (osc52, native) {
+        (Ok(()), Ok(())) => Ok(sent),
+        (Ok(()), Err(error)) => Ok(Sent {
+            failed: Some(failed("native", &error)),
+            ..sent
+        }),
+        (Err(error), Ok(())) => Ok(Sent {
+            failed: Some(failed("osc52", &error)),
+            ..sent
+        }),
+        (Err(error), Err(native)) => Err(error.with_data(
+            "native",
+            json!({ "kind": native.kind(), "message": native.message() }),
+        )),
+    }
 }
 
 fn native_error(error: NativeError) -> Error {
