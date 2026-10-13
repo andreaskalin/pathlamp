@@ -69,7 +69,7 @@ fn column_is_on(view: &mut EventLoop) -> bool {
 }
 
 /// The keys the mode has in every profile, as `keys.effective` writes
-/// them.
+/// them; less has them without the two till motions.
 const MODE_KEYS: [(&str, &str); 22] = [
     ("$", "view.goto target=line_end"),
     ("0", "view.goto target=line_start"),
@@ -186,14 +186,16 @@ fn the_cursor_context_lists_the_modes_keys_in_every_profile() {
     let mut view = line();
     assert_eq!(sorted(own_keys(&mut view)), mode_keys(&[]));
 
+    // less has no till motion: `t` and `T` are its tag keys.
     profile(&mut view, "less");
-    assert_eq!(
-        sorted(own_keys(&mut view)),
-        mode_keys(&[
-            ("ctrl-e", "view.goto target=row direction=next"),
-            ("ctrl-y", "view.goto target=row direction=prev"),
-        ])
-    );
+    let without_till: Vec<_> = mode_keys(&[
+        ("ctrl-e", "view.goto target=row direction=next"),
+        ("ctrl-y", "view.goto target=row direction=prev"),
+    ])
+    .into_iter()
+    .filter(|(_, command)| !command.contains("target=till"))
+    .collect();
+    assert_eq!(sorted(own_keys(&mut view)), without_till);
 
     profile(&mut view, "emacs");
     assert_eq!(
