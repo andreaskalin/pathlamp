@@ -278,6 +278,26 @@ fn a_file_for_no_detected_language_is_reported_as_an_unknown_language_and_the_se
     error_free_outline(&mut session);
 }
 
+#[test]
+fn a_rules_directory_that_cannot_be_read_is_reported_and_the_session_starts() {
+    let config = Config::new("rules-not-a-directory");
+    let rules = config.dir.join("rules");
+    fs::remove_dir(&rules).unwrap();
+    fs::write(&rules, "not a directory").unwrap();
+    let mut session = config.session();
+    let issues = session.config_issues();
+    assert!(issues.iter().any(|i| i.file == rules), "{issues:?}");
+    error_free_outline(&mut session);
+}
+
+#[test]
+fn a_configuration_directory_without_rules_is_no_issue() {
+    let config = Config::new("no-rules-directory");
+    fs::remove_dir(config.dir.join("rules")).unwrap();
+    let session = config.session();
+    assert_eq!(session.config_issues(), []);
+}
+
 fn error_free_outline(session: &mut Session) {
     assert_eq!(outline(session, &fixture("code/symbols.rs")).len(), 12);
 }
