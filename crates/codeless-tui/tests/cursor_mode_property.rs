@@ -5,6 +5,12 @@
 //! only by the copy keys, with that text. The column cursor is on
 //! exactly while the mode lasts.
 //!
+//! By lines each end gives what its row shows (P53): a source line with
+//! its line end, an empty one included, and nothing on a spacer, a
+//! blank row the layout put above a block, which stands for no source
+//! line of its own. So `V` on a spacer alone selects nothing, `sel.get`
+//! is 1002 and the mode stays, and a motion extends from that row.
+//!
 //! Outside the mode the only key typed is `v`, which enters it: the
 //! other keys are the document's there.
 
@@ -92,11 +98,34 @@ fn line_of(text: &str, offset: usize) -> (usize, usize) {
     (start, end)
 }
 
-/// Where the column cursor is, while it is on.
-fn column(view: &mut EventLoop) -> Option<usize> {
-    report(view)
-        .get("offset")
-        .map(|offset| usize::try_from(offset.as_u64().unwrap()).unwrap())
+/// An end of a selection: the offset the cursor reports, and whether
+/// its row is a spacer.
+type End = (usize, bool);
+
+/// Where the column cursor is, while it is on. Its row is a spacer when
+/// it is drawn blank above a row that is not, and the source line it
+/// reports is not empty: the row stands for a line that is drawn below
+/// it. (A document that is front matter alone draws no row at all, and
+/// the cursor is on no spacer there.)
+fn column(view: &mut EventLoop, doc: &str) -> Option<End> {
+    let at = report(view);
+    at.get("offset")?;
+    let row = num(&at, "index") - usize::try_from(top(view)).unwrap() + 1;
+    let shown = screen(view);
+    let rows = &shown[..shown.len() - 1];
+    let blank = rows[row].is_empty() && rows[row + 1..].iter().any(|below| !below.is_empty());
+    let line = doc.lines().nth(num(&at, "line") - 1).unwrap_or("");
+    Some((num(&at, "offset"), blank && !line.is_empty()))
+}
+
+/// What the row of an end contributes to a selection by lines: its
+/// source line with the terminator, and nothing on a spacer.
+fn contribution(text: &str, (offset, spacer): End) -> (usize, usize) {
+    if spacer {
+        (offset, offset)
+    } else {
+        line_of(text, offset)
+    }
 }
 
 proptest! {
@@ -111,10 +140,10 @@ proptest! {
         let mut view = selecting(&doc, "doc.md", 60, 30);
         ok(&mut view, "view.cursor", json!({ "line": line }));
         ok(&mut view, "view.column", json!({ "enabled": false }));
-        let mut anchor: Option<(usize, By)> = None;
+        let mut anchor: Option<(End, By)> = None;
         let mut copies: Vec<String> = Vec::new();
         for notation in typed {
-            let before = column(&mut view);
+            let before = column(&mut view, &doc);
             let notation = if before.is_some() { notation } else { "v" };
             let selection = selected(&mut view);
             for one in notation.split(' ') {
@@ -143,21 +172,32 @@ proptest! {
                 }
                 _ => true,
             };
-            let cursor = column(&mut view);
+            let cursor = column(&mut view, &doc);
             prop_assert_eq!(copied(), copies.clone(), "after {}", notation);
             match anchor {
                 None => prop_assert_eq!(selected(&mut view), None, "after {}", notation),
                 Some((anchor, by)) => {
                     let cursor = cursor.expect("an anchored selection is in the mode");
-                    let (low, high) = (anchor.min(cursor), anchor.max(cursor));
+                    let (low, high) = (anchor.0.min(cursor.0), anchor.0.max(cursor.0));
                     let wanted = match by {
                         By::Char => (low, high + character(&doc, high)),
-                        By::Line => (line_of(&doc, low).0, line_of(&doc, high).1),
+                        By::Line => {
+                            let (a, c) = (contribution(&doc, anchor), contribution(&doc, cursor));
+                            (a.0.min(c.0), a.1.max(c.1))
+                        }
                     };
-                    prop_assert_eq!(sel_range(&mut view), Some(wanted), "after {}", notation);
-                    let text = selected(&mut view).unwrap();
-                    prop_assert_eq!(&text, &doc[wanted.0..wanted.1], "after {}", notation);
-                    prop_assert_eq!(text, doc_text(&mut view, wanted.0, wanted.1));
+                    if by == By::Line && wanted.0 == wanted.1 {
+                        // Spacers alone: nothing is selected, and the
+                        // mode stays (`stays` below).
+                        prop_assert!(anchor.1 && cursor.1, "only spacers select nothing");
+                        let none = dispatch(&mut view, "sel.get", json!({})).unwrap_err();
+                        prop_assert_eq!(&none["code"], &json!(1002), "after {}", notation);
+                    } else {
+                        prop_assert_eq!(sel_range(&mut view), Some(wanted), "after {}", notation);
+                        let text = selected(&mut view).unwrap();
+                        prop_assert_eq!(&text, &doc[wanted.0..wanted.1], "after {}", notation);
+                        prop_assert_eq!(text, doc_text(&mut view, wanted.0, wanted.1));
+                    }
                 }
             }
             prop_assert_eq!(cursor.is_some(), stays, "the mode after {}", notation);
