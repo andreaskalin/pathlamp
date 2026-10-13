@@ -449,7 +449,11 @@ fn an_open_source_document_has_an_empty_incomplete_outline_until_its_job_finishe
 
     gate.open();
     session.wait_job(&handle.job, None).unwrap();
-    assert_eq!(gate.entered(), 1, "the job's worker waited at the gate");
+    assert_eq!(
+        gate.entered(),
+        2,
+        "the worker of the job the first outline started, cancelled since, and this job's waited at the gate"
+    );
 
     let symbols = call(&mut session, "sym.outline", json!({}));
     assert_eq!(symbols["source"], "scopes");
