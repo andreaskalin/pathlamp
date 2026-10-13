@@ -274,12 +274,16 @@ pub(crate) enum Mode {
 }
 
 /// The selection: where it started, where its free end was put, and
-/// where the cursor was when it was put (see [`DocView::free`]).
+/// where the cursor was when it was put (see [`DocView::free`]). An end
+/// may be on a spacer ([`DocView::spacer`]), whose offset is that of the
+/// block below: `anchor_spacer` and `free_spacer` say so.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Selection {
     mode: Mode,
     anchor: usize,
+    anchor_spacer: bool,
     free: usize,
+    free_spacer: bool,
     parked: usize,
 }
 
@@ -320,14 +324,31 @@ impl DocView {
             .unwrap_or_else(|| source.line_around(offset))
     }
 
-    /// The source range `selection` covers with its free end at `free`.
-    fn range_of(&self, source: &Source, selection: &Selection, free: usize) -> Range<usize> {
+    /// What the row an end of a selection by rows is on contributes: the
+    /// empty range at `offset` for a spacer, which shows no source, else
+    /// the source of the row that shows it ([`DocView::row_around`]).
+    fn contribution(&self, source: &Source, offset: usize, spacer: bool) -> Range<usize> {
+        if spacer {
+            offset..offset
+        } else {
+            self.row_around(source, offset)
+        }
+    }
+
+    /// The source range `selection` covers with its free end at `free`
+    /// (a spacer when `free_spacer`).
+    fn range_of(
+        &self,
+        source: &Source,
+        selection: &Selection,
+        (free, free_spacer): (usize, bool),
+    ) -> Range<usize> {
         match selection.mode {
             Mode::Char => source.between(selection.anchor, free),
             Mode::Line => {
                 let (a, b) = (
-                    self.row_around(source, selection.anchor),
-                    self.row_around(source, free),
+                    self.contribution(source, selection.anchor, selection.anchor_spacer),
+                    self.contribution(source, free, free_spacer),
                 );
                 a.start.min(b.start)..source.terminated(a.end.max(b.end))
             }
@@ -356,14 +377,68 @@ impl DocView {
             .or_else(|| self.cursor_start())
     }
 
-    /// The free end now: the one `sel.extend` put, while the cursor is
-    /// still where it was then; where the cursor is ([`DocView::point`])
-    /// once a motion moved it.
-    fn free(&self, selection: &Selection) -> usize {
+    /// The free end now, and whether it is on a spacer: the one
+    /// `sel.extend` put, while the cursor is still where it was then;
+    /// where the cursor is ([`DocView::point`]) once a motion moved it.
+    fn free(&self, selection: &Selection) -> (usize, bool) {
         match self.point() {
-            Some(point) if point != selection.parked => point,
-            _ => selection.free,
+            Some(point) if point != selection.parked => {
+                (point, self.column.is_some() && self.spacer(self.cursor))
+            }
+            _ => (selection.free, selection.free_spacer),
         }
+    }
+
+    /// The layout line of the row an end of a selection is on: the one
+    /// that shows `offset`, or for an empty source line the empty row
+    /// that stands for it, or for a spacer that one.
+    fn row_of(&self, offset: usize, spacer: bool) -> Option<usize> {
+        let source = self.text.as_ref()?;
+        let line = source.line_col(offset).0;
+        let empty = source.line_text(line).is_some_and(|text| text.is_empty());
+        if spacer || empty {
+            let stands = |index: &usize| {
+                let own = self.stands_for(*index).is_some_and(|(_, at)| at == offset);
+                own && self.spacer(*index) == spacer && self.empty_row(*index)
+            };
+            return (0..self.layout.lines.len()).find(stands);
+        }
+        let map = &self.layout.map;
+        let cell = map.to_cell(offset)?;
+        map.to_source(cell)
+            .is_some_and(|shown| shown <= offset)
+            .then_some(cell.line)
+    }
+
+    /// The first and the last layout line of a selection that covers
+    /// `range`: the lines that show it and, for one made in the mode,
+    /// the rows of its ends and of the cursor. `None` when no row is.
+    fn selected_rows(&self, selection: &Selection, range: &Range<usize>) -> Option<(usize, usize)> {
+        let map = &self.layout.map;
+        let shown = |offset: usize| {
+            let cell = map.to_cell(offset)?;
+            let at = map.to_source(cell)?;
+            (at <= offset).then_some(cell.line)
+        };
+        let first = map
+            .to_cell(range.start)
+            .filter(|&cell| map.to_source(cell).is_some_and(|at| range.contains(&at)))
+            .map(|cell| cell.line);
+        let text = self.text.as_ref().map_or("", |source| source.text());
+        let last = text.get(range.clone()).and_then(|covered| {
+            covered
+                .char_indices()
+                .rev()
+                .find_map(|(at, _)| shown(range.start + at))
+        });
+        let mut rows: Vec<usize> = first.into_iter().chain(last).collect();
+        if self.column.is_some() {
+            let (free, free_spacer) = self.free(selection);
+            rows.extend(self.row_of(selection.anchor, selection.anchor_spacer));
+            rows.extend(self.row_of(free, free_spacer));
+            rows.push(self.cursor);
+        }
+        Some((rows.iter().copied().min()?, rows.iter().copied().max()?))
     }
 
     /// How the selection selects, if there is one.
@@ -371,11 +446,13 @@ impl DocView {
         self.selection.map(|selection| selection.mode)
     }
 
-    /// The source range selected, if there is a selection.
+    /// The source range selected, if there is a selection. One by rows
+    /// that covers nothing, because all its rows are spacers, is none.
     pub(crate) fn selected(&self) -> Option<Range<usize>> {
         let selection = self.selection.as_ref()?;
         let source = self.text.as_ref()?;
-        Some(self.range_of(source, selection, self.free(selection)))
+        let range = self.range_of(source, selection, self.free(selection));
+        (selection.mode == Mode::Char || !range.is_empty()).then_some(range)
     }
 }
 
@@ -541,28 +618,31 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 ModeParam::Line => Mode::Line,
             };
             let area = shown(view)?;
-            let (anchor, free) = match area.selection {
+            let ((anchor, anchor_spacer), (free, free_spacer)) = match area.selection {
                 Some(selection) => {
                     // One the mouse made outside the mode stands, with
                     // the cursor where its free end is.
                     let free = area.free(&selection);
                     if area.column.is_none() {
                         let source = area.text.as_ref().expect("shown checked");
-                        let (line, col) = source.line_col(free);
+                        let (line, col) = source.line_col(free.0);
                         area.place_column(line, col);
                     }
-                    (selection.anchor, free)
+                    ((selection.anchor, selection.anchor_spacer), free)
                 }
                 None => {
                     area.column_on(&[]);
                     let start = area.point().ok_or_else(no_document)?;
-                    (start, start)
+                    let end = (start, area.spacer(area.cursor));
+                    (end, end)
                 }
             };
             area.selection = Some(Selection {
                 mode,
                 anchor,
+                anchor_spacer,
                 free,
+                free_spacer,
                 parked: area.point().unwrap_or(free),
             });
             Ok::<_, Error>(Empty {})
@@ -591,12 +671,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let parked = area.point().unwrap_or(free);
             let selection = Selection {
                 free,
+                free_spacer: false,
                 parked,
                 ..selection
             };
             area.selection = Some(selection);
             let source = area.text.as_ref().expect("shown checked");
-            let range = range_out(source, &area.range_of(source, &selection, free));
+            let range = range_out(source, &area.range_of(source, &selection, (free, false)));
             let margin = view.effective_margin(rows);
             view.area_mut().reveal_cursor(rows, margin);
             Ok::<_, Error>(Ranged { range })
@@ -632,7 +713,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let selection = Selection {
                 mode: Mode::Char,
                 anchor: start,
+                anchor_spacer: false,
                 free: last,
+                free_spacer: false,
                 parked: area.point().unwrap_or(0),
             };
             area.selection = Some(selection);
@@ -749,6 +832,21 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     }
     let Some(range) = area.selected() else { return };
     let overlay = view.theme.resolve("selection");
+    let selection = area.selection.expect("selected found a selection");
+    let rows_of = area.selected_rows(&selection, &range);
+    // A blank row inside the selection shows one marked cell, where the
+    // cursor's is on an empty line.
+    let lines = (area.top..area.layout.lines.len()).take(usize::from(rows));
+    for (y, index) in (0..rows).zip(lines) {
+        let inside = rows_of.is_some_and(|(low, high)| (low..=high).contains(&index));
+        if inside && area.empty_row(index) {
+            let x = left.saturating_add(u16::try_from(area.empty_col(index)).unwrap_or(u16::MAX));
+            if let Some(cell) = buffer.cell_mut((x, y)) {
+                let merged = overlaid(theme_style(cell), &overlay);
+                cell.set_style(cell_style(&merged));
+            }
+        }
+    }
     crate::search_marks::paint_cells(
         view,
         buffer,

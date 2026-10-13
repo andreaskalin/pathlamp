@@ -108,6 +108,18 @@ impl DocView {
         !marks && self.places(index).next().is_none() && blank
     }
 
+    /// Whether layout line `index` is a spacer: a blank line the layout
+    /// puts above a block, standing for the start of the source line the
+    /// block below shows, and so for no line of its own.
+    pub(crate) fn spacer(&self, index: usize) -> bool {
+        let blank = self
+            .layout
+            .lines
+            .get(index)
+            .is_some_and(|line| line.runs.is_empty());
+        blank && self.drawn_below(index)
+    }
+
     /// Whether a line below layout line `index` shows the source line it
     /// stands for ([`DocView::stands_for`]).
     fn drawn_below(&self, index: usize) -> bool {
@@ -126,7 +138,7 @@ impl DocView {
     /// the block that has a place starts its text (a code block's lines
     /// start after the frame and the gutter), else after the bars it
     /// starts with (a quote's).
-    fn empty_col(&self, index: usize) -> usize {
+    pub(crate) fn empty_col(&self, index: usize) -> usize {
         let lines = &self.layout.lines;
         let Some(line) = lines.get(index).filter(|line| !line.runs.is_empty()) else {
             return 0;
@@ -180,7 +192,7 @@ impl DocView {
     /// The source line, from 1, that layout line `index` stands for when
     /// it draws nothing of it (`Source::line_of`), and the offset that
     /// line starts at.
-    fn stands_for(&self, index: usize) -> Option<(usize, usize)> {
+    pub(crate) fn stands_for(&self, index: usize) -> Option<(usize, usize)> {
         let source = self.text.as_ref()?;
         let shown = &self.layout.lines.get(index)?.source;
         let line = source.line_of(shown.start.offset..shown.end.offset);

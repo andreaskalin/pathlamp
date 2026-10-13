@@ -4,9 +4,9 @@
 //! The cursor moves over the places of the layout ([`crate::column`]),
 //! in the order they are drawn: along a layout line, then to the next
 //! line that has a place, so a blank line, a rule and a frame row are
-//! stepped over by these (not by `row`), and markup that is not drawn, a gutter and a table's
-//! bars are never stepped on. A motion reads the layout lines it
-//! crosses and no others.
+//! stepped over (`row` is the exception: it stops on blank lines), and
+//! markup that is not drawn, a gutter and a table's bars are never
+//! stepped on. A motion reads the layout lines it crosses and no others.
 //!
 //! * **What a place shows** is the character drawn in its first cell,
 //!   read from the line's runs: it is what `find` and `till` compare
