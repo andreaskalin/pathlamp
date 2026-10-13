@@ -673,6 +673,26 @@ source.long_line_threshold = 200000
 or `--set source.long_line_threshold=200000` for one run. A change made
 with `config.set` applies to the documents opened afterwards.
 
+## The symbol index and its cache
+
+Nothing indexes a project unasked. `sym.index` does, as a job, and
+`sym.search` finds definitions by name in what it left:
+
+```bash
+codeless run sym.index --wait             # the project of the working directory
+codeless run sym.search name=dispatch     # another process: answered from the cache
+codeless ctl sym.index --wait             # the same in a running session
+```
+
+The index is cached as one JSON file per project under
+`$XDG_CACHE_HOME/codeless/index/`, or `~/.cache/codeless/index/`
+(`~/Library/Caches/codeless/index/` on macOS). The next `sym.index` of
+the project reads only the files whose modification time or size
+changed; `rebuild=true` reads them all. The files walked are the text
+files that `.gitignore` and `.ignore` do not exclude, hidden files left
+out. The cache is safe to delete at any time: deleting it costs the
+next index, nothing else. Nothing there is configuration.
+
 ## Inspecting
 
 ```bash

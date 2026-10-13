@@ -113,3 +113,92 @@ actually defined in.
   `sym.finished`), sym.search (new).
 * **Depends on:** source-outline.
 * **Model:** opus.
+
+## As built (2026-10-13)
+
+* Built: `codeless_fs::walk` and `WalkOptions` (`walk.rs`);
+  `dirs::cache_dir` in `codeless-platform`; the crate
+  `codeless-index` (`SymbolSource`, `ScopeSource`, `located`, `Index`
+  with `Stamp`, `FileEntry` and `Match`, the module `cache`);
+  `crates/codeless-core/src/index.rs` (the `Indexing` slot, the
+  worker) and `sym.index`, `sym.search` in `commands/sym.rs`. No new
+  third-party dependency. `codeless-core` now depends on
+  `codeless-platform`, for the cache directory: the crate table allows
+  it ("all of the above") and nothing used it before.
+  `codeless-index` does not depend on `codeless-fs`, though the table
+  allows it: the walk is the worker's, in core.
+* **The loop is in core, not in the index crate**: the worker parses
+  with `codeless_source::parse`, which `codeless-index` may not depend
+  on. The crate holds the index, the cache and the sources; it reads
+  no environment and walks nothing.
+* **`SymbolSource::symbols(language, text)` returns name ranges**
+  (`codeless_highlight::SymbolSpan`, re-exported), and `located`
+  makes `Symbol`s of them with the file's `TextStore`. A guarded line
+  reaches the source as blanks of the same length, so every offset
+  stays where it was; the viewer gives the highlighter an empty line
+  there. `ScopeSource` puts each line to the highlighter without its
+  ending, as the viewer does, so a CRLF file has the symbols of the
+  same file with LF. Its id is `scopes/<crate version>/<FNV-1a of the
+  rule files>`; it loads the syntax set when it first reads a text.
+* **The index**: files by path (`BTreeMap`), and per role the files
+  that have each name, so a lookup scans only the files that have the
+  name. `lookup(name, role, match, limit)`: the role is a parameter,
+  which is how definitions and references are apart; `sym.search`
+  asks for definitions, the tests for both.
+* **The cache**: `<cache>/codeless/index/<FNV-1a of the canonical root,
+  16 hex digits>.json`, compact JSON: `version` (1), `source`, `root`
+  (checked on load, against a collision of names), `files` by path
+  with `mtime` (nanoseconds since the epoch), `size` and `symbols`
+  (a `Symbol` without its path). Written beside itself and renamed.
+  Missing, damaged, of another version, source or root: no cache, no
+  error. A cache that cannot be written is not an error either, and
+  nothing says so: the index is in the session all the same.
+* **Every walked file has an entry**, also one with no language or
+  one the source does not cover (`notes.txt`, a markdown file), with
+  no symbols: that is `files: 4` for the fixture, and such a file is
+  not read again until it changes. `symbols` counts definitions and
+  references, as the highlighting job's does.
+* **What a job starts from**: the session's own index when it is of
+  the same root and source, else the cache, else nothing. Files that
+  left the tree leave the index, since each job builds it anew from
+  the walk. `sym.progressed` counts cached files too. A second
+  `sym.index` cancels the one running. The cache is written by the
+  worker after the walk, unless it would be what was just loaded; a
+  job cancelled during the last write can still leave a cache, and
+  only then.
+* **`sym.search`**: an open `source` document answers for itself once
+  its highlighting job has extracted its symbols, and the index's
+  entries for that path are then left out, so a changed file is found
+  once and as the reader sees it; until then the index answers for
+  it. Order: name, path, position. `complete` is true when the
+  session has an index and no `sym.index` job is running.
+* **Reading the cache in `sym.search` is for a session with no main
+  loop** (a ruling of the implementer, for the hard rule on blocking
+  the loop): loading this repository's cache takes about 40 ms, more
+  than a frame. `codeless run sym.search` reads it, as the story asks;
+  a served session (`Jobs::has_loop`: a waker is set) answers
+  `complete: false` until `sym.index` has run in it, whose worker
+  reads the cache. `goto-definition` starts that job, as planned.
+* Errors: `path` missing is 1001 `sym.root_not_found` (not
+  `sym.not_found`, which `sym.definition` has for a name), no
+  directory 1003 `sym.not_a_directory`, unreadable 1003
+  `sym.unreadable`.
+* Test seams on `Session`, hidden from the docs: `set_cache_dir` and
+  `set_symbol_source` (a counting, holdable source in
+  `tests/sym_support`). An in-process test must set the cache
+  directory, or it writes the user's.
+* **Limits.** Files are decoded as UTF-8 (`TextStore::from_bytes`),
+  not by their `.editorconfig`: in a Latin-1 file, lines and columns
+  are right and byte offsets after a non-ASCII byte are not those of
+  the open document. Hidden files are not indexed. A path that is not
+  UTF-8 is indexed under its lossy name. An index in memory repeats
+  the path in every symbol's location, which is most of what an index
+  of 70 000 symbols weighs (not measured apart from the process).
+* **Measured** (release, this repository, 1 004 walked files, 544 with
+  symbols, 69 514 symbols, 32 cores of which the job uses one):
+  `codeless run sym.index rebuild=true --wait` 7.4 to 7.6 s, 255 MB
+  peak (the syntax set's compiled regexes, as in the viewer); from the
+  cache 0.07 to 0.08 s, 74 MB; the cache file 7.8 MB; `codeless run
+  sym.search name=dispatch` 0.04 s, nearly all of it loading the
+  cache. In a headless session: `ctl sym.index --wait` 7.1 s cold and
+  0.05 s after.
