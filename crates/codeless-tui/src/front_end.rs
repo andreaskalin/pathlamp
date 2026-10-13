@@ -102,6 +102,7 @@ impl FrontEnd for Client {
         view::follow_config(session);
         crate::tokens::refresh(session, self.coloured());
         crate::toc::refresh(session);
+        crate::indexing::refresh(session);
         crate::search_marks::refresh(session);
         report_view(session);
         crate::breadcrumbs::refresh(session);
@@ -231,6 +232,7 @@ impl Viewing for EventLoop {
         view::follow(session);
         crate::breadcrumbs::refresh(session);
         crate::tokens::listen(self);
+        crate::indexing::listen(self);
         crate::toc::subscribe(self.session_mut());
         let coloured = self.front_end().coloured();
         crate::tokens::refresh(self.session_mut(), coloured);

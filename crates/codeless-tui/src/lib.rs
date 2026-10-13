@@ -55,6 +55,7 @@ mod help;
 mod hints;
 mod history;
 mod hscroll;
+mod indexing;
 pub mod input;
 mod link;
 mod motion;

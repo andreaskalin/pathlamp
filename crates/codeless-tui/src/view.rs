@@ -601,6 +601,8 @@ pub struct ViewState {
     /// The token spans of the documents shown lately, for colouring
     /// their code ([`crate::tokens`]).
     pub(crate) tokens: crate::tokens::Tokens,
+    /// Whether a `sym.index` job runs ([`crate::indexing`]).
+    pub(crate) indexing: crate::indexing::Indexing,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -639,6 +641,7 @@ impl Default for ViewState {
             resized: false,
             help_asked: None,
             tokens: crate::tokens::Tokens::default(),
+            indexing: crate::indexing::Indexing::default(),
         }
     }
 }

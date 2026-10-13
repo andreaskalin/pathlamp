@@ -26,6 +26,9 @@
 //! lasts, `select` once a selection is anchored in it by characters,
 //! `lines` by lines. It goes when the line is too narrow for it without
 //! the mouse state.
+//! Between the two is `indexing…` while a `sym.index` job runs
+//! ([`crate::indexing`]), `indexing...` with the ASCII glyph set; it
+//! goes after the mouse state and before the mode's word.
 //! The path and the message come from outside: control characters and
 //! the like are replaced before they are drawn.
 
@@ -92,7 +95,8 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     // word: when the left part would keep less than `MIN_LEFT` columns,
     // or the pending keys or the message would be cut.
     let mut parts = left(x.saturating_sub(2));
-    let words: Vec<&str> = [mode(view), view.mouse.map(indicator)]
+    let indexing = view.indexing.running().then(|| format!("indexing{glyph}"));
+    let words: Vec<&str> = [mode(view), indexing.as_deref(), view.mouse.map(indicator)]
         .into_iter()
         .flatten()
         .collect();
