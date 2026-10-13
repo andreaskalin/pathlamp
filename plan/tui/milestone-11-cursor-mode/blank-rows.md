@@ -74,6 +74,63 @@ cursor skips no row.
 * Contract: the `row` target in `docs/command-signatures.md` and the
   `sel.start` row say so (P53).
 
+As built:
+
+* **Rows to stand on** (`DocView::empty_row`, `column.rs`): a layout
+  line with no place that is no frame row and no rule, and either has
+  no runs at all (every blank line of the layout) or no line below
+  shows the source line it stands for (the empty line of a code block
+  or a quote, as before). `stands` is unchanged and so is `move_rows`;
+  the old "no row to stand on" test (`drawn` below) became
+  `DocView::drawn_below`, which only tells a spacer from an empty line.
+* **Spacer** (`DocView::spacer`): a line with no runs whose source
+  line is drawn below. `column_place`, `view.column` and `view.cursor`
+  are as before (`no_place`: col 1, the offset of the start of that
+  line), and the cursor is painted by the existing empty-line branch.
+* **A selection by rows** (`selection.rs`): `Selection` gained
+  `anchor_spacer` and `free_spacer`. `DocView::free` returns the free
+  end and whether the cursor is on a spacer (`column` on and
+  `spacer(cursor)`), `contribution` is the empty range at the offset
+  for a spacer end, else `row_around` as before; `range_of` takes the
+  `(offset, spacer)` pair. `selected()` is `None` for a row selection
+  whose range is empty, so `sel.get` and `sel.yank` are 1002
+  `sel.none` and the mode stays. Nothing else changed in the ranges.
+* **Marking** (`selection::paint`): `DocView::selected_rows` gives the
+  first and the last layout line of the selection: the first and the
+  last line that show the range (`to_cell` of the start, and the last
+  shown character walking back from the end), and for a selection
+  made in the mode the rows of the anchor, the free end and the
+  cursor (`DocView::row_of`, which finds a spacer's or an empty
+  line's row by scanning the blank lines for the line they stand
+  for). Every `empty_row` between is painted with the selection
+  overlay in one cell at `empty_col`, before the other cells, so the
+  cursor's overlay lands on top as ever.
+* **The criterion said four steps** from `text` to `more` in
+  `text\n\n# Head\nmore\n`; the layout also puts a blank row under the
+  heading (it stands for `more`), which is a stop by the same rule, so
+  it is five: empty line, spacer, `# Head`, the blank under it, `more`.
+  The tests say five.
+* **Existing tests that the story names not, but that say the old
+  thing** and fail now (left untouched, reported to the orchestrator):
+  `column_empty_row.rs` `the_cell_of_the_cursor_shows_inside_a_selection_that_spans_the_empty_line`,
+  `row_selection.rs` `each_row_down_adds_exactly_one_row_and_each_row_up_takes_one_back`,
+  `selection_property.rs` `the_cells_drawn_selected_are_exactly_the_cells_of_the_selected_text`,
+  `column_cursor_property.rs` `the_cursor_is_always_on_a_unit_drawn_on_the_cursor_line`
+  and `column_motions_property.rs`
+  `the_motions_leave_the_cursor_on_a_drawn_unit_and_char_goes_and_comes_back`
+  (the last two expect no cell for the cursor on a spacer).
+* Limits: the cursor on the blank above a heading names the heading's
+  line in the status line (as the story accepted); `row_of` scans the
+  layout's blank lines on every paint of a row selection with an end
+  on an empty line or a spacer; a selection of spacers alone is
+  painted not at all (`selected()` is `None`), the cursor's cell
+  apart.
+* The tests are `tests/blank_rows.rs` and `blank_rows_property.rs`
+  (the property of the last criterion), and the three rewritten:
+  `column_rows.rs`, `column_empty_row.rs`, `column_scroll_property.rs`
+  (the last also draws a rule as `***`: a document that began with
+  `---` is front matter).
+
 ## Acceptance criteria
 
 - [ ] In `text\n\n# Head\nmore\n` at a width that wraps nothing,
