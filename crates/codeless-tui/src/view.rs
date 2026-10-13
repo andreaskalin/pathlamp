@@ -467,10 +467,12 @@ impl DocView {
     }
 
     /// Where the reader is, as `nav.update` takes it; `None` without a
-    /// document.
+    /// document. With the column cursor on, the character it stands on
+    /// is part of it.
     pub(crate) fn position(&self) -> Option<Position> {
         Some(Position {
             line: self.cursor_source_line()?,
+            offset: self.column_place().map(|place| place.offset),
             top_line: self.top_source_line(),
             hscroll: self.hscroll,
         })
@@ -503,18 +505,31 @@ impl DocView {
 }
 
 /// What a client reports of its view with `nav.update`: the cursor's
-/// source line, the top line's and the horizontal scroll.
+/// source line, the top line's and the horizontal scroll, and with the
+/// column cursor on the source offset of its character, which is then
+/// the session's cursor (`sym.definition` reads the name there).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Position {
     pub(crate) line: usize,
+    /// The column cursor's source offset; `None` while it is off.
+    pub(crate) offset: Option<usize>,
     pub(crate) top_line: usize,
     pub(crate) hscroll: usize,
 }
 
 impl Position {
-    /// The parameters of `nav.update`.
+    /// The parameters of `nav.update`: the offset alone says where
+    /// the cursor is when there is one, since its line need not be the
+    /// one the cursor's layout line starts on.
     pub(crate) fn params(self) -> Value {
-        json!({ "line": self.line, "top_line": self.top_line, "hscroll": self.hscroll })
+        match self.offset {
+            Some(offset) => {
+                json!({ "offset": offset, "top_line": self.top_line, "hscroll": self.hscroll })
+            }
+            None => {
+                json!({ "line": self.line, "top_line": self.top_line, "hscroll": self.hscroll })
+            }
+        }
     }
 }
 
