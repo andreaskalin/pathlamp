@@ -51,6 +51,9 @@ editing setup.
 - [ ] With `$EDITOR="code --wait"`, the program run is `code`, its
       first argument is `--wait`, and the file and position follow in
       that editor's form.
+- [ ] With `$EDITOR=notepad++.exe` (or `code.cmd`), the lookup finds
+      the `notepad++` (or `code`) row: the executable extension is not
+      part of the key.
 - [ ] `codeless ctl user.open_editor` with no document open returns
       error 1002 (nothing to do), exercised through the dispatcher.
 

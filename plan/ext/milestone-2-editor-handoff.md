@@ -30,13 +30,17 @@ version of this demo presses, per the milestone design.
 * **The editor's argument.** `$VISUAL` and `$EDITOR` may hold
   arguments (`code --wait`, `emacsclient -t`): the value is split into
   words, the first word is the program, and the lookup is keyed by its
-  basename. The table covers the editors a terminal user is likely to
+  basename, with a Windows executable extension (`.exe`, `.cmd`,
+  `.bat`) removed, so `code.cmd` and `notepad++.exe` find their rows.
+  The table covers the editors a terminal user is likely to
   have, on Linux and macOS, with their line-and-column forms as far as
   each supports them: `vi`, `vim`, `nvim`, `hx`, `emacs`,
   `emacsclient`, `nano`, `pico`, `micro`, `kak`, `joe`, `mcedit`, and
-  the GUI editors `code`, `cursor`, `windsurf`, `zed` and `subl`, which
-  cost a row each and are a common `$EDITOR` on macOS (they need their
-  wait flag to be a foreground program). **An editor not in the table
+  the GUI editors `code`, `cursor`, `windsurf`, `zed`, `subl` and
+  `notepad++`, which cost a row each and are a common `$EDITOR` on
+  macOS and Windows. A GUI editor returns at once unless told to wait
+  (`code --wait`, `subl -w`, `notepad++ -multiInst`); the flag belongs
+  in the reader's `$EDITOR`, and the documentation says so per editor. **An editor not in the table
   gets `+LINE`**, as less has passed to any editor for decades through
   `LESSEDIT`'s default; nearly every terminal editor accepts it, so the
   unknown case is positioned, not bare. Both the line and the column
