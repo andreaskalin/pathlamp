@@ -7,7 +7,7 @@ use std::str::FromStr;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// `auto | osc52 | native | command:<cmd> | off`.
+/// `auto | osc52 | native | osc52+native | command:<cmd> | off`.
 ///
 /// `command:<cmd>` carries the command line, run without a shell: the
 /// program and its arguments, split on whitespace.
@@ -23,7 +23,7 @@ pub enum Policy {
     Off,
 }
 
-const FORMS: &str = "`auto`, `osc52`, `native`, `command:<cmd>` or `off`";
+const FORMS: &str = "`auto`, `osc52`, `native`, `osc52+native`, `command:<cmd>` or `off`";
 
 impl FromStr for Policy {
     type Err = String;
@@ -33,6 +33,7 @@ impl FromStr for Policy {
             "auto" => Ok(Policy::Auto),
             "osc52" => Ok(Policy::Osc52),
             "native" => Ok(Policy::Native),
+            "osc52+native" => Ok(Policy::Osc52Native),
             "off" => Ok(Policy::Off),
             _ => match text.strip_prefix("command:") {
                 Some(command) if !command.trim().is_empty() => {

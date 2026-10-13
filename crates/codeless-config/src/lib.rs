@@ -255,14 +255,16 @@ impl Options {
         options.register(
             "clipboard",
             clipboard::Policy::Auto,
-            "Which mechanism `clip.copy` uses, exactly one per copy: `auto` \
-             picks `osc52` in a remote session (ssh, or no graphical display \
-             on a Unix) and `native` otherwise; `osc52` writes an OSC 52 \
-             sequence to the terminal; `native` runs the desktop's clipboard \
-             program; `command:<cmd>` runs `<cmd>` (split on whitespace, no \
-             shell) with the text on its standard input; `off` refuses every \
-             copy. `clip.policy` reports and changes it in a running session. \
-             Read when the session starts.",
+            "Which mechanism `clip.copy` uses: `auto` picks `osc52` in a remote \
+             session (ssh, or no graphical display on a Unix) and `native` \
+             otherwise, and inside a multiplexer (`ZELLIJ`, `TMUX`, `STY`), \
+             where the environment is not the reader's, `osc52+native`; \
+             `osc52` writes an OSC 52 sequence to the terminal; `native` runs \
+             the desktop's clipboard program; `osc52+native` does both with \
+             the one text; `command:<cmd>` runs `<cmd>` (split on whitespace, \
+             no shell) with the text on its standard input; `off` refuses \
+             every copy. `clip.policy` reports and changes it in a running \
+             session. Read when the session starts.",
         );
         options.register(
             "nav.external_open",
