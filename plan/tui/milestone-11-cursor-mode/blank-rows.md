@@ -110,19 +110,29 @@ As built:
   heading (it stands for `more`), which is a stop by the same rule, so
   it is five: empty line, spacer, `# Head`, the blank under it, `more`.
   The tests say five.
-* **Existing tests that the story names not, but that say the old
-  thing** and fail now (left untouched, reported to the orchestrator):
-  `column_empty_row.rs` `the_cell_of_the_cursor_shows_inside_a_selection_that_spans_the_empty_line`,
-  `row_selection.rs` `each_row_down_adds_exactly_one_row_and_each_row_up_takes_one_back`,
-  `selection_property.rs` `the_cells_drawn_selected_are_exactly_the_cells_of_the_selected_text`,
-  `column_cursor_property.rs` `the_cursor_is_always_on_a_unit_drawn_on_the_cursor_line`
-  and `column_motions_property.rs`
-  `the_motions_leave_the_cursor_on_a_drawn_unit_and_char_goes_and_comes_back`
-  (the last two expect no cell for the cursor on a spacer).
+* **Five earlier tests the story did not list** said the old rule and
+  follow P53 (orchestrator ruling), in one commit of their own:
+  `column_empty_row.rs` `the_cell_of_the_cursor_shows_inside_a_selection_that_spans_the_empty_line`
+  and `row_selection.rs` `each_row_down_adds_exactly_one_row_and_each_row_up_takes_one_back`
+  expect the empty line's one cell;
+  `selection_property.rs` `the_cells_drawn_selected_are_exactly_the_cells_of_the_selected_text`
+  has "one cell on each blank row between the first and the last row
+  with a selected character" in its model (still an equality);
+  `column_cursor_property.rs` and `column_motions_property.rs` expect
+  the one cell on a spacer too (the empty-row branch no longer needs
+  `start == end`). `column_motions_property.rs` also draws a rule as
+  `***` (front matter, as above) and its "`char` comes back" check
+  leaves out a cursor on a blank row, a spacer now being reachable by
+  `row`. Both ran 2000 cases (`PROPTEST_CASES=2000`) green, as did
+  `selection_property.rs`.
 * Limits: the cursor on the blank above a heading names the heading's
   line in the status line (as the story accepted); `row_of` scans the
-  layout's blank lines on every paint of a row selection with an end
-  on an empty line or a spacer; a selection of spacers alone is
+  layout's lines on every paint of a row selection with an end on an
+  empty line or a spacer: measured in a release build on 28 000 source
+  lines (35 000 layout lines), an end on the last spacer, a draw costs
+  about 0.50 ms with the selection against 0.09 ms without, so about
+  0.4 ms per scanned end (two ends at most: under a millisecond, left
+  as it is); a selection of spacers alone is
   painted not at all (`selected()` is `None`), the cursor's cell
   apart.
 * The tests are `tests/blank_rows.rs` and `blank_rows_property.rs`
