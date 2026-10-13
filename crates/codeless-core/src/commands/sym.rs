@@ -12,6 +12,7 @@ use serde::Deserialize;
 use super::doc::{current, long_line_threshold, parse, resolve_lenient};
 use super::open::Open;
 use crate::highlight::{Highlights, symbol_source};
+use crate::index::Indexing;
 use crate::symbols::{Outline, Source};
 
 #[derive(Deserialize, JsonSchema)]
@@ -73,6 +74,7 @@ fn highlights<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Highlights {
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.insert_state(Indexing::default())?;
     registry.register_with_context(
         CommandSpec::new(
             "sym.outline",

@@ -1,0 +1,276 @@
+//! What the `sym.index` and `sym.search` tests share: a project in a
+//! temporary directory of its own, with a cache directory beside it,
+//! and a symbol source that counts and can be held.
+
+#![allow(dead_code)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, SystemTime};
+
+use codeless_core::Session;
+use codeless_index::{ScopeSource, SymbolSource, SymbolSpan};
+use serde_json::{Value, json};
+
+/// The modification time, in seconds since the epoch, that
+/// [`write`] gives a file.
+pub const WRITTEN: u64 = 1_700_000_000;
+
+/// A fresh directory holding a project and a cache directory, removed
+/// when dropped.
+pub struct Scratch {
+    dir: PathBuf,
+}
+
+impl Scratch {
+    pub fn new(name: &str) -> Scratch {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "codeless-sym-{name}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("project")).unwrap();
+        Scratch {
+            dir: fs::canonicalize(dir).unwrap(),
+        }
+    }
+
+    /// The project's root, canonical.
+    pub fn root(&self) -> PathBuf {
+        self.dir.join("project")
+    }
+
+    /// A file of the project, as the index names it.
+    pub fn path(&self, file: &str) -> String {
+        self.root().join(file).to_string_lossy().into_owned()
+    }
+
+    /// A cache directory called `name`; nothing creates it but a cache
+    /// being written.
+    pub fn cache_named(&self, name: &str) -> PathBuf {
+        self.dir.join(name).join("codeless")
+    }
+
+    pub fn cache(&self) -> PathBuf {
+        self.cache_named("cache")
+    }
+
+    /// The cache files there are in the cache directory `cache`.
+    pub fn cache_files_in(&self, cache: &Path) -> Vec<PathBuf> {
+        fs::read_dir(cache.join("index"))
+            .map(|entries| entries.map(|entry| entry.unwrap().path()).collect())
+            .unwrap_or_default()
+    }
+
+    /// The one cache file of the cache directory `cache`, parsed.
+    pub fn cached_in(&self, cache: &Path) -> Value {
+        let files = self.cache_files_in(cache);
+        assert_eq!(files.len(), 1, "{files:?}");
+        serde_json::from_slice(&fs::read(&files[0]).unwrap()).unwrap()
+    }
+
+    pub fn cached(&self) -> Value {
+        self.cached_in(&self.cache())
+    }
+
+    /// A session whose index cache is this scratch's.
+    pub fn session(&self) -> Session {
+        let mut session = Session::new();
+        session.set_cache_dir(Some(self.cache()));
+        session
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Writes `file` of the tree at `root`, modified at [`WRITTEN`].
+pub fn write(root: &Path, file: &str, content: &str) {
+    write_at(root, file, content, WRITTEN);
+}
+
+/// Writes `file` of the tree at `root`, modified at `seconds` since
+/// the epoch: no test waits for the clock to tell two versions apart.
+pub fn write_at(root: &Path, file: &str, content: &str, seconds: u64) {
+    let path = root.join(file);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, content).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
+        .unwrap();
+}
+
+pub const MAIN_RS: &str = "\
+fn dispatch(command: &str) {
+    display(command);
+}
+
+fn display(text: &str) {
+    let _ = text;
+}
+
+fn main() {
+    dispatch(\"open\");
+}
+";
+
+pub const RUN_PY: &str = "\
+def dispatch(command):
+    return discard(command)
+
+
+def discard(command):
+    return None
+";
+
+pub const SERVER_GO: &str = "\
+package server
+
+func Serve() {
+\thandle()
+}
+
+func handle() {
+}
+";
+
+/// How many symbols the project's four walked files have: three
+/// definitions and two calls in `main.rs`, two and one in `run.py`,
+/// two and one in `server.go`, none in `notes.txt`.
+pub const PROJECT_SYMBOLS: u64 = 11;
+
+/// The project of the acceptance criteria: five files in three
+/// languages, two of them defining `dispatch`, one ignored by
+/// `.gitignore`, one `.txt`. Four are walked.
+pub fn project(scratch: &Scratch) -> PathBuf {
+    let root = scratch.root();
+    write(&root, ".gitignore", "build/\n");
+    write(&root, "src/main.rs", MAIN_RS);
+    write(&root, "tools/run.py", RUN_PY);
+    write(&root, "server.go", SERVER_GO);
+    write(&root, "build/gen.rs", "fn dispatch() {}\n");
+    write(&root, "notes.txt", "dispatch is defined twice\n");
+    root
+}
+
+pub fn call(session: &mut Session, method: &str, params: Value) -> Value {
+    session
+        .dispatch(method, params)
+        .unwrap_or_else(|e| panic!("{method}: {e:?}"))
+}
+
+/// Runs `sym.index` with `params` and waits for its result.
+pub fn index(session: &mut Session, params: Value) -> Value {
+    let handle = call(session, "sym.index", params);
+    assert_eq!(handle["state"], "running", "{handle}");
+    let job = handle["job"].as_str().unwrap().to_owned();
+    session
+        .wait_job(&job, None)
+        .unwrap_or_else(|e| panic!("sym.index: {e:?}"))
+}
+
+/// Runs `sym.index` on the tree at `root`.
+pub fn index_root(session: &mut Session, root: &Path) -> Value {
+    index(session, json!({"path": root.to_str().unwrap()}))
+}
+
+/// What `sym.search` found, as `file:line kind name` with each file
+/// relative to `root`.
+pub fn found(root: &Path, result: &Value) -> Vec<String> {
+    result["symbols"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{result}"))
+        .iter()
+        .map(|symbol| {
+            let path = Path::new(symbol["location"]["path"].as_str().unwrap());
+            format!(
+                "{}:{} {} {}",
+                path.strip_prefix(root)
+                    .unwrap_or_else(|_| panic!("{} is outside the root", path.display()))
+                    .display(),
+                symbol["location"]["pos"]["line"],
+                symbol["kind"].as_str().unwrap(),
+                symbol["name"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+/// The scope tier, counting the texts it is asked for and holding
+/// each until the gate is open.
+pub struct Instrumented {
+    inner: ScopeSource,
+    extracted: AtomicUsize,
+    open: Mutex<bool>,
+    opened: Condvar,
+    /// Raised when a text is asked for, held or not.
+    asked: Condvar,
+}
+
+impl Instrumented {
+    /// A source that holds nothing.
+    pub fn counting() -> Arc<Instrumented> {
+        Instrumented::new(true)
+    }
+
+    /// A source that holds every text until [`release`](Self::release).
+    pub fn held() -> Arc<Instrumented> {
+        Instrumented::new(false)
+    }
+
+    fn new(open: bool) -> Arc<Instrumented> {
+        Arc::new(Instrumented {
+            inner: ScopeSource::shipped(),
+            extracted: AtomicUsize::new(0),
+            open: Mutex::new(open),
+            opened: Condvar::new(),
+            asked: Condvar::new(),
+        })
+    }
+
+    /// How many texts the source was asked the symbols of.
+    pub fn extracted(&self) -> usize {
+        self.extracted.load(Ordering::SeqCst)
+    }
+
+    /// Lets every held and later text through.
+    pub fn release(&self) {
+        *self.open.lock().unwrap() = true;
+        self.opened.notify_all();
+    }
+
+    /// Waits until a worker has asked for a text: its job is running.
+    pub fn until_asked(&self) {
+        let mut open = self.open.lock().unwrap();
+        while self.extracted() == 0 {
+            open = self.asked.wait(open).unwrap();
+        }
+    }
+}
+
+impl SymbolSource for Instrumented {
+    fn id(&self) -> String {
+        self.inner.id()
+    }
+
+    fn symbols(&self, language: &str, text: &str) -> Option<Vec<SymbolSpan>> {
+        let mut open = self.open.lock().unwrap();
+        self.extracted.fetch_add(1, Ordering::SeqCst);
+        self.asked.notify_all();
+        while !*open {
+            open = self.opened.wait(open).unwrap();
+        }
+        drop(open);
+        self.inner.symbols(language, text)
+    }
+}

@@ -1,9 +1,12 @@
 //! The session: the registry and every command in it.
 
 use std::ops::Range;
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use codeless_command::{Error, Registry};
+use codeless_index::SymbolSource;
 use serde_json::Value;
 
 use codeless_keymap::Key;
@@ -13,6 +16,7 @@ use codeless_model::{Document, Location};
 use crate::commands::{self, Closed, KeyFeed, Open, Ran, Register};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight;
+use crate::index::Indexing;
 use crate::jobs::{Handle, Jobs};
 
 /// A core instance. `codeless run` builds one per process and drops it
@@ -184,6 +188,28 @@ impl Session {
             .state_mut::<highlight::Highlights>()
             .expect("the highlighting slot is inserted at registration")
             .hold(hook);
+    }
+
+    /// Sets where the symbol index is cached, in place of the user's
+    /// cache directory; `None` for nowhere. A test points it into a
+    /// directory of its own. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_cache_dir(&mut self, cache_dir: Option<PathBuf>) {
+        self.indexing().set_cache_dir(cache_dir);
+    }
+
+    /// Sets the symbol source `sym.index` reads files with, in place
+    /// of the scope tier. A test counts or holds the files read with
+    /// it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_symbol_source(&mut self, source: Arc<dyn SymbolSource>) {
+        self.indexing().set_source(source);
+    }
+
+    fn indexing(&mut self) -> &mut Indexing {
+        self.registry
+            .state_mut::<Indexing>()
+            .expect("the indexing slot is inserted at registration")
     }
 
     fn jobs(&mut self) -> &mut Jobs {

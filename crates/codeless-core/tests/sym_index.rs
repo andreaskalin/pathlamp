@@ -1,0 +1,763 @@
+//! `sym.index`, the job that indexes a project's symbols and caches
+//! them, and `sym.search`, which finds definitions by name.
+
+mod sym_support;
+
+use std::fs;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use codeless_core::Session;
+use serde_json::{Value, json};
+
+use sym_support::{
+    Instrumented, MAIN_RS, PROJECT_SYMBOLS, Scratch, WRITTEN, call, found, index, index_root,
+    project, write, write_at,
+};
+
+fn search(session: &mut Session, params: Value) -> Value {
+    call(session, "sym.search", params)
+}
+
+#[test]
+fn the_first_index_of_the_project_reads_its_four_walked_files() {
+    let scratch = Scratch::new("first");
+    let root = project(&scratch);
+    let mut session = scratch.session();
+    assert_eq!(
+        index_root(&mut session, &root),
+        json!({
+            "root": root.to_str().unwrap(),
+            "files": 4,
+            "symbols": PROJECT_SYMBOLS,
+            "cached": 0,
+        })
+    );
+}
+
+#[test]
+fn a_second_index_takes_every_file_from_the_cache_which_has_four_entries() {
+    let scratch = Scratch::new("second");
+    let root = project(&scratch);
+    index_root(&mut scratch.session(), &root);
+    let source = Instrumented::counting();
+    let mut session = scratch.session();
+    session.set_symbol_source(source.clone());
+    let result = index_root(&mut session, &root);
+    assert_eq!(result["files"], 4);
+    assert_eq!(result["cached"], 4);
+    assert_eq!(result["symbols"], PROJECT_SYMBOLS);
+    assert_eq!(source.extracted(), 0, "no file was read");
+
+    let cached = scratch.cached();
+    assert_eq!(cached["root"], root.to_str().unwrap());
+    let files = cached["files"].as_object().unwrap();
+    let mut names: Vec<&str> = files.keys().map(String::as_str).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            scratch.path("notes.txt"),
+            scratch.path("server.go"),
+            scratch.path("src/main.rs"),
+            scratch.path("tools/run.py"),
+        ]
+    );
+    for (path, file) in files {
+        assert_eq!(
+            file["mtime"],
+            WRITTEN * 1_000_000_000,
+            "{path}: nanoseconds"
+        );
+        assert_eq!(
+            file["size"],
+            fs::metadata(path).unwrap().len(),
+            "{path}: bytes"
+        );
+        assert!(file["symbols"].is_array(), "{path}");
+    }
+    assert_eq!(files[&scratch.path("notes.txt")]["symbols"], json!([]));
+    assert_eq!(
+        files[&scratch.path("src/main.rs")]["symbols"]
+            .as_array()
+            .unwrap()
+            .len(),
+        5
+    );
+}
+
+#[test]
+fn sym_search_finds_both_definitions_of_dispatch_with_their_paths() {
+    let scratch = Scratch::new("search");
+    let root = project(&scratch);
+    let mut session = scratch.session();
+    index_root(&mut session, &root);
+    let result = search(&mut session, json!({"name": "dispatch"}));
+    assert_eq!(result["complete"], true);
+    assert_eq!(
+        found(&root, &result),
+        [
+            "src/main.rs:1 function dispatch",
+            "tools/run.py:1 function dispatch"
+        ]
+    );
+    assert_eq!(
+        result["symbols"][0],
+        json!({
+            "name": "dispatch",
+            "kind": "function",
+            "level": 1,
+            "location": {
+                "path": scratch.path("src/main.rs"),
+                "pos": {"offset": 3, "line": 1, "col": 4},
+            },
+        })
+    );
+}
+
+#[test]
+fn a_prefix_search_finds_every_definition_that_starts_with_the_name() {
+    let scratch = Scratch::new("prefix");
+    let root = project(&scratch);
+    let mut session = scratch.session();
+    index_root(&mut session, &root);
+    let result = search(&mut session, json!({"name": "dis", "match": "prefix"}));
+    assert_eq!(result["complete"], true);
+    assert_eq!(
+        found(&root, &result),
+        [
+            "tools/run.py:5 function discard",
+            "src/main.rs:1 function dispatch",
+            "tools/run.py:1 function dispatch",
+            "src/main.rs:5 function display",
+        ]
+    );
+    let exact = search(&mut session, json!({"name": "dis", "match": "exact"}));
+    assert_eq!(exact, json!({"symbols": [], "complete": true}));
+}
+
+#[test]
+fn a_name_nothing_defines_is_an_empty_list_and_no_error() {
+    let scratch = Scratch::new("nothing");
+    let root = project(&scratch);
+    let mut session = scratch.session();
+    index_root(&mut session, &root);
+    assert_eq!(
+        search(&mut session, json!({"name": "zzz"})),
+        json!({"symbols": [], "complete": true})
+    );
+    assert_eq!(
+        search(&mut session, json!({"name": "handle"}))["symbols"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1,
+        "a reference is no definition: `handle` is called once and defined once"
+    );
+}
+
+#[test]
+fn sym_search_stops_at_its_limit_which_is_a_hundred_by_default() {
+    let scratch = Scratch::new("limit");
+    let root = scratch.root();
+    let many: String = (0..120)
+        .map(|i| format!("fn item{i:03}() {{}}\n"))
+        .collect();
+    write(&root, "many.rs", &many);
+    let mut session = scratch.session();
+    index_root(&mut session, &root);
+    let all = json!({"name": "item", "match": "prefix"});
+    assert_eq!(
+        search(&mut session, all)["symbols"]
+            .as_array()
+            .unwrap()
+            .len(),
+        100
+    );
+    let two = search(
+        &mut session,
+        json!({"name": "item", "match": "prefix", "limit": 2}),
+    );
+    assert_eq!(
+        found(&root, &two),
+        ["many.rs:1 function item000", "many.rs:2 function item001"]
+    );
+}
+
+#[test]
+fn sym_search_needs_a_name_and_a_known_way_to_match() {
+    let mut session = Session::new();
+    session.set_cache_dir(None);
+    assert_eq!(
+        session
+            .dispatch("sym.search", json!({}))
+            .unwrap_err()
+            .code(),
+        -32602
+    );
+    let error = session
+        .dispatch("sym.search", json!({"name": "x", "match": "fuzzy"}))
+        .unwrap_err();
+    assert_eq!(error.code(), -32602);
+}
+
+#[test]
+fn sym_index_returns_a_job_handle_at_once_and_the_job_runs_until_its_files_are_read() {
+    let scratch = Scratch::new("running");
+    let root = project(&scratch);
+    let source = Instrumented::held();
+    let mut session = scratch.session();
+    session.set_symbol_source(source.clone());
+    let handle = call(
+        &mut session,
+        "sym.index",
+        json!({"path": root.to_str().unwrap()}),
+    );
+    assert_eq!(handle, json!({"job": "j1", "state": "running"}));
+    source.until_asked();
+    let status = call(&mut session, "job.status", json!({"job": "j1"}));
+    assert_eq!(status["state"], "running");
+    assert_eq!(status["command"], "sym.index");
+
+    let during = search(&mut session, json!({"name": "dispatch"}));
+    assert_eq!(during, json!({"symbols": [], "complete": false}));
+
+    source.release();
+    let result = session.wait_job("j1", None).unwrap();
+    assert_eq!(result["files"], 4);
+    let after = search(&mut session, json!({"name": "dispatch"}));
+    assert_eq!(after["complete"], true);
+    assert_eq!(after["symbols"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn while_a_second_index_runs_the_search_answers_from_the_first_and_says_incomplete() {
+    let scratch = Scratch::new("reindex");
+    let root = project(&scratch);
+    let source = Instrumented::held();
+    source.release();
+    let mut session = scratch.session();
+    session.set_symbol_source(source.clone());
+    index_root(&mut session, &root);
+    let handle = call(
+        &mut session,
+        "sym.index",
+        json!({"path": root.to_str().unwrap(), "rebuild": true}),
+    );
+    let during = search(&mut session, json!({"name": "dispatch"}));
+    assert_eq!(during["complete"], false);
+    assert_eq!(during["symbols"].as_array().unwrap().len(), 2);
+    session
+        .wait_job(handle["job"].as_str().unwrap(), None)
+        .unwrap();
+    assert_eq!(
+        search(&mut session, json!({"name": "dispatch"}))["complete"],
+        true
+    );
+}
+
+/// Sixty files of one function each.
+fn sixty(scratch: &Scratch) -> std::path::PathBuf {
+    let root = scratch.root();
+    for i in 0..60 {
+        write(
+            &root,
+            &format!("f{i:02}.rs"),
+            &format!("fn f{i:02}() {{}}\n"),
+        );
+    }
+    root
+}
+
+#[test]
+fn every_fifty_files_the_job_says_how_far_it_is_before_it_finishes() {
+    let scratch = Scratch::new("progress");
+    let root = sixty(&scratch);
+    let mut session = scratch.session();
+    let events = session.registry().bus().subscribe("sym.*");
+    let result = index_root(&mut session, &root);
+    assert_eq!(result["files"], 60);
+    let events: Vec<_> = events.try_iter().collect();
+    let names: Vec<&str> = events.iter().map(|event| event.name.as_str()).collect();
+    assert_eq!(names, ["sym.progressed", "sym.finished"]);
+    assert_eq!(
+        events[0].data,
+        json!({"job": "j1", "progress": {"files": 50, "symbols": 50}})
+    );
+    assert_eq!(events[1].data["job"], "j1");
+    assert_eq!(events[1].data["command"], "sym.index");
+    assert_eq!(events[1].data["state"], "done");
+    assert_eq!(events[1].data["result"], result);
+}
+
+#[test]
+fn progress_counts_the_files_taken_from_the_cache_too() {
+    let scratch = Scratch::new("progress-cached");
+    let root = sixty(&scratch);
+    index_root(&mut scratch.session(), &root);
+    let mut session = scratch.session();
+    let events = session.registry().bus().subscribe("sym.progressed");
+    assert_eq!(index_root(&mut session, &root)["cached"], 60);
+    let progress: Vec<Value> = events.try_iter().map(|event| event.data).collect();
+    assert_eq!(
+        progress,
+        [json!({"job": "j1", "progress": {"files": 50, "symbols": 50}})]
+    );
+}
+
+#[test]
+fn a_cancelled_index_stops_between_files_writes_no_cache_and_installs_nothing() {
+    let scratch = Scratch::new("cancel");
+    let root = project(&scratch);
+    let source = Instrumented::held();
+    let mut session = scratch.session();
+    session.set_symbol_source(source.clone());
+    let (woken, wakes) = mpsc::channel();
+    session.set_job_waker(move || {
+        let _ = woken.send(());
+    });
+    call(
+        &mut session,
+        "sym.index",
+        json!({"path": root.to_str().unwrap()}),
+    );
+    source.until_asked();
+    let cancelled = call(&mut session, "job.cancel", json!({"job": "j1"}));
+    assert_eq!(cancelled["state"], "cancelled");
+    source.release();
+    wakes
+        .recv_timeout(Duration::from_secs(20))
+        .expect("the worker ends once it sees the cancellation");
+    session.collect_jobs();
+    assert_eq!(source.extracted(), 1, "no file after the one in hand");
+    assert_eq!(
+        scratch.cache_files_in(&scratch.cache()),
+        [] as [std::path::PathBuf; 0]
+    );
+    assert_eq!(
+        call(&mut session, "job.status", json!({"job": "j1"}))["state"],
+        "cancelled"
+    );
+    assert_eq!(
+        search(&mut session, json!({"name": "dispatch"})),
+        json!({"symbols": [], "complete": false})
+    );
+}
+
+#[test]
+fn starting_a_second_index_cancels_the_one_that_runs() {
+    let scratch = Scratch::new("supersede");
+    let root = project(&scratch);
+    let source = Instrumented::held();
+    let mut session = scratch.session();
+    session.set_symbol_source(source.clone());
+    let path = json!({"path": root.to_str().unwrap()});
+    call(&mut session, "sym.index", path.clone());
+    source.until_asked();
+    let second = call(&mut session, "sym.index", path);
+    assert_eq!(second["job"], "j2");
+    assert_eq!(
+        call(&mut session, "job.status", json!({"job": "j1"}))["state"],
+        "cancelled"
+    );
+    source.release();
+    assert_eq!(session.wait_job("j2", None).unwrap()["files"], 4);
+    assert_eq!(
+        search(&mut session, json!({"name": "dispatch"}))["complete"],
+        true
+    );
+}
+
+#[test]
+fn after_one_file_changed_only_that_file_is_read_again() {
+    let scratch = Scratch::new("modified");
+    let root = project(&scratch);
+    index_root(&mut scratch.session(), &root);
+    let before = scratch.cached();
+
+    let changed = MAIN_RS.replace("fn display", "fn dismiss");
+    write_at(&root, "src/main.rs", &changed, WRITTEN + 60);
+    let source = Instrumented::counting();
+    let mut session = scratch.session();
+    session.set_symbol_source(source.clone());
+    let result = index_root(&mut session, &root);
+    assert_eq!(source.extracted(), 1, "one file was read");
+    assert_eq!(result["files"], 4);
+    assert_eq!(result["cached"], 3);
+    assert_eq!(result["symbols"], PROJECT_SYMBOLS);
+
+    let found_now = found(
+        &root,
+        &search(&mut session, json!({"name": "dis", "match": "prefix"})),
+    );
+    assert_eq!(
+        found_now,
+        [
+            "tools/run.py:5 function discard",
+            "src/main.rs:5 function dismiss",
+            "src/main.rs:1 function dispatch",
+            "tools/run.py:1 function dispatch",
+        ]
+    );
+    let after = scratch.cached();
+    for file in ["notes.txt", "server.go", "tools/run.py"] {
+        let path = scratch.path(file);
+        assert_eq!(after["files"][&path], before["files"][&path], "{file}");
+    }
+    let main = scratch.path("src/main.rs");
+    assert_ne!(after["files"][&main], before["files"][&main]);
+    assert_eq!(
+        after["files"][&main]["mtime"],
+        (WRITTEN + 60) * 1_000_000_000
+    );
+}
+
+#[test]
+fn a_file_of_another_size_at_the_same_time_is_read_again() {
+    let scratch = Scratch::new("resized");
+    let root = project(&scratch);
+    let mut session = scratch.session();
+    index_root(&mut session, &root);
+    write(&root, "src/main.rs", &format!("{MAIN_RS}fn added() {{}}\n"));
+    assert_eq!(index_root(&mut session, &root)["cached"], 3);
+    assert_eq!(
+        found(&root, &search(&mut session, json!({"name": "added"}))),
+        ["src/main.rs:12 function added"]
+    );
+}
+
+#[test]
+fn a_removed_file_leaves_the_index_and_a_new_one_enters_it() {
+    let scratch = Scratch::new("removed");
+    let root = project(&scratch);
+    let mut session = scratch.session();
+    index_root(&mut session, &root);
+    fs::remove_file(root.join("tools/run.py")).unwrap();
+    write(&root, "lib/extra.rs", "fn dispatch() {}\n");
+    let result = index_root(&mut session, &root);
+    assert_eq!(result["files"], 4);
+    assert_eq!(result["cached"], 3);
+    assert_eq!(
+        found(&root, &search(&mut session, json!({"name": "dispatch"}))),
+        [
+            "lib/extra.rs:1 function dispatch",
+            "src/main.rs:1 function dispatch"
+        ]
+    );
+    let cached = scratch.cached();
+    assert!(cached["files"].get(scratch.path("tools/run.py")).is_none());
+}
+
+#[test]
+fn a_cache_of_another_source_is_ignored_and_rebuilt() {
+    let scratch = Scratch::new("other-source");
+    let root = project(&scratch);
+    index_root(&mut scratch.session(), &root);
+    let file = scratch.cache_files_in(&scratch.cache()).remove(0);
+    let written = scratch.cached();
+    let source = written["source"].as_str().unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    let edited = text.replacen(source, "scopes/0.0.0/an-older-extractor", 1);
+    assert_ne!(edited, text);
+    fs::write(&file, edited).unwrap();
+
+    let result = index_root(&mut scratch.session(), &root);
+    assert_eq!(result["files"], 4);
+    assert_eq!(result["cached"], 0);
+    assert_eq!(scratch.cached(), written, "written again, as it was");
+}
+
+#[test]
+fn rebuild_ignores_a_valid_cache_and_writes_it_again() {
+    let scratch = Scratch::new("rebuild");
+    let root = project(&scratch);
+    index_root(&mut scratch.session(), &root);
+    let written = scratch.cached();
+    let source = Instrumented::counting();
+    let mut session = scratch.session();
+    session.set_symbol_source(source.clone());
+    let path = root.to_str().unwrap();
+    let result = index(&mut session, json!({"path": path, "rebuild": true}));
+    assert_eq!(result["cached"], 0);
+    assert_eq!(result["files"], 4);
+    assert_eq!(source.extracted(), 3, "the three files with a language");
+    assert_eq!(scratch.cached(), written);
+    let again = index(&mut session, json!({"path": path, "rebuild": true}));
+    assert_eq!(again["cached"], 0, "nor the session's own index");
+    assert_eq!(index(&mut session, json!({"path": path}))["cached"], 4);
+}
+
+#[test]
+fn a_damaged_cache_is_rebuilt() {
+    let scratch = Scratch::new("damaged");
+    let root = project(&scratch);
+    index_root(&mut scratch.session(), &root);
+    let written = scratch.cached();
+    let file = scratch.cache_files_in(&scratch.cache()).remove(0);
+    fs::write(&file, "{\"version\":1,").unwrap();
+    assert_eq!(index_root(&mut scratch.session(), &root)["cached"], 0);
+    assert_eq!(scratch.cached(), written);
+}
+
+#[test]
+fn with_no_index_an_open_files_definitions_are_found_and_the_answer_is_incomplete() {
+    let scratch = Scratch::new("open");
+    project(&scratch);
+    let root = scratch.root();
+    let mut session = scratch.session();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": scratch.path("src/main.rs")}),
+    );
+    let before = search(&mut session, json!({"name": "dispatch"}));
+    assert_eq!(
+        before,
+        json!({"symbols": [], "complete": false}),
+        "nothing until the document's symbols are extracted"
+    );
+    let handle = session.highlight(None, None).unwrap();
+    session.wait_job(&handle.job, None).unwrap();
+    let result = search(&mut session, json!({"name": "dispatch"}));
+    assert_eq!(result["complete"], false);
+    assert_eq!(found(&root, &result), ["src/main.rs:1 function dispatch"]);
+    let prefix = search(&mut session, json!({"name": "d", "match": "prefix"}));
+    assert_eq!(
+        found(&root, &prefix),
+        [
+            "src/main.rs:1 function dispatch",
+            "src/main.rs:5 function display"
+        ]
+    );
+    assert_eq!(
+        scratch.cache_files_in(&scratch.cache()).len(),
+        0,
+        "no index ran"
+    );
+}
+
+#[test]
+fn an_open_file_that_is_also_indexed_is_found_once_and_as_it_is_open() {
+    let scratch = Scratch::new("open-indexed");
+    let root = project(&scratch);
+    let mut session = scratch.session();
+    index_root(&mut session, &root);
+    // The file changes after the index, and is opened as it is now.
+    write_at(&root, "src/main.rs", "\n\nfn dispatch() {}\n", WRITTEN + 60);
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": scratch.path("src/main.rs")}),
+    );
+    let handle = session.highlight(None, None).unwrap();
+    session.wait_job(&handle.job, None).unwrap();
+    let result = search(&mut session, json!({"name": "dis", "match": "prefix"}));
+    assert_eq!(result["complete"], true);
+    assert_eq!(
+        found(&root, &result),
+        [
+            "tools/run.py:5 function discard",
+            "src/main.rs:3 function dispatch",
+            "tools/run.py:1 function dispatch",
+        ]
+    );
+}
+
+#[test]
+fn a_session_with_no_index_answers_from_the_cache_of_the_current_documents_project() {
+    let scratch = Scratch::new("from-cache");
+    let root = project(&scratch);
+    fs::create_dir(root.join(".git")).unwrap();
+    index_root(&mut scratch.session(), &root);
+    let source = Instrumented::counting();
+    let mut session = scratch.session();
+    session.set_symbol_source(source.clone());
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": scratch.path("tools/run.py")}),
+    );
+    let result = search(&mut session, json!({"name": "dispatch"}));
+    assert_eq!(result["complete"], true);
+    assert_eq!(
+        found(&root, &result),
+        [
+            "src/main.rs:1 function dispatch",
+            "tools/run.py:1 function dispatch"
+        ]
+    );
+    assert_eq!(source.extracted(), 0, "the cache was read, no file");
+}
+
+#[test]
+fn without_a_path_the_project_of_the_current_document_is_indexed() {
+    let scratch = Scratch::new("default-root");
+    let root = project(&scratch);
+    fs::create_dir(root.join(".git")).unwrap();
+    let mut session = scratch.session();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": scratch.path("tools/run.py")}),
+    );
+    let result = index(&mut session, json!({}));
+    assert_eq!(result["root"], root.to_str().unwrap());
+    assert_eq!(result["files"], 4);
+}
+
+#[test]
+fn a_path_names_the_directory_to_index_and_a_second_root_replaces_the_first() {
+    let scratch = Scratch::new("subdirectory");
+    let root = project(&scratch);
+    let mut session = scratch.session();
+    index_root(&mut session, &root);
+    let tools = root.join("tools");
+    let result = index_root(&mut session, &tools);
+    assert_eq!(result["root"], tools.to_str().unwrap());
+    assert_eq!(result["files"], 1);
+    assert_eq!(result["cached"], 0, "another root, another cache");
+    assert_eq!(
+        found(&root, &search(&mut session, json!({"name": "dispatch"}))),
+        ["tools/run.py:1 function dispatch"]
+    );
+    assert_eq!(scratch.cache_files_in(&scratch.cache()).len(), 2);
+}
+
+#[test]
+fn a_relative_path_and_a_link_name_the_same_root_as_the_canonical_path() {
+    let scratch = Scratch::new("canonical");
+    let root = project(&scratch);
+    let mut session = scratch.session();
+    let dotted = root.join("src").join("..");
+    let result = index_root(&mut session, &dotted);
+    assert_eq!(result["root"], root.to_str().unwrap());
+    assert_eq!(index_root(&mut session, &root)["cached"], 4);
+    assert_eq!(scratch.cache_files_in(&scratch.cache()).len(), 1);
+}
+
+#[test]
+fn a_path_that_is_missing_is_1001_and_one_that_is_a_file_1003() {
+    let scratch = Scratch::new("bad-path");
+    project(&scratch);
+    let mut session = scratch.session();
+    let missing = session
+        .dispatch("sym.index", json!({"path": scratch.path("nowhere")}))
+        .unwrap_err();
+    assert_eq!(
+        (missing.code(), missing.kind()),
+        (1001, "sym.root_not_found")
+    );
+    let file = session
+        .dispatch("sym.index", json!({"path": scratch.path("notes.txt")}))
+        .unwrap_err();
+    assert_eq!((file.code(), file.kind()), (1003, "sym.not_a_directory"));
+    assert_eq!(
+        call(&mut session, "job.list", json!({}))["jobs"],
+        json!([]),
+        "no job was started"
+    );
+}
+
+#[test]
+fn without_a_cache_directory_the_index_works_and_the_session_keeps_it() {
+    let scratch = Scratch::new("no-cache");
+    let root = project(&scratch);
+    let mut session = Session::new();
+    session.set_cache_dir(None);
+    assert_eq!(index_root(&mut session, &root)["cached"], 0);
+    assert_eq!(index_root(&mut session, &root)["cached"], 4);
+    assert_eq!(
+        search(&mut session, json!({"name": "dispatch"}))["symbols"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn a_cache_directory_that_cannot_be_written_does_not_fail_the_index() {
+    let scratch = Scratch::new("blocked-cache");
+    let root = project(&scratch);
+    let blocked = scratch.cache_named("blocked");
+    fs::create_dir_all(blocked.parent().unwrap()).unwrap();
+    fs::write(&blocked, "a file where the directory belongs").unwrap();
+    let mut session = Session::new();
+    session.set_cache_dir(Some(blocked));
+    assert_eq!(index_root(&mut session, &root)["files"], 4);
+    assert_eq!(
+        search(&mut session, json!({"name": "dispatch"}))["complete"],
+        true
+    );
+}
+
+#[test]
+fn a_line_too_long_to_highlight_is_skipped_as_the_outline_skips_it() {
+    let scratch = Scratch::new("guarded");
+    let root = scratch.root();
+    let long = format!("fn long() {{ let _ = \"{}\"; }}\n", "x".repeat(30_000));
+    write(
+        &root,
+        "wide.rs",
+        &format!("fn before() {{}}\n{long}fn after() {{}}\n"),
+    );
+    let mut session = scratch.session();
+    assert_eq!(index_root(&mut session, &root)["symbols"], 2);
+    let indexed = search(&mut session, json!({"name": "", "match": "prefix"}));
+    assert_eq!(
+        found(&root, &indexed),
+        ["wide.rs:3 function after", "wide.rs:1 function before"]
+    );
+    let outline = call(
+        &mut session,
+        "sym.outline",
+        json!({"path": scratch.path("wide.rs")}),
+    );
+    let mut outlined = outline["symbols"].as_array().unwrap().clone();
+    outlined.sort_by_key(|symbol| symbol["name"].as_str().unwrap().to_owned());
+    assert_eq!(indexed["symbols"], Value::Array(outlined));
+}
+
+#[test]
+fn the_index_of_a_file_is_the_outline_of_the_same_file() {
+    let fixtures =
+        fs::canonicalize(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/code")).unwrap();
+    let scratch = Scratch::new("outline");
+    let mut session = scratch.session();
+    index_root(&mut session, &fixtures);
+    let cached = scratch.cached();
+    for file in [
+        "symbols.rs",
+        "symbols.py",
+        "symbols.go",
+        "symbols.toml",
+        "hello.kt",
+    ] {
+        let path = fixtures.join(file).to_string_lossy().into_owned();
+        let outline = call(&mut session, "sym.outline", json!({ "path": path }));
+        let outlined: Vec<(&str, u64)> = outline["symbols"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| {
+                (
+                    s["name"].as_str().unwrap(),
+                    s["location"]["pos"]["offset"].as_u64().unwrap(),
+                )
+            })
+            .collect();
+        let indexed: Vec<(&str, u64)> = cached["files"][&path]["symbols"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{file} is not in the cache"))
+            .iter()
+            .filter(|s| s["role"] == "definition")
+            .map(|s| {
+                (
+                    s["name"].as_str().unwrap(),
+                    s["pos"]["offset"].as_u64().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(indexed, outlined, "{file}");
+    }
+}

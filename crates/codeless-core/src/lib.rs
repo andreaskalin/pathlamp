@@ -10,6 +10,7 @@ pub mod config_files;
 pub mod discovery;
 pub mod help;
 mod highlight;
+mod index;
 pub mod jobs;
 pub mod runtime;
 mod session;
