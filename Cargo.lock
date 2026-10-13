@@ -273,6 +273,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "codeless-index"
+version = "0.1.0"
+dependencies = [
+ "codeless-highlight",
+ "codeless-model",
+ "codeless-text",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "codeless-keymap"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,228 @@
+//! The index on disk, in a temporary cache directory.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use codeless_index::{FileEntry, Index, Stamp, cache};
+use codeless_model::{Location, Symbol, SymbolKind, SymbolRole};
+use codeless_text::{Pos, Range};
+use serde_json::Value;
+
+const SOURCE: &str = "scopes/test";
+
+/// A fresh cache directory, removed when dropped.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Scratch {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "codeless-index-cache-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Scratch(dir)
+    }
+
+    /// The cache directory, which does not exist until something is
+    /// saved.
+    fn cache(&self) -> PathBuf {
+        self.0.join("cache").join("codeless")
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn pos(offset: usize, line: usize, col: usize) -> Pos {
+    Pos { offset, line, col }
+}
+
+fn sample() -> Index {
+    let mut index = Index::new();
+    index.insert(
+        "/p/src/main.rs",
+        FileEntry {
+            stamp: Stamp {
+                mtime: 1_700_000_000_123_456_789,
+                size: 120,
+            },
+            symbols: vec![
+                Symbol {
+                    name: "dispatch".to_owned(),
+                    kind: SymbolKind::Function,
+                    role: SymbolRole::Definition,
+                    location: Location::new("/p/src/main.rs", pos(3, 1, 4)),
+                    extent: Some(Range {
+                        start: pos(0, 1, 1),
+                        end: pos(40, 3, 2),
+                    }),
+                    level: 2,
+                },
+                Symbol {
+                    name: "größe".to_owned(),
+                    kind: SymbolKind::Constant,
+                    role: SymbolRole::Reference,
+                    location: Location::new("/p/src/main.rs", pos(60, 5, 9)),
+                    extent: None,
+                    level: 1,
+                },
+            ],
+        },
+    );
+    index.insert(
+        "/p/notes.txt",
+        FileEntry {
+            stamp: Stamp { mtime: -5, size: 0 },
+            symbols: Vec::new(),
+        },
+    );
+    index
+}
+
+fn root() -> &'static Path {
+    Path::new("/p")
+}
+
+#[test]
+fn a_saved_index_loads_as_it_was() {
+    let scratch = Scratch::new();
+    cache::save(&scratch.cache(), root(), SOURCE, &sample()).unwrap();
+    assert_eq!(
+        cache::load(&scratch.cache(), root(), SOURCE),
+        Some(sample())
+    );
+}
+
+#[test]
+fn the_cache_of_a_root_is_one_json_file_under_index_named_by_the_root() {
+    let scratch = Scratch::new();
+    let cache_dir = scratch.cache();
+    let file = cache::file(&cache_dir, root());
+    assert_eq!(file.parent(), Some(cache_dir.join("index").as_path()));
+    assert_eq!(file.extension().and_then(|e| e.to_str()), Some("json"));
+    assert_eq!(file, cache::file(&cache_dir, root()), "the name is stable");
+    assert_ne!(file, cache::file(&cache_dir, Path::new("/p2")));
+    assert!(!file.exists());
+    cache::save(&cache_dir, root(), SOURCE, &sample()).unwrap();
+    let saved: Vec<PathBuf> = fs::read_dir(cache_dir.join("index"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(saved, [file], "one file, and nothing left beside it");
+}
+
+#[test]
+fn the_file_names_its_source_and_root_and_each_file_with_mtime_size_and_symbols() {
+    let scratch = Scratch::new();
+    cache::save(&scratch.cache(), root(), SOURCE, &sample()).unwrap();
+    let text = fs::read_to_string(cache::file(&scratch.cache(), root())).unwrap();
+    let json: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(json["source"], SOURCE);
+    assert_eq!(json["root"], "/p");
+    let files = json["files"].as_object().unwrap();
+    assert_eq!(files.len(), 2);
+    let main = &files["/p/src/main.rs"];
+    assert_eq!(main["mtime"], 1_700_000_000_123_456_789_i64);
+    assert_eq!(main["size"], 120);
+    let symbols = main["symbols"].as_array().unwrap();
+    assert_eq!(symbols.len(), 2);
+    assert_eq!(symbols[0]["name"], "dispatch");
+    assert_eq!(symbols[0]["kind"], "function");
+    assert_eq!(symbols[0]["role"], "definition");
+    assert_eq!(files["/p/notes.txt"]["mtime"], -5);
+    assert_eq!(files["/p/notes.txt"]["symbols"], serde_json::json!([]));
+}
+
+#[test]
+fn saving_again_replaces_the_cache() {
+    let scratch = Scratch::new();
+    cache::save(&scratch.cache(), root(), SOURCE, &sample()).unwrap();
+    let mut smaller = sample();
+    smaller.remove("/p/src/main.rs");
+    cache::save(&scratch.cache(), root(), SOURCE, &smaller).unwrap();
+    assert_eq!(cache::load(&scratch.cache(), root(), SOURCE), Some(smaller));
+}
+
+#[test]
+fn each_root_has_its_own_cache() {
+    let scratch = Scratch::new();
+    cache::save(&scratch.cache(), root(), SOURCE, &sample()).unwrap();
+    cache::save(&scratch.cache(), Path::new("/q"), SOURCE, &Index::new()).unwrap();
+    assert_eq!(
+        cache::load(&scratch.cache(), root(), SOURCE),
+        Some(sample())
+    );
+    assert_eq!(
+        cache::load(&scratch.cache(), Path::new("/q"), SOURCE),
+        Some(Index::new())
+    );
+}
+
+#[test]
+fn there_is_no_cache_where_none_was_saved() {
+    let scratch = Scratch::new();
+    assert_eq!(cache::load(&scratch.cache(), root(), SOURCE), None);
+    cache::save(&scratch.cache(), root(), SOURCE, &sample()).unwrap();
+    assert_eq!(cache::load(&scratch.cache(), Path::new("/q"), SOURCE), None);
+}
+
+#[test]
+fn a_cache_of_another_source_is_no_cache() {
+    let scratch = Scratch::new();
+    cache::save(&scratch.cache(), root(), SOURCE, &sample()).unwrap();
+    assert_eq!(cache::load(&scratch.cache(), root(), "scopes/other"), None);
+}
+
+#[test]
+fn a_cache_written_for_another_root_is_no_cache() {
+    let scratch = Scratch::new();
+    cache::save(&scratch.cache(), root(), SOURCE, &sample()).unwrap();
+    let other = Path::new("/q");
+    fs::copy(
+        cache::file(&scratch.cache(), root()),
+        cache::file(&scratch.cache(), other),
+    )
+    .unwrap();
+    assert_eq!(cache::load(&scratch.cache(), other, SOURCE), None);
+}
+
+#[test]
+fn a_damaged_cache_is_no_cache() {
+    let scratch = Scratch::new();
+    cache::save(&scratch.cache(), root(), SOURCE, &sample()).unwrap();
+    let file = cache::file(&scratch.cache(), root());
+    let whole = fs::read_to_string(&file).unwrap();
+    for damaged in ["", "{", "[]", &whole[..whole.len() / 2], "\u{0}\u{1}"] {
+        fs::write(&file, damaged).unwrap();
+        assert_eq!(
+            cache::load(&scratch.cache(), root(), SOURCE),
+            None,
+            "{damaged:?}"
+        );
+    }
+    let other_format = whole.replacen("\"version\":1", "\"version\":2", 1);
+    assert_ne!(other_format, whole, "the file says which format it is");
+    fs::write(&file, other_format).unwrap();
+    assert_eq!(cache::load(&scratch.cache(), root(), SOURCE), None);
+    fs::write(&file, whole).unwrap();
+    assert_eq!(
+        cache::load(&scratch.cache(), root(), SOURCE),
+        Some(sample())
+    );
+}
+
+#[test]
+fn a_cache_directory_that_cannot_be_made_is_an_error_and_loads_nothing() {
+    let scratch = Scratch::new();
+    let blocked = scratch.0.join("file");
+    fs::write(&blocked, "").unwrap();
+    assert!(cache::save(&blocked, root(), SOURCE, &sample()).is_err());
+    assert_eq!(cache::load(&blocked, root(), SOURCE), None);
+}
