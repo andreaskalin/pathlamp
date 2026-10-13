@@ -381,7 +381,18 @@ struct RuleFile {
 impl RuleSet {
     /// The shipped files alone.
     pub fn shipped() -> Self {
-        todo!()
+        let mut files: Vec<RuleFile> = shipped_rules()
+            .into_iter()
+            .zip(SHIPPED)
+            .map(|((language, rules), (_, text))| RuleFile {
+                language,
+                text: text.to_string(),
+                origin: None,
+                rules,
+            })
+            .collect();
+        files.sort_by_key(|file| file.language.as_str());
+        RuleSet { files }
     }
 
     /// Puts the user's file `text`, named `file` in errors and in
@@ -393,37 +404,56 @@ impl RuleSet {
         file: &str,
         text: &str,
     ) -> Result<(), RuleError> {
-        let _ = (language, file, text);
-        todo!()
+        let entry = RuleFile {
+            language,
+            text: text.to_string(),
+            origin: Some(file.to_string()),
+            rules: Rules::parse(file, text)?,
+        };
+        match self
+            .files
+            .binary_search_by_key(&language.as_str(), |f| f.language.as_str())
+        {
+            Ok(at) => self.files[at] = entry,
+            Err(at) => self.files.insert(at, entry),
+        }
+        Ok(())
+    }
+
+    fn file(&self, language: LanguageId) -> Option<&RuleFile> {
+        self.files.iter().find(|file| file.language == language)
     }
 
     /// Whether some file gives `language` rules.
     pub fn has(&self, language: LanguageId) -> bool {
-        let _ = language;
-        todo!()
+        self.file(language).is_some()
     }
 
     /// The text of `language`'s file.
     pub fn text(&self, language: LanguageId) -> Option<&str> {
-        let _ = language;
-        todo!()
+        self.file(language).map(|file| file.text.as_str())
     }
 
     /// Where `language`'s file came from: the name the user's file was
     /// given, `None` for a shipped one and for a language without.
     pub fn origin(&self, language: LanguageId) -> Option<&str> {
-        let _ = language;
-        todo!()
+        self.file(language)?.origin.as_deref()
     }
 
     /// Every file as `(language id, text)`, by language id: what
     /// identifies these rules.
     pub fn files(&self) -> Vec<(&'static str, &str)> {
-        todo!()
+        self.files
+            .iter()
+            .map(|file| (file.language.as_str(), file.text.as_str()))
+            .collect()
     }
 
     /// The parsed rules, for [`SyntectHighlighter::with_rules`](crate::SyntectHighlighter::with_rules).
     pub fn rules(&self) -> Vec<(LanguageId, Rules)> {
-        todo!()
+        self.files
+            .iter()
+            .map(|file| (file.language, file.rules.clone()))
+            .collect()
     }
 }
