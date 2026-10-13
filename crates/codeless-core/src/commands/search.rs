@@ -7,7 +7,7 @@ use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stabi
 use codeless_model::{
     Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
-use codeless_search::{Direction, MatchedLine, Session, find, matching_lines, overlapping, step};
+use codeless_search::{Direction, Session, find, matching_lines, overlapping, step};
 use codeless_text::{Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -416,38 +416,55 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
         word: p.word.unwrap_or(live.word),
     };
     let lines = matching_lines(&text, &query).map_err(invalid_pattern)?;
-    open.jump_derived(results_document(&path, &lines));
+    let entries: Vec<Entry> = lines
+        .iter()
+        .map(|l| Entry {
+            text: l.text.clone(),
+            target: format!("{path}:{}", l.line),
+        })
+        .collect();
+    open.jump_derived(results_document(
+        format!("results:filter_lines:{path}"),
+        &entries,
+    ));
     let document = open.current().expect("a jump makes the document current");
     Ok(Filtered {
         document: document.clone(),
     })
 }
 
-/// The `results` document of the matching `lines` of the file at `path`:
-/// the lines as text, one per line, each block linking to its source
-/// line. Control characters are replaced, so a line stays on its row.
-fn results_document(path: &str, lines: &[MatchedLine]) -> Document {
-    let shown: Vec<String> = lines
-        .iter()
-        .map(|l| {
-            let flat: String = l
-                .text
-                .chars()
-                .map(|c| if c.is_control() { '\u{fffd}' } else { c })
-                .collect();
-            sanitise(&flat).into_owned()
-        })
+/// One line of a `results` document.
+pub(super) struct Entry {
+    /// The line as it was read.
+    pub(super) text: String,
+    /// Where the line's link goes, as `nav.follow` reads a target.
+    pub(super) target: String,
+}
+
+/// `text` on one row and safe to show: control characters are
+/// replaced, so a line stays on its row, and bidi controls as
+/// everywhere.
+pub(super) fn flat(text: &str) -> String {
+    let flat: String = text
+        .chars()
+        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
         .collect();
+    sanitise(&flat).into_owned()
+}
+
+/// The `results` document `id` of `entries`: their texts, one per
+/// line, each block linking to its entry's target.
+pub(super) fn results_document(id: String, entries: &[Entry]) -> Document {
+    let shown: Vec<String> = entries.iter().map(|entry| flat(&entry.text)).collect();
     let text = TextStore::from_bytes(shown.join("\n").as_bytes());
-    let mut blocks = Document::from_text(path, text.clone()).blocks;
-    blocks.truncate(lines.len());
-    for ((block, line), shown) in blocks.iter_mut().zip(lines).zip(shown) {
-        let link = Link::new(format!("{path}:{}", line.line), LinkKind::Explicit);
+    let mut blocks = Document::from_text(&id, text.clone()).blocks;
+    blocks.truncate(entries.len());
+    for ((block, entry), shown) in blocks.iter_mut().zip(entries).zip(shown) {
+        let link = Link::new(entry.target.clone(), LinkKind::Explicit);
         block
             .spans
             .push(Span::new(SpanKind::Link, block.source, shown).with_link(link));
     }
-    let id = format!("results:filter_lines:{path}");
     Document::new(
         id.clone(),
         DocumentKind::Results,

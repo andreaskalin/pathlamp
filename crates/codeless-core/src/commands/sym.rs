@@ -6,21 +6,30 @@
 //!
 //! `sym.index` is a job that indexes a whole project
 //! ([`index`](crate::index)); `sym.search` finds definitions by name in
-//! that index and in the open documents.
+//! that index and in the open documents, and `sym.definition` goes to
+//! the definitions of the name under the cursor.
+//!
+//! **What `sym.definition` trusts.** The index may come from the cache,
+//! a file the user can write: a candidate is offered only once its
+//! position has been found in its file ([`checked`]), and the name
+//! leaves this module only as [`flat`] makes it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_highlight::resolve_language;
-use codeless_index::Match;
+use codeless_index::{Match, rank};
 use codeless_model::{Document, DocumentKind, Symbol, SymbolRole};
+use codeless_text::TextStore;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::{current, long_line_threshold, parse, resolve_lenient};
+use super::doc::{current, load, long_line_threshold, parse, read, resolve_lenient};
 use super::fs::project_root;
+use super::nav::{START, position};
 use super::open::Open;
+use super::search::{Entry, flat, results_document};
 use crate::highlight::{Highlights, symbol_source};
 use crate::index::Indexing;
 use crate::jobs::{Handle, Jobs, State, number};
@@ -260,22 +269,37 @@ fn start_index(context: &mut Context<'_, Open>, root: PathBuf, rebuild: bool) ->
     handle
 }
 
-/// The definitions `p` asks for: those of the open documents whose
-/// highlighting jobs have extracted them, and those the index has for
-/// every other file. The project asked about is that of the current
-/// document, else of the working directory: an index of another root
-/// is not searched, and the answer is then not complete.
-fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
+/// The definitions `sym.search` and `sym.definition` found.
+struct Found {
+    /// In no order.
+    symbols: Vec<Symbol>,
+    /// The index of the root was asked and no `sym.index` job runs.
+    complete: bool,
+    /// The session has an index of the root.
+    indexed: bool,
+}
+
+/// The definitions called `name`, as `matching` compares names, in the
+/// project at the canonical `root`: those of the open documents whose
+/// highlighting jobs have extracted them, and at most `limit` of those
+/// the index has for every other file. An index of another root is
+/// not searched, and the answer is then not complete.
+fn definitions(
+    context: &mut Context<'_, Open>,
+    root: &Path,
+    name: &str,
+    matching: Matching,
+    limit: usize,
+) -> Found {
     let wanted = |symbol: &Symbol| {
         symbol.role == SymbolRole::Definition
-            && match p.matching {
-                Matching::Exact => symbol.name == p.name,
-                Matching::Prefix => symbol.name.starts_with(&p.name),
+            && match matching {
+                Matching::Exact => symbol.name == name,
+                Matching::Prefix => symbol.name.starts_with(name),
             }
     };
-    let open = context.state_mut();
-    let root = default_root(open);
-    let documents: Vec<(String, u64)> = open
+    let documents: Vec<(String, u64)> = context
+        .state_mut()
         .documents()
         .iter()
         .filter(|document| document.kind == DocumentKind::Source)
@@ -299,33 +323,254 @@ fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
     let threshold = long_line_threshold(context);
     let slot = indexing(context);
     let job = slot.job();
-    let index = slot.index(&root, threshold, read_cache);
+    let index = slot.index(root, threshold, read_cache);
     if let Some(index) = &index {
-        let matching = match p.matching {
+        let matching = match matching {
             Matching::Exact => Match::Exact,
             Matching::Prefix => Match::Prefix,
         };
         found.extend(
             index
-                .lookup(&p.name, SymbolRole::Definition, matching)
+                .lookup(name, SymbolRole::Definition, matching)
                 .filter(|symbol| !opened.contains(symbol.location.path.as_str()))
-                .take(p.limit)
+                .take(limit)
                 .cloned(),
         );
     }
-    found.sort_by(|a, b| {
+    let running = job.is_some_and(|job| jobs(context).table().state(job) == Some(State::Running));
+    Found {
+        symbols: found,
+        complete: index.is_some() && !running,
+        indexed: index.is_some(),
+    }
+}
+
+/// The definitions `p` asks for, of the project of the current
+/// document, else of the working directory.
+fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
+    let root = default_root(context.state_mut());
+    let mut found = definitions(context, &root, &p.name, p.matching, p.limit);
+    found.symbols.sort_by(|a, b| {
         (&a.name, &a.location.path, a.location.pos.offset).cmp(&(
             &b.name,
             &b.location.path,
             b.location.pos.offset,
         ))
     });
-    found.truncate(p.limit);
-    let running = job.is_some_and(|job| jobs(context).table().state(job) == Some(State::Running));
+    found.symbols.truncate(p.limit);
     SearchResult {
-        symbols: found.iter().map(Definition::of).collect(),
-        complete: index.is_some() && !running,
+        symbols: found.symbols.iter().map(Definition::of).collect(),
+        complete: found.complete,
     }
+}
+
+/// A name, or where to read one: the parameters of `sym.definition`.
+#[derive(Deserialize, JsonSchema)]
+struct NameParams {
+    /// The name. Omitted: the identifier at the position.
+    #[serde(default)]
+    name: Option<String>,
+    /// The file of the position. Omitted: the current document.
+    #[serde(default)]
+    path: Option<String>,
+    /// The position's 1-based line. Omitted: the session cursor in the
+    /// current document, the start of the file `path` names.
+    #[serde(default)]
+    line: Option<usize>,
+    /// The position's 1-based column; needs `line`. Default 1.
+    #[serde(default)]
+    col: Option<usize>,
+}
+
+/// What a command was asked about with [`NameParams`].
+struct Named {
+    name: String,
+    /// The file the reader is in: that of the position, else the
+    /// current document.
+    from: Option<String>,
+    /// The project root of that file, else of the working directory,
+    /// canonical.
+    root: PathBuf,
+}
+
+/// The name `p` gives or points at. With no `name`, the identifier at
+/// the position is read from the open document, else from the file;
+/// none there is 1002 `sym.no_identifier`. The errors of the position
+/// are those of `nav.goto`, and 1001 `doc.no_current` with neither a
+/// `name`, a `path` nor a current document.
+fn named(open: &Open, p: &NameParams) -> Result<Named, Error> {
+    let file = p.path.as_deref().map(resolve_lenient);
+    let root = match &file {
+        Some(file) => {
+            let root = project_root(Path::new(file));
+            std::fs::canonicalize(&root).unwrap_or(root)
+        }
+        None => default_root(open),
+    };
+    let name = match &p.name {
+        Some(name) => name.clone(),
+        None => {
+            let (text, cursor) = match &file {
+                Some(file) => match open.get(file) {
+                    Some(document) => (document.text.clone(), 0),
+                    None => (read(file)?, 0),
+                },
+                None => {
+                    let cursor = open.location().map_or(0, |location| location.pos.offset);
+                    (current(open)?.text.clone(), cursor)
+                }
+            };
+            let offset = position(&text, None, p.line, p.col)?.map_or(cursor, |pos| pos.offset);
+            identifier_at(text.text(), offset)
+                .ok_or_else(|| {
+                    Error::nothing_to_do("sym.no_identifier", "no identifier at the position")
+                })?
+                .to_owned()
+        }
+    };
+    Ok(Named {
+        name,
+        from: file.or_else(|| open.current().map(|document| document.path.clone())),
+        root,
+    })
+}
+
+/// The identifier the byte at `offset` of `text` is part of: the
+/// longest run of letters, digits and `_` around it. `None` when the
+/// character there is none of them, and at the end of the text.
+fn identifier_at(text: &str, offset: usize) -> Option<&str> {
+    let part = |c: char| c.is_alphanumeric() || c == '_';
+    let (before, after) = text.split_at_checked(offset)?;
+    let end = after.find(|c| !part(c)).unwrap_or(after.len());
+    if end == 0 {
+        return None;
+    }
+    let start = before
+        .char_indices()
+        .rev()
+        .find(|(_, c)| !part(*c))
+        .map_or(0, |(at, c)| at + c.len_utf8());
+    Some(&text[start..offset + end])
+}
+
+/// What `sym.definition` returns.
+#[derive(Serialize, JsonSchema)]
+struct DefinitionResult {
+    /// The name looked up, as it is safe to show.
+    name: String,
+    /// Its definitions, ranked: those in the reader's file, then in
+    /// its directory, then the rest, each by path, then position.
+    candidates: Vec<Symbol>,
+    /// The one candidate was jumped to.
+    followed: bool,
+    /// False while `sym.index` runs or has not run for the project:
+    /// the open documents were asked, and there may be more.
+    complete: bool,
+}
+
+/// A candidate found where the index says it is, and its line there.
+struct Checked {
+    symbol: Symbol,
+    line: String,
+}
+
+/// The `candidates` whose position is one of their file, in the order
+/// given, each with the text of its line. An open document is its own
+/// text; any other file must be under `root` and is read here, once.
+/// A candidate that fails any of it is left out: the index may be a
+/// cache someone wrote by hand.
+fn checked(open: &Open, root: &Path, candidates: Vec<Symbol>) -> Vec<Checked> {
+    let mut texts: HashMap<String, Option<TextStore>> = HashMap::new();
+    let mut kept = Vec::new();
+    for symbol in candidates {
+        let at = &symbol.location;
+        let text = texts.entry(at.path.clone()).or_insert_with(|| {
+            open.get(&at.path)
+                .map(|document| document.text.clone())
+                .or_else(|| read_under(root, Path::new(&at.path)))
+        });
+        let line = text
+            .as_ref()
+            .filter(|text| text.offset_to_pos(at.pos.offset) == Ok(at.pos))
+            .and_then(|text| text.line_text(at.pos.line));
+        if let Some(line) = line {
+            let line = line.trim().to_owned();
+            kept.push(Checked { symbol, line });
+        }
+    }
+    kept
+}
+
+/// The text of the file at `path`, decoded as the index decodes it,
+/// when `path` is under `root`; `None` for any other path and for a
+/// file that cannot be read.
+fn read_under(root: &Path, path: &Path) -> Option<TextStore> {
+    if !path.starts_with(root) {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    Some(TextStore::from_bytes(&bytes))
+}
+
+/// `sym.definition`: see the command's description.
+fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<DefinitionResult, Error> {
+    let Named { name, from, root } = named(context.state_mut(), p)?;
+    let found = definitions(context, &root, &name, Matching::Exact, usize::MAX);
+    if !found.indexed {
+        start_index(context, root.clone(), false);
+    }
+    let mut candidates = found.symbols;
+    rank(&mut candidates, from.as_deref());
+    let threshold = long_line_threshold(context);
+    let open = context.state_mut();
+    let checked = checked(open, &root, candidates);
+    let name = flat(&name);
+    if checked.is_empty() {
+        return Err(
+            Error::not_found("sym.not_found", format!("no definition of `{name}`"))
+                .with_data("name", name.into())
+                .with_data("complete", found.complete.into()),
+        );
+    }
+    // With no document there is nowhere to jump from: the result is
+    // the answer.
+    let followed = open.current().is_some() && checked.len() == 1;
+    if followed {
+        let at = &checked[0].symbol.location;
+        let document = load(open, threshold, &at.path)?;
+        let pos =
+            position(&document.text, None, Some(at.pos.line), Some(at.pos.col))?.unwrap_or(START);
+        open.jump(document, pos);
+    } else if open.current().is_some() {
+        let entries: Vec<Entry> = checked
+            .iter()
+            .map(|candidate| {
+                let at = &candidate.symbol.location;
+                let path = Path::new(&at.path);
+                let shown = path.strip_prefix(&root).unwrap_or(path).display();
+                Entry {
+                    text: format!("{shown}:{}: {}", at.pos.line, candidate.line),
+                    target: format!("{}:{}:{}", at.path, at.pos.line, at.pos.col),
+                }
+            })
+            .collect();
+        open.jump_derived(results_document(
+            format!("results:sym.definition:{name}"),
+            &entries,
+        ));
+    }
+    Ok(DefinitionResult {
+        candidates: checked
+            .into_iter()
+            .map(|candidate| Symbol {
+                name: name.clone(),
+                ..candidate.symbol
+            })
+            .collect(),
+        name,
+        followed,
+        complete: found.complete,
+    })
 }
 
 fn indexing<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Indexing {
@@ -388,6 +633,39 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              its `sym.index` job. Nothing matching is an empty list.",
         ),
         |context: &mut Context<'_, Open>, p: SearchParams| Ok::<_, Error>(search(context, &p)),
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "sym.definition",
+            Layer::Session,
+            Stability::Unstable,
+            "Goes to the definition of a name: `name`, or the identifier at \
+             a position (`line` and `col` in the file `path`, default the \
+             current document), or with no parameters the identifier at the \
+             session cursor, which a client reports with `nav.update`. An \
+             identifier is the longest run of letters, digits and `_` \
+             around the position; none there is 1002 `sym.no_identifier`. \
+             The `candidates` are the definitions `sym.search` finds for \
+             the name in the project of the position's file, else of the \
+             current document, ranked: those in that file, then those in \
+             its directory, then the rest, each by path, then position. \
+             One candidate is jumped to as `nav.goto` jumps, and `followed` \
+             is true. Several become the current document, a jump: a \
+             `results` document `results:sym.definition:<name>` with one \
+             line per candidate, its path, line and text, each a link \
+             `nav.follow` opens; `followed` is false. With no document \
+             open, as under `codeless run`, nothing is opened and the \
+             result is the answer. `complete` is false while the project \
+             is not indexed: the first call in a session with no index of \
+             it starts `sym.index` and answers from the open documents, \
+             and `sym.finished` is the signal to ask again. A candidate \
+             the index names outside the project, in a file that cannot \
+             be read, or at a position the file does not have is left \
+             out, and control and bidi characters in the name are \
+             replaced wherever it is returned. No definition is 1001 \
+             `sym.not_found`, with `complete` in its data.",
+        ),
+        |context: &mut Context<'_, Open>, p: NameParams| definition(context, &p),
     )?;
     registry.register_with_context(
         CommandSpec::new(
