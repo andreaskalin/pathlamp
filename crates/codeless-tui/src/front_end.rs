@@ -70,7 +70,10 @@ impl FrontEnd for Client {
 
     /// A command a key ran that failed shows its message; the next
     /// one that succeeds clears it. Nothing ran, nothing changes; and
-    /// the mouse toggle refused for want of a mouse is nothing.
+    /// the mouse toggle refused for want of a mouse is nothing. Go to
+    /// definition says two things of its own: that no name was found
+    /// because the cursor is a line, and that a definition was
+    /// followed before the project was indexed.
     fn keys_ran(&mut self, session: &mut Session, ran: &[Ran]) {
         let ran: Vec<Ran> = ran.iter().filter(|r| !no_mouse(r)).cloned().collect();
         let ran = ran.as_slice();
@@ -79,7 +82,15 @@ impl FrontEnd for Client {
             .rev()
             .find_map(|(_, result)| result.as_ref().err());
         if let Some(error) = failed {
-            view_of(session).set_message(Some(error.message().to_owned()));
+            let view = view_of(session);
+            let message = if error.kind() == "sym.no_identifier" && !view.cursor_applied {
+                NO_NAME_AT_LINE_START
+            } else {
+                error.message()
+            };
+            view.set_message(Some(message.to_owned()));
+        } else if followed_unindexed(ran) {
+            view_of(session).set_message(Some(FOLLOWED_UNINDEXED.to_owned()));
         } else if external(ran) {
             // The external URL policy told what it did (`crate::external`).
         } else if let Some(told) = toggled(ran) {
@@ -172,6 +183,26 @@ fn no_mouse((command, result): &Ran) -> bool {
     command.split_whitespace().next() == Some("term.mouse")
         && matches!(result, Err(error)
             if matches!(error.kind(), "term.mouse_never" | "term.no_terminal"))
+}
+
+/// What 1002 `sym.no_identifier` reads while the column cursor is off:
+/// the session's cursor is then the start of the line, which the
+/// command cannot know.
+const NO_NAME_AT_LINE_START: &str =
+    "no identifier at the start of the line: the cursor mode puts the cursor on a name";
+
+/// What is said of a definition followed on an answer that was not
+/// complete.
+const FOLLOWED_UNINDEXED: &str = "not indexed yet: there may be more definitions";
+
+/// Whether a key's last command was a `sym.definition` that followed
+/// its one candidate while the project was not indexed: the reader is
+/// at a definition, and there may be others.
+fn followed_unindexed(ran: &[Ran]) -> bool {
+    matches!(ran.last(), Some((command, Ok(result)))
+        if command.split_whitespace().next() == Some("sym.definition")
+            && result["followed"] == true
+            && result["complete"] == false)
 }
 
 /// Whether a key's last command followed a link to an external URL:
