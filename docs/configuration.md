@@ -386,14 +386,15 @@ does. codeless does nothing for it and nothing against it.
 
 ## Clipboard
 
-`codeless ctl clip.copy text=...` copies text to your clipboard with
-exactly one mechanism, chosen by the option `clipboard`:
+`codeless ctl clip.copy text=...` copies text to your clipboard with the
+mechanism chosen by the option `clipboard`:
 
 | Value | What a copy does |
 |---|---|
-| `auto` (default) | `osc52` in a remote session, `native` otherwise (below) |
+| `auto` (default) | decided from the environment in two steps (below): `osc52` in a remote session, `native` otherwise, and `osc52+native` inside a multiplexer |
 | `osc52` | writes an OSC 52 escape sequence (`ESC ] 52 ; c ; <base64> ESC \`) to the terminal you are sitting at |
 | `native` | starts the desktop's clipboard program (below) with the text on its standard input |
+| `osc52+native` | does both with the one text: OSC 52 to the terminal, then the native program |
 | `command:<cmd>` | runs `<cmd>` with the text on its standard input |
 | `off` | refuses every copy with error 1004 (`clip.off`) |
 
@@ -402,8 +403,9 @@ clipboard = "osc52"
 ```
 
 or `--set clipboard=osc52` for one run. OSC 52 works over ssh, et and
-mosh, because the text travels in the terminal stream. `auto` never
-writes to two places for one copy. Through mosh, copying the same text
+mosh, because the text travels in the terminal stream. Every value but
+`osc52+native` uses one mechanism per copy, whatever the environment.
+Through mosh, copying the same text
 twice in a row sends it once: mosh does not pass on a copy identical
 to the last one of its session, so a text you have since replaced in
 the clipboard does not come back by copying it again. Through tmux it
@@ -428,18 +430,52 @@ current directory. codeless starts the program and does not wait for it:
 killed, so the copy returns at once and its exit status is not known.
 With none found the copy is refused with error 1004
 (`clip.native_missing`, naming the programs looked for), and a program
-that cannot be started with 1004 (`clip.native_spawn`). Under `auto`
-there is no fall back to `osc52` in either case: one copy uses one
-mechanism, so name `osc52` or `command:<cmd>` if you want another.
+that cannot be started with 1004 (`clip.native_spawn`). A copy by
+`native` alone does not fall back to `osc52` in either case, so name
+`osc52`, `osc52+native` or `command:<cmd>` if you want another.
 
-**How `auto` decides.** A session is remote when `SSH_CONNECTION` or
-`SSH_TTY` is set (empty counts as unset), and on a Unix that is not macOS
-also when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set. That second
-rule covers Eternal Terminal and mosh, which are not known to set the ssh
-variables; whether et does is still to be checked on a real et session.
-On macOS and Windows a missing `DISPLAY` means nothing, so only the ssh
-variables make a session remote. If `auto` guesses wrong, name a
-mechanism. Remote means `osc52`, local means `native`.
+**How `auto` decides**, in two steps.
+
+1. *Outside a multiplexer.* A session is remote when `SSH_CONNECTION` or
+   `SSH_TTY` is set (empty counts as unset), and on a Unix that is not
+   macOS also when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set. That
+   second rule covers Eternal Terminal and mosh, which are not known to
+   set the ssh variables; whether et does is still to be checked on a
+   real et session. On macOS and Windows a missing `DISPLAY` means
+   nothing, so only the ssh variables make a session remote. Remote
+   means `osc52`, local means `native`.
+2. *Inside a multiplexer*, that is with `ZELLIJ`, `TMUX` or screen's
+   `STY` set (empty counts as unset), the environment is no evidence of
+   where you sit. A pane gets the environment of the moment the session
+   was started, not of the terminal attached to it now: a zellij session
+   started at the desk, with `DISPLAY=:0` and no ssh variables, looks
+   local even when you attach to it over et from a laptop. So the copy
+   goes both ways, `osc52+native`: OSC 52 to the terminal, and the
+   native program as well when one would be used locally, that is when a
+   display is set or on macOS and Windows. With no display on a Unix it
+   is `osc52` alone. At the desk both land in the same clipboard with
+   the same text. Attached from elsewhere, OSC 52 reaches the terminal
+   you sit at, and the native copy also lands on the machine the session
+   runs on; that is accepted.
+
+If `auto` guesses wrong, name a mechanism. `osc52+native` can be named
+too: `clip.policy policy=osc52+native`, `--set clipboard=osc52+native`
+or `clipboard = "osc52+native"` in a file.
+
+**One text, two legs.** The size cap below applies once, to the text,
+before either leg: above it nothing is sent either way, and with
+`truncate=true` both legs get the same cut text. The copy succeeds when
+either leg does. A leg that failed while the other went is named in the
+result's `failed` (`mechanism`, `kind`, `message`: the error that leg
+would have been alone), so a missing native program is no error here:
+OSC 52 still goes, and the result says `native` did not
+(`clip.native_missing`). Without a terminal, as in a headless session or under `codeless run`,
+the native program carries the copy and `failed` names `osc52`
+(`term.no_terminal`). When both legs fail the error is the OSC 52 leg's
+(1006 `term.no_terminal` with no terminal entered, else 1004 `term.io`),
+with the native leg's `kind` and `message` in its `data.native`. OSC 52
+is written first, then the program is started; neither waits for the
+other.
 
 **`clip.policy`** reports the policy and the mechanism it resolves to
 now (`codeless ctl clip.policy` gives `policy` and `mechanism`), and with
@@ -469,12 +505,14 @@ terminal.
 Terminals and multiplexers in between can swallow the sequence:
 
 * **tmux** discards OSC 52 from programs in a pane unless it is told to
-  pass it on: put `set -s set-clipboard on` in `tmux.conf`.
+  pass it on: put `set -s set-clipboard on` in `tmux.conf`. The native
+  leg of `osc52+native` is not affected.
 * **zellij** decodes the sequence and sends it on to the terminal. If
   `copy_command` is set in the zellij configuration on the remote host,
   zellij runs that command on the remote host instead, and the text
   never reaches your local clipboard. Remove `copy_command` there.
-  codeless cannot detect this.
+  codeless cannot detect this, nor which client is attached to the
+  session.
 * **xterm** may ship with OSC 52 off; its `allowWindowOps` setting
   controls it.
 
