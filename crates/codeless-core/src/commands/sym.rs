@@ -229,6 +229,7 @@ fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
                 .lookup(&p.name, SymbolRole::Definition, matching, usize::MAX)
                 .into_iter()
                 .filter(|symbol| !opened.contains(symbol.location.path.as_str()))
+                .take(p.limit)
                 .cloned(),
         );
     }

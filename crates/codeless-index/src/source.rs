@@ -1,6 +1,8 @@
 //! Where symbols come from: the [`SymbolSource`] interface and the
 //! scope tier behind it.
 
+use std::sync::OnceLock;
+
 use codeless_highlight::{
     Highlighter, LanguageId, SyntectHighlighter, resolve_language, shipped_rule_files,
     shipped_rules,
@@ -27,7 +29,9 @@ pub trait SymbolSource: Send + Sync {
 /// The scope tier: symbols from the highlighter's scopes, by the rule
 /// file of the language.
 pub struct ScopeSource {
-    highlighter: SyntectHighlighter,
+    /// Loaded when the first text is put to the source: the id of a
+    /// source that reads nothing costs no syntax set.
+    highlighter: OnceLock<SyntectHighlighter>,
     /// The languages that have a rule file.
     covered: Vec<LanguageId>,
     id: String,
@@ -36,13 +40,16 @@ pub struct ScopeSource {
 impl ScopeSource {
     /// The source over the shipped rule files.
     pub fn shipped() -> Self {
-        let rules = shipped_rules();
-        let texts = shipped_rule_files()
+        let files = shipped_rule_files();
+        let texts = files
             .iter()
             .flat_map(|(language, text)| [language.as_bytes(), text.as_bytes()]);
         ScopeSource {
-            covered: rules.iter().map(|(language, _)| *language).collect(),
-            highlighter: SyntectHighlighter::new().with_rules(rules),
+            highlighter: OnceLock::new(),
+            covered: files
+                .iter()
+                .filter_map(|(language, _)| resolve_language(language))
+                .collect(),
             id: format!(
                 "scopes/{}/{:016x}",
                 env!("CARGO_PKG_VERSION"),
@@ -62,13 +69,16 @@ impl SymbolSource for ScopeSource {
     /// the viewer gives it the lines of an open document.
     fn symbols(&self, language: &str, text: &str) -> Option<Vec<SymbolSpan>> {
         let language = resolve_language(language).filter(|id| self.covered.contains(id))?;
+        let highlighter = self
+            .highlighter
+            .get_or_init(|| SyntectHighlighter::new().with_rules(shipped_rules()));
         let mut symbols = Vec::new();
         let mut state = None;
         let mut start = 0;
         for line in text.split_inclusive('\n') {
             let code = line.strip_suffix('\n').unwrap_or(line);
             let code = code.strip_suffix('\r').unwrap_or(code);
-            let highlighted = self.highlighter.highlight(language, code, state.as_ref());
+            let highlighted = highlighter.highlight(language, code, state.as_ref());
             symbols.extend(highlighted.symbols.into_iter().map(|mut symbol| {
                 symbol.range = symbol.range.start + start..symbol.range.end + start;
                 symbol
