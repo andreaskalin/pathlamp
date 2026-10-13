@@ -519,7 +519,7 @@ fn config_reload_starts_the_job_of_every_open_source_document_with_rules() {
         json!({"path": fixture("code/symbols.py")}),
     );
     call(&mut session, "sym.outline", json!({}));
-    let python = newest_job(&mut session, &[first.clone()]);
+    let python = newest_job(&mut session, std::slice::from_ref(&first));
     session
         .wait_job(&python, Some(Duration::from_secs(30)))
         .unwrap();

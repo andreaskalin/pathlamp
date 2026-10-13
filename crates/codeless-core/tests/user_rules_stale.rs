@@ -52,8 +52,7 @@ fn a_job_finished_but_not_collected_when_the_rules_are_renewed_leaves_only_the_n
         .as_array()
         .unwrap()
         .iter()
-        .filter(|j| j["command"] == "doc.highlight")
-        .last()
+        .rfind(|j| j["command"] == "doc.highlight")
         .unwrap()["job"]
         .as_str()
         .unwrap()
