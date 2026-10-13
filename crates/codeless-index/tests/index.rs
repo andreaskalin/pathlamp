@@ -59,8 +59,8 @@ fn found(
     limit: usize,
 ) -> Vec<String> {
     index
-        .lookup(name, role, matching, limit)
-        .into_iter()
+        .lookup(name, role, matching)
+        .take(limit)
         .map(|s| format!("{}:{} {}", s.location.path, s.location.pos.line, s.name))
         .collect()
 }
@@ -89,10 +89,8 @@ fn project() -> Index {
 }
 
 #[test]
-fn an_index_knows_its_files_and_counts_them_and_their_symbols() {
+fn an_index_knows_its_files_in_path_order() {
     let index = project();
-    assert_eq!(index.file_count(), 3);
-    assert_eq!(index.symbol_count(), 7);
     assert_eq!(
         index.files().map(|(path, _)| path).collect::<Vec<_>>(),
         ["/p/a.py", "/p/b.rs", "/p/notes.txt"]
@@ -191,12 +189,82 @@ fn a_lookup_stops_at_its_limit() {
     );
 }
 
+/// Two thousand files that each define `item000` to `item004` and
+/// call `item000`, with a name of another start between them.
+fn large() -> Index {
+    let mut index = Index::new();
+    for file in 0..2_000 {
+        let path = format!("/p/dir{:02}/file{file:04}.rs", file % 40);
+        let names: Vec<String> = (0..5).map(|i| format!("item{i:03}")).collect();
+        let mut symbols: Vec<(&str, SymbolRole)> = names
+            .iter()
+            .map(|name| (name.as_str(), Definition))
+            .collect();
+        symbols.insert(2, ("other", Definition));
+        symbols.push(("item000", Reference));
+        index.insert(&path, entry(&path, &symbols));
+    }
+    index
+}
+
+#[test]
+fn the_first_few_of_many_matches_are_exactly_as_many_as_asked_for_in_order() {
+    let index = large();
+    assert_eq!(
+        found(&index, "item", Definition, Match::Prefix, 3),
+        [
+            "/p/dir00/file0000.rs:1 item000",
+            "/p/dir00/file0040.rs:1 item000",
+            "/p/dir00/file0080.rs:1 item000"
+        ]
+    );
+    let first = found(&index, "", Definition, Match::Prefix, 2_001);
+    assert_eq!(first.len(), 2_001);
+    assert_eq!(first[1_999], "/p/dir39/file1999.rs:1 item000");
+    assert_eq!(
+        first[2_000], "/p/dir00/file0000.rs:2 item001",
+        "then the next name"
+    );
+    assert_eq!(
+        found(&index, "item004", Definition, Match::Exact, 1),
+        ["/p/dir00/file0000.rs:6 item004"]
+    );
+    assert_eq!(
+        index.lookup("item", Definition, Match::Prefix).count(),
+        10_000
+    );
+    assert_eq!(
+        index.lookup("item000", Reference, Match::Exact).count(),
+        2_000
+    );
+}
+
+#[test]
+fn a_name_a_file_has_several_times_is_found_as_often_and_in_source_order() {
+    let index = index(&[(
+        "/p/a.rs",
+        &[
+            ("run", Definition),
+            ("stop", Definition),
+            ("run", Reference),
+            ("run", Definition),
+        ],
+    )]);
+    assert_eq!(
+        found(&index, "run", Definition, Match::Exact, 100),
+        ["/p/a.rs:1 run", "/p/a.rs:4 run"]
+    );
+    assert_eq!(
+        found(&index, "", Definition, Match::Prefix, 100),
+        ["/p/a.rs:1 run", "/p/a.rs:4 run", "/p/a.rs:2 stop"]
+    );
+}
+
 #[test]
 fn inserting_a_file_again_replaces_its_symbols_and_its_names() {
     let mut index = project();
     index.insert("/p/b.rs", entry("/p/b.rs", &[("discard", Definition)]));
-    assert_eq!(index.file_count(), 3);
-    assert_eq!(index.symbol_count(), 5);
+    assert_eq!(index.files().count(), 3);
     assert_eq!(
         found(&index, "dis", Definition, Match::Prefix, 100),
         [
@@ -217,7 +285,7 @@ fn removing_a_file_takes_its_names_with_it_and_no_other_files() {
     let removed = index.remove("/p/a.py").unwrap();
     assert_eq!(removed.symbols.len(), 4);
     assert_eq!(index.file("/p/a.py"), None);
-    assert_eq!(index.file_count(), 2);
+    assert_eq!(index.files().count(), 2);
     assert_eq!(
         found(&index, "dispatch", Definition, Match::Exact, 100),
         ["/p/b.rs:1 dispatch"]
@@ -297,11 +365,7 @@ proptest! {
             fresh.insert(path, entry.clone());
         }
         prop_assert_eq!(&index, &fresh);
-        prop_assert_eq!(index.file_count(), model.len());
-        prop_assert_eq!(
-            index.symbol_count(),
-            model.values().map(|entry| entry.symbols.len()).sum::<usize>()
-        );
+        prop_assert_eq!(index.files().count(), model.len());
         for role in [Definition, Reference] {
             for (matching, matches) in [
                 (Match::Exact, (|name, text| name == text) as fn(&str, &str) -> bool),
@@ -313,7 +377,7 @@ proptest! {
                     .filter(|s| s.role == role && matches(&s.name, &prefix))
                     .collect();
                 scanned.sort_by_key(|s| (&s.name, &s.location.path, s.location.pos.offset));
-                prop_assert_eq!(index.lookup(&prefix, role, matching, usize::MAX), scanned);
+                prop_assert_eq!(index.lookup(&prefix, role, matching).collect::<Vec<_>>(), scanned);
             }
         }
     }

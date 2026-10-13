@@ -232,8 +232,7 @@ fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
         };
         found.extend(
             index
-                .lookup(&p.name, SymbolRole::Definition, matching, usize::MAX)
-                .into_iter()
+                .lookup(&p.name, SymbolRole::Definition, matching)
                 .filter(|symbol| !opened.contains(symbol.location.path.as_str()))
                 .take(p.limit)
                 .cloned(),

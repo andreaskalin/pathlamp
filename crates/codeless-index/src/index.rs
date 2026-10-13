@@ -1,6 +1,6 @@
 //! The index: the symbols of each file, and the files of each name.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs::Metadata;
 use std::ops::Bound;
 use std::time::UNIX_EPOCH;
@@ -54,8 +54,9 @@ pub enum Match {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Index {
     files: BTreeMap<String, FileEntry>,
-    /// Per role, the files that have a symbol of each name.
-    names: [BTreeMap<String, BTreeSet<String>>; 2],
+    /// Per role and name, the files that have such a symbol, and
+    /// where in each file's list those symbols are.
+    names: [BTreeMap<String, BTreeMap<String, Vec<usize>>>; 2],
 }
 
 impl Index {
@@ -68,11 +69,16 @@ impl Index {
     /// index had for it.
     pub fn insert(&mut self, path: &str, entry: FileEntry) {
         self.remove(path);
-        for symbol in &entry.symbols {
-            self.names[slot(symbol.role)]
+        for (at, symbol) in entry.symbols.iter().enumerate() {
+            let files = self.names[slot(symbol.role)]
                 .entry(symbol.name.clone())
-                .or_default()
-                .insert(path.to_owned());
+                .or_default();
+            match files.get_mut(path) {
+                Some(places) => places.push(at),
+                None => {
+                    files.insert(path.to_owned(), vec![at]);
+                }
+            }
         }
         self.files.insert(path.to_owned(), entry);
     }
@@ -104,41 +110,27 @@ impl Index {
             .map(|(path, entry)| (path.as_str(), entry))
     }
 
-    /// How many files the index has.
-    pub fn file_count(&self) -> usize {
-        self.files.len()
-    }
-
-    /// How many symbols, definitions and references, the index has.
-    pub fn symbol_count(&self) -> usize {
-        self.files.values().map(|entry| entry.symbols.len()).sum()
-    }
-
     /// The symbols of `role` named `name`, or whose name starts with
-    /// it: by name, then path, then position, `limit` at most.
-    pub fn lookup(
-        &self,
-        name: &str,
+    /// it: by name, then path, then position. Nothing is looked at
+    /// before it is asked for, so a caller that wants the first few
+    /// of many takes them and pays for no more.
+    pub fn lookup<'a>(
+        &'a self,
+        name: &'a str,
         role: SymbolRole,
         matching: Match,
-        limit: usize,
-    ) -> Vec<&Symbol> {
+    ) -> impl Iterator<Item = &'a Symbol> + 'a {
         self.names[slot(role)]
             .range::<str, _>((Bound::Included(name), Bound::Unbounded))
-            .take_while(|(found, _)| match matching {
+            .take_while(move |(found, _)| match matching {
                 Match::Exact => found.as_str() == name,
                 Match::Prefix => found.starts_with(name),
             })
-            .flat_map(|(found, files)| {
-                files.iter().flat_map(move |path| {
-                    self.files[path]
-                        .symbols
-                        .iter()
-                        .filter(move |symbol| symbol.role == role && symbol.name == *found)
-                })
+            .flat_map(|(_, files)| files)
+            .flat_map(|(path, places)| {
+                let symbols = &self.files[path].symbols;
+                places.iter().map(move |at| &symbols[*at])
             })
-            .take(limit)
-            .collect()
     }
 }
 
