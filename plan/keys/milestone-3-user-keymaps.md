@@ -29,5 +29,6 @@ press the key.
 * [x] [User key bindings](milestone-3-user-keymaps/user-keymap.md) — 3 pts
 * [x] [Reloading key bindings](milestone-3-user-keymaps/keymap-reload.md) — 2 pts
 * [x] [Generated cheat sheet](milestone-3-user-keymaps/keymap-docs.md) — 3 pts
+* [ ] [The key profile is an option](milestone-3-user-keymaps/key-profile-option.md) — 3 pts (from the demo, 2026-10-13)
 
-Total: 8 pts
+Total: 11 pts

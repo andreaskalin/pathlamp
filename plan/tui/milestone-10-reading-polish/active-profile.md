@@ -14,17 +14,28 @@ so that I know why a key does what it does.
 * The option's built-in default becomes what is in effect, `["vi"]`,
   so `config.get` and `config.list` tell the truth.
 * The help names the active profiles in its first line.
+* **Adjusted 2026-10-13 (P52).** The story took the option `profile`
+  for the key profile; it selects configuration profiles
+  (`profiles/NAME.toml`), and its default `[]` is the truth. The key
+  profile becomes the option `keys.profile` (default `vi`) in keys 3,
+  key-profile-option, which `config.get`, `config.list` and
+  `config.sources` then show like any option; that answers the
+  first two criteria below as rewritten. What is left here is the
+  help's first line.
 
 ## Acceptance criteria
 
-- [ ] With no configuration, `config.get name=profile` returns
-      `["vi"]`, and `config.sources` gives it the layer `built-in`.
-- [ ] With `--profile emacs`, it returns `["emacs"]`.
-- [ ] The help's first line names the active profiles, in order.
+- [ ] With no configuration, `config.get name=keys.profile` returns
+      `"vi"`, and `config.sources` gives it the layer `built-in`
+      (key-profile-option; checked here, not built here).
+- [ ] With `--keys emacs`, it returns `"emacs"` (the same).
+- [ ] The help's first line names the active key profile, and the
+      configuration profiles layered, if any.
 
 ## Execution notes
 
 * **Crates:** codeless-core (configuration), codeless-tui (help).
 * **Commands:** config.get, config.list (values only).
-* **Depends on:** core/milestone-3, tui/milestone-9 help-readable.
+* **Depends on:** core/milestone-3, tui/milestone-9 help-readable,
+  keys/milestone-3 key-profile-option.
 * **Model:** sonnet.

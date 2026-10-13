@@ -50,4 +50,8 @@ side by side, the third needs the second:
 * [x] [Selecting follows the rows on screen, and the text stays put](milestone-11-cursor-mode/rows-and-cursor.md) — 5 pts
 * [x] [Searching moves the cursor in the cursor mode](milestone-11-cursor-mode/search-in-mode.md) — 3 pts
 
-Total: 28 pts
+From the milestone demo (2026-10-13, P53), the one thing it found:
+
+* [ ] [Every blank row is a row](milestone-11-cursor-mode/blank-rows.md) — 3 pts
+
+Total: 31 pts

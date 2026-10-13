@@ -36,7 +36,19 @@ by the shell (one argument holds at most 128 KiB on Linux): the cap
 is checked through `ctl --batch`, with the text on stdin.
 Above the cap: refused with `clip.too_large` (200 000 bytes, at most
 74 994) and the clipboard left as it was; with `truncate=true`,
-`{"bytes":74994,"truncated":true}` and 74 994 bytes arrived. mosh
+`{"bytes":74994,"truncated":true}` and 74 994 bytes arrived. **Found
+2026-10-13**, the zellij session started locally on the remote
+desktop and attached from the laptop over et: `y` copied to the
+desktop's clipboard (`auto` saw the session's `DISPLAY=:0` and no
+ssh variables); story clipboard-in-a-multiplexer, with its own
+real-chain check:
+
+- [ ] kitty → et → zellij started locally on the remote → `y` →
+      paste on the laptop; sitting at the desktop in the same
+      session → paste there; `clip.policy` in the pane reports
+      `osc52+native`.
+
+mosh
 1.4.0 (`mosh localhost`, viewer and `ctl` in two mosh windows): a
 copy arrives. A second copy of the same text in one mosh session does
 not: mosh does not pass on a copy identical to its last one (mosh
@@ -55,10 +67,15 @@ either terminator, and from the alternate screen, pass. tmux with
   it runs on the remote host and is useless; say so in the
   documentation.
 * tmux discards OSC 52 from pane programs unless `set-clipboard on`.
-* One clipboard path at a time; double writes race.
-* Policy: `clipboard = auto | osc52 | native | command:<cmd> | off`.
-  `auto` uses OSC 52 in a remote session and the native clipboard
-  locally.
+* One clipboard path at a time; double writes race. Amended by P51
+  (2026-10-13): inside a multiplexer `auto` writes both ways, OSC 52
+  and the native program, with one and the same text, so the race is
+  harmless there; the named mechanisms stay single.
+* Policy: `clipboard = auto | osc52 | native | osc52+native |
+  command:<cmd> | off`. `auto` uses OSC 52 in a remote session and
+  the native clipboard locally; inside a multiplexer, where the
+  environment is the session's start and not the reader, both
+  (clipboard-in-a-multiplexer).
 * Remote detection must not rely on `SSH_CONNECTION` alone: whether
   Eternal Terminal sets it is unverified. Verifying it is part of the
   policy story.
@@ -72,5 +89,6 @@ either terminator, and from the alternate screen, pass. tmux with
 * [x] [Native clipboard](milestone-3-clipboard-hyperlinks/native-clipboard.md) — 3 pts
 * [x] [Terminal hyperlinks](milestone-3-clipboard-hyperlinks/hyperlinks.md) — 2 pts
 * [x] [External URL policy](milestone-3-clipboard-hyperlinks/external-url-policy.md) — 3 pts
+* [ ] [Copying from inside a multiplexer goes both ways](milestone-3-clipboard-hyperlinks/clipboard-in-a-multiplexer.md) — 5 pts (from the real chain, 2026-10-13)
 
-Total: 16 pts
+Total: 21 pts

@@ -114,6 +114,13 @@ a track when it earns a milestone. Each entry says why it waits.
   along, and whether `q` on a session with history should ask or
   just be undoable this way. Waits only for its turn; nothing blocks
   it.
+* **The column of `FILE:LINE:COL`**: the command line parses the
+  column (`crates/codeless/src/opening.rs`, `Target::Line { col }`)
+  and the viewer opens at the line only. Andreas's idea (2026-10-13):
+  mark that character, as a compiler's error location is marked,
+  without entering the cursor mode. Waits for a way to show one place
+  that is neither the cursor nor a selection; `view.cursor col=`
+  would turn the column cursor on.
 * **Multi-line regular expressions** in search.
 * **Two documents side by side.**
 * **Miller columns** as an alternative directory view.

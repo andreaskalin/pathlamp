@@ -45,7 +45,8 @@ line.
 Eight targets of `view.goto` move the column cursor (P45, P48) and need it
 on (`view.column`); with it off they are error 1002 `view.no_column`.
 `char`, `word` (the start of the next or previous word), `word_end`
-and `row` (the row drawn below or above, keeping the column) take
+and `row` (the row drawn below or above, keeping the column; every
+blank row is one, a frame row or a rule is not, P53) take
 `direction=next|prev` and `count`; `line_start` and `line_end` take
 neither and go to the ends of the row the cursor is drawn on; `find`
 and `till` take `value`, one character, and `direction`, and move
@@ -163,8 +164,8 @@ session-state).
 | `search.recall` | `index` | a job | search 2, search-history |
 | `search.files` | `pattern`, `scope=text` | `[path, score, positions]` | search 3, file-finder |
 | `search.headings` | `pattern` | headings with `score`, `positions` | search 3, heading-finder |
-| `clip.copy` | `text`, `truncate=false` | `bytes` sent, and `truncated`; 1003 `clip.too_large` above 74 994 bytes of text without `truncate` | term 3, osc52 |
-| `clip.policy` | `policy?` (sets the option `clipboard` for the session) | `policy` and the `mechanism` in effect (`osc52`, `native`, `command`, `off`) | term 3, clipboard-policy |
+| `clip.copy` | `text`, `truncate=false` | `bytes` sent, and `truncated`; 1003 `clip.too_large` above 74 994 bytes of text without `truncate`, with every mechanism. With the mechanism `osc52+native` (P51) the one text goes both ways, the copy succeeds when either leg does, and `failed?` (`mechanism`, `kind`, `message`) names the leg that did not go while the other did; both failing is the OSC 52 leg's error (1006 `term.no_terminal` with no terminal entered) with the native leg's as `data.native` | term 3, osc52; term 3, clipboard-in-a-multiplexer |
+| `clip.policy` | `policy?` (sets the option `clipboard` for the session: `auto`, `osc52`, `native`, `osc52+native`, `command:<cmd>`, `off`) | `policy` and the `mechanism` in effect (`osc52`, `native`, `osc52+native`, `command`, `off`); `auto` is `osc52+native` inside a multiplexer (`ZELLIJ`, `TMUX`, `STY`) with a display or on macOS and Windows, `osc52` inside one with no display on a Unix, and outside one `osc52` in a remote session and `native` otherwise (P51) | term 3, clipboard-policy; term 3, clipboard-in-a-multiplexer |
 | `config.get` | `name` | the value | core 3, options-registry |
 | `config.set` | `name`, `value` | — | core 3, options-registry |
 | `config.toggle` | `name` | the new value; error 1001 if the option is unknown, -32602 if it is not boolean | core 3, options-registry |
@@ -174,7 +175,7 @@ session-state).
 | `keys.effective` | `context?` (default `document`), `format?` (`json` default, `markdown`) | `bindings[]`: `keys`, `command`, `origin`, `context` (where a fall-through binding comes from), and `label` and `group` when `profiles/labels.toml` has the command string (P43); with `format=markdown`, `markdown` instead | keys 1, layers; tui 9, key-labels |
 | `keys.bind` | `context`, `keys`, `command` | — | keys 1, layers |
 | `keys.unbind` | `context`, `keys` | — | keys 1, layers |
-| `keys.profile` | `name` | — | keys 1, layers |
+| `keys.profile` | `name` (`vi`, `emacs` or `less`; it sets the option `keys.profile`, which the keymap follows, so `config.set` and `config.reload` swap the profile too; -32602 `keys.unknown_profile`) | `{}` | keys 1, layers; keys 3, key-profile-option (P52) |
 | `keys.lint` | `profiles?` | problems | keys 2, keymap-lint |
 | `events.subscribe` | `patterns` (on a socket connection only; elsewhere 1004) | — | core 2, events-over-socket |
 | `events.unsubscribe` | `patterns?` | — | core 2, events-over-socket |
@@ -227,7 +228,7 @@ document, wherever the client draws it (P29).
 | `prompt.edit` | `action` (incl. `complete`, P42), `text?`, `direction?` | `text`, `cursor` | tui 4, line-editor |
 | `prompt.complete` | `line`, `cursor` | `prefix`, `candidates[]` | tui 4, completion |
 | `prompt.accept`, `prompt.abort` | — | — | tui 4, command-prompt |
-| `sel.start` | `mode=char\|line` | —; it turns the column cursor on if it is off, and anchors at its character (`char`) or at its row (`line`: whole rows as drawn, from the anchor's row to the cursor's) | tui 5, select-mode; tui 11, cursor-select |
+| `sel.start` | `mode=char\|line` | —; it turns the column cursor on if it is off, and anchors at its character (`char`) or at its row (`line`: whole rows as drawn, from the anchor's row to the cursor's; a row contributes the source it shows, an empty source line its line end, a blank row of the layout's own nothing, P53) | tui 5, select-mode; tui 11, cursor-select; tui 11, blank-rows |
 | `sel.extend` | `to` (a position) | the range | tui 5, select-mode |
 | `sel.set` | `range` | — | tui 5, select-mode |
 | `sel.get` | — | `range`, `text` (sanitised, as `doc.text` of the range) | tui 5, select-mode |
@@ -308,6 +309,7 @@ built with the feature `tree-sitter` (P50). The results say which in
 | `enable` or `enabled` | `enabled`. |
 | Who owns `clip.copy` | term 3, osc52. The native, macOS and Windows stories add mechanisms behind it. |
 | A story that adds a mechanism behind a command it does not own | Its "Commands" line says so: `clip.copy (adds the native mechanism)`. It does not restate the signature. |
+| An option that a command also sets (`clipboard` and `clip.policy`, `keys.profile` and `keys.profile`) | The option is the source of truth: the command sets it, and whatever consumes it follows the option, so `config.set` and `config.reload` have the same effect as the command (P52). |
 | `dir.expand` with no `path` and no cursor yet | The cursor of a directory document starts on its first entry, so there is always one. |
 | `text.at`, `text.word_at` | Dropped. No story needs them yet. |
 | Who holds the cursor | The session (`nav.update`); see `docs/decisions.md`, P1. A pane showing a session document (`dir`, `results`) has no selection of its own: the session cursor, moved with `view.*`. A pane listing what the client fetched (`history`, `help`) has a client cursor: `pane.move`, `pane.pick`. The `toc` has none (P28, P29). |
