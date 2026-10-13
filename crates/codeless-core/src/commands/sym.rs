@@ -125,8 +125,9 @@ fn default_limit() -> usize {
 struct SearchResult {
     /// The definitions, by name, then path, then position.
     symbols: Vec<Definition>,
-    /// False while `sym.index` runs or has not run: the open
-    /// documents, and an older index if there is one, were searched.
+    /// False while `sym.index` runs or has not run for the root of
+    /// the project searched: the open documents, and an older index
+    /// of that root if there is one, were searched.
     complete: bool,
 }
 
@@ -187,7 +188,9 @@ fn start_index(context: &mut Context<'_, Open>, root: PathBuf, rebuild: bool) ->
 
 /// The definitions `p` asks for: those of the open documents whose
 /// highlighting jobs have extracted them, and those the index has for
-/// every other file.
+/// every other file. The project asked about is that of the current
+/// document, else of the working directory: an index of another root
+/// is not searched, and the answer is then not complete.
 fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
     let wanted = |symbol: &Symbol| {
         symbol.role == SymbolRole::Definition
@@ -221,7 +224,7 @@ fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
     let may_read_cache = !jobs(context).has_loop();
     let slot = indexing(context);
     let job = slot.job();
-    let index = slot.index(may_read_cache.then_some(root));
+    let index = slot.index(&root, may_read_cache);
     if let Some(index) = &index {
         let matching = match p.matching {
             Matching::Exact => Match::Exact,
@@ -300,7 +303,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              then path, then position: from the session's index, and from \
              the open documents whose symbols have been extracted, so a \
              file just opened is found before anything is indexed. \
-             `complete` is false while `sym.index` runs or has not run. \
+             The project searched is that of the current document, else of \
+             the working directory: `complete` is false while `sym.index` \
+             runs or has not run for its root, and an index of another root \
+             is not searched. \
              Under `codeless run`, where it has not run in the process, the \
              answer comes from the cache of the project root of the current \
              document, else of the working directory, when an earlier \

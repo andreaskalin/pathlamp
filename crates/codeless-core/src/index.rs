@@ -145,25 +145,26 @@ impl Indexing {
         (Box::new(work), Box::new(done))
     }
 
-    /// The session's index. With `cached_root`, a session in which no
-    /// `sym.index` has been started takes the cache of the tree at
-    /// that root, when there is one, as its index: what `codeless run
-    /// sym.search` answers from after another process indexed. The
-    /// cache is read here, in the calling thread, once; a caller in a
-    /// session with a main loop passes `None`.
-    pub(crate) fn index(&mut self, cached_root: Option<PathBuf>) -> Option<Arc<Index>> {
-        if let Some(installed) = self.installed() {
+    /// The session's index of the tree at the canonical `root`; `None`
+    /// when it has none, or one of another root. With `read_cache`, a
+    /// session in which no `sym.index` has been started takes the
+    /// cache of the tree, when there is one, as its index: what
+    /// `codeless run sym.search` answers from after another process
+    /// indexed. The cache is read here, in the calling thread, once
+    /// per root; a caller in a session with a main loop does not ask
+    /// for it.
+    pub(crate) fn index(&mut self, root: &Path, read_cache: bool) -> Option<Arc<Index>> {
+        if let Some(installed) = self.installed().filter(|installed| installed.root == root) {
             return Some(installed.index);
         }
-        if self.job.is_some() {
+        if self.job.is_some() || !read_cache {
             return None;
         }
-        let root = cached_root?;
         let cache_dir = self.cache_dir()?;
         let source = self.source.get_or_init(load).id();
-        let index = Arc::new(cache::load(&cache_dir, &root, &source)?);
+        let index = Arc::new(cache::load(&cache_dir, root, &source)?);
         *self.installed.lock().unwrap_or_else(|e| e.into_inner()) = Some(Installed {
-            root,
+            root: root.to_owned(),
             source,
             index: Arc::clone(&index),
         });
