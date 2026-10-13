@@ -108,29 +108,29 @@ not wrap.)
 
 ## Acceptance criteria
 
-- [ ] On the virtual client, `doc.open` of the Rust fixture of
+- [x] On the virtual client, `doc.open` of the Rust fixture of
       `scope-symbols`, then `pane.open name=toc`, after the job (a
       test waits for `sym.upgraded`): `view.render` shows the fixture's
       definitions in the pane, one per row, in source order, the
       selection on the first; before the job finishes the pane is
       empty and the document area is drawn as before.
-- [ ] `view.goto target=heading direction=next` in the fixture moves
+- [x] `view.goto target=heading direction=next` in the fixture moves
       the cursor line to the second definition's line and the pane's
       selection with it; `count=2` more lands on the fourth; `prev`
       goes back; `next` at the last definition changes nothing and
       returns the same error as in a markdown file with one heading at
       the end.
-- [ ] `keys.feed keys="] ]"` and `"[ ["` in the vi profile dispatch
+- [x] `keys.feed keys="] ]"` and `"[ ["` in the vi profile dispatch
       those commands in a source document (one test per profile for
       the key that maps to the command; emacs `]`/`[`).
-- [ ] `pane.filter text=dis name=toc` narrows the rows to the
+- [x] `pane.filter text=dis name=toc` narrows the rows to the
       definitions whose name contains `dis`; `pane.find` steps between
       them.
-- [ ] Stability: every existing snapshot of the contents pane and of
+- [x] Stability: every existing snapshot of the contents pane and of
       heading motion in markdown passes untouched; a `text` document's
       pane is empty; `view.render` of a source document with the pane
       closed is byte-for-byte what it was before this story.
-- [ ] Property test: for any outline of generated entries with
+- [x] Property test: for any outline of generated entries with
       distinct lines, stepping `next` from the top `n` times then
       `prev` `n` times returns to the top, and never passes the last
       entry.
