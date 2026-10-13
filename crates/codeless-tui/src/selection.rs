@@ -284,7 +284,10 @@ pub(crate) enum Mode {
 /// The selection: where it started, where its free end was put, and
 /// where the cursor was when it was put (see [`DocView::free`]). An end
 /// may be on a spacer ([`DocView::spacer`]), whose offset is that of the
-/// block below: `anchor_spacer` and `free_spacer` say so.
+/// block below: `anchor_spacer` and `free_spacer` say so, and `parked`
+/// has it beside the offset, since a step from a spacer onto the first
+/// character of the line it stands for moves the cursor and not the
+/// offset.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Selection {
     mode: Mode,
@@ -292,7 +295,7 @@ pub(crate) struct Selection {
     anchor_spacer: bool,
     free: usize,
     free_spacer: bool,
-    parked: usize,
+    parked: (usize, bool),
 }
 
 impl DocView {
@@ -385,14 +388,19 @@ impl DocView {
             .or_else(|| self.cursor_start())
     }
 
+    /// Where the cursor is ([`DocView::point`]), and whether the column
+    /// cursor is on a spacer there.
+    fn end(&self) -> Option<(usize, bool)> {
+        let spacer = self.column.is_some() && self.spacer(self.cursor);
+        self.point().map(|point| (point, spacer))
+    }
+
     /// The free end now, and whether it is on a spacer: the one
     /// `sel.extend` put, while the cursor is still where it was then;
-    /// where the cursor is ([`DocView::point`]) once a motion moved it.
+    /// where the cursor is ([`DocView::end`]) once a motion moved it.
     fn free(&self, selection: &Selection) -> (usize, bool) {
-        match self.point() {
-            Some(point) if point != selection.parked => {
-                (point, self.column.is_some() && self.spacer(self.cursor))
-            }
+        match self.end() {
+            Some(end) if end != selection.parked => end,
             _ => (selection.free, selection.free_spacer),
         }
     }
@@ -640,8 +648,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 }
                 None => {
                     area.column_on(&[]);
-                    let start = area.point().ok_or_else(no_document)?;
-                    let end = (start, area.spacer(area.cursor));
+                    let end = area.end().ok_or_else(no_document)?;
                     (end, end)
                 }
             };
@@ -651,7 +658,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 anchor_spacer,
                 free,
                 free_spacer,
-                parked: area.point().unwrap_or(free),
+                parked: area.end().unwrap_or((free, free_spacer)),
             });
             Ok::<_, Error>(Empty {})
         },
@@ -676,7 +683,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             if let Some(cell) = area.layout.map.to_cell(free) {
                 area.cursor = cell.line;
             }
-            let parked = area.point().unwrap_or(free);
+            let parked = area.end().unwrap_or((free, false));
             let selection = Selection {
                 free,
                 free_spacer: false,
@@ -724,7 +731,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 anchor_spacer: false,
                 free: last,
                 free_spacer: false,
-                parked: area.point().unwrap_or(0),
+                parked: area.end().unwrap_or((0, false)),
             };
             area.selection = Some(selection);
             Ok(Empty {})
