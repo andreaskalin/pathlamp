@@ -448,6 +448,104 @@ fn a_removed_file_leaves_the_index_and_a_new_one_enters_it() {
     assert!(cached["files"].get(scratch.path("tools/run.py")).is_none());
 }
 
+/// Indexes the project with a source that runs `spoil` once the walk
+/// is done and `server.go`, the first file with a language, is being
+/// read: `src/main.rs`, walked and not yet read, is what it spoils.
+/// Returns the job's result.
+fn index_spoiling(scratch: &Scratch, spoil: impl FnOnce() + Send + 'static) -> Value {
+    let source = Instrumented::counting();
+    source.at_first(spoil);
+    let mut session = scratch.session();
+    session.set_symbol_source(source);
+    index_root(&mut session, &scratch.root())
+}
+
+/// What a job that could not read `src/main.rs` must have left: the
+/// file counted, and in neither the index's cache nor its symbols.
+fn assert_main_was_left_out(scratch: &Scratch, result: &Value) {
+    assert_eq!(result["files"], 4, "it was walked");
+    assert_eq!(result["cached"], 0);
+    assert_eq!(result["symbols"], PROJECT_SYMBOLS - 5);
+    let cached = scratch.cached();
+    let files = cached["files"].as_object().unwrap();
+    assert_eq!(files.len(), 3, "{:?}", files.keys().collect::<Vec<_>>());
+    assert!(files.get(&scratch.path("src/main.rs")).is_none());
+}
+
+#[test]
+fn a_file_that_cannot_be_read_has_no_entry_and_is_tried_again() {
+    let scratch = Scratch::new("unreadable");
+    let root = project(&scratch);
+    // A directory where the file was: it can be asked about and not
+    // read, on every system.
+    let main = root.join("src/main.rs");
+    let spoiled = main.clone();
+    let result = index_spoiling(&scratch, move || {
+        fs::remove_file(&spoiled).unwrap();
+        fs::create_dir(&spoiled).unwrap();
+    });
+    assert_main_was_left_out(&scratch, &result);
+
+    fs::remove_dir(&main).unwrap();
+    write(&root, "src/main.rs", MAIN_RS);
+    let source = Instrumented::counting();
+    let mut session = scratch.session();
+    session.set_symbol_source(source.clone());
+    let again = index_root(&mut session, &root);
+    assert_eq!(again["files"], 4);
+    assert_eq!(again["cached"], 3);
+    assert_eq!(again["symbols"], PROJECT_SYMBOLS);
+    assert_eq!(source.extracted(), 1, "only the file left out is read");
+    assert_eq!(
+        found(&root, &search(&mut session, json!({"name": "main"}))),
+        ["src/main.rs:9 function main"]
+    );
+}
+
+#[test]
+fn a_file_that_vanished_after_the_walk_is_counted_and_has_no_entry() {
+    let scratch = Scratch::new("vanished");
+    let root = project(&scratch);
+    let main = root.join("src/main.rs");
+    let result = index_spoiling(&scratch, move || fs::remove_file(main).unwrap());
+    assert_main_was_left_out(&scratch, &result);
+    assert_eq!(index_root(&mut scratch.session(), &root)["files"], 3);
+}
+
+#[test]
+fn a_file_left_out_is_not_in_the_sessions_index_and_is_read_when_it_can_be() {
+    let scratch = Scratch::new("unreadable-session");
+    let root = project(&scratch);
+    let main = root.join("src/main.rs");
+    let spoiled = main.clone();
+    let source = Instrumented::counting();
+    source.at_first(move || {
+        fs::remove_file(&spoiled).unwrap();
+        fs::create_dir(&spoiled).unwrap();
+    });
+    let mut session = scratch.session();
+    session.set_symbol_source(source);
+    index_root(&mut session, &root);
+    assert_eq!(
+        search(&mut session, json!({"name": "main"})),
+        json!({"symbols": [], "complete": true})
+    );
+    // Readable again: the session's own index has nothing to take it
+    // from, so it is read.
+    fs::remove_dir(&main).unwrap();
+    write(&root, "src/main.rs", MAIN_RS);
+    let again = index_root(&mut session, &root);
+    assert_eq!(again["files"], 4);
+    assert_eq!(again["cached"], 3);
+    assert_eq!(
+        search(&mut session, json!({"name": "main"}))["symbols"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
 #[test]
 fn a_cache_of_another_source_is_ignored_and_rebuilt() {
     let scratch = Scratch::new("other-source");

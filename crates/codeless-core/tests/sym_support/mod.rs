@@ -237,6 +237,9 @@ pub struct Instrumented {
     opened: Condvar,
     /// Raised when a text is asked for, held or not.
     asked: Condvar,
+    /// Run when the first text is asked for: the walk is done by
+    /// then, and the files after the first have not been read.
+    at_first: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Instrumented {
@@ -257,7 +260,13 @@ impl Instrumented {
             open: Mutex::new(open),
             opened: Condvar::new(),
             asked: Condvar::new(),
+            at_first: Mutex::new(None),
         })
+    }
+
+    /// Sets what runs when the first text is asked for.
+    pub fn at_first(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.at_first.lock().unwrap() = Some(Box::new(hook));
     }
 
     /// How many texts the source was asked the symbols of.
@@ -286,6 +295,9 @@ impl SymbolSource for Instrumented {
     }
 
     fn symbols(&self, language: &str, text: &str) -> Option<Vec<SymbolSpan>> {
+        if let Some(hook) = self.at_first.lock().unwrap().take() {
+            hook();
+        }
         let mut open = self.open.lock().unwrap();
         self.extracted.fetch_add(1, Ordering::SeqCst);
         self.asked.notify_all();
