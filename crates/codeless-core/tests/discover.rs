@@ -111,6 +111,7 @@ fn methods_are_every_command_sorted_by_name() {
             "session.close",
             "session.info",
             "session.list",
+            "sym.definition",
             "sym.index",
             "sym.outline",
             "sym.rules",
