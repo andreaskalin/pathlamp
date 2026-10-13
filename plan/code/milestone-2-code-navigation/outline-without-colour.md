@@ -74,3 +74,69 @@ viewer paints tokens.
 * **Depends on:** source-outline, contents-pane-for-code.
 * **Model:** opus. Split roles: a command starts a job, and the
   client's job and the outline's meet in the main loop.
+
+## As built (2026-10-13)
+
+* Split roles: the tests of the story were written first by one agent
+  and checked red; a second implemented without changing them.
+* **The rule is in `commands/sym.rs`, in `asked()`**, which
+  `doc.outline` and `sym.outline` share: when the outline of an open
+  `source` document comes back not complete, `extract()` starts the
+  document's highlighting job with no viewport, unless the job last
+  started for the document is still `running` in the job table, or an
+  outline has started one for this revision before
+  (`Highlights::first_ask`). The answer is the one already made,
+  `complete: false`; `sym.upgraded` comes from the job's `when_done`
+  hook as for any highlighting job.
+* `highlight::start` is split so that a command can start the job
+  with a `Context` and not the whole registry: `Highlights::plan`
+  (stops the job running, builds the worker and the hook),
+  `Plan::spawn` on the jobs slot, `Highlights::started`. The
+  `Highlights` slot keeps the bus it publishes `sym.upgraded` on.
+  `Session::highlight` goes the same way and does what it did.
+* **A document no symbol source reads is complete at once**
+  (`Highlights::outline`): a language without a rule file, or no
+  language, answers `source: "none"`, `complete: true` with nothing
+  stored and starts no job. Before, an open one answered
+  `complete: false` until some job of its had been collected; the two
+  tests of this in `outline_without_colour_stable.rs` did not pass
+  before the story, whatever their commit says.
+* **Once per document and revision** holds also for a job that did
+  not end `done`: after `job.cancel` of the outline's job the next
+  outline starts no second one (`outline_without_colour_more.rs`,
+  with its own red commit). A client's `Session::highlight` still
+  completes the outline then. Closing the document forgets that it
+  was asked, so a document opened again gets its job again.
+* **The client needed no change.** Without colour `tokens::refresh`
+  still starts nothing, and drains the `doc.progressed` chunks it is
+  sent and keeps none; the pane's own `doc.outline` (`view::follow`)
+  starts the job, the job's waker turns the loop, and `toc::refresh`
+  reads the outline again after `sym.upgraded`, as contents-pane's
+  "As built" describes.
+* **Correction to the Refinement:** `serve --headless` did start the
+  job before this story: its virtual client paints colour. The black
+  box test is a stability test, and `serve` got no colour switch.
+* **Limit: with colour on, two jobs are started for every source
+  document opened.** `view::follow` asks for the outline before
+  `tokens::refresh` starts the client's job, so the outline's job is
+  started and cancelled a moment later; its worker gives up at its
+  first chunk (at most 500 lines highlighted and thrown away), and
+  `job.list` has a `cancelled` job beside the `done` one. The
+  stability criterion (one job ends `done`) holds. Asking for the
+  outline after the client's job is started would avoid it: a change
+  of order in `codeless-tui` (`view.rs`, `front_end.rs`), not made
+  here.
+* Two earlier tests changed, because they observe that job:
+  `source_outline.rs` (two workers reach the gate, not one) and
+  `toc_code.rs` (the viewer's own job is the last listed, not the
+  first).
+* **One given test cannot pass and was left as written:**
+  `asking_after_the_job_has_finished_starts_none` compares `job.list`
+  taken while the job was `running` with `job.list` after it
+  finished, so it asks for a finished job that is still `running`.
+  `asking_after_the_job_has_finished_leaves_it_the_only_job_and_done`
+  in `outline_without_colour_more.rs` tests what it meant.
+* The outline's job has no viewport: it highlights from the top. A
+  document's revision does not change while it is open today (only a
+  directory's does), so "another revision" is reached only through
+  close and open.
