@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use codeless_core::Session;
 use codeless_layout::Glyphs;
 use codeless_term::ColorDepth;
-use codeless_tui::{Client, Event, EventLoop, Viewing};
+use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 use token_colours_common::{SIZE, caps};
 
@@ -26,6 +26,18 @@ fn main() {
 /// A viewer on `main.rs` of a project of its own, with the symbols of
 /// the file extracted and no cache directory.
 fn viewing() -> EventLoop {
+    viewing_sized(SIZE)
+}
+
+/// [`viewing`] with a status line that holds a message whole.
+fn viewing_wide() -> EventLoop {
+    viewing_sized(Size {
+        width: 240,
+        height: 14,
+    })
+}
+
+fn viewing_sized(size: Size) -> EventLoop {
     static RUNS: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
         "codeless-tui-cursor-definition-{}-{}",
@@ -37,7 +49,7 @@ fn viewing() -> EventLoop {
     std::fs::write(&file, MAIN_RS).unwrap();
     let mut session = Session::with_extensions(&[codeless_tui::register]);
     session.set_cache_dir(None);
-    let mut view = EventLoop::new(session, Client::new_virtual(caps(ColorDepth::Rgb)), SIZE);
+    let mut view = EventLoop::new(session, Client::new_virtual(caps(ColorDepth::Rgb)), size);
     view.open(file.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
     // The highlighting job of the file brings its symbols.
@@ -154,4 +166,56 @@ fn moving_the_column_cursor_along_a_line_moves_the_sessions_cursor() {
     assert_eq!(session_cursor(&mut view), (4, 8));
     ok(&mut view, "view.goto", json!({"target": "line_start"}));
     assert_eq!(session_cursor(&mut view), (4, 1));
+}
+
+/// Types `g d` as a terminal delivers it, so that the message line is
+/// reported on, and returns the status line.
+fn go_to_definition(view: &mut EventLoop) -> String {
+    for notation in ["g", "d"] {
+        view.sender()
+            .send(Event::Key(codeless_keymap::parse(notation).unwrap()))
+            .unwrap();
+        view.turn().unwrap();
+    }
+    let rendered = ok(view, "view.render", json!({}));
+    let rows = rendered["lines"].as_array().unwrap();
+    rows.last().unwrap().as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_definition_followed_before_the_project_is_indexed_says_there_may_be_more() {
+    let mut view = viewing_wide();
+    cursor_on(&mut view, 4, 7);
+    let status = go_to_definition(&mut view);
+    assert_eq!(session_cursor(&mut view).0, 1);
+    assert!(
+        status.contains("not indexed yet: there may be more definitions"),
+        "{status}"
+    );
+}
+
+#[test]
+fn with_the_column_cursor_off_no_identifier_says_that_the_cursor_mode_reaches_a_name() {
+    let mut view = viewing_wide();
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": 4}),
+    );
+    let status = go_to_definition(&mut view);
+    assert!(
+        status.contains(
+            "no identifier at the start of the line: the cursor mode puts the cursor on a name"
+        ),
+        "{status}"
+    );
+}
+
+#[test]
+fn with_the_column_cursor_on_no_identifier_is_the_commands_own_message() {
+    let mut view = viewing_wide();
+    cursor_on(&mut view, 4, 2);
+    let status = go_to_definition(&mut view);
+    assert!(status.contains("no identifier at the position"), "{status}");
+    assert!(!status.contains("cursor mode"), "{status}");
 }
