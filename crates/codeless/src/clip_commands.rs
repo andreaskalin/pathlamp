@@ -108,6 +108,7 @@ fn resolve(policy: &Policy, signals: &Signals) -> Resolved {
         Policy::Auto => match platform::resolve(signals) {
             Mechanism::Osc52 => Resolved::Osc52,
             Mechanism::Native => Resolved::Native,
+            Mechanism::Osc52Native => unimplemented!("osc52+native"),
         },
         Policy::Osc52 => Resolved::Osc52,
         Policy::Native => Resolved::Native,
@@ -263,6 +264,9 @@ mod tests {
             ssh_tty: None,
             display: (!ssh).then(|| ":0".to_owned()),
             wayland_display: None,
+            zellij: None,
+            tmux: None,
+            sty: None,
         }
     }
 

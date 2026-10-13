@@ -22,6 +22,9 @@ pub struct Signals {
     pub ssh_tty: Option<String>,
     pub display: Option<String>,
     pub wayland_display: Option<String>,
+    pub zellij: Option<String>,
+    pub tmux: Option<String>,
+    pub sty: Option<String>,
 }
 
 /// The mechanism `auto` resolves to.
@@ -29,6 +32,7 @@ pub struct Signals {
 pub enum Mechanism {
     Osc52,
     Native,
+    Osc52Native,
 }
 
 /// The signals for `os`, read with `get` (an environment lookup).
@@ -41,6 +45,9 @@ pub fn signals_with(os: Os, get: &dyn Fn(&str) -> Option<String>) -> Signals {
         ssh_tty: read("SSH_TTY"),
         display: read("DISPLAY"),
         wayland_display: read("WAYLAND_DISPLAY"),
+        zellij: read("ZELLIJ"),
+        tmux: read("TMUX"),
+        sty: read("STY"),
     }
 }
 

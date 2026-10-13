@@ -10,6 +10,9 @@ fn signals(os: Os, display: bool, wayland: bool) -> Signals {
         ssh_tty: None,
         display: display.then(|| ":0".to_owned()),
         wayland_display: wayland.then(|| "wayland-0".to_owned()),
+        zellij: None,
+        tmux: None,
+        sty: None,
     }
 }
 
