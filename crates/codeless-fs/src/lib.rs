@@ -10,12 +10,14 @@ mod classify;
 mod editorconfig;
 mod image;
 mod list;
+mod walk;
 
 pub use classify::{Class, MARKDOWN_EXTENSIONS, classify};
 pub use editorconfig::{EditorConfig, editorconfig};
 pub use image::{HEADER_BYTES, image_size, image_size_of, is_image};
 
 pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp, sort, stat};
+pub use walk::{WalkOptions, walk};
 
 use std::path::{Component, Path, PathBuf};
 

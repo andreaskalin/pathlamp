@@ -1,6 +1,7 @@
-//! Runtime directories: where a session's socket lives.
+//! Runtime directories: where a session's socket lives; and the cache
+//! directory, for what can be computed again (the symbol index).
 //!
-//! The directory is private to the user: created with mode 0700, and
+//! The runtime directory is private to the user: created with mode 0700, and
 //! refused when it exists but belongs to someone else or is not a
 //! directory. On Windows none of this exists yet; every function
 //! returns an [`io::ErrorKind::Unsupported`] error.
@@ -40,6 +41,21 @@ pub fn runtime_dir_in(var: impl Fn(&str) -> Option<OsString>) -> io::Result<Path
     };
     imp::create_private(&dir)?;
     Ok(dir)
+}
+
+/// The directory for this user's caches, which is not created:
+/// `$XDG_CACHE_HOME/codeless`; else `~/.cache/codeless`, on macOS
+/// `~/Library/Caches/codeless`, on Windows `%LOCALAPPDATA%\codeless`.
+/// `None` when the environment names no such place. Reads the process
+/// environment; see [`cache_dir_in`].
+pub fn cache_dir() -> Option<PathBuf> {
+    cache_dir_in(|name| std::env::var_os(name))
+}
+
+/// [`cache_dir`], reading the environment variables through `var`. A
+/// variable that is empty or not an absolute path counts as unset.
+pub fn cache_dir_in(_var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    todo!("cache_dir_in")
 }
 
 #[cfg(unix)]
@@ -140,6 +156,55 @@ mod tests {
 
     fn mode(path: &Path) -> u32 {
         fs::symlink_metadata(path).unwrap().mode() & 0o777
+    }
+
+    /// Where the cache lies under the home directory on this system.
+    fn cache_under(home: &Path) -> PathBuf {
+        if cfg!(target_os = "macos") {
+            home.join("Library/Caches/codeless")
+        } else {
+            home.join(".cache/codeless")
+        }
+    }
+
+    #[test]
+    fn under_xdg_cache_home_the_cache_is_its_codeless_subdirectory_and_is_not_created() {
+        let cache = scratch("cache-xdg");
+        let home = scratch("cache-xdg-home");
+        let dir = cache_dir_in(env(&[("XDG_CACHE_HOME", &cache), ("HOME", &home)]));
+        assert_eq!(dir, Some(cache.join("codeless")));
+        assert!(!cache.join("codeless").exists());
+        fs::remove_dir_all(cache).unwrap();
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn without_xdg_cache_home_the_cache_is_under_the_home_directory() {
+        let home = scratch("cache-home");
+        let dir = cache_dir_in(env(&[("HOME", &home)]));
+        assert_eq!(dir, Some(cache_under(&home)));
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_relative_or_empty_xdg_cache_home_counts_as_unset() {
+        let home = scratch("cache-relative");
+        for value in ["", "relative/dir"] {
+            let dir = cache_dir_in(|name| match name {
+                "XDG_CACHE_HOME" => Some(OsString::from(value)),
+                "HOME" => Some(home.clone().into_os_string()),
+                _ => None,
+            });
+            assert_eq!(dir, Some(cache_under(&home)), "{value:?}");
+        }
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn with_no_home_there_is_no_cache_directory() {
+        assert_eq!(cache_dir_in(|_| None), None);
+        let relative = |name: &str| (name == "HOME").then(|| OsString::from("home/me"));
+        assert_eq!(cache_dir_in(relative), None);
     }
 
     #[test]
