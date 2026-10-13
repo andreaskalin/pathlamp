@@ -47,33 +47,39 @@ glance at the structure, jump to a function, step to the next one.
   back; `/` in the pane finds `outline`; then `codeless README.md`,
   and the pane shows headings as before.
 
-## State 2026-10-12: built on its branch, not merged
+## As built
 
-Branch `contents-pane-for-code` (worktree `../codeless-wt/contents-pane`),
-two commits on top of source-outline. Verified by the orchestrator:
-`cargo xtask ci` passes, the red commit is red (1 of 1), the
-implementer's stress run was 10 of 10 (the orchestrator's own was
-still to run). **Not merged because four mutants survive**, each a
-missing test or redundant code, to settle first:
+Four mutants survived the first run of `cargo mutants`; how each was
+settled:
 
-* `motion.rs:320`, the guard `Some(line) == view.cursor_source_line()`
-  replaced by false: with nowhere to go the cursor must stay on its
-  row. It shows only on a continuation row of a wrapped definition
-  line: a test at a narrow width with the cursor on the second row of
-  the last definition, then `next`.
-* `motion.rs:370`, `||` to `&&` in `outline_target`: nothing tests
-  `view.goto target=block` in a source document (it must step blocks,
-  not the outline).
-* `toc.rs:225`, `&&` to `||` in `refresh`: the `shown.is_some()` half
-  is redundant unless an event has no path; write the comparison so
-  that there is one condition.
-* `toc.rs:236`, `listen` replaced by nothing: no test needs the
-  thread that wakes the loop on `sym.upgraded`. First find out whether
-  it is needed at all: the job is collected on the main thread, and
-  `refresh` runs in `dispatched` in that same turn. If nothing can
-  show a difference, remove the thread; else a PTY test that opens a
-  long file, presses `t` at once and waits for the pane to fill with
-  no further key.
+* **The guard for "nowhere to go"** (`motion.rs`, `Some(line) ==
+  view.cursor_source_line()` replaced by false): removed, it could not
+  differ. A line of a `source` or `text` document is never wrapped (a
+  `line` block is laid out as its source text with no wrap width, and
+  `view.wrap` refuses it), so it is one layout row, the cursor's row
+  is the first row of its source line, and stepping to the cursor's
+  own line already changes nothing. The test asked for, on a
+  continuation row, has no row to stand on: a 440-column line at 20
+  columns is one row. If source lines ever wrap, the motion needs the
+  guard and that test again.
+* **`||` to `&&` in `outline_target`**: a test that `view.goto
+  target=block` in a source file goes to the next block, a comment
+  between two definitions, not to the next definition.
+* **`&&` to `||` in `refresh`**: one condition, the event's path is
+  the path shown; an event with no path matches nothing.
+* **The thread that woke the loop on `sym.upgraded`**: removed, with
+  `listen` and `listening`. The event is published only by the job's
+  `when_done` hook, on the main thread, where the job is collected
+  (`Jobs::apply`); in the loop that is `Event::JobFinished`, which the
+  job's own waker posts, and that turn calls `dispatched`, so
+  `toc::refresh` runs after the event in the same turn. The `job.*`
+  commands collect too, and a command is followed by `dispatched` as
+  well. What the thread's function also did is kept: the client
+  subscribes when the loop opens its first document
+  (`toc::subscribe` in `Viewing::open`), since a job collected in the
+  loop's first turn publishes before the first `refresh`. Two tests:
+  the job collected before any command ran, and the pane filling in
+  the frames the loop draws with no key and no command.
 
 Rulings on what the implementer found (kept):
 
@@ -96,8 +102,9 @@ in the pane put the definition on the top row, as for headings;
 methods are flat among functions, with several `new` and nothing
 saying whose; a long name is cut at the pane's edge; on a 20 000-line
 file the pane fills after about 8 s (debug build) and keys stay
-responsive meanwhile; `prev` from a continuation row of a wrapped
-definition goes to the definition before, not to its own start.
+responsive meanwhile. (A note here of `prev` from a continuation row
+of a wrapped definition could not be reproduced: a source line does
+not wrap.)
 
 ## Acceptance criteria
 
