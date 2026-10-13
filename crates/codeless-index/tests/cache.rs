@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, UNIX_EPOCH};
 
 use codeless_index::{FileEntry, Index, Stamp, cache};
 use codeless_model::{Location, Symbol, SymbolKind, SymbolRole};
@@ -282,5 +283,29 @@ fn writers_of_one_process_on_one_root_each_leave_a_whole_cache() {
         left,
         [cache::file(cache_dir, root())],
         "nothing left beside it"
+    );
+}
+
+#[test]
+fn the_name_of_a_roots_cache_is_the_same_in_every_build() {
+    let file = cache::file(Path::new("/c"), Path::new("/project"));
+    assert_eq!(file, Path::new("/c/index/ef9693b34ad52be0.json"));
+}
+
+#[test]
+fn a_file_changed_before_1970_has_a_negative_stamp() {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("old.rs");
+    fs::write(&path, "fn old() {}\n").unwrap();
+    let file = fs::File::options().write(true).open(&path).unwrap();
+    file.set_modified(UNIX_EPOCH - Duration::from_secs(5))
+        .unwrap();
+    let stamp = Stamp::of(&fs::metadata(&path).unwrap());
+    assert_eq!(
+        stamp,
+        Stamp {
+            mtime: -5_000_000_000,
+            size: 12
+        }
     );
 }
