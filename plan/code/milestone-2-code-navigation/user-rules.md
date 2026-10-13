@@ -77,32 +77,32 @@ Against the code after symbol-index and outline-without-colour
 
 ## Acceptance criteria
 
-- [ ] With `rules/rust.toml` in a temporary configuration directory
+- [x] With `rules/rust.toml` in a temporary configuration directory
       that defines only `entity.name.function` as `function`,
       `codeless run sym.outline path=fixture.rs` lists the fixture's
       functions and no struct, enum or trait; without the file it
       lists them all.
-- [ ] With `rules/awk.toml` in the configuration directory, an awk
+- [x] With `rules/awk.toml` in the configuration directory, an awk
       fixture with three functions, an `if` and a `for` has an outline
       of exactly the three functions; the same file shipped gives the
       same outline with no user file.
-- [ ] `codeless run sym.rules language=rust` returns `source:
+- [x] `codeless run sym.rules language=rust` returns `source:
       "builtin"` and the shipped file's text; with the user file
       present, its path and its text; `language=zzz` is error 1001
       `sym.no_rules`; with no `language` in a session, the current
       document's language is used.
-- [ ] A user file with an unknown kind is reported with its path and
+- [x] A user file with an unknown kind is reported with its path and
       line (in `config.sources`' failures and the start-up message of
       a headless session), the shipped rules stay in effect, and the
       session starts.
-- [ ] A file `rules/zzz.toml` (no detected language) is listed in
+- [x] A file `rules/zzz.toml` (no detected language) is listed in
       `config.sources`' failures as an unknown language, and the session
       starts.
-- [ ] With a user `rules/rust.toml`, `sym.index` of a fixture project
+- [x] With a user `rules/rust.toml`, `sym.index` of a fixture project
       gives the symbols that file's rules give; after the file is
       changed and `config.reload`, `sym.search` says `complete: false`
       until `sym.index` has run again, which reports `cached: 0`.
-- [ ] In a session, after a user file is written and `config.reload`
+- [x] In a session, after a user file is written and `config.reload`
       is called, the open Rust fixture's `doc.outline` reflects the
       new rules once its new highlighting job has finished
       (`sym.upgraded` seen).
@@ -204,3 +204,17 @@ Against the code after symbol-index and outline-without-colour
   document, not from where it is; `sym.search` after a
   reload answers `complete: false` and leaves the old index unused,
   also if the changed file was for a language the project has no file in.
+* **Verified by the orchestrator** (2026-10-13): red check 4 of 4,
+  `cargo xtask ci`, stress 10 of 10, and a walk through with the
+  binary and in `tmux`. The walk found the contents pane stale after
+  `config.reload`; the reload now starts the job again for the open
+  source documents that had one, and the pane changes by itself.
+  Mutants on the diff: 64 then 75. A test was added for a `rules`
+  directory that cannot be read; the reload's choice of documents was
+  cut to one condition after three mutants survived in it; one is left
+  as equivalent (`Indexing::set_rules` building the source again for
+  the same rules costs a rebuild and changes nothing).
+* **For Andreas**: `config.sources` has no failures, so a broken or
+  unknown rule file is reported by `config.reload`'s `failures` and
+  the start-up message; `sym.rules --raw` prints JSON (three fields),
+  the guide uses `jq -r .rules`.
