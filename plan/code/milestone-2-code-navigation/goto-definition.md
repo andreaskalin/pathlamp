@@ -212,12 +212,17 @@ Against symbol-index as built (orchestrator):
 * **The hostile-name test** allowed no line feed in `doc.text`, which
   a list of two lines has: corrected to allow line feeds there and
   nothing else anywhere (a given test, by ruling).
-* **less**: `t` is go to definition in the document context only. In
-  its cursor mode `t <char>` stays the till motion (the innermost
-  context wins, P48) and the command has no key; the given test
-  asserts the fall-through for vi and emacs and the till motion for
-  less (by ruling). **A limit, for Andreas**: in less the exact
-  position is reached only by a search that lands on the name.
+* **less** (Andreas, 2026-10-13, replacing an earlier ruling): the
+  less profile's `cursor` context has no till motions. `t <char>` and
+  `T <char>` are gone from it, so `t` there falls through to the
+  document's `t`, go to definition, where the cursor is exactly on a
+  name; till is `f <char>` then `h`. `T` in less's cursor mode is
+  what the document gives it: nothing, until `sym.references`. vi and
+  emacs keep till. The given test stands as written (changed under
+  the first ruling, then reverted); `crates/codeless-keymap/tests/less.rs`
+  and `crates/codeless-tui/tests/cursor_mode_keys.rs` say the new
+  rule. The labels `till char` and `till char back` stay: vi and
+  emacs bind them, and the lint passes.
 * **The vi key sheet is one row longer than 80x24** (provisional
   ruling, for Andreas). The middle column holds Search (5 rows),
   Links & history (a title row and 7) and Panes (a title row and 5):
@@ -265,8 +270,7 @@ Against symbol-index as built (orchestrator):
     there), so such an entry is listed and does not follow; the same
     holds for `search.filter_lines`.
   * The less profile has no key for `view.follow`, so its list is
-    read, not followed; and no key for the command in its cursor
-    mode.
+    read, not followed.
   * A candidate's file is read whole on the main thread, 200
     candidates at most: a very large file costs its read.
   * Paths in `candidates` are as the index has them, not sanitised,

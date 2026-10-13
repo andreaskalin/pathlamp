@@ -179,7 +179,8 @@ first match on the cursor line. `V` (vi and emacs) enters the mode too,
 with the cursor's row selected. Entering the mode scrolls nothing, and
 in it the cursor moves while the text stays: the view scrolls only when
 the cursor would leave it, a row at a time. While the mode lasts the
-keys resolve in the `cursor` context, the same in every profile:
+keys resolve in the `cursor` context, the same in every profile but
+for the till motions, which the less profile does not have:
 
 | Key | Does |
 |---|---|
@@ -189,7 +190,7 @@ keys resolve in the `cursor` context, the same in every profile:
 | `j`, `k`, `down`, `up` | the row below, above, keeping the column (`view.goto target=row`) |
 | `0`, `$` | the start, the end of the row (`0` after a digit is part of a count) |
 | `f` and a character, `F` and one | onto the next, the previous one on the row |
-| `t` and a character, `T` and one | to just before the next, just after the previous one |
+| `t` and a character, `T` and one | to just before the next, just after the previous one (vi and emacs; in less `t` goes to the definition of the name at the cursor, and `f` and a character, then `h`, is the motion) |
 | `v`, `space` | anchor a selection at the cursor; the status line says `select` |
 | `V` | select whole rows instead; the status line says `lines` |
 | `y`, `enter` | copy the selection and leave the mode |
@@ -839,9 +840,8 @@ move it onto the name with `w`, `f` and the like and press the key.
 Outside the mode it is the first column of the cursor's line, or the
 match a search has just landed on; on an indented line that is no
 name, and the status line says to use the cursor mode. In the less
-profile `t` is go to definition in the document only: in its cursor
-mode `t` and a character is the till motion, and the command has no
-key there; a search for the name outside the mode is the way.
+profile `t` is go to definition in the cursor mode too, which
+therefore has no till motion there.
 
 ## Inspecting
 
