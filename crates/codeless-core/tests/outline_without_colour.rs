@@ -180,7 +180,6 @@ fn asking_twice_before_the_job_finishes_starts_one_job() {
 fn asking_after_the_job_has_finished_starts_none() {
     let (mut session, mut gate, _events) = held();
     call(&mut session, "doc.outline", json!({}));
-    let started = jobs(&mut session);
     let job = only_job(&mut session);
     gate.open();
     session
@@ -191,7 +190,11 @@ fn asking_after_the_job_has_finished_starts_none() {
         true
     );
     call(&mut session, "sym.outline", json!({}));
-    assert_eq!(jobs(&mut session), started, "the same job, still the only");
+    assert_eq!(
+        jobs(&mut session),
+        [(job, "done".to_owned())],
+        "the same job, still the only"
+    );
 }
 
 #[test]
