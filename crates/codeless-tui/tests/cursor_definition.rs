@@ -195,7 +195,7 @@ fn a_definition_followed_before_the_project_is_indexed_says_there_may_be_more() 
 }
 
 #[test]
-fn with_the_column_cursor_off_no_identifier_says_that_the_cursor_mode_reaches_a_name() {
+fn with_the_column_cursor_off_no_identifier_says_to_use_the_cursor_mode() {
     let mut view = viewing_wide();
     ok(
         &mut view,
@@ -204,9 +204,7 @@ fn with_the_column_cursor_off_no_identifier_says_that_the_cursor_mode_reaches_a_
     );
     let status = go_to_definition(&mut view);
     assert!(
-        status.contains(
-            "no identifier at the start of the line: the cursor mode puts the cursor on a name"
-        ),
+        status.contains("no identifier at the line's start: use the cursor mode"),
         "{status}"
     );
 }

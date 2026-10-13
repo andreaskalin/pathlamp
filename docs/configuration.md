@@ -825,14 +825,23 @@ what the open documents define, the session starts `sym.index`, and the
 status line says `indexing…` while it reads (a project of fewer than
 fifty files is done before the word shows). Ask again when it is gone.
 A name nothing defines is error 1001, whose message says when the
-project was not indexed yet; a position on no name is error 1002.
+project is not indexed; a position on no name is error 1002. A single
+definition is followed also before the index is there, and the status
+line then says `not indexed yet: there may be more definitions`.
 
 Of a name with more than 200 definitions the first 200 are listed, and
 the last line counts the rest. `codeless run sym.definition` opens
 nothing: its result is the list.
 
-The name is the one the session's cursor is on. After a search that is
-the match; otherwise it is the first column of the cursor's line.
+The name is the one the session's cursor is on: in the cursor mode
+(`v`, `esc v` in less) the character the column cursor stands on, so
+move it onto the name with `w`, `f` and the like and press the key.
+Outside the mode it is the first column of the cursor's line, or the
+match a search has just landed on; on an indented line that is no
+name, and the status line says to use the cursor mode. In the less
+profile `t` is go to definition in the document only: in its cursor
+mode `t` and a character is the till motion, and the command has no
+key there; a search for the name outside the mode is the way.
 
 ## Inspecting
 

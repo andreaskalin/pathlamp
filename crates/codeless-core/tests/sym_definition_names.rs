@@ -228,7 +228,7 @@ fn a_name_not_found_says_whether_the_project_was_indexed() {
         .unwrap_err();
     assert_eq!(
         before.message(),
-        "no definition of `zzz` in the open documents, and the project is not indexed yet"
+        "no definition of `zzz` yet: the project is not indexed"
     );
     index_root(&mut session, &root);
     let after = session

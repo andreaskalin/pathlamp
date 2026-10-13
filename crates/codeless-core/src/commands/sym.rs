@@ -554,10 +554,7 @@ fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Definit
         let message = if found.complete {
             format!("no definition of `{name}`")
         } else {
-            format!(
-                "no definition of `{name}` in the open documents, and the project is not \
-                 indexed yet"
-            )
+            format!("no definition of `{name}` yet: the project is not indexed")
         };
         return Err(Error::not_found("sym.not_found", message)
             .with_data("name", name.into())

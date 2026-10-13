@@ -188,8 +188,7 @@ fn no_mouse((command, result): &Ran) -> bool {
 /// What 1002 `sym.no_identifier` reads while the column cursor is off:
 /// the session's cursor is then the start of the line, which the
 /// command cannot know.
-const NO_NAME_AT_LINE_START: &str =
-    "no identifier at the start of the line: the cursor mode puts the cursor on a name";
+const NO_NAME_AT_LINE_START: &str = "no identifier at the line's start: use the cursor mode";
 
 /// What is said of a definition followed on an answer that was not
 /// complete.
