@@ -165,7 +165,7 @@ fn a_sideways_motion_after_row_starts_from_where_the_cursor_is_drawn() {
 }
 
 #[test]
-fn the_blank_line_the_layout_puts_under_a_heading_is_no_row_to_stand_on() {
+fn the_blank_line_the_layout_puts_under_a_heading_is_a_row_to_stand_on() {
     let mut view = selecting("# Head\ntext\n\n> quote\n>\n> more\n", "h.md", W, H);
     let rows = screen(&mut view);
     assert_eq!(rows[1], "# Head");
@@ -175,9 +175,11 @@ fn the_blank_line_the_layout_puts_under_a_heading_is_no_row_to_stand_on() {
     place(&mut view, 1, 3);
     assert_eq!(
         row(&mut view, "next", 1),
-        (2, 3),
-        "the source has no line between the two"
+        (2, 1),
+        "the blank stands for the start of the line below it"
     );
+    assert_eq!(index(&mut view), 1);
+    assert_eq!(row(&mut view, "next", 1), (2, 3));
     assert_eq!(index(&mut view), 2);
     assert_eq!(row(&mut view, "next", 1), (3, 1), "an empty source line");
     assert_eq!(row(&mut view, "next", 1), (4, 3));
@@ -188,7 +190,7 @@ fn the_blank_line_the_layout_puts_under_a_heading_is_no_row_to_stand_on() {
     );
     assert_eq!(index(&mut view), 5);
     assert_eq!(row(&mut view, "next", 1), (6, 3));
-    assert_eq!(row(&mut view, "prev", 5), (1, 3));
+    assert_eq!(row(&mut view, "prev", 6), (1, 3));
 }
 
 #[test]

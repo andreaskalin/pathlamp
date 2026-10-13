@@ -1,8 +1,8 @@
 //! The column cursor on an empty line (P48): one cell is drawn as the
 //! cursor, where the line's text would start, so that the cursor is
-//! seen wherever `view.goto target=row` puts it. A frame row, a rule
-//! and the blank line the layout puts between two blocks draw none, as
-//! before: the motion by rows steps over them.
+//! seen wherever `view.goto target=row` puts it, on the blank line the
+//! layout puts between two blocks as well (P53). A frame row and a rule
+//! draw none: the motion by rows steps over them.
 //!
 //! Cells are 1-based `(column, row)`; document rows are 2 to height - 1.
 
@@ -105,7 +105,7 @@ fn on_the_empty_line_of_a_quote_the_cell_is_right_of_the_bar() {
 }
 
 #[test]
-fn a_frame_row_a_rule_and_the_layout_s_own_blank_line_draw_no_cursor() {
+fn a_frame_row_and_a_rule_draw_no_cursor_and_the_layout_s_own_blank_line_draws_one() {
     let mut view = selecting("# Head\ntext\n\n---\n\n```\nab\n```\n", "f.md", W, H);
     let rows = screen(&mut view);
     assert_eq!(rows[2], "", "the blank line under the heading");
@@ -122,7 +122,7 @@ fn a_frame_row_a_rule_and_the_layout_s_own_blank_line_draw_no_cursor() {
     assert_eq!(
         lit_on,
         [
-            vec![],
+            vec![(1, 3)],
             vec![(3, 4)],
             vec![(1, 5)],
             vec![],

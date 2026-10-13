@@ -126,7 +126,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
 
     #[test]
-    fn the_cursor_s_cell_is_in_the_view_and_the_top_moves_only_to_keep_it_there(
+    fn the_cursor_s_cell_is_in_the_view_blank_rows_included_and_the_top_moves_only_to_keep_it_there(
         doc in document(),
         width in prop::sample::select(vec![30u16, 40, 64]),
         scrolled in 0i64..30,
@@ -165,11 +165,8 @@ proptest! {
             let lit = highlight(&view, width, HEIGHT);
             let text = screen(&mut view)[usize::from(row) - 1].clone();
             let rule = !text.is_empty() && text.chars().all(|c| c == '─');
-            // A blank row that is no empty line of the source: the layout's own.
-            let line = num(&report(&mut view), "line");
-            let spacing = text.is_empty() && doc.lines().nth(line - 1).is_some_and(|l| !l.is_empty());
             let frame = text.starts_with('┌') || text.starts_with('└') || text.contains('┼');
-            if frame || rule || spacing {
+            if frame || rule {
                 // No row to stand on: only a click puts the cursor line
                 // there, and a motion with nowhere to go leaves it there.
                 let put = matches!(op, Op::Click(..) | Op::Place(..));
