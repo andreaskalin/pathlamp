@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use codeless_model::{Location, Symbol, SymbolKind, SymbolRole};
 use codeless_text::{Pos, Range};
@@ -88,7 +89,8 @@ pub fn load(cache: &Path, root: &Path, source: &str) -> Option<Index> {
 
 /// Writes `index`, found by the source `source`, as the cache of the
 /// tree at `root`, in place of any other: the file is whole or absent
-/// at every moment, since it is written beside itself and renamed.
+/// at every moment, since it is written beside itself, under a name
+/// of this write's own, and renamed.
 pub fn save(cache: &Path, root: &Path, source: &str, index: &Index) -> io::Result<()> {
     let stored = Stored {
         version: VERSION,
@@ -101,7 +103,11 @@ pub fn save(cache: &Path, root: &Path, source: &str, index: &Index) -> io::Resul
     };
     let file = file(cache, root);
     fs::create_dir_all(cache.join("index"))?;
-    let beside = file.with_extension(format!("{}.tmp", std::process::id()));
+    // A name no other write has: two jobs of one process may write
+    // the cache of one root at once.
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let write_number = WRITES.fetch_add(1, Ordering::Relaxed);
+    let beside = file.with_extension(format!("{}.{write_number}.tmp", std::process::id()));
     let written = write(&beside, &stored).and_then(|()| fs::rename(&beside, &file));
     if written.is_err() {
         let _ = fs::remove_file(&beside);

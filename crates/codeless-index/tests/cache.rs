@@ -226,3 +226,61 @@ fn a_cache_directory_that_cannot_be_made_is_an_error_and_loads_nothing() {
     assert!(cache::save(&blocked, root(), SOURCE, &sample()).is_err());
     assert_eq!(cache::load(&blocked, root(), SOURCE), None);
 }
+
+/// An index of `files` files of forty symbols each, all named `name`.
+fn sized(name: &str, files: usize) -> Index {
+    let mut index = Index::new();
+    for file in 0..files {
+        let path = format!("/p/{name}/file{file:03}.rs");
+        let symbols = (0..40)
+            .map(|line| Symbol {
+                name: name.to_owned(),
+                kind: SymbolKind::Function,
+                role: SymbolRole::Definition,
+                location: Location::new(path.as_str(), pos(line * 20, line + 1, 1)),
+                extent: None,
+                level: 1,
+            })
+            .collect();
+        let stamp = Stamp { mtime: 1, size: 1 };
+        index.insert(&path, FileEntry { stamp, symbols });
+    }
+    index
+}
+
+/// Two writers of one process on one root never write through one
+/// another: each save is whole. With one name beside the cache for
+/// every writer of a process, as it was, two of them truncate and
+/// fill the same file and one renames what the other is still
+/// writing; this test then fails nearly always, and only nearly,
+/// which is why it has no red commit of its own.
+#[test]
+fn writers_of_one_process_on_one_root_each_leave_a_whole_cache() {
+    let scratch = Scratch::new();
+    let cache_dir = scratch.cache();
+    let candidates = [sized("first", 60), sized("second", 90), sized("third", 120)];
+    let (candidates, cache_dir) = (&candidates, &cache_dir);
+    std::thread::scope(|scope| {
+        for index in candidates {
+            scope.spawn(move || {
+                for _ in 0..25 {
+                    cache::save(cache_dir, root(), SOURCE, index).unwrap();
+                    let loaded = cache::load(cache_dir, root(), SOURCE);
+                    assert!(
+                        loaded.is_some_and(|loaded| candidates.contains(&loaded)),
+                        "a cache that is not one writer's whole index"
+                    );
+                }
+            });
+        }
+    });
+    let left: Vec<PathBuf> = fs::read_dir(cache_dir.join("index"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(
+        left,
+        [cache::file(&cache_dir, root())],
+        "nothing left beside it"
+    );
+}
