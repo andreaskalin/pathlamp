@@ -16,7 +16,8 @@
 //! far; between files it looks for cancellation.
 //!
 //! **What it starts from.** The session's own index when that is of
-//! the same root and source, else the cache of the root
+//! the same root, source and long-line threshold ([`found_by`]), else
+//! the cache of the root
 //! (`codeless_index::cache`), else nothing; nothing with `rebuild`.
 //! The cache is written when the walk is done and never by a cancelled
 //! job; a cache that cannot be written is not an error, the index is
@@ -70,7 +71,7 @@ pub(crate) struct Indexing {
 struct Installed {
     /// Canonical.
     root: PathBuf,
-    /// The id of the source that found the symbols.
+    /// What found the symbols: see [`found_by`].
     source: String,
     index: Arc<Index>,
 }
@@ -130,7 +131,7 @@ impl Indexing {
                 };
                 let (result, index) = plan.run(previous.as_ref(), worker)?;
                 *built.lock().unwrap_or_else(|e| e.into_inner()) = Some(Installed {
-                    source: source.id(),
+                    source: found_by(source.as_ref(), threshold),
                     index: Arc::new(index),
                     root,
                 });
@@ -148,22 +149,21 @@ impl Indexing {
     }
 
     /// The session's index of the tree at the canonical `root`; `None`
-    /// when it has none, or one of another root. With `read_cache`, a
-    /// session in which no `sym.index` has been started takes the
-    /// cache of the tree, when there is one, as its index: what
+    /// when it has none, or one of another root. With `read_cache`,
+    /// the long-line threshold in effect, a session in which no
+    /// `sym.index` has been started takes the cache of the tree, when
+    /// there is one made with that threshold, as its index: what
     /// `codeless run sym.search` answers from after another process
     /// indexed. The cache is read here, in the calling thread, once
     /// per root; a caller in a session with a main loop does not ask
     /// for it.
-    pub(crate) fn index(&mut self, root: &Path, read_cache: bool) -> Option<Arc<Index>> {
+    pub(crate) fn index(&mut self, root: &Path, read_cache: Option<usize>) -> Option<Arc<Index>> {
         if let Some(installed) = self.installed().filter(|installed| installed.root == root) {
             return Some(installed.index);
         }
-        if self.job.is_some() || !read_cache {
-            return None;
-        }
+        let threshold = read_cache.filter(|_| self.job.is_none())?;
         let cache_dir = self.cache_dir()?;
-        let source = self.source.get_or_init(load).id();
+        let source = found_by(self.source.get_or_init(load).as_ref(), threshold);
         let index = Arc::new(cache::load(&cache_dir, root, &source)?);
         *self.installed.lock().unwrap_or_else(|e| e.into_inner()) = Some(Installed {
             root: root.to_owned(),
@@ -172,6 +172,14 @@ impl Indexing {
         });
         Some(index)
     }
+}
+
+/// What an index is valid for, in a session and in the cache's
+/// header: the source that found the symbols, and the length from
+/// which a line was kept from it. An index found otherwise has other
+/// symbols, and nothing is taken from it.
+fn found_by(source: &dyn SymbolSource, threshold: usize) -> String {
+    format!("{}/long-line-{threshold}", source.id())
 }
 
 /// The symbol source of a session: the scope tier.
@@ -192,7 +200,7 @@ impl Plan<'_> {
     /// The worker: returns the job's result and the index. `previous`
     /// is the session's index when the job started.
     fn run(&self, previous: Option<&Installed>, worker: &Worker) -> Result<(Value, Index), Error> {
-        let id = self.source.id();
+        let id = found_by(self.source, self.threshold);
         let from_session = previous
             .filter(|installed| installed.root == self.root && installed.source == id)
             .map(|installed| installed.index.as_ref());

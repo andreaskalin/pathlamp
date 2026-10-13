@@ -221,10 +221,10 @@ fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
 
     // Reading a cache takes longer than a frame: only a session with
     // no loop to hold up does it here.
-    let may_read_cache = !jobs(context).has_loop();
+    let read_cache = (!jobs(context).has_loop()).then(|| long_line_threshold(context));
     let slot = indexing(context);
     let job = slot.job();
-    let index = slot.index(&root, may_read_cache);
+    let index = slot.index(&root, read_cache);
     if let Some(index) = &index {
         let matching = match p.matching {
             Matching::Exact => Match::Exact,
