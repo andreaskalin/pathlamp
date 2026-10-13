@@ -551,11 +551,17 @@ fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Definit
     let checked = checked(open, &root, candidates);
     let name = flat(&name);
     if checked.is_empty() {
-        return Err(
-            Error::not_found("sym.not_found", format!("no definition of `{name}`"))
-                .with_data("name", name.into())
-                .with_data("complete", found.complete.into()),
-        );
+        let message = if found.complete {
+            format!("no definition of `{name}`")
+        } else {
+            format!(
+                "no definition of `{name}` in the open documents, and the project is not \
+                 indexed yet"
+            )
+        };
+        return Err(Error::not_found("sym.not_found", message)
+            .with_data("name", name.into())
+            .with_data("complete", found.complete.into()));
     }
     // With no document there is nowhere to jump from: the result is
     // the answer.
