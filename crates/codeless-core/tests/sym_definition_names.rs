@@ -217,3 +217,22 @@ fn a_name_with_an_escape_and_a_bidi_control_is_listed_under_a_name_without_them(
     assert_clean("message", &json!(error.message()));
     assert_clean("data", error.data("name").unwrap());
 }
+
+#[test]
+fn a_name_not_found_says_whether_the_project_was_indexed() {
+    let scratch = Scratch::new("def-message");
+    let root = project(&scratch);
+    let mut session = scratch.session();
+    let before = session
+        .dispatch("sym.definition", json!({"name": "zzz"}))
+        .unwrap_err();
+    assert_eq!(
+        before.message(),
+        "no definition of `zzz` in the open documents, and the project is not indexed yet"
+    );
+    index_root(&mut session, &root);
+    let after = session
+        .dispatch("sym.definition", json!({"name": "zzz"}))
+        .unwrap_err();
+    assert_eq!(after.message(), "no definition of `zzz`");
+}
