@@ -886,17 +886,76 @@ file is not trusted; the index and open documents take the rules from
 one place; a rule file for a language codeless does not detect is
 reported and ignored).
 
+**2026-10-13, later** (Andreas ran demos in the afternoon, then
+away). Merged and ticked, each verified by the orchestrator:
+
+* **code 2 user-rules**: `<config>/rules/<language>.toml` replaces or
+  adds a rule file; one `RuleSet` in the configuration feeds the
+  highlighter and the index; `sym.rules`; a shipped `awk.toml`;
+  `config.reload` with changed rule files starts the highlighting job
+  again for the open source documents that had one (found in the
+  orchestrator's walk: the pane stayed stale). For Andreas:
+  `config.sources` has no failures (a broken rule file shows in
+  `config.reload`'s `failures` and at start-up); `sym.rules --raw`
+  prints JSON.
+* **tui 11 blank-rows** (P53, from the demo): every blank row is a
+  row to stand on and has one marked cell inside a selection; a
+  spacer (a blank the layout draws for no source line) yanks nothing.
+  After the merge `cursor_mode_property` failed on random seeds: its
+  model was from before P53 (fixed), and one real bug came out of it
+  (`V` on the blank under a heading, then `j` onto the first character
+  of the next line, selected nothing; fixed with a red test). All tui
+  property files pass at 3 000 cases. **Unexplained:** one run of
+  `mouse_select_property` died with SIGSEGV, no panic and no seed;
+  eight more runs at 3 000 cases passed. Watch for it.
+* **term 3 clipboard-in-a-multiplexer** (P51, from the demo): merged,
+  **not ticked: it waits for Andreas's real-chain check**. Inside
+  zellij, tmux or screen `auto` copies both ways (`osc52+native`): the
+  environment there says where the session was started, not where the
+  reader sits. Found at the demo: Andreas on his laptop, kitty to et to
+  a zellij started locally on the desktop, and `y` went to the
+  desktop's clipboard.
+
+**The demos (Andreas, 2026-10-13):** code 1 passed ("Wow!" for the
+CSV table) and what is built of code 2 passed ("Excellent!"; flat
+outline accepted for now, nested perhaps later). tui 11: the keys
+work in vi and emacs; yank went to the wrong machine (above); his
+rulings are P53. **To tick with him: code 1's milestone, and tui 11
+after he has seen blank-rows and yank work.** Decisions P51 to P53
+are in `docs/decisions.md`; another session took P54 and P55 (ext 2),
+so the next is P56. In the backlog: `FILE:LINE:COL` marks the column.
+The orchestrator's demo script was wrong twice: `--profile emacs` is
+a configuration profile (the key profile is `:keys.profile
+name=emacs`; story key-profile-option adds `keys.profile` and
+`--keys`), and the editorconfig fixture sets `tab_width` for `*.py`
+only.
+
+**For Andreas to decide or review** (taken alone on 2026-10-13):
+`osc52+native` as the name and the both-ways rule (P51); `--keys NAME`
+(P52); a selection by characters started on a spacer takes the first
+character of the block below (P53 is silent); `sym.search` has no
+upper bound on `limit`; a served session never reads the index cache
+in `sym.search`; the three error kinds of `sym.index`; the guard for
+a continuation row removed in contents-pane (a source line never
+wraps).
+
 **Next:**
 
-1. **code 2 in story order**: user-rules (in work on 2026-10-13,
-   branch `user-rules`, worktree `../codeless-wt/user-rules`; if the
-   branch exists and is not merged, read its log and the story's "As
-   built" first), goto-definition, find-references; symbols-in-prose
-   after nav 4. One at a time: all change `codeless-core`.
-2. **Milestone end of code 2**, when its stories are in: `cargo
+1. **code 2 goto-definition** (split roles; in work on 2026-10-13,
+   branch `goto-definition`, worktree `../codeless-wt/goto-definition`:
+   three red commits checked red, an Opus implementer on them; if the
+   branch is unmerged, read its log and the story's "As built"), then
+   find-references; symbols-in-prose after nav 4.
+2. **keys 3 key-profile-option** (3 pts, sonnet; not started: it
+   changes `codeless-core` as goto-definition does). Then keys 3 can
+   be ticked again.
+2a. **Milestone end of code 2**, when its stories are in: `cargo
    mutants` on the milestone's changed code, the demo from the
    milestone file.
-3. **Demos by Andreas**: tui 11 (from 2026-10-11: `v`, `w`, `v`,
+3. **Demos by Andreas**: the real-chain check of the clipboard (`y`
+   over et into the zellij started on the desktop, paste on the
+   laptop; and at the desk), blank rows in a selection; what follows
+   is the older script, mostly done on 2026-10-13: tui 11 (`v`, `w`, `v`,
    `e e e`, `y`; `V j j`; `f` and a character; `/` in the mode; to look
    at: a blank row inside a row selection is not marked, `j`/`k` stop
    on one of two blank rows above a heading, the cursor is invisible on
