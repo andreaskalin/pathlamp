@@ -1,0 +1,20 @@
+# rules/awk.toml: what a definition and a reference look like in the
+# scopes of the awk syntax. The format is described in `rust.toml`.
+#
+# The syntax gives a function's name in its definition and at a call the
+# same scope, `entity.name.function`: a definition is the name after
+# the word `function`, any other is a call. It also scopes a keyword
+# followed by a parenthesis (`if(`, `for(`, `while(`) as a call in some
+# versions, so those names are ignored.
+
+[[definition]]
+scope = "entity.name.function"
+kind = "function"
+after = ["function", "func"]
+
+[[reference]]
+scope = "entity.name.function"
+kind = "function"
+
+[ignore]
+names = ["if", "for", "while", "switch", "return", "print", "printf", "getline"]

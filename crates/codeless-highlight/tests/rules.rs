@@ -193,6 +193,7 @@ fn every_shipped_rule_file_parses_and_is_named_after_its_language() {
             "julia",
             "shell",
             "toml",
+            "awk",
         ]
     );
     for (language, text) in shipped_rule_files() {
