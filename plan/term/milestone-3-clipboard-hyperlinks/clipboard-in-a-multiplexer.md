@@ -112,6 +112,32 @@ session, and mostly works for anyone else's setup too.
   52 support; finding out from a pane which client is attached to
   the session (zellij has no query for it).
 
+* **As built (2026-10-13):** `Signals` reads `ZELLIJ`, `TMUX` and
+  `STY` (empty is unset); `resolve` returns a third `Mechanism`,
+  `Osc52Native`, inside a multiplexer when a display is set or the
+  platform is macOS or Windows, `Osc52` with no display on a Unix, and
+  is as it was outside one. `Policy::Osc52Native` parses and displays
+  as `osc52+native`; the option's description says so. `clip_commands`
+  has `Resolved::Osc52Native`: `fit` once, then OSC 52 under the
+  terminal lock, then the program, the two outcomes combined by the
+  pure `both_ways` into `Sent.failed` (`mechanism`, `kind`, `message`)
+  or, when both failed, the OSC 52 error with `data.native`. Decisions:
+  `Sent` is also the `clip.copy` schema, so `failed` shows in the
+  generated reference; the not-entered case under `codeless run` and
+  in a headless session is the story's (`failed` names `osc52`, and a
+  program found carries the copy). The property test of `resolve` is in
+  `codeless-platform` (proptest as a dev-dependency there, already in
+  the workspace); that explicit policies resolve to their own mechanism
+  is checked over all 128 combinations of the seven variables in
+  `clip_commands`' unit tests. The in-process "terminal entered" case
+  is covered on a PTY (`tests/clip_both.rs`) rather than by entering
+  the terminal inside a test process, which would write to its
+  standard output. `sel.yank` needed nothing: it returns what
+  `clip.copy` returns whole, so `failed` passes through. The native
+  leg's missing-program message still says a copy "uses one mechanism
+  and does not fall back"; as a `failed.message` it reads oddly but is
+  the message that leg has alone, as the story defines.
+
 ## Acceptance criteria
 
 - [ ] `resolve` as a pure function of a `Signals` value, a table:
