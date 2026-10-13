@@ -282,3 +282,12 @@ fn a_markdown_document_after_a_source_one_lists_its_headings() {
     viewer.ok("doc.open", json!({"path": other.to_str().unwrap()}));
     assert_eq!(names(&rows(&mut viewer)), ["▾ One", "Two"]);
 }
+
+#[test]
+fn block_motion_in_a_source_file_steps_blocks_not_definitions() {
+    let mut viewer = viewing(&[("notes.rs", "fn one() {}\n\n// a remark\n\nfn two() {}\n")]);
+    let defined = definitions(&mut viewer);
+    assert_eq!(defined, [("one".to_owned(), 1), ("two".to_owned(), 5)]);
+    viewer.ok("view.goto", json!({"target": "block", "direction": "next"}));
+    assert_eq!(line(&mut viewer), 3, "the remark is the next block");
+}
