@@ -3,11 +3,15 @@
 
 use std::sync::Arc;
 
+use codeless_model::{Document, DocumentKind};
+
 use super::keys;
+use super::open::Open;
 use crate::config_files::ConfigLoad;
-use crate::highlight::Highlights;
+use crate::highlight::{Highlights, symbol_source};
 use crate::index::Indexing;
 use crate::jobs::Jobs;
+use crate::symbols::Source as SymbolSource;
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_config::{OptionInfo, Source};
 use schemars::JsonSchema;
@@ -118,21 +122,57 @@ pub(crate) fn apply_rules(registry: &mut Registry) {
         .set_rules(rules);
 }
 
-/// The same after a reload: the jobs that began under the old rules
-/// are cancelled too.
+/// The same after a reload. When the files are not those that were in
+/// effect, the jobs that began under the old rules are cancelled, and
+/// the highlighting of each open `source` document that has symbol
+/// rules or lost its job is started again, as an outline would start
+/// it, so that `sym.upgraded` follows for each and every client
+/// refreshes by what it already does.
 fn renew_rules(ctx: &mut Context<'_, ConfigLoad>) {
     let rules = Arc::new(ctx.state_mut().rules.clone());
+    let threshold = ctx.state_mut().long_line_threshold();
     let stopped = ctx
         .other_state::<Highlights>()
-        .map(|highlights| highlights.set_rules(Arc::clone(&rules)))
-        .unwrap_or_default();
+        .and_then(|highlights| highlights.set_rules(Arc::clone(&rules)));
+    if let Some(indexing) = ctx.other_state::<Indexing>() {
+        indexing.set_rules(Arc::clone(&rules));
+    }
+    let Some(stopped) = stopped else {
+        return;
+    };
     if let Some(jobs) = ctx.other_state::<Jobs>() {
-        for job in stopped {
-            jobs.cancel(job);
+        for (_, job) in &stopped {
+            jobs.cancel(*job);
         }
     }
-    if let Some(indexing) = ctx.other_state::<Indexing>() {
-        indexing.set_rules(rules);
+    let documents: Vec<Document> = ctx
+        .other_state::<Open>()
+        .map(|open| {
+            open.documents()
+                .iter()
+                .filter(|document| document.kind == DocumentKind::Source)
+                .filter(|document| {
+                    symbol_source(document, &rules) == SymbolSource::Scopes
+                        || stopped.iter().any(|(path, _)| *path == document.path)
+                })
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    for document in documents {
+        let (path, revision) = (document.path.clone(), document.revision);
+        let Some(highlights) = ctx.other_state::<Highlights>() else {
+            return;
+        };
+        highlights.first_ask(&path, revision);
+        let plan = highlights.plan(document, threshold, None);
+        let Some(jobs) = ctx.other_state::<Jobs>() else {
+            return;
+        };
+        let (_, started) = plan.spawn(jobs);
+        if let Some(highlights) = ctx.other_state::<Highlights>() {
+            highlights.started(started);
+        }
     }
 }
 
@@ -237,8 +277,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the whole `user` keymap layer, and a problem in them is a \
              failure too; a key sequence half typed resolves against the \
              bindings it started with. The symbol rules (`rules/<language>.toml`) are read \
-             again: an open document's outline is empty until its \
-             highlighting job has run once more, and the index is of other \
+             again; when the files are not those in effect, each open \
+             source document's highlighting job is started again, so \
+             that its outline has the new rules once `sym.upgraded` is \
+             published (until then it is empty), and the index is of other \
              rules, so `sym.search` is not complete until `sym.index` has \
              run. Otherwise session state and open documents are untouched.",
         ),

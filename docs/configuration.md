@@ -739,10 +739,12 @@ is error 1001, `sym.no_rules`.
 A file that does not parse is reported with its path and line, in the
 start-up message and in the `failures` of `config.reload`, and the shipped
 file stays in effect; codeless never fails to start over a rule file.
-After `config.reload` the open documents' outlines are empty until their
-highlighting has run once more, and `sym.search` is not complete until
-`sym.index` has run again, since an index belongs to the rules that made
-it.
+After `config.reload` with a rule file changed, the highlighting of each
+open source document starts again by itself: its outline is empty until
+that job has finished (`sym.upgraded`), and then has the new rules.
+`sym.search` is not complete until `sym.index` has run again, since an
+index belongs to the rules that made it. A reload that changes no rule
+file does none of this.
 
 ## The symbol index and its cache
 

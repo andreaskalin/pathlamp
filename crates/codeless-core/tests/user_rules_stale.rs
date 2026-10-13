@@ -16,7 +16,7 @@ fn call(session: &mut Session, method: &str, params: Value) -> Value {
 }
 
 #[test]
-fn a_job_finished_but_not_collected_when_the_rules_are_renewed_stores_no_symbols() {
+fn a_job_finished_but_not_collected_when_the_rules_are_renewed_leaves_only_the_new_rules_symbols() {
     let dir = std::env::temp_dir().join(format!("codeless-rules-stale-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join("rules")).unwrap();
@@ -47,14 +47,27 @@ fn a_job_finished_but_not_collected_when_the_rules_are_renewed_stores_no_symbols
     )
     .unwrap();
     call(&mut session, "config.reload", json!({}));
+    let jobs = call(&mut session, "job.list", json!({}));
+    let started = jobs["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|j| j["command"] == "doc.highlight")
+        .last()
+        .unwrap()["job"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     session.collect_jobs();
+    session
+        .wait_job(&started, Some(Duration::from_secs(30)))
+        .unwrap();
     assert_eq!(
         events.try_iter().count(),
-        0,
-        "no sym.upgraded for the old rules"
+        1,
+        "sym.upgraded for the new rules only"
     );
-
-    let asked = call(&mut session, "sym.outline", json!({}));
-    assert_eq!(asked["complete"], false, "{asked}");
+    let outline = call(&mut session, "sym.outline", json!({}));
+    assert_eq!(outline["symbols"].as_array().unwrap().len(), 6, "{outline}");
     let _ = fs::remove_dir_all(&dir);
 }

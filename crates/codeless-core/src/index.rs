@@ -99,8 +99,12 @@ impl Indexing {
     /// when next needed, and its id is then another, so the index held
     /// is of another source and answers nothing.
     pub(crate) fn set_rules(&mut self, rules: Arc<RuleSet>) {
+        let same = self
+            .rules
+            .as_ref()
+            .is_some_and(|held| held.files() == rules.files());
         self.rules = Some(rules);
-        if !self.custom {
+        if !same && !self.custom {
             self.source = Arc::default();
         }
     }

@@ -219,20 +219,31 @@ impl Highlights {
         Arc::clone(&self.rules)
     }
 
-    /// Puts `rules` in effect: the highlighter is built again with them
-    /// when next needed, and the stored symbols and the record of what
-    /// an outline asked for are dropped, so that the next outline of an
-    /// open document starts its job. Stops the jobs running, which
-    /// began under the old rules; returns their numbers for the caller
-    /// to cancel in [`Jobs`], which also drops what a finished one has
-    /// not yet handed over.
-    pub(crate) fn set_rules(&mut self, rules: Arc<RuleSet>) -> Vec<u64> {
+    /// Puts `rules` in effect. Rules with the same files as those in
+    /// effect change nothing but where the files came from, and give
+    /// `None`. Otherwise the highlighter is built again with them when
+    /// next needed, the stored symbols and the record of what an
+    /// outline asked for are dropped, and the jobs running, which began
+    /// under the old rules, are stopped: `Some` of the documents they
+    /// were highlighting with their job numbers, for the caller to
+    /// cancel in [`Jobs`], which also drops what a finished one has not
+    /// yet handed over, and to start the highlighting of again.
+    pub(crate) fn set_rules(&mut self, rules: Arc<RuleSet>) -> Option<Vec<(String, u64)>> {
+        let same = self.rules.files() == rules.files();
         self.rules = rules;
+        if same {
+            return None;
+        }
         self.highlighter = Arc::default();
         self.symbols().clear();
         self.asked.clear();
         let paths: Vec<String> = self.running.keys().cloned().collect();
-        paths.iter().filter_map(|path| self.stop(path)).collect()
+        Some(
+            paths
+                .into_iter()
+                .filter_map(|path| Some((path.clone(), self.stop(&path)?)))
+                .collect(),
+        )
     }
 
     /// Plans the highlighting of `document`, nearest the 1-based

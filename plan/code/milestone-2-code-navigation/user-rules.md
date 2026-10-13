@@ -131,19 +131,30 @@ Against the code after symbol-index and outline-without-colour
   which the brief's file list did not name) and `sym.rules`. At
   start-up `Session::with_config` puts it in effect; `config.reload`
   reads the files again and does the same.
-* **What a reload does**: the highlighter is rebuilt on next use, the
-  stored symbols and the record of what an outline asked for are
-  dropped, and the running highlighting jobs are stopped and cancelled
-  (so a client's colour job for the viewport ends too; its next job is
-  the client's to start). The next `doc.outline` or `sym.outline` of an
-  open document starts a job as outline-without-colour does and
-  `sym.upgraded` follows. The index in the session keeps the id of the
-  source that made it; `Indexing::index` now compares it to the
-  current source's (with the long-line threshold) before answering, so
-  after a reload `sym.search` is `complete: false` until `sym.index`
-  has run, whose cache is of the old id: `cached: 0`. That check also
-  makes a changed `source.long_line_threshold` void the session's index
-  for `sym.search`, which only the cache and `sym.index` did before.
+* **What a reload does**: `Highlights::set_rules` compares the files
+  (language and text, not where they came from) with those in effect.
+  Unchanged: nothing is dropped, no job started, only the origin the
+  `sym.rules` reports is renewed. Changed: the highlighter is rebuilt
+  on next use, the stored symbols and the record of what an outline
+  asked for are dropped, the running highlighting jobs are stopped and
+  cancelled, and then `config.reload` (`commands/config.rs`,
+  `renew_rules`) starts the ordinary highlighting job again, with no
+  viewport, for each open `source` document that has symbol rules in
+  the new set or lost its job; that start counts as the document's
+  ask for its revision (`first_ask`). `sym.upgraded` follows when the
+  main loop collects each, so a pane or a script refreshes as it does
+  for any job (found in the terminal walkthrough: before this the pane
+  kept the old outline until something asked `doc.outline`). With
+  colour on a client's `tokens::refresh` finds spans arriving from the
+  reload's job and starts none: one job ends `done` after the reload
+  (`codeless-tui/tests/user_rules_reload.rs`, colour on and off). The
+  index in the session keeps the id of the source that made it;
+  `Indexing::index` now compares it to the current source's (with the
+  long-line threshold) before answering, so after a reload
+  `sym.search` is `complete: false` until `sym.index` has run, whose
+  cache is of the old id: `cached: 0`. That check also makes a changed
+  `source.long_line_threshold` void the session's index for
+  `sym.search`, which only the cache and `sym.index` did before.
 * **Which names a file can have**: the language id itself
   (`resolve_language(name)` giving an id equal to `name`), so `rs.toml`
   is "unknown language". A file with another extension than `.toml` is
@@ -188,8 +199,8 @@ Against the code after symbol-index and outline-without-colour
   shipped files gained `awk`.
 * **Limits**: a rule file for a language neither table names needs a
   rebuild (`highlighted-languages`); `rules/` is read at start-up and by
-  `config.reload` only, not watched; a client that paints colour has
-  its viewport job cancelled by a reload and starts another only when
-  its viewport changes or the outline is asked for; `sym.search` after a
+  `config.reload` only, not watched; the job a reload starts has no
+  viewport, so a colour client's tokens arrive from the top of the
+  document, not from where it is; `sym.search` after a
   reload answers `complete: false` and leaves the old index unused,
   also if the changed file was for a language the project has no file in.
