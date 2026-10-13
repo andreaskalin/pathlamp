@@ -16,6 +16,19 @@ through one command API. See `plan/README.md` for the project plan and
   has a key or a widget.
 * Read-only, always. Editing is a handoff to an external program.
 
+## Where things live, and what may refer to what
+
+* `docs/` holds stable documentation: it stays true and readable if
+  `plan/` is removed.
+* `plan/` holds planning and the execution of plans.
+* `untracked/` holds temporary working files. It is not in git, so a
+  clone or a worktree does not have it.
+
+References go one way only: `untracked/` may refer to `plan/`, and
+`plan/` may refer to `docs/`. Nothing tracked refers to a file under
+`untracked/` (say what it found in words, or move what matters into
+`docs/`), and `docs/` does not refer to `plan/`.
+
 ## Definition of Done
 
 A story is done when all of the following hold:
