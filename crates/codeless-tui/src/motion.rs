@@ -317,7 +317,6 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                         ));
                     };
                     let target = match outlined {
-                        Some(line) if Some(line) == view.cursor_source_line() => view.cursor,
                         Some(line) => first_layout_line(&view.layout, line),
                         None => {
                             let starts = match p.target {
