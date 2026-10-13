@@ -3,7 +3,8 @@
 //! job and `sym.search` answers from what the last one left.
 //!
 //! **The worker** walks the root by the ignore rules
-//! (`codeless_fs::walk`) and gives each file an entry. A file whose
+//! (`codeless_fs::walk_while`, which it stops when the job is
+//! cancelled) and gives each file an entry as the walk comes to it. A file whose
 //! modification time and size are those of the index it starts from is
 //! taken from it unread; any other is read, parsed as the viewer
 //! parses a source file, so that a line too long to highlight is
@@ -212,13 +213,16 @@ impl Plan<'_> {
 
         let mut index = Index::new();
         let (mut cached, mut symbols) = (0, 0);
-        let files = codeless_fs::walk(self.root, WalkOptions::default());
-        for (at, file) in files.iter().enumerate() {
+        let mut files = 0_usize;
+        let walk =
+            codeless_fs::walk_while(self.root, WalkOptions::default(), || !worker.is_cancelled());
+        for file in walk {
             cancelled(worker)?;
+            files += 1;
             let path = file.to_string_lossy();
             // A file that cannot be read now has no entry: the next
             // job tries it again.
-            let Ok(metadata) = fs::metadata(file) else {
+            let Ok(metadata) = fs::metadata(&file) else {
                 continue;
             };
             let stamp = Stamp::of(&metadata);
@@ -234,8 +238,8 @@ impl Plan<'_> {
             };
             symbols += entry.symbols.len();
             index.insert(&path, entry);
-            if (at + 1).is_multiple_of(PROGRESS_INTERVAL) {
-                worker.progress(json!({"files": at + 1, "symbols": symbols}));
+            if files.is_multiple_of(PROGRESS_INTERVAL) {
+                worker.progress(json!({"files": files, "symbols": symbols}));
             }
         }
         cancelled(worker)?;
@@ -248,7 +252,7 @@ impl Plan<'_> {
         }
         let result = json!({
             "root": self.root.to_string_lossy(),
-            "files": files.len(),
+            "files": files,
             "symbols": symbols,
             "cached": cached,
         });

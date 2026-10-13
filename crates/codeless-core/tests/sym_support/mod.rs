@@ -237,8 +237,8 @@ pub struct Instrumented {
     opened: Condvar,
     /// Raised when a text is asked for, held or not.
     asked: Condvar,
-    /// Run when the first text is asked for: the walk is done by
-    /// then, and the files after the first have not been read.
+    /// Run when the first text is asked for: the files after it have
+    /// not been read by then.
     at_first: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
