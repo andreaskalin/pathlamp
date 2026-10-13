@@ -121,9 +121,19 @@ a track when it earns a milestone. Each entry says why it waits.
   without entering the cursor mode. Waits for a way to show one place
   that is neither the cursor nor a selection; `view.cursor col=`
   would turn the column cursor on.
-* **A blank line above each group heading of the key sheet**, to set
-  the sections apart (Andreas, 2026-10-13, "not now"). The sheet is
-  no longer held to 80x24 (P56), so the rows are there to spend.
+* **The key sheet's titles all alike, and no header rule.** The sheet
+  is a markdown table, so the first group of each column reads as a
+  column heading and the others as sub-sections (Andreas,
+  2026-10-13). Three routes were looked at, with what each costs, in
+  `docs/research/key-sheet-layout.md`; the cheapest is a markdown
+  paragraph with hard breaks. With it or after it: **a blank line
+  above each group title** (Andreas, "not now"); the sheet is no
+  longer held to 80x24 (P56), so the rows are there to spend.
+* **Delimited files without a header line.** A CSV or TSV with no
+  header has its first record taken for one. Needs a way to say so, a
+  table without a header in the model, and column numbers as the
+  record view's labels (`docs/research/key-sheet-layout.md`, last
+  section). Andreas meets such files; not asked for yet.
 * **Multi-line regular expressions** in search.
 * **Two documents side by side.**
 * **Miller columns** as an alternative directory view.
