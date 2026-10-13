@@ -3,10 +3,7 @@
 
 use std::sync::OnceLock;
 
-use codeless_highlight::{
-    Highlighter, LanguageId, SyntectHighlighter, resolve_language, shipped_rule_files,
-    shipped_rules,
-};
+use codeless_highlight::{Highlighter, LanguageId, RuleSet, SyntectHighlighter, resolve_language};
 use codeless_model::{Location, Symbol};
 use codeless_text::TextStore;
 
@@ -32,6 +29,7 @@ pub struct ScopeSource {
     /// Loaded when the first text is put to the source: the id of a
     /// source that reads nothing costs no syntax set.
     highlighter: OnceLock<SyntectHighlighter>,
+    rules: RuleSet,
     /// The languages that have a rule file.
     covered: Vec<LanguageId>,
     id: String,
@@ -40,7 +38,13 @@ pub struct ScopeSource {
 impl ScopeSource {
     /// The source over the shipped rule files.
     pub fn shipped() -> Self {
-        let files = shipped_rule_files();
+        Self::with_rules(RuleSet::shipped())
+    }
+
+    /// The source over `rules`: the shipped files, or the user's over
+    /// them.
+    pub fn with_rules(rules: RuleSet) -> Self {
+        let files = rules.files();
         let texts = files
             .iter()
             .flat_map(|(language, text)| [language.as_bytes(), text.as_bytes()]);
@@ -55,6 +59,7 @@ impl ScopeSource {
                 env!("CARGO_PKG_VERSION"),
                 crate::hash(texts)
             ),
+            rules,
         }
     }
 }
@@ -71,7 +76,7 @@ impl SymbolSource for ScopeSource {
         let language = resolve_language(language).filter(|id| self.covered.contains(id))?;
         let highlighter = self
             .highlighter
-            .get_or_init(|| SyntectHighlighter::new().with_rules(shipped_rules()));
+            .get_or_init(|| SyntectHighlighter::new().with_rules(self.rules.rules()));
         let mut symbols = Vec::new();
         let mut state = None;
         let mut start = 0;

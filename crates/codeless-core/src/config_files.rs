@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use codeless_config::{FileLayer, Options, Source};
+use codeless_highlight::{RuleSet, resolve_language};
 use serde_json::json;
 
 /// One problem found while loading a configuration file.
@@ -61,6 +62,9 @@ pub struct ConfigLoad {
     /// The user file as read, for the `[keys.<context>]` tables the
     /// keymap takes from it once the commands are known.
     pub user_file: Option<UserFile>,
+    /// The symbol rules in effect: the shipped files, and the user's
+    /// `rules/<language>.toml` over them.
+    pub rules: RuleSet,
 }
 
 /// A configuration file and its text.
@@ -143,6 +147,62 @@ fn origin_issue(origin: &str, message: String) -> ConfigIssue {
     }
 }
 
+/// The shipped rule files with the user's over them: the files
+/// `rules/<language>.toml` of the directory `dir`, which each replace
+/// the file of their language or add one. A file that cannot be read,
+/// names no language or does not parse is an issue and is left out, so
+/// the shipped file stays in effect.
+fn load_rules(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> RuleSet {
+    let mut rules = RuleSet::shipped();
+    let Some(dir) = dir.map(|d| d.join("rules")) else {
+        return rules;
+    };
+    let mut files: Vec<PathBuf> = match fs::read_dir(&dir) {
+        Ok(entries) => entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "toml"))
+            .collect(),
+        Err(error) if error.kind() == ErrorKind::NotFound => return rules,
+        Err(error) => {
+            issues.push(ConfigIssue {
+                file: dir,
+                line: None,
+                message: error.to_string(),
+            });
+            return rules;
+        }
+    };
+    files.sort();
+    for path in files {
+        let issue = |line, message: String| ConfigIssue {
+            file: path.clone(),
+            line,
+            message,
+        };
+        let name = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or_default();
+        let Some(language) = resolve_language(name).filter(|id| id.as_str() == name) else {
+            issues.push(issue(
+                None,
+                format!("unknown language `{name}`: the file is ignored"),
+            ));
+            continue;
+        };
+        match fs::read_to_string(&path) {
+            Ok(text) => {
+                if let Err(error) = rules.replace(language, &path.to_string_lossy(), &text) {
+                    issues.push(issue(Some(error.line), error.kind.to_string()));
+                }
+            }
+            Err(error) => issues.push(issue(None, error.to_string())),
+        }
+    }
+    rules
+}
+
 fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\'])
 }
@@ -222,10 +282,12 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
             .set_from("profile", json!(spec.profiles), Source::CommandLine)
             .expect("a list of names is a valid profile option");
     }
+    let rules = load_rules(dir, &mut issues);
     ConfigLoad {
         options,
         issues,
         spec,
         user_file,
+        rules,
     }
 }

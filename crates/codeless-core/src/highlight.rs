@@ -55,13 +55,13 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use codeless_command::{Bus, Error, Registry};
 use codeless_highlight::{
-    CHECKPOINT_INTERVAL, Checkpointed, HighlightedLine, Highlighter, LanguageId,
-    SyntectHighlighter, chunk_lines, resolve_language, shipped_rule_files, shipped_rules,
-    viewport_order,
+    CHECKPOINT_INTERVAL, Checkpointed, HighlightedLine, Highlighter, LanguageId, RuleSet,
+    SyntectHighlighter, chunk_lines, resolve_language, viewport_order,
 };
 use codeless_model::{Block, BlockKind, Document, DocumentKind, Location, Symbol};
 use serde_json::{Value, json};
@@ -78,7 +78,12 @@ const COMMAND: &str = "doc.highlight";
 /// the job running for each document, and the symbols the finished
 /// jobs extracted.
 pub(crate) struct Highlights {
+    /// The symbol rules in effect, which the highlighter is built with.
+    rules: Arc<RuleSet>,
     highlighter: Arc<OnceLock<SyntectHighlighter>>,
+    /// Raised each time the rules change: a job that began under
+    /// other rules stores nothing when it is collected.
+    epoch: Arc<AtomicU64>,
     running: HashMap<String, Running>,
     /// Shared with the jobs' completion hooks, which run on the main
     /// thread as every other user of it does: the lock is never
@@ -111,9 +116,10 @@ struct Extracted {
     outline: Value,
 }
 
-/// The highlighter of a session: syntect with the shipped symbol rules.
-fn load() -> SyntectHighlighter {
-    SyntectHighlighter::new().with_rules(shipped_rules())
+/// The highlighter of a session: syntect with the symbol rules in
+/// effect.
+fn load(rules: &RuleSet) -> SyntectHighlighter {
+    SyntectHighlighter::new().with_rules(rules.rules())
 }
 
 /// Starts highlighting the code of the open document `path`
@@ -201,13 +207,36 @@ impl Highlights {
     /// The highlighting of a session that publishes on `bus`.
     pub(crate) fn new(bus: Bus) -> Self {
         Highlights {
+            rules: Arc::new(RuleSet::shipped()),
             highlighter: Arc::default(),
+            epoch: Arc::default(),
             running: HashMap::new(),
             symbols: Arc::default(),
             asked: HashMap::new(),
             hold: None,
             bus,
         }
+    }
+
+    /// The symbol rules in effect.
+    pub(crate) fn rules(&self) -> Arc<RuleSet> {
+        Arc::clone(&self.rules)
+    }
+
+    /// Puts `rules` in effect: the highlighter is built again with them
+    /// when next needed, and the stored symbols and the record of what
+    /// an outline asked for are dropped, so that the next outline of an
+    /// open document starts its job. Stops the jobs running, which
+    /// began under the old rules; returns their numbers for the caller
+    /// to cancel in [`Jobs`].
+    pub(crate) fn set_rules(&mut self, rules: Arc<RuleSet>) -> Vec<u64> {
+        self.rules = rules;
+        self.highlighter = Arc::default();
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        self.symbols().clear();
+        self.asked.clear();
+        let paths: Vec<String> = self.running.keys().cloned().collect();
+        paths.iter().filter_map(|path| self.stop(path)).collect()
     }
 
     /// Plans the highlighting of `document`, nearest the 1-based
@@ -223,6 +252,9 @@ impl Highlights {
     ) -> Plan {
         let stopped = self.stop(&document.path);
         let highlighter = Arc::clone(&self.highlighter);
+        let rules = Arc::clone(&self.rules);
+        let source = symbol_source(&document, &rules);
+        let epoch = (Arc::clone(&self.epoch), self.epoch.load(Ordering::SeqCst));
         let hold = self.hold.clone();
         let live = Arc::new(Mutex::new(true));
         let path = document.path.clone();
@@ -240,6 +272,9 @@ impl Highlights {
                 let Some(extracted) = extracted else {
                     return;
                 };
+                if epoch.0.load(Ordering::SeqCst) != epoch.1 {
+                    return;
+                }
                 symbols.lock().unwrap_or_else(|e| e.into_inner()).store(
                     &path,
                     revision,
@@ -262,11 +297,11 @@ impl Highlights {
                 if let Some(hold) = hold {
                     hold();
                 }
-                let highlighter = highlighter.get_or_init(load);
+                let highlighter = highlighter.get_or_init(|| load(&rules));
                 let (result, symbols) =
                     run(highlighter, &document, threshold, viewport, worker, &live)?;
                 if let Some(extracted) = extracted {
-                    let outline = Outline::complete(&symbols, symbol_source(&document));
+                    let outline = Outline::complete(&symbols, source);
                     *extracted.lock().unwrap_or_else(|e| e.into_inner()) = Some(Extracted {
                         symbols,
                         outline: serde_json::to_value(outline).expect("an outline serialises"),
@@ -358,7 +393,7 @@ impl Highlights {
     /// open: extracted here, in the calling thread, in one pass over
     /// the whole of it.
     pub(crate) fn extract(&self, document: &Document, threshold: usize) -> Outline {
-        let highlighter = self.highlighter.get_or_init(load);
+        let highlighter = self.highlighter.get_or_init(|| load(&self.rules));
         let mut symbols = Vec::new();
         let extracted: Result<usize, Error> =
             highlight_chunks(highlighter, document, threshold, None, |chunk| {
@@ -366,23 +401,18 @@ impl Highlights {
                 Ok(())
             });
         debug_assert!(extracted.is_ok(), "nothing cancels the pass");
-        Outline::complete(&symbols, symbol_source(document))
+        Outline::complete(&symbols, symbol_source(document, &self.rules))
     }
 }
 
 /// Which symbol source reads `document`: the scopes for a `source`
-/// document in a language with a rule file, none for any other.
-pub(crate) fn symbol_source(document: &Document) -> Source {
+/// document in a language `rules` has a file for, none for any other.
+pub(crate) fn symbol_source(document: &Document, rules: &RuleSet) -> Source {
     let language = match document.kind {
         DocumentKind::Source => document.language.as_deref().and_then(resolve_language),
         _ => None,
     };
-    let has_rules = |language| {
-        shipped_rule_files()
-            .iter()
-            .any(|(id, _)| resolve_language(id) == Some(language))
-    };
-    if language.is_some_and(has_rules) {
+    if language.is_some_and(|language| rules.has(language)) {
         Source::Scopes
     } else {
         Source::None

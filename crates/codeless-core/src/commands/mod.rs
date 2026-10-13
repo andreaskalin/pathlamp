@@ -23,6 +23,7 @@ mod session;
 mod sym;
 mod text;
 
+pub(crate) use config::apply_rules;
 pub use keys::{KeyFeed, Ran};
 pub(crate) use keys::{
     apply_user_file as apply_user_keys, contexts_mut, feed_key, key_timeout, pending,

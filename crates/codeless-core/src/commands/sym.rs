@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_highlight::resolve_language;
 use codeless_index::Match;
 use codeless_model::{Document, DocumentKind, Symbol, SymbolRole};
 use schemars::JsonSchema;
@@ -48,6 +49,7 @@ pub(super) enum Asked {
 /// and `1001 doc.no_current` without a path and a current document.
 pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Result<Asked, Error> {
     let threshold = long_line_threshold(context);
+    let rules = highlights(context).rules();
     let open = context.state_mut();
     let open_source = match path {
         None => Some(current(open)?),
@@ -58,7 +60,7 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
         (
             document.path.clone(),
             document.revision,
-            symbol_source(document),
+            symbol_source(document, &rules),
         )
     });
     Ok(match (open_source, path) {
@@ -107,6 +109,52 @@ fn highlights<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Highlights {
     context
         .other_state::<Highlights>()
         .expect("the highlighting slot is inserted at registration")
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct RulesParams {
+    /// The language, such as `rust`. Omitted: the current document's.
+    #[serde(default)]
+    language: Option<String>,
+}
+
+/// The rule file in effect for a language.
+#[derive(Serialize, JsonSchema)]
+struct RuleFile {
+    /// The language id the file is for.
+    language: &'static str,
+    /// `builtin`, or the path of the user's file.
+    source: String,
+    /// The file's text.
+    rules: String,
+}
+
+/// The rule file of the language `p` names, else of the current
+/// document: the user's over the shipped one.
+fn rule_file(context: &mut Context<'_, Open>, p: RulesParams) -> Result<RuleFile, Error> {
+    let name = match p.language {
+        Some(name) => name,
+        None => context
+            .state_mut()
+            .current()
+            .and_then(|document| document.language.clone())
+            .unwrap_or_default(),
+    };
+    let rules = highlights(context).rules();
+    let language = resolve_language(&name).filter(|language| rules.has(*language));
+    let (Some(language), Some(text)) = (language, language.and_then(|l| rules.text(l))) else {
+        return Err(
+            Error::not_found("sym.no_rules", format!("no symbol rules for `{name}`"))
+                .with_data("language", name.into()),
+        );
+    };
+    Ok(RuleFile {
+        language: language.as_str(),
+        source: rules
+            .origin(language)
+            .map_or_else(|| "builtin".to_owned(), str::to_owned),
+        rules: text.to_owned(),
+    })
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -247,10 +295,11 @@ fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
 
     // Reading a cache takes longer than a frame: only a session with
     // no loop to hold up does it here.
-    let read_cache = (!jobs(context).has_loop()).then(|| long_line_threshold(context));
+    let read_cache = !jobs(context).has_loop();
+    let threshold = long_line_threshold(context);
     let slot = indexing(context);
     let job = slot.job();
-    let index = slot.index(&root, read_cache);
+    let index = slot.index(&root, threshold, read_cache);
     if let Some(index) = &index {
         let matching = match p.matching {
             Matching::Exact => Match::Exact,
@@ -339,6 +388,22 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              its `sym.index` job. Nothing matching is an empty list.",
         ),
         |context: &mut Context<'_, Open>, p: SearchParams| Ok::<_, Error>(search(context, &p)),
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "sym.rules",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Returns the symbol rule file in effect for `language` (such \
+             as `rust`; omitted: the language of the current document): \
+             its `language`, its `source`, which is `builtin` for a file \
+             shipped with codeless and the path of the file for one the \
+             user wrote in `<config>/rules/<language>.toml`, and its text \
+             as `rules`. A user's file replaces the shipped one whole. A \
+             language without a rule file anywhere is 1001, \
+             `sym.no_rules`.",
+        ),
+        |context: &mut Context<'_, Open>, p: RulesParams| rule_file(context, p),
     )?;
     registry.register_with_context(
         CommandSpec::new(

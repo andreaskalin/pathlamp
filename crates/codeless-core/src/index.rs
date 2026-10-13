@@ -41,6 +41,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use codeless_command::Error;
 use codeless_fs::WalkOptions;
+use codeless_highlight::RuleSet;
 use codeless_index::{FileEntry, Index, ScopeSource, Stamp, SymbolSource, cache, located};
 use codeless_model::{Document, Symbol};
 use codeless_text::TextStore;
@@ -59,6 +60,11 @@ pub(crate) struct Indexing {
     /// `None` until asked for or set: the user's cache directory.
     cache_dir: Option<Option<PathBuf>>,
     source: Arc<OnceLock<Arc<dyn SymbolSource>>>,
+    /// The symbol rules the scope tier reads with; `None`: the shipped.
+    rules: Option<Arc<RuleSet>>,
+    /// Whether `source` was set with [`set_source`](Indexing::set_source)
+    /// and so stays when the rules change.
+    custom: bool,
     /// Shared with the jobs' completion hooks, which run on the main
     /// thread as every other user of it does: the lock is never
     /// contended.
@@ -86,6 +92,22 @@ impl Indexing {
     /// Sets the source that reads the files.
     pub(crate) fn set_source(&mut self, source: Arc<dyn SymbolSource>) {
         self.source = Arc::new(OnceLock::from(source));
+        self.custom = true;
+    }
+
+    /// Puts `rules` in effect: the scope tier is built again with them
+    /// when next needed, and its id is then another, so the index held
+    /// is of another source and answers nothing.
+    pub(crate) fn set_rules(&mut self, rules: Arc<RuleSet>) {
+        self.rules = Some(rules);
+        if !self.custom {
+            self.source = Arc::default();
+        }
+    }
+
+    fn loader(&self) -> impl FnOnce() -> Arc<dyn SymbolSource> + use<> {
+        let rules = self.rules.clone();
+        move || load(rules.as_deref())
     }
 
     fn cache_dir(&mut self) -> Option<PathBuf> {
@@ -117,6 +139,7 @@ impl Indexing {
     pub(crate) fn plan(&mut self, root: PathBuf, rebuild: bool, threshold: usize) -> (Work, Done) {
         let cache_dir = self.cache_dir();
         let source = Arc::clone(&self.source);
+        let load = self.loader();
         let previous = self.installed().filter(|_| !rebuild);
         let built: Arc<Mutex<Option<Installed>>> = Arc::default();
         let work = {
@@ -150,21 +173,33 @@ impl Indexing {
     }
 
     /// The session's index of the tree at the canonical `root`; `None`
-    /// when it has none, or one of another root. With `read_cache`,
-    /// the long-line threshold in effect, a session in which no
-    /// `sym.index` has been started takes the cache of the tree, when
-    /// there is one made with that threshold, as its index: what
+    /// when it has none, or one of another root, or one found by
+    /// another source (other rules) or with another long-line
+    /// `threshold` ([`found_by`]). With `read_cache`, a session in
+    /// which no `sym.index` has been started takes the cache of the
+    /// tree, when there is one made by the same, as its index: what
     /// `codeless run sym.search` answers from after another process
     /// indexed. The cache is read here, in the calling thread, once
     /// per root; a caller in a session with a main loop does not ask
     /// for it.
-    pub(crate) fn index(&mut self, root: &Path, read_cache: Option<usize>) -> Option<Arc<Index>> {
-        if let Some(installed) = self.installed().filter(|installed| installed.root == root) {
+    pub(crate) fn index(
+        &mut self,
+        root: &Path,
+        threshold: usize,
+        read_cache: bool,
+    ) -> Option<Arc<Index>> {
+        let load = self.loader();
+        let source = found_by(self.source.get_or_init(load).as_ref(), threshold);
+        if let Some(installed) = self
+            .installed()
+            .filter(|installed| installed.root == root && installed.source == source)
+        {
             return Some(installed.index);
         }
-        let threshold = read_cache.filter(|_| self.job.is_none())?;
+        if !read_cache || self.job.is_some() {
+            return None;
+        }
         let cache_dir = self.cache_dir()?;
-        let source = found_by(self.source.get_or_init(load).as_ref(), threshold);
         let index = Arc::new(cache::load(&cache_dir, root, &source)?);
         *self.installed.lock().unwrap_or_else(|e| e.into_inner()) = Some(Installed {
             root: root.to_owned(),
@@ -183,9 +218,12 @@ fn found_by(source: &dyn SymbolSource, threshold: usize) -> String {
     format!("{}/long-line-{threshold}", source.id())
 }
 
-/// The symbol source of a session: the scope tier.
-fn load() -> Arc<dyn SymbolSource> {
-    Arc::new(ScopeSource::shipped())
+/// The symbol source of a session: the scope tier over `rules`, the
+/// shipped ones without.
+fn load(rules: Option<&RuleSet>) -> Arc<dyn SymbolSource> {
+    Arc::new(rules.map_or_else(ScopeSource::shipped, |rules| {
+        ScopeSource::with_rules(rules.clone())
+    }))
 }
 
 /// What one job indexes, and how.

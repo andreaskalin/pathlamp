@@ -33,6 +33,11 @@ impl Symbols {
         (*stored == revision).then_some(symbols.as_slice())
     }
 
+    /// Drops every entry: the rules they were extracted by changed.
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
     /// Drops the entry of the document at `path`, which was closed.
     pub(crate) fn forget(&mut self, path: &str) {
         self.entries.remove(path);

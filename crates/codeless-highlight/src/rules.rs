@@ -97,8 +97,13 @@ pub struct RuleError {
 
 impl fmt::Display for RuleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}, line {}: ", self.file, self.line)?;
-        match &self.kind {
+        write!(f, "{}, line {}: {}", self.file, self.line, self.kind)
+    }
+}
+
+impl fmt::Display for RuleErrorKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
             RuleErrorKind::Syntax(e) => write!(f, "invalid TOML: {e}"),
             RuleErrorKind::UnknownKey(key) => write!(f, "unknown key `{key}`"),
             RuleErrorKind::UnknownKind(kind) => write!(f, "unknown kind `{kind}`"),

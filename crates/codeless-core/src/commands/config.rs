@@ -1,8 +1,13 @@
 //! `config.*`: the options registry of `codeless-config`, held as a state
 //! slot. `config.set` changes a value for the running session only.
 
+use std::sync::Arc;
+
 use super::keys;
 use crate::config_files::ConfigLoad;
+use crate::highlight::Highlights;
+use crate::index::Indexing;
+use crate::jobs::Jobs;
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_config::{OptionInfo, Source};
 use schemars::JsonSchema;
@@ -91,6 +96,44 @@ struct Failure {
 #[derive(Serialize, JsonSchema)]
 struct ReloadResult {
     failures: Vec<Failure>,
+}
+
+/// Puts the symbol rules the configuration holds in effect at start-up,
+/// for the highlighting of open documents and for the index.
+pub(crate) fn apply_rules(registry: &mut Registry) {
+    let rules = Arc::new(
+        registry
+            .state::<ConfigLoad>()
+            .expect("the configuration slot is inserted at registration")
+            .rules
+            .clone(),
+    );
+    registry
+        .state_mut::<Highlights>()
+        .expect("the highlighting slot is inserted at registration")
+        .set_rules(Arc::clone(&rules));
+    registry
+        .state_mut::<Indexing>()
+        .expect("the indexing slot is inserted at registration")
+        .set_rules(rules);
+}
+
+/// The same after a reload: the jobs that began under the old rules
+/// are cancelled too.
+fn renew_rules(ctx: &mut Context<'_, ConfigLoad>) {
+    let rules = Arc::new(ctx.state_mut().rules.clone());
+    let stopped = ctx
+        .other_state::<Highlights>()
+        .map(|highlights| highlights.set_rules(Arc::clone(&rules)))
+        .unwrap_or_default();
+    if let Some(jobs) = ctx.other_state::<Jobs>() {
+        for job in stopped {
+            jobs.cancel(job);
+        }
+    }
+    if let Some(indexing) = ctx.other_state::<Indexing>() {
+        indexing.set_rules(rules);
+    }
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
@@ -193,11 +236,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              validly. The `[keys.<context>]` tables of the user file replace \
              the whole `user` keymap layer, and a problem in them is a \
              failure too; a key sequence half typed resolves against the \
-             bindings it started with. Session state and open documents are \
-             untouched.",
+             bindings it started with. The symbol rules (`rules/<language>.toml`) are read \
+             again: an open document's outline is empty until its \
+             highlighting job has run once more, and the index is of other \
+             rules, so `sym.search` is not complete until `sym.index` has \
+             run. Otherwise session state and open documents are untouched.",
         ),
         |ctx: &mut Context<'_, ConfigLoad>, _: NoParams| {
             keys::reload_user_file(ctx);
+            renew_rules(ctx);
             Ok::<ReloadResult, Error>(ReloadResult {
                 failures: ctx
                     .state_mut()

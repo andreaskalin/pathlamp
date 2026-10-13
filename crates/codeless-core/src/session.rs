@@ -51,6 +51,7 @@ impl Session {
             .state_mut::<ConfigLoad>()
             .expect("the configuration slot is inserted at registration") = config;
         commands::apply_user_keys(&mut session.registry);
+        commands::apply_rules(&mut session.registry);
         session
     }
 
