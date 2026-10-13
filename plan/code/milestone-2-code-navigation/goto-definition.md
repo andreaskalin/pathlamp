@@ -85,39 +85,39 @@ Against symbol-index as built (orchestrator):
 
 ## Acceptance criteria
 
-- [ ] On the fixture project of `symbol-index`, indexed, `codeless ctl
+- [x] On the fixture project of `symbol-index`, indexed, `codeless ctl
       sym.definition name=unique_fn` (one definition) returns
       `followed: true` and one candidate; the session is at its
       location, and `nav.back` returns to where it was.
-- [ ] `sym.definition name=dispatch` (two definitions in different
+- [x] `sym.definition name=dispatch` (two definitions in different
       directories, the current document in one of them) returns both,
       the one in the current document's directory first, `followed:
       false`; the current document is now `results:sym.definition:
       dispatch` with two lines; `view.follow` on the first line jumps
       to that definition; `nav.back` twice is back at the start.
-- [ ] With the cursor (`nav.update offset=`) on a call of `dispatch`
+- [x] With the cursor (`nav.update offset=`) on a call of `dispatch`
       in the open fixture, `sym.definition` with no parameters names
       `dispatch`; on whitespace it is 1002 `sym.no_identifier`;
       `name=zzz` is 1001 `sym.not_found` with `complete: true` in
       `data`.
-- [ ] `codeless run sym.definition name=dispatch` in the fixture
+- [x] `codeless run sym.definition name=dispatch` in the fixture
       project with a cache returns both candidates, by path then
       position, `followed: false`, and opens nothing (no session
       document to jump in; the result is the answer).
-- [ ] In a fresh headless session with no index, `sym.definition
+- [x] In a fresh headless session with no index, `sym.definition
       name=dispatch` on an open fixture answers from the open document
       with `complete: false`, and `job.list` shows a `sym.index` job
       running afterwards; after `sym.finished`, the same call has
       `complete: true` and both candidates.
-- [ ] `keys.feed keys="g d"` in vi (and the emacs and less keys)
+- [x] `keys.feed keys="g d"` in vi (and the emacs and less keys)
       dispatches `sym.definition`; `keys.lint` passes; the help sheet
       lists "go to definition".
-- [ ] With a hand-written cache that holds a candidate outside the
+- [x] With a hand-written cache that holds a candidate outside the
       root, one beyond its file's end and one whose name has an escape
       character, `codeless run sym.definition` returns none of the
       first two, and no output or document id carries the raw
       character.
-- [ ] Property test: for any set of candidates with random paths and
+- [x] Property test: for any set of candidates with random paths and
       positions and any current file, the ranking puts every
       same-file candidate before every same-directory one, those
       before the rest, and is a total order (sorting twice gives the
@@ -281,3 +281,15 @@ Against symbol-index as built (orchestrator):
   * A project of fewer than fifty files never shows `indexing…`.
   * `q` on the list quits; back is `H` (vi), `l` (emacs).
   * `enter` follows the focused link (`tab`), not the cursor line.
+* **Verified by the orchestrator** (2026-10-13): red check 7 of 7,
+  `cargo xtask ci`, the tui property files `cursor_mode`,
+  `column_cursor`, `column_motions` and `selection` at 3 000 cases,
+  stress 10 of 10, and a walk in `tmux` with the branch's release
+  build (vi: `v`, `w` onto `asked`, `g d` says not indexed yet, again
+  after a few seconds lists two definitions, `tab` `enter` follows,
+  `H` twice returns; less: `esc v`, `w`, `t` the same list).
+  **Mutants on the diff were not finished**: 87 found, 6 tested when
+  the session ended (5 caught, 1 missed: `Indexing::job_of` replaced
+  by `Some(1)`, `crates/codeless-core/src/index.rs`). They are owed:
+  run them at the milestone's end at the latest.
+

@@ -956,28 +956,25 @@ runbook; twenty crates, a token for the first publish, about 45
 minutes of his time and two and a half hours of rate-limit waiting).
 All `codeless*` names were free on crates.io that day.
 
-**code 2 goto-definition is built on its branch and was in the
-orchestrator's verification when the session ended**: branch
-`goto-definition`, worktree `../codeless-wt/goto-definition`, rebased
-on `main` (31 commits; split roles, the given tests corrected twice by
-ruling). The implementer's own runs were green (stress 10 of 10) but
-for `cursor_mode_property`, which was fixed on `main` since. What it
-does and what was ruled is in the story's "As built": `sym.definition`
-with ranking, `g d` (vi), `D` and `alt-.` (emacs), `t` (less), the
-status line's `indexing…`, the client reporting the column cursor's
-offset with `nav.update` (so a search in the cursor mode now starts at
-the cursor's character), and what a cache file says is not trusted.
-**If the branch is not merged: run on it, in this order,** `cargo
-xtask red main..goto-definition`, `cargo xtask ci`, the tui property
-files at `PROPTEST_CASES=3000`, `cargo xtask stress`, mutants on the
-diff, and a walk in `tmux` (`v`, `w` onto a call, `g d`; a name with
-several definitions; `tab`, `enter`, `H`; the less profile with `esc
-v` and `t`); then merge, tick, and correct nothing else.
+**code 2 goto-definition is merged and ticked** (split roles; the
+given tests corrected twice by ruling; verified by the orchestrator:
+red check 7 of 7, `cargo xtask ci`, four tui property files at 3 000
+cases, stress 10 of 10, a walk in `tmux` in vi and less).
+`sym.definition` with ranking, `g d` (vi), `D` and `alt-.` (emacs),
+`t` (less, in its cursor mode too), the status line's `indexing…`,
+and the client reporting the column cursor's offset with `nav.update`
+(so a search in the cursor mode now starts at the cursor's
+character). What a cache file says is not trusted. **Owed: mutants on
+its diff** (87 found, 6 tested when the session ended, one missed:
+`Indexing::job_of` replaced by `Some(1)`); the story's "As built"
+says so. In the first session of a project `g d` answers "not indexed
+yet" and has to be pressed again when `indexing…` is gone.
 
 **Next:**
 
-1. **code 2 goto-definition**: finish the verification above if it
-   is not merged. Then a small story to write (Fable) and build:
+1. **code 2**: the mutants owed on goto-definition's diff (`git diff
+   2ce061d..<the merge> -- crates`, or at the milestone's end). Then a
+   small story to write (Fable) and build:
    **the client asks again by itself when the index it started has
    finished** (P56, point 3), unless a key was pressed meanwhile; and
    **find-references** (`g r`; it adds the 48th entry to the vi sheet,
