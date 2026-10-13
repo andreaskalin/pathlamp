@@ -4,10 +4,10 @@
 # `f`, `y`, `g` keep their less meaning here (page forward, line up,
 # go to line 1; with a count, go to line N), the opposite choice from the
 # vi and emacs profiles. `t` (less: the next tag) goes to the definition
-# of the name at the cursor, in the document only: in the cursor mode
-# `t <char>` is the till motion, the innermost context wins (P48), and
-# go to definition has no key there. `v` (editor) and `T` (the previous
-# tag) are left unbound until the commands exist. `esc u` clears the search
+# of the name at the cursor, also in the cursor mode, where the cursor
+# is exactly on a name: that mode has no till motion here (`f <char>`
+# and `h` do it), since `t` and `T` are less's tag keys. `v` (editor)
+# and `T` (the previous tag) are left unbound until the commands exist. `esc u` clears the search
 # highlight and `esc v` enters the cursor mode; they are the only
 # esc-prefixed sequences, and a lone `esc` does nothing in the document.
 # `ctrl-z` has no bare key: the command prompt (`:`) is its unmodified
@@ -78,7 +78,7 @@ dir = [
 # The cursor mode (`view.column`, P45): the column cursor is on and its
 # keys move it by characters, words and rows (`j`, `k` and the arrows:
 # the cursor moves and the text stays, P48), to the ends of the row and
-# to a character typed after `f`, `F`, `t` or `T`. `v` or `space`
+# to a character typed after `f` or `F`. `v` or `space`
 # anchors a selection there and `V` one of whole rows, the same keys
 # extend it, `y` or `enter` copies it and leaves the mode, `esc` or `q`
 # leaves it. `0` is the row's start unless a count is being typed. The
@@ -101,8 +101,6 @@ cursor = [
     ["$", "view.goto target=line_end"],
     ["f <char>", "view.goto target=find value={char} direction=next"],
     ["F <char>", "view.goto target=find value={char} direction=prev"],
-    ["t <char>", "view.goto target=till value={char} direction=next"],
-    ["T <char>", "view.goto target=till value={char} direction=prev"],
     ["v", "sel.start mode=char"],
     ["space", "sel.start mode=char"],
     ["V", "sel.start mode=line"],
