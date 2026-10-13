@@ -297,12 +297,7 @@ fn the_pane_lists_the_definitions_of_a_job_collected_before_any_command_ran() {
     let mut viewer = fixture();
     let session = viewer.view.session_mut();
     let jobs = session.dispatch("job.list", json!({})).unwrap();
-    // The last: the viewer's own job, which replaced the one its
-    // first outline started.
-    let job = jobs["jobs"].as_array().unwrap().last().unwrap()["job"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let job = jobs["jobs"][0]["job"].as_str().unwrap().to_owned();
     session
         .wait_job(&job, Some(Duration::from_secs(60)))
         .unwrap();
