@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use codeless_config::{FileLayer, Options, Source};
 use codeless_highlight::{RuleSet, resolve_language};
+use codeless_keymap::PROFILE_NAMES;
 use serde_json::json;
 
 /// One problem found while loading a configuration file.
@@ -248,10 +249,15 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
                 if path.is_file() {
                     apply_file(&mut options, &path, FileLayer::Profile, &mut issues);
                 } else {
+                    let hint = if PROFILE_NAMES.contains(&name.as_str()) {
+                        format!(" (for the key profile use `--keys {name}`)")
+                    } else {
+                        String::new()
+                    };
                     issues.push(ConfigIssue {
                         file: path,
                         line: None,
-                        message: format!("profile `{name}` not found"),
+                        message: format!("profile `{name}` not found{hint}"),
                     });
                 }
             }

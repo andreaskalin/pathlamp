@@ -59,9 +59,10 @@ struct Cli {
     #[arg(long, global = true, value_name = "PATH")]
     config: Option<std::path::PathBuf>,
 
-    /// Layer the profile NAME (`profiles/NAME.toml` in the configuration
-    /// directory) over the base file; repeat to layer several, later
-    /// winning. Replaces the `profile` setting.
+    /// Layer the configuration profile NAME (`profiles/NAME.toml` in the
+    /// configuration directory) over the base file; repeat to layer
+    /// several, later winning. Replaces the `profile` setting. This is
+    /// not a key profile: for the key bindings use `--keys`.
     #[arg(long, global = true, value_name = "NAME")]
     profile: Vec<String>,
     /// Set the option NAME to VALUE, over the file and `$CODELESS`
@@ -69,6 +70,9 @@ struct Cli {
     /// for several.
     #[arg(long, global = true, value_name = "NAME=VALUE")]
     set: Vec<String>,
+    /// The key profile: vi, emacs or less (`keys.profile`)
+    #[arg(long, value_name = "NAME", value_enum)]
+    keys: Option<KeysProfile>,
     /// Mouse reporting in the viewer: auto or never (`term.mouse`)
     #[arg(long, value_name = "WHEN", value_enum, hide_possible_values = true)]
     mouse: Option<MouseWhen>,
@@ -88,6 +92,28 @@ struct Cli {
     /// `codeless render FILE`, and the place is ignored.
     #[arg(value_name = "[+LINE | +/PATTERN] FILE[:LINE[:COL]]")]
     file: Vec<String>,
+}
+
+/// The values of `--keys`, the names of the shipped key profiles, those
+/// of the option `keys.profile`. `--keys=NAME` is short for
+/// `--set keys.profile=NAME`, and wins over it.
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum KeysProfile {
+    Vi,
+    Emacs,
+    Less,
+}
+
+impl KeysProfile {
+    /// The `--set` assignment it stands for.
+    fn assignment(self) -> String {
+        let name = match self {
+            KeysProfile::Vi => "vi",
+            KeysProfile::Emacs => "emacs",
+            KeysProfile::Less => "less",
+        };
+        format!("keys.profile={name}")
+    }
 }
 
 /// The values of `--mouse`, those of the option `term.mouse`: auto
@@ -250,12 +276,14 @@ fn main() -> ExitCode {
         config,
         profile,
         mut set,
+        keys,
         mouse,
         no_socket,
         session,
         mode,
         file,
     } = cli;
+    set.extend(keys.map(KeysProfile::assignment));
     set.extend(mouse.map(MouseWhen::assignment));
     if let Some(config) = config {
         term_commands::set_config_flag(config);
