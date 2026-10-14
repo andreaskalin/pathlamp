@@ -970,39 +970,70 @@ its diff** (87 found, 6 tested when the session ended, one missed:
 says so. In the first session of a project `g d` answers "not indexed
 yet" and has to be pressed again when `indexing…` is gone.
 
+**2026-10-14** (Andreas away). Merged and ticked, each verified by the
+orchestrator (red check, `cargo xtask ci`, mutants on the diff, a walk
+in `tmux` with the branch's release build):
+
+* **goto-definition's owed mutants**: 87, 73 caught, 10 unviable, 3
+  timeouts, 1 missed (`Indexing::job_of` as `Some(1)`), now caught by
+  a unit test in `crates/codeless-core/src/index.rs`.
+* **keys 3 key-profile-option** (P52): option `keys.profile`, `--keys
+  NAME` (before the subcommand, as `--mouse`), `keys.profile name=`
+  sets the option, `config.set` and `config.reload` swap the profile;
+  `--profile`'s help and its not-found issue point to `--keys`. The
+  viewer was checked in `tmux` (`--keys emacs`, `ctrl-v` pages).
+  Mutants: 22, none missed. **keys 3 is ticked again.**
+* **code 2 find-references**: `sym.references` (`name`, `complete`,
+  `document`), always a `results` document; vi `g r`, emacs `R` and
+  `alt-,`, less `T` (also in its contents, directory and results
+  contexts, by fall-through). The vi sheet: at 80x24 `T show
+  contents` and `w next pane` are below the first screen, at 80x26
+  none; the sheet's 48 entries are its budget (P56). Mutants: 13, none
+  missed. **For Andreas:** asked from a results document, both
+  `sym.definition` and `sym.references` take the working directory's
+  project as the root (`default_root` of a results path), not the
+  project of the file the list came from; a small story if wanted.
+* **Written**: code 2 reask-after-indexing (Fable, 3 pts, split
+  roles; no contract change; its design choices are listed in the
+  story and below), and markdown 3 cell-width-by-grapheme (2 pts,
+  split roles), found when `anything_lays_out_validly` failed on a
+  random seed: a table cell of a letter and a spacing mark (`ᤳ𑶓`) is
+  padded one column too wide, so a row's end maps beyond its line.
+  Older than today's work; it reopens markdown 3. The story's first
+  diagnosis (`width_of` sums characters) was wrong: `width_of` is by
+  grapheme; the cause is in the table's units.
+
+For Andreas to review (reask-after-indexing, taken by Fable): any
+answer given unindexed is asked again, list or follow; a 1001 is not;
+any key or mouse gesture drops the re-ask, a resize does not; a
+script's move prevents it through the session's location, a script's
+scroll does not; a failed job shows its error, a cancelled one
+nothing; messages `indexed: N definitions` and the like.
+
 **Next:**
 
-1. **code 2**: the mutants owed on goto-definition's diff (`git diff
-   2ce061d..<the merge> -- crates`, or at the milestone's end). Then a
-   small story to write (Fable) and build:
-   **the client asks again by itself when the index it started has
-   finished** (P56, point 3), unless a key was pressed meanwhile; and
-   **find-references** (`g r`; it adds the 48th entry to the vi sheet,
-   which is the sheet's budget: the next key after it needs a
-   decision). symbols-in-prose after nav 4.
-2. **keys 3 key-profile-option** (3 pts, sonnet; not started). Then
-   keys 3 can be ticked again.
-2a. **Milestone end of code 2**, when its stories are in: `cargo
-   mutants` on the milestone's changed code, the demo from the
-   milestone file.
+1. **code 2**: reask-after-indexing (split roles: red tests written
+   by one agent, checked red, then an implementer; `cargo xtask
+   stress` before the merge, it touches the main loop), then
+   symbols-in-prose after nav 4. Milestone end: mutants on code 2's
+   changed code, the demo from the milestone file.
+2. **markdown 3 cell-width-by-grapheme** (split roles), then markdown
+   3 ticked again; the layout property tests at `PROPTEST_CASES=3000`
+   before the merge.
 2b. **release 2 publishable-workspace**, when Andreas says go.
 3. **Demos by Andreas**: the real-chain check of the clipboard (`y`
    over et into the zellij started on the desktop, paste on the
-   laptop; and at the desk), blank rows in a selection; what follows
-   is the older script, mostly done on 2026-10-13: tui 11 (`v`, `w`, `v`,
-   `e e e`, `y`; `V j j`; `f` and a character; `/` in the mode; to look
-   at: a blank row inside a row selection is not marked, `j`/`k` stop
-   on one of two blank rows above a heading, the cursor is invisible on
-   a frame row or a rule, on a reversed cell it differs only by bold),
-   then tui 11 and phase 3 are done; and code 1 (`codeless
-   crates/codeless-text/src/lib.rs`, `codeless +120 FILE`, `codeless
-   FILE:120:5`, a `.csv`, a Go file under an `.editorconfig`).
+   laptop; and at the desk), blank rows in a selection; tui 11 (`v`,
+   `w`, `v`, `e e e`, `y`; `V j j`; `f` and a character; `/` in the
+   mode), then tui 11 and phase 3 are done; code 1's milestone to
+   tick with him; new since 2026-10-13: `codeless --keys emacs FILE`,
+   `g r` (vi) on a name in the cursor mode.
 4. **Publishing** (above), when Andreas has the time.
 5. Backlog added: resume where I was (after an accidental `q`, or the
    next day).
 6. A review by Andreas of the decisions taken alone on 2026-10-10 is
    still open (P43, P44, the "As built" bullets of term 3 and tui 5).
-   `main` is far ahead of `origin/main`; Andreas pushes.
+   `main` is ahead of `origin/main`; Andreas pushes.
 
 Working notes from 2026-10-12: never run two cargo commands in one
 worktree at once, and that includes `cargo xtask red`, which shares
