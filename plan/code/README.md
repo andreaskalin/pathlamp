@@ -110,7 +110,7 @@ Design stances:
   tabs, and long lines handled, on Tier 0/1 alone.
   Demo: `codeless src/main.rs:120:5` opens the file at that line,
   highlighted, with tabs expanded per `.editorconfig`.
-* [ ] **Milestone 2 — Code navigation** ([milestone-2-code-navigation.md](milestone-2-code-navigation.md)) — 44 pts
+* [ ] **Milestone 2 — Code navigation** ([milestone-2-code-navigation.md](milestone-2-code-navigation.md)) — 47 pts
   Outline, go to definition, find references and a project index
   from the highlighter's scopes, for every bundled language, by rule
   files; the contents pane and `] ]` for code.
@@ -135,4 +135,4 @@ Design stances:
   pane of a Python file indents methods under their class; `cargo
   build --release` needs no C compiler.
 
-Total: 141 pts across 5 milestones.
+Total: 144 pts across 5 milestones.
