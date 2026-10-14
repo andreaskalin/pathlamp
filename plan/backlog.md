@@ -191,4 +191,8 @@ From an external review (Codex, 2026-10-06).
   prints "has overflowed its stack" for a thread's stack overflow),
   and try the binary under load (`stress-ng`, or several copies at
   once) with `ulimit -c unlimited` for a core file. Waits because it
-  has not come back on demand.
+  has not come back on demand. Tried 2026-10-14: the two binaries, 32
+  copies at a time for 20 minutes (load about 290), 1 584 runs, no
+  crash; so not load alone. Next, if at all: all test binaries at
+  once for half an hour in the daytime (never overnight). gdb is not
+  installed, so a core needs it first. Reasonable effort only.
