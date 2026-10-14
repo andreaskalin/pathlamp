@@ -76,30 +76,59 @@ Against the code as built (orchestrator):
 
 ## Acceptance criteria
 
-- [ ] `docs/architecture.md:40` in a paragraph is detected as an
+- [x] `docs/architecture.md:40` in a paragraph is detected as an
       `implicit-path` link with target `docs/architecture.md:40`;
       `fs.resolve target=docs/architecture.md:40 from=notes.md`
       reports `pos.line = 40`, and `nav.follow` on the link lands at
       line 40, column 1.
-- [ ] `docs/architecture.md:40:5` gives the target
+- [x] `docs/architecture.md:40:5` gives the target
       `docs/architecture.md:40:5`; `nav.follow` lands at line 40,
       column 5 (the location's `pos`).
-- [ ] `docs/architecture.md#L40` gives the target
+- [x] `docs/architecture.md#L40` gives the target
       `docs/architecture.md:40`.
-- [ ] `docs/architecture.md (40,5)` and `docs/architecture.md (40, 5)`
+- [x] `docs/architecture.md (40,5)` and `docs/architecture.md (40, 5)`
       give the target `docs/architecture.md:40:5`, and the link's
       `source` covers the parentheses.
-- [ ] `docs/architecture.md line 40` gives the target
+- [x] `docs/architecture.md line 40` gives the target
       `docs/architecture.md:40`, and the link's `source` covers
       ` line 40`.
-- [ ] `docs/nonexistent.md:40` produces no link; `docs/architecture.md:`
+- [x] `docs/nonexistent.md:40` produces no link; `docs/architecture.md:`
       and `docs/architecture.md:x` give the target
       `docs/architecture.md` with no line.
-- [ ] `codeless run doc.links path=notes.md | jq -r '.links[] |
+- [x] `codeless run doc.links path=notes.md | jq -r '.links[] |
       select(.kind == "implicit-path") | .target'` shows the targets
       with their lines through the command line, and `codeless run
       fs.resolve target=<one of them> from=notes.md | jq .pos.line`
       the line.
+
+## As built
+
+* **Tests.** The scan and the weave: `crates/codeless-nav/tests/implicit.rs`
+  (one test per form, `other_wordings_are_not_suffixes`, the colon
+  without a number, inline code, a suffix woven into the link's span,
+  and the property `every_written_form_of_a_position_gives_one_target`:
+  any line and column in any of the six forms, with any leading and
+  trailing punctuation, give one candidate with the one target form
+  and a source that ends in the suffix as written). Criteria 1 to 6
+  through dispatch: `crates/codeless-core/tests/links_implicit.rs`
+  (`every_suffix_form_gives_one_target_and_following_lands_on_the_position`,
+  the missing file, the colon without a number, and a line past the end
+  staying an error on `nav.follow`); criterion 7 through
+  `codeless run`: `crates/codeless/tests/run.rs::line_suffixes_through_run_give_targets_with_lines_that_resolve`.
+* **Only `codeless-nav` changed**, in `implicit.rs`; `Candidate.path`
+  is now the target (`path:line[:col]`), and the verification in
+  `codeless-core` is unchanged: `fs.resolve` strips the suffix itself.
+  The existing test `a_line_suffix_is_passed_through_with_the_token`
+  changed its expectation for `#L9` (now `src/b.rs:9`) and its name.
+* **A `:` that no number follows ends the path** (`path.md:x`,
+  `path.rs:fn_name`): the candidate is the part before the first `:`,
+  when that is a candidate itself. Not in the story's list beyond the
+  `:x` case; it is the same rule.
+* **Spelled forms need spaces, not line breaks:** ` (l,c)` and ` line N`
+  are read only across spaces in the same `text` span, so a suffix
+  never reaches into the next line of a paragraph.
+* **In inline code** only the colon and `#L` forms exist (a code span
+  with white space is never a candidate).
 
 ## Execution notes
 
