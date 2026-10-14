@@ -616,6 +616,52 @@ fn implicit_paths_through_run_list_the_detected_targets() {
 }
 
 #[test]
+fn line_suffixes_through_run_give_targets_with_lines_that_resolve() {
+    let base = std::fs::canonicalize(std::env::temp_dir())
+        .unwrap()
+        .join(format!("codeless-run-suffix-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join(".git")).unwrap();
+    std::fs::create_dir_all(base.join("docs")).unwrap();
+    let lines: String = (1..=60).map(|n| format!("line {n}\n")).collect();
+    std::fs::write(base.join("docs/architecture.md"), lines).unwrap();
+    std::fs::write(
+        base.join("notes.md"),
+        "See docs/architecture.md:40, docs/architecture.md#L41 and docs/architecture.md (42, 5) and docs/architecture.md line 43.\n",
+    )
+    .unwrap();
+    let notes = base.join("notes.md");
+    let output = run(&["doc.links", &format!("path={}", notes.display())]);
+    assert_eq!(output.status.code(), Some(0));
+    let result = stdout_json(&output);
+    let targets: Vec<&str> = result["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["kind"] == "implicit-path")
+        .map(|l| l["target"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        targets,
+        [
+            "docs/architecture.md:40",
+            "docs/architecture.md:41",
+            "docs/architecture.md:42:5",
+            "docs/architecture.md:43"
+        ]
+    );
+    for (target, line) in targets.iter().zip(40..) {
+        let output = run(&[
+            "fs.resolve",
+            &format!("target={target}"),
+            &format!("from={}", notes.display()),
+        ]);
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(stdout_json(&output)["pos"]["line"], line);
+    }
+}
+
+#[test]
 fn links_check_through_run_marks_the_broken_links_only() {
     let output = run(&["doc.links", "path=fixtures/markdown/links.md", "check=true"]);
     assert_eq!(output.status.code(), Some(0));

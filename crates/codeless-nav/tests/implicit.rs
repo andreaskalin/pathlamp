@@ -478,3 +478,198 @@ proptest! {
         }
     }
 }
+
+// The line suffixes.
+
+/// The candidates as (target, written source) pairs.
+fn targets(markdown: &str) -> Vec<(String, String)> {
+    candidates(&parse(markdown))
+        .into_iter()
+        .map(|c| (c.path, markdown[c.start..c.end].to_string()))
+        .collect()
+}
+
+fn one(markdown: &str) -> (String, String) {
+    let mut all = targets(markdown);
+    assert_eq!(all.len(), 1, "{markdown:?}: {all:?}");
+    all.remove(0)
+}
+
+#[test]
+fn a_line_and_a_column_after_a_colon_are_the_target() {
+    assert_eq!(
+        one("See docs/architecture.md:40 here.\n"),
+        (
+            "docs/architecture.md:40".into(),
+            "docs/architecture.md:40".into()
+        )
+    );
+    assert_eq!(
+        one("See docs/architecture.md:40:5 here.\n"),
+        (
+            "docs/architecture.md:40:5".into(),
+            "docs/architecture.md:40:5".into()
+        )
+    );
+}
+
+#[test]
+fn a_hash_l_suffix_is_written_as_a_colon_line_in_the_target() {
+    assert_eq!(
+        one("See docs/architecture.md#L40 here.\n"),
+        (
+            "docs/architecture.md:40".into(),
+            "docs/architecture.md#L40".into()
+        )
+    );
+}
+
+#[test]
+fn punctuation_after_a_suffix_is_stripped() {
+    assert_eq!(one("At docs/a.md:40, and\n").0, "docs/a.md:40");
+    assert_eq!(one("At docs/a.md:40: and\n").0, "docs/a.md:40");
+    assert_eq!(one("At (docs/a.md:40:5).\n").0, "docs/a.md:40:5");
+}
+
+#[test]
+fn a_line_and_a_column_in_parentheses_after_the_path_are_the_target_and_in_the_source() {
+    for written in ["(40,5)", "(40, 5)", "( 40 , 5 )"] {
+        let markdown = format!("See docs/architecture.md {written} here.\n");
+        assert_eq!(
+            one(&markdown),
+            (
+                "docs/architecture.md:40:5".into(),
+                format!("docs/architecture.md {written}")
+            ),
+            "{written}"
+        );
+    }
+    assert_eq!(
+        one("See docs/a.md (40,5).\n"),
+        ("docs/a.md:40:5".into(), "docs/a.md (40,5)".into())
+    );
+}
+
+#[test]
+fn the_word_line_and_a_number_after_the_path_are_the_target_and_in_the_source() {
+    assert_eq!(
+        one("See docs/architecture.md line 40 here.\n"),
+        (
+            "docs/architecture.md:40".into(),
+            "docs/architecture.md line 40".into()
+        )
+    );
+    assert_eq!(
+        one("See docs/a.md line 40.\n"),
+        ("docs/a.md:40".into(), "docs/a.md line 40".into())
+    );
+}
+
+#[test]
+fn other_wordings_are_not_suffixes() {
+    for rest in [
+        ", line 40",
+        " on line 40",
+        " [40, 5]",
+        " (40)",
+        " (x,5)",
+        " (40,5",
+        " lines 40",
+        " line x",
+        " line 40x",
+        " (40,5)x",
+        " line",
+    ] {
+        let markdown = format!("See docs/a.md{rest} here.\n");
+        assert_eq!(one(&markdown).0, "docs/a.md", "{rest:?}");
+    }
+}
+
+#[test]
+fn a_colon_without_a_number_leaves_the_path_alone() {
+    assert_eq!(
+        one("See docs/architecture.md: here.\n"),
+        ("docs/architecture.md".into(), "docs/architecture.md".into())
+    );
+    assert_eq!(
+        one("See docs/architecture.md:x here.\n"),
+        ("docs/architecture.md".into(), "docs/architecture.md".into())
+    );
+}
+
+#[test]
+fn a_suffix_in_inline_code_is_normalised_and_the_span_is_the_source() {
+    assert_eq!(
+        one("See `docs/a.md#L40` here.\n"),
+        ("docs/a.md:40".into(), "`docs/a.md#L40`".into())
+    );
+    assert_eq!(one("See `docs/a.md:40:5` here.\n").0, "docs/a.md:40:5");
+}
+
+#[test]
+fn a_link_with_a_suffix_is_woven_over_the_suffix_too() {
+    let document = weave_all("See docs/a.md (40, 5) now\n");
+    let spans = &first_paragraph(&document).spans;
+    let shown: Vec<(&str, bool)> = spans
+        .iter()
+        .map(|s| (s.text.as_str(), s.link.is_some()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("See ", false),
+            ("docs/a.md (40, 5)", true),
+            (" now", false)
+        ]
+    );
+    assert_eq!(spans[1].link.as_ref().unwrap().target, "docs/a.md:40:5");
+}
+
+#[test]
+fn a_second_path_after_a_suffix_is_its_own_candidate() {
+    let found = targets("docs/a.md line 4 and docs/b.md (1,2) and c/d.rs#L3\n");
+    let targets: Vec<&str> = found.iter().map(|(t, _)| t.as_str()).collect();
+    assert_eq!(targets, ["docs/a.md:4", "docs/b.md:1:2", "c/d.rs:3"]);
+}
+
+proptest! {
+    #[test]
+    fn every_written_form_of_a_position_gives_one_target(
+        line in 1usize..100_000,
+        col in 1usize..1000,
+        lead in prop_oneof![Just(""), Just("("), Just("\"")],
+        tail in prop_oneof![Just(""), Just("."), Just(","), Just(")")],
+    ) {
+        let forms = [
+            (format!("{line}"), format!(":{line}"), format!("docs/a.md:{line}")),
+            (format!("{line}:{col}"), format!(":{line}:{col}"), format!("docs/a.md:{line}:{col}")),
+            (format!("{line}"), format!("#L{line}"), format!("docs/a.md:{line}")),
+            (format!("{line}:{col}"), format!(" ({line},{col})"), format!("docs/a.md:{line}:{col}")),
+            (format!("{line}:{col}"), format!(" ({line}, {col})"), format!("docs/a.md:{line}:{col}")),
+            (format!("{line}"), format!(" line {line}"), format!("docs/a.md:{line}")),
+        ];
+        for (_, suffix, expected) in forms {
+            let markdown = format!("see {lead}docs/a.md{suffix}{tail} ok\n");
+            let found = candidates(&parse(&markdown));
+            prop_assert_eq!(found.len(), 1, "{}", markdown);
+            prop_assert_eq!(&found[0].path, &expected, "{}", markdown);
+            let source = &markdown[found[0].start..found[0].end];
+            prop_assert!(source.starts_with("docs/a.md"), "{}", source);
+            prop_assert!(source.ends_with(suffix.as_str()), "{} {}", source, suffix);
+        }
+    }
+
+    #[test]
+    fn the_target_of_a_candidate_is_its_path_and_at_most_a_position(
+        source in markdown(),
+    ) {
+        let text = parse(&source);
+        for c in candidates(&text) {
+            prop_assert!(c.start < c.end && c.end <= source.len());
+            let rest = c.path.rsplit_once(':').map_or(c.path.as_str(), |(r, n)| {
+                if n.bytes().all(|b| b.is_ascii_digit()) && !n.is_empty() { r } else { c.path.as_str() }
+            });
+            prop_assert!(!rest.is_empty());
+        }
+    }
+}

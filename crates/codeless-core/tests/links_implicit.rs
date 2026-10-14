@@ -227,6 +227,124 @@ fn a_line_suffix_is_part_of_the_target_and_following_lands_on_the_line() {
     assert_eq!(followed["location"]["pos"]["col"], 2);
 }
 
+/// `project` with 60 lines in `docs/architecture.md`.
+fn long_project(test: &str, notes: &str) -> (PathBuf, String) {
+    let (base, path) = project(test, notes);
+    let lines: String = (1..=60).map(|n| format!("line {n}\n")).collect();
+    fs::write(base.join("docs/architecture.md"), lines).unwrap();
+    (base, path)
+}
+
+fn targets_and_sources<'a>(result: &'a Value, notes: &str) -> Vec<(&'a str, String)> {
+    implicit(result)
+        .iter()
+        .map(|l| {
+            let at = |end: &str| l["source"][end]["offset"].as_u64().unwrap() as usize;
+            (
+                l["target"].as_str().unwrap(),
+                notes[at("start")..at("end")].to_string(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn every_suffix_form_gives_one_target_and_following_lands_on_the_position() {
+    let cases = [
+        ("docs/architecture.md:40", "docs/architecture.md:40", 40, 1),
+        (
+            "docs/architecture.md:40:5",
+            "docs/architecture.md:40:5",
+            40,
+            5,
+        ),
+        ("docs/architecture.md#L40", "docs/architecture.md:40", 40, 1),
+        (
+            "docs/architecture.md (40,5)",
+            "docs/architecture.md:40:5",
+            40,
+            5,
+        ),
+        (
+            "docs/architecture.md (40, 5)",
+            "docs/architecture.md:40:5",
+            40,
+            5,
+        ),
+        (
+            "docs/architecture.md line 40",
+            "docs/architecture.md:40",
+            40,
+            1,
+        ),
+    ];
+    for (n, (written, target, line, col)) in cases.into_iter().enumerate() {
+        let notes = format!("Look at {written}, which matters.\n");
+        let (base, path) = long_project(&format!("sfx-forms{n}"), &notes);
+        let mut session = Session::new();
+        open(&mut session, &path);
+        let result = call(&mut session, "doc.links", json!({}));
+        assert_eq!(
+            targets_and_sources(&result, &notes),
+            [(target, written.to_string())],
+            "{written}"
+        );
+        let resolved = call(
+            &mut session,
+            "fs.resolve",
+            json!({"target": target, "from": path}),
+        );
+        assert_eq!(resolved["pos"]["line"], line, "{written}");
+        let followed = call(&mut session, "nav.follow", json!({"link": "l1"}));
+        assert_eq!(followed["location"]["path"], architecture(&base));
+        assert_eq!(followed["location"]["pos"]["line"], line, "{written}");
+        assert_eq!(followed["location"]["pos"]["col"], col, "{written}");
+    }
+}
+
+#[test]
+fn a_suffix_never_makes_a_link_for_a_missing_file() {
+    let notes = "See docs/nonexistent.md:40 and docs/nonexistent.md (40,5).\n";
+    let (_, path) = long_project("sfx-missing", notes);
+    let mut session = Session::new();
+    open(&mut session, &path);
+    let result = call(&mut session, "doc.links", json!({}));
+    assert!(implicit(&result).is_empty());
+}
+
+#[test]
+fn a_colon_without_a_number_gives_the_path_with_no_line() {
+    let notes = "See docs/architecture.md: and docs/architecture.md:x here.\n";
+    let (_, path) = long_project("sfx-nocolon", notes);
+    let mut session = Session::new();
+    open(&mut session, &path);
+    let result = call(&mut session, "doc.links", json!({}));
+    assert_eq!(
+        targets_and_sources(&result, notes),
+        [
+            ("docs/architecture.md", "docs/architecture.md".to_string()),
+            ("docs/architecture.md", "docs/architecture.md".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn a_line_past_the_end_stays_an_invalid_position_on_follow() {
+    let notes = "See docs/architecture.md:99 here.\n";
+    let (_, path) = long_project("sfx-past", notes);
+    let mut session = Session::new();
+    open(&mut session, &path);
+    let result = call(&mut session, "doc.links", json!({}));
+    assert_eq!(implicit(&result)[0]["target"], "docs/architecture.md:99");
+    let error = session
+        .dispatch("nav.follow", json!({"link": "l1"}))
+        .unwrap_err();
+    assert!(
+        format!("{error:?}").contains("32602") || format!("{error:?}").contains("invalid_position"),
+        "{error:?}"
+    );
+}
+
 #[test]
 fn check_says_an_implicit_link_is_not_broken() {
     let (_, path) = project("check", "See docs/architecture.md.\n");
