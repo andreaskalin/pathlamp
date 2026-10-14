@@ -141,6 +141,17 @@ a track when it earns a milestone. Each entry says why it waits.
 * **Two documents side by side.**
 * **Miller columns** as an alternative directory view.
 
+* **Regex search from the prompt.** Wanted by Andreas (2026-10-14).
+  The engine has it (`search.start`, `search.filter_lines` and
+  `search.tree` take `mode=regex`, search 1), but `/` and `?` always
+  open a plain search and no option or key in the prompt switches.
+  Ways: an option `search.mode` (default plain, or regex as in less,
+  whose patterns are regular expressions and where `^R` at the start
+  makes one literal); a key in the search prompt that toggles the
+  mode, shown in the prompt; or a prefix. An invalid pattern already
+  answers `pattern_valid: false`. Needs a decision on the default and
+  the key; a 2-point story in search 1's style.
+
 ## Agents
 
 * **Review queue**: a list of what an agent changed since the reader
