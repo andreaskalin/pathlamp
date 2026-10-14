@@ -761,6 +761,7 @@ fn what_is_no_identifier_in_backticks_is_none() {
         "a:b",
         "a-b",
         "9a",
+        "\u{2163}x",
         "a.9b",
         "a::9",
         " a",

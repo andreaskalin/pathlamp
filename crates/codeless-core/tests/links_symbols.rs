@@ -336,3 +336,95 @@ fn the_names_of_an_open_extracted_source_document_count_without_an_index() {
         "{jobs}"
     );
 }
+
+#[test]
+fn only_the_definitions_of_an_open_source_document_count_not_its_references() {
+    let scratch = Scratch::new("sym-open-refs");
+    project(&scratch);
+    write(
+        &scratch.root(),
+        "src/calls.rs",
+        "fn entry() {\n    elsewhere();\n}\n",
+    );
+    let path = notes(&scratch, "`entry` `elsewhere`\n");
+    let mut session = served(&scratch);
+    open(&mut session, &scratch.path("src/calls.rs"));
+    let highlighting = session.highlight(None, None).unwrap();
+    session.wait_job(&highlighting.job, None).unwrap();
+    open(&mut session, &path);
+    call(&mut session, "doc.links", json!({}));
+    wait_detection(&mut session);
+    let links = call(&mut session, "doc.links", json!({}));
+    assert_eq!(links["complete"], true);
+    assert_eq!(symbol_targets(&links), ["sym:entry"]);
+}
+
+#[test]
+fn the_cache_is_read_in_the_calling_thread_only_where_there_is_no_loop() {
+    let scratch = Scratch::new("sym-cache-read");
+    let root = project(&scratch);
+    let path = notes(&scratch, NOTES);
+    let mut indexing = scratch.session();
+    index_root(&mut indexing, &root);
+    drop(indexing);
+    assert!(!scratch.cache_files_in(&scratch.cache()).is_empty());
+
+    let mut without_loop = scratch.session();
+    let result = call(&mut without_loop, "doc.links", json!({ "path": path }));
+    assert_eq!(result["complete"], true);
+    assert_eq!(
+        symbol_targets(&result),
+        ["sym:dispatch", "sym:display"],
+        "the cache is read at once"
+    );
+
+    let mut with_loop = served(&scratch);
+    open(&mut with_loop, &path);
+    call(&mut with_loop, "doc.links", json!({}));
+    wait_detection(&mut with_loop);
+    let result = call(&mut with_loop, "doc.links", json!({}));
+    assert_eq!(result["complete"], true);
+    assert_eq!(
+        symbol_targets(&result),
+        [] as [&str; 0],
+        "a loop is not held up by reading the cache"
+    );
+}
+
+#[test]
+fn a_cancelled_detection_is_not_started_again_for_the_same_index_but_for_another() {
+    let scratch = Scratch::new("sym-cancelled");
+    let root = project(&scratch);
+    let path = notes(&scratch, NOTES);
+    let mut session = served(&scratch);
+    let (open_gate, gate) = std::sync::mpsc::channel::<()>();
+    let gate = std::sync::Mutex::new(gate);
+    session.hold_implicit_links(move || {
+        let _ = gate.lock().unwrap_or_else(|e| e.into_inner()).recv();
+    });
+    open(&mut session, &path);
+    let cancel_and_ask = |session: &mut Session| {
+        let jobs = detection_jobs(session);
+        let last = jobs.last().expect("a job");
+        call(session, "job.cancel", json!({"job": last["job"]}));
+        call(session, "doc.links", json!({}));
+        detection_jobs(session).len()
+    };
+
+    call(&mut session, "doc.links", json!({}));
+    assert_eq!(detection_jobs(&mut session).len(), 1);
+    assert_eq!(cancel_and_ask(&mut session), 1, "no index twice");
+
+    index_root(&mut session, &root);
+    call(&mut session, "doc.links", json!({}));
+    assert_eq!(detection_jobs(&mut session).len(), 2, "another index");
+    assert_eq!(cancel_and_ask(&mut session), 2, "the same index twice");
+
+    index(
+        &mut session,
+        json!({"path": root.to_str().unwrap(), "rebuild": true}),
+    );
+    call(&mut session, "doc.links", json!({}));
+    assert_eq!(detection_jobs(&mut session).len(), 3, "another index again");
+    drop(open_gate);
+}

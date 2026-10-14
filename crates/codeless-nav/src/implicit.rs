@@ -219,7 +219,7 @@ fn last_segment(text: &str) -> Option<&str> {
             .unwrap_or(rest.len());
         let (segment, after) = rest.split_at(end);
         let first = segment.chars().next()?;
-        if first.is_numeric() || !(first.is_alphabetic() || first == '_') {
+        if first.is_numeric() {
             return None;
         }
         if after.is_empty() {

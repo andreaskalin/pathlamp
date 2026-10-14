@@ -74,15 +74,6 @@ impl Known {
     }
 }
 
-/// Whether `a` and `b` are the same index, or both none.
-pub(crate) fn same_index(a: Option<&Arc<Index>>, b: Option<&Arc<Index>>) -> bool {
-    match (a, b) {
-        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-        (None, None) => true,
-        _ => false,
-    }
-}
-
 /// What was found in one revision of a document, and the index the
 /// names were checked against.
 struct Entry {

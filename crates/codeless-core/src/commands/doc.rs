@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::io;
+use std::sync::Arc;
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_model::{Block, Document, DocumentKind, Link, LinkKind, Span, SymbolKind};
@@ -660,7 +661,10 @@ fn current_with_implicit_links(
     let known = super::sym::known(context, &path);
     let stored = links_of(context).entry(&path, revision);
     if let Some((found, with)) = &stored
-        && (known.index.is_none() || links::same_index(known.index.as_ref(), with.as_ref()))
+        && known
+            .index
+            .as_ref()
+            .is_none_or(|index| with.as_ref().is_some_and(|with| Arc::ptr_eq(with, index)))
     {
         return Ok((woven(document, found), true));
     }
