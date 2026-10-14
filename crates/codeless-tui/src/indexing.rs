@@ -18,9 +18,10 @@ use std::collections::BTreeSet;
 use std::sync::mpsc::Receiver;
 use std::thread;
 
-use codeless_core::Session;
 use codeless_core::command::Event as Published;
 use codeless_core::runtime::Event;
+use codeless_core::{Ran, Session};
+use serde_json::{Value, json};
 
 use crate::EventLoop;
 use crate::view::ViewState;
@@ -71,13 +72,16 @@ impl Indexing {
 
     /// Notes `asked`, in place of the one before.
     pub(crate) fn note(&mut self, asked: Asked) {
-        let _ = asked;
+        self.asked = Some(asked);
     }
 
     /// The reader acted: nothing is asked again.
-    pub(crate) fn forget(&mut self) {}
+    pub(crate) fn forget(&mut self) {
+        self.asked = None;
+    }
 
     /// Whether an answer is noted.
+    #[cfg(test)]
     pub(crate) fn is_noted(&self) -> bool {
         self.asked.is_some()
     }
@@ -85,6 +89,25 @@ impl Indexing {
     /// What the end of the noted job asks of the client, once.
     pub(crate) fn due(&mut self) -> Option<Due> {
         self.due.take()
+    }
+
+    /// The noted job ended: done asks again, cancelled and failed end
+    /// the wait.
+    fn ended(&mut self, job: &str, event: &Published) {
+        if self.asked.as_ref().is_none_or(|asked| asked.job != job) {
+            return;
+        }
+        let asked = self.asked.take().expect("checked above");
+        match event.data["state"].as_str() {
+            Some("done") => self.due = Some(Due::Reask(asked)),
+            Some("error") => {
+                let message = event.data["error"]["message"]
+                    .as_str()
+                    .unwrap_or("the index could not be built");
+                self.due = Some(Due::Failed(message.to_owned()));
+            }
+            _ => {}
+        }
     }
 
     fn take(&mut self, event: &Published) {
@@ -97,6 +120,7 @@ impl Indexing {
             }
             "sym.finished" => {
                 self.jobs.remove(job);
+                self.ended(job, event);
             }
             _ => {}
         }
@@ -130,6 +154,103 @@ pub(crate) fn refresh(session: &mut Session) {
         .collect();
     for event in &arrived {
         indexing.take(event);
+    }
+}
+
+/// The answers a key's commands gave: the key is the reader acting, so
+/// what was noted goes; and an answer of `sym.definition` or
+/// `sym.references` that is not complete is noted, with the index job
+/// it waits for. `document` is the id of the document the view showed
+/// when the key was pressed.
+pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<String>) {
+    view_of(session).indexing.forget();
+    let Some((command, Ok(result))) = ran.last() else {
+        return;
+    };
+    let word = command.split_whitespace().next();
+    if !matches!(word, Some("sym.definition" | "sym.references")) || result["complete"] != false {
+        return;
+    }
+    let (Some(command), Some(name), Some(document)) = (word, result["name"].as_str(), document)
+    else {
+        return;
+    };
+    let Some(at) = place(session) else {
+        return;
+    };
+    let Ok(jobs) = session.dispatch("job.list", json!({})) else {
+        return;
+    };
+    // Oldest first: the job a session runs now is the last. One that
+    // finished already has its event waiting in the queue.
+    let job = jobs["jobs"].as_array().into_iter().flatten().rfind(|job| {
+        job["command"] == "sym.index" && matches!(job["state"].as_str(), Some("running" | "done"))
+    });
+    let Some(job) = job.and_then(|job| job["job"].as_str()) else {
+        return;
+    };
+    let asked = Asked {
+        command: command.to_owned(),
+        name: name.to_owned(),
+        document,
+        at,
+        job: job.to_owned(),
+    };
+    view_of(session).indexing.note(asked);
+}
+
+/// The path and line of the session's location.
+fn place(session: &Session) -> Option<(String, usize)> {
+    let location = session.current_location()?;
+    Some((location.path.clone(), location.pos.line))
+}
+
+/// Asks again what the reader asked while the project was not
+/// indexed, when its job has ended: see the story. Called first in a
+/// dispatch, so that the frame shows the answer. A failed job shows
+/// its message; a session moved elsewhere meanwhile asks nothing.
+pub(crate) fn reask(session: &mut Session) {
+    refresh(session);
+    let Some(due) = view_of(session).indexing.due() else {
+        return;
+    };
+    let asked = match due {
+        Due::Failed(message) => {
+            view_of(session).set_message(Some(message));
+            return;
+        }
+        Due::Reask(asked) => asked,
+    };
+    if place(session).as_ref() != Some(&asked.at) {
+        return;
+    }
+    let params = json!({"name": asked.name, "path": asked.document});
+    let message = match session.dispatch(&asked.command, params) {
+        Err(error) => error.message().to_owned(),
+        Ok(result) if result["complete"] != true => return,
+        Ok(result) => told(session, &asked.command, &result),
+    };
+    view_of(session).set_message(Some(message));
+}
+
+/// What the status line says of the answer that came with the index.
+fn told(session: &Session, command: &str, result: &Value) -> String {
+    if command == "sym.references" {
+        let count = session
+            .current_document()
+            .map_or(0, |document| document.links().count());
+        return match count {
+            0 => "indexed: no references".to_owned(),
+            1 => "indexed: 1 reference".to_owned(),
+            n => format!("indexed: {n} references"),
+        };
+    }
+    if result["followed"] == true {
+        return "indexed: no other definition".to_owned();
+    }
+    match result["candidates"].as_array().map_or(0, Vec::len) {
+        1 => "indexed: 1 definition".to_owned(),
+        n => format!("indexed: {n} definitions"),
     }
 }
 

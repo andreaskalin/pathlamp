@@ -130,7 +130,7 @@ and am never moved while I am reading or moving on.
 
 ## Acceptance criteria
 
-- [ ] In a fresh session on the fixture, the column cursor on a call
+- [x] In a fresh session on the fixture, the column cursor on a call
       of a name the open file defines once and another file defines
       too, `g d` (vi) follows the open file's definition with
       `not indexed yet: there may be more definitions` on the status
@@ -140,44 +140,44 @@ and am never moved while I am reading or moving on.
       the message `indexed: 2 definitions`, and `nav.history` is where
       the key was pressed, the definition followed, the list, with the
       list current; `nav.back` twice is back at the start.
-- [ ] The same with a name defined only in the open file: after
+- [x] The same with a name defined only in the open file: after
       `sym.finished` the session is at the definition, `nav.history`
       has the entries it had right after `g d` and no more, and the
       message reads `indexed: no other definition`.
-- [ ] `g`, `d` and `j` sent together, then the loop turned until
+- [x] `g`, `d` and `j` sent together, then the loop turned until
       `sym.finished` has been collected: the current document is the
       definition's file, no `results` document is open, and the message
       line is clear (as `j` leaves it). The same with a mouse wheel
       tick in place of `j`, and with `g` alone (a pending key).
-- [ ] `g`, `d` and an `Event::Resize` sent together: after
+- [x] `g`, `d` and an `Event::Resize` sent together: after
       `sym.finished` the list is current, as with nothing sent.
-- [ ] `g`, `d` and `Event::Command { "sym.index", path = another
+- [x] `g`, `d` and `Event::Command { "sym.index", path = another
       directory }` sent together (the running job is cancelled and a
       job for the other root started): after both jobs have finished
       no `results` document is open, the session is still at the
       definition, and the message still reads `not indexed yet: there
       may be more definitions`.
-- [ ] `g`, `d` and `Event::Command { "nav.goto", line = another line
+- [x] `g`, `d` and `Event::Command { "nav.goto", line = another line
       of the definition's file }` sent together: after `sym.finished`
       nothing was re-asked, as above.
-- [ ] Stability: the loop turned on, after the re-ask, with
+- [x] Stability: the loop turned on, after the re-ask, with
       `sym.finished` of a later `sym.index` (started by a command with
       `rebuild=true`) makes no second re-ask: the current document and
       `nav.history` are as the first re-ask left them.
-- [ ] `sym.definition name=<name>` sent as `Event::Command` (a
+- [x] `sym.definition name=<name>` sent as `Event::Command` (a
       script's ask, not a key's) with the session not indexed: after
       `sym.finished` nothing is re-asked.
-- [ ] Unit tests of the record: noted; dropped by a key, by a gesture,
+- [x] Unit tests of the record: noted; dropped by a key, by a gesture,
       by `sym.finished` in state `cancelled` and in state `error`;
       a `sym.finished` of another job changes nothing; `done` for the
       recorded job yields the re-ask once and leaves nothing recorded.
-- [ ] With find-references on `main`: `g r` on the name before the
+- [x] With find-references on `main`: `g r` on the name before the
       index is there gives the list with its `(indexing…)` notice;
       after `sym.finished`, the list is rebuilt with every reference
       and no notice, the message reads `indexed: N references`,
       `nav.history` has one entry more than before `g r` and
       `nav.back` returns to where the key was pressed.
-- [ ] `docs/configuration.md` says what the viewer does when the index
+- [x] `docs/configuration.md` says what the viewer does when the index
       is there; `cargo xtask ci`, `cargo xtask stress` and the keymap
       lint pass.
 
@@ -195,3 +195,38 @@ and am never moved while I am reading or moving on.
   red` on them, a second agent implements on the same branch without
   changing those tests; `cargo xtask stress` before the merge.
 * **Points:** 3.
+
+## As built
+
+* **Where.** `crates/codeless-tui/src/indexing.rs`: `Asked` (command,
+  name, the reader's document id, the session's place, the job), the
+  state machine in `Indexing` (`note`, `forget`, `ended`, `due`) with
+  its unit tests, `keys_ran` (notes) and `reask` (acts). In
+  `front_end.rs`: `keys_ran` calls `indexing::keys_ran` first (so
+  every key, resolved or pending, and the key timeout, drops what was
+  noted), `gesture` drops it when the gesture was handled, and
+  `dispatched` calls `indexing::reask` before `help::fit` and
+  `view::follow`. Nothing in `codeless-core`; no contract changed.
+* **The job.** `job.list` runs in `keys_ran` and collects finished
+  jobs, so the job may be `done` already when the key's answer is
+  looked at (a small project): the last `sym.index` job that is
+  `running` or `done` is recorded, and its `sym.finished` is then
+  already in the client's queue, so the re-ask happens in the same
+  dispatch. A job that is `cancelled` or `error` at that point
+  records nothing.
+* **The reader's document** is the view's active document id, which
+  for a file is its path.
+* **Messages.** `indexed: N definitions` (from the result's
+  candidates), `indexed: no other definition` (`followed`),
+  `indexed: N references` / `no references` (links of the rebuilt
+  list), with singular for one. A re-ask whose answer is not complete
+  again sets no message and is not noted.
+* **Limit.** The location rule does not prevent a re-ask when the
+  recorded job was already `done` before a script's `sym.index` of
+  another root cancelled it: the job then really finished and the
+  answer asked again is for the key's root. Only a test that sends
+  that command right behind `g d` on a tiny project can meet it.
+* **Test cost.** `a_later_index_job_makes_no_second_re_ask` indexes
+  the working directory with `rebuild=true` (the current document is
+  the list, so the root falls back to the working directory), which
+  takes over a minute in a debug build.

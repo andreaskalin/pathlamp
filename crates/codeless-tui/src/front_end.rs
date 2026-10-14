@@ -24,6 +24,11 @@
 //!   `config.toggle` names the option and its new value, `sel.yank`
 //!   says how much it copied, and following an external URL leaves
 //!   what the policy told ([`crate::external`]).
+//! * A definition or references asked before the project was indexed
+//!   is noted with the `sym.index` job it waits for, and asked again
+//!   when that job is done, unless the reader pressed a key or used the
+//!   mouse meanwhile ([`crate::indexing`]); this is the first thing a
+//!   dispatch does, so that its frame shows the answer.
 //! * A mouse gesture is answered by [`crate::mouse`]: a click or a
 //!   wheel tick dispatches the commands it stands for at its cells,
 //!   and reports them as a key's.
@@ -77,6 +82,8 @@ impl FrontEnd for Client {
     fn keys_ran(&mut self, session: &mut Session, ran: &[Ran]) {
         let ran: Vec<Ran> = ran.iter().filter(|r| !no_mouse(r)).cloned().collect();
         let ran = ran.as_slice();
+        let document = view_of(session).active().id().map(str::to_owned);
+        crate::indexing::keys_ran(session, ran, document);
         let failed = ran
             .iter()
             .rev()
@@ -103,11 +110,16 @@ impl FrontEnd for Client {
     }
 
     fn gesture(&mut self, session: &mut Session, mouse: Mouse) -> Option<bool> {
-        crate::mouse::handle(self, session, mouse)
+        let handled = crate::mouse::handle(self, session, mouse);
+        if handled.is_some() {
+            view_of(session).indexing.forget();
+        }
+        handled
     }
 
     fn dispatched(&mut self, session: &mut Session) -> bool {
         view_of(session).set_mouse(self.mouse());
+        crate::indexing::reask(session);
         crate::help::fit(session);
         view::follow(session);
         view::follow_config(session);

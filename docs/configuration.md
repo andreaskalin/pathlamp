@@ -835,7 +835,14 @@ codeless run sym.definition path=src/main.rs line=10 col=5
 The first time in a session, the project is not indexed: the answer is
 what the open documents define, the session starts `sym.index`, and the
 status line says `indexing…` while it reads (a project of fewer than
-fifty files is done before the word shows). Ask again when it is gone.
+fifty files is done before the word shows). When the index is there the
+viewer asks again by itself, unless you pressed a key or used the mouse
+meanwhile (a resize does not count): the status line then says
+`indexed: N definitions` and the list is shown, or `indexed: no other
+definition` when the one followed is the only one. A list that was
+shown is built again in place, and going back leaves it as before. If
+the index cannot be built, the status line says why. A script's
+`sym.definition` is not asked again: it has `complete`.
 A name nothing defines is error 1001, whose message says when the
 project is not indexed; a position on no name is error 1002. A single
 definition is followed also before the index is there, and the status
@@ -872,10 +879,11 @@ Uses are found by name alone, from the scope rules, with no check of
 scope or type: a common name lists the uses of every definition that
 shares it. Files without a rule file have no uses to list. Until the
 project is indexed the list is what the open documents hold, and its
-last line says `(indexing: there may be more references)`. Ask again
-when `indexing…` is gone. A name used nowhere is a list with the one
-line `no references to <name>`. Beyond 200 uses the last line counts
-the rest.
+last line says `(indexing: there may be more references)`; the viewer
+asks again when the index is there, as for definitions, and the status
+line says `indexed: N references`. A name used nowhere is a list with
+the one line `no references to <name>`. Beyond 200 uses the last line
+counts the rest.
 
 ## Inspecting
 
