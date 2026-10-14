@@ -1118,8 +1118,8 @@ nothing; messages `indexed: N definitions` and the like.
 1a. **Asked by Andreas (2026-10-14):** is there a story for
    documenting how to send commands to codeless? Yes: release 3
    scripting-guide (3 pts, not started; four example scripts exist
-   under `examples/scripts/` since core 2). It depends on release 2
-   on paper only; moving it earlier is his call.
+   under `examples/scripts/` since core 2). It stays where it is
+   (Andreas, 2026-10-14: he only wanted to know it exists).
 2b. **release 2 publishable-workspace**, when Andreas says go.
 3. **Demos by Andreas**: the real-chain check of the clipboard (`y`
    over et into the zellij started on the desktop, paste on the
