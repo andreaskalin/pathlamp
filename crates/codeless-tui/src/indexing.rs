@@ -167,12 +167,10 @@ pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<Stri
     let Some((command, Ok(result))) = ran.last() else {
         return;
     };
-    let word = command.split_whitespace().next();
-    if !matches!(word, Some("sym.definition" | "sym.references")) || result["complete"] != false {
+    let Some((command, name)) = noted_answer(command, result) else {
         return;
-    }
-    let (Some(command), Some(name), Some(document)) = (word, result["name"].as_str(), document)
-    else {
+    };
+    let Some(document) = document else {
         return;
     };
     let Some(at) = place(session) else {
@@ -181,12 +179,7 @@ pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<Stri
     let Ok(jobs) = session.dispatch("job.list", json!({})) else {
         return;
     };
-    // Oldest first: the job a session runs now is the last. One that
-    // finished already has its event waiting in the queue.
-    let job = jobs["jobs"].as_array().into_iter().flatten().rfind(|job| {
-        job["command"] == "sym.index" && matches!(job["state"].as_str(), Some("running" | "done"))
-    });
-    let Some(job) = job.and_then(|job| job["job"].as_str()) else {
+    let Some(job) = awaited_job(&jobs) else {
         return;
     };
     let asked = Asked {
@@ -197,6 +190,26 @@ pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<Stri
         job: job.to_owned(),
     };
     view_of(session).indexing.note(asked);
+}
+
+/// The command word and the name of an answer worth noting: one of
+/// `sym.definition` or `sym.references` that is not complete.
+fn noted_answer<'a>(command: &'a str, result: &'a Value) -> Option<(&'a str, &'a str)> {
+    let word = command.split_whitespace().next()?;
+    if !matches!(word, "sym.definition" | "sym.references") || result["complete"] != false {
+        return None;
+    }
+    Some((word, result["name"].as_str()?))
+}
+
+/// The job a noted answer waits for, from the result of `job.list`.
+/// Oldest first: the job a session runs now is the last. One that
+/// finished already has its event waiting in the queue.
+fn awaited_job(jobs: &Value) -> Option<&str> {
+    let job = jobs["jobs"].as_array().into_iter().flatten().rfind(|job| {
+        job["command"] == "sym.index" && matches!(job["state"].as_str(), Some("running" | "done"))
+    })?;
+    job["job"].as_str()
 }
 
 /// The path and line of the session's location.
@@ -226,20 +239,32 @@ pub(crate) fn reask(session: &mut Session) {
     }
     let params = json!({"name": asked.name, "path": asked.document});
     let message = match session.dispatch(&asked.command, params) {
-        Err(error) => error.message().to_owned(),
-        Ok(result) if result["complete"] != true => return,
-        Ok(result) => told(session, &asked.command, &result),
+        Err(error) => Some(error.message().to_owned()),
+        Ok(result) => {
+            let links = session
+                .current_document()
+                .map_or(0, |document| document.links().count());
+            told(&asked.command, &result, links)
+        }
     };
-    view_of(session).set_message(Some(message));
+    if let Some(message) = message {
+        view_of(session).set_message(Some(message));
+    }
 }
 
-/// What the status line says of the answer that came with the index.
-fn told(session: &Session, command: &str, result: &Value) -> String {
+/// What the status line says of the answer that came with the index:
+/// nothing while the answer is still not complete. `links` is the
+/// count of the links of the document the answer rebuilt.
+fn told(command: &str, result: &Value, links: usize) -> Option<String> {
+    if result["complete"] != true {
+        return None;
+    }
+    Some(say(command, result, links))
+}
+
+fn say(command: &str, result: &Value, links: usize) -> String {
     if command == "sym.references" {
-        let count = session
-            .current_document()
-            .map_or(0, |document| document.links().count());
-        return match count {
+        return match links {
             0 => "indexed: no references".to_owned(),
             1 => "indexed: 1 reference".to_owned(),
             n => format!("indexed: {n} references"),
@@ -363,5 +388,85 @@ mod tests {
         assert_eq!(indexing.due(), None);
         indexing.take(&finished("job-1", "done"));
         assert_eq!(indexing.due(), None);
+    }
+
+    #[test]
+    fn only_an_incomplete_definition_or_references_answer_is_noted() {
+        let incomplete = json!({"name": "helper", "complete": false});
+        let complete = json!({"name": "helper", "complete": true});
+        assert_eq!(
+            noted_answer("sym.definition", &incomplete),
+            Some(("sym.definition", "helper"))
+        );
+        assert_eq!(
+            noted_answer("sym.references helper", &incomplete),
+            Some(("sym.references", "helper"))
+        );
+        assert_eq!(noted_answer("sym.definition", &complete), None);
+        assert_eq!(noted_answer("sym.references", &complete), None);
+        assert_eq!(noted_answer("sym.search", &incomplete), None);
+        assert_eq!(noted_answer("doc.outline", &incomplete), None);
+        assert_eq!(
+            noted_answer("sym.definition", &json!({"complete": false})),
+            None
+        );
+        assert_eq!(noted_answer("", &incomplete), None);
+    }
+
+    fn job(id: &str, command: &str, state: &str) -> Value {
+        json!({"job": id, "command": command, "state": state})
+    }
+
+    #[test]
+    fn the_awaited_job_is_the_last_running_or_done_index_job() {
+        let jobs = json!({"jobs": [
+            job("j1", "sym.index", "running"),
+            job("j2", "sym.index", "done"),
+            job("j3", "doc.highlight", "running"),
+            job("j4", "sym.index", "cancelled"),
+            job("j5", "doc.highlight", "done"),
+        ]});
+        assert_eq!(awaited_job(&jobs), Some("j2"));
+        let only_other = json!({"jobs": [job("j3", "doc.highlight", "running")]});
+        assert_eq!(awaited_job(&only_other), None);
+        let failed = json!({"jobs": [job("j4", "sym.index", "error")]});
+        assert_eq!(awaited_job(&failed), None);
+        assert_eq!(awaited_job(&json!({"jobs": []})), None);
+    }
+
+    #[test]
+    fn a_re_ask_still_incomplete_says_nothing_and_a_complete_one_says_what_it_found() {
+        let incomplete = json!({"complete": false, "candidates": [1, 2]});
+        assert_eq!(told("sym.definition", &incomplete, 0), None);
+        assert_eq!(told("sym.references", &incomplete, 3), None);
+        assert_eq!(told("sym.definition", &json!({"candidates": [1]}), 0), None);
+        let two = json!({"complete": true, "candidates": [1, 2]});
+        assert_eq!(
+            told("sym.definition", &two, 0).as_deref(),
+            Some("indexed: 2 definitions")
+        );
+        let one = json!({"complete": true, "candidates": [1]});
+        assert_eq!(
+            told("sym.definition", &one, 0).as_deref(),
+            Some("indexed: 1 definition")
+        );
+        let followed = json!({"complete": true, "followed": true});
+        assert_eq!(
+            told("sym.definition", &followed, 0).as_deref(),
+            Some("indexed: no other definition")
+        );
+        let refs = json!({"complete": true});
+        assert_eq!(
+            told("sym.references", &refs, 0).as_deref(),
+            Some("indexed: no references")
+        );
+        assert_eq!(
+            told("sym.references", &refs, 1).as_deref(),
+            Some("indexed: 1 reference")
+        );
+        assert_eq!(
+            told("sym.references", &refs, 4).as_deref(),
+            Some("indexed: 4 references")
+        );
     }
 }
