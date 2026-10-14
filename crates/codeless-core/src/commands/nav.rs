@@ -206,11 +206,24 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              name matches several files of the project opens the `results` \
              document `results:nav.follow:<name>` of them as a jump (one \
              line per file, each a link to it) and returns `kind` \
-             `location`.",
+             `location`. An `implicit-symbol` link is `sym.definition` of the \
+             last segment of its identifier, from the current document: one \
+             definition is followed, several open the `results` document \
+             `results:sym.definition:<name>` as a jump, and the result is \
+             `kind` `location` either way; a definition gone since the link \
+             was made is error 1001 `sym.not_found`.",
         ),
         |context: &mut Context<'_, Open>, p: FollowParams| {
             let threshold = long_line_threshold(context);
             let found = stored_links(context);
+            if let Some(name) = symbol_named(context.state_mut(), &p.link, &found)? {
+                super::sym::definition_of_name(context, &name)?;
+                let location = context.state_mut().location().cloned();
+                return Ok(FollowResult {
+                    location,
+                    ..FollowResult::new("location")
+                });
+            }
             follow(context.state_mut(), threshold, &p.link, &found)
         },
     )?;
@@ -350,8 +363,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// never looked up, and a footnote's target is an id, not a path.
 fn resolve_link(link: &Link, document: &Document) -> Resolution {
     // An implicit link was verified when it was made.
-    if matches!(link.kind, LinkKind::Footnote | LinkKind::ImplicitPath)
-        || codeless_nav::is_external_url(&link.target)
+    if matches!(
+        link.kind,
+        LinkKind::Footnote | LinkKind::ImplicitPath | LinkKind::ImplicitSymbol
+    ) || codeless_nav::is_external_url(&link.target)
     {
         return Resolution { exists: true };
     }
@@ -428,6 +443,26 @@ fn breadcrumbs(open: &Open) -> Result<Breadcrumbs, Error> {
         segments,
         heading_trail,
     })
+}
+
+/// The name to look up when the link `id` of the current document is
+/// an `implicit-symbol` link: the last segment of its target, which is
+/// `sym:` and the identifier as written.
+fn symbol_named(
+    open: &mut Open,
+    id: &str,
+    found: &[codeless_nav::Found],
+) -> Result<Option<String>, Error> {
+    if !found.iter().any(|f| f.kind == LinkKind::ImplicitSymbol) {
+        return Ok(None);
+    }
+    let current = woven(markdown_of(open, None)?, found);
+    Ok(current
+        .links()
+        .find(|l| l.id == id && l.kind == LinkKind::ImplicitSymbol)
+        .and_then(|l| l.target.strip_prefix("sym:"))
+        .and_then(|text| text.rsplit(['.', ':']).next())
+        .map(str::to_owned))
 }
 
 /// `nav.follow`: opens the target of the current document's link `id`.

@@ -227,7 +227,7 @@ Against the code as built, after nav 4 (orchestrator):
 
 ## Acceptance criteria
 
-- [ ] On the fixture project, indexed (`sym.index` waited), with
+- [x] On the fixture project, indexed (`sym.index` waited), with
       `notes.md` at its root holding `` `dispatch` ``, `` `display` ``,
       `` `nonesuch` ``, `` `a b` ``, `` `fn()` ``, `` `42` ``,
       `` `src/main.rs` `` and a written link: `doc.links path=notes.md`
@@ -237,11 +237,11 @@ Against the code as built, after nav 4 (orchestrator):
       `implicit-path` link's (`src/main.rs`, reported as before), and
       `complete: true`; `nonesuch`, `a b`, `fn()` and `42` get no
       link; the written link keeps its id and target.
-- [ ] `` `Point::dispatch` `` gives the target `sym:Point::dispatch`
+- [x] `` `Point::dispatch` `` gives the target `sym:Point::dispatch`
       and `` `run.dispatch` `` (an extension, no such file) the target
       `sym:run.dispatch`; `` `run.py` `` (the file exists under
       `tools/`) is an `implicit-path` link and no symbol link.
-- [ ] Property test (`codeless-nav`): for any identifier of the
+- [x] Property test (`codeless-nav`): for any identifier of the
       grammar in backticks between any prose, `identifiers` gives one
       candidate whose range is the code span and whose name is the
       last segment; for any code-span text holding white space or a
@@ -250,7 +250,7 @@ Against the code as built, after nav 4 (orchestrator):
       found links of both kinds mixed: text, block ids, written ids
       and targets kept, the woven ids after the written ones in
       document order.
-- [ ] In a session, `notes.md` open and indexed: `nav.follow` on the
+- [x] In a session, `notes.md` open and indexed: `nav.follow` on the
       `display` link returns `kind: location` at `display`'s
       definition in `src/main.rs`, `doc.info` says `source`, `nav.back`
       is back in `notes.md`; `nav.follow` on the `dispatch` link makes
@@ -260,10 +260,10 @@ Against the code as built, after nav 4 (orchestrator):
       the second line opens `tools/run.py` at the definition; `nav.back`
       twice is back in `notes.md`. `nav.follow` on the
       `Point::dispatch` link lists the same two.
-- [ ] `doc.links check=true` reports `broken: false` for every
+- [x] `doc.links check=true` reports `broken: false` for every
       `implicit-symbol` link. With `config.set name=nav.implicit_links
       value=false`, none is listed and none is followed (`nav.no_link`).
-- [ ] In a session with a loop (`set_job_waker`), not indexed:
+- [x] In a session with a loop (`set_job_waker`), not indexed:
       `doc.open notes.md`, `doc.links`, `wait_job`: no `implicit-symbol`
       link, `complete: true`, the path link there; `sym.index` waited;
       `doc.links` answers the same links with `complete: false` and
@@ -272,13 +272,13 @@ Against the code as built, after nav 4 (orchestrator):
       and `sym:display`, `complete: true`, and a further `doc.links`
       starts no job. After `sym.index rebuild=true` waited, `doc.links`
       starts one job more, once.
-- [ ] With `src/main.rs` open and its symbols extracted
+- [x] With `src/main.rs` open and its symbols extracted
       (`sym.outline` complete), not indexed: `doc.open notes.md` then
       `doc.links` after `wait_job` lists `sym:dispatch` and
       `sym:display` from the open document; `nav.follow` on `dispatch`
       follows `src/main.rs`'s definition (one candidate the session
       knows, P56 (3)) and `job.list` then shows a `sym.index` job.
-- [ ] `codeless run doc.links path=notes.md | jq -r '.links[] |
+- [x] `codeless run doc.links path=notes.md | jq -r '.links[] |
       select(.kind == "implicit-symbol") | .target'` in the fixture
       with a cache left by `codeless run sym.index --wait` prints
       `sym:dispatch` and `sym:display`; without a cache it prints
@@ -298,3 +298,30 @@ Against the code as built, after nav 4 (orchestrator):
   line-suffixes and basename-resolution (on `main`). Not on
   detection-budget.
 * **Model:** sonnet.
+
+## As built
+
+* All seven criteria are proven. Pure part: `identifiers`,
+  `Identifier::found`, `Found.kind` and the weave of both kinds in
+  `codeless-nav` (`tests/implicit.rs`, with the two mandatory
+  properties: the grammar, and the weave with both kinds mixed).
+  Commands: `crates/codeless-core/tests/links_symbols.rs`; the
+  black-box line is in `crates/codeless/tests/sym_definition.rs`, not
+  `run.rs`, because the sandbox that makes a cache is there.
+* `links.rs`: `Known { index, open }`; the store entry records the
+  index (`Arc`) its symbols were checked against; `first_ask` is keyed
+  by revision and a `Weak` of the index, so once per index; a job given
+  the paths found before (`paths`) looks at the identifiers only.
+  `sym::known` builds it (tolerating a registry without the symbol
+  commands, as the `doc` unit tests have); `sym::definition_of_name`
+  is `definition` for a name from the current document, and
+  `nav.follow` calls it before the file-following code.
+* Ids follow document order among both kinds, so in the first
+  criterion's fixture the `src/main.rs` link has an id after the
+  symbol links if it is written after them; the test writes it first.
+* Hyperlink cells (`codeless-tui`): nothing to do, as the story says.
+* Not done here: the `LINKS_AT_MOST` bound on the symbol pass; it
+  belongs to `detection-budget` and is applied when that branch is
+  rebased (the pass in `links.rs::verify` is one loop over
+  `identifiers`).
+

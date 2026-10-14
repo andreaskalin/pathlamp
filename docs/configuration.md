@@ -646,9 +646,10 @@ a name that matches nothing is plain text.
 nav.implicit_links = false
 ```
 
-turns it off (or `--set nav.implicit_links=false` for one run, or
-`config.set` in a running session, which applies at once): no such link
-is listed or followed, and nothing is looked up. What was found is kept
+turns it off, for the symbols in prose below too (or `--set
+nav.implicit_links=false` for one run, or `config.set` in a running
+session, which applies at once): no such link is listed or followed, and
+nothing is looked up. What was found is kept
 for when it is on again.
 
 In a viewer the names are looked up in a job, `doc.implicit_links`, so
@@ -659,6 +660,36 @@ shown again with the links, at the same place: the top line, the
 cursor and the selection stay, and going back to a document shows its
 links at once. Closing a document forgets what was found. At most the
 first 10 000 names of a document, in document order, are looked up.
+
+## Symbols in prose
+
+An identifier written in inline code in a markdown document,
+`` `dispatch` ``, `` `Point::new` `` or `` `self.run` ``, is a link when
+the project defines it. An identifier is segments of letters, digits and
+`_`, none starting with a digit, joined by `::` or `.`; `` `a b` ``,
+`` `fn()` ``, `` `Vec<T>` ``, `` `--set` `` and `` `42` `` are not, and
+bare words without backticks are never looked at. A span that names a
+file (`` `run.py` ``) is a path link first. The name looked up is the
+last segment (`new`, `run`): there is no scope resolution, so
+`Point::new` links when anything in the project defines `new`, of any
+kind. Only verified names become links; `` `nonesuch` `` stays plain.
+These links have the kind `implicit-symbol`, the target `sym:` and the
+text as written (`sym:Point::new`), and are numbered after the written
+links and the path links, in document order.
+
+The names are those of the project's index and of the open source
+documents whose symbols are extracted. `doc.links` never starts
+`sym.index`: in a viewer the symbol links come once the project is
+indexed (`sym.index`, `g d` or `g r`), when `doc.links` looks again,
+once for each index, and says `complete: false` until it has finished.
+Under `codeless run` they come from the cache that an earlier
+`codeless run sym.index --wait` left, which is what a script wants to
+run first; with no cache there are none and `complete` is true.
+
+`nav.follow` on one is `sym.definition` with that name from the
+document: one definition is followed, several open the `results`
+document `results:sym.definition:<name>`, and `nav.back` returns. The
+option `nav.implicit_links` turns these links off with the path links.
 
 ## Paragraph lines
 

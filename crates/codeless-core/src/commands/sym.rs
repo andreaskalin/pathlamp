@@ -36,6 +36,7 @@ use super::search::{Entry, flat, results_document};
 use crate::highlight::{Highlights, symbol_source};
 use crate::index::Indexing;
 use crate::jobs::{Handle, Jobs, State, number};
+use crate::links::Known;
 use crate::symbols::{Definition, Outline, Source};
 
 #[derive(Deserialize, JsonSchema)]
@@ -466,7 +467,7 @@ fn identifier_at(text: &str, offset: usize) -> Option<&str> {
 
 /// What `sym.definition` returns.
 #[derive(Serialize, JsonSchema)]
-struct DefinitionResult {
+pub(super) struct DefinitionResult {
     /// The name looked up, as it is safe to show.
     name: String,
     /// Its definitions, ranked: those in the reader's file, then in
@@ -544,9 +545,66 @@ fn ensure_index(context: &mut Context<'_, Open>, root: &Path) {
     start_index(context, root.to_owned(), false);
 }
 
+/// What the session knows now of the project of the file at `path`,
+/// for the identifiers of a document there: its index (the cache is
+/// read in the calling thread only where no loop would be held up, as
+/// [`symbols_named`] has it) and the definitions of the open `source`
+/// documents whose symbols are extracted.
+pub(super) fn known(context: &mut Context<'_, Open>, path: &str) -> Known {
+    let root = project_root(Path::new(path));
+    let root = std::fs::canonicalize(&root).unwrap_or(root);
+    let documents: Vec<(String, u64)> = context
+        .state_mut()
+        .documents()
+        .iter()
+        .filter(|document| document.kind == DocumentKind::Source)
+        .map(|document| (document.path.clone(), document.revision))
+        .collect();
+    let extracted = highlights(context);
+    let mut open = HashSet::new();
+    for (path, revision) in &documents {
+        let wanted = |symbol: &Symbol| symbol.role == SymbolRole::Definition;
+        if let Some(symbols) = extracted.symbols_where(path, *revision, wanted) {
+            open.extend(symbols.into_iter().map(|symbol| symbol.name));
+        }
+    }
+    // A registry without the symbol commands has no index.
+    let read_cache = context
+        .other_state::<Jobs>()
+        .is_some_and(|jobs| !jobs.has_loop());
+    let threshold = long_line_threshold(context);
+    let index = context
+        .other_state::<Indexing>()
+        .and_then(|slot| slot.index(&root, threshold, read_cache));
+    Known { index, open }
+}
+
+/// The definitions of `name` for a reader in the current document: as
+/// `sym.definition` with that name and no path.
+pub(super) fn definition_of_name(
+    context: &mut Context<'_, Open>,
+    name: &str,
+) -> Result<DefinitionResult, Error> {
+    let params = NameParams {
+        name: Some(name.to_owned()),
+        path: None,
+        line: None,
+        col: None,
+    };
+    let named = named(context.state_mut(), &params)?;
+    definition_of(context, named)
+}
+
 /// `sym.definition`: see the command's description.
 fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<DefinitionResult, Error> {
-    let Named { name, from, root } = named(context.state_mut(), p)?;
+    let named = named(context.state_mut(), p)?;
+    definition_of(context, named)
+}
+
+fn definition_of(
+    context: &mut Context<'_, Open>,
+    Named { name, from, root }: Named,
+) -> Result<DefinitionResult, Error> {
     let found = symbols_named(
         context,
         &root,

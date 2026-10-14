@@ -19,7 +19,7 @@ use super::sym::{Asked, asked};
 use crate::config_files::ConfigLoad;
 use crate::highlight::Highlights;
 use crate::jobs::{Jobs, State};
-use crate::links::{self, Links};
+use crate::links::{self, Known, Links};
 use crate::symbols::Outline;
 
 #[derive(Deserialize, JsonSchema)]
@@ -158,8 +158,9 @@ struct LinksParams {
 #[derive(Serialize, JsonSchema)]
 struct LinksResult {
     /// Every link, image and footnote reference, and every file name
-    /// written in prose that names a file (`implicit-path`), in document
-    /// order. A written link keeps its id; the implicit ones are
+    /// written in prose that names a file (`implicit-path`), and every
+    /// identifier in inline code that the project defines
+    /// (`implicit-symbol`), in document order. A written link keeps its id; the implicit ones are
     /// numbered after the written ones.
     links: Vec<LinkEntry>,
     /// False while the document's `doc.implicit_links` job runs or has
@@ -250,7 +251,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              stripped, as target; a name that does not resolve as written but \
              ends a path of the project (ignore rules honoured) has that \
              path as target, or, with several, stays the target and \
-             `nav.follow` lists them. Their ids are numbered after the written \
+             `nav.follow` lists them; and the identifiers written in inline \
+             code that the project defines (the session's index or an open \
+             source document; the last segment of `Point::new` is looked \
+             up), as kind `implicit-symbol` with target `sym:` and the text \
+             as written, none while there is no index, and this never starts \
+             one. Their ids are numbered after the written \
              links', which never move. For the current document in a \
              session with a loop they are found by a job, \
              `doc.implicit_links`, which this starts when nothing is stored \
@@ -258,7 +264,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              result has the written links and `complete` false, and \
              `doc.finished` says when it is done. Otherwise (a `path`, a \
              session with no loop, the option `nav.implicit_links` off) \
-             `complete` is true at once. With `check`, each link also has \
+             `complete` is true at once. A job looks again, once, when the session's \
+             index of the project is there or another. With `check`, each link also has \
              `broken`, from the registered link resolver: true when its \
              target file, or the heading its `#slug` names, does not exist. \
              External URLs are never looked up and are never broken. Without \
@@ -632,7 +639,8 @@ fn with_implicit_links(
     if !enabled {
         return Ok((document, true));
     }
-    let found = links::extract(&document, &fallback_root());
+    let known = super::sym::known(context, &document.path);
+    let found = links::extract(&document, &fallback_root(), &known);
     Ok((woven(document, &found), true))
 }
 
@@ -649,33 +657,62 @@ fn current_with_implicit_links(
     let Some((path, revision)) = key else {
         return Ok((document, true));
     };
-    if let Some(found) = links_of(context).of(&path, revision) {
-        return Ok((woven(document, &found), true));
+    let known = super::sym::known(context, &path);
+    let stored = links_of(context).entry(&path, revision);
+    if let Some((found, with)) = &stored
+        && (known.index.is_none() || links::same_index(known.index.as_ref(), with.as_ref()))
+    {
+        return Ok((woven(document, found), true));
     }
     if jobs_of(context).has_loop() {
-        start_detection(context, &path, revision);
-        return Ok((document, false));
+        // What was found stands until the job that looks again at the
+        // identifiers is collected.
+        let paths = stored.as_ref().map(|(found, _)| paths_of(found));
+        start_detection(context, &path, revision, known, paths);
+        let shown = match stored {
+            Some((found, _)) => woven(document, &found),
+            None => document,
+        };
+        return Ok((shown, false));
     }
-    let found = links::extract(&document, &fallback_root());
-    links_of(context).store(&path, revision, found.clone());
+    let found = links::extract(&document, &fallback_root(), &known);
+    links_of(context).store(&path, revision, found.clone(), known.index);
     Ok((woven(document, &found), true))
 }
 
+/// The links of `found` that name a file: what a job that only looks
+/// at the identifiers again keeps.
+fn paths_of(found: &[Found]) -> Vec<Found> {
+    found
+        .iter()
+        .filter(|f| f.kind == LinkKind::ImplicitPath)
+        .cloned()
+        .collect()
+}
+
 /// Starts the detection job of the open document at `path`, unless one
-/// is running or one was started for this `revision` before: a job
-/// that was cancelled or failed is not started again by every ask.
-fn start_detection(context: &mut Context<'_, Open>, path: &str, revision: u64) {
+/// is running or one was started for this `revision` and the index in
+/// `known` before: a job that was cancelled or failed is not started
+/// again by every ask. With `paths`, the job checks the identifiers
+/// only.
+fn start_detection(
+    context: &mut Context<'_, Open>,
+    path: &str,
+    revision: u64,
+    known: Known,
+    paths: Option<Vec<Found>>,
+) {
     let running = links_of(context).job(path);
     if running.is_some_and(|job| jobs_of(context).table().state(job) == Some(State::Running)) {
         return;
     }
-    if !links_of(context).first_ask(path, revision) {
+    if !links_of(context).first_ask(path, revision, known.index.as_ref()) {
         return;
     }
     let Some(document) = context.state_mut().get(path).cloned() else {
         return;
     };
-    let plan = links_of(context).plan(document, fallback_root());
+    let plan = links_of(context).plan(document, fallback_root(), known, paths);
     let (_, started) = plan.spawn(jobs_of(context));
     links_of(context).started(started);
 }

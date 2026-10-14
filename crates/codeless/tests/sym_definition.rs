@@ -227,3 +227,27 @@ fn run_sym_definition_of_a_name_with_an_escape_and_a_bidi_control_prints_neither
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(!stderr.contains("unknown command"), "{stderr}");
 }
+
+fn symbol_targets(result: &Value) -> Vec<String> {
+    result["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["kind"] == "implicit-symbol")
+        .map(|l| l["target"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn run_doc_links_lists_symbol_links_from_the_cache_and_none_without_one() {
+    let sandbox = project();
+    sandbox.write("notes.md", "See `dispatch`, `display` and `nonesuch`.\n");
+    let without = sandbox.run(&["doc.links", "path=notes.md"]);
+    assert_eq!(symbol_targets(&without), [] as [String; 0]);
+    assert_eq!(without["complete"], true);
+
+    sandbox.run(&["sym.index", "--wait"]);
+    let with = sandbox.run(&["doc.links", "path=notes.md"]);
+    assert_eq!(symbol_targets(&with), ["sym:dispatch", "sym:display"]);
+    assert_eq!(with["complete"], true);
+}

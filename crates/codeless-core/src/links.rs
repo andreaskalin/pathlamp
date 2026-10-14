@@ -29,12 +29,13 @@
 //! so a job that was cancelled or failed is not started again by the
 //! next ask. Closing the document stops the job and drops the entry.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use codeless_fs::WalkOptions;
-use codeless_model::Document;
+use codeless_index::{Index, Match};
+use codeless_model::{Document, SymbolRole};
 use codeless_nav::Found;
 use serde_json::json;
 
@@ -51,11 +52,49 @@ pub(crate) const LINKS_AT_MOST: usize = 10_000;
 /// What a test holds a detection job with.
 type Hold = Arc<dyn Fn() + Send + Sync>;
 
-/// What has been found, by document path: the verified candidates of
-/// one revision of each document.
+/// What the session knows of the project's symbols when a job is
+/// planned: the index of the document's project, if it has one, and
+/// the names defined in the open `source` documents whose symbols are
+/// extracted.
+#[derive(Default)]
+pub(crate) struct Known {
+    pub(crate) index: Option<Arc<Index>>,
+    pub(crate) open: HashSet<String>,
+}
+
+impl Known {
+    fn defines(&self, name: &str) -> bool {
+        self.open.contains(name)
+            || self.index.as_ref().is_some_and(|index| {
+                index
+                    .lookup(name, SymbolRole::Definition, Match::Exact)
+                    .next()
+                    .is_some()
+            })
+    }
+}
+
+/// Whether `a` and `b` are the same index, or both none.
+pub(crate) fn same_index(a: Option<&Arc<Index>>, b: Option<&Arc<Index>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// What was found in one revision of a document, and the index the
+/// names were checked against.
+struct Entry {
+    revision: u64,
+    found: Vec<Found>,
+    index: Option<Arc<Index>>,
+}
+
+/// What has been found, by document path.
 #[derive(Default)]
 struct Store {
-    entries: HashMap<String, (u64, Vec<Found>)>,
+    entries: HashMap<String, Entry>,
 }
 
 /// The session's detection: what the finished jobs found and the job
@@ -68,8 +107,9 @@ pub(crate) struct Links {
     store: Arc<Mutex<Store>>,
     /// The job last started for each document.
     running: HashMap<String, u64>,
-    /// The revision of each document a job was started for.
-    asked: HashMap<String, u64>,
+    /// The revision of each document a job was started for, and the
+    /// index it was started with.
+    asked: HashMap<String, (u64, Option<Weak<Index>>)>,
     hold: Option<Hold>,
 }
 
@@ -107,17 +147,38 @@ impl Links {
     /// `None` until a job was collected, or [`store`](Links::store)
     /// was called, for that revision.
     pub(crate) fn of(&self, path: &str, revision: u64) -> Option<Vec<Found>> {
+        self.entry(path, revision).map(|(found, _)| found)
+    }
+
+    /// Like [`of`](Links::of), with the index the symbols were checked
+    /// against: none when the session had none.
+    pub(crate) fn entry(
+        &self,
+        path: &str,
+        revision: u64,
+    ) -> Option<(Vec<Found>, Option<Arc<Index>>)> {
         let store = self.entries();
-        let (stored, found) = store.entries.get(path)?;
-        (*stored == revision).then(|| found.clone())
+        let entry = store.entries.get(path)?;
+        (entry.revision == revision).then(|| (entry.found.clone(), entry.index.clone()))
     }
 
     /// Keeps `found` as the links of the document at `path` as of
-    /// `revision`.
-    pub(crate) fn store(&self, path: &str, revision: u64, found: Vec<Found>) {
-        self.entries()
-            .entries
-            .insert(path.to_owned(), (revision, found));
+    /// `revision`, its symbols checked against `index`.
+    pub(crate) fn store(
+        &self,
+        path: &str,
+        revision: u64,
+        found: Vec<Found>,
+        index: Option<Arc<Index>>,
+    ) {
+        self.entries().entries.insert(
+            path.to_owned(),
+            Entry {
+                revision,
+                found,
+                index,
+            },
+        );
     }
 
     fn entries(&self) -> std::sync::MutexGuard<'_, Store> {
@@ -126,19 +187,27 @@ impl Links {
 
     /// Plans the job that detects the links of the open `document`,
     /// resolving against `root` where its own directory has no such
-    /// file.
-    pub(crate) fn plan(&self, document: Document, root: PathBuf) -> Plan {
+    /// file, and checking identifiers against `known`. Given the
+    /// `paths` it found before, the job looks at the identifiers only.
+    pub(crate) fn plan(
+        &self,
+        document: Document,
+        root: PathBuf,
+        known: Known,
+        paths: Option<Vec<Found>>,
+    ) -> Plan {
         let path = document.path.clone();
         let revision = document.revision;
         let found: Arc<Mutex<Option<Vec<Found>>>> = Arc::default();
         let hold = self.hold.clone();
+        let index = known.index.clone();
         let work = {
             let found = Arc::clone(&found);
             move |worker: &Worker| {
                 if let Some(hold) = hold {
                     hold();
                 }
-                let verified = verify(&document, &root, || worker.is_cancelled());
+                let verified = verify(&document, &root, &known, paths, || worker.is_cancelled());
                 let count = verified.len();
                 *found.lock().unwrap_or_else(|e| e.into_inner()) = Some(verified);
                 Ok(json!({"path": document.path, "revision": revision, "links": count}))
@@ -154,7 +223,14 @@ impl Links {
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .entries
-                        .insert(path, (revision, found));
+                        .insert(
+                            path,
+                            Entry {
+                                revision,
+                                found,
+                                index,
+                            },
+                        );
                 }
             })
         };
@@ -179,9 +255,26 @@ impl Links {
     }
 
     /// Whether `doc.links` of the document at `path` may start a job
-    /// for its `revision`: true once.
-    pub(crate) fn first_ask(&mut self, path: &str, revision: u64) -> bool {
-        self.asked.insert(path.to_owned(), revision) != Some(revision)
+    /// for its `revision` and the session's `index` of its project:
+    /// true once for each.
+    pub(crate) fn first_ask(
+        &mut self,
+        path: &str,
+        revision: u64,
+        index: Option<&Arc<Index>>,
+    ) -> bool {
+        let weak = index.map(Arc::downgrade);
+        let before = self.asked.insert(path.to_owned(), (revision, weak));
+        !before.is_some_and(|(asked, was)| {
+            asked == revision
+                && match (index, was) {
+                    (Some(index), Some(was)) => {
+                        was.upgrade().is_some_and(|was| Arc::ptr_eq(&was, index))
+                    }
+                    (None, None) => true,
+                    _ => false,
+                }
+        })
     }
 
     /// The document at `path` was closed: drops what was found for it
@@ -262,15 +355,54 @@ fn check(target: &str, from: &Path, root: &Path, project: &mut Project<'_>) -> C
 
 /// The candidates of `document` that name a file: from the document's
 /// directory first and then `root`, as `fs.resolve` finds them, and
-/// else by path suffix over the project's files, for the first
-/// [`LINKS_AT_MOST`] candidates in document order. Stops early, with
-/// what it has, once `cancelled` says so.
-fn verify(document: &Document, root: &Path, cancelled: impl Fn() -> bool) -> Vec<Found> {
+/// else by path suffix over the project's files; then the identifiers
+/// in inline code, those that are not such a file, that `known`
+/// defines; of each kind the first [`LINKS_AT_MOST`] candidates in
+/// document order. Given the `paths` found before, only the identifiers are
+/// looked at. Stops early, with what it has, once `cancelled` says so.
+fn verify(
+    document: &Document,
+    root: &Path,
+    known: &Known,
+    paths: Option<Vec<Found>>,
+    cancelled: impl Fn() -> bool,
+) -> Vec<Found> {
+    let mut found = match paths {
+        Some(paths) => paths,
+        None => verify_paths(document, root, &cancelled),
+    };
+    if known.index.is_some() || !known.open.is_empty() {
+        let taken: HashSet<(usize, usize)> = found.iter().map(|f| (f.start, f.end)).collect();
+        let mut defined: HashMap<String, bool> = HashMap::new();
+        for identifier in codeless_nav::identifiers(document)
+            .into_iter()
+            .take(LINKS_AT_MOST)
+        {
+            if cancelled() {
+                break;
+            }
+            if taken.contains(&(identifier.start, identifier.end)) {
+                continue;
+            }
+            let name = identifier.name.clone();
+            if *defined
+                .entry(name)
+                .or_insert_with_key(|name| known.defines(name))
+            {
+                found.push(identifier.found());
+            }
+        }
+        found.sort_by_key(|f| (f.start, f.end));
+    }
+    found
+}
+
+fn verify_paths(document: &Document, root: &Path, cancelled: &impl Fn() -> bool) -> Vec<Found> {
     let from = Path::new(&document.path);
     let mut project = Project {
         root: codeless_fs::project_root_of(from, root),
         files: None,
-        cancelled: &cancelled,
+        cancelled,
     };
     let mut checked: HashMap<String, Check> = HashMap::new();
     let mut found = Vec::new();
@@ -299,8 +431,8 @@ fn verify(document: &Document, root: &Path, cancelled: impl Fn() -> bool) -> Vec
 }
 
 /// [`verify`] in the calling thread.
-pub(crate) fn extract(document: &Document, root: &Path) -> Vec<Found> {
-    verify(document, root, || false)
+pub(crate) fn extract(document: &Document, root: &Path, known: &Known) -> Vec<Found> {
+    verify(document, root, known, None, || false)
 }
 
 #[cfg(test)]
@@ -320,7 +452,7 @@ mod tests {
     #[test]
     fn links_stored_for_a_revision_are_not_given_for_another() {
         let links = Links::default();
-        links.store("/p/a.md", 1, found(0));
+        links.store("/p/a.md", 1, found(0), None);
         assert_eq!(links.of("/p/a.md", 1), Some(found(0)));
         assert_eq!(links.of("/p/a.md", 2), None);
         assert_eq!(links.of("/p/b.md", 1), None);
@@ -329,8 +461,8 @@ mod tests {
     #[test]
     fn a_second_revision_replaces_the_first() {
         let links = Links::default();
-        links.store("/p/a.md", 1, found(0));
-        links.store("/p/a.md", 2, found(5));
+        links.store("/p/a.md", 1, found(0), None);
+        links.store("/p/a.md", 2, found(5), None);
         assert_eq!(links.of("/p/a.md", 1), None);
         assert_eq!(links.of("/p/a.md", 2), Some(found(5)));
     }
@@ -338,20 +470,23 @@ mod tests {
     #[test]
     fn closing_a_path_drops_what_was_found_for_it_and_only_for_it() {
         let mut links = Links::default();
-        links.store("/p/a.md", 1, found(0));
-        links.store("/p/b.md", 1, found(1));
-        assert!(links.first_ask("/p/a.md", 1));
+        links.store("/p/a.md", 1, found(0), None);
+        links.store("/p/b.md", 1, found(1), None);
+        assert!(links.first_ask("/p/a.md", 1, None));
         links.close("/p/a.md");
         assert_eq!(links.of("/p/a.md", 1), None);
         assert_eq!(links.of("/p/b.md", 1), Some(found(1)));
-        assert!(links.first_ask("/p/a.md", 1), "asked afresh once closed");
+        assert!(
+            links.first_ask("/p/a.md", 1, None),
+            "asked afresh once closed"
+        );
     }
 
     #[test]
     fn a_revision_is_asked_for_once_and_a_new_one_again() {
         let mut links = Links::default();
-        assert!(links.first_ask("/p/a.md", 1));
-        assert!(!links.first_ask("/p/a.md", 1));
-        assert!(links.first_ask("/p/a.md", 2));
+        assert!(links.first_ask("/p/a.md", 1, None));
+        assert!(!links.first_ask("/p/a.md", 1, None));
+        assert!(links.first_ask("/p/a.md", 2, None));
     }
 }

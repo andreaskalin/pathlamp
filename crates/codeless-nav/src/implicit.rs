@@ -212,7 +212,6 @@ fn identifiers_in_spans(spans: &[Span], out: &mut Vec<Identifier>) {
 /// letters, digits and `_` that do not start with a digit, joined by
 /// `::` or `.`.
 fn last_segment(text: &str) -> Option<&str> {
-    let mut last = None;
     let mut rest = text;
     loop {
         let end = rest
@@ -223,13 +222,12 @@ fn last_segment(text: &str) -> Option<&str> {
         if first.is_numeric() || !(first.is_alphabetic() || first == '_') {
             return None;
         }
-        last = Some(segment);
-        rest = match after {
-            "" => return last,
-            _ => after
-                .strip_prefix("::")
-                .or_else(|| after.strip_prefix('.'))?,
-        };
+        if after.is_empty() {
+            return Some(segment);
+        }
+        rest = after
+            .strip_prefix("::")
+            .or_else(|| after.strip_prefix('.'))?;
     }
 }
 
