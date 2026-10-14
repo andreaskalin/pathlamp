@@ -12,6 +12,7 @@ pub mod help;
 mod highlight;
 mod index;
 pub mod jobs;
+mod links;
 pub mod runtime;
 mod session;
 mod symbols;

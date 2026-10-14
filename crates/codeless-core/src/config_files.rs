@@ -97,6 +97,15 @@ impl ConfigLoad {
             })
     }
 
+    /// The value of `nav.implicit_links`.
+    pub(crate) fn implicit_links(&self) -> bool {
+        self.options
+            .get("nav.implicit_links")
+            .ok()
+            .and_then(|value| value.as_bool())
+            .unwrap_or(true)
+    }
+
     /// Reads every file again. What `config.set` changed is kept; a file
     /// that is broken now contributes only what is valid in it.
     pub fn reload(&mut self) {

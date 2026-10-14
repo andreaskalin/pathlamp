@@ -618,6 +618,32 @@ when no question is open), which is also what the keys are bound to, so
 `codeless ctl nav.follow` only reports an external URL (`kind` is
 `external`); the policy is the viewer's, applied by `view.follow`.
 
+## Paths in prose
+
+A file name written in a markdown document's text or inline code,
+`docs/architecture.md` or `` `README.md` ``, is a link when it names a
+file that exists, the way a path is in an agent's own output. Only
+verified names become links: `docs/nonexistent.md` is plain text, and a
+URL is never one. The name is looked up like the target of a written
+link: from the document's directory first, then from the project root.
+The punctuation around it (`(docs/a.md),`) is left outside the link;
+the link's target is the name as written, so `src/main.rs:12:5` follows
+to that line. These links have the kind `implicit-path`; `doc.links`
+lists them after the written ones, whose ids do not change.
+
+```toml
+nav.implicit_links = false
+```
+
+turns it off (or `--set nav.implicit_links=false` for one run, or
+`config.set` in a running session, which applies at once): no such link
+is listed or followed, and nothing is looked up. What was found is kept
+for when it is on again.
+
+In a viewer the names are looked up in a job, `doc.implicit_links`, so
+that a slow filesystem does not hold the screen; `doc.links` says
+`complete: false` until it has finished.
+
 ## Paragraph lines
 
 By default the lines of a paragraph, list item, quote or footnote are

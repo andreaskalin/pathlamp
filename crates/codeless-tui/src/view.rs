@@ -1042,7 +1042,7 @@ pub fn follow(session: &mut Session) {
         view_state(session).history.load(list.as_ref());
     }
     let moved = crate::search_mode::classify(session);
-    let document = session.current_document().cloned();
+    let document = session.current_document().map(std::borrow::Cow::into_owned);
     let location = session.current_location();
     let line = location.map_or(1, |l| l.pos.line);
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);

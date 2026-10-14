@@ -101,7 +101,7 @@ pub fn render_file_styled(
     let document = session
         .current_document()
         .expect("doc.open makes the document current")
-        .clone();
+        .into_owned();
     let tokens: Vec<TokenSpan> = events
         .try_iter()
         .filter(|event| event.data["progress"]["path"] == document.path.as_str())

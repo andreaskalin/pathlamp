@@ -1,5 +1,6 @@
 //! The session: the registry and every command in it.
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,13 +12,14 @@ use serde_json::Value;
 
 use codeless_keymap::Key;
 
-use codeless_model::{Document, Location};
+use codeless_model::{Document, DocumentKind, Location};
 
 use crate::commands::{self, Closed, KeyFeed, Open, Ran, Register};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight;
 use crate::index::Indexing;
 use crate::jobs::{Handle, Jobs};
+use crate::links::Links;
 
 /// A core instance. `codeless run` builds one per process and drops it
 /// on exit; nothing in it outlives the process.
@@ -105,8 +107,33 @@ impl Session {
     /// The current document, as `doc.open` holds it; `None` when no
     /// document is open. What a client shows: it never reads the file
     /// again.
-    pub fn current_document(&self) -> Option<&Document> {
-        self.open().current()
+    ///
+    /// A markdown document comes with the implicit links found so far
+    /// (`doc.links`) woven in, unless the option `nav.implicit_links`
+    /// is off; the document as `doc.open` holds it is borrowed when
+    /// there are none.
+    pub fn current_document(&self) -> Option<Cow<'_, Document>> {
+        let document = self.open().current()?;
+        let enabled = self
+            .registry
+            .state::<ConfigLoad>()
+            .is_none_or(ConfigLoad::implicit_links);
+        let found = (enabled && document.kind == DocumentKind::Markdown)
+            .then(|| {
+                self.registry
+                    .state::<Links>()?
+                    .of(&document.path, document.revision)
+            })
+            .flatten()
+            .filter(|found| !found.is_empty());
+        Some(match found {
+            Some(found) => {
+                let mut document = document.clone();
+                codeless_nav::weave(&mut document, &found);
+                Cow::Owned(document)
+            }
+            None => Cow::Borrowed(document),
+        })
     }
 
     /// The current location, or `None` when no document is open.
@@ -196,7 +223,10 @@ impl Session {
     /// it. Not part of the command API.
     #[doc(hidden)]
     pub fn hold_implicit_links(&mut self, hook: impl Fn() + Send + Sync + 'static) {
-        let _ = hook;
+        self.registry
+            .state_mut::<Links>()
+            .expect("the detection slot is inserted at registration")
+            .hold(hook);
     }
 
     /// Sets where the symbol index is cached, in place of the user's

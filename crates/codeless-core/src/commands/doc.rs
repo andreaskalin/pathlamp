@@ -11,11 +11,15 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use codeless_nav::Found;
+
+use super::fallback_root;
 use super::open::Open;
 use super::sym::{Asked, asked};
 use crate::config_files::ConfigLoad;
 use crate::highlight::Highlights;
-use crate::jobs::Jobs;
+use crate::jobs::{Jobs, State};
+use crate::links::{self, Links};
 use crate::symbols::Outline;
 
 #[derive(Deserialize, JsonSchema)]
@@ -153,8 +157,14 @@ struct LinksParams {
 
 #[derive(Serialize, JsonSchema)]
 struct LinksResult {
-    /// Every link, image and footnote reference, in document order.
+    /// Every link, image and footnote reference, and every file name
+    /// written in prose that names a file (`implicit-path`), in document
+    /// order. A written link keeps its id; the implicit ones are
+    /// numbered after the written ones.
     links: Vec<LinkEntry>,
+    /// False while the document's `doc.implicit_links` job runs or has
+    /// not been collected: `links` has the written ones until it has.
+    complete: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -180,6 +190,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     let bus = registry.bus().clone();
     registry.insert_state(Open::default())?;
     registry.insert_state(Highlights::new(bus.clone()))?;
+    registry.insert_state(Links::default())?;
     registry.register_with_context(
         CommandSpec::new(
             "doc.parse",
@@ -204,18 +215,28 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Returns just the block list of `doc.parse` for a file, or for \
              the current document when `path` is omitted: the same blocks, \
-             without the text and metadata.",
+             without the text and metadata. The current document's blocks \
+             also have the implicit links found so far (see `doc.links`) on \
+             spans of their own.",
         ),
         |context: &mut Context<'_, Open>, p: OptionalPath| {
             let threshold = long_line_threshold(context);
             let blocks = match p.path {
                 Some(path) => parse(&path, threshold)?.blocks,
-                None => current(context.state_mut())?.blocks.clone(),
+                None => {
+                    let found = stored_links(context);
+                    let document = current(context.state_mut())?;
+                    if found.is_empty() {
+                        document.blocks.clone()
+                    } else {
+                        woven(document.clone(), &found).blocks
+                    }
+                }
             };
             Ok(BlocksResult { blocks })
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "doc.links",
             Layer::Primitive,
@@ -223,14 +244,26 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Lists every link of a markdown file, or of the current document \
              when `path` is omitted, in document order: explicit, reference \
              and autolinks, images and footnote references, each with its \
-             id, kind, target and source range. With `check`, each link also \
-             has `broken`, from the registered link resolver: true when its \
+             id, kind, target and source range; and the file names written \
+             in the prose or the inline code that name a file that exists, \
+             as kind `implicit-path` with the name as written, punctuation \
+             stripped, as target. Their ids are numbered after the written \
+             links', which never move. For the current document in a \
+             session with a loop they are found by a job, \
+             `doc.implicit_links`, which this starts when nothing is stored \
+             for the revision and none runs: until it is collected the \
+             result has the written links and `complete` false, and \
+             `doc.finished` says when it is done. Otherwise (a `path`, a \
+             session with no loop, the option `nav.implicit_links` off) \
+             `complete` is true at once. With `check`, each link also has \
+             `broken`, from the registered link resolver: true when its \
              target file, or the heading its `#slug` names, does not exist. \
              External URLs are never looked up and are never broken. Without \
              a link resolver, `check` is error 1004.",
         ),
-        |open: &mut Open, p: LinksParams| {
-            let document = markdown_of(open, p.path.as_deref())?;
+        |context: &mut Context<'_, Open>, p: LinksParams| {
+            let (document, complete) = with_implicit_links(context, p.path.as_deref())?;
+            let open = context.state_mut();
             let resolver = if p.check {
                 Some(open.link_resolver().ok_or_else(|| {
                     Error::unavailable(
@@ -249,7 +282,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 check.as_ref().map(|c| c as &dyn Fn(&Link) -> bool),
                 &mut links,
             );
-            Ok(LinksResult { links })
+            Ok(LinksResult { links, complete })
         },
     )?;
     registry.register_with_context(
@@ -362,7 +395,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Closes an open document; without `path`, the current one. If it \
              was current, the most recently opened remaining document becomes \
-             current, or none. Its highlighting, if running, is cancelled. \
+             current, or none. Its highlighting and its detection of implicit \
+             links, if running, are cancelled. \
              Publishes `doc.closed` with the path.",
         ),
         move |context: &mut Context<'_, Open>, p: OptionalPath| {
@@ -373,6 +407,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             };
             if open.close(&path) {
                 cancel_highlighting(context, &path);
+                cancel_detection(context, &path);
                 bus.publish("doc.closed", json!({"path": path}));
                 Ok(Empty {})
             } else {
@@ -454,6 +489,18 @@ fn cancel_highlighting(context: &mut Context<'_, Open>, path: &str) {
     }
 }
 
+/// Stops the detection of implicit links in the closed document at
+/// `path` and cancels its job, if one is running; what it found is
+/// dropped.
+fn cancel_detection(context: &mut Context<'_, Open>, path: &str) {
+    let stopped = context
+        .other_state::<Links>()
+        .and_then(|links| links.close(path));
+    if let (Some(n), Some(jobs)) = (stopped, context.other_state::<Jobs>()) {
+        jobs.cancel(n);
+    }
+}
+
 /// A source document's outline in the shape of headings: each
 /// definition's name is its text, and its slug once made unique as
 /// github-slugger makes a heading's (`codeless_markdown::outline`): a
@@ -519,6 +566,115 @@ pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, E
             ))
         }
     }
+}
+
+/// `document` with the `found` implicit links woven in.
+pub(super) fn woven(mut document: Document, found: &[Found]) -> Document {
+    codeless_nav::weave(&mut document, found);
+    document
+}
+
+fn links_of<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Links {
+    context
+        .other_state::<Links>()
+        .expect("the detection slot is inserted at registration")
+}
+
+fn jobs_of<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Jobs {
+    context
+        .other_state::<Jobs>()
+        .expect("the jobs slot is inserted at registration")
+}
+
+/// Whether the option `nav.implicit_links` is on.
+fn implicit_links_on(context: &mut Context<'_, Open>) -> bool {
+    context
+        .other_state::<ConfigLoad>()
+        .is_none_or(|config| config.implicit_links())
+}
+
+/// The implicit links stored for the current document as it is now:
+/// none while the option is off, for a document that is not markdown,
+/// and until its job was collected.
+pub(super) fn stored_links(context: &mut Context<'_, Open>) -> Vec<Found> {
+    if !implicit_links_on(context) {
+        return Vec::new();
+    }
+    let Some((path, revision)) = context
+        .state_mut()
+        .current()
+        .filter(|d| d.kind == DocumentKind::Markdown)
+        .map(|d| (d.path.clone(), d.revision))
+    else {
+        return Vec::new();
+    };
+    links_of(context).of(&path, revision).unwrap_or_default()
+}
+
+/// The document `doc.links` lists, as [`markdown_of`] gives it with
+/// the implicit links woven in, and whether they are all there. A
+/// `path` is read and its links found here, in the calling thread. The
+/// current document's are found by a job when the session has a loop,
+/// and here, and kept, when it has none; the job is started once for a
+/// document and revision.
+fn with_implicit_links(
+    context: &mut Context<'_, Open>,
+    path: Option<&str>,
+) -> Result<(Document, bool), Error> {
+    let enabled = implicit_links_on(context);
+    let Some(path) = path else {
+        return current_with_implicit_links(context, enabled);
+    };
+    let document = markdown_of(context.state_mut(), Some(path))?;
+    if !enabled {
+        return Ok((document, true));
+    }
+    let found = links::extract(&document, &fallback_root());
+    Ok((woven(document, &found), true))
+}
+
+fn current_with_implicit_links(
+    context: &mut Context<'_, Open>,
+    enabled: bool,
+) -> Result<(Document, bool), Error> {
+    let open = context.state_mut();
+    let document = markdown_of(open, None)?;
+    let key = open
+        .current()
+        .filter(|d| enabled && d.kind == DocumentKind::Markdown)
+        .map(|d| (d.path.clone(), d.revision));
+    let Some((path, revision)) = key else {
+        return Ok((document, true));
+    };
+    if let Some(found) = links_of(context).of(&path, revision) {
+        return Ok((woven(document, &found), true));
+    }
+    if jobs_of(context).has_loop() {
+        start_detection(context, &path, revision);
+        return Ok((document, false));
+    }
+    let found = links::extract(&document, &fallback_root());
+    links_of(context).store(&path, revision, found.clone());
+    Ok((woven(document, &found), true))
+}
+
+/// Starts the detection job of the open document at `path`, unless one
+/// is running or one was started for this `revision` before: a job
+/// that was cancelled or failed is not started again by every ask.
+fn start_detection(context: &mut Context<'_, Open>, path: &str, revision: u64) {
+    let running = links_of(context).job(path);
+    if running.is_some_and(|job| jobs_of(context).table().state(job) == Some(State::Running)) {
+        return;
+    }
+    if !links_of(context).first_ask(path, revision) {
+        return;
+    }
+    let Some(document) = context.state_mut().get(path).cloned() else {
+        return;
+    };
+    let plan = links_of(context).plan(document, fallback_root());
+    let (_, started) = plan.spawn(jobs_of(context));
+    links_of(context).started(started);
 }
 
 /// The absolute path of an existing file, symlinks resolved. Errors as

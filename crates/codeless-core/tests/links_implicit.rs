@@ -143,7 +143,12 @@ fn a_missing_file_and_a_url_are_no_links() {
                  and www.example.com/x and e.g so on.\n";
     let (_, path) = project("missing", notes);
     let result = call(&mut Session::new(), "doc.links", json!({ "path": path }));
-    assert_eq!(result["links"], json!([]));
+    assert_eq!(implicit(&result), Vec::<&Value>::new());
+    assert_eq!(
+        result["links"].as_array().unwrap().len(),
+        2,
+        "the two autolinks are written links"
+    );
     assert_eq!(result["complete"], true);
 }
 

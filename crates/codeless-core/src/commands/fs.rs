@@ -50,7 +50,7 @@ pub(super) fn project_root(path: &Path) -> std::path::PathBuf {
     codeless_fs::project_root_of(path, &fallback_root())
 }
 
-fn fallback_root() -> std::path::PathBuf {
+pub(crate) fn fallback_root() -> std::path::PathBuf {
     std::env::var_os(ROOT_VARIABLE)
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::current_dir().ok())

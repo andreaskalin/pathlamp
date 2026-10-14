@@ -8,7 +8,7 @@ use codeless_text::{Pos, PosSpec, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::{load, long_line_threshold, markdown_of, parse};
+use super::doc::{load, long_line_threshold, markdown_of, parse, stored_links, woven};
 use super::fs::{project_root, resolve_target};
 use super::open::{Open, Resolution};
 
@@ -205,7 +205,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |context: &mut Context<'_, Open>, p: FollowParams| {
             let threshold = long_line_threshold(context);
-            follow(context.state_mut(), threshold, &p.link)
+            let found = stored_links(context);
+            follow(context.state_mut(), threshold, &p.link, &found)
         },
     )?;
     registry.register_with_context(
@@ -343,7 +344,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// the target markdown document has such a heading. External URLs are
 /// never looked up, and a footnote's target is an id, not a path.
 fn resolve_link(link: &Link, document: &Document) -> Resolution {
-    if link.kind == LinkKind::Footnote || codeless_nav::is_external_url(&link.target) {
+    // An implicit link was verified when it was made.
+    if matches!(link.kind, LinkKind::Footnote | LinkKind::ImplicitPath)
+        || codeless_nav::is_external_url(&link.target)
+    {
         return Resolution { exists: true };
     }
     let resolved = resolve_target(&link.target, std::path::Path::new(&document.path));
@@ -422,8 +426,13 @@ fn breadcrumbs(open: &Open) -> Result<Breadcrumbs, Error> {
 }
 
 /// `nav.follow`: opens the target of the current document's link `id`.
-fn follow(open: &mut Open, threshold: usize, id: &str) -> Result<FollowResult, Error> {
-    let current = markdown_of(open, None)?;
+fn follow(
+    open: &mut Open,
+    threshold: usize,
+    id: &str,
+    found: &[codeless_nav::Found],
+) -> Result<FollowResult, Error> {
+    let current = woven(markdown_of(open, None)?, found);
     let link = current.links().find(|l| l.id == id).ok_or_else(|| {
         Error::not_found(
             "nav.no_link",
@@ -619,7 +628,7 @@ mod tests {
     fn a_line_link_in_a_generated_document_moves_within_it_and_back_returns() {
         for kind in [DocumentKind::Directory, DocumentKind::Results] {
             let mut open = generated(kind, "#L3");
-            let followed = follow(&mut open, usize::MAX, "l1").unwrap();
+            let followed = follow(&mut open, usize::MAX, "l1", &[]).unwrap();
             let location = followed.location.expect("a location");
             assert_eq!(
                 (location.path.as_str(), location.pos.line),

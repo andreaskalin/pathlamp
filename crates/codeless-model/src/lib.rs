@@ -6,7 +6,7 @@
 //! # Ids
 //!
 //! Ids are computed from tree position by [`Document::new`] (through
-//! [`assign_ids`]) and by nothing else:
+//! [`assign_ids`]) and by nothing else, but for the implicit links below:
 //!
 //! * a block's id is `b` plus its 1-based index path: the second child of
 //!   the third top-level block is `b3.2`;
@@ -14,6 +14,12 @@
 //!   depth-first, and within a block its own spans first (`spans`, then
 //!   the cells of `rows`), then its children. Spans are walked depth-first
 //!   in order: a span's link, then its nested `children`.
+//!
+//! The links that detection adds (`implicit-path`, found in prose after
+//! the parse) are numbered after the written ones: `l<N+1>`, `l<N+2>`,
+//! ... in document order among themselves, `N` being the number of
+//! links the parse has, so that a written link has the same id whether
+//! detection has run or not. [`assign_ids`] is not run again.
 //!
 //! Styling is by class name only; no colour or style value appears here.
 

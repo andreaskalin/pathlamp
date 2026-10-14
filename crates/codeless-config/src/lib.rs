@@ -307,6 +307,15 @@ impl Options {
              for. Empty: nothing is configured.",
         );
         options.register(
+            "nav.implicit_links",
+            true,
+            "Make a file name written in a markdown document's prose or \
+             inline code (`docs/architecture.md`, `README.md`) a link when \
+             it names a file that exists. false lists and follows none and \
+             starts no detection job; what was found stays for when it is \
+             true again. Read when asked, so a change applies at once.",
+        );
+        options.register(
             "term.alternate_screen",
             true,
             "Draw on the terminal's alternate screen, leaving the \
