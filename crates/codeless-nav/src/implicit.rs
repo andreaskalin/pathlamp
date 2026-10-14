@@ -253,10 +253,14 @@ fn link_code(mut span: Span, found: &[&Found]) -> Span {
 /// Pushes `span` as the pieces the `found` inside it cut it into.
 fn cut(text: &TextStore, span: Span, found: &[&Found], out: &mut Vec<Span>) {
     let (start, end) = (span.source.start.offset, span.source.end.offset);
+    // Only what starts inside the span; `found` is sorted by start. (A
+    // mutant of the second bound is equivalent: the end test below
+    // skips the same, but the bound keeps the weave linear.)
     let first = found.partition_point(|f| f.start < start);
+    let last = found.partition_point(|f| f.start < end).max(first);
     let mut cursor = start;
     let mut pieces = Vec::new();
-    for f in &found[first..] {
+    for f in &found[first..last] {
         if f.end > end || f.start < cursor {
             continue;
         }
