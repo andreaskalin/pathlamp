@@ -111,7 +111,7 @@ Design stances:
   Demo: `codeless render` a fixture at several widths and glyph
   sets.
 
-* [x] **Milestone 3 — Tables** ([milestone-3-tables.md](milestone-3-tables.md)) — 16 pts
+* [ ] **Milestone 3 — Tables** ([milestone-3-tables.md](milestone-3-tables.md)) — 18 pts
   Tables that shrink, wrap, scroll or transpose instead of being cut
   off — the fix for one of the owner's main markless complaints.
   Demo: a wide table renders in full at a narrow width and at
@@ -131,4 +131,4 @@ Design stances:
   Demo: rewrite a file underneath an open view and watch it stay on
   the same section.
 
-Total: 114 pts across 5 milestones.
+Total: 116 pts across 5 milestones.

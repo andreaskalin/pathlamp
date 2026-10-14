@@ -39,5 +39,6 @@ every cell's text; the same file at width 200 shows natural widths.
 * [x] [Shrink and wrap](milestone-3-tables/table-shrink-wrap.md) — 5 pts
 * [x] [Over-wide tables](milestone-3-tables/table-scroll.md) — 5 pts
 * [x] [Record view](milestone-3-tables/table-record-view.md) — 3 pts
+* [ ] [A table cell is as wide as its graphemes](milestone-3-tables/cell-width-by-grapheme.md) — 2 pts (found 2026-10-14)
 
-Total: 16 pts
+Total: 18 pts
