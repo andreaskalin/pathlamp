@@ -29,6 +29,9 @@
 //!   when that job is done, unless the reader pressed a key or used the
 //!   mouse meanwhile ([`crate::indexing`]); this is the first thing a
 //!   dispatch does, so that its frame shows the answer.
+//! * A markdown document shown is asked for its implicit links once
+//!   per revision, and laid out again, keeping the view, in the turn
+//!   that collects the detection job ([`crate::implicit`]).
 //! * A mouse gesture is answered by [`crate::mouse`]: a click or a
 //!   wheel tick dispatches the commands it stands for at its cells,
 //!   and reports them as a key's.
@@ -123,6 +126,7 @@ impl FrontEnd for Client {
         crate::help::fit(session);
         view::follow(session);
         view::follow_config(session);
+        crate::implicit::refresh(session);
         crate::tokens::refresh(session, self.coloured());
         crate::toc::refresh(session);
         crate::indexing::refresh(session);
@@ -276,6 +280,8 @@ impl Viewing for EventLoop {
         crate::tokens::listen(self);
         crate::indexing::listen(self);
         crate::toc::subscribe(self.session_mut());
+        crate::implicit::subscribe(self.session_mut());
+        crate::implicit::refresh(self.session_mut());
         let coloured = self.front_end().coloured();
         crate::tokens::refresh(self.session_mut(), coloured);
         crate::toc::refresh(self.session_mut());

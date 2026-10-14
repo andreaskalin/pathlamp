@@ -126,7 +126,10 @@ macro_rules! show_document {
             .filter(|link| {
                 let link = serde_json::to_value(link.kind).unwrap_or_default();
                 kind == "markdown"
-                    && (link == "explicit" || link == "reference" || link == "autolink")
+                    && (link == "explicit"
+                        || link == "reference"
+                        || link == "autolink"
+                        || link == "implicit-path")
             })
             .filter_map(|link| {
                 let uri = codeless_term::hyperlink::candidate(&link.target, &directory, host)?;
@@ -618,6 +621,8 @@ pub struct ViewState {
     pub(crate) tokens: crate::tokens::Tokens,
     /// Whether a `sym.index` job runs ([`crate::indexing`]).
     pub(crate) indexing: crate::indexing::Indexing,
+    /// The implicit links asked for ([`crate::implicit`]).
+    pub(crate) implicit: crate::implicit::Implicit,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -657,6 +662,7 @@ impl Default for ViewState {
             help_asked: None,
             tokens: crate::tokens::Tokens::default(),
             indexing: crate::indexing::Indexing::default(),
+            implicit: crate::implicit::Implicit::default(),
         }
     }
 }
@@ -1100,6 +1106,37 @@ pub fn follow(session: &mut Session) {
             view.active_mut().land(kept, at, top_line.is_some(), rows);
         }
     }
+    view.reported = view.active().position();
+}
+
+/// Lays the area's document out again from the session's current
+/// one, which has more links woven in ([`crate::implicit`]): the top
+/// line, the cursor line, the horizontal scroll, the column cursor and
+/// the selection stay.
+///
+/// # Panics
+///
+/// When `session` was built without [`register`].
+pub(crate) fn reweave(session: &mut Session) {
+    let Some(document) = session.current_document().map(std::borrow::Cow::into_owned) else {
+        return;
+    };
+    let view = view_state(session);
+    let glyphs = view.glyphs;
+    let rows = view.active_rows().ok();
+    let before = view.area.layout.lines.len();
+    let (top, cursor, hscroll) = (view.area.top, view.area.cursor, view.area.hscroll);
+    let position = view.area.position();
+    show_document!(view.area, document, glyphs);
+    view.relayout();
+    let shown = &mut view.area;
+    if shown.layout.lines.len() == before {
+        shown.top = top;
+        shown.cursor = cursor;
+    } else if let (Some(rows), Some(position)) = (rows, position) {
+        shown.show_line(position.line, Some(position.top_line), rows);
+    }
+    shown.hscroll = hscroll.min(shown.max_hscroll);
     view.reported = view.active().position();
 }
 

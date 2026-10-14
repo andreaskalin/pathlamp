@@ -653,7 +653,12 @@ for when it is on again.
 
 In a viewer the names are looked up in a job, `doc.implicit_links`, so
 that a slow filesystem does not hold the screen; `doc.links` says
-`complete: false` until it has finished.
+`complete: false` until it has finished. The viewer asks once for each
+markdown document it shows, and when the job is done the document is
+shown again with the links, at the same place: the top line, the
+cursor and the selection stay, and going back to a document shows its
+links at once. Closing a document forgets what was found. At most the
+first 10 000 names of a document, in document order, are looked up.
 
 ## Paragraph lines
 

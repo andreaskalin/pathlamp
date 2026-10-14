@@ -12,6 +12,8 @@
 //! * `hscroll`: the `view.hscroll` command.
 //! * `record`: the `view.record` command, the record view of a table row.
 //! * `wrap`: the `view.wrap` command, wrap or scroll for one table or code block.
+//! * `implicit`: asks for the implicit links of a markdown document and
+//!   lays it out again when they are found.
 //! * `link`: link focus, `view.goto target=link` and `view.follow`.
 //! * `hints`: link hints, `hints.show`, `hints.type` and `hints.cancel`.
 //! * `external`: the external URL policy, what following a link to an
@@ -55,6 +57,7 @@ mod help;
 mod hints;
 mod history;
 mod hscroll;
+mod implicit;
 mod indexing;
 pub mod input;
 mod link;

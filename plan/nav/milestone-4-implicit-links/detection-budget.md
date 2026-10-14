@@ -96,17 +96,17 @@ Against the code as built (orchestrator):
 
 ## Acceptance criteria
 
-- [ ] In a session with a loop (`set_job_waker`), `doc.open notes.md`
+- [x] In a session with a loop (`set_job_waker`), `doc.open notes.md`
       then `doc.links` twice: `job.list` shows one `doc.implicit_links`
       job, not two; after `wait_job`, `doc.links` twice more starts no
       job and both answers are `complete: true` with the same links.
-- [ ] `doc.close` then `doc.open` of the same file runs a new job
+- [x] `doc.close` then `doc.open` of the same file runs a new job
       (`job.list` shows two); `doc.close` while the job runs leaves it
       `cancelled` in `job.list`.
-- [ ] Unit test of the store: links stored for revision 1 are not
+- [x] Unit test of the store: links stored for revision 1 are not
       given for revision 2 of the same path, as `Symbols::of` answers;
       `forget` drops the path.
-- [ ] A generated document with more candidates than `LINKS_AT_MOST`,
+- [x] A generated document with more candidates than `LINKS_AT_MOST`,
       all existing files, gets exactly `LINKS_AT_MOST` implicit links,
       the first in document order, and `complete: true`.
 - [ ] In the loop with the virtual client, `notes.md` opened: the
@@ -120,9 +120,32 @@ Against the code as built (orchestrator):
       one line down and the link is there; a document shown again
       after `nav.back` shows its links in its first frame, with no
       second job.
-- [ ] `codeless run doc.links path=notes.md` (no loop, the black-box
+- [x] `codeless run doc.links path=notes.md` (no loop, the black-box
       case) still returns the full set of implicit links, matching
       the milestone demo.
+
+## As built
+
+* **Tests.** Criteria 1 and 2 by `crates/codeless-core/tests/links_budget.rs`
+  (one job per revision, a new one after close and open, cancelled on
+  close); criterion 3 by the unit tests of `Links` in `links.rs`;
+  criterion 4 by the same file (`LINKS_AT_MOST`, in the calling thread
+  and in the job); criteria 5 and 6 by
+  `crates/codeless-tui/tests/implicit_links_viewer.rs`; criterion 7 by
+  `crates/codeless/tests/run.rs`.
+* **The bound** is `LINKS_AT_MOST` in `links.rs`: the first 10 000
+  candidates in document order are verified.
+* **The viewer** is `crates/codeless-tui/src/implicit.rs`, called in
+  `FrontEnd::dispatched` after `view::follow_config` (and once at open)
+  and subscribed to `doc.finished` in-process; the relayout is
+  `view::reweave`, which keeps the top and cursor layout lines when the
+  layout has as many lines as before (the weave moves no byte) and goes
+  by source line otherwise.
+* **Hyperlink cells.** `implicit-path` links now get a candidate URI
+  like the explicit ones, so their cells are links in a frame.
+* **Limits.** A markdown document that is shown gets its own job, so
+  following a link to another markdown file runs a second job.
+  A document that is not the session's current one is not asked for.
 
 ## Execution notes
 

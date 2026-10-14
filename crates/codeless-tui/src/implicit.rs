@@ -1,0 +1,108 @@
+//! The implicit links of the markdown document shown (nav 4,
+//! `detection-budget`): the client asks `doc.links` once for each
+//! document and revision it shows, which starts the detection job
+//! (`doc.implicit_links`), and when the job has been collected it lays
+//! the document out again with the links woven in.
+//!
+//! The client keeps this from the session's `doc.finished` events, as
+//! [`crate::toc`] keeps its outline from `sym.upgraded`: the event is
+//! published on the main thread, in the turn of the loop that collects
+//! the job, and that turn ends with a [`refresh`], so the frame of that
+//! turn shows the links and nothing has to wake the loop for it. The
+//! client must have subscribed by then, so the loop does when it opens
+//! its first document ([`subscribe`]).
+//!
+//! The relayout keeps the top line, the cursor line, the column cursor
+//! and the selection; the focused link and the hints end, as they do at
+//! every layout. The session's history is not touched. A document
+//! shown again (`nav.back`) is shown with the links the session
+//! stored, and is not asked for again.
+
+use std::sync::mpsc::Receiver;
+
+use codeless_core::Session;
+use codeless_core::command::Event as Published;
+use serde_json::json;
+
+use crate::view::ViewState;
+
+/// The command the detection job reports.
+const COMMAND: &str = "doc.implicit_links";
+
+/// What the client has asked for, and its subscription.
+#[derive(Default)]
+pub(crate) struct Implicit {
+    /// The document (path) and revision `doc.links` was last asked for.
+    asked: Option<(String, u64)>,
+    /// The session's `doc.finished` events, once subscribed.
+    events: Option<Receiver<Published>>,
+}
+
+/// Subscribes the client to the session's `doc.finished` events, once.
+pub(crate) fn subscribe(session: &mut Session) {
+    if view_of(session).implicit.events.is_some() {
+        return;
+    }
+    let events = session
+        .registry()
+        .bus()
+        .subscribe_in_process("doc.finished");
+    view_of(session).implicit.events = Some(events);
+}
+
+/// Asks for the links of the markdown document shown when that was not
+/// done for its revision, and shows the links of a detection job that
+/// finished since the last dispatch.
+pub(crate) fn refresh(session: &mut Session) {
+    subscribe(session);
+    let Some((path, revision)) = shown(session) else {
+        drain(session);
+        return;
+    };
+    let finished = drain(session)
+        .iter()
+        .any(|event| ended(event, &path, revision));
+    if view_of(session).implicit.asked.as_ref() != Some(&(path.clone(), revision)) {
+        view_of(session).implicit.asked = Some((path, revision));
+        let _ = session.dispatch("doc.links", json!({}));
+    }
+    if finished {
+        crate::view::reweave(session);
+    }
+}
+
+/// The path and revision of the markdown document the area shows, if
+/// it is the session's current one.
+fn shown(session: &mut Session) -> Option<(String, u64)> {
+    let current = session.current_document()?;
+    let (id, path, revision) = (current.id.clone(), current.path.clone(), current.revision);
+    let markdown = serde_json::to_value(current.kind).is_ok_and(|kind| kind == "markdown");
+    drop(current);
+    let area = view_of(session).area();
+    (markdown && area.id() == Some(id.as_str()) && area.revision() == Some(revision))
+        .then_some((path, revision))
+}
+
+fn drain(session: &mut Session) -> Vec<Published> {
+    view_of(session)
+        .implicit
+        .events
+        .iter()
+        .flat_map(Receiver::try_iter)
+        .collect()
+}
+
+/// Whether `event` says the detection of the document at `path` as of
+/// `revision` is done.
+fn ended(event: &Published, path: &str, revision: u64) -> bool {
+    event.data["command"] == COMMAND
+        && event.data["state"] == "done"
+        && event.data["result"]["path"] == path
+        && event.data["result"]["revision"] == revision
+}
+
+fn view_of(session: &mut Session) -> &mut ViewState {
+    session
+        .state_mut::<ViewState>()
+        .expect("the session has the view extension (codeless_tui::register)")
+}
