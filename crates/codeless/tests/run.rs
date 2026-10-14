@@ -616,6 +616,30 @@ fn implicit_paths_through_run_list_the_detected_targets() {
 }
 
 #[test]
+fn a_bare_name_through_run_lists_the_file_it_resolves_to() {
+    let base = std::fs::canonicalize(std::env::temp_dir())
+        .unwrap()
+        .join(format!("codeless-run-basename-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join(".git")).unwrap();
+    std::fs::create_dir_all(base.join("docs")).unwrap();
+    std::fs::write(base.join("docs/command-api.md"), "# API\n").unwrap();
+    std::fs::write(base.join("notes.md"), "See command-api.md and nope.md.\n").unwrap();
+    let path = format!("path={}", base.join("notes.md").display());
+    let output = run(&["doc.links", &path]);
+    assert_eq!(output.status.code(), Some(0));
+    let result = stdout_json(&output);
+    let targets: Vec<&str> = result["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["kind"] == "implicit-path")
+        .map(|l| l["target"].as_str().unwrap())
+        .collect();
+    assert_eq!(targets, ["docs/command-api.md"]);
+}
+
+#[test]
 fn line_suffixes_through_run_give_targets_with_lines_that_resolve() {
     let base = std::fs::canonicalize(std::env::temp_dir())
         .unwrap()
