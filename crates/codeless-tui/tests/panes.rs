@@ -50,11 +50,14 @@ fn try_dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Resu
             reply: Some(reply),
         })
         .unwrap();
-    event_loop.turn().unwrap();
-    answer
-        .try_recv()
-        .unwrap()
-        .map_err(|e| serde_json::to_value(e).unwrap())
+    // A collected job (the implicit links of a markdown document) is a
+    // turn of its own, ahead of the command.
+    loop {
+        event_loop.turn().unwrap();
+        if let Ok(result) = answer.try_recv() {
+            return result.map_err(|e| serde_json::to_value(e).unwrap());
+        }
+    }
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {

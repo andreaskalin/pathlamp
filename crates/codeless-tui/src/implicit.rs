@@ -12,9 +12,10 @@
 //! client must have subscribed by then, so the loop does when it opens
 //! its first document ([`subscribe`]).
 //!
-//! The relayout keeps the top line, the cursor line, the column cursor
-//! and the selection; the focused link and the hints end, as they do at
-//! every layout. The session's history is not touched. A document
+//! The relayout keeps the top line, the cursor line, the column cursor,
+//! the selection and the focused link (a written link keeps its id);
+//! the hints end, as they do at every layout. The session's history is
+//! not touched. A document
 //! shown again (`nav.back`) is shown with the links the session
 //! stored, and is not asked for again.
 

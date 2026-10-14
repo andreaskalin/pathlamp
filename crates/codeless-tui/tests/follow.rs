@@ -64,11 +64,14 @@ fn call(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value
             reply: Some(reply),
         })
         .unwrap();
-    event_loop.turn().unwrap();
-    answer
-        .try_recv()
-        .unwrap()
-        .map_err(|e| e.message().to_owned())
+    // A collected job (the implicit links of a markdown document) is a
+    // turn of its own, ahead of the command.
+    loop {
+        event_loop.turn().unwrap();
+        if let Ok(result) = answer.try_recv() {
+            return result.map_err(|e| e.message().to_owned());
+        }
+    }
 }
 
 /// The first row of the document, below the breadcrumbs bar.

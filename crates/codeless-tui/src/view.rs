@@ -1111,8 +1111,8 @@ pub fn follow(session: &mut Session) {
 
 /// Lays the area's document out again from the session's current
 /// one, which has more links woven in ([`crate::implicit`]): the top
-/// line, the cursor line, the horizontal scroll, the column cursor and
-/// the selection stay.
+/// line, the cursor line, the horizontal scroll, the column cursor, the
+/// selection and the focused link stay; the hints end.
 ///
 /// # Panics
 ///
@@ -1127,9 +1127,14 @@ pub(crate) fn reweave(session: &mut Session) {
     let before = view.area.layout.lines.len();
     let (top, cursor, hscroll) = (view.area.top, view.area.cursor, view.area.hscroll);
     let position = view.area.position();
+    let focus = view.area.focus.clone();
     show_document!(view.area, document, glyphs);
     view.relayout();
     let shown = &mut view.area;
+    shown.focus = focus.filter(|id| {
+        let mut runs = shown.layout.lines.iter().flat_map(|line| line.runs.iter());
+        runs.any(|run| run.link.as_ref() == Some(id))
+    });
     if shown.layout.lines.len() == before {
         shown.top = top;
         shown.cursor = cursor;

@@ -141,6 +141,14 @@ Against the code as built (orchestrator):
   `view::reweave`, which keeps the top and cursor layout lines when the
   layout has as many lines as before (the weave moves no byte) and goes
   by source line otherwise.
+* **Focus.** The focused link stays across the relayout (a written
+  link keeps its id, `weave` only adds ids); the story said it ends.
+  The hints end. Without this a job landing between `tab` and `enter`
+  took the focus from the reader.
+* **Event loops in older tests.** A markdown document now has a job
+  whose collection is a turn of its own, so the command helpers of 31
+  tests under `codeless-tui/tests` turn the loop until the reply
+  arrives instead of once.
 * **Hyperlink cells.** `implicit-path` links now get a candidate URI
   like the explicit ones, so their cells are links in a frame.
 * **Limits.** A markdown document that is shown gets its own job, so
