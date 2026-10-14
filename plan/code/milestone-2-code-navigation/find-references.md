@@ -38,6 +38,50 @@ body.
 * Out of scope: read against write references, references in files
   without a rule file (silently absent), cross-language references.
 
+## Adjusted 2026-10-14
+
+Against goto-definition as built (orchestrator):
+
+* **Take what goto-definition built, do not copy it**
+  (`crates/codeless-core/src/commands/sym.rs`): `named` for the name
+  and the root, `identifier_at`, the candidate source that
+  `definitions` reads (the open documents' symbols and the index when
+  it is of the root), generalised to a role so that both commands
+  call one function; the start of `sym.index` when the session has
+  none of the root (`start_index`, with its rule that a second key
+  does not cancel the running job); `checked` and `READ_AT_MOST`
+  (200; beyond them a last line `not listed: N more`, no link);
+  `codeless_index::rank` for the order (same file, same directory,
+  the rest; by path and position within each); `flat` and
+  `results_document` in `commands/search.rs`. The line format and
+  the link target are goto-definition's (`<path relative to the
+  root>:<line>: ` and the trimmed line; link `<path>:<line>:<col>`,
+  `%` as `%25`). What comes from a cache file is not trusted, exactly
+  as there: a test with a hand-written cache as goto-definition's.
+* **The result** is `name` (flat), `complete`, and `document` (the
+  `results` document, as `search.filter_lines` returns its). The id
+  is `results:sym.references:<flat name>`.
+* **Notice lines**, no link: zero references give `no references to
+  <name>`; when the answer is not complete a last line `(indexing:
+  there may be more references)` follows the entries, or the notice
+  reads `no references to <name> yet (indexing)`.
+* **One reference is still a list**: the document is always made and
+  becomes current, a jump; nothing is followed by itself. With no
+  document open (`codeless run`, a served session before its first
+  document) nothing is opened and the result is the answer.
+* **Keys**: vi `g r`, emacs `R` with alias `alt-,`, less `T` in the
+  document context; in less's cursor mode `T` falls through to it,
+  as `t` does to go to definition (P56). Label `"sym.references" =
+  ["links", "references"]`. The vi sheet gets one row more in its
+  middle column: the tests that pin the sheet's row counts at 80x24
+  and 80x25 (goto-definition, "After the orchestrator's rulings") get
+  the new numbers, no layout code changes (P56: the sheet is not held
+  to 80x24). Say in "As built" what moved below the first screen.
+* The guide for the keys of code navigation is where goto-definition
+  put `g d`; `docs/command-signatures.md`'s `sym.references` row
+  gets the result's fields and the error 1002 (as the `sym.definition`
+  row). No other contract change.
+
 ## Acceptance criteria
 
 - [ ] On the indexed fixture project with three call sites of
