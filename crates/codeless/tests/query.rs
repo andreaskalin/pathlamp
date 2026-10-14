@@ -327,7 +327,11 @@ fn view_then_read_a_line(args: &str) -> Harness {
 }
 
 fn the_shell_read(harness: &Harness) -> String {
-    harness.wait_for(|s| s.contains("after"), TIMEOUT).unwrap();
+    // A row that is the word alone: the viewer's status line may hold
+    // it too, in the path of a checkout such as `reask-after-indexing`.
+    harness
+        .wait_for(|s| s.rows().iter().any(|row| row == "after"), TIMEOUT)
+        .unwrap();
     harness.send_keys("ok\r").unwrap();
     let screen = harness.wait_for(|s| s.contains("got["), TIMEOUT).unwrap();
     screen
