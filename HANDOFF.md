@@ -1003,6 +1003,20 @@ in `tmux` with the branch's release build):
   diagnosis (`width_of` sums characters) was wrong: `width_of` is by
   grapheme; the cause is in the table's units.
 
+Later the same day: **markdown 3 cell-width-by-grapheme merged and
+ticked, and markdown 3 again** (split roles; red check, `cargo xtask
+ci`, the layout property tests at 3 000 cases, mutants 18 with none
+missed). The cause was neither guess in the story: a grapheme
+cluster's boundaries depend on what precedes it, and a cell was
+measured alone though it is drawn after its padding space, which a
+leading mark joins (` ᤳ𑶓` is one cluster). A cell is now measured
+after a space (`Builder::scratch`). Limit: a key-value table's label
+is measured so too, exact only when what precedes it ends in a space.
+Also fixed: three PTY tests in `crates/codeless/tests/query.rs` waited
+for the word `after` anywhere on screen, and the status line showed a
+worktree path with `reask-after-indexing` in it; they now wait for
+the shell's own row.
+
 For Andreas to review (reask-after-indexing, taken by Fable): any
 answer given unindexed is asked again, list or follow; a 1001 is not;
 any key or mouse gesture drops the re-ask, a resize does not; a
@@ -1017,9 +1031,6 @@ nothing; messages `indexed: N definitions` and the like.
    stress` before the merge, it touches the main loop), then
    symbols-in-prose after nav 4. Milestone end: mutants on code 2's
    changed code, the demo from the milestone file.
-2. **markdown 3 cell-width-by-grapheme** (split roles), then markdown
-   3 ticked again; the layout property tests at `PROPTEST_CASES=3000`
-   before the merge.
 2b. **release 2 publishable-workspace**, when Andreas says go.
 3. **Demos by Andreas**: the real-chain check of the clipboard (`y`
    over et into the zellij started on the desktop, paste on the
