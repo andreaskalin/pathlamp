@@ -85,7 +85,7 @@ after `keys.profile` in a running session.
 
 ## Acceptance criteria
 
-- [ ] With no configuration `config.get name=keys.profile` is `"vi"`
+- [x] With no configuration `config.get name=keys.profile` is `"vi"`
       and `keys.effective` origins say `profile:vi`. With a user file
       holding `keys.profile = "emacs"`, `codeless run keys.effective
       context=document` shows `profile:emacs` origins and
@@ -95,22 +95,22 @@ after `keys.profile` in a running session.
 - [ ] `--set keys.profile=less` and `--keys less` each start a session
       on the less profile; `--keys` wins over `--set`; `codeless run`
       and the viewer alike.
-- [ ] `config.set name=keys.profile value=emacs` in a running session
+- [x] `config.set name=keys.profile value=emacs` in a running session
       swaps the profile: `keys.feed` of a key bound in emacs alone runs
       its command, and `config.sources` says `runtime`. `keys.profile
       name=less` makes `config.get` say `less`. `config.reload` with
       the file changed to another profile swaps it; a sequence pending
       at the reload resolves against the old bindings (the test of
       keymap-reload as a model).
-- [ ] `keys.profile = "nano"` in a file: the failures name the file
+- [x] `keys.profile = "nano"` in a file: the failures name the file
       and the line, `config.get` is `"vi"` and the vi keys work.
       `config.set` with `nano`: -32602 `config.invalid_value`, nothing
       changed. `keys.profile name=nano`: -32602 `keys.unknown_profile`.
-- [ ] `codeless --profile emacs FILE` with no `profiles/emacs.toml`:
+- [x] `codeless --profile emacs FILE` with no `profiles/emacs.toml`:
       the issue says the profile was not found and points to `--keys
       emacs`; `--profile other` does not. `codeless --help` describes
       `--profile` as a configuration profile and lists `--keys`.
-- [ ] Stability: `keys.lint`, the tests of keys 1 to 3 and the profile
+- [x] Stability: `keys.lint`, the tests of keys 1 to 3 and the profile
       tests of `crates/codeless/tests/run.rs` pass untouched.
 
 ## Execution notes
@@ -123,3 +123,25 @@ after `keys.profile` in a running session.
   config.reload (the keymap follows them).
 * **Depends on:** user-keymap, keymap-reload, core 3 profiles.
 * **Model:** sonnet.
+
+## As built
+
+* `--keys` is not `global`, like `--mouse`: it goes before the
+  subcommand (`codeless --keys less run ...`, `codeless --keys less FILE`).
+  clap lists the three names in its error for another one.
+* Criterion 2 is proven for `codeless run` (black box, `--set`, `--keys`,
+  `--keys` over `--set` and over the file). The viewer shares the same
+  start-up path (`set_set_flags`, one session load); there is no
+  pseudo-terminal test of it, so the box is left unticked.
+* `codeless-keymap`'s `load_user` now skips a plain value under `keys`
+  silently (it used to report "`keys.NAME` must be a table"), because
+  the options loader applies and reports it; an unknown plain value is
+  reported once, as "no option `keys.NAME`".
+* The hint for `--profile NAME` reads "profile `NAME` not found (for the
+  key profile use `--keys NAME`)".
+* `config.set` became a context command so that the keymap follows it;
+  `keys.profile` became one so that it can set the option.
+* Tests: `crates/codeless-config/tests/toml.rs` (option, loader),
+  `crates/codeless-core/tests/key_profile_option.rs` (commands, reload,
+  pending sequence, type equals `PROFILE_NAMES`),
+  `crates/codeless/tests/key_profile_flag.rs` (flag, hint, help).

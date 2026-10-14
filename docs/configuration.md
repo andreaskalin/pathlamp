@@ -14,7 +14,7 @@ Layers, later winning. The order is fixed.
 3. Named profiles, `profiles/NAME.toml`, in the order given.
 4. The user file, `config.toml`.
 5. The `CODELESS` environment variable.
-6. The command line: `--set NAME=VALUE`, `--profile NAME`.
+6. The command line: `--set NAME=VALUE`, `--profile NAME`, `--keys NAME`.
 7. Runtime: `config.set` and `config.toggle`.
 
 The configuration directory is `$XDG_CONFIG_HOME/codeless`, or
@@ -35,13 +35,24 @@ wrap = false
 
 The `profile` option, a name or a list of names, selects the profiles.
 It is read from the base or the user file; a profile cannot select
-another profile. `--profile NAME`, repeatable, replaces it.
+another profile. `--profile NAME`, repeatable, replaces it. These are
+configuration profiles, files of options; the key profile is another
+thing, the option `keys.profile` (see Key bindings), and `--profile
+emacs` does not choose the emacs keys.
 
 ## Key bindings
 
+The key profile is the option `keys.profile`: `vi` (the default),
+`emacs` or `less`. Set it in `base.toml`, a configuration profile or
+the user file (`keys.profile = "emacs"`, or `profile = "emacs"` under
+`[keys]`), with `--keys emacs` (short for `--set keys.profile=emacs`,
+and winning over it), or in a running session with `config.set` or
+`keys.profile name=emacs`. `config.reload` follows a changed file. A name
+that is not one of the three is reported with its file and line, and
+the layer below stays. `CODELESS` has no flag for it.
+
 Your own key bindings go in the user file under `[keys.<context>]`, one
-`"key notation" = "command string"` entry each, on top of the active
-profile. The contexts are `document`, `toc`, `dir`, `results`,
+`"key notation" = "command string"` entry each, over the key profile. The contexts are `document`, `toc`, `dir`, `results`,
 `prompt`, `hints`, `ask`, `select`, `help` and `cursor` (the cursor
 mode, see Selecting with the keyboard).
 
@@ -52,8 +63,8 @@ mode, see Selecting with the keyboard).
 "ctrl-k" = ""             # an empty command unbinds the key
 ```
 
-`keys` is not an option table: `config.list` does not show it, and the
-options loader skips it. A key that does not parse, a command string
+Under `keys`, a sub-table is a context and is not an option (the options
+loader skips it); a plain value is an option, `keys.profile`. A key that does not parse, a command string
 that does not parse and a command that does not exist are each reported
 with the file and line (see Inspecting) and skipped; the other bindings
 still apply.
