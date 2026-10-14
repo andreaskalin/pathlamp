@@ -40,7 +40,7 @@ Andreas); the option is `nav.implicit_links`.
 
 * [x] [Paths in prose](milestone-4-implicit-links/path-detection.md) — 5 pts
 * [x] [Line and column suffixes](milestone-4-implicit-links/line-suffixes.md) — 3 pts
-* [ ] [Bare file names](milestone-4-implicit-links/basename-resolution.md) — 3 pts
+* [x] [Bare file names](milestone-4-implicit-links/basename-resolution.md) — 3 pts
 * [ ] [Detection within budget](milestone-4-implicit-links/detection-budget.md) — 3 pts (2 → 3, 2026-10-14)
 
 Total: 14 pts
