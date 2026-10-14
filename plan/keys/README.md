@@ -80,7 +80,7 @@ Design stances:
   binding.
   Demo: `codeless --profile emacs README.md` inside zellij, in its
   default mode, with every navigation command reachable.
-* [ ] **Milestone 3 — User keymaps** ([milestone-3-user-keymaps.md](milestone-3-user-keymaps.md)) — 11 pts
+* [x] **Milestone 3 — User keymaps** ([milestone-3-user-keymaps.md](milestone-3-user-keymaps.md)) — 11 pts
   The user's own bindings, stacked on a profile, reloadable without
   restarting, plus a cheat sheet generated from the effective map;
   and the profile itself as an option (2026-10-13).
