@@ -587,6 +587,35 @@ fn links_of_a_markdown_file_lists_id_kind_and_target() {
 }
 
 #[test]
+fn implicit_paths_through_run_list_the_detected_targets() {
+    let base = std::fs::canonicalize(std::env::temp_dir())
+        .unwrap()
+        .join(format!("codeless-run-implicit-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join(".git")).unwrap();
+    std::fs::create_dir_all(base.join("docs")).unwrap();
+    std::fs::write(base.join("docs/architecture.md"), "# Architecture\n").unwrap();
+    std::fs::write(
+        base.join("notes.md"),
+        "See (docs/architecture.md), not docs/gone.md or https://example.com/x.md.\n",
+    )
+    .unwrap();
+    let path = format!("path={}", base.join("notes.md").display());
+    let output = run(&["doc.links", &path]);
+    assert_eq!(output.status.code(), Some(0));
+    let result = stdout_json(&output);
+    assert_eq!(result["complete"], true);
+    let targets: Vec<&str> = result["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["kind"] == "implicit-path")
+        .map(|l| l["target"].as_str().unwrap())
+        .collect();
+    assert_eq!(targets, ["docs/architecture.md"]);
+}
+
+#[test]
 fn links_check_through_run_marks_the_broken_links_only() {
     let output = run(&["doc.links", "path=fixtures/markdown/links.md", "check=true"]);
     assert_eq!(output.status.code(), Some(0));
