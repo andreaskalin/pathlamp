@@ -1020,14 +1020,14 @@ const VI_SHEET_AT_80X24: [&str; 22] = [
     " ,     │ scroll left      │ F     │ previous link     │ #      │ line numbers",
     " home  │ top              │ enter │ follow link       │ M      │ mouse on/off",
     " end   │ bottom           │ g d   │ go to definition  │ x      │ record view",
-    " G     │ go to line       │ f     │ link hints        │        │ Session",
-    " g g   │ first line       │ H     │ back              │ :      │ command prompt",
-    " %     │ go to percent    │ L     │ forward           │ ctrl-z │ suspend",
-    " ] ]   │ next heading     │       │ Panes             │ q      │ quit",
-    " [ [   │ previous heading │ t     │ table of contents │ f1     │ help",
-    " }     │ next block       │ -     │ directory pane    │        │",
-    " {     │ previous block   │ g h   │ history           │        │",
-    "       │                  │ T     │ show contents     │        │",
+    " G     │ go to line       │ g r   │ references        │        │ Session",
+    " g g   │ first line       │ f     │ link hints        │ :      │ command prompt",
+    " %     │ go to percent    │ H     │ back              │ ctrl-z │ suspend",
+    " ] ]   │ next heading     │ L     │ forward           │ q      │ quit",
+    " [ [   │ previous heading │       │ Panes             │ f1     │ help",
+    " }     │ next block       │ t     │ table of contents │        │",
+    " {     │ previous block   │ -     │ directory pane    │        │",
+    "       │                  │ g h   │ history           │        │",
 ];
 
 #[test]

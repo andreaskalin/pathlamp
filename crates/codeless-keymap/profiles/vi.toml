@@ -37,6 +37,7 @@ document = [
     ["f", "hints.show"],
     ["enter", "view.follow"],
     ["g d", "sym.definition"],
+    ["g r", "sym.references"],
     ["H", "nav.back"],
     ["L", "nav.forward"],
     ["ctrl-o", "nav.back"],

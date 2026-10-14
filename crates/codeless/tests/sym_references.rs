@@ -86,7 +86,12 @@ fn run_sym_references_returns_the_results_document_from_the_cache() {
     let blocks = document["blocks"].as_array().unwrap();
     assert_eq!(blocks.len(), 2, "{result}");
     let root = sandbox.root();
-    let target = |block: &Value| block["spans"][0]["link"]["target"].as_str().unwrap().to_owned();
+    let target = |block: &Value| {
+        block["spans"][0]["link"]["target"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
     assert_eq!(
         target(&blocks[0]),
         format!("{}:4:5", root.join("src/main.rs").display())
@@ -94,5 +99,9 @@ fn run_sym_references_returns_the_results_document_from_the_cache() {
     assert_eq!(
         target(&blocks[1]),
         format!("{}:2:5", root.join("src/other.rs").display())
+    );
+    assert_eq!(
+        document["text"]["text"],
+        "src/main.rs:4: dispatch();\nsrc/other.rs:2: dispatch();"
     );
 }

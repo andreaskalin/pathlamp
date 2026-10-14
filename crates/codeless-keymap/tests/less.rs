@@ -192,7 +192,7 @@ fn unbound_keys_dispatch_nothing() {
         assert!(resolve(Context::Document, keys).is_empty(), "{keys}");
     }
     for context in [Context::Toc, Context::Dir, Context::Results] {
-        assert!(resolve(context, "T").is_empty());
+        assert!(resolve(context, "v").is_empty());
     }
 }
 

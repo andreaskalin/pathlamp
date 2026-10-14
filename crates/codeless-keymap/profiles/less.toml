@@ -41,6 +41,7 @@ document = [
     ["- N", "config.toggle name=view.line_numbers"],
     ["&", "search.filter_lines"],
     ["t", "sym.definition"],
+    ["T", "sym.references"],
     ["m <char>", "mark.set name={char}"],
     ["' <char>", "mark.jump name={char}"],
     ["esc u", "search.clear"],

@@ -62,6 +62,7 @@ links = "Links & history"
 "view.goto target=link direction=prev" = ["links", "previous link"]
 "view.follow" = ["links", "follow link"]
 "sym.definition" = ["links", "go to definition"]
+"sym.references" = ["links", "references"]
 "hints.show" = ["links", "link hints"]
 "hints.type key={char}" = ["links", "pick hint"]
 "hints.cancel" = ["links", "cancel hints"]

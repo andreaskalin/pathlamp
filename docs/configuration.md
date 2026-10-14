@@ -854,6 +854,29 @@ name, and the status line says to use the cursor mode. In the less
 profile `t` is go to definition in the cursor mode too, which
 therefore has no till motion there.
 
+## Finding references
+
+`sym.references` lists where the name at the cursor is used: `g r` in
+the vi profile, `R` (or `alt-,`) in emacs, `T` in less, which has it in
+the cursor mode too. The answer is always a list, also for one use,
+ranked as definitions are, and two uses on a line are two entries.
+Follow one with `enter` (vi and emacs), going back returns to the list.
+The name is read as `g d` reads it, and a definition is not a use.
+
+```bash
+codeless ctl sym.references                       # the name at the cursor
+codeless run sym.references name=dispatch
+```
+
+Uses are found by name alone, from the scope rules, with no check of
+scope or type: a common name lists the uses of every definition that
+shares it. Files without a rule file have no uses to list. Until the
+project is indexed the list is what the open documents hold, and its
+last line says `(indexing: there may be more references)`. Ask again
+when `indexing…` is gone. A name used nowhere is a list with the one
+line `no references to <name>`. Beyond 200 uses the last line counts
+the rest.
+
 ## Inspecting
 
 ```bash

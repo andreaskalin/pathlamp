@@ -159,7 +159,10 @@ fn a_name_used_nowhere_is_a_results_document_with_a_notice_and_no_link() {
     let info = call(&mut session, "doc.info", json!({}));
     assert_eq!(info["kind"], "results");
     assert_eq!(info["path"], "results:sym.references:zzz");
-    assert_eq!(call(&mut session, "doc.links", json!({}))["links"], json!([]));
+    assert_eq!(
+        call(&mut session, "doc.links", json!({}))["links"],
+        json!([])
+    );
     let back = call(&mut session, "nav.back", json!({}));
     assert_eq!(back["path"], scratch.path("src/main.rs"));
 }
@@ -243,10 +246,7 @@ fn with_no_index_it_answers_from_the_open_document_says_so_and_starts_the_index(
     assert_eq!(result["complete"], false);
     assert_eq!(
         targets(&result),
-        [
-            Some(format!("{}:10:5", scratch.path("src/main.rs"))),
-            None
-        ]
+        [Some(format!("{}:10:5", scratch.path("src/main.rs"))), None]
     );
     let lines = text_lines(&mut session);
     assert_eq!(lines[1], "(indexing: there may be more references)");
@@ -263,6 +263,8 @@ fn with_no_index_it_answers_from_the_open_document_says_so_and_starts_the_index(
     session
         .wait_job(jobs[0]["job"].as_str().unwrap(), None)
         .unwrap();
+    // The list is a document of no project: ask from the file again.
+    call(&mut session, "nav.back", json!({}));
     let again = references(&mut session, json!({"name": "dispatch"}));
     assert_eq!(again["complete"], true);
     assert_eq!(targets(&again).len(), 3);

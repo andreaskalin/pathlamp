@@ -6,10 +6,11 @@
 //!
 //! `sym.index` is a job that indexes a whole project
 //! ([`index`](crate::index)); `sym.search` finds definitions by name in
-//! that index and in the open documents, and `sym.definition` goes to
-//! the definitions of the name under the cursor.
+//! that index and in the open documents, `sym.definition` goes to
+//! the definitions of the name under the cursor and `sym.references`
+//! lists its uses.
 //!
-//! **What `sym.definition` trusts.** The index may come from the cache,
+//! **What `sym.definition` and `sym.references` trust.** The index may come from the cache,
 //! a file the user can write: a candidate is offered only once its
 //! position has been found in its file ([`checked`]), and the name
 //! leaves this module only as [`flat`] makes it. Checking reads files
@@ -281,20 +282,21 @@ struct Found {
     indexed: bool,
 }
 
-/// The definitions called `name`, as `matching` compares names, in the
-/// project at the canonical `root`: those of the open documents whose
-/// highlighting jobs have extracted them, and at most `limit` of those
-/// the index has for every other file. An index of another root is
-/// not searched, and the answer is then not complete.
-fn definitions(
+/// The symbols of `role` called `name`, as `matching` compares names,
+/// in the project at the canonical `root`: those of the open documents
+/// whose highlighting jobs have extracted them, and at most `limit` of
+/// those the index has for every other file. An index of another root
+/// is not searched, and the answer is then not complete.
+fn symbols_named(
     context: &mut Context<'_, Open>,
     root: &Path,
     name: &str,
+    role: SymbolRole,
     matching: Matching,
     limit: usize,
 ) -> Found {
     let wanted = |symbol: &Symbol| {
-        symbol.role == SymbolRole::Definition
+        symbol.role == role
             && match matching {
                 Matching::Exact => symbol.name == name,
                 Matching::Prefix => symbol.name.starts_with(name),
@@ -333,7 +335,7 @@ fn definitions(
         };
         found.extend(
             index
-                .lookup(name, SymbolRole::Definition, matching)
+                .lookup(name, role, matching)
                 .filter(|symbol| !opened.contains(symbol.location.path.as_str()))
                 .take(limit)
                 .cloned(),
@@ -351,7 +353,14 @@ fn definitions(
 /// document, else of the working directory.
 fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
     let root = default_root(context.state_mut());
-    let mut found = definitions(context, &root, &p.name, p.matching, p.limit);
+    let mut found = symbols_named(
+        context,
+        &root,
+        &p.name,
+        SymbolRole::Definition,
+        p.matching,
+        p.limit,
+    );
     found.symbols.sort_by(|a, b| {
         (&a.name, &a.location.path, a.location.pos.offset).cmp(&(
             &b.name,
@@ -538,7 +547,14 @@ fn ensure_index(context: &mut Context<'_, Open>, root: &Path) {
 /// `sym.definition`: see the command's description.
 fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<DefinitionResult, Error> {
     let Named { name, from, root } = named(context.state_mut(), p)?;
-    let found = definitions(context, &root, &name, Matching::Exact, usize::MAX);
+    let found = symbols_named(
+        context,
+        &root,
+        &name,
+        SymbolRole::Definition,
+        Matching::Exact,
+        usize::MAX,
+    );
     if !found.indexed {
         ensure_index(context, &root);
     }
@@ -570,26 +586,7 @@ fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Definit
             position(&document.text, None, Some(at.pos.line), Some(at.pos.col))?.unwrap_or(START);
         open.jump(document, pos);
     } else if open.current().is_some() {
-        let mut entries: Vec<Entry> = checked
-            .iter()
-            .map(|candidate| {
-                let at = &candidate.symbol.location;
-                let path = Path::new(&at.path);
-                let shown = path.strip_prefix(&root).unwrap_or(path).display();
-                // `nav.follow` decodes `%XX` in a target.
-                let target = at.path.replace('%', "%25");
-                Entry {
-                    text: format!("{shown}:{}: {}", at.pos.line, candidate.line),
-                    target: Some(format!("{target}:{}:{}", at.pos.line, at.pos.col)),
-                }
-            })
-            .collect();
-        if unread > 0 {
-            entries.push(Entry {
-                text: format!("not listed: {unread} more"),
-                target: None,
-            });
-        }
+        let entries = entries(&checked, &root, unread, None);
         open.jump_derived(results_document(
             format!("results:sym.definition:{name}"),
             &entries,
@@ -606,6 +603,94 @@ fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Definit
         name,
         followed,
         complete: found.complete,
+    })
+}
+
+/// The lines of a `results` document of `checked`: each is `path:line:
+/// text` with a link to the candidate's position, the path relative to
+/// `root`; `unread` candidates beyond those checked are counted in a
+/// last line with no link, then `last`, a notice, if there is one.
+fn entries(checked: &[Checked], root: &Path, unread: usize, last: Option<String>) -> Vec<Entry> {
+    let mut entries: Vec<Entry> = checked
+        .iter()
+        .map(|candidate| {
+            let at = &candidate.symbol.location;
+            let path = Path::new(&at.path);
+            let shown = path.strip_prefix(root).unwrap_or(path).display();
+            // `nav.follow` decodes `%XX` in a target.
+            let target = at.path.replace('%', "%25");
+            Entry {
+                text: format!("{shown}:{}: {}", at.pos.line, candidate.line),
+                target: Some(format!("{target}:{}:{}", at.pos.line, at.pos.col)),
+            }
+        })
+        .collect();
+    if unread > 0 {
+        entries.push(Entry {
+            text: format!("not listed: {unread} more"),
+            target: None,
+        });
+    }
+    entries.extend(last.map(|text| Entry { text, target: None }));
+    entries
+}
+
+/// What `sym.references` returns.
+#[derive(Serialize, JsonSchema)]
+struct ReferencesResult {
+    /// The name looked up, as it is safe to show.
+    name: String,
+    /// False while `sym.index` runs or has not run for the project:
+    /// the open documents were asked, and there may be more.
+    complete: bool,
+    /// The `results` document: one `line` block per reference, each
+    /// with a link to its position.
+    document: Document,
+}
+
+/// `sym.references`: see the command's description.
+fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<ReferencesResult, Error> {
+    let Named { name, from, root } = named(context.state_mut(), p)?;
+    let found = symbols_named(
+        context,
+        &root,
+        &name,
+        SymbolRole::Reference,
+        Matching::Exact,
+        usize::MAX,
+    );
+    if !found.indexed {
+        ensure_index(context, &root);
+    }
+    let mut candidates = found.symbols;
+    rank(&mut candidates, from.as_deref());
+    let unread = candidates.len().saturating_sub(READ_AT_MOST);
+    candidates.truncate(READ_AT_MOST);
+    let checked = checked(context.state_mut(), &root, candidates);
+    let name = flat(&name);
+    let entries = if checked.is_empty() {
+        let notice = if found.complete {
+            format!("no references to {name}")
+        } else {
+            format!("no references to {name} yet (indexing)")
+        };
+        vec![Entry {
+            text: notice,
+            target: None,
+        }]
+    } else {
+        let more = (!found.complete).then(|| "(indexing: there may be more references)".to_owned());
+        entries(&checked, &root, unread, more)
+    };
+    let document = results_document(format!("results:sym.references:{name}"), &entries);
+    let open = context.state_mut();
+    if open.current().is_some() {
+        open.jump_derived(document.clone());
+    }
+    Ok(ReferencesResult {
+        name,
+        complete: found.complete,
+        document,
     })
 }
 
@@ -708,6 +793,39 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `sym.not_found`, with `complete` in its data.",
         ),
         |context: &mut Context<'_, Open>, p: NameParams| definition(context, &p),
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "sym.references",
+            Layer::Session,
+            Stability::Unstable,
+            "Lists the uses of a name: `name`, or the identifier at a \
+             position (`line` and `col` in the file `path`, default the \
+             current document), or with no parameters the identifier at \
+             the session cursor, found as `sym.definition` finds it; none \
+             there is 1002 `sym.no_identifier`. A use is a `reference` \
+             symbol the scope rules extract, matched by name alone, with \
+             no scope or type checking, so a common name lists the uses \
+             of unrelated definitions that share it. A definition is not a \
+             use. The `document` is a `results` document \
+             `results:sym.references:<name>`: one line per use, its path, \
+             line and text, each a link `nav.follow` opens, ranked as \
+             `sym.definition` ranks, with two uses on one line two entries. \
+             It becomes the current document, a jump, also when there is \
+             one use; with no document open, as under `codeless run`, \
+             nothing is opened and the result is the answer. No use is a \
+             document with the one line `no references to <name>` and no \
+             link, not an error. `complete` is false while the project is \
+             not indexed: the first call in a served session with no \
+             index of it starts `sym.index`, unless that is running, and \
+             answers from the open documents, with a last line \
+             `(indexing: there may be more references)`; `sym.finished` is \
+             the signal to ask again. Under `codeless run` the cache of an \
+             earlier `sym.index` answers and nothing is started. What the \
+             index says is checked as for `sym.definition`, and the first \
+             200 uses are listed, the last line counting the rest.",
+        ),
+        |context: &mut Context<'_, Open>, p: NameParams| references(context, &p),
     )?;
     registry.register_with_context(
         CommandSpec::new(

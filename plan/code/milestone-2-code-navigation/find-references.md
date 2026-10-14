@@ -84,26 +84,65 @@ Against goto-definition as built (orchestrator):
 
 ## Acceptance criteria
 
-- [ ] On the indexed fixture project with three call sites of
+- [x] On the indexed fixture project with three call sites of
       `dispatch` in two files, `codeless ctl sym.references
       name=dispatch` makes a `results` document current whose
       `doc.blocks` has three lines in the stated order, each with a
       link; `view.follow` on the second opens that file at the call's
       line and column; `nav.back` returns to the list.
-- [ ] A line with `f(g(), g())` yields two entries for `g` with
+- [x] A line with `f(g(), g())` yields two entries for `g` with
       distinct columns; the definition line of `dispatch` is not among
       `dispatch`'s references.
-- [ ] A name used nowhere gives a document with the notice line and no
+- [x] A name used nowhere gives a document with the notice line and no
       links; `doc.info` on it reports kind `results`; it is the
       current document.
-- [ ] With the cursor on a call in the open fixture, `sym.references`
+- [x] With the cursor on a call in the open fixture, `sym.references`
       with no parameters names it; on whitespace it is 1002
       `sym.no_identifier`.
-- [ ] `codeless run sym.references name=dispatch` in a project with a
+- [x] `codeless run sym.references name=dispatch` in a project with a
       cache returns the document's info and its lines (the result of
       a layer-2 jump in `run`, as `search.filter_lines` returns its).
-- [ ] `keys.feed keys="g r"` in vi (and the emacs and less keys)
+- [x] `keys.feed keys="g r"` in vi (and the emacs and less keys)
       dispatches `sym.references`; `keys.lint` passes.
+
+## As built
+
+* **`sym.references`** (`commands/sym.rs`, layer 2) reads what
+  `sym.definition` reads: `definitions` became `symbols_named(..., role,
+  ...)`, called with `Definition` by `sym.search` and `sym.definition`
+  and with `Reference` here; `named`, `checked`, `READ_AT_MOST`,
+  `ensure_index`, `rank` and `results_document` are shared. The list
+  of entries (`path:line: text`, link `path:line:col`, `not listed: N
+  more`) is one function, `entries`, which `sym.definition` calls too.
+  The index needed no change: `lookup` already takes a role.
+* **Result**: `name`, `complete`, `document` (the `results` document,
+  serialised as `search.filter_lines` serialises it, so its lines are
+  `document.text.text`). Notice lines as in the Adjusted section. With
+  no document open nothing is opened and `document` is the answer.
+* **Keys**: vi `g r`, emacs `R` and `alt-,`, less `T` (and so in
+  less's cursor mode by fall-through, as `t`). Label
+  `"sym.references" = ["links", "references"]`. `docs/configuration.md`
+  has a section "Finding references"; the `sym.references` row of
+  `docs/command-signatures.md` has the result's fields and 1002.
+* **Moved below the first screen of the vi key sheet at 80x24**: `T
+  show contents` and `w next pane` (two entries; `g r` is in the
+  middle column after `g d`). At 80x25 `w` alone is below; at 80x26
+  none is. The sheet is 22 table lines at `columns=3`. No layout code
+  changed. `the_vi_sheet_at_80x24_is_drawn_character_for_character...`
+  has the new rows; the 80x25 test became an 80x26 one.
+* **Decided alone**: `T` in less no longer is "unbound" in the tests
+  that said it waited for its command (`feed.rs`, `keys.rs`,
+  `keymap/tests/less.rs`); the Toc, Dir and Results contexts of the
+  less profile reach it by fall-through as they reach `t`. The
+  results list is not a document of any project, so `sym.references`
+  asked while it is current uses the working directory's project (as
+  `sym.definition` does): go back first. Not changed.
+* **Tests**: `crates/codeless-core/tests/sym_references.rs` (the
+  six criteria's behaviour through dispatch, the cache not trusted,
+  the hostile name), `crates/codeless/tests/sym_references.rs` (`codeless
+  run`), `crates/codeless-core/tests/sym_references_keys.rs` and
+  `crates/codeless-keymap/tests/sym_references_keys.rs` (keys, labels,
+  lint).
 
 ## Execution notes
 

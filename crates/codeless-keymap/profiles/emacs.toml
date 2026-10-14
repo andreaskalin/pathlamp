@@ -53,6 +53,8 @@ document = [
     ["enter", "view.follow"],
     ["D", "sym.definition"],
     ["alt-.", "sym.definition"],
+    ["R", "sym.references"],
+    ["alt-,", "sym.references"],
     ["l", "nav.back"],
     ["L", "nav.forward"],
     ["t", "pane.toggle name=toc"],
