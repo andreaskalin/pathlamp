@@ -107,7 +107,7 @@ codeless ctl sym.definition name=dispatch | jq -r '.candidates[] | "\(.location.
 * [x] [Go to definition](milestone-2-code-navigation/goto-definition.md) — 5 pts
 * [x] [Find references](milestone-2-code-navigation/find-references.md) — 3 pts
 * [x] [Ask again when the index is there](milestone-2-code-navigation/reask-after-indexing.md) — 3 pts (P56, 2026-10-14)
-* [ ] [Symbols in prose](milestone-2-code-navigation/symbols-in-prose.md) — 3 pts
+* [x] [Symbols in prose](milestone-2-code-navigation/symbols-in-prose.md) — 3 pts
 * [ ] [Symbol links when the index is there](milestone-2-code-navigation/symbol-links-after-indexing.md) — 2 pts (split from symbols-in-prose, 2026-10-14)
 
 Total: 49 pts
