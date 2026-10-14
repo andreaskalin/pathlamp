@@ -1017,6 +1017,22 @@ for the word `after` anywhere on screen, and the status line showed a
 worktree path with `reask-after-indexing` in it; they now wait for
 the shell's own row.
 
+**code 2 reask-after-indexing merged and ticked** (split roles; red
+check 2 of 2, `cargo xtask ci`, stress 10 of 10, a walk in `tmux`:
+`g d` on `parse` followed the file's own, said not indexed yet, and
+about 8 s later, with no key pressed, the list of twelve came up with
+`indexed: 12 definitions`; `H` twice went back). One given test was
+corrected by ruling: its `sym.index` re-indexed the working
+directory's project (73 s), now the fixture's own. Mutants: 36, three
+missed in the client's choices (which answer is noted, which job is
+waited for, what the message says); they are functions of their own
+now with unit tests, 39 mutants, none missed. A limit in the story's
+"As built": when the index job ends between the key and the client
+noting it, a cancel cannot prevent the re-ask (never seen). One full
+`cargo xtask ci` died with SIGSEGV in `codeless-core`'s `sym_index`
+binary, not changed by the branch; it passed sixteen runs alone and
+the next full run: in the backlog (Internals) with the first sighting.
+
 For Andreas to review (reask-after-indexing, taken by Fable): any
 answer given unindexed is asked again, list or follow; a 1001 is not;
 any key or mouse gesture drops the re-ask, a resize does not; a
@@ -1026,11 +1042,10 @@ nothing; messages `indexed: N definitions` and the like.
 
 **Next:**
 
-1. **code 2**: reask-after-indexing (split roles: red tests written
-   by one agent, checked red, then an implementer; `cargo xtask
-   stress` before the merge, it touches the main loop), then
-   symbols-in-prose after nav 4. Milestone end: mutants on code 2's
-   changed code, the demo from the milestone file.
+1. **code 2**: symbols-in-prose waits for nav 4. The rest of the
+   milestone is built; its end (mutants on code 2's changed code, the
+   demo from the milestone file) can come before symbols-in-prose if
+   Andreas wants to see it.
 2b. **release 2 publishable-workspace**, when Andreas says go.
 3. **Demos by Andreas**: the real-chain check of the clipboard (`y`
    over et into the zellij started on the desktop, paste on the
@@ -1038,7 +1053,8 @@ nothing; messages `indexed: N definitions` and the like.
    `w`, `v`, `e e e`, `y`; `V j j`; `f` and a character; `/` in the
    mode), then tui 11 and phase 3 are done; code 1's milestone to
    tick with him; new since 2026-10-13: `codeless --keys emacs FILE`,
-   `g r` (vi) on a name in the cursor mode.
+   `g r` (vi) on a name in the cursor mode, `g d` in a project not
+   yet indexed (the list comes by itself).
 4. **Publishing** (above), when Andreas has the time.
 5. Backlog added: resume where I was (after an accidental `q`, or the
    next day).
