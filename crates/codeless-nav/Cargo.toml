@@ -12,3 +12,4 @@ codeless-text.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+codeless-markdown.workspace = true

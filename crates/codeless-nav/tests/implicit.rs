@@ -1,0 +1,358 @@
+//! Paths in prose: the scan of a markdown document for candidates and
+//! the weave of verified links into it.
+
+use codeless_model::{Block, Document, LinkKind, Span, SpanKind};
+use codeless_nav::{Candidate, Found, candidates, weave};
+use codeless_text::TextStore;
+use proptest::prelude::*;
+
+fn parse(markdown: &str) -> Document {
+    codeless_markdown::parse("/p/notes.md", TextStore::from_bytes(markdown.as_bytes()))
+}
+
+fn paths(markdown: &str) -> Vec<String> {
+    candidates(&parse(markdown))
+        .into_iter()
+        .map(|c| c.path)
+        .collect()
+}
+
+fn found(candidate: Candidate) -> Found {
+    Found {
+        start: candidate.start,
+        end: candidate.end,
+        target: candidate.path,
+    }
+}
+
+fn all_found(document: &Document) -> Vec<Found> {
+    candidates(document).into_iter().map(found).collect()
+}
+
+// The scan.
+
+#[test]
+fn a_path_in_a_paragraph_is_a_candidate_with_its_byte_range() {
+    let markdown = "See docs/architecture.md for more.\n";
+    let document = parse(markdown);
+    let found = candidates(&document);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].path, "docs/architecture.md");
+    assert_eq!(
+        &markdown[found[0].start..found[0].end],
+        "docs/architecture.md"
+    );
+}
+
+#[test]
+fn surrounding_punctuation_is_stripped_and_left_out_of_the_range() {
+    let markdown = "Read (docs/architecture.md), then \"src/lib.rs\"; also <a/b.c>!\n";
+    let document = parse(markdown);
+    let found = candidates(&document);
+    let ranges: Vec<&str> = found.iter().map(|c| &markdown[c.start..c.end]).collect();
+    assert_eq!(ranges, ["docs/architecture.md", "src/lib.rs", "a/b.c"]);
+    let targets: Vec<&str> = found.iter().map(|c| c.path.as_str()).collect();
+    assert_eq!(targets, ranges);
+}
+
+#[test]
+fn a_whole_inline_code_span_is_one_candidate_and_its_range_is_the_span() {
+    let markdown = "Look at `README.md` first.\n";
+    let document = parse(markdown);
+    let found = candidates(&document);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].path, "README.md");
+    assert_eq!(&markdown[found[0].start..found[0].end], "`README.md`");
+}
+
+#[test]
+fn a_code_span_with_more_than_one_token_is_never_a_candidate() {
+    assert!(paths("Run `cat docs/a.md` now.\n").is_empty());
+}
+
+#[test]
+fn a_candidate_has_a_slash_or_ends_in_a_short_extension() {
+    assert_eq!(
+        paths("notes.md src/ e.g v1.2 Makefile plain words a.verylongext x.b/c\n"),
+        ["notes.md", "src/", "e.g", "v1.2", "x.b/c"]
+    );
+}
+
+#[test]
+fn a_token_of_punctuation_only_is_not_a_candidate() {
+    assert!(paths("a / b ./ ../ // and\n").is_empty());
+}
+
+#[test]
+fn a_line_suffix_is_passed_through_with_the_token() {
+    assert_eq!(
+        paths("At src/main.rs:12:5, and tests/a.rs:7. and src/b.rs#L9.\n"),
+        ["src/main.rs:12:5", "tests/a.rs:7", "src/b.rs#L9"]
+    );
+}
+
+#[test]
+fn a_url_is_never_a_candidate() {
+    assert!(
+        paths("Go to https://example.com/a/b.md or mailto:x@y.z or http://h/p.rs\n").is_empty()
+    );
+}
+
+#[test]
+fn text_inside_a_link_or_an_image_and_a_code_block_are_not_scanned() {
+    let markdown = "[docs/a.md](x.md) and ![img/b.png](c.png)\n\n```\nq/r.rs\n```\n\n    s/t.rs\n";
+    assert!(paths(markdown).is_empty());
+}
+
+#[test]
+fn headings_items_quotes_and_table_cells_are_scanned() {
+    let markdown = "# On docs/a.md\n\n- item b/c.rs\n\n> quoted d/e.rs\n\n| h | i |\n|---|---|\n| f/g.rs | x |\n";
+    assert_eq!(paths(markdown), ["docs/a.md", "b/c.rs", "d/e.rs", "f/g.rs"]);
+}
+
+#[test]
+fn a_path_in_emphasis_is_a_candidate() {
+    assert_eq!(
+        paths("**docs/a.md** and *b/c.rs*\n"),
+        ["docs/a.md", "b/c.rs"]
+    );
+}
+
+#[test]
+fn a_fragment_cut_by_an_escape_or_an_entity_is_not_a_candidate() {
+    assert!(paths("docs/a\\_b.md\n").is_empty());
+    assert!(paths("docs/a&amp;b.md\n").is_empty());
+}
+
+#[test]
+fn a_document_that_is_not_markdown_has_none() {
+    let mut document = parse("docs/a.md\n");
+    document.kind = codeless_model::DocumentKind::Source;
+    assert!(candidates(&document).is_empty());
+}
+
+// The weave.
+
+fn first_paragraph(document: &Document) -> &Block {
+    &document.blocks[0]
+}
+
+fn weave_all(markdown: &str) -> Document {
+    let mut document = parse(markdown);
+    let found = all_found(&document);
+    weave(&mut document, &found);
+    document
+}
+
+#[test]
+fn a_text_span_is_cut_in_three_around_the_link() {
+    let markdown = "See (docs/a.md), ok\n";
+    let document = weave_all(markdown);
+    let spans = &first_paragraph(&document).spans;
+    let shown: Vec<(&str, bool)> = spans
+        .iter()
+        .map(|s| (s.text.as_str(), s.link.is_some()))
+        .collect();
+    assert_eq!(
+        shown,
+        [("See (", false), ("docs/a.md", true), ("), ok", false)]
+    );
+    for s in spans {
+        assert_eq!(s.kind, SpanKind::Text);
+        assert_eq!(
+            &markdown[s.source.start.offset..s.source.end.offset],
+            s.text,
+            "source and text agree"
+        );
+    }
+    let link = spans[1].link.as_ref().unwrap();
+    assert_eq!(link.kind, LinkKind::ImplicitPath);
+    assert_eq!(link.target, "docs/a.md");
+    assert_eq!(link.id, "l1");
+}
+
+#[test]
+fn a_span_that_is_only_the_path_is_not_cut() {
+    let document = weave_all("docs/a.md\n");
+    assert_eq!(first_paragraph(&document).spans.len(), 1);
+    assert!(first_paragraph(&document).spans[0].link.is_some());
+}
+
+#[test]
+fn a_code_span_keeps_its_class_and_gets_the_link() {
+    let document = weave_all("Look at `docs/a.md`.\n");
+    let spans = &first_paragraph(&document).spans;
+    let code = spans.iter().find(|s| s.kind == SpanKind::Code).unwrap();
+    assert_eq!(code.class.as_deref(), Some("code.inline"));
+    let link = code.link.as_ref().unwrap();
+    assert_eq!(
+        (link.kind, link.target.as_str()),
+        (LinkKind::ImplicitPath, "docs/a.md")
+    );
+}
+
+#[test]
+fn implicit_links_are_numbered_after_the_written_ones_in_document_order() {
+    let document = weave_all("see a/b.md and [w](w.md) then c/d.md and [x](x.md)\n");
+    let ids: Vec<(String, LinkKind)> = document.links().map(|l| (l.id.clone(), l.kind)).collect();
+    assert_eq!(
+        ids,
+        [
+            ("l3".to_string(), LinkKind::ImplicitPath),
+            ("l1".to_string(), LinkKind::Explicit),
+            ("l4".to_string(), LinkKind::ImplicitPath),
+            ("l2".to_string(), LinkKind::Explicit),
+        ]
+    );
+}
+
+#[test]
+fn a_found_inside_a_link_or_across_spans_is_not_woven() {
+    let markdown = "[docs/a.md](x.md) and docs/b.md\n";
+    let mut document = parse(markdown);
+    let before = document.clone();
+    let inside = markdown.find("docs/a.md").unwrap();
+    let across = markdown.find("md) and").unwrap();
+    weave(
+        &mut document,
+        &[
+            Found {
+                start: inside,
+                end: inside + 9,
+                target: "docs/a.md".into(),
+            },
+            Found {
+                start: across,
+                end: across + 10,
+                target: "md) and".into(),
+            },
+        ],
+    );
+    assert_eq!(document, before);
+}
+
+#[test]
+fn weaving_nothing_changes_nothing() {
+    let mut document = parse("see docs/a.md `b/c.rs` [w](w.md)\n");
+    let before = document.clone();
+    weave(&mut document, &[]);
+    assert_eq!(document, before);
+}
+
+// The property.
+
+fn markdown() -> impl Strategy<Value = String> {
+    let piece = prop_oneof![
+        3 => Just("word".to_string()),
+        3 => Just(" ".to_string()),
+        2 => Just("\n".to_string()),
+        1 => Just("\n\n".to_string()),
+        2 => Just("a.md".to_string()),
+        2 => Just("docs/x.rs".to_string()),
+        2 => Just("(x/y.md),".to_string()),
+        2 => Just("`code/z.md`".to_string()),
+        1 => Just("`two words/z.md`".to_string()),
+        2 => Just("[l](u.md)".to_string()),
+        1 => Just("[a/b.md](u.md)".to_string()),
+        1 => Just("![i](p.png)".to_string()),
+        2 => Just("*em a/b.c*".to_string()),
+        1 => Just("**s/t.md**".to_string()),
+        1 => Just("# H ".to_string()),
+        1 => Just("- ".to_string()),
+        1 => Just("> ".to_string()),
+        1 => Just("| a/b.c | d |\n|---|---|\n| e/f.g | h |\n".to_string()),
+        1 => Just("```\nq/r.rs\n```\n".to_string()),
+        1 => Just("\\_".to_string()),
+        1 => Just("&amp;".to_string()),
+        1 => Just("https://x.y/z.md".to_string()),
+        1 => Just("src/m.rs:12:5.".to_string()),
+        1 => Just("<b>".to_string()),
+        1 => Just("\u{e9}/\u{e9}.md".to_string()),
+    ];
+    prop::collection::vec(piece, 0..24).prop_map(|pieces| pieces.concat())
+}
+
+fn walk_blocks<'a>(blocks: &'a [Block], out: &mut Vec<&'a Block>) {
+    for b in blocks {
+        out.push(b);
+        walk_blocks(&b.children, out);
+    }
+}
+
+fn walk_spans<'a>(spans: &'a [Span], out: &mut Vec<&'a Span>) {
+    for s in spans {
+        out.push(s);
+        walk_spans(&s.children, out);
+    }
+}
+
+fn block_shape(document: &Document) -> Vec<(String, codeless_text::Range)> {
+    let mut blocks = Vec::new();
+    walk_blocks(&document.blocks, &mut blocks);
+    blocks.iter().map(|b| (b.id.clone(), b.source)).collect()
+}
+
+proptest! {
+    #[test]
+    fn weaving_found_links_keeps_the_text_the_blocks_and_the_written_links(
+        source in markdown(),
+        keep in prop::collection::vec(any::<bool>(), 0..40),
+    ) {
+        let original = parse(&source);
+        let all = all_found(&original);
+        let chosen: Vec<Found> = all
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| keep.get(*i).copied().unwrap_or(true))
+            .map(|(_, f)| f.clone())
+            .collect();
+        let mut woven = original.clone();
+        weave(&mut woven, &chosen);
+
+        prop_assert_eq!(&woven.text, &original.text);
+        prop_assert_eq!(block_shape(&woven), block_shape(&original));
+
+        let written: Vec<(String, String)> = original
+            .links()
+            .map(|l| (l.id.clone(), l.target.clone()))
+            .collect();
+        let kept: Vec<(String, String)> = woven
+            .links()
+            .filter(|l| l.kind != LinkKind::ImplicitPath)
+            .map(|l| (l.id.clone(), l.target.clone()))
+            .collect();
+        prop_assert_eq!(&kept, &written);
+
+        let implicit: Vec<(String, String)> = woven
+            .links()
+            .filter(|l| l.kind == LinkKind::ImplicitPath)
+            .map(|l| (l.id.clone(), l.target.clone()))
+            .collect();
+        let expected: Vec<(String, String)> = chosen
+            .iter()
+            .enumerate()
+            .map(|(i, f)| (format!("l{}", written.len() + 1 + i), f.target.clone()))
+            .collect();
+        prop_assert_eq!(implicit, expected, "numbered after the written ones, in document order");
+
+        let mut blocks = Vec::new();
+        walk_blocks(&woven.blocks, &mut blocks);
+        for block in blocks {
+            let mut spans = Vec::new();
+            walk_spans(&block.spans, &mut spans);
+            for cell in block.rows.iter().flatten() {
+                walk_spans(cell, &mut spans);
+            }
+            for span in spans {
+                prop_assert!(
+                    block.source.start.offset <= span.source.start.offset
+                        && span.source.end.offset <= block.source.end.offset,
+                    "a span inside its block"
+                );
+                if span.link.as_ref().is_some_and(|l| l.kind == LinkKind::ImplicitPath) {
+                    prop_assert!(span.children.is_empty());
+                }
+            }
+        }
+    }
+}

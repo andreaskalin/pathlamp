@@ -18,6 +18,7 @@
 
 mod breadcrumbs;
 mod directory;
+mod implicit;
 mod marks;
 mod matching;
 
@@ -28,6 +29,7 @@ pub use directory::{
     CursorMemory, TreeNode, cursor_after_relist, directory_document, entry_line, filter_tree,
     find_node_mut, line_start, parent_directory, rows, sort_entries, tree_document,
 };
+pub use implicit::{Candidate, Found, candidates, weave};
 pub use marks::{InvalidName, Marks, PREVIOUS};
 pub use matching::{Direction, filter_indices, find, matches};
 
