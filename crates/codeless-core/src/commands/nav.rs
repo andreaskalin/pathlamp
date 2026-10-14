@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::doc::{load, long_line_threshold, markdown_of, parse, stored_links, woven};
 use super::fs::{project_root, resolve_target};
 use super::open::{Open, Resolution};
+use super::search::{Entry, flat, results_document};
 
 #[derive(Deserialize, JsonSchema)]
 struct GotoParams {
@@ -445,6 +446,9 @@ fn follow(
             ..FollowResult::new("external")
         });
     }
+    if let Some(listed) = several(open, &current, link, found) {
+        return Ok(listed);
+    }
     let resolved = resolve_target(&link.target, std::path::Path::new(&current.path));
     let path = resolved.path.to_string_lossy().into_owned();
     let document = if in_document(&resolved, &current.path) {
@@ -499,6 +503,46 @@ fn follow(
     };
     Ok(FollowResult {
         location: Some(open.jump(document, pos).clone()),
+        ..FollowResult::new("location")
+    })
+}
+
+/// An implicit link whose name matches several files of the project
+/// (`basename-resolution`) opens a `results` document of them as a
+/// jump, one line per file with a link to it: the path relative to the
+/// root, the file's name never trusted. `None` for any other link.
+fn several(
+    open: &mut Open,
+    current: &Document,
+    link: &Link,
+    found: &[codeless_nav::Found],
+) -> Option<FollowResult> {
+    if link.kind != LinkKind::ImplicitPath {
+        return None;
+    }
+    let candidates = &found
+        .iter()
+        .find(|f| f.target == link.target && !f.candidates.is_empty())?
+        .candidates;
+    let (name, position) = codeless_nav::split_position(&link.target);
+    let root = project_root(&std::path::absolute(&current.path).ok()?);
+    let entries: Vec<Entry> = candidates
+        .iter()
+        .map(|relative| {
+            let file = root.join(relative);
+            Entry {
+                text: relative.clone(),
+                target: Some(format!(
+                    "{}{position}",
+                    codeless_nav::encode_path(&file.to_string_lossy())
+                )),
+            }
+        })
+        .collect();
+    let id = format!("results:nav.follow:{}", flat(name));
+    let location = open.jump_derived(results_document(id, &entries)).clone();
+    Some(FollowResult {
+        location: Some(location),
         ..FollowResult::new("location")
     })
 }

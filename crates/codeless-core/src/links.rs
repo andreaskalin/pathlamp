@@ -16,6 +16,13 @@
 //! in the calling thread, for a file that is not open and for a session
 //! with no loop.
 //!
+//! **A name that is not found as written** is tried as a path suffix
+//! against the files of the project ([`codeless_fs::walk`], ignore
+//! rules on), walked once per job and only when a candidate needs it
+//! (`basename-resolution`). One match is a link to that file; several
+//! are a link that keeps the name and the matches, which `nav.follow`
+//! lists.
+//!
 //! **Who starts it.** `doc.links` of an open markdown document in a
 //! session with a loop, when nothing is stored for the revision and
 //! none runs: once for a document and revision ([`Links::first_ask`]),
@@ -26,6 +33,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use codeless_fs::WalkOptions;
 use codeless_model::Document;
 use codeless_nav::Found;
 use serde_json::json;
@@ -186,22 +194,96 @@ impl Links {
     }
 }
 
+/// What the check of one candidate found.
+enum Check {
+    /// `fs.resolve` finds it as written.
+    Exists,
+    /// It names these files of the project by suffix (`candidates`,
+    /// relative to the root, in path order) and is the target given.
+    Named(String, Vec<String>),
+    None,
+}
+
+/// The files of the project, walked once and only when a candidate
+/// needs them.
+struct Project<'a> {
+    root: PathBuf,
+    files: Option<Vec<String>>,
+    cancelled: &'a dyn Fn() -> bool,
+}
+
+impl Project<'_> {
+    /// The files under the root, ignore rules on, relative to it and
+    /// `/` separated, in path order.
+    fn files(&mut self) -> &[String] {
+        self.files.get_or_insert_with(|| {
+            let mut files: Vec<String> =
+                codeless_fs::walk_while(&self.root, WalkOptions::default(), || !(self.cancelled)())
+                    .filter_map(|path| {
+                        let relative = path.strip_prefix(&self.root).ok()?;
+                        let parts: Vec<_> = relative
+                            .components()
+                            .map(|c| c.as_os_str().to_str())
+                            .collect::<Option<_>>()?;
+                        Some(parts.join("/"))
+                    })
+                    .collect();
+            files.sort();
+            files
+        })
+    }
+}
+
+/// How `candidate` (a target, with its position) names a file: as
+/// written, as `fs.resolve` finds it, or else by suffix.
+fn check(target: &str, from: &Path, root: &Path, project: &mut Project<'_>) -> Check {
+    if codeless_fs::resolve(target, from, root).exists {
+        return Check::Exists;
+    }
+    let (name, position) = codeless_nav::split_position(target);
+    let mut matches = codeless_nav::suffix_matches(name, project.files());
+    match matches.len() {
+        0 => Check::None,
+        1 => {
+            let only = matches.remove(0);
+            Check::Named(
+                format!("{}{position}", codeless_nav::encode_path(&only)),
+                Vec::new(),
+            )
+        }
+        _ => Check::Named(target.to_owned(), matches),
+    }
+}
+
 /// The candidates of `document` that name a file: from the document's
-/// directory first and then `root`, as `fs.resolve` finds them. Stops
-/// early, with what it has, once `cancelled` says so.
+/// directory first and then `root`, as `fs.resolve` finds them, and
+/// else by path suffix over the project's files. Stops early, with
+/// what it has, once `cancelled` says so.
 fn verify(document: &Document, root: &Path, cancelled: impl Fn() -> bool) -> Vec<Found> {
     let from = Path::new(&document.path);
-    let mut checked: HashMap<String, bool> = HashMap::new();
+    let mut project = Project {
+        root: codeless_fs::project_root_of(from, root),
+        files: None,
+        cancelled: &cancelled,
+    };
+    let mut checked: HashMap<String, Check> = HashMap::new();
     let mut found = Vec::new();
     for candidate in codeless_nav::candidates(document) {
         if cancelled() {
             break;
         }
-        let exists = *checked
+        let verdict = checked
             .entry(candidate.path.clone())
-            .or_insert_with(|| codeless_fs::resolve(&candidate.path, from, root).exists);
-        if exists {
-            found.push(candidate.found());
+            .or_insert_with(|| check(&candidate.path, from, root, &mut project));
+        match verdict {
+            Check::Exists => found.push(candidate.found()),
+            Check::Named(target, candidates) => {
+                let mut link = candidate.found();
+                link.target.clone_from(target);
+                link.candidates.clone_from(candidates);
+                found.push(link);
+            }
+            Check::None => {}
         }
     }
     found
