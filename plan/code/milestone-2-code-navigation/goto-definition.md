@@ -290,6 +290,9 @@ Against symbol-index as built (orchestrator):
   `H` twice returns; less: `esc v`, `w`, `t` the same list).
   **Mutants on the diff were not finished**: 87 found, 6 tested when
   the session ended (5 caught, 1 missed: `Indexing::job_of` replaced
-  by `Some(1)`, `crates/codeless-core/src/index.rs`). They are owed:
-  run them at the milestone's end at the latest.
+  by `Some(1)`, `crates/codeless-core/src/index.rs`). Run in full on
+  2026-10-14: 87 mutants, 73 caught, 10 unviable, 3 timeouts
+  (`ensure_index` made a no-op or its conditions inverted: the tests
+  wait for an index that never comes), 1 missed, the one above; a
+  unit test in `crates/codeless-core/src/index.rs` now catches it.
 
