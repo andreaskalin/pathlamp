@@ -192,8 +192,7 @@ fn split_token(token: &str) -> (&str, Option<LineCol>, usize) {
     }
     let mut path = token;
     let mut numbers = Vec::new();
-    while numbers.len() < 2
-        && let Some((rest, digits)) = path.rsplit_once(':')
+    while let Some((rest, digits)) = path.rsplit_once(':')
         && let Some(n) = number(digits)
     {
         numbers.push(n);

@@ -138,3 +138,8 @@ Against the code as built (orchestrator):
 * **Depends on:** path-detection, nav/milestone-2 (resolve).
 * **Model:** sonnet.
 * **Points:** 3.
+* **Orchestrator, after mutants (2026-10-14):** a path followed by
+  more than two numbers (`docs/a.md:1:2:3`) is the path with no
+  position; it was `docs/a.md:1` as the path, which never exists, so
+  nothing was linked. A signed number (`:+5`) is no line (pinned:
+  Rust's `parse` takes a sign).
