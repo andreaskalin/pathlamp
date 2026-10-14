@@ -125,13 +125,21 @@ fn area_shows(
 /// dispatch: the links are asked for again, and the command starts the
 /// detection once more only if the index is not the one they were
 /// verified against.
+/// (Replacing it by `true` asks every turn, which `first_ask` turns
+/// into nothing: an equivalent mutant, accepted.)
 fn indexed(session: &mut Session) -> bool {
-    view_of(session)
+    let events: Vec<Published> = view_of(session)
         .implicit
         .indexed
         .iter()
         .flat_map(Receiver::try_iter)
-        .fold(false, |done, event| done | (event.data["state"] == "done"))
+        .collect();
+    any_done(&events)
+}
+
+/// Whether one of the `sym.finished` events says an index is done.
+fn any_done(events: &[Published]) -> bool {
+    events.iter().any(|event| event.data["state"] == "done")
 }
 
 fn drain(session: &mut Session) -> Vec<Published> {
@@ -161,6 +169,23 @@ fn view_of(session: &mut Session) -> &mut ViewState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn indexed_in(state: &str) -> Published {
+        Published {
+            name: "sym.finished".into(),
+            seq: 1,
+            data: serde_json::json!({"command": "sym.index", "state": state}),
+        }
+    }
+
+    #[test]
+    fn only_an_index_that_is_done_asks_again_and_two_ask_once() {
+        assert!(!any_done(&[]));
+        assert!(!any_done(&[indexed_in("cancelled"), indexed_in("error")]));
+        assert!(any_done(&[indexed_in("done")]));
+        assert!(any_done(&[indexed_in("done"), indexed_in("done")]));
+        assert!(any_done(&[indexed_in("cancelled"), indexed_in("done")]));
+    }
 
     fn finished(data: serde_json::Value) -> Published {
         Published {

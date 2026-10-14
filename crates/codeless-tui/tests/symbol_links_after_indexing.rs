@@ -19,7 +19,6 @@ use codeless_core::Session;
 use codeless_core::command::Event as Published;
 use codeless_layout::Glyphs;
 use codeless_term::{Caps, ColorDepth, Overrides, UnderlineStyle, detect};
-use codeless_tui::view::render_screen;
 use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
