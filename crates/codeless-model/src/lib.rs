@@ -15,7 +15,7 @@
 //!   the cells of `rows`), then its children. Spans are walked depth-first
 //!   in order: a span's link, then its nested `children`.
 //!
-//! The links that detection adds (`implicit-path`, found in prose after
+//! The links that detection adds (`implicit-path`, `implicit-symbol`, found in prose after
 //! the parse) are numbered after the written ones: `l<N+1>`, `l<N+2>`,
 //! ... in document order among themselves, `N` being the number of
 //! links the parse has, so that a written link has the same id whether

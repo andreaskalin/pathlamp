@@ -23,10 +23,16 @@
 //! punctuation, or an emphasis mark. `docs/a\_b.md` is cut by its
 //! escape into `docs/a`, `_` and `b.md`, and none of them is a path.
 //!
-//! [`weave`] puts a link of kind `implicit-path` on a span of its own
-//! for each verified candidate, and numbers it after the written links
-//! (`l<N+1>`, `l<N+2>`, ...), so that a written link keeps its id
-//! whether detection has run or not.
+//! [`identifiers`] reads the inline `code` spans whose whole text is one
+//! identifier (`dispatch`, `Point::new`, `self.run`): segments of
+//! letters, digits and `_` not starting with a digit, joined by `::` or
+//! `.`. The name to look up is the last segment.
+//!
+//! [`weave`] puts a link of the kind of each verified [`Found`]
+//! (`implicit-path` or `implicit-symbol`) on a span of its own, and
+//! numbers them after the written links (`l<N+1>`, `l<N+2>`, ...) in
+//! document order, so that a written link keeps its id whether
+//! detection has run or not.
 
 use codeless_model::{Block, Document, DocumentKind, Link, LinkKind, Span, SpanKind};
 use codeless_text::{Range, TextStore};
@@ -165,8 +171,66 @@ const EDGE: &[char] = &['*', '_', '~', '|'];
 const MAX_EXTENSION: usize = 8;
 
 /// The identifiers of a `markdown` document, in document order.
-pub fn identifiers(_document: &Document) -> Vec<Identifier> {
-    Vec::new()
+pub fn identifiers(document: &Document) -> Vec<Identifier> {
+    let mut out = Vec::new();
+    if document.kind == DocumentKind::Markdown {
+        identifiers_in_blocks(&document.blocks, &mut out);
+    }
+    out
+}
+
+fn identifiers_in_blocks(blocks: &[Block], out: &mut Vec<Identifier>) {
+    for block in blocks {
+        identifiers_in_spans(&block.spans, out);
+        for cell in &block.rows {
+            for spans in cell {
+                identifiers_in_spans(spans, out);
+            }
+        }
+        identifiers_in_blocks(&block.children, out);
+    }
+}
+
+fn identifiers_in_spans(spans: &[Span], out: &mut Vec<Identifier>) {
+    for span in spans.iter().filter(|s| s.link.is_none()) {
+        if is_container(span.kind) {
+            identifiers_in_spans(&span.children, out);
+        } else if is_inline_code(span)
+            && let Some(name) = last_segment(&span.text)
+        {
+            out.push(Identifier {
+                start: span.source.start.offset,
+                end: span.source.end.offset,
+                text: span.text.clone(),
+                name: name.to_owned(),
+            });
+        }
+    }
+}
+
+/// The last segment of `text` when it is one identifier: segments of
+/// letters, digits and `_` that do not start with a digit, joined by
+/// `::` or `.`.
+fn last_segment(text: &str) -> Option<&str> {
+    let mut last = None;
+    let mut rest = text;
+    loop {
+        let end = rest
+            .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        let (segment, after) = rest.split_at(end);
+        let first = segment.chars().next()?;
+        if first.is_numeric() || !(first.is_alphabetic() || first == '_') {
+            return None;
+        }
+        last = Some(segment);
+        rest = match after {
+            "" => return last,
+            _ => after
+                .strip_prefix("::")
+                .or_else(|| after.strip_prefix('.'))?,
+        };
+    }
 }
 
 /// The candidates of a `markdown` document, in document order; none for
@@ -391,7 +455,7 @@ fn has_extension(path: &str) -> bool {
     })
 }
 
-/// Puts a link of kind `implicit-path` on a span of its own for each of
+/// Puts a link of each found's kind on a span of its own for each of
 /// `found` that lies inside a leaf `text` span (cut in up to three) or
 /// is exactly an inline `code` span (which keeps its class). A found
 /// anywhere else (inside a link, across spans, in a span whose text is
@@ -438,14 +502,14 @@ fn weave_spans(text: &TextStore, spans: &mut Vec<Span>, found: &[&Found]) {
     }
 }
 
-fn implicit(target: &str) -> Link {
-    Link::new(target, LinkKind::ImplicitPath)
+fn implicit(found: &Found) -> Link {
+    Link::new(&found.target, found.kind)
 }
 
 fn link_code(mut span: Span, found: &[&Found]) -> Span {
     let (start, end) = (span.source.start.offset, span.source.end.offset);
     if let Some(f) = found.iter().find(|f| f.start == start && f.end == end) {
-        span.link = Some(implicit(&f.target));
+        span.link = Some(implicit(f));
     }
     span
 }
@@ -479,7 +543,7 @@ fn cut(text: &TextStore, span: Span, found: &[&Found], out: &mut Vec<Span>) {
             range,
             &span.text[f.start - start..f.end - start],
         );
-        linked.link = Some(implicit(&f.target));
+        linked.link = Some(implicit(f));
         pieces.push(linked);
         cursor = f.end;
     }
@@ -520,7 +584,7 @@ fn number_blocks(blocks: &mut [Block], next: &mut usize) {
 fn number_spans(spans: &mut [Span], next: &mut usize) {
     for span in spans {
         if let Some(link) = span.link.as_mut()
-            && link.kind == LinkKind::ImplicitPath
+            && matches!(link.kind, LinkKind::ImplicitPath | LinkKind::ImplicitSymbol)
             && link.id.is_empty()
         {
             link.id = format!("l{next}");
