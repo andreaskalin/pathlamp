@@ -598,6 +598,18 @@ fn a_colon_without_a_number_leaves_the_path_alone() {
 }
 
 #[test]
+fn a_signed_number_or_more_than_a_line_and_a_column_is_no_position() {
+    assert_eq!(
+        one("See docs/architecture.md:+5 here.\n"),
+        ("docs/architecture.md".into(), "docs/architecture.md".into())
+    );
+    assert_eq!(
+        one("See docs/architecture.md:1:2:3 here.\n"),
+        ("docs/architecture.md".into(), "docs/architecture.md".into())
+    );
+}
+
+#[test]
 fn a_suffix_in_inline_code_is_normalised_and_the_span_is_the_source() {
     assert_eq!(
         one("See `docs/a.md#L40` here.\n"),
