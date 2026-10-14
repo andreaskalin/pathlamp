@@ -1033,6 +1033,25 @@ noting it, a cancel cannot prevent the re-ask (never seen). One full
 binary, not changed by the branch; it passed sixteen runs alone and
 the next full run: in the backlog (Internals) with the first sighting.
 
+**nav 4 begun (2026-10-14, Andreas at the desk part of the day).**
+Fable adjusted the four stories against the code; Andreas ruled P57
+(`doc.links` says `complete`; several matches open a list; partial
+paths by suffix; no clamping past the end). Merged and ticked, each
+verified (red check, `cargo xtask ci`, stress for path-detection,
+mutants): **path-detection** (implicit `implicit-path` links found by
+a job, `nav.implicit_links`; 22 mutants missed at first, closed with
+tests; the weave's early stop kept, an equivalent mutant accepted)
+and **line-suffixes** (`:40`, `:40:5`, `#L40`, `(40,5)`, ` line 40`
+into `path:line[:col]`; the orchestrator fixed `a.md:1:2:3`, which
+was the path `a.md:1`). **For Andreas:** a verified name outside the
+project root is a link too; `doc.links path=` checks on the calling
+thread (detection-budget bounds it); nothing in the viewer asks for
+implicit links until detection-budget. In work: basename-resolution;
+then detection-budget (split roles, stress). Also today: a regex
+search entry in the backlog (Andreas); the SIGSEGV hunt is bounded
+(one daytime run of all test binaries, never overnight: the machine
+is by his bed).
+
 For Andreas to review (reask-after-indexing, taken by Fable): any
 answer given unindexed is asked again, list or follow; a 1001 is not;
 any key or mouse gesture drops the re-ask, a resize does not; a
@@ -1042,6 +1061,8 @@ nothing; messages `indexed: N definitions` and the like.
 
 **Next:**
 
+0. **nav 4**: basename-resolution (in work), detection-budget (split
+   roles); then the milestone's end (mutants, the demo in its file).
 1. **code 2**: symbols-in-prose waits for nav 4. The rest of the
    milestone is built; its end (mutants on code 2's changed code, the
    demo from the milestone file) can come before symbols-in-prose if
