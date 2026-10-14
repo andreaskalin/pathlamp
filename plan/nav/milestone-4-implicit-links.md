@@ -27,11 +27,20 @@ codeless run doc.links path=notes.md | jq -r '.links[] | select(.kind == "implic
   list. More than one match gives a picker, as a `results` document.
 * Detection is lazy: visible blocks first.
 
+Adjusted 2026-10-14 against the code (each story has an "Adjusted"
+section): verification runs as a job, `doc.implicit_links`, in a
+session with a loop, and in the calling thread under `codeless run`,
+so there is no per-frame budget and no viewport order; the found
+links are kept per document and revision, as symbols are; a bare
+name with several matches is a link, and following it opens the
+`results` document; `doc.links` says `complete` (contract, for
+Andreas); the option is `nav.implicit_links`.
+
 ## Stories
 
 * [ ] [Paths in prose](milestone-4-implicit-links/path-detection.md) — 5 pts
 * [ ] [Line and column suffixes](milestone-4-implicit-links/line-suffixes.md) — 3 pts
 * [ ] [Bare file names](milestone-4-implicit-links/basename-resolution.md) — 3 pts
-* [ ] [Detection within budget](milestone-4-implicit-links/detection-budget.md) — 2 pts
+* [ ] [Detection within budget](milestone-4-implicit-links/detection-budget.md) — 3 pts (2 → 3, 2026-10-14)
 
-Total: 13 pts
+Total: 14 pts

@@ -95,7 +95,7 @@ Design stances:
   classification, a tree view, filter and find, and breadcrumbs.
   Demo: open a directory, find an entry, enter and go back up, filter
   the list, and show breadcrumbs.
-* [ ] **Milestone 4 — Implicit links** ([milestone-4-implicit-links.md](milestone-4-implicit-links.md)) — 13 pts
+* [ ] **Milestone 4 — Implicit links** ([milestone-4-implicit-links.md](milestone-4-implicit-links.md)) — 14 pts
   File names and `path:line` references in prose and inline code
   become links, the way an agent's output reads.
   Demo: a markdown file mentioning a path and a `path:line` reference
@@ -107,4 +107,4 @@ Design stances:
   Demo: step to the next file without opening the directory pane,
   bookmark a directory, and list the files visited in the project.
 
-Total: 92 pts across 5 milestones.
+Total: 93 pts across 5 milestones.

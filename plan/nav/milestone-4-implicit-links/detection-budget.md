@@ -30,28 +30,111 @@ so that the feature never makes the viewer feel sluggish.
   milestone demo's plain `codeless run doc.links`) runs to completion
   unbudgeted, since there is no client frame to protect in that case.
 
+## Adjusted 2026-10-14
+
+Against the code as built (orchestrator):
+
+* **The budget is the frame, and the job meets it.** path-detection
+  verifies on a worker (`crates/codeless-core/src/links.rs`, the job
+  `doc.implicit_links`), so no command stats a file on the main
+  thread in a session with a loop, whatever the document's size.
+  There is no per-frame candidate budget, no viewport order and no
+  `range` to implement (the parameter of `docs/command-signatures.md`
+  stays unimplemented, rejected as unknown, as today): a job has no
+  frame to protect, and `codeless run` runs in its calling thread to
+  completion, as `sym.outline path=` extracts (P50 (3)). What is left
+  of this story is the cache, its bounds, and the viewer.
+* **The cache is the store**, keyed by path and revision as
+  `Symbols` is (`crates/codeless-core/src/symbols.rs`): asked twice
+  for one revision, a document is verified once; `doc.close` forgets
+  it and cancels its job (as `cancel_highlighting` does); a job runs
+  once per revision (`Links::first_ask`, as `Highlights::first_ask`),
+  so a second `doc.links` while it runs starts nothing and answers
+  what is there with `complete: false`. There is no `doc.reload`
+  yet (markdown 5): the revision key is in place for it, and a
+  changed revision is tested on the store alone. The option
+  `nav.implicit_links` set to false while a job runs lets it finish;
+  nothing is woven while it is false.
+* **A bound.** At most `LINKS_AT_MOST` (10 000) candidates of a
+  document are verified, in document order; the rest are not linked.
+  A `doc.links` of ten thousand entries is the size a request line
+  may be on the socket (1 MiB, core 5); the layout of a document
+  that large is markdown 5's large-files story, with its numbers in
+  long-lines' "As built".
+* **The viewer**, `crates/codeless-tui/src/implicit.rs` (the module
+  `link.rs` is the focus): when the area shows a `markdown` document
+  at a (path, revision) it has not asked for, it dispatches
+  `doc.links` once, which starts the job (as `toc::refresh` asks
+  `doc.outline`, which starts the highlighting); it holds an
+  in-process subscription to `doc.finished` (as `tokens::refresh`
+  does) and, on one whose `command` is `doc.implicit_links` and whose
+  `result.path` and `revision` are the document shown, lays the
+  document out again from `Session::current_document()`, which is
+  woven (path-detection), keeping the top line, the cursor line, the
+  column cursor and the selection; the focused link and the hints
+  end as they do at every relayout. It runs in `FrontEnd::dispatched`
+  after `view::follow` and before `tokens::refresh` (tokens are
+  offsets, and the weave moves no byte). The loop collects the job
+  (`Event::JobFinished`) and calls `dispatched` in the same turn, so
+  the frame of that turn shows the links, as the contents pane fills
+  (`contents-pane-for-code`, "As built"); no thread of its own. A
+  client without colour behaves the same. The virtual client of
+  `serve --headless` takes the same path, so `view.render`,
+  `view.goto target=link` and `hints.show` show the links after the
+  job in a test.
+* **Under `codeless run`**, `doc.links path=notes.md` runs scan,
+  walk and verification in the calling thread to completion:
+  `complete: true`, unbounded by any frame (path-detection), bounded
+  by `LINKS_AT_MOST`.
+* **Points 2 → 3**: the viewer's relayout and its loop tests are new
+  to the story. The milestone and the track README carry 14.
+* **Tests** drive the loop with the virtual client as
+  `reask-after-indexing` does (a throwaway project, the loop turned
+  until a predicate holds, never a sleep); the store's rules are unit
+  tests on `Links`; the bound is a command test on a generated
+  document.
+
 ## Acceptance criteria
 
-- [ ] `doc.links` restricted to a given visible block range detects
-      implicit links only within that range, scanning fewer blocks
-      than an unrestricted call on the same document.
-- [ ] Requesting the same visible range twice with no document change
-      does not repeat filesystem verification (a cache hit, observed
-      via a call counter in a test double).
-- [ ] Reloading the document (revision change) invalidates the cache:
-      a following request re-verifies candidates in the previously
-      cached range.
-- [ ] A synthetic document with more candidate blocks than the
-      per-frame budget returns partial results from one call and the
-      rest from a follow-up call, never exceeding the budget in
-      either.
-- [ ] `codeless run doc.links path=notes.md` (no viewport, the
-      black-box case) still returns the full set of implicit links,
-      unbudgeted, matching the milestone demo.
+- [ ] In a session with a loop (`set_job_waker`), `doc.open notes.md`
+      then `doc.links` twice: `job.list` shows one `doc.implicit_links`
+      job, not two; after `wait_job`, `doc.links` twice more starts no
+      job and both answers are `complete: true` with the same links.
+- [ ] `doc.close` then `doc.open` of the same file runs a new job
+      (`job.list` shows two); `doc.close` while the job runs leaves it
+      `cancelled` in `job.list`.
+- [ ] Unit test of the store: links stored for revision 1 are not
+      given for revision 2 of the same path, as `Symbols::of` answers;
+      `forget` drops the path.
+- [ ] A generated document with more candidates than `LINKS_AT_MOST`,
+      all existing files, gets exactly `LINKS_AT_MOST` implicit links,
+      the first in document order, and `complete: true`.
+- [ ] In the loop with the virtual client, `notes.md` opened: the
+      first frame shows the mention as plain text, and the loop turned
+      until the job has been collected, with nothing sent, shows it as
+      a link (`view.render` with `hints.show` labels it;
+      `view.goto target=link` focuses it and `view.follow` opens
+      `docs/architecture.md`); the top line and the cursor line are
+      where they were, and `nav.history` has no new entry.
+- [ ] The same with a `j` sent together with the open: the view is
+      one line down and the link is there; a document shown again
+      after `nav.back` shows its links in its first frame, with no
+      second job.
+- [ ] `codeless run doc.links path=notes.md` (no loop, the black-box
+      case) still returns the full set of implicit links, matching
+      the milestone demo.
 
 ## Execution notes
 
-* **Crates:** codeless-nav.
-* **Commands:** doc.links (through the link provider).
+* **Crates:** codeless-core (`links.rs`: the store's rules and the
+  bound), codeless-tui (`implicit.rs`: the ask and the relayout;
+  `front_end.rs`: one call in `dispatched`).
+* **Commands:** doc.links (asked by the client; no change), job.list
+  (read by tests).
 * **Depends on:** path-detection, line-suffixes, basename-resolution.
-* **Model:** sonnet.
+* **Model:** sonnet. **Split roles** (`CLAUDE.md`, the main loop's
+  client side): one agent writes the `red:` commits, the orchestrator
+  runs `cargo xtask red` on them, a second agent implements on the
+  same branch without changing those tests; `cargo xtask stress`
+  before the merge.
+* **Points:** 3.
