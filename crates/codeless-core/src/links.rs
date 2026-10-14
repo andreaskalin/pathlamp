@@ -293,3 +293,55 @@ fn verify(document: &Document, root: &Path, cancelled: impl Fn() -> bool) -> Vec
 pub(crate) fn extract(document: &Document, root: &Path) -> Vec<Found> {
     verify(document, root, || false)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn found(start: usize) -> Vec<Found> {
+        vec![Found {
+            start,
+            end: start + 3,
+            target: "a.md".to_owned(),
+            candidates: Vec::new(),
+        }]
+    }
+
+    #[test]
+    fn links_stored_for_a_revision_are_not_given_for_another() {
+        let links = Links::default();
+        links.store("/p/a.md", 1, found(0));
+        assert_eq!(links.of("/p/a.md", 1), Some(found(0)));
+        assert_eq!(links.of("/p/a.md", 2), None);
+        assert_eq!(links.of("/p/b.md", 1), None);
+    }
+
+    #[test]
+    fn a_second_revision_replaces_the_first() {
+        let links = Links::default();
+        links.store("/p/a.md", 1, found(0));
+        links.store("/p/a.md", 2, found(5));
+        assert_eq!(links.of("/p/a.md", 1), None);
+        assert_eq!(links.of("/p/a.md", 2), Some(found(5)));
+    }
+
+    #[test]
+    fn closing_a_path_drops_what_was_found_for_it_and_only_for_it() {
+        let mut links = Links::default();
+        links.store("/p/a.md", 1, found(0));
+        links.store("/p/b.md", 1, found(1));
+        assert!(links.first_ask("/p/a.md", 1));
+        links.close("/p/a.md");
+        assert_eq!(links.of("/p/a.md", 1), None);
+        assert_eq!(links.of("/p/b.md", 1), Some(found(1)));
+        assert!(links.first_ask("/p/a.md", 1), "asked afresh once closed");
+    }
+
+    #[test]
+    fn a_revision_is_asked_for_once_and_a_new_one_again() {
+        let mut links = Links::default();
+        assert!(links.first_ask("/p/a.md", 1));
+        assert!(!links.first_ask("/p/a.md", 1));
+        assert!(links.first_ask("/p/a.md", 2));
+    }
+}
