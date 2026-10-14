@@ -21,7 +21,7 @@
 //! (`l<N+1>`, `l<N+2>`, ...), so that a written link keeps its id
 //! whether detection has run or not.
 
-use codeless_model::{Block, BlockKind, Document, DocumentKind, Link, LinkKind, Span, SpanKind};
+use codeless_model::{Block, Document, DocumentKind, Link, LinkKind, Span, SpanKind};
 use codeless_text::{Range, TextStore};
 
 use crate::is_external_url;
@@ -79,15 +79,8 @@ pub fn candidates(document: &Document) -> Vec<Candidate> {
     out
 }
 
-fn has_prose(block: &Block) -> bool {
-    !matches!(
-        block.kind,
-        BlockKind::Code { .. } | BlockKind::Html | BlockKind::Image
-    )
-}
-
 fn scan_blocks(text: &str, blocks: &[Block], out: &mut Vec<Candidate>) {
-    for block in blocks.iter().filter(|b| has_prose(b)) {
+    for block in blocks {
         scan_spans(text, &block.spans, out);
         for cell in &block.rows {
             for spans in cell {
@@ -218,7 +211,7 @@ pub fn weave(document: &mut Document, found: &[Found]) {
 }
 
 fn weave_blocks(text: &TextStore, blocks: &mut [Block], found: &[&Found]) {
-    for block in blocks.iter_mut().filter(|b| has_prose(b)) {
+    for block in blocks.iter_mut() {
         weave_spans(text, &mut block.spans, found);
         for cell in block.rows.iter_mut().flatten() {
             weave_spans(text, cell, found);
@@ -263,18 +256,13 @@ fn cut(text: &TextStore, span: Span, found: &[&Found], out: &mut Vec<Span>) {
     let first = found.partition_point(|f| f.start < start);
     let mut cursor = start;
     let mut pieces = Vec::new();
-    for f in found[first..].iter().take_while(|f| f.start < end) {
+    for f in &found[first..] {
         if f.end > end || f.start < cursor {
             continue;
         }
         let (Ok(from), Ok(to)) = (text.offset_to_pos(f.start), text.offset_to_pos(f.end)) else {
             continue;
         };
-        if !span.text.is_char_boundary(f.start - start)
-            || !span.text.is_char_boundary(f.end - start)
-        {
-            continue;
-        }
         if f.start > cursor {
             pieces.push(piece(text, &span, cursor, f.start));
         }

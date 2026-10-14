@@ -946,4 +946,96 @@ mod tests {
         assert_eq!(result["links"][1]["broken"], true);
         assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
+
+    /// One detection job per document at a time: a document of a new
+    /// revision is not detected again while its job runs, and is once
+    /// that job is done. Closing a document cancels its own job only.
+    #[test]
+    fn a_new_revision_starts_a_job_only_when_the_documents_job_is_done() {
+        use std::sync::mpsc;
+        use std::sync::{Arc, Mutex};
+
+        let dir = std::env::temp_dir().join(format!("codeless-doc-detect-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |name: &str| {
+            let path = dir.join(name);
+            std::fs::write(&path, "See a.md here.\n").unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let (a, b, c) = (file("a.md"), file("b.md"), file("c.md"));
+
+        let mut session = crate::Session::new();
+        let (wake, woken) = mpsc::channel();
+        session.set_job_waker(move || {
+            let _ = wake.send(());
+        });
+        let (gate, gated) = mpsc::channel::<()>();
+        let gated = Mutex::new(gated);
+        session.hold_implicit_links(move || {
+            let _ = gated.lock().unwrap_or_else(|e| e.into_inner()).recv();
+        });
+        let gate = Arc::new(Mutex::new(Some(gate)));
+
+        let states = |session: &mut crate::Session| -> Vec<String> {
+            let jobs = session.dispatch("job.list", json!({})).unwrap();
+            jobs["jobs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|j| j["command"] == "doc.implicit_links")
+                .map(|j| j["state"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let new_revision = |session: &mut crate::Session| {
+            let mut document = session.current_document().unwrap().into_owned();
+            document.revision += 1;
+            session
+                .state_mut::<Open>()
+                .unwrap()
+                .replace_derived(document);
+        };
+
+        session.dispatch("doc.open", json!({"path": a})).unwrap();
+        session.dispatch("doc.links", json!({})).unwrap();
+        session.dispatch("doc.open", json!({"path": b})).unwrap();
+        session.dispatch("doc.links", json!({})).unwrap();
+        assert_eq!(states(&mut session), ["running", "running"]);
+
+        session.dispatch("doc.open", json!({"path": c})).unwrap();
+        session.dispatch("doc.close", json!({})).unwrap();
+        assert_eq!(
+            states(&mut session),
+            ["running", "running"],
+            "closing a document that has no job cancels no job"
+        );
+
+        session.dispatch("doc.close", json!({"path": a})).unwrap();
+        assert_eq!(states(&mut session), ["cancelled", "running"]);
+
+        new_revision(&mut session);
+        session.dispatch("doc.links", json!({})).unwrap();
+        assert_eq!(
+            states(&mut session),
+            ["cancelled", "running"],
+            "no second job while the first runs"
+        );
+
+        gate.lock().unwrap().take();
+        for _ in 0..2 {
+            woken
+                .recv_timeout(std::time::Duration::from_secs(20))
+                .unwrap();
+        }
+        session.collect_jobs();
+        assert_eq!(states(&mut session), ["cancelled", "done"]);
+
+        new_revision(&mut session);
+        session.dispatch("doc.links", json!({})).unwrap();
+        assert_eq!(
+            states(&mut session).len(),
+            3,
+            "a job for the new revision once the last one is done"
+        );
+    }
 }

@@ -336,6 +336,23 @@ fn closing_the_document_cancels_its_job() {
     assert_eq!(jobs[0]["state"], "cancelled");
 }
 
+#[test]
+fn a_cancelled_job_is_not_started_again_by_the_next_ask() {
+    let (_, path) = project("cancelled", "See docs/architecture.md here.\n");
+    let mut session = Session::new();
+    let _woken = woken(&mut session);
+    let _gate = hold(&mut session);
+    open(&mut session, &path);
+    call(&mut session, "doc.links", json!({}));
+    let jobs = jobs_of_the_command(&mut session);
+    call(&mut session, "job.cancel", json!({"job": jobs[0]["job"]}));
+    let again = call(&mut session, "doc.links", json!({}));
+    assert_eq!(again["complete"], false);
+    let jobs = jobs_of_the_command(&mut session);
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0]["state"], "cancelled");
+}
+
 // The option.
 
 #[test]

@@ -131,6 +131,29 @@ fn a_document_that_is_not_markdown_has_none() {
     assert!(candidates(&document).is_empty());
 }
 
+#[test]
+fn an_inline_html_tag_and_a_span_of_another_kind_are_not_scanned() {
+    assert!(paths("<a href=\"x/y.md\">t</a>\n").is_empty());
+    let mut document = parse("docs/a.md\n");
+    document.blocks[0].spans[0].kind = SpanKind::Token;
+    assert!(candidates(&document).is_empty());
+}
+
+#[test]
+fn a_token_right_after_a_link_or_an_image_is_not_a_candidate() {
+    assert!(paths("[a](b.md)docs/x.md more\n").is_empty());
+    assert!(paths("![a](b.png)docs/x.md more\n").is_empty());
+    assert_eq!(paths("[a](b.md) docs/x.md\n"), ["docs/x.md"]);
+}
+
+#[test]
+fn a_line_suffix_makes_an_extension_only_as_digits() {
+    assert_eq!(
+        paths("main.rs:12 and lib.rs:3:4 and a.md:abc\n"),
+        ["main.rs:12", "lib.rs:3:4"]
+    );
+}
+
 // The weave.
 
 fn first_paragraph(document: &Document) -> &Block {
@@ -237,6 +260,105 @@ fn weaving_nothing_changes_nothing() {
     let before = document.clone();
     weave(&mut document, &[]);
     assert_eq!(document, before);
+}
+
+#[test]
+fn a_found_inside_an_inline_tag_or_a_span_that_is_not_as_written_is_not_woven() {
+    for markdown in [
+        "<a href=\"x/y.md\">t</a>\n",
+        "docs/a\\_b.md and docs/c.md\n",
+    ] {
+        let mut document = parse(markdown);
+        let before = document.clone();
+        let target = if markdown.starts_with('<') {
+            "x/y.md"
+        } else {
+            "docs/c.md"
+        };
+        let start = markdown.find(target).unwrap();
+        weave(
+            &mut document,
+            &[Found {
+                start,
+                end: start + target.len(),
+                target: target.into(),
+            }],
+        );
+        assert_eq!(document, before, "{markdown:?}");
+    }
+}
+
+#[test]
+fn an_empty_found_is_not_woven() {
+    let mut document = parse("see docs/a.md ok\n");
+    let before = document.clone();
+    weave(
+        &mut document,
+        &[Found {
+            start: 4,
+            end: 4,
+            target: String::new(),
+        }],
+    );
+    assert_eq!(document, before);
+}
+
+#[test]
+fn a_found_that_is_not_exactly_a_code_span_is_not_woven() {
+    let markdown = "Look `docs/a.md` now\n";
+    let (start, end) = (5, 5 + "`docs/a.md`".len());
+    let mut document = parse(markdown);
+    let before = document.clone();
+    let found = |start, end| Found {
+        start,
+        end,
+        target: "docs/a.md".into(),
+    };
+    weave(
+        &mut document,
+        &[found(start, end - 1), found(start + 1, end)],
+    );
+    assert_eq!(document, before);
+}
+
+#[test]
+fn a_found_across_the_end_of_a_span_a_found_inside_a_char_and_an_overlap_are_not_woven() {
+    let markdown = "see a/b.md `c/d.md` ok\n";
+    let mut document = parse(markdown);
+    let before = document.clone();
+    let start = markdown.find("b.md").unwrap();
+    let end = markdown.find("d.md").unwrap();
+    weave(
+        &mut document,
+        &[Found {
+            start,
+            end,
+            target: "b.md `c/d".into(),
+        }],
+    );
+    assert_eq!(document, before, "across");
+
+    let markdown = "x \u{e9}b.md y\n";
+    let mut document = parse(markdown);
+    let before = document.clone();
+    let found = |start, end| Found {
+        start,
+        end,
+        target: "t".into(),
+    };
+    weave(&mut document, &[found(3, 8), found(2, 3)]);
+    assert_eq!(document, before, "inside a char");
+
+    let markdown = "x docs/a.md y\n";
+    let mut document = parse(markdown);
+    let found = |start, end| Found {
+        start,
+        end,
+        target: markdown[start..end].into(),
+    };
+    weave(&mut document, &[found(2, 11), found(7, 11)]);
+    let linked: Vec<&str> = document.links().map(|l| l.target.as_str()).collect();
+    assert_eq!(linked, ["docs/a.md"], "the first of two that overlap");
 }
 
 // The property.
