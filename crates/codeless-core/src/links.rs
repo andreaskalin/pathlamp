@@ -43,6 +43,11 @@ use crate::jobs::{Done, Handle, Jobs, Work, Worker, number};
 /// The command a detection job reports.
 const COMMAND: &str = "doc.implicit_links";
 
+/// How many candidates of one document are verified, in document
+/// order; the rest are not linked. A `doc.links` of this many entries
+/// is the size a request line may be on the socket.
+pub(crate) const LINKS_AT_MOST: usize = 10_000;
+
 /// What a test holds a detection job with.
 type Hold = Arc<dyn Fn() + Send + Sync>;
 
@@ -257,7 +262,8 @@ fn check(target: &str, from: &Path, root: &Path, project: &mut Project<'_>) -> C
 
 /// The candidates of `document` that name a file: from the document's
 /// directory first and then `root`, as `fs.resolve` finds them, and
-/// else by path suffix over the project's files. Stops early, with
+/// else by path suffix over the project's files, for the first
+/// [`LINKS_AT_MOST`] candidates in document order. Stops early, with
 /// what it has, once `cancelled` says so.
 fn verify(document: &Document, root: &Path, cancelled: impl Fn() -> bool) -> Vec<Found> {
     let from = Path::new(&document.path);
@@ -268,7 +274,10 @@ fn verify(document: &Document, root: &Path, cancelled: impl Fn() -> bool) -> Vec
     };
     let mut checked: HashMap<String, Check> = HashMap::new();
     let mut found = Vec::new();
-    for candidate in codeless_nav::candidates(document) {
+    for candidate in codeless_nav::candidates(document)
+        .into_iter()
+        .take(LINKS_AT_MOST)
+    {
         if cancelled() {
             break;
         }
