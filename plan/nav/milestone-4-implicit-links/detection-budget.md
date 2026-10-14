@@ -109,14 +109,14 @@ Against the code as built (orchestrator):
 - [x] A generated document with more candidates than `LINKS_AT_MOST`,
       all existing files, gets exactly `LINKS_AT_MOST` implicit links,
       the first in document order, and `complete: true`.
-- [ ] In the loop with the virtual client, `notes.md` opened: the
+- [x] In the loop with the virtual client, `notes.md` opened: the
       first frame shows the mention as plain text, and the loop turned
       until the job has been collected, with nothing sent, shows it as
       a link (`view.render` with `hints.show` labels it;
       `view.goto target=link` focuses it and `view.follow` opens
       `docs/architecture.md`); the top line and the cursor line are
       where they were, and `nav.history` has no new entry.
-- [ ] The same with a `j` sent together with the open: the view is
+- [x] The same with a `j` sent together with the open: the view is
       one line down and the link is there; a document shown again
       after `nav.back` shows its links in its first frame, with no
       second job.
@@ -169,3 +169,12 @@ Against the code as built (orchestrator):
   same branch without changing those tests; `cargo xtask stress`
   before the merge.
 * **Points:** 3.
+* **Given tests corrected by the orchestrator's ruling (2026-10-14):**
+  `view.goto target=link` takes `direction=next` (the contract; the
+  command refused the call without it), and after following the link
+  to `docs/architecture.md`, itself markdown, `job.list` holds two
+  `doc.implicit_links` jobs, one per document: a second for
+  `notes.md` would make three. The focused link is kept when the
+  layout is made again (the agent's choice, accepted: written ids do
+  not move, and a job landing between `tab` and `enter` took the
+  focus).

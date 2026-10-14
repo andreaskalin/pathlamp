@@ -206,7 +206,11 @@ fn the_link_is_labelled_by_hints_and_followed_by_goto_and_follow() {
     let shown = ok(&mut f.view, "hints.show", json!({}));
     assert_eq!(shown["labels"].as_array().unwrap().len(), 1);
     ok(&mut f.view, "hints.cancel", json!({}));
-    ok(&mut f.view, "view.goto", json!({"target": "link"}));
+    ok(
+        &mut f.view,
+        "view.goto",
+        json!({"target": "link", "direction": "next"}),
+    );
     ok(&mut f.view, "view.follow", json!({}));
     assert_eq!(
         f.current(),
@@ -244,11 +248,17 @@ fn a_document_shown_again_after_back_shows_its_links_in_its_first_frame_with_no_
     let mut f = fixture();
     f.until_job_collected();
     let notes = f.current();
-    ok(&mut f.view, "view.goto", json!({"target": "link"}));
+    ok(
+        &mut f.view,
+        "view.goto",
+        json!({"target": "link", "direction": "next"}),
+    );
     ok(&mut f.view, "view.follow", json!({}));
     assert_ne!(f.current(), notes);
     ok(&mut f.view, "nav.back", json!({}));
     assert_eq!(f.current(), notes);
     assert_eq!(f.link_cells(), "docs/architecture.md".len());
-    assert_eq!(f.jobs(), 1, "no second job");
+    // One for `notes.md` and one for `docs/architecture.md`, itself
+    // markdown; a second job for `notes.md` would make three.
+    assert_eq!(f.jobs(), 2, "no second job for notes.md");
 }
