@@ -631,6 +631,17 @@ the link's target is the name as written, so `src/main.rs:12:5` follows
 to that line. These links have the kind `implicit-path`; `doc.links`
 lists them after the written ones, whose ids do not change.
 
+A name that is not found that way, `command-api.md` or
+`commands/doc.rs`, is tried as a path suffix against the files of the
+project (the walk honours `.gitignore`, and skips dotfiles): a file
+whose path is the name or ends with `/` and the name. One match makes
+the link's target that file's path from the project root,
+`docs/command-api.md`. Several matches keep the name as written;
+`nav.follow` on that link opens a `results` document of the matches, one
+line per file, and `enter` on a line opens that file at the line and
+column the mention gave. `api.md` does not match `command-api.md`, and
+a name that matches nothing is plain text.
+
 ```toml
 nav.implicit_links = false
 ```

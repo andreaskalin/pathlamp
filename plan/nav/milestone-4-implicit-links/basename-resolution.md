@@ -95,30 +95,58 @@ Against the code as built (orchestrator):
 
 ## Acceptance criteria
 
-- [ ] On a throwaway project (`.git`, `docs/command-api.md`, a
+- [x] On a throwaway project (`.git`, `docs/command-api.md`, a
       `notes.md` at the root mentioning `command-api.md`), `doc.links
       path=notes.md` lists an `implicit-path` link with target
       `docs/command-api.md`, and in a session `nav.follow` on it opens
       `docs/command-api.md`, `kind: location`.
-- [ ] `src/commands/doc.rs` mentioned where the file is
+- [x] `src/commands/doc.rs` mentioned where the file is
       `crates/core/src/commands/doc.rs` gives the target
       `crates/core/src/commands/doc.rs`; `api.md` mentioned where only
       `docs/command-api.md` exists gives no link.
-- [ ] With `README.md` in two directories and the mention `README.md`
+- [x] With `README.md` in two directories and the mention `README.md`
       in `notes.md`: the link's target is `README.md`; `nav.follow`
       makes `results:nav.follow:README.md` current (`doc.info`: kind
       `results`), with one line per candidate, each a link;
       `nav.follow` on the second line opens that file; `nav.back`
       twice is back in `notes.md`. With `README.md:7` mentioned, the
       entries' targets carry `:7`.
-- [ ] A bare mention matching zero files in the project produces no
+- [x] A bare mention matching zero files in the project produces no
       link.
-- [ ] A file inside a `.gitignore`-excluded directory is not offered
+- [x] A file inside a `.gitignore`-excluded directory is not offered
       as a match: with `build/command-api.md` the only file of that
       name and `build/` ignored, the mention is no link.
-- [ ] `codeless run doc.links path=notes.md | jq -r '.links[] |
+- [x] `codeless run doc.links path=notes.md | jq -r '.links[] |
       select(.kind == "implicit-path") | .target'` includes the
       resolved bare file name, matching the milestone demo.
+
+## As built
+
+* **Tests.** Criteria 1 to 5 by `crates/codeless-core/tests/links_basename.rs`
+  (no loop, in the calling thread; the job and the follow after it in a
+  session with a loop); criterion 6 by
+  `crates/codeless/tests/run.rs::a_bare_name_through_run_lists_the_file_it_resolves_to`.
+  The pure parts (suffix match, position cut, target encoding) and their
+  properties by `crates/codeless-nav/tests/basename.rs`.
+* **Pure helpers in `codeless-nav`** (`implicit.rs`): `suffix_matches`
+  (a name that is absolute, goes up with `..`, is empty or holds a
+  control character names nothing; a leading `./` is dropped),
+  `split_position` and `encode_path`. `Found` gained `candidates`
+  (root-relative paths, empty unless several files match); nothing else
+  in the crate table moved.
+* **The job** (`links.rs`) walks `codeless_fs::walk_while` with the
+  default options once, the first time a candidate that `fs.resolve`
+  does not find needs it, and stops with the job's cancellation. The
+  root is `project_root_of(document, fallback)`. One verdict is cached per
+  distinct target, position included.
+* **Targets.** One match: the matched path, `%` and control characters
+  percent-encoded, plus the position written. Several: the name as written.
+  The `results` entries' targets are the absolute path, encoded the same
+  way, plus `:line[:col]`; a line is the path as walked, through `flat`.
+  The document id is `results:nav.follow:<name>` with the name without its
+  position.
+* **Not done**, as the story said: a name with no `.` and no `/`; a cap on
+  the list; sharing the index's walk.
 
 ## Execution notes
 

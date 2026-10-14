@@ -202,7 +202,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              gives them, else omitted; a binary file is refused, error \
              1003 `fs.binary_file`, with `path`, `text` and \
              `document_kind` in the error data; any other file returns \
-             `kind` `location` and the `location`.",
+             `kind` `location` and the `location`. An `implicit-path` link whose \
+             name matches several files of the project opens the `results` \
+             document `results:nav.follow:<name>` of them as a jump (one \
+             line per file, each a link to it) and returns `kind` \
+             `location`.",
         ),
         |context: &mut Context<'_, Open>, p: FollowParams| {
             let threshold = long_line_threshold(context);

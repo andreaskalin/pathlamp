@@ -247,7 +247,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              id, kind, target and source range; and the file names written \
              in the prose or the inline code that name a file that exists, \
              as kind `implicit-path` with the name as written, punctuation \
-             stripped, as target. Their ids are numbered after the written \
+             stripped, as target; a name that does not resolve as written but \
+             ends a path of the project (ignore rules honoured) has that \
+             path as target, or, with several, stays the target and \
+             `nav.follow` lists them. Their ids are numbered after the written \
              links', which never move. For the current document in a \
              session with a loop they are found by a job, \
              `doc.implicit_links`, which this starts when nothing is stored \
