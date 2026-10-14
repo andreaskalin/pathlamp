@@ -31,9 +31,11 @@ fn line_of(text: &str, at: usize) -> usize {
         + 1
 }
 
-/// Top-level tables that are not options. `keys` holds key bindings
-/// (`[keys.<context>]`), which the keymap reads from the same file.
-const RESERVED_TABLES: [&str; 1] = ["keys"];
+/// The top-level table that holds key bindings (`[keys.<context>]`),
+/// which the keymap reads from the same file. Under it a sub-table is a
+/// context and is skipped here; a plain value is an option
+/// (`keys.profile`).
+const KEYS_TABLE: &str = "keys";
 
 /// The file a table is applied from.
 struct Origin<'a> {
@@ -47,7 +49,8 @@ impl Options {
     /// Text that is not TOML changes nothing; otherwise a value that
     /// does not fit its option, and a key that is no option, are
     /// reported and skipped while every other value applies. The
-    /// top-level `keys` table is not options and is skipped silently.
+    /// `[keys.<context>]` tables are not options and are skipped silently;
+    /// a plain value under `keys` is an option.
     ///
     /// The values are recorded as read from the file at `path`, as its
     /// `layer`. A profile file cannot select profiles: `profile` there is
@@ -78,7 +81,7 @@ impl Options {
         out: &mut Vec<Issue>,
     ) {
         for (key, value) in table {
-            if prefix.is_empty() && RESERVED_TABLES.contains(&key.get_ref().as_ref()) {
+            if prefix == KEYS_TABLE && matches!(value.get_ref(), DeValue::Table(_)) {
                 continue;
             }
             let name = if prefix.is_empty() {

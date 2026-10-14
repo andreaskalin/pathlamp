@@ -104,6 +104,17 @@ enum MouseMode {
     Never,
 }
 
+/// The value of `keys.profile`: the shipped key profile. The names are
+/// those of `codeless_keymap::PROFILE_NAMES`, which this crate cannot
+/// depend on; a test in `codeless-core` holds them equal.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum KeyProfile {
+    Vi,
+    Emacs,
+    Less,
+}
+
 /// The value of `tabs.width`: the columns between tab stops.
 #[derive(Serialize, JsonSchema)]
 #[serde(transparent)]
@@ -251,6 +262,16 @@ impl Options {
              reports of every movement), `never` leaves the mouse to the \
              terminal or multiplexer for the whole session. `--mouse` \
              sets it for one run. Read when the viewer starts.",
+        );
+        options.register(
+            "keys.profile",
+            KeyProfile::Vi,
+            "The key profile: `vi`, `emacs` or `less`. It is the layer of \
+             key bindings between the base and the `[keys.<context>]` \
+             tables of the user file, and is in effect from the start of \
+             the session. `--keys` sets it for one run; `keys.profile` \
+             changes it in a running session. Not the configuration \
+             profile of `--profile` and `profile`.",
         );
         options.register(
             "clipboard",
