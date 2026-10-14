@@ -132,3 +132,15 @@ proptest! {
         prop_assert_eq!(encode_path(&path), path);
     }
 }
+
+#[test]
+fn a_suffix_that_is_not_a_number_stays_in_the_path() {
+    assert_eq!(split_position("docs/a.md:x"), ("docs/a.md:x", ""));
+    assert_eq!(split_position("docs/a.md:x:7"), ("docs/a.md:x", ":7"));
+}
+
+#[test]
+fn an_absolute_name_or_one_going_up_names_nothing_even_when_a_file_spells_it() {
+    assert!(suffix_matches("/a.md", &files(&["/a.md"])).is_empty());
+    assert!(suffix_matches("../a.md", &files(&["x/../a.md"])).is_empty());
+}
