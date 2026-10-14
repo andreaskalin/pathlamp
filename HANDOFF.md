@@ -1052,6 +1052,34 @@ search entry in the backlog (Andreas); the SIGSEGV hunt is bounded
 (one daytime run of all test binaries, never overnight: the machine
 is by his bed).
 
+**nav 4 built, 2026-10-14 evening** (all four stories merged and
+ticked, each with red check, `cargo xtask ci`, mutants on its diff;
+detection-budget also stress and the whole tui suite pinned to one
+CPU). **basename-resolution**: a bare `command-api.md` or a partial
+`commands/doc.rs` resolves by suffix over the walked project; several
+matches open `results:nav.follow:<name>` on follow. **detection-
+budget**: the viewer asks for the links of a shown markdown document
+and lays it out again when the job is collected, keeping top line,
+cursor, history and the focused link; never while the link hints show
+(a bug found by cargo-mutants' baseline on a loaded machine: the job
+landed during `f` and ended the hints; fixed with a deterministic
+test); at most 10 000 candidates per document. Two given tests
+corrected by ruling (`view.goto target=link` needs `direction`; one
+job per markdown document shown). 31 older tui test helpers now turn
+the loop until a command's reply comes. **The milestone waits for
+Andreas's demo** (below); its mutants are covered story by story.
+
+**code 2 symbols-in-prose** is built in `../codeless-wt/symbols-in-
+prose` (an identifier in backticks that the index or an open source
+document defines is an `implicit-symbol` link; following it is
+`sym.definition`). Its viewer part is a story of its own,
+symbol-links-after-indexing (2 pts, split roles), not started.
+Decisions with defaults, for Andreas (Fable, no contract change):
+`doc.links` never starts `sym.index`; following a symbol link gives
+`kind: location`; any definition kind counts; one option
+`nav.implicit_links` for both kinds; target `sym:<text as written>`,
+looked up by the last segment; the split itself.
+
 For Andreas to review (reask-after-indexing, taken by Fable): any
 answer given unindexed is asked again, list or follow; a 1001 is not;
 any key or mouse gesture drops the re-ask, a resize does not; a
@@ -1061,8 +1089,7 @@ nothing; messages `indexed: N definitions` and the like.
 
 **Next:**
 
-0. **nav 4**: basename-resolution (in work), detection-budget (split
-   roles); then the milestone's end (mutants, the demo in its file).
+0. **nav 4**: built; the demo with Andreas, then tick the milestone.
 1. **code 2**: symbols-in-prose waits for nav 4. The rest of the
    milestone is built; its end (mutants on code 2's changed code, the
    demo from the milestone file) can come before symbols-in-prose if
