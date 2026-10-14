@@ -25,11 +25,38 @@ use codeless_core::runtime::Event;
 use crate::EventLoop;
 use crate::view::ViewState;
 
+/// What a key asked while the project was not indexed, noted to be
+/// asked again when the `sym.index` job it waits for is done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Asked {
+    /// `sym.definition` or `sym.references`.
+    pub(crate) command: String,
+    /// The name the answer was for.
+    pub(crate) name: String,
+    /// The path of the document the reader was in when the key was pressed.
+    pub(crate) document: String,
+    /// The session's location right after the answer: path and line.
+    pub(crate) at: (String, usize),
+    /// The `sym.index` job the answer waits for.
+    pub(crate) job: String,
+}
+
+/// What the end of the recorded job asks of the client.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Due {
+    /// The job is done: ask again, if the session is still at `at`.
+    Reask(Asked),
+    /// The job failed: show its message.
+    Failed(String),
+}
+
 /// The `sym.index` jobs known to be running, and the client's
 /// subscription to the events that say so.
 #[derive(Default)]
 pub(crate) struct Indexing {
     jobs: BTreeSet<String>,
+    asked: Option<Asked>,
+    due: Option<Due>,
     /// The session's `sym.*` events, once subscribed.
     events: Option<Receiver<Published>>,
     /// Whether [`listen`] has started its thread.
@@ -40,6 +67,24 @@ impl Indexing {
     /// Whether a job is indexing, as far as the events have said.
     pub(crate) fn running(&self) -> bool {
         !self.jobs.is_empty()
+    }
+
+    /// Notes `asked`, in place of the one before.
+    pub(crate) fn note(&mut self, asked: Asked) {
+        let _ = asked;
+    }
+
+    /// The reader acted: nothing is asked again.
+    pub(crate) fn forget(&mut self) {}
+
+    /// Whether an answer is noted.
+    pub(crate) fn is_noted(&self) -> bool {
+        self.asked.is_some()
+    }
+
+    /// What the end of the noted job asks of the client, once.
+    pub(crate) fn due(&mut self) -> Option<Due> {
+        self.due.take()
     }
 
     fn take(&mut self, event: &Published) {
@@ -108,4 +153,94 @@ pub(crate) fn listen(event_loop: &mut EventLoop) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn asked(job: &str) -> Asked {
+        Asked {
+            command: "sym.definition".into(),
+            name: "helper".into(),
+            document: "/p/main.rs".into(),
+            at: ("/p/main.rs".into(), 1),
+            job: job.into(),
+        }
+    }
+
+    fn finished(job: &str, state: &str) -> Published {
+        Published {
+            name: "sym.finished".into(),
+            seq: 1,
+            data: json!({"job": job, "command": "sym.index", "state": state}),
+        }
+    }
+
+    #[test]
+    fn an_answer_is_noted_and_a_later_one_replaces_it() {
+        let mut indexing = Indexing::default();
+        assert!(!indexing.is_noted());
+        indexing.note(asked("job-1"));
+        assert!(indexing.is_noted());
+        indexing.note(asked("job-2"));
+        indexing.take(&finished("job-1", "done"));
+        assert_eq!(indexing.due(), None);
+        indexing.take(&finished("job-2", "done"));
+        assert_eq!(indexing.due(), Some(Due::Reask(asked("job-2"))));
+    }
+
+    #[test]
+    fn a_key_or_a_gesture_drops_the_note() {
+        let mut indexing = Indexing::default();
+        indexing.note(asked("job-1"));
+        assert!(indexing.is_noted());
+        indexing.forget();
+        assert!(!indexing.is_noted());
+        indexing.take(&finished("job-1", "done"));
+        assert_eq!(indexing.due(), None);
+    }
+
+    #[test]
+    fn a_cancelled_job_drops_the_note_and_asks_nothing() {
+        let mut indexing = Indexing::default();
+        indexing.note(asked("job-1"));
+        indexing.take(&finished("job-1", "cancelled"));
+        assert!(!indexing.is_noted());
+        assert_eq!(indexing.due(), None);
+    }
+
+    #[test]
+    fn a_failed_job_drops_the_note_and_hands_over_its_message() {
+        let mut indexing = Indexing::default();
+        indexing.note(asked("job-1"));
+        let mut event = finished("job-1", "error");
+        event.data["error"] = json!({"code": 1000, "message": "the index broke"});
+        indexing.take(&event);
+        assert!(!indexing.is_noted());
+        assert_eq!(indexing.due(), Some(Due::Failed("the index broke".into())));
+    }
+
+    #[test]
+    fn another_job_finishing_changes_nothing() {
+        let mut indexing = Indexing::default();
+        indexing.note(asked("job-1"));
+        indexing.take(&finished("job-9", "done"));
+        indexing.take(&finished("job-9", "cancelled"));
+        assert!(indexing.is_noted());
+        assert_eq!(indexing.due(), None);
+    }
+
+    #[test]
+    fn the_done_job_is_asked_again_once_and_nothing_stays_noted() {
+        let mut indexing = Indexing::default();
+        indexing.note(asked("job-1"));
+        indexing.take(&finished("job-1", "done"));
+        assert!(!indexing.is_noted());
+        assert_eq!(indexing.due(), Some(Due::Reask(asked("job-1"))));
+        assert_eq!(indexing.due(), None);
+        indexing.take(&finished("job-1", "done"));
+        assert_eq!(indexing.due(), None);
+    }
 }
