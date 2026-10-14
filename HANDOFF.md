@@ -1069,10 +1069,14 @@ job per markdown document shown). 31 older tui test helpers now turn
 the loop until a command's reply comes. **The milestone waits for
 Andreas's demo** (below); its mutants are covered story by story.
 
-**code 2 symbols-in-prose** is built in `../codeless-wt/symbols-in-
-prose` (an identifier in backticks that the index or an open source
-document defines is an `implicit-symbol` link; following it is
-`sym.definition`). Its viewer part is a story of its own,
+**code 2 symbols-in-prose merged and ticked** (red check 2 of 2,
+`cargo xtask ci`, mutants: 5 missed, closed with tests or equivalent
+code removed; an identifier in backticks that the index or an open
+source document defines is an `implicit-symbol` link; following it is
+`sym.definition`; at most 10 000 identifiers, as paths). On its
+rebase over detection-budget the red commits stopped compiling (the
+store's unit tests used the old `Found`); fixed in the red commit,
+the tip unchanged. Its viewer part is a story of its own,
 symbol-links-after-indexing (2 pts, split roles), not started.
 Decisions with defaults, for Andreas (Fable, no contract change):
 `doc.links` never starts `sym.index`; following a symbol link gives
@@ -1090,10 +1094,21 @@ nothing; messages `indexed: N definitions` and the like.
 **Next:**
 
 0. **nav 4**: built; the demo with Andreas, then tick the milestone.
-1. **code 2**: symbols-in-prose waits for nav 4. The rest of the
-   milestone is built; its end (mutants on code 2's changed code, the
-   demo from the milestone file) can come before symbols-in-prose if
-   Andreas wants to see it.
+   Tried by the orchestrator: a `notes.md` naming
+   `` `docs/architecture.md:40` ``, `command-api.md (2, 1)`,
+   `README.md` and `missing/none.md`; `codeless run doc.links
+   path=notes.md | jq -r '.links[] | select(.kind == "implicit-path")
+   | .target'` gives `docs/architecture.md:40`,
+   `docs/command-api.md:2:1`, `README.md`; in the viewer the links
+   come by themselves, `f` labels them, `tab` `enter` follows.
+1. **code 2**: one story left, symbol-links-after-indexing (2 pts,
+   split roles: the viewer shows symbol links once `sym.index` has
+   finished). Then the milestone's end and its demo.
+1a. **Asked by Andreas (2026-10-14):** is there a story for
+   documenting how to send commands to codeless? Yes: release 3
+   scripting-guide (3 pts, not started; four example scripts exist
+   under `examples/scripts/` since core 2). It depends on release 2
+   on paper only; moving it earlier is his call.
 2b. **release 2 publishable-workspace**, when Andreas says go.
 3. **Demos by Andreas**: the real-chain check of the clipboard (`y`
    over et into the zellij started on the desktop, paste on the
