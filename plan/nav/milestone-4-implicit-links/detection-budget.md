@@ -145,6 +145,13 @@ Against the code as built (orchestrator):
   link keeps its id, `weave` only adds ids); the story said it ends.
   The hints end. Without this a job landing between `tab` and `enter`
   took the focus from the reader.
+* **Modal states.** While the link hints show, the relayout waits
+  (`Implicit::due`) and is done in the first dispatch after they end,
+  so a job never takes the reader out of them
+  (`implicit_waits_for_hints.rs`; `mouse_nav` failed 40 of 40 pinned to
+  one CPU before). A selection and a prompt are not disturbed by the
+  relayout (the selection is kept, the prompt is not part of the
+  layout), so they do not make it wait.
 * **Event loops in older tests.** A markdown document now has a job
   whose collection is a turn of its own, so the command helpers of 31
   tests under `codeless-tui/tests` turn the loop until the reply

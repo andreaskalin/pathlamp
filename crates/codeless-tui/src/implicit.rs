@@ -12,6 +12,9 @@
 //! client must have subscribed by then, so the loop does when it opens
 //! its first document ([`subscribe`]).
 //!
+//! While the link hints show the relayout waits, and is done in the
+//! first dispatch after they end.
+//!
 //! The relayout keeps the top line, the cursor line, the column cursor,
 //! the selection and the focused link (a written link keeps its id);
 //! the hints end, as they do at every layout. The session's history is
@@ -37,6 +40,9 @@ pub(crate) struct Implicit {
     asked: Option<(String, u64)>,
     /// The session's `doc.finished` events, once subscribed.
     events: Option<Receiver<Published>>,
+    /// The document and revision whose links are found and not yet
+    /// laid out, because the hints showed.
+    due: Option<(String, u64)>,
 }
 
 /// Subscribes the client to the session's `doc.finished` events, once.
@@ -64,10 +70,16 @@ pub(crate) fn refresh(session: &mut Session) {
         .iter()
         .any(|event| ended(event, &path, revision));
     if view_of(session).implicit.asked.as_ref() != Some(&(path.clone(), revision)) {
-        view_of(session).implicit.asked = Some((path, revision));
+        view_of(session).implicit.asked = Some((path.clone(), revision));
         let _ = session.dispatch("doc.links", json!({}));
     }
     if finished {
+        view_of(session).implicit.due = Some((path.clone(), revision));
+    }
+    // A job never takes the reader out of the hints: the layout waits.
+    let view = view_of(session);
+    if view.implicit.due.as_ref() == Some(&(path, revision)) && view.area().hints.is_none() {
+        view.implicit.due = None;
         crate::view::reweave(session);
     }
 }
