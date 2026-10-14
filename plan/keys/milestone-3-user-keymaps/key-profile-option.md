@@ -92,7 +92,7 @@ after `keys.profile` in a running session.
       `config.sources` names the file and the line. The same with
       `profile = "emacs"` under `[keys]` beside a `[keys.document]`
       table, whose bindings still apply with origin `user`.
-- [ ] `--set keys.profile=less` and `--keys less` each start a session
+- [x] `--set keys.profile=less` and `--keys less` each start a session
       on the less profile; `--keys` wins over `--set`; `codeless run`
       and the viewer alike.
 - [x] `config.set name=keys.profile value=emacs` in a running session
@@ -132,7 +132,9 @@ after `keys.profile` in a running session.
 * Criterion 2 is proven for `codeless run` (black box, `--set`, `--keys`,
   `--keys` over `--set` and over the file). The viewer shares the same
   start-up path (`set_set_flags`, one session load); there is no
-  pseudo-terminal test of it, so the box is left unticked.
+  pseudo-terminal test of it. The orchestrator checked the viewer in
+  `tmux` (2026-10-14): `codeless --keys emacs FILE` pages with `ctrl-v`,
+  the vi keys do not; ticked on that and the shared path.
 * `codeless-keymap`'s `load_user` now skips a plain value under `keys`
   silently (it used to report "`keys.NAME` must be a table"), because
   the options loader applies and reports it; an unknown plain value is
