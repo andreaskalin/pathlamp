@@ -73,7 +73,14 @@ impl Candidate {
 /// `target` cut into the path and the position written after it
 /// (`:line` or `:line:col`, or nothing).
 pub fn split_position(target: &str) -> (&str, &str) {
-    (target, "")
+    let mut path = target;
+    for _ in 0..2 {
+        match path.rsplit_once(':') {
+            Some((rest, digits)) if number(digits).is_some() => path = rest,
+            _ => break,
+        }
+    }
+    target.split_at(path.len())
 }
 
 /// The `files` (paths relative to the project root, `/` separated)
@@ -81,14 +88,37 @@ pub fn split_position(target: &str) -> (&str, &str) {
 /// and it. A name that is absolute, goes up with `..`, or holds a
 /// control character names none.
 pub fn suffix_matches(name: &str, files: &[String]) -> Vec<String> {
-    let _ = (name, files);
-    Vec::new()
+    let name = name.strip_prefix("./").unwrap_or(name);
+    if name.is_empty()
+        || name.starts_with('/')
+        || name.split('/').any(|part| part == "..")
+        || name.contains(char::is_control)
+    {
+        return Vec::new();
+    }
+    let tail = format!("/{name}");
+    files
+        .iter()
+        .filter(|file| file.as_str() == name || file.ends_with(&tail))
+        .cloned()
+        .collect()
 }
 
 /// `path` as a link target that `fs.resolve` reads back as the same
 /// path: `%` and control characters percent-encoded.
 pub fn encode_path(path: &str) -> String {
-    path.to_owned()
+    let mut out = String::with_capacity(path.len());
+    for c in path.chars() {
+        if c == '%' || c.is_control() {
+            let mut bytes = [0; 4];
+            for byte in c.encode_utf8(&mut bytes).bytes() {
+                out.push_str(&format!("%{byte:02X}"));
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// What may stand in front of a token and is not part of it.
