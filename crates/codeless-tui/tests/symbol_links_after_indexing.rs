@@ -184,13 +184,18 @@ impl Fixture {
         self.until_job_collected();
     }
 
-    /// The number of cells of the frame that belong to a link.
-    fn link_cells(&mut self) -> usize {
-        let screen = render_screen(self.view.view_mut(), SIZE);
-        (0..SIZE.height)
-            .flat_map(|y| (0..SIZE.width).map(move |x| (x, y)))
-            .filter(|&(x, y)| screen.link_at(x, y).is_some())
-            .count()
+    /// The number of links the hints label: a symbol link has no
+    /// hyperlink cell (no URI goes to the terminal), so the frame's
+    /// link cells cannot count it. The hints are cancelled again.
+    fn links(&mut self) -> usize {
+        match dispatch(&mut self.view, "hints.show", json!({})) {
+            Ok(shown) => {
+                let labels = shown["labels"].as_array().map_or(0, Vec::len);
+                ok(&mut self.view, "hints.cancel", json!({}));
+                labels
+            }
+            Err(_) => 0,
+        }
     }
 
     fn jobs(&mut self) -> usize {
@@ -230,14 +235,15 @@ impl Fixture {
 fn a_mention_is_plain_text_until_the_index_is_there_and_then_a_link() {
     let mut f = fixture();
     f.until_job_collected();
-    assert_eq!(f.link_cells(), 0, "no index, no symbol link");
+    assert_eq!(f.links(), 0, "no index, no symbol link");
     assert_eq!(f.jobs(), 1);
     f.index(json!({}));
     f.until_job_collected();
     assert_eq!(f.jobs(), 2, "two detection jobs for notes.md");
-    assert!(
-        f.link_cells() >= "display".len() + "dispatch".len(),
-        "both mentions are links in the frame of the turn that collected the job"
+    assert_eq!(
+        f.links(),
+        2,
+        "both mentions are links after the turn that collected the job"
     );
     let shown = ok(&mut f.view, "hints.show", json!({}));
     assert_eq!(shown["labels"].as_array().unwrap().len(), 2);
@@ -251,7 +257,7 @@ fn the_top_line_the_cursor_line_and_the_history_are_where_they_were_after_the_in
     let history = f.history();
     f.index(json!({}));
     f.until_job_collected();
-    assert!(f.link_cells() > 0, "the links are there");
+    assert_eq!(f.links(), 2, "the links are there");
     assert_eq!(f.info(), info);
     assert_eq!(f.history(), history, "no new history entry");
 }
@@ -276,7 +282,7 @@ fn back_shows_the_links_in_the_first_frame_with_no_third_job() {
     ok(&mut f.view, "view.follow", json!({}));
     ok(&mut f.view, "nav.back", json!({}));
     assert_eq!(f.current(), notes);
-    assert!(f.link_cells() > 0, "the links are in the first frame");
+    assert_eq!(f.links(), 2, "the links are there after back");
     assert_eq!(f.jobs(), 2, "no third job for notes.md");
 }
 
@@ -304,7 +310,7 @@ fn a_key_sent_with_the_open_is_kept_and_the_links_are_there_after_the_index() {
         before["top"].as_u64().unwrap() + 1,
         "one line down"
     );
-    assert!(f.link_cells() > 0, "the links are there");
+    assert_eq!(f.links(), 2, "the links are there");
     assert_eq!(f.jobs(), 2);
 }
 
@@ -315,8 +321,11 @@ fn a_cancelled_index_asks_nothing_and_the_one_that_finishes_asks_once() {
     let elsewhere = f.dir.join("elsewhere");
     std::fs::create_dir_all(elsewhere.join(".git")).unwrap();
     std::fs::write(elsewhere.join("x.rs"), "fn x() {}\n").unwrap();
-    f.index(json!({}));
+    // The index of another project is cancelled by the one of the
+    // document's own project, which finishes: only that one can give
+    // `notes.md` its symbol links.
     f.index(json!({"path": elsewhere.to_str().unwrap()}));
+    f.index(json!({}));
     let mut states = Vec::new();
     while states.len() < 2 {
         f.view.turn().unwrap();

@@ -46,7 +46,7 @@ built the index the links are verified against.
 
 ## Acceptance criteria
 
-- [ ] In the loop with the virtual client on the fixture project, not
+- [x] In the loop with the virtual client on the fixture project, not
       indexed, `notes.md` (with `` `dispatch` `` and `` `display` ``)
       opened: the first frame after its detection job shows the
       mentions as plain inline code; `Event::Command { "sym.index" }`
@@ -57,13 +57,13 @@ built the index the links are verified against.
       focuses the first); the top line and the cursor line are where
       they were; `nav.history` has no new entry; `job.list` shows two
       `doc.implicit_links` jobs for `notes.md`.
-- [ ] `view.follow` on the focused `display` link opens `src/main.rs`
+- [x] `view.follow` on the focused `display` link opens `src/main.rs`
       at the definition; `nav.back` shows `notes.md` with its links in
       the first frame and no third job; `view.follow` on the `dispatch`
       link makes `results:sym.definition:dispatch` current.
-- [ ] The same with a `j` sent together with the open: the view is one
+- [x] The same with a `j` sent together with the open: the view is one
       line down and the links are there after the index.
-- [ ] A `sym.finished` in state `cancelled` (a `sym.index` of another
+- [x] A `sym.finished` in state `cancelled` (a `sym.index` of another
       directory sent behind the first) makes no ask: `job.list` shows
       one `doc.implicit_links` job for `notes.md` until the second
       index job has finished, then two.
@@ -108,3 +108,11 @@ built the index the links are verified against.
      `.git`. `doc.links` verifies `notes.md` against the index of its
      own project root only, so that index is no different for it and no
      job is started (`links.rs` `first_ask`, `sym::known`).
+* **Given tests corrected by the orchestrator's ruling (2026-10-14):**
+  a symbol link has no hyperlink cell (no URI reaches the terminal),
+  so the tests count the links the hints label (`hints.show`, then
+  `hints.cancel`) instead of the frame's link cells; and the
+  cancelled-index test starts the index of another project first and
+  the document's own second, so the first is cancelled and the one
+  that can give `notes.md` its symbol links finishes (an index of
+  another root never makes them).
