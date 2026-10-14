@@ -84,10 +84,10 @@ fn a_token_of_punctuation_only_is_not_a_candidate() {
 }
 
 #[test]
-fn a_line_suffix_is_passed_through_with_the_token() {
+fn a_line_suffix_stays_with_the_token_and_hash_l_is_normalised() {
     assert_eq!(
         paths("At src/main.rs:12:5, and tests/a.rs:7. and src/b.rs#L9.\n"),
-        ["src/main.rs:12:5", "tests/a.rs:7", "src/b.rs#L9"]
+        ["src/main.rs:12:5", "tests/a.rs:7", "src/b.rs:9"]
     );
 }
 

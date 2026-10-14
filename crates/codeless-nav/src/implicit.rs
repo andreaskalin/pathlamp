@@ -11,6 +11,13 @@
 //! extension; a `:12:5` or `#L9` after it does not count). A `code`
 //! span is a candidate as a whole or not at all.
 //!
+//! A line and a column are part of the candidate, in `fs.resolve`'s
+//! grammar for a target: `path:40`, `path:40:5`, `path#L40` (written
+//! `path:40` in the target), and, after a space in a `text` span,
+//! `path (40,5)` (spaces inside the parentheses are free) and
+//! `path line 40`. The source of the candidate covers the suffix. A
+//! `:` that no number follows ends the path. Nothing else is a suffix.
+//!
 //! A token that touches the edge of its span is a candidate only when
 //! the document text beyond the edge could end a word: white space,
 //! punctuation, or an emphasis mark. `docs/a\_b.md` is cut by its
@@ -33,8 +40,9 @@ pub struct Candidate {
     /// `code` span, the span's own source, backticks included.
     pub start: usize,
     pub end: usize,
-    /// The token as written, with the surrounding punctuation stripped:
-    /// the target of its link.
+    /// The target of its link: the token with the surrounding
+    /// punctuation stripped, and a line and column written as
+    /// `path:line` or `path:line:col`.
     pub path: String,
 }
 
@@ -114,10 +122,11 @@ fn scan_spans(text: &str, spans: &[Span], out: &mut Vec<Candidate>) {
             scan_spans(text, &span.children, out);
         } else if is_inline_code(span) {
             if is_candidate(&span.text) && !span.text.contains(char::is_whitespace) {
+                let (path, line_col, _) = split_token(&span.text);
                 out.push(Candidate {
                     start: span.source.start.offset,
                     end: span.source.end.offset,
-                    path: span.text.clone(),
+                    path: target_of(path, line_col),
                 });
             }
         } else if is_plain_text(span) && as_written(text, span) {
@@ -134,20 +143,120 @@ fn as_written(text: &str, span: &Span) -> bool {
 
 fn scan_text(text: &str, span: &Span, out: &mut Vec<Candidate>) {
     let base = span.source.start.offset;
+    let mut reached = base;
     for word in span.text.split_whitespace() {
         let at = base + (word.as_ptr() as usize - span.text.as_ptr() as usize);
         let trimmed = word.trim_start_matches(LEADING);
         let start = at + (word.len() - trimmed.len());
         let token = trimmed.trim_end_matches(TRAILING);
-        let end = start + token.len();
-        if is_candidate(token) && ends_a_word(text, start, end) {
-            out.push(Candidate {
-                start,
-                end,
-                path: token.to_owned(),
-            });
+        if start < reached || !is_candidate(token) {
+            continue;
         }
+        let (path, line_col, used) = split_token(token);
+        let end = start + used;
+        if !ends_a_word(text, start, end) {
+            continue;
+        }
+        let mut target = target_of(path, line_col);
+        let mut end = end;
+        if line_col.is_none()
+            && used == token.len()
+            && let Some((used, line, col)) = spelled_suffix(&span.text[end - base..])
+            && ends_a_word(text, start, end + used)
+        {
+            end += used;
+            target = target_of(path, Some((line, col)));
+        }
+        reached = end;
+        out.push(Candidate {
+            start,
+            end,
+            path: target,
+        });
     }
+}
+
+/// A line and, maybe, a column.
+type LineCol = (usize, Option<usize>);
+
+/// The token cut into the path that is verified and the position
+/// written after it (`:l`, `:l:c`, `#Ll`), if any. The source of the
+/// candidate is the path and the position. A `:` that is not followed
+/// by a number ends the path. The third is how many bytes of the token
+/// are the candidate.
+fn split_token(token: &str) -> (&str, Option<LineCol>, usize) {
+    if let Some((path, fragment)) = token.split_once('#')
+        && let Some(line) = fragment.strip_prefix('L').and_then(number)
+    {
+        return (path, Some((line, None)), token.len());
+    }
+    let mut path = token;
+    let mut numbers = Vec::new();
+    while numbers.len() < 2
+        && let Some((rest, digits)) = path.rsplit_once(':')
+        && let Some(n) = number(digits)
+    {
+        numbers.push(n);
+        path = rest;
+    }
+    let position = match numbers[..] {
+        [col, line] => Some((line, Some(col))),
+        [line] => Some((line, None)),
+        _ => None,
+    };
+    if position.is_none()
+        && let Some((head, _)) = token.split_once(':')
+        && is_candidate(head)
+    {
+        return (head, None, head.len());
+    }
+    (path, position, token.len())
+}
+
+/// `path`, with `:line` and `:col` if there are any: the target.
+fn target_of(path: &str, line_col: Option<LineCol>) -> String {
+    match line_col {
+        Some((line, Some(col))) => format!("{path}:{line}:{col}"),
+        Some((line, None)) => format!("{path}:{line}"),
+        None => path.to_owned(),
+    }
+}
+
+fn number(digits: &str) -> Option<usize> {
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// The position spelled after a path, in `rest` (the text after it in
+/// its span): ` (line,col)` or ` line N`. How many bytes it takes, and
+/// the position.
+fn spelled_suffix(rest: &str) -> Option<(usize, usize, Option<usize>)> {
+    let word = rest.trim_start_matches(' ');
+    if word.len() == rest.len() {
+        return None;
+    }
+    let lead = rest.len() - word.len();
+    let (used, line, col) = if let Some(inner) = word.strip_prefix('(') {
+        let close = inner.find(')')?;
+        let (line, col) = inner[..close].split_once(',')?;
+        (
+            1 + close + 1,
+            number(line.trim_matches(' '))?,
+            Some(number(col.trim_matches(' '))?),
+        )
+    } else {
+        let after = word.strip_prefix("line")?;
+        let digits = after.trim_start_matches(' ');
+        if digits.len() == after.len() {
+            return None;
+        }
+        let count = digits.bytes().take_while(u8::is_ascii_digit).count();
+        let used = word.len() - digits.len() + count;
+        (used, number(&digits[..count])?, None)
+    };
+    Some((lead + used, line, col))
 }
 
 /// Whether the text on both sides of `start..end` could end a word.
