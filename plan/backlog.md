@@ -170,3 +170,14 @@ From an external review (Codex, 2026-10-06).
   `io::ErrorKind` to command errors in five places. A helper taking the
   namespace's not-found and unreadable kinds would replace them. A
   haiku-sized cleanup, for any story that next touches those files.
+* **An intermittent SIGSEGV in test binaries.** Seen twice, never
+  reproduced alone: `mouse_select_property` (codeless-tui, 2026-10-13,
+  no panic, no seed; eight more runs at 3 000 cases passed) and
+  `crates/codeless-core/tests/sym_index.rs` (2026-10-14, in a full
+  `cargo xtask ci` while other builds ran; ten runs alone passed).
+  Neither binary was changed by the branch it failed on. Nothing in
+  the workspace calls `set_var`. Next time: keep the whole log (Rust
+  prints "has overflowed its stack" for a thread's stack overflow),
+  and try the binary under load (`stress-ng`, or several copies at
+  once) with `ulimit -c unlimited` for a core file. Waits because it
+  has not come back on demand.
