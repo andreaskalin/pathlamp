@@ -403,7 +403,12 @@ fn a_later_index_job_makes_no_second_re_ask() {
     f.ask_and_wait(&["g", "d"], |_| {});
     assert_eq!(f.current(), LIST);
     let history = f.history();
-    let started = ok(&mut f.view, "sym.index", json!({"rebuild": true}));
+    let root = f.dir.to_str().unwrap().to_owned();
+    let started = ok(
+        &mut f.view,
+        "sym.index",
+        json!({"path": root, "rebuild": true}),
+    );
     assert!(started.is_object(), "{started}");
     f.until_finished(1);
     assert_eq!(f.current(), LIST);
