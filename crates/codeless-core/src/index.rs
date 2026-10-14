@@ -350,3 +350,20 @@ fn unguarded(document: &Document) -> Cow<'_, str> {
     }
     Cow::Owned(blanked)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_job_of_a_root_is_the_last_one_started_for_it_and_none_for_another() {
+        let mut indexing = Indexing::default();
+        assert_eq!(indexing.job_of(Path::new("/a")), None);
+        indexing.started(7, PathBuf::from("/a"));
+        assert_eq!(indexing.job_of(Path::new("/a")), Some(7));
+        assert_eq!(indexing.job_of(Path::new("/b")), None);
+        indexing.started(9, PathBuf::from("/b"));
+        assert_eq!(indexing.job_of(Path::new("/a")), None);
+        assert_eq!(indexing.job_of(Path::new("/b")), Some(9));
+    }
+}
