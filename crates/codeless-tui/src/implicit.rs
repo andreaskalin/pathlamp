@@ -92,8 +92,19 @@ fn shown(session: &mut Session) -> Option<(String, u64)> {
     let markdown = serde_json::to_value(current.kind).is_ok_and(|kind| kind == "markdown");
     drop(current);
     let area = view_of(session).area();
-    (markdown && area.id() == Some(id.as_str()) && area.revision() == Some(revision))
-        .then_some((path, revision))
+    area_shows(markdown, area.id(), area.revision(), &id, revision).then_some((path, revision))
+}
+
+/// Whether the area, which shows the document `area_id` as of
+/// `area_revision`, shows the markdown document `id` as of `revision`.
+fn area_shows(
+    markdown: bool,
+    area_id: Option<&str>,
+    area_revision: Option<u64>,
+    id: &str,
+    revision: u64,
+) -> bool {
+    markdown && area_id == Some(id) && area_revision == Some(revision)
 }
 
 fn drain(session: &mut Session) -> Vec<Published> {
@@ -118,4 +129,55 @@ fn view_of(session: &mut Session) -> &mut ViewState {
     session
         .state_mut::<ViewState>()
         .expect("the session has the view extension (codeless_tui::register)")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn finished(data: serde_json::Value) -> Published {
+        Published {
+            name: "doc.finished".into(),
+            seq: 1,
+            data,
+        }
+    }
+
+    fn event(command: &str, state: &str, path: &str, revision: u64) -> Published {
+        finished(json!({
+            "command": command,
+            "state": state,
+            "result": {"path": path, "revision": revision},
+        }))
+    }
+
+    #[test]
+    fn the_detection_of_that_document_and_revision_that_is_done_ends() {
+        assert!(ended(&event(COMMAND, "done", "/p/a.md", 3), "/p/a.md", 3));
+    }
+
+    #[test]
+    fn another_command_another_state_another_path_or_another_revision_does_not_end() {
+        let path = "/p/a.md";
+        assert!(!ended(&event("doc.links", "done", path, 3), path, 3));
+        assert!(!ended(&event(COMMAND, "cancelled", path, 3), path, 3));
+        assert!(!ended(&event(COMMAND, "error", path, 3), path, 3));
+        assert!(!ended(&event(COMMAND, "done", "/p/b.md", 3), path, 3));
+        assert!(!ended(&event(COMMAND, "done", path, 4), path, 3));
+    }
+
+    #[test]
+    fn an_event_without_data_does_not_end() {
+        assert!(!ended(&finished(json!({})), "/p/a.md", 3));
+    }
+
+    #[test]
+    fn only_a_markdown_document_the_area_shows_at_that_revision_is_shown() {
+        assert!(area_shows(true, Some("d1"), Some(2), "d1", 2));
+        assert!(!area_shows(false, Some("d1"), Some(2), "d1", 2));
+        assert!(!area_shows(true, Some("d0"), Some(2), "d1", 2));
+        assert!(!area_shows(true, None, Some(2), "d1", 2));
+        assert!(!area_shows(true, Some("d1"), Some(1), "d1", 2));
+        assert!(!area_shows(true, Some("d1"), None, "d1", 2));
+    }
 }
