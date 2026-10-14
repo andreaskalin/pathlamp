@@ -22,6 +22,7 @@ fn found(candidate: Candidate) -> Found {
         start: candidate.start,
         end: candidate.end,
         target: candidate.path,
+        candidates: Vec::new(),
     }
 }
 
@@ -243,11 +244,13 @@ fn a_found_inside_a_link_or_across_spans_is_not_woven() {
                 start: inside,
                 end: inside + 9,
                 target: "docs/a.md".into(),
+                candidates: Vec::new(),
             },
             Found {
                 start: across,
                 end: across + 10,
                 target: "md) and".into(),
+                candidates: Vec::new(),
             },
         ],
     );
@@ -282,6 +285,7 @@ fn a_found_inside_an_inline_tag_or_a_span_that_is_not_as_written_is_not_woven() 
                 start,
                 end: start + target.len(),
                 target: target.into(),
+                candidates: Vec::new(),
             }],
         );
         assert_eq!(document, before, "{markdown:?}");
@@ -298,6 +302,7 @@ fn an_empty_found_is_not_woven() {
             start: 4,
             end: 4,
             target: String::new(),
+            candidates: Vec::new(),
         }],
     );
     assert_eq!(document, before);
@@ -313,6 +318,7 @@ fn a_found_that_is_not_exactly_a_code_span_is_not_woven() {
         start,
         end,
         target: "docs/a.md".into(),
+        candidates: Vec::new(),
     };
     weave(
         &mut document,
@@ -334,6 +340,7 @@ fn a_found_across_the_end_of_a_span_a_found_inside_a_char_and_an_overlap_are_not
             start,
             end,
             target: "b.md `c/d".into(),
+            candidates: Vec::new(),
         }],
     );
     assert_eq!(document, before, "across");
@@ -345,6 +352,7 @@ fn a_found_across_the_end_of_a_span_a_found_inside_a_char_and_an_overlap_are_not
         start,
         end,
         target: "t".into(),
+        candidates: Vec::new(),
     };
     weave(&mut document, &[found(3, 8), found(2, 3)]);
     assert_eq!(document, before, "inside a char");
@@ -355,6 +363,7 @@ fn a_found_across_the_end_of_a_span_a_found_inside_a_char_and_an_overlap_are_not
         start,
         end,
         target: markdown[start..end].into(),
+        candidates: Vec::new(),
     };
     weave(&mut document, &[found(2, 11), found(7, 11)]);
     let linked: Vec<&str> = document.links().map(|l| l.target.as_str()).collect();

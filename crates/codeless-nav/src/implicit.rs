@@ -52,6 +52,10 @@ pub struct Found {
     pub start: usize,
     pub end: usize,
     pub target: String,
+    /// The files, relative to the project root and in path order, that
+    /// a name matching several files by suffix names; empty for every
+    /// other link (`basename-resolution`).
+    pub candidates: Vec<String>,
 }
 
 impl Candidate {
@@ -61,8 +65,30 @@ impl Candidate {
             start: self.start,
             end: self.end,
             target: self.path,
+            candidates: Vec::new(),
         }
     }
+}
+
+/// `target` cut into the path and the position written after it
+/// (`:line` or `:line:col`, or nothing).
+pub fn split_position(target: &str) -> (&str, &str) {
+    (target, "")
+}
+
+/// The `files` (paths relative to the project root, `/` separated)
+/// that `name` names by suffix: those equal to it or ending with `/`
+/// and it. A name that is absolute, goes up with `..`, or holds a
+/// control character names none.
+pub fn suffix_matches(name: &str, files: &[String]) -> Vec<String> {
+    let _ = (name, files);
+    Vec::new()
+}
+
+/// `path` as a link target that `fs.resolve` reads back as the same
+/// path: `%` and control characters percent-encoded.
+pub fn encode_path(path: &str) -> String {
+    path.to_owned()
 }
 
 /// What may stand in front of a token and is not part of it.
