@@ -16,8 +16,9 @@ tree-sitter tier". Tree-sitter is now milestone 5, a cargo feature
 that improves what this milestone builds, per language.
 
 Phase: 5
-Depends on: code/milestone-1. Stories 1 to 8 need nothing from the
-search track; story 9 needs nav/milestone-4's path-detection.
+Depends on: code/milestone-1. Stories 1 to 11 need nothing from the
+nav track; story 12 needs nav/milestone-4's path-detection,
+line-suffixes and basename-resolution, story 13 its detection-budget.
 
 Demo:
 ```
@@ -107,5 +108,6 @@ codeless ctl sym.definition name=dispatch | jq -r '.candidates[] | "\(.location.
 * [x] [Find references](milestone-2-code-navigation/find-references.md) — 3 pts
 * [x] [Ask again when the index is there](milestone-2-code-navigation/reask-after-indexing.md) — 3 pts (P56, 2026-10-14)
 * [ ] [Symbols in prose](milestone-2-code-navigation/symbols-in-prose.md) — 3 pts
+* [ ] [Symbol links when the index is there](milestone-2-code-navigation/symbol-links-after-indexing.md) — 2 pts (split from symbols-in-prose, 2026-10-14)
 
-Total: 47 pts
+Total: 49 pts
