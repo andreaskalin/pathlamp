@@ -187,3 +187,62 @@ fn only_the_top_level_keys_table_is_reserved() {
     let issues = options.apply_toml("[tui.keys]\nx = 1\n", FileLayer::User, Path::new("c.toml"));
     assert_eq!(issues.len(), 1, "{issues:?}");
 }
+
+#[test]
+fn keys_profile_is_an_option_defaulting_to_vi_that_takes_the_three_names() {
+    let mut options = Options::builtin();
+    assert_eq!(options.get("keys.profile").unwrap(), &json!("vi"));
+    for name in ["vi", "emacs", "less"] {
+        options.set("keys.profile", json!(name)).unwrap();
+        assert_eq!(options.get("keys.profile").unwrap(), &json!(name));
+    }
+    let error = options.set("keys.profile", json!("nano")).unwrap_err();
+    assert_eq!(error.kind(), "config.invalid_value");
+    assert_eq!(options.get("keys.profile").unwrap(), &json!("less"));
+}
+
+#[test]
+fn a_plain_value_under_keys_is_an_option_and_a_sub_table_is_a_context() {
+    let path = Path::new("c.toml");
+    for text in [
+        "keys.profile = \"emacs\"\n",
+        "[keys]\nprofile = \"emacs\"\n[keys.document]\nj = \"view.top\"\n",
+        "[keys.document]\nj = \"view.top\"\n[keys]\nprofile = \"emacs\"\n",
+    ] {
+        let mut options = Options::builtin();
+        let issues = options.apply_toml(text, FileLayer::User, path);
+        assert_eq!(issues, [], "{text}");
+        assert_eq!(options.get("keys.profile").unwrap(), &json!("emacs"));
+        assert_eq!(
+            options.source("keys.profile").unwrap(),
+            &Source::File {
+                layer: FileLayer::User,
+                path: path.to_path_buf(),
+                line: text.lines().position(|l| l.contains("profile")).unwrap() + 1,
+            }
+        );
+    }
+}
+
+#[test]
+fn an_unknown_key_profile_in_a_file_is_reported_with_its_line_and_the_default_stays() {
+    let mut options = Options::builtin();
+    let issues = options.apply_toml(
+        "view.wrap = false\n[keys]\nprofile = \"nano\"\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0].line, 3);
+    assert!(issues[0].message.contains("keys.profile"), "{issues:?}");
+    assert_eq!(options.get("keys.profile").unwrap(), &json!("vi"));
+    assert_eq!(options.get("view.wrap").unwrap(), &json!(false));
+}
+
+#[test]
+fn an_unknown_plain_value_under_keys_is_no_option() {
+    let mut options = Options::builtin();
+    let issues = options.apply_toml("[keys]\nnonsense = 1\n", FileLayer::User, Path::new("c"));
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert!(issues[0].message.contains("keys.nonsense"), "{issues:?}");
+}
