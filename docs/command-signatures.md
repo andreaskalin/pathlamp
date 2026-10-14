@@ -101,7 +101,7 @@ No session. Each takes `path`.
 | `doc.blocks` | `path` | `blocks[]` | markdown 1, parse-command |
 | `doc.text` | `path`, `range?` (whole file when absent) | `text`, sanitised | core 1, run-cli |
 | `doc.outline` | `path?` | `headings[]`: `level`, `slug`, `text`, `location`, and for a `source` document `kind`; `complete` (false while a `source` document's symbols are still being extracted, P50) | markdown 1, outline; code 2, source-outline |
-| `doc.links` | `path?`, `check=false`, `range?` | `links[]`: `id`, `kind`, `target`, `broken?` | markdown 1, links |
+| `doc.links` | `path?`, `check=false`, `range?` | `links[]`: `id`, `kind`, `target`, `broken?`; `complete` (false while the document's `doc.implicit_links` job runs or has not been collected; implicit links come when it ends, P57) | markdown 1, links; nav 4 |
 | `text.search` | `path`, `pattern`, `mode=plain\|regex`, `case=smart\|sensitive\|insensitive`, `word=false` | `ranges[]` | search 1, matcher |
 | `fs.list` | `path`, `hidden=false`, `ignore=false`, `sort?` | `entries[]` | nav 3, listing |
 | `fs.stat` | `path` | one entry | nav 3, listing |
