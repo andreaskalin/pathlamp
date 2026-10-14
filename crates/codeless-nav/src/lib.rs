@@ -30,7 +30,8 @@ pub use directory::{
     find_node_mut, line_start, parent_directory, rows, sort_entries, tree_document,
 };
 pub use implicit::{
-    Candidate, Found, candidates, encode_path, split_position, suffix_matches, weave,
+    Candidate, Found, Identifier, candidates, encode_path, identifiers, split_position,
+    suffix_matches, weave,
 };
 pub use marks::{InvalidName, Marks, PREVIOUS};
 pub use matching::{Direction, filter_indices, find, matches};

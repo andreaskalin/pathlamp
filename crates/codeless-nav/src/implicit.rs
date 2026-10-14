@@ -56,6 +56,36 @@ pub struct Found {
     /// a name matching several files by suffix names; empty for every
     /// other link (`basename-resolution`).
     pub candidates: Vec<String>,
+    /// `ImplicitPath` for a path, `ImplicitSymbol` for an identifier.
+    pub kind: LinkKind,
+}
+
+/// An identifier of a markdown document: an inline `code` span whose
+/// whole text is one (see [`identifiers`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Identifier {
+    /// Byte offsets of the span's source, backticks included; `end`
+    /// exclusive.
+    pub start: usize,
+    pub end: usize,
+    /// The identifier as written, `Point::new` or `self.dispatch`.
+    pub text: String,
+    /// Its last segment, `new` or `dispatch`: the name to look up.
+    pub name: String,
+}
+
+impl Identifier {
+    /// The identifier, verified: a link of kind `implicit-symbol` to
+    /// `sym:` and the text as written.
+    pub fn found(self) -> Found {
+        Found {
+            start: self.start,
+            end: self.end,
+            target: format!("sym:{}", self.text),
+            candidates: Vec::new(),
+            kind: LinkKind::ImplicitSymbol,
+        }
+    }
 }
 
 impl Candidate {
@@ -66,6 +96,7 @@ impl Candidate {
             end: self.end,
             target: self.path,
             candidates: Vec::new(),
+            kind: LinkKind::ImplicitPath,
         }
     }
 }
@@ -132,6 +163,11 @@ const EDGE: &[char] = &['*', '_', '~', '|'];
 
 /// The longest extension that makes a token a candidate.
 const MAX_EXTENSION: usize = 8;
+
+/// The identifiers of a `markdown` document, in document order.
+pub fn identifiers(_document: &Document) -> Vec<Identifier> {
+    Vec::new()
+}
 
 /// The candidates of a `markdown` document, in document order; none for
 /// a document of another kind.

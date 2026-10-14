@@ -313,6 +313,7 @@ mod tests {
             end: start + 3,
             target: "a.md".to_owned(),
             candidates: Vec::new(),
+            kind: codeless_model::LinkKind::ImplicitPath,
         }]
     }
 
