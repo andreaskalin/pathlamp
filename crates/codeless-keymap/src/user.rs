@@ -64,20 +64,15 @@ pub fn load_user(text: &str, command_ok: &dyn Fn(&str) -> Result<(), String>) ->
     };
     let mut bindings = Vec::new();
     for (name, value) in contexts {
+        let DeValue::Table(entries) = value.get_ref() else {
+            // A plain value under `keys` is an option (`keys.profile`),
+            // which the options loader applies and reports.
+            continue;
+        };
         let Ok(context) = name.get_ref().parse::<Context>() else {
             issue(
                 name.span().start,
                 format!("unknown key context `{}`", name.get_ref()),
-            );
-            continue;
-        };
-        let DeValue::Table(entries) = value.get_ref() else {
-            issue(
-                value.span().start,
-                format!(
-                    "`keys.{name}` must be a table of key = command",
-                    name = name.get_ref()
-                ),
             );
             continue;
         };

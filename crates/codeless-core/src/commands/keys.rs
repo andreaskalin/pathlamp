@@ -9,6 +9,7 @@ use codeless_command::{
     CommandInfo, CommandSpec, Context as CommandContext, Error, Layer, RegisterError, Registry,
     Stability, format_command_string, parse_command_string,
 };
+use codeless_config::Options;
 use codeless_keymap::{
     Bindings, Context, ContextStack, DEFAULT_PROFILE, Key, Layer as KeyLayer, Layers, LintError,
     Outcome, PROFILE_NAMES, Problem, Report, Resolution, Resolver, lint_shipped, load_user, parse,
@@ -467,6 +468,46 @@ fn user_layer(
     (user.layer, issues)
 }
 
+/// The name the option `keys.profile` holds.
+fn profile_option(options: &Options) -> String {
+    options
+        .get("keys.profile")
+        .ok()
+        .and_then(Value::as_str)
+        .unwrap_or(DEFAULT_PROFILE)
+        .to_owned()
+}
+
+/// Makes the profile layer the one the option `keys.profile` names, when
+/// it is not that already. A sequence pending now still resolves against
+/// the bindings it started with.
+fn follow_option(state: &mut KeysState, name: &str) {
+    if state.layers.profile_name() == Some(name) {
+        return;
+    }
+    let Some(loaded) = codeless_keymap::profile(name) else {
+        return;
+    };
+    freeze_pending(state);
+    state.layers.set_profile(name, loaded.layer);
+}
+
+/// Keeps the bindings a pending sequence started with, so that a change
+/// of layers does not reach it.
+fn freeze_pending(state: &mut KeysState) {
+    if !state.resolver.pending().is_empty() && state.in_flight.is_none() {
+        state.in_flight = Some(state.layers.bindings(state.contexts.active()));
+    }
+}
+
+/// Makes the keymap follow the option `keys.profile` after `config.set`.
+pub(crate) fn follow_profile_option(ctx: &mut CommandContext<'_, ConfigLoad>) {
+    let name = profile_option(&ctx.state_mut().options);
+    if let Some(state) = ctx.other_state::<KeysState>() {
+        follow_option(state, &name);
+    }
+}
+
 /// Makes the `[keys.<context>]` tables of the user configuration file
 /// the `user` layer, at startup; the problems join the configuration's
 /// issues, like any other problem in the file.
@@ -474,15 +515,23 @@ pub(crate) fn apply_user_file(registry: &mut Registry) {
     let file = registry
         .state::<ConfigLoad>()
         .and_then(|config| config.user_file.clone());
+    let profile = registry
+        .state::<ConfigLoad>()
+        .map(|config| profile_option(&config.options));
     let (layer, issues) = user_layer(file.as_ref(), &|m| registry.command(m).map(|_| ()));
-    keys_state(registry).layers.set_user(layer);
+    let state = keys_state(registry);
+    if let Some(profile) = profile {
+        follow_option(state, &profile);
+    }
+    state.layers.set_user(layer);
     if let Some(config) = registry.state_mut::<ConfigLoad>() {
         config.issues.extend(issues);
     }
 }
 
 /// `config.reload`: reads the configuration again and replaces the
-/// whole `user` layer with the file's `[keys.<context>]` tables. A
+/// whole `user` layer with the file's `[keys.<context>]` tables, and the
+/// profile layer follows the option `keys.profile`. A
 /// sequence pending now still resolves against the bindings it started
 /// with. The key problems join the configuration's issues, after the
 /// reload refreshed them.
@@ -491,10 +540,10 @@ pub(crate) fn reload_user_file(ctx: &mut CommandContext<'_, ConfigLoad>) {
     let file = ctx.state_mut().user_file.clone();
     let (layer, issues) = user_layer(file.as_ref(), &|m| ctx.command(m).map(|_| ()));
     ctx.state_mut().issues.extend(issues);
+    let profile = profile_option(&ctx.state_mut().options);
     if let Some(state) = ctx.other_state::<KeysState>() {
-        if !state.resolver.pending().is_empty() && state.in_flight.is_none() {
-            state.in_flight = Some(state.layers.bindings(state.contexts.active()));
-        }
+        freeze_pending(state);
+        follow_option(state, &profile);
         state.layers.set_user(layer);
     }
 }
@@ -629,16 +678,18 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok::<_, Error>(Empty {})
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "keys.profile",
             Layer::Primitive,
             Stability::Unstable,
             "Makes `vi`, `emacs` or `less` the profile layer, for every context \
-             at once. `base` and `user` are unchanged.",
+             at once. `base` and `user` are unchanged. It sets the option \
+             `keys.profile`, which the keymap follows, so `config.set` and \
+             `config.reload` swap the profile too.",
         ),
-        |state: &mut KeysState, p: ProfileParams| {
-            let Some(loaded) = codeless_keymap::profile(&p.name) else {
+        |ctx: &mut CommandContext<'_, KeysState>, p: ProfileParams| {
+            if codeless_keymap::profile(&p.name).is_none() {
                 return Err(Error::invalid_params(
                     "keys.unknown_profile",
                     format!(
@@ -648,8 +699,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     ),
                 )
                 .with_data("name", p.name.into()));
-            };
-            state.layers.set_profile(p.name, loaded.layer);
+            }
+            if let Some(config) = ctx.other_state::<ConfigLoad>() {
+                config
+                    .options
+                    .set("keys.profile", Value::String(p.name.clone()))?;
+            }
+            follow_option(ctx.state_mut(), &p.name);
             Ok(Empty {})
         },
     )?;

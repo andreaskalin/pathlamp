@@ -185,7 +185,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |config: &mut ConfigLoad, p: NameParams| config.options.get(&p.name).cloned(),
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "config.set",
             Layer::Session,
@@ -194,10 +194,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              nothing is written to a file. A value that does not fit the \
              option's schema: -32602, `config.invalid_value`, and the \
              option is unchanged. An unknown option: error 1001. Returns an \
-             empty object.",
+             empty object. The keymap follows `keys.profile`.",
         ),
-        |config: &mut ConfigLoad, p: SetParams| {
-            config.options.set(&p.name, p.value)?;
+        |ctx: &mut Context<'_, ConfigLoad>, p: SetParams| {
+            ctx.state_mut().options.set(&p.name, p.value)?;
+            keys::follow_profile_option(ctx);
             Ok::<Empty, Error>(Empty {})
         },
     )?;
