@@ -81,6 +81,9 @@ pub(crate) struct Builder<'a> {
     pub tables: Vec<TableLayout>,
     pub code_blocks: Vec<CodeLayout>,
     open: Option<Open>,
+    /// What every line is drawn after: a mark that starts a line joins it
+    /// into one grapheme cluster, so it adds less than it does alone.
+    follows: &'static str,
 }
 
 impl<'a> Builder<'a> {
@@ -100,15 +103,18 @@ impl<'a> Builder<'a> {
             tables: Vec::new(),
             code_blocks: Vec::new(),
             open: None,
+            follows: "",
         }
     }
 
     /// An empty builder over the same text, options and glyph set, of
     /// layout width `width` and without containers: for laying out a
-    /// piece of a line (a table cell) on its own.
+    /// piece of a line (a table cell) on its own. The piece is drawn
+    /// after a space, the padding of the cell, and is measured so.
     pub fn scratch(&self, width: usize) -> Builder<'a> {
         let mut b = Builder::new(self.text, self.options.clone(), width);
         b.glyphs = self.glyphs;
+        b.follows = " ";
         b
     }
 
@@ -239,7 +245,7 @@ impl<'a> Builder<'a> {
             first,
             items: Vec::new(),
             col: 0,
-            last: String::new(),
+            last: self.follows.to_string(),
         });
     }
 
@@ -300,7 +306,7 @@ impl<'a> Builder<'a> {
             (open.col, open.last.clone())
         };
         let (text, width, last) = self.measure(g, col, &last);
-        let alone = self.measure(g, 0, "").1;
+        let alone = self.measure(g, 0, self.follows).1;
         let open = self.open.as_mut().expect("a line is open");
         open.last = last;
         open.items.push(Item {
@@ -332,7 +338,7 @@ impl<'a> Builder<'a> {
     /// The graphemes of `s` as `push` would add them to a new line, with
     /// the text and display width of each. `s` holds no line ending.
     pub fn cells(&self, s: &str) -> Vec<(String, usize)> {
-        let (mut col, mut last) = (0, String::new());
+        let (mut col, mut last) = (0, self.follows.to_string());
         graphemes(s)
             .map(|g| {
                 let (text, width, next) = self.measure(g, col, &last);

@@ -373,7 +373,7 @@ fn shrink(natural: &[usize], floors: &[usize], room: usize) -> Option<Vec<usize>
 fn longest_word(b: &Builder<'_>, cell: &Rendered) -> usize {
     let text: String = cell.runs.iter().map(|r| r.text.as_str()).collect();
     let (mut longest, mut word) = (0, 0);
-    for (g, width) in b.cells(&text) {
+    for (g, width) in b.scratch(0).cells(&text) {
         word = if is_space(&g) { 0 } else { word + width };
         longest = longest.max(word);
     }
