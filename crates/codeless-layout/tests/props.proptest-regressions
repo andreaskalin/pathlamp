@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 6e9faddccf886f18ac06ba13b74879b6aff3fcc9d48a7e47f61fce1ccd192bc8 # shrinks to md = " * * é\n\t\u{1b}*", w = 1, mask = [false]
+cc 87e6e076d45e6191437ed586e93d5c4a9da80e540ec7773baa2fe62978e1d9be # shrinks to md = "| a | b |\n|---|---|\nᤳ𑶓", w = 1, mask = [false]
