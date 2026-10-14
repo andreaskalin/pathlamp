@@ -84,3 +84,27 @@ built the index the links are verified against.
   agent implements on the same branch without changing those tests;
   `cargo xtask stress` before the merge.
 * **Points:** 2.
+
+## As built
+
+* **Unfinished.** `implicit.rs` subscribes to `sym.finished` of its own
+  (the `indexing.rs` queue is emptied after `implicit::refresh` runs in
+  `dispatched`) and drops `asked` when one of them is in state `done`;
+  the existing `refresh` asks `doc.links` again and the existing
+  reweave lays the result out. Cancelled and failed asks nothing.
+  Verified by hand that after `sym.index` the second
+  `doc.implicit_links` job is collected and the reweaved layout has the
+  two links; `view.follow` tests of the story pass.
+* **Two tests of `symbol_links_after_indexing.rs` cannot pass with the
+  contracts as they are, and were not changed** (split roles):
+  1. They count `Screen::link_at` cells as "the links are there". The
+     view gives a cell a candidate URI only for `explicit`,
+     `reference`, `autolink` and `implicit-path` links (`view.rs`,
+     `show_document!`), and this story says there is no hyperlink cell
+     for an `implicit-symbol` link. The count is 0 though the layout
+     has the two linked runs.
+  2. `a_cancelled_index_...` expects a second detection job after the
+     `done` of the index of `elsewhere`, a directory with its own
+     `.git`. `doc.links` verifies `notes.md` against the index of its
+     own project root only, so that index is no different for it and no
+     job is started (`links.rs` `first_ask`, `sym::known`).

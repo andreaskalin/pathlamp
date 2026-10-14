@@ -12,6 +12,10 @@
 //! client must have subscribed by then, so the loop does when it opens
 //! its first document ([`subscribe`]).
 //!
+//! A `sym.finished` in state `done` drops what was asked, so the next
+//! [`refresh`] asks again: the index the symbols are verified against
+//! is there now. A cancelled or failed index asks nothing.
+//!
 //! While the link hints show the relayout waits, and is done in the
 //! first dispatch after they end.
 //!
@@ -40,6 +44,8 @@ pub(crate) struct Implicit {
     asked: Option<(String, u64)>,
     /// The session's `doc.finished` events, once subscribed.
     events: Option<Receiver<Published>>,
+    /// The session's `sym.finished` events, once subscribed.
+    indexed: Option<Receiver<Published>>,
     /// The document and revision whose links are found and not yet
     /// laid out, because the hints showed.
     due: Option<(String, u64)>,
@@ -55,6 +61,11 @@ pub(crate) fn subscribe(session: &mut Session) {
         .bus()
         .subscribe_in_process("doc.finished");
     view_of(session).implicit.events = Some(events);
+    let indexed = session
+        .registry()
+        .bus()
+        .subscribe_in_process("sym.finished");
+    view_of(session).implicit.indexed = Some(indexed);
 }
 
 /// Asks for the links of the markdown document shown when that was not
@@ -62,6 +73,9 @@ pub(crate) fn subscribe(session: &mut Session) {
 /// finished since the last dispatch.
 pub(crate) fn refresh(session: &mut Session) {
     subscribe(session);
+    if indexed(session) {
+        view_of(session).implicit.asked = None;
+    }
     let Some((path, revision)) = shown(session) else {
         drain(session);
         return;
@@ -105,6 +119,19 @@ fn area_shows(
     revision: u64,
 ) -> bool {
     markdown && area_id == Some(id) && area_revision == Some(revision)
+}
+
+/// Whether an index job finished in state `done` since the last
+/// dispatch: the links are asked for again, and the command starts the
+/// detection once more only if the index is not the one they were
+/// verified against.
+fn indexed(session: &mut Session) -> bool {
+    view_of(session)
+        .implicit
+        .indexed
+        .iter()
+        .flat_map(Receiver::try_iter)
+        .fold(false, |done, event| done | (event.data["state"] == "done"))
 }
 
 fn drain(session: &mut Session) -> Vec<Published> {
