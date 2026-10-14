@@ -105,9 +105,9 @@ fn the_cursor_mode_has_its_keys_the_rows_and_the_documents_half_pages() {
         assert_eq!(resolve(Context::Cursor, keys), [command], "{keys}");
     }
     // No till motion here: `t` and `T` are less's tag keys, and fall
-    // through to the document, where `T` waits for its command.
+    // through to the document: go to definition and references.
     assert_eq!(resolve(Context::Cursor, "t"), ["sym.definition"]);
-    assert!(resolve(Context::Cursor, "T").is_empty());
+    assert_eq!(resolve(Context::Cursor, "T"), ["sym.references"]);
     // The keys the document scrolls a line with move the cursor a row
     // (P48): the cursor moves and the text stays.
     let rows = [
@@ -186,10 +186,9 @@ fn marks_bind_a_typed_character() {
 
 #[test]
 fn unbound_keys_dispatch_nothing() {
-    // `v` (editor) and `T` (the previous tag) wait for their commands;
-    // there is no bare `z` (ctrl-z suspends, P11); a lone `esc` is only
-    // a prefix.
-    for keys in ["T", "v", "z", "esc"] {
+    // `v` (editor) waits for its command; there is no bare `z` (ctrl-z
+    // suspends, P11); a lone `esc` is only a prefix.
+    for keys in ["v", "z", "esc"] {
         assert!(resolve(Context::Document, keys).is_empty(), "{keys}");
     }
     for context in [Context::Toc, Context::Dir, Context::Results] {

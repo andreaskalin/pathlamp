@@ -114,6 +114,7 @@ fn methods_are_every_command_sorted_by_name() {
             "sym.definition",
             "sym.index",
             "sym.outline",
+            "sym.references",
             "sym.rules",
             "sym.search",
             "text.search"

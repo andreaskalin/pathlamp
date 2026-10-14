@@ -444,6 +444,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "sym.definition",
             "sym.index",
             "sym.outline",
+            "sym.references",
             "sym.rules",
             "sym.search",
             "term.caps",

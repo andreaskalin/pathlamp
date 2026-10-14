@@ -595,11 +595,11 @@ const GROUPS: [&str; 7] = [
     "Session",
 ];
 
-/// The vi sheet is one row longer than the screen at 80x24 since go to
-/// definition (a provisional ruling, for Andreas): one entry, and only
-/// that one, is below the first screen.
+/// The vi sheet is two rows longer than the screen at 80x24 since go to
+/// definition and references (a provisional ruling, for Andreas): two
+/// entries, and only those, are below the first screen.
 #[test]
-fn at_80x24_in_the_vi_profile_every_group_and_every_entry_but_next_pane_is_on_the_first_screen() {
+fn at_80x24_in_the_vi_profile_every_group_and_every_entry_but_two_is_on_the_first_screen() {
     let mut view = viewing_sized(80, 24);
     key(&mut view, "f1");
     let (entries, pairs) = sheet(&mut view);
@@ -618,7 +618,10 @@ fn at_80x24_in_the_vi_profile_every_group_and_every_entry_but_next_pane_is_on_th
     let below: Vec<_> = entries.iter().filter(|e| !screen.contains(e)).collect();
     assert_eq!(
         below,
-        [&("w".to_owned(), "next pane".to_owned())],
+        [
+            &("T".to_owned(), "show contents".to_owned()),
+            &("w".to_owned(), "next pane".to_owned())
+        ],
         "{shown:#?}"
     );
     assert!(screen.contains(&("j".to_owned(), "line down".to_owned())));
@@ -626,8 +629,8 @@ fn at_80x24_in_the_vi_profile_every_group_and_every_entry_but_next_pane_is_on_th
 }
 
 #[test]
-fn at_80x25_in_the_vi_profile_every_group_and_entry_is_on_the_first_screen() {
-    let mut view = viewing_sized(80, 25);
+fn at_80x26_in_the_vi_profile_every_group_and_entry_is_on_the_first_screen() {
+    let mut view = viewing_sized(80, 26);
     key(&mut view, "f1");
     let (entries, pairs) = sheet(&mut view);
     assert_eq!(pairs, 3);
