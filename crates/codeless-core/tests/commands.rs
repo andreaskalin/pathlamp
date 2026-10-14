@@ -282,7 +282,7 @@ fn links_leave_out_an_undefined_reference() {
 #[test]
 fn links_parse_any_file_as_markdown() {
     let result = dispatch("doc.links", json!({"path": fixture("text/crlf.txt")})).unwrap();
-    assert_eq!(result, json!({"links": []}));
+    assert_eq!(result, json!({"links": [], "complete": true}));
 }
 
 #[test]

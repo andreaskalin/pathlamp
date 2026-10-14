@@ -169,27 +169,27 @@ before nav 2, core 2 and code 2 existed):
 
 ## Acceptance criteria
 
-- [ ] On a throwaway project (`.git`, `docs/architecture.md`,
+- [x] On a throwaway project (`.git`, `docs/architecture.md`,
       `notes.md` with a paragraph mentioning `docs/architecture.md`),
       `doc.links path=notes.md` in a session without a loop lists a
       link of kind `implicit-path`, target `docs/architecture.md`,
       whose `source` covers exactly the mention, with an id after the
       written links' ids, and `complete: true`.
-- [ ] A paragraph mentioning `docs/nonexistent.md` (no such file)
+- [x] A paragraph mentioning `docs/nonexistent.md` (no such file)
       produces no link for that mention; a URL is never a candidate.
-- [ ] A mention wrapped in parentheses with a trailing comma,
+- [x] A mention wrapped in parentheses with a trailing comma,
       `(docs/architecture.md),`, is detected with the punctuation
       stripped from the target and left out of the link's `source`;
       the text before and after it stays in `text` spans of their own.
-- [ ] A mention inside inline code, `` `docs/architecture.md` ``, is
+- [x] A mention inside inline code, `` `docs/architecture.md` ``, is
       detected as the whole code span: the span keeps its class
       `code.inline` and gets the link.
-- [ ] Property test (`codeless-nav`): for any markdown document and
+- [x] Property test (`codeless-nav`): for any markdown document and
       any set of found links inside its leaf spans, `weave` keeps the
       text, the block ids, the written links' ids and targets, every
       span's `source` inside its block's, and gives the woven links
       ids after the written ones in document order.
-- [ ] In a session with a loop (`set_job_waker`): `doc.open notes.md`,
+- [x] In a session with a loop (`set_job_waker`): `doc.open notes.md`,
       then `doc.links` lists the written links with `complete: false`
       and `job.list` shows one running `doc.implicit_links` job; after
       `wait_job`, `doc.links` lists the implicit link with
@@ -197,12 +197,57 @@ before nav 2, core 2 and code 2 existed):
       `docs/architecture.md` with `kind: location`, `nav.back`
       returns, and `doc.links check=true` reports the implicit link
       `broken: false`.
-- [ ] With `config.set name=nav.implicit_links value=false`,
+- [x] With `config.set name=nav.implicit_links value=false`,
       `doc.links` on the same document lists no `implicit-path` link,
       says `complete: true`, and starts no job.
-- [ ] `codeless run doc.links path=notes.md | jq -r '.links[] |
+- [x] `codeless run doc.links path=notes.md | jq -r '.links[] |
       select(.kind == "implicit-path") | .target'` lists the detected
       targets, matching the milestone demo.
+
+## As built
+
+* **Tests.** Criteria 1, 2, 3, 4 and 7 by
+  `crates/codeless-core/tests/links_implicit.rs` and
+  `crates/codeless/tests/run.rs::implicit_paths_through_run_list_the_detected_targets`;
+  5 and 6 by the same file (a session with `set_job_waker` and a gate,
+  `Session::hold_implicit_links`, a hidden hook as
+  `hold_highlighting` is); the scan, the weave and the mandatory
+  property by `crates/codeless-nav/tests/implicit.rs`. The existing
+  tests that had to change: `commands.rs::links_parse_any_file_as_markdown`
+  gains `complete: true` (P57); the link count of
+  `fixtures/markdown/links.md` is still 14 (the fixture's prose names
+  no existing file).
+* **`codeless-nav` has `codeless-markdown` as a dev-dependency**, for
+  the property test; no dependency of the crate table changes.
+* **A token at the edge of its span.** A token that touches the edge of
+  its `text` span counts only when the document text beyond the edge
+  could end a word (white space, punctuation, an emphasis mark or `|`).
+  Without that, `docs/a\_b.md`, which the parser cuts at the escape,
+  gave the candidate `docs/a`. A `text` span with a class (inline HTML)
+  is not scanned.
+* **`path` on `doc.links`** is always read from the disk and its links
+  found in the calling thread (`complete: true`), also when the
+  document is open and the session has a loop; the job and the store
+  serve the current document. A script that asks for an open file by
+  path pays one `fs.resolve` per distinct name on the main loop;
+  detection-budget bounds that.
+* **A session with no loop** finds the current document's links in the
+  calling thread at the first `doc.links` and keeps them, so that
+  `nav.follow` and `doc.blocks` see them afterwards.
+* **Who starts the job.** Only `doc.links` of the current document
+  does. The viewer does not call it yet, so a document opened in the
+  viewer has no implicit links until a script asks or detection-budget
+  starts the job and relayouts.
+* **`Session::current_document()`** returns `Cow<Document>`: borrowed
+  unless implicit links are stored for the revision, so the callers
+  that ask on every frame do not clone.
+* **Candidates and duplicates.** A name is resolved once per job however
+  often it is written. A `code` span is a candidate only when its text is
+  one token, and is not stripped of punctuation. `outside_root` is not
+  looked at: a verified name outside the root is a link.
+* **Id order.** In document order the implicit ids are not ascending
+  where a written link follows a mention (`l2`, `l1`): the ids of
+  written links must not move.
 
 ## Execution notes
 
