@@ -256,6 +256,7 @@ impl DocView {
         if self.column.is_some() {
             return;
         }
+        self.widen();
         if let Some((line, col)) = self.first_mark(marks) {
             self.place_column(line, col);
         } else {
@@ -284,6 +285,7 @@ impl DocView {
     /// characters, and of two as near the one after it; a line with no
     /// place has the cursor at its start.
     pub(crate) fn place_column(&mut self, line: usize, col: usize) {
+        self.widen();
         let first = first_layout_line(&self.layout, line);
         self.cursor = first;
         let Some(source) = &self.text else {

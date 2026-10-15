@@ -114,11 +114,37 @@ macro_rules! show_document {
             }
             laid_out
         }));
-        $view.document_lines = document.text.line_count();
+        let windowed = std::sync::Arc::clone(&document);
         #[cfg(test)]
-        {
-            $view.blocks = document.blocks.len();
-        }
+        let probe = $view.probe.clone();
+        $view.window_layout = Some(Box::new(
+            move |width,
+                  options: &LayoutOptions,
+                  blocks: std::ops::Range<usize>,
+                  previous: Option<(&Layout, std::ops::Range<usize>)>| {
+                #[cfg(test)]
+                if let Some(probe) = &probe {
+                    let kept = previous.as_ref().map_or(0..0, |(_, kept)| kept.clone());
+                    for run in crate::window::fresh(blocks.clone(), kept) {
+                        probe(run);
+                    }
+                }
+                codeless_layout::layout_window(&windowed, width, options, glyphs, blocks, previous)
+            },
+        ));
+        let measured = std::sync::Arc::clone(&document);
+        $view.measurer = Some(Box::new(
+            move |width, options: &LayoutOptions, blocks: std::ops::Range<usize>| {
+                codeless_layout::heights_range(&measured, width, options, glyphs, blocks)
+            },
+        ));
+        $view.block_lines = document
+            .blocks
+            .iter()
+            .map(|block| block.source.start.line)
+            .collect();
+        $view.blocks = document.blocks.len();
+        $view.document_lines = document.text.line_count();
         let kind = serde_json::to_value(document.kind).unwrap_or_default();
         $view.own_tab_width = document.tab_width.map(usize::from);
         $view.source = kind == "source" || kind == "text";
@@ -190,7 +216,7 @@ pub(crate) type Probe = std::sync::Arc<dyn Fn(std::ops::Range<usize>) + Send + S
 pub(crate) struct DocView {
     /// The document, as the function that lays it out; `None` while
     /// there is none.
-    document: Option<Relayout>,
+    pub(crate) document: Option<Relayout>,
     /// The document's line count in its source text, known without
     /// laying it out: what the gutter is measured for.
     document_lines: usize,
@@ -211,7 +237,7 @@ pub(crate) struct DocView {
     own_tab_width: Option<usize>,
     /// The columns the layout is made for, the gutter included; 0
     /// without a client.
-    width: usize,
+    pub(crate) width: usize,
     /// Whether the document is source code or plain text, a document of
     /// line blocks: those have line numbers. (`doc.open` makes every file
     /// that is not markdown `text` until `codeless-source` exists.)
@@ -238,9 +264,6 @@ pub(crate) struct DocView {
     /// `view.hscroll` moves it, and it stays at most
     /// [`DocView::max_hscroll`].
     pub(crate) hscroll: usize,
-    /// How far the widest line of the layout reaches past the width it
-    /// was laid out at: the last offset `view.hscroll` can reach.
-    pub(crate) max_hscroll: usize,
     /// The current line, as a layout line counted from 0. The cursor
     /// commands and the motions move it.
     pub(crate) cursor: usize,
@@ -269,8 +292,32 @@ pub(crate) struct DocView {
     #[cfg(test)]
     pub(crate) probe: Option<Probe>,
     /// The number of top-level blocks of the document shown.
-    #[cfg(test)]
-    blocks: usize,
+    pub(crate) blocks: usize,
+    /// The source line, from 1, each top-level block starts on, in
+    /// order: where a source line's block is found.
+    pub(crate) block_lines: Vec<usize>,
+    /// Lays out a window of the document's top-level blocks
+    /// ([`crate::window`]); `None` while there is no document.
+    pub(crate) window_layout: Option<crate::window::WindowLayout>,
+    /// Measures a range of the document's top-level blocks (the height
+    /// pass); `None` while there is no document.
+    pub(crate) measurer: Option<crate::window::Measurer>,
+    /// What the height pass has measured at the layout's width.
+    pub(crate) measure: crate::window::Measure,
+    /// Whether [`DocView::layout`] is a window of blocks; else it is the
+    /// whole document, and [`DocView::window`] every block.
+    pub(crate) windowed: bool,
+    /// The top-level blocks the layout holds, in order.
+    pub(crate) window: std::ops::Range<usize>,
+    /// The layout line of the whole document that the layout's first
+    /// line is: what `top` and `cursor` are counted from.
+    pub(crate) base: usize,
+    /// The rows the view is shown in, when it may lay out a window;
+    /// `None` for a view that always lays out the whole document.
+    pub(crate) rows: Option<usize>,
+    /// The columns of the text the layout was made at, the gutter left
+    /// out.
+    pub(crate) text_width: usize,
 }
 
 impl DocView {
@@ -358,6 +405,7 @@ impl DocView {
     /// has set the document.
     fn restart(&mut self) {
         self.record = false;
+        self.base = 0;
         self.top = 0;
         self.hscroll = 0;
         self.cursor = 0;
@@ -389,6 +437,11 @@ impl DocView {
         self.column = None;
         self.path = None;
         self.uris.clear();
+        self.window_layout = None;
+        self.measurer = None;
+        self.blocks = 0;
+        self.block_lines.clear();
+        self.base = 0;
         self.top = 0;
         self.hscroll = 0;
         self.cursor = 0;
@@ -396,34 +449,56 @@ impl DocView {
 
     /// The columns between tab stops the document is laid out with: its
     /// own when it has one, else the option's.
-    fn tab_width(&self) -> usize {
+    pub(crate) fn tab_width(&self) -> usize {
         self.own_tab_width.unwrap_or(self.options.tab_width)
     }
 
     /// Lays the document out at `width` columns; empty without a width
     /// (no client) or a document. The focused link and the hints end.
+    /// The top and the cursor stay on the layout lines of the whole
+    /// document they were on, counted anew at the width: a view that may
+    /// lay out a window lays out the one around them
+    /// ([`crate::window`]), else the whole document.
     pub(crate) fn lay_out(&mut self, width: Option<u16>) {
         self.focus = None;
         self.hints = None;
         self.width = usize::from(width.unwrap_or(0));
-        let options = LayoutOptions {
+        let options = self.layout_options();
+        let (top, cursor) = (self.base + self.top, self.base + self.cursor);
+        self.gutter = 0;
+        self.base = 0;
+        self.measure = crate::window::Measure::default();
+        self.windowed = false;
+        self.window = 0..0;
+        self.layout = Layout::default();
+        self.source_lines = 0;
+        if let (Some(document), Some(width)) = (&self.document, width) {
+            let mut text = usize::from(width);
+            if self.numbered && self.source {
+                self.gutter = crate::gutter::width(self.document_lines);
+                text = text.saturating_sub(self.gutter).max(1);
+            }
+            self.text_width = text;
+            self.source_lines = self.document_lines;
+            if self.wants_wide() {
+                self.layout = document(text, &options);
+                self.window = 0..self.blocks;
+            } else {
+                self.windowed = true;
+                self.slide(top, cursor, true);
+            }
+        }
+        self.top = top.saturating_sub(self.base);
+        self.cursor = cursor.saturating_sub(self.base);
+    }
+
+    /// The options the document is laid out with: the view's, with the
+    /// document's own tab width.
+    pub(crate) fn layout_options(&self) -> LayoutOptions {
+        LayoutOptions {
             tab_width: self.tab_width(),
             ..self.options.clone()
-        };
-        self.gutter = 0;
-        (self.layout, self.source_lines) = match (&self.document, width) {
-            (Some(document), Some(width)) => {
-                let mut text = usize::from(width);
-                if self.numbered && self.source {
-                    self.gutter = crate::gutter::width(self.document_lines);
-                    text = text.saturating_sub(self.gutter).max(1);
-                }
-                (document(text, &options), self.document_lines)
-            }
-            _ => (Layout::default(), 0),
-        };
-        let widest = self.layout.lines.iter().map(line_width).max().unwrap_or(0);
-        self.max_hscroll = widest.saturating_sub(self.width.saturating_sub(self.gutter));
+        }
     }
 
     /// The columns at the start of `line` that stay in place when the
@@ -448,51 +523,35 @@ impl DocView {
         table.or_else(code).unwrap_or(0)
     }
 
-    /// The last top line that fills `rows` rows.
-    pub(crate) fn last_top(&self, rows: usize) -> usize {
-        self.layout.lines.len().saturating_sub(rows)
-    }
-
     /// Scrolls just far enough for the cursor to be `margin` lines from
     /// the edges of `rows` rows, but not past the last full screen; a top
     /// already past it (a heading near the end) is left where it is.
     pub(crate) fn reveal_cursor(&mut self, rows: usize, margin: usize) {
-        let highest = self.cursor.saturating_sub(margin);
-        let lowest = (self.cursor + margin + 1)
-            .saturating_sub(rows)
-            .min(self.last_top(rows));
-        self.top = self.top.min(highest).max(lowest);
+        let (top, cursor) = (self.global_top(), self.global_cursor());
+        self.reveal_at(top, cursor, rows, margin);
     }
 
     /// Brings the top and the cursor back inside the document and `rows`
     /// rows, after the layout or the screen changed: the view never shows
     /// past the end of the document.
     pub(crate) fn settle(&mut self, rows: usize) {
-        let lines = self.layout.lines.len();
-        self.hscroll = self.hscroll.min(self.max_hscroll);
-        self.top = self.top.min(self.last_top(rows));
-        let last = self
-            .top
-            .saturating_add(rows.max(1) - 1)
-            .min(lines.saturating_sub(1));
-        self.cursor = self.cursor.clamp(self.top, last.max(self.top));
+        if self.hscroll > 0 {
+            self.hscroll = self.hscroll.min(self.max_hscroll());
+        }
+        let (top, cursor) = (self.global_top(), self.global_cursor());
+        self.settle_at(top, cursor, rows);
     }
 
     /// Puts the top and the cursor on the first layout line that starts
     /// at or after source line `line` (from 1), the top on `top_line`'s
     /// when given, and settles in `rows` rows.
     pub(crate) fn show_line(&mut self, line: usize, top_line: Option<usize>, rows: usize) {
-        let first_from = |line: usize| {
-            self.layout
-                .lines
-                .iter()
-                .position(|l| l.source.start.line >= line)
-                .unwrap_or(0)
-        };
-        let index = first_from(line);
-        self.top = top_line.map_or(index, first_from);
-        self.cursor = index;
-        self.settle(rows);
+        let index = self.locate_from(line);
+        let top = top_line.map_or(index, |top_line| self.locate_from(top_line));
+        if self.hscroll > 0 {
+            self.hscroll = self.hscroll.min(self.max_hscroll());
+        }
+        self.settle_at(top, index, rows);
     }
 
     /// Where the reader is, as `nav.update` takes it; `None` without a
@@ -523,7 +582,7 @@ impl DocView {
         if self.layout.lines.is_empty() {
             0..0
         } else {
-            0..self.blocks
+            self.window.clone()
         }
     }
 
@@ -796,6 +855,7 @@ impl ViewState {
     pub fn attach(&mut self, size: Size) {
         let old = self.size.map(|_| (self.document_width(), self.dir_width()));
         self.size = Some(size);
+        self.area.rows = Some(usize::from(size.height).saturating_sub(CHROME_ROWS));
         if old.map(|(area, _)| area) != Some(self.document_width()) {
             self.area.lay_out(Some(self.document_width()));
         }
@@ -909,14 +969,6 @@ impl ViewState {
         self.margin.min(rows.saturating_sub(1) / 2)
     }
 
-    /// Scrolls the active view just far enough for the cursor to be
-    /// `margin` lines from the edges of its `rows` rows; see
-    /// [`DocView::reveal_cursor`].
-    pub(crate) fn reveal_cursor(&mut self, rows: usize) {
-        let margin = self.effective_margin(rows);
-        self.active_mut().reveal_cursor(rows, margin);
-    }
-
     /// Brings both views back inside their documents and rows: the
     /// area's in the document rows, the directory pane's in the rows
     /// below the pane's title.
@@ -958,6 +1010,13 @@ impl ViewState {
             Background::Light => "light",
         };
         self.set_theme(Theme::builtin(name).expect("`dark` and `light` are built-in themes"));
+    }
+
+    /// Lays out the area's whole document or a window of it, as the
+    /// wide-window rule says ([`crate::window`]): after every command
+    /// and before every frame.
+    pub(crate) fn reconcile(&mut self) {
+        self.area.reconcile();
     }
 
     /// Lays both views out at the attached client's widths.
@@ -1044,7 +1103,9 @@ impl ViewState {
             let hscroll = self.active().hscroll;
             let shown = self.active_mut();
             shown.show_line(position.line, Some(position.top_line), rows);
-            shown.hscroll = hscroll.min(shown.max_hscroll);
+            if hscroll > 0 {
+                shown.hscroll = hscroll.min(shown.max_hscroll());
+            }
         }
     }
 
@@ -1186,8 +1247,9 @@ pub(crate) fn reweave(session: &mut Session) {
     let view = view_state(session);
     let glyphs = view.glyphs;
     let rows = view.active_rows().ok();
-    let before = view.area.layout.lines.len();
-    let (top, cursor, hscroll) = (view.area.top, view.area.cursor, view.area.hscroll);
+    let before = (view.area.layout.lines.len(), view.area.window.clone());
+    let (top, cursor) = (view.area.global_top(), view.area.global_cursor());
+    let hscroll = view.area.hscroll;
     let position = view.area.position();
     let focus = view.area.focus.clone();
     show_document!(view.area, document, glyphs);
@@ -1197,13 +1259,15 @@ pub(crate) fn reweave(session: &mut Session) {
         let mut runs = shown.layout.lines.iter().flat_map(|line| line.runs.iter());
         runs.any(|run| run.link.as_ref() == Some(id))
     });
-    if shown.layout.lines.len() == before {
-        shown.top = top;
-        shown.cursor = cursor;
+    if (shown.layout.lines.len(), shown.window.clone()) == before {
+        shown.place(top, cursor);
     } else if let (Some(rows), Some(position)) = (rows, position) {
         shown.show_line(position.line, Some(position.top_line), rows);
     }
-    shown.hscroll = hscroll.min(shown.max_hscroll);
+    shown.hscroll = 0;
+    if hscroll > 0 {
+        shown.hscroll = hscroll.min(shown.max_hscroll());
+    }
     view.reported = view.active().position();
 }
 
@@ -1527,7 +1591,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     cols: size.width,
                     rows: size.height,
                 },
-                top: view.active().top,
+                top: view.active().global_top(),
                 hscroll: view.active().hscroll,
                 cursor: view.active().cursor_source_line(),
                 percent: view.active().percent(),

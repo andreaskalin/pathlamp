@@ -220,14 +220,18 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let delta = i128::from(count) * i128::try_from(step).expect("a step fits");
             let margin = view.effective_margin(height);
             let view = view.active_mut();
-            let top = scrolled(view.top, delta, view.layout.lines.len(), height);
+            let (old_top, old_cursor) = (view.global_top(), view.global_cursor());
+            let reach = usize::try_from(delta.max(0)).unwrap_or(usize::MAX);
+            let total = view.lines_upto(old_top.saturating_add(reach).saturating_add(height));
+            let top = scrolled(old_top, delta, total, height);
             let moved = i128::try_from(top).expect("a line fits")
-                - i128::try_from(view.top).expect("a line fits");
-            let row = view.cursor.saturating_sub(view.top);
+                - i128::try_from(old_top).expect("a line fits");
+            let row = old_cursor.saturating_sub(old_top);
             let cursor = i128::try_from(top + row).expect("a line fits") + (delta - moved);
-            view.top = top;
-            view.cursor = usize::try_from(cursor.max(0)).unwrap_or(usize::MAX);
-            keep_cursor_in_margin(view, height, margin);
+            let cursor = usize::try_from(cursor.max(0)).unwrap_or(usize::MAX);
+            let total = view.lines_upto(cursor.max(top.saturating_add(height)));
+            let cursor = kept_in_margin(top, cursor, total, height, margin);
+            view.place(top, cursor);
             Ok::<_, Error>(result(view))
         },
     )?;
@@ -262,24 +266,19 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let height = view.active_rows()?;
             let outlined = outline_target(view, &p);
             let view = view.active_mut();
-            let last_top = view.last_top(height);
             match p.target {
-                Target::Top => {
-                    view.top = 0;
-                    view.cursor = 0;
-                }
+                Target::Top => view.place(0, 0),
                 Target::Bottom => {
-                    view.top = last_top;
-                    view.cursor = first_layout_line(&view.layout, view.source_lines.max(1));
+                    let last_top = view.lines_upto(usize::MAX).saturating_sub(height);
+                    let cursor = view.locate(view.source_lines.max(1));
+                    view.place(last_top, cursor);
                 }
                 Target::Line => {
                     let line = match p.position()? {
                         Some(line) => clamp_to(line, 1, view.source_lines.max(1)),
                         None => view.source_lines.max(1),
                     };
-                    let target = first_layout_line(&view.layout, line);
-                    view.top = target.min(last_top);
-                    view.cursor = target;
+                    go_to_line(view, line, height);
                 }
                 Target::Percent => {
                     let Some(percent) = p.position()? else {
@@ -296,9 +295,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     }
                     let percent = usize::try_from(percent).expect("checked");
                     let line = line_of_percent(percent, view.source_lines);
-                    let target = first_layout_line(&view.layout, line);
-                    view.top = target.min(last_top);
-                    view.cursor = target;
+                    go_to_line(view, line, height);
                 }
                 Target::Link => {
                     let Some(direction) = p.direction else {
@@ -316,19 +313,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                             "block and heading motion need `direction=next|prev`",
                         ));
                     };
+                    let from = view.global_cursor();
                     let target = match outlined {
-                        Some(line) => first_layout_line(&view.layout, line),
+                        Some(line) => view.locate(line),
                         None => {
-                            let starts = match p.target {
-                                Target::Block => block_starts(&view.layout),
-                                _ => heading_starts(&view.layout),
-                            };
-                            stepped(&starts, view.cursor, signed(p.count, direction))
+                            let headings = !matches!(p.target, Target::Block);
+                            view.step_starts(headings, from, signed(p.count, direction))
                         }
                     };
-                    if target != view.cursor {
-                        view.top = target;
-                        view.cursor = target;
+                    if target != from {
+                        view.place(target, target);
                     }
                 }
                 Target::Char => view.move_column(ColumnMotion::Char(p.steps()?), height)?,
@@ -373,21 +367,34 @@ fn outline_target(view: &ViewState, p: &GotoParams) -> Option<usize> {
     Some(view.toc.step(line, signed(p.count, direction)))
 }
 
-/// Puts the cursor inside the scroll margin of the viewport, and inside
-/// the viewport, where the viewport still has somewhere to scroll to:
-/// at the top and at the end of the document the cursor may reach the
-/// edge.
-fn keep_cursor_in_margin(view: &mut DocView, rows: usize, margin: usize) {
-    let lines = view.layout.lines.len();
-    let low = if view.top == 0 { 0 } else { view.top + margin };
-    let last_row = (view.top + rows.max(1) - 1).min(lines.saturating_sub(1));
-    let high = if view.top + rows >= lines {
+/// Puts the view on source line `line`: the cursor on the layout line
+/// that shows it, the top there too, but not past the last full screen
+/// of `height` rows.
+fn go_to_line(view: &mut DocView, line: usize, height: usize) {
+    let target = view.locate(line);
+    let last_top = view
+        .lines_upto(target.saturating_add(height))
+        .saturating_sub(height);
+    view.place(target.min(last_top), target);
+}
+
+/// The cursor line `cursor` put inside the scroll margin of the viewport
+/// from `top`, and inside the viewport, where the viewport still has
+/// somewhere to scroll to: at the top and at the end of the document the
+/// cursor may reach the edge. `lines` is the document's layout lines, or
+/// any count above `top + rows` and `cursor`.
+fn kept_in_margin(top: usize, cursor: usize, lines: usize, rows: usize, margin: usize) -> usize {
+    let low = if top == 0 { 0 } else { top + margin };
+    let last_row = (top + rows.max(1) - 1).min(lines.saturating_sub(1));
+    let high = if top + rows >= lines {
         last_row
     } else {
         last_row.saturating_sub(margin)
     };
-    view.cursor = view.cursor.min(high).max(low.min(high));
-    view.cursor = view.cursor.min(lines.saturating_sub(1));
+    cursor
+        .min(high)
+        .max(low.min(high))
+        .min(lines.saturating_sub(1))
 }
 
 /// The source line P percent of a document of `lines` source lines goes
@@ -417,7 +424,7 @@ pub(crate) fn percent_of_line(line: usize, lines: usize) -> u8 {
 
 fn result(view: &DocView) -> MotionResult {
     MotionResult {
-        top: view.top,
+        top: view.global_top(),
         line: view
             .layout
             .lines
@@ -506,12 +513,12 @@ fn starts_by<'a>(layout: &'a Layout, key: impl Fn(&'a Line) -> &'a str) -> Vec<u
 }
 
 /// Where each top-level block starts: `b3.1.1` belongs to `b3`.
-fn block_starts(layout: &Layout) -> Vec<usize> {
+pub(crate) fn block_starts(layout: &Layout) -> Vec<usize> {
     starts_by(layout, |line| line.block.split('.').next().unwrap_or(""))
 }
 
 /// Where each heading starts.
-fn heading_starts(layout: &Layout) -> Vec<usize> {
+pub(crate) fn heading_starts(layout: &Layout) -> Vec<usize> {
     starts_by(layout, |line| line.block.as_str())
         .into_iter()
         .filter(|&index| {

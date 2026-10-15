@@ -81,6 +81,7 @@ mod style;
 mod toc;
 mod tokens;
 pub mod view;
+mod window;
 mod wrap;
 mod yank;
 

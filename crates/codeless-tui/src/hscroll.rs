@@ -59,7 +59,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     ));
                 }
             };
-            view.hscroll = target.min(view.max_hscroll);
+            view.hscroll = target.min(view.max_hscroll());
             Ok(HscrollResult {
                 offset: view.hscroll,
             })

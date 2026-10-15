@@ -1,0 +1,527 @@
+//! The window: a view lays out only the top-level blocks near what it
+//! shows, and counts layout lines over the whole document all the same.
+//!
+//! A [`DocView`] that knows its rows (the document area's, once a client
+//! is attached) lays out a **window** of consecutive top-level blocks
+//! (`DocView::window`) through `codeless_layout::layout_window`: the
+//! blocks whose lines cover [`ABOVE`] screens above the screen and
+//! [`BELOW`] below it, as far as the document goes. `DocView::layout`
+//! holds the window's lines only; `top` and `cursor` stay indices into
+//! them, so whatever reads the layout on and near the screen reads it as
+//! before. `DocView::base` is the layout line of the whole document the
+//! window's first line is: the motions and the reports count in
+//! **global** lines, `base` plus a local index, so `view.info`'s `top`,
+//! `view.scroll`'s result and `view.cursor`'s `index` are the whole
+//! document's numbers (`docs/decisions.md`, P59).
+//!
+//! The window slides when what a motion lands on is not within [`SLACK`]
+//! screens of its edges: the blocks of the new window that the old one
+//! holds are reused, the others laid out, and the blocks beyond the new
+//! window dropped. So scrolling lays each block out once while it stays
+//! in the window.
+//!
+//! **The height pass** (`codeless_layout::heights_range`) measures the
+//! blocks without laying them out: each block's height, its first line
+//! with text, its heading starts and its widest line. It is measured as
+//! a prefix, on demand: the blocks above the window to know `base`, the
+//! blocks to a line a motion needs, all of them only for what needs the
+//! whole document (the last line, `G`, the widest line). It is kept
+//! until the width or the options change ([`DocView::lay_out`]).
+//!
+//! **The wide-window rule.** While the column cursor is on, a selection
+//! exists, the record view is on, hints are shown or a link is focused,
+//! the view lays out the whole document, as it did before windows: those
+//! features read the layout beyond the screen. A view without rows (the
+//! directory pane's, or the area's before a client is attached) is
+//! always whole. [`DocView::reconcile`] widens or narrows the window
+//! after every command and before every draw; turning the column cursor
+//! on or starting a selection widens it at once.
+
+use std::ops::Range;
+
+use codeless_layout::{BlockHeight, Layout, LayoutOptions};
+
+use crate::motion::{block_starts, first_layout_line, heading_starts, stepped};
+use crate::view::{DocView, line_width};
+
+/// Lays out a window of top-level blocks at a width in columns, reusing
+/// the blocks of a previous window (its layout and its blocks).
+pub(crate) type WindowLayout = Box<
+    dyn Fn(usize, &LayoutOptions, Range<usize>, Option<(&Layout, Range<usize>)>) -> Layout + Send,
+>;
+
+/// Measures a range of top-level blocks at a width in columns.
+pub(crate) type Measurer =
+    Box<dyn Fn(usize, &LayoutOptions, Range<usize>) -> Vec<BlockHeight> + Send>;
+
+/// The screens of lines a window covers above the screen when it is
+/// placed.
+const ABOVE: usize = 2;
+
+/// The screens of lines a window covers below the screen when it is
+/// placed.
+const BELOW: usize = 3;
+
+/// The screens of lines a window must still cover above and below the
+/// screen, else it slides.
+const SLACK: usize = 1;
+
+/// The fewest blocks the height pass measures at a time when it measures
+/// on to a line.
+const CHUNK: usize = 64;
+
+/// What the height pass has measured: the first blocks of the document,
+/// in order.
+#[derive(Debug, Clone)]
+pub(crate) struct Measure {
+    heights: Vec<BlockHeight>,
+    /// The global layout line each measured block starts on, and after
+    /// them the line after the last: one more than `heights`.
+    starts: Vec<usize>,
+}
+
+impl Default for Measure {
+    fn default() -> Self {
+        Measure {
+            heights: Vec::new(),
+            starts: vec![0],
+        }
+    }
+}
+
+impl Measure {
+    /// The lines of the blocks measured.
+    fn lines(&self) -> usize {
+        self.starts.last().copied().unwrap_or(0)
+    }
+}
+
+/// The blocks of `blocks` that are not in `kept`: what a window layout
+/// lays out, in at most two runs.
+#[cfg(test)]
+pub(crate) fn fresh(
+    blocks: Range<usize>,
+    kept: Range<usize>,
+) -> impl Iterator<Item = Range<usize>> {
+    let before = blocks.start..blocks.end.min(kept.start);
+    let after = blocks.start.max(kept.end)..blocks.end;
+    [before, after].into_iter().filter(|run| !run.is_empty())
+}
+
+impl DocView {
+    /// Whether the wide-window rule holds: the view lays out the whole
+    /// document (see the module documentation).
+    pub(crate) fn wants_wide(&self) -> bool {
+        self.rows.is_none()
+            || self.column.is_some()
+            || self.selection.is_some()
+            || self.record
+            || self.hints.is_some()
+            || self.focus.is_some()
+    }
+
+    /// Lays out the whole document or a window, as the wide-window rule
+    /// says, keeping the top and the cursor on their lines.
+    pub(crate) fn reconcile(&mut self) {
+        if self.wants_wide() {
+            self.widen();
+        } else if !self.windowed && self.window_layout.is_some() && !self.layout.lines.is_empty() {
+            let (top, cursor) = (self.top, self.cursor);
+            self.windowed = true;
+            self.slide(top, cursor, true);
+            self.top = top.saturating_sub(self.base);
+            self.cursor = cursor.saturating_sub(self.base);
+        }
+    }
+
+    /// Lays out the whole document in place of a window, keeping the top
+    /// and the cursor on their lines; a view that holds the whole
+    /// document already is left as it is.
+    pub(crate) fn widen(&mut self) {
+        if !self.windowed {
+            return;
+        }
+        let (top, cursor) = (self.global_top(), self.global_cursor());
+        let options = self.layout_options();
+        if let Some(document) = &self.document {
+            self.layout = document(self.text_width, &options);
+        }
+        self.windowed = false;
+        self.window = 0..self.blocks;
+        self.base = 0;
+        self.top = top;
+        self.cursor = cursor;
+    }
+
+    /// The top line, counted in the whole document's layout lines.
+    pub(crate) fn global_top(&self) -> usize {
+        self.base + self.top
+    }
+
+    /// The cursor line, counted in the whole document's layout lines.
+    pub(crate) fn global_cursor(&self) -> usize {
+        self.base + self.cursor
+    }
+
+    /// Whether the layout holds every block of the document.
+    fn whole(&self) -> bool {
+        !self.windowed || (self.window.start == 0 && self.window.end >= self.blocks)
+    }
+
+    /// The whole document's layout lines, or more than `n` of them:
+    /// exactly the count when it is `n` or fewer, else some count above
+    /// `n`, which is all a clamp to `n` needs.
+    pub(crate) fn lines_upto(&mut self, n: usize) -> usize {
+        if self.whole() {
+            return self.layout.lines.len();
+        }
+        self.measure_lines(n);
+        self.measure.lines()
+    }
+
+    /// Measures the blocks below block `end`.
+    fn measure_to(&mut self, end: usize) {
+        let end = end.min(self.blocks);
+        let have = self.measure.heights.len();
+        if end <= have {
+            return;
+        }
+        let options = self.layout_options();
+        let Some(measurer) = &self.measurer else {
+            return;
+        };
+        for height in measurer(self.text_width, &options, have..end) {
+            let next = self.measure.lines() + height.height;
+            self.measure.starts.push(next);
+            self.measure.heights.push(height);
+        }
+    }
+
+    /// Measures until the blocks measured reach past global line `line`,
+    /// or every block is.
+    fn measure_lines(&mut self, line: usize) {
+        while self.measure.heights.len() < self.blocks && self.measure.lines() <= line {
+            let have = self.measure.heights.len();
+            let short = line.saturating_sub(self.measure.lines()).saturating_add(1);
+            let before = self.measure.heights.len();
+            self.measure_to(have.saturating_add(short.max(CHUNK)));
+            if self.measure.heights.len() == before {
+                return;
+            }
+        }
+    }
+
+    /// The block global line `line` is in; the last block for a line past
+    /// the end.
+    fn block_at(&mut self, line: usize) -> usize {
+        self.measure_lines(line);
+        let measured = self.measure.heights.len();
+        self.measure.starts[..measured]
+            .partition_point(|&start| start <= line)
+            .saturating_sub(1)
+    }
+
+    /// The block source line `line` is in: the last that starts on it or
+    /// before it, the first when none does.
+    fn block_of_line(&self, line: usize) -> usize {
+        self.block_lines
+            .partition_point(|&start| start <= line)
+            .saturating_sub(1)
+    }
+
+    /// Slides the window, if the view lays out one, so that it holds the
+    /// global lines `lines` with [`SLACK`] screens around them, as far as
+    /// the document has them, and the blocks `blocks`; `force` places it
+    /// anew even so. `top` and `cursor` stay on their global lines where
+    /// the new window holds them; a caller that moves them reads them
+    /// first.
+    fn hold(&mut self, lines: Range<usize>, blocks: Option<Range<usize>>, force: bool) {
+        if !self.windowed {
+            return;
+        }
+        let screen = self.rows.unwrap_or(1).max(1);
+        let held = |view: &Self| {
+            let window = &view.window;
+            let first = window.start == 0 || view.base + SLACK * screen <= lines.start;
+            let end = view.base + view.layout.lines.len();
+            let last = window.end >= view.blocks || end >= lines.end + SLACK * screen;
+            let blocks = blocks
+                .as_ref()
+                .is_none_or(|b| window.start <= b.start && b.end <= window.end);
+            !window.is_empty() && first && last && blocks
+        };
+        if !force && held(self) {
+            return;
+        }
+        let low = lines.start.saturating_sub(ABOVE * screen);
+        let high = lines.end.saturating_add(BELOW * screen);
+        let mut first = self.block_at(low);
+        let mut last = self.block_at(high.saturating_sub(1)) + 1;
+        if let Some(blocks) = &blocks {
+            first = first.min(blocks.start);
+            last = last.max(blocks.end);
+        }
+        let last = last.min(self.blocks);
+        self.measure_to(last);
+        let options = self.layout_options();
+        let Some(window_layout) = &self.window_layout else {
+            return;
+        };
+        let previous = (!self.window.is_empty()).then(|| (&self.layout, self.window.clone()));
+        let layout = window_layout(self.text_width, &options, first..last, previous);
+        let (top, cursor) = (self.global_top(), self.global_cursor());
+        self.layout = layout;
+        self.window = first..last;
+        self.base = self.measure.starts[first];
+        self.top = top.saturating_sub(self.base);
+        self.cursor = cursor.saturating_sub(self.base);
+    }
+
+    /// Slides the window to show global lines `top` and `cursor`, and puts
+    /// the top and the cursor on them.
+    pub(crate) fn place(&mut self, top: usize, cursor: usize) {
+        self.slide(top, cursor, false);
+        self.top = top.saturating_sub(self.base);
+        self.cursor = cursor.saturating_sub(self.base);
+    }
+
+    /// Slides the window to hold the screen from global line `top` and the
+    /// cursor at `cursor`; see [`DocView::hold`].
+    pub(crate) fn slide(&mut self, top: usize, cursor: usize, force: bool) {
+        let screen = self.rows.unwrap_or(1).max(1);
+        let lines = top.min(cursor)..top.saturating_add(screen).max(cursor.saturating_add(1));
+        self.hold(lines, None, force);
+    }
+
+    /// Slides the window to hold source line `line`'s block and the
+    /// blocks on either side of it, which is where the layout lines that
+    /// show the line are.
+    fn hold_line(&mut self, line: usize, after: usize) {
+        if !self.windowed {
+            return;
+        }
+        let block = self.block_of_line(line);
+        let blocks = block.saturating_sub(1)..block.saturating_add(after).min(self.blocks);
+        self.measure_to(blocks.end);
+        let lines = self.measure.starts[blocks.start]..self.measure.starts[blocks.end];
+        self.hold(lines, Some(blocks), false);
+    }
+
+    /// The global layout line that shows source line `line`, as
+    /// [`first_layout_line`] finds it in the whole document; the window
+    /// slides to hold it.
+    pub(crate) fn locate(&mut self, line: usize) -> usize {
+        self.hold_line(line, 2);
+        self.base + first_layout_line(&self.layout, line)
+    }
+
+    /// The first global layout line that starts at or after source line
+    /// `line`, 0 when there is none; the window slides to hold it.
+    pub(crate) fn locate_from(&mut self, line: usize) -> usize {
+        let mut after = 3;
+        loop {
+            self.hold_line(line, after);
+            let found = self
+                .layout
+                .lines
+                .iter()
+                .position(|l| l.source.start.line >= line);
+            match found {
+                Some(index) => return self.base + index,
+                None if self.window.end >= self.blocks || !self.windowed => return 0,
+                None => after = after.saturating_mul(2),
+            }
+        }
+    }
+
+    /// Global line `from` moved `count` block starts on, or heading starts
+    /// with `headings` (back if negative): [`stepped`] over the whole
+    /// document's starts, found by the height pass in a window.
+    pub(crate) fn step_starts(&mut self, headings: bool, from: usize, count: i64) -> usize {
+        if self.whole() {
+            let starts = if headings {
+                heading_starts(&self.layout)
+            } else {
+                block_starts(&self.layout)
+            };
+            return self.base + stepped(&starts, from - self.base, count);
+        }
+        let starts_of = |height: &BlockHeight| -> Vec<usize> {
+            if headings {
+                height.heading_starts.clone()
+            } else {
+                height.first_text.into_iter().collect()
+            }
+        };
+        let mut at = from;
+        let mut left = count.unsigned_abs();
+        let mut block = self.block_at(from);
+        while left > 0 && block < self.blocks {
+            self.measure_to(block + 1);
+            let start = self.measure.starts[block];
+            let starts = starts_of(&self.measure.heights[block]);
+            if count > 0 {
+                for line in starts.into_iter().map(|s| start + s) {
+                    if line > at && left > 0 {
+                        at = line;
+                        left -= 1;
+                    }
+                }
+                block += 1;
+            } else {
+                for line in starts.into_iter().rev().map(|s| start + s) {
+                    if line < at && left > 0 {
+                        at = line;
+                        left -= 1;
+                    }
+                }
+                match block.checked_sub(1) {
+                    Some(previous) => block = previous,
+                    None => break,
+                }
+            }
+        }
+        at
+    }
+
+    /// Scrolls just far enough for the cursor at global line `cursor` to
+    /// be `margin` lines from the edges of `rows` rows from global line
+    /// `top`, but not past the last full screen.
+    pub(crate) fn reveal_at(&mut self, top: usize, cursor: usize, rows: usize, margin: usize) {
+        let highest = cursor.saturating_sub(margin);
+        let below = (cursor + margin + 1).saturating_sub(rows);
+        let lines = self.lines_upto(cursor + margin + 1);
+        let lowest = below.min(lines.saturating_sub(rows));
+        self.place(top.min(highest).max(lowest), cursor);
+    }
+
+    /// Brings global lines `top` and `cursor` inside the document and
+    /// `rows` rows, and puts the view there.
+    pub(crate) fn settle_at(&mut self, top: usize, cursor: usize, rows: usize) {
+        let lines = self.lines_upto(top.saturating_add(rows));
+        let top = top.min(lines.saturating_sub(rows));
+        let last = top
+            .saturating_add(rows.max(1) - 1)
+            .min(lines.saturating_sub(1));
+        let cursor = cursor.clamp(top, last.max(top));
+        self.place(top, cursor);
+    }
+
+    /// How far the widest line of the document reaches past the width it
+    /// was laid out at: the last offset `view.hscroll` can reach. In a
+    /// window the height pass measures the widest line of every block.
+    pub(crate) fn max_hscroll(&mut self) -> usize {
+        let widest = if self.whole() {
+            self.layout.lines.iter().map(line_width).max().unwrap_or(0)
+        } else {
+            self.measure_to(self.blocks);
+            let heights = self.measure.heights.iter();
+            heights.map(|height| height.widest).max().unwrap_or(0)
+        };
+        widest.saturating_sub(self.width.saturating_sub(self.gutter))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use codeless_core::Session;
+    use codeless_layout::Glyphs;
+    use serde_json::{Value, json};
+
+    use crate::view::{Size, ViewState};
+
+    /// A session showing the markdown file at `path` (from the
+    /// workspace root) on a client of `size`; a window unless `whole`.
+    fn shown(path: &str, size: Size, whole: bool) -> Session {
+        let path = format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"));
+        let mut session = Session::with_extensions(&[crate::register]);
+        let parsed = session
+            .dispatch("doc.parse", json!({ "path": path }))
+            .unwrap();
+        let view = session.state_mut::<ViewState>().unwrap();
+        view.attach(size);
+        view.open(parsed, Glyphs::Unicode).unwrap();
+        if whole {
+            view.area_mut().rows = None;
+            view.area_mut().reconcile();
+        }
+        session
+    }
+
+    /// The motions a reader makes through a long document.
+    fn steps(lines: usize) -> Vec<(&'static str, Value)> {
+        let mut steps = Vec::new();
+        for count in [1, 3, -2, 7, -1] {
+            for unit in ["line", "half_page", "page"] {
+                steps.push(("view.scroll", json!({"unit": unit, "count": count})));
+            }
+        }
+        for target in ["block", "heading"] {
+            for (direction, count) in [("next", 1), ("next", 5), ("prev", 2), ("next", 40)] {
+                steps.push((
+                    "view.goto",
+                    json!({"target": target, "direction": direction, "count": count}),
+                ));
+            }
+        }
+        for line in (1..=lines + 2).step_by(lines / 13 + 1) {
+            steps.push(("view.goto", json!({"target": "line", "value": line})));
+            steps.push(("view.scroll", json!({"unit": "page", "count": 1})));
+            steps.push((
+                "view.goto",
+                json!({"target": "heading", "direction": "prev"}),
+            ));
+            steps.push(("view.cursor", json!({"line": lines + 1 - line})));
+            steps.push(("view.goto", json!({"target": "block", "direction": "next"})));
+        }
+        for percent in [0, 33, 50, 99, 100] {
+            steps.push(("view.goto", json!({"target": "percent", "value": percent})));
+        }
+        steps.push(("view.goto", json!({"target": "bottom"})));
+        steps.push(("view.scroll", json!({"unit": "page", "count": -3})));
+        steps.push(("view.hscroll", json!({"count": 5})));
+        steps.push(("view.goto", json!({"target": "top"})));
+        steps.push(("view.scroll", json!({"unit": "line", "count": 10_000})));
+        steps
+    }
+
+    /// In a markdown document, a view that lays out a window answers
+    /// every motion as a view of the whole document does, and its
+    /// window stays bounded by the screen.
+    #[test]
+    fn a_window_of_markdown_moves_as_the_whole_document() {
+        for path in ["docs/architecture.md", "fixtures/markdown/idea-review.md"] {
+            for (width, height) in [(80, 12), (37, 9), (120, 30)] {
+                let size = Size { width, height };
+                let mut window = shown(path, size, false);
+                let mut whole = shown(path, size, true);
+                let lines = whole.state_mut::<ViewState>().unwrap().area().source_lines;
+                let mut partial = 0;
+                for (method, params) in steps(lines) {
+                    let what = format!("{path} {width}x{height}: {method} {params}");
+                    let got = window.dispatch(method, params.clone()).ok();
+                    let want = whole.dispatch(method, params).ok();
+                    assert_eq!(got, want, "{what}");
+                    let got = window.dispatch("view.info", json!({})).unwrap();
+                    let want = whole.dispatch("view.info", json!({})).unwrap();
+                    assert_eq!(got, want, "{what}: view.info");
+                    let got = window.dispatch("view.cursor", json!({})).unwrap();
+                    let want = whole.dispatch("view.cursor", json!({})).unwrap();
+                    assert_eq!(got, want, "{what}: view.cursor");
+                    let area = window.state_mut::<ViewState>().unwrap().area();
+                    assert!(area.windowed, "{what}: a window");
+                    let blocks = area.window.len();
+                    assert!(
+                        blocks <= 10 * usize::from(height),
+                        "{what}: {blocks} blocks"
+                    );
+                    partial += usize::from(blocks < area.blocks);
+                }
+                assert!(
+                    partial > 0 || path.starts_with("fixtures"),
+                    "{path} {width}x{height}: a window smaller than the document"
+                );
+            }
+        }
+    }
+}

@@ -137,6 +137,7 @@ impl FrontEnd for Client {
         report_view(session);
         crate::breadcrumbs::refresh(session);
         crate::column::leave_unfocused(session);
+        view_of(session).reconcile();
         // Hints sit on top of the pane layer's entry, which pops only its
         // own: lift them off while the panes sync, put them back after.
         crate::external::release(session);
@@ -167,6 +168,7 @@ impl FrontEnd for Client {
     fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()> {
         let mouse = self.mouse();
         let view = view_of(session);
+        view.reconcile();
         view.set_mouse(mouse);
         if let Some(background) = self.background_change() {
             view.set_background(background);

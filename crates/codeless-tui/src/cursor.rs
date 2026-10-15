@@ -22,7 +22,6 @@ use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry,
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::motion::first_layout_line;
 use crate::view::ViewState;
 
 #[derive(Deserialize, JsonSchema)]
@@ -87,8 +86,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                         shown.reveal_cursor(rows, 0);
                     }
                     None => {
-                        shown.cursor = first_layout_line(&shown.layout, line);
-                        view.reveal_cursor(rows);
+                        let top = shown.global_top();
+                        let cursor = shown.locate(line);
+                        let margin = view.effective_margin(rows);
+                        view.active_mut().reveal_at(top, cursor, rows, margin);
                     }
                 }
             }
@@ -96,7 +97,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let place = shown.column_place();
             Ok::<_, Error>(CursorResult {
                 line: shown.current_line(),
-                index: shown.cursor,
+                index: shown.global_cursor(),
                 col: place.map(|place| place.col),
                 offset: place.map(|place| place.offset),
             })

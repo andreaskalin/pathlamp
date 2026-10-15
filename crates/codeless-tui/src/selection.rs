@@ -574,6 +574,7 @@ pub(crate) fn shown(view: &mut ViewState) -> Result<&mut DocView, Error> {
     if area.text.is_none() {
         return Err(no_document());
     }
+    area.widen();
     Ok(area)
 }
 
