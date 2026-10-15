@@ -103,6 +103,7 @@ mod builder;
 mod code;
 mod fallback;
 mod heading;
+mod heights;
 mod inline;
 mod list;
 mod map;
@@ -115,6 +116,7 @@ mod tokens;
 mod wrap;
 
 pub use code::code_lines;
+pub use heights::{BlockHeight, Heights, heights, heights_blocks};
 pub use map::{Cell, LineUnit, PositionMap};
 pub use plain::{plain_lines, render_plain};
 pub use table::TALL_ROW;
