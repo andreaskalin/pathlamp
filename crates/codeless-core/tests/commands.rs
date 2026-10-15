@@ -48,6 +48,7 @@ fn every_command_is_registered_once_in_the_session() {
             "doc.open",
             "doc.outline",
             "doc.parse",
+            "doc.reload",
             "doc.text",
             "events.subscribe",
             "events.unsubscribe",

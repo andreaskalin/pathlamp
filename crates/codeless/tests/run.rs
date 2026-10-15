@@ -372,6 +372,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "doc.open",
             "doc.outline",
             "doc.parse",
+            "doc.reload",
             "doc.text",
             "events.subscribe",
             "events.unsubscribe",

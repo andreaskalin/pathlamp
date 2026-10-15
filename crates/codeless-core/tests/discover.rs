@@ -65,6 +65,7 @@ fn methods_are_every_command_sorted_by_name() {
             "doc.open",
             "doc.outline",
             "doc.parse",
+            "doc.reload",
             "doc.text",
             "events.subscribe",
             "events.unsubscribe",
