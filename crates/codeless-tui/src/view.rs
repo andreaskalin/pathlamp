@@ -1247,7 +1247,9 @@ pub(crate) fn reweave(session: &mut Session) {
     let view = view_state(session);
     let glyphs = view.glyphs;
     let rows = view.active_rows().ok();
-    let before = (view.area.layout.lines.len(), view.area.window.clone());
+    // The whole document's layout lines: a window measures them all,
+    // as the whole layout counted them before there were windows.
+    let before = view.area.lines_upto(usize::MAX);
     let (top, cursor) = (view.area.global_top(), view.area.global_cursor());
     let hscroll = view.area.hscroll;
     let position = view.area.position();
@@ -1255,11 +1257,16 @@ pub(crate) fn reweave(session: &mut Session) {
     show_document!(view.area, document, glyphs);
     view.relayout();
     let shown = &mut view.area;
+    if focus.is_some() {
+        // A focused link keeps the whole layout (the wide-window rule),
+        // where it is found again however far the view is from it.
+        shown.widen();
+    }
     shown.focus = focus.filter(|id| {
         let mut runs = shown.layout.lines.iter().flat_map(|line| line.runs.iter());
         runs.any(|run| run.link.as_ref() == Some(id))
     });
-    if (shown.layout.lines.len(), shown.window.clone()) == before {
+    if shown.lines_upto(usize::MAX) == before {
         shown.place(top, cursor);
     } else if let (Some(rows), Some(position)) = (rows, position) {
         shown.show_line(position.line, Some(position.top_line), rows);
