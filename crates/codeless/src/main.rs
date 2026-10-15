@@ -2,7 +2,7 @@
 //! which runs commands in a transient core and exits, `codeless caps`
 //! `codeless render` and `codeless serve --headless`.
 
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -28,11 +28,7 @@ mod viewer;
 
 /// A read-only terminal viewer and navigator for markdown and source code.
 #[derive(Parser)]
-#[command(
-    name = "codeless",
-    subcommand_precedence_over_arg = true,
-    arg_required_else_help = true
-)]
+#[command(name = "codeless", subcommand_precedence_over_arg = true)]
 struct Cli {
     /// Do not query the terminal; rely on the environment and overrides.
     #[arg(long, global = true)]
@@ -89,7 +85,10 @@ struct Cli {
     /// before or after FILE, or `FILE:LINE[:COL]`. A name that starts
     /// with a plus is given as `./+name`. Where there is no terminal to
     /// draw on (output piped or redirected, or TERM=dumb) this is
-    /// `codeless render FILE`, and the place is ignored.
+    /// `codeless render FILE`, and the place is ignored. `-` is the
+    /// document on standard input, and so is no FILE with standard
+    /// input not a terminal; a document from standard input cannot be
+    /// reloaded.
     #[arg(value_name = "[+LINE | +/PATTERN] FILE[:LINE[:COL]]")]
     file: Vec<String>,
 }
@@ -201,8 +200,10 @@ Exit status:
 #[derive(clap::Args)]
 struct RenderArgs {
     /// The file or directory to render; markdown is recognised as by
-    /// `doc.parse`, any other file is shown as text.
-    file: String,
+    /// `doc.parse`, any other file is shown as text. `-`, or no FILE
+    /// with standard input not a terminal, is the document on standard
+    /// input.
+    file: Option<String>,
     /// Columns to lay out for.
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
     width: Option<u16>,
@@ -303,7 +304,7 @@ fn main() -> ExitCode {
         (Some(Mode::Render(args)), _) => render_command(args, glyphs, color),
         (Some(Mode::Serve(args)), _) => serve::run(args.session, args.size.0),
         (Some(Mode::Ctl(args)), _) => ctl::run(args),
-        (None, args) => match opening::parse(&args) {
+        (None, args) => match opening::parse(&args, io::stdin().is_terminal()) {
             Ok(request) => view(
                 request.locate(&mut Session::new()),
                 viewer::Socket::new(no_socket, session),
@@ -319,7 +320,14 @@ fn main() -> ExitCode {
 /// `codeless render FILE`.
 fn render_command(args: RenderArgs, glyphs: Option<GlyphSet>, color: ColorMode) -> io::Result<i32> {
     let width = render::resolve_width(args.width.map(usize::from));
-    print_rendered(&args.file, width, requested_glyphs(glyphs), color)
+    let file = match args.file {
+        Some(file) => file,
+        None if io::stdin().is_terminal() => {
+            return usage_error("a FILE is required");
+        }
+        None => opening::STDIN.to_owned(),
+    };
+    print_rendered(&file, width, requested_glyphs(glyphs), color)
 }
 
 /// `codeless FILE`, with no subcommand: the viewer on a terminal, the

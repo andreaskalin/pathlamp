@@ -138,3 +138,39 @@ Checked against `main` at `96a4297`.
   merge rebases).
 * **Model:** sonnet.
 * **Points:** 3.
+
+## As built
+
+* `commands/doc.rs`: `read_as_declared` is the one source function for
+  `parse`, `read` (so `doc.text` and search) and `load`: `-` reads
+  standard input to its end (a second read in the same process is
+  empty; no `.editorconfig` applies); a path that is a character or a
+  block device is `1003 doc.unreadable`, "is a device", checked with one
+  `stat` before the read. A FIFO and a socket are read as a file is.
+  The old `parse_bytes` and the stdin branch of `load` are gone; `load`
+  goes through `parse`.
+* The device check needs the FIFO to be told apart from a character
+  device, which `std` does only through `FileTypeExt` (unix), so the
+  check is `codeless_platform::fs::is_device` (new module; always false
+  on Windows). The story's "no `cfg(unix)`" was not possible.
+* `opening::parse` takes whether stdin is a terminal: no FILE and stdin
+  not a terminal is `-`; with a terminal it is the usage error "a FILE
+  is required". `-` is not split at a `:LINE` suffix. `render` takes an
+  optional FILE the same way. clap's `arg_required_else_help` was
+  removed (it printed help for a bare `codeless` whatever stdin was), so
+  a bare `codeless` on a terminal is now the usage error with a pointer
+  to `--help` instead of the help text; the exit status is 2 as before.
+* Tests: `crates/codeless-core/tests/devices.rs`,
+  `crates/codeless/tests/stdin_input.rs` (black box and one PTY test),
+  unit tests in `opening.rs` and `codeless-platform/src/fs.rs`. They use
+  `/dev/null` for the device refusal: it is a character device that ends
+  at once, so a build without the check fails the test instead of
+  reading `/dev/zero` until memory is gone (the first run of the red
+  tests against `/dev/zero` was killed by the kernel). `/dev/zero` and
+  `/dev/urandom` take the same path.
+* The `doc.reload` refusal criterion is not done here: `doc.reload` is
+  not in this branch. It is a test and a check in reload's story, which
+  must refuse a document keyed `-`. Note that the criterion names `1003
+  doc.not_a_file`, while the device refusal is `1003 doc.unreadable`;
+  the error-kind name `doc.not_a_file` is not in `docs/command-api.md`
+  as far as this story could tell, so reload decides it.

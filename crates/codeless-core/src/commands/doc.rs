@@ -201,7 +201,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Parses a file into a document: its text and a tree of blocks. \
              Markdown files (by extension, or by content when the file has \
              no extension) get kind `markdown` and their block tree; any \
-             other file is kind `text` and gets one `line` block per line.",
+             other file is kind `text` and gets one `line` block per line. \
+             The path `-` is standard input, read to its end once and \
+             sniffed by content, as a file with no extension is; it \
+             cannot be reloaded. A character or block device is refused \
+             with `1003 doc.unreadable`; a FIFO is read as a file is.",
         ),
         |context: &mut Context<'_, Open>, p: ParseParams| {
             let threshold = long_line_threshold(context);
@@ -478,13 +482,6 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
     };
     match open.get(&key) {
         Some(existing) => Ok(existing.clone()),
-        None if key == STDIN => {
-            let mut bytes = Vec::new();
-            io::Read::read_to_end(&mut io::stdin(), &mut bytes).map_err(|e| {
-                Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
-            })?;
-            Ok(parse_bytes(&key, &bytes, threshold))
-        }
         None => parse(&key, threshold),
     }
 }
@@ -735,8 +732,9 @@ pub(super) fn resolve_lenient(path: &str) -> String {
     resolve(path).unwrap_or_else(|_| path.to_string())
 }
 
-/// Reads and decodes a file. Missing is `1001 doc.not_found`; present
-/// but unreadable (a directory, no permission) is `1003 doc.unreadable`.
+/// Reads and decodes a file, or standard input for `-`. Missing is
+/// `1001 doc.not_found`; present but unreadable (a directory, no
+/// permission, a device) is `1003 doc.unreadable`.
 pub(super) fn read(path: &str) -> Result<TextStore, Error> {
     read_as_declared(path).map(|(text, _)| text)
 }
@@ -745,8 +743,19 @@ pub(super) fn read(path: &str) -> Result<TextStore, Error> {
 /// ISO 8859-1 under `charset = latin1`, lossy UTF-8 otherwise. Also
 /// returns the tab width the `.editorconfig` gives the file. The
 /// `.editorconfig` files are read again on every call. The errors are
-/// those of [`read`].
+/// those of [`read`]. Standard input is read to its end, once: a
+/// second read finds it empty, as `cat -` does; no `.editorconfig`
+/// applies to it.
 fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
+    if path == STDIN {
+        let mut bytes = Vec::new();
+        io::Read::read_to_end(&mut io::stdin(), &mut bytes).map_err(|e| {
+            Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
+                .with_data("path", path.into())
+        })?;
+        return Ok((TextStore::from_bytes(&bytes), None));
+    }
+    refuse_device(path)?;
     let bytes = std::fs::read(path).map_err(|e| io_error(path, &e))?;
     let declared = codeless_fs::editorconfig(std::path::Path::new(path));
     let text = if declared.latin1 {
@@ -755,6 +764,20 @@ fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
         TextStore::from_bytes(&bytes)
     };
     Ok((text, declared.tab_width))
+}
+
+/// `1003 doc.unreadable` if `path`, symlinks followed, is a character
+/// or a block device: reading it may never end. A path that cannot be
+/// examined is left to the read, which reports it.
+fn refuse_device(path: &str) -> Result<(), Error> {
+    match std::fs::metadata(path) {
+        Ok(metadata) if codeless_platform::fs::is_device(&metadata) => Err(Error::not_permitted(
+            "doc.unreadable",
+            format!("cannot read `{path}`: is a device"),
+        )
+        .with_data("path", path.into())),
+        _ => Ok(()),
+    }
 }
 
 fn io_error(path: &str, e: &io::Error) -> Error {
@@ -785,12 +808,6 @@ pub(super) fn parse(path: &str, threshold: usize) -> Result<Document, Error> {
     let mut document = parse_text(path, text, threshold);
     document.tab_width = tab_width;
     Ok(document)
-}
-
-/// Parses bytes that are no file (standard input): no `.editorconfig`
-/// applies to them.
-fn parse_bytes(path: &str, bytes: &[u8], threshold: usize) -> Document {
-    parse_text(path, TextStore::from_bytes(bytes), threshold)
 }
 
 fn parse_text(path: &str, text: TextStore, threshold: usize) -> Document {

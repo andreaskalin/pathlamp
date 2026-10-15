@@ -6,6 +6,9 @@ use std::path::Path;
 use codeless_core::Session;
 use serde_json::json;
 
+/// The path standing for standard input.
+pub const STDIN: &str = "-";
+
 /// A place to open at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
@@ -32,12 +35,13 @@ pub struct Opening {
 }
 
 /// Tells the positional arguments apart: at most one `+N` or `+/PATTERN`,
-/// before or after the one FILE.
+/// before or after the one FILE. With no FILE and standard input not a
+/// terminal (`stdin_is_terminal` false) the FILE is `-`, standard input.
 ///
 /// # Errors
 ///
 /// The usage error, as a message.
-pub fn parse(args: &[String]) -> Result<Request, String> {
+pub fn parse(args: &[String], stdin_is_terminal: bool) -> Result<Request, String> {
     let mut file = None;
     let mut plus = None;
     for arg in args {
@@ -54,7 +58,11 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
             }
         }
     }
-    let file = file.ok_or_else(|| "a FILE is required".to_owned())?;
+    let file = match file {
+        Some(file) => file,
+        None if stdin_is_terminal => return Err("a FILE is required".to_owned()),
+        None => STDIN.to_owned(),
+    };
     Ok(Request { file, plus })
 }
 
@@ -97,7 +105,7 @@ impl Request {
     /// `:LINE[:COL]` suffix off. The `+` argument wins over a suffix.
     pub fn locate(self, session: &mut Session) -> Opening {
         let Request { file, plus } = self;
-        let split = if Path::new(&file).exists() {
+        let split = if file == STDIN || Path::new(&file).exists() {
             None
         } else {
             suffix(session, &file)
@@ -124,7 +132,28 @@ mod tests {
     }
 
     fn request(list: &[&str]) -> Request {
-        parse(&args(list)).unwrap()
+        parse(&args(list), true).unwrap()
+    }
+
+    #[test]
+    fn no_file_is_standard_input_unless_that_is_a_terminal() {
+        assert_eq!(parse(&args(&[]), false).unwrap().file, "-");
+        let with_plus = parse(&args(&["+3"]), false).unwrap();
+        assert_eq!(with_plus.file, "-");
+        assert_eq!(with_plus.plus, Some(Target::Line { line: 3, col: 1 }));
+        assert_eq!(
+            parse(&args(&[]), true),
+            Err("a FILE is required".to_owned())
+        );
+        assert_eq!(parse(&args(&["a.rs"]), false).unwrap().file, "a.rs");
+    }
+
+    #[test]
+    fn dash_is_not_split_at_a_line_suffix() {
+        let mut session = Session::new();
+        let opening = request(&["-"]).locate(&mut session);
+        assert_eq!(opening.path, "-");
+        assert_eq!(opening.target, None);
     }
 
     #[test]
@@ -179,7 +208,7 @@ mod tests {
             &["+1"],
             &["a.rs", "b.rs"],
         ] {
-            let error = parse(&args(bad)).unwrap_err();
+            let error = parse(&args(bad), true).unwrap_err();
             assert!(!error.is_empty(), "{bad:?}");
         }
     }
