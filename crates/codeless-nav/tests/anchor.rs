@@ -90,17 +90,20 @@ fn lines_inserted_above_re_anchor_by_snippet_to_the_same_text_and_move_the_view(
 #[test]
 fn an_offset_whose_surrounding_bytes_are_unchanged_stays_by_exact_match() {
     let offset = OLD.find("anchored").unwrap();
-    let appended = format!("{OLD}\n{}\n", "far below ".repeat(10));
-    assert_eq!(moved(OLD, &appended, offset), (offset, Stage::Exact));
     assert_eq!(moved(OLD, OLD, offset), (offset, Stage::Exact));
     let long = format!(
-        "# Intro\n\n{}\n\n{}\n\n## Target\n\nthe anchored one\n",
+        "# Intro\n\n{}\n\n{}\n\n## Target\n\nthe anchored one\n\n{}\n",
         "x".repeat(80),
-        "p".repeat(70)
+        "p".repeat(70),
+        "q".repeat(70)
     );
     let replaced = long.replacen(&"x".repeat(80), &"y".repeat(80), 1);
     let offset = long.find("anchored").unwrap();
     assert_eq!(moved(&long, &replaced, offset), (offset, Stage::Exact));
+    let appended = format!("{long}far below\n");
+    assert_eq!(moved(&long, &appended, offset), (offset, Stage::Exact));
+    let near = long.replacen("anchored one\n", "anchored one\nnear\n", 1);
+    assert_eq!(moved(&long, &near, offset).1, Stage::Snippet);
 }
 
 #[test]
