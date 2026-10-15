@@ -152,9 +152,35 @@ original ones.
       long-lines' guarded test is bounded.
 - [ ] A document of one 5 MB line lays out without a unit per
       grapheme: its unit count is bounded by the number of wrapped
-      lines plus the non-linear graphemes in it.
+      lines plus twice the non-linear graphemes in it (ruled: each
+      one mid-line splits a linear stretch in two).
 - [ ] `DocView::lay_out` with line numbers on lays the document out
       once, not twice (a counting closure in a TUI test).
+
+## Ruled (orchestrator, 2026-10-15, on the red commits)
+
+* **Criterion 4's bound** is `lines + 2 × non-linear graphemes`, not
+  `lines + non-linear`: a non-linear grapheme mid-line splits a linear
+  stretch, so one line with one such grapheme needs three units. The
+  criterion above is corrected.
+* **Heap bounds** chosen by the test writer are accepted: at most 16
+  bytes kept and 24 at the peak per source byte for the 50 000-line
+  document, 16 kept for the one-line one, measured by a counting
+  allocator in `tests/map_compact.rs`. The one-line document's peak is
+  not bounded: the builder still holds a logical line's items while it
+  wraps them (a limit to note in "As built", not to fix here).
+* **The 20 s ceiling** (unoptimised) stays as a guard against a
+  pathological slowdown only, as long-lines' guarded test is.
+* **The oracle** is a frozen copy of today's `src/` under
+  `tests/map_compact/oracle/`; the implementer never edits it. It
+  compares the `Debug` text of lines, tables and code blocks, so it
+  stays while layout output is meant to be unchanged: through
+  viewport-layout. A story that changes layout output on purpose
+  (ansi-input adds `Run.style`) removes the oracle and its test file in
+  its own commit, saying so; it does not update the copy.
+* **Internal unit tests** in `src/` (for example `paragraph.rs`'s use of
+  `PositionMap::new(b.units)`) may be adapted to the new internals;
+  the tests under `tests/` and the TUI test may not change.
 
 ## Execution notes
 
