@@ -313,3 +313,127 @@ fn doc_reload_is_registered_as_a_session_command() {
         .expect("doc.reload is registered");
     assert_eq!(info.layer(), codeless_command::Layer::Session);
 }
+
+// Keeping the place: re-anchoring after a reload.
+
+/// A markdown file of twelve parts: part `n` is a heading on line
+/// `4n - 1` and a paragraph of its own on line `4n + 1`.
+fn parts() -> String {
+    let parts: String = (1..=12)
+        .map(|n| format!("## Part {n}\n\nparagraph number {n} of the file\n\n"))
+        .collect();
+    format!("# Top\n\n{parts}")
+}
+
+fn line_of(location: &Value) -> u64 {
+    location["pos"]["line"].as_u64().unwrap()
+}
+
+fn text_at(text: &str, location: &Value) -> String {
+    text.lines()
+        .nth(line_of(location) as usize - 1)
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn lines_inserted_above_keep_the_location_history_and_marks_on_the_same_text() {
+    let (mut session, a) = opened("anchor", "a.md", &parts());
+    let b = PathBuf::from(&a).with_file_name("b.md");
+    fs::write(&b, "# B\n\nother\n").unwrap();
+    let b = b.to_str().unwrap().to_owned();
+    call(&mut session, "doc.open", json!({"path": b}));
+    call(&mut session, "nav.goto", json!({"path": a, "line": 13}));
+    call(&mut session, "nav.goto", json!({"path": a, "line": 21}));
+    call(
+        &mut session,
+        "nav.update",
+        json!({"line": 21, "col": 5, "top_line": 15}),
+    );
+    call(&mut session, "mark.set", json!({"name": "a"}));
+    call(
+        &mut session,
+        "mark.set",
+        json!({"name": "B", "path": b, "line": 3}),
+    );
+    let history =
+        |session: &mut Session| call(session, "nav.history", json!({}))["entries"].clone();
+    let mark = |session: &mut Session, name: &str| call(session, "mark.get", json!({"name": name}));
+    let before = history(&mut session);
+    assert_eq!(before.as_array().unwrap().len(), 3, "{before}");
+    let old = parts();
+    let current = call(&mut session, "session.info", json!({}))["location"].clone();
+    let (mark_a, previous, global) = (
+        mark(&mut session, "a"),
+        mark(&mut session, "'"),
+        mark(&mut session, "B"),
+    );
+    assert_eq!(text_at(&old, &current), "paragraph number 5 of the file");
+    assert_eq!(text_at(&old, &previous), "paragraph number 3 of the file");
+
+    let new = format!("inserted one\ninserted two\ninserted three\n{old}");
+    fs::write(&a, &new).unwrap();
+    call(&mut session, "doc.reload", json!({"path": a}));
+
+    let location = call(&mut session, "session.info", json!({}))["location"].clone();
+    assert_eq!(location["path"], a.as_str());
+    assert_eq!(line_of(&location), 24, "{location}");
+    assert_eq!(location["pos"]["col"], 5);
+    assert_eq!(text_at(&new, &location), text_at(&old, &current));
+    assert_eq!(location["view"]["top_line"], 18, "{location}");
+    assert_eq!(location["view"]["hscroll"], current["view"]["hscroll"]);
+
+    let after = history(&mut session);
+    assert_eq!(after[0], before[0], "the entry of the other document");
+    for i in 1..3 {
+        let (was, is) = (&before[i]["location"], &after[i]["location"]);
+        assert_eq!(is["path"], a.as_str());
+        assert_eq!(line_of(is), line_of(was) + 3, "entry {i}: {after}");
+        assert_eq!(text_at(&new, is), text_at(&old, was));
+    }
+
+    let now_a = mark(&mut session, "a");
+    assert_eq!(line_of(&now_a), line_of(&mark_a) + 3);
+    assert_eq!(now_a["pos"]["col"], 5);
+    let now_previous = mark(&mut session, "'");
+    assert_eq!(line_of(&now_previous), line_of(&previous) + 3);
+    assert_eq!(text_at(&new, &now_previous), text_at(&old, &previous));
+    assert_eq!(
+        mark(&mut session, "B"),
+        global,
+        "a mark in another document"
+    );
+}
+
+#[test]
+fn deleted_text_under_a_surviving_heading_lands_on_the_heading_after_a_reload() {
+    let old = parts();
+    let (mut session, a) = opened("heading", "a.md", &old);
+    call(&mut session, "nav.update", json!({"line": 13}));
+    let new = format!(
+        "inserted\n{}",
+        old.replace("paragraph number 3 of the file", "rewritten")
+    );
+    fs::write(&a, &new).unwrap();
+    call(&mut session, "doc.reload", json!({"path": a}));
+    let location = call(&mut session, "session.info", json!({}))["location"].clone();
+    assert_eq!(text_at(&new, &location), "## Part 3", "{location}");
+    assert_eq!(location["anchor"]["heading_slug"], "part-3", "{location}");
+}
+
+#[test]
+fn a_source_document_keeps_its_place_by_snippet_after_a_reload() {
+    let old = "fn one() {\n    let a = 1;\n}\n\nfn two() {\n    let b = 2;\n}\n";
+    let (mut session, path) = opened("source", "a.rs", old);
+    assert_eq!(
+        call(&mut session, "doc.info", json!({"path": path}))["kind"],
+        "source"
+    );
+    call(&mut session, "nav.update", json!({"line": 6, "col": 9}));
+    let new = format!("// header\n// more\n{old}");
+    fs::write(&path, &new).unwrap();
+    call(&mut session, "doc.reload", json!({"path": path}));
+    let location = call(&mut session, "session.info", json!({}))["location"].clone();
+    assert_eq!(line_of(&location), 8, "{location}");
+    assert_eq!(location["pos"]["col"], 9);
+}
