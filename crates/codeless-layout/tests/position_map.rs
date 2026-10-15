@@ -245,3 +245,25 @@ fn an_ascii_first_line_before_a_tab_indent_has_its_first_cell_on_its_line() {
 fn a_trailing_newline_does_not_change_the_tab_indent_mapping() {
     assert_first_cell_on_the_same_line(" * * é\n\t\u{1b}*\n", 1);
 }
+
+#[test]
+fn a_line_of_plain_text_is_stored_as_one_unit() {
+    let l = layout(
+        &doc("abc def"),
+        80,
+        &LayoutOptions::default(),
+        Glyphs::Unicode,
+    );
+    assert_eq!(l.map.unit_count(), 1);
+}
+
+#[test]
+fn a_tab_splits_a_linear_stretch_into_three_units() {
+    let l = layout(
+        &doc("ab\tcd"),
+        80,
+        &LayoutOptions::default(),
+        Glyphs::Unicode,
+    );
+    assert_eq!(l.map.unit_count(), 3);
+}

@@ -295,9 +295,6 @@ impl PositionMap {
             let last = offset.min(e.end - 1);
             out.push(e.grapheme_at(last));
             floor = Some(floor.map_or(last, |f| f.max(last)));
-            if offset + 1 < e.end {
-                out.push(e.grapheme_at(offset + 1));
-            }
         }
         if let Some(next) = self.linear.get(idx) {
             let to = self.linear.partition_point(|e| e.start <= next.start);
