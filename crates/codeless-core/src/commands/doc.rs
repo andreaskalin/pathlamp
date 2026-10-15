@@ -223,14 +223,19 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Returns just the block list of `doc.parse` for a file, or for \
              the current document when `path` is omitted: the same blocks, \
-             without the text and metadata. The current document's blocks \
+             without the text and metadata. A file that is open gives the \
+             open document's blocks, as loaded or last reloaded, not what \
+             the file holds now. The current document's blocks \
              also have the implicit links found so far (see `doc.links`) on \
              spans of their own.",
         ),
         |context: &mut Context<'_, Open>, p: OptionalPath| {
             let threshold = long_line_threshold(context);
             let blocks = match p.path {
-                Some(path) => parse(&path, threshold)?.blocks,
+                Some(path) => match context.state_mut().get(&resolve_lenient(&path)) {
+                    Some(open_already) => open_already.blocks.clone(),
+                    None => parse(&path, threshold)?.blocks,
+                },
                 None => {
                     let found = stored_links(context);
                     let document = current(context.state_mut())?;
