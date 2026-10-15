@@ -104,10 +104,21 @@ macro_rules! show_document {
         let document = std::sync::Arc::new($document);
         let glyphs = $glyphs;
         let whole = std::sync::Arc::clone(&document);
+        #[cfg(test)]
+        let probe = $view.probe.clone();
         $view.document = Some(Box::new(move |width, options: &LayoutOptions| {
-            layout(&whole, width, options, glyphs)
+            let laid_out = layout(&whole, width, options, glyphs);
+            #[cfg(test)]
+            if let Some(probe) = &probe {
+                probe(0..whole.blocks.len());
+            }
+            laid_out
         }));
         $view.document_lines = document.text.line_count();
+        #[cfg(test)]
+        {
+            $view.blocks = document.blocks.len();
+        }
         let kind = serde_json::to_value(document.kind).unwrap_or_default();
         $view.own_tab_width = document.tab_width.map(usize::from);
         $view.source = kind == "source" || kind == "text";
@@ -162,6 +173,14 @@ macro_rules! show_document {
         ));
     }};
 }
+
+/// What the tests are told of each run of consecutive top-level blocks
+/// the layout function lays out (indices into the document's blocks):
+/// a block in a run was laid out, not reused. Set on a [`DocView`]
+/// before a document is shown, it is called by every layout of every
+/// document the view shows after.
+#[cfg(test)]
+pub(crate) type Probe = std::sync::Arc<dyn Fn(std::ops::Range<usize>) + Send + Sync>;
 
 /// One document laid out at a width: what it is, its layout, and where
 /// the reader is in it. The client has two ([`ViewState`]): the
@@ -246,6 +265,12 @@ pub(crate) struct DocView {
     /// The selection, if any ([`crate::selection`]); it ends when the
     /// view shows another document or revision.
     pub(crate) selection: Option<crate::selection::Selection>,
+    /// Told of every run of blocks laid out ([`Probe`]); for tests.
+    #[cfg(test)]
+    pub(crate) probe: Option<Probe>,
+    /// The number of top-level blocks of the document shown.
+    #[cfg(test)]
+    blocks: usize,
 }
 
 impl DocView {
@@ -488,6 +513,18 @@ impl DocView {
             .lines
             .get(self.top)
             .map_or(1, |line| line.source.start.line)
+    }
+
+    /// The window: the top-level blocks (indices into the document's
+    /// blocks, in order) whose lines [`DocView::layout`] holds, and
+    /// only theirs. Empty while nothing is laid out.
+    #[cfg(test)]
+    pub(crate) fn window(&self) -> std::ops::Range<usize> {
+        if self.layout.lines.is_empty() {
+            0..0
+        } else {
+            0..self.blocks
+        }
     }
 
     /// The source line, from 1, that the cursor's layout line starts on;

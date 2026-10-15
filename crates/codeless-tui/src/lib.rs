@@ -84,6 +84,9 @@ pub mod view;
 mod wrap;
 mod yank;
 
+#[cfg(test)]
+mod window_tests;
+
 pub use client::{Client, REDRAW_RECORD_BOUND, Redraw};
 pub use codeless_core::runtime::Turn;
 pub use front_end::{Event, EventLoop, Viewing};

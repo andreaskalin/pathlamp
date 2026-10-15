@@ -1,0 +1,169 @@
+//! The window (markdown/m5, viewport-layout): the view lays out only the
+//! top-level blocks near what it shows, not the whole document.
+//!
+//! The view is driven as the TUI tests drive it, on the virtual client,
+//! by commands and, where the story names keys, by keys. What it lays
+//! out is measured on the layout function's seam: a
+//! [`Probe`](crate::view::Probe) set on the area's view before the
+//! document is opened is told of every run of blocks laid out, from the
+//! first layout on, and [`DocView::window`](crate::view::DocView) says
+//! which blocks the view's layout holds.
+//!
+//! * `first_frame`, `jumps`, `scrolling`: a 100 000-line `text`
+//!   document ([`large`]): the first frame lays out a window of blocks,
+//!   the jumps land on their line with a window around it, and
+//!   scrolling from the top to the bottom and back lays out each block
+//!   once while it stays in the window.
+//! * `property`: any document of `line` blocks and any motions and
+//!   jumps land where the view of today lands, kept whole in `oracle`.
+//!
+//! **The bound** on the window is [`WINDOW_PER_ROW`] blocks per row of
+//! the screen. The window covers at least two screens above the top line
+//! and three below, and a block more than two screens away is dropped:
+//! with a screen of document rows that is at most two screens above,
+//! the screen and three below, six screens of lines, so six screens of
+//! blocks at most (a block has at least one line), and as much again
+//! for a slide made a screen or two at a time. Ten rows' worth per row
+//! is that with room to spare, and still a few hundred blocks against
+//! the 100 000 of the large document.
+
+mod first_frame;
+
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
+
+use codeless_core::Session;
+use codeless_layout::Glyphs;
+use codeless_term::{Caps, Overrides, detect};
+use serde_json::{Value, json};
+
+use crate::front_end::Viewing;
+use crate::{Client, Event, EventLoop, Size};
+
+/// The client of the large document: 80 columns, 24 rows, 22 of them
+/// the document's.
+const SIZE: Size = Size {
+    width: 80,
+    height: 24,
+};
+
+/// The text of source line `line` (from 1) of the large document: it
+/// names its line once, as `L<line>x`, which no other line holds, and
+/// fits in the text column beside the gutter of 100 000 lines.
+fn text_of(line: usize) -> String {
+    format!("L{line}x line {line} of the large text fixture")
+}
+
+/// The large document, without a final line break: a text file of
+/// exactly 100 000 lines. Written once per test process.
+fn large() -> PathBuf {
+    static PATH: OnceLock<PathBuf> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let text = (1..=100_000).map(text_of).collect::<Vec<_>>().join("\n");
+        temp_file("large.txt", &text)
+    })
+    .clone()
+}
+
+/// The most blocks a window may hold per row of the screen; see the
+/// module documentation.
+const WINDOW_PER_ROW: usize = 10;
+
+/// The most blocks a window may hold on a screen `height` rows high.
+fn window_bound(height: u16) -> usize {
+    WINDOW_PER_ROW * usize::from(height)
+}
+
+fn caps() -> Caps {
+    detect(
+        &|_| None,
+        &Overrides {
+            synchronized_output: Some(false),
+            ..Overrides::default()
+        },
+    )
+    .caps
+}
+
+/// A file named `name` holding `text`, in a directory of this test
+/// process.
+fn temp_file(name: &str, text: &str) -> PathBuf {
+    static FILES: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("codeless-tui-window-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("{}-{name}", FILES.fetch_add(1, Ordering::Relaxed)));
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+/// The runs of blocks the area's view laid out, in the order it laid
+/// them out.
+#[derive(Clone, Default)]
+struct Runs(Arc<Mutex<Vec<Range<usize>>>>);
+
+impl Runs {
+    /// The runs laid out since the last call.
+    fn take(&self) -> Vec<Range<usize>> {
+        std::mem::take(&mut *self.0.lock().unwrap())
+    }
+}
+
+/// A virtual client of `size` showing the file at `path`, with line
+/// numbers when `numbered`; its area's view tells the returned runs of
+/// every block it lays out, from the first layout on. The first frame
+/// is drawn.
+fn viewing(path: &Path, size: Size, numbered: bool) -> (EventLoop, Runs) {
+    let mut session = Session::with_extensions(&[crate::register]);
+    if numbered {
+        session
+            .dispatch("config.toggle", json!({"name": "view.line_numbers"}))
+            .unwrap();
+    }
+    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
+    let runs = Runs::default();
+    let told = runs.clone();
+    event_loop.view_mut().area_mut().probe = Some(Arc::new(move |run| {
+        told.0.lock().unwrap().push(run);
+    }));
+    event_loop
+        .open(path.to_str().unwrap(), Glyphs::Unicode)
+        .unwrap();
+    event_loop.draw().unwrap();
+    (event_loop, runs)
+}
+
+/// Dispatches `method` through the loop, as a client's command, and
+/// runs turns until it is answered.
+fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
+    let (reply, answer) = mpsc::channel();
+    event_loop
+        .sender()
+        .send(Event::Command {
+            method: method.into(),
+            params,
+            reply: Some(reply),
+        })
+        .unwrap();
+    loop {
+        event_loop.turn().unwrap();
+        if let Ok(result) = answer.try_recv() {
+            return result.map_err(|error| serde_json::to_value(error).unwrap());
+        }
+    }
+}
+
+fn ok(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
+    dispatch(event_loop, method, params).unwrap_or_else(|error| panic!("{method} {error}"))
+}
+
+/// The screen as text, one string per row.
+fn rows(event_loop: &mut EventLoop) -> Vec<String> {
+    ok(event_loop, "view.render", json!({}))["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row.as_str().unwrap().to_owned())
+        .collect()
+}
