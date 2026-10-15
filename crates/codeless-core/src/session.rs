@@ -184,13 +184,19 @@ impl Session {
     }
 
     /// Sets what the file watcher calls, from its own thread, with the
-    /// path of an open document that changed on disk. Without one,
-    /// nothing is watched.
-    pub fn set_change_poster(&mut self, poster: impl Fn(String) + Send + 'static) {
+    /// path of an open document that changed on disk, or `-` when more of
+    /// standard input has arrived. Without one, nothing is watched and
+    /// standard input is read to its end.
+    pub fn set_change_poster(&mut self, poster: impl Fn(String) + Send + Sync + 'static) {
+        let poster: crate::stream::Poster = std::sync::Arc::new(poster);
+        self.registry
+            .state_mut::<crate::stream::Stream>()
+            .expect("the stream slot is inserted at registration")
+            .set_poster(std::sync::Arc::clone(&poster));
         self.registry
             .state_mut::<Watch>()
             .expect("the watch slot is inserted at registration")
-            .set_poster(Box::new(poster));
+            .set_poster(poster);
         self.sync_watch();
     }
 

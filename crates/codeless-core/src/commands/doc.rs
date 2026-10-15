@@ -21,6 +21,7 @@ use crate::config_files::ConfigLoad;
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Jobs, State};
 use crate::links::{self, Known, Links};
+use crate::stream::Stream;
 use crate::symbols::Outline;
 use crate::watch::{self, Watch};
 
@@ -195,6 +196,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Highlights::new(bus.clone()))?;
     registry.insert_state(Links::default())?;
     registry.insert_state(Watch::default())?;
+    registry.insert_state(Stream::default())?;
     registry.register_with_context(
         CommandSpec::new(
             "doc.parse",
@@ -397,12 +399,20 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let bus = bus.clone();
             move |context: &mut Context<'_, Open>, p: OpenParams| {
                 let threshold = long_line_threshold(context);
+                let streamed = if p.path == STDIN && context.state_mut().get(STDIN).is_none() {
+                    stream_document(context, threshold)?
+                } else {
+                    None
+                };
                 let open = context.state_mut();
                 if p.path != STDIN && std::path::Path::new(&p.path).is_dir() {
                     let document = super::dir::open_path(open, &bus, &p.path)?;
                     return Ok(DocInfo::of(&document));
                 }
-                let document = load(open, threshold, &p.path)?;
+                let document = match streamed {
+                    Some(document) => document,
+                    None => load(open, threshold, &p.path)?,
+                };
                 let info = DocInfo::of(open.open(document));
                 open.seed_history();
                 bus.publish("doc.opened", json!({"path": info.path}));
@@ -426,17 +436,23 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `doc.reloaded` with the path and the new revision. A file that \
              cannot be read leaves the document as it was and reports the \
              error of `doc.open`. `-`, and a directory, results or help \
-             document, have no file: 1003 `doc.not_a_file`. The file \
-             watcher posts this command when an open file changes.",
+             document, have no file: 1003 `doc.not_a_file`. `-` is standard \
+             input: while a stream of it is open (`doc.open` of `-` in a \
+             session that reads it as it arrives) this takes what has \
+             arrived since, and does nothing, publishes nothing, when \
+             nothing has; with no stream open it is 1003 `doc.not_a_file`. \
+             The file watcher posts this command when an open file \
+             changes, and the reader of standard input when more of it \
+             has arrived.",
         ),
         {
             let bus = bus.clone();
             move |context: &mut Context<'_, Open>, p: OptionalPath| {
                 let threshold = long_line_threshold(context);
-                let open = context.state_mut();
                 if p.path.as_deref() == Some(STDIN) {
-                    return Err(not_a_file(STDIN));
+                    return reload_stdin(context, threshold, &bus);
                 }
+                let open = context.state_mut();
                 let path = match p.path {
                     Some(path) => resolve_lenient(&path),
                     None => current(open)?.path.clone(),
@@ -446,19 +462,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     return Err(not_a_file(&path));
                 }
                 let document = parse(&path, threshold)?;
-                let old_headings = old_headings(context, &path);
-                let new_headings = markdown_headings(&document);
-                let info = DocInfo::of(
-                    context
-                        .state_mut()
-                        .reload(document, &old_headings, &new_headings)
-                        .ok_or_else(|| not_open(&path))?,
-                );
-                bus.publish(
-                    "doc.reloaded",
-                    json!({"path": info.path, "revision": info.revision}),
-                );
-                Ok(info)
+                replace(context, &bus, document)
             }
         },
     )?;
@@ -525,6 +529,86 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 
 /// The path standing for standard input.
 const STDIN: &str = "-";
+
+/// Replaces the open document of `document`'s path by it, one revision
+/// higher, re-anchoring what points into it, and publishes
+/// `doc.reloaded`.
+fn replace(
+    context: &mut Context<'_, Open>,
+    bus: &codeless_command::Bus,
+    document: Document,
+) -> Result<DocInfo, Error> {
+    let path = document.path.clone();
+    let old_headings = old_headings(context, &path);
+    let new_headings = markdown_headings(&document);
+    let info = DocInfo::of(
+        context
+            .state_mut()
+            .reload(document, &old_headings, &new_headings)
+            .ok_or_else(|| not_open(&path))?,
+    );
+    bus.publish(
+        "doc.reloaded",
+        json!({"path": info.path, "revision": info.revision}),
+    );
+    Ok(info)
+}
+
+/// The document of standard input for `doc.open path=-` in a session
+/// with a change poster: the first chunk of a new stream, or what an
+/// open stream shows now. `None` when the session reads to the end.
+fn stream_document(
+    context: &mut Context<'_, Open>,
+    threshold: usize,
+) -> Result<Option<Document>, Error> {
+    let Some(stream) = context.other_state::<Stream>() else {
+        return Ok(None);
+    };
+    if stream.should_start() {
+        let text = stream.start().map_err(|e| {
+            Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
+                .with_data("path", STDIN.into())
+        })?;
+        let document = parse_text(STDIN, text, threshold);
+        stream.set_kind(document.kind);
+        return Ok(Some(document));
+    }
+    Ok(stream
+        .shown()
+        .map(|shown| parse_as(shown.kind, STDIN, shown.text, threshold)))
+}
+
+/// `doc.reload path=-`: takes what has arrived on an open stream.
+fn reload_stdin(
+    context: &mut Context<'_, Open>,
+    threshold: usize,
+    bus: &codeless_command::Bus,
+) -> Result<DocInfo, Error> {
+    if !context
+        .other_state::<Stream>()
+        .is_some_and(|stream| stream.is_open())
+    {
+        return Err(not_a_file(STDIN));
+    }
+    if context.state_mut().get(STDIN).is_none() {
+        return Err(not_open(STDIN));
+    }
+    let taken = context
+        .other_state::<Stream>()
+        .and_then(|stream| stream.take());
+    match taken {
+        Some(taken) => replace(
+            context,
+            bus,
+            parse_as(taken.kind, STDIN, taken.text, threshold),
+        ),
+        None => context
+            .state_mut()
+            .get(STDIN)
+            .map(DocInfo::of)
+            .ok_or_else(|| not_open(STDIN)),
+    }
+}
 
 /// The document `path` names, as `doc.open` keys it: the open one if
 /// its resolved path is open, else read from disk (or standard input
@@ -915,6 +999,15 @@ pub(super) fn parse(path: &str, threshold: usize) -> Result<Document, Error> {
     let mut document = parse_text(path, text, threshold);
     document.tab_width = tab_width;
     Ok(document)
+}
+
+/// Parses `text` as a document of `kind`, which was found already.
+fn parse_as(kind: DocumentKind, path: &str, text: TextStore, threshold: usize) -> Document {
+    match kind {
+        DocumentKind::Markdown => codeless_markdown::parse(path, text),
+        DocumentKind::Source => codeless_source::parse(path, text, threshold),
+        _ => Document::from_text(path, text),
+    }
 }
 
 fn parse_text(path: &str, text: TextStore, threshold: usize) -> Document {

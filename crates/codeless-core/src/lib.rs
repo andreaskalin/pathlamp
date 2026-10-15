@@ -15,6 +15,7 @@ pub mod jobs;
 mod links;
 pub mod runtime;
 mod session;
+mod stream;
 mod symbols;
 mod watch;
 pub mod wire;

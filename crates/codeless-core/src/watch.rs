@@ -21,7 +21,7 @@ use codeless_fs::Watcher;
 use codeless_model::DocumentKind;
 
 /// What is called with the path of a changed document.
-type Poster = Box<dyn Fn(String) + Send>;
+type Poster = crate::stream::Poster;
 
 /// The file watcher of a session.
 #[derive(Default)]
