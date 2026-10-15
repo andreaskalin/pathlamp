@@ -6,7 +6,7 @@ use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use codeless_command::MAX_REQUEST_LINE;
 use codeless_core::Session;
 use codeless_core::jobs::handle_job;
@@ -304,6 +304,7 @@ fn main() -> ExitCode {
         (Some(Mode::Render(args)), _) => render_command(args, glyphs, color),
         (Some(Mode::Serve(args)), _) => serve::run(args.session, args.size.0),
         (Some(Mode::Ctl(args)), _) => ctl::run(args),
+        (None, args) if args.is_empty() && io::stdin().is_terminal() => missing_file_help(),
         (None, args) => match opening::parse(&args, io::stdin().is_terminal()) {
             Ok(request) => view(
                 request.locate(&mut Session::new()),
@@ -470,6 +471,14 @@ fn caps() -> io::Result<i32> {
 }
 
 /// A usage error of the viewer, on stderr; status 2.
+/// A bare `codeless` with a terminal on standard input: the help, on
+/// standard error, and the usage error status.
+fn missing_file_help() -> io::Result<i32> {
+    let help = Cli::command().render_help().to_string();
+    write_text(&mut io::stderr(), &sanitise(&help))?;
+    Ok(USAGE_ERROR)
+}
+
 fn usage_error(message: &str) -> io::Result<i32> {
     let text = format!("codeless: {message}\nFor more information, try 'codeless --help'.\n");
     write_text(&mut io::stderr(), &sanitise(&text))?;

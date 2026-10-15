@@ -117,8 +117,7 @@ Checked against `main` at `96a4297`.
       terminal on stdin it is still the usage error.
 - [ ] Calling `doc.reload` on a stdin-sourced document returns
       `1003 doc.not_a_file` rather than panicking or silently doing
-      nothing (with reload's command; until it is merged, the test is
-      written against the error and sits in reload's test file).
+      nothing (moved to reload, 2026-10-15: reload.md has it).
 - [ ] Opening a character device (`codeless /dev/zero`, `doc.open
       path=/dev/urandom`, `doc.parse`) is refused with `1003
       doc.unreadable` instead of reading without end; a FIFO and `-`
@@ -157,9 +156,9 @@ Checked against `main` at `96a4297`.
   not a terminal is `-`; with a terminal it is the usage error "a FILE
   is required". `-` is not split at a `:LINE` suffix. `render` takes an
   optional FILE the same way. clap's `arg_required_else_help` was
-  removed (it printed help for a bare `codeless` whatever stdin was), so
-  a bare `codeless` on a terminal is now the usage error with a pointer
-  to `--help` instead of the help text; the exit status is 2 as before.
+  removed (it printed help for a bare `codeless` whatever stdin was);
+  a bare `codeless` with a terminal on stdin still prints the help on
+  stderr and exits 2, now printed by `missing_file_help`.
 * Tests: `crates/codeless-core/tests/devices.rs`,
   `crates/codeless/tests/stdin_input.rs` (black box and one PTY test),
   unit tests in `opening.rs` and `codeless-platform/src/fs.rs`. They use
@@ -168,9 +167,6 @@ Checked against `main` at `96a4297`.
   reading `/dev/zero` until memory is gone (the first run of the red
   tests against `/dev/zero` was killed by the kernel). `/dev/zero` and
   `/dev/urandom` take the same path.
-* The `doc.reload` refusal criterion is not done here: `doc.reload` is
-  not in this branch. It is a test and a check in reload's story, which
-  must refuse a document keyed `-`. Note that the criterion names `1003
-  doc.not_a_file`, while the device refusal is `1003 doc.unreadable`;
-  the error-kind name `doc.not_a_file` is not in `docs/command-api.md`
-  as far as this story could tell, so reload decides it.
+* The `doc.reload` refusal criterion moved to the reload story
+  (reload.md, 2026-10-15); it is not done here. Reload names the error
+  kind (`doc.not_a_file` is not in `docs/command-api.md`).
