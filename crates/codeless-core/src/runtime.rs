@@ -38,7 +38,7 @@ use std::time::Instant;
 
 use codeless_command::Error;
 use codeless_keymap::Key;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::wire;
 use crate::{Ran, Session};
@@ -183,6 +183,15 @@ impl<F: FrontEnd> Runtime<F> {
         session.set_job_waker(move || {
             // A worker that outlives the loop has nobody to tell.
             let _ = waker.send(Event::JobFinished);
+        });
+        let changes = sender.clone();
+        session.set_change_poster(move |path| {
+            // The watcher outliving the loop has nobody to tell either.
+            let _ = changes.send(Event::Command {
+                method: "doc.reload".to_owned(),
+                params: json!({"path": path}),
+                reply: None,
+            });
         });
         Runtime {
             session,

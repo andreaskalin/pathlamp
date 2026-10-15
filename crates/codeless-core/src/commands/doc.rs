@@ -22,6 +22,7 @@ use crate::highlight::Highlights;
 use crate::jobs::{Jobs, State};
 use crate::links::{self, Known, Links};
 use crate::symbols::Outline;
+use crate::watch::{self, Watch};
 
 #[derive(Deserialize, JsonSchema)]
 struct ParseParams {
@@ -193,6 +194,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Open::default())?;
     registry.insert_state(Highlights::new(bus.clone()))?;
     registry.insert_state(Links::default())?;
+    registry.insert_state(Watch::default())?;
     registry.register_with_context(
         CommandSpec::new(
             "doc.parse",
@@ -398,7 +400,53 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 let document = load(open, threshold, &p.path)?;
                 let info = DocInfo::of(open.open(document));
                 open.seed_history();
+                let kind = info.kind;
+                if let Some(watch) = context.other_state::<Watch>() {
+                    watch.watch(&info.path, kind);
+                }
                 bus.publish("doc.opened", json!({"path": info.path}));
+                Ok(info)
+            }
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "doc.reload",
+            Layer::Session,
+            Stability::Unstable,
+            "Reads an open document's file again and replaces the document \
+             with the result, one revision higher; without `path`, the \
+             current one. The kind and the tab width are detected again. \
+             The current location keeps its line (the last line when the \
+             file got shorter). Returns the document's info and publishes \
+             `doc.reloaded` with the path and the new revision. A file that \
+             cannot be read leaves the document as it was and reports the \
+             error of `doc.open`. `-`, and a directory, results or help \
+             document, have no file: 1003 `doc.not_a_file`. The file \
+             watcher posts this command when an open file changes.",
+        ),
+        {
+            let bus = bus.clone();
+            move |context: &mut Context<'_, Open>, p: OptionalPath| {
+                let threshold = long_line_threshold(context);
+                let open = context.state_mut();
+                if p.path.as_deref() == Some(STDIN) {
+                    return Err(not_a_file(STDIN));
+                }
+                let path = match p.path {
+                    Some(path) => resolve_lenient(&path),
+                    None => current(open)?.path.clone(),
+                };
+                let kind = open.get(&path).ok_or_else(|| not_open(&path))?.kind;
+                if !watch::has_file(&path, kind) {
+                    return Err(not_a_file(&path));
+                }
+                let document = parse(&path, threshold)?;
+                let info = DocInfo::of(open.reload(document).ok_or_else(|| not_open(&path))?);
+                bus.publish(
+                    "doc.reloaded",
+                    json!({"path": info.path, "revision": info.revision}),
+                );
                 Ok(info)
             }
         },
@@ -421,6 +469,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 None => current(open)?.path.clone(),
             };
             if open.close(&path) {
+                if let Some(watch) = context.other_state::<Watch>() {
+                    watch.unwatch(&path);
+                }
                 cancel_highlighting(context, &path);
                 cancel_detection(context, &path);
                 bus.publish("doc.closed", json!({"path": path}));
@@ -548,6 +599,11 @@ fn definitions_as_headings(outline: Outline) -> OutlineResult {
 pub(super) fn current(open: &Open) -> Result<&Document, Error> {
     open.current()
         .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))
+}
+
+fn not_a_file(path: &str) -> Error {
+    Error::not_permitted("doc.not_a_file", format!("`{path}` is not a file on disk"))
+        .with_data("path", path.into())
 }
 
 fn not_open(path: &str) -> Error {

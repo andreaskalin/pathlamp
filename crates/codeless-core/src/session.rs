@@ -20,6 +20,7 @@ use crate::highlight;
 use crate::index::Indexing;
 use crate::jobs::{Handle, Jobs};
 use crate::links::Links;
+use crate::watch::Watch;
 
 /// A core instance. `codeless run` builds one per process and drops it
 /// on exit; nothing in it outlives the process.
@@ -180,7 +181,23 @@ impl Session {
     /// path of an open document that changed on disk. Without one,
     /// nothing is watched.
     pub fn set_change_poster(&mut self, poster: impl Fn(String) + Send + 'static) {
-        let _ = poster;
+        self.registry
+            .state_mut::<Watch>()
+            .expect("the watch slot is inserted at registration")
+            .set_poster(Box::new(poster));
+        let opened: Vec<(String, DocumentKind)> = self
+            .open()
+            .documents()
+            .iter()
+            .map(|d| (d.path.clone(), d.kind))
+            .collect();
+        let watch = self
+            .registry
+            .state_mut::<Watch>()
+            .expect("the watch slot is inserted at registration");
+        for (path, kind) in opened {
+            watch.watch(&path, kind);
+        }
     }
 
     /// Applies the outcomes of the jobs whose workers have finished, and

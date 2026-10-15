@@ -185,6 +185,32 @@ impl Open {
         self.move_to(Location { pos, ..location });
     }
 
+    /// Replaces the open document that has `document`'s path by
+    /// `document` in place, one revision higher than it was: what
+    /// `doc.reload` does. When it is the current document the location
+    /// keeps its line, or the last line `document` has, and the
+    /// generation is raised; otherwise nothing moves. History and marks
+    /// are left as they are. `None`, changing nothing, when no such
+    /// document is open.
+    pub(crate) fn reload(&mut self, mut document: Document) -> Option<&Document> {
+        let index = self
+            .documents
+            .iter()
+            .position(|d| d.path == document.path)?;
+        document.revision = self.documents[index].revision + 1;
+        let location = self.location.clone().filter(|l| {
+            self.current.as_deref() == Some(l.path.as_str()) && l.path == document.path
+        });
+        self.documents[index] = document;
+        if let Some(location) = location {
+            let document = &self.documents[index];
+            let line = location.pos.line.min(document.text.line_count().max(1));
+            let pos = codeless_nav::line_start(document, line);
+            self.move_to(Location { pos, ..location });
+        }
+        Some(&self.documents[index])
+    }
+
     /// The incremental search in progress, if any.
     pub(crate) fn live_search(&self) -> Option<&LiveSearch> {
         self.search.as_ref()

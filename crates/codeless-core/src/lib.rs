@@ -16,6 +16,7 @@ mod links;
 pub mod runtime;
 mod session;
 mod symbols;
+mod watch;
 pub mod wire;
 
 pub use codeless_command as command;
