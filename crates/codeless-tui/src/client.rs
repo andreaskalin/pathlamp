@@ -89,6 +89,10 @@ pub(crate) struct LastClick {
 /// A front-end showing the view; see the module documentation.
 pub struct Client {
     caps: Caps,
+    /// The background [`Client::background_change`] last reported, or
+    /// the one the client was made with. Kept apart from `caps`, which
+    /// every frame refreshes, so that a frame never swallows a change.
+    background: Background,
     output: Output,
     /// The frame on the screen, or `None` when nothing may be assumed
     /// about the screen.
@@ -111,6 +115,7 @@ impl Client {
     /// The terminal client: draws on standard output.
     pub fn terminal(caps: Caps) -> Client {
         Client {
+            background: caps.background,
             caps,
             output: Output::Terminal,
             shown: None,
@@ -124,6 +129,7 @@ impl Client {
     /// The virtual client: draws into memory and records its latest redraws.
     pub fn new_virtual(caps: Caps) -> Client {
         Client {
+            background: caps.background,
             caps,
             output: Output::Virtual(Record::default()),
             shown: None,
@@ -176,9 +182,10 @@ impl Client {
             return None;
         }
         let caps = codeless_term::query::caps()?;
-        let changed = caps.background != self.caps.background;
+        let changed = caps.background != self.background;
+        self.background = caps.background;
         self.caps = caps;
-        changed.then_some(self.caps.background)
+        changed.then_some(self.background)
     }
 
     /// Whether the client draws colour at all: not with `--color never`,
