@@ -391,7 +391,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              no history entry, except that an empty history gets the new \
              location as its first. A path that is open already \
              keeps its document. The path is resolved to an absolute one, \
-             which identifies the document; `-` reads standard input. A \
+             which identifies the document; `-` reads standard input: to its \
+             end, or, in a session with a change poster (the viewer, \
+             `serve`), the first chunk (up to 64 KiB, or what a read \
+             finds) at once, the rest as it arrives (see `doc.reload`). A \
              directory opens as a `directory` document, as `dir.open` \
              makes it. Publishes `doc.opened` with the path.",
         ),
