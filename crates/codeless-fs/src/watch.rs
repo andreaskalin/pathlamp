@@ -1,10 +1,25 @@
 //! Watching files for changes, debounced.
+//!
+//! A [`Watcher`] watches the *parent directory* of each file it is given
+//! and filters the events by name: an editor's atomic save replaces the
+//! file's inode, which would end a watch on the file itself, and a file
+//! that does not exist yet can be watched. A thread of its own collects
+//! the events of a [`DEBOUNCE`] window and reports the distinct paths
+//! once.
 
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
-/// How long the watcher collects after the first event before it reports.
+use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
+
+/// How long the watcher collects after the first event before it reports:
+/// short enough that a reader of a file being rewritten feels no lag, long
+/// enough that a save made of several writes has finished.
 pub const DEBOUNCE: Duration = Duration::from_millis(100);
 
 /// Groups timestamped change events (time since some origin, in order)
@@ -12,29 +27,155 @@ pub const DEBOUNCE: Duration = Duration::from_millis(100);
 /// strictly less than `window` after it; the next event starts a new
 /// batch. Each batch holds the distinct paths, in order of first event.
 pub fn coalesce(events: &[(Duration, PathBuf)], window: Duration) -> Vec<Vec<PathBuf>> {
-    let _ = (events, window);
-    Vec::new()
+    let mut batches: Vec<Vec<PathBuf>> = Vec::new();
+    let mut start = None;
+    for (at, path) in events {
+        match (start, batches.last_mut()) {
+            (Some(first), Some(batch)) if *at - first < window => {
+                if !batch.contains(path) {
+                    batch.push(path.clone());
+                }
+            }
+            _ => {
+                start = Some(*at);
+                batches.push(vec![path.clone()]);
+            }
+        }
+    }
+    batches
+}
+
+/// The files being watched, shared with the thread that filters by them.
+type Files = Arc<Mutex<HashSet<PathBuf>>>;
+
+fn locked<T>(files: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    files.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Reports changes to the files it watches.
-pub struct Watcher {}
+pub struct Watcher {
+    notify: RecommendedWatcher,
+    files: Files,
+    /// How many watched files each watched directory serves.
+    directories: HashMap<PathBuf, usize>,
+    /// Tells the thread to end; it also ends when the senders are gone.
+    stop: Sender<Option<PathBuf>>,
+    thread: Option<JoinHandle<()>>,
+}
 
 impl Watcher {
     /// A watcher that calls `on_change` from a thread of its own, once per
     /// debounce window, with the distinct paths that changed.
     pub fn new(on_change: impl Fn(Vec<PathBuf>) + Send + 'static) -> io::Result<Watcher> {
-        let _ = on_change;
-        Ok(Watcher {})
+        let (tx, rx) = mpsc::channel::<Option<PathBuf>>();
+        let files: Files = Arc::default();
+        let events = tx.clone();
+        let notify = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+            if let Ok(event) = event
+                && !matches!(event.kind, EventKind::Access(_))
+            {
+                for path in event.paths {
+                    let _ = events.send(Some(path));
+                }
+            }
+        })
+        .map_err(into_io)?;
+        let known = Arc::clone(&files);
+        let thread = std::thread::Builder::new()
+            .name("codeless-watch".into())
+            .spawn(move || {
+                // `None` is the stop message.
+                while let Ok(Some(first)) = rx.recv() {
+                    let mut batch = Vec::new();
+                    let mut stopped = false;
+                    let take = |path: PathBuf, batch: &mut Vec<PathBuf>| {
+                        if locked(&known).contains(&path) && !batch.contains(&path) {
+                            batch.push(path);
+                        }
+                    };
+                    let began = Instant::now();
+                    take(first, &mut batch);
+                    if batch.is_empty() {
+                        continue;
+                    }
+                    while let Some(left) = DEBOUNCE.checked_sub(began.elapsed()) {
+                        match rx.recv_timeout(left) {
+                            Ok(Some(path)) => take(path, &mut batch),
+                            Ok(None) | Err(RecvTimeoutError::Disconnected) => {
+                                stopped = true;
+                                break;
+                            }
+                            Err(RecvTimeoutError::Timeout) => break,
+                        }
+                    }
+                    if stopped {
+                        return;
+                    }
+                    batch.retain(|path| locked(&known).contains(path));
+                    if !batch.is_empty() {
+                        on_change(batch);
+                    }
+                }
+            })?;
+        Ok(Watcher {
+            notify,
+            files,
+            directories: HashMap::new(),
+            stop: tx,
+            thread: Some(thread),
+        })
     }
 
-    /// Watches the file `path`, which need not exist yet.
+    /// Watches the file `path`, which need not exist yet. Watching a file
+    /// twice is watching it once.
     pub fn watch(&mut self, path: &Path) -> io::Result<()> {
-        let _ = path;
+        let directory = parent_of(path);
+        if locked(&self.files).contains(path) {
+            return Ok(());
+        }
+        if !self.directories.contains_key(&directory) {
+            self.notify
+                .watch(&directory, RecursiveMode::NonRecursive)
+                .map_err(into_io)?;
+        }
+        *self.directories.entry(directory).or_insert(0) += 1;
+        locked(&self.files).insert(path.to_path_buf());
         Ok(())
     }
 
     /// Stops watching `path`.
     pub fn unwatch(&mut self, path: &Path) {
-        let _ = path;
+        if !locked(&self.files).remove(path) {
+            return;
+        }
+        let directory = parent_of(path);
+        if let Some(count) = self.directories.get_mut(&directory) {
+            *count -= 1;
+            if *count == 0 {
+                self.directories.remove(&directory);
+                // The directory may be gone already.
+                let _ = self.notify.unwatch(&directory);
+            }
+        }
     }
+}
+
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        let _ = self.stop.send(None);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+fn parent_of(path: &Path) -> PathBuf {
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
+        _ => PathBuf::from("."),
+    }
+}
+
+fn into_io(error: notify::Error) -> io::Error {
+    io::Error::other(error)
 }

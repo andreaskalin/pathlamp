@@ -39,6 +39,7 @@ skip = [
     { crate = "hashbrown@0.16.1", reason = "kasuari (ratatui's layout solver) pins hashbrown 0.16" },
     { crate = "thiserror@1.0.69", reason = "filedescriptor (crossterm use-dev-tty, portable-pty) uses thiserror 1; ratatui uses 2" },
     { crate = "thiserror-impl@1.0.69", reason = "thiserror 1, see above" },
+    { crate = "windows-sys@0.60.2", reason = "notify 8.2 (Windows only) pins windows-sys 0.60; the rest use 0.61" },
 ]
 
 [advisories]

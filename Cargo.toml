@@ -34,6 +34,9 @@ ec4rs = "1.2"
 insta = "1"
 ignore = { version = "0.4", default-features = false }
 libc = "0.2"
+# File watching. No default features: `macos_fsevent` links a framework;
+# `macos_kqueue` is pure Rust over libc. On Linux it is the inotify crate.
+notify = { version = "8", default-features = false, features = ["macos_kqueue"] }
 portable-pty = "0.9"
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 regex-syntax = "0.8"
