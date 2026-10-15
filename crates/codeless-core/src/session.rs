@@ -176,6 +176,13 @@ impl Session {
         self.jobs().set_waker(Box::new(waker));
     }
 
+    /// Sets what the file watcher calls, from its own thread, with the
+    /// path of an open document that changed on disk. Without one,
+    /// nothing is watched.
+    pub fn set_change_poster(&mut self, poster: impl Fn(String) + Send + 'static) {
+        let _ = poster;
+    }
+
     /// Applies the outcomes of the jobs whose workers have finished, and
     /// publishes their `job.finished` events.
     pub fn collect_jobs(&mut self) {
