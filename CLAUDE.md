@@ -105,6 +105,8 @@ non-negotiables:
   editing them.
 * **A story never exceeds 8 points.** If it proves larger during
   execution: stop, split, update the plan — never grind through.
+* Before a milestone's first dispatch, its stories are adjusted against
+  the code (`docs/execution-guide.md`).
 * Subagents get a context pack (story + milestone goal + track README +
   touched contract files), never a bare story file.
 * **Contracts** (`docs/architecture.md`, `docs/command-api.md`,

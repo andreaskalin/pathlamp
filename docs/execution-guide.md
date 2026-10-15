@@ -22,6 +22,18 @@ method around it.
 * **Architect** — Fable, escalation only; see the policy below. Used
   deliberately, not habitually.
 
+## Before a milestone
+
+**Before a milestone starts, its stories are adjusted against the
+code.** A strong model (today Fable) reads each story beside the code
+as it now is and adds an "Adjusted" section: what already exists, what
+is stale, corrected criteria, the files each story touches, and
+whether it needs split roles. It splits any story over 8 points, notes
+stories that can run in parallel, and writes down product or contract
+questions with a recommended default, without deciding them. Nothing
+is dispatched until the orchestrator has read the result and Andreas
+has answered the open questions that block it.
+
 ## Story workflow
 
 1. **Context pack.** The orchestrator assembles what the subagent gets:
