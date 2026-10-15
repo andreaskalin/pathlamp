@@ -1145,6 +1145,11 @@ nothing; messages `indexed: N definitions` and the like.
    the `deny.toml` skip for windows-sys 0.60; error name
    `doc.not_a_file`; `max_hscroll` measured with the layout's width
    (differs only with wide ambiguous width).
+   **Stopped at the end of 2026-10-15 (no load overnight):** the hang
+   investigation (restart it; its worktree is clean), the viewport-layout
+   implementer (its last commit is 42a0e57 "as built, after review":
+   check whether all three review points have a red test and a fix),
+   stdin-streaming's stress and mutants, viewport-layout's mutants.
    **For 2026-10-16 (Andreas away all day, no decisions):** the hang
    first; then stdin-streaming (stress, mutants, merge, tick); finish
    viewport-layout half 1 short of merge; start live-search-across-
