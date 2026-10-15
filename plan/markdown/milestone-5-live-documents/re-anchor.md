@@ -123,26 +123,26 @@ Checked against `main` at `96a4297`, with reload adjusted the same day.
 
 ## Acceptance criteria
 
-- [ ] Inserting lines above an anchored position, with the anchor's
+- [x] Inserting lines above an anchored position, with the anchor's
       own text unchanged, re-anchors to the same text at its new
       offset (stage 1 when the surrounding bytes are unchanged, stage 2
       otherwise), and `view.top_line` moves by the same number of
       lines.
-- [ ] Property test (`codeless-nav`): for any text, any offset in it
+- [x] Property test (`codeless-nav`): for any text, any offset in it
       and any edit (insert, delete or replace) that leaves the 64 bytes
       around the offset and the offset's line untouched, re-anchoring
       lands on the same text as before the edit, and the result is a
       valid position in the new text.
-- [ ] When the anchored text has been deleted but its nearest heading
+- [x] When the anchored text has been deleted but its nearest heading
       survives, re-anchoring falls back to that heading's location
       (stage 3), with `anchor.heading_slug` set in the result.
-- [ ] When the anchor's snippet appears twice in the new revision,
+- [x] When the anchor's snippet appears twice in the new revision,
       re-anchoring does not pick either match and falls back to the
       heading stage.
-- [ ] When neither the text nor a heading survives, re-anchoring
+- [x] When neither the text nor a heading survives, re-anchoring
       falls back to the start of the old line number, or of the last
       line when the new text is shorter (stage 4).
-- [ ] After `doc.reload` of the current document with lines inserted
+- [x] After `doc.reload` of the current document with lines inserted
       above the cursor: `session.info`'s current location, every
       `nav.history` entry of that path, a mark set with `mark.set` and
       the `'` mark are on the same text as before (their `pos.line`
