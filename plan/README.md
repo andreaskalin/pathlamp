@@ -80,10 +80,10 @@ their `Depends on:` lines allow.
 | 1 | First light | A markdown file rendered as markless would, scrolled by keyboard, suspended with Ctrl-Z | 50 | 171 |
 | 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 45 | 182 |
 | 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 78 | 252 |
-| 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; packages | 59 | 221 |
+| 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; packages | 62 | 239 |
 | 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 36 | 140 |
 | 6 | Servers and web | Language servers, plugins, web client | 23 | 100 |
-| | **Total** | | **291** | **1066** |
+| | **Total** | | **294** | **1084** |
 
 The MVP is phases 1 to 3: 171 stories, 601 points.
 
@@ -112,7 +112,7 @@ All tracks are fully broken out to story files.
   6 milestones (0–5), 111 pts.
 * [**Markdown**](markdown/README.md) — markdown to model, the layout
   engine, tables that reflow, highlighting, themes, live documents.
-  5 milestones, 116 pts.
+  5 milestones, 134 pts.
 * [**Navigation**](nav/README.md) — history with positions, marks,
   links, directories with cursor memory, file names in prose,
   file-manager conveniences. 5 milestones, 93 pts.

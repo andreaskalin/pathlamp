@@ -27,25 +27,114 @@ the way I would into `less`.
   before the first frame, the same requirement the `large-files`
   story states for files with a known size.
 
+## Adjusted (2026-10-15, against the code)
+
+Checked against `main` at `96a4297`.
+
+* **What exists already.** Most of the story is built. `doc.open
+  path=-` reads all of standard input (`commands/doc.rs::load`,
+  `STDIN`, `parse_bytes`) and keys the document `-`; the kind comes
+  from the content, since `-` has no extension: markdown when the text
+  starts with a front matter line or its first non-blank line is an
+  ATX heading (`sniff_markdown`, the first 4 096 bytes), `source` when
+  `codeless_source::is_source` finds a shebang or a mode line, else
+  `text` (`Document::from_text`; `DocumentKind::Text` exists). The
+  viewer accepts it: `codeless -` goes through `Viewing::open` →
+  `doc.open`, and term 1's tty-input (built) reads the keys from
+  `/dev/tty`, with a PTY test `echo body | codeless -` in
+  `crates/codeless/tests/lifecycle.rs`. The term track's part is
+  therefore done, not pending. `doc.info path=-` finds the document
+  (`resolve_lenient` keeps `-`).
+* **What is missing.** `doc.parse path=-` fails `1001 doc.not_found`:
+  `parse` reads a file by path. So `codeless render -` and
+  `cmd | codeless - | less` (stdout not a terminal, which is `render`)
+  fail too, and `render_file_styled` goes through `doc.open`, so
+  `render --color=always -` happens to work while the plain path does
+  not. `codeless` with no FILE is the usage error "a FILE is required"
+  (`opening.rs::parse`) whatever stdin is. Nothing refuses a character
+  device: `doc.open /dev/zero` reads without end
+  (`std::fs::read`); `codeless_fs::list::stat` knows `Kind::Other` but
+  `doc.open` does not ask. `doc.reload` does not exist yet (reload).
+* **What the story got wrong.** `codeless-markdown` and `codeless-fs`
+  are not touched; the content sniffing is in core and the `text`
+  kind is in the model. "Large piped input must not require buffering
+  the whole stream" is not a matter of this story: `load` reads to
+  EOF, and showing a first screen before EOF means a document that
+  grows by revisions, which is reload's and re-anchor's machinery. That
+  criterion moves to the new story `stdin-streaming`. The character
+  device criterion of large-files (external review, 2026-10-06) moves
+  here: it is about what `doc.open` and `doc.parse` accept.
+* **Where the work goes.**
+  1. *`commands/doc.rs`*: one `source_of(path) -> Result<Source>`
+     used by `parse`, `load`, `read` and `doc.text`: `-` reads
+     standard input once (a second `doc.parse path=-` in the same
+     process gets an empty document, which is what `cat -` does;
+     `doc.open` keeps the open one); a path is `symlink_metadata`'d
+     after `canonicalize`: a character device or a block device is
+     `1003 doc.unreadable` with the message "is a device"; a FIFO
+     and a socket are read as a file is (a FIFO blocks until its
+     writer closes, as `cat` does). The check costs one `stat` per
+     open and sits before the read. No `cfg(unix)`: `std::fs::FileType`
+     has `is_file`, `is_dir`, `is_symlink`; "neither a file nor a
+     directory nor a symlink" after following the link is refused, so
+     the check is the same on every platform.
+  2. *`crates/codeless/src/opening.rs` and `main.rs`*: with no FILE
+     and standard input not a terminal (`std::io::IsTerminal`), the
+     request is `-`; with a terminal on stdin the usage error stands.
+     `+N` and `+/PATTERN` apply as for a file. `render` with no FILE
+     likewise. The `FILE:LINE` suffix is not tried on `-`.
+  3. *Docs*: `docs/configuration.md` (or the usage text) says `-` and
+     the no-argument form, and that a stdin document cannot be
+     reloaded; the reference is generated.
+* **Tests.** `crates/codeless-core/tests/stdin.rs` cannot pipe into
+  the test process's stdin; the content detection is tested through
+  `parse_bytes` by a unit test in `doc.rs` and the device refusal
+  through `doc.open` and `doc.parse` on `/dev/null`'s siblings where
+  they exist (`/dev/zero`; skipped when the path does not exist, so
+  the test runs on every platform) and a FIFO made in a temporary
+  directory (`mkfifo` through `std::process::Command`, skipped where
+  it is missing). The black-box tests in `crates/codeless/tests/run.rs`
+  and `render.rs` pipe into `codeless run doc.parse path=-`, `codeless
+  render -`, `codeless render` and `codeless` with stdout piped.
+* **Contract:** none. `doc.open`'s row already says `-`; `doc.parse`
+  is a layer-1 command that takes `path`, and `-` is a path value.
+* **Split roles: no.** Nothing in the main loop, sanitising or layout.
+* **Points:** 3, as estimated (`-` for `doc.parse` and the CLI, the
+  no-argument form, the device check, the reload refusal with reload's
+  command).
+
 ## Acceptance criteria
 
 - [ ] `codeless run doc.parse path=-` with markdown piped on stdin
-      returns a document with `kind: "markdown"`.
+      returns a document with `kind: "markdown"`; `codeless render -`
+      renders it; `codeless -` with stdout piped prints the same plain
+      rendering.
 - [ ] Piping content with no markdown markers (plain prose) opens as
-      `kind: "text"`.
+      `kind: "text"`; a shebang line opens as `source`.
 - [ ] Running with no path argument, with stdin redirected from a
-      file, behaves identically to passing `-` explicitly.
-- [ ] Calling `doc.reload` on a stdin-sourced document returns error
-      code 1003 (not permitted) rather than panicking or silently
-      doing nothing.
-- [ ] Opening a large piped stream shows its first screen, via
-      `view.render`, before the entire stream has been read, verified
-      with a slow/streaming test fixture.
+      file or a pipe, behaves identically to passing `-` explicitly,
+      for the viewer path (stdout piped) and for `render`; with a
+      terminal on stdin it is still the usage error.
+- [ ] Calling `doc.reload` on a stdin-sourced document returns
+      `1003 doc.not_a_file` rather than panicking or silently doing
+      nothing (with reload's command; until it is merged, the test is
+      written against the error and sits in reload's test file).
+- [ ] Opening a character device (`codeless /dev/zero`, `doc.open
+      path=/dev/urandom`, `doc.parse`) is refused with `1003
+      doc.unreadable` instead of reading without end; a FIFO and `-`
+      still open. (External review, 2026-10-06; moved from
+      large-files.)
 
 ## Execution notes
 
-* **Crates:** codeless-markdown, codeless-fs, codeless-core.
-* **Commands:** none new; extends `doc.parse`/`doc.open`'s existing
-  path handling to accept `-`.
-* **Depends on:** markdown/milestone-1.
+* **Crates:** codeless-core (`commands/doc.rs`: the one source
+  function, the device check), codeless (`opening.rs`, `main.rs`,
+  `render.rs`), docs.
+* **Commands:** none new; `doc.parse`, `doc.text` and `render` accept
+  `-`; `doc.open` and `doc.parse` refuse devices.
+* **Depends on:** markdown/milestone-1. The reload refusal criterion
+  needs reload's command; everything else can run in parallel with it
+  (both edit `commands/doc.rs`, in different functions: the second to
+  merge rebases).
 * **Model:** sonnet.
+* **Points:** 3.

@@ -170,7 +170,8 @@ Document
         kind: heading(level) | paragraph | list(ordered, start, tight)
             | item(task?) | quote | alert(kind) | code(lang, fence)
             | table(alignments, widths) | rule | image | html | footnote(label) | line
-     Span  { kind, source: Range, text, class?, link?, children }
+     Span  { kind, source: Range, text, class?, style?, link?, children }
+        style: { fg?, bg?, bold, dim, italic, underline, strike, reverse }   (only from input that carried colour, P58)
         kind: text | emphasis | strong | strike | code | link | image
             | break | token
      Link  { id, target, title, kind }
@@ -197,7 +198,10 @@ Document
   character-level selection, table reflow and search highlighting
   possible.
 - **Styling is by class** (`heading.1`, `code.inline`, `token.keyword`).
-  Colours exist only in themes.
+  Colours exist only in themes, and in input that carried them: a
+  span's `style` holds the SGR colours and attributes of coloured
+  input, merged over its class's theme style by the client and
+  degraded by `codeless-term` like any other (P58).
 - **A source file is not a fenced code block.** It is a document of
   `line` blocks with `token` spans, with line numbers as a layout
   option. A `line` block longer than the option
@@ -311,7 +315,7 @@ Symbol { name, kind, role, location, extent?, level }
 ```
 layout(document, width, options, glyphs) -> Layout
 Layout { lines: [Line], map: PositionMap }
-Line   { runs: [Run { text, class, link? }], source: Range, block: BlockId }
+Line   { runs: [Run { text, class, style?, link? }], source: Range, block: BlockId }
 ```
 
 - The look matches markless (see `research/markless.md`, section 5):

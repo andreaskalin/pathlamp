@@ -27,6 +27,12 @@ a track when it earns a milestone. Each entry says why it waits.
   language `markdown`, so mostly a command to switch and a position
   to carry over.
 * **PDF text.** Better handed to another program (`open-with`, ext 2).
+* **Large files beyond memory**: a paged text store that loads a file
+  in bounded pages and a lazy line index, so a gigabyte log opens
+  without being read whole. Waits because it is a document-model
+  change (`TextStore` holds the whole text); markdown 5 makes layout
+  compact and viewport-sized instead, which covers files that fit in
+  memory (P58, 2026-10-15).
 
 ## Editing
 
@@ -151,6 +157,10 @@ a track when it earns a milestone. Each entry says why it waits.
   mode, shown in the prompt; or a prefix. An invalid pattern already
   answers `pattern_valid: false`. Needs a decision on the default and
   the key; a 2-point story in search 1's style.
+* **Follow mode** as `less +F`: a reader on the last line of a growing
+  document (a pipe still being written, a log) follows its end.
+  Waits until asked for; stdin-streaming (markdown 5) keeps the
+  reader's place instead (P58, 2026-10-15).
 
 ## Agents
 

@@ -19,20 +19,42 @@ section.
   then the anchor's stored text snippet, then the nearest heading's
   slug, then the nearest line.
 * Reading from a pipe means keys must come from the terminal, not
-  standard input. That part belongs to the term track; this track
-  only handles the document side.
+  standard input. That part is the term track's and is built (term 1,
+  tty-input: keys are read from `/dev/tty`); this track only handles
+  the document side.
 * Input that already contains colour sequences (`git diff --color`,
   `man`) is parsed into styled spans. Only SGR sequences are
   understood. Everything else is sanitised.
-* Large files: opening must not read the whole file before the first
-  frame.
+* Large files: opening must not cost what the file costs. Measured on
+  2026-10-12, reading and parsing are cheap and the layout is the
+  cost (one unit per grapheme); so the stories make the layout compact
+  and lay out only the blocks near the view. A file beyond memory is
+  an open question (large-files).
 
 ## Stories
 
-* [ ] [Reload on change](milestone-5-live-documents/reload.md) — 3 pts
-* [ ] [Keeping the place](milestone-5-live-documents/re-anchor.md) — 5 pts
-* [ ] [Documents from a pipe](milestone-5-live-documents/stdin-input.md) — 3 pts
-* [ ] [Large files](milestone-5-live-documents/large-files.md) — 5 pts
-* [ ] [Coloured input](milestone-5-live-documents/ansi-input.md) — 5 pts
+Adjusted against the code on 2026-10-15 (each story file has an
+"Adjusted" section): reload and ansi-input grew, large-files was split
+into a compact layout and a viewport layout, stdin-input's streaming
+criterion became a story of its own, and the viewer's part of the demo
+got a story. In dependency order:
 
-Total: 21 pts
+* [ ] [Reload on change](milestone-5-live-documents/reload.md) — 5 pts
+* [ ] [Keeping the place](milestone-5-live-documents/re-anchor.md) — 5 pts
+* [ ] [Reload in the viewer](milestone-5-live-documents/reload-in-the-viewer.md) — 2 pts
+* [ ] [Documents from a pipe](milestone-5-live-documents/stdin-input.md) — 3 pts
+* [ ] [A pipe that is still being written](milestone-5-live-documents/stdin-streaming.md) — 3 pts
+* [ ] [Large files: a compact layout](milestone-5-live-documents/large-files.md) — 5 pts
+* [ ] [Laying out only what is near the view](milestone-5-live-documents/viewport-layout.md) — 8 pts
+* [ ] [Coloured input](milestone-5-live-documents/ansi-input.md) — 8 pts
+
+Total: 39 pts
+
+Parallel work (separate worktrees, disjoint files): wave 1 is reload,
+stdin-input and large-files (reload and stdin-input both touch
+`commands/doc.rs`, in different functions; the second to merge
+rebases); wave 2 is re-anchor (after reload), viewport-layout (after
+large-files) and ansi-input (after large-files and Andreas's decision
+on how a span carries a colour); wave 3 is reload-in-the-viewer and
+stdin-streaming (after re-anchor). Split roles: reload, large-files,
+viewport-layout, ansi-input and stdin-streaming.
