@@ -1527,4 +1527,57 @@ mod tests {
         assert_eq!(state(&view.dir), dir);
         assert_eq!(view.active().top, 0, "the active view is the area's");
     }
+
+    /// A view of the text fixture `name`, numbered or not, whose layout
+    /// function counts its calls in the returned counter.
+    fn counted_view(
+        name: &str,
+        numbered: bool,
+    ) -> (DocView, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/text");
+        let parsed = Session::new()
+            .dispatch("doc.parse", json!({ "path": format!("{dir}/{name}") }))
+            .expect("the fixture parses");
+        let mut view = DocView::default();
+        view.open(parsed, Glyphs::Unicode).unwrap();
+        assert!(view.source, "a text document has line numbers");
+        view.numbered = numbered;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&calls);
+        let inner = view.document.take().expect("the document is shown");
+        view.document = Some(Box::new(move |width, options: &LayoutOptions| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            inner(width, options)
+        }));
+        (view, calls)
+    }
+
+    #[test]
+    fn a_numbered_document_is_laid_out_once_per_lay_out() {
+        use std::sync::atomic::Ordering;
+        let (mut view, calls) = counted_view("cjk.txt", true);
+        view.lay_out(Some(80));
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "laid out once, not twice");
+        assert_eq!(view.source_lines, 39, "the fixture's lines");
+        assert_eq!(view.gutter, crate::gutter::width(39));
+
+        // The same layout as the text column alone gets.
+        let (mut plain, _) = counted_view("cjk.txt", false);
+        plain.lay_out(Some(80 - 3));
+        assert_eq!(view.layout, plain.layout);
+
+        view.lay_out(Some(60));
+        assert_eq!(calls.load(Ordering::SeqCst), 2, "once more per lay_out");
+    }
+
+    #[test]
+    fn a_document_without_numbers_is_laid_out_once_per_lay_out() {
+        use std::sync::atomic::Ordering;
+        let (mut view, calls) = counted_view("cjk.txt", false);
+        view.lay_out(Some(80));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(view.gutter, 0);
+    }
 }
