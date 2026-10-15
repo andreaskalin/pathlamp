@@ -21,7 +21,7 @@ use crate::config_files::ConfigLoad;
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Jobs, State};
 use crate::links::{self, Known, Links};
-use crate::stream::Stream;
+use crate::stream::{Stream, Taken};
 use crate::symbols::Outline;
 use crate::watch::{self, Watch};
 
@@ -393,8 +393,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              keeps its document. The path is resolved to an absolute one, \
              which identifies the document; `-` reads standard input: to its \
              end, or, in a session with a change poster (the viewer, \
-             `serve`), the first chunk (up to 64 KiB, or what a read \
-             finds) at once, the rest as it arrives (see `doc.reload`). A \
+             `serve`), what a reader thread has read within 100 ms (up to \
+             64 KiB, possibly nothing: the one wait of `doc.open`, once \
+             per stream), the rest as it arrives (see `doc.reload`). A \
              directory opens as a `directory` document, as `dir.open` \
              makes it. Publishes `doc.opened` with the path.",
         ),
@@ -403,7 +404,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             move |context: &mut Context<'_, Open>, p: OpenParams| {
                 let threshold = long_line_threshold(context);
                 let streamed = if p.path == STDIN && context.state_mut().get(STDIN).is_none() {
-                    stream_document(context, threshold)?
+                    stream_document(context, threshold)
                 } else {
                     None
                 };
@@ -560,25 +561,31 @@ fn replace(
 /// The document of standard input for `doc.open path=-` in a session
 /// with a change poster: the first chunk of a new stream, or what an
 /// open stream shows now. `None` when the session reads to the end.
-fn stream_document(
-    context: &mut Context<'_, Open>,
-    threshold: usize,
-) -> Result<Option<Document>, Error> {
-    let Some(stream) = context.other_state::<Stream>() else {
-        return Ok(None);
+fn stream_document(context: &mut Context<'_, Open>, threshold: usize) -> Option<Document> {
+    let stream = context.other_state::<Stream>()?;
+    let taken = if stream.should_start() {
+        Taken {
+            text: stream.start(),
+            kind: None,
+        }
+    } else {
+        stream.shown()?
     };
-    if stream.should_start() {
-        let text = stream.start().map_err(|e| {
-            Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
-                .with_data("path", STDIN.into())
-        })?;
-        let document = parse_text(STDIN, text, threshold);
-        stream.set_kind(document.kind);
-        return Ok(Some(document));
+    Some(stream_parse(context, taken, threshold))
+}
+
+/// Parses what a stream gave as the kind found on its first non-empty
+/// text, which this finds, once, when `taken` has none yet.
+fn stream_parse(context: &mut Context<'_, Open>, taken: Taken, threshold: usize) -> Document {
+    if let Some(kind) = taken.kind {
+        return parse_as(kind, STDIN, taken.text, threshold);
     }
-    Ok(stream
-        .shown()
-        .map(|shown| parse_as(shown.kind, STDIN, shown.text, threshold)))
+    let found = !taken.text.text().is_empty();
+    let document = parse_text(STDIN, taken.text, threshold);
+    if let (true, Some(stream)) = (found, context.other_state::<Stream>()) {
+        stream.set_kind(document.kind);
+    }
+    document
 }
 
 /// `doc.reload path=-`: takes what has arrived on an open stream.
@@ -600,11 +607,10 @@ fn reload_stdin(
         .other_state::<Stream>()
         .and_then(|stream| stream.take());
     match taken {
-        Some(taken) => replace(
-            context,
-            bus,
-            parse_as(taken.kind, STDIN, taken.text, threshold),
-        ),
+        Some(taken) => {
+            let document = stream_parse(context, taken, threshold);
+            replace(context, bus, document)
+        }
         None => context
             .state_mut()
             .get(STDIN)

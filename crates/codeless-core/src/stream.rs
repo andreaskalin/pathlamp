@@ -1,19 +1,21 @@
 //! Standard input as a document that grows while it is written.
 //!
 //! In a session with a change poster ([`Session::set_change_poster`]),
-//! `doc.open path=-` reads what is available now, one first chunk, and
-//! hands the rest of the stream to a reader thread. The thread only
-//! reads and appends to a buffer shared with the session; when bytes
-//! have arrived it posts `-` through the poster once per debounce
-//! window, and the main loop turns that into a `doc.reload`, which
-//! rebuilds the document from the whole buffer. The thread ends at end
-//! of file. Nothing joins it: it may stay blocked in `read` while the
-//! process exits.
+//! `doc.open path=-` starts a reader thread, which does all the
+//! reading, and waits for the first chunk for at most one debounce
+//! window (the one bounded wait at open, once per stream): the chunk is
+//! what the first read finds, up to 64 KiB, or end of file. It opens
+//! what has arrived, which may be nothing. The thread appends to a
+//! buffer shared with the session and, once per window with arrivals,
+//! posts `-` through the poster; the main loop turns that into a
+//! `doc.reload`, which rebuilds the document from the whole buffer.
+//! The thread ends at end of file. Nothing joins it: it may stay
+//! blocked in `read` while the process exits.
 //!
 //! [`Session::set_change_poster`]: crate::Session::set_change_poster
 
 use std::io::{self, Read};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
@@ -23,14 +25,13 @@ use codeless_text::{TextStore, complete_prefix_len};
 /// What is called with the path of a changed document.
 pub(crate) type Poster = Arc<dyn Fn(String) + Send + Sync>;
 
-/// The first chunk of a stream, at most.
-const FIRST_CHUNK: usize = 64 * 1024;
-
-/// The size of one read of the reader thread.
+/// The size of one read of the reader thread, and so the largest first
+/// chunk.
 const CHUNK: usize = 64 * 1024;
 
-/// The window within which arrivals make one post: reload's.
-const WINDOW: Duration = Duration::from_millis(100);
+/// The window within which arrivals make one post, and the longest
+/// wait for the first chunk: reload's.
+const WINDOW: Duration = codeless_fs::DEBOUNCE;
 
 /// What the reader thread and the session share.
 #[derive(Default)]
@@ -40,15 +41,19 @@ struct Shared {
     /// A post is due: set by the first arrival of a window, cleared
     /// when the post is made.
     due: bool,
+    /// The first read has returned.
+    first: bool,
     /// The stream has ended.
     ended: bool,
 }
 
+type Cell = (Mutex<Shared>, Condvar);
+
 /// The stream of standard input of a session, once opened.
 struct Active {
-    shared: Arc<Mutex<Shared>>,
-    /// The kind found on the first chunk; not looked for again.
-    kind: DocumentKind,
+    shared: Arc<Cell>,
+    /// The kind found on the first non-empty text; not looked for again.
+    kind: Option<DocumentKind>,
     /// How many bytes the document shows.
     shown: usize,
 }
@@ -63,11 +68,13 @@ pub(crate) struct Stream {
 /// What the session takes of the stream.
 pub(crate) struct Taken {
     pub(crate) text: TextStore,
-    pub(crate) kind: DocumentKind,
+    /// The kind found already; `None` until there is text to find it on.
+    pub(crate) kind: Option<DocumentKind>,
 }
 
-fn locked(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
+fn locked(shared: &Cell) -> MutexGuard<'_, Shared> {
     shared
+        .0
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
@@ -88,52 +95,40 @@ impl Stream {
         self.active.is_some()
     }
 
-    /// Reads the first chunk of standard input and starts the reader
-    /// thread for the rest. Returns the text of the chunk.
-    pub(crate) fn start(&mut self) -> io::Result<TextStore> {
+    /// Starts the reader thread and waits at most one window for its
+    /// first read. Returns the text that has arrived, possibly none.
+    pub(crate) fn start(&mut self) -> TextStore {
         let poster = self
             .poster
             .clone()
             .expect("start is called when should_start says so");
-        let mut first = vec![0; FIRST_CHUNK];
-        let mut total = 0;
-        loop {
-            let wanted = FIRST_CHUNK - total;
-            let n = io::stdin().lock().read(&mut first[total..])?;
-            total += n;
-            // End of file, a short read (nothing more is there now), or
-            // the whole chunk.
-            if n < wanted || total == FIRST_CHUNK {
-                break;
-            }
-        }
-        first.truncate(total);
-        let shared = Arc::new(Mutex::new(Shared {
-            bytes: first,
-            ..Shared::default()
-        }));
+        let shared = Arc::new((Mutex::new(Shared::default()), Condvar::new()));
         let reader = Arc::clone(&shared);
-        // A failed spawn leaves the document as the first chunk.
+        // A failed spawn leaves an empty document.
         let _ = thread::Builder::new()
             .name("stdin".to_owned())
-            .spawn(move || read_rest(&reader, &poster));
+            .spawn(move || read_all(&reader, &poster));
         let (ready, text) = {
-            let state = locked(&shared);
+            let waited = shared
+                .1
+                .wait_timeout_while(locked(&shared), WINDOW, |state| !state.first)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let state = waited.0;
             let ready = complete_prefix_len(&state.bytes);
             (ready, TextStore::from_bytes(&state.bytes[..ready]))
         };
         self.active = Some(Active {
             shared,
-            kind: DocumentKind::Text,
+            kind: None,
             shown: ready,
         });
-        Ok(text)
+        text
     }
 
-    /// Records the kind found on the first chunk.
+    /// Records the kind found on the first non-empty text.
     pub(crate) fn set_kind(&mut self, kind: DocumentKind) {
         if let Some(active) = &mut self.active {
-            active.kind = kind;
+            active.kind.get_or_insert(kind);
         }
     }
 
@@ -172,12 +167,14 @@ impl Stream {
 
 /// The reader thread: reads to the end of the stream, appending to the
 /// shared buffer, and arms a post for each window with arrivals.
-fn read_rest(shared: &Arc<Mutex<Shared>>, poster: &Poster) {
+fn read_all(shared: &Arc<Cell>, poster: &Poster) {
     let mut chunk = vec![0; CHUNK];
     loop {
         let n = io::stdin().lock().read(&mut chunk).unwrap_or(0);
         let mut state = locked(shared);
         state.bytes.extend_from_slice(&chunk[..n]);
+        state.first = true;
+        shared.1.notify_all();
         if n == 0 {
             state.ended = true;
         }

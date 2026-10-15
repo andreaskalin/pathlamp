@@ -100,20 +100,28 @@ plumbing.
   very end is held back, bytes that can never complete are not.
 * `codeless-core/src/stream.rs`: the `Stream` slot (registered with the
   `doc.*` state) holds the change poster (now an `Arc<dyn Fn + Send +
-  Sync>`, shared with `Watch`) and the open stream. `doc.open path=-`
-  with a poster reads a first chunk (reads up to 64 KiB, stopping at
-  the first short read), opens it, and starts a reader thread that
-  reads the rest into an `Arc<Mutex<Vec<u8>>>`. On an arrival with no
-  post due it arms a timer thread that, after 100 ms, clears the flag
-  and posts `-`; arrivals inside the window ride on that one post.
-  EOF sets `ended` and arms a last post. Nothing joins either thread.
+  Sync>`, shared with `Watch`) and the open stream. The reader thread
+  does all the reading, the first chunk included, into an
+  `Arc<Mutex<Vec<u8>>>`. `doc.open path=-` with a poster starts it and
+  waits on a `Condvar` for at most `DEBOUNCE` (100 ms) for the first
+  read to return (up to 64 KiB, a short read, or EOF), then opens what
+  has arrived, possibly an empty document. That bounded wait is the
+  one exception at open, once per stream, stated in the `doc.open`
+  description; the loop never blocks on the producer. On an arrival
+  with no post due the thread arms a timer thread that, after 100 ms,
+  clears the flag and posts `-`; arrivals inside the window ride on
+  that one post. EOF sets `ended` and arms a last post. Nothing joins
+  either thread.
 * `doc.reload path=-` takes the whole buffer up to its complete prefix
   (all of it after EOF), parses it as the kind found on the first
   chunk (not looked for again), and goes through the same replace and
   re-anchor path as a file reload, publishing `doc.reloaded`. With
   nothing new it returns the info and publishes nothing. With no
-  stream open it is `1003 doc.not_a_file`. Opening `-` again while the
+  stream open it is `1003 doc.not_a_file`. The kind is found on the
+  first non-empty text, which is the first chunk, or, when that was
+  empty, the first reload that brings text; then it is fixed. Opening `-` again while the
   stream is open shows what the stream shows now.
-* Limits: the first read blocks the loop until the producer has
-  written something (no readiness check without platform code); a
-  producer that never writes keeps `doc.open path=-` waiting.
+* Limits: a producer that writes nothing for the first 100 ms gives
+  an empty document at first (a `text` document until text arrives,
+  then the kind is found once); a stream that starts like prose and
+  turns out to be markdown stays `text`.
