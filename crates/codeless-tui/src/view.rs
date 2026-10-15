@@ -624,6 +624,8 @@ pub struct ViewState {
     pub(crate) indexing: crate::indexing::Indexing,
     /// The implicit links asked for ([`crate::implicit`]).
     pub(crate) implicit: crate::implicit::Implicit,
+    /// The reloads to tell ([`crate::reload`]).
+    pub(crate) reload: crate::reload::Reload,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -664,6 +666,7 @@ impl Default for ViewState {
             tokens: crate::tokens::Tokens::default(),
             indexing: crate::indexing::Indexing::default(),
             implicit: crate::implicit::Implicit::default(),
+            reload: crate::reload::Reload::default(),
         }
     }
 }
@@ -1058,6 +1061,7 @@ pub fn follow(session: &mut Session) {
         .map_or(0, |v| v.hscroll);
     let at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
     let mut kept = None;
+    let mut placed = false;
     let view = view_state(session);
     view.shown = Some(generation);
     view.dir_current = document
@@ -1072,16 +1076,30 @@ pub fn follow(session: &mut Session) {
             let identity = Some((document.id.clone(), document.revision));
             let path = Some(document.path.clone());
             let shown = view.active_mut();
-            let another = shown.identity != identity;
+            // A reload is the same document at another revision.
+            let same = shown.id() == Some(document.id.as_str());
+            let revised = same && shown.revision() != Some(document.revision);
+            let another = !same;
             if another {
                 shown.options.block_modes.clear();
-            }
-            if !another {
+            } else if revised {
+                // Block ids are index paths: a mode stays with its id
+                // for as long as the new text has a block of it.
+                let mut ids = std::collections::HashSet::new();
+                let mut stack: Vec<_> = document.blocks.iter().collect();
+                while let Some(block) = stack.pop() {
+                    ids.insert(block.id.clone());
+                    stack.extend(block.children.iter());
+                }
+                shown.options.block_modes.retain(|id, _| ids.contains(id));
+                shown.selection = None;
+                placed = shown.column.is_some();
+            } else {
                 kept = shown.keep_for_search(moved);
             }
             // A jump leaves the cursor mode, and its selection with it;
-            // a search within the document does not.
-            if another || (shown.column.is_some() && kept.is_none()) {
+            // a search within the document, and a reload, do not.
+            if another || (!revised && shown.column.is_some() && kept.is_none()) {
                 shown.selection = None;
                 shown.column = None;
             }
@@ -1105,6 +1123,12 @@ pub fn follow(session: &mut Session) {
         view.active_mut().show_line(line, top_line, rows);
         if let Some(kept) = kept {
             view.active_mut().land(kept, at, top_line.is_some(), rows);
+        }
+        if placed {
+            // The column cursor of a reloaded document stays on, at
+            // the place the old one was found again.
+            view.active_mut().place_column(at.0, at.1);
+            view.active_mut().settle(rows);
         }
     }
     view.reported = view.active().position();

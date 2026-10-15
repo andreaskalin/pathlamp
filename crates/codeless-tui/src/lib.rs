@@ -14,6 +14,8 @@
 //! * `wrap`: the `view.wrap` command, wrap or scroll for one table or code block.
 //! * `implicit`: asks for the implicit links of a markdown document and
 //!   lays it out again when they are found.
+//! * `reload`: tells in the status line that a document was reloaded, and
+//!   how the place was found.
 //! * `link`: link focus, `view.goto target=link` and `view.follow`.
 //! * `hints`: link hints, `hints.show`, `hints.type` and `hints.cancel`.
 //! * `external`: the external URL policy, what following a link to an
@@ -68,6 +70,7 @@ mod pane_filter;
 pub mod prompt;
 mod record;
 mod redraw;
+mod reload;
 mod resize;
 pub mod screen;
 mod search_marks;

@@ -813,9 +813,14 @@ history and the marks in the file keep their place: each is found
 again by its offset when the text around it is unchanged, else by the
 text of its line when that occurs once in the new file, else by its
 markdown heading, else by its line number (the last line when the
-file got shorter). The view moves with it. A file that was
-deleted stays shown as it was, and is reloaded when it is created
-again. `codeless run` has no loop and watches nothing.
+file got shorter). The view moves with it, and stays on the same
+section: the code blocks you wrapped or scrolled keep their mode, the
+cursor mode stays on at the place found again, a selection ends, and
+an open prompt stays open. The status line says `reloaded`, and
+`reloaded; place found by heading` or `by line` when the text of the
+place was not found and the cursor may have moved. A file that was
+deleted stays shown as it was, with no message, and is reloaded when it
+is created again. `codeless run` has no loop and watches nothing.
 
 ## Rule files
 

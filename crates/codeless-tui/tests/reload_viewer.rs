@@ -302,8 +302,11 @@ fn the_selection_ends_and_the_column_cursor_stays_on_at_the_re_anchored_place() 
     assert_eq!(error["code"], 1002, "the selection is cleared: {error}");
     let at = ok(&mut f.view, "view.cursor", json!({}));
     assert_eq!(at["line"], 9, "{at}");
-    assert_eq!(at["col"], 5, "{at}");
-    assert_eq!(at["offset"], offset_of(&new, 9, 5), "{at}");
+    assert_eq!(
+        at["col"], 8,
+        "three characters on from where it was placed: {at}"
+    );
+    assert_eq!(at["offset"], offset_of(&new, 9, 8), "{at}");
 }
 
 #[test]
