@@ -297,3 +297,107 @@ the implementer starts (split roles).
   adds criteria 6 and 7's before the implementer starts, and the
   implementer changes nothing under `window_tests/` nor the new
   `heights.rs`.
+
+## As built (2026-10-15, half 1)
+
+* **The height pass** (`codeless-layout/src/heights.rs`).
+  `heights_range(document, width, options, glyphs, blocks)` measures a
+  range of top-level blocks; `heights` and `heights_blocks` are built
+  on it. A `line` block laid out as its source text whose source is
+  printable ASCII is one line of one cell per byte, read off the bytes
+  (a source line never wraps): the common case of a large file. Every
+  other block is built by the block builder, as `layout` builds it,
+  and only its counts and widths are kept (`summarise`); the runs,
+  units and map go with the builder. `widest` is measured with
+  `codeless_text::width_of` and the layout's width options.
+* **The window's layout** (`codeless-layout/src/lib.rs`).
+  `layout_window(document, width, options, glyphs, blocks, previous)`
+  lays out a range of top-level blocks, reusing the blocks of
+  `previous` (a layout and its range); `layout_blocks` and it share one
+  `assemble`, and `build_block` is the per-block builder the pass uses
+  too. `layout_blocks`' output is unchanged.
+* **The window** (`codeless-tui/src/window.rs`). `DocView` gained
+  `window` (the blocks held), `base` (the whole document's line of the
+  window's first), `windowed`, `rows`, `text_width`, the measure (a
+  prefix of `BlockHeight`s with their global starts) and two closures
+  made by `show_document!` (the window layout, which tells the probe
+  of the blocks it lays out and not of those it reuses, and the pass).
+  `top` and `cursor` stay local; the motions and reports count global
+  lines (`global_top`, `global_cursor`), and every move ends in
+  `place(top, cursor)`, which slides the window if the screen and the
+  cursor are not within one screen of its edges (`SLACK`), placing it
+  anew over two screens above and three below (`ABOVE`, `BELOW`), as
+  far as the document goes. A source line is found by binary search
+  over the blocks' start lines (`block_lines`), with its neighbours
+  held (`locate`, `locate_from`); a global line by binary search over
+  the measured starts. Totals use `lines_upto(n)`: the exact count, or
+  some count above `n`, which is what every clamp needs, so the pass
+  measures only to where a clamp could bind; `G`, `bottom`, block and
+  heading motion past the last start and `max_hscroll` measure it all.
+  Block and heading motion walk the measured blocks' `first_text` and
+  `heading_starts`.
+* **Window size.** On the 80x24 client of the tests (22 rows) the first
+  window is blocks 0..88; a window holds at most about six screens of
+  lines plus the blocks cut at its edges, well inside the tests' bound
+  of 10 per row (240).
+* **The wide-window rule.** `DocView::wants_wide`: no rows (the
+  directory pane's view, the area before a client attaches), the column
+  cursor, a selection, the record view, hints or a focused link.
+  `ViewState::reconcile` runs at the end of `FrontEnd::dispatched` and
+  at the start of `present`; `column_on`, `place_column` and
+  `selection::shown` widen at once, because they read the layout
+  beyond the screen within the command itself. Widening lays out the
+  whole document (one `layout`, the probe told of every block);
+  narrowing reuses the whole layout's lines for the window, laying out
+  nothing.
+* **`max_hscroll`** is a method now: the whole layout's widest line
+  (ratatui's width) while the layout is whole, the pass's `widest`
+  (`width_of`) over every block in a window. As ruled, the answer can
+  differ only where the ambiguous-width option is wide. `settle`,
+  `show_line`, `relayout_in_place` and `reweave` ask for it only while
+  the view is scrolled sideways, so an unscrolled view never measures
+  the whole document for it.
+* **Tests added**: `window.rs`'s
+  `a_window_of_markdown_moves_as_the_whole_document`: on
+  `docs/architecture.md` and `idea-review.md` at three sizes, a view
+  with a window and one forced whole answer the same to every scroll,
+  block and heading motion, line, percent, bottom and top jump,
+  `view.cursor` and `view.hscroll`, and agree on `view.info` and
+  `view.cursor` after each (the window properties only use text
+  documents).
+* **Measured** (release, `codeless serve --headless --size 100x30`,
+  `ctl doc.open` + `view.render`, then `view.goto target=bottom` +
+  `view.render`; "before" built from `922eadb`, the red commits):
+
+  | file | first frame before | after | `G` before | after | peak RSS before | after |
+  |---|---|---|---|---|---|---|
+  | 100 000-line `.txt` (the test fixture) | 5.34 s | 5.00 s | 6 ms | 9 ms | 275 MB | 195 MB |
+  | 5.9 MB `.rs`, 70 000 lines | 0.46 s | 0.11 s | 22 ms | 25 ms | 368 MB | 313 MB |
+
+  The pass alone (`heights` at width 92, release): 2.5 ms on the
+  100 000-line fixture and 1.7 ms on the `.rs` file, against 0.30 s and
+  0.34 s for the whole layout and 0.3–0.4 ms for the first window of
+  88 blocks. On a 9 160-line markdown file (`docs/architecture.md`
+  twenty times) the pass takes 91 ms, about the whole layout's 87 ms:
+  markdown goes through the builder.
+* **Limits.**
+  * **Criterion 1's wall clock fails in a debug build, and not because
+    of the layout.** `first_frame.rs` takes 30.0 s against its 20 s; of
+    that, `crate::toc::refresh` in `Viewing::open` takes 29.9 s: it
+    asks `doc.outline`, which parses the whole 100 000-line text file
+    as markdown (`codeless-core`, "any other file is read as markdown").
+    Release: 5.3 s of the 5.0–5.3 s first frame above. The window's
+    part is about 0.1 s in debug. That code is outside this story
+    (`codeless-core` is hands-off, the TOC is not the window's); it
+    also blocks the main loop for longer than a frame. The block-count
+    half of the criterion holds.
+  * A markdown block costs the pass what laying it out costs; only the
+    printable-ASCII source line has a path of its own. A markdown
+    document pays the pass as a prefix (nothing at the top, all of it
+    for `G` or a sideways scroll).
+  * Turning the column cursor on, starting a selection, showing hints,
+    focusing a link or the record view on a large file costs one whole
+    layout, as before this story, until half 2.
+  * The window keeps the blocks on either side of a located line's
+    block; a top-level block of no lines next to the line is assumed
+    away (no generator makes one).
