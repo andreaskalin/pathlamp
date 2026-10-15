@@ -188,3 +188,40 @@ been built since. Checked against `main` at `96a4297`.
   core) is built.
 * **Model:** sonnet.
 * **Points:** 5.
+
+## As built
+
+* `codeless-fs/src/watch.rs`: `DEBOUNCE` (100 ms), the pure `coalesce`,
+  and `Watcher` over `notify` 8 (`default-features = false`,
+  `macos_kqueue`; on Linux `inotify`, no C). It watches each file's
+  parent directory (one watch per directory, counted), a thread of its
+  own filters events by name, ignores access events, collects for the
+  window from the first event and calls `on_change` once with the
+  distinct paths. A removal is reported like any change. Dropping the
+  watcher stops the thread.
+* `codeless-core/src/watch.rs`: the `Watch` slot. The watcher is started
+  by the first file watched after `Session::set_change_poster`; without
+  a poster nothing starts. `set_change_poster` also watches the files
+  already open. `Runtime::new` posts `Event::Command { method:
+  "doc.reload", params: {"path"}, reply: None }`.
+* `doc.reload` (`commands/doc.rs`, `Open::reload`): errors `1003
+  doc.not_a_file` (`-` before anything else, directory, results, help),
+  `1001 doc.no_current`, `1001 doc.not_open`, and `read`'s `1001
+  doc.not_found` and `1003 doc.unreadable`. Event `doc.reloaded` with
+  `path` and `revision`. An unchanged file still gets a new revision.
+  The location keeps its line (the last line when shorter) if the
+  document is current; history and marks are untouched.
+* `doc.blocks` with a `path` that is open now answers from the open
+  document (it parsed the file afresh before): a given test reads the
+  blocks of a deleted file after a failed reload. This is a behaviour
+  change of a layer 1 command, to be ruled on.
+* Only `doc.open` and `set_change_poster` watch; a document opened by
+  following a link or by the history is not watched until `doc.open`
+  runs on it.
+* New dependencies: `notify` 8.2.0 (CC0-1.0), `notify-types` 2.1.0,
+  `inotify` 0.11.5 and `inotify-sys` 0.1.8 (ISC), `kqueue` and
+  `kqueue-sys` (MIT, BSD), `windows-sys` 0.60.2 beside 0.61.2 (a `skip`
+  in `deny.toml`), `windows-targets` and the `windows_*` crates.
+* The tests that list every command (`codeless-core/tests/commands.rs`,
+  `discover.rs`, `crates/codeless/tests/run.rs`) need `doc.reload`
+  added.
