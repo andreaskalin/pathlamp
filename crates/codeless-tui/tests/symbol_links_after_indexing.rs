@@ -328,11 +328,16 @@ fn a_cancelled_index_asks_nothing_and_the_one_that_finishes_asks_once() {
     let mut states = Vec::new();
     while states.len() < 2 {
         f.view.turn().unwrap();
+        // `job.list` turns the loop as well, and an index may finish in
+        // those turns, before the list is made: its `sym.finished` is
+        // published before the ask it causes, so the events are read
+        // after the list, and the list is checked against them.
+        let jobs = f.jobs();
         while let Ok(event) = f.indexed.try_recv() {
             states.push(event.data["state"].as_str().unwrap().to_owned());
         }
         if !states.iter().any(|state| state == "done") {
-            assert_eq!(f.jobs(), 1, "nothing is asked before an index is done");
+            assert_eq!(jobs, 1, "nothing is asked before an index is done");
         }
     }
     states.sort();
