@@ -124,5 +124,21 @@ mod terminal {
         assert!(output.contains("--no-query"), "{output}");
     }
 
+    #[test]
+    fn render_with_no_file_and_a_terminal_on_stdin_is_the_usage_error() {
+        let harness = Harness::spawn(
+            Path::new(env!("CARGO_BIN_EXE_codeless")),
+            &["render"],
+            Size { cols: 80, rows: 24 },
+            Options::default(),
+        )
+        .unwrap();
+        // It must not wait reading the terminal.
+        let status = harness.wait_exit(TIMEOUT).unwrap();
+        assert_eq!(status.exit_code(), 2, "{status:?}");
+        let output = String::from_utf8_lossy(&harness.output()).into_owned();
+        assert!(output.contains("a FILE is required"), "{output}");
+    }
+
     use super::Path;
 }

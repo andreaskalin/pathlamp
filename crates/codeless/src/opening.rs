@@ -149,6 +149,19 @@ mod tests {
     }
 
     #[test]
+    fn an_existing_name_with_a_colon_is_the_file_not_a_place() {
+        let dir = std::env::temp_dir().join(format!("codeless-colon-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("notes.md"), "# Notes\n").unwrap();
+        let name = dir.join("notes.md:2");
+        std::fs::write(&name, "# Colon\n").unwrap();
+        let name = name.to_string_lossy().into_owned();
+        let opening = request(&[&name]).locate(&mut Session::new());
+        assert_eq!(opening.path, name);
+        assert_eq!(opening.target, None);
+    }
+
+    #[test]
     fn dash_is_not_split_at_a_line_suffix() {
         let mut session = Session::new();
         let opening = request(&["-"]).locate(&mut session);
