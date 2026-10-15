@@ -194,3 +194,60 @@ original ones.
   and ansi-input, which touch `codeless-layout` too.
 * **Model:** opus.
 * **Points:** 5.
+
+## As built (2026-10-15)
+
+* **Interned classes and links.** An `Item` (`wrap.rs`) names its
+  class and link by a `u32` into the builder's `Names` (a vector and a
+  map, per builder, so a table cell's scratch builder has its own); the
+  string is cloned once per `Run`, when `emit` starts one. Runs merge by
+  comparing the ids. `Run` keeps `class: String`.
+* **Coalesced units.** `map::Unit` has a `linear` flag: a linear unit
+  stands for `width` units of one cell and one byte of source each, cell
+  `col + i` showing byte `start + i`. `map::push_unit` joins a unit to
+  the line's last one when both are one cell from one byte and they are
+  contiguous in cells and in source; `Builder::emit` adds every text
+  unit through it, so a line of plain ASCII is one unit, and a tab, a
+  wide or multibyte grapheme, a replaced control character, a zero-width
+  character or dropped whitespace at a wrap ends a stretch. Units that
+  code blocks, frames, tables' unmapped text and prefixes build stay
+  single (`Unit::single`). `units()` expands a stretch into one
+  `LineUnit` per grapheme; `to_source` computes inside it.
+* **The index.** `PositionMap` keeps the non-linear units in one array
+  sorted as before and the linear ones in a second, with the furthest
+  end so far (`reach`). `to_cell` takes the entries that can decide an
+  offset (the last start at or before it and the first after it from
+  each array, a linear stretch as the graphemes at those offsets, the
+  walk back through linear entries stopping where `reach` shows no
+  earlier entry reaches far enough) and decides over them exactly as the
+  old one-entry-per-grapheme array did, so overlapping sources (a table
+  cell shown twice) answer as before. With disjoint sources, as in any
+  ordinary document, the walk is one step.
+* **A fast path.** A printable ASCII grapheme after a printable ASCII
+  one (or at a line's start) is its own text, one cell wide alone or
+  joined, and is pushed without measuring; everything else is measured
+  as before.
+* **One layout per `lay_out`.** `show_document!` keeps the document's
+  source line count in `DocView::document_lines`; the layout closure
+  returns only the `Layout`. `lay_out` measures the gutter from that
+  count first and lays the text column out once, at its own width.
+* **Limits.** The builder still holds a logical line's items, one per
+  grapheme with its own text `String`, while it wraps them: the peak of
+  a document of one long line is not bounded (the 5 MB line below peaks
+  at 0.88 GB, the items being most of it). A source document's model
+  (a `token` span per line, highlighting) costs about as much again as
+  the text's layout and is not touched here. `to_cell` builds a small
+  vector per call. `PROPTEST_CASES` does not raise the case count of
+  `map_compact.rs`, whose `proptest!` block sets 128 cases itself.
+* **Measured** (release, `codeless render --width 100 >/dev/null`,
+  `/usr/bin/time -v`, three runs each, "before" built from `main` at
+  `ad47be1`; output byte for byte the same):
+
+  | file | before | after |
+  |---|---|---|
+  | 5.9 MB `.rs`, 70 000 lines | 3.9–7.4 s, 688 MB | 0.8–1.0 s, 525 MB |
+  | the same as `.txt` (one run) | 2.4 s, 794 MB | 0.63 s, 260 MB |
+  | 5.0 MB `.txt`, one line | 1.6 s, 1350 MB | 0.48 s, 882 MB |
+
+  The `.rs` "before" times varied with the machine's load; the
+  orchestrator's 2.4 s of 2026-10-12 is the same order.
