@@ -5,7 +5,8 @@
 //! The viewer is 100 columns by 12 rows: the breadcrumbs bar, 10 rows of
 //! document and the status line. The real watcher is tested in `reload`;
 //! here the event is posted by the test, which never waits on the
-//! filesystem. The directory is named without the word the status line
+//! filesystem, and the watcher's poster is replaced by one that does
+//! nothing. The directory is named without the word the status line
 //! is searched for.
 
 use std::path::PathBuf;
@@ -67,6 +68,9 @@ fn fixture_at(name: &str, text: &str, width: u16) -> Fixture {
         .bus()
         .subscribe_in_process("doc.reloaded");
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), size);
+    // The loop posts what the watcher sees; the test posts its own
+    // reload, so that one rewrite is exactly one reload.
+    view.session_mut().set_change_poster(|_| {});
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
     Fixture {
