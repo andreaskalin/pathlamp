@@ -221,7 +221,7 @@ impl Open {
         let location = self
             .location
             .as_ref()
-            .filter(|l| l.path == old.path && self.current.as_deref() == Some(&old.path))
+            .filter(|l| l.path == old.path)
             .map(re_anchor);
         if let Some(location) = location {
             self.move_to(location);

@@ -201,3 +201,15 @@ Checked against `main` at `96a4297`, with reload adjusted the same day.
   The given test
   `the_current_document_keeps_its_line_across_a_reload_and_the_last_line_when_shorter`
   passes unchanged (an unchanged file is stage 1; `short` is stage 4).
+
+Verified by the orchestrator (2026-10-15): red check, full tests,
+`PROPTEST_CASES=3000` on `tests/anchor.rs`, stress 10 of 10. Mutants:
+90, 13 missed when only the mutated crate's tests ran; against
+codeless-nav's and codeless-core's tests, 9. Four in `by_snippet` are
+caught by two edge tests; four are equivalent (`offset == start` and
+`offset == end` give the same place on either branch, and `exact`'s
+boundary check, since equal bytes around a boundary of the old text
+make a boundary of the new). The ninth showed that `Open::reload`
+checked `current` beside the location's path, which `Open` always
+keeps equal: the redundant check is removed.
+
