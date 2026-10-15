@@ -159,3 +159,45 @@ Checked against `main` at `96a4297`, with reload adjusted the same day.
 * **Depends on:** reload, markdown/milestone-1.
 * **Model:** opus.
 * **Points:** 5.
+
+## As built
+
+* `codeless-nav/src/anchor.rs`: `Heading { slug, offset }`, `Stage {
+  Exact, Snippet, Heading, Line }`, `CONTEXT` (64) and `SNIPPET_MAX`
+  (120); `anchor_of`, `re_anchor` and `re_anchor_location` as adjusted.
+  Stage 1 compares bytes: the up to 64 bytes before the offset, and the
+  up to 64 after it in each text, which must be equal (so an offset at
+  the end of the old text is exact only at the end of the new one).
+  Stage 2 keeps the offset's distance from the start of the snippet
+  also when the offset lies outside the snippet (the line's leading or
+  trailing whitespace, or an empty line below the snippet's line), but
+  only when the old text between the two is found beside the
+  occurrence as well; otherwise it is clamped into the snippet. Without
+  that, an offset on an empty line or in indentation would land on the
+  line above or on the first character. Stage 3 takes the first new
+  heading with the anchor's slug. An offset that is out of range or
+  inside a character is first moved back to a boundary.
+* `HistoryStack::map_path` and `Marks::map_path` (locals, globals and
+  `'`) replace the locations of one path.
+* `Open::reload(document, old_headings, new_headings)` re-anchors every
+  history entry and mark of the path, and the current location when it
+  is in that document (raising the generation once). `doc.reload`
+  builds the headings: `codeless_markdown::outline` for a markdown
+  revision; for the old revision of a `source` document the
+  definitions its highlighting job extracted, named as `doc.outline`
+  names them (`definitions_as_headings`), none while the job has not
+  run and none for the new revision. Asking does not start a job. So
+  for code stage 3 never hits; the slug only shows in the anchor.
+* The re-anchored location carries the anchor it was found by
+  (`session.info`, `nav.history`, `mark.get`).
+* The command's description and `docs/configuration.md` ("Files that
+  change") say how a place is found again. No contract changed.
+* Tests: `crates/codeless-nav/tests/anchor.rs` (14 unit tests and the
+  property `an_edit_away_from_the_offset_and_its_line_lands_on_the_same_text`,
+  whose generator builds the text around a line holding the one `Z`, so
+  its snippet is unique, between two padding lines of at least 64
+  bytes, and edits only outside them; no `prop_assume!`; run with 20 000
+  cases), and four tests added to `crates/codeless-core/tests/reload.rs`.
+  The given test
+  `the_current_document_keeps_its_line_across_a_reload_and_the_last_line_when_shorter`
+  passes unchanged (an unchanged file is stage 1; `short` is stage 4).
