@@ -66,7 +66,8 @@ has answered the open questions that block it.
    cleanup: the next one clears its leftovers.
    For a story that touches the terminal lifecycle, signals, sockets,
    the main loop or threads, it also runs `cargo xtask stress`: the
-   timing-sensitive tests, ten times, pinned to one CPU. A fast
+   timing-sensitive tests (the viewer's among them), ten times,
+   pinned to one CPU. A fast
    machine wins every race; the hosted runners do not, and phase 1's
    lost-resize bug was found there first.
 5. **Review**: code-review pass on the diff before merge.

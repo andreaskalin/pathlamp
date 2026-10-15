@@ -21,14 +21,16 @@ const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|scripts|ci> 
      xtask ci-container [--engine <podman|docker>] [--fresh] [JOB...]";
 
 /// Packages whose tests depend on timing: pseudo-terminals, signals,
-/// sockets and the main loop.
-const STRESS_PACKAGES: [&str; 6] = [
+/// sockets, the main loop, and the viewer's loop with its jobs and
+/// events (two races were found there on 2026-10-15, neither by stress).
+const STRESS_PACKAGES: [&str; 7] = [
     "codeless",
     "codeless-core",
     "codeless-platform",
     "codeless-ptytest",
     "codeless-rpc",
     "codeless-term",
+    "codeless-tui",
 ];
 
 /// Sub-tasks in the order `ci` runs them.
