@@ -149,6 +149,12 @@ impl PositionMap {
         &self.lines[line]
     }
 
+    /// How many units the map stores: a measure of its size, in which a
+    /// stretch of graphemes that map linearly counts as one unit.
+    pub fn unit_count(&self) -> usize {
+        self.lines.iter().map(Vec::len).sum()
+    }
+
     /// The units of line `line` that show source, in column order; a
     /// prefix, which shows none, is left out, and so is every line that
     /// does not exist.

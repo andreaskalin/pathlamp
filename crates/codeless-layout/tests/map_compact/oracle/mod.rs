@@ -1,0 +1,444 @@
+//! **The oracle of `map_compact.rs`: a frozen copy of this crate's
+//! source as of `main` at 17b7170, before the compact layout.** Every
+//! `crate::` path is rewritten to `crate::oracle::`, and the in-source
+//! unit tests are left out; nothing else is changed. It keeps one unit
+//! per grapheme, and is what the compact layout must answer like. Do
+//! not change it to make a test pass.
+//!
+//! Layout: a document model, a width and a glyph set become laid-out
+//! lines of styled runs, with a two-way position map.
+//!
+//! ```text
+//! layout(document, width, options, glyphs) -> Layout
+//! Layout { lines: [Line], map: PositionMap }
+//! Line   { runs: [Run { text, class, link? }], source: Range, block: BlockId }
+//! ```
+//!
+//! This is a pure crate: no I/O, no terminal, no colour. A run's `class`
+//! names what the text is; a theme, owned by another crate, decides how
+//! it looks.
+//!
+//! # Lines and runs
+//!
+//! A [`Line`] is one row of output. Its `block` is the id of the block
+//! that produced it (the innermost one: a paragraph in a list item gives
+//! lines of the paragraph's id, `b3.1.1`), and its `source` the range of
+//! source text the line shows, markup included. A [`Run`] is a stretch
+//! of a line with one class and one link.
+//!
+//! Run text is always sanitised: every grapheme passes through
+//! [`codeless_text::sanitise`], tabs are expanded to spaces, and line
+//! endings end lines, so a run never holds a control, escape or bidi
+//! character, a tab or a newline. The position map accounts for every
+//! replacement (see [`map`](PositionMap)).
+//!
+//! # Classes
+//!
+//! Classes emitted so far:
+//!
+//! | Class | For |
+//! |---|---|
+//! | `text` | plain inline text, and the source lines of `rule` and `line` blocks |
+//! | `emphasis`, `strong`, `strike` | text inside those spans (the innermost wins) |
+//! | `link` | link text, and a link leaf without its own class |
+//! | `image` | an image's alt text |
+//! | `code.inline`, `html.inline`, `footnote.ref`, … | a span's own class, passed through unchanged |
+//! | `code.block`, `code.frame`, `code.lang` | a code block's code, its border glyphs, and its language label (see `code.rs`) |
+//! | `html.block` | the source lines of an HTML block (fallback) |
+//! | `heading.N`, `heading.N.prefix`, `heading.N.<class>` | a heading's text, its kept `#` prefix, and inline markup inside it (see `heading.rs`) |
+//! | `prefix` | generic indentation (a hanging indent) |
+//! | `quote.bar`, `alert.<kind>` | the bar of a quote, and of an alert of that kind (see `quote.rs`) |
+//! | `alert.<kind>.title` | an alert's label line |
+//! | `rule` | the run of a horizontal rule |
+//! | `table.border` | a table's column separators and header divider (see `table.rs`) |
+//!
+//! Later stories add theirs.
+//!
+//! # Block dispatch
+//!
+//! `lay_out_block` is one `match` on [`BlockKind`] that calls one
+//! module per kind. Paragraphs
+//! (`paragraph.rs`), headings and rules (`heading.rs`) and code
+//! (`code.rs`) and tables (`table.rs`) have their own modules. A paragraph:
+//! its inline spans, split into runs at nested spans, with a new line at
+//! each hard `break` span (and each soft one with
+//! [`LayoutOptions::join_lines`] off; else a soft break is a space).
+//! Every other kind goes to `fallback.rs` until its own story replaces its arm with its own module (`heading.rs`,
+//! `list.rs`, `quote.rs`, `code.rs`, `table.rs`): the fallback keeps all
+//! text and adds nothing.
+//!
+//! # Spacing
+//!
+//! Blank lines between blocks follow one rule, documented in
+//! [`spacing`]: two above a heading, one above any other block, none
+//! before the first block. Blank lines belong to the block they precede.
+//!
+//! # Wrapping
+//!
+//! Paragraphs (and every block laid out like one, headings through the
+//! fallback) are wrapped greedily at `width` display columns: see the
+//! `wrap` module for the rules (long words are broken at grapheme
+//! boundaries, whitespace at a wrap point is dropped, the one line that
+//! may exceed the width). A block may carry a prefix on its first line
+//! and another on the others (a list marker and its hanging indent, a
+//! quote bar): prefix text is a run of its own class, counts toward the
+//! width, and its cells map to no source offset. Code and other
+//! source-line blocks are not wrapped; a table too wide for its natural
+//! widths wraps its cells inside shrunk columns (`table.rs`). The glyph set is accepted for the
+//! stories that draw frames, bars and rules.
+//!
+//! # Incremental layout
+//!
+//! Layout is by top-level block: a top-level block's lines depend only on
+//! that block, the document text, the width, the options and the glyph
+//! set. [`layout_blocks`] recomputes the listed top-level blocks, reuses
+//! the lines of every other top-level block from a previous layout, and
+//! leaves out blocks that are in neither. A line belongs to the top-level
+//! block whose id is the first segment of its `block` (`b3` for `b3.1.1`,
+//! by the model's id rule). Reuse is only valid when the previous layout
+//! was made from the same document text with the same width, options and
+//! glyph set; the caller lists every block that changed.
+//!
+//! A table or code block can be laid out in a mode of its own, by block
+//! id: see [`LayoutOptions::block_modes`]. The modes are part of the
+//! options, so what the previous paragraph says about reuse covers them.
+//!
+//! Layout is deterministic: the same input always gives an equal
+//! [`Layout`].
+
+mod builder;
+mod code;
+mod fallback;
+mod heading;
+mod inline;
+mod list;
+mod map;
+mod paragraph;
+mod plain;
+mod quote;
+pub mod spacing;
+mod table;
+mod tokens;
+mod wrap;
+
+pub use code::code_lines;
+pub use map::{Cell, LineUnit, PositionMap};
+pub use plain::{plain_lines, render_plain};
+pub use table::TALL_ROW;
+pub use tokens::{TokenSpan, apply_tokens};
+
+use builder::Builder;
+use codeless_model::{Block, BlockKind, Document};
+use codeless_text::{Range, WidthOptions};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+/// A block id, as the model assigns it: `b3`, `b3.1.1`.
+pub type BlockId = String;
+
+/// Laid-out lines and the map between their cells and the source.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Layout {
+    pub lines: Vec<Line>,
+    pub map: PositionMap,
+    /// The cascade stage of each table laid out by a stage, in document
+    /// order; see [`TableLayout`].
+    pub tables: Vec<TableLayout>,
+    /// The numbered framed code blocks, in document order; see
+    /// [`CodeLayout`].
+    pub code_blocks: Vec<CodeLayout>,
+}
+
+/// A code block laid out with a line-number gutter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeLayout {
+    /// The code block's id.
+    pub block: BlockId,
+    /// The cells from the start of every body line through the gutter's
+    /// trailing space, which stay in place when the view scrolls
+    /// horizontally.
+    pub frozen_width: usize,
+}
+
+/// Which stage of the table cascade laid out a table, so a client can
+/// show it and offer the alternatives. A table without cells has no entry
+/// and is laid out by the fallback.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableLayout {
+    /// The table block's id.
+    pub block: BlockId,
+    pub stage: TableStage,
+    /// What a client keeps in place while it scrolls the table
+    /// horizontally; `Some` exactly for [`TableStage::Scroll`].
+    pub frozen: Option<FrozenRegion>,
+}
+
+/// The frozen regions of a table laid out by [`TableStage::Scroll`]. The
+/// table's lines are those with its block id, in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrozenRegion {
+    /// The table's first lines that stay in place when the view scrolls
+    /// vertically past the table: the header row and its divider.
+    pub header_lines: usize,
+    /// The cells at the start of every line of the table that stay in
+    /// place when the view scrolls horizontally: the first column with
+    /// its padding and the separator after it.
+    pub first_column_width: usize,
+}
+
+/// The stages of the table cascade. A later story adds the record
+/// view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TableStage {
+    /// Natural column widths: the table fits the layout width.
+    Natural,
+    /// Columns shrunk in proportion to their natural widths, down to a
+    /// floor each, with cell text wrapped inside them.
+    ShrinkWrap,
+    /// Natural column widths in lines wider than the layout width, for
+    /// horizontal scroll with the header and first column frozen: the
+    /// columns cannot meet their floors, or a wrapped row would be
+    /// taller than [`TALL_ROW`](crate::oracle::TALL_ROW).
+    Scroll,
+}
+
+/// One row of output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    pub runs: Vec<Run>,
+    /// The source text the line shows, markup included.
+    pub source: Range,
+    /// The innermost block the line belongs to.
+    pub block: BlockId,
+    /// The row of the table the line shows, the header row being 0: the
+    /// row's every line when it wraps, the header's for the divider.
+    /// `None` for a line that is not of a table row.
+    pub row: Option<usize>,
+}
+
+/// Sanitised text with one class and one link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Run {
+    pub text: String,
+    pub class: String,
+    /// The id of the link the text belongs to, as the model assigns it.
+    pub link: Option<String>,
+}
+
+/// The characters frames, bars, rules and markers are drawn with. Every
+/// shape used under `Unicode` or `Basic` has an `Ascii` equivalent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Glyphs {
+    #[default]
+    Unicode,
+    Basic,
+    Ascii,
+}
+
+/// How one table or code block is fitted to the width, overriding what
+/// the layout chooses on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockMode {
+    /// Wrap: a table takes the cascade's best stage that does not scroll
+    /// (it still scrolls when its columns cannot meet their floors); a
+    /// code block's long lines wrap inside the frame.
+    Wrap,
+    /// Scroll: a table takes the [`TableStage::Scroll`] stage; a code
+    /// block's lines are not wrapped and its frame is as wide as its
+    /// longest line, so the lines may be wider than the layout width.
+    Scroll,
+}
+
+/// How text is measured, and how single blocks are fitted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayoutOptions {
+    /// Columns between tab stops; 0 is treated as 1.
+    pub tab_width: usize,
+    /// Width of East Asian ambiguous characters.
+    pub width: WidthOptions,
+    /// Overrides by block id, for tables and code blocks at any depth. A
+    /// block without an entry is laid out as without this option. Part
+    /// of the input of the layout, so of what makes a layout reusable.
+    pub block_modes: BTreeMap<BlockId, BlockMode>,
+    /// Whether a soft break (a plain line ending inside a paragraph,
+    /// list item, quote, footnote or heading) is laid out as one
+    /// breakable space, so the text rewraps to the width; false keeps
+    /// the source line endings. Hard breaks always end the line. The
+    /// `view.join_lines` option. Part of what makes a layout reusable.
+    pub join_lines: bool,
+    /// Whether a framed code block has a line-number gutter inside its
+    /// frame. The `view.code_line_numbers` option. Part of what makes a
+    /// layout reusable.
+    pub code_line_numbers: bool,
+}
+
+impl Default for LayoutOptions {
+    /// Tab stops every 4 columns, as CommonMark counts them; narrow
+    /// ambiguous width; soft breaks joined.
+    fn default() -> Self {
+        LayoutOptions {
+            tab_width: 4,
+            width: WidthOptions::default(),
+            block_modes: BTreeMap::new(),
+            join_lines: true,
+            code_line_numbers: false,
+        }
+    }
+}
+
+/// Lay out the whole document.
+pub fn layout(
+    document: &Document,
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+) -> Layout {
+    let all: Vec<BlockId> = document.blocks.iter().map(|b| b.id.clone()).collect();
+    layout_blocks(document, width, options, glyphs, None, &all)
+}
+
+/// Lay out the top-level `blocks`, reusing the lines of every other
+/// top-level block from `previous` (see the crate docs). Lines are in
+/// document order.
+pub fn layout_blocks(
+    document: &Document,
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+    previous: Option<&Layout>,
+    blocks: &[BlockId],
+) -> Layout {
+    let wanted: HashSet<&str> = blocks.iter().map(String::as_str).collect();
+    let mut reusable: HashMap<&str, Vec<usize>> = HashMap::new();
+    if let Some(prev) = previous {
+        for (i, line) in prev.lines.iter().enumerate() {
+            reusable.entry(top_level(&line.block)).or_default().push(i);
+        }
+    }
+    let mut lines = Vec::new();
+    let mut units = Vec::new();
+    let mut tables = Vec::new();
+    let mut code_blocks = Vec::new();
+    for (index, block) in document.blocks.iter().enumerate() {
+        if wanted.contains(block.id.as_str()) {
+            let mut b = Builder::new(&document.text, options.clone(), width);
+            b.set_glyphs(glyphs);
+            let gap = spacing::blank_lines_above(&block.kind, index);
+            let previous = index.checked_sub(1).map(|i| &document.blocks[i]);
+            spacing::blank_lines(&mut b, &block.id, previous, block, gap);
+            lay_out_block(&mut b, document.text.text(), block);
+            lines.append(&mut b.lines);
+            units.append(&mut b.units);
+            tables.append(&mut b.tables);
+            code_blocks.append(&mut b.code_blocks);
+        } else if let (Some(prev), Some(indices)) = (previous, reusable.get(block.id.as_str())) {
+            for &i in indices {
+                lines.push(prev.lines[i].clone());
+                units.push(prev.map.line(i).to_vec());
+            }
+            tables.extend(
+                prev.tables
+                    .iter()
+                    .filter(|t| top_level(&t.block) == block.id)
+                    .cloned(),
+            );
+            code_blocks.extend(
+                prev.code_blocks
+                    .iter()
+                    .filter(|c| top_level(&c.block) == block.id)
+                    .cloned(),
+            );
+        }
+    }
+    Layout {
+        lines,
+        map: PositionMap::new(units),
+        tables,
+        code_blocks,
+    }
+}
+
+/// Lay out the top-level block at `index` alone: the same lines as it
+/// has in a full layout. Empty if there is no such block.
+pub fn layout_block(
+    document: &Document,
+    index: usize,
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+) -> Layout {
+    match document.blocks.get(index) {
+        Some(block) => layout_blocks(
+            document,
+            width,
+            options,
+            glyphs,
+            None,
+            std::slice::from_ref(&block.id),
+        ),
+        None => Layout::default(),
+    }
+}
+
+/// Lay out one row of the table `block_id` (at any depth) as field and
+/// value lines, one field per line with the column's header as its
+/// label: the record view (see the `table` module). `row` indexes the
+/// table's rows, the header row being 0. Empty if there is no such
+/// table or row. The layout has no table entry.
+pub fn layout_record(
+    document: &Document,
+    block_id: &str,
+    row: usize,
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+) -> Layout {
+    fn find<'a>(blocks: &'a [Block], id: &str) -> Option<&'a Block> {
+        blocks.iter().find_map(|b| {
+            if b.id == id {
+                Some(b)
+            } else {
+                find(&b.children, id)
+            }
+        })
+    }
+    let mut b = Builder::new(&document.text, options.clone(), width);
+    b.set_glyphs(glyphs);
+    if let Some(block) = find(&document.blocks, block_id)
+        && matches!(block.kind, BlockKind::Table { .. })
+    {
+        table::lay_out_record(&mut b, document.text.text(), block, row);
+    }
+    Layout {
+        lines: b.lines,
+        map: PositionMap::new(b.units),
+        tables: Vec::new(),
+        code_blocks: Vec::new(),
+    }
+}
+
+/// The top-level block id of a block id: its first segment.
+fn top_level(id: &str) -> &str {
+    id.split('.').next().unwrap_or(id)
+}
+
+/// Lay out one block, at any depth, into the builder: the dispatch.
+pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
+    match block.kind {
+        BlockKind::Paragraph => paragraph::lay_out(b, text, block),
+        // Each arm below is replaced by its own story's module.
+        BlockKind::Heading { .. } => heading::lay_out(b, text, block),
+        BlockKind::List { .. } => list::lay_out(b, text, block),
+        // An item is laid out by its list (`list.rs`); the model has no
+        // item outside one.
+        BlockKind::Item { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Quote | BlockKind::Alert { .. } => quote::lay_out(b, text, block),
+        BlockKind::Code { .. } => code::lay_out(b, text, block),
+        BlockKind::Table { .. } => table::lay_out(b, text, block),
+        BlockKind::Rule => heading::lay_out_rule(b, block),
+        BlockKind::Image => fallback::lay_out(b, text, block),
+        BlockKind::Html => fallback::lay_out(b, text, block),
+        BlockKind::Footnote { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Line => fallback::lay_out(b, text, block),
+    }
+}
