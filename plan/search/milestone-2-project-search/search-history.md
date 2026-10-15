@@ -26,25 +26,111 @@ so that I can repeat a search without retyping it.
   and returns the same job handle `search.tree` would.
 * Out of scope: filtering or searching the history list itself.
 
+## Adjusted (2026-10-15, against the code)
+
+* **What exists and is reused.**
+  * There is no XDG state directory yet: `codeless_platform::dirs`
+    has `runtime_dir` (sockets) and `cache_dir` (the symbol index,
+    `$XDG_CACHE_HOME/codeless`, with a macOS and a Windows fallback),
+    each with an `_in(var)` twin that reads the environment through a
+    closure, so tests point it at a temporary directory. nav 5's
+    bookmarks and visited stories need the same state directory;
+    whichever lands first adds `dirs::state_dir` and `state_dir_in`
+    (`$XDG_STATE_HOME/codeless`, else `~/.local/state/codeless`; on
+    macOS `~/Library/Application Support/codeless`; on Windows
+    `%LOCALAPPDATA%\codeless\state`; `None` when the environment names
+    no place, and then nothing is persisted and nothing fails)
+    (question 6).
+  * The project root is `commands/fs.rs::project_root` (the nearest
+    ancestor with `.git`, else `CODELESS_ROOT`, else the working
+    directory), taken from the current document, else the working
+    directory, as `sym.rs::default_root` does, canonical. The cache of
+    `codeless-index` names its file by an FNV-1a hash of the root's
+    bytes (`codeless_index::hash`, private, ten lines, stable across
+    builds, which `DefaultHasher` is not): copy it, with its comment.
+  * The prompt's history ring (`crates/codeless-tui/src/prompt.rs`,
+    tui 4) is the client's, per prompt kind, in memory for the
+    session, and holds typed lines. `search.history` is the core's,
+    per project, on disk, and holds structured queries. They are
+    different things; tui 7's project-search prompt may recall from
+    `search.history`, not this story.
+  * Options are declared in `crates/codeless-config/src/lib.rs`
+    (`options.register(name, default, help)`, as
+    `source.long_line_threshold`) and read in a handler through the
+    `ConfigLoad` slot (`commands/doc.rs::long_line_threshold`).
+* **What changes.**
+  * `crates/codeless-search/src/history.rs`: the pure part (an entry,
+    `push` with the collapse of a consecutive identical query and the
+    cap, newest first) with unit and property tests, and the file
+    (`<state>/search-history/<hash>.json`, written whole to a
+    temporary name and renamed; an unreadable or malformed file is an
+    empty history, not an error). The directory is an argument: the
+    crate reads no environment, as `codeless-index` does not.
+  * An entry: `pattern`, `mode`, `case`, `word`, `scope`, `path?`
+    (relative to the root, so the file moves with the project),
+    `types?`, `ignore`, `at` (Unix seconds, `SystemTime`; no crate).
+    Two queries are identical when everything but `at` is equal.
+  * The `search.tree` handler records a query when it starts a job
+    (after its parameters are checked), not when it is refused;
+    `search.recall` records as well, which collapses into the entry it
+    repeated when that is the newest (question 8). The option is
+    `search.history_size`, default 200, at least 1 (question 7).
+  * `search.history` returns `{entries: [...]}` newest first, each
+    with its `index`. `search.recall index=N` out of range is 1001
+    `search.no_history_entry`; it runs `search.tree`'s own start path
+    with the stored parameters (the stored relative `path` resolved
+    against the current root), so it answers the same handle and makes
+    the same document current.
+  * The two commands and the recording live in a new
+    `crates/codeless-core/src/commands/search_history.rs`; the
+    `search.tree` handler gets one call into it.
+  * The cross-process criterion runs two `codeless run` processes
+    with `XDG_STATE_HOME` set to a temporary directory
+    (`crates/codeless/tests/`, as the `sym_index` tests set
+    `XDG_CACHE_HOME`), or one process with two `Session`s; both are
+    cheap.
+* **Files touched:** `crates/codeless-platform/src/dirs.rs` (state
+  directory, unless nav 5 landed it first), `crates/codeless-search/src/history.rs`
+  (new) and `lib.rs`, `crates/codeless-config/src/lib.rs`
+  (`search.history_size`), `crates/codeless-core/src/commands/search_history.rs`
+  (new), `commands/mod.rs`, `commands/search_tree.rs` (one call),
+  tests under `crates/codeless-core/tests/` and `crates/codeless/tests/`,
+  `docs/configuration.md` (the option), the generated reference.
+* **Split roles:** none.
+* **Points 3 → 4**: the state directory on three platforms, the atomic
+  write and the cross-process test are new to the story.
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
 - [ ] After two `search.tree` calls with different patterns,
-      `search.history` returns both, newest first.
+      `search.history` returns both, newest first, each with its
+      `index` and the parameters as given, `path` relative to the root.
 - [ ] Two consecutive identical `search.tree` calls collapse to one
-      history entry.
+      history entry with the later `at`; the same query with another
+      `case` is a second entry.
 - [ ] History persists across a fresh session on the same project root
-      (a second server process against the same root sees the earlier
-      entries).
+      (a second process with the same `XDG_STATE_HOME` and root sees
+      the earlier entries); a different root sees none; with no state
+      directory in the environment nothing is written and nothing
+      fails.
 - [ ] `search.recall index=0` starts a job whose scope and options
-      match the most recent history entry exactly.
-- [ ] `search.recall` with an index beyond the list returns error
-      1001.
-- [ ] The cap evicts the oldest entry once more than the configured
-      maximum have been recorded.
+      match the most recent history entry exactly, returns a job
+      handle, and makes `results:search.tree` current.
+- [ ] `search.recall` with an index beyond the list is 1001
+      `search.no_history_entry`; a refused `search.tree` (invalid
+      pattern, unknown type) records nothing.
+- [ ] With `search.history_size` set to 3, a fourth distinct query
+      evicts the oldest; the option refuses 0.
+- [ ] Property test: for any sequence of queries, the history holds no
+      two consecutive identical ones, is at most the cap long, and is
+      ordered by `at` descending.
 
 ## Execution notes
 
-* **Crates:** codeless-search (history file I/O)
+* **Crates:** codeless-platform (state directory), codeless-search
+  (history, its file), codeless-config (the option), codeless-core
+  (the commands)
 * **Commands:** `search.history`, `search.recall`; `search.tree`
   (records each query)
 * **Depends on:** tree-search, scopes

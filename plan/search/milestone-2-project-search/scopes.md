@@ -30,24 +30,84 @@ the files I have visited.
 * Out of scope: user-defined type globs beyond the `ignore` crate's
   built-in set.
 
+## Adjusted (2026-10-15, against the code)
+
+* **What exists and is reused.** Most of the story is built:
+  `codeless_fs::walk_while` honours `.gitignore` and `.ignore` and
+  leaves dotfiles out by `WalkOptions { ignore, hidden }`, and lists
+  only the files `codeless_fs::classify` calls text (extension first,
+  then a NUL in the first 8 KiB), which is also what `fs.classify`
+  answers and what `doc.open` refuses as binary. So `scope=text` is the
+  default walk with nothing added, and the design note's "the
+  heuristic `grep-searcher` and `ignore` use" is stale: the heuristic
+  is `classify`'s, and no `grep-*` crate is added (tree-search).
+  `subtree` is tree-search's default: a walk under `path`. The visited
+  files of this session are the distinct paths of
+  `Open::history().entries()` (`codeless_nav::HistoryStack`) and of
+  `Open::documents()`; `nav.visited` (nav 5) does not exist yet, and
+  when it does the handler takes the list from there, as the story
+  says.
+* **What changes.**
+  * `types`: `ignore::types::TypesBuilder::new().add_defaults()`,
+    `select(name)` per name, `build()`; an unknown name fails there and
+    is `-32602 search.unknown_type` with `data.types` listing the
+    unknown names, before any job starts. `ignore` is a dependency of
+    codeless-fs only and stays so: codeless-fs gains the type selection
+    (a `types: Vec<String>` on `WalkOptions`, or a `file_types` beside
+    `walk_while`, the implementer's choice; `ignore`'s `Types` never
+    leaves the crate), and `codeless_search::tree` passes names
+    through. `types` without `scope=types`, or `scope=types` without
+    `types`, is `-32602 rpc.invalid_params`.
+  * `ignore=false` is `WalkOptions { ignore: false, hidden: true }`:
+    the design note counts hidden files among the ignore rules, so
+    both go off together; `.git` is never entered either way
+    (question 4).
+  * `scope=visited` is the one scope with no walk: the handler in
+    `commands/search_tree.rs` collects the paths (files that exist,
+    under no root restriction; `results:`, `help:` and directory
+    documents left out, in most-recent-first order), and
+    `codeless_search::tree` takes an explicit path list through the
+    same reading-and-matching function the walk feeds. `path` and
+    `ignore` are not accepted with it (`-32602`).
+  * `path` is the directory walked for `subtree`, `types` and `text`
+    alike (default: the project root), so `scope=types path=crates` is
+    a typed search of a subtree. The result's `path`s are relative to
+    `path`'s project root, as tree-search defines.
+* **Files touched:** `crates/codeless-fs/src/walk.rs` and
+  `tests/walk.rs` (types), `crates/codeless-search/src/tree.rs`
+  (scope enum, the explicit list), `crates/codeless-core/src/commands/search_tree.rs`
+  (parameters, visited), tests under `crates/codeless-core/tests/`
+  (throwaway trees made as `codeless-fs/tests/walk.rs` makes them: a
+  `.gitignore`, a dotfile, a binary file, `.rs`, `.md` and `.txt`
+  files), the generated command reference.
+* **Split roles:** none.
+* **Points 5 → 4**: the walker, its ignore rules and the binary
+  detection exist; what is left is the type selection, the visited
+  list and the parameter checks.
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
 - [ ] `scope=subtree path=crates` restricts matches to files under
-      `crates/`.
+      `crates/`; `scope=types path=crates types=["rust"]` to `.rs`
+      files under it.
 - [ ] `scope=types types=["rust","markdown"]` matches only `.rs` and
-      `.md` files, skipping other text files in the fixture tree.
-- [ ] `scope=text` searches every non-binary fixture file and skips a
-      binary fixture.
-- [ ] `scope=visited` on a fixture session that opened two of five
-      files searches only those two.
-- [ ] `ignore=false` includes a file listed in `.gitignore` that is
-      excluded by default.
-- [ ] An unknown type name in `types` returns error -32602.
+      `.md` files, skipping a `.txt` file in the throwaway tree.
+- [ ] `scope=text` searches every non-binary file of the throwaway
+      tree and skips one with a NUL byte and one with a binary
+      extension (`.png`), the files `fs.classify` calls binary.
+- [ ] `scope=visited` in a session that opened two of five files
+      searches only those two; `scope=visited path=x` is `-32602`.
+- [ ] `ignore=false` includes a file listed in `.gitignore` and a
+      dotfile, both excluded by default; `.git/` is searched by
+      neither.
+- [ ] An unknown type name in `types` is `-32602 search.unknown_type`
+      naming it in `data.types`, and `job.list` shows no new job.
 
 ## Execution notes
 
-* **Crates:** codeless-search, codeless-fs (ignore rules, type
-  definitions)
+* **Crates:** codeless-fs (type selection), codeless-search (scopes
+  in the tree module), codeless-core (parameters, the visited list)
 * **Commands:** `search.tree` (extended parameters; no new command
   name)
 * **Depends on:** tree-search, nav/milestone-1, nav/milestone-3

@@ -79,7 +79,7 @@ Design stances:
   expression, with case and word options.
   Demo: search `idea-review.md` for `markless` with smart case, step
   to the next match, then abort back to the starting position.
-* [ ] **Milestone 2 — Project search** ([milestone-2-project-search.md](milestone-2-project-search.md)) — 23 pts
+* [ ] **Milestone 2 — Project search** ([milestone-2-project-search.md](milestone-2-project-search.md)) — 24 pts
   Search a subtree, chosen file types, all text files, or visited
   files, as a cancellable job whose results are a navigable document.
   Demo: search `crates/` for `fn main` and wait for the job to finish.
@@ -88,4 +88,4 @@ Design stances:
   Demo: `search.files pattern=arch` returns `docs/architecture.md`
   first.
 
-Total: 54 pts across 3 milestones.
+Total: 55 pts across 3 milestones.

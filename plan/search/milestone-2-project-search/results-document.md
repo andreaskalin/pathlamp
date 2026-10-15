@@ -34,28 +34,99 @@ so that history, marks and search work in the result list too.
 * Following a match's link opens the target file at the matched line
   through `nav.follow` and pushes history.
 
+## Adjusted (2026-10-15, against the code)
+
+* **What exists and is reused.** `commands/search.rs::results_document`
+  builds a `results` document from `Entry { text, target }`: one `line`
+  block per entry over a text of the entries' lines, each with a link
+  span to its target, every line through `flat` (control characters
+  replaced, then `sanitise`), as `search.filter_lines`,
+  `sym.definition`, `sym.references` and `nav.follow` (nav 4) use it.
+  The cross-file convention is `sym.rs::entries`: `path:line: text`
+  with the path relative to the root, the target the absolute path
+  with `%` as `%25` and `:line:col`, and a last line without a link
+  for a notice (`not listed: N more`). `nav.follow` on such a target
+  opens the file at the line and pushes history today. tree-search
+  makes the empty `results:search.tree` document current at job start
+  with `Open::jump_derived` (history pushed) and adds the progress
+  hook `Jobs::on_progress`, which runs on the main thread before the
+  event is published. `Open::reload(document, old_headings,
+  new_headings)` replaces an open document in place one revision
+  higher, re-anchors the cursor, history and marks, and raises the
+  generation when the current location is in it; the viewer redraws a
+  document whose generation rose (`view::follow`), so the growing
+  list shows in today's viewer with no tui work. `BlockKind` has no
+  "file" kind: a file-name block is a `line` block too.
+* **What changes.**
+  * The job's `on_progress` hook, left by the `search.tree` handler,
+    appends the batch's matches to the entries it holds, grouped under
+    their file as they arrive (a file's matches come together in walk
+    order), rebuilds the document with `results_document` and puts it
+    in place with `Open::reload` (no headings), so `doc.info`'s
+    `revision` increases by one per batch and the cursor stays where
+    the reader put it. No `doc.reloaded` is published for that (it
+    would say "reloaded" on the status line at every batch); clients
+    hear `search.progressed` (question 3). The hook does nothing when
+    the document was replaced by a later search or closed.
+  * The shape: per file one line `path` (relative to the root, a link
+    to the file, target the absolute path) and under it one line per
+    match, `  line: text` (two spaces, the 1-based line, the line's
+    text as read), a link to `path:line:col` of the match's first
+    range. Sanitising is `flat`'s, unchanged; a test with a matched
+    line holding ESC and a bidi control is required. A heading block
+    per file (which would give the contents pane and `] ]` for free)
+    is noted for tui 7, not done here (question 5).
+  * The cap notice is a last line with no link, worded like `sym`'s
+    (`not listed: more than N matches`); the cap itself, its option
+    and `capped` in the result are search-budget's. This story appends
+    the notice when the engine reports the cap reached, with a fixed
+    cap of 5 000 until that story makes it an option.
+  * The result of the job names the document (`document:
+    "results:search.tree"`); a client opens it with `doc.blocks path=`
+    and `doc.text path=`, which take an id as they do for
+    `results:filter_lines:<path>` today. No `doc.open` of an id: there
+    is nothing on disk.
+  * The last criterion duplicated tree-search's and is dropped here.
+* **Files touched:** `crates/codeless-core/src/commands/search_tree.rs`
+  (the hook, the entries, the shape), `commands/search.rs` (only if
+  `Entry`/`results_document` need a visibility change), tests under
+  `crates/codeless-core/tests/`.
+* **Split roles:** none. File content reaches the terminal through
+  `flat`, which is not changed; if the implementer finds a reason to
+  change `flat` or `sanitise`, stop and report: that would make the
+  story split-roles.
+* **Points:** 5, unchanged.
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
-- [ ] The document produced by a `search.tree` job has `doc.info`
-      reporting `kind: "results"`.
-- [ ] `doc.blocks` on it shows one file-name block per matched file,
-      followed by that file's match blocks, in walk order.
-- [ ] Calling `doc.blocks` again after a `search.progressed` event
-      shows more blocks than before, and the document's revision has
-      increased.
+- [ ] The document a `search.tree` job fills has `doc.info` reporting
+      `kind: "results"`, path `results:search.tree`.
+- [ ] `doc.blocks` on it shows one file-name `line` block per matched
+      file (its text the path relative to the root, linked to the
+      file), followed by that file's match blocks (`  line: text`,
+      linked to `path:line:col`), files in walk order, matches in line
+      order.
+- [ ] After a `search.progressed` event, `doc.blocks` shows more blocks
+      than before it and `doc.info`'s `revision` has increased; the
+      blocks are there when the subscriber sees the event, not later.
 - [ ] `nav.follow` on a match's link opens the target file at the
-      matched line and pushes a history entry.
-- [ ] A search that reaches the result cap appends a notice block,
-      verified present in `doc.blocks`.
-- [ ] `nav.back` called right after `search.tree` starts (before the
-      job finishes) returns to the document and position the search
-      was started from, confirming history was pushed at job start.
+      matched line and column and pushes a history entry; on a
+      file-name link, at line 1.
+- [ ] A search that reaches the result cap ends with a last block
+      without a link that says so, present in `doc.blocks` once.
+- [ ] A matched line holding ESC, a C1 control and a bidi control is
+      shown with them replaced, in `doc.text` and in the block's span.
+- [ ] A cursor moved to line 3 of the results (`nav.goto`) stays on
+      line 3 while later batches land; a second `search.tree` replaces
+      the document and the hook of the first job appends nothing to
+      it.
 
 ## Execution notes
 
 * **Crates:** codeless-search (match data), codeless-model (results
-  document, in codeless-core), codeless-nav (links)
-* **Commands:** `search.tree` (result shape); `doc.open`, `doc.blocks`,
-  `doc.text` (existing, address a results document)
+  document, assembled in codeless-core), codeless-nav (links)
+* **Commands:** `search.tree` (result shape); `doc.blocks`, `doc.text`,
+  `doc.info` (existing, address a results document)
 * **Depends on:** tree-search
 * **Model:** sonnet

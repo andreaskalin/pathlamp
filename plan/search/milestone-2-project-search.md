@@ -43,12 +43,64 @@ codeless ctl search.tree pattern=zellij scope=visited --wait
   `search.tree` command handler in `codeless-core` supplies or
   assembles it.
 
+## Adjusted (2026-10-15, against the code)
+
+Each story carries its own section. What applies to the milestone:
+
+* **The design notes, corrected.** The binary heuristic is
+  `codeless_fs::classify`'s (extension first, then a NUL in the first
+  8 KiB), which `walk_while`, `fs.classify` and `doc.open` share;
+  `grep-searcher` is not in the tree and is not added. The matcher is
+  search 1's `codeless_search::matching_lines` over `regex`; the
+  walker is `codeless_fs::walk_while` over `ignore` (both already
+  dependencies; `THIRD-PARTY.md` unchanged). The crate dependency
+  table lets `codeless-search` depend on `codeless-fs`, so the
+  walk-read-match engine is `codeless_search::tree`; the `search.tree`
+  handler in `codeless-core` composes it with the session (the visited
+  list, the `results` document), as the last note says. The
+  `results` document of a search has one id, `results:search.tree`,
+  replaced by the next search, which also cancels a running one.
+* **Waves.** Wave 1: tree-search alone (the command, the job, the
+  progress hook, the empty document current at start, the example
+  script). Wave 2, in parallel worktrees once it is merged: scopes
+  (`codeless-fs` walk, the engine's scope, the handler's parameters),
+  results-document (the handler's progress hook and shape),
+  search-history (`codeless-platform` state directory, a new history
+  module, a new commands file). They meet only in
+  `commands/search_tree.rs`, in different functions. Wave 3:
+  search-budget (the cap option, the bench, the allocator test, the
+  cancel bound), after all three.
+* **Split roles:** none of the five; results-document stops and
+  reports if `flat` or `sanitise` would have to change.
+* **The demo and the viewer.** Line 1 of the demo is tree-search, lines
+  2 and 3 are scopes. The results document grows in place through
+  `Open::reload`, which raises the generation, so today's viewer draws
+  it as it fills with no tui work; what is left to tui 7 is a prompt
+  kind that starts a project search, `view.goto target=result`, and a
+  grouped drawing of the list (a heading per file is an option noted
+  in results-document). No key is bound in this milestone.
+* **Open questions for Andreas** (recommended defaults in brackets):
+  (1) no `grep-*` crates, one matcher for every search [yes]; (2) one
+  document id `results:search.tree`, a new search cancels and replaces
+  [yes]; (3) growth publishes `search.progressed` only, never
+  `doc.reloaded` [yes]; (4) `ignore=false` also includes hidden files
+  [yes, per the design note]; (5) file-name lines are `line` blocks,
+  headings per file left to tui 7 [yes]; (6) `codeless-platform`
+  gains the XDG state directory, shared with nav 5 [yes]; (7) option
+  names `search.result_cap` 5 000 and `search.history_size` 200
+  [yes]; (8) `search.recall` records too, collapsing into the entry it
+  repeats [yes]; (9) the bench asserts 1 s and records the measured
+  figure, the 100 ms is a target [yes]. None of them changes a
+  contract; the next free decision number is P60.
+* **Points 23 → 24**: tree-search 5 → 6, scopes 5 → 4, search-history
+  3 → 4.
+
 ## Stories
 
-* [ ] [Searching a tree](milestone-2-project-search/tree-search.md) — 5 pts
-* [ ] [Search scopes](milestone-2-project-search/scopes.md) — 5 pts
+* [ ] [Searching a tree](milestone-2-project-search/tree-search.md) — 6 pts
+* [ ] [Search scopes](milestone-2-project-search/scopes.md) — 4 pts
 * [ ] [Results as a document](milestone-2-project-search/results-document.md) — 5 pts
-* [ ] [Search history](milestone-2-project-search/search-history.md) — 3 pts
+* [ ] [Search history](milestone-2-project-search/search-history.md) — 4 pts
 * [ ] [Search within budget](milestone-2-project-search/search-budget.md) — 5 pts
 
-Total: 23 pts
+Total: 24 pts
