@@ -1,0 +1,121 @@
+//! The jumps in the large document land on the right source line,
+//! shown with its text and line number, and the frame after each shows
+//! a window that holds it: `G`, `50 %` and `120 G` by key, `view.goto`,
+//! `search.start`, `mark.jump`, `nav.goto` and `nav.back` by command.
+
+use serde_json::json;
+
+use super::{
+    EventLoop, LINES, SIZE, cursor_line, feed, large, ok, rows, text_of, viewing, window_bound,
+};
+use crate::front_end::Viewing;
+
+/// Asserts that the frame shows source line `line` under the cursor,
+/// with its line number in the gutter and its text after it, and that
+/// the view's window holds the line's block and is no larger than the
+/// bound.
+fn assert_shown(event_loop: &mut EventLoop, line: usize, what: &str) {
+    assert_eq!(
+        cursor_line(event_loop),
+        Some(line as u64),
+        "{what}: the cursor's source line"
+    );
+    let shown = rows(event_loop);
+    let document = &shown[1..shown.len() - 1];
+    let number = line.to_string();
+    let text = text_of(line);
+    assert!(
+        document.iter().any(|row| {
+            row.trim_start()
+                .strip_prefix(number.as_str())
+                .is_some_and(|rest| rest.trim_start().starts_with(&text))
+        }),
+        "{what}: line {line} is shown with its number and text: {document:#?}"
+    );
+    let window = event_loop.view_mut().area().window();
+    assert!(
+        window.contains(&(line - 1)),
+        "{what}: the window {window:?} holds the block of line {line}"
+    );
+    assert!(
+        window.len() <= window_bound(SIZE.height),
+        "{what}: the window {window:?} holds at most {} blocks",
+        window_bound(SIZE.height)
+    );
+}
+
+#[test]
+fn g_goes_to_the_last_line_with_a_window_around_it() {
+    let (mut view, _) = viewing(&large(), SIZE, true);
+    feed(&mut view, "G");
+    assert_shown(&mut view, LINES, "G");
+}
+
+#[test]
+fn fifty_percent_goes_to_the_middle_line_with_a_window_around_it() {
+    let (mut view, _) = viewing(&large(), SIZE, true);
+    feed(&mut view, "5 0 %");
+    // Source line `1 + (lines - 1) * P / 100`.
+    assert_shown(&mut view, 1 + (LINES - 1) * 50 / 100, "50 %");
+}
+
+#[test]
+fn a_count_and_g_go_to_that_line_from_far_away() {
+    let (mut view, _) = viewing(&large(), SIZE, true);
+    feed(&mut view, "G");
+    feed(&mut view, "1 2 0 G");
+    assert_shown(&mut view, 120, "120 G after G");
+}
+
+#[test]
+fn view_goto_line_99999_lands_on_it() {
+    let (mut view, _) = viewing(&large(), SIZE, true);
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": 99_999}),
+    );
+    assert_shown(&mut view, 99_999, "view.goto target=line value=99999");
+}
+
+#[test]
+fn a_search_for_a_pattern_on_the_last_line_lands_on_it() {
+    let (mut view, _) = viewing(&large(), SIZE, true);
+    ok(
+        &mut view,
+        "search.start",
+        json!({"pattern": format!("L{LINES}x")}),
+    );
+    assert_shown(&mut view, LINES, "search.start");
+}
+
+#[test]
+fn a_mark_far_away_is_jumped_to() {
+    let (mut view, _) = viewing(&large(), SIZE, true);
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": 90_000}),
+    );
+    ok(&mut view, "mark.set", json!({"name": "a"}));
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": 1}),
+    );
+    assert_shown(&mut view, 1, "back at the top");
+    ok(&mut view, "mark.jump", json!({"name": "a"}));
+    assert_shown(&mut view, 90_000, "mark.jump");
+}
+
+#[test]
+fn nav_back_returns_to_the_line_far_away() {
+    let path = large();
+    let (mut view, _) = viewing(&path, SIZE, true);
+    ok(&mut view, "nav.goto", json!({"path": path, "line": 60_000}));
+    assert_shown(&mut view, 60_000, "nav.goto line=60000");
+    ok(&mut view, "nav.goto", json!({"path": path, "line": 5}));
+    assert_shown(&mut view, 5, "nav.goto line=5");
+    ok(&mut view, "nav.back", json!({}));
+    assert_shown(&mut view, 60_000, "nav.back");
+}

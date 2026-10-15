@@ -28,6 +28,7 @@
 //! the 100 000 of the large document.
 
 mod first_frame;
+mod jumps;
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -41,6 +42,9 @@ use serde_json::{Value, json};
 
 use crate::front_end::Viewing;
 use crate::{Client, Event, EventLoop, Size};
+
+/// The lines of the large document.
+const LINES: usize = 100_000;
 
 /// The client of the large document: 80 columns, 24 rows, 22 of them
 /// the document's.
@@ -57,11 +61,11 @@ fn text_of(line: usize) -> String {
 }
 
 /// The large document, without a final line break: a text file of
-/// exactly 100 000 lines. Written once per test process.
+/// exactly [`LINES`] lines. Written once per test process.
 fn large() -> PathBuf {
     static PATH: OnceLock<PathBuf> = OnceLock::new();
     PATH.get_or_init(|| {
-        let text = (1..=100_000).map(text_of).collect::<Vec<_>>().join("\n");
+        let text = (1..=LINES).map(text_of).collect::<Vec<_>>().join("\n");
         temp_file("large.txt", &text)
     })
     .clone()
@@ -156,6 +160,21 @@ fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<V
 
 fn ok(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
     dispatch(event_loop, method, params).unwrap_or_else(|error| panic!("{method} {error}"))
+}
+
+/// Feeds `keys` as typed; the commands they dispatched.
+fn feed(event_loop: &mut EventLoop, keys: &str) -> Vec<Value> {
+    let result = ok(event_loop, "keys.feed", json!({ "keys": keys }));
+    let dispatched = result["dispatched"].as_array().unwrap().clone();
+    for command in &dispatched {
+        assert!(command.get("error").is_none(), "{keys}: {dispatched:?}");
+    }
+    dispatched
+}
+
+/// The cursor's source line, as `view.info` tells it.
+fn cursor_line(event_loop: &mut EventLoop) -> Option<u64> {
+    ok(event_loop, "view.info", json!({}))["cursor"].as_u64()
 }
 
 /// The screen as text, one string per row.
