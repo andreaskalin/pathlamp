@@ -115,7 +115,7 @@ Checked against `main` at `96a4297`.
       file or a pipe, behaves identically to passing `-` explicitly,
       for the viewer path (stdout piped) and for `render`; with a
       terminal on stdin it is still the usage error.
-- [ ] Calling `doc.reload` on a stdin-sourced document returns
+- [x] Calling `doc.reload` on a stdin-sourced document returns
       `1003 doc.not_a_file` rather than panicking or silently doing
       nothing (moved to reload, 2026-10-15: reload.md has it).
 - [x] Opening a character device (`codeless /dev/zero`, `doc.open

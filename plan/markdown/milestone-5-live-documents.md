@@ -39,7 +39,7 @@ into a compact layout and a viewport layout, stdin-input's streaming
 criterion became a story of its own, and the viewer's part of the demo
 got a story. In dependency order:
 
-* [ ] [Reload on change](milestone-5-live-documents/reload.md) — 5 pts
+* [x] [Reload on change](milestone-5-live-documents/reload.md) — 5 pts
 * [ ] [Keeping the place](milestone-5-live-documents/re-anchor.md) — 5 pts
 * [ ] [Reload in the viewer](milestone-5-live-documents/reload-in-the-viewer.md) — 2 pts
 * [x] [Documents from a pipe](milestone-5-live-documents/stdin-input.md) — 3 pts

@@ -153,26 +153,26 @@ been built since. Checked against `main` at `96a4297`.
 
 ## Acceptance criteria
 
-- [ ] In a served session (`serve --headless`), with a file open and
+- [x] In a served session (`serve --headless`), with a file open and
       `events.subscribe patterns='["doc.reloaded"]'` on a second
       connection, rewriting the file produces a `doc.reloaded` event
       with the file's `path` and a `revision` one higher than
       `doc.info` gave before.
-- [ ] `doc.reload path=FILE` (through `ctl` and through
+- [x] `doc.reload path=FILE` (through `ctl` and through
       `Session::dispatch`) on an open file that was changed on disk
       returns its info with `revision` incremented and `doc.blocks`
       shows the new content; `doc.reload` without `path` reloads the
       current document; a path that is not open is `1001 doc.not_open`.
-- [ ] Three writes to a watched file within the debounce window
+- [x] Three writes to a watched file within the debounce window
       produce exactly one `doc.reloaded` event, not three; a write
       after the window produces another.
-- [ ] Reloading a file that was deleted and not recreated does not
+- [x] Reloading a file that was deleted and not recreated does not
       panic, reports `1001 doc.not_found`, and leaves the document open
       at its old revision; creating the file again reloads it.
-- [ ] The revision strictly increases across repeated reloads of the
+- [x] The revision strictly increases across repeated reloads of the
       same document, and the search matches of the old revision are no
       longer reported by `search.matches` after a reload.
-- [ ] `doc.reload` on `-` (standard input) and on a `directory`,
+- [x] `doc.reload` on `-` (standard input) and on a `directory`,
       `results` or `help` document is `1003 doc.not_a_file`; under
       `codeless run` nothing is watched (no watcher thread is started
       without a poster).
