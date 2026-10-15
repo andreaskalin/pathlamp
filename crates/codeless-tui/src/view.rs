@@ -70,9 +70,8 @@ pub struct Size {
     pub height: u16,
 }
 
-/// Lays a document out at a width in columns, and says how many lines
-/// its source text has.
-type Relayout = Box<dyn Fn(usize, &LayoutOptions) -> (Layout, usize) + Send>;
+/// Lays a document out at a width in columns.
+type Relayout = Box<dyn Fn(usize, &LayoutOptions) -> Layout + Send>;
 
 /// Lays out the record view of the table row a line is on: the id of
 /// the line's block, the table row the line shows (the header being
@@ -106,11 +105,9 @@ macro_rules! show_document {
         let glyphs = $glyphs;
         let whole = std::sync::Arc::clone(&document);
         $view.document = Some(Box::new(move |width, options: &LayoutOptions| {
-            (
-                layout(&whole, width, options, glyphs),
-                whole.text.line_count(),
-            )
+            layout(&whole, width, options, glyphs)
         }));
+        $view.document_lines = document.text.line_count();
         let kind = serde_json::to_value(document.kind).unwrap_or_default();
         $view.own_tab_width = document.tab_width.map(usize::from);
         $view.source = kind == "source" || kind == "text";
@@ -175,6 +172,9 @@ pub(crate) struct DocView {
     /// The document, as the function that lays it out; `None` while
     /// there is none.
     document: Option<Relayout>,
+    /// The document's line count in its source text, known without
+    /// laying it out: what the gutter is measured for.
+    document_lines: usize,
     /// The record view of a table row of the document, as the function
     /// that lays it out; `None` while there is no document.
     record_layout: Option<RecordLayout>,
@@ -351,6 +351,7 @@ impl DocView {
     /// Shows no document.
     fn clear(&mut self) {
         self.document = None;
+        self.document_lines = 0;
         self.record_layout = None;
         self.record = false;
         self.source = false;
@@ -384,18 +385,18 @@ impl DocView {
             tab_width: self.tab_width(),
             ..self.options.clone()
         };
+        self.gutter = 0;
         (self.layout, self.source_lines) = match (&self.document, width) {
-            (Some(document), Some(width)) => document(usize::from(width), &options),
+            (Some(document), Some(width)) => {
+                let mut text = usize::from(width);
+                if self.numbered && self.source {
+                    self.gutter = crate::gutter::width(self.document_lines);
+                    text = text.saturating_sub(self.gutter).max(1);
+                }
+                (document(text, &options), self.document_lines)
+            }
             _ => (Layout::default(), 0),
         };
-        self.gutter = 0;
-        if let (true, Some(document), Some(width)) =
-            (self.numbered && self.source, &self.document, width)
-        {
-            self.gutter = crate::gutter::width(self.source_lines);
-            let text = usize::from(width).saturating_sub(self.gutter).max(1);
-            self.layout = document(text, &options).0;
-        }
         let widest = self.layout.lines.iter().map(line_width).max().unwrap_or(0);
         self.max_hscroll = widest.saturating_sub(self.width.saturating_sub(self.gutter));
     }
