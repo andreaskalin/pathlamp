@@ -231,3 +231,12 @@ been built since. Checked against `main` at `96a4297`.
   tests corrected by ruling).
 * Limits: a file that cannot be watched is shown without live reload,
   silently; a deletion also posts a reload, which fails quietly.
+
+Verified by the orchestrator (2026-10-15): mutants 73, nine missed;
+two were in `client.rs`, an artefact of `main` moving during the run;
+`Watch::is_active` returning true only costs a comparison and is
+accepted as equivalent; the other six are caught by tests added in
+`reload_other.rs`, `watch_directories.rs`, `watch_drop.rs` and
+`watch_bare_name.rs` (the last found that a bare name such as
+`notes.md` was never reported; fixed). A file that cannot be watched
+is tried again after every command: one failing system call, accepted.

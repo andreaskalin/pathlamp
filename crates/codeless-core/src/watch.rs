@@ -6,10 +6,11 @@
 //! starts no thread. The watched files are kept equal to the file
 //! documents in the open set by [`Watch::sync`], which the session
 //! calls after every command, so a document is watched however it was
-//! opened and unwatched however it left. The watcher runs on a thread of its own and only calls the
-//! poster, with the path of an open document whose file changed; the
-//! main loop turns that into a `doc.reload`, so a change on disk and a
-//! script's `doc.reload` take the same path and fire the same event.
+//! opened and unwatched however it left. The watcher runs on a thread
+//! of its own and only calls the poster, with the path of an open
+//! document whose file changed; the main loop turns that into a
+//! `doc.reload`, so a change on disk and a script's `doc.reload` take
+//! the same path and fire the same event.
 //!
 //! [`Session::set_change_poster`]: crate::Session::set_change_poster
 
