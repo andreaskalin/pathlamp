@@ -44,7 +44,7 @@ got a story. In dependency order:
 * [ ] [Reload in the viewer](milestone-5-live-documents/reload-in-the-viewer.md) — 2 pts
 * [ ] [Documents from a pipe](milestone-5-live-documents/stdin-input.md) — 3 pts
 * [ ] [A pipe that is still being written](milestone-5-live-documents/stdin-streaming.md) — 3 pts
-* [ ] [Large files: a compact layout](milestone-5-live-documents/large-files.md) — 5 pts
+* [x] [Large files: a compact layout](milestone-5-live-documents/large-files.md) — 5 pts
 * [ ] [Laying out only what is near the view](milestone-5-live-documents/viewport-layout.md) — 8 pts
 * [ ] [Coloured input](milestone-5-live-documents/ansi-input.md) — 8 pts
 

@@ -138,23 +138,23 @@ original ones.
 
 ## Acceptance criteria
 
-- [ ] Property test (`codeless-layout`): for any document the
+- [x] Property test (`codeless-layout`): for any document the
       generators of the existing layout properties make, at any width
       from 1 to 200, the compact `PositionMap`'s `to_cell`,
       `to_source` and `units` give the same answers as a reference
       that keeps one unit per grapheme, and the round-trip laws of
       the module documentation hold.
-- [ ] Every existing layout, render and TUI test and snapshot passes
+- [x] Every existing layout, render and TUI test and snapshot passes
       unchanged: the lines, runs, classes and links are the same.
-- [ ] A generated 50 000-line ASCII `text` document laid out at width
+- [x] A generated 50 000-line ASCII `text` document laid out at width
       100 has at most `lines + runs` units (`PositionMap::unit_count`),
       and lays out within a wall-clock ceiling in the test, as
       long-lines' guarded test is bounded.
-- [ ] A document of one 5 MB line lays out without a unit per
+- [x] A document of one 5 MB line lays out without a unit per
       grapheme: its unit count is bounded by the number of wrapped
       lines plus twice the non-linear graphemes in it (ruled: each
       one mid-line splits a linear stretch in two).
-- [ ] `DocView::lay_out` with line numbers on lays the document out
+- [x] `DocView::lay_out` with line numbers on lays the document out
       once, not twice (a counting closure in a TUI test).
 
 ## Ruled (orchestrator, 2026-10-15, on the red commits)

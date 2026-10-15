@@ -206,3 +206,11 @@ From an external review (Codex, 2026-10-06).
   crash; so not load alone. Next, if at all: all test binaries at
   once for half an hour in the daytime (never overnight). gdb is not
   installed, so a core needs it first. Reasonable effort only.
+
+* **Two layout properties reject too much at high case counts**:
+  `block_modes.rs` `a_mode_never_loses_text` and `code_frames.rs`
+  `code_in_containers_shows_every_character_once_and_no_prefix` abort
+  with "too many global rejects" at `PROPTEST_CASES=3000` (their
+  `prop_assume!` discards about a third of the cases); at the default
+  count they pass. Generate valid cases instead of filtering them.
+  Found 2026-10-15 while verifying markdown 5 large-files.
