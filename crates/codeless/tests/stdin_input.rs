@@ -109,7 +109,7 @@ mod terminal {
     const TIMEOUT: Duration = Duration::from_secs(10);
 
     #[test]
-    fn no_file_with_a_terminal_on_stdin_is_still_the_usage_error() {
+    fn no_file_with_a_terminal_on_stdin_prints_the_help_and_exits_2() {
         let harness = Harness::spawn(
             Path::new(env!("CARGO_BIN_EXE_codeless")),
             &[],
@@ -120,7 +120,8 @@ mod terminal {
         let status = harness.wait_exit(TIMEOUT).unwrap();
         assert_eq!(status.exit_code(), 2, "{status:?}");
         let output = String::from_utf8_lossy(&harness.output()).into_owned();
-        assert!(output.contains("a FILE is required"), "{output}");
+        assert!(output.contains("Usage: codeless"), "{output}");
+        assert!(output.contains("--no-query"), "{output}");
     }
 
     use super::Path;
