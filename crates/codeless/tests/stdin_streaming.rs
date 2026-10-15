@@ -362,7 +362,8 @@ fn a_character_cut_between_two_writes_never_shows_a_replacement() {
 
 #[test]
 fn a_reader_in_the_middle_stays_on_that_text_while_lines_arrive_after_it() {
-    let mut text = String::new();
+    // A heading makes the stream markdown, so its blocks carry their text.
+    let mut text = String::from("# Streamed\n\n");
     for n in 1..=100 {
         text.push_str(&paragraph(&format!("paragraph {n:03} of the stream")));
     }
@@ -386,7 +387,19 @@ fn a_reader_in_the_middle_stays_on_that_text_while_lines_arrive_after_it() {
         "{anchor:?} left the screen:\n{after}"
     );
     assert!(!after.contains("appended two"), "{after}");
-    assert_eq!(runtime.result(&["nav.history"]), history);
+    // The places in the history are unchanged; a reload fills in their
+    // anchors, which is not a move.
+    assert_eq!(places(&runtime.result(&["nav.history"])), places(&history));
+}
+
+/// The path and position of each history entry, without its anchor.
+fn places(history: &serde_json::Value) -> Vec<serde_json::Value> {
+    history["entries"]
+        .as_array()
+        .expect("history entries")
+        .iter()
+        .map(|e| serde_json::json!([e["location"]["path"], e["location"]["pos"]]))
+        .collect()
 }
 
 #[test]
