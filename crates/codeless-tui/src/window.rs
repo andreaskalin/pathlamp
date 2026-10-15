@@ -433,7 +433,15 @@ mod tests {
     /// A session showing the markdown file at `path` (from the
     /// workspace root) on a client of `size`; a window unless `whole`.
     fn shown(path: &str, size: Size, whole: bool) -> Session {
-        let path = format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"));
+        shown_at(
+            &format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR")),
+            size,
+            whole,
+        )
+    }
+
+    /// [`shown`] for the file at the absolute `path`.
+    fn shown_at(path: &str, size: Size, whole: bool) -> Session {
         let mut session = Session::with_extensions(&[crate::register]);
         let parsed = session
             .dispatch("doc.parse", json!({ "path": path }))
@@ -523,5 +531,103 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A file named `name` holding `text`, in a directory of this test
+    /// process; its path.
+    fn file(name: &str, text: &str) -> String {
+        let dir = std::env::temp_dir().join(format!("codeless-tui-window-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_owned()
+    }
+
+    /// Paragraphs of one line each, the first `first`.
+    fn paragraphs(first: &str) -> String {
+        let rest: Vec<String> = (2..=80).map(|i| format!("Paragraph {i}.")).collect();
+        format!("{first}\n\n{}\n", rest.join("\n\n"))
+    }
+
+    fn view(session: &mut Session) -> &mut ViewState {
+        session.state_mut::<ViewState>().unwrap()
+    }
+
+    /// A reweave whose document lays a block above the window out taller
+    /// shows the same source lines as before: the whole document's line
+    /// count changed, so the view is put back by source line.
+    #[test]
+    fn a_reweave_that_changes_a_height_above_the_window_keeps_the_source_line() {
+        let size = Size {
+            width: 80,
+            height: 12,
+        };
+        let before = file("reweave-before.md", &paragraphs("Short."));
+        let taller = paragraphs(&"word ".repeat(60));
+        let after = file("reweave-after.md", &taller);
+        let mut session = shown_at(&before, size, false);
+        session
+            .dispatch("view.goto", json!({"target": "line", "value": 141}))
+            .unwrap();
+        let position = view(&mut session).area().position();
+        assert!(
+            view(&mut session).area().window.start > 0,
+            "a window below the top"
+        );
+        session
+            .dispatch("doc.open", json!({"path": after}))
+            .unwrap();
+        crate::view::reweave(&mut session);
+        assert_eq!(view(&mut session).area().position(), position);
+    }
+
+    /// A focused link, which keeps the whole layout, survives a reweave
+    /// while the view is screens away from it.
+    #[test]
+    fn a_reweave_keeps_a_focused_link_screens_away() {
+        let size = Size {
+            width: 80,
+            height: 12,
+        };
+        let path = file("reweave-focus.md", &paragraphs("A [link](elsewhere.md)."));
+        let mut session = shown_at(&path, size, false);
+        session
+            .dispatch("view.goto", json!({"target": "link", "direction": "next"}))
+            .unwrap();
+        view(&mut session).reconcile();
+        session
+            .dispatch("view.scroll", json!({"unit": "page", "count": 4}))
+            .unwrap();
+        view(&mut session).reconcile();
+        let focus = view(&mut session).area().focus.clone();
+        assert!(focus.is_some(), "the link is focused");
+        session.dispatch("doc.open", json!({"path": path})).unwrap();
+        crate::view::reweave(&mut session);
+        view(&mut session).reconcile();
+        assert_eq!(view(&mut session).area().focus, focus);
+    }
+
+    /// `view.hscroll`'s reach is the same whether the view lays out a
+    /// window or the whole document: both measure the widest line with
+    /// the layout's widths (U+17D8 is 2 cells there, 3 to ratatui).
+    #[test]
+    fn the_widest_line_is_measured_alike_in_a_window_and_whole() {
+        let size = Size {
+            width: 40,
+            height: 12,
+        };
+        let mut text: Vec<String> = (1..=200).map(|i| format!("line {i}")).collect();
+        text[2] = "\u{17d8}".repeat(40);
+        let path = file("widest.txt", &text.join("\n"));
+        let mut offsets = Vec::new();
+        for whole in [false, true] {
+            let mut session = shown_at(&path, size, whole);
+            let reached = session
+                .dispatch("view.hscroll", json!({"offset": 1000}))
+                .unwrap();
+            offsets.push(reached["offset"].clone());
+        }
+        assert_eq!(offsets[0], offsets[1], "window, whole: {offsets:?}");
+        assert_eq!(offsets[0], json!(80 - 40));
     }
 }
