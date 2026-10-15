@@ -251,3 +251,17 @@ original ones.
 
   The `.rs` "before" times varied with the machine's load; the
   orchestrator's 2.4 s of 2026-10-12 is the same order.
+
+Verified by the orchestrator (2026-10-15): output byte for byte the
+same as before on the three measurement files and on
+`docs/architecture.md` at widths 40 and 200; `map_compact` at 2000
+cases and every layout property at 3000 hold (two older tests,
+`block_modes.rs` `a_mode_never_loses_text` and `code_frames.rs`
+`code_in_containers_shows_every_character_once_and_no_prefix`, abort
+at 3000 cases with too many generator rejects, untouched by this
+story: in the backlog). Mutants: 113, 8 missed. Two only turn the
+ASCII fast path off and are equivalent; `unit_count` returning 0 or 1
+is caught by two exact counts in `tests/position_map.rs`; four in
+`candidates` were a push of the grapheme after the offset that
+`to_cell` never needs, removed. Then 69 mutants of `map.rs`, none
+missed.
