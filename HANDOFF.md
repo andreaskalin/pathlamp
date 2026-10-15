@@ -1106,11 +1106,27 @@ nothing; messages `indexed: N definitions` and the like.
    ci` and mutants were done on 2026-10-14). code 2's milestone end:
    mutants are covered story by story; the demo from the milestone
    file with Andreas, then tick the milestone.
-1b. **markdown 5 in work (2026-10-15)**: Fable adjusted it against the
-   code (8 stories, 39 pts); Andreas took the defaults (P58). Wave 1 in
-   worktrees `../codeless-wt/{reload,stdin-input,large-files}`; reload
-   and large-files use split roles. A milestone's stories are now
-   always adjusted before its first dispatch (`docs/execution-guide.md`).
+1b. **markdown 5 in work (2026-10-15)**: merged and ticked: reload,
+   stdin-input, large-files, re-anchor, reload-in-the-viewer (its demo
+   tried in tmux: view stays on the section; atomic save; heading
+   fallback). In work: stdin-streaming (built and verified except the
+   full ci and mutants, which failed on `MaxFilesWatch`, see below;
+   worktree `../codeless-wt/stdin-streaming`), viewport-layout half 1
+   (P59, option A: height pass; test writer adding criteria 6 and 7 in
+   `../codeless-wt/viewport-layout`, then an Opus implementer, split
+   roles). Then viewport-layout-cursor (half 2), ansi-input,
+   live-search-across-reload; reload-stage waits for Andreas's OK on
+   its contract field. A milestone's stories are always adjusted
+   before its first dispatch (`docs/execution-guide.md`); search 2's
+   pre-review by Fable is running. Also today: two races fixed
+   (light theme in the viewer, a product bug; symbol links, a racy
+   test); `cargo xtask stress` now runs codeless-tui too.
+   **Machine:** inotify watches were exhausted (three `codegraph serve
+   --mcp` for `~/win/git/ivr-validation-tool-3`, about 160 000 each),
+   so every file-watcher test fails with `MaxFilesWatch`, on main
+   too. Andreas closes those sessions or raises
+   `fs.inotify.max_user_watches`; until then no full ci passes.
+   No demo before Saturday 2026-10-17 (Andreas).
 1a. **Asked by Andreas (2026-10-14):** is there a story for
    documenting how to send commands to codeless? Yes: release 3
    scripting-guide (3 pts, not started; four example scripts exist
