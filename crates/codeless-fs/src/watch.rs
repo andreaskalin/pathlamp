@@ -130,6 +130,7 @@ impl Watcher {
     /// twice is watching it once.
     pub fn watch(&mut self, path: &Path) -> io::Result<()> {
         let directory = parent_of(path);
+        let path = &keyed(path);
         if locked(&self.files).contains(path) {
             return Ok(());
         }
@@ -143,8 +144,15 @@ impl Watcher {
         Ok(())
     }
 
+    /// How many directories are being watched: a measure for tests and
+    /// diagnostics. Files in one directory share one directory watch.
+    pub fn watched_directories(&self) -> usize {
+        self.directories.len()
+    }
+
     /// Stops watching `path`.
     pub fn unwatch(&mut self, path: &Path) {
+        let path = &keyed(path);
         if !locked(&self.files).remove(path) {
             return;
         }
@@ -169,10 +177,21 @@ impl Drop for Watcher {
     }
 }
 
+/// The directory that holds `path`; for a bare file name, the current
+/// directory, absolute (events name it so).
 fn parent_of(path: &Path) -> PathBuf {
     match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
-        _ => PathBuf::from("."),
+        _ => std::path::absolute(".").unwrap_or_else(|_| PathBuf::from(".")),
+    }
+}
+
+/// The path as events name it: a bare file name is in the current
+/// directory.
+fn keyed(path: &Path) -> PathBuf {
+    match path.file_name() {
+        Some(name) => parent_of(path).join(name),
+        None => path.to_path_buf(),
     }
 }
 
