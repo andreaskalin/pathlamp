@@ -469,6 +469,16 @@ pub fn layout_record(
     }
 }
 
+/// The cells `line` takes, its runs measured with the width options of
+/// `options`: the measure of a line's width the height pass gives
+/// ([`BlockHeight::widest`]).
+pub fn line_width(line: &Line, options: &LayoutOptions) -> usize {
+    line.runs
+        .iter()
+        .map(|run| codeless_text::width_of(&run.text, options.width))
+        .sum()
+}
+
 /// The top-level block id of a block id: its first segment.
 fn top_level(id: &str) -> &str {
     id.split('.').next().unwrap_or(id)

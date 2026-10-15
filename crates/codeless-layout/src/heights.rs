@@ -28,10 +28,8 @@
 
 use std::ops::Range;
 
+use crate::{BlockId, Glyphs, LayoutOptions, Line, build_block, fallback, line_width};
 use codeless_model::{BlockKind, Document};
-use codeless_text::width_of;
-
-use crate::{BlockId, Glyphs, LayoutOptions, Line, build_block, fallback};
 
 /// What the height pass measures of one top-level block. Line indices
 /// count from the block's first layout line, 0.
@@ -169,12 +167,7 @@ fn summarise(lines: &[Line], options: &LayoutOptions) -> BlockHeight {
     };
     let mut previous: Option<&str> = None;
     for (index, line) in lines.iter().enumerate() {
-        let cells = line
-            .runs
-            .iter()
-            .map(|run| width_of(&run.text, options.width))
-            .sum();
-        measured.widest = measured.widest.max(cells);
+        measured.widest = measured.widest.max(line_width(line, options));
         if blank(line) {
             continue;
         }

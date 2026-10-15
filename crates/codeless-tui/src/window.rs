@@ -39,10 +39,10 @@
 
 use std::ops::Range;
 
-use codeless_layout::{BlockHeight, Layout, LayoutOptions};
+use codeless_layout::{BlockHeight, Layout, LayoutOptions, line_width};
 
 use crate::motion::{block_starts, first_layout_line, heading_starts, stepped};
-use crate::view::{DocView, line_width};
+use crate::view::DocView;
 
 /// Lays out a window of top-level blocks at a width in columns, reusing
 /// the blocks of a previous window (its layout and its blocks).
@@ -408,11 +408,19 @@ impl DocView {
     }
 
     /// How far the widest line of the document reaches past the width it
-    /// was laid out at: the last offset `view.hscroll` can reach. In a
-    /// window the height pass measures the widest line of every block.
+    /// was laid out at: the last offset `view.hscroll` can reach. Lines
+    /// are measured as the layout measures them
+    /// (`codeless_layout::line_width`): in a window the height pass gives
+    /// every block's widest line, else the whole layout's lines do.
     pub(crate) fn max_hscroll(&mut self) -> usize {
         let widest = if self.whole() {
-            self.layout.lines.iter().map(line_width).max().unwrap_or(0)
+            let options = self.layout_options();
+            let widths = self
+                .layout
+                .lines
+                .iter()
+                .map(|line| line_width(line, &options));
+            widths.max().unwrap_or(0)
         } else {
             self.measure_to(self.blocks);
             let heights = self.measure.heights.iter();
