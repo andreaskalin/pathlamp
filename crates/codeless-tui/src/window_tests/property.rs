@@ -46,6 +46,9 @@ enum Step {
     Back,
     /// `nav.forward`.
     Forward,
+    /// `view.column enabled=`: the column cursor on or off. Only
+    /// [`whole_numbers_agree_with_the_whole_document_view`] takes it.
+    Column(bool),
 }
 
 impl Step {
@@ -77,6 +80,7 @@ impl Step {
             Step::MarkJump => ("mark.jump", json!({"name": "a"})),
             Step::Back => ("nav.back", json!({})),
             Step::Forward => ("nav.forward", json!({})),
+            Step::Column(enabled) => ("view.column", json!({"enabled": enabled})),
         }
     }
 }
@@ -270,6 +274,125 @@ proptest! {
             prop_assert_eq!(outcome(&got), outcome(&want), "{}", what);
             prop_assert_eq!(place(&mut windowed), oracle_place(&mut whole), "{}", what);
             check_window(&mut windowed, height, &what)?;
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
+// ---------------------------------------------------------------------
+// Criterion 7: the whole document's numbers.
+// ---------------------------------------------------------------------
+
+/// The steps of the property above, and the column cursor turned on or
+/// off: with it on, the window is the whole document (the wide-window
+/// rule), so the steps cross from a narrow window to a wide one and
+/// back.
+fn indexed_step() -> impl Strategy<Value = Step> {
+    prop_oneof![
+        9 => step(),
+        1 => any::<bool>().prop_map(Step::Column),
+    ]
+}
+
+/// A command's result with an error reduced to its code, so that two
+/// views' results can be compared.
+fn comparable(result: Result<Value, Value>) -> Result<Value, Value> {
+    result.map_err(|error| error["code"].clone())
+}
+
+/// Whether the wide-window rule makes the area's window the whole
+/// document: the column cursor is on, a selection exists, the record
+/// view is on, hints are shown or a link is focused.
+fn wide(view: &crate::view::DocView) -> bool {
+    view.column.is_some()
+        || view.selection.is_some()
+        || view.record
+        || view.hints.is_some()
+        || view.focus.is_some()
+}
+
+/// Checks the area's window after `step` against the wide-window rule:
+/// while it applies the window is every block, the oracle's whole
+/// layout; otherwise it is no larger than the bound.
+fn check_rule(
+    windowed: &mut EventLoop,
+    whole: &mut oracle::EventLoop,
+    height: u16,
+    step: &str,
+) -> Result<(), TestCaseError> {
+    use oracle::Viewing as _;
+    let all = whole.view_mut().active().layout.lines.len();
+    let view = windowed.view_mut().area();
+    let window = view.window();
+    if wide(view) {
+        prop_assert_eq!(window.start, 0, "{}: a wide window starts at the top", step);
+        prop_assert_eq!(
+            view.layout.lines.len(),
+            all,
+            "{}: a wide window holds the whole layout",
+            step
+        );
+    } else {
+        prop_assert!(
+            window.len() <= window_bound(height),
+            "{}: the window {:?} holds at most {} blocks",
+            step,
+            window,
+            window_bound(height)
+        );
+    }
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(config())]
+
+    /// `view.info` (its `top`, `percent` and the rest), the result of
+    /// every step (`view.scroll`'s and `view.goto`'s `top`, `view.cursor`'s
+    /// `index`, and every other command's) and `view.cursor`'s report
+    /// after every step are the whole document's numbers: what the
+    /// oracle, which lays out the whole document, answers.
+    #[test]
+    fn whole_numbers_agree_with_the_whole_document_view(
+        text in document(),
+        width in 20u16..=80,
+        height in 8u16..=30,
+        steps in proptest::collection::vec(indexed_step(), 1..=20),
+    ) {
+        let lines = text.split('\n').count();
+        let path = temp_file("numbers.txt", &text);
+        let size = Size { width, height };
+        let (mut windowed, _) = viewing(&path, size, false);
+        let mut whole = oracle_viewing(&path, size);
+        let info = json!({});
+        prop_assert_eq!(
+            comparable(dispatch(&mut windowed, "view.info", info.clone())),
+            comparable(oracle_dispatch(&mut whole, "view.info", info.clone())),
+            "view.info of the first frame"
+        );
+        check_rule(&mut windowed, &mut whole, height, "the first frame")?;
+        for (i, step) in steps.iter().enumerate() {
+            let (method, params) = step.command(lines);
+            let what = format!("step {i}: {method} {params}");
+            prop_assert_eq!(
+                comparable(dispatch(&mut windowed, method, params.clone())),
+                comparable(oracle_dispatch(&mut whole, method, params)),
+                "{}: the result",
+                what
+            );
+            prop_assert_eq!(
+                comparable(dispatch(&mut windowed, "view.info", info.clone())),
+                comparable(oracle_dispatch(&mut whole, "view.info", info.clone())),
+                "{}: view.info",
+                what
+            );
+            prop_assert_eq!(
+                comparable(dispatch(&mut windowed, "view.cursor", info.clone())),
+                comparable(oracle_dispatch(&mut whole, "view.cursor", info.clone())),
+                "{}: view.cursor",
+                what
+            );
+            check_rule(&mut windowed, &mut whole, height, &what)?;
         }
         let _ = std::fs::remove_file(&path);
     }

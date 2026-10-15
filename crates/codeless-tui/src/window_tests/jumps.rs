@@ -119,3 +119,17 @@ fn nav_back_returns_to_the_line_far_away() {
     ok(&mut view, "nav.back", json!({}));
     assert_shown(&mut view, 60_000, "nav.back");
 }
+
+/// Criterion 7: `view.info`'s `top` is the whole document's layout line,
+/// not the window's: after `G` it is the whole layout's line count (one
+/// line per source line here, none wraps) less the document rows.
+#[test]
+fn after_g_view_info_top_counts_the_whole_layout() {
+    let (mut view, _) = viewing(&large(), SIZE, true);
+    feed(&mut view, "G");
+    let info = ok(&mut view, "view.info", json!({}));
+    let rows = usize::from(SIZE.height) - 2;
+    assert_eq!(info["top"], json!(LINES - rows), "{info}");
+    assert_eq!(info["percent"], json!(100), "{info}");
+    assert_shown(&mut view, LINES, "G");
+}
