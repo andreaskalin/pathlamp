@@ -1,0 +1,388 @@
+//! The table of contents pane: the headings of the open document as
+//! `doc.outline` gives them, indented by level, with the selection on
+//! the heading the reading position is under, and `toc.collapse` and
+//! `toc.expand`.
+//!
+//! The outline is read when the view has followed the session to a new
+//! document ([`refresh`], [`Toc::load`]); it is not part of the layout. What is
+//! collapsed is client state kept per document, so it survives closing
+//! and reopening the pane and moving away from the document and back.
+//!
+//! A source document's outline is empty until its highlighting job has
+//! finished; the client then hears `sym.upgraded` and reads it again
+//! ([`refresh`]). The event is published on the main thread, in the
+//! turn of the loop that collects the job, and that turn ends with a
+//! `refresh`: nothing has to wake the loop for it. The client must have
+//! subscribed by then, so the loop does when it opens its first
+//! document ([`subscribe`]), before any turn.
+//!
+//! * **Following.** The selected entry is the last heading that starts
+//!   at or before the cursor's source line, or, when that heading is
+//!   hidden by a collapsed ancestor, the ancestor. Nothing is stored:
+//!   moving the cursor (any command, `view.goto` included) is all it
+//!   takes.
+//! * **Moving in the pane** is moving the document: in the `toc`
+//!   context the keys go to `view.goto target=heading`, the one code
+//!   path to a heading, and the selection follows.
+//! * **Collapsing** a heading hides the headings below it, those that
+//!   follow it up to the next of its own level or a higher one.
+
+use std::collections::{BTreeSet, HashMap};
+use std::sync::mpsc::Receiver;
+
+use codeless_core::Session;
+use codeless_core::command::Event as Published;
+use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_layout::Glyphs;
+use ratatui::buffer::Buffer;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::window_tests::oracle::style::{cell_style, overlaid};
+use crate::window_tests::oracle::view::ViewState;
+
+/// One heading of the outline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Entry {
+    level: u8,
+    slug: String,
+    text: String,
+    /// The source line, from 1, the heading starts on.
+    line: usize,
+}
+
+/// The outline of the open document and what is collapsed in it.
+#[derive(Debug, Default)]
+pub(crate) struct Toc {
+    /// The path of the document `entries` belong to.
+    path: Option<String>,
+    /// The document and revision the outline was last read for.
+    read: Option<(String, u64)>,
+    entries: Vec<Entry>,
+    /// The slugs collapsed, by the path of the document.
+    collapsed: HashMap<String, BTreeSet<String>>,
+    /// The text `pane.filter` narrows the headings to; empty for none.
+    filter: String,
+    /// The session's `sym.upgraded` events, once subscribed.
+    events: Option<Receiver<Published>>,
+}
+
+impl Toc {
+    /// Takes the headings of a `doc.outline` result for the document at
+    /// `path`; none for a result that is not one (a document with no
+    /// outline).
+    pub(crate) fn load(&mut self, path: Option<String>, outline: Option<&Value>) {
+        self.path = path;
+        self.filter.clear();
+        self.entries = outline
+            .and_then(|o| o["headings"].as_array())
+            .map(|headings| {
+                headings
+                    .iter()
+                    .filter_map(|h| {
+                        Some(Entry {
+                            level: u8::try_from(h["level"].as_u64()?).ok()?,
+                            slug: h["slug"].as_str()?.to_owned(),
+                            text: h["text"].as_str()?.to_owned(),
+                            line: usize::try_from(h["location"]["pos"]["line"].as_u64()?).ok()?,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    }
+
+    fn collapsed(&self) -> Option<&BTreeSet<String>> {
+        self.collapsed.get(self.path.as_deref()?)
+    }
+
+    fn is_collapsed(&self, entry: &Entry) -> bool {
+        self.collapsed()
+            .is_some_and(|set| set.contains(&entry.slug))
+    }
+
+    /// Whether the heading at `index` has headings below it.
+    fn has_children(&self, index: usize) -> bool {
+        self.entries
+            .get(index + 1)
+            .is_some_and(|next| next.level > self.entries[index].level)
+    }
+
+    /// The indices of the entries the pane lists: with a filter the
+    /// headings that match it, else all but those below a collapsed
+    /// heading.
+    fn visible(&self) -> Vec<usize> {
+        if !self.filter.is_empty() {
+            let texts: Vec<&str> = self.entries.iter().map(|e| e.text.as_str()).collect();
+            return codeless_nav::filter_indices(&texts, &self.filter);
+        }
+        let mut shown = Vec::new();
+        let mut hidden_below: Option<u8> = None;
+        for (index, entry) in self.entries.iter().enumerate() {
+            if let Some(level) = hidden_below {
+                if entry.level > level {
+                    continue;
+                }
+                hidden_below = None;
+            }
+            shown.push(index);
+            if self.is_collapsed(entry) && self.has_children(index) {
+                hidden_below = Some(entry.level);
+            }
+        }
+        shown
+    }
+
+    /// The entry the reading position at source line `line` is under:
+    /// the nearest heading at or before it, or the collapsed ancestor
+    /// that hides it. `None` before the first heading.
+    fn selected(&self, line: usize) -> Option<usize> {
+        let at = self.entries.iter().rposition(|e| e.line <= line)?;
+        self.visible().into_iter().rfind(|&index| index <= at)
+    }
+
+    /// Narrows the listed headings to those containing `text`, ignoring
+    /// case; the empty text lists them all again.
+    pub(crate) fn set_filter(&mut self, text: &str) {
+        self.filter = text.to_owned();
+    }
+
+    /// The source line of the listed heading matching `text` after (or,
+    /// for `Prev`, before) the one the reading position at source line
+    /// `line` is under, wrapping around; the first (last) match when
+    /// the position is above every listed heading.
+    pub(crate) fn find(
+        &self,
+        line: usize,
+        text: &str,
+        direction: codeless_nav::Direction,
+    ) -> Option<usize> {
+        let visible = self.visible();
+        let texts: Vec<&str> = visible
+            .iter()
+            .map(|&i| self.entries[i].text.as_str())
+            .collect();
+        let from = match (self.selected(line), direction) {
+            (Some(s), _) => visible.iter().position(|&i| i == s)?,
+            (None, codeless_nav::Direction::Next) => texts.len().checked_sub(1)?,
+            (None, codeless_nav::Direction::Prev) => 0,
+        };
+        let hit = codeless_nav::find(&texts, from, text, direction)?;
+        Some(self.entries[visible[hit]].line)
+    }
+
+    /// The source line `count` entries on from the one at `line` (back
+    /// if negative): the line itself where there is no entry that far.
+    pub(crate) fn step(&self, line: usize, count: i64) -> usize {
+        let lines: Vec<usize> = self.entries.iter().map(|e| e.line).collect();
+        crate::window_tests::oracle::motion::stepped(&lines, line, count)
+    }
+
+    fn set_collapsed(&mut self, slug: &str, collapse: bool) {
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        let set = self.collapsed.entry(path).or_default();
+        if collapse {
+            set.insert(slug.to_owned());
+        } else {
+            set.remove(slug);
+        }
+    }
+}
+
+fn view_of(session: &mut Session) -> &mut ViewState {
+    session
+        .state_mut::<ViewState>()
+        .expect("the session has the view extension (codeless_tui::register)")
+}
+
+/// Subscribes the client to `sym.upgraded`, once. The queue has no
+/// bound: [`refresh`] empties it after every dispatch.
+pub(crate) fn subscribe(session: &mut Session) {
+    if view_of(session).toc.events.is_some() {
+        return;
+    }
+    let events = session
+        .registry()
+        .bus()
+        .subscribe_in_process("sym.upgraded");
+    view_of(session).toc.events = Some(events);
+}
+
+/// Reads the outline when the area shows another document or revision
+/// than the one it was read for, and again when the symbols of the
+/// document shown arrived since the last dispatch; those of any other
+/// document are not wanted. It runs after [`crate::window_tests::oracle::tokens::refresh`]:
+/// asking for a source document's outline starts its highlighting job
+/// when none runs, and a client that paints colour has started its own
+/// by then.
+pub(crate) fn refresh(session: &mut Session) {
+    subscribe(session);
+    let view = view_of(session);
+    let area = view.area();
+    let shown = area.path.clone();
+    let identity = area.id().map(str::to_owned).zip(area.revision());
+    let another = view.toc.read != identity;
+    view.toc.read = identity;
+    let upgraded = view
+        .toc
+        .events
+        .iter()
+        .flat_map(Receiver::try_iter)
+        .filter_map(|event| event.data["query"]["path"].as_str().map(str::to_owned))
+        .any(|path| Some(path) == shown);
+    if another || upgraded {
+        let outline = session.dispatch("doc.outline", json!({})).ok();
+        view_of(session).toc.load(shown, outline.as_ref());
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct SlugParams {
+    /// The heading, by its slug in `doc.outline`; default the heading
+    /// the pane has selected.
+    slug: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Empty {}
+
+fn change(view: &mut ViewState, slug: Option<String>, collapse: bool) -> Result<Empty, Error> {
+    let slug = match slug {
+        Some(slug) => {
+            if !view.toc.entries.iter().any(|e| e.slug == slug) {
+                return Err(Error::not_found(
+                    "toc.unknown_heading",
+                    format!("the document has no heading with the slug `{slug}`"),
+                )
+                .with_data("slug", slug.into()));
+            }
+            slug
+        }
+        None => {
+            let line = view.area().cursor_source_line().unwrap_or(1);
+            let selected = view.toc.selected(line).ok_or_else(|| {
+                Error::nothing_to_do("toc.no_heading", "no heading is selected in the outline")
+            })?;
+            view.toc.entries[selected].slug.clone()
+        }
+    };
+    view.toc.set_collapsed(&slug, collapse);
+    Ok(Empty {})
+}
+
+/// Registers `toc.collapse` and `toc.expand`.
+pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register_with_state(
+        CommandSpec::new(
+            "toc.collapse",
+            Layer::View,
+            Stability::Unstable,
+            "Collapses the heading `slug` in the table of contents, default \
+             the heading selected in the pane: the headings below it are \
+             not listed until it is expanded. The document is not changed, \
+             and the state is kept for the document while it is closed and \
+             opened again. Error 1001 (toc.unknown_heading) for a slug the \
+             document has no heading for; error 1002 (toc.no_heading) with \
+             no slug and no heading at or before the cursor.",
+        ),
+        |view: &mut ViewState, p: SlugParams| change(view, p.slug, true),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "toc.expand",
+            Layer::View,
+            Stability::Unstable,
+            "Expands the heading `slug` in the table of contents, default \
+             the heading selected in the pane, showing the headings below \
+             it again. Errors as `toc.collapse`.",
+        ),
+        |view: &mut ViewState, p: SlugParams| change(view, p.slug, false),
+    )
+}
+
+/// What the pane lists on `body` rows.
+struct Listed {
+    /// The indices of the entries listed, as [`Toc::visible`] gives them.
+    visible: Vec<usize>,
+    /// The entry the reading position is under.
+    selected: Option<usize>,
+    /// The place in `visible` of the entry on the first row: the list
+    /// is scrolled to keep the selected entry in the middle.
+    first: usize,
+}
+
+fn listed(view: &ViewState, body: usize) -> Listed {
+    let toc = &view.toc;
+    let visible = toc.visible();
+    let selected = view
+        .area()
+        .cursor_source_line()
+        .and_then(|line| toc.selected(line));
+    let at = selected.and_then(|s| visible.iter().position(|&i| i == s));
+    let first = at
+        .map_or(0, |at| at.saturating_sub(body / 2))
+        .min(visible.len().saturating_sub(body));
+    Listed {
+        visible,
+        selected,
+        first,
+    }
+}
+
+/// The source line, from 1, of the heading [`draw`] lists on row `row`
+/// of the pane's body (0 is the row below the title) when the body has
+/// `body` rows; `None` for a row that lists none.
+pub(crate) fn line_at(view: &ViewState, row: usize, body: usize) -> Option<usize> {
+    let listed = listed(view, body);
+    let index = *listed.visible.get(listed.first.checked_add(row)?)?;
+    Some(view.toc.entries.get(index)?.line)
+}
+
+/// Draws the entries into the body of a pane `width` columns wide (the
+/// last is the divider) starting at column `x`, on the rows `1..rows`:
+/// a marker column for the selection, the indent, a fold glyph for a
+/// heading with children, and the text.
+pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, rows: u16) {
+    let room = usize::from(width.saturating_sub(1));
+    let body = usize::from(rows.saturating_sub(1));
+    if room == 0 || body == 0 {
+        return;
+    }
+    let toc = &view.toc;
+    let Listed {
+        visible,
+        selected,
+        first,
+    } = listed(view, body);
+    let (open, closed) = match view.glyphs {
+        Glyphs::Unicode => ("▾ ", "▸ "),
+        Glyphs::Basic | Glyphs::Ascii => ("- ", "+ "),
+    };
+    let plain = view.theme.resolve("text");
+    let overlay = view.theme.resolve("cursor.line");
+    for (row, &index) in (1..rows).zip(visible.iter().skip(first)) {
+        let entry = &toc.entries[index];
+        let on = selected == Some(index);
+        let style = if on { overlaid(plain, &overlay) } else { plain };
+        let style = cell_style(&style);
+        let fold = if !toc.has_children(index) {
+            "  "
+        } else if toc.is_collapsed(entry) {
+            closed
+        } else {
+            open
+        };
+        let indent = " ".repeat(2 * usize::from(entry.level.saturating_sub(1)));
+        let text: String = entry
+            .text
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
+        let line = format!("{}{indent}{fold}{text}", if on { '>' } else { ' ' });
+        buffer.set_string(x, row, " ".repeat(room), style);
+        buffer.set_stringn(x, row, line, room, style);
+    }
+}

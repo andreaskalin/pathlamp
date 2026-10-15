@@ -1,0 +1,139 @@
+//! The prompts that are not the command line: `search` (`/` and `?`),
+//! and `find` and `filter` of a pane.
+//!
+//! * `search` runs a search session of the core. Opening starts it
+//!   (`search.start`, after telling the session where the view is, so
+//!   that the location it returns to holds the view), every edit that
+//!   changes the line calls `search.update`, `prompt.accept` is
+//!   `search.accept` and `prompt.abort` is `search.abort`.
+//! * `filter` narrows the focused pane's list with `pane.filter` as the
+//!   line changes; accepting keeps the filter, aborting clears it.
+//! * `find` moves the pane to the next entry matching the line with
+//!   `pane.find` when it is accepted: a find that stepped on every
+//!   keystroke would run away from the entry the reader is typing
+//!   towards.
+
+use codeless_core::command::{Context, Error};
+use serde_json::json;
+
+use super::{Empty, PromptKind, PromptState, close, mirror, refused};
+use crate::window_tests::oracle::pane::target;
+use crate::window_tests::oracle::view::ViewState;
+
+/// Opens a `search`, `find` or `filter` prompt; the line starts empty.
+/// A search prompt that is open and looks the same way starts its line
+/// again and keeps the session; any other open search is ended first.
+pub(super) fn open(
+    ctx: &mut Context<'_, PromptState>,
+    kind: PromptKind,
+    backward: bool,
+) -> Result<(), Error> {
+    let prompt = ctx.state_mut();
+    let restart = prompt.open && prompt.kind == PromptKind::Search;
+    let same = restart && kind == PromptKind::Search && prompt.backward == backward;
+    let pane = match kind {
+        PromptKind::Find | PromptKind::Filter => {
+            let view = ctx.other_state::<ViewState>().ok_or_else(|| {
+                Error::internal("prompt.no_view", "the view extension is missing")
+            })?;
+            Some(target(view, None)?)
+        }
+        _ => None,
+    };
+    if same {
+        // Back to where the search started, with nothing typed.
+        let _ = ctx.dispatch("search.update", json!({ "pattern": "" }));
+    } else {
+        if restart {
+            let _ = ctx.dispatch("search.abort", json!({}));
+        }
+        if kind == PromptKind::Search {
+            start(ctx, backward)?;
+        }
+    }
+    let prompt = ctx.state_mut();
+    prompt.origin = None;
+    prompt.backward = backward;
+    prompt.pane = pane;
+    prompt.applied_text.clear();
+    prompt.open(kind);
+    prompt.candidates.clear();
+    prompt.open = true;
+    mirror(ctx);
+    Ok(())
+}
+
+/// Starts the session at the place the view shows: the session records
+/// it, with the view, for `search.abort`.
+fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error> {
+    let position = ctx
+        .other_state::<ViewState>()
+        .and_then(|view| view.active().position());
+    if let Some(position) = position {
+        ctx.dispatch("nav.update", position.params())?;
+    }
+    let direction = if backward { "backward" } else { "forward" };
+    ctx.dispatch(
+        "search.start",
+        json!({ "pattern": "", "direction": direction }),
+    )?;
+    Ok(())
+}
+
+/// Hands a changed line to the open prompt's session or pane.
+pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
+    let prompt = ctx.state_mut();
+    if !prompt.open || prompt.text() == prompt.applied_text {
+        return;
+    }
+    let text = prompt.text().to_owned();
+    let kind = prompt.kind;
+    let pane = prompt.pane.clone();
+    prompt.applied_text.clone_from(&text);
+    // A pattern that does not compile, or no match, is the session's
+    // own business: the view stays where the last valid one put it.
+    let _ = match kind {
+        PromptKind::Search => ctx.dispatch("search.update", json!({ "pattern": text })),
+        PromptKind::Filter => ctx.dispatch("pane.filter", json!({ "text": text, "name": pane })),
+        _ => return,
+    };
+}
+
+/// `prompt.accept` of one of these prompts, whose line is `line`.
+pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Empty, Error> {
+    let kind = ctx.state_mut().kind;
+    if !line.is_empty() {
+        let pane = ctx.state_mut().pane.clone();
+        let done = match kind {
+            PromptKind::Search => ctx.dispatch("search.accept", json!({})),
+            PromptKind::Find => ctx.dispatch("pane.find", json!({ "text": line, "name": pane })),
+            _ => Ok(json!({})),
+        };
+        if let Err(error) = done {
+            return Err(refused(ctx, error));
+        }
+        ctx.state_mut().accept(line);
+        if kind == PromptKind::Search {
+            ctx.state_mut().searched = true;
+        }
+    } else if kind == PromptKind::Search {
+        let _ = ctx.dispatch("search.abort", json!({}));
+    }
+    ctx.state_mut().origin = None;
+    close(ctx);
+    Ok(Empty {})
+}
+
+/// `prompt.abort` of one of these prompts.
+pub(super) fn abort(ctx: &mut Context<'_, PromptState>) {
+    let prompt = ctx.state_mut();
+    let kind = prompt.kind;
+    let pane = prompt.pane.clone();
+    prompt.origin = None;
+    close(ctx);
+    let _ = match kind {
+        PromptKind::Search => ctx.dispatch("search.abort", json!({})),
+        PromptKind::Filter => ctx.dispatch("pane.filter", json!({ "text": "", "name": pane })),
+        _ => return,
+    };
+}

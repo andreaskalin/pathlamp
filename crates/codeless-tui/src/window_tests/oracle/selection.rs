@@ -1,0 +1,876 @@
+//! Selecting with the keyboard: `sel.start`, `sel.extend`, `sel.set`,
+//! `sel.get` and `sel.clear`, the selection state, and its highlight.
+//!
+//! A selection is view state, like the cursor, and lives in source
+//! positions: byte offsets into the text of the document the area shows.
+//! Layout's position map says which cell shows which offset, so a gutter,
+//! a line number and a frame, which show none, are never selected and
+//! never in the text (`sel.get` reads the source range, not the screen).
+//!
+//! * **Anchor and free end.** `sel.start` turns the column cursor on
+//!   ([`crate::window_tests::oracle::column`]) if it is off, on the first character of the
+//!   cursor line, and puts both ends at its character: the cursor
+//!   mode's selection. The free end is the character the cursor stands
+//!   on after any motion of it. `sel.extend` and `sel.set` reach any
+//!   character; `sel.extend` moves the cursor to the line of the free
+//!   end.
+//! * **Without the column cursor** there is a selection only when
+//!   `sel.set` made it, as the mouse does outside the mode. The pager's
+//!   motions (`view.scroll`, `view.goto`, `view.cursor`) then move its
+//!   free end to the start of the text of the line the cursor is on.
+//!   `sel.start` on it turns the column cursor on at its free end and
+//!   sets the mode: the selection stands, and is the cursor mode's.
+//! * **Character mode** covers the characters between the two ends, the
+//!   one under each end included, as vi's `v` does: the range is
+//!   `[start of the cluster at the lower end, end of the cluster at the
+//!   higher end)`. A cluster is a grapheme cluster, so a range never
+//!   splits a character, an emoji sequence or a combining mark from its
+//!   base.
+//! * **Line mode** covers whole rows as drawn (`docs/decisions.md`,
+//!   P48), from the row that shows one end to the row that shows the
+//!   other ([`DocView::row_source`]): a row's first character to its
+//!   last, out to the start of the source line when no row above shows
+//!   that line, and to its end when no row below does, with the line's
+//!   terminator then. So a row that is all of its source line is that
+//!   line as the source has it, markup and line end included, and a
+//!   row of a wrapped or joined paragraph is what it shows and no line
+//!   end, the white space it was wrapped at left out. An end no row
+//!   shows (an empty line, a fence) stands for its source line. A
+//!   spacer (a blank row the layout puts above a block, P53) shows no
+//!   source and contributes the empty range at the offset it stands
+//!   for, which the selection remembers for its ends: one by rows of
+//!   spacers alone is empty, and `sel.get` and `sel.yank` say so.
+//! * **Blank rows are marked.** A blank row ([`DocView::empty_row`])
+//!   from the first to the last row of a selection, the rows of its
+//!   ends and of the cursor included for one made in the mode, shows
+//!   one marked cell, where the cursor's would be ([`paint`]).
+//! * **`sel.set`** takes a range directly and snaps it outward to
+//!   cluster boundaries; `sel.get` returns the snapped range.
+//! * **It ends** with `sel.clear`, and when the area shows another
+//!   document or a new revision of it ([`crate::window_tests::oracle::view::follow`]); a jump
+//!   inside the same text keeps it, unless the column cursor is on:
+//!   leaving the cursor mode ends its selection.
+//! * **The key context** is `cursor` while the column cursor is on and
+//!   the document has the focus, with a selection or without, so that
+//!   the mode's keys stay its motions; `select` for a selection while
+//!   the column cursor is off ([`apply`]).
+//!
+//! The text is the document's source text: a selection over the rendered
+//! `bold` of `**bold**` that includes the markup's source characters
+//! yields `**bold**`, one that starts after them yields `bold`. It is
+//! that text sanitised, as `doc.text` returns it for the range
+//! ([`range_text`]): the offsets are the source's, and a control or bidi
+//! character in the range comes back as its visible replacement, since a
+//! selection's text is pasted into shells and editors.
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use codeless_core::command::{
+    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+};
+use codeless_layout::Cell;
+use ratatui::buffer::Buffer;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use unicode_segmentation::UnicodeSegmentation;
+
+use crate::window_tests::oracle::style::{cell_style, overlaid, theme_style};
+use crate::window_tests::oracle::view::{DocView, ViewState, line_width};
+
+/// Whether `c` is a character of a word: alphanumeric, which a wide CJK
+/// character is too, or `_`.
+pub(crate) fn is_word_char(c: char) -> bool {
+    c == '_' || c.is_alphanumeric()
+}
+
+/// The source text of the shown document, and where its lines start,
+/// counted as `codeless_text::TextStore` counts them (`\n`, `\r\n` and
+/// a lone `\r` end a line).
+pub(crate) struct Source {
+    text: Arc<str>,
+    starts: Vec<usize>,
+}
+
+impl Source {
+    pub(crate) fn new(text: &str) -> Self {
+        let raw = text.as_bytes();
+        let mut starts = vec![0];
+        let mut i = 0;
+        while i < raw.len() {
+            match raw[i] {
+                b'\r' if raw.get(i + 1) == Some(&b'\n') => i += 2,
+                b'\n' | b'\r' => i += 1,
+                _ => {
+                    i += 1;
+                    continue;
+                }
+            }
+            starts.push(i);
+        }
+        Source {
+            text: text.into(),
+            starts,
+        }
+    }
+
+    /// The whole text.
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+
+    fn len(&self) -> usize {
+        self.text.len()
+    }
+
+    /// The 0-based line `offset` is in.
+    fn line_index(&self, offset: usize) -> usize {
+        self.starts.partition_point(|&s| s <= offset) - 1
+    }
+
+    /// The bytes of 0-based line `index`, terminator included.
+    fn line_span(&self, index: usize) -> Range<usize> {
+        let end = self.starts.get(index + 1).copied().unwrap_or(self.len());
+        self.starts[index]..end
+    }
+
+    /// The bytes of the line numbered `line`, from 1, without its
+    /// terminator; `None` for a line the text does not have.
+    pub(crate) fn line_text(&self, line: usize) -> Option<Range<usize>> {
+        let index = line.checked_sub(1).filter(|&i| i < self.starts.len())?;
+        let span = self.line_span(index);
+        let text = &self.text[span.clone()];
+        let ended = text
+            .strip_suffix("\r\n")
+            .or_else(|| text.strip_suffix(['\n', '\r']))
+            .unwrap_or(text);
+        Some(span.start..span.start + ended.len())
+    }
+
+    /// Where the line numbered `line`, from 1, ends, its terminator
+    /// included; `None` for a line the text does not have.
+    pub(crate) fn line_end(&self, line: usize) -> Option<usize> {
+        let text = self.line_text(line)?;
+        Some(self.terminated(text.end))
+    }
+
+    /// The line, from 1, that a layout line whose source is `range`
+    /// stands for when it draws nothing of it: the first line that
+    /// starts in the range, its end included, else the line the range
+    /// starts in. A table's divider, whose range reaches from the end of
+    /// the header's cells to the first row's, is the delimiter line.
+    pub(crate) fn line_of(&self, range: Range<usize>) -> usize {
+        let next = self.starts.partition_point(|&start| start < range.start);
+        match self.starts.get(next) {
+            Some(&start) if start <= range.end => next + 1,
+            _ => self.line_index(range.start.min(self.len())) + 1,
+        }
+    }
+
+    /// The grapheme cluster `offset` is in, which may start before it;
+    /// empty at the end of the text.
+    fn cluster(&self, offset: usize) -> Range<usize> {
+        let mut offset = offset.min(self.len());
+        while !self.text.is_char_boundary(offset) {
+            offset -= 1;
+        }
+        let line = self.line_span(self.line_index(offset));
+        self.text[line.clone()]
+            .grapheme_indices(true)
+            .map(|(i, g)| line.start + i..line.start + i + g.len())
+            .find(|c| c.end > offset)
+            .unwrap_or(self.len()..self.len())
+    }
+
+    /// The word under `offset`: the run of grapheme clusters on its
+    /// line that start with an alphanumeric character or `_`, or the
+    /// one cluster under it when that is anything else. `None` where
+    /// there is no character, at the end of the text and on a line end.
+    pub(crate) fn word_at(&self, offset: usize) -> Option<Range<usize>> {
+        let under = self.cluster(offset);
+        let line = self.line_span(self.line_index(under.start));
+        let wordy = |g: &str| g.chars().next().is_some_and(is_word_char);
+        if under.is_empty() || self.text[under.clone()].starts_with(['\n', '\r']) {
+            return None;
+        }
+        if !wordy(&self.text[under.clone()]) {
+            return Some(under);
+        }
+        let clusters: Vec<(usize, &str)> = self.text[line.clone()]
+            .grapheme_indices(true)
+            .map(|(i, g)| (line.start + i, g))
+            .collect();
+        let at = clusters.iter().position(|&(i, _)| i == under.start)?;
+        let first = clusters[..at].iter().rposition(|&(_, g)| !wordy(g));
+        let last = clusters[at..].iter().position(|&(_, g)| !wordy(g));
+        let start = first.map_or(0, |i| i + 1);
+        let end = last.map_or(clusters.len(), |i| at + i);
+        let (last_start, last_text) = clusters[end - 1];
+        Some(clusters[start].0..last_start + last_text.len())
+    }
+
+    /// The bytes of the line `offset` is in, without its terminator.
+    pub(crate) fn line_around(&self, offset: usize) -> Range<usize> {
+        let index = self.line_index(offset.min(self.len()));
+        self.line_text(index + 1)
+            .expect("an index from line_index is a line")
+    }
+
+    /// `end`, or when a line's text ends there, the end of that line's
+    /// terminator.
+    fn terminated(&self, end: usize) -> usize {
+        if self.line_around(end).end == end {
+            self.line_span(self.line_index(end)).end
+        } else {
+            end
+        }
+    }
+
+    /// The characters from the one at the lower of two offsets to the
+    /// one at the higher, both included: what a character selection
+    /// with its ends there covers.
+    pub(crate) fn between(&self, a: usize, b: usize) -> Range<usize> {
+        self.cluster(a.min(b)).start..self.cluster(a.max(b)).end
+    }
+
+    /// The 1-based line of `offset` and its column in characters.
+    pub(crate) fn line_col(&self, offset: usize) -> (usize, usize) {
+        let index = self.line_index(offset);
+        let start = self.starts[index];
+        (index + 1, self.text[start..offset].chars().count() + 1)
+    }
+
+    /// The 1-based line and column (in characters) of `offset`.
+    fn position(&self, offset: usize) -> Pos {
+        let (line, col) = self.line_col(offset);
+        Pos { offset, line, col }
+    }
+
+    /// The offset a position names, or why it names none.
+    fn resolve(&self, spec: &PosParam) -> Result<usize, Error> {
+        let bad = |message: &str| Error::invalid_params("sel.bad_position", message.to_owned());
+        match (spec.offset, spec.line) {
+            (Some(_), Some(_)) => Err(bad("give `offset`, or `line` and `col`, not both")),
+            (Some(offset), None) if offset <= self.len() => Ok(offset),
+            (Some(_), None) => Err(bad("the offset is past the end of the text")),
+            (None, Some(line)) => {
+                let index = line.checked_sub(1).filter(|&i| i < self.starts.len());
+                let span = self.line_span(index.ok_or_else(|| bad("no such line"))?);
+                let col = spec.col.unwrap_or(1).max(1);
+                let mut offset = span.start;
+                let mut chars = self.text[span.clone()].char_indices();
+                for _ in 1..col {
+                    offset = chars
+                        .next()
+                        .map_or(usize::MAX, |(i, c)| span.start + i + c.len_utf8());
+                }
+                if offset > span.end {
+                    return Err(bad("the line is shorter than `col`"));
+                }
+                Ok(offset)
+            }
+            (None, None) => Err(bad("give `offset`, or `line` and `col`")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Char,
+    Line,
+}
+
+/// The selection: where it started, where its free end was put, and
+/// where the cursor was when it was put (see [`DocView::free`]). An end
+/// may be on a spacer ([`DocView::spacer`]), whose offset is that of the
+/// block below: `anchor_spacer` and `free_spacer` say so, and `parked`
+/// has it beside the offset, since a step from a spacer onto the first
+/// character of the line it stands for moves the cursor and not the
+/// offset.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Selection {
+    mode: Mode,
+    anchor: usize,
+    anchor_spacer: bool,
+    free: usize,
+    free_spacer: bool,
+    parked: (usize, bool),
+}
+
+impl DocView {
+    /// The source the row of layout line `index` shows, for a selection
+    /// by rows and a triple click: from its first place to its last,
+    /// out to the start of the source line when no row above shows that
+    /// line and to the end of its text when no row below does (see the
+    /// module docs). `None` for a line that has no place.
+    pub(crate) fn row_source(&self, index: usize) -> Option<Range<usize>> {
+        let source = self.text.as_ref()?;
+        let offsets = |i: usize| self.places(i).map(|unit| unit.offset);
+        let (first, last) = (offsets(index).min()?, offsets(index).max()?);
+        let above = (0..index).rev().find_map(|i| offsets(i).max());
+        let below = (index + 1..self.layout.lines.len()).find_map(|i| offsets(i).min());
+        let (head, tail) = (source.line_around(first), source.line_around(last));
+        let start = match above {
+            Some(shown) if head.contains(&shown) => first,
+            _ => head.start,
+        };
+        let end = match below {
+            Some(shown) if tail.contains(&shown) => source.cluster(last).end,
+            _ => tail.end,
+        };
+        Some(start..end)
+    }
+
+    /// The source of the row that shows the character at `offset`, or
+    /// of its source line when no row shows it (an empty line, markup
+    /// that is not drawn).
+    fn row_around(&self, source: &Source, offset: usize) -> Range<usize> {
+        let map = &self.layout.map;
+        let cell = map.to_cell(offset);
+        // An offset that draws nothing has the cell of what follows it.
+        let shows = cell.filter(|&cell| map.to_source(cell).is_some_and(|shown| shown <= offset));
+        shows
+            .and_then(|cell| self.row_source(cell.line))
+            .unwrap_or_else(|| source.line_around(offset))
+    }
+
+    /// What the row an end of a selection by rows is on contributes: the
+    /// empty range at `offset` for a spacer, which shows no source, else
+    /// the source of the row that shows it ([`DocView::row_around`]).
+    fn contribution(&self, source: &Source, offset: usize, spacer: bool) -> Range<usize> {
+        if spacer {
+            offset..offset
+        } else {
+            self.row_around(source, offset)
+        }
+    }
+
+    /// The source range `selection` covers with its free end at `free`
+    /// (a spacer when `free_spacer`).
+    fn range_of(
+        &self,
+        source: &Source,
+        selection: &Selection,
+        (free, free_spacer): (usize, bool),
+    ) -> Range<usize> {
+        match selection.mode {
+            Mode::Char => source.between(selection.anchor, free),
+            Mode::Line => {
+                let (a, b) = (
+                    self.contribution(source, selection.anchor, selection.anchor_spacer),
+                    self.contribution(source, free, free_spacer),
+                );
+                a.start.min(b.start)..source.terminated(a.end.max(b.end))
+            }
+        }
+    }
+
+    /// The offset the cursor line's text starts at: that of its first
+    /// cell that shows source, else where the line's source starts.
+    fn cursor_start(&self) -> Option<usize> {
+        let line = self.layout.lines.get(self.cursor)?;
+        let first = (0..line_width(line)).find_map(|col| {
+            self.layout.map.to_source(Cell {
+                line: self.cursor,
+                col,
+            })
+        });
+        Some(first.unwrap_or(line.source.start.offset))
+    }
+
+    /// Where the cursor is, as an end of a selection: the character the
+    /// column cursor stands on while it is on, else the start of the
+    /// cursor line's text.
+    fn point(&self) -> Option<usize> {
+        self.column_place()
+            .map(|place| place.offset)
+            .or_else(|| self.cursor_start())
+    }
+
+    /// Where the cursor is ([`DocView::point`]), and whether the column
+    /// cursor is on a spacer there.
+    fn end(&self) -> Option<(usize, bool)> {
+        let spacer = self.column.is_some() && self.spacer(self.cursor);
+        self.point().map(|point| (point, spacer))
+    }
+
+    /// The free end now, and whether it is on a spacer: the one
+    /// `sel.extend` put, while the cursor is still where it was then;
+    /// where the cursor is ([`DocView::end`]) once a motion moved it.
+    fn free(&self, selection: &Selection) -> (usize, bool) {
+        match self.end() {
+            Some(end) if end != selection.parked => end,
+            _ => (selection.free, selection.free_spacer),
+        }
+    }
+
+    /// The layout line of the row an end of a selection is on: the one
+    /// that shows `offset`, or for an empty source line the empty row
+    /// that stands for it, or for a spacer that one.
+    fn row_of(&self, offset: usize, spacer: bool) -> Option<usize> {
+        let source = self.text.as_ref()?;
+        let line = source.line_col(offset).0;
+        let empty = source.line_text(line).is_some_and(|text| text.is_empty());
+        if spacer || empty {
+            let stands = |index: &usize| {
+                let own = self.stands_for(*index).is_some_and(|(_, at)| at == offset);
+                own && self.spacer(*index) == spacer && self.empty_row(*index)
+            };
+            return (0..self.layout.lines.len()).find(stands);
+        }
+        let map = &self.layout.map;
+        let cell = map.to_cell(offset)?;
+        map.to_source(cell)
+            .is_some_and(|shown| shown <= offset)
+            .then_some(cell.line)
+    }
+
+    /// The first and the last layout line of a selection that covers
+    /// `range`: the lines that show it and, for one made in the mode,
+    /// the rows of its ends and of the cursor. `None` when no row is.
+    fn selected_rows(&self, selection: &Selection, range: &Range<usize>) -> Option<(usize, usize)> {
+        let map = &self.layout.map;
+        let shown = |offset: usize| {
+            let cell = map.to_cell(offset)?;
+            let at = map.to_source(cell)?;
+            (at <= offset).then_some(cell.line)
+        };
+        let first = map
+            .to_cell(range.start)
+            .filter(|&cell| map.to_source(cell).is_some_and(|at| range.contains(&at)))
+            .map(|cell| cell.line);
+        let text = self.text.as_ref().map_or("", |source| source.text());
+        let last = text.get(range.clone()).and_then(|covered| {
+            covered
+                .char_indices()
+                .rev()
+                .find_map(|(at, _)| shown(range.start + at))
+        });
+        let mut rows: Vec<usize> = first.into_iter().chain(last).collect();
+        if self.column.is_some() {
+            let (free, free_spacer) = self.free(selection);
+            rows.extend(self.row_of(selection.anchor, selection.anchor_spacer));
+            rows.extend(self.row_of(free, free_spacer));
+            rows.push(self.cursor);
+        }
+        Some((rows.iter().copied().min()?, rows.iter().copied().max()?))
+    }
+
+    /// How the selection selects, if there is one.
+    pub(crate) fn selecting(&self) -> Option<Mode> {
+        self.selection.map(|selection| selection.mode)
+    }
+
+    /// The source range selected, if there is a selection. One by rows
+    /// that covers nothing, because all its rows are spacers, is none.
+    pub(crate) fn selected(&self) -> Option<Range<usize>> {
+        let selection = self.selection.as_ref()?;
+        let source = self.text.as_ref()?;
+        let range = self.range_of(source, selection, self.free(selection));
+        (selection.mode == Mode::Char || !range.is_empty()).then_some(range)
+    }
+}
+
+#[derive(Deserialize, JsonSchema, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum ModeParam {
+    /// The characters between the two ends.
+    Char,
+    /// Whole lines.
+    Line,
+}
+
+/// A position in the document's text.
+#[derive(Deserialize, JsonSchema)]
+struct PosParam {
+    /// Bytes from the start of the text. Not with `line`.
+    offset: Option<usize>,
+    /// The line, from 1.
+    line: Option<usize>,
+    /// The column in characters, from 1; default 1. With `line`.
+    col: Option<usize>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct RangeParam {
+    start: PosParam,
+    end: PosParam,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct StartParams {
+    /// Default `char`.
+    mode: Option<ModeParam>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ExtendParams {
+    /// The new free end.
+    to: PosParam,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct SetParams {
+    /// The selection, in either order; not empty.
+    range: RangeParam,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct NoParams {}
+
+#[derive(Serialize, JsonSchema)]
+struct Empty {}
+
+#[derive(Serialize, JsonSchema, Clone, Copy)]
+struct Pos {
+    offset: usize,
+    line: usize,
+    col: usize,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct RangeOut {
+    start: Pos,
+    /// Exclusive.
+    end: Pos,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Ranged {
+    range: RangeOut,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Got {
+    range: RangeOut,
+    /// The source text of the range, sanitised as `doc.text` returns it.
+    text: String,
+}
+
+fn range_out(source: &Source, range: &Range<usize>) -> RangeOut {
+    RangeOut {
+        start: source.position(range.start),
+        end: source.position(range.end),
+    }
+}
+
+pub(crate) fn no_document() -> Error {
+    Error::nothing_to_do("sel.no_document", "no text is shown to select in")
+}
+
+pub(crate) fn none() -> Error {
+    Error::nothing_to_do(
+        "sel.none",
+        "nothing is selected: `sel.start` begins a selection",
+    )
+}
+
+/// The area's view and its text, for a command that needs a client and
+/// a document.
+pub(crate) fn shown(view: &mut ViewState) -> Result<&mut DocView, Error> {
+    view.client_size()?;
+    let area = view.area_mut();
+    if area.text.is_none() {
+        return Err(no_document());
+    }
+    Ok(area)
+}
+
+/// Which of the view's documents a source range is in.
+#[derive(Clone, Copy)]
+pub(crate) enum Shown {
+    /// The document area's, where the selection is.
+    Area,
+    /// The one that shows the session's current document, where the
+    /// cursor is ([`ViewState::active`]).
+    Active,
+}
+
+/// The sanitised text of the source `range` of a shown document: what
+/// `doc.text` returns for it. The session's current document is asked
+/// for by no path, so that the text is the one the view was laid out
+/// from; the area's document while the directory pane shows the current
+/// one is asked for by its path.
+pub(crate) fn range_text(
+    context: &mut Context<'_, ViewState>,
+    shown: Shown,
+    range: &Range<usize>,
+) -> Result<String, Error> {
+    let view = context.state_mut();
+    let current = matches!(shown, Shown::Active) || std::ptr::eq(view.active(), view.area());
+    let mut params = json!({
+        "range": { "start": { "offset": range.start }, "end": { "offset": range.end } },
+    });
+    if !current {
+        params["path"] = json!(view.area().path.clone().ok_or_else(no_document)?);
+    }
+    let result = context.dispatch("doc.text", params)?;
+    Ok(result["text"].as_str().unwrap_or_default().to_owned())
+}
+
+/// Registers the `sel.*` commands of the keyboard selection.
+pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register_with_state(
+        CommandSpec::new(
+            "sel.start",
+            Layer::View,
+            Stability::Unstable,
+            "Starts a selection at the column cursor's character, turning \
+             the column cursor on if it is off (`view.column`: on the \
+             first character drawn of the cursor line), by `mode` char \
+             (default: the characters between the ends) or line (whole \
+             rows as drawn, from the anchor's row to the cursor's). While \
+             it is active the cursor's motions move its free end to the \
+             cursor's character, which is selected too. With a selection \
+             active it only changes the mode, and turns the column cursor \
+             on at the selection's free end if it is off. Error 1006 \
+             (view.no_client) when no client is attached, 1002 \
+             (sel.no_document) when no text is shown.",
+        ),
+        |view: &mut ViewState, p: StartParams| {
+            let mode = match p.mode.unwrap_or(ModeParam::Char) {
+                ModeParam::Char => Mode::Char,
+                ModeParam::Line => Mode::Line,
+            };
+            let area = shown(view)?;
+            let ((anchor, anchor_spacer), (free, free_spacer)) = match area.selection {
+                Some(selection) => {
+                    // One the mouse made outside the mode stands, with
+                    // the cursor where its free end is.
+                    let free = area.free(&selection);
+                    if area.column.is_none() {
+                        let source = area.text.as_ref().expect("shown checked");
+                        let (line, col) = source.line_col(free.0);
+                        area.place_column(line, col);
+                    }
+                    ((selection.anchor, selection.anchor_spacer), free)
+                }
+                None => {
+                    area.column_on(&[]);
+                    let end = area.end().ok_or_else(no_document)?;
+                    (end, end)
+                }
+            };
+            area.selection = Some(Selection {
+                mode,
+                anchor,
+                anchor_spacer,
+                free,
+                free_spacer,
+                parked: area.end().unwrap_or((free, free_spacer)),
+            });
+            Ok::<_, Error>(Empty {})
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "sel.extend",
+            Layer::View,
+            Stability::Unstable,
+            "Moves the free end of the selection to the position `to` (an \
+             `offset`, or a `line` and `col`) and the cursor to its line. \
+             Returns the `range`. Error 1002 (sel.none) without a \
+             selection, -32602 (sel.bad_position) for a position outside \
+             the text.",
+        ),
+        |view: &mut ViewState, p: ExtendParams| {
+            let rows = view.doc_rows()?;
+            let area = shown(view)?;
+            let selection = area.selection.ok_or_else(none)?;
+            let source = area.text.as_ref().expect("shown checked");
+            let free = source.cluster(source.resolve(&p.to)?).start;
+            if let Some(cell) = area.layout.map.to_cell(free) {
+                area.cursor = cell.line;
+            }
+            let parked = area.end().unwrap_or((free, false));
+            let selection = Selection {
+                free,
+                free_spacer: false,
+                parked,
+                ..selection
+            };
+            area.selection = Some(selection);
+            let source = area.text.as_ref().expect("shown checked");
+            let range = range_out(source, &area.range_of(source, &selection, (free, false)));
+            let margin = view.effective_margin(rows);
+            view.area_mut().reveal_cursor(rows, margin);
+            Ok::<_, Error>(Ranged { range })
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "sel.set",
+            Layer::View,
+            Stability::Unstable,
+            "Selects the `range` (`start` and `end`, each an `offset`, or a \
+             `line` and `col`; in either order; the end exclusive) with no \
+             prior `sel.start`, by character. The range is widened to \
+             whole characters. Error -32602 for a position outside the text \
+             (sel.bad_position) or an empty range (sel.empty_range).",
+        ),
+        |view: &mut ViewState, p: SetParams| {
+            let area = shown(view)?;
+            let source = area.text.as_ref().expect("shown checked");
+            let (a, b) = (
+                source.resolve(&p.range.start)?,
+                source.resolve(&p.range.end)?,
+            );
+            let (low, high) = (a.min(b), a.max(b));
+            if low == high {
+                return Err(Error::invalid_params(
+                    "sel.empty_range",
+                    "the range is empty: nothing to select",
+                ));
+            }
+            let start = source.cluster(low).start;
+            let last = source.cluster(high - 1).start;
+            let selection = Selection {
+                mode: Mode::Char,
+                anchor: start,
+                anchor_spacer: false,
+                free: last,
+                free_spacer: false,
+                parked: area.end().unwrap_or((0, false)),
+            };
+            area.selection = Some(selection);
+            Ok(Empty {})
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "sel.get",
+            Layer::View,
+            Stability::Unstable,
+            "Returns the selection: its `range` and its `text`, the source \
+             text of the range (gutters, line numbers and frames are not \
+             part of it), sanitised as `doc.text` returns it for that \
+             range: the offsets are the source's, a control or bidi \
+             character is its visible replacement. Error 1002 (sel.none) \
+             without a selection.",
+        ),
+        |context: &mut Context<'_, ViewState>, _: NoParams| {
+            let area = shown(context.state_mut())?;
+            let selected = area.selected().ok_or_else(none)?;
+            let source = area.text.as_ref().expect("shown checked");
+            let range = range_out(source, &selected);
+            let text = range_text(context, Shown::Area, &selected)?;
+            Ok::<_, Error>(Got { range, text })
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "sel.clear",
+            Layer::View,
+            Stability::Unstable,
+            "Ends the selection. Clearing none is not an error.",
+        ),
+        |view: &mut ViewState, _: NoParams| {
+            view.area_mut().selection = None;
+            Ok::<_, Error>(Empty {})
+        },
+    )
+}
+
+/// The context the document area wants on the key stack, above the
+/// pane layer's: while it has the focus, `cursor` while the column
+/// cursor is on, with a selection or without, else `select` while there
+/// is a selection.
+fn wanted(view: &ViewState) -> Option<&'static str> {
+    if view.panes.focused_context().is_some() {
+        None
+    } else if view.area().column.is_some() {
+        Some("cursor")
+    } else if view.area().selection.is_some() && !view.help_focused() {
+        Some("select")
+    } else {
+        None
+    }
+}
+
+/// The context [`apply`] put on the key stack, if it is there.
+fn applied(view: &ViewState) -> Option<&'static str> {
+    if view.cursor_applied {
+        Some("cursor")
+    } else if view.select_applied {
+        Some("select")
+    } else {
+        None
+    }
+}
+
+/// Takes the `cursor` or the `select` context off the key stack, if
+/// the front end put it there: before the pane layer syncs. It stays
+/// when it is still the one wanted and the pane layer under it will not
+/// change: touching the stack drops the keys typed so far, and a count
+/// or `f` and its character are typed over several dispatches.
+pub(crate) fn release(session: &mut codeless_core::Session) {
+    let view = view_of(session);
+    let applied = applied(view);
+    let stays = wanted(view) == applied && view.panes.context_synced(view.help_focused());
+    if applied.is_none() || stays {
+        return;
+    }
+    view.cursor_applied = false;
+    view.select_applied = false;
+    session.key_contexts_mut().pop();
+}
+
+/// Puts the context the document area wants ([`wanted`]) on the key
+/// stack, unless it is there: after the pane layer synced.
+pub(crate) fn apply(session: &mut codeless_core::Session) {
+    let view = view_of(session);
+    let wanted = wanted(view);
+    let Some(context) = wanted.filter(|_| wanted != applied(view)) else {
+        return;
+    };
+    view.cursor_applied = context == "cursor";
+    view.select_applied = context == "select";
+    session
+        .key_contexts_mut()
+        .push(context.parse().expect("a key context"));
+}
+
+fn view_of(session: &mut codeless_core::Session) -> &mut ViewState {
+    session
+        .state_mut::<ViewState>()
+        .expect("the session has the view extension (codeless_tui::register)")
+}
+
+/// Draws the selection over the document rows already in `buffer`: the
+/// document starts at column `left`, `rows` rows from row 0. Only the
+/// cells that show selected source are drawn.
+pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16) {
+    let area = view.area();
+    if area.record_view().is_some() {
+        return;
+    }
+    let Some(range) = area.selected() else { return };
+    let overlay = view.theme.resolve("selection");
+    let selection = area.selection.expect("selected found a selection");
+    let rows_of = area.selected_rows(&selection, &range);
+    // A blank row inside the selection shows one marked cell, where the
+    // cursor's is on an empty line.
+    let lines = (area.top..area.layout.lines.len()).take(usize::from(rows));
+    for (y, index) in (0..rows).zip(lines) {
+        let inside = rows_of.is_some_and(|(low, high)| (low..=high).contains(&index));
+        if inside && area.empty_row(index) {
+            let x = left.saturating_add(u16::try_from(area.empty_col(index)).unwrap_or(u16::MAX));
+            if let Some(cell) = buffer.cell_mut((x, y)) {
+                let merged = overlaid(theme_style(cell), &overlay);
+                cell.set_style(cell_style(&merged));
+            }
+        }
+    }
+    crate::window_tests::oracle::search_marks::paint_cells(
+        view,
+        buffer,
+        left,
+        rows,
+        |offset| range.contains(&offset),
+        |cell| {
+            let merged = overlaid(theme_style(cell), &overlay);
+            cell.set_style(cell_style(&merged));
+        },
+    );
+}
