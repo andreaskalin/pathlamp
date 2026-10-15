@@ -21,10 +21,9 @@ fn call(session: &mut Session, method: &str, params: Value) -> Value {
 /// A session with a poster, `a.md` (linking to `b.md`) opened; the
 /// paths of both.
 fn linked(name: &str) -> (Session, String, String, Receiver<String>) {
-    let dir = fs::canonicalize(std::env::temp_dir()).unwrap().join(format!(
-        "codeless-reload-set-{name}-{}",
-        std::process::id()
-    ));
+    let dir = fs::canonicalize(std::env::temp_dir())
+        .unwrap()
+        .join(format!("codeless-reload-set-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let (a, b) = (dir.join("a.md"), dir.join("b.md"));

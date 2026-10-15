@@ -215,13 +215,19 @@ been built since. Checked against `main` at `96a4297`.
   document (it parsed the file afresh before): a given test reads the
   blocks of a deleted file after a failed reload. This is a behaviour
   change of a layer 1 command, to be ruled on.
-* Only `doc.open` and `set_change_poster` watch; a document opened by
-  following a link or by the history is not watched until `doc.open`
-  runs on it.
+* Which files are watched is reconciled, not done per call site:
+  `Session::dispatch`, `feed_key` and `key_timeout` call `Watch::sync`
+  after every command (a no-op without a poster), which sets the
+  watched files to the file documents in the open set (never `-`,
+  directories, results or help), comparing the two sets first. A
+  document is thus watched however it entered (`doc.open`,
+  `nav.follow`, history, marks, directory entry) and unwatched however
+  it left. `set_change_poster` syncs too, for documents open already.
 * New dependencies: `notify` 8.2.0 (CC0-1.0), `notify-types` 2.1.0,
   `inotify` 0.11.5 and `inotify-sys` 0.1.8 (ISC), `kqueue` and
   `kqueue-sys` (MIT, BSD), `windows-sys` 0.60.2 beside 0.61.2 (a `skip`
   in `deny.toml`), `windows-targets` and the `windows_*` crates.
-* The tests that list every command (`codeless-core/tests/commands.rs`,
-  `discover.rs`, `crates/codeless/tests/run.rs`) need `doc.reload`
-  added.
+* The tests that list every command now name `doc.reload` (given
+  tests corrected by ruling).
+* Limits: a file that cannot be watched is shown without live reload,
+  silently; a deletion also posts a reload, which fails quietly.

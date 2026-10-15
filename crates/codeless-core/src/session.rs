@@ -70,7 +70,9 @@ impl Session {
 
     /// Runs one command; see [`Registry::dispatch`].
     pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {
-        self.registry.dispatch(method, params)
+        let result = self.registry.dispatch(method, params);
+        self.sync_watch();
+        result
     }
 
     /// Whether `session.close` has run. The session's owner ends it
@@ -89,13 +91,17 @@ impl Session {
     ///
     /// [`key_timeout`]: Session::key_timeout
     pub fn feed_key(&mut self, key: Key) -> KeyFeed {
-        commands::feed_key(&mut self.registry, key)
+        let fed = commands::feed_key(&mut self.registry, key);
+        self.sync_watch();
+        fed
     }
 
     /// The pending-sequence timeout elapsed with no further key: runs
     /// the pending binding, if the pending sequence is one.
     pub fn key_timeout(&mut self) -> Vec<Ran> {
-        commands::key_timeout(&mut self.registry)
+        let ran = commands::key_timeout(&mut self.registry);
+        self.sync_watch();
+        ran
     }
 
     /// The count and keys typed so far and not yet resolved, as the
@@ -185,18 +191,24 @@ impl Session {
             .state_mut::<Watch>()
             .expect("the watch slot is inserted at registration")
             .set_poster(Box::new(poster));
-        let opened: Vec<(String, DocumentKind)> = self
+        self.sync_watch();
+    }
+
+    /// Makes the watched files those of the open file documents; done
+    /// after every command, so it holds however a document got in or
+    /// out of the open set.
+    fn sync_watch(&mut self) {
+        if !self.registry.state::<Watch>().is_some_and(Watch::is_active) {
+            return;
+        }
+        let open: Vec<(String, DocumentKind)> = self
             .open()
             .documents()
             .iter()
             .map(|d| (d.path.clone(), d.kind))
             .collect();
-        let watch = self
-            .registry
-            .state_mut::<Watch>()
-            .expect("the watch slot is inserted at registration");
-        for (path, kind) in opened {
-            watch.watch(&path, kind);
+        if let Some(watch) = self.registry.state_mut::<Watch>() {
+            watch.sync(&open);
         }
     }
 

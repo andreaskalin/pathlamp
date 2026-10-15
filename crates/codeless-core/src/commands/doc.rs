@@ -405,10 +405,6 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 let document = load(open, threshold, &p.path)?;
                 let info = DocInfo::of(open.open(document));
                 open.seed_history();
-                let kind = info.kind;
-                if let Some(watch) = context.other_state::<Watch>() {
-                    watch.watch(&info.path, kind);
-                }
                 bus.publish("doc.opened", json!({"path": info.path}));
                 Ok(info)
             }
@@ -474,9 +470,6 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 None => current(open)?.path.clone(),
             };
             if open.close(&path) {
-                if let Some(watch) = context.other_state::<Watch>() {
-                    watch.unwatch(&path);
-                }
                 cancel_highlighting(context, &path);
                 cancel_detection(context, &path);
                 bus.publish("doc.closed", json!({"path": path}));
