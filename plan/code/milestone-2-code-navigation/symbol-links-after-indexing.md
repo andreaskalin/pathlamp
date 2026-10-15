@@ -67,7 +67,7 @@ built the index the links are verified against.
       directory sent behind the first) makes no ask: `job.list` shows
       one `doc.implicit_links` job for `notes.md` until the second
       index job has finished, then two.
-- [ ] `cargo xtask ci`, `cargo xtask stress` and the keymap lint pass.
+- [x] `cargo xtask ci`, `cargo xtask stress` and the keymap lint pass.
 
 ## Execution notes
 
