@@ -42,7 +42,7 @@ got a story. In dependency order:
 * [ ] [Reload on change](milestone-5-live-documents/reload.md) — 5 pts
 * [ ] [Keeping the place](milestone-5-live-documents/re-anchor.md) — 5 pts
 * [ ] [Reload in the viewer](milestone-5-live-documents/reload-in-the-viewer.md) — 2 pts
-* [ ] [Documents from a pipe](milestone-5-live-documents/stdin-input.md) — 3 pts
+* [x] [Documents from a pipe](milestone-5-live-documents/stdin-input.md) — 3 pts
 * [ ] [A pipe that is still being written](milestone-5-live-documents/stdin-streaming.md) — 3 pts
 * [x] [Large files: a compact layout](milestone-5-live-documents/large-files.md) — 5 pts
 * [ ] [Laying out only what is near the view](milestone-5-live-documents/viewport-layout.md) — 8 pts

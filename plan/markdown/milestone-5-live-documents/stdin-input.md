@@ -105,20 +105,20 @@ Checked against `main` at `96a4297`.
 
 ## Acceptance criteria
 
-- [ ] `codeless run doc.parse path=-` with markdown piped on stdin
+- [x] `codeless run doc.parse path=-` with markdown piped on stdin
       returns a document with `kind: "markdown"`; `codeless render -`
       renders it; `codeless -` with stdout piped prints the same plain
       rendering.
-- [ ] Piping content with no markdown markers (plain prose) opens as
+- [x] Piping content with no markdown markers (plain prose) opens as
       `kind: "text"`; a shebang line opens as `source`.
-- [ ] Running with no path argument, with stdin redirected from a
+- [x] Running with no path argument, with stdin redirected from a
       file or a pipe, behaves identically to passing `-` explicitly,
       for the viewer path (stdout piped) and for `render`; with a
       terminal on stdin it is still the usage error.
 - [ ] Calling `doc.reload` on a stdin-sourced document returns
       `1003 doc.not_a_file` rather than panicking or silently doing
       nothing (moved to reload, 2026-10-15: reload.md has it).
-- [ ] Opening a character device (`codeless /dev/zero`, `doc.open
+- [x] Opening a character device (`codeless /dev/zero`, `doc.open
       path=/dev/urandom`, `doc.parse`) is refused with `1003
       doc.unreadable` instead of reading without end; a FIFO and `-`
       still open. (External review, 2026-10-06; moved from
