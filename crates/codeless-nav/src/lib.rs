@@ -16,6 +16,7 @@
 //! [`Marks`] are named locations with vi scoping: lower-case local to a
 //! document, upper-case global, `'` the position before the last jump.
 
+mod anchor;
 mod breadcrumbs;
 mod directory;
 mod implicit;
@@ -24,6 +25,7 @@ mod matching;
 
 use codeless_model::Location;
 
+pub use anchor::{Heading, Stage, anchor_of, re_anchor, re_anchor_location};
 pub use breadcrumbs::{Segment, segments};
 pub use directory::{
     CursorMemory, TreeNode, cursor_after_relist, directory_document, entry_line, filter_tree,
