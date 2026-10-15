@@ -470,7 +470,6 @@ fn caps() -> io::Result<i32> {
     Ok(0)
 }
 
-/// A usage error of the viewer, on stderr; status 2.
 /// A bare `codeless` with a terminal on standard input: the help, on
 /// standard error, and the usage error status.
 fn missing_file_help() -> io::Result<i32> {
@@ -479,6 +478,7 @@ fn missing_file_help() -> io::Result<i32> {
     Ok(USAGE_ERROR)
 }
 
+/// A usage error of the viewer, on stderr; status 2.
 fn usage_error(message: &str) -> io::Result<i32> {
     let text = format!("codeless: {message}\nFor more information, try 'codeless --help'.\n");
     write_text(&mut io::stderr(), &sanitise(&text))?;
