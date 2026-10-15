@@ -89,3 +89,40 @@ section") had no story that proved it on the screen.
 * **Points:** 2.
 * **Split roles:** no. The front end reacts in `dispatched`; the main
   loop is not changed.
+
+## As built
+
+* `view::follow`: a document with the same id at another revision is a
+  reload, not another document. Block modes stay for the block ids the
+  new text still has (ids are index paths, so a block inserted above a
+  code block moves its id, and the mode stays with the id); the
+  selection ends; the column cursor stays on and is placed again at the
+  re-anchored `pos`; a question stays; the hints end as at every layout.
+* `crates/codeless-tui/src/reload.rs`: subscribes to `doc.reloaded`
+  (in `Viewing::open`, as `implicit` does) and `refresh`, called in
+  `dispatched`, sets the status message for a reload of the current
+  document: `reloaded`, or `reloaded; place found by heading` /
+  `by line`. A failed reload (file gone) publishes nothing and says
+  nothing. The loop is not changed.
+* The stage is not exposed by the session (`re_anchor_location` drops
+  it; the location keeps only the anchor of the place in the old text).
+  The client reads it off the new text: the anchor's snippet on the
+  place's line (or the nearest non-blank line above when it is blank)
+  means found by text; else the place on the line of the heading with
+  the anchor's slug (`doc.outline`, markdown only) means heading; else
+  line. It is an inference: a snippet that occurs on the landing line by
+  chance after a line-number fallback reads as found by text.
+* Tests: `crates/codeless-tui/tests/reload_viewer.rs` (ten, on the
+  virtual client, the event posted with no reply, the frame read
+  without turning further) and four unit tests in `reload.rs`.
+* Gaps found, not fixed (they are in codeless-core, out of this
+  story): `Open::reload` does not re-anchor a live search. With the
+  search prompt open across a reload, `prompt.abort` puts the cursor on
+  the line the search began at in the old text, and `prompt.accept`
+  goes to the match line of the old text. The prompt itself stays open
+  with its text, which is what the criterion asks, and `search.next`
+  after the prompt is closed searches the new text. The command prompt's
+  `prompt.abort` (`Origin.position` in `prompt.rs`) restores the
+  position recorded before the reload too.
+* `docs/configuration.md` ("Files that change") says what the viewer
+  does.
