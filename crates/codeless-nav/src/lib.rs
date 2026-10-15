@@ -106,6 +106,15 @@ impl HistoryStack {
         &self.entries
     }
 
+    /// Replaces every entry of the document at `path` by what `f` makes
+    /// of it, as a reload re-anchors them; other entries and the index
+    /// stay.
+    pub fn map_path(&mut self, path: &str, mut f: impl FnMut(&Location) -> Location) {
+        for entry in self.entries.iter_mut().filter(|e| e.path == path) {
+            *entry = f(entry);
+        }
+    }
+
     /// The index of the current entry; `None` when the stack is empty.
     pub fn index(&self) -> Option<usize> {
         (!self.is_empty()).then_some(self.index)

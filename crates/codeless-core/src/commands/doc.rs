@@ -12,13 +12,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use codeless_nav::Found;
+use codeless_nav::{Found, Heading};
 
 use super::fallback_root;
 use super::open::Open;
 use super::sym::{Asked, asked};
 use crate::config_files::ConfigLoad;
-use crate::highlight::Highlights;
+use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Jobs, State};
 use crate::links::{self, Known, Links};
 use crate::symbols::Outline;
@@ -418,8 +418,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Reads an open document's file again and replaces the document \
              with the result, one revision higher; without `path`, the \
              current one. The kind and the tab width are detected again. \
-             The current location keeps its line (the last line when the \
-             file got shorter). Returns the document's info and publishes \
+             Every location in it, the current one, the history entries \
+             and the marks, is found again in the new text: by its offset \
+             when the text around it is unchanged, else by the text of its \
+             line when that occurs once, else by its heading, else by its \
+             line number (the last line when the file got shorter). Returns the document's info and publishes \
              `doc.reloaded` with the path and the new revision. A file that \
              cannot be read leaves the document as it was and reports the \
              error of `doc.open`. `-`, and a directory, results or help \
@@ -443,7 +446,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     return Err(not_a_file(&path));
                 }
                 let document = parse(&path, threshold)?;
-                let info = DocInfo::of(open.reload(document).ok_or_else(|| not_open(&path))?);
+                let old_headings = old_headings(context, &path);
+                let new_headings = markdown_headings(&document);
+                let info = DocInfo::of(
+                    context
+                        .state_mut()
+                        .reload(document, &old_headings, &new_headings)
+                        .ok_or_else(|| not_open(&path))?,
+                );
                 bus.publish(
                     "doc.reloaded",
                     json!({"path": info.path, "revision": info.revision}),
@@ -533,6 +543,49 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
         Some(existing) => Ok(existing.clone()),
         None => parse(&key, threshold),
     }
+}
+
+/// The headings a reload re-anchors by in the open document at `path`,
+/// before it is replaced: a markdown document's, or the definitions a
+/// `source` document's highlighting job has extracted, named as
+/// `doc.outline` names them; none while that job has not run, and none
+/// for any other kind.
+fn old_headings(context: &mut Context<'_, Open>, path: &str) -> Vec<Heading> {
+    let rules = context.other_state::<Highlights>().map(|h| h.rules());
+    let Some(document) = context.state_mut().get(path) else {
+        return Vec::new();
+    };
+    let (Some(rules), DocumentKind::Source) = (rules, document.kind) else {
+        return markdown_headings(document);
+    };
+    let (revision, source) = (document.revision, symbol_source(document, &rules));
+    let Some(highlights) = context.other_state::<Highlights>() else {
+        return Vec::new();
+    };
+    definitions_as_headings(highlights.outline(path, revision, source))
+        .headings
+        .into_iter()
+        .map(|h| Heading {
+            slug: h.slug,
+            offset: h.location.pos.offset,
+        })
+        .collect()
+}
+
+/// The headings of a markdown document as re-anchoring takes them;
+/// none for any other kind. A new `source` revision has no definitions
+/// yet: its highlighting job has not run.
+fn markdown_headings(document: &Document) -> Vec<Heading> {
+    if document.kind != DocumentKind::Markdown {
+        return Vec::new();
+    }
+    codeless_markdown::outline(document)
+        .into_iter()
+        .map(|h| Heading {
+            slug: h.slug,
+            offset: h.pos.offset,
+        })
+        .collect()
 }
 
 /// Stops the highlighting of the closed document at `path` and

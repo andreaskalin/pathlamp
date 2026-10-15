@@ -47,6 +47,19 @@ impl Marks {
         self.previous = Some(location);
     }
 
+    /// Replaces every mark in the document at `path`, `'` included, by
+    /// what `f` makes of it, as a reload re-anchors them.
+    pub fn map_path(&mut self, path: &str, mut f: impl FnMut(&Location) -> Location) {
+        let marks = self
+            .local
+            .values_mut()
+            .chain(self.global.values_mut())
+            .chain(self.previous.as_mut());
+        for location in marks.filter(|l| l.path == path) {
+            *location = f(location);
+        }
+    }
+
     /// The mark `name`, a lower-case one as seen from the document at
     /// `current`.
     pub fn get(&self, name: char, current: Option<&str>) -> Option<&Location> {

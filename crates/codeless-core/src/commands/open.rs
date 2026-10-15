@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use codeless_fs::SortKey;
 use codeless_model::{Document, Link, Location, View};
-use codeless_nav::{CursorMemory, HistoryStack, Marks};
+use codeless_nav::{CursorMemory, Heading, HistoryStack, Marks};
 use codeless_text::Pos;
 
 /// What a link resolver says about a link's target.
@@ -187,26 +187,44 @@ impl Open {
 
     /// Replaces the open document that has `document`'s path by
     /// `document` in place, one revision higher than it was: what
-    /// `doc.reload` does. When it is the current document the location
-    /// keeps its line, or the last line `document` has, and the
-    /// generation is raised; otherwise nothing moves. History and marks
-    /// are left as they are. `None`, changing nothing, when no such
-    /// document is open.
-    pub(crate) fn reload(&mut self, mut document: Document) -> Option<&Document> {
+    /// `doc.reload` does. Every location in it is re-anchored from the
+    /// old revision to the new one (`codeless_nav::re_anchor_location`,
+    /// with the headings of each): the current location when it is
+    /// there, raising the generation, every history entry and every
+    /// mark, `'` included. Locations in other documents are left as
+    /// they are. `None`, changing nothing, when no such document is
+    /// open.
+    pub(crate) fn reload(
+        &mut self,
+        mut document: Document,
+        old_headings: &[Heading],
+        new_headings: &[Heading],
+    ) -> Option<&Document> {
         let index = self
             .documents
             .iter()
             .position(|d| d.path == document.path)?;
         document.revision = self.documents[index].revision + 1;
-        let location = self.location.clone().filter(|l| {
-            self.current.as_deref() == Some(l.path.as_str()) && l.path == document.path
-        });
-        self.documents[index] = document;
+        let old = std::mem::replace(&mut self.documents[index], document);
+        let new = &self.documents[index];
+        let re_anchor = |location: &Location| {
+            codeless_nav::re_anchor_location(
+                &old.text,
+                &new.text,
+                old_headings,
+                new_headings,
+                location,
+            )
+        };
+        self.history.map_path(&old.path, re_anchor);
+        self.marks.map_path(&old.path, re_anchor);
+        let location = self
+            .location
+            .as_ref()
+            .filter(|l| l.path == old.path && self.current.as_deref() == Some(&old.path))
+            .map(re_anchor);
         if let Some(location) = location {
-            let document = &self.documents[index];
-            let line = location.pos.line.min(document.text.line_count().max(1));
-            let pos = codeless_nav::line_start(document, line);
-            self.move_to(Location { pos, ..location });
+            self.move_to(location);
         }
         Some(&self.documents[index])
     }

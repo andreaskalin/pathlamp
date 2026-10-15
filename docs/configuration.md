@@ -808,8 +808,12 @@ changes are collected for 100 ms after the first, so a save made of
 several writes, or an agent rewriting a file line by line, is one
 reload. There is no option for the window. The reload is a
 `doc.reload`, as a script would run it, and publishes `doc.reloaded`
-with the `path` and the new `revision`. The document keeps its line
-number (the last line when the file got shorter). A file that was
+with the `path` and the new `revision`. The reading position, the
+history and the marks in the file keep their place: each is found
+again by its offset when the text around it is unchanged, else by the
+text of its line when that occurs once in the new file, else by its
+markdown heading, else by its line number (the last line when the
+file got shorter). The view moves with it. A file that was
 deleted stays shown as it was, and is reloaded when it is created
 again. `codeless run` has no loop and watches nothing.
 

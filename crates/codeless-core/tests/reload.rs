@@ -437,3 +437,17 @@ fn a_source_document_keeps_its_place_by_snippet_after_a_reload() {
     assert_eq!(line_of(&location), 8, "{location}");
     assert_eq!(location["pos"]["col"], 9);
 }
+
+#[test]
+fn a_highlighted_source_document_s_anchor_names_its_definition_after_a_reload() {
+    let old = "fn one() {\n    let a = 1;\n}\n\nfn two() {\n    let b = 2;\n}\n";
+    let (mut session, path) = opened("source-definition", "a.rs", old);
+    let handle = session.highlight(None, None).unwrap();
+    session.wait_job(&handle.job, None).unwrap();
+    call(&mut session, "nav.update", json!({"line": 6}));
+    fs::write(&path, old.replace("let b = 2;", "let c = 3;")).unwrap();
+    call(&mut session, "doc.reload", json!({"path": path}));
+    let location = call(&mut session, "session.info", json!({}))["location"].clone();
+    assert_eq!(line_of(&location), 6, "by its line: {location}");
+    assert_eq!(location["anchor"]["heading_slug"], "two", "{location}");
+}
