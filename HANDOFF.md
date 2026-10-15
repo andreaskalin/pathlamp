@@ -1101,20 +1101,16 @@ nothing; messages `indexed: N definitions` and the like.
    | .target'` gives `docs/architecture.md:40`,
    `docs/command-api.md:2:1`, `README.md`; in the viewer the links
    come by themselves, `f` labels them, `tab` `enter` follows.
-1. **code 2**: symbol-links-after-indexing (2 pts, split roles) is
-   built on its branch, `../codeless-wt/symbol-links-after-indexing`
-   (red check 1 of 1, `cargo xtask ci` green, mutants: 2 missed, one
-   closed by a test, one equivalent and accepted). Two given tests
-   corrected by ruling: symbol links have no hyperlink cell, so the
-   tests count hint labels; the cancelled-index test cancels another
-   project's index with the document's own. **Not merged**: `cargo xtask stress` was still
-   running at 19:39 when the session stopped for the day; the next
-   session runs it again in the worktree (nothing else is left: the
-   red check, `cargo xtask ci` and mutants are done), then merges
-   (check the merge before removing the worktree) and ticks the
-   story.
-   Then code 2's milestone end: mutants are covered story by story;
-   the demo from the milestone file with Andreas.
+1. **code 2 built (2026-10-15)**: symbol-links-after-indexing merged
+   and ticked (stress 10 of 10 the next morning; red check, `cargo xtask
+   ci` and mutants were done on 2026-10-14). code 2's milestone end:
+   mutants are covered story by story; the demo from the milestone
+   file with Andreas, then tick the milestone.
+1b. **markdown 5 in work (2026-10-15)**: Fable adjusted it against the
+   code (8 stories, 39 pts); Andreas took the defaults (P58). Wave 1 in
+   worktrees `../codeless-wt/{reload,stdin-input,large-files}`; reload
+   and large-files use split roles. A milestone's stories are now
+   always adjusted before its first dispatch (`docs/execution-guide.md`).
 1a. **Asked by Andreas (2026-10-14):** is there a story for
    documenting how to send commands to codeless? Yes: release 3
    scripting-guide (3 pts, not started; four example scripts exist
