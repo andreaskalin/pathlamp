@@ -92,3 +92,28 @@ plumbing.
   the backlog ("A pipe still being written") without touching the
   others; `-` then reads to EOF as today, which every finite pipe is
   fine with.
+
+## As built
+
+* `codeless-text`: `complete_prefix_len(bytes)` (pure) says how much
+  of a chunk can be decoded now; only an incomplete character at the
+  very end is held back, bytes that can never complete are not.
+* `codeless-core/src/stream.rs`: the `Stream` slot (registered with the
+  `doc.*` state) holds the change poster (now an `Arc<dyn Fn + Send +
+  Sync>`, shared with `Watch`) and the open stream. `doc.open path=-`
+  with a poster reads a first chunk (reads up to 64 KiB, stopping at
+  the first short read), opens it, and starts a reader thread that
+  reads the rest into an `Arc<Mutex<Vec<u8>>>`. On an arrival with no
+  post due it arms a timer thread that, after 100 ms, clears the flag
+  and posts `-`; arrivals inside the window ride on that one post.
+  EOF sets `ended` and arms a last post. Nothing joins either thread.
+* `doc.reload path=-` takes the whole buffer up to its complete prefix
+  (all of it after EOF), parses it as the kind found on the first
+  chunk (not looked for again), and goes through the same replace and
+  re-anchor path as a file reload, publishing `doc.reloaded`. With
+  nothing new it returns the info and publishes nothing. With no
+  stream open it is `1003 doc.not_a_file`. Opening `-` again while the
+  stream is open shows what the stream shows now.
+* Limits: the first read blocks the loop until the producer has
+  written something (no readiness check without platform code); a
+  producer that never writes keeps `doc.open path=-` waiting.
