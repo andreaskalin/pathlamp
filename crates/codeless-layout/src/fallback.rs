@@ -44,7 +44,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
 
 /// Whether `block` is a `line` of a source document: its spans are
 /// `token` spans, which carry no layout of their own.
-fn is_token_line(block: &Block) -> bool {
+pub(crate) fn is_token_line(block: &Block) -> bool {
     block.kind == BlockKind::Line && block.spans.iter().all(|s| s.kind == SpanKind::Token)
 }
 

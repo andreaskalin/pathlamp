@@ -116,7 +116,7 @@ mod tokens;
 mod wrap;
 
 pub use code::code_lines;
-pub use heights::{BlockHeight, Heights, heights, heights_blocks};
+pub use heights::{BlockHeight, Heights, heights, heights_blocks, heights_range};
 pub use map::{Cell, LineUnit, PositionMap};
 pub use plain::{plain_lines, render_plain};
 pub use table::TALL_ROW;
@@ -303,6 +303,48 @@ pub fn layout_blocks(
     previous: Option<&Layout>,
     blocks: &[BlockId],
 ) -> Layout {
+    let all = 0..document.blocks.len();
+    assemble(document, width, options, glyphs, previous, blocks, all)
+}
+
+/// Lay out a window of consecutive top-level blocks, the indices
+/// `blocks` into the document's blocks: the lines of those blocks only,
+/// as the full layout has them. With `previous`, a layout this function
+/// made of the window `previous.1` from the same document text, width,
+/// options and glyph set, the blocks of both windows are reused from it
+/// and only the others are laid out. A range past the last block is cut
+/// at it.
+pub fn layout_window(
+    document: &Document,
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+    blocks: std::ops::Range<usize>,
+    previous: Option<(&Layout, std::ops::Range<usize>)>,
+) -> Layout {
+    let count = document.blocks.len();
+    let blocks = blocks.start.min(count)..blocks.end.min(count);
+    let (previous, kept) = previous.map_or((None, 0..0), |(layout, kept)| (Some(layout), kept));
+    let wanted: Vec<BlockId> = blocks
+        .clone()
+        .filter(|index| !kept.contains(index))
+        .map(|index| document.blocks[index].id.clone())
+        .collect();
+    assemble(document, width, options, glyphs, previous, &wanted, blocks)
+}
+
+/// The top-level blocks of `range`, those in `blocks` laid out and the
+/// others reused from `previous` where it has them: [`layout_blocks`]
+/// over a range of the document's blocks.
+fn assemble(
+    document: &Document,
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+    previous: Option<&Layout>,
+    blocks: &[BlockId],
+    range: std::ops::Range<usize>,
+) -> Layout {
     let wanted: HashSet<&str> = blocks.iter().map(String::as_str).collect();
     let mut reusable: HashMap<&str, Vec<usize>> = HashMap::new();
     if let Some(prev) = previous {
@@ -314,14 +356,10 @@ pub fn layout_blocks(
     let mut units = Vec::new();
     let mut tables = Vec::new();
     let mut code_blocks = Vec::new();
-    for (index, block) in document.blocks.iter().enumerate() {
+    for index in range {
+        let block = &document.blocks[index];
         if wanted.contains(block.id.as_str()) {
-            let mut b = Builder::new(&document.text, options.clone(), width);
-            b.set_glyphs(glyphs);
-            let gap = spacing::blank_lines_above(&block.kind, index);
-            let previous = index.checked_sub(1).map(|i| &document.blocks[i]);
-            spacing::blank_lines(&mut b, &block.id, previous, block, gap);
-            lay_out_block(&mut b, document.text.text(), block);
+            let mut b = build_block(document, index, width, options, glyphs);
             lines.append(&mut b.lines);
             units.append(&mut b.units);
             tables.append(&mut b.tables);
@@ -351,6 +389,25 @@ pub fn layout_blocks(
         tables,
         code_blocks,
     }
+}
+
+/// A builder holding the lines of the top-level block at `index`, the
+/// blank spacing above it included, as the full layout lays it out.
+pub(crate) fn build_block<'a>(
+    document: &'a Document,
+    index: usize,
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+) -> Builder<'a> {
+    let block = &document.blocks[index];
+    let mut b = Builder::new(&document.text, options.clone(), width);
+    b.set_glyphs(glyphs);
+    let gap = spacing::blank_lines_above(&block.kind, index);
+    let previous = index.checked_sub(1).map(|i| &document.blocks[i]);
+    spacing::blank_lines(&mut b, &block.id, previous, block, gap);
+    lay_out_block(&mut b, document.text.text(), block);
+    b
 }
 
 /// Lay out the top-level block at `index` alone: the same lines as it
