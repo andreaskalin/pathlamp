@@ -350,10 +350,15 @@ the implementer starts (split roles).
   whole document (one `layout`, the probe told of every block);
   narrowing reuses the whole layout's lines for the window, laying out
   nothing.
-* **`max_hscroll`** is a method now: the whole layout's widest line
-  (ratatui's width) while the layout is whole, the pass's `widest`
-  (`width_of`) over every block in a window. As ruled, the answer can
-  differ only where the ambiguous-width option is wide. `settle`,
+* **`max_hscroll`** is a method now, measured as the layout measures:
+  `codeless_layout::line_width` (each run's `width_of` with the
+  layout's width options, the pass's own measure) over the whole
+  layout's lines, or the pass's `widest` over every block in a window,
+  so the clamp is the same either way. Against ratatui's width, which
+  it used before, it differs where the ambiguous-width option is wide
+  (as ruled) and for a grapheme ratatui counts wider than two cells
+  (U+17D8, three to ratatui, two to `width_of`); no existing test
+  changed. `settle`,
   `show_line`, `relayout_in_place` and `reweave` ask for it only while
   the view is scrolled sideways, so an unscrolled view never measures
   the whole document for it.
@@ -364,7 +369,20 @@ the implementer starts (split roles).
   block and heading motion, line, percent, bottom and top jump,
   `view.cursor` and `view.hscroll`, and agree on `view.info` and
   `view.cursor` after each (the window properties only use text
-  documents).
+  documents). After review: a reweave whose document lays a block
+  above the window out taller keeps the source line; a focused link
+  screens away survives a reweave; `view.hscroll` reaches as far in a
+  window as whole.
+* **Reweave** (after review). It compares the whole document's layout
+  lines before and after, as it did before windows (a window measures
+  them all with the pass), and puts the view back by source line when
+  they differ; a focused link widens the view before the focus is
+  looked for. Whether weaving can change a height at all: `weave`
+  (`codeless-nav`) cuts only as-written text spans, at word edges, and
+  keeps their text, so the graphemes and their widths stay; the one
+  way found is a link that starts with a combining mark after a space,
+  which splits a grapheme and changes what wraps. The comparison does
+  not rely on that.
 * **Measured** (release, `codeless serve --headless --size 100x30`,
   `ctl doc.open` + `view.render`, then `view.goto target=bottom` +
   `view.render`; "before" built from `922eadb`, the red commits):
@@ -391,8 +409,12 @@ the implementer starts (split roles).
     (`codeless-core` is hands-off, the TOC is not the window's); it
     also blocks the main loop for longer than a frame. The block-count
     half of the criterion holds.
-  * A markdown block costs the pass what laying it out costs; only the
-    printable-ASCII source line has a path of its own. A markdown
+  * **For markdown the pass runs the block builder**, so it is cheap
+    only for text and source documents (the printable-ASCII source
+    line has a path of its own), and the probe does not see it: the
+    probe counts what the window layout lays out, not what the pass
+    builds to measure. A markdown block costs the pass what laying it
+    out costs. A markdown
     document pays the pass as a prefix (nothing at the top, all of it
     for `G` or a sideways scroll).
   * Turning the column cursor on, starting a selection, showing hints,
