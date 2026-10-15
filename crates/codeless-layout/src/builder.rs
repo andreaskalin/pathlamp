@@ -17,6 +17,14 @@
 //!
 //! Consecutive units with the same class and link share one run.
 //!
+//! # Compactness
+//!
+//! A unit is collected as an [`Item`] that names its class and link by
+//! a small id into the builder's [`Names`], not by a string of its own;
+//! the string is cloned once per run. A stretch of units of one cell
+//! and one byte of source each, as plain ASCII text is, becomes one
+//! linear unit of the position map (see [`push_unit`]).
+//!
 //! # Wrapping and prefixes
 //!
 //! Units are collected per *logical line* (up to a `break` or line
@@ -33,16 +41,49 @@
 //! `None`: its cells map to no source offset. Tabs are expanded by column
 //! from the start of the text, after the prefix.
 
-use crate::map::Unit;
+use crate::map::{Unit, push_unit};
 use crate::wrap::{Item, wrap_items};
 use crate::{BlockId, CodeLayout, Glyphs, LayoutOptions, Line, Run, TableLayout};
 use codeless_text::{Range, TextStore, graphemes, next_tab_stop, sanitise, width_of};
+use std::collections::HashMap;
 
 /// Text at the start of a wrapped line that is not from the source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Prefix {
     pub text: String,
     pub class: String,
+}
+
+/// The class names and link ids of a builder's items, each stored once:
+/// an item names them by their index here.
+#[derive(Default)]
+struct Names {
+    names: Vec<String>,
+    ids: HashMap<String, u32>,
+}
+
+impl Names {
+    /// The id of `name`, added if it is new.
+    fn id(&mut self, name: &str) -> u32 {
+        if let Some(&id) = self.ids.get(name) {
+            return id;
+        }
+        let id = u32::try_from(self.names.len()).expect("fewer than 2^32 names");
+        self.names.push(name.to_string());
+        self.ids.insert(name.to_string(), id);
+        id
+    }
+
+    fn name(&self, id: u32) -> &str {
+        &self.names[id as usize]
+    }
+}
+
+/// Whether `s` is one printable ASCII character: one byte of source
+/// that is shown as itself, one cell wide, and never joins the
+/// character before or after it into one grapheme.
+fn printable_ascii(s: &str) -> bool {
+    matches!(s.as_bytes(), [b' '..=b'~'])
 }
 
 /// The prefixes of the block being laid out.
@@ -81,6 +122,8 @@ pub(crate) struct Builder<'a> {
     pub tables: Vec<TableLayout>,
     pub code_blocks: Vec<CodeLayout>,
     open: Option<Open>,
+    /// The classes and links of the items collected.
+    names: Names,
     /// What every line is drawn after: a mark that starts a line joins it
     /// into one grapheme cluster, so it adds less than it does alone.
     follows: &'static str,
@@ -103,6 +146,7 @@ impl<'a> Builder<'a> {
             tables: Vec::new(),
             code_blocks: Vec::new(),
             open: None,
+            names: Names::default(),
             follows: "",
         }
     }
@@ -301,23 +345,40 @@ impl<'a> Builder<'a> {
             self.break_line(source.start, source.end);
             return;
         }
-        let (col, last) = {
-            let open = self.open.as_ref().expect("a line is open");
-            (open.col, open.last.clone())
-        };
-        let (text, width, last) = self.measure(g, col, &last);
-        let alone = self.measure(g, 0, self.follows).1;
+        let class = self.names.id(class);
+        let link = link.map(|link| self.names.id(link));
         let open = self.open.as_mut().expect("a line is open");
-        open.last = last;
+        let (text, width, alone) =
+            if printable_ascii(g) && (open.last.is_empty() || printable_ascii(&open.last)) {
+                // Plain text after plain text or nothing, the common case:
+                // itself, one cell wide, without measuring.
+                open.last.clear();
+                open.last.push_str(g);
+                (g.to_string(), 1, 1)
+            } else {
+                self.measured(g)
+            };
+        let open = self.open.as_mut().expect("a line is open");
         open.items.push(Item {
             text,
             width,
             alone,
             source,
-            class: class.to_string(),
-            link: link.map(str::to_string),
+            class,
+            link,
         });
         open.col += width;
+    }
+
+    /// The text `g` shows on the open line, the display width it adds to
+    /// it and the width it has alone at the start of a line; the line's
+    /// last grapheme becomes the one `g` ends.
+    fn measured(&mut self, g: &str) -> (String, usize, usize) {
+        let open = self.open.as_ref().expect("a line is open");
+        let (text, width, last) = self.measure(g, open.col, &open.last);
+        let alone = self.measure(g, 0, self.follows).1;
+        self.open.as_mut().expect("a line is open").last = last;
+        (text, width, alone)
     }
 
     /// The text and display width `g` adds at column `col` of a line
@@ -426,11 +487,7 @@ impl<'a> Builder<'a> {
                 class: p.class.clone(),
                 link: None,
             });
-            units.push(Unit {
-                col,
-                width,
-                source: None,
-            });
+            units.push(Unit::single(col, width, None));
             col += width;
         }
         (runs, units, col)
@@ -447,24 +504,23 @@ impl<'a> Builder<'a> {
     /// from `start` to `end`.
     fn emit(&mut self, block: &str, prefix: &[Prefix], items: Vec<Item>, start: usize, end: usize) {
         let (mut runs, mut units, mut col) = self.prefix_parts(prefix);
-        let text_start = runs.len();
+        // The class and link of the last text run, by id.
+        let mut style = None;
         for item in items {
-            let mergeable = runs.len() > text_start;
             match runs.last_mut() {
-                Some(run) if mergeable && run.class == item.class && run.link == item.link => {
+                Some(run) if style == Some((item.class, item.link)) => {
                     run.text.push_str(&item.text)
                 }
-                _ => runs.push(Run {
-                    text: item.text,
-                    class: item.class,
-                    link: item.link,
-                }),
+                _ => {
+                    style = Some((item.class, item.link));
+                    runs.push(Run {
+                        text: item.text,
+                        class: self.names.name(item.class).to_string(),
+                        link: item.link.map(|link| self.names.name(link).to_string()),
+                    })
+                }
             }
-            units.push(Unit {
-                col,
-                width: item.width,
-                source: Some(item.source),
-            });
+            push_unit(&mut units, Unit::single(col, item.width, Some(item.source)));
             col += item.width;
         }
         self.lines.push(Line {

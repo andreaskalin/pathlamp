@@ -475,11 +475,7 @@ impl Row {
             class: class.to_string(),
             link: None,
         });
-        self.units.push(Unit {
-            col: self.col,
-            width,
-            source: None,
-        });
+        self.units.push(Unit::single(self.col, width, None));
         self.col += width;
     }
 

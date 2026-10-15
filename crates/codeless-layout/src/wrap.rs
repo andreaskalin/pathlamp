@@ -47,8 +47,10 @@ pub(crate) struct Item {
     /// grapheme before it to join.
     pub alone: usize,
     pub source: Range<usize>,
-    pub class: String,
-    pub link: Option<String>,
+    /// The class, by its id in the builder's names.
+    pub class: u32,
+    /// The link, by its id in the builder's names.
+    pub link: Option<u32>,
 }
 
 impl Item {

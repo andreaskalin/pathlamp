@@ -474,11 +474,7 @@ fn frame_glyphs(glyphs: Glyphs) -> Frame {
 
 /// Add a unit of `width` cells that is not from the source.
 fn unmapped(units: &mut Vec<Unit>, col: &mut usize, width: usize) {
-    units.push(Unit {
-        col: *col,
-        width,
-        source: None,
-    });
+    units.push(Unit::single(*col, width, None));
     *col += width;
 }
 
@@ -513,11 +509,11 @@ fn body_line(
         }
     }
     for c in cells {
-        units.push(Unit {
+        units.push(Unit::single(
             col,
-            width: c.width,
-            source: c.mapped.then(|| c.source.clone()),
-        });
+            c.width,
+            c.mapped.then(|| c.source.clone()),
+        ));
         col += c.width;
     }
     match side {
@@ -610,10 +606,6 @@ fn frame_line(
             run(format!("{fill}{right}"), FRAME),
         ]
     };
-    let unit = Unit {
-        col: 0,
-        width,
-        source: fenced.then_some(span.0..span.1),
-    };
+    let unit = Unit::single(0, width, fenced.then_some(span.0..span.1));
     b.line(id, runs, vec![unit], span.0, span.1);
 }
