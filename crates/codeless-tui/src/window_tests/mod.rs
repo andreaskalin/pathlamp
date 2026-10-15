@@ -29,6 +29,7 @@
 
 mod first_frame;
 mod jumps;
+mod scrolling;
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
