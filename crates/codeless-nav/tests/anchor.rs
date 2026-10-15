@@ -144,6 +144,25 @@ fn a_snippet_found_again_with_other_whitespace_around_it_lands_inside_the_snippe
     );
 }
 
+#[test]
+fn an_offset_in_trailing_whitespace_that_is_gone_clamps_to_the_snippet_s_end() {
+    // `abc` starts at 2 and ends at 5; the offset is one space past it.
+    let old = "x\nabc  \n";
+    let new = "y\nzz\nabc\n";
+    let found = new.find("abc").unwrap();
+    assert_eq!(moved(old, new, 6), (found + 3, Stage::Snippet));
+}
+
+#[test]
+fn an_offset_at_either_edge_of_the_snippet_keeps_its_place_in_it() {
+    let old = "x\n  abc  \n";
+    let new = "y\nzz\nabc\n";
+    let found = new.find("abc").unwrap();
+    let start = old.find("abc").unwrap();
+    assert_eq!(moved(old, new, start), (found, Stage::Snippet));
+    assert_eq!(moved(old, new, start + 3), (found + 3, Stage::Snippet));
+}
+
 // Stage 3: the text is gone, its heading is not.
 
 #[test]
