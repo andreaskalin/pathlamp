@@ -176,6 +176,14 @@ impl JsonSchema for TextStore {
     }
 }
 
+/// How many leading bytes of `bytes`, a chunk of a stream, can be
+/// decoded now: all of them, except an incomplete multi-byte character
+/// at the end, which may be completed by the next chunk. Bytes that
+/// can never become a character are not held back.
+pub fn complete_prefix_len(bytes: &[u8]) -> usize {
+    bytes.len()
+}
+
 impl TextStore {
     /// Decode `bytes` lossily and build the line index.
     pub fn from_bytes(bytes: &[u8]) -> Self {

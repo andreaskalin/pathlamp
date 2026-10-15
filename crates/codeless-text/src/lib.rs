@@ -15,7 +15,10 @@ mod store;
 mod width;
 
 pub use sanitise::{Piece, pieces, sanitise};
-pub use store::{LineEnding, Pos, PosSpec, Range, RangeSpec, Replacement, TextError, TextStore};
+pub use store::{
+    LineEnding, Pos, PosSpec, Range, RangeSpec, Replacement, TextError, TextStore,
+    complete_prefix_len,
+};
 pub use width::{
     AmbiguousWidth, WidthOptions, expand_tabs, grapheme_width, graphemes, next_tab_stop, width_of,
 };
