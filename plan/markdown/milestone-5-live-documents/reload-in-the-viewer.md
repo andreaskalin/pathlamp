@@ -60,21 +60,21 @@ section") had no story that proved it on the screen.
 
 ## Acceptance criteria
 
-- [ ] On the virtual client, a markdown file longer than the screen
+- [x] On the virtual client, a markdown file longer than the screen
       scrolled to a heading in its middle, after a rewrite that inserts
       lines above the heading and a posted `doc.reload`: the next frame
       shows the same heading at the same row, `view.info` reports the
       new top line, and `nav.history` is unchanged in length.
-- [ ] The same with a `source` file and the cursor on a line in its
+- [x] The same with a `source` file and the cursor on a line in its
       middle: the frame shows the same line's text, with its new line
       number in the gutter.
-- [ ] After a reload, a code block's `BlockMode` set with `view.wrap`
+- [x] After a reload, a code block's `BlockMode` set with `view.wrap`
       is kept when the block's id still exists; the selection is
       cleared; a column cursor that was on is on at the re-anchored
       position.
-- [ ] The status line shows `reloaded` after a reload, and names the
+- [x] The status line shows `reloaded` after a reload, and names the
       stage when the place was found by heading or by line.
-- [ ] A reload while the prompt is open leaves the prompt open with
+- [x] A reload while the prompt is open leaves the prompt open with
       its text, and `search.next` afterwards finds the next match in
       the new text.
 
@@ -126,3 +126,11 @@ section") had no story that proved it on the screen.
   position recorded before the reload too.
 * `docs/configuration.md` ("Files that change") says what the viewer
   does.
+
+Verified by the orchestrator (2026-10-15): red check, `cargo xtask
+ci`, `reload_viewer` 20 of 20 pinned to one CPU beside a busy loop,
+mutants 27, none missed. The tests replace the watcher's poster (a test
+correction after red), so one rewrite is one reload. Open for Andreas:
+whether core should report the stage that found the place, which the
+status line now infers; and a live search across a reload.
+
