@@ -181,7 +181,24 @@ impl JsonSchema for TextStore {
 /// at the end, which may be completed by the next chunk. Bytes that
 /// can never become a character are not held back.
 pub fn complete_prefix_len(bytes: &[u8]) -> usize {
-    bytes.len()
+    let Some(last) = bytes.utf8_chunks().last() else {
+        return 0;
+    };
+    let tail = last.invalid();
+    let wanted = match tail.first() {
+        Some(0xC2..=0xDF) => 2,
+        Some(0xE0..=0xEF) => 3,
+        Some(0xF0..=0xF4) => 4,
+        _ => 0,
+    };
+    // `utf8_chunks` ends a chunk at the first byte that cannot continue
+    // a sequence, so an invalid tail that is the end of the input and
+    // is shorter than its lead byte asks for is a prefix: more may come.
+    if last.valid().len() + tail.len() == bytes.len() && tail.len() < wanted {
+        bytes.len() - tail.len()
+    } else {
+        bytes.len()
+    }
 }
 
 impl TextStore {
