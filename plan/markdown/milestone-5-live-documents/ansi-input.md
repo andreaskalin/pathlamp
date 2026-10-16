@@ -269,3 +269,34 @@ state them and the implementer keeps them.
   and in `codeless-term`'s degrade and SGR writer.
 * **An existing test changed**: `codeless-layout/tests/paragraph.rs`
   builds `Run` literals and gained `style: None` (no behaviour change).
+
+## Waiting for Andreas (2026-10-16)
+
+Built; 3 tests fail, none in the code. Two given red tests are wrong
+and one existing test expects the old display. The implementer may not
+edit the given tests, and the orchestrator left the corrections to
+Andreas since they touch the sanitising tests. Proposed:
+
+1. `crates/codeless-source/tests/ansi.rs`,
+   `the_escape_bytes_stay_in_the_text_and_lie_between_the_spans`: the
+   block's range is `(0, 18)`, not `(0, 21)` (the input is 19 bytes
+   with its line ending; the test's own span ranges end at 18).
+2. Same file, `every_byte_is_in_a_span_or_in_a_skipped_sequence`: the
+   expected lines count a last line with no pieces and no ending,
+   which `Document::from_text` does not make (shrunk case: lines
+   `[[], []]`, endings `["\n", ""]`). The expected value must drop it.
+   A first try at the fix still failed one case in 5000; to be looked
+   at with the fix.
+3. `crates/codeless/tests/viewer.rs`,
+   `a_file_s_escape_sequences_never_reach_the_terminal`:
+   `fixtures/hostile/escape-sequences.txt` holds an SGR line, so it is
+   coloured input now and its other sequences are skipped: the screen
+   shows `Clear screen:  after`, not `Clear screen: ^[[2J^[[H after`.
+   Nothing is executed. The question for Andreas: is that the wanted
+   display for a hostile file (one SGR line hides its other sequences
+   instead of showing them as `^[`), as criterion 2 says, or should a
+   file with non-SGR sequences stay on the `^[` path? Either way the
+   test changes or the fixture splits.
+
+Also open: span `bg` and `dim` are kept but not drawn
+(`codeless_theme::Style` has neither); a follow-up story.
