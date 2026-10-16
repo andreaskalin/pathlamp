@@ -415,6 +415,36 @@ fn a_later_index_job_makes_no_second_re_ask() {
     assert_eq!(f.history(), history);
 }
 
+/// The job of a command dispatched with [`ok`] may be collected in a
+/// turn of that dispatch, before the wait starts: the wait counts the
+/// `sym.finished` already received and turns no more, since no other
+/// event may ever come. A command queued before the wait is the
+/// witness: the wait must leave it unanswered.
+#[test]
+fn a_job_collected_before_the_wait_is_counted_without_turning_again() {
+    let mut f = fixture(OTHER_DEFINES);
+    let root = f.dir.to_str().unwrap().to_owned();
+    let started = ok(&mut f.view, "sym.index", json!({"path": root}));
+    let job = started["job"].as_str().unwrap().to_owned();
+    while ok(&mut f.view, "job.status", json!({"job": job}))["state"] == "running" {
+        std::thread::yield_now();
+    }
+    let (reply, witness) = mpsc::channel();
+    f.view
+        .sender()
+        .send(Event::Command {
+            method: "job.list".into(),
+            params: json!({}),
+            reply: Some(reply),
+        })
+        .unwrap();
+    assert_eq!(f.until_finished(1), ["done"]);
+    assert!(
+        witness.try_recv().is_err(),
+        "the wait turned the loop again"
+    );
+}
+
 #[test]
 fn a_definition_a_script_asked_for_is_not_asked_again() {
     let mut f = fixture(OTHER_DEFINES);
