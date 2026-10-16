@@ -30,6 +30,7 @@
 mod column;
 mod first_frame;
 mod jumps;
+mod mouse;
 #[allow(dead_code, unused_imports, clippy::all)]
 mod oracle;
 mod property;
@@ -145,16 +146,34 @@ impl Runs {
 /// A virtual client of `size` showing the file at `path`, with line
 /// numbers when `numbered`; its area's view tells the returned runs of
 /// every block it lays out, from the first layout on. The first frame
-/// is drawn. The session's `clip.copy` is [`clip_copy`], the stand-in
-/// that records what it is given.
+/// is drawn.
 fn viewing(path: &Path, size: Size, numbered: bool) -> (EventLoop, Runs) {
+    viewing_with(path, size, numbered, caps())
+}
+
+/// [`caps`] of a terminal that reports the mouse.
+fn mouse_caps() -> Caps {
+    detect(
+        &|_| None,
+        &Overrides {
+            synchronized_output: Some(false),
+            mouse: Some(true),
+            ..Overrides::default()
+        },
+    )
+    .caps
+}
+
+/// [`viewing`] on a client of `caps`. The session's `clip.copy` is
+/// [`clip_copy`], the stand-in that records what it is given.
+fn viewing_with(path: &Path, size: Size, numbered: bool, caps: Caps) -> (EventLoop, Runs) {
     let mut session = Session::with_extensions(&[crate::register, clip_copy]);
     if numbered {
         session
             .dispatch("config.toggle", json!({"name": "view.line_numbers"}))
             .unwrap();
     }
-    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
+    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps), size);
     let runs = Runs::default();
     let told = runs.clone();
     event_loop.view_mut().area_mut().probe = Some(Arc::new(move |run| {
