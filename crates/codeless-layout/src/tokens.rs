@@ -78,6 +78,7 @@ pub fn apply_tokens(layout: &mut Layout, tokens: &[TokenSpan], width: WidthOptio
                         text: g.to_owned(),
                         class: class.unwrap_or(CODE).to_owned(),
                         link: run.link.clone(),
+                        style: run.style.clone(),
                     }),
                 }
                 col += w;

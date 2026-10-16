@@ -51,6 +51,8 @@ pub(crate) struct Item {
     pub class: u32,
     /// The link, by its id in the builder's names.
     pub link: Option<u32>,
+    /// The span style, by its id in the builder's styles.
+    pub style: Option<u32>,
 }
 
 impl Item {

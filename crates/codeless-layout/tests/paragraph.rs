@@ -10,6 +10,7 @@ fn run(text: &str, class: &str) -> Run {
         text: text.to_string(),
         class: class.to_string(),
         link: None,
+        style: None,
     }
 }
 
@@ -54,7 +55,8 @@ fn link_text_carries_the_link_id_and_class() {
         Run {
             text: "the ".into(),
             class: "link".into(),
-            link: Some("l1".into())
+            link: Some("l1".into()),
+            style: None,
         }
     );
     assert_eq!(runs[2].class, "strong");

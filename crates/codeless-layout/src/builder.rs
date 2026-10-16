@@ -15,7 +15,7 @@
 //!   grapheme that markup split across spans (`*世*` and a spacing mark
 //!   after it) is measured as the one grapheme the terminal shows.
 //!
-//! Consecutive units with the same class and link share one run.
+//! Consecutive units with the same class, link and style share one run.
 //!
 //! # Compactness
 //!
@@ -44,6 +44,7 @@
 use crate::map::{Unit, push_unit};
 use crate::wrap::{Item, wrap_items};
 use crate::{BlockId, CodeLayout, Glyphs, LayoutOptions, Line, Run, TableLayout};
+use codeless_model::SpanStyle;
 use codeless_text::{Range, TextStore, graphemes, next_tab_stop, sanitise, width_of};
 use std::collections::HashMap;
 
@@ -76,6 +77,30 @@ impl Names {
 
     fn name(&self, id: u32) -> &str {
         &self.names[id as usize]
+    }
+}
+
+/// The span styles of a builder's items, each stored once, as [`Names`]
+/// stores the classes.
+#[derive(Default)]
+struct Styles {
+    styles: Vec<SpanStyle>,
+    ids: HashMap<SpanStyle, u32>,
+}
+
+impl Styles {
+    fn id(&mut self, style: &SpanStyle) -> u32 {
+        if let Some(&id) = self.ids.get(style) {
+            return id;
+        }
+        let id = u32::try_from(self.styles.len()).expect("fewer than 2^32 styles");
+        self.styles.push(style.clone());
+        self.ids.insert(style.clone(), id);
+        id
+    }
+
+    fn style(&self, id: u32) -> &SpanStyle {
+        &self.styles[id as usize]
     }
 }
 
@@ -124,6 +149,8 @@ pub(crate) struct Builder<'a> {
     open: Option<Open>,
     /// The classes and links of the items collected.
     names: Names,
+    /// The span styles of the items collected.
+    styles: Styles,
     /// What every line is drawn after: a mark that starts a line joins it
     /// into one grapheme cluster, so it adds less than it does alone.
     follows: &'static str,
@@ -147,6 +174,7 @@ impl<'a> Builder<'a> {
             code_blocks: Vec::new(),
             open: None,
             names: Names::default(),
+            styles: Styles::default(),
             follows: "",
         }
     }
@@ -341,12 +369,26 @@ impl<'a> Builder<'a> {
         class: &str,
         link: Option<&str>,
     ) {
+        self.push_styled(g, source, class, link, None);
+    }
+
+    /// Like [`Builder::push`], for a grapheme of a span that has a
+    /// `style` of its own (coloured input, P58).
+    pub fn push_styled(
+        &mut self,
+        g: &str,
+        source: std::ops::Range<usize>,
+        class: &str,
+        link: Option<&str>,
+        style: Option<&SpanStyle>,
+    ) {
         if g == "\n" || g == "\r\n" {
             self.break_line(source.start, source.end);
             return;
         }
         let class = self.names.id(class);
         let link = link.map(|link| self.names.id(link));
+        let style = style.map(|style| self.styles.id(style));
         let open = self.open.as_mut().expect("a line is open");
         let (text, width, alone) =
             if printable_ascii(g) && (open.last.is_empty() || printable_ascii(&open.last)) {
@@ -366,6 +408,7 @@ impl<'a> Builder<'a> {
             source,
             class,
             link,
+            style,
         });
         open.col += width;
     }
@@ -486,6 +529,7 @@ impl<'a> Builder<'a> {
                 text,
                 class: p.class.clone(),
                 link: None,
+                style: None,
             });
             units.push(Unit::single(col, width, None));
             col += width;
@@ -504,19 +548,22 @@ impl<'a> Builder<'a> {
     /// from `start` to `end`.
     fn emit(&mut self, block: &str, prefix: &[Prefix], items: Vec<Item>, start: usize, end: usize) {
         let (mut runs, mut units, mut col) = self.prefix_parts(prefix);
-        // The class and link of the last text run, by id.
-        let mut style = None;
+        // The class, link and style of the last text run, by id.
+        let mut last = None;
         for item in items {
             match runs.last_mut() {
-                Some(run) if style == Some((item.class, item.link)) => {
+                Some(run) if last == Some((item.class, item.link, item.style)) => {
                     run.text.push_str(&item.text)
                 }
                 _ => {
-                    style = Some((item.class, item.link));
+                    last = Some((item.class, item.link, item.style));
                     runs.push(Run {
                         text: item.text,
                         class: self.names.name(item.class).to_string(),
                         link: item.link.map(|link| self.names.name(link).to_string()),
+                        style: item
+                            .style
+                            .map(|style| Box::new(self.styles.style(style).clone())),
                     })
                 }
             }

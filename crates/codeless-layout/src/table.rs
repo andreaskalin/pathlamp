@@ -474,6 +474,7 @@ impl Row {
             text: text.to_string(),
             class: class.to_string(),
             link: None,
+            style: None,
         });
         self.units.push(Unit::single(self.col, width, None));
         self.col += width;

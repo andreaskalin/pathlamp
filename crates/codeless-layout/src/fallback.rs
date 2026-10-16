@@ -8,7 +8,8 @@
 //! * A table lays out one line per non-empty cell, header row first.
 //! * A block with spans lays them out like a paragraph, except a
 //!   `line` block of `token` spans (a source document's), which is laid
-//!   out as its source text.
+//!   out as its source text, and a `line` block of `text` spans
+//!   (coloured input's, P58), which [`line_spans`] lays out.
 //! * Any other block (`html`, `rule`, `line`) lays out its source text,
 //!   one line per source line, delimiters included, with class
 //!   `html.block` or `text`.
@@ -31,6 +32,8 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
                 b.end(last.source.end.offset);
             }
         }
+    } else if is_text_line(block) {
+        line_spans(b, text, block);
     } else if !block.spans.is_empty() && !is_token_line(block) {
         paragraph::lay_out(b, text, block);
     } else {
@@ -46,6 +49,33 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
 /// `token` spans, which carry no layout of their own.
 pub(crate) fn is_token_line(block: &Block) -> bool {
     block.kind == BlockKind::Line && block.spans.iter().all(|s| s.kind == SpanKind::Token)
+}
+
+/// A `line` block of spans over the visible stretches of its line, as
+/// coloured input has (P58): one line of the spans' text in order, as a
+/// `text` line of that text is laid out (class `text`, not wrapped, tabs
+/// and whitespace as they are), each grapheme in its span's style. What
+/// lies between the spans (the escape sequences) is not shown, and so
+/// maps to the text after it, as markup delimiters do.
+fn line_spans(b: &mut Builder<'_>, text: &str, block: &Block) {
+    b.begin(&block.id, block.source.start.offset);
+    for span in &block.spans {
+        let (start, end) = (span.source.start.offset, span.source.end.offset);
+        let mut at = start;
+        for g in graphemes(&text[start..end]) {
+            b.push_styled(g, at..at + g.len(), "text", None, span.style.as_ref());
+            at += g.len();
+        }
+    }
+    b.end(block.source.end.offset);
+}
+
+/// Whether `block` is a `line` of coloured input: it has spans, and they
+/// are `text` spans over the visible stretches of the line.
+fn is_text_line(block: &Block) -> bool {
+    block.kind == BlockKind::Line
+        && !block.spans.is_empty()
+        && block.spans.iter().all(|s| s.kind == SpanKind::Text)
 }
 
 /// The block's source text, a line per source line.

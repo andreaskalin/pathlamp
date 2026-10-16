@@ -438,6 +438,7 @@ fn run(text: String, class: &str) -> Run {
         text,
         class: class.to_string(),
         link: None,
+        style: None,
     }
 }
 

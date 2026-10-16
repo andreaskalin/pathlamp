@@ -4,7 +4,7 @@
 //! ```text
 //! layout(document, width, options, glyphs) -> Layout
 //! Layout { lines: [Line], map: PositionMap }
-//! Line   { runs: [Run { text, class, link? }], source: Range, block: BlockId }
+//! Line   { runs: [Run { text, class, style?, link? }], source: Range, block: BlockId }
 //! ```
 //!
 //! This is a pure crate: no I/O, no terminal, no colour. A run's `class`
@@ -123,7 +123,7 @@ pub use table::TALL_ROW;
 pub use tokens::{TokenSpan, apply_tokens};
 
 use builder::Builder;
-use codeless_model::{Block, BlockKind, Document};
+use codeless_model::{Block, BlockKind, Document, SpanStyle};
 use codeless_text::{Range, WidthOptions};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -211,13 +211,31 @@ pub struct Line {
     pub row: Option<usize>,
 }
 
-/// Sanitised text with one class and one link.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Sanitised text with one class, one link and one style.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Run {
     pub text: String,
     pub class: String,
     /// The id of the link the text belongs to, as the model assigns it.
     pub link: Option<String>,
+    /// The style of the span the text is from, when coloured input gave
+    /// it one (P58): the client merges it over the class's theme style.
+    pub style: Option<Box<SpanStyle>>,
+}
+
+/// As derived, but a run without a style shows none: the runs of a
+/// document that has no colour print as they always have.
+impl std::fmt::Debug for Run {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut run = f.debug_struct("Run");
+        run.field("text", &self.text)
+            .field("class", &self.class)
+            .field("link", &self.link);
+        if let Some(style) = &self.style {
+            run.field("style", style);
+        }
+        run.finish()
+    }
 }
 
 /// The characters frames, bars, rules and markers are drawn with. Every
