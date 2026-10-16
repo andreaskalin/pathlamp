@@ -459,3 +459,254 @@ fn a_private_csi_ending_in_m_is_not_sgr() {
         ]
     );
 }
+
+// Criterion 3: for any mix of text, SGR sequences, other sequences and
+// truncated ones, every byte is in a span's source or in a sequence the
+// parser skipped; nothing panics, whatever the bytes.
+
+mod mixed {
+    use proptest::prelude::*;
+
+    /// A stretch of a generated line.
+    #[derive(Debug, Clone)]
+    pub enum Piece {
+        /// Text with no ESC and no line ending: it must show.
+        Text(String),
+        /// An SGR sequence.
+        Sgr(String),
+        /// Any other complete escape sequence.
+        Other(String),
+        /// A sequence cut short; only ever last on its line.
+        Cut(String),
+    }
+
+    impl Piece {
+        pub fn bytes(&self) -> &str {
+            match self {
+                Piece::Text(s) | Piece::Sgr(s) | Piece::Other(s) | Piece::Cut(s) => s,
+            }
+        }
+    }
+
+    fn text() -> impl Strategy<Value = Piece> {
+        let chars = prop::sample::select(vec![
+            'a', 'b', 'z', 'm', 'P', ' ', '[', ']', ';', '0', '1', '3', '\\', '\t', '\u{7}',
+            '\u{8}', '\0', 'é', '日', '😀',
+        ]);
+        proptest::collection::vec(chars, 1..10).prop_map(|c| Piece::Text(c.into_iter().collect()))
+    }
+
+    fn sgr() -> impl Strategy<Value = Piece> {
+        let parameter = prop::sample::select(vec![
+            "",
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "7",
+            "9",
+            "22",
+            "23",
+            "24",
+            "27",
+            "29",
+            "31",
+            "37",
+            "39",
+            "42",
+            "49",
+            "53",
+            "91",
+            "97",
+            "100",
+            "107",
+            "38;5;208",
+            "48;5;17",
+            "38;2;255;128;0",
+            "48;2;0;0;0",
+        ]);
+        proptest::collection::vec(parameter, 1..4)
+            .prop_map(|p| Piece::Sgr(format!("\x1b[{}m", p.join(";"))))
+    }
+
+    fn other() -> impl Strategy<Value = Piece> {
+        let csi = (
+            prop::sample::select(vec!["", "?", ">"]),
+            prop::sample::select(vec!["", "2", "10;20", "1049", "4;2"]),
+            prop::sample::select(vec!["", " "]),
+            prop::sample::select(vec![
+                'A', 'B', 'C', 'D', 'H', 'J', 'K', 'f', 'h', 'l', 'q', 'r', 's', 'u', '@',
+            ]),
+        )
+            .prop_map(|(private, parameters, intermediate, last)| {
+                format!("\x1b[{private}{parameters}{intermediate}{last}")
+            });
+        let osc = (
+            prop::sample::select(vec![
+                "0;evil title",
+                "2;x",
+                "52;c;ZXZpbA==",
+                "8;;http://evil.example/",
+                "8;;",
+            ]),
+            prop::sample::select(vec!["\x07", "\x1b\\"]),
+        )
+            .prop_map(|(payload, end)| format!("\x1b]{payload}{end}"));
+        let string = (
+            prop::sample::select(vec!['P', '_', '^', 'X']),
+            prop::sample::select(vec!["q#0;2;0;0;0", "1$q", "any [m payload", ""]),
+        )
+            .prop_map(|(kind, payload)| format!("\x1b{kind}{payload}\x1b\\"));
+        let two = prop::sample::select(vec!['7', '8', 'c', '=', '>', 'M', 'D', 'E', 'H'])
+            .prop_map(|c| format!("\x1b{c}"));
+        prop_oneof![csi, osc, string, two].prop_map(Piece::Other)
+    }
+
+    fn cut() -> impl Strategy<Value = Piece> {
+        prop::sample::select(vec![
+            "\x1b",
+            "\x1b[",
+            "\x1b[1;3",
+            "\x1b[38;5",
+            "\x1b[?25",
+            "\x1b]0;a title",
+            "\x1b]8;;http://x/",
+            "\x1b]0;t\x1b",
+            "\x1bP1$q",
+            "\x1bPpayload\x1b",
+        ])
+        .prop_map(|s| Piece::Cut(s.to_owned()))
+    }
+
+    fn line() -> impl Strategy<Value = Vec<Piece>> {
+        (
+            proptest::collection::vec(prop_oneof![3 => text(), 2 => sgr(), 2 => other()], 0..9),
+            proptest::option::of(cut()),
+        )
+            .prop_map(|(mut pieces, cut)| {
+                pieces.extend(cut);
+                pieces
+            })
+    }
+
+    /// Lines of pieces, each ended by `\n` or `\r\n` but perhaps the
+    /// last.
+    pub fn lines() -> impl Strategy<Value = (Vec<Vec<Piece>>, Vec<&'static str>)> {
+        proptest::collection::vec((line(), prop::sample::select(vec!["\n", "\r\n", ""])), 1..6)
+            .prop_map(|lines| {
+                let count = lines.len();
+                lines
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (line, end))| {
+                        // Only the last line may lack a line ending.
+                        let end = if end.is_empty() && i + 1 < count {
+                            "\n"
+                        } else {
+                            end
+                        };
+                        (line, end)
+                    })
+                    .unzip()
+            })
+    }
+
+    /// The bytes of `lines`, and for each byte whether it is text that
+    /// must show.
+    pub fn assemble(lines: &[Vec<Piece>], ends: &[&str]) -> (Vec<u8>, Vec<bool>) {
+        let mut bytes = Vec::new();
+        let mut shown = Vec::new();
+        for (line, end) in lines.iter().zip(ends) {
+            for piece in line {
+                let is_text = matches!(piece, Piece::Text(_));
+                bytes.extend_from_slice(piece.bytes().as_bytes());
+                shown.extend(std::iter::repeat_n(is_text, piece.bytes().len()));
+            }
+            bytes.extend_from_slice(end.as_bytes());
+            shown.extend(std::iter::repeat_n(false, end.len()));
+        }
+        (bytes, shown)
+    }
+}
+
+use mixed::Piece;
+use proptest::prelude::*;
+
+/// Whether each byte of the text is inside a span's source.
+fn covered(d: &Document) -> Vec<bool> {
+    let mut mask = vec![false; d.text.text().len()];
+    for span in d.blocks.iter().flat_map(|b| &b.spans) {
+        mask[span.source.start.offset..span.source.end.offset].fill(true);
+    }
+    mask
+}
+
+/// Every stretch of a line outside the spans starts with ESC: it is
+/// skipped sequences, not lost text.
+fn check_gaps(d: &Document) {
+    let text = d.text.text().as_bytes();
+    let mask = covered(d);
+    for block in &d.blocks {
+        let mut at = block.source.start.offset;
+        while at < block.source.end.offset {
+            if !mask[at] && (at == block.source.start.offset || mask[at - 1]) {
+                assert_eq!(text[at], 0x1b, "{} loses text at {at}: {d:?}", block.id);
+            }
+            at += 1;
+        }
+    }
+}
+
+proptest! {
+    #[test]
+    fn every_byte_is_in_a_span_or_in_a_skipped_sequence(
+        (lines, ends) in mixed::lines(),
+    ) {
+        let (bytes, shown) = mixed::assemble(&lines, &ends);
+        let d = doc(&bytes);
+        check_structure(&d);
+        prop_assert_eq!(covered(&d), shown, "{:?}", String::from_utf8_lossy(&bytes));
+        let expected: Vec<String> = lines
+            .iter()
+            .map(|line| {
+                line.iter()
+                    .filter_map(|p| match p {
+                        Piece::Text(s) => Some(s.as_str()),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .collect();
+        prop_assert_eq!(visible(&d), expected);
+    }
+
+    #[test]
+    fn has_sgr_is_whether_there_is_an_sgr_sequence((lines, ends) in mixed::lines()) {
+        let (bytes, _) = mixed::assemble(&lines, &ends);
+        let any = lines.iter().flatten().any(|p| matches!(p, Piece::Sgr(_)));
+        prop_assert_eq!(has_sgr(std::str::from_utf8(&bytes).unwrap()), any);
+    }
+
+    #[test]
+    fn any_bytes_parse_without_panic_and_lose_no_text(
+        bytes in proptest::collection::vec(any::<u8>(), 0..400),
+    ) {
+        let d = doc(&bytes);
+        check_structure(&d);
+        check_gaps(&d);
+    }
+
+    #[test]
+    fn bytes_dense_in_escapes_parse_without_panic_and_lose_no_text(
+        bytes in proptest::collection::vec(
+            prop::sample::select(b"\x1b\x1b\x1b[]P\\_^X;0123m?>\x07\n\r a\xc3\xa9\xff\x9b".to_vec()),
+            0..400,
+        ),
+    ) {
+        let d = doc(&bytes);
+        check_structure(&d);
+        check_gaps(&d);
+    }
+}

@@ -174,3 +174,131 @@ fn doc_parse_skips_the_sequences_that_are_not_sgr() {
         ]
     );
 }
+
+// Criterion 3: what `codeless render --color=never` prints (`doc.parse`,
+// then `render_plain`, the one call behind it) holds no escape byte and
+// shows the text of coloured input alone.
+
+mod rendered {
+    use codeless_layout::{Glyphs, LayoutOptions, render_plain};
+    use codeless_model::Document;
+    use codeless_text::TextStore;
+    use proptest::prelude::*;
+
+    /// A first line in colour, so that the text is coloured input
+    /// whatever follows.
+    pub const HEAD: &str = "\x1b[1mhead\x1b[0m";
+
+    pub fn plain(path: &str) -> Vec<String> {
+        let mut session = codeless_core::Session::new();
+        let parsed = session
+            .dispatch("doc.parse", serde_json::json!({ "path": path }))
+            .unwrap();
+        let document: Document = serde_json::from_value(parsed["document"].clone()).unwrap();
+        render_plain(&document, 80, &LayoutOptions::default(), Glyphs::Unicode)
+    }
+
+    /// `text` as a plain `text` document renders.
+    pub fn plain_text(text: &str) -> Vec<String> {
+        let document = Document::from_text("-", TextStore::from_bytes(text.as_bytes()));
+        render_plain(&document, 80, &LayoutOptions::default(), Glyphs::Unicode)
+    }
+
+    /// No character a terminal would act on: C0 (layout expands tabs),
+    /// DEL, C1, bidi embeddings, overrides and isolates.
+    pub fn check_inert(lines: &[String]) {
+        for line in lines {
+            for c in line.chars() {
+                let code = u32::from(c);
+                assert!(
+                    !(code < 0x20 || (0x7f..=0x9f).contains(&code))
+                        && !(0x202a..=0x202e).contains(&code)
+                        && !(0x2066..=0x2069).contains(&code),
+                    "{c:?} in {line:?}"
+                );
+            }
+        }
+    }
+
+    fn piece() -> impl Strategy<Value = (String, String)> {
+        // (bytes, what shows)
+        let text = prop::sample::select(vec![
+            "plain", " ", "x", "[31m", "\t", "日本", "😀", "a;b", "\u{7}",
+        ])
+        .prop_map(|s| (s.to_owned(), s.to_owned()));
+        let sequence = prop::sample::select(vec![
+            "\x1b[31m",
+            "\x1b[0m",
+            "\x1b[m",
+            "\x1b[1;4;38;2;1;2;3m",
+            "\x1b[2J",
+            "\x1b[10;20H",
+            "\x1b[?1049h",
+            "\x1b[>4;2m",
+            "\x1b]0;evil title\x07",
+            "\x1b]52;c;ZXZpbA==\x1b\\",
+            "\x1b]8;;http://evil.example/\x1b\\",
+            "\x1bPq#0;2\x1b\\",
+            "\x1b_apc\x1b\\",
+            "\x1b7",
+            "\x1bc",
+        ])
+        .prop_map(|s| (s.to_owned(), String::new()));
+        prop_oneof![text, sequence]
+    }
+
+    fn cut() -> impl Strategy<Value = Option<String>> {
+        proptest::option::of(
+            prop::sample::select(vec!["\x1b", "\x1b[", "\x1b[1;3", "\x1b]0;title", "\x1bPq"])
+                .prop_map(str::to_owned),
+        )
+    }
+
+    /// Coloured lines: their bytes, and the text that shows.
+    pub fn coloured() -> impl Strategy<Value = (String, String)> {
+        proptest::collection::vec((proptest::collection::vec(piece(), 0..8), cut()), 0..6).prop_map(
+            |lines| {
+                let mut bytes = format!("{HEAD}\n");
+                let mut shown = String::from("head\n");
+                for (pieces, cut) in lines {
+                    for (b, s) in pieces {
+                        bytes.push_str(&b);
+                        shown.push_str(&s);
+                    }
+                    bytes.extend(cut);
+                    bytes.push('\n');
+                    shown.push('\n');
+                }
+                (bytes, shown)
+            },
+        )
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+    #[test]
+    fn render_never_of_coloured_input_is_its_text_alone((bytes, shown) in rendered::coloured()) {
+        let lines = rendered::plain(&temp_file("case.log", bytes.as_bytes()));
+        rendered::check_inert(&lines);
+        proptest::prop_assert_eq!(lines, rendered::plain_text(&shown));
+    }
+
+    #[test]
+    fn render_never_of_any_bytes_after_colour_holds_no_escape(
+        bytes in proptest::collection::vec(
+            proptest::prop_oneof![
+                proptest::prelude::any::<u8>(),
+                proptest::sample::select(b"\x1b[]P\\_^X;0123m\x07\n".to_vec()),
+            ],
+            0..400,
+        ),
+    ) {
+        let mut input = format!("{}\n", rendered::HEAD).into_bytes();
+        input.extend(bytes);
+        let lines = rendered::plain(&temp_file("case.log", &input));
+        rendered::check_inert(&lines);
+        proptest::prop_assert_eq!(&lines[0], "head");
+    }
+}

@@ -398,3 +398,52 @@ fn a_line_of_sequences_alone_renders_as_an_empty_line() {
     let output = codeless_piped(&[], &["render", "-", "--color=never"], input);
     assert_eq!(stdout(&output), "x\n\ny\n");
 }
+
+/// `count` byte strings of up to 300 bytes, dense in escape sequence
+/// bytes, from a fixed seed: the same cases on every run.
+fn byte_soup(count: usize) -> Vec<Vec<u8>> {
+    const ALPHABET: &[u8] = b"\x1b\x1b\x1b[[]P\\_^X;;0123456789m?>\x07\n\r\t a\xc3\xa9\xff\x9b";
+    let mut state: u64 = 0x5eed_c0de;
+    let mut next = move || {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        state >> 33
+    };
+    (0..count)
+        .map(|_| {
+            let len = usize::try_from(next() % 300).unwrap();
+            let mut bytes = b"\x1b[1mhead\x1b[0m\n".to_vec();
+            bytes.extend(
+                (0..len).map(|_| ALPHABET[usize::try_from(next()).unwrap() % ALPHABET.len()]),
+            );
+            bytes
+        })
+        .collect()
+}
+
+#[test]
+fn render_never_of_escape_dense_bytes_writes_no_escape_or_control() {
+    for (i, input) in byte_soup(24).iter().enumerate() {
+        let output = codeless_piped(&[], &["render", "-", "--color=never"], input);
+        let text = stdout(&output);
+        assert!(
+            text.chars()
+                .all(|c| c == '\n' || !(c.is_control() || ('\u{80}'..='\u{9f}').contains(&c))),
+            "case {i}: {text:?}"
+        );
+        assert_eq!(text.lines().next(), Some("head"), "case {i}: {text:?}");
+    }
+}
+
+#[test]
+fn render_always_of_escape_dense_bytes_writes_sgr_alone() {
+    for (i, input) in byte_soup(24).iter().enumerate() {
+        let output = codeless_piped(&[], &["render", "-", "--color=always"], input);
+        let text = stdout(&output);
+        // Panics on any escape sequence that is not SGR.
+        sgr_parameters(&text);
+        let plain = codeless_piped(&[], &["render", "-", "--color=never"], input);
+        assert_eq!(strip(&text), stdout(&plain), "case {i}");
+    }
+}
