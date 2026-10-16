@@ -34,6 +34,7 @@ mod jumps;
 mod oracle;
 mod property;
 mod scrolling;
+mod selection;
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -41,6 +42,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 use codeless_core::Session;
+use codeless_core::command::{CommandSpec, Layer, RegisterError, Registry, Stability};
 use codeless_layout::Glyphs;
 use codeless_term::{Caps, Overrides, detect};
 use serde_json::{Value, json};
@@ -91,6 +93,12 @@ fn line_start(line: usize) -> usize {
     starts[line - 1]
 }
 
+/// The large document's text from offset `start` to `end`.
+fn large_text(start: usize, end: usize) -> String {
+    static TEXT: OnceLock<String> = OnceLock::new();
+    TEXT.get_or_init(|| std::fs::read_to_string(large()).unwrap())[start..end].to_owned()
+}
+
 /// The most blocks a window may hold per row of the screen; see the
 /// module documentation.
 const WINDOW_PER_ROW: usize = 10;
@@ -137,9 +145,10 @@ impl Runs {
 /// A virtual client of `size` showing the file at `path`, with line
 /// numbers when `numbered`; its area's view tells the returned runs of
 /// every block it lays out, from the first layout on. The first frame
-/// is drawn.
+/// is drawn. The session's `clip.copy` is [`clip_copy`], the stand-in
+/// that records what it is given.
 fn viewing(path: &Path, size: Size, numbered: bool) -> (EventLoop, Runs) {
-    let mut session = Session::with_extensions(&[crate::register]);
+    let mut session = Session::with_extensions(&[crate::register, clip_copy]);
     if numbered {
         session
             .dispatch("config.toggle", json!({"name": "view.line_numbers"}))
@@ -156,6 +165,49 @@ fn viewing(path: &Path, size: Size, numbered: bool) -> (EventLoop, Runs) {
         .unwrap();
     event_loop.draw().unwrap();
     (event_loop, runs)
+}
+
+thread_local! {
+    /// What [`clip_copy`] was given on this thread, in order.
+    static COPIED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+struct CopyParams {
+    text: String,
+}
+
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct Copied {
+    bytes: usize,
+    truncated: bool,
+}
+
+/// A stand-in for the `clip.copy` of the `codeless` crate, which this
+/// crate's sessions do not have: it records the text it is given
+/// ([`copied`]), whatever its size, and takes it all.
+fn clip_copy(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register(
+        CommandSpec::new(
+            "clip.copy",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Test stand-in: records the text.",
+        ),
+        |params: CopyParams| {
+            let bytes = params.text.len();
+            COPIED.with(|copied| copied.borrow_mut().push(params.text));
+            Ok::<_, codeless_core::command::Error>(Copied {
+                bytes,
+                truncated: false,
+            })
+        },
+    )
+}
+
+/// The texts [`clip_copy`] was given on this thread since the last call.
+fn copied() -> Vec<String> {
+    COPIED.with(|copied| std::mem::take(&mut *copied.borrow_mut()))
 }
 
 /// Dispatches `method` through the loop, as a client's command, and
