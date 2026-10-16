@@ -489,3 +489,61 @@ fn under_codeless_run_doc_parse_of_dash_still_reads_to_the_end_of_the_stream() {
         "the last paragraph is missing"
     );
 }
+
+#[test]
+fn the_first_chunk_is_everything_the_first_read_finds_up_to_64_kib() {
+    // About 60 KiB in one write, all in the pipe before the open: the
+    // first read finds it all, so the document opened has all its
+    // blocks with no event waited for.
+    let mut text = String::from("# Streamed\n\n");
+    for n in 1..=1500 {
+        text.push_str(&paragraph(&format!("paragraph {n:04} of the first chunk")));
+    }
+    assert!(text.len() > 50 * 1024 && text.len() < 64 * 1024);
+    let (runtime, _server) = streaming(&text);
+    // The heading and the 1500 paragraphs.
+    assert_eq!(info(&runtime)["blocks"].as_u64(), Some(1501));
+}
+
+#[test]
+fn opening_standard_input_again_while_the_stream_is_open_shows_what_it_shows_now() {
+    let (runtime, mut server) = streaming("# Streamed\n\nfirst\n\n");
+    let events = Events::subscribe(&runtime);
+    server.write(paragraph("second").as_bytes());
+    events.revision("the second paragraph");
+    runtime.result(&["doc.close", "path=-"]);
+    // No new stream starts to read from the pipe, whose bytes are gone.
+    let reopened = runtime.result(&["doc.open", "path=-"]);
+    assert_eq!(reopened["kind"], "markdown", "{reopened}");
+    let all = blocks(&runtime);
+    assert!(all.contains("first") && all.contains("second"), "{all}");
+    server.write(paragraph("third").as_bytes());
+    events.revision("the third paragraph");
+    assert!(blocks(&runtime).contains("third"));
+}
+
+#[test]
+fn the_kind_found_on_the_first_text_is_not_looked_for_again() {
+    // The first text is a blank line, so a text document; the heading
+    // that comes later would make the whole buffer markdown, were the
+    // kind looked for again.
+    let (runtime, mut server) = streaming("\n");
+    assert_eq!(info(&runtime)["kind"], "text");
+    let events = Events::subscribe(&runtime);
+    server.write(b"# Heading\n\nbody\n");
+    events.revision("the heading");
+    assert_eq!(info(&runtime)["kind"], "text");
+    runtime.result(&["doc.close", "path=-"]);
+    let reopened = runtime.result(&["doc.open", "path=-"]);
+    assert_eq!(reopened["kind"], "text", "{reopened}");
+}
+
+#[test]
+fn a_stream_found_to_be_source_stays_source_as_more_arrives() {
+    let (runtime, mut server) = streaming("#!/usr/bin/env python3\nprint(1)\n");
+    assert_eq!(info(&runtime)["kind"], "source");
+    let events = Events::subscribe(&runtime);
+    server.write(b"print(2)\n");
+    events.revision("the second line");
+    assert_eq!(info(&runtime)["kind"], "source");
+}
