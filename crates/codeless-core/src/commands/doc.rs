@@ -1043,7 +1043,8 @@ pub(super) fn long_line_threshold<S: 'static>(context: &mut Context<'_, S>) -> u
 }
 
 /// Reads a file and parses it by its detected kind: table (`.csv`,
-/// `.tsv`), markdown, source or text. A line of a source file longer
+/// `.tsv`), markdown, coloured text (SGR sequences in its first 4 096
+/// bytes), source or text. A line of a source file longer
 /// than `threshold` bytes is guarded. The document has the tab width
 /// the file's `.editorconfig` gives it.
 pub(super) fn parse(path: &str, threshold: usize) -> Result<Document, Error> {
@@ -1067,6 +1068,10 @@ fn parse_text(path: &str, text: TextStore, threshold: usize) -> Document {
         codeless_source::parse_table(path, text)
     } else if is_markdown(path, text.text()) {
         codeless_markdown::parse(path, text)
+    } else if codeless_source::has_sgr(text.text()) {
+        // Coloured input (P58): its SGR colours become span styles,
+        // whatever the file's extension says.
+        codeless_source::parse_ansi(path, text)
     } else if codeless_source::is_source(path, text.text()) {
         codeless_source::parse(path, text, threshold)
     } else {
