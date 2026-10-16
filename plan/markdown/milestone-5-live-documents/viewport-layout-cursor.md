@@ -125,3 +125,30 @@ motions and jumps; this is half 2.
   cursor and the selection; one agent writes the red commits (the
   oracle property extended, the bounded tests), the orchestrator checks
   them red, a second implements and does not edit them nor the oracle.
+
+## Ruled (orchestrator, 2026-10-16; for Andreas to review)
+
+The test author found two criteria whose wording contradicts the
+contract or the existing tests that the last criterion keeps. The
+contract and the existing tests win; the red tests state the
+compatible reading, and the implementer does not change the behaviour
+named here.
+
+* *Criterion 4, `view.goto target=link direction=next` to a link ten
+  screens away.* `docs/command-signatures.md` gives `link` as the next
+  or previous link in view, and `tests/links.rs` pins that a link
+  outside the viewport is not selected until scrolled to. Tested
+  instead: scroll about ten screens, focus a visible link there; the
+  focus survives a scroll of a line and the window stays bounded.
+* *Criterion 3, "a drag past the screen's bottom edge scrolls".*
+  `docs/configuration.md` says the view does not scroll while you drag,
+  and `tests/mouse_select_pins.rs` pins it. Tested instead: the
+  selection runs from the press to the last row's cell past the edge
+  and equals the source between its ends; scrolling is not asserted.
+* Smaller readings: `j` past three screens runs down from the top
+  (line 99999 has one line below it); "started at line 10" is
+  `view.cursor line=10` then `sel.start mode=char`; the TOC test
+  reaches the last entry with `pane.open name=toc`, `G`, `enter`, and
+  checks the selected entry and the document show the section.
+* The TOC test passes before the work: the TOC never widened the
+  window.
