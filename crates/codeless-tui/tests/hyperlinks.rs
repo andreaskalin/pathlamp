@@ -57,6 +57,12 @@ fn viewing_file(name: &str, text: &str, width: u16, osc8: bool) -> (EventLoop, P
 fn viewing_in(dir: &Path, name: &str, text: &str, width: u16, osc8: bool) -> (EventLoop, PathBuf) {
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();
+    (opened(&path, width, osc8), path)
+}
+
+/// A loop showing the file at `path`, which is not written: a view
+/// already watching it would see a rewrite and reload.
+fn opened(path: &Path, width: u16, osc8: bool) -> EventLoop {
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size { width, height: 8 };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps(osc8)), size);
@@ -64,7 +70,7 @@ fn viewing_in(dir: &Path, name: &str, text: &str, width: u16, osc8: bool) -> (Ev
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    (event_loop, path)
+    event_loop
 }
 
 fn viewing(text: &str, width: u16, osc8: bool) -> EventLoop {
@@ -461,12 +467,8 @@ proptest! {
             "[first link](https://example.com/first) {}\n",
             paragraphs.join("\n\n")
         );
-        let dir = directory();
-        let mut on = viewing_in(&dir, "doc.md", &text, width, true).0;
-        let mut off = viewing_in(&dir, "doc.md", &text, width, false).0;
-        // Longer than the file watcher's debounce: whatever change it saw
-        // is delivered before the views turn, as on a loaded machine.
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        let (mut on, path) = viewing_file("doc.md", &text, width, true);
+        let mut off = opened(&path, width, false);
         for view in [&mut on, &mut off] {
             scroll(view, 1);
             scroll(view, -1);
