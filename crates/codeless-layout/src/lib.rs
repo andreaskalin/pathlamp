@@ -116,6 +116,8 @@ mod tokens;
 mod wrap;
 
 pub use code::code_lines;
+/// A run's [`Run::style`], the model's span style.
+pub use codeless_model::SpanStyle;
 pub use heights::{BlockHeight, Heights, heights, heights_blocks, heights_range};
 pub use map::{Cell, LineUnit, PositionMap};
 pub use plain::{plain_lines, render_plain};
@@ -123,7 +125,7 @@ pub use table::TALL_ROW;
 pub use tokens::{TokenSpan, apply_tokens};
 
 use builder::Builder;
-use codeless_model::{Block, BlockKind, Document, SpanStyle};
+use codeless_model::{Block, BlockKind, Document};
 use codeless_text::{Range, WidthOptions};
 use std::collections::{BTreeMap, HashMap, HashSet};
 

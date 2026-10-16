@@ -94,4 +94,5 @@ pub use front_end::{Event, EventLoop, Viewing};
 pub use hints::DEFAULT_ALPHABET;
 pub use prompt::{PromptKind, PromptState};
 pub use screen::Screen;
+pub use style::with_span_style;
 pub use view::{Size, ViewState, register};

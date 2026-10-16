@@ -5,7 +5,11 @@
 //! `codeless_term::frame`, which degrades it to `Caps`. The two are
 //! inverse for every style a theme can express, except that ratatui has
 //! one underline modifier, so a curly underline comes back single.
+//!
+//! A run of coloured input also has the style its span was given
+//! ([`with_span_style`], P58), merged over its class's.
 
+use codeless_layout::SpanStyle;
 use codeless_theme::{Color as ThemeColor, Style as ThemeStyle, Underline};
 use ratatui::buffer::Cell;
 use ratatui::style::{Color, Modifier, Style};
@@ -59,6 +63,29 @@ pub fn overlaid(style: ThemeStyle, overlay: &ThemeStyle) -> ThemeStyle {
         strikethrough: style.strikethrough || overlay.strikethrough,
         reverse: style.reverse || overlay.reverse,
     }
+}
+
+/// `style`, a run's class style, with the style coloured input gave the
+/// run's span merged on top (P58), as [`overlaid`] merges: its
+/// attributes are added, its colour replaces the class's. `codeless-term`
+/// degrades the result as any other style. The theme style has no
+/// background and no dim, so the span's `bg` and `dim` are not drawn; a
+/// colour that is not in the theme's text form is none.
+pub fn with_span_style(style: ThemeStyle, span: &SpanStyle) -> ThemeStyle {
+    let colour = |colour: &Option<String>| colour.as_deref().and_then(|c| c.parse().ok());
+    let span = ThemeStyle {
+        fg: colour(&span.fg),
+        bold: span.bold,
+        italic: span.italic,
+        underline: if span.underline {
+            Underline::Single
+        } else {
+            Underline::None
+        },
+        strikethrough: span.strike,
+        reverse: span.reverse,
+    };
+    overlaid(style, &span)
 }
 
 /// ratatui's colour names are the ANSI ones, with the bright colours

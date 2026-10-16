@@ -1394,6 +1394,9 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         let mut x = x0;
         for run in &line.runs {
             let mut style = view.theme.resolve_run(&run.class, run.link.is_some());
+            if let Some(span) = &run.style {
+                style = crate::style::with_span_style(style, span);
+            }
             if record.is_none() && run.link.is_some() && run.link == area.focus {
                 style = overlaid(style, &focused);
             }

@@ -23,11 +23,12 @@ use std::path::Path;
 use codeless_command::Error;
 use codeless_core::Session;
 use codeless_layout::{
-    Glyphs, Layout, LayoutOptions, Line, TokenSpan, apply_tokens, layout, render_plain,
+    Glyphs, Layout, LayoutOptions, Line, Run, TokenSpan, apply_tokens, layout, render_plain,
 };
 use codeless_model::{Document, DocumentKind, LinkKind};
 use codeless_term::{Background, Caps, GlyphSet, hyperlink, sgr};
 use codeless_theme::Theme;
+use codeless_tui::with_span_style;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -75,7 +76,8 @@ pub fn render_file(
 }
 
 /// The lines of the file or directory at `path` as [`render_file`]
-/// lays them out, in colour: each run in its theme style, degraded to
+/// lays them out, in colour: each run in its theme style (with the style
+/// coloured input gave its span merged on top, P58), degraded to
 /// `caps` and written as SGR by `codeless-term`, with the code of fenced
 /// blocks highlighted. Trailing whitespace is removed as in the plain
 /// lines, so with the escape sequences taken out the lines are the
@@ -129,9 +131,14 @@ pub fn render_file_styled(
         .map(|line| {
             let runs: Vec<_> = trimmed(line)
                 .into_iter()
-                .map(|(text, class, link)| {
+                .map(|(text, run)| {
+                    let link = run.link.as_deref();
                     let uri = link.and_then(|id| uris.get(id)).map(String::as_str);
-                    (text, theme.resolve_run(class, link.is_some()), uri)
+                    let mut style = theme.resolve_run(&run.class, link.is_some());
+                    if let Some(span) = &run.style {
+                        style = with_span_style(style, span);
+                    }
+                    (text, style, uri)
                 })
                 .collect();
             sgr::line_linked(&runs, caps)
@@ -198,18 +205,18 @@ fn link_uris(document: &Document) -> HashMap<&str, String> {
         .collect()
 }
 
-/// The runs of `line` as text, class and link id, without the line's
-/// trailing whitespace.
-fn trimmed(line: &Line) -> Vec<(&str, &str, Option<&str>)> {
+/// The runs of `line`, each with its text, without the line's trailing
+/// whitespace.
+fn trimmed(line: &Line) -> Vec<(&str, &Run)> {
     let mut runs: Vec<_> = line
         .runs
         .iter()
-        .map(|run| (run.text.as_str(), run.class.as_str(), run.link.as_deref()))
+        .map(|run| (run.text.as_str(), run))
         .collect();
-    while let Some((text, class, link)) = runs.pop() {
+    while let Some((text, run)) = runs.pop() {
         let text = text.trim_end();
         if !text.is_empty() {
-            runs.push((text, class, link));
+            runs.push((text, run));
             break;
         }
     }
