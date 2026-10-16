@@ -448,3 +448,47 @@ fn search_next_after_a_reload_with_a_prompt_open_searches_the_new_text() {
     ok(&mut f.view, "search.next", json!({}));
     assert_eq!(f.info()["cursor"], 37, "mark new, which the old text lacks");
 }
+
+/// The viewer on `paragraphs(false)` with the cursor on paragraph 5
+/// (line 9), after `typed` was typed into the prompt `open` opened.
+fn prompted(name: &str, open: &str, typed: &[&str]) -> (Fixture, usize) {
+    let mut f = fixture(name, &paragraphs(false));
+    f.goto_line(9);
+    let row = f.row_of("paragraph 5");
+    key(&mut f, open);
+    for c in typed {
+        key(&mut f, c);
+    }
+    (f, row)
+}
+
+#[test]
+fn escape_from_a_search_prompt_open_across_a_reload_shows_the_re_anchored_start() {
+    let (mut f, row) = prompted("esc.md", "/", &["m", "a", "r", "k"]);
+    assert_eq!(f.info()["cursor"], 15);
+    f.rewrite(&paragraphs(true));
+    key(&mut f, "esc");
+    assert_eq!(f.info()["cursor"], 29, "paragraph 5, twenty lines down");
+    assert_eq!(f.row_of("paragraph 5"), row, "{:#?}", f.rows());
+}
+
+#[test]
+fn enter_in_a_search_prompt_open_across_a_reload_shows_the_re_anchored_match() {
+    let (mut f, _) = prompted("enter.md", "/", &["m", "a", "r", "k"]);
+    f.rewrite(&paragraphs(true));
+    key(&mut f, "enter");
+    assert_eq!(f.info()["cursor"], 35, "{:#?}", f.rows());
+    f.row_of("mark here");
+    ok(&mut f.view, "nav.back", json!({}));
+    assert_eq!(f.info()["cursor"], 29, "back to the re-anchored start");
+}
+
+#[test]
+fn escape_from_the_command_prompt_open_across_a_reload_stays_on_the_re_anchored_place() {
+    let (mut f, row) = prompted("cmd.md", ":", &["g"]);
+    f.rewrite(&paragraphs(true));
+    assert_eq!(f.info()["cursor"], 29);
+    key(&mut f, "esc");
+    assert_eq!(f.info()["cursor"], 29, "not the old line number");
+    assert_eq!(f.row_of("paragraph 5"), row, "{:#?}", f.rows());
+}
