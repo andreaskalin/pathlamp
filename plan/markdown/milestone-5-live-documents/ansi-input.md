@@ -198,3 +198,22 @@ Checked against `main` at `96a4297`. The document model had no place for a colou
   already.
 * **Model:** opus.
 * **Points:** 8.
+
+## Ruled (orchestrator, 2026-10-16; for Andreas to review)
+
+Readings the test author took where the story is open; the red tests
+state them and the implementer keeps them.
+
+* A line of escape sequences alone is a `text` line with one empty
+  span, so layout tells it from a plain line and shows it empty, never
+  its source.
+* The style in force carries across a line ending, as on a terminal,
+  until a reset.
+* `ESC[m` (empty parameters, git's reset) is a reset; a CSI with a
+  private marker (`CSI > 4;2 m`) is not SGR.
+* An ESC inside a cut CSI or an unterminated OSC starts a new sequence.
+* A file holding escape sequences but no SGR is not routed to the
+  parser by `has_sgr`; it is shown as today, sanitised (`^[`). Safe,
+  and the criterion-2 inputs begin with an SGR.
+* Not pinned exactly: C1 CSI (U+009B), `ESC ( B`, SS2 and SS3, colon
+  sub-parameters, and how `38;5;N` with N below 16 maps.
