@@ -458,3 +458,146 @@ fn render_of_cut_sequences_still_shows_the_rest_of_the_line() {
     sgr_parameters(&text);
     assert_eq!(strip(&text), "ok\nnext line\nlast\n");
 }
+
+// Criterion 5: `--color=none` keeps the input's attributes and drops its
+// colours, `never` writes no escape sequence, `always` and the depth
+// values write the colours (P41).
+
+/// `text` as a terminal of 24 rows and 80 columns shows it.
+fn screen_of(text: &str) -> vt100::Parser {
+    let mut screen = vt100::Parser::new(24, 80, 0);
+    screen.process(text.replace('\n', "\r\n").as_bytes());
+    screen
+}
+
+/// The cells where `needle` is shown on the screen of `text`.
+fn cells_of<'a>(screen: &'a vt100::Parser, text: &str, needle: &str) -> Vec<&'a vt100::Cell> {
+    let plain = strip(text);
+    let (row, line) = plain
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains(needle))
+        .unwrap_or_else(|| panic!("{needle:?} not in {plain:?}"));
+    let col = line[..line.find(needle).unwrap()].chars().count();
+    let row = u16::try_from(row).unwrap();
+    (col..col + needle.chars().count())
+        .map(|c| {
+            screen
+                .screen()
+                .cell(row, u16::try_from(c).unwrap())
+                .unwrap()
+        })
+        .collect()
+}
+
+const MAN: &[u8] = b"\x1b[1mNAME\x1b[0m\n  \x1b[4mfile\x1b[24m and \x1b[1;31mbold red\x1b[0m\n";
+
+#[test]
+fn none_keeps_the_inputs_bold_and_underline_and_drops_its_colour() {
+    let env = [("TERM", "xterm-256color")];
+    let output = codeless_piped(&env, &["render", "-", "--color=none"], MAN);
+    let text = stdout(&output);
+    assert!(colour_codes(&text).is_empty(), "{text:?}");
+    let screen = screen_of(&text);
+    let name = cells_of(&screen, &text, "NAME");
+    assert!(name.iter().all(|c| c.bold()), "NAME is bold: {text:?}");
+    let file = cells_of(&screen, &text, "file");
+    assert!(
+        file.iter().all(|c| c.underline()),
+        "file is underlined: {text:?}"
+    );
+    let bold_red = cells_of(&screen, &text, "bold red");
+    assert!(
+        bold_red
+            .iter()
+            .all(|c| c.bold() && c.fgcolor() == vt100::Color::Default),
+        "bold, not red: {text:?}"
+    );
+    let and = cells_of(&screen, &text, " and ");
+    assert!(and.iter().all(|c| !c.bold() && !c.underline()), "{text:?}");
+}
+
+#[test]
+fn never_writes_no_escape_sequence_for_coloured_input() {
+    let env = [("TERM", "xterm-kitty"), ("COLORTERM", "truecolor")];
+    let output = codeless_piped(&env, &["render", "-", "--color=never"], MAN);
+    assert!(!output.stdout.contains(&0x1b), "{output:?}");
+    assert_eq!(stdout(&output), "NAME\n  file and bold red\n");
+    let output = codeless_piped(&env, &["render", "-", "--color=never"], GIT_DIFF);
+    assert!(!output.stdout.contains(&0x1b), "{output:?}");
+    assert!(stdout(&output).lines().any(|l| l == "-fn greet() {"));
+}
+
+#[test]
+fn always_writes_the_colours_of_the_git_diff() {
+    let output = codeless_piped(&[], &["render", "-", "--color=always"], GIT_DIFF);
+    let text = stdout(&output);
+    sgr_parameters(&text);
+    let never = codeless_piped(&[], &["render", "-", "--color=never"], GIT_DIFF);
+    assert_eq!(strip(&text), stdout(&never));
+    let screen = screen_of(&text);
+    let fg = |needle: &str| -> Vec<vt100::Color> {
+        cells_of(&screen, &text, needle)
+            .iter()
+            .map(|c| c.fgcolor())
+            .collect()
+    };
+    // Without TERM: 16 colours; red is 1, green 2, cyan 6.
+    assert!(
+        fg("-fn greet() {")
+            .iter()
+            .all(|c| *c == vt100::Color::Idx(1)),
+        "{text:?}"
+    );
+    assert!(
+        fg("+fn greet(name: &str) {")
+            .iter()
+            .all(|c| *c == vt100::Color::Idx(2)),
+        "{text:?}"
+    );
+    assert!(
+        fg("@@ -1,7 +1,7 @@")
+            .iter()
+            .all(|c| *c == vt100::Color::Idx(6)),
+        "{text:?}"
+    );
+    let header = cells_of(&screen, &text, "diff --git a/greet.rs b/greet.rs");
+    assert!(header.iter().all(|c| c.bold()), "{text:?}");
+    assert!(
+        fg(" fn main() {")
+            .iter()
+            .all(|c| *c == vt100::Color::Default),
+        "{text:?}"
+    );
+}
+
+#[test]
+fn depth_values_write_indexed_and_true_colours_of_the_input() {
+    let input = b"\x1b[38;5;208morange\x1b[0m \x1b[38;2;250;130;10mtrue\x1b[0m\n";
+    let env = [("TERM", "xterm-256color")];
+    let rgb = stdout(&codeless_piped(
+        &env,
+        &["render", "-", "--color=rgb"],
+        input,
+    ));
+    let screen = screen_of(&rgb);
+    assert!(
+        cells_of(&screen, &rgb, "orange")
+            .iter()
+            .all(|c| c.fgcolor() == vt100::Color::Idx(208)),
+        "{rgb:?}"
+    );
+    assert!(
+        cells_of(&screen, &rgb, "true")
+            .iter()
+            .all(|c| c.fgcolor() == vt100::Color::Rgb(250, 130, 10)),
+        "{rgb:?}"
+    );
+    let sixteen = stdout(&codeless_piped(&env, &["render", "-", "--color=16"], input));
+    let codes = colour_codes(&sixteen);
+    assert!(!codes.is_empty(), "{sixteen:?}");
+    assert!(
+        codes.iter().all(|c| !c.contains("38;")),
+        "16 colours only: {codes:?}"
+    );
+}

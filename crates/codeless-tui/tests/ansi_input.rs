@@ -270,3 +270,21 @@ fn cut_sequences_do_not_stop_the_rest_from_showing() {
     let last = styles_of(&mut event_loop, "last");
     assert!(all(&last, |s| s.bold), "{last:?}");
 }
+
+// Criterion 5, in the viewer: without colour the input's attributes stay.
+
+#[test]
+fn without_colour_the_inputs_bold_and_underline_stay() {
+    let mut event_loop = viewing(
+        "man.txt",
+        b"\x1b[1;31mNAME\x1b[0m\n  \x1b[4;32mfile\x1b[0m\n",
+        ColorDepth::None,
+    );
+    let name = styles_of(&mut event_loop, "NAME");
+    assert!(all(&name, |s| s.bold && s.fg.is_none()), "{name:?}");
+    let file = styles_of(&mut event_loop, "file");
+    assert!(
+        all(&file, |s| s.underline != Underline::None && s.fg.is_none()),
+        "{file:?}"
+    );
+}
