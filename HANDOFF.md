@@ -1106,60 +1106,54 @@ nothing; messages `indexed: N definitions` and the like.
    ci` and mutants were done on 2026-10-14). code 2's milestone end:
    mutants are covered story by story; the demo from the milestone
    file with Andreas, then tick the milestone.
-1b. **markdown 5 (end of 2026-10-15).** Merged and ticked: reload,
-   stdin-input, large-files, re-anchor, reload-in-the-viewer (demo tried
-   in tmux: the view stays on its section; an atomic save; heading
-   fallback when the text is gone). 10 stories now, 49 pts (Fable split
-   viewport-layout under P59 and wrote two follow-ups). Worktrees:
-   * `../codeless-wt/stdin-streaming`: built, red check and `cargo xtask
-     ci` passed; one given test corrected by ruling; doc.open of `-`
-     waits at most one debounce window (a ruling). Stress was hung by
-     the test below (killed); rerun stress after the hang fix, then
-     mutants (`--test-package codeless-core --test-package codeless-text
-     --test-package codeless`), then merge and write the `doc.reload`
-     row's meaning for `-` with a stream open into
-     docs/command-signatures.md (the story says it).
-   * `../codeless-wt/reask-hang`: an Opus investigation (systematic
-     debugging) of `codeless-tui/tests/reask_after_indexing.rs`
-     `a_later_index_job_makes_no_second_re_ask`, which HUNG for 1 h 47 m
-     under stress pinned to one CPU: all threads in futex waits, one of
-     them `codeless-watch` (reload's watcher). Possibly a real deadlock.
-     If the session died, start that investigation again.
-   * `../codeless-wt/viewport-layout`: half 1 built (height pass, window,
-     whole-document numbers; red check, properties at 3000 cases, an
-     independent review found nothing serious; three review points
-     fixed by the implementer, check its last commits and verify).
-     Blocked for merge: `first_frame.rs` fails in debug (30 s) because
-     `doc.outline` parses a `text` document as markdown on open (5 s in
-     release; also a breach of "no command blocks the main loop"). Needs
-     Andreas's OK (question 3 below). Mutants were running with
-     `-- -- --skip first_frame`.
-   **Open for Andreas (Saturday 2026-10-17; he kept them open):**
+1b. **markdown 5 (2026-10-16, Andreas away; nothing decided for him).**
+   Merged and ticked today: stdin-streaming, live-search-across-reload
+   (7 of 10 stories; reload-stage still waits for his OK). Also on
+   `main`: the reask hang was a race in the test helpers (they turned
+   the loop before reading an event already received), fixed in four
+   helpers with red witnesses; the flaky hyperlink property rewrote a
+   file a view was watching, fixed in the test. Neither was a product
+   bug. Built, not merged, stacked in worktrees under `../codeless-wt/`
+   (all rebased on `main` today):
+   * `viewport-layout` (half 1): red 7 of 7, suite passes except
+     `first_frame` (question 3 below blocks the merge). Mutants: 250,
+     198 caught, 11 timeouts, 39 missed; 22 now killed by tests on the
+     cursor branch, 3 gone, 14 argued equivalent (in that commit).
+   * `viewport-layout-cursor` (half 2, on half 1): red 5 of 5 (split
+     roles), built by opus, tests untouched, independent review found
+     nothing serious; dead `reconcile`/`widen` removed. Rulings in the
+     story ("Ruled"): two criteria contradicted the contract (link goto
+     beyond the view; drag-scroll); the contract won. Limit recorded: a
+     column motion with a large count can exceed a frame.
+   * `ansi-input` (on half 1): red 6 of 6 + 1 (review), built by opus;
+     the Fable architect review found it safe, with a quadratic parse
+     of long lines and CAN/SUB in strings (being fixed). **Three tests
+     fail and wait for Andreas** (story, "Waiting for Andreas"): two
+     wrong given tests and the hostile viewer test, which now shows
+     `Clear screen:  after` since the hostile fixture holds an SGR line.
+     The auto-mode classifier stopped the orchestrator editing those
+     sanitising tests, so they are his.
+   **Open for Andreas (Saturday 2026-10-17):**
    1. search 2's nine questions (plan/search/milestone-2-project-search.md,
       "Adjusted"), each with a recommended default;
    2. reload-stage: the `stage` field on `doc.reload`/`doc.reloaded`
       (exact text in reload-stage.md);
    3. `doc.outline` of a `text` document: no headings, no parse
-      (recommended), as a small story before viewport-layout merges.
+      (recommended), as a small story before viewport-layout merges;
+   4. ansi-input's three tests and the hostile display (architect:
+      keep the skipping, change the viewer test, add a no-SGR hostile
+      fixture for the `^[` path); also span `bg`/`dim` not drawn (a
+      follow-up), and a possible follow-up to show skipped sequences.
+   5. the rulings in viewport-layout-cursor and ansi-input ("Ruled").
    Also for review: `doc.blocks path=` answers from the open document;
    the `deny.toml` skip for windows-sys 0.60; error name
-   `doc.not_a_file`; `max_hscroll` measured with the layout's width
-   (differs only with wide ambiguous width).
-   **Stopped at the end of 2026-10-15 (no load overnight):** the hang
-   investigation (restart it; its worktree is clean), the viewport-layout
-   implementer (its last commit is 42a0e57 "as built, after review":
-   check whether all three review points have a red test and a fix),
-   stdin-streaming's stress and mutants, viewport-layout's mutants.
-   **For 2026-10-16 (Andreas away all day, no decisions):** the hang
-   first; then stdin-streaming (stress, mutants, merge, tick); finish
-   viewport-layout half 1 short of merge; start live-search-across-
-   reload (3 pts, no contract) and viewport-layout-cursor (half 2, on
-   top of half 1's branch, split roles); ansi-input after viewport if
-   time allows (it removes large-files' frozen oracle, see large-files'
-   "Ruled"). Nothing from search 2 before Andreas answers. Machine
-   note: `cargo xtask stress` now covers codeless-tui and takes longer;
-   inotify watches ran out today because of other projects' codegraph
-   servers (fixed by Andreas closing sessions).
+   `doc.not_a_file`; `max_hscroll` measured with the layout's width.
+   **Machine:** the disk filled once (build dirs ~40 GB per worktree,
+   cargo-mutants ~25 GB per job with debug info; use
+   `CARGO_PROFILE_DEV_DEBUG=0`). inotify watches were exhausted again
+   (524 229 of 524 288) by two codegraph servers of
+   `ivr-validation-tool-3`; reload tests time out then, which is what
+   failed stress today, not the code.
 1a. **Asked by Andreas (2026-10-14):** is there a story for
    documenting how to send commands to codeless? Yes: release 3
    scripting-guide (3 pts, not started; four example scripts exist
