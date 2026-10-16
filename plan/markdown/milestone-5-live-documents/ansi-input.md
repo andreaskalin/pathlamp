@@ -230,7 +230,9 @@ state them and the implementer keeps them.
   endings) and `parse_ansi`. CSI: parameter bytes, intermediates, a
   final byte; SGR only with final `m`, no intermediate and parameters of
   digits, `;` and `:` (so a private marker is not SGR). OSC ends at BEL
-  or `ESC \`; DCS, SOS, PM, APC at `ESC \`; `ESC` plus intermediates
+  or `ESC \`; DCS, SOS, PM, APC at `ESC \`; CAN and SUB abort any of
+  these control strings (ECMA-48; architect review) and are text again,
+  the `ESC \` that would have ended it then a sequence of its own; `ESC` plus intermediates
   plus a final byte, and `ESC` plus one byte in `0x30`–`0x7E`, are
   whole; `ESC` before any other byte is the ESC alone. A sequence never
   passes its line's end; one cut by a byte that cannot continue it ends
@@ -244,6 +246,11 @@ state them and the implementer keeps them.
   chosen: C1 CSI (U+009B) is text (sanitised at render), `ESC ( B` is
   skipped whole, colon sub-parameters are ignored, `38;5;N` with N < 16
   is `indexed:N`.
+  Positions are counted by a cursor as the parser walks a line, from
+  the block's start, not asked of the store per span (which counted
+  characters from the line's start: quadratic in a long line, found by
+  the architect review). 10 000, 80 000 and 200 000 spans on one line
+  parse in about 8, 43 and 104 ms unoptimised.
 * **Routing** (`codeless-core/src/commands/doc.rs::parse_text`): table,
   markdown, then `has_sgr` → `parse_ansi`, then source, then text.
 * **Layout** (`codeless-layout`). `Run.style: Option<Box<SpanStyle>>`
