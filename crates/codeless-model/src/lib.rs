@@ -21,7 +21,10 @@
 //! links the parse has, so that a written link has the same id whether
 //! detection has run or not. [`assign_ids`] is not run again.
 //!
-//! Styling is by class name only; no colour or style value appears here.
+//! Styling is by class name, with one exception: a span of input that
+//! carried colour (SGR sequences, P58) holds the colours and attributes
+//! the input gave it in its [`SpanStyle`], colours in the theme's text
+//! form. Every other span has none.
 
 use codeless_text::{Pos, Range, TextStore};
 use schemars::JsonSchema;
@@ -302,6 +305,11 @@ pub struct Span {
     /// Style class such as `code.inline` or `token.keyword`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class: Option<String>,
+    /// The colours and attributes coloured input gave the span (P58),
+    /// merged over its class's theme style by the client; absent on
+    /// every other span.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<SpanStyle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<Link>,
     /// Nested spans of a container span (`emphasis`, `strong`, `strike`,
@@ -323,6 +331,7 @@ impl Span {
             source,
             text: text.into(),
             class: None,
+            style: None,
             link: None,
             children: Vec::new(),
             hard: None,
@@ -357,6 +366,41 @@ impl Span {
         self.link = Some(link);
         self
     }
+}
+
+/// The colours and attributes of a span of coloured input (P58), as its
+/// SGR sequences set them. `fg` and `bg` are colours in the theme's text
+/// form: a name (`red`, `bright-blue`), `indexed:N` or `#rrggbb`. A flag
+/// is serialised only when it is set.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub struct SpanStyle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fg: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bg: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bold: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub dim: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub italic: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub underline: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub strike: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reverse: bool,
+}
+
+impl SpanStyle {
+    /// Whether the style sets nothing: no colour and no attribute.
+    pub fn is_plain(&self) -> bool {
+        *self == SpanStyle::default()
+    }
+}
+
+fn is_false(flag: &bool) -> bool {
+    !*flag
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
