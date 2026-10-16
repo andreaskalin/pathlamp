@@ -380,3 +380,181 @@ fn a_step_back_over_a_block_of_two_headings_takes_one() {
     );
     assert_eq!(super::cursor_line(&mut event_loop), Some(second as u64));
 }
+
+// viewport-layout-cursor: the column cursor and the selection.
+
+/// `sel.extend` to a position far below the window slides the window to
+/// the free end and puts the cursor on its line.
+#[test]
+fn a_selection_extended_far_away_brings_the_cursor_to_its_end() {
+    let path = text("extend.txt", 400);
+    let (mut event_loop, _runs) = viewing(&path, SMALL, false);
+    ok(&mut event_loop, "view.cursor", json!({"line": 5, "col": 1}));
+    ok(&mut event_loop, "sel.start", json!({}));
+    ok(
+        &mut event_loop,
+        "sel.extend",
+        json!({"to": {"line": 300, "col": 1}}),
+    );
+    assert_eq!(super::cursor_line(&mut event_loop), Some(300));
+    let placed = Placed::of(&mut event_loop);
+    assert!(placed.window.contains(&299), "{placed:?}");
+    assert!(placed.holds(&placed.shown()), "{placed:?}");
+}
+
+/// The column cursor walking down row by row slides the window to the
+/// row it walks onto when that row nears the window's edge: the window
+/// is placed two screens above that row, as it is around any line it is
+/// placed for, and so never more.
+#[test]
+fn a_walk_down_the_rows_places_the_window_around_the_row() {
+    let path = text("walk.txt", 300);
+    let (mut event_loop, _runs) = viewing(&path, SMALL, false);
+    ok(&mut event_loop, "view.column", json!({"enabled": true}));
+    let mut before = Placed::of(&mut event_loop);
+    let mut slid = 0;
+    for step in 0..250 {
+        ok(
+            &mut event_loop,
+            "view.goto",
+            json!({"target": "row", "direction": "next"}),
+        );
+        let after = Placed::of(&mut event_loop);
+        let what = format!("step {step}: {before:?} -> {after:?}");
+        assert!(after.holds(&after.shown()), "{what}: a screen of slack");
+        if after.window != before.window {
+            slid += 1;
+            assert!(
+                after.placed_around(&(after.cursor..after.cursor + 1)),
+                "{what}: placed around the row"
+            );
+            assert_eq!(
+                after.base,
+                after.cursor - 2 * after.screen,
+                "{what}: two screens above the row"
+            );
+        }
+        before = after;
+    }
+    assert!(slid > 0, "the window slid");
+}
+
+/// A screen of `size` as masks of its document rows: `S` for a cell
+/// drawn reversed (the selection's style, and the column cursor's), `.`
+/// for any other.
+fn masks(event_loop: &mut EventLoop, size: Size) -> Vec<String> {
+    event_loop.draw().unwrap();
+    (1..size.height - 1)
+        .map(|y| {
+            (0..size.width)
+                .map(|x| {
+                    let style = event_loop.front_end().style_at(x, y).unwrap();
+                    if style.reverse { 'S' } else { '.' }
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// A text of 400 lines: `line <n>`, but empty from line 101 to 200 and
+/// from 301 to 370, and every third line from 201 to 300.
+fn gappy() -> PathBuf {
+    let text: Vec<String> = (1..=400)
+        .map(|n| match n {
+            101..=200 | 301..=370 => String::new(),
+            _ if n > 200 && n % 3 == 0 => String::new(),
+            _ => format!("line {n}"),
+        })
+        .collect();
+    temp_file("gappy.txt", &text.join("\n"))
+}
+
+/// A selection that reaches from far above the window, or to far below
+/// it, over empty lines or text up to the window's edge, paints the
+/// screen as the view of the whole document does: its empty rows on the
+/// screen are marked where today's view marks them, with the column
+/// cursor on (and scrolled away from both ends) and without it.
+#[test]
+fn a_selection_over_empty_lines_beyond_the_window_paints_as_the_whole_document() {
+    let path = gappy();
+    let (mut window, _runs) = viewing(&path, SMALL, false);
+    let (mut whole, _runs) = viewing(&path, SMALL, false);
+    {
+        let area = whole.view_mut().area_mut();
+        area.rows = None;
+        let width = u16::try_from(area.width).unwrap();
+        area.lay_out(Some(width));
+    }
+    // A jump ends the selection, and a motion moves its free end: the
+    // screen is moved by scrolling, and the selection set after.
+    let down = |lines: i64| ("view.scroll", json!({"unit": "line", "count": lines}));
+    let set = |start: usize, end: usize| {
+        let range = json!({"start": {"line": start, "col": 1}, "end": {"line": end, "col": 1}});
+        ("sel.set", json!({ "range": range }))
+    };
+    let scenarios: Vec<Vec<(&str, serde_json::Value)>> = vec![
+        // To empty lines below the window, past the text above the
+        // screen: the empty rows on the screen are past its last
+        // character, and not marked.
+        vec![down(301), set(230, 365)],
+        // To text below the window: they are inside it, and marked.
+        vec![down(301), set(230, 390)],
+        // Empty lines above the window, with the column cursor on the
+        // screen: the rows from its anchor's to the cursor's are marked.
+        vec![
+            ("view.column", json!({"enabled": true})),
+            down(249),
+            ("view.cursor", json!({"line": 258, "col": 1})),
+            set(120, 180),
+        ],
+    ];
+    for (index, scenario) in scenarios.into_iter().enumerate() {
+        for view in [&mut window, &mut whole] {
+            ok(view, "view.column", json!({"enabled": false}));
+            ok(view, "view.goto", json!({"target": "top"}));
+        }
+        for (method, params) in scenario {
+            let what = format!("scenario {index}: {method} {params}");
+            let got = ok(&mut window, method, params.clone());
+            let want = ok(&mut whole, method, params);
+            assert_eq!(got, want, "{what}");
+            let placed = Placed::of(&mut window);
+            assert!(placed.window.len() < placed.blocks, "{what}: a window");
+            assert_eq!(
+                masks(&mut window, SMALL),
+                masks(&mut whole, SMALL),
+                "{what}: {placed:?}"
+            );
+        }
+    }
+}
+
+/// The blocks the area's height pass has measured, as its measure
+/// tells them: the follow of a search shows the document anew, with a
+/// height pass of its own, which [`count_measured`] does not see.
+fn measured_blocks(event_loop: &mut EventLoop) -> usize {
+    let measure = format!("{:?}", event_loop.view_mut().area().measure);
+    measure.matches("BlockHeight {").count()
+}
+
+/// A search in the cursor mode, with the view not scrolled sideways,
+/// lands on its match measuring only the blocks near it.
+#[test]
+fn a_search_in_the_cursor_mode_measures_only_near_the_match() {
+    let lines = 3000;
+    let path = text("search.txt", lines);
+    let (mut event_loop, _runs) = viewing(&path, SMALL, false);
+    ok(&mut event_loop, "view.column", json!({"enabled": true}));
+    ok(
+        &mut event_loop,
+        "search.start",
+        json!({"pattern": "line 150"}),
+    );
+    assert_eq!(super::cursor_line(&mut event_loop), Some(150));
+    assert!(
+        event_loop.view_mut().area().column.is_some(),
+        "the cursor mode stays"
+    );
+    let count = measured_blocks(&mut event_loop);
+    assert!(count < lines / 4, "{count} of {lines} blocks measured");
+}
