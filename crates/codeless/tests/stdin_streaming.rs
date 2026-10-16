@@ -7,11 +7,12 @@
 //! killed and reaped on drop.
 
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -23,6 +24,15 @@ const SETTLE: Duration = Duration::from_millis(800);
 
 fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+}
+
+/// Reads `pipe` to its end on a thread of its own.
+fn drain(mut pipe: impl Read + Send + 'static) -> JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        pipe.read_to_end(&mut bytes).unwrap();
+        bytes
+    })
 }
 
 fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
@@ -81,10 +91,18 @@ impl RuntimeDir {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
+        // Read while it runs: an answer longer than the pipe holds
+        // would otherwise keep it from exiting.
+        let stdout = drain(child.stdout.take().unwrap());
+        let stderr = drain(child.stderr.take().unwrap());
         let give_up = Instant::now() + WAIT;
         loop {
-            if child.try_wait().unwrap().is_some() {
-                return child.wait_with_output().unwrap();
+            if let Some(status) = child.try_wait().unwrap() {
+                return Output {
+                    status,
+                    stdout: stdout.join().unwrap(),
+                    stderr: stderr.join().unwrap(),
+                };
             }
             if Instant::now() >= give_up {
                 let _ = child.kill();
