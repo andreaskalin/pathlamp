@@ -451,3 +451,166 @@ fn a_highlighted_source_document_s_anchor_names_its_definition_after_a_reload() 
     assert_eq!(line_of(&location), 6, "by its line: {location}");
     assert_eq!(location["anchor"]["heading_slug"], "two", "{location}");
 }
+
+// A search in progress across a reload.
+
+/// 200 lines `row n`; line 50 holds `needle`. With `above`, that many
+/// lines come before the first.
+fn rows(above: usize, needle: bool) -> String {
+    let mut text: String = (1..=above).map(|n| format!("inserted {n}\n")).collect();
+    for n in 1..=200 {
+        match n {
+            50 if needle => text.push_str("the needle row 50\n"),
+            _ => text.push_str(&format!("row {n}\n")),
+        }
+    }
+    text
+}
+
+/// A session on `rows(0, true)` with a search for `needle` started at
+/// line 40, top line 30.
+fn searching(dir: &str) -> (Session, String) {
+    let (mut session, path) = opened(dir, "rows.txt", &rows(0, true));
+    call(&mut session, "nav.goto", json!({"path": path, "line": 40}));
+    call(
+        &mut session,
+        "nav.update",
+        json!({"line": 40, "col": 1, "top_line": 30}),
+    );
+    let found = call(&mut session, "search.start", json!({"pattern": "needle"}));
+    assert_eq!(line_of(&found["location"]), 50);
+    (session, path)
+}
+
+fn reload_with(session: &mut Session, path: &str, text: &str) {
+    fs::write(path, text).unwrap();
+    call(session, "doc.reload", json!({"path": path}));
+}
+
+fn here(session: &mut Session) -> Value {
+    call(session, "session.info", json!({}))["location"].clone()
+}
+
+#[test]
+fn search_abort_after_a_reload_returns_to_the_text_of_the_old_start() {
+    let (mut session, path) = searching("live-abort");
+    reload_with(&mut session, &path, &rows(20, true));
+    let location = call(&mut session, "search.abort", json!({}));
+    assert_eq!(line_of(&location), 60, "{location}");
+    assert_eq!(location["pos"]["col"], 1);
+    assert_eq!(location["view"]["top_line"], 50, "{location}");
+    assert_eq!(text_at(&rows(20, true), &location), "row 40");
+}
+
+#[test]
+fn search_accept_after_a_reload_jumps_to_the_match_in_the_new_text() {
+    let (mut session, path) = searching("live-accept");
+    reload_with(&mut session, &path, &rows(20, true));
+    let location = call(&mut session, "search.accept", json!({}));
+    assert_eq!(line_of(&location), 70, "{location}");
+    assert_eq!(text_at(&rows(20, true), &location), "the needle row 50");
+    let entries = call(&mut session, "nav.history", json!({}))["entries"].clone();
+    let lines: Vec<u64> = entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| line_of(&e["location"]))
+        .collect();
+    assert_eq!(lines.last(), Some(&70), "{entries}");
+    assert_eq!(
+        lines[lines.len() - 2],
+        60,
+        "the entry below is the re-anchored start: {entries}"
+    );
+}
+
+#[test]
+fn the_matches_after_a_reload_are_in_the_new_text_and_search_next_steps_through_them() {
+    let (mut session, path) = searching("live-matches");
+    let new = format!("{}needle again\n", rows(20, true));
+    reload_with(&mut session, &path, &new);
+    let matches = call(&mut session, "search.matches", json!({}))["matches"].clone();
+    let matches = matches.as_array().unwrap();
+    assert_eq!(matches.len(), 2, "{matches:?}");
+    for m in matches {
+        let (start, end) = (
+            m["range"]["start"]["offset"].as_u64().unwrap() as usize,
+            m["range"]["end"]["offset"].as_u64().unwrap() as usize,
+        );
+        assert_eq!(&new[start..end], "needle");
+    }
+    let next = call(&mut session, "search.next", json!({}));
+    assert_eq!(line_of(&next), 221, "{next}");
+    assert_eq!(next["wrapped"], false);
+}
+
+#[test]
+fn a_pattern_the_new_text_no_longer_holds_leaves_no_current_match() {
+    let (mut session, path) = searching("live-gone");
+    reload_with(&mut session, &path, &rows(20, false));
+    let matches = call(&mut session, "search.matches", json!({}))["matches"].clone();
+    assert!(matches.as_array().unwrap().is_empty(), "{matches}");
+    let error = session.dispatch("search.accept", json!({})).unwrap_err();
+    assert_eq!(error.kind(), "search.no_match");
+    let location = call(&mut session, "search.abort", json!({}));
+    assert_eq!(line_of(&location), 60, "the search was still in progress");
+}
+
+#[test]
+fn a_search_in_another_document_is_left_alone_by_a_reload() {
+    let (mut session, path) = searching("live-other");
+    let other = PathBuf::from(&path).with_file_name("other.txt");
+    fs::write(&other, "one\ntwo\n").unwrap();
+    let other = other.to_str().unwrap().to_owned();
+    call(&mut session, "doc.open", json!({"path": other}));
+    fs::write(&other, "zero\none\ntwo\n").unwrap();
+    call(&mut session, "doc.reload", json!({"path": other}));
+    call(&mut session, "nav.goto", json!({"path": path, "line": 50}));
+    let location = call(&mut session, "search.abort", json!({}));
+    assert_eq!(location["path"], path.as_str());
+    assert_eq!(line_of(&location), 40, "the start, not re-anchored");
+}
+
+mod live_search_props {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(48))]
+
+        /// Lines of 20 to 30 bytes from `abcd `; the start line is at
+        /// least four lines (80 bytes) from either end, so the edit,
+        /// lines of `zzz` at both ends, leaves its line and 64 bytes of
+        /// context alone.
+        #[test]
+        fn the_start_is_on_the_same_text_and_every_match_is_an_occurrence(
+            lines in prop::collection::vec("[abcd ]{20,30}", 12..24),
+            start_line in 4usize..8,
+            from in 0usize..10,
+            len in 1usize..6,
+            above in 1usize..9,
+            below in 0usize..5,
+        ) {
+            let start_line = start_line.min(lines.len() - 5);
+            let source = &lines[start_line + 1];
+            let from = from.min(source.len() - 1);
+            let pattern: String = source.chars().skip(from).take(len).collect();
+            prop_assume!(!pattern.trim().is_empty());
+            let old: String = lines.iter().map(|l| format!("{l}\n")).collect();
+            let (mut session, path) = opened("live-prop", "p.txt", &old);
+            call(&mut session, "nav.goto", json!({"path": path, "line": start_line + 1}));
+            call(&mut session, "search.start", json!({"pattern": pattern, "mode": "plain", "case": "sensitive"}));
+            let mut new: String = (0..above).map(|n| format!("zzz {n}\n")).collect();
+            new.push_str(&old);
+            new.extend((0..below).map(|n| format!("zzz end {n}\n")));
+            reload_with(&mut session, &path, &new);
+            for m in call(&mut session, "search.matches", json!({}))["matches"].as_array().unwrap() {
+                let start = m["range"]["start"]["offset"].as_u64().unwrap() as usize;
+                let end = m["range"]["end"]["offset"].as_u64().unwrap() as usize;
+                prop_assert_eq!(&new[start..end], pattern.as_str());
+            }
+            let location = call(&mut session, "search.abort", json!({}));
+            prop_assert_eq!(text_at(&new, &location), lines[start_line].clone());
+        }
+    }
+}
