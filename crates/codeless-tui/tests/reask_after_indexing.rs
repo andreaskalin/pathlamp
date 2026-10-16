@@ -8,8 +8,10 @@
 //! "meanwhile" send everything together and turn afterwards. They wait
 //! for `sym.finished` on the bus (published by the loop when it
 //! collects the job, in the turn that also makes the re-ask), never
-//! for a time. The status line right after `g d` is not asserted: the
-//! job may be collected in the same turn.
+//! for a time, and count the events received before the wait: a job
+//! started by a dispatched command may be collected in that dispatch's
+//! turns. The status line right after `g d` is not asserted: the job
+//! may be collected in the same turn.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -143,16 +145,20 @@ impl Fixture {
     }
 
     /// Turns the loop until `count` more `sym.finished` have been
-    /// collected, and returns their states.
+    /// collected, and returns their states. Those received already
+    /// count: a job may be collected in a turn made before the wait,
+    /// and the loop then has nothing more to wake it.
     fn until_finished(&mut self, count: usize) -> Vec<String> {
         let mut states = Vec::new();
-        while states.len() < count {
-            self.view.turn().unwrap();
+        loop {
             while let Ok(event) = self.finished.try_recv() {
                 states.push(event.data["state"].as_str().unwrap().to_owned());
             }
+            if states.len() >= count {
+                return states;
+            }
+            self.view.turn().unwrap();
         }
-        states
     }
 
     /// `g d`, with `meanwhile` sent in the same batch, then the loop
