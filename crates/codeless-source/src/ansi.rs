@@ -20,7 +20,8 @@
 //!   marker, is not); SGR changes the style in force.
 //! * `ESC ]`: an OSC, ended by BEL or `ESC \`.
 //! * `ESC P`, `ESC X`, `ESC ^`, `ESC _`: a DCS, SOS, PM or APC, ended by
-//!   `ESC \`.
+//!   `ESC \`. CAN and SUB abort any of these control strings (ECMA-48):
+//!   the string ends before them and they are text again.
 //! * `ESC`, intermediate bytes, a final byte (`0x30`–`0x7E`): `ESC 7`,
 //!   `ESC c`, `ESC ( B`.
 //! * `ESC` and any other byte: the ESC alone.
@@ -32,16 +33,22 @@
 //! no span covers, or text, which a span covers: nothing is lost, and no
 //! ESC is ever inside a span.
 //!
+//! Positions are counted as the parser walks a line, from the block's
+//! start, not asked of the store per span: a long line of many spans
+//! parses in time linear in its length.
+//!
 //! The style in force carries over a line ending, as on a terminal,
 //! until a reset. A line that holds sequences but no text has one empty
 //! span at its end, so that layout tells it from a plain line, which has
 //! no span and is laid out as its source.
 
 use codeless_model::{Document, Span, SpanKind, SpanStyle};
-use codeless_text::{Range, TextStore};
+use codeless_text::{Pos, Range, TextStore};
 
 const ESC: u8 = 0x1b;
 const BEL: u8 = 0x07;
+const CAN: u8 = 0x18;
+const SUB: u8 = 0x1a;
 
 /// Bytes of a text that [`has_sgr`] looks at.
 const SNIFF_BYTES: usize = 4096;
@@ -80,22 +87,22 @@ pub fn parse_ansi(path: &str, text: TextStore) -> Document {
     let mut document = Document::from_text(path, text);
     let Document { text, blocks, .. } = &mut document;
     let source = text.text();
-    let span = |start: usize, end: usize, style: &SpanStyle| {
-        let pos = |offset| {
-            text.offset_to_pos(offset)
-                .expect("a line's offsets are in the store")
-        };
-        let range = Range {
-            start: pos(start),
-            end: pos(end),
-        };
-        let mut span = Span::new(SpanKind::Text, range, &source[start..end]);
-        span.style = (!style.is_plain()).then(|| style.clone());
-        span
-    };
     let mut style = SpanStyle::default();
     for block in blocks.iter_mut() {
         let base = block.source.start.offset;
+        let mut cursor = Cursor {
+            source,
+            at: block.source.start,
+        };
+        let mut span = |start: usize, end: usize, style: &SpanStyle| {
+            let range = Range {
+                start: cursor.pos(start),
+                end: cursor.pos(end),
+            };
+            let mut span = Span::new(SpanKind::Text, range, &source[start..end]);
+            span.style = (!style.is_plain()).then(|| style.clone());
+            span
+        };
         let line = &source.as_bytes()[base..block.source.end.offset];
         let mut text_from = None;
         let mut sequences = false;
@@ -127,6 +134,24 @@ pub fn parse_ansi(path: &str, text: TextStore) -> Document {
         }
     }
     document
+}
+
+/// The position of offsets of one line, asked for in increasing order:
+/// each is counted on from the last, so a line of many spans costs its
+/// length once, not once per span.
+struct Cursor<'a> {
+    source: &'a str,
+    at: Pos,
+}
+
+impl Cursor<'_> {
+    /// The position of `offset`, at or after the last one asked for and
+    /// on the same line.
+    fn pos(&mut self, offset: usize) -> Pos {
+        self.at.col += self.source[self.at.offset..offset].chars().count();
+        self.at.offset = offset;
+        self.at
+    }
 }
 
 /// The end of the sequence that starts with the ESC at `line[at]`, and
@@ -171,12 +196,14 @@ fn csi(line: &[u8], from: usize) -> (usize, Option<&[u8]>) {
 /// The end of a control string (OSC, DCS, SOS, PM, APC) whose payload
 /// starts at `from`: after `ESC \`, or after BEL for an OSC (`bel`). An
 /// ESC that is not `ESC \` ends it where it is and starts the next
-/// sequence.
+/// sequence; CAN and SUB abort it (ECMA-48) and are text again, as a byte
+/// that cuts a CSI is.
 fn string(line: &[u8], from: usize, bel: bool) -> usize {
     let mut at = from;
     while at < line.len() {
         match line[at] {
             BEL if bel => return at + 1,
+            CAN | SUB => return at,
             ESC if line.get(at + 1) == Some(&b'\\') => return at + 2,
             ESC => return at,
             _ => at += 1,
