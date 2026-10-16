@@ -1106,7 +1106,7 @@ nothing; messages `indexed: N definitions` and the like.
    ci` and mutants were done on 2026-10-14). code 2's milestone end:
    mutants are covered story by story; the demo from the milestone
    file with Andreas, then tick the milestone.
-1b. **markdown 5 (2026-10-16, Andreas away; nothing decided for him).**
+1b. **markdown 5 (end of 2026-10-16, Andreas away; nothing decided for him).**
    Merged and ticked today: stdin-streaming, live-search-across-reload
    (7 of 10 stories; reload-stage still waits for his OK). Also on
    `main`: the reask hang was a race in the test helpers (they turned
@@ -1119,6 +1119,12 @@ nothing; messages `indexed: N definitions` and the like.
      `first_frame` (question 3 below blocks the merge). Mutants: 250,
      198 caught, 11 timeouts, 39 missed; 22 now killed by tests on the
      cursor branch, 3 gone, 14 argued equivalent (in that commit).
+     Merge order once question 3 is answered: viewport-layout, then
+     viewport-layout-cursor (tests in its `window_tests/mutants.rs`
+     cover half 1 too), then ansi-input, rebasing each; all three are
+     verified short of the merge (each story's "Verified" section).
+     Not run: half 2's last ~30 mutants and ansi-input's last ~130
+     (Claude Code stopped both runs for low memory; not restarted).
    * `viewport-layout-cursor` (half 2, on half 1): red 5 of 5 (split
      roles), built by opus, tests untouched, independent review found
      nothing serious; dead `reconcile`/`widen` removed. Rulings in the
