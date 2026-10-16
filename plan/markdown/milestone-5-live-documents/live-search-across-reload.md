@@ -138,3 +138,8 @@ search's start and the prompt's origin were left out.
   `crates/codeless-tui/tests/reload_viewer.rs`. The search-prompt frames
   went green with the core change alone; the command-prompt one needed
   the client change.
+* Verified by the orchestrator (2026-10-16): red check 2 of 2,
+  `cargo xtask ci` passed. Mutants: 8 tested, 6 caught, 1 unviable,
+  1 missed and equivalent: `&&` to `||` in `reanchor_origin` lets it
+  touch the origin of a closed command prompt, which is never read
+  (every opening records a new one; accept and abort take it).
