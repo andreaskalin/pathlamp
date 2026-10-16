@@ -217,3 +217,55 @@ state them and the implementer keeps them.
   and the criterion-2 inputs begin with an SGR.
 * Not pinned exactly: C1 CSI (U+009B), `ESC ( B`, SS2 and SS3, colon
   sub-parameters, and how `38;5;N` with N below 16 maps.
+
+## As built (2026-10-16)
+
+* **Model** (`codeless-model`). `Span.style: Option<SpanStyle>`,
+  `SpanStyle { fg?, bg?, bold, dim, italic, underline, strike,
+  reverse }`; `fg`/`bg` are strings in the theme's text form (the model
+  does not depend on the theme); `style`, the colours and each flag are
+  serialised only when set. `Span::new` leaves it `None`.
+* **Parser** (`codeless-source/src/ansi.rs`). One state machine over the
+  bytes of each line serves `has_sgr` (first 4 096 bytes, split at line
+  endings) and `parse_ansi`. CSI: parameter bytes, intermediates, a
+  final byte; SGR only with final `m`, no intermediate and parameters of
+  digits, `;` and `:` (so a private marker is not SGR). OSC ends at BEL
+  or `ESC \`; DCS, SOS, PM, APC at `ESC \`; `ESC` plus intermediates
+  plus a final byte, and `ESC` plus one byte in `0x30`–`0x7E`, are
+  whole; `ESC` before any other byte is the ESC alone. A sequence never
+  passes its line's end; one cut by a byte that cannot continue it ends
+  before that byte (an ESC starts the next sequence, anything else is
+  text again). Every sequence splits the spans; text spans are `text`
+  leaves with the style in force, which carries across lines; a line of
+  sequences alone has one empty span at its end. SGR: `0`/empty reset,
+  `1 2 3 4 7 9`, `22 23 24 27 29`, `30–37 90–97 39`, `40–47 100–107 49`,
+  `38/48;5;N` (`indexed:N`, any N), `38/48;2;R;G;B` (`#rrggbb`); a
+  parameter with `:` and any other code is ignored. Not pinned and so
+  chosen: C1 CSI (U+009B) is text (sanitised at render), `ESC ( B` is
+  skipped whole, colon sub-parameters are ignored, `38;5;N` with N < 16
+  is `indexed:N`.
+* **Routing** (`codeless-core/src/commands/doc.rs::parse_text`): table,
+  markdown, then `has_sgr` → `parse_ansi`, then source, then text.
+* **Layout** (`codeless-layout`). `Run.style: Option<Box<SpanStyle>>`
+  (boxed to keep `Run` small for the compact layout), with a `Debug`
+  that shows it only when set, so the oracle comparisons of
+  `map_compact` hold. `SpanStyle` is re-exported, so the clients name it
+  without depending on the model. A `line` block whose spans are all
+  `text` spans goes through `fallback::line_spans`: one line, class
+  `text`, no wrap, each grapheme through `Builder::push_styled`; runs
+  split where class, link or style change. Generated documents (`line`
+  blocks of `link` spans) keep the paragraph path. The height pass is
+  unchanged: a line with spans is not its plain-ASCII shortcut, so it
+  is measured by the builder that lays it out.
+* **Clients**. `codeless_tui::with_span_style(class_style, span)` is
+  `overlaid` with the span's style: attributes added, colour replaced.
+  The viewer's paint (`view.rs`, three lines) and `codeless render`
+  (`render.rs`) apply it before the focus and cursor overlays;
+  `codeless-term` degrades the result as before, so `--color=none`
+  keeps the attributes and `never` stays the plain path.
+* **Not drawn**: the theme `Style` has no background and no dim, so a
+  span's `bg` and `dim` are in the model and in `Run.style` but not on
+  screen. Drawing them needs `bg` and `dim` in `codeless_theme::Style`
+  and in `codeless-term`'s degrade and SGR writer.
+* **An existing test changed**: `codeless-layout/tests/paragraph.rs`
+  builds `Run` literals and gained `style: None` (no behaviour change).
