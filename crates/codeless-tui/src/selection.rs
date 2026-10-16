@@ -69,13 +69,14 @@ use std::sync::Arc;
 use codeless_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
-use codeless_layout::Cell;
+use codeless_layout::{Cell, Layout};
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::column::places_in;
 use crate::style::{cell_style, overlaid, theme_style};
 use crate::view::{DocView, ViewState, line_width};
 
@@ -305,11 +306,17 @@ impl DocView {
     /// line and to the end of its text when no row below does (see the
     /// module docs). `None` for a line that has no place.
     pub(crate) fn row_source(&self, index: usize) -> Option<Range<usize>> {
+        self.row_source_in(&self.layout, index)
+    }
+
+    /// [`DocView::row_source`] of line `index` of `layout`: the view's,
+    /// or a block's laid out alone.
+    fn row_source_in(&self, layout: &Layout, index: usize) -> Option<Range<usize>> {
         let source = self.text.as_ref()?;
-        let offsets = |i: usize| self.places(i).map(|unit| unit.offset);
+        let offsets = |i: usize| places_in(layout, i).map(|unit| unit.offset);
         let (first, last) = (offsets(index).min()?, offsets(index).max()?);
         let above = (0..index).rev().find_map(|i| offsets(i).max());
-        let below = (index + 1..self.layout.lines.len()).find_map(|i| offsets(i).min());
+        let below = (index + 1..layout.lines.len()).find_map(|i| offsets(i).min());
         let (head, tail) = (source.line_around(first), source.line_around(last));
         let start = match above {
             Some(shown) if head.contains(&shown) => first,
@@ -324,15 +331,23 @@ impl DocView {
 
     /// The source of the row that shows the character at `offset`, or
     /// of its source line when no row shows it (an empty line, markup
-    /// that is not drawn).
+    /// that is not drawn). An offset the window does not hold is looked
+    /// up in its block laid out alone.
     fn row_around(&self, source: &Source, offset: usize) -> Range<usize> {
-        let map = &self.layout.map;
-        let cell = map.to_cell(offset);
-        // An offset that draws nothing has the cell of what follows it.
-        let shows = cell.filter(|&cell| map.to_source(cell).is_some_and(|shown| shown <= offset));
-        shows
-            .and_then(|cell| self.row_source(cell.line))
-            .unwrap_or_else(|| source.line_around(offset))
+        let row = |layout: &Layout| {
+            let map = &layout.map;
+            let cell = map.to_cell(offset);
+            // An offset that draws nothing has the cell of what follows it.
+            let shows =
+                cell.filter(|&cell| map.to_source(cell).is_some_and(|shown| shown <= offset));
+            shows.and_then(|cell| self.row_source_in(layout, cell.line))
+        };
+        let found = if self.holds_offset(offset) {
+            row(&self.layout)
+        } else {
+            self.aside(offset, row).flatten()
+        };
+        found.unwrap_or_else(|| source.line_around(offset))
     }
 
     /// What the row an end of a selection by rows is on contributes: the
@@ -408,7 +423,18 @@ impl DocView {
     /// The layout line of the row an end of a selection is on: the one
     /// that shows `offset`, or for an empty source line the empty row
     /// that stands for it, or for a spacer that one.
+    ///
+    /// An end the window does not hold is on a row above it or below
+    /// it: the window's first line or its last stands for it, which is
+    /// off the screen as the other is.
     fn row_of(&self, offset: usize, spacer: bool) -> Option<usize> {
+        let window = self.window_offsets();
+        if offset < window.start {
+            return Some(0);
+        }
+        if offset >= window.end {
+            return self.layout.lines.len().checked_sub(1);
+        }
         let source = self.text.as_ref()?;
         let line = source.line_col(offset).0;
         let empty = source.line_text(line).is_some_and(|text| text.is_empty());
@@ -429,6 +455,11 @@ impl DocView {
     /// The first and the last layout line of a selection that covers
     /// `range`: the lines that show it and, for one made in the mode,
     /// the rows of its ends and of the cursor. `None` when no row is.
+    ///
+    /// What the window does not hold is above it or below it: a part of
+    /// the range there that draws a character has the window's first
+    /// line or its last for its row, and only the part in the window is
+    /// looked through character by character.
     fn selected_rows(&self, selection: &Selection, range: &Range<usize>) -> Option<(usize, usize)> {
         let map = &self.layout.map;
         let shown = |offset: usize| {
@@ -436,17 +467,36 @@ impl DocView {
             let at = map.to_source(cell)?;
             (at <= offset).then_some(cell.line)
         };
-        let first = map
-            .to_cell(range.start)
-            .filter(|&cell| map.to_source(cell).is_some_and(|at| range.contains(&at)))
-            .map(|cell| cell.line);
         let text = self.text.as_ref().map_or("", |source| source.text());
-        let last = text.get(range.clone()).and_then(|covered| {
-            covered
-                .char_indices()
-                .rev()
-                .find_map(|(at, _)| shown(range.start + at))
-        });
+        let window = self.window_offsets();
+        let cut = |at: usize| at.clamp(range.start, range.end);
+        let inside = cut(window.start)..cut(window.end);
+        // A text document draws every character but a line's end; what
+        // the window does not hold is asked no more closely than that.
+        let draws = |part: Range<usize>| {
+            text.get(part)
+                .is_some_and(|part| part.contains(|c| c != '\n' && c != '\r'))
+        };
+        let above = draws(range.start..inside.start);
+        let below = draws(inside.end..range.end);
+        let last_line = self.layout.lines.len().checked_sub(1);
+        let first = if above {
+            Some(0)
+        } else {
+            map.to_cell(range.start)
+                .filter(|&cell| map.to_source(cell).is_some_and(|at| range.contains(&at)))
+                .map(|cell| cell.line)
+        };
+        let within = || {
+            let covered = text.get(inside.clone())?;
+            let mut chars = covered.char_indices().rev();
+            chars.find_map(|(at, _)| shown(inside.start + at))
+        };
+        let last = if below {
+            last_line
+        } else {
+            within().or(above.then_some(0))
+        };
         let mut rows: Vec<usize> = first.into_iter().chain(last).collect();
         if self.column.is_some() {
             let (free, free_spacer) = self.free(selection);
@@ -574,7 +624,6 @@ pub(crate) fn shown(view: &mut ViewState) -> Result<&mut DocView, Error> {
     if area.text.is_none() {
         return Err(no_document());
     }
-    area.widen();
     Ok(area)
 }
 
@@ -681,9 +730,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let selection = area.selection.ok_or_else(none)?;
             let source = area.text.as_ref().expect("shown checked");
             let free = source.cluster(source.resolve(&p.to)?).start;
+            // The window slides to the free end; the top is put back by
+            // the reveal below, which keeps it if it can.
+            let top = area.global_top();
+            area.hold_offset(free);
             if let Some(cell) = area.layout.map.to_cell(free) {
                 area.cursor = cell.line;
             }
+            let cursor = area.global_cursor();
             let parked = area.end().unwrap_or((free, false));
             let selection = Selection {
                 free,
@@ -695,7 +749,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let source = area.text.as_ref().expect("shown checked");
             let range = range_out(source, &area.range_of(source, &selection, (free, false)));
             let margin = view.effective_margin(rows);
-            view.area_mut().reveal_cursor(rows, margin);
+            view.area_mut().reveal_at(top, cursor, rows, margin);
             Ok::<_, Error>(Ranged { range })
         },
     )?;
