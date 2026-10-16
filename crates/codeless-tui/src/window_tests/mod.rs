@@ -41,6 +41,7 @@ mod first_frame;
 mod jumps;
 mod links;
 mod mouse;
+mod mutants;
 #[allow(dead_code, unused_imports, clippy::all)]
 mod oracle;
 mod property;
