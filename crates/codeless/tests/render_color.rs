@@ -447,3 +447,14 @@ fn render_always_of_escape_dense_bytes_writes_sgr_alone() {
         assert_eq!(strip(&text), stdout(&plain), "case {i}");
     }
 }
+
+#[test]
+fn render_of_cut_sequences_still_shows_the_rest_of_the_line() {
+    let input = b"\x1b[1mok\x1b[0m \x1b[31\nnext line\x1b\n\x1b[32mlast\x1b";
+    let never = codeless_piped(&[], &["render", "-", "--color=never"], input);
+    assert_eq!(stdout(&never), "ok\nnext line\nlast\n");
+    let always = codeless_piped(&[], &["render", "-", "--color=always"], input);
+    let text = stdout(&always);
+    sgr_parameters(&text);
+    assert_eq!(strip(&text), "ok\nnext line\nlast\n");
+}

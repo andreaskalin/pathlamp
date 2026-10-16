@@ -253,3 +253,20 @@ fn the_bytes_a_terminal_is_sent_hold_only_the_clients_own_sequences() {
         }
     }
 }
+
+// Criterion 4: a cut sequence does not stop the rest from showing.
+
+#[test]
+fn cut_sequences_do_not_stop_the_rest_from_showing() {
+    let mut event_loop = viewing(
+        "cut.log",
+        b"\x1b[32mok\x1b[31\nnext line\x1b\n\x1b[1mlast\x1b[",
+        ColorDepth::Rgb,
+    );
+    let rows = rows(&mut event_loop);
+    assert_eq!(rows[1..4], ["ok", "next line", "last"], "{rows:#?}");
+    let ok = styles_of(&mut event_loop, "ok");
+    assert!(all(&ok, |s| s.fg == Some(Color::Green)), "{ok:?}");
+    let last = styles_of(&mut event_loop, "last");
+    assert!(all(&last, |s| s.bold), "{last:?}");
+}

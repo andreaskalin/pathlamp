@@ -710,3 +710,65 @@ proptest! {
         check_gaps(&d);
     }
 }
+
+// Criterion 4: a malformed or cut sequence does not panic, and the rest
+// of the line still shows.
+
+#[test]
+fn an_unterminated_sgr_at_the_end_of_the_text_is_skipped() {
+    for bytes in [
+        &b"ok \x1b[31"[..],
+        b"ok \x1b[1;3",
+        b"ok \x1b[",
+        b"ok \x1b[38;5",
+    ] {
+        let d = doc(bytes);
+        check_structure(&d);
+        assert_eq!(line(&d, 1), [s("ok ", Look::plain())], "{bytes:?}");
+    }
+}
+
+#[test]
+fn an_esc_at_the_end_of_the_text_is_skipped() {
+    let d = doc(b"tail\x1b");
+    check_structure(&d);
+    assert_eq!(line(&d, 1), [s("tail", Look::plain())]);
+    let d = doc(b"\x1b");
+    check_structure(&d);
+    assert_eq!(visible(&d), [""]);
+}
+
+#[test]
+fn a_sequence_cut_by_the_end_of_a_line_leaves_the_next_line_whole() {
+    let d = doc(b"ok \x1b[1;3\nnext line\n");
+    check_structure(&d);
+    assert_eq!(line(&d, 1), [s("ok ", Look::plain())]);
+    assert_eq!(line(&d, 2), [s("next line", Look::plain())]);
+    let d = doc(b"a\x1b]0;unterminated title\nb\n");
+    check_structure(&d);
+    assert_eq!(visible(&d), ["a", "b"]);
+    let d = doc(b"x\x1b[31\r\ny\x1b\r\nz");
+    check_structure(&d);
+    assert_eq!(visible(&d), ["x", "y", "z"]);
+}
+
+#[test]
+fn text_before_a_cut_sequence_keeps_its_style() {
+    let d = doc(b"\x1b[32mgreen \x1b[");
+    assert_eq!(line(&d, 1), [s("green ", Look::fg("green"))]);
+}
+
+#[test]
+fn an_esc_inside_a_sequence_starts_a_new_one() {
+    // As a terminal does: the cut CSI is dropped, `ESC [ 1 m` is SGR.
+    let d = doc(b"a\x1b[31\x1b[1mb\x1b]0;t\x1b[4mc");
+    check_structure(&d);
+    assert_eq!(
+        line(&d, 1),
+        [
+            s("a", Look::plain()),
+            s("b", Look::plain().bold()),
+            s("c", Look::plain().bold().underline()),
+        ]
+    );
+}
