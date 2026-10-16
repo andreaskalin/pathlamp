@@ -152,3 +152,78 @@ named here.
   checks the selected entry and the document show the section.
 * The TOC test passes before the work: the TOC never widened the
   window.
+
+## As built (2026-10-16)
+
+* **The rule is gone.** `DocView::wants_wide` is `rows.is_none()`: only
+  a view without rows (the directory pane's, the area's before a client
+  attaches) lays out the whole document. `reconcile` and `widen` stay
+  for that case; nothing else calls `widen`.
+* **Beyond the window** (`window.rs`). Three ways, chosen by what is
+  asked:
+  * *A motion that walks* slides the window as it goes:
+    `DocView::reach(line)` takes a global layout line, slides if the
+    window does not hold it with a screen of slack around it, and gives
+    the local index. The column motions (`Walk`, `move_rows` through
+    `row_from`) count global lines, so `Spot.index` is global. They read
+    the top and the cursor first and put them back at the end
+    (`reveal_at`, or `place` when nothing moved), because a slide keeps
+    a top only where the new window holds it.
+  * *A position put far away* slides the window to it first:
+    `place_column` goes through `locate(line)`; `sel.extend` through
+    `hold_offset(free)`, which holds the offset's block and the one
+    after it, so that `to_cell` of an offset between two blocks finds
+    the next block's cell as the whole layout does.
+  * *An offset only asked about* (the sticky column of a column cursor
+    scrolled away from, the row of a line-mode selection's anchor) is
+    answered from its top-level block laid out alone,
+    `DocView::aside(offset, f)`, through the window layout closure with
+    no previous. Up to four blocks are kept (`ASIDE`), and the cache is
+    emptied by `lay_out` and `show_document!`. The probe sees these
+    blocks: they are laid out.
+  `DocView` gained `block_offsets` (each top-level block's start
+  offset) for `block_of_offset`, `holds_offset` and `window_offsets`.
+* **The selection** (`selection.rs`). `row_source` and `row_around`
+  take a layout (`row_source_in`, `places_in` in `column.rs`), the
+  view's or an aside one. `row_of` of an end outside the window is the
+  window's first line or its last, which are off the screen like the
+  real row. `selected_rows` scans only the part of the range that is in
+  the window. A part outside that draws a character makes the window's
+  first or last line the row there. "Draws a character" is read from
+  the text as "has a character other than a line end", which is exact
+  for text and source documents. For markdown it approximates, and it
+  only decides which blank rows on the screen get the selection's mark.
+* **Not in the execution notes, needed:** `cursor.rs` (`view.cursor
+  col=` reads the top before `place_column` slides);
+  `search_mode.rs`, where `Kept` and `search.row` keep the top and the
+  row as global lines (they were local, which was right only while the
+  column cursor kept the layout whole); and `view.rs`'s `reweave`,
+  which keeps the focused link if the document still has a link of
+  that id, not by looking for its run in the layout.
+* **Hints, the link focus, the TOC, the record view, the mouse:** no
+  change was needed beyond the rule. They read the screen's lines,
+  which the window holds, or the document. The focus and the hints are
+  ids, and a slide keeps them, as the whole layout kept them while
+  scrolled away. `lay_out` still ends them.
+* **Measured** (release, `serve --headless --size 100x30`, the
+  100 000-line fixture, after the first frame): `view.cursor line=10`,
+  `sel.start`, `view.column enabled=true`, `view.cursor line=99999
+  col=3` 1 ms each; `view.goto target=line value=99990` with a
+  selection 7 ms; `sel.get` of the 4 MB from line 10 to 99 990 57 ms
+  (the `doc.text` round trip and sanitising); peak RSS 195 MB. Before
+  this story each of the first four laid out the whole document once
+  (0.30 s for the layout alone, half 1's figure). The first frame took
+  10.5 s on a loaded machine; that is half 1's known `doc.outline`
+  cost, not the window.
+* **Verification.** The window tests and all three properties pass, the
+  properties also at `PROPTEST_CASES=400`. `cargo test --workspace
+  --no-fail-fast -- --skip first_frame` gave 4 426 passed and 0 failed
+  in debug. `first_frame` is skipped because of half 1's known debug
+  wall clock.
+* **Limits.** `drawn_below` (whether a blank line is a spacer) still
+  looks only within the window. At the window's edge it says "no
+  spacer", which is right for text documents and for any block whose
+  spacer is its own first line. `sel.start` on a mouse selection whose
+  free end was scrolled far away puts the cursor there without moving
+  the top, as before; the window then holds the cursor, not the old
+  screen.
