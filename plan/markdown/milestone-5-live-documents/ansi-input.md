@@ -307,3 +307,16 @@ Andreas since they touch the sanitising tests. Proposed:
 
 Also open: span `bg` and `dim` are kept but not drawn
 (`codeless_theme::Style` has neither); a follow-up story.
+
+## Verified by the orchestrator (2026-10-16)
+
+Red check 6 of 6, and 1 of 1 for the review's tests; the given tests
+unchanged by the implementer. Architect review (Fable): no file byte
+reaches the terminal as a control or escape; the two defects it found
+(quadratic positions in a long line, CAN/SUB in a control string) are
+fixed under red tests. Suite: only the three tests in "Waiting for
+Andreas" fail, apart from watcher tests while inotify watches were
+exhausted. Mutants: a partial run (stopped by Claude Code for low
+memory at about 70 of 203): 66 caught, 2 timeouts, 2 missed: one now
+caught (`span_style_flags.rs`), one equivalent (`has_sgr` reading the
+prefix as one line). The rest of the mutants are not run.
