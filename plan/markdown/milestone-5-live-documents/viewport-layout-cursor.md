@@ -244,3 +244,18 @@ named here.
   * `reweave` keeps the focus on a link id the new document still
     has, even when no run of that link is drawn anywhere; before, the
     focus was cleared in that case.
+
+## Verified by the orchestrator (2026-10-16)
+
+Red check 5 of 5 (split roles; the tests under `window_tests/` are
+unchanged since the red commits). Suite: everything passes with
+`first_frame` skipped, apart from watcher tests that time out while the
+machine's inotify watches are exhausted. An independent review found
+nothing serious (dead `reconcile`/`widen`, since removed; the two
+limits above). Mutants: half 1's run (250: 198 caught, 11 timeouts,
+39 missed) and a partial run of half 2's diff (stopped by Claude Code
+for low memory at about 100 of 133; 17 missed). Of the 56 missed, 33
+are killed by `window_tests/mutants.rs`, 3 are gone, 20 are argued
+equivalent in the two commits' reports (each kill proven by applying
+the mutation by hand). Half 2's remaining ~30 mutants are not run.
+Merge waits on `doc.outline` of a text document (question 3).
