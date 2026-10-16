@@ -117,7 +117,9 @@ pub fn parse_ansi(path: &str, text: TextStore) -> Document {
             }
         }
         if let Some(from) = text_from {
-            block.spans.push(span(base + from, base + line.len(), &style));
+            block
+                .spans
+                .push(span(base + from, base + line.len(), &style));
         }
         if sequences && block.spans.is_empty() {
             let end = base + line.len();
