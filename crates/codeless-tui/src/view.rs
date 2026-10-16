@@ -1029,13 +1029,6 @@ impl ViewState {
         self.set_theme(Theme::builtin(name).expect("`dark` and `light` are built-in themes"));
     }
 
-    /// Lays out the area's whole document while it has no rows, else a
-    /// window of it ([`crate::window`]): after every command and before
-    /// every frame.
-    pub(crate) fn reconcile(&mut self) {
-        self.area.reconcile();
-    }
-
     /// Lays both views out at the attached client's widths.
     fn relayout(&mut self) {
         let width = self.size.map(|_| self.document_width());

@@ -38,8 +38,9 @@
 //! offset's top-level block laid out alone ([`DocView::aside`]), not
 //! from a wider window. So the window is bounded by the screen whatever
 //! the view is doing. A view without rows (the directory pane's, or the
-//! area's before a client is attached) lays out the whole document;
-//! [`DocView::reconcile`] narrows it to a window once it has rows.
+//! area's before a client is attached) lays out the whole document
+//! ([`DocView::lay_out`]); attaching a client gives the area its rows
+//! before it is laid out.
 
 use std::ops::Range;
 
@@ -122,39 +123,6 @@ impl DocView {
     /// lay out a window for (see the module documentation).
     pub(crate) fn wants_wide(&self) -> bool {
         self.rows.is_none()
-    }
-
-    /// Lays out the whole document while the view has no rows, else a
-    /// window, keeping the top and the cursor on their lines.
-    pub(crate) fn reconcile(&mut self) {
-        if self.wants_wide() {
-            self.widen();
-        } else if !self.windowed && self.window_layout.is_some() && !self.layout.lines.is_empty() {
-            let (top, cursor) = (self.top, self.cursor);
-            self.windowed = true;
-            self.slide(top, cursor, true);
-            self.top = top.saturating_sub(self.base);
-            self.cursor = cursor.saturating_sub(self.base);
-        }
-    }
-
-    /// Lays out the whole document in place of a window, keeping the top
-    /// and the cursor on their lines; a view that holds the whole
-    /// document already is left as it is.
-    pub(crate) fn widen(&mut self) {
-        if !self.windowed {
-            return;
-        }
-        let (top, cursor) = (self.global_top(), self.global_cursor());
-        let options = self.layout_options();
-        if let Some(document) = &self.document {
-            self.layout = document(self.text_width, &options);
-        }
-        self.windowed = false;
-        self.window = 0..self.blocks;
-        self.base = 0;
-        self.top = top;
-        self.cursor = cursor;
     }
 
     /// The top line, counted in the whole document's layout lines.
@@ -544,8 +512,11 @@ mod tests {
         view.attach(size);
         view.open(parsed, Glyphs::Unicode).unwrap();
         if whole {
-            view.area_mut().rows = None;
-            view.area_mut().reconcile();
+            // A view without rows lays out the whole document.
+            let area = view.area_mut();
+            let width = u16::try_from(area.width).unwrap();
+            area.rows = None;
+            area.lay_out(Some(width));
         }
         session
     }
@@ -688,16 +659,13 @@ mod tests {
         session
             .dispatch("view.goto", json!({"target": "link", "direction": "next"}))
             .unwrap();
-        view(&mut session).reconcile();
         session
             .dispatch("view.scroll", json!({"unit": "page", "count": 4}))
             .unwrap();
-        view(&mut session).reconcile();
         let focus = view(&mut session).area().focus.clone();
         assert!(focus.is_some(), "the link is focused");
         session.dispatch("doc.open", json!({"path": path})).unwrap();
         crate::view::reweave(&mut session);
-        view(&mut session).reconcile();
         assert_eq!(view(&mut session).area().focus, focus);
     }
 
