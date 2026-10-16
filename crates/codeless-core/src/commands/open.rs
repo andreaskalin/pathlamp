@@ -223,10 +223,42 @@ impl Open {
             .as_ref()
             .filter(|l| l.path == old.path)
             .map(re_anchor);
+        let live = self
+            .search
+            .take_if(|live| live.start.path == old.path)
+            .map(|live| {
+                let start = re_anchor(&live.start);
+                (live, start)
+            });
         if let Some(location) = location {
             self.move_to(location);
         }
+        if let Some((live, start)) = live {
+            self.research(live, start);
+        }
         Some(&self.documents[index])
+    }
+
+    /// The search `live`, begun in a document that was just reloaded,
+    /// goes on in the new text: its start is `start`, and it searches
+    /// again from there with the last valid query, so the matches
+    /// (which are also the highlights) and the current match are of the
+    /// new revision.
+    fn research(&mut self, live: LiveSearch, start: Location) {
+        let Some(document) = self.get(&start.path) else {
+            return;
+        };
+        let query = live.session.query().clone();
+        let direction = live.session.direction();
+        // The query compiled when the search was started or updated.
+        let Ok(session) =
+            codeless_search::Session::start(&document.text, query, start.pos.offset, direction)
+        else {
+            return;
+        };
+        let path = start.path.clone();
+        self.set_highlights(&path, session.matches().to_vec());
+        self.search = Some(LiveSearch { session, start });
     }
 
     /// The incremental search in progress, if any.

@@ -487,10 +487,6 @@ fn reload_with(session: &mut Session, path: &str, text: &str) {
     call(session, "doc.reload", json!({"path": path}));
 }
 
-fn here(session: &mut Session) -> Value {
-    call(session, "session.info", json!({}))["location"].clone()
-}
-
 #[test]
 fn search_abort_after_a_reload_returns_to_the_text_of_the_old_start() {
     let (mut session, path) = searching("live-abort");
