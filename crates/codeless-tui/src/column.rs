@@ -52,13 +52,12 @@ use std::cmp::Ordering;
 use std::ops::Range;
 
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_layout::LineUnit;
+use codeless_layout::{Layout, LineUnit};
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::motion::first_layout_line;
 use crate::mouse::markup_only;
 use crate::style::{cell_style, overlaid, theme_style};
 use crate::view::{DocView, ViewState, run_width};
@@ -77,19 +76,26 @@ pub(crate) struct Place {
     drawn: bool,
 }
 
+/// The places of line `index` of `layout`, in column order: the units a
+/// column cursor may stand on. A line that draws markup only has none,
+/// and neither has a line that is all rule (a thematic break), whose
+/// cells show the markup it stands for.
+pub(crate) fn places_in(layout: &Layout, index: usize) -> impl Iterator<Item = LineUnit> + '_ {
+    let text = layout
+        .lines
+        .get(index)
+        .is_some_and(|line| !markup_only(line) && line.runs.iter().any(|run| run.class != "rule"));
+    layout
+        .map
+        .units(index)
+        .filter(move |unit| text && unit.width > 0)
+}
+
 impl DocView {
-    /// The places of layout line `index`, in column order: the units a
-    /// column cursor may stand on. A line that draws markup only has
-    /// none, and neither has a line that is all rule (a thematic
-    /// break), whose cells show the markup it stands for.
+    /// The places of layout line `index`, in column order
+    /// ([`places_in`]).
     pub(crate) fn places(&self, index: usize) -> impl Iterator<Item = LineUnit> + '_ {
-        let text = self.layout.lines.get(index).is_some_and(|line| {
-            !markup_only(line) && line.runs.iter().any(|run| run.class != "rule")
-        });
-        self.layout
-            .map
-            .units(index)
-            .filter(move |unit| text && unit.width > 0)
+        places_in(&self.layout, index)
     }
 
     /// Whether layout line `index` is an empty line: it has no place and
@@ -180,13 +186,23 @@ impl DocView {
     }
 
     /// The display column of the place that shows `offset`; 0 when no
-    /// place does (the start of a line that draws nothing).
+    /// place does (the start of a line that draws nothing). An offset
+    /// the window does not hold, where the cursor line was scrolled away
+    /// from it, is looked up in its block laid out alone.
     fn sticky(&self, offset: usize) -> usize {
-        self.layout
-            .map
-            .to_cell(offset)
-            .and_then(|cell| self.places(cell.line).find(|unit| unit.offset == offset))
-            .map_or(0, |unit| unit.col)
+        let col = |layout: &Layout| {
+            let cell = layout.map.to_cell(offset)?;
+            let mut places = places_in(layout, cell.line);
+            places
+                .find(|unit| unit.offset == offset)
+                .map(|unit| unit.col)
+        };
+        let found = if self.holds_offset(offset) {
+            col(&self.layout)
+        } else {
+            self.aside(offset, col).flatten()
+        };
+        found.unwrap_or(0)
     }
 
     /// The source line, from 1, that layout line `index` stands for when
@@ -256,7 +272,6 @@ impl DocView {
         if self.column.is_some() {
             return;
         }
-        self.widen();
         if let Some((line, col)) = self.first_mark(marks) {
             self.place_column(line, col);
         } else {
@@ -283,10 +298,11 @@ impl DocView {
     /// place. A character that is not drawn (markup, or one past the end
     /// of the line) is the nearest place of the line, counted in source
     /// characters, and of two as near the one after it; a line with no
-    /// place has the cursor at its start.
+    /// place has the cursor at its start. The window slides to the line
+    /// first: the top stays on its global line only where the window
+    /// still holds it, so a caller that keeps the top reads it before.
     pub(crate) fn place_column(&mut self, line: usize, col: usize) {
-        self.widen();
-        let first = first_layout_line(&self.layout, line);
+        let first = self.locate(line) - self.base;
         self.cursor = first;
         let Some(source) = &self.text else {
             self.column = Some(0);

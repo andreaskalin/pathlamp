@@ -63,7 +63,7 @@ pub(crate) fn classify(session: &mut Session) -> Moved {
         view.search.row = None;
         return Moved::Jump;
     }
-    let here = view.active().cursor;
+    let here = view.active().global_cursor();
     let row = if typing {
         *view.search.row.get_or_insert(here)
     } else {
@@ -73,7 +73,8 @@ pub(crate) fn classify(session: &mut Session) -> Moved {
 }
 
 /// What the view had before a search moved the location, to be put on
-/// the place the search went to ([`DocView::land`]).
+/// the place the search went to ([`DocView::land`]): its lines counted
+/// over the whole document, which a search within it does not change.
 pub(crate) struct Kept {
     typing: bool,
     top: usize,
@@ -91,7 +92,7 @@ impl DocView {
         self.column?;
         Some(Kept {
             typing,
-            top: self.top,
+            top: self.global_top(),
             hscroll: self.hscroll,
             cursor: row,
         })
@@ -111,19 +112,26 @@ impl DocView {
         rows: usize,
     ) {
         let landing = !restored && !kept.typing;
-        let match_row = self.cursor;
+        let match_row = self.global_cursor();
+        let mut top = self.global_top();
         if landing {
             self.place_column(line, col);
-        } else {
-            // The row it was on, which a restored location (the first
-            // row of its line, maybe the spacer above the text) is not.
-            self.cursor = kept.cursor;
         }
+        // Else the row it was on, which a restored location (the first
+        // row of its line, maybe the spacer above the text) is not.
+        let cursor = if landing {
+            self.global_cursor()
+        } else {
+            kept.cursor
+        };
         if !restored && (kept.top..kept.top + rows).contains(&match_row) {
-            self.top = kept.top;
+            top = kept.top;
             self.hscroll = kept.hscroll;
         }
-        self.settle(rows);
+        if self.hscroll > 0 {
+            self.hscroll = self.hscroll.min(self.max_hscroll());
+        }
+        self.settle_at(top, cursor, rows);
         if landing {
             self.reveal_cursor(rows, 0);
         }

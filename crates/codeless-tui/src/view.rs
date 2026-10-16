@@ -143,6 +143,12 @@ macro_rules! show_document {
             .iter()
             .map(|block| block.source.start.line)
             .collect();
+        $view.block_offsets = document
+            .blocks
+            .iter()
+            .map(|block| block.source.start.offset)
+            .collect();
+        $view.aside.get_mut().clear();
         $view.blocks = document.blocks.len();
         $view.document_lines = document.text.line_count();
         let kind = serde_json::to_value(document.kind).unwrap_or_default();
@@ -296,6 +302,14 @@ pub(crate) struct DocView {
     /// The source line, from 1, each top-level block starts on, in
     /// order: where a source line's block is found.
     pub(crate) block_lines: Vec<usize>,
+    /// The source offset each top-level block starts at, in order: where
+    /// the block that holds an offset is found.
+    pub(crate) block_offsets: Vec<usize>,
+    /// Top-level blocks outside the window laid out alone, at the
+    /// layout's width and options, for what is asked about an offset
+    /// there ([`DocView::aside`]); emptied when the view is laid out
+    /// again.
+    pub(crate) aside: std::cell::RefCell<Vec<(usize, Layout)>>,
     /// Lays out a window of the document's top-level blocks
     /// ([`crate::window`]); `None` while there is no document.
     pub(crate) window_layout: Option<crate::window::WindowLayout>,
@@ -441,6 +455,8 @@ impl DocView {
         self.measurer = None;
         self.blocks = 0;
         self.block_lines.clear();
+        self.block_offsets.clear();
+        self.aside.get_mut().clear();
         self.base = 0;
         self.top = 0;
         self.hscroll = 0;
@@ -468,6 +484,7 @@ impl DocView {
         self.gutter = 0;
         self.base = 0;
         self.measure = crate::window::Measure::default();
+        self.aside.get_mut().clear();
         self.windowed = false;
         self.window = 0..0;
         self.layout = Layout::default();
@@ -1012,9 +1029,9 @@ impl ViewState {
         self.set_theme(Theme::builtin(name).expect("`dark` and `light` are built-in themes"));
     }
 
-    /// Lays out the area's whole document or a window of it, as the
-    /// wide-window rule says ([`crate::window`]): after every command
-    /// and before every frame.
+    /// Lays out the area's whole document while it has no rows, else a
+    /// window of it ([`crate::window`]): after every command and before
+    /// every frame.
     pub(crate) fn reconcile(&mut self) {
         self.area.reconcile();
     }
@@ -1253,19 +1270,17 @@ pub(crate) fn reweave(session: &mut Session) {
     let (top, cursor) = (view.area.global_top(), view.area.global_cursor());
     let hscroll = view.area.hscroll;
     let position = view.area.position();
-    let focus = view.area.focus.clone();
+    // The focused link stays if the document still has it, however far
+    // the view is from it: links come from the document, not the window.
+    let focus = view
+        .area
+        .focus
+        .clone()
+        .filter(|id| document.links().any(|link| &link.id == id));
     show_document!(view.area, document, glyphs);
     view.relayout();
     let shown = &mut view.area;
-    if focus.is_some() {
-        // A focused link keeps the whole layout (the wide-window rule),
-        // where it is found again however far the view is from it.
-        shown.widen();
-    }
-    shown.focus = focus.filter(|id| {
-        let mut runs = shown.layout.lines.iter().flat_map(|line| line.runs.iter());
-        runs.any(|run| run.link.as_ref() == Some(id))
-    });
+    shown.focus = focus;
     if shown.lines_upto(usize::MAX) == before {
         shown.place(top, cursor);
     } else if let (Some(rows), Some(position)) = (rows, position) {

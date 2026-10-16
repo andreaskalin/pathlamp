@@ -41,6 +41,11 @@
 //!   and the viewport is scrolled only when the cursor's row would be
 //!   outside it, and then by what brings that row to its nearest edge:
 //!   in the mode the cursor moves and the text stays.
+//! * **The window.** A motion counts layout lines over the whole
+//!   document: a line it reaches that the window does not hold slides
+//!   the window to it ([`DocView::reach`]), so a motion across the
+//!   window's edge lands where it lands in the whole layout, and the
+//!   window is put around the screen again when it has landed.
 
 use codeless_core::command::Error;
 use codeless_layout::LineUnit;
@@ -98,7 +103,7 @@ pub(crate) enum ColumnMotion {
 /// A place and what it shows.
 #[derive(Debug, Clone, Copy)]
 struct Spot {
-    /// The layout line.
+    /// The layout line, counted over the whole document.
     index: usize,
     unit: LineUnit,
     /// The character drawn in the place's first cell.
@@ -124,12 +129,14 @@ fn kind(c: char) -> Kind {
 }
 
 impl DocView {
-    /// The places of layout line `index` in column order, each with the
-    /// character the line draws at its column.
-    fn spots(&self, index: usize) -> Vec<Spot> {
-        let Some(line) = self.layout.lines.get(index) else {
+    /// The places of global layout line `index` in column order, each
+    /// with the character the line draws at its column; the window
+    /// slides to the line if it does not hold it.
+    fn spots(&mut self, index: usize) -> Vec<Spot> {
+        let Some(local) = self.reach(index) else {
             return Vec::new();
         };
+        let line = &self.layout.lines[local];
         let mut col = 0;
         let mut drawn = line
             .runs
@@ -140,7 +147,7 @@ impl DocView {
                 col += Span::raw(cluster).width();
                 (col > at).then_some((at, cluster))
             });
-        self.places(index)
+        self.places(local)
             .filter_map(|unit| {
                 let (_, cluster) = drawn.find(|&(at, _)| at == unit.col)?;
                 let shown = cluster.chars().next()?;
@@ -185,6 +192,7 @@ impl DocView {
     /// the column cursor is off.
     pub(crate) fn move_column(&mut self, motion: ColumnMotion, rows: usize) -> Result<(), Error> {
         let place = self.column_on_place()?;
+        let (top, cursor) = (self.global_top(), self.global_cursor());
         let mut walk = Walk::start(self, place.offset);
         let landed = match motion {
             ColumnMotion::Char(steps) => steps.repeat(|| walk.step(steps.forward)),
@@ -197,10 +205,12 @@ impl DocView {
             ColumnMotion::Find(c, steps) => walk.occurrence(c, steps).map(|(on, _)| on),
             ColumnMotion::Till(c, steps) => walk.occurrence(c, steps).map(|(_, by)| by),
         };
-        if let Some(spot) = landed {
-            self.cursor = spot.index;
-            self.column = Some(spot.unit.offset);
-            self.reveal_cursor(rows, 0);
+        match landed {
+            Some(spot) => {
+                self.column = Some(spot.unit.offset);
+                self.reveal_at(top, spot.index, rows, 0);
+            }
+            None => self.place(top, cursor),
         }
         Ok(())
     }
@@ -212,30 +222,45 @@ impl DocView {
     /// column cursor is off.
     pub(crate) fn move_rows(&mut self, steps: Steps, rows: usize) -> Result<(), Error> {
         self.column_on_place()?;
-        let mut beyond = if steps.forward {
-            self.cursor + 1..self.layout.lines.len()
-        } else {
-            0..self.cursor
-        };
+        let (top, cursor) = (self.global_top(), self.global_cursor());
+        let mut at = cursor;
         let landed = steps.repeat(|| {
-            if steps.forward {
-                beyond.find(|&index| self.stands(index))
-            } else {
-                beyond.rfind(|&index| self.stands(index))
-            }
+            let found = self.row_from(at, steps.forward)?;
+            at = found;
+            Some(found)
         });
-        if let Some(index) = landed {
-            self.cursor = index;
-            self.reveal_cursor(rows, 0);
+        match landed {
+            Some(index) => self.reveal_at(top, index, rows, 0),
+            None => self.place(top, cursor),
         }
         Ok(())
     }
+
+    /// The nearest global layout line after `from` (`forward`) or before
+    /// it that the column cursor may stand on ([`DocView::stands`]),
+    /// sliding the window over the lines between; `None` when there is
+    /// none.
+    fn row_from(&mut self, from: usize, forward: bool) -> Option<usize> {
+        let mut index = from;
+        loop {
+            index = if forward {
+                index.checked_add(1)?
+            } else {
+                index.checked_sub(1)?
+            };
+            let local = self.reach(index)?;
+            if self.stands(local) {
+                return Some(index);
+            }
+        }
+    }
 }
 
-/// A walk over the places of a view, from the column cursor.
+/// A walk over the places of a view, from the column cursor. It slides
+/// the view's window as it goes: its lines are global.
 struct Walk<'a> {
-    view: &'a DocView,
-    /// The layout line the walk is on.
+    view: &'a mut DocView,
+    /// The layout line the walk is on, counted over the whole document.
     index: usize,
     /// The places of that line; none on a line that has no place.
     row: Vec<Spot>,
@@ -246,12 +271,13 @@ struct Walk<'a> {
 impl<'a> Walk<'a> {
     /// A walk that starts on the place of the cursor line that shows
     /// `offset`, or on the cursor line itself when it has no place.
-    fn start(view: &'a DocView, offset: usize) -> Self {
-        let row = view.spots(view.cursor);
+    fn start(view: &'a mut DocView, offset: usize) -> Self {
+        let index = view.global_cursor();
+        let row = view.spots(index);
         let at = row.iter().position(|spot| spot.unit.offset == offset);
         Walk {
             view,
-            index: view.cursor,
+            index,
             row,
             at: at.unwrap_or(0),
         }
@@ -283,18 +309,17 @@ impl<'a> Walk<'a> {
         if let Some(spot) = self.along(forward) {
             return Some(spot);
         }
-        let mut beyond = if forward {
-            self.index + 1..self.view.layout.lines.len()
-        } else {
-            0..self.index
-        };
+        let mut index = self.index;
         loop {
-            let index = if forward {
-                beyond.next()?
+            index = if forward {
+                index.checked_add(1)?
             } else {
-                beyond.next_back()?
+                index.checked_sub(1)?
             };
             let row = self.view.spots(index);
+            if row.is_empty() && self.view.lines_upto(index) <= index {
+                return None;
+            }
             if let Some(last) = row.len().checked_sub(1) {
                 self.at = if forward { 0 } else { last };
                 self.index = index;

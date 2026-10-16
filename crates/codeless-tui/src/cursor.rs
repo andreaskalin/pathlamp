@@ -82,8 +82,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 );
                 match p.col {
                     Some(col) => {
+                        let top = shown.global_top();
                         shown.place_column(line, from_one(col));
-                        shown.reveal_cursor(rows, 0);
+                        let cursor = shown.global_cursor();
+                        shown.reveal_at(top, cursor, rows, 0);
                     }
                     None => {
                         let top = shown.global_top();

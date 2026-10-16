@@ -28,14 +28,18 @@
 //! whole document (the last line, `G`, the widest line). It is kept
 //! until the width or the options change ([`DocView::lay_out`]).
 //!
-//! **The wide-window rule.** While the column cursor is on, a selection
-//! exists, the record view is on, hints are shown or a link is focused,
-//! the view lays out the whole document, as it did before windows: those
-//! features read the layout beyond the screen. A view without rows (the
-//! directory pane's, or the area's before a client is attached) is
-//! always whole. [`DocView::reconcile`] widens or narrows the window
-//! after every command and before every draw; turning the column cursor
-//! on or starting a selection widens it at once.
+//! **Beyond the window.** What reads the layout away from the screen
+//! slides the window first: the column cursor's motions as they walk
+//! over the lines ([`DocView::reach`]), a selection's free end put
+//! anywhere ([`DocView::hold_offset`]), a column placed on a line far
+//! away ([`DocView::locate`]). What only asks about an offset outside
+//! the window, the sticky column of a column cursor scrolled away from
+//! or the row a selection's anchor is on, is answered from that
+//! offset's top-level block laid out alone ([`DocView::aside`]), not
+//! from a wider window. So the window is bounded by the screen whatever
+//! the view is doing. A view without rows (the directory pane's, or the
+//! area's before a client is attached) lays out the whole document;
+//! [`DocView::reconcile`] narrows it to a window once it has rows.
 
 use std::ops::Range;
 
@@ -69,6 +73,11 @@ const SLACK: usize = 1;
 /// The fewest blocks the height pass measures at a time when it measures
 /// on to a line.
 const CHUNK: usize = 64;
+
+/// The most blocks [`DocView::aside`] keeps laid out: one for the column
+/// cursor's offset and one for a selection's anchor, and room for both
+/// ends of a selection.
+const ASIDE: usize = 4;
 
 /// What the height pass has measured: the first blocks of the document,
 /// in order.
@@ -109,19 +118,14 @@ pub(crate) fn fresh(
 }
 
 impl DocView {
-    /// Whether the wide-window rule holds: the view lays out the whole
-    /// document (see the module documentation).
+    /// Whether the view lays out the whole document: it has no rows to
+    /// lay out a window for (see the module documentation).
     pub(crate) fn wants_wide(&self) -> bool {
         self.rows.is_none()
-            || self.column.is_some()
-            || self.selection.is_some()
-            || self.record
-            || self.hints.is_some()
-            || self.focus.is_some()
     }
 
-    /// Lays out the whole document or a window, as the wide-window rule
-    /// says, keeping the top and the cursor on their lines.
+    /// Lays out the whole document while the view has no rows, else a
+    /// window, keeping the top and the cursor on their lines.
     pub(crate) fn reconcile(&mut self) {
         if self.wants_wide() {
             self.widen();
@@ -297,14 +301,96 @@ impl DocView {
     /// blocks on either side of it, which is where the layout lines that
     /// show the line are.
     fn hold_line(&mut self, line: usize, after: usize) {
+        let block = self.block_of_line(line);
+        self.hold_blocks(block.saturating_sub(1)..block.saturating_add(after));
+    }
+
+    /// Slides the window to hold the top-level blocks `blocks`, as far as
+    /// the document has them.
+    fn hold_blocks(&mut self, blocks: Range<usize>) {
         if !self.windowed {
             return;
         }
-        let block = self.block_of_line(line);
-        let blocks = block.saturating_sub(1)..block.saturating_add(after).min(self.blocks);
+        let blocks = blocks.start.min(self.blocks)..blocks.end.min(self.blocks);
         self.measure_to(blocks.end);
         let lines = self.measure.starts[blocks.start]..self.measure.starts[blocks.end];
         self.hold(lines, Some(blocks), false);
+    }
+
+    /// Slides the window to hold the block that holds source offset
+    /// `offset` and the block after it, so that the layout's position map
+    /// finds the cell of the offset as it does in the whole document: a
+    /// cell of that block, or the first of the next for an offset between
+    /// the two.
+    pub(crate) fn hold_offset(&mut self, offset: usize) {
+        let block = self.block_of_offset(offset);
+        self.hold_blocks(block..block.saturating_add(2));
+    }
+
+    /// The local index of global layout line `line`, sliding the window
+    /// first if it does not hold the line with a screen around it;
+    /// `None` for a line past the end of the document. The top and the
+    /// cursor stay on their global lines only where the new window
+    /// holds them: a caller reads them first and puts them back.
+    pub(crate) fn reach(&mut self, line: usize) -> Option<usize> {
+        if self.lines_upto(line) <= line {
+            return None;
+        }
+        self.hold(line..line + 1, None, false);
+        line.checked_sub(self.base)
+            .filter(|&local| local < self.layout.lines.len())
+    }
+
+    /// The top-level block that holds source offset `offset`: the last
+    /// that starts at it or before it, the first when none does.
+    pub(crate) fn block_of_offset(&self, offset: usize) -> usize {
+        self.block_offsets
+            .partition_point(|&start| start <= offset)
+            .saturating_sub(1)
+    }
+
+    /// The source offsets the window's blocks cover: from the first
+    /// block's start, or the text's start for the document's first block,
+    /// to the start of the block after the last, or past the text's end;
+    /// all of them for a view of the whole document.
+    pub(crate) fn window_offsets(&self) -> Range<usize> {
+        if self.whole() {
+            return 0..usize::MAX;
+        }
+        let start = (self.window.start > 0)
+            .then(|| self.block_offsets.get(self.window.start).copied())
+            .flatten();
+        let end = self.block_offsets.get(self.window.end).copied();
+        start.unwrap_or(0)..end.unwrap_or(usize::MAX)
+    }
+
+    /// Whether the layout holds the block that holds source offset
+    /// `offset`, so that what the position map says of it is what the
+    /// whole document's says.
+    pub(crate) fn holds_offset(&self, offset: usize) -> bool {
+        self.whole() || self.window.contains(&self.block_of_offset(offset))
+    }
+
+    /// `f` of the layout of the top-level block that holds source offset
+    /// `offset`, laid out alone at the layout's width and options, with
+    /// that layout's line indices: for what is asked about an offset the
+    /// window does not hold ([`DocView::holds_offset`]). The last few
+    /// blocks laid out so are kept until the view is laid out again.
+    /// `None` without a document.
+    pub(crate) fn aside<R>(&self, offset: usize, f: impl FnOnce(&Layout) -> R) -> Option<R> {
+        let block = self.block_of_offset(offset);
+        let mut kept = self.aside.borrow_mut();
+        if let Some(at) = kept.iter().position(|(held, _)| *held == block) {
+            return Some(f(&kept[at].1));
+        }
+        let window_layout = self.window_layout.as_ref()?;
+        let options = self.layout_options();
+        let layout = window_layout(self.text_width, &options, block..block + 1, None);
+        if kept.len() >= ASIDE {
+            kept.remove(0);
+        }
+        kept.push((block, layout));
+        kept.last().map(|(_, layout)| f(layout))
     }
 
     /// The global layout line that shows source line `line`, as
