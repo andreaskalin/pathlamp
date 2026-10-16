@@ -27,6 +27,7 @@
 //! is that with room to spare, and still a few hundred blocks against
 //! the 100 000 of the large document.
 
+mod column;
 mod first_frame;
 mod jumps;
 #[allow(dead_code, unused_imports, clippy::all)]
@@ -73,6 +74,21 @@ fn large() -> PathBuf {
         temp_file("large.txt", &text)
     })
     .clone()
+}
+
+/// The offset in bytes of the start of source line `line` (from 1) in
+/// the large document's text; one past the last line, the text's end
+/// and a line break.
+fn line_start(line: usize) -> usize {
+    static STARTS: OnceLock<Vec<usize>> = OnceLock::new();
+    let starts = STARTS.get_or_init(|| {
+        let mut starts = vec![0];
+        for n in 1..=LINES {
+            starts.push(starts[n - 1] + text_of(n).len() + 1);
+        }
+        starts
+    });
+    starts[line - 1]
 }
 
 /// The most blocks a window may hold per row of the screen; see the
@@ -179,6 +195,30 @@ fn feed(event_loop: &mut EventLoop, keys: &str) -> Vec<Value> {
 /// The cursor's source line, as `view.info` tells it.
 fn cursor_line(event_loop: &mut EventLoop) -> Option<u64> {
     ok(event_loop, "view.info", json!({}))["cursor"].as_u64()
+}
+
+/// Asserts that the area's window is within the bound of a screen
+/// `height` rows high and, in a `text` document (whose blocks are its
+/// source lines), holds the block of the cursor's source line.
+fn assert_bounded(event_loop: &mut EventLoop, height: u16, what: &str) {
+    let view = event_loop.view_mut().area();
+    let window = view.window();
+    assert!(
+        window.len() <= window_bound(height),
+        "{what}: the window {window:?} holds at most {} blocks",
+        window_bound(height)
+    );
+    if let Some(line) = view.cursor_source_line().filter(|_| view.source) {
+        assert!(
+            window.contains(&(line - 1)),
+            "{what}: the window {window:?} holds the cursor's line {line}"
+        );
+    }
+}
+
+/// The blocks laid out in the runs since the last [`Runs::take`].
+fn laid_out(runs: &Runs) -> usize {
+    runs.take().iter().map(ExactSizeIterator::len).sum()
 }
 
 /// The screen as text, one string per row.
