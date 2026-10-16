@@ -816,7 +816,12 @@ markdown heading, else by its line number (the last line when the
 file got shorter). The view moves with it, and stays on the same
 section: the code blocks you wrapped or scrolled keep their mode, the
 cursor mode stays on at the place found again, a selection ends, and
-an open prompt stays open. The status line says `reloaded`, and
+an open prompt stays open. A search being typed goes on in the new
+text: Escape returns to the place it began at, found again, and Enter
+goes to the match in the new text. Escape from the command prompt
+returns to the place found again; if you scrolled with the wheel while
+the prompt was open, you are back at that place too, since the viewer
+cannot find a position of its own again. The status line says `reloaded`, and
 `reloaded; place found by heading` or `by line` when the text of the
 place was not found and the cursor may have moved. A file that was
 deleted stays shown as it was, with no message, and is reloaded when it

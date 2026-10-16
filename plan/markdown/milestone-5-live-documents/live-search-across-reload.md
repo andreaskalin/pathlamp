@@ -112,3 +112,29 @@ search's start and the prompt's origin were left out.
 * **Points:** 3.
 * **Split roles:** no: a command and the prompt; not the main loop,
   not sanitising, not layout.
+
+## As built
+
+* `Open::reload` (`commands/open.rs`) takes the live search when its
+  start is in the reloaded document, re-anchors `start` with
+  `re_anchor_location`, and starts a new `codeless_search::Session` on
+  the new text with the session's last valid query and direction from
+  the re-anchored start offset (`research`). `codeless-search` gained
+  nothing; a new `Session::start` is the "restart of the same shape".
+  The current match is thus `first_from` the re-anchored start, which
+  is what the old session held (its origin is always the start), and
+  `wrapped` is computed afresh. The highlights are set to the new
+  matches at once. A search in another document is left alone.
+* Client: `prompt::reanchor_origin`, called by `reload::refresh` when
+  the current document was reloaded, replaces the open command
+  prompt's origin position by the position the view shows (after
+  `follow`). A search prompt needed nothing: `search::open` already
+  records no origin, and `search.abort` restores the re-anchored start
+  in core; the refinement's "drop the position" was already so.
+* The wheel limit is stated in `docs/configuration.md` ("Files that
+  change").
+* Tests: five cases and one property test in
+  `crates/codeless-core/tests/reload.rs`; three frames in
+  `crates/codeless-tui/tests/reload_viewer.rs`. The search-prompt frames
+  went green with the core change alone; the command-prompt one needed
+  the client change.
