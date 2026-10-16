@@ -464,6 +464,9 @@ proptest! {
         let dir = directory();
         let mut on = viewing_in(&dir, "doc.md", &text, width, true).0;
         let mut off = viewing_in(&dir, "doc.md", &text, width, false).0;
+        // Longer than the file watcher's debounce: whatever change it saw
+        // is delivered before the views turn, as on a loaded machine.
+        std::thread::sleep(std::time::Duration::from_millis(300));
         for view in [&mut on, &mut off] {
             scroll(view, 1);
             scroll(view, -1);
