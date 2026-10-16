@@ -262,3 +262,40 @@ fn a_document_shown_again_after_back_shows_its_links_in_its_first_frame_with_no_
     // markdown; a second job for `notes.md` would make three.
     assert_eq!(f.jobs(), 2, "no second job for notes.md");
 }
+
+/// The job may be collected in the turns of a dispatch made before the
+/// wait (`job.list` collects): the wait counts the `doc.finished`
+/// already received and turns no more, since no other event may ever
+/// come. A command queued before the wait is the witness: the wait
+/// must leave it unanswered.
+#[test]
+fn a_job_collected_before_the_wait_is_counted_without_turning_again() {
+    let mut f = fixture();
+    loop {
+        let jobs = ok(&mut f.view, "job.list", json!({}));
+        let detecting: Vec<&Value> = jobs["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|job| job["command"] == COMMAND)
+            .collect();
+        if !detecting.is_empty() && detecting.iter().all(|job| job["state"] != "running") {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    let (reply, witness) = mpsc::channel();
+    f.view
+        .sender()
+        .send(Event::Command {
+            method: "job.list".into(),
+            params: json!({}),
+            reply: Some(reply),
+        })
+        .unwrap();
+    assert_eq!(f.until_job_collected()["result"]["links"], 1);
+    assert!(
+        witness.try_recv().is_err(),
+        "the wait turned the loop again"
+    );
+}
