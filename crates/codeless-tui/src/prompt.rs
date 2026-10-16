@@ -639,6 +639,26 @@ pub(crate) fn leaves_cursor_mode(session: &mut Session) -> bool {
         .is_some_and(|prompt| prompt.open && prompt.kind != PromptKind::Search)
 }
 
+/// A reload moved the place the view shows: the command prompt that is
+/// open gives back, on `prompt.abort`, the place the view shows now
+/// (the re-anchored one, since the prompt does not move the view), not
+/// the position of the old revision. A search prompt records none: its
+/// session holds the re-anchored start. The reader who scrolled while
+/// the prompt was open is back at the re-anchored place too; the client
+/// cannot re-anchor a position of its own.
+pub(crate) fn reanchor_origin(session: &mut Session) {
+    let position = session
+        .state_mut::<ViewState>()
+        .and_then(|view| view.active().position());
+    if let Some(origin) = session
+        .state_mut::<PromptState>()
+        .filter(|prompt| prompt.open && prompt.kind == PromptKind::Command)
+        .and_then(|prompt| prompt.origin.as_mut())
+    {
+        origin.position = position;
+    }
+}
+
 /// Whether a search was accepted since this was last asked.
 pub(crate) fn take_searched(session: &mut Session) -> bool {
     session

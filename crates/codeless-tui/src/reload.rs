@@ -64,6 +64,7 @@ pub(crate) fn refresh(session: &mut Session) {
     if !events.iter().any(|event| event.data["path"] == path) {
         return;
     }
+    crate::prompt::reanchor_origin(session);
     let message = match found_by(session) {
         Some(how) => format!("reloaded; place found by {how}"),
         None => "reloaded".to_owned(),
