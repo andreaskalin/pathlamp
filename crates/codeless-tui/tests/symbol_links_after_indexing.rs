@@ -148,8 +148,10 @@ impl Fixture {
     }
 
     /// Turns the loop until the next job of the command has been
-    /// collected, and returns its `doc.finished` data. Nothing is
-    /// sent but a watchdog that fails the test after ten seconds.
+    /// collected, and returns its `doc.finished` data. One received
+    /// already counts: the job may be collected in the turns of a
+    /// dispatch before the wait. Nothing is sent but a watchdog that
+    /// fails the test after ten seconds.
     fn until_job_collected(&mut self) -> Value {
         let watchdog = self.view.sender();
         std::thread::spawn(move || {
@@ -162,7 +164,6 @@ impl Fixture {
         });
         let started = std::time::Instant::now();
         loop {
-            self.view.turn().unwrap();
             while let Ok(event) = self.finished.try_recv() {
                 if event.data["command"] == COMMAND {
                     return event.data;
@@ -172,6 +173,7 @@ impl Fixture {
                 started.elapsed() < Duration::from_secs(9),
                 "no further {COMMAND} job was collected: the viewer never asked for the links again"
             );
+            self.view.turn().unwrap();
         }
     }
 

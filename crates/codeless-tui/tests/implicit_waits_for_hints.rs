@@ -100,7 +100,6 @@ impl Fixture {
             });
         });
         loop {
-            self.view.turn().unwrap();
             while let Ok(event) = self.finished.try_recv() {
                 if event.data["command"] == "doc.implicit_links" {
                     return;
@@ -110,6 +109,7 @@ impl Fixture {
                 started.elapsed() < Duration::from_secs(9),
                 "no job collected"
             );
+            self.view.turn().unwrap();
         }
     }
 
