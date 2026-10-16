@@ -124,7 +124,7 @@ fn document() -> impl Strategy<Value = String> {
 
 /// A client of the oracle, today's view, of `size` showing the file at
 /// `path`; the first frame is drawn.
-fn oracle_viewing(path: &std::path::Path, size: Size) -> oracle::EventLoop {
+pub(super) fn oracle_viewing(path: &std::path::Path, size: Size) -> oracle::EventLoop {
     use oracle::Viewing as _;
     let session = codeless_core::Session::with_extensions(&[oracle::register]);
     let size = oracle::Size {
@@ -140,7 +140,7 @@ fn oracle_viewing(path: &std::path::Path, size: Size) -> oracle::EventLoop {
 }
 
 /// [`dispatch`] to the oracle's client.
-fn oracle_dispatch(
+pub(super) fn oracle_dispatch(
     event_loop: &mut oracle::EventLoop,
     method: &str,
     params: Value,

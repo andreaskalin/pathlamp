@@ -30,10 +30,12 @@
 mod column;
 mod first_frame;
 mod jumps;
+mod links;
 mod mouse;
 #[allow(dead_code, unused_imports, clippy::all)]
 mod oracle;
 mod property;
+mod record;
 mod scrolling;
 mod selection;
 
