@@ -47,8 +47,22 @@ enum Step {
     /// `nav.forward`.
     Forward,
     /// `view.column enabled=`: the column cursor on or off. Only
-    /// [`whole_numbers_agree_with_the_whole_document_view`] takes it.
+    /// [`whole_numbers_agree_with_the_whole_document_view`] and
+    /// [`cursor_and_selection_steps_land_where_the_whole_document_view_lands`]
+    /// take it, and the steps below only the latter.
     Column(bool),
+    /// `view.cursor line= col=`: the column cursor placed on the line an
+    /// index picks, at a column from 1.
+    CursorCol(Index, u16),
+    /// A key, as typed (`keys.feed`): in the cursor mode a motion of the
+    /// column cursor, and with a selection started one that extends it.
+    Key(&'static str),
+    /// `sel.start mode=char`, or `mode=line` when false.
+    SelStart(bool),
+    /// `sel.yank target=selection`.
+    Yank,
+    /// `sel.clear`.
+    SelClear,
 }
 
 impl Step {
@@ -81,6 +95,16 @@ impl Step {
             Step::Back => ("nav.back", json!({})),
             Step::Forward => ("nav.forward", json!({})),
             Step::Column(enabled) => ("view.column", json!({"enabled": enabled})),
+            Step::CursorCol(index, col) => {
+                ("view.cursor", json!({"line": pick(index), "col": col}))
+            }
+            Step::Key(key) => ("keys.feed", json!({"keys": key})),
+            Step::SelStart(chars) => (
+                "sel.start",
+                json!({"mode": if *chars { "char" } else { "line" }}),
+            ),
+            Step::Yank => ("sel.yank", json!({"target": "selection"})),
+            Step::SelClear => ("sel.clear", json!({})),
         }
     }
 }
@@ -123,10 +147,11 @@ fn document() -> impl Strategy<Value = String> {
 }
 
 /// A client of the oracle, today's view, of `size` showing the file at
-/// `path`; the first frame is drawn.
+/// `path`; the first frame is drawn. Its `clip.copy` is the stand-in
+/// [`super::clip_copy`], as the windowed view's is.
 pub(super) fn oracle_viewing(path: &std::path::Path, size: Size) -> oracle::EventLoop {
     use oracle::Viewing as _;
-    let session = codeless_core::Session::with_extensions(&[oracle::register]);
+    let session = codeless_core::Session::with_extensions(&[oracle::register, super::clip_copy]);
     let size = oracle::Size {
         width: size.width,
         height: size.height,
@@ -284,9 +309,7 @@ proptest! {
 // ---------------------------------------------------------------------
 
 /// The steps of the property above, and the column cursor turned on or
-/// off: with it on, the window is the whole document (the wide-window
-/// rule), so the steps cross from a narrow window to a wide one and
-/// back.
+/// off: the window stays within the bound either way.
 fn indexed_step() -> impl Strategy<Value = Step> {
     prop_oneof![
         9 => step(),
@@ -300,47 +323,19 @@ fn comparable(result: Result<Value, Value>) -> Result<Value, Value> {
     result.map_err(|error| error["code"].clone())
 }
 
-/// Whether the wide-window rule makes the area's window the whole
-/// document: the column cursor is on, a selection exists, the record
-/// view is on, hints are shown or a link is focused.
-fn wide(view: &crate::view::DocView) -> bool {
-    view.column.is_some()
-        || view.selection.is_some()
-        || view.record
-        || view.hints.is_some()
-        || view.focus.is_some()
-}
-
-/// Checks the area's window after `step` against the wide-window rule:
-/// while it applies the window is every block, the oracle's whole
-/// layout; otherwise it is no larger than the bound.
-fn check_rule(
-    windowed: &mut EventLoop,
-    whole: &mut oracle::EventLoop,
-    height: u16,
-    step: &str,
-) -> Result<(), TestCaseError> {
-    use oracle::Viewing as _;
-    let all = whole.view_mut().active().layout.lines.len();
-    let view = windowed.view_mut().area();
-    let window = view.window();
-    if wide(view) {
-        prop_assert_eq!(window.start, 0, "{}: a wide window starts at the top", step);
-        prop_assert_eq!(
-            view.layout.lines.len(),
-            all,
-            "{}: a wide window holds the whole layout",
-            step
-        );
-    } else {
-        prop_assert!(
-            window.len() <= window_bound(height),
-            "{}: the window {:?} holds at most {} blocks",
-            step,
-            window,
-            window_bound(height)
-        );
-    }
+/// Checks the area's window after `step`: no larger than the bound,
+/// whatever the view is doing. There is no wide-window rule: the column
+/// cursor, a selection, the record view, hints and a focused link keep a
+/// window too.
+fn check_rule(windowed: &mut EventLoop, height: u16, step: &str) -> Result<(), TestCaseError> {
+    let window = windowed.view_mut().area().window();
+    prop_assert!(
+        window.len() <= window_bound(height),
+        "{}: the window {:?} holds at most {} blocks",
+        step,
+        window,
+        window_bound(height)
+    );
     Ok(())
 }
 
@@ -370,7 +365,7 @@ proptest! {
             comparable(oracle_dispatch(&mut whole, "view.info", info.clone())),
             "view.info of the first frame"
         );
-        check_rule(&mut windowed, &mut whole, height, "the first frame")?;
+        check_rule(&mut windowed, height, "the first frame")?;
         for (i, step) in steps.iter().enumerate() {
             let (method, params) = step.command(lines);
             let what = format!("step {i}: {method} {params}");
@@ -392,7 +387,91 @@ proptest! {
                 "{}: view.cursor",
                 what
             );
-            check_rule(&mut windowed, &mut whole, height, &what)?;
+            check_rule(&mut windowed, height, &what)?;
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
+// ---------------------------------------------------------------------
+// viewport-layout-cursor: the column cursor and the selection.
+// ---------------------------------------------------------------------
+
+/// The keys of the cursor mode's motions (`docs/decisions.md`, P45 and
+/// P48): outside the mode they are the pager's keys, as typed.
+const KEYS: [&str; 9] = ["j", "k", "w", "b", "e", "h", "l", "0", "$"];
+
+/// The steps of the first property, and the column cursor's and the
+/// selection's: `view.column`, `view.cursor col=`, the column motions by
+/// key, `sel.start`, the motions that extend it, `sel.yank` and
+/// `sel.clear`.
+fn cursor_step() -> impl Strategy<Value = Step> {
+    prop_oneof![
+        4 => step(),
+        2 => any::<bool>().prop_map(Step::Column),
+        2 => (any::<Index>(), 1u16..=120).prop_map(|(index, col)| Step::CursorCol(index, col)),
+        8 => proptest::sample::select(KEYS.to_vec()).prop_map(Step::Key),
+        2 => any::<bool>().prop_map(Step::SelStart),
+        1 => Just(Step::Yank),
+        1 => Just(Step::SelClear),
+    ]
+}
+
+proptest! {
+    #![proptest_config(config())]
+
+    /// With the column cursor and the selection in play, every step
+    /// lands where the oracle, which lays out the whole document, lands:
+    /// the step's result (a key's commands and theirs), the cursor's and
+    /// the top line's source line, `view.cursor` (its `col` and `offset`
+    /// with the column cursor on), the selection (`sel.get`'s range and
+    /// text) and the text a yank copies agree after every step; and the
+    /// window holds the cursor, is what the layout holds and is within
+    /// the bound in every state.
+    #[test]
+    fn cursor_and_selection_steps_land_where_the_whole_document_view_lands(
+        text in document(),
+        width in 20u16..=80,
+        height in 8u16..=30,
+        steps in proptest::collection::vec(cursor_step(), 1..=30),
+    ) {
+        let lines = text.split('\n').count();
+        let path = temp_file("cursor.txt", &text);
+        let size = Size { width, height };
+        let (mut windowed, _) = viewing(&path, size, false);
+        let mut whole = oracle_viewing(&path, size);
+        let _ = super::copied();
+        let none = json!({});
+        check_window(&mut windowed, height, "the first frame")?;
+        for (i, step) in steps.iter().enumerate() {
+            let (method, params) = step.command(lines);
+            let what = format!("step {i}: {method} {params}");
+            let got = comparable(dispatch(&mut windowed, method, params.clone()));
+            let got_copied = super::copied();
+            let want = comparable(oracle_dispatch(&mut whole, method, params));
+            let want_copied = super::copied();
+            prop_assert_eq!(got, want, "{}: the result", what);
+            prop_assert!(
+                got_copied == want_copied,
+                "{}: the text copied, {:?} bytes against {:?}",
+                what,
+                got_copied.iter().map(String::len).collect::<Vec<_>>(),
+                want_copied.iter().map(String::len).collect::<Vec<_>>()
+            );
+            prop_assert_eq!(place(&mut windowed), oracle_place(&mut whole), "{}", what);
+            prop_assert_eq!(
+                comparable(dispatch(&mut windowed, "view.cursor", none.clone())),
+                comparable(oracle_dispatch(&mut whole, "view.cursor", none.clone())),
+                "{}: view.cursor",
+                what
+            );
+            prop_assert_eq!(
+                comparable(dispatch(&mut windowed, "sel.get", none.clone())),
+                comparable(oracle_dispatch(&mut whole, "sel.get", none.clone())),
+                "{}: sel.get",
+                what
+            );
+            check_window(&mut windowed, height, &what)?;
         }
         let _ = std::fs::remove_file(&path);
     }

@@ -15,7 +15,16 @@
 //!   scrolling from the top to the bottom and back lays out each block
 //!   once while it stays in the window.
 //! * `property`: any document of `line` blocks and any motions and
-//!   jumps land where the view of today lands, kept whole in `oracle`.
+//!   jumps land where the view of today lands, kept whole in `oracle`;
+//!   so do the column cursor, its motions by key and the selection
+//!   (viewport-layout-cursor), with the window bounded in every state.
+//! * `column`, `selection`, `mouse` (viewport-layout-cursor): the column
+//!   cursor and its motions, a selection from the top of the large
+//!   document to its bottom and its yank, and clicks and drags far down
+//!   it, each on a window.
+//! * `links`, `record` (viewport-layout-cursor): hints, the link focus,
+//!   the TOC pane and the record view in a long markdown document, on a
+//!   window.
 //!
 //! **The bound** on the window is [`WINDOW_PER_ROW`] blocks per row of
 //! the screen. The window covers at least two screens above the top line
