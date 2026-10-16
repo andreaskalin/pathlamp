@@ -1,0 +1,15 @@
+[1mdiff --git a/greet.rs b/greet.rs[m
+[1mindex 57d0c8c..c65aa93 100644[m
+[1m--- a/greet.rs[m
+[1m+++ b/greet.rs[m
+[36m@@ -1,7 +1,7 @@[m
+[31m-fn greet() {[m
+[31m-    println!("hello");[m
+[32m+[m[32mfn greet(name: &str) {[m
+[32m+[m[32m    println!("hello, {name}");[m
+ }[m
+ [m
+ fn main() {[m
+[31m-    greet();[m
+[32m+[m[32m    greet("world");[m
+ }[m

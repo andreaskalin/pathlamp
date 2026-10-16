@@ -18,12 +18,14 @@
 //! terminator, as for a `text` document; the terminators lie between the
 //! ranges.
 
+mod ansi;
 mod detect;
 mod table;
 
 use codeless_model::{Document, DocumentKind, Span, SpanKind};
 use codeless_text::TextStore;
 
+pub use ansi::{has_sgr, parse_ansi};
 pub use detect::{detect_language, is_source};
 pub use table::{is_table, parse_table};
 

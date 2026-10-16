@@ -61,6 +61,7 @@ them to a terminal; inspect with `od -c` or `xxd`.
 | code/symbols.jl | symbols from scopes | Julia: a module, a constant, an abstract type, a struct, two functions and a macro; the comment header lists the definitions the scope rules find, and what they cannot | Synthetic, this project | MIT |
 | code/symbols.sh | symbols from scopes | Shell: three functions in both spellings, and calls; the comment header lists the definitions | Synthetic, this project | MIT |
 | code/symbols.toml | symbols from scopes | TOML: three tables, one dotted, and an array of tables; the comment header lists the sections | Synthetic, this project | MIT |
+| ansi/git-diff.txt | coloured input | `git diff --color=always` of a two-function Rust file on a small repository, git's default colours: bold headers (`ESC[1m`), a cyan hunk header (`ESC[36m`), red removed and green added lines (`ESC[31m`, `ESC[32m`), each line ended by `ESC[m` | Generated, this project | MIT |
 
 ## Notes
 

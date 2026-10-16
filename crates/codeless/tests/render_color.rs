@@ -313,3 +313,51 @@ fn blocks_past_the_event_queue_bound_are_highlighted_like_the_first() {
     );
     assert_eq!(line_of(BLOCKS - 1), first);
 }
+
+// Coloured input (P58): `git diff --color | codeless -`.
+
+const GIT_DIFF: &[u8] = include_bytes!("../../../fixtures/ansi/git-diff.txt");
+
+/// `codeless ARGS` with `stdin` piped in, as `codeless` does it.
+fn codeless_piped(env: &[(&str, &str)], args: &[&str], stdin: &[u8]) -> Output {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_codeless"))
+        .args(args)
+        .current_dir(repo_root())
+        .env_clear()
+        .env("XDG_CONFIG_HOME", repo_root().join("target/no-config"))
+        .env("LANG", "C.UTF-8")
+        .envs(env.iter().copied())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(stdin).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    output
+}
+
+#[test]
+fn piped_coloured_input_parses_to_spans_with_its_colours() {
+    let output = codeless_piped(&[], &["run", "doc.parse", "path=-"], GIT_DIFF);
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let document = &result["document"];
+    assert_eq!(document["kind"], "text");
+    let removed = &document["blocks"][5]["spans"][0];
+    assert_eq!(removed["text"], "-fn greet() {", "{document}");
+    assert_eq!(removed["style"]["fg"], "red");
+    let header = &document["blocks"][0]["spans"][0];
+    assert_eq!(header["style"]["bold"], true, "{document}");
+}
+
+#[test]
+fn piped_coloured_input_gives_doc_text_sanitised() {
+    let output = codeless_piped(&[], &["run", "doc.text", "path=-"], GIT_DIFF);
+    assert!(!output.stdout.contains(&0x1b), "{output:?}");
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let text = result["text"].as_str().unwrap();
+    assert!(text.contains("^[[31m-fn greet() {^[[m"), "{text:?}");
+}
