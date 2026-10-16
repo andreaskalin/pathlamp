@@ -157,8 +157,15 @@ named here.
 
 * **The rule is gone.** `DocView::wants_wide` is `rows.is_none()`: only
   a view without rows (the directory pane's, the area's before a client
-  attaches) lays out the whole document. `reconcile` and `widen` stay
-  for that case; nothing else calls `widen`.
+  attaches) lays out the whole document, and `lay_out` decides that.
+  `reconcile` and `widen` (called after every command and before every
+  frame) could no longer act, since `attach` gives the area its rows
+  before it is laid out; they are removed with their callers in
+  `front_end.rs`. Half 1's `window.rs` unit test
+  `a_window_of_markdown_moves_as_the_whole_document` keeps its
+  whole-document view by clearing the rows and laying the view out
+  again; `a_reweave_keeps_a_focused_link_screens_away` lost its
+  `reconcile` calls, which were no-ops.
 * **Beyond the window** (`window.rs`). Three ways, chosen by what is
   asked:
   * *A motion that walks* slides the window as it goes:
@@ -227,3 +234,13 @@ named here.
   free end was scrolled far away puts the cursor there without moving
   the top, as before; the window then holds the cursor, not the old
   screen.
+  * A column motion with a large count (`9999j`, `500w` with the column
+    cursor on, or a `w` or `b` that runs to the end of the document and
+    finds nothing) slides the window line by line within one command,
+    so on the 100 000-line fixture it can take longer than a frame. It
+    is no regression: before this story the column cursor laid out the
+    whole document. A follow-up candidate: jump the window by the
+    height pass for long walks.
+  * `reweave` keeps the focus on a link id the new document still
+    has, even when no run of that link is drawn anywhere; before, the
+    focus was cleared in that case.
