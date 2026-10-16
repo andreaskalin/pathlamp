@@ -117,7 +117,8 @@ fn visible(d: &Document) -> Vec<String> {
 /// `line` blocks `Document::from_text` gives, and spans that are `text`
 /// leaves over stretches of their line, in order, without overlap, each
 /// span's text the source it covers, with no ESC in it, and the
-/// positions of its range those of the text store.
+/// positions of its range those of the text store. A span is empty only
+/// as the one span of a line that shows nothing.
 fn check_structure(d: &Document) {
     let plain = Document::from_text(d.path.clone(), d.text.clone());
     assert_eq!(d.kind, DocumentKind::Text);
@@ -134,7 +135,10 @@ fn check_structure(d: &Document) {
             assert!(span.children.is_empty() && span.link.is_none(), "{span:?}");
             assert!(start >= at, "spans in order, not overlapping: {span:?}");
             assert!(end <= block.source.end.offset, "{span:?} past {block:?}");
-            assert!(start < end, "an empty span: {span:?}");
+            assert!(
+                start < end || block.spans.len() == 1,
+                "an empty span beside others: {span:?}"
+            );
             assert_eq!(span.text, text[start..end], "{span:?}");
             assert!(!span.text.contains('\x1b'), "ESC in a span: {span:?}");
             assert_eq!(span.source.start, d.text.offset_to_pos(start).unwrap());
@@ -395,9 +399,12 @@ fn the_style_in_force_carries_over_a_line_ending() {
 }
 
 #[test]
-fn a_line_with_only_sequences_has_no_span() {
+fn a_line_with_only_sequences_shows_nothing() {
+    // It may hold one empty span, which tells layout that the line is
+    // not plain text to be shown as its source.
     let d = doc(b"\x1b[31m\x1b[0m\nx\n");
-    assert!(d.blocks[0].spans.is_empty());
+    check_structure(&d);
+    assert!(d.blocks[0].spans.iter().all(|s| s.text.is_empty()));
     assert_eq!(visible(&d), ["", "x"]);
 }
 

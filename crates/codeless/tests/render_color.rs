@@ -391,3 +391,10 @@ fn render_always_of_sequences_other_than_sgr_writes_sgr_alone() {
         assert!(!text.contains(payload), "{payload:?} in {text:?}");
     }
 }
+
+#[test]
+fn a_line_of_sequences_alone_renders_as_an_empty_line() {
+    let input = b"\x1b[1mx\x1b[0m\n\x1b[2K\x1b[0m\ny\n";
+    let output = codeless_piped(&[], &["render", "-", "--color=never"], input);
+    assert_eq!(stdout(&output), "x\n\ny\n");
+}
