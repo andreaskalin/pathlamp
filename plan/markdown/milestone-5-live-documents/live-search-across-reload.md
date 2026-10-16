@@ -68,26 +68,26 @@ search's start and the prompt's origin were left out.
 
 ## Acceptance criteria
 
-- [ ] With `search.start` done at line 40 of a 200-line file and the
+- [x] With `search.start` done at line 40 of a 200-line file and the
       file rewritten with 20 lines inserted above, `doc.reload` then
       `search.abort` leaves the cursor on the text of old line 40 (now
       line 60), with `view.top_line` moved by the same 20 lines.
-- [ ] The same, then `search.accept`: the cursor is on the match in the
+- [x] The same, then `search.accept`: the cursor is on the match in the
       new text (the old match's text, 20 lines down), and the history
       entry below it is the re-anchored start.
-- [ ] After the reload, `search.matches` are offsets in the new text
+- [x] After the reload, `search.matches` are offsets in the new text
       (every one holds the pattern), and `search.next` from the
       re-anchored place finds the next of them; a pattern the new text
       no longer holds leaves no current match and `search.accept` says
       `search.no_match`.
-- [ ] On the virtual client, with the search prompt open across a
+- [x] On the virtual client, with the search prompt open across a
       posted `doc.reload`, Escape shows the frame of the re-anchored
       start (the same text at the same row as before the reload), and
       Enter the frame of the re-anchored match.
-- [ ] With the command prompt open across a posted `doc.reload`,
+- [x] With the command prompt open across a posted `doc.reload`,
       Escape leaves the view on the re-anchored place, not on the old
       line number.
-- [ ] Property test (`codeless-core`): for any text, any pattern that
+- [x] Property test (`codeless-core`): for any text, any pattern that
       occurs in it, any start offset and any edit that leaves the
       start's line and its 64 bytes of context untouched, after
       `doc.reload` the live search's start is on the same text and

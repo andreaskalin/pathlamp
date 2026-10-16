@@ -55,24 +55,24 @@ plumbing.
 
 ## Acceptance criteria
 
-- [ ] In a served session, `doc.open path=-` with a producer that has
+- [x] In a served session, `doc.open path=-` with a producer that has
       written one line and not closed returns within the debounce
       window with a document of that line, and `view.render` shows it
       before the producer closes (the test's producer is a pipe the
       test writes to, never a sleeping command).
-- [ ] Writing more lines produces `doc.reloaded` events with
+- [x] Writing more lines produces `doc.reloaded` events with
       increasing revisions, and `doc.blocks` grows; three writes
       within the window produce one event.
-- [ ] A chunk cut inside a multi-byte character gives no U+FFFD when
+- [x] A chunk cut inside a multi-byte character gives no U+FFFD when
       the rest of the character arrives in the next chunk.
-- [ ] A reader scrolled to a line in the middle stays on that line's
+- [x] A reader scrolled to a line in the middle stays on that line's
       text while lines arrive after it (and before it: a producer that
       rewrites nothing cannot insert above, so the test only checks
       appends); `nav.history` is unchanged.
-- [ ] Closing the producer ends the stream and `doc.info` reports the
+- [x] Closing the producer ends the stream and `doc.info` reports the
       last revision; `session.close` returns while a producer is still
       open (the reader thread does not hold the loop).
-- [ ] Under `codeless run`, `doc.parse path=-` still reads to EOF and
+- [x] Under `codeless run`, `doc.parse path=-` still reads to EOF and
       returns the whole document.
 
 ## Execution notes
@@ -125,3 +125,16 @@ plumbing.
   an empty document at first (a `text` document until text arrives,
   then the kind is found once); a stream that starts like prose and
   turns out to be markdown stays `text`.
+* Verified by the orchestrator (2026-10-16), rebased on
+  live-search-across-reload: red check 5 of 5 with it, `cargo xtask
+  ci` passed. Mutants: 52 tested, 39 caught, 12 unviable, 1 missed and
+  equivalent (`<` to `<=` in `complete_prefix_len`: an invalid tail as
+  long as its lead byte asks for would be a valid character; checked
+  by brute force over all inputs to 6 bytes of 16 chosen bytes). The
+  test's `ctl` now reads the answer while it waits (an answer over the
+  pipe's 64 KiB blocked it). Stress: 7 of 10, every failure a watcher
+  test (`codeless/tests/reload.rs`, `codeless-core/tests/
+  reload_watch.rs`) timing out while the machine's inotify watches
+  were exhausted (524 229 of 524 288, two codegraph servers of another
+  project); the same tests failed on a branch without this story at
+  the same time and passed on this one.

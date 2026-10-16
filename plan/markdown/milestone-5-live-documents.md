@@ -49,9 +49,9 @@ order:
 * [x] [Keeping the place](milestone-5-live-documents/re-anchor.md) — 5 pts
 * [x] [Reload in the viewer](milestone-5-live-documents/reload-in-the-viewer.md) — 2 pts
 * [x] [Documents from a pipe](milestone-5-live-documents/stdin-input.md) — 3 pts
-* [ ] [A pipe that is still being written](milestone-5-live-documents/stdin-streaming.md) — 3 pts
+* [x] [A pipe that is still being written](milestone-5-live-documents/stdin-streaming.md) — 3 pts
 * [ ] [The stage that found the place, reported by core](milestone-5-live-documents/reload-stage.md) — 2 pts ⚠️
-* [ ] [A live search across a reload](milestone-5-live-documents/live-search-across-reload.md) — 3 pts
+* [x] [A live search across a reload](milestone-5-live-documents/live-search-across-reload.md) — 3 pts
 * [x] [Large files: a compact layout](milestone-5-live-documents/large-files.md) — 5 pts
 * [ ] [Laying out only what is near the view](milestone-5-live-documents/viewport-layout.md) — 8 pts
 * [ ] [The column cursor, selection, mouse, hints, TOC and record view on the window](milestone-5-live-documents/viewport-layout-cursor.md) — 5 pts
