@@ -157,3 +157,20 @@ fn markdown_and_tables_are_decided_before_colour() {
     let document = parse(&temp_file("data.csv", b"a,b\n\x1b[31m1\x1b[0m,2\n"));
     assert_eq!(document["kind"], "table");
 }
+
+// Criterion 2.
+
+#[test]
+fn doc_parse_skips_the_sequences_that_are_not_sgr() {
+    let bytes: &[u8] = b"\x1b[32mok\x1b[0m \x1b[2K\x1b]0;evil title\x07done\x1b[1G\n";
+    let document = parse(&temp_file("progress.log", bytes));
+    assert_eq!(document["kind"], "text");
+    assert_eq!(
+        spans(&document, 1),
+        [
+            span("ok", Some("green"), false),
+            span(" ", None, false),
+            span("done", None, false)
+        ]
+    );
+}

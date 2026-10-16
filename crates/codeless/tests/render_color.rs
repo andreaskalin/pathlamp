@@ -361,3 +361,33 @@ fn piped_coloured_input_gives_doc_text_sanitised() {
     let text = result["text"].as_str().unwrap();
     assert!(text.contains("^[[31m-fn greet() {^[[m"), "{text:?}");
 }
+
+/// Coloured output with every kind of sequence that is not SGR in it,
+/// each between two letters: CSI (erase, cursor position, a private
+/// mode, one with an intermediate byte), OSC 0, 52 and 8 ended by BEL
+/// or `ESC \`, DCS, APC, PM, SOS, and the two-byte escapes `ESC 7`,
+/// `ESC 8` and `ESC c`.
+const NON_SGR: &[u8] = b"\x1b[1mstart\x1b[0m a\x1b[2Jb\x1b[10;20Hc\x1b[?25ld\
+    \x1b]0;evil title\x07e\x1b]52;c;ZXZpbA==\x1b\\f\x1b]8;;http://evil.example/\x1b\\g\
+    \x1bPq#0;2;0;0;0\x1b\\h\x1b_apc payload\x1b\\i\x1b^pm payload\x1b\\j\
+    \x1bXsos payload\x1b\\k\x1b7l\x1b8m\x1bcn\x1b[2 qo\n";
+
+#[test]
+fn render_never_of_sequences_other_than_sgr_is_the_text_alone() {
+    let output = codeless_piped(&[], &["render", "-", "--color=never"], NON_SGR);
+    assert!(!output.stdout.contains(&0x1b), "{output:?}");
+    assert_eq!(stdout(&output), "start abcdefghijklmno\n");
+}
+
+#[test]
+fn render_always_of_sequences_other_than_sgr_writes_sgr_alone() {
+    let env = [("TERM", "xterm-kitty"), ("COLORTERM", "truecolor")];
+    let output = codeless_piped(&env, &["render", "-", "--color=always"], NON_SGR);
+    let text = stdout(&output);
+    // Panics on any escape sequence that is not SGR.
+    sgr_parameters(&text);
+    assert_eq!(strip(&text), "start abcdefghijklmno\n");
+    for payload in ["evil", "ZXZpbA==", "payload", "^["] {
+        assert!(!text.contains(payload), "{payload:?} in {text:?}");
+    }
+}

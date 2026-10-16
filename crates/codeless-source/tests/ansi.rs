@@ -400,3 +400,55 @@ fn a_line_with_only_sequences_has_no_span() {
     assert!(d.blocks[0].spans.is_empty());
     assert_eq!(visible(&d), ["", "x"]);
 }
+
+// Criterion 2: every other escape sequence is skipped: no span, no text.
+
+/// Coloured output with every kind of sequence that is not SGR in it,
+/// each between two letters: CSI (erase, cursor position, a private
+/// mode, one with an intermediate byte), OSC 0, 52 and 8 ended by BEL
+/// or `ESC \`, DCS, APC, PM, SOS, and the two-byte escapes `ESC 7`,
+/// `ESC 8` and `ESC c`.
+const NON_SGR: &[u8] = b"\x1b[1mstart\x1b[0m a\x1b[2Jb\x1b[10;20Hc\x1b[?25ld\
+    \x1b]0;evil title\x07e\x1b]52;c;ZXZpbA==\x1b\\f\x1b]8;;http://evil.example/\x1b\\g\
+    \x1bPq#0;2;0;0;0\x1b\\h\x1b_apc payload\x1b\\i\x1b^pm payload\x1b\\j\
+    \x1bXsos payload\x1b\\k\x1b7l\x1b8m\x1bcn\x1b[2 qo\n";
+
+#[test]
+fn sequences_other_than_sgr_leave_no_span_and_no_text() {
+    let d = doc(NON_SGR);
+    check_structure(&d);
+    assert_eq!(visible(&d), ["start abcdefghijklmno"]);
+    let spans = line(&d, 1);
+    assert_eq!(spans[0], s("start", Look::plain().bold()));
+    assert!(
+        spans[1..].iter().all(|(_, look)| *look == Look::plain()),
+        "{spans:?}"
+    );
+}
+
+#[test]
+fn a_sequence_other_than_sgr_does_not_change_the_style() {
+    let d = doc(b"\x1b[31mred\x1b[2Kstill red\x1b]0;t\x07and red\x1b[0m");
+    assert_eq!(
+        line(&d, 1),
+        [
+            s("red", Look::fg("red")),
+            s("still red", Look::fg("red")),
+            s("and red", Look::fg("red")),
+        ]
+    );
+}
+
+#[test]
+fn a_private_csi_ending_in_m_is_not_sgr() {
+    // `CSI > 4 ; 2 m` sets xterm's modifyOtherKeys: not an underline.
+    let d = doc(b"\x1b[1mx\x1b[0m\x1b[>4;2my\x1b[?1049hz");
+    assert_eq!(
+        line(&d, 1),
+        [
+            s("x", Look::plain().bold()),
+            s("y", Look::plain()),
+            s("z", Look::plain())
+        ]
+    );
+}

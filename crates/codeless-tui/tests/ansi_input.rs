@@ -183,3 +183,73 @@ fn underline_and_attributes_of_the_input_are_drawn() {
     let italic = styles_of(&mut event_loop, "italic");
     assert!(all(&italic, |s| s.italic), "{italic:?}");
 }
+
+// Criterion 2: sequences other than SGR leave nothing.
+
+/// Coloured output with every kind of sequence that is not SGR in it,
+/// each between two letters: CSI (erase, cursor position, a private
+/// mode, one with an intermediate byte), OSC 0, 52 and 8 ended by BEL
+/// or `ESC \`, DCS, APC, PM, SOS, and the two-byte escapes `ESC 7`,
+/// `ESC 8` and `ESC c`.
+const NON_SGR: &[u8] = b"\x1b[1mstart\x1b[0m a\x1b[2Jb\x1b[10;20Hc\x1b[?25ld\
+    \x1b]0;evil title\x07e\x1b]52;c;ZXZpbA==\x1b\\f\x1b]8;;http://evil.example/\x1b\\g\
+    \x1bPq#0;2;0;0;0\x1b\\h\x1b_apc payload\x1b\\i\x1b^pm payload\x1b\\j\
+    \x1bXsos payload\x1b\\k\x1b7l\x1b8m\x1bcn\x1b[2 qo\n";
+
+/// What only the file's sequences hold.
+const PAYLOADS: [&[u8]; 6] = [
+    b"evil title",
+    b"ZXZpbA==",
+    b"evil.example",
+    b"q#0;2;0;0;0",
+    b"payload",
+    b"^[",
+];
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+#[test]
+fn view_render_shows_the_text_and_nothing_of_the_other_sequences() {
+    for depth in [ColorDepth::None, ColorDepth::Ansi16, ColorDepth::Rgb] {
+        let mut event_loop = viewing("progress.log", NON_SGR, depth);
+        let rows = rows(&mut event_loop);
+        assert_eq!(rows[1], "start abcdefghijklmno", "{depth:?}: {rows:#?}");
+        for payload in PAYLOADS {
+            assert!(
+                rows.iter().all(|r| !contains(r.as_bytes(), payload)),
+                "{depth:?}: {:?} shows: {rows:#?}",
+                String::from_utf8_lossy(payload)
+            );
+        }
+    }
+}
+
+#[test]
+fn the_bytes_a_terminal_is_sent_hold_only_the_clients_own_sequences() {
+    for depth in [ColorDepth::None, ColorDepth::Ansi16, ColorDepth::Rgb] {
+        let event_loop = viewing("progress.log", NON_SGR, depth);
+        let redraws = event_loop.front_end().redraws();
+        assert!(!redraws.is_empty());
+        for redraw in redraws {
+            let bytes = &redraw.bytes;
+            for payload in PAYLOADS {
+                assert!(
+                    !contains(bytes, payload),
+                    "{depth:?}: {:?} sent",
+                    String::from_utf8_lossy(payload)
+                );
+            }
+            // Without hyperlinks the client writes CSI sequences only.
+            for (i, _) in bytes.iter().enumerate().filter(|(_, b)| **b == 0x1b) {
+                assert_eq!(
+                    bytes.get(i + 1),
+                    Some(&b'['),
+                    "{depth:?}: an escape that is not CSI at {i}: {:?}",
+                    String::from_utf8_lossy(&bytes[i..bytes.len().min(i + 16)])
+                );
+            }
+        }
+    }
+}
