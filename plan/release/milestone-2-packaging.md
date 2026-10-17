@@ -41,8 +41,10 @@ before the release; moved from the backlog):
 * [ ] [Symbols in a results list use the right project](milestone-2-packaging/results-root.md) — 2 pts
 * [ ] [Two layout properties that give up at high case counts](milestone-2-packaging/property-rejects.md) — 2 pts
 
-Packaging:
+Packaging (the rename first, before anything is published; ⚠️ the
+name waits for Andreas):
 
+* [ ] [The project's new name](milestone-2-packaging/rename.md) — 3 pts
 * [ ] [Publishable workspace](milestone-2-packaging/publishable-workspace.md) — 5 pts
 * [ ] [Publishing 0.1.0](milestone-2-packaging/crate-publish.md) — 3 pts
 * [ ] [Release builds](milestone-2-packaging/release-builds.md) — 5 pts
@@ -56,4 +58,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 30 pts
+Total: 33 pts
