@@ -172,7 +172,9 @@ a track when it earns a milestone. Each entry says why it waits.
   user to let the chord through in the terminal's configuration; or an
   option that copies a mouse selection when the drag ends (as tmux and
   X's primary selection do), with no key and no terminal setup. A small
-  story either way; the second needs a decision on its default. His
+  story either way; copy on select is off by default (Andreas,
+  2026-10-17: people select text without meaning to copy it, and a
+  sensitive text would land in a clipboard history). His
   habits come from xterm and gnome-terminal: `ctrl-ins` to copy and
   copy on select; `ctrl-ins` could be an alias of `sel.yank` too, where
   the terminal passes it. Meanwhile kitty's own selection works with
