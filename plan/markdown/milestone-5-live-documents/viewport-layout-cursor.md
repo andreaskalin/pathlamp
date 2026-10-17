@@ -76,35 +76,35 @@ motions and jumps; this is half 2.
 
 ## Acceptance criteria
 
-- [ ] On the 100 000-line fixture, `view.column enabled=true`, then
+- [x] On the 100 000-line fixture, `view.column enabled=true`, then
       `view.cursor line=99999 col=3`, then column motions by key across
       the window's edge (`j` and `w` repeated past three screens, `b`
       back), each land on the offset today's view lands on, and the
       window holds at most the bound after every step (the probe counts
       blocks laid out, as in half 1's tests).
-- [ ] A selection started at line 10 and extended by `view.goto
+- [x] A selection started at line 10 and extended by `view.goto
       target=line value=99990` yanks the text between the two offsets,
       with at most two windows' worth of blocks laid out in total; the
       visible part is painted as before.
-- [ ] A click and a drag on the screen of the fixture scrolled to line
+- [x] A click and a drag on the screen of the fixture scrolled to line
       50 000 place the column cursor and select the text today's view
       selects; a drag past the screen's bottom edge scrolls and goes on
       selecting.
-- [ ] On a generated markdown document of 5 000 headings with a link in
+- [x] On a generated markdown document of 5 000 headings with a link in
       every tenth paragraph, `hints.show` offers hints only for the
       visible links, `view.goto target=link direction=next` from the
       first screen to a link ten screens away slides to it and focuses
       it, and the TOC pane's entry for the last heading shows that
       heading; the window is bounded after each.
-- [ ] The record view of a table on the last screen of a long markdown
+- [x] The record view of a table on the last screen of a long markdown
       document shows the row under the cursor as before.
-- [ ] Property test: the oracle property of viewport-layout, extended
+- [x] Property test: the oracle property of viewport-layout, extended
       with `view.column`, `view.cursor col=`, column motions by key,
       `sel.start`, `sel.extend` by motions, `yank` (the text compared)
       and `sel.clear`: after each step the windowed view and the oracle
       agree, and the window is within the bound in every state; the
       wide-window rule is gone from `view.rs`.
-- [ ] Every existing TUI test and snapshot passes unchanged.
+- [x] Every existing TUI test and snapshot passes unchanged.
 
 ## Execution notes
 
@@ -259,3 +259,13 @@ are killed by `window_tests/mutants.rs`, 3 are gone, 20 are argued
 equivalent in the two commits' reports (each kill proven by applying
 the mutation by hand). Half 2's remaining ~30 mutants are not run.
 Merge waits on `doc.outline` of a text document (question 3).
+
+## Merged (2026-10-17)
+
+The rulings above were accepted by Andreas on 2026-10-17. Rebased on
+`main` after viewport-layout: red check, `cargo fmt --check`, clippy
+and `cargo xtask ci` pass (a first run failed once in `clip_both.rs`,
+`auto_in_zellij_with_a_display_sends_one_osc_52_and_starts_the_program`,
+a timeout under load from a parallel build; it passed 3 of 3 alone and
+the whole suite passed on the rerun). Merged. Its last ~30 mutants are
+still to run at the milestone's end.
