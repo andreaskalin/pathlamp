@@ -43,18 +43,18 @@ and ansi-input.
 
 ## Acceptance criteria
 
-- [ ] `doc.outline` on an open `text` document whose lines include
+- [x] `doc.outline` on an open `text` document whose lines include
       `# Title` returns no headings and `complete: true`.
-- [ ] `doc.outline path=` a `.txt` file not open, holding `# Title`,
+- [x] `doc.outline path=` a `.txt` file not open, holding `# Title`,
       returns no headings; a `.md` file and a file with no extension
       sniffed as markdown still return theirs; a `.rs` file its
       definitions, as today.
-- [ ] `doc.outline` on a 100 000-line text document returns in well
+- [x] `doc.outline` on a 100 000-line text document returns in well
       under a frame's time (a test on a generated document; assert
       under 50 ms in release terms, or, if the suite runs debug, that
       `codeless_markdown::parse` is not reached: the implementer picks
       a check that is not flaky and says which).
-- [ ] The existing outline, TOC and reload tests pass.
+- [x] The existing outline, TOC and reload tests pass.
 
 ## Execution notes
 
@@ -97,3 +97,10 @@ and ansi-input.
   the old behaviour (a text file's `# Title` line is a heading) and were
   inverted: `outline_of_a_text_file_has_no_headings` and
   `a_text_file_with_a_line_written_as_a_heading_has_no_heading`.
+
+## Verified by the orchestrator (2026-10-17)
+
+Red check 1 of 1; `cargo fmt --check`, clippy and `cargo xtask ci`
+pass after rebasing on `main`. The two older tests in `commands.rs`
+that pinned the markdown fallback for `.txt` were inverted, as P62
+decides. Merged.
