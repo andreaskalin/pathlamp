@@ -58,7 +58,11 @@ order:
 * [x] [The column cursor, selection, mouse, hints, TOC and record view on the window](milestone-5-live-documents/viewport-layout-cursor.md) — 5 pts
 * [x] [Coloured input](milestone-5-live-documents/ansi-input.md) — 8 pts
 
-Total: 50 pts
+From code 2's demo (2026-10-17):
+
+* [ ] [Back lands on the row that holds the place](milestone-5-live-documents/back-to-the-row.md) — 2 pts
+
+Total: 52 pts
 
 Parallel work (separate worktrees, disjoint files): wave 1 is reload,
 stdin-input and large-files (reload and stdin-input both touch
