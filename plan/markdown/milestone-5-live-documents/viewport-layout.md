@@ -223,7 +223,7 @@ Each names the red commit on the branch that is its test; criteria 6
 and 7 have none yet and get theirs from the test-writer role before
 the implementer starts (split roles).
 
-- [ ] Opening a generated 100 000-line `text` fixture lays out at
+- [x] Opening a generated 100 000-line `text` fixture lays out at
       most the window's blocks (a counting layout closure in the test:
       the number of blocks laid out for the first frame is bounded by
       a constant times the screen height, not by the file) and the
@@ -231,24 +231,24 @@ the implementer starts (split roles).
       *Red: `0aa51e7`, `first_frame.rs`: at most 10 blocks per screen
       row, within 20 s; the window starts at 0; `DocView::probe` and
       `DocView::window()` are its seams.*
-- [ ] `G`, `50 %`, `120 G`, `view.goto target=line value=99999`,
+- [x] `G`, `50 %`, `120 G`, `view.goto target=line value=99999`,
       `search.start` for a pattern on the last line, `mark.jump` to a
       mark far away and `nav.back` all land on the right source line,
       shown with its text and line number, and the frame after each
       shows a window that holds it. *Red: `8ffe3b5`, `jumps.rs` (also
       `nav.goto`).*
-- [ ] Scrolling by line, half page and page from the top to the
+- [x] Scrolling by line, half page and page from the top to the
       bottom of the 100 000-line fixture and back never lays a block
       out twice while it stays in the window, and the number of blocks
       laid out in total is bounded by a constant times the lines
       scrolled over. *Red: `4051f75`, `scrolling.rs`.*
-- [ ] Every existing TUI test and snapshot passes unchanged: a
+- [x] Every existing TUI test and snapshot passes unchanged: a
       document that fits in one window behaves as before, and the
       column cursor, selections, mouse clicks, hints, the TOC and the
       record view behave as before on every document, by the
       wide-window rule. *No red commit: the suite is the test
       (`cargo xtask ci`).*
-- [ ] Property test: for any document of 1 to 2 000 `line` blocks and
+- [x] Property test: for any document of 1 to 2 000 `line` blocks and
       any sequence of motions and jumps, the source line under the
       cursor after each step equals what the whole-document layout of
       today gives (the old path kept in the test as the oracle), and
@@ -259,13 +259,13 @@ the implementer starts (split roles).
       `search.start`, `mark.set`/`mark.jump`, `nav.back`/`nav.forward`;
       the window holds the cursor's block, is within the bound and is
       exactly what the layout holds.*
-- [ ] Property test (`codeless-layout`): for any document the existing
+- [x] Property test (`codeless-layout`): for any document the existing
       layout generators make, at any width from 1 to 200 and any block
       modes, the height pass's height, first line with text, heading
       starts and widest line of every top-level block equal what the
       full `layout` gives (`block_starts`/`heading_starts` of
       `motion.rs` over it, line widths over it). *Red: to write.*
-- [ ] `view.info`'s `top` and `percent`, `view.scroll`'s result and
+- [x] `view.info`'s `top` and `percent`, `view.scroll`'s result and
       `view.cursor`'s `index` are the whole document's numbers: in the
       oracle property they agree with the oracle's after every step,
       and on the 100 000-line fixture after `G`, `view.info.top` is the
@@ -423,3 +423,10 @@ the implementer starts (split roles).
   * The window keeps the blocks on either side of a located line's
     block; a top-level block of no lines next to the line is assumed
     away (no generator makes one).
+
+## Merged (2026-10-17)
+
+After text-outline (P62) removed the markdown parse of a `text`
+document from `doc.outline`, `first_frame.rs` meets its 20 s in a debug
+build. Rebased on `main`: red check 7 of 7, `cargo fmt --check`, clippy
+and `cargo xtask ci` pass. Merged.
