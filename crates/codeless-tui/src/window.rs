@@ -388,6 +388,26 @@ impl DocView {
         }
     }
 
+    /// The global layout line that holds source offset `offset`, which
+    /// is on source line `line`: the last that starts at or before the
+    /// offset and on or before the line, so that the second source line
+    /// of a joined paragraph is the paragraph's row. [`Self::locate_from`]
+    /// when no line does, or the one found ends before `line` (an offset
+    /// that does not belong to the line); the window slides to hold it.
+    pub(crate) fn locate_holding(&mut self, line: usize, offset: usize) -> usize {
+        self.hold_line(line, 3);
+        let found = self
+            .layout
+            .lines
+            .iter()
+            .rposition(|l| l.source.start.offset <= offset && l.source.start.line <= line)
+            .filter(|&index| self.layout.lines[index].source.end.line >= line);
+        match found {
+            Some(index) => self.base + index,
+            None => self.locate_from(line),
+        }
+    }
+
     /// Global line `from` moved `count` block starts on, or heading starts
     /// with `headings` (back if negative): [`stepped`] over the whole
     /// document's starts, found by the height pass in a window.
