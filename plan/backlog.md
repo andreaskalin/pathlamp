@@ -172,7 +172,11 @@ a track when it earns a milestone. Each entry says why it waits.
   user to let the chord through in the terminal's configuration; or an
   option that copies a mouse selection when the drag ends (as tmux and
   X's primary selection do), with no key and no terminal setup. A small
-  story either way; the second needs a decision on its default.
+  story either way; the second needs a decision on its default. His
+  habits come from xterm and gnome-terminal: `ctrl-ins` to copy and
+  copy on select; `ctrl-ins` could be an alias of `sel.yank` too, where
+  the terminal passes it. Meanwhile kitty's own selection works with
+  shift held while dragging (and kitty's `copy_on_select` option).
 * **`sym.*` in a `results` document use the working directory's
   project.** A results list has no file, so `g d`/`g r` on one of its
   lines take the project root of the working directory
