@@ -157,6 +157,14 @@ a track when it earns a milestone. Each entry says why it waits.
   mode, shown in the prompt; or a prefix. An invalid pattern already
   answers `pattern_valid: false`. Needs a decision on the default and
   the key; a 2-point story in search 1's style.
+* **Line numbers in markdown.** Wanted by Andreas (2026-10-17, nav 4's
+  demo; "I want, but not now"). `#` (`view.line_numbers`) draws a
+  gutter for source and text files only; in a markdown file it does
+  nothing, silently, although the status line shows the source line.
+  Rendered markdown has no one row per source line (wrapped paragraphs,
+  tables, markup that renders nothing), so the gutter would show the
+  source line on the first row that line starts, and blank otherwise.
+  At least `#` should say why it does nothing until then.
 * **Follow mode** as `less +F`: a reader on the last line of a growing
   document (a pipe still being written, a log) follows its end.
   Waits until asked for; stdin-streaming (markdown 5) keeps the
@@ -196,6 +204,11 @@ From an external review (Codex, 2026-10-06).
   no panic, no seed; eight more runs at 3 000 cases passed) and
   `crates/codeless-core/tests/sym_index.rs` (2026-10-14, in a full
   `cargo xtask ci` while other builds ran; ten runs alone passed).
+  A third, 2026-10-17: `crates/codeless-core/tests/source_outline_props.rs`
+  (SIGSEGV in a full `cargo xtask ci` on the ansi-input branch, with
+  nothing else building; the whole log was kept and holds no "has
+  overflowed its stack"; 20 runs alone on the branch and 20 on `main`
+  passed).
   Neither binary was changed by the branch it failed on. Nothing in
   the workspace calls `set_var`. Next time: keep the whole log (Rust
   prints "has overflowed its stack" for a thread's stack overflow),
