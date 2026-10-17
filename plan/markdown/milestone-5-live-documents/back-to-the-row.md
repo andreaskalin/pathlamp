@@ -59,3 +59,18 @@ criterion says `nav.back` lands on the right source line
 * **Contract:** none.
 * **Model:** sonnet (tests), sonnet (implementation).
 * **Points:** 2.
+
+## As built (2026-10-17)
+
+* `DocView::locate_holding(line, offset)` (`window.rs`): the last layout
+  line that starts at or before the offset and on or before the line;
+  `locate_from` when none, or when the one found ends before the line.
+* `DocView::show_place` (`view.rs`) is `show_line` with the cursor on
+  that row when the location has an offset; the top still uses
+  `locate_from(top_line)`, so `top_line` keeps its meaning.
+* `view::follow` passes `location.pos.offset`. `restore`, `reweave` and
+  the other `show_line` callers are unchanged: no test shows the fault
+  there (`Position` carries an offset only while the column cursor is on,
+  and `restore` is not a jump to a recorded location).
+* `nav.goto` with only `offset` reaches the same path and lands on the
+  row that holds the offset; no separate fault was found.
