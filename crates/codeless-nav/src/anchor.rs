@@ -43,6 +43,14 @@ pub enum Stage {
     Line,
 }
 
+impl Stage {
+    /// The word the status line, the configuration docs and the
+    /// `doc.reload` result use for the stage.
+    pub fn name(self) -> &'static str {
+        ""
+    }
+}
+
 /// The anchor of `offset` in `old`: the text of its line, trimmed and
 /// cut to at most [`SNIPPET_MAX`] bytes on a character boundary (an
 /// empty line takes the nearest non-empty line above, else the empty
@@ -85,10 +93,10 @@ pub fn re_anchor_location(
     old_headings: &[Heading],
     new_headings: &[Heading],
     location: &Location,
-) -> Location {
+) -> (Location, Stage) {
     let offset = floor_boundary(old.text(), location.pos.offset);
     let anchor = anchor_of(old, old_headings, offset);
-    let (found, _) = find(old, new, &anchor, new_headings, offset);
+    let (found, _stage) = find(old, new, &anchor, new_headings, offset);
     let view = location.view.map(|view| {
         let line = view.top_line.clamp(1, old.line_count());
         let top = line_start(old, line);
@@ -98,12 +106,13 @@ pub fn re_anchor_location(
             ..view
         }
     });
-    Location {
+    let located = Location {
         path: location.path.clone(),
         pos: pos_at(new, found),
         anchor: Some(anchor),
         view,
-    }
+    };
+    (located, Stage::Exact)
 }
 
 fn find(

@@ -63,7 +63,7 @@ fn lines_inserted_above_re_anchor_by_snippet_to_the_same_text_and_move_the_view(
     );
 
     let old_location = location_at(OLD, offset, Some(5));
-    let location = re_anchor_location(
+    let (location, _) = re_anchor_location(
         &store(OLD),
         &store(new),
         &headings(OLD),
@@ -172,7 +172,7 @@ fn deleted_text_under_a_surviving_heading_falls_back_to_the_heading() {
     let heading = new.find("## Target").unwrap();
     assert_eq!(moved(OLD, new, offset), (heading, Stage::Heading));
 
-    let location = re_anchor_location(
+    let (location, _) = re_anchor_location(
         &store(OLD),
         &store(new),
         &headings(OLD),
@@ -363,4 +363,56 @@ proptest! {
         prop_assert_eq!(same, Some(line.as_str()), "stage {:?}", stage);
         prop_assert!(matches!(stage, Stage::Exact | Stage::Snippet));
     }
+}
+
+// The stage of the place, as `doc.reload` reports it.
+
+fn stage_of_location(old: &str, new: &str, offset: usize) -> Stage {
+    re_anchor_location(
+        &store(old),
+        &store(new),
+        &headings(old),
+        &headings(new),
+        &location_at(old, offset, Some(3)),
+    )
+    .1
+}
+
+#[test]
+fn re_anchor_location_returns_the_stage_of_the_place() {
+    let offset = OLD.find("anchored").unwrap();
+    assert_eq!(stage_of_location(OLD, OLD, offset), Stage::Exact);
+    let inserted = format!("one\ntwo\n{OLD}");
+    assert_eq!(stage_of_location(OLD, &inserted, offset), Stage::Snippet);
+    let rewritten = OLD.replace("the anchored sentence here", "rewritten entirely");
+    assert_eq!(stage_of_location(OLD, &rewritten, offset), Stage::Heading);
+    let flat = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\n";
+    assert_eq!(stage_of_location(OLD, flat, offset), Stage::Line);
+}
+
+#[test]
+fn the_stage_is_that_of_the_place_not_of_the_top_line() {
+    let offset = OLD.find("anchored").unwrap();
+    let new = format!("one\ntwo\n{OLD}");
+    let mut old_location = location_at(OLD, offset, Some(1));
+    old_location.view = Some(View {
+        top_line: 1,
+        hscroll: 0,
+    });
+    let (_, stage) = re_anchor_location(
+        &store(OLD),
+        &store(&new),
+        &headings(OLD),
+        &headings(&new),
+        &old_location,
+    );
+    assert_eq!(stage, Stage::Snippet);
+}
+
+#[test]
+fn the_stages_are_named_exact_text_heading_line() {
+    assert_eq!(Stage::Exact.name(), "exact");
+    assert_eq!(Stage::Snippet.name(), "text");
+    assert_eq!(Stage::Heading.name(), "heading");
+    assert_eq!(Stage::Line.name(), "line");
 }

@@ -215,6 +215,7 @@ impl Open {
                 new_headings,
                 location,
             )
+            .0
         };
         self.history.map_path(&old.path, re_anchor);
         self.marks.map_path(&old.path, re_anchor);
