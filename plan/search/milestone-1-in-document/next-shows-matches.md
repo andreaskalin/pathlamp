@@ -66,3 +66,20 @@ Esc forgetting the pattern as vim does, was not taken).
 * **Model:** sonnet.
 * **Points:** 2.
 * **Split roles:** no.
+
+## As built (2026-10-17)
+
+`step_match` in `crates/codeless-core/src/commands/search.rs` now calls
+`open.set_highlights` with the matches it computed, after it has moved
+the cursor; a failed step returns before that, so it changes nothing.
+The descriptions of `search.next`, `search.prev`, `search.matches` and
+`search.clear` say so. No generated command reference is checked in
+under `docs/`, so there was nothing to regenerate. No existing test
+pinned the old behaviour.
+
+Tests: `a_step_after_abort_highlights_the_matches_of_the_aborted_pattern`,
+`a_step_after_clear_highlights_the_matches_again` and
+`a_failed_step_leaves_the_matches_as_they_were` in
+`crates/codeless-core/tests/search.rs`;
+`n_after_escape_marks_the_matches_again` in
+`crates/codeless-tui/tests/search_highlight.rs`.
