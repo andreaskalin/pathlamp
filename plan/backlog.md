@@ -179,14 +179,6 @@ a track when it earns a milestone. Each entry says why it waits.
   copy on select; `ctrl-ins` could be an alias of `sel.yank` too, where
   the terminal passes it. Meanwhile kitty's own selection works with
   shift held while dragging (and kitty's `copy_on_select` option).
-* **`sym.*` in a `results` document use the working directory's
-  project.** A results list has no file, so `g d`/`g r` on one of its
-  lines take the project root of the working directory
-  (`sym.rs::default_root`); a viewer started outside the project starts
-  indexing that other root, and `start_index` cancels the running job,
-  losing the project's index for the session. Ways: the session's last
-  indexed root, or the root of the list's first target. Found
-  2026-10-17 while reproducing code 2's demo; needs Andreas.
 * **Follow mode** as `less +F`: a reader on the last line of a growing
   document (a pipe still being written, a log) follows its end.
   Waits until asked for; stdin-streaming (markdown 5) keeps the
@@ -221,31 +213,3 @@ From an external review (Codex, 2026-10-06).
   `io::ErrorKind` to command errors in five places. A helper taking the
   namespace's not-found and unreadable kinds would replace them. A
   haiku-sized cleanup, for any story that next touches those files.
-* **An intermittent SIGSEGV in test binaries.** Seen twice, never
-  reproduced alone: `mouse_select_property` (codeless-tui, 2026-10-13,
-  no panic, no seed; eight more runs at 3 000 cases passed) and
-  `crates/codeless-core/tests/sym_index.rs` (2026-10-14, in a full
-  `cargo xtask ci` while other builds ran; ten runs alone passed).
-  A third, 2026-10-17: `crates/codeless-core/tests/source_outline_props.rs`
-  (SIGSEGV in a full `cargo xtask ci` on the ansi-input branch, with
-  nothing else building; the whole log was kept and holds no "has
-  overflowed its stack"; 20 runs alone on the branch and 20 on `main`
-  passed).
-  Neither binary was changed by the branch it failed on. Nothing in
-  the workspace calls `set_var`. Next time: keep the whole log (Rust
-  prints "has overflowed its stack" for a thread's stack overflow),
-  and try the binary under load (`stress-ng`, or several copies at
-  once) with `ulimit -c unlimited` for a core file. Waits because it
-  has not come back on demand. Tried 2026-10-14: the two binaries, 32
-  copies at a time for 20 minutes (load about 290), 1 584 runs, no
-  crash; so not load alone. Next, if at all: all test binaries at
-  once for half an hour in the daytime (never overnight). gdb is not
-  installed, so a core needs it first. Reasonable effort only.
-
-* **Two layout properties reject too much at high case counts**:
-  `block_modes.rs` `a_mode_never_loses_text` and `code_frames.rs`
-  `code_in_containers_shows_every_character_once_and_no_prefix` abort
-  with "too many global rejects" at `PROPTEST_CASES=3000` (their
-  `prop_assume!` discards about a third of the cases); at the default
-  count they pass. Generate valid cases instead of filtering them.
-  Found 2026-10-15 while verifying markdown 5 large-files.

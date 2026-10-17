@@ -34,6 +34,15 @@ accounts.
 
 ## Stories
 
+Bugs, fixed before publishing (Andreas, 2026-10-17: bugs are fixed
+before the release; moved from the backlog):
+
+* [ ] [Test binaries that crash](milestone-2-packaging/test-crashes.md) — 5 pts
+* [ ] [Symbols in a results list use the right project](milestone-2-packaging/results-root.md) — 2 pts
+* [ ] [Two layout properties that give up at high case counts](milestone-2-packaging/property-rejects.md) — 2 pts
+
+Packaging:
+
 * [ ] [Publishable workspace](milestone-2-packaging/publishable-workspace.md) — 5 pts
 * [ ] [Publishing 0.1.0](milestone-2-packaging/crate-publish.md) — 3 pts
 * [ ] [Release builds](milestone-2-packaging/release-builds.md) — 5 pts
@@ -47,4 +56,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 21 pts
+Total: 30 pts

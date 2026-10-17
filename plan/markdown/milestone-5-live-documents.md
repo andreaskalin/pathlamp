@@ -76,3 +76,16 @@ live-search-across-reload, which share `reload.rs` and
 follows viewport-layout. Split roles: reload, large-files,
 viewport-layout, viewport-layout-cursor, ansi-input and
 stdin-streaming.
+
+## Demo (2026-10-17)
+
+Run by Andreas, every step passed: a file rewritten with 80 lines
+inserted above kept the view on "Architecture › Crates" (line 83 →
+163); a renamed heading reported the stage; a pipe streamed while
+being written; `git log --color` and `git diff --color` kept their
+colours; the hostile fixtures executed nothing (skipped in coloured
+input, `^[` without SGR); a 200 000-line text file opened at once,
+`G` and `/` were immediate, and its contents pane was empty. All 12
+stories merged. **The milestone is ticked when its mutants have run**
+(P40): the run of 2026-10-17 could not start, its baseline crashed
+(release 2, test-crashes).
