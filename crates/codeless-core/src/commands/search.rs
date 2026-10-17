@@ -196,8 +196,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              entry. Uses the pattern and options most recently set by \
              `search.start` or `search.update`, whether or not that search \
              is still in progress. Going past the end of the document \
-             goes on from the start, and `wrapped` says so. Returns the \
-             location and `wrapped`. No pattern set yet, or no match for \
+             goes on from the start, and `wrapped` says so. Makes \
+             the matches of that pattern the highlighted ones, as \
+             `search.matches` returns them, also after `search.abort` or \
+             `search.clear`. Returns the location and `wrapped`. No \
+             pattern set yet, or no match for \
              it: error 1002; no document open, error 1001.",
         ),
         |open: &mut Open, p: StepParams| step_match(open, Direction::Forward, p.count),
@@ -208,7 +211,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "As `search.next`, but `count` matches backward; past the \
-             start of the document it goes on from the end.",
+             start of the document it goes on from the end. Likewise \
+             makes the pattern's matches the highlighted ones.",
         ),
         |open: &mut Open, p: StepParams| step_match(open, Direction::Backward, p.count),
     )?;
@@ -223,7 +227,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              of 12\". With `range` only those intersecting it; omitted, \
              all. A lookup in the matches already found, not a new scan. \
              They stay after `search.accept`; with no search, or after \
-             `search.clear` or `search.abort`, `matches` is empty, not an \
+             `search.clear` or `search.abort` until the next \
+             `search.next` or `search.prev`, `matches` is empty, not an \
              error. A search belongs to the document it ran in: in another \
              document `matches` is empty, and `search.next` has no pattern, \
              until `nav.back` returns. A `range` that does not resolve in the current \
@@ -237,7 +242,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Empties the matches `search.matches` returns, which turns \
-             highlighting off; the cursor, the view, and a search in \
+             highlighting off until the next `search.start`, `search.update`, \
+             `search.next` or `search.prev`; the cursor, the view, and a search in \
              progress are left as they are, and `search.next` and \
              `search.prev` still use the last pattern. Unlike \
              `search.abort`, which also restores where the search \
@@ -352,6 +358,7 @@ fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Ste
         .ok_or_else(|| Error::nothing_to_do("search.no_match", "the pattern has no match"))?;
     let location = Location::new(location.path.clone(), matches[index].start);
     open.move_cursor(location.clone());
+    open.set_highlights(&location.path, matches);
     Ok(Stepped { location, wrapped })
 }
 
