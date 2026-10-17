@@ -64,19 +64,19 @@ not touch the contract files.
 
 ## Acceptance criteria
 
-- [ ] `re_anchor_location` returns the stage of `pos`, and the four
+- [x] `re_anchor_location` returns the stage of `pos`, and the four
       stages serialise as `exact`, `text`, `heading`, `line`.
-- [ ] After `doc.reload` of the current document, the result's `stage`
+- [x] After `doc.reload` of the current document, the result's `stage`
       and the `doc.reloaded` event's `stage` are `exact` for an
       unchanged file, `text` for lines inserted above with the
       surrounding bytes changed, `heading` when the line is gone and
       the heading survives, and `line` when neither does; a reload of
       an open document that is not current has no `stage`.
-- [ ] On the virtual client, the status line after a reload says
+- [x] On the virtual client, the status line after a reload says
       `reloaded; place found by line` when the session fell back to the
       line number although the landing line holds the snippet; the
       client's inference is removed.
-- [ ] Every test of `reload_viewer.rs` passes unchanged.
+- [x] Every test of `reload_viewer.rs` passes unchanged.
 
 ## Execution notes
 
@@ -115,3 +115,12 @@ not touch the contract files.
   means. The doc.reload command description in code names the field;
   `docs/` has no generated command reference yet, so nothing to
   regenerate.
+
+## Verified by the orchestrator (2026-10-17)
+
+Rebased on `main` after viewport-layout-cursor: red check 3 of 3,
+`cargo fmt --check`, clippy and `cargo xtask ci` pass (a first run
+failed once in `blank_rows_property`, which passed alone and on the
+rerun of the whole suite, under load from a parallel build). The three
+test corrections in "As built" are to the implementer's own red tests
+and an older whole-value comparison. Merged.

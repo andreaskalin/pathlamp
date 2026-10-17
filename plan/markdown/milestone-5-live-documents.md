@@ -50,7 +50,7 @@ order:
 * [x] [Reload in the viewer](milestone-5-live-documents/reload-in-the-viewer.md) — 2 pts
 * [x] [Documents from a pipe](milestone-5-live-documents/stdin-input.md) — 3 pts
 * [x] [A pipe that is still being written](milestone-5-live-documents/stdin-streaming.md) — 3 pts
-* [ ] [The stage that found the place, reported by core](milestone-5-live-documents/reload-stage.md) — 2 pts
+* [x] [The stage that found the place, reported by core](milestone-5-live-documents/reload-stage.md) — 2 pts
 * [x] [A live search across a reload](milestone-5-live-documents/live-search-across-reload.md) — 3 pts
 * [x] [Large files: a compact layout](milestone-5-live-documents/large-files.md) — 5 pts
 * [x] [Plain text has no outline](milestone-5-live-documents/text-outline.md) — 1 pt
