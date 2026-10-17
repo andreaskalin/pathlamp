@@ -319,7 +319,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              text and location. A source file's headings are its \
              definitions, as `sym.outline` gives them: `text` is the name, \
              `slug` the name made unique as heading slugs are, and `kind` \
-             says what is defined. Any other file is read as markdown. \
+             says what is defined. A text or table file has no headings. \
              `complete` is false, with no headings, while an open source \
              document's symbols are still being extracted; `sym.upgraded` \
              says when they are. Asking starts that, as `sym.outline` does.",
@@ -330,10 +330,18 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 Asked::Other(Some(document)) if document.kind == DocumentKind::Markdown => {
                     *document
                 }
+                Asked::Other(Some(document)) if has_no_outline(document.kind) => {
+                    return Ok(no_headings());
+                }
                 Asked::Other(Some(document)) => {
                     codeless_markdown::parse(&document.path, document.text)
                 }
-                Asked::Other(None) => markdown_of(context.state_mut(), None)?,
+                Asked::Other(None) => {
+                    if has_no_outline(current(context.state_mut())?.kind) {
+                        return Ok(no_headings());
+                    }
+                    markdown_of(context.state_mut(), None)?
+                }
             };
             let headings = codeless_markdown::outline(&document)
                 .into_iter()
@@ -635,6 +643,19 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
     match open.get(&key) {
         Some(existing) => Ok(existing.clone()),
         None => parse(&key, threshold),
+    }
+}
+
+/// Whether a document of `kind` has no headings: plain text and a table
+/// are not parsed as markdown to look for them (P62).
+fn has_no_outline(kind: DocumentKind) -> bool {
+    matches!(kind, DocumentKind::Text | DocumentKind::Table)
+}
+
+fn no_headings() -> OutlineResult {
+    OutlineResult {
+        headings: Vec::new(),
+        complete: true,
     }
 }
 
