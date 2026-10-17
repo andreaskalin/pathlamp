@@ -93,3 +93,25 @@ not touch the contract files.
 * **Model:** sonnet.
 * **Points:** 2.
 * **Split roles:** no.
+
+## As built (2026-10-17)
+
+* `codeless_nav::Stage::name()` gives `exact`, `text`, `heading`,
+  `line`; no serde dependency was added to the pure crate.
+  `re_anchor_location` returns `(Location, Stage)`, the stage of `pos`.
+* `Open::reload` returns `Option<(&Document, Option<Stage>)>`: the stage
+  of the current location when it is in the reloaded document. `doc.rs`
+  has a `ReloadInfo` (the `DocInfo` flattened, plus `stage?`) as the
+  result of `doc.reload`, and `doc.reloaded` carries `stage` in the same
+  case.
+* The viewer's `reload.rs` builds its message from the event's data
+  (`message`); `found_by`, `stage` and their four unit tests are gone.
+  The status line takes the last event for the current path.
+* Two existing core tests in `tests/reload.rs` compared whole values
+  that now carry `stage` (the event's data, and `doc.reload`'s result
+  against `doc.info`); they now compare the fields they were about.
+  `reload_viewer.rs` has one added test and no changed one.
+* `docs/configuration.md` ("Files that change") says what the stage
+  means. The doc.reload command description in code names the field;
+  `docs/` has no generated command reference yet, so nothing to
+  regenerate.
