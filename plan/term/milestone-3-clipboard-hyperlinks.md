@@ -89,6 +89,6 @@ either terminator, and from the alternate screen, pass. tmux with
 * [x] [Native clipboard](milestone-3-clipboard-hyperlinks/native-clipboard.md) — 3 pts
 * [x] [Terminal hyperlinks](milestone-3-clipboard-hyperlinks/hyperlinks.md) — 2 pts
 * [x] [External URL policy](milestone-3-clipboard-hyperlinks/external-url-policy.md) — 3 pts
-* [ ] [Copying from inside a multiplexer goes both ways](milestone-3-clipboard-hyperlinks/clipboard-in-a-multiplexer.md) — 5 pts (from the real chain, 2026-10-13)
+* [x] [Copying from inside a multiplexer goes both ways](milestone-3-clipboard-hyperlinks/clipboard-in-a-multiplexer.md) — 5 pts (from the real chain, 2026-10-13)
 
 Total: 21 pts

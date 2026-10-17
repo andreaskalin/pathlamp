@@ -191,7 +191,7 @@ run the last criterion.
       native-clipboard pass with no change but the multiplexer
       variables removed from their environment; `sel.yank` passes
       `failed` through as it passes `bytes` and `truncated`.
-- [ ] ⚠️ Real chain, Andreas: kitty → et → zellij started locally on
+- [x] ⚠️ Real chain, Andreas: kitty → et → zellij started locally on
       the remote → `y` → paste on the laptop; then sitting at the
       desktop in the same session → paste there. `codeless ctl
       clip.policy` in the pane reports `osc52+native`.
@@ -207,3 +207,12 @@ run the last criterion.
 * **Depends on:** osc52, clipboard-policy, native-clipboard.
 * **Model:** sonnet: the two mechanisms exist and the rule is a table;
   nothing new is spawned or written to the terminal.
+
+## Real chain (2026-10-17)
+
+Andreas: `y` in a fresh viewer works in every environment he tried:
+kitty → et → zellij, local kitty → zellij, and local kitty alone; the
+paste arrives. `clip.policy` reported `osc52` in the zellij panes (no
+`DISPLAY` there: the session was started over et, and zellij's panes
+keep the environment the session started with) and `native` in local
+kitty. Ticked on his word ("yank works in all envs").

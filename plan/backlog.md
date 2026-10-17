@@ -165,6 +165,22 @@ a track when it earns a milestone. Each entry says why it waits.
   tables, markup that renders nothing), so the gutter would show the
   source line on the first row that line starts, and blank otherwise.
   At least `#` should say why it does nothing until then.
+* **Copying a mouse selection with the terminal's copy key.** Andreas
+  (2026-10-17) wants codeless to keep the mouse, and might later want
+  `ctrl+shift+c` to copy. kitty takes that chord for itself, so two
+  ways: bind `ctrl+shift+c` to `sel.yank` as an alias and tell the
+  user to let the chord through in the terminal's configuration; or an
+  option that copies a mouse selection when the drag ends (as tmux and
+  X's primary selection do), with no key and no terminal setup. A small
+  story either way; the second needs a decision on its default.
+* **`sym.*` in a `results` document use the working directory's
+  project.** A results list has no file, so `g d`/`g r` on one of its
+  lines take the project root of the working directory
+  (`sym.rs::default_root`); a viewer started outside the project starts
+  indexing that other root, and `start_index` cancels the running job,
+  losing the project's index for the session. Ways: the session's last
+  indexed root, or the root of the list's first target. Found
+  2026-10-17 while reproducing code 2's demo; needs Andreas.
 * **Follow mode** as `less +F`: a reader on the last line of a growing
   document (a pipe still being written, a log) follows its end.
   Waits until asked for; stdin-streaming (markdown 5) keeps the
