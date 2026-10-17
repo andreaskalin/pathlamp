@@ -129,16 +129,24 @@ fn a_missing_file_is_doc_not_found_and_leaves_the_terminal_alone() {
 #[test]
 fn a_file_s_escape_sequences_never_reach_the_terminal() {
     // Had any of them been executed, the screen would differ from the
-    // sanitised text: a clear, a cursor jump or a colour change.
+    // sanitised text: a clear, a cursor jump or a colour change. A file
+    // with an SGR sequence is coloured input, whose other sequences are
+    // skipped (ansi-input); one without shows them as `^[`.
     for (file, shown) in [
         (
             "fixtures/hostile/escape-sequences.txt",
-            "Clear screen: ^[[2J^[[H after",
+            &["Hostile content:", "Clear screen:  after"][..],
         ),
-        ("fixtures/hostile/c1-controls.bin", "CSI: before 31m after"),
+        (
+            "fixtures/hostile/escape-sequences-no-sgr.txt",
+            &["Hostile content, no SGR:", "Clear screen: ^[[2J^[[H after"],
+        ),
+        ("fixtures/hostile/c1-controls.bin", &["CSI: before 31m after"]),
     ] {
         let harness = viewing(&fixture(file));
-        assert!(harness.screen().contains(shown), "{}", harness.screen());
+        for shown in shown {
+            assert!(harness.screen().contains(shown), "{}", harness.screen());
+        }
         harness.send_keys("q").unwrap();
         assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
     }

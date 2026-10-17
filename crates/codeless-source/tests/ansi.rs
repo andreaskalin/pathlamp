@@ -194,7 +194,7 @@ fn the_escape_bytes_stay_in_the_text_and_lie_between_the_spans() {
     let block = &d.blocks[0];
     assert_eq!(
         (block.source.start.offset, block.source.end.offset),
-        (0, 21)
+        (0, 18)
     );
     let ranges: Vec<(usize, usize)> = block
         .spans
@@ -668,7 +668,14 @@ proptest! {
         let d = doc(&bytes);
         check_structure(&d);
         prop_assert_eq!(covered(&d), shown, "{:?}", String::from_utf8_lossy(&bytes));
-        let expected: Vec<String> = lines
+        // A last line with no bytes and no ending, after another line,
+        // is no line: the text ends with the line ending before it. An
+        // empty text is one empty line.
+        let made = match (lines.last(), ends.last()) {
+            (Some(last), Some(&"")) if last.is_empty() && lines.len() > 1 => lines.len() - 1,
+            _ => lines.len(),
+        };
+        let expected: Vec<String> = lines[..made]
             .iter()
             .map(|line| {
                 line.iter()
