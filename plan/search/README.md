@@ -74,7 +74,7 @@ Design stances:
 
 ## Milestones
 
-* [x] **Milestone 1 — In-document search** ([milestone-1-in-document.md](milestone-1-in-document.md)) — 18 pts
+* [x] **Milestone 1 — In-document search** ([milestone-1-in-document.md](milestone-1-in-document.md)) — 20 pts
   Find text in the open document, incrementally, plain or regular
   expression, with case and word options.
   Demo: search `idea-review.md` for `markless` with smart case, step
@@ -88,4 +88,4 @@ Design stances:
   Demo: `search.files pattern=arch` returns `docs/architecture.md`
   first.
 
-Total: 55 pts across 3 milestones.
+Total: 57 pts across 3 milestones.
