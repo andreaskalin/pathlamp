@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use codeless_fs::SortKey;
 use codeless_model::{Document, Link, Location, View};
-use codeless_nav::{CursorMemory, Heading, HistoryStack, Marks};
+use codeless_nav::{CursorMemory, Heading, HistoryStack, Marks, Stage};
 use codeless_text::Pos;
 
 /// What a link resolver says about a link's target.
@@ -192,14 +192,15 @@ impl Open {
     /// with the headings of each): the current location when it is
     /// there, raising the generation, every history entry and every
     /// mark, `'` included. Locations in other documents are left as
-    /// they are. `None`, changing nothing, when no such document is
-    /// open.
+    /// they are. The new document and the stage that found the current
+    /// location again (`None` when it is not in this document); `None`,
+    /// changing nothing, when no such document is open.
     pub(crate) fn reload(
         &mut self,
         mut document: Document,
         old_headings: &[Heading],
         new_headings: &[Heading],
-    ) -> Option<&Document> {
+    ) -> Option<(&Document, Option<Stage>)> {
         let index = self
             .documents
             .iter()
@@ -207,7 +208,7 @@ impl Open {
         document.revision = self.documents[index].revision + 1;
         let old = std::mem::replace(&mut self.documents[index], document);
         let new = &self.documents[index];
-        let re_anchor = |location: &Location| {
+        let staged = |location: &Location| {
             codeless_nav::re_anchor_location(
                 &old.text,
                 &new.text,
@@ -215,15 +216,17 @@ impl Open {
                 new_headings,
                 location,
             )
-            .0
         };
+        let re_anchor = |location: &Location| staged(location).0;
         self.history.map_path(&old.path, re_anchor);
         self.marks.map_path(&old.path, re_anchor);
-        let location = self
+        let located = self
             .location
             .as_ref()
             .filter(|l| l.path == old.path)
-            .map(re_anchor);
+            .map(staged);
+        let stage = located.as_ref().map(|(_, stage)| *stage);
+        let location = located.map(|(location, _)| location);
         let live = self
             .search
             .take_if(|live| live.start.path == old.path)
@@ -237,7 +240,7 @@ impl Open {
         if let Some((live, start)) = live {
             self.research(live, start);
         }
-        Some(&self.documents[index])
+        Some((&self.documents[index], stage))
     }
 
     /// The search `live`, begun in a document that was just reloaded,

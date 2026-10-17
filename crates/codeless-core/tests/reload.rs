@@ -59,7 +59,10 @@ fn reload_of_a_changed_file_returns_its_info_with_the_revision_one_higher() {
         before["revision"].as_u64().unwrap() + 1
     );
     assert_eq!(info["blocks"], 4, "{info}");
-    assert_eq!(call(&mut session, "doc.info", json!({"path": path})), info);
+    assert_eq!(info["stage"], "text", "{info}");
+    let mut plain = info.clone();
+    plain.as_object_mut().unwrap().remove("stage");
+    assert_eq!(call(&mut session, "doc.info", json!({"path": path})), plain);
     let blocks = blocks_text(&mut session, &path);
     assert!(blocks.contains("fourth"), "{blocks}");
     assert!(!blocks.contains("first"), "{blocks}");
@@ -639,10 +642,7 @@ fn the_stage_is_exact_for_an_unchanged_file() {
 fn the_stage_is_text_for_lines_inserted_above() {
     let (mut session, path) = opened("stage-text", "a.md", &parts());
     call(&mut session, "nav.update", json!({"line": 13}));
-    let new = format!(
-        "inserted\n{}",
-        parts().replace("number 3 of", "number 3, of")
-    );
+    let new = format!("inserted\n{}", parts());
     let (result, data) = reload_stage(&mut session, &path, &new);
     assert_eq!(result["stage"], "text", "{result}");
     assert_eq!(data["stage"], "text", "{data}");

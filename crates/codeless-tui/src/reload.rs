@@ -10,12 +10,10 @@
 //! [`crate::view::follow`] shows the document at it.
 //!
 //! The session finds the place again in stages (`codeless_nav::Stage`)
-//! and does not say which found it; the location it keeps carries the
-//! anchor of the place in the old text, a snippet of its line and the
-//! slug of its heading. The client reads the stage off the new text: the
-//! place was found by its text when the snippet is on its line, by its
-//! heading when it is on the heading's line, by its line number
-//! otherwise.
+//! and says which found the current location in the event's `stage`:
+//! `exact` and `text` need no word, `heading` and `line` are told, for
+//! the cursor may have moved. An event without a stage says only
+//! `reloaded`.
 //!
 //! A reload of a file that is gone fails (`1001`) and publishes nothing:
 //! the document stays and nothing is said, for it would flash on every
@@ -24,11 +22,9 @@
 
 use std::sync::mpsc::Receiver;
 
+use crate::view::ViewState;
 use codeless_core::Session;
 use codeless_core::command::Event as Published;
-use serde_json::json;
-
-use crate::view::ViewState;
 
 /// The session's `doc.reloaded` events, once subscribed.
 #[derive(Default)]
@@ -61,73 +57,19 @@ pub(crate) fn refresh(session: &mut Session) {
     let Some(path) = session.current_document().map(|d| d.path.clone()) else {
         return;
     };
-    if !events.iter().any(|event| event.data["path"] == path) {
+    let Some(event) = events.iter().rfind(|event| event.data["path"] == path) else {
         return;
-    }
+    };
     crate::prompt::reanchor_origin(session);
-    let message = match found_by(session) {
-        Some(how) => format!("reloaded; place found by {how}"),
-        None => "reloaded".to_owned(),
-    };
-    view_of(session).set_message(Some(message));
-}
-
-/// How the current location was found in the document just reloaded,
-/// when it was not by its text: `heading` or `line`.
-fn found_by(session: &mut Session) -> Option<&'static str> {
-    let location = session.current_location()?.clone();
-    let anchor = location.anchor?;
-    let document = session.current_document()?;
-    let markdown = serde_json::to_value(document.kind).is_ok_and(|kind| kind == "markdown");
-    let text = document.text.text().to_owned();
-    drop(document);
-    let heading_line = || {
-        let slug = anchor.heading_slug.as_deref()?;
-        let outline = session.dispatch("doc.outline", json!({})).ok()?;
-        outline["headings"]
-            .as_array()?
-            .iter()
-            .find(|heading| heading["slug"] == slug)
-            .and_then(|heading| heading["location"]["pos"]["line"].as_u64())
-    };
-    stage(
-        &text,
-        location.pos.line,
-        &anchor.snippet,
-        markdown.then(heading_line).flatten(),
-    )
-}
-
-/// `heading` or `line` when the place at `line` (from 1) of `text` was
-/// not found by the `snippet` of the line it had, which is the line's
-/// trimmed text, or that of the nearest line above that has any when
-/// the line is blank. `heading` when it is on `heading_line`, the line
-/// of the heading the old place was under.
-fn stage(
-    text: &str,
-    line: usize,
-    snippet: &str,
-    heading_line: Option<u64>,
-) -> Option<&'static str> {
-    if snippet.is_empty() {
-        return None;
-    }
-    let lines: Vec<&str> = text.lines().collect();
-    let upto = line.min(lines.len());
-    let shown = lines[..upto].iter().rev().find(|l| !l.trim().is_empty());
-    if shown.is_some_and(|l| l.contains(snippet)) {
-        return None;
-    }
-    if heading_line == u64::try_from(line).ok() {
-        Some("heading")
-    } else {
-        Some("line")
-    }
+    view_of(session).set_message(Some(message(&event.data)));
 }
 
 /// The status line's message for a `doc.reloaded` event's data.
-fn message(_data: &serde_json::Value) -> String {
-    "reloaded".to_owned()
+fn message(data: &serde_json::Value) -> String {
+    match data["stage"].as_str() {
+        Some(how @ ("heading" | "line")) => format!("reloaded; place found by {how}"),
+        _ => "reloaded".to_owned(),
+    }
 }
 
 fn view_of(session: &mut Session) -> &mut ViewState {
@@ -138,6 +80,8 @@ fn view_of(session: &mut Session) -> &mut ViewState {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]

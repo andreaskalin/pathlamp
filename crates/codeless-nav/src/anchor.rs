@@ -47,7 +47,12 @@ impl Stage {
     /// The word the status line, the configuration docs and the
     /// `doc.reload` result use for the stage.
     pub fn name(self) -> &'static str {
-        ""
+        match self {
+            Stage::Exact => "exact",
+            Stage::Snippet => "text",
+            Stage::Heading => "heading",
+            Stage::Line => "line",
+        }
     }
 }
 
@@ -86,7 +91,9 @@ pub fn re_anchor(
 /// `location`, a place in `old`, re-anchored to `new`: its `pos`, and
 /// its view's top line by re-anchoring the start of that line the same
 /// way, so the screen stays on the same section. The horizontal scroll
-/// is kept; `anchor` is the one the place was found by.
+/// is kept; `anchor` is the one the place was found by. The stage is
+/// that of `pos`, the place the reader follows; the top line's is not
+/// reported.
 pub fn re_anchor_location(
     old: &TextStore,
     new: &TextStore,
@@ -96,7 +103,7 @@ pub fn re_anchor_location(
 ) -> (Location, Stage) {
     let offset = floor_boundary(old.text(), location.pos.offset);
     let anchor = anchor_of(old, old_headings, offset);
-    let (found, _stage) = find(old, new, &anchor, new_headings, offset);
+    let (found, stage) = find(old, new, &anchor, new_headings, offset);
     let view = location.view.map(|view| {
         let line = view.top_line.clamp(1, old.line_count());
         let top = line_start(old, line);
@@ -112,7 +119,7 @@ pub fn re_anchor_location(
         anchor: Some(anchor),
         view,
     };
-    (located, Stage::Exact)
+    (located, stage)
 }
 
 fn find(
