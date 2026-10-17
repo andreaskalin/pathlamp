@@ -91,7 +91,9 @@ Each story carries its own section. What applies to the milestone:
   [yes]; (8) `search.recall` records too, collapsing into the entry it
   repeats [yes]; (9) the bench asserts 1 s and records the measured
   figure, the 100 ms is a target [yes]. None of them changes a
-  contract; the next free decision number is P60.
+  contract. **Decided by Andreas on 2026-10-17: all nine as
+  recommended (P60 in `docs/decisions.md`).** Ready to dispatch,
+  wave 1 first.
 * **Points 23 → 24**: tree-search 5 → 6, scopes 5 → 4, search-history
   3 → 4.
 
