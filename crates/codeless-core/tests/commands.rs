@@ -341,20 +341,20 @@ fn outline_locations_point_at_the_heading_source() {
 }
 
 #[test]
-fn outline_of_a_text_file_parses_it_as_markdown() {
+fn outline_of_a_text_file_has_no_headings() {
     let result = dispatch("doc.outline", json!({"path": fixture("text/crlf.txt")})).unwrap();
-    assert!(result["headings"].is_array());
+    assert_eq!(result["headings"], json!([]));
+    assert_eq!(result["complete"], true);
 }
 
 #[test]
-fn a_text_file_with_a_line_written_as_a_heading_has_that_heading() {
+fn a_text_file_with_a_line_written_as_a_heading_has_no_heading() {
     let dir = std::env::temp_dir().join(format!("codeless-outline-txt-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("notes.txt");
     std::fs::write(&path, "# Title\n\nwords\n").unwrap();
     let result = dispatch("doc.outline", json!({"path": path.to_str().unwrap()})).unwrap();
-    assert_eq!(result["headings"][0]["text"], "Title");
-    assert_eq!(result["headings"].as_array().unwrap().len(), 1);
+    assert_eq!(result["headings"], json!([]));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

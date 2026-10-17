@@ -67,3 +67,33 @@ and ansi-input.
 * **Model:** sonnet.
 * **Points:** 1.
 * **Split roles:** no.
+
+## As built (2026-10-17)
+
+* `doc.outline` (`crates/codeless-core/src/commands/doc.rs`) answers
+  `complete: true` and no headings for a `text` or `table` document
+  without parsing it, for the current document (no `path`) and for a
+  `path`, open or not (a `path` is always classified from the file on
+  disk by `asked`, as before). `has_no_outline` and `no_headings` are
+  the two helpers; the `doc.reload` part of the file is untouched.
+* Kinds that reached the markdown fallback before: `text` and `table`
+  (a `path`, or the current document), and, only for the current
+  document without a `path`, `help` (re-parsed from its text), and
+  `directory` and `results` (taken as they are by `markdown_of`).
+  `help`, `directory` and `results` keep their answer; `markdown` was
+  never a fallback. A `path` naming a directory is an error, as before.
+* Description: "Any other file is read as markdown" became "A text or
+  table file has no headings". The command reference is generated at
+  run time from the registry, so no generated file is committed.
+  `docs/command-signatures.md` does not say that other files are read
+  as markdown; no contract change.
+* Speed check chosen: a 100 000-line text document in which every line
+  is `# Title N`. Parsed as markdown it would give 100 000 headings, so
+  the empty answer is a deterministic proof that it is not parsed; a
+  generous 2 s bound (the parse took 30 s in debug) catches a parse
+  without being timing-sensitive. Tests: `crates/codeless-core/tests/
+  text_outline.rs`.
+* Two older tests in `crates/codeless-core/tests/commands.rs` asserted
+  the old behaviour (a text file's `# Title` line is a heading) and were
+  inverted: `outline_of_a_text_file_has_no_headings` and
+  `a_text_file_with_a_line_written_as_a_heading_has_no_heading`.
