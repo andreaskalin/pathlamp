@@ -111,3 +111,12 @@ codeless ctl sym.definition name=dispatch | jq -r '.candidates[] | "\(.location.
 * [x] [Symbol links when the index is there](milestone-2-code-navigation/symbol-links-after-indexing.md) — 2 pts (split from symbols-in-prose, 2026-10-14)
 
 Total: 49 pts
+
+## Demo (2026-10-17)
+
+Run by Andreas on the real chain: the four commands (83 691 symbols
+for this repository; the first index took a while), `t` and `] ]`.
+Milestone ticked. Found: `g d` outside the cursor mode answers 1002
+`sym.no_identifier` and the viewer shows nothing; in a fresh viewer the
+first `g d` in the cursor mode flashed a "not found" message and then
+showed a list, where the second went straight to the one candidate.

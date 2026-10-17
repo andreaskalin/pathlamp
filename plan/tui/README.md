@@ -156,7 +156,7 @@ Design stances:
   apart, a row number in the record view, the active profile shown.
   Demo: a wrapped table shows where each row starts; `x` says "row 3
   of 12"; the viewer names its profile.
-* [ ] **Milestone 11 — Cursor mode** ([milestone-11-cursor-mode.md](milestone-11-cursor-mode.md)) — 31 pts
+* [x] **Milestone 11 — Cursor mode** ([milestone-11-cursor-mode.md](milestone-11-cursor-mode.md)) — 31 pts
   Phase 3, decided 2026-10-11 (P45): a mode entered on purpose with a
   column cursor, so that a keyboard selection is by characters and
   words and the document loses no key.

@@ -44,3 +44,12 @@ Andreas); the option is `nav.implicit_links`.
 * [x] [Detection within budget](milestone-4-implicit-links/detection-budget.md) — 3 pts (2 → 3, 2026-10-14)
 
 Total: 14 pts
+
+## Demo (2026-10-17)
+
+Run by Andreas on kitty → et → zellij: `doc.links` listed the three
+implicit paths and not `missing/none.md`; in the viewer the links
+showed, `f` labelled them, `tab` `enter` followed
+`docs/architecture.md:40`. Milestone ticked. He asked why `#` shows no
+line numbers in a markdown file (`view.line_numbers` is for source and
+text files only).

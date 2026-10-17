@@ -105,12 +105,12 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — Source viewing** ([milestone-1-source-viewing.md](milestone-1-source-viewing.md)) — 27 pts
+* [x] **Milestone 1 — Source viewing** ([milestone-1-source-viewing.md](milestone-1-source-viewing.md)) — 27 pts
   Source files as documents: highlighted, with line numbers, sane
   tabs, and long lines handled, on Tier 0/1 alone.
   Demo: `codeless src/main.rs:120:5` opens the file at that line,
   highlighted, with tabs expanded per `.editorconfig`.
-* [ ] **Milestone 2 — Code navigation** ([milestone-2-code-navigation.md](milestone-2-code-navigation.md)) — 49 pts
+* [x] **Milestone 2 — Code navigation** ([milestone-2-code-navigation.md](milestone-2-code-navigation.md)) — 49 pts
   Outline, go to definition, find references and a project index
   from the highlighter's scopes, for every bundled language, by rule
   files; the contents pane and `] ]` for code.

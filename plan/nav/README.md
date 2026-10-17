@@ -95,7 +95,7 @@ Design stances:
   classification, a tree view, filter and find, and breadcrumbs.
   Demo: open a directory, find an entry, enter and go back up, filter
   the list, and show breadcrumbs.
-* [ ] **Milestone 4 — Implicit links** ([milestone-4-implicit-links.md](milestone-4-implicit-links.md)) — 14 pts
+* [x] **Milestone 4 — Implicit links** ([milestone-4-implicit-links.md](milestone-4-implicit-links.md)) — 14 pts
   File names and `path:line` references in prose and inline code
   become links, the way an agent's output reads.
   Demo: a markdown file mentioning a path and a `path:line` reference

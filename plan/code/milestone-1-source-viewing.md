@@ -56,3 +56,8 @@ codeless src/main.rs:120:5
 * [x] [The record view shows the row under the cursor in a CSV file](milestone-1-source-viewing/csv-record-row.md) — 2 pts (found 2026-10-12)
 
 Total: 27 pts
+
+## Demo (2026-10-17)
+
+Run by Andreas on the real chain: all three commands as written.
+Milestone ticked. Covered by `crates/codeless/tests/open_at.rs`.
