@@ -60,7 +60,7 @@ order:
 
 From code 2's demo (2026-10-17):
 
-* [ ] [Back lands on the row that holds the place](milestone-5-live-documents/back-to-the-row.md) — 2 pts
+* [x] [Back lands on the row that holds the place](milestone-5-live-documents/back-to-the-row.md) — 2 pts
 
 Total: 52 pts
 

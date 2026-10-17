@@ -35,18 +35,18 @@ criterion says `nav.back` lands on the right source line
 
 ## Acceptance criteria
 
-- [ ] At a width where a two-line paragraph is one row, with the column
+- [x] At a width where a two-line paragraph is one row, with the column
       cursor on a character of the paragraph's second source line,
       `nav.goto` elsewhere then `nav.back` (`H`): `view.cursor` reports
       the row of the paragraph's first source line, and that row's
       source range contains the recorded offset.
-- [ ] The same through `g d` to a definition in another file and `H`,
+- [x] The same through `g d` to a definition in another file and `H`,
       on the virtual client.
-- [ ] Property test: for any document of joined and plain paragraphs
+- [x] Property test: for any document of joined and plain paragraphs
       at any width from 20 to 200, and any offset in it, following a
       location at that offset puts the cursor on the row whose source
       range contains the offset.
-- [ ] Every existing TUI test passes unchanged.
+- [x] Every existing TUI test passes unchanged.
 
 ## Execution notes
 
@@ -74,3 +74,10 @@ criterion says `nav.back` lands on the right source line
   and `restore` is not a jump to a recorded location).
 * `nav.goto` with only `offset` reaches the same path and lands on the
   row that holds the offset; no separate fault was found.
+
+## Verified by the orchestrator (2026-10-17)
+
+Split roles kept: the red tests (`0ae01f7`) were checked red by the
+orchestrator before the implementation, and are unchanged by it. Rebased
+on `main`: red check 1 of 1, fmt, clippy and `cargo xtask ci` pass.
+Merged.
