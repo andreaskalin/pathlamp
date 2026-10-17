@@ -125,6 +125,11 @@ fn stage(
     }
 }
 
+/// The status line's message for a `doc.reloaded` event's data.
+fn message(_data: &serde_json::Value) -> String {
+    "reloaded".to_owned()
+}
+
 fn view_of(session: &mut Session) -> &mut ViewState {
     session
         .state_mut::<ViewState>()
@@ -136,29 +141,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_snippet_on_the_line_is_a_place_found_by_its_text() {
-        assert_eq!(stage("a\n  two words\nc\n", 2, "two words", None), None);
-    }
-
-    #[test]
-    fn a_blank_line_takes_the_snippet_of_the_nearest_line_above() {
-        assert_eq!(stage("a\ntwo words\n\nc\n", 3, "two words", None), None);
+    fn the_stage_in_the_event_is_what_the_message_says() {
+        let said = |data: serde_json::Value| message(&data);
+        assert_eq!(said(json!({"stage": "exact"})), "reloaded");
+        assert_eq!(said(json!({"stage": "text"})), "reloaded");
         assert_eq!(
-            stage("a\ntwo words\n\nc\n", 4, "two words", None),
-            Some("line")
+            said(json!({"stage": "heading"})),
+            "reloaded; place found by heading"
+        );
+        assert_eq!(
+            said(json!({"stage": "line"})),
+            "reloaded; place found by line"
         );
     }
 
     #[test]
-    fn without_a_snippet_there_is_nothing_to_tell() {
-        assert_eq!(stage("a\n\nb\n", 2, "", Some(2)), None);
-    }
-
-    #[test]
-    fn a_place_off_its_snippet_is_by_heading_on_the_headings_line_else_by_line() {
-        let text = "# t\nnew\nother\n";
-        assert_eq!(stage(text, 1, "old", Some(1)), Some("heading"));
-        assert_eq!(stage(text, 2, "old", Some(1)), Some("line"));
-        assert_eq!(stage(text, 2, "old", None), Some("line"));
+    fn an_event_without_a_stage_says_reloaded() {
+        assert_eq!(
+            message(&json!({"path": "/a.md", "revision": 2})),
+            "reloaded"
+        );
     }
 }

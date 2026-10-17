@@ -492,3 +492,18 @@ fn escape_from_the_command_prompt_open_across_a_reload_stays_on_the_re_anchored_
     assert_eq!(f.info()["cursor"], 29, "not the old line number");
     assert_eq!(f.row_of("paragraph 5"), row, "{:#?}", f.rows());
 }
+
+#[test]
+fn the_status_line_says_line_when_the_landing_line_holds_the_snippet_by_chance() {
+    let mut f = fixture("plain.txt", "one\ntwo\nthree\nfour\nfive\n");
+    f.goto_line(3);
+    // "three" is twice in the new text, so it finds nothing by its text,
+    // and the old line number lands on a line that holds it.
+    f.rewrite("x\ny\nthree\nthree\nz\nw\n");
+    let status = f.status();
+    assert!(
+        status.contains("reloaded; place found by line"),
+        "{status:?}"
+    );
+    assert_eq!(f.info()["cursor"], 3);
+}
