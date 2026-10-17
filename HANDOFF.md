@@ -222,6 +222,44 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-17, end of day (Andreas answered, demoed, and stopped early).**
+Status in numbers: `python3 plan/status.py` (Andreas wants it daily).
+Phases 1–3 (v0.1) are complete; 747 of 1112 points.
+
+* **Decided:** P60 (search 2's nine defaults), P61 (`stage` on
+  `doc.reload`/`doc.reloaded`, applied to the contract), P62 (plain
+  text has no outline); ansi-input's tests corrected as recommended;
+  the "Ruled" sections of viewport-layout-cursor and ansi-input
+  accepted. Backlog means after the release; bugs go before it.
+* **Merged and ticked:** next-shows-matches (search 1; `n` after Esc
+  highlights), text-outline, viewport-layout, viewport-layout-cursor,
+  reload-stage, ansi-input, back-to-the-row (from code 2's demo; split
+  roles). Milestones ticked after demos: nav 4, code 1, code 2,
+  tui 11, term 3.
+* **markdown 5:** all 12 stories merged and demoed (every step passed);
+  **tick the milestone after its mutants** (P40). The run could not
+  start: its baseline crashed (SIGSEGV in `sym_index`).
+* **Release 2 gained, before publishing:** test-crashes (5 pts:
+  SIGSEGV/SIGTRAP seen three times today in different test binaries,
+  never alone), results-root (2 pts; needs Andreas's rule before
+  dispatch), property-rejects (2 pts), and rename (3 pts; ⚠️ the name
+  waits for Andreas, probably `codemore`; do it with no story branch
+  open).
+* **Not finished:** `cargo xtask stress` and the tui property tests at
+  `PROPTEST_CASES=3000` on `main` after today's cursor merges were
+  stopped part way (no failure seen) when Andreas shut down; run them
+  first tomorrow.
+* **Next, in order:** (1) stress and properties on `main`;
+  (2) test-crashes (Andreas: tomorrow); (3) markdown 5 mutants
+  (`git diff 9b9f6d1..main -- crates` plus back-to-the-row), then tick
+  it; (4) the rename once named; (5) search 2 wave 1, tree-search.
+* **Worktree left:** `../codeless-wt/gd-first-list`, the diagnosis of
+  `g d` (two uncommitted reproduction tests); delete it when no longer
+  wanted. `main` is far ahead of `origin/main`; Andreas pushes.
+* **Andreas's habits:** shift-drag copies in kitty while codeless has
+  the mouse; `codeless run clip.policy` judges the shell it runs in,
+  `ctl` the viewer's environment.
+
 Updated 2026-10-07, fourth phase-3 session.
 
 **2026-10-07, later:** tui 6 line-numbers merged and ticked
