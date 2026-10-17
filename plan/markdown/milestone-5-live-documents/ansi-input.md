@@ -163,23 +163,23 @@ Checked against `main` at `96a4297`. The document model had no place for a colou
 
 ## Acceptance criteria
 
-- [ ] Piping `git diff --color`-style output (a fixture with SGR
+- [x] Piping `git diff --color`-style output (a fixture with SGR
       colour and bold sequences) produces spans whose style (colour,
       bold) matches the source SGR codes, in `doc.parse`'s document;
       `doc.text` returns the text with the sequences sanitised
       (`^[[31m`), never raw.
-- [ ] A non-SGR escape sequence (a cursor-movement CSI, an OSC ended
+- [x] A non-SGR escape sequence (a cursor-movement CSI, an OSC ended
       by BEL or `ESC \`) in the input produces no escape bytes and no
       visible artefact in `view.render` or `codeless render`.
-- [ ] Property test: for any byte sequence mixed from text, SGR
+- [x] Property test: for any byte sequence mixed from text, SGR
       sequences, other escape sequences and truncated ones, no ESC
       byte reaches the rendered output of `render --color=never`, and
       every byte of the text is either inside a span's `source` or
       inside a sequence the parser skipped (nothing is silently lost).
-- [ ] A malformed SGR sequence (an unterminated `ESC [`, an `ESC` at
+- [x] A malformed SGR sequence (an unterminated `ESC [`, an `ESC` at
       the end of the text) does not panic; the rest of the line still
       renders.
-- [ ] Rendering ANSI-coloured input through `codeless render
+- [x] Rendering ANSI-coloured input through `codeless render
       --color=none` keeps bold and underline mapped from SGR while
       suppressing colour; `--color=never` writes no escape sequence;
       `--color=always` writes the colours (P41).
@@ -320,3 +320,23 @@ exhausted. Mutants: a partial run (stopped by Claude Code for low
 memory at about 70 of 203): 66 caught, 2 timeouts, 2 missed: one now
 caught (`span_style_flags.rs`), one equivalent (`has_sgr` reading the
 prefix as one line). The rest of the mutants are not run.
+
+## Decided and merged (2026-10-17)
+
+Andreas accepted the recommendation and the rulings: a file with an SGR
+sequence is coloured input and its other sequences are skipped. The
+orchestrator corrected the two given tests (the block's range is
+`(0, 18)`; the property's expected lines drop a last empty line with
+no ending after another line, while an empty text stays one empty
+line) and changed the viewer test: `escape-sequences.txt` shows
+`Clear screen:  after`, and a new fixture,
+`fixtures/hostile/escape-sequences-no-sgr.txt` (in the manifest), keeps
+`Clear screen: ^[[2J^[[H after`. Checked both ways: the corrected tests
+fail on the red commit's stubs and pass on the code (the property at
+20 000 cases, twice); the new viewer expectation fails on `main`
+before this story. Rebased on `main`: red check 7 of 7, fmt, clippy and
+`cargo xtask ci` pass. One full run crashed with SIGSEGV in
+`source_outline_props` (unchanged by this branch; 20 runs alone here
+and 20 on `main` passed; recorded in the backlog). Span `bg` and `dim`
+not drawn: a follow-up story, as Andreas agreed. Its remaining
+mutants are run at the milestone's end.

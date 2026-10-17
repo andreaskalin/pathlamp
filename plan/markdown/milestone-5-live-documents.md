@@ -56,7 +56,7 @@ order:
 * [x] [Plain text has no outline](milestone-5-live-documents/text-outline.md) — 1 pt
 * [x] [Laying out only what is near the view](milestone-5-live-documents/viewport-layout.md) — 8 pts
 * [x] [The column cursor, selection, mouse, hints, TOC and record view on the window](milestone-5-live-documents/viewport-layout-cursor.md) — 5 pts
-* [ ] [Coloured input](milestone-5-live-documents/ansi-input.md) — 8 pts
+* [x] [Coloured input](milestone-5-live-documents/ansi-input.md) — 8 pts
 
 Total: 50 pts
 
