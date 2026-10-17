@@ -54,4 +54,8 @@ codeless ctl search.abort            # back where we started
 * [x] [Matches for highlighting](milestone-1-in-document/matches.md) — 2 pts
 * [x] [Show only matching lines](milestone-1-in-document/filter-lines.md) — 3 pts
 
-Total: 18 pts
+From Andreas using the search (2026-10-17):
+
+* [ ] [The next match is highlighted](milestone-1-in-document/next-shows-matches.md) — 2 pts
+
+Total: 20 pts
