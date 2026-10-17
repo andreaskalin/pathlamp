@@ -128,7 +128,8 @@ fn reload_publishes_doc_reloaded_with_the_path_and_the_new_revision() {
     let info = call(&mut session, "doc.reload", json!({"path": path}));
     let event = rx.try_recv().expect("an event after the reload");
     assert_eq!(event.name, "doc.reloaded");
-    assert_eq!(event.data, json!({"path": path, "revision": before + 1}));
+    assert_eq!(event.data["path"], path.as_str());
+    assert_eq!(event.data["revision"], before + 1);
     assert_eq!(event.data["revision"], info["revision"]);
     assert!(rx.try_recv().is_err(), "one event per reload");
 }
@@ -609,4 +610,77 @@ mod live_search_props {
             prop_assert_eq!(text_at(&new, &location), lines[start_line].clone());
         }
     }
+}
+
+// The stage that found the current location again (P61).
+
+/// Reloads `path` after writing `text`; the result and the event's data.
+fn reload_stage(session: &mut Session, path: &str, text: &str) -> (Value, Value) {
+    let rx = session
+        .registry()
+        .bus()
+        .subscribe_in_process("doc.reloaded");
+    fs::write(path, text).unwrap();
+    let result = call(session, "doc.reload", json!({"path": path}));
+    let event = rx.try_recv().expect("an event after the reload");
+    (result, event.data)
+}
+
+#[test]
+fn the_stage_is_exact_for_an_unchanged_file() {
+    let (mut session, path) = opened("stage-exact", "a.md", &parts());
+    call(&mut session, "nav.update", json!({"line": 13}));
+    let (result, data) = reload_stage(&mut session, &path, &parts());
+    assert_eq!(result["stage"], "exact", "{result}");
+    assert_eq!(data["stage"], "exact", "{data}");
+}
+
+#[test]
+fn the_stage_is_text_for_lines_inserted_above() {
+    let (mut session, path) = opened("stage-text", "a.md", &parts());
+    call(&mut session, "nav.update", json!({"line": 13}));
+    let new = format!(
+        "inserted\n{}",
+        parts().replace("number 3 of", "number 3, of")
+    );
+    let (result, data) = reload_stage(&mut session, &path, &new);
+    assert_eq!(result["stage"], "text", "{result}");
+    assert_eq!(data["stage"], "text", "{data}");
+}
+
+#[test]
+fn the_stage_is_heading_when_the_line_is_gone_and_the_heading_survives() {
+    let (mut session, path) = opened("stage-heading", "a.md", &parts());
+    call(&mut session, "nav.update", json!({"line": 13}));
+    let new = format!(
+        "inserted\n{}",
+        parts().replace("paragraph number 3 of the file", "rewritten")
+    );
+    let (result, data) = reload_stage(&mut session, &path, &new);
+    assert_eq!(result["stage"], "heading", "{result}");
+    assert_eq!(data["stage"], "heading", "{data}");
+}
+
+#[test]
+fn the_stage_is_line_when_neither_the_text_nor_the_heading_survives() {
+    let (mut session, path) = opened("stage-line", "a.txt", "one\ntwo\nthree\nfour\nfive\n");
+    call(&mut session, "nav.update", json!({"line": 3}));
+    let (result, data) = reload_stage(&mut session, &path, "a\nb\nc\nd\ne\nf\n");
+    assert_eq!(result["stage"], "line", "{result}");
+    assert_eq!(data["stage"], "line", "{data}");
+}
+
+#[test]
+fn a_reload_of_a_document_that_is_not_current_has_no_stage() {
+    let (mut session, first) = opened("stage-other", "a.md", "# A\n");
+    let second = PathBuf::from(&first).with_file_name("b.md");
+    fs::write(&second, "# B\n").unwrap();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": second.to_str().unwrap()}),
+    );
+    let (result, data) = reload_stage(&mut session, &first, "# A\n\nchanged\n");
+    assert!(result.get("stage").is_none(), "{result}");
+    assert!(data.get("stage").is_none(), "{data}");
 }
