@@ -12,10 +12,9 @@ client infers it from the new text, and the inference can mislabel: a
 line-number fallback that lands on a line holding the snippet by chance
 reads as found by text, and says nothing.
 
-**⚠️ Waiting for Andreas's OK on the contract addition below** (a field
-on `doc.reload`'s result and on the `doc.reloaded` event). Nothing is
-dispatched before it; the orchestrator edits the contract files, never
-the subagent.
+**OK by Andreas on 2026-10-17 (P61).** The orchestrator applied the
+contract text below to `docs/command-signatures.md`; the subagent does
+not touch the contract files.
 
 ## Refinement
 
