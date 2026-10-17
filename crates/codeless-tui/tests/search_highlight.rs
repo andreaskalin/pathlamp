@@ -236,3 +236,22 @@ fn a_mark_in_a_scrolled_column_moves_with_the_text_and_hides_under_the_frozen_on
         assert_eq!(mask_of(&rows[0]), mask(&[columns]), "{offset}: {rows:#?}");
     }
 }
+
+#[test]
+fn n_after_escape_marks_the_matches_again() {
+    let mut view = viewing_text(&lines(), "wide.txt");
+    key(&mut view, "/");
+    ok(
+        &mut view,
+        "prompt.edit",
+        json!({"action": "insert", "text": "NEEDLE"}),
+    );
+    key(&mut view, "esc");
+    let rows = marks(&mut view, 3);
+    assert_eq!(mask_of(&rows[2]), mask(&[]), "{rows:#?}");
+    key(&mut view, "n");
+    let rows = marks(&mut view, 3);
+    assert_eq!(mask_of(&rows[0]), mask(&[(30, 36)]), "{rows:#?}");
+    assert_eq!(mask_of(&rows[1]), mask(&[(4, 10)]), "{rows:#?}");
+    assert_eq!(mask_of(&rows[2]), mask(&[(6, 12)]), "{rows:#?}");
+}

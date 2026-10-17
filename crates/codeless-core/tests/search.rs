@@ -595,3 +595,50 @@ fn filter_lines_errors() {
         (-32602, "search.invalid_pattern".to_owned())
     );
 }
+
+#[test]
+fn a_step_after_abort_highlights_the_matches_of_the_aborted_pattern() {
+    let mut session = at(1, 1, 0);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    let during = call(&mut session, "search.matches", json!({}));
+    assert!(!during["matches"].as_array().unwrap().is_empty());
+    call(&mut session, "search.abort", json!({}));
+    assert_eq!(
+        call(&mut session, "search.matches", json!({})),
+        json!({"matches": []})
+    );
+    call(&mut session, "search.next", json!({}));
+    assert_eq!(call(&mut session, "search.matches", json!({})), during);
+}
+
+#[test]
+fn a_step_after_clear_highlights_the_matches_again() {
+    let mut session = at(1, 1, 0);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    call(&mut session, "search.accept", json!({}));
+    let before = call(&mut session, "search.matches", json!({}));
+    call(&mut session, "search.clear", json!({}));
+    assert_eq!(
+        call(&mut session, "search.matches", json!({})),
+        json!({"matches": []})
+    );
+    call(&mut session, "search.prev", json!({}));
+    assert_eq!(call(&mut session, "search.matches", json!({})), before);
+}
+
+#[test]
+fn a_failed_step_leaves_the_matches_as_they_were() {
+    let mut session = at(1, 1, 0);
+    error(&mut session, "search.next", json!({}));
+    assert_eq!(
+        call(&mut session, "search.matches", json!({})),
+        json!({"matches": []})
+    );
+    call(&mut session, "search.start", json!({"pattern": "zzzz"}));
+    call(&mut session, "search.abort", json!({}));
+    error(&mut session, "search.next", json!({}));
+    assert_eq!(
+        call(&mut session, "search.matches", json!({})),
+        json!({"matches": []})
+    );
+}
