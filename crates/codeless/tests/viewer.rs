@@ -141,7 +141,10 @@ fn a_file_s_escape_sequences_never_reach_the_terminal() {
             "fixtures/hostile/escape-sequences-no-sgr.txt",
             &["Hostile content, no SGR:", "Clear screen: ^[[2J^[[H after"],
         ),
-        ("fixtures/hostile/c1-controls.bin", &["CSI: before 31m after"]),
+        (
+            "fixtures/hostile/c1-controls.bin",
+            &["CSI: before 31m after"],
+        ),
     ] {
         let harness = viewing(&fixture(file));
         for shown in shown {
