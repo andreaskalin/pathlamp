@@ -41,17 +41,17 @@ Esc forgetting the pattern as vim does, was not taken).
 
 ## Acceptance criteria
 
-- [ ] After `search.start`, `search.abort`, `search.next`,
+- [x] After `search.start`, `search.abort`, `search.next`,
       `search.matches` returns every match of the aborted pattern
       (same count and ranges as during the search).
-- [ ] After `search.start`, `search.accept`, `search.clear`,
+- [x] After `search.start`, `search.accept`, `search.clear`,
       `search.prev`, `search.matches` returns every match again.
-- [ ] A `search.next` with no pattern (1002 `search.no_pattern`) or no
+- [x] A `search.next` with no pattern (1002 `search.no_pattern`) or no
       match (1002 `search.no_match`) leaves `search.matches` as it was.
-- [ ] On the virtual client: `/` a pattern, Esc, `n`: the matches on
+- [x] On the virtual client: `/` a pattern, Esc, `n`: the matches on
       screen are drawn reversed (as `search_highlight.rs` checks them
       after Enter).
-- [ ] The existing search tests pass; any test that pinned "no
+- [x] The existing search tests pass; any test that pinned "no
       highlights after abort then next" is a test of the bug and is
       reported, not silently changed.
 
@@ -83,3 +83,8 @@ Tests: `a_step_after_abort_highlights_the_matches_of_the_aborted_pattern`,
 `crates/codeless-core/tests/search.rs`;
 `n_after_escape_marks_the_matches_again` in
 `crates/codeless-tui/tests/search_highlight.rs`.
+
+## Verified by the orchestrator (2026-10-17)
+
+Red check 1 of 1; `cargo fmt --check`, clippy and `cargo xtask ci`
+pass after rebasing on `main`. Merged.

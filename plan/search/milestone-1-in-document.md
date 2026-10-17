@@ -56,6 +56,6 @@ codeless ctl search.abort            # back where we started
 
 From Andreas using the search (2026-10-17):
 
-* [ ] [The next match is highlighted](milestone-1-in-document/next-shows-matches.md) — 2 pts
+* [x] [The next match is highlighted](milestone-1-in-document/next-shows-matches.md) — 2 pts
 
 Total: 20 pts
