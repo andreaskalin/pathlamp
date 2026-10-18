@@ -103,26 +103,26 @@ so that I can repeat a search without retyping it.
 
 ## Acceptance criteria
 
-- [ ] After two `search.tree` calls with different patterns,
+- [x] After two `search.tree` calls with different patterns,
       `search.history` returns both, newest first, each with its
       `index` and the parameters as given, `path` relative to the root.
-- [ ] Two consecutive identical `search.tree` calls collapse to one
+- [x] Two consecutive identical `search.tree` calls collapse to one
       history entry with the later `at`; the same query with another
       `case` is a second entry.
-- [ ] History persists across a fresh session on the same project root
+- [x] History persists across a fresh session on the same project root
       (a second process with the same `XDG_STATE_HOME` and root sees
       the earlier entries); a different root sees none; with no state
       directory in the environment nothing is written and nothing
       fails.
-- [ ] `search.recall index=0` starts a job whose scope and options
+- [x] `search.recall index=0` starts a job whose scope and options
       match the most recent history entry exactly, returns a job
       handle, and makes `results:search.tree` current.
-- [ ] `search.recall` with an index beyond the list is 1001
+- [x] `search.recall` with an index beyond the list is 1001
       `search.no_history_entry`; a refused `search.tree` (invalid
       pattern, unknown type) records nothing.
-- [ ] With `search.history_size` set to 3, a fourth distinct query
+- [x] With `search.history_size` set to 3, a fourth distinct query
       evicts the oldest; the option refuses 0.
-- [ ] Property test: for any sequence of queries, the history holds no
+- [x] Property test: for any sequence of queries, the history holds no
       two consecutive identical ones, is at most the cap long, and is
       ordered by `at` descending.
 
