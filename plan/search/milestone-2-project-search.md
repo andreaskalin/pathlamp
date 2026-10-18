@@ -97,6 +97,33 @@ Each story carries its own section. What applies to the milestone:
 * **Points 23 → 24**: tree-search 5 → 6, scopes 5 → 4, search-history
   3 → 4.
 
+## From tree-search's review (2026-10-18)
+
+A review of tree-search before its merge found these, left to the
+stories named (two others, a progress event larger than 200 matches
+and a match that waits for the end of the walk, were fixed in
+tree-search):
+
+* **search-budget:** a large text file is read and matched whole
+  (`classify` looks at 8 KiB only), so `job.cancel` and a new search
+  wait for it, memory peaks at about twice its size, and a matching
+  minified line goes into `text` untruncated; and nothing bounds the
+  progress reports queued while the main thread does not collect
+  (suspended viewer, `codeless run` without `--wait`).
+* **results-document:** paths in `files` and `batch` are not passed
+  through `flat` (only JSON sees them today) and lose non-UTF-8 bytes
+  (`to_string_lossy`); `flat` them before they become entry text.
+  `Jobs::on_progress` has no caller until this story, and carries an
+  `expect(dead_code)` that this story removes (accepted as a bridge).
+* **scopes:** a second `search.tree` without `path`, run from the
+  first one's results document, takes the working directory's project
+  root (`default_root` of a `results:` id), as results-root found for
+  `sym.*` (P63); take the project the first search searched.
+* **Backlog-sized, not a story yet:** each search pushes a history
+  entry even when the results document is already current, so after
+  two searches `nav.back` first lands on the results document itself;
+  `search.filter_lines` does the same.
+
 ## Stories
 
 * [ ] [Searching a tree](milestone-2-project-search/tree-search.md) — 6 pts
