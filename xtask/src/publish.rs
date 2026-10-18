@@ -54,7 +54,22 @@ fn cargo_program() -> String {
     std::env::var("CARGO").unwrap_or_else(|_| "cargo".into())
 }
 
+/// Runs the dry run so that it cannot see an earlier run's code: its own
+/// target directory, emptied first, and no unpacked copies of the
+/// workspace's crates left in the cargo home (see `stale_unpacked_crates`).
 fn dry_run(root: &Path) -> bool {
+    let target = root.join("target");
+    let own_target = target.join("publish-check");
+    let _ = std::fs::remove_dir_all(target.join("package"));
+    let _ = std::fs::remove_dir_all(&own_target);
+    if let (Some(home), Ok(Some(version)), Ok(metadata)) =
+        (cargo_home(), workspace_version(root), load_metadata(root))
+    {
+        let members = published_names(&metadata);
+        for dir in stale_unpacked_crates(&home.join("registry/src"), &members, &version) {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
     let dirty = Command::new("git")
         .current_dir(root)
         .args(["status", "--porcelain"])
@@ -63,11 +78,42 @@ fn dry_run(root: &Path) -> bool {
     let mut command = Command::new(cargo_program());
     command
         .current_dir(root)
+        .env("CARGO_TARGET_DIR", &own_target)
         .args(["publish", "--dry-run", "--workspace"]);
     if dirty {
         command.arg("--allow-dirty");
     }
     command.status().is_ok_and(|status| status.success())
+}
+
+fn published_names(metadata: &Value) -> Vec<String> {
+    let packages = metadata["packages"].as_array().cloned().unwrap_or_default();
+    packages
+        .iter()
+        .filter(|p| is_published(p))
+        .map(|p| text(p, "name").to_string())
+        .collect()
+}
+
+fn load_metadata(root: &Path) -> Result<Value, String> {
+    let output = Command::new(cargo_program())
+        .current_dir(root)
+        .args([
+            "metadata",
+            "--no-deps",
+            "--format-version",
+            "1",
+            "--offline",
+        ])
+        .output()
+        .map_err(|e| format!("cargo metadata: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "cargo metadata failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    serde_json::from_slice(&output.stdout).map_err(|e| format!("cargo metadata: {e}"))
 }
 
 /// The version in the root manifest's `[workspace.package]` table, if any.
@@ -92,25 +138,7 @@ fn workspace_version(root: &Path) -> Result<Option<String>, String> {
 /// The metadata part: every problem found, one per line.
 pub fn check_metadata(root: &Path) -> Result<(), String> {
     let version = workspace_version(root)?;
-    let output = Command::new(cargo_program())
-        .current_dir(root)
-        .args([
-            "metadata",
-            "--no-deps",
-            "--format-version",
-            "1",
-            "--offline",
-        ])
-        .output()
-        .map_err(|e| format!("cargo metadata: {e}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "cargo metadata failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    let metadata: Value =
-        serde_json::from_slice(&output.stdout).map_err(|e| format!("cargo metadata: {e}"))?;
+    let metadata = load_metadata(root)?;
     let problems = problems(&metadata, version.as_deref());
     if problems.is_empty() {
         Ok(())
@@ -200,12 +228,36 @@ fn problems(metadata: &Value, version: Option<&str>) -> Vec<String> {
 /// The unpacked copies of the workspace's own crates, at the workspace
 /// version, under `registry_src` (`$CARGO_HOME/registry/src`). Nothing
 /// else is listed.
-fn stale_unpacked_crates(
-    _registry_src: &Path,
-    _members: &[String],
-    _version: &str,
-) -> Vec<PathBuf> {
-    Vec::new()
+///
+/// Cause: the dry run lays the packaged crates out as a local registry and
+/// unpacks them into `registry/src/<hash>/<crate>-<version>`, and never
+/// unpacks again while the version stays the same; the verify build then
+/// takes them for immutable registry crates. Without removing them, a
+/// second run at the same version builds against the first run's code.
+fn stale_unpacked_crates(registry_src: &Path, members: &[String], version: &str) -> Vec<PathBuf> {
+    let wanted: Vec<String> = members.iter().map(|m| format!("{m}-{version}")).collect();
+    let mut found = Vec::new();
+    let Ok(hashes) = std::fs::read_dir(registry_src) else {
+        return found;
+    };
+    for hash in hashes.flatten().filter(|e| e.path().is_dir()) {
+        let Ok(crates) = std::fs::read_dir(hash.path()) else {
+            continue;
+        };
+        for entry in crates.flatten() {
+            let name = entry.file_name();
+            if entry.path().is_dir() && wanted.iter().any(|w| name.to_str() == Some(w)) {
+                found.push(entry.path());
+            }
+        }
+    }
+    found
+}
+
+fn cargo_home() -> Option<PathBuf> {
+    std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".cargo")))
 }
 
 #[cfg(test)]

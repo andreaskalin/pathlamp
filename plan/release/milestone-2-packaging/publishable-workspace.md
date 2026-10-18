@@ -266,3 +266,15 @@ one line. That is the whole promise: none.
   ("unexpected argument '--version'"); the installed `codeless` was
   verified with `--help` instead. Whether to add `--version` is
   decided separately.
+* The dry run must not see an earlier run's code. Cargo unpacks the
+  packaged crates of the dry run into
+  `$CARGO_HOME/registry/src/<hash>/<crate>-<version>` and does not
+  unpack again while the version stays the same, and the verify build
+  reuses compiled libraries of those "registry" crates from the shared
+  target directory. After a code change at the same version, the second
+  run therefore built against the first run's code (found when
+  codeless-core verified against an old codeless-search). `publish-check`
+  now runs the dry run with its own target directory
+  (`target/publish-check`, emptied first), empties `target/package`, and
+  removes the unpacked `<member>-<workspace version>` directories of the
+  workspace's published crates from every `registry/src/*/`, nothing else.
