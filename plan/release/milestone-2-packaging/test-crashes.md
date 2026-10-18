@@ -35,7 +35,7 @@ log kept: no "has overflowed its stack"); SIGTRAP in
 
 - [x] The cause is named, with evidence (a core, a backtrace, or a
       reproduction): a faulty CPU core, from the kernel log (Findings).
-- [ ] With CPUs 8 and 9 offline (Andreas, from 2026-10-18) or the
+- [x] With CPUs 8 and 9 offline (Andreas, from 2026-10-18) or the
       processor replaced, `cargo xtask ci` five times in a row and one
       cargo-mutants baseline pass with no crash.
 
@@ -141,3 +141,11 @@ Seen in passing, not part of this story: `source_outline_props`
 never removes its scratch directory
 (`$TMPDIR/codeless-source-outline-props-<pid>`), so every run leaves
 one behind.
+
+## Verified (2026-10-18, the orchestrator)
+
+With CPUs 8 and 9 offline: `cargo xtask ci` five times in a row on
+e133d94, all passed (407 test binaries each, no crash); the markdown 5
+cargo-mutants baseline on the same commit passed. The machine itself
+is Andreas's (keeping the core offline, a replacement under
+warranty).
