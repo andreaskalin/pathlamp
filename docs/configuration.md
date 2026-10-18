@@ -949,7 +949,10 @@ shown is built again in place, and going back leaves it as before. If
 the index cannot be built, the status line says why. A script's
 `sym.definition` is not asked again: it has `complete`.
 A name nothing defines is error 1001, whose message says when the
-project is not indexed; a position on no name is error 1002. A single
+project is not indexed; then too the viewer asks again by itself when
+the index is there, unless you pressed a key, and follows a single
+definition with `indexed: 1 definition`. A position on no name is
+error 1002. A single
 definition is followed also before the index is there, and the status
 line then says `not indexed yet: there may be more definitions`.
 

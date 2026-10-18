@@ -57,3 +57,30 @@ list, where the second `g d` went straight to the one candidate.
 * **Points:** 3.
 * **Split roles:** yes if the fix touches the main loop's turn
   (`dispatched`); decide when the cause is known.
+
+## Cause
+
+The record was not made. `indexing::keys_ran` noted only an `Ok`
+answer of `sym.definition` or `sym.references` with `complete: false`.
+In the reproduced case the open documents define nothing of the name,
+so the key's answer is the 1001 `sym.not_found` error (`complete:
+false` in its data), and nothing was noted. That was as specified:
+reask-after-indexing listed this answer under *Not re-asked*. The job
+was listed in time and nothing dropped a record; the test harness
+drives the loop as a terminal does (keys as `Event::Key`, commands as
+`Event::Command`, which drop nothing).
+
+## As built
+
+* `crates/codeless-tui/src/indexing.rs`: `noted_answer` takes the
+  key's result or error; a `sym.not_found` error with `complete: false`
+  is noted with its `name`, as an incomplete result is. `Asked` gains
+  `found` (false for the error), so a re-ask that follows the one
+  definition says `indexed: 1 definition`, not `indexed: no other
+  definition`. The rest (dropping by a key or gesture, the place
+  check, asked once) is reask-after-indexing's, unchanged; the main
+  loop's turn is not touched.
+* Tests: `crates/codeless-tui/tests/reask_not_found.rs` (the two cases
+  of the reproduction and a key pressed meanwhile), unit tests in
+  `indexing.rs`.
+* `docs/configuration.md` says the viewer asks again after a 1001 too.
