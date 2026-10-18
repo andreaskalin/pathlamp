@@ -380,6 +380,8 @@ dependencies = [
  "proptest",
  "regex",
  "regex-syntax",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
