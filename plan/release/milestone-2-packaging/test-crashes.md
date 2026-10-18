@@ -33,11 +33,17 @@ log kept: no "has overflowed its stack"); SIGTRAP in
 
 ## Acceptance criteria
 
-- [ ] The cause is named, with evidence (a core, a backtrace, or a
-      reproduction).
-- [ ] The fix is in, and the reproduction no longer crashes.
-- [ ] `cargo xtask ci` five times in a row and one cargo-mutants
-      baseline pass with no crash.
+- [x] The cause is named, with evidence (a core, a backtrace, or a
+      reproduction): a faulty CPU core, from the kernel log (Findings).
+- [ ] With CPUs 8 and 9 offline (Andreas, from 2026-10-18) or the
+      processor replaced, `cargo xtask ci` five times in a row and one
+      cargo-mutants baseline pass with no crash.
+
+Changed on 2026-10-18 (Andreas): the cause is the hardware, so there
+is no code fix and no reproduction to fix; the criterion "the fix is
+in" is replaced by the runs above. The hardware itself (diagnostic
+in Windows, a replacement under warranty) is Andreas's, outside the
+plan.
 
 ## Execution notes
 
