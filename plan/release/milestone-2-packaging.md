@@ -39,7 +39,7 @@ before the release; moved from the backlog):
 
 * [ ] [Test binaries that crash](milestone-2-packaging/test-crashes.md) — 5 pts
 * [ ] [Symbols in a results list use the right project](milestone-2-packaging/results-root.md) — 2 pts
-* [ ] [Two layout properties that give up at high case counts](milestone-2-packaging/property-rejects.md) — 2 pts
+* [x] [Two layout properties that give up at high case counts](milestone-2-packaging/property-rejects.md) — 2 pts
 
 Packaging (the rename first, before anything is published; ⚠️ the
 name waits for Andreas):

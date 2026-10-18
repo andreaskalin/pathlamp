@@ -17,9 +17,9 @@ their `prop_assume!` discards about a third of the cases.
 
 ## Acceptance criteria
 
-- [ ] Both properties pass at `PROPTEST_CASES=5000` with no rejects
+- [x] Both properties pass at `PROPTEST_CASES=5000` with no rejects
       limit reached.
-- [ ] Their assertions are unchanged.
+- [x] Their assertions are unchanged.
 
 ## Execution notes
 
