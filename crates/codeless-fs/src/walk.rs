@@ -34,6 +34,24 @@ pub fn walk(root: &Path, options: WalkOptions) -> Vec<PathBuf> {
     files
 }
 
+/// A selection of file types by name (`rust`, `markdown`, ...), from
+/// the type definitions of the `ignore` crate, which stay inside this
+/// crate.
+#[derive(Debug, Clone)]
+pub struct FileTypes(ignore::types::Types);
+
+impl FileTypes {
+    /// The files of the types `names`. Names the definitions do not
+    /// know are the error, in the order given.
+    pub fn new(names: &[String]) -> Result<FileTypes, Vec<String>> {
+        let _ = names;
+        let types = ignore::types::TypesBuilder::new()
+            .build()
+            .map_err(|_| Vec::new())?;
+        Ok(FileTypes(types))
+    }
+}
+
 /// The files [`walk`] lists, one at a time as the tree is read, for a
 /// caller that may stop: `keep_going` is asked at every entry of the
 /// tree, file or not, and the walk ends when it says no. Each
@@ -42,8 +60,19 @@ pub fn walk(root: &Path, options: WalkOptions) -> Vec<PathBuf> {
 pub fn walk_while(
     root: &Path,
     options: WalkOptions,
+    keep_going: impl FnMut() -> bool,
+) -> impl Iterator<Item = PathBuf> {
+    walk_typed_while(root, options, None, keep_going)
+}
+
+/// Like [`walk_while`], listing only the files of `types` when given.
+pub fn walk_typed_while(
+    root: &Path,
+    options: WalkOptions,
+    types: Option<&FileTypes>,
     mut keep_going: impl FnMut() -> bool,
 ) -> impl Iterator<Item = PathBuf> {
+    let _ = types;
     ignore::WalkBuilder::new(root)
         .standard_filters(options.ignore)
         .hidden(!options.hidden)

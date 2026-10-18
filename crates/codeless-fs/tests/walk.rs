@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use std::cell::Cell;
 
-use codeless_fs::{WalkOptions, walk, walk_while};
+use codeless_fs::{FileTypes, WalkOptions, walk, walk_typed_while, walk_while};
 
 fn dir(name: &str) -> PathBuf {
     let base = std::env::temp_dir().join(format!("codeless-fs-walk-{name}-{}", std::process::id()));
@@ -214,4 +214,64 @@ fn a_walk_reads_a_directory_only_when_it_comes_to_it() {
         files.push(relative(&root, &path));
     }
     assert_eq!(files, ["a/first.rs", "z/added.rs", "z/last.rs"]);
+}
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(ToString::to_string).collect()
+}
+
+fn typed(root: &Path, options: WalkOptions, types: &[&str]) -> Vec<String> {
+    let types = FileTypes::new(&names(types)).unwrap();
+    walk_typed_while(root, options, Some(&types), || true)
+        .map(|path| relative(root, &path))
+        .collect()
+}
+
+#[test]
+fn a_typed_walk_lists_the_files_of_the_selected_types_only() {
+    let root = tree("typed");
+    assert_eq!(
+        typed(&root, WalkOptions::default(), &["rust", "markdown"]),
+        ["README.md", "src/main.rs"]
+    );
+    assert_eq!(
+        typed(&root, WalkOptions::default(), &["py"]),
+        ["src/deep/er/util.py"]
+    );
+}
+
+#[test]
+fn a_typed_walk_keeps_the_ignore_rules_and_can_switch_them_off() {
+    let root = tree("typed-ignore");
+    let off = WalkOptions {
+        ignore: false,
+        hidden: true,
+    };
+    assert_eq!(
+        typed(&root, off, &["rust"]),
+        [".hidden/secret.rs", "build/gen.rs", "src/main.rs"]
+    );
+    assert_eq!(
+        typed(&root, WalkOptions::default(), &["rust"]),
+        ["src/main.rs"]
+    );
+}
+
+#[test]
+fn a_walk_without_types_is_the_plain_walk() {
+    let root = tree("typed-none");
+    let plain: Vec<String> = walk_while(&root, WalkOptions::default(), || true)
+        .map(|path| relative(&root, &path))
+        .collect();
+    let none: Vec<String> = walk_typed_while(&root, WalkOptions::default(), None, || true)
+        .map(|path| relative(&root, &path))
+        .collect();
+    assert_eq!(plain, none);
+}
+
+#[test]
+fn unknown_type_names_are_the_error_in_the_order_given() {
+    let error = FileTypes::new(&names(&["rust", "nosuch", "markdown", "alsonot"])).unwrap_err();
+    assert_eq!(error, ["nosuch", "alsonot"]);
+    assert!(FileTypes::new(&names(&["rust", "markdown"])).is_ok());
 }
