@@ -40,7 +40,7 @@ before the release; moved from the backlog):
 * [x] [Test binaries that crash](milestone-2-packaging/test-crashes.md) — 5 pts
 * [x] [Symbols in a results list use the right project](milestone-2-packaging/results-root.md) — 2 pts
 * [x] [Two layout properties that give up at high case counts](milestone-2-packaging/property-rejects.md) — 2 pts
-* [ ] [`g d` asks again once the index is built](milestone-2-packaging/reask-not-made.md) — 3 pts (from code 2's demo, reproduced 2026-10-18)
+* [x] [`g d` asks again once the index is built](milestone-2-packaging/reask-not-made.md) — 3 pts (from code 2's demo, reproduced 2026-10-18)
 
 Packaging (the rename first, before anything is published; ⚠️ the
 name waits for Andreas):

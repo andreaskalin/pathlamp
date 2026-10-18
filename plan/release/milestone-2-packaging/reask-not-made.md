@@ -39,13 +39,13 @@ list, where the second `g d` went straight to the one candidate.
 
 ## Acceptance criteria
 
-- [ ] In a fresh viewer with no index on disk, `g d` on a name the
+- [x] In a fresh viewer with no index on disk, `g d` on a name the
       project defines once in another file: once the `sym.index` job
       it started is `done`, the viewer shows that file at the
       definition, and `nav.back` returns to where the key was pressed.
-- [ ] The same with the project's index cached on disk but not loaded
+- [x] The same with the project's index cached on disk but not loaded
       in this session.
-- [ ] A key pressed before the job finishes still cancels the re-ask
+- [x] A key pressed before the job finishes still cancels the re-ask
       (reask-after-indexing's rule is unchanged).
 
 ## Execution notes

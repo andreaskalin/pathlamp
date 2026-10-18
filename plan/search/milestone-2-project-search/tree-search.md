@@ -187,37 +187,37 @@ so that I can find matches across a large project without blocking.
 
 ## Acceptance criteria
 
-- [ ] `examples/scripts/search-tree.sh` (with `search-tree.expected`)
+- [x] `examples/scripts/search-tree.sh` (with `search-tree.expected`)
       runs `search.tree` with `codeless ctl --wait` against a headless
       server on a throwaway project and checks the final result
       (`files`, `matches`), not a bare handle; `xtask scripts` no
       longer prints its PENDING notice (moved here from core 2,
       script-examples: the first shipped job).
-- [ ] `search.tree pattern='fn main' path=crates` returns a job handle
+- [x] `search.tree pattern='fn main' path=crates` returns a job handle
       (`{job, state: "running"}`) at once; `wait_job` on it then gives
       the final result with `document`, `files`, `matches` and
       `searched`.
-- [ ] At least one `search.progressed` event (`job`, `progress.batch`
+- [x] At least one `search.progressed` event (`job`, `progress.batch`
       non-empty) arrives before `search.finished`, in that order on one
       bus subscription; a hook left with `Jobs::on_progress` has run on
       the main thread before the subscriber sees the event (in-process
       test with `set_job_waker`, as `tests/jobs.rs`, no sleeps).
-- [ ] `job.cancel` on a running `search.tree` job: `job.status` reports
+- [x] `job.cancel` on a running `search.tree` job: `job.status` reports
       `cancelled`, `search.finished` carries `state: "cancelled"`, and
       waiting on it is 1005.
-- [ ] `codeless ctl search.tree pattern='fn main' scope=subtree
+- [x] `codeless ctl search.tree pattern='fn main' scope=subtree
       path=crates --wait` (black box, over the socket, in a throwaway
       project whose `crates/` holds two files with `fn main` and one
       without) prints a result where `.files | length` is 2, each
       `path` relative to the root.
-- [ ] A pattern with no matches ends with `state: "done"`,
+- [x] A pattern with no matches ends with `state: "done"`,
       `files: []` and `matches: 0`, not an error.
-- [ ] Immediately after `search.tree pattern='fn main' path=crates`
+- [x] Immediately after `search.tree pattern='fn main' path=crates`
       returns its job handle, `doc.info` reports the current document
       as `results:search.tree`, kind `results`, before `search.finished`
       arrives; `nav.back` afterwards returns to the document and
       position the search was started from.
-- [ ] `search.tree pattern='(' mode=regex` is `-32602
+- [x] `search.tree pattern='(' mode=regex` is `-32602
       search.invalid_pattern` and `job.list` shows no new job; a `path`
       that does not exist is 1001, a file is 1003.
 
