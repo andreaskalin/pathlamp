@@ -222,6 +222,43 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-18 (Andreas rebooting into Windows for a CPU test).**
+`python3 plan/status.py` for the numbers.
+
+* **Hardware, not code:** the random SIGSEGV/SIGTRAP in tests were one
+  faulty core, CPUs 8 and 9 (i9-13900K, kernel log: every codeless
+  crash with a CPU named since 2026-10-05). Andreas takes them offline
+  (`echo 0 | sudo tee /sys/devices/system/cpu/cpu{8,9}/online`, lost
+  at reboot; a systemd unit was offered); `~/.local/bin/cpu-crashes`
+  (not in git) lists crashes per CPU. With the core offline: five
+  `cargo xtask ci` and a mutants baseline, no crash. test-crashes
+  ticked.
+* **Merged and ticked:** property-rejects, results-root (P63),
+  test-crashes, reask-not-made (P64), version-flag, publishable-workspace
+  (release 2); tree-search, results-document, scopes, search-history
+  (search 2; search-budget left, wave 3). crate-publish: its
+  automatable criteria met (`docs/releasing.md`, tag-only `publish`
+  job, `scripts/install-smoke.sh`); the ⚠️ publish and trusted
+  publishing are Andreas's.
+* **Adjusted against the code:** nav 5, term 5, ext 1. Their 36 open
+  questions are in each milestone's Adjusted section; a plain-words
+  summary was sent to Andreas (four real choices: macOS/Windows testing; foreground commands
+  holding the loop; a `codeless-ext` crate; two signature cells).
+  Nothing of the three is dispatched until answered.
+* **Rename and publish: not today** (Andreas). A rename script, taking the
+  name, is ready outside git and was tested on a clone; run it with no
+  story branch open. Then `docs/releasing.md`.
+* **Not finished:** markdown 5's mutants stopped at 130 of 590 (low
+  memory; 12 survivors so far, in
+  `codeless-wt/verify-main` + the scratchpad output); rerun only when
+  Andreas says, alone. Then tick markdown 5.
+* **Lessons:** run heavy checks one at a time (four mutants copies and
+  two stress runs ran the machine out of memory); `publish-check` now
+  starts from a clean target dir (cargo caches unpacked crates of the
+  same version).
+* A static Linux build (musl) for Andreas's colleague; the Windows
+  viewer does not exist yet (term 5 windows story).
+
 **2026-10-17, end of day (Andreas answered, demoed, and stopped early).**
 Status in numbers: `python3 plan/status.py` (Andreas wants it daily).
 Phases 1–3 (v0.1) are complete; 747 of 1112 points.
