@@ -148,6 +148,43 @@ so that I can find matches across a large project without blocking.
   results document current at start are new to the story.
 * **Model:** opus (threads, the jobs framework, the loop's ordering).
 
+## As built (2026-10-18)
+
+* **Library.** `codeless_search::tree::search(root, options, &Matcher,
+  keep_going, found)` walks with `codeless_fs::walk_while`, reads each
+  file with `std::fs::read` into `TextStore::from_bytes` and hands each
+  file with matching lines to `found`; it returns `Searched { files }`,
+  the files read. It takes a compiled `Matcher` rather than a `Query`:
+  `Matcher::new(&Query)` (new in `lib.rs`) compiles the pattern once,
+  so the handler checks the pattern on the main thread and the worker
+  does not compile it again per file; `find` and `matching_lines` now
+  delegate to it.
+* **Jobs.** Collected progress is chosen when the job starts,
+  `Jobs::spawn_collecting`, beside `spawn`: deciding it in
+  `on_progress`, after the worker has started, would race with the
+  worker's first progress. `Jobs::on_progress(number, hook)` takes an
+  `FnMut(&Value) + Send` run with each collected progress on the main
+  thread before it is published; progress of a job no longer running is
+  dropped; jobs started with `spawn` publish from the worker as before.
+  No command leaves a progress hook yet (results-document will), so
+  `on_progress` carries an `expect(dead_code)` outside tests; its
+  criterion is proved by unit tests in `jobs/mod.rs`, since `Jobs` is
+  crate-private.
+* **Handler.** `commands/search_tree.rs`, registered in
+  `commands/mod.rs`; a `Running` slot remembers the job a new search
+  cancels. `scope` accepts `subtree` only. `matches` counts matching
+  lines (one per line, as the results lists have one entry per line);
+  a batch entry's `col` is that of the line's first match, 1 when the
+  match began on an earlier line, and its `text` is `flat`. Paths are
+  relative to the project root of `path` (or `path` itself when it is
+  outside that root), `/`-separated. `default_root` in `sym.rs` became
+  `pub(super)`.
+* **No generated reference exists in `docs/command-api.md`**: the
+  reference is `rpc.discover`/`help`, which list `search.tree` from its
+  registration. The command lists in `tests/commands.rs`,
+  `tests/discover.rs` and `codeless/tests/run.rs` gained `search.tree`;
+  `xtask/tests/checks.rs` now checks that no pending notice is printed.
+
 ## Acceptance criteria
 
 - [ ] `examples/scripts/search-tree.sh` (with `search-tree.expected`)
