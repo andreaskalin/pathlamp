@@ -135,3 +135,41 @@ so that I can repeat a search without retyping it.
   (records each query)
 * **Depends on:** tree-search, scopes
 * **Model:** sonnet
+
+## As built
+
+* `codeless_platform::dirs::state_dir` / `state_dir_in` as nav 5's
+  spec has them (nav 5 reuses them, adds nothing).
+* `codeless_fs::project_key(root)` (16 hex digits of FNV-1a of the
+  root's bytes), the one project key nav 5 proposed (question 2); the
+  hash is a copy of `codeless_index::hash`, not shared, as the crates
+  do not depend on each other.
+* `codeless_search::history`: `Entry` (strings for `mode`, `case`,
+  `scope`, so the crate does not depend on core's parameter enums),
+  `push` (collapse of a repeat of the newest, cap of at least one),
+  `file`/`load`/`save` (`<state>/search-history/<key>.json`, written
+  beside itself and renamed; unreadable or malformed is empty).
+* `search.history_size` in codeless-config (`HistorySize`, refuses 0),
+  `ConfigLoad::history_size`.
+* Core: `state.rs` holds the `StateDir` slot (inserted in
+  `register_all`, set by `Session::set_state_dir`, `None` in
+  `Session::new()`, question 1); `commands/search_history.rs` holds the
+  two commands, the in-memory lists (a session without a state
+  directory keeps its history for the session) and `record`, which
+  `search.tree` calls once after its parameters are checked. The
+  binary sets the state directory in `term_commands::session()`.
+* The project of a history is the project root of the current
+  document, else of the working directory; while a `results` document
+  is current it is the project of the last recorded search.
+* `path` is stored relative to that root, absolute when outside it, and
+  omitted when it is the root itself (so a recall, which always passes
+  the root explicitly, collapses into the entry it repeats).
+* `search.recall` dispatches `search.tree` with the stored parameters;
+  recording is therefore `search.tree`'s own, and the collapse
+  (question 8) falls out of it.
+* `search.tree` records `scope=subtree`, no `types`, `ignore=true`
+  until scopes lands its parameters: the `search_history::Query` in
+  `search_tree.rs::start` takes them from there.
+* Tests: `crates/codeless-core/tests/search_history.rs`,
+  `crates/codeless/tests/search_history.rs` (processes),
+  unit and property tests in `history.rs`, `project_key.rs`, `dirs.rs`.
