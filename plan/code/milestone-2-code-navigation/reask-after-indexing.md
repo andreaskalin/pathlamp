@@ -97,7 +97,9 @@ and am never moved while I am reading or moving on.
   ran through `ctl` or the socket (`keys_ran` never sees it; the
   script has `complete`); under `codeless run` there is no loop and
   no job; a key whose answer was complete; a key whose answer was
-  1001 `sym.not_found` with `complete: false` (the reader was not
+  1001 `sym.not_found` with `complete: false` (changed by P64,
+  2026-10-18: this one is now asked again; release 2's reask-not-made)
+  (the reader was not
   moved, and the message says the project is not indexed: the reader
   presses the key again when `indexing…` is gone; a re-ask that could
   jump from a place the reader kept reading is the one thing this
