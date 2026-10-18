@@ -39,3 +39,19 @@ the project root of the working directory (`sym.rs::default_root`);
 * **Model:** sonnet.
 * **Points:** 2.
 * **Split roles:** no.
+
+## As built
+
+* `sym.rs::root_here(open, line, last_indexed)` is used by `named` when
+  no `path` is given (`sym.definition`, `sym.references`, and the
+  implicit-link lookup). On a `results` document it reads the link of
+  the block at `line`, else at the cursor's line, resolves it as
+  `fs.resolve` does and takes that file's project root; with no link
+  on the line it takes the root of the last `sym.index` started
+  (`Indexing::last_root`), else `default_root`. Other documents go to
+  `default_root`, which is unchanged. `sym.search` and `sym.index`
+  are untouched.
+* Tests: `crates/codeless-core/tests/sym_results_root.rs` (command
+  level) and unit tests in `sym.rs` (two projects in one list, lines
+  with no target). A mixed-project list cannot be made through
+  commands, hence the unit tests.

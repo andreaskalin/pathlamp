@@ -29,7 +29,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc::{current, load, long_line_threshold, parse, read, resolve_lenient};
-use super::fs::project_root;
+use super::fs::{project_root, resolve_target};
 use super::nav::{START, position};
 use super::open::Open;
 use super::search::{Entry, flat, results_document};
@@ -254,9 +254,28 @@ fn default_root(open: &Open) -> PathBuf {
     std::fs::canonicalize(&root).unwrap_or(root)
 }
 
-/// The project root for a name looked up with no file given.
-fn root_here(open: &Open, _line: Option<usize>, _last_indexed: Option<&Path>) -> PathBuf {
-    default_root(open)
+/// The project root for a name looked up with no file given. On a
+/// line of a `results` document (that of `line`, else the cursor's)
+/// which links to a file, that of the file; on a line with no target,
+/// the root of the last `sym.index` started, if any; anywhere else,
+/// [`default_root`].
+fn root_here(open: &Open, line: Option<usize>, last_indexed: Option<&Path>) -> PathBuf {
+    let Some(document) = open.current().filter(|d| d.kind == DocumentKind::Results) else {
+        return default_root(open);
+    };
+    let line = line.or_else(|| open.location().map(|location| location.pos.line));
+    let target = line
+        .and_then(|line| document.blocks.get(line.checked_sub(1)?))
+        .and_then(|block| block.spans.iter().find_map(|span| span.link.as_ref()))
+        .map(|link| link.target.as_str());
+    match target {
+        Some(target) => {
+            let file = resolve_target(target, Path::new(&document.path)).path;
+            let root = project_root(&file);
+            std::fs::canonicalize(&root).unwrap_or(root)
+        }
+        None => last_indexed.map_or_else(|| default_root(open), Path::to_path_buf),
+    }
 }
 
 /// Starts the job that indexes `root`; one already indexing is
