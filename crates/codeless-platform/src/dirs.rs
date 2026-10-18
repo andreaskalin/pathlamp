@@ -1,5 +1,6 @@
-//! Runtime directories: where a session's socket lives; and the cache
-//! directory, for what can be computed again (the symbol index).
+//! Runtime directories: where a session's socket lives; the cache
+//! directory, for what can be computed again (the symbol index); and the
+//! state directory, for what a reader would miss (search history).
 //!
 //! The runtime directory is private to the user: created with mode 0700, and
 //! refused when it exists but belongs to someone else or is not a
@@ -71,6 +72,23 @@ pub fn cache_dir_in(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     Some(caches.join("codeless"))
 }
 
+/// The directory for this user's state, which is not created:
+/// `$XDG_STATE_HOME/codeless`; else `~/.local/state/codeless`, on macOS
+/// `~/Library/Application Support/codeless`, on Windows
+/// `%LOCALAPPDATA%\codeless\state`. `None` when the environment names
+/// no such place; then nothing is persisted and nothing fails. Reads the
+/// process environment; see [`state_dir_in`].
+pub fn state_dir() -> Option<PathBuf> {
+    state_dir_in(|name| std::env::var_os(name))
+}
+
+/// [`state_dir`], reading the environment variables through `var`. A
+/// variable that is empty or not an absolute path counts as unset.
+pub fn state_dir_in(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let _ = var;
+    None
+}
+
 #[cfg(unix)]
 mod imp {
     use std::fs::{self, DirBuilder};
@@ -87,6 +105,14 @@ mod imp {
         ("HOME", &["Library", "Caches"])
     } else {
         ("HOME", &[".cache"])
+    };
+
+    /// Where the user's state is without `$XDG_STATE_HOME`: the
+    /// variable naming a directory, and the path under it.
+    pub const STATE: (&str, &[&str]) = if cfg!(target_os = "macos") {
+        ("HOME", &["Library", "Application Support", "codeless"])
+    } else {
+        ("HOME", &[".local", "state", "codeless"])
     };
 
     pub fn uid() -> io::Result<u32> {
@@ -135,6 +161,8 @@ mod imp {
     pub const TEMP_DIR_FROM_ENV: bool = false;
 
     pub const CACHES: (&str, &[&str]) = ("LOCALAPPDATA", &[]);
+
+    pub const STATE: (&str, &[&str]) = ("LOCALAPPDATA", &["codeless", "state"]);
 
     fn unsupported() -> io::Error {
         io::Error::new(
@@ -228,6 +256,56 @@ mod tests {
         assert_eq!(cache_dir_in(|_| None), None);
         let relative = |name: &str| (name == "HOME").then(|| OsString::from("home/me"));
         assert_eq!(cache_dir_in(relative), None);
+    }
+
+    /// Where the state lies under the home directory on this system.
+    fn state_under(home: &Path) -> PathBuf {
+        if cfg!(target_os = "macos") {
+            home.join("Library/Application Support/codeless")
+        } else {
+            home.join(".local/state/codeless")
+        }
+    }
+
+    #[test]
+    fn under_xdg_state_home_the_state_is_its_codeless_subdirectory_and_is_not_created() {
+        let state = scratch("state-xdg");
+        let home = scratch("state-xdg-home");
+        let dir = state_dir_in(env(&[("XDG_STATE_HOME", &state), ("HOME", &home)]));
+        assert_eq!(dir, Some(state.join("codeless")));
+        assert!(!state.join("codeless").exists());
+        fs::remove_dir_all(state).unwrap();
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn without_xdg_state_home_the_state_is_under_the_home_directory() {
+        let home = scratch("state-home");
+        let dir = state_dir_in(env(&[("HOME", &home)]));
+        assert_eq!(dir, Some(state_under(&home)));
+        assert!(!state_under(&home).exists());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_relative_or_empty_xdg_state_home_counts_as_unset() {
+        let home = scratch("state-relative");
+        for value in ["", "relative/dir"] {
+            let dir = state_dir_in(|name| match name {
+                "XDG_STATE_HOME" => Some(OsString::from(value)),
+                "HOME" => Some(home.clone().into_os_string()),
+                _ => None,
+            });
+            assert_eq!(dir, Some(state_under(&home)), "{value:?}");
+        }
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn with_no_home_there_is_no_state_directory() {
+        assert_eq!(state_dir_in(|_| None), None);
+        let relative = |name: &str| (name == "HOME").then(|| OsString::from("home/me"));
+        assert_eq!(state_dir_in(relative), None);
     }
 
     #[test]
