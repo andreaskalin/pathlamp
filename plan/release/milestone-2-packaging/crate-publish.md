@@ -213,23 +213,28 @@ Andreas's hands-on time: about 45 minutes, plus the waiting in step 4.
 
 ## Acceptance criteria
 
-- [ ] `docs/releasing.md` exists, with the numbered steps above, the
+- [x] `docs/releasing.md` exists, with the numbered steps above, the
       crate order, the publish loop as a runnable snippet, the four
       GitLab trusted-publishing fields, the fallback, and every step
       marked ⚠️ or automated; `plan/` is not referenced from it.
-- [ ] `.gitlab-ci.yml` has a `publish` job that runs only on tags
+- [x] `.gitlab-ci.yml` has a `publish` job that runs only on tags
       matching `v*`, declares `environment: release` and an
       `id_tokens` entry with audience `crates.io`, contains no token
       and no variable that holds one, and runs after `publish-check`;
       a test in xtask parses the file and checks these facts.
-- [ ] The install smoke test script runs `cargo install codeless` in
+- [x] The install smoke test script runs `cargo install codeless` in
       a container without the repository and asserts `codeless
       --version` prints the workspace version; before the publish it
       is exercised against a local registry stand-in or `cargo install
       --path`, and the tag pipeline runs it after the publish.
-- [ ] A publish-loop dry rehearsal, `cargo publish --dry-run -p
-      <crate>` over the twenty names in order on a clean `main`, exits
-      0 for all twenty.
+- [x] A publish dry rehearsal: `cargo xtask publish-check` (a
+      `cargo publish --dry-run --workspace` from a clean target
+      directory) on a clean `main` packages and verifies all twenty
+      crates and exits 0. Changed on 2026-10-18 by the orchestrator:
+      the criterion first asked for `cargo publish --dry-run -p
+      <crate>` over the twenty names one by one, which cannot pass
+      before the first publish (a crate's internal dependencies are
+      not on crates.io yet; see As built).
 - [ ] ⚠️ Andreas has published 0.1.0 (step 4) and `cargo install
       codeless` works from crates.io (step 5); the tag `v0.1.0`
       exists; `docs/decisions.md` D4 and `HANDOFF.md` record the date.
