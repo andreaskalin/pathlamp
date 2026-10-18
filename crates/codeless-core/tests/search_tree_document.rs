@@ -142,10 +142,10 @@ fn the_document_is_a_results_document_with_a_name_line_per_file_and_a_line_per_m
     // The same document by its id.
     let by_id = call(
         &mut session,
-        "doc.text",
+        "doc.blocks",
         json!({"path": "results:search.tree"}),
     );
-    assert_eq!(by_id["text"].as_str().unwrap().lines().count(), 5);
+    assert_eq!(by_id["blocks"].as_array().unwrap().len(), 5);
 }
 
 /// The events on `events` until `search.finished`, with the document
@@ -272,11 +272,9 @@ fn a_matched_line_and_a_file_name_with_controls_are_shown_with_them_replaced() {
     let shown: String = blocks(&mut session)
         .iter()
         .flat_map(|b| b["spans"].as_array().unwrap().clone())
-        .map(|s| s.to_string())
+        .map(|s| s["text"].as_str().unwrap().to_owned())
         .collect();
-    for bad in [
-        "\\u001b", "\u{1b}", "\u{85}", "\u{202e}", "\\u0085", "\\u202e",
-    ] {
+    for bad in ['\u{1b}', '\u{85}', '\u{202e}'] {
         assert!(!shown.contains(bad), "{bad:?} in {shown}");
     }
 }

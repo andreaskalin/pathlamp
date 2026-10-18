@@ -71,6 +71,7 @@ impl Session {
     /// Runs one command; see [`Registry::dispatch`].
     pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {
         let result = self.registry.dispatch(method, params);
+        commands::grow(&mut self.registry);
         self.sync_watch();
         result
     }
@@ -222,6 +223,7 @@ impl Session {
     /// publishes their `job.finished` events.
     pub fn collect_jobs(&mut self) {
         self.jobs().collect();
+        commands::grow(&mut self.registry);
     }
 
     /// Waits on this thread until job `job` finishes, for at most
@@ -230,7 +232,9 @@ impl Session {
     /// out; 1001 for an unknown job. Only for an owner with no loop to
     /// keep serving, such as `codeless run --wait`.
     pub fn wait_job(&mut self, job: &str, timeout: Option<Duration>) -> Result<Value, Error> {
-        self.jobs().wait(job, timeout)
+        let outcome = self.jobs().wait(job, timeout);
+        commands::grow(&mut self.registry);
+        outcome
     }
 
     /// Starts highlighting the code of the open document `path`

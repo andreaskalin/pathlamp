@@ -98,6 +98,35 @@ so that history, marks and search work in the result list too.
 * **Points:** 5, unchanged.
 * **Model:** sonnet.
 
+## As built (2026-10-18)
+
+* **The hook cannot reach the documents.** `Jobs::on_progress` takes an
+  `FnMut(&Value) + Send`, and `Open` is another slot of the registry,
+  so the hook only queues the progress it is given (a shared queue, as
+  `links.rs` shares its store). `search_tree::grow(registry)` lets the
+  queued batches into the entries held (`Growth`, a slot of its own,
+  replaced by each search) and puts the rebuilt document in place with
+  `Open::reload`, one revision per batch. The session runs it after
+  `collect_jobs`, `wait_job` and every `dispatch` (which covers
+  `job.wait`), so the blocks are in place before a client that heard
+  `search.progressed` can ask. `jobs/mod.rs` changed only by dropping
+  the `expect(dead_code)`.
+* **Shape** as adjusted: a file line (the relative path, link to the
+  absolute path, `%` as `%25`), then `  line: text` with a link to
+  `path:line:col`. `flat` and `sanitise` are unchanged; entry text goes
+  through `results_document`, so file names are `flat` too. The JSON of
+  `files` and `batch` keeps the real path: it is data, not shown.
+* **Non-UTF-8 paths** stay `to_string_lossy`: shown with U+FFFD, and
+  the link of such a file does not resolve. Known, not fixed here.
+* **Cap**: a fixed `RESULT_CAP` of 5 000 in the handler; the 5 001st
+  match is dropped and the notice `not listed: more than 5000 matches`
+  is the last line, once. The engine is not told to stop (search-budget).
+* **`doc.text path=<id>`** does not take a results id (it reads the
+  disk); `doc.blocks path=` does. Left as it is; `doc.text` without a
+  path shows the current document. The acceptance criteria need only
+  that.
+* Tests: `crates/codeless-core/tests/search_tree_document.rs`.
+
 ## Acceptance criteria
 
 - [ ] The document a `search.tree` job fills has `doc.info` reporting

@@ -31,6 +31,7 @@ pub(crate) use keys::{
     apply_user_file as apply_user_keys, contexts_mut, feed_key, key_timeout, pending,
 };
 pub(crate) use open::Open;
+pub(crate) use search_tree::grow;
 pub(crate) use session::Closed;
 
 /// A registration function: adds a group of commands to a registry.

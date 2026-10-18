@@ -252,13 +252,6 @@ impl Jobs {
     /// the running job `number`, started with
     /// [`spawn_collecting`](Jobs::spawn_collecting), as it is collected
     /// and before it is published. It is dropped when the job finishes.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the `search.tree` handler hooks it once its results document grows with the search"
-        )
-    )]
     pub(crate) fn on_progress(&mut self, number: u64, hook: Progressed) {
         self.progressed.insert(number, hook);
     }
