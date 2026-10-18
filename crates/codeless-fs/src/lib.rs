@@ -10,6 +10,7 @@ mod classify;
 mod editorconfig;
 mod image;
 mod list;
+mod project_key;
 mod walk;
 mod watch;
 
@@ -18,6 +19,7 @@ pub use editorconfig::{EditorConfig, editorconfig};
 pub use image::{HEADER_BYTES, image_size, image_size_of, is_image};
 
 pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp, sort, stat};
+pub use project_key::project_key;
 pub use walk::{FileTypes, WalkOptions, walk, walk_typed_while, walk_while};
 pub use watch::{DEBOUNCE, Watcher, coalesce};
 
