@@ -132,6 +132,11 @@ impl Indexing {
         self.job.as_ref().map(|(number, _)| *number)
     }
 
+    /// The root the last `sym.index` job started indexes.
+    pub(crate) fn last_root(&self) -> Option<PathBuf> {
+        self.job.as_ref().map(|(_, root)| root.clone())
+    }
+
     /// The number of the last job started, when it indexes the
     /// canonical `root`.
     pub(crate) fn job_of(&self, root: &Path) -> Option<u64> {

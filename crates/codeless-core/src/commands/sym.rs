@@ -254,6 +254,11 @@ fn default_root(open: &Open) -> PathBuf {
     std::fs::canonicalize(&root).unwrap_or(root)
 }
 
+/// The project root for a name looked up with no file given.
+fn root_here(open: &Open, _line: Option<usize>, _last_indexed: Option<&Path>) -> PathBuf {
+    default_root(open)
+}
+
 /// Starts the job that indexes `root`; one already indexing is
 /// cancelled first.
 fn start_index(context: &mut Context<'_, Open>, root: PathBuf, rebuild: bool) -> Handle {
@@ -410,14 +415,14 @@ struct Named {
 /// none there is 1002 `sym.no_identifier`. The errors of the position
 /// are those of `nav.goto`, and 1001 `doc.no_current` with neither a
 /// `name`, a `path` nor a current document.
-fn named(open: &Open, p: &NameParams) -> Result<Named, Error> {
+fn named(open: &Open, p: &NameParams, last_indexed: Option<&Path>) -> Result<Named, Error> {
     let file = p.path.as_deref().map(resolve_lenient);
     let root = match &file {
         Some(file) => {
             let root = project_root(Path::new(file));
             std::fs::canonicalize(&root).unwrap_or(root)
         }
-        None => default_root(open),
+        None => root_here(open, p.line, last_indexed),
     };
     let name = match &p.name {
         Some(name) => name.clone(),
@@ -591,13 +596,15 @@ pub(super) fn definition_of_name(
         line: None,
         col: None,
     };
-    let named = named(context.state_mut(), &params)?;
+    let last = indexing(context).last_root();
+    let named = named(context.state_mut(), &params, last.as_deref())?;
     definition_of(context, named)
 }
 
 /// `sym.definition`: see the command's description.
 fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<DefinitionResult, Error> {
-    let named = named(context.state_mut(), p)?;
+    let last = indexing(context).last_root();
+    let named = named(context.state_mut(), p, last.as_deref())?;
     definition_of(context, named)
 }
 
@@ -708,7 +715,8 @@ struct ReferencesResult {
 
 /// `sym.references`: see the command's description.
 fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<ReferencesResult, Error> {
-    let Named { name, from, root } = named(context.state_mut(), p)?;
+    let last = indexing(context).last_root();
+    let Named { name, from, root } = named(context.state_mut(), p, last.as_deref())?;
     let found = symbols_named(
         context,
         &root,
@@ -925,4 +933,87 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             })
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two project roots, canonical, each with a `.git` and one file.
+    struct Trees {
+        dir: PathBuf,
+    }
+
+    impl Trees {
+        fn new(name: &str) -> Trees {
+            let dir = std::env::temp_dir().join(format!(
+                "codeless-results-root-{name}-{}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            for tree in ["one", "two"] {
+                std::fs::create_dir_all(dir.join(tree).join(".git")).unwrap();
+                std::fs::write(dir.join(tree).join("a.rs"), "fn a() {}\n").unwrap();
+            }
+            Trees {
+                dir: std::fs::canonicalize(dir).unwrap(),
+            }
+        }
+
+        fn root(&self, tree: &str) -> PathBuf {
+            self.dir.join(tree)
+        }
+
+        fn target(&self, tree: &str) -> String {
+            format!("{}:1", self.dir.join(tree).join("a.rs").display())
+        }
+    }
+
+    impl Drop for Trees {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    /// A results list of `entries`, current.
+    fn listed(entries: &[(&str, Option<String>)]) -> Open {
+        let entries: Vec<Entry> = entries
+            .iter()
+            .map(|(text, target)| Entry {
+                text: (*text).to_owned(),
+                target: target.clone(),
+            })
+            .collect();
+        let mut open = Open::default();
+        open.open(results_document("results:test".to_owned(), &entries));
+        open
+    }
+
+    #[test]
+    fn each_line_of_a_list_takes_the_root_of_its_own_file() {
+        let trees = Trees::new("two");
+        let open = listed(&[
+            ("one", Some(trees.target("one"))),
+            ("two", Some(trees.target("two"))),
+        ]);
+        assert_eq!(root_here(&open, Some(1), None), trees.root("one"));
+        assert_eq!(root_here(&open, Some(2), None), trees.root("two"));
+    }
+
+    #[test]
+    fn a_line_with_no_target_takes_the_last_indexed_root_else_the_default() {
+        let trees = Trees::new("header");
+        let open = listed(&[("header", None), ("one", Some(trees.target("one")))]);
+        let last = trees.root("two");
+        assert_eq!(root_here(&open, Some(1), Some(&last)), last);
+        assert_eq!(root_here(&open, Some(1), None), default_root(&open));
+    }
+
+    #[test]
+    fn a_line_beyond_the_list_takes_the_last_indexed_root() {
+        let trees = Trees::new("beyond");
+        let open = listed(&[("one", Some(trees.target("one")))]);
+        let last = trees.root("two");
+        assert_eq!(root_here(&open, Some(9), Some(&last)), last);
+    }
 }
