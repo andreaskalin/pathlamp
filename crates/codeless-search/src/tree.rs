@@ -1,5 +1,5 @@
 //! Searching a tree: the walk, read and match behind `search.tree`.
-//! The files are those [`codeless_fs::walk_while`] lists (text files,
+//! The files are those [`codeless_fs::walk_typed_while`] lists (text files,
 //! by the ignore rules), read one at a time and matched with a
 //! [`Matcher`]; what matched goes to the caller as each file is done,
 //! so nothing is buffered beyond one file. This module does I/O: it
@@ -50,8 +50,11 @@ pub fn search_list(
     mut keep_going: impl FnMut() -> bool,
     found: impl FnMut(&Path, Vec<MatchedLine>),
 ) -> Searched {
-    let _ = (paths, matcher, &mut keep_going, found);
-    Searched::default()
+    read_and_match(
+        paths.iter().take_while(move |_| keep_going()).cloned(),
+        matcher,
+        found,
+    )
 }
 
 /// Reads and matches each of `files`.
