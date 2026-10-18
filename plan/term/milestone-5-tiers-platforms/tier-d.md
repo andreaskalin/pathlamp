@@ -31,25 +31,72 @@ getting in the way.
 * Out of scope: the interactive fallback UI for tier C (`tier-c`);
   tier D has no UI whatsoever, interactive or degraded.
 
+## Adjusted (2026-10-18, against the code)
+
+* **What exists and is reused.** Tier D is built, by markdown 4's
+  render-ansi (P41) and the viewer: `codeless FILE` goes to the viewer
+  only when `render::stdout_is_interactive()` holds (standard output a
+  terminal and `TERM` not `dumb`, `crates/codeless/src/render.rs`),
+  else `main.rs::print_rendered`, which is `codeless render`: no
+  `lifecycle::enter`, no `query::arm`, nothing written to the
+  terminal, `COLUMNS` or the terminal's width or 80. `--color`
+  (`codeless_term::ColorMode`, `output_depth`) gives `always` at least
+  16 colours whatever `NO_COLOR` and `TERM` say, and `auto` colours only
+  a terminal. Tests already pass for most of the criteria:
+  `crates/codeless/tests/render.rs` (`term_dumb_takes_the_plain_path_too`,
+  `a_tty_with_term_dumb_renders_plain`,
+  `a_piped_codeless_file_equals_render_at_the_inherited_width`) and
+  `render_color.rs` (`always_beats_a_monochrome_term_and_no_color_with_16_colours`,
+  `auto_piped_is_never`).
+* **What the story got wrong or left open.**
+  * "Detection reuses `Caps` resolved to tier D": there is no tier in
+    `Caps`, and none is added (question 4 of the milestone). The one
+    gate is `stdout_is_interactive`; `Caps` still decides the colour
+    depth of `--color=always`. The story is verification and two gaps.
+  * Gap 1, the bytes. `a_tty_with_term_dumb_renders_plain` checks the
+    exit status only. The harness test asserts on `Harness::output()`:
+    no `ESC` byte at all under `TERM=dumb` on a PTY, so no query, no
+    mode switch, no SGR; and the screen rows are the `codeless render`
+    lines.
+  * Gap 2, the closed pipe. `codeless big.md | head -1` ends with a
+    `BrokenPipe` from `write_text`; `main.rs::exit_code` turns every
+    error into status 1, silently. `cat` dies of `SIGPIPE` there, which
+    Rust ignores by default. Tier D treats a broken pipe on standard
+    output as a normal end: status 0, nothing on standard error
+    (question 3). A test reads one line of a long rendering and closes
+    the pipe.
+  * The demo line `TERM=vt100 codeless render README.md --color=always`
+    is tested already; the criterion stays as a check, not new work.
+* **Files touched:** `crates/codeless/src/main.rs` (the broken-pipe
+  exit), `crates/codeless/tests/render.rs` (the two tests).
+* **Split roles:** none.
+* **Points 3 → 2**: the behaviour exists; two tests and one exit path.
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
 - [ ] `codeless README.md | head` (stdout piped) produces the
       rendered document as plain text with no escape sequences,
-      verified on the captured bytes.
+      verified on the captured bytes; it is byte for byte
+      `codeless render README.md` (exists:
+      `a_piped_codeless_file_equals_render_at_the_inherited_width`).
 - [ ] `TERM=dumb codeless README.md`, run with stdout attached to a
-      real tty, produces the same plain output as the piped case
-      (verified by the harness, which controls the PTY's `TERM`).
+      real tty, writes the plain rendering and not one `ESC` byte,
+      asserted on the harness's raw output; so no query, no mode
+      switch and no SGR under tier D.
 - [ ] `TERM=vt100 codeless render README.md --color=always` produces
-      ANSI colour codes even though the default tier-D path would
-      otherwise omit them.
+      ANSI colour codes, 16-colour ones, even though the default
+      tier-D path would omit them (exists:
+      `always_beats_a_monochrome_term_and_no_color_with_16_colours`).
 - [ ] Tier-D output exits with status 0 and does not hang waiting for
-      any key or terminal reply.
-- [ ] No query bytes (DA1 or otherwise) are written to the PTY under
-      tier D, verified by the harness.
+      any key or terminal reply; when the reader closes the pipe early
+      (`codeless big.md | head -1`) codeless ends with status 0 and
+      nothing on standard error.
 
 ## Execution notes
 
-* **Crates:** codeless-term, codeless (mode selection), codeless-core.
+* **Crates:** codeless (mode selection, the exit path); nothing in
+  codeless-term or codeless-core changes.
 * **Commands:** none.
 * **Depends on:** term/milestone-2.
 * **Model:** sonnet.

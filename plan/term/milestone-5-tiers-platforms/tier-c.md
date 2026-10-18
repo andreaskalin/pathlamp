@@ -38,27 +38,137 @@ so that I can read a file on a machine where nothing better than
   story is verification and gap-closing across capabilities already
   built, not new functionality.
 
+## Adjusted (2026-10-18, against the code)
+
+* **What exists and is reused.**
+  * The capabilities: `codeless_term::detect` (`crates/codeless-term/src/caps.rs`,
+    `Rules::for_term`, `color_from_env`, `is_vt`). `TERM=vt100`,
+    `vt220` and `dumb` give colour `none`; `linux` and `ansi` give
+    `16`; the console class (`linux`, `ansi`, `vt<digit>*`) gives no
+    mouse, no alternate screen, no bracketed paste, glyphs `ascii`
+    whatever the locale, and leaves italic, strikethrough, underline,
+    OSC 52 and OSC 8 to the defaults (`false`, `none`). Tested in
+    `crates/codeless-term/tests/caps.rs` and `crates/codeless/tests/caps.rs`.
+  * No query on these terminals: `query::asks` (`query.rs`) is false
+    for `linux`, `ansi`, `dumb` and `vt*`, so the viewer calls
+    `query::skip` and no DA1, DECRQM or OSC 11 goes out, with or
+    without `--no-query`.
+  * The cascade: `degrade` (`degrade.rs`) drops the foreground at
+    `none` and maps `Rgb` and `Indexed` to the nearest of the 16 named
+    colours at `16`; italic is dropped where `caps.italic` is false,
+    strikethrough becomes `~...~`. `frame::Frame::put_run` degrades
+    every run to the client's `Caps` (`Client::terminal(caps)` in
+    `crates/codeless-tui/src/client.rs`), so the vt100 viewer writes
+    no colour SGR today.
+  * The mouse: `viewer::run` calls `mouse::allow(caps.mouse && ...)`,
+    so under the console class no mouse mode is ever written
+    (`mouse::transition` is only called with `state.mouse` false).
+  * Glyphs: `caps.glyphs` is `ascii` for the console class and
+    `viewer::run` lays out with `render::layout_glyphs(caps.glyphs)`.
+  * Hyperlinks: `hyperlink::enclose` writes no byte of an OSC 8 when
+    `caps.osc8` is false; `render_file_styled` and `Client` both go
+    through it.
+* **What the story got wrong or left open.**
+  * **The alternate screen and bracketed paste are written whatever
+    `Caps` says.** `lifecycle::take_over` (`lifecycle.rs`) always
+    writes `EnterAlternateScreen`, `Hide` and `EnableBracketedPaste`,
+    and `restore` their reverse; `caps.alternate_screen` and
+    `caps.bracketed_paste` have no consumer. The research says a vt100
+    ignores unknown private modes, but tier C's contract here is the
+    bytes: the story makes `lifecycle` honour both fields, decided
+    before `enter` as `mouse::allow` decides the mouse
+    (`lifecycle::configure(alternate_screen, bracketed_paste)` or the
+    like, read by `take_over` and `restore`; suspend and resume go
+    through the same two routines and need nothing more). Without the
+    alternate screen, `leave` leaves what is drawn and puts the cursor
+    on the last row, as `less -X` does (question 5). `TERM` unset also
+    gets neither, since `Rules::for_term(None)` assumes nothing; the
+    research says that is right. Release 1's pager-mode (`-X`, the
+    option `term.alternate_screen`, today "not yet in effect") later
+    sets the same switch from the option; this story does not read
+    the option.
+  * **Named colours are `38;5;n` on the screen.** `frame.rs::set_style`
+    goes through crossterm's `SetForegroundColor`, which writes every
+    one of the 16 named colours as `38;5;N`; `sgr.rs::foreground`
+    writes `30`–`37` / `90`–`97` for `codeless render`. The Linux
+    console takes `38;5;N` (and maps it to 16), a 16-colour terminal
+    of the `ansi` class may not; the HANDOFF noted it for this
+    milestone. The story makes `sgr.rs`'s parameter builder
+    `pub(crate)` and has `frame.rs` write one `ESC [ params m` per run
+    through it, so the TUI and the renderer write the same SGR and
+    `Indexed` only appears at depth 256 (question 6). The harness's
+    `vt100` model shows `Idx(1)` for both forms, so the criterion must
+    be on the raw bytes: `38;5;` absent under `TERM=linux`.
+  * **`clip.copy` sends OSC 52 whatever `Caps` says.**
+    `clip_commands.rs::copy` goes to `codeless_term::clipboard::copy`
+    for `osc52` and `osc52+native`, and `auto` resolves to `osc52` on a
+    Unix with no display, a serial console included. `caps.osc52` is
+    false both for a terminal known to lack it and for one nobody has
+    vouched for (xterm, tmux, where OSC 52 works with configuration),
+    so gating on the value alone would break the tmux chain. The story
+    makes the console class and `dumb` say *no* from the environment
+    (`Rules` gives `osc52: Some(false)` and `osc8: Some(false)`, source
+    `env`) and `clip.copy` refuses the OSC 52 leg with 1004
+    `clip.osc52_unsupported` when `caps.osc52` is false **with source
+    `env`**, through `term_commands::caps()` (question 7). False by
+    default keeps sending, as today. In `osc52+native` the refusal is
+    the leg's `failed` entry. The new error kind is one cell of
+    `command-signatures.md`'s `clip.copy` row, the orchestrator's edit.
+  * The keyboard criterion as written ("identically under `TERM=vt100`
+    and `xterm-256color`") cannot compare screens: the glyph sets
+    differ. It compares the cursor's line through `nav.location` (or
+    the text of the row the cursor is on) after the same keys, over
+    `codeless ctl` or a document whose rows hold no frame or rule.
+  * Behaviour on hardware stays unverified; every criterion is bytes
+    in the harness.
+* **Files touched:** `crates/codeless-term/src/lifecycle.rs`,
+  `frame.rs`, `sgr.rs`, `caps.rs`; `crates/codeless/src/viewer.rs`
+  (configures the lifecycle from `caps`), `clip_commands.rs`;
+  tests in `crates/codeless-term/tests/{lifecycle,frame,sgr,caps}.rs`,
+  `crates/codeless/tests/` (a new `tier_c.rs` on the harness;
+  `lifecycle.rs` and `suspend.rs` where they assume the alternate
+  screen; `clip.rs`); `docs/command-signatures.md`'s `clip.copy` cell
+  (orchestrator).
+* **Split roles:** none (the lifecycle is not the main loop; no
+  sanitising, no source mapping).
+* **Points 5 → 6**: three gaps are real changes (lifecycle, frame
+  colours, the OSC 52 refusal), not verification only.
+* **Model:** opus (the restore routine, the frame writer, an error
+  contract).
+
 ## Acceptance criteria
 
-- [ ] Harness test: `TERM=vt100 codeless README.md` sends no colour
-      SGR sequences, no OSC sequences of any kind, and no mouse mode
-      requests, asserted on the raw bytes.
-- [ ] Harness test: `TERM=linux codeless README.md` maps a themed
-      heading colour to one of the 16 basic ANSI colours, not 256 or
-      RGB.
-- [ ] Harness test: `TERM=vt100` renders box-drawing/rule elements
-      using only ASCII characters (no UTF-8 box-drawing bytes in the
-      output).
-- [ ] Harness test: under `TERM=vt100`, `clip.copy` and hyperlink
-      rendering both produce no output-side escape sequences (no OSC
-      52, no OSC 8), consistent with tier C offering neither.
-- [ ] A keyboard-only interaction (moving down a document) works
-      identically under `TERM=vt100` and `TERM=xterm-256color` in the
-      harness, proving keyboard navigation does not depend on tier.
+- [ ] Harness test: `TERM=vt100 codeless README.md` (queries on, not
+      only `--no-query`) sends no colour SGR parameter (`3x`, `9x`,
+      `38;`), no OSC sequence of any kind, no mouse mode, no
+      alternate-screen mode (1049) and no bracketed-paste mode (2004),
+      asserted on the raw bytes; `j`, `G` and `q` still work, and the
+      PTY is left in cooked mode with what was drawn still on the main
+      screen and the cursor on the last row.
+- [ ] Harness test: `TERM=linux codeless README.md` writes a themed
+      heading's colour as one of `30`–`37` / `90`–`97`, and the raw
+      bytes hold no `38;5;` and no `38;2;`; `codeless render
+      --color=16` writes the same parameters for the same heading (one
+      SGR writer for the screen and the renderer).
+- [ ] Harness test: `TERM=vt100` renders frames and rules with ASCII
+      only (no UTF-8 box-drawing bytes in the output), with
+      `LANG=C.UTF-8`.
+- [ ] Under `TERM=vt100` (and `linux`, `dumb`), `term.caps` reports
+      `osc52: false (env)` and `osc8: false (env)`; `clip.copy` with
+      policy `osc52` is refused with 1004 `clip.osc52_unsupported` and
+      no OSC 52 is written, under `osc52+native` the OSC 52 leg is the
+      `failed` entry; a link is drawn with no OSC 8. Under
+      `TERM=xterm-256color` (`osc52: false (default)`) `clip.copy`
+      still sends OSC 52.
+- [ ] A keyboard-only interaction (the same keys moving down a
+      document) leaves the cursor on the same line under `TERM=vt100`
+      and `TERM=xterm-256color` in the harness, read back through
+      `nav.location` over `codeless ctl`.
 
 ## Execution notes
 
-* **Crates:** codeless-term.
-* **Commands:** none.
+* **Crates:** codeless-term, codeless (the viewer's lifecycle set-up,
+  `clip.copy`).
+* **Commands:** `clip.copy` (adds the refusal `clip.osc52_unsupported`).
 * **Depends on:** term/milestone-2, tier-d.
-* **Model:** sonnet.
+* **Model:** opus.

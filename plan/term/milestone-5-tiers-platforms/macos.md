@@ -33,27 +33,115 @@ so that the same binary is first-class on my Mac, not just on Linux.
   underlying code, which can still be written and covered by
   non-macOS-specific harness tests in the meantime.
 
+## Adjusted (2026-10-18, against the code)
+
+* **What exists and is reused.**
+  * The platform crate already knows macOS: `dirs.rs` (`$TMPDIR` for
+    the runtime directory, `~/Library/Caches` for the cache, through
+    `cfg!(target_os = "macos")` constants), `clipboard.rs`
+    (`Os::MacOs` from `current_os()`, `candidates` gives `pbcopy`
+    alone, `resolve` treats macOS as having a clipboard without a
+    `DISPLAY`), `ipc.rs` (`MAX_PATH_LEN` from `sockaddr_un`, 103 on
+    macOS). `notify` is built with `macos_kqueue`, no framework
+    linked. `Cargo.lock` holds the macOS dependencies already
+    (`cargo metadata` resolves every platform; `THIRD-PARTY.md` lists
+    them).
+  * The input reader does not poll: `codeless_term::input::Reader`
+    reads `/dev/tty` with blocking reads on a thread (P35), so the
+    crossterm #500 / mio #1377 caveat does not apply to the viewer;
+    crossterm's `use-dev-tty` reader is only used by the debug hook
+    `--debug-hold`. The workspace `Cargo.toml` comment says so and
+    marks #839 unverified.
+  * The native-clipboard tests: `crates/codeless-platform/tests/clipboard_native.rs`
+    and `crates/codeless/tests/clip_native.rs` (`#![cfg(unix)]`), which
+    substitute a script for the program found on `PATH`; the same
+    substitution works for `pbcopy` on macOS, and the pure
+    `candidates(Os::MacOs)` test runs everywhere already.
+* **What the story got wrong or left open.**
+  * **Where the job runs is the milestone's ⚠️** (question 1). Checked
+    on 2026-10-18: GitLab's hosted macOS runners
+    (`saas-macos-medium-m1`, images `macos-15-xcode-16`,
+    `macos-26-xcode-26`) are in beta and "available for open source
+    programs and customers in Premium and Ultimate plans", not the
+    Free tier; GitHub-hosted `macos-latest`, `macos-14`, `macos-15`
+    and `macos-26` are Apple silicon and free for public repositories.
+    The job is a few lines either way (`cargo xtask ci`, with
+    `cargo-deny` installed), but a GitLab job needs `tags:` and
+    `image:`, keys `xtask ci-container` rejects today, so `container.rs`
+    learns to skip jobs with `tags` (it cannot run them); a GitHub job
+    is a `.github/workflows/platforms.yml` the container runner never
+    reads.
+  * **What can go ahead without the decision**: a cross-check from
+    Linux. `cargo check --workspace --all-targets --target
+    aarch64-apple-darwin` needs only `rustup target add` (no linking,
+    no SDK) and catches every `cfg(target_os = "macos")` compile error,
+    the libc constants and the kqueue feature included. It goes into
+    the `linux-glibc` job, with the target in `rust-toolchain.toml`'s
+    `targets` (question 2). The Windows story adds its target the same
+    way; whichever lands first adds the step.
+  * **The harness on a BSD pseudo-terminal is the risk**, not the
+    reader. `tty::pty_line_discipline`, `set_pty_line_discipline` and
+    `pty_foreground_process_group` call `tcgetattr`, `tcsetattr` and
+    `tcgetpgrp` on the PTY *master*, which Linux answers for the slave;
+    the code says "other Unix systems are untested". If macOS refuses
+    them, every harness test that reads `modes()`, `set_cooked()` or
+    `signal_foreground()` fails, and the harness must keep a descriptor
+    on the slave for those calls (`portable-pty` gives the master fd
+    only) or get them another way. The story owns the fix; if it does
+    not fit the points, it stops and splits (the suite with the
+    affected tests ignored on macOS by name, then the harness).
+    Likewise `runtime_dir` on the runner: `$TMPDIR` is set and private
+    on macOS; a socket path over 103 bytes is `PathTooLong`, so the
+    harness's temporary homes must stay short.
+  * **The #839 criterion** verifies nothing codeless depends on any
+    more; it becomes: the `Cargo.toml` comment is updated to say what
+    the macOS run showed for the debug hook, or that the hook was not
+    exercised.
+  * `pbcopy` is "exercised" by the existing substitution tests running
+    on macOS (they find `pbcopy` first in `candidates`); no new test
+    shape is needed, one assertion that the chosen backend is `pbcopy`
+    there.
+* **Files touched:** `.gitlab-ci.yml` (the cross-check step; the macOS
+  job if GitLab) or `.github/workflows/platforms.yml` (new, if
+  GitHub), `rust-toolchain.toml`, `xtask/src/container.rs` (skip
+  tagged jobs), `crates/codeless-platform/src/tty.rs` and
+  `crates/codeless-ptytest/src/lib.rs` if the PTY ioctls need the
+  slave, `Cargo.toml` (the comment), `crates/codeless-platform/tests/clipboard_native.rs`
+  (the `pbcopy` assertion), `docs/architecture.md`'s platform table
+  only if Andreas downgrades macOS (his call, not the story's).
+* **Split roles:** none.
+* **Points 3 → 5**: the cross-check is cheap, the whole suite on a
+  machine nobody can touch is not; every failure costs a pipeline.
+* **Model:** sonnet; opus if the harness needs the slave descriptor.
+
 ## Acceptance criteria
 
-- [ ] A macOS CI job runs the full `codeless-ptytest` harness suite
-      and passes.
-- [ ] The macOS CI job specifically includes the piped-stdin key-input
-      test from `tty-input` (`echo body | codeless -` then sending a
-      key), and it passes on macOS.
-- [ ] A macOS CI job test confirms `clip.copy` under policy `native`
-      invokes `pbcopy` with the copied text on its stdin (using a
-      substituted script rather than touching the real clipboard).
-- [ ] The build succeeds on macOS aarch64 in CI with no additional
-      manual steps beyond what the Linux build already requires.
-- [ ] The crossterm #500/#839 caveat comment added in `tty-input` is
-      updated to state that #839's behaviour is now verified (or still
-      unverified, with a note why) based on what the macOS CI run
-      actually observes.
+- [ ] The Linux CI job type-checks the workspace for macOS:
+      `cargo check --workspace --all-targets --target
+      aarch64-apple-darwin`, the target listed in
+      `rust-toolchain.toml`; it passes.
+- [ ] A macOS aarch64 CI job (where Andreas decided, question 1) runs
+      `cargo xtask ci`, the whole suite with the `codeless-ptytest`
+      harness tests, and passes; no manual step beyond what the Linux
+      job needs (`rustup toolchain install`, `cargo-deny`).
+- [ ] The macOS job includes the piped-stdin key test from `tty-input`
+      (`echo body | codeless -`, then a key), and it passes there.
+- [ ] On macOS the native clipboard's chosen backend is `pbcopy` and
+      `clip.copy` under policy `native` runs it with the text on its
+      standard input, through the existing substituted-script tests,
+      which pass on the runner.
+- [ ] The crossterm #500/#839 comment in the workspace `Cargo.toml`
+      states what the macOS run showed for the debug hook, or that it
+      was not exercised, and that the viewer's reader never polls.
+- [ ] `xtask ci-container` still runs the Linux jobs and skips or
+      ignores whatever the platform jobs add (`tags`, or a file it does
+      not read), with a line saying so.
 
 ## Execution notes
 
-* **Crates:** codeless-term, codeless-platform (tty, clipboard).
+* **Crates:** codeless-platform (tty, clipboard), codeless-ptytest
+  (if the PTY ioctls need the slave), xtask (container.rs).
 * **Commands:** clip.copy (pbcopy backend).
 * **Depends on:** term/milestone-1 (tty-input), term/milestone-3
-  (native-clipboard).
+  (native-clipboard); the CI job on question 1.
 * **Model:** sonnet.

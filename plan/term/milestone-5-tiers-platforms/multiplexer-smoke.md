@@ -39,25 +39,129 @@ real chain.
   Andreas; this story only automates what a CI runner (no real
   terminal, no et) can exercise.
 
+## Adjusted (2026-10-18, against the code)
+
+* **What exists and is reused.**
+  * The harness, `codeless_ptytest::Harness` (`crates/codeless-ptytest/src/lib.rs`):
+    spawns any binary in a PTY of a fixed size with a cleared
+    environment (`TERM`, `COLORTERM`, `LANG=C.UTF-8`, `TZ=UTC`,
+    `SHELL`, `HOME`), `send_keys`, `resize`, `wait_for` on the modelled
+    screen, `wait_for_output` and `output()` on the raw bytes. It can
+    run zellij as the child: a zellij client needs a terminal, and the
+    harness is one. `Options::no_query` false drops the `--no-query`
+    argument for a binary that is not codeless.
+  * CI: `.gitlab-ci.yml` has two jobs on `rust:1` (Debian), each
+    `cargo xtask ci`; `xtask ci-container` (`xtask/src/container.rs`)
+    runs the same file in podman and accepts only `stage`, `image`,
+    `variables`, `script` (and `default`'s `image`, `cache`); its test
+    `real_file_yields_two_jobs_with_image_variables_and_script_in_order`
+    pins the job list. `xtask/src/main.rs` has `CI_ORDER` and
+    `run_named`; `scripts.rs` shows a sub-task that builds the binary
+    and drives it (`binary(options)`).
+  * Clipboard through a multiplexer (P51): inside `TMUX` or `ZELLIJ`,
+    `auto` is `osc52+native` with a display and `osc52` without one; a
+    CI job has none, so `clip.copy` sends OSC 52 alone and the
+    `failed` field stays empty. `codeless_term::clipboard` writes
+    `ESC ] 52 ; c ; base64 ESC \`.
+  * Snapshots: `insta` is a dev-dependency of `codeless`
+    (`crates/codeless/tests/snapshots`).
+* **What the story got wrong or left open.**
+  * **Where the tests live and run.** The real binary is needed, so
+    they are integration tests of the `codeless` crate,
+    `crates/codeless/tests/mux_smoke.rs`, marked `#[ignore]` so that
+    `cargo test` and `cargo xtask ci` pass on a machine without tmux
+    or zellij; a new sub-task `cargo xtask mux-smoke` runs them with
+    `--ignored` and fails, not skips, when either program is missing
+    or is not the pinned version (`tmux -V`, `zellij --version`). A new
+    job `multiplexer-smoke` in `.gitlab-ci.yml` installs them and runs
+    `cargo xtask mux-smoke` only; `cargo xtask ci` is not repeated
+    there (question 8). `container.rs`'s pinned
+    job list gains the job; its key set needs nothing new.
+  * **Installing the multiplexers.** tmux comes from Debian in the
+    `rust:1` image (`apt-get install tmux`; the installed version is
+    printed and asserted). **zellij is in no Debian suite** (checked
+    2026-10-18 on packages.debian.org): the job downloads one pinned
+    release tarball from zellij's GitHub releases and checks its
+    sha256 before unpacking; the version and the checksum are in the
+    job script, so a bump is a visible diff. The hard rule "nothing is
+    downloaded automatically" is about codeless, not its CI. Default
+    pin: 0.45.1, the version on Andreas's remote (question 8).
+  * **Driving tmux.** Detached, with its own socket and an explicit
+    configuration file: `tmux -S <sock> -f <conf> new-session -d -x 80
+    -y 24 codeless --no-query README.md`, `send-keys`, `capture-pane
+    -p` (the `-e` of the research keeps attributes; the snapshot
+    compares text, so `-p` alone, `-e` in a second assertion where
+    colour matters), `resize-window -x 60 -y 20` (tmux 2.9 and later)
+    for the resize. `set -s set-clipboard on` in the configuration
+    makes tmux accept an application's OSC 52 into a paste buffer even
+    with no outer terminal; the check is `tmux show-buffer`, not a
+    `get-clipboard` (there is no such command). `default-terminal` is
+    pinned in the file so the `TERM` codeless sees is fixed.
+  * **Driving zellij.** The client runs in the harness (`Harness::spawn`
+    of the zellij binary with `-s <session>` and a layout file that
+    runs codeless, or `zellij action new-pane -- codeless ...`); the
+    test drives it from outside with `zellij --session <name> action
+    write-chars`, `write` (bytes), `dump-screen` (the pane's viewport,
+    without frames) and `resize`; `ZELLIJ_SOCKET_DIR` under the test's
+    scratch directory keeps sessions apart (two tests never share one),
+    and codeless is named by its absolute path, since the harness sets
+    no `PATH`. The OSC 52 of `clip.copy` inside zellij is seen as
+    bytes on the harness's PTY (`wait_for_output`), which is what
+    "survives zellij's decode-and-re-emit" means. The resize may be a
+    `zellij action resize` with two panes or a `Harness::resize` of the
+    outer terminal that zellij reflows; both go through zellij.
+  * **Determinism.** `--no-query` is passed to codeless in both; the
+    sizes are fixed; `TERM` inside is fixed by the multiplexer's
+    configuration (tmux) or the harness (zellij inherits it). The
+    expected screens are insta snapshots, so a mismatch is a readable
+    diff.
+  * **The mouse** stays a documented gap unless it comes cheaply:
+    writing SGR mouse bytes to the harness's PTY under zellij reaches
+    the pane only when zellij has mouse mode on and translates; the
+    story records the result either way in the milestone file.
+* **Files touched:** `crates/codeless/tests/mux_smoke.rs` (new) and
+  its snapshots, `xtask/src/main.rs` (`mux-smoke`), a new
+  `xtask/src/mux.rs` if it is more than a few lines, `.gitlab-ci.yml`,
+  `xtask/src/container.rs` (the job-list test), `docs/execution-guide.md`
+  or `docs/architecture.md` only if it says where CI jobs are listed
+  (none does today).
+* **Split roles:** none.
+* **Points 5 → 6**: two drivers, one download with a checksum, a new
+  sub-task and a new job.
+* **Model:** opus.
+
 ## Acceptance criteria
 
-- [ ] The zellij CI job starts codeless in a pane, sends a scripted
-      key sequence, and the captured pane content matches an expected
-      snapshot.
-- [ ] The tmux CI job does the same, with `set-clipboard on` set for
-      the clipboard portion of the script.
-- [ ] The zellij job resizes the pane mid-session and the captured
-      screen after resize matches the expected reflowed snapshot.
-- [ ] The tmux job's `clip.copy` step results in the OSC 52 sequence
-      reaching tmux's clipboard buffer (verified via `get-clipboard`
-      or the equivalent capture available in the pinned tmux version).
-- [ ] Both jobs fail loudly (non-zero exit, readable diff) on a
-      captured-screen mismatch, and pass on an unmodified `main`.
+- [ ] `cargo xtask mux-smoke` runs the ignored tests of
+      `crates/codeless/tests/mux_smoke.rs` and fails with a message
+      naming the program when tmux or zellij is missing or not the
+      pinned version; `cargo xtask ci` is unchanged and passes without
+      either.
+- [ ] The zellij test starts codeless in a pane of a session the
+      harness hosts, sends a scripted key sequence with `zellij action
+      write-chars`, and the pane dumped with `dump-screen` matches an
+      insta snapshot.
+- [ ] The tmux test does the same with a detached server, its own
+      socket and configuration file (`set-clipboard on`,
+      `default-terminal` pinned), `send-keys` and `capture-pane -p`.
+- [ ] The zellij test resizes the pane mid-session (through zellij:
+      `zellij action resize`, or the outer terminal reflowed by zellij)
+      and the screen after the resize matches the expected snapshot.
+- [ ] The tmux test's `clip.copy` (over `codeless ctl` or a key)
+      lands in a tmux paste buffer, read back with `tmux show-buffer`;
+      the zellij test's `clip.copy` arrives as an OSC 52 sequence on the
+      harness's PTY, the terminal outside zellij.
+- [ ] A CI job `multiplexer-smoke` installs tmux from the image's
+      distribution and zellij from one pinned release tarball with its
+      sha256 checked, prints both versions, and runs `cargo xtask
+      mux-smoke`; it fails on a mismatch with a readable diff and
+      passes on an unmodified `main`. `xtask ci-container` runs it
+      locally like the other jobs.
 
 ## Execution notes
 
-* **Crates:** codeless-ptytest (shared harness helpers where
-  reusable), xtask (CI job wiring).
+* **Crates:** codeless (the tests), codeless-ptytest (hosts the zellij
+  client), xtask (`mux-smoke`, the job list).
 * **Commands:** none.
 * **Depends on:** term/milestone-1, term/milestone-3, term/milestone-4.
 * **Model:** opus.
