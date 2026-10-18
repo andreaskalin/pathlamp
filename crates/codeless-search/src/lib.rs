@@ -60,21 +60,7 @@ impl std::error::Error for PatternError {}
 /// An empty pattern matches nothing. In regex mode `^` and `$` match at
 /// line boundaries.
 pub fn find(text: &TextStore, query: &Query) -> Result<Vec<Range>, PatternError> {
-    if query.pattern.is_empty() {
-        return Ok(Vec::new());
-    }
-    let regex = compile(query)?;
-    let source = text.text();
-    Ok(regex
-        .find_iter(source)
-        .filter(|m| !m.is_empty())
-        .filter_map(|m| {
-            Some(Range {
-                start: text.offset_to_pos(m.start()).ok()?,
-                end: text.offset_to_pos(m.end()).ok()?,
-            })
-        })
-        .collect())
+    Ok(Matcher::new(query)?.find(text))
 }
 
 /// A line of the text with at least one match in it.
@@ -92,42 +78,67 @@ pub struct MatchedLine {
 /// The lines of `text` that `query` matches in, in source order, each
 /// once. A match across lines puts every line it touches in the list.
 pub fn matching_lines(text: &TextStore, query: &Query) -> Result<Vec<MatchedLine>, PatternError> {
-    let mut lines: Vec<MatchedLine> = Vec::new();
-    for range in find(text, query)? {
-        let last = if range.end.col == 1 && range.end.line > range.start.line {
-            range.end.line - 1
-        } else {
-            range.end.line
-        };
-        for line in range.start.line..=last {
-            match lines.last_mut() {
-                Some(l) if l.line == line => l.ranges.push(range),
-                _ => lines.push(MatchedLine {
-                    line,
-                    text: text.line_text(line).unwrap_or_default().to_owned(),
-                    ranges: vec![range],
-                }),
-            }
-        }
-    }
-    Ok(lines)
+    Ok(Matcher::new(query)?.lines(text))
 }
 
 /// A query compiled once, for matching many texts: what a project
 /// search uses, so that the pattern is not compiled again per file.
 #[derive(Debug, Clone)]
-pub struct Matcher {}
+pub struct Matcher {
+    /// `None` for an empty pattern.
+    regex: Option<regex::Regex>,
+}
 
 impl Matcher {
     /// Compiles `query`; an empty pattern compiles to a matcher that
     /// matches nothing.
-    pub fn new(_query: &Query) -> Result<Matcher, PatternError> {
-        Ok(Matcher {})
+    pub fn new(query: &Query) -> Result<Matcher, PatternError> {
+        let regex = if query.pattern.is_empty() {
+            None
+        } else {
+            Some(compile(query)?)
+        };
+        Ok(Matcher { regex })
+    }
+
+    /// What [`find`] gives for this matcher's query.
+    pub fn find(&self, text: &TextStore) -> Vec<Range> {
+        let Some(regex) = &self.regex else {
+            return Vec::new();
+        };
+        regex
+            .find_iter(text.text())
+            .filter(|m| !m.is_empty())
+            .filter_map(|m| {
+                Some(Range {
+                    start: text.offset_to_pos(m.start()).ok()?,
+                    end: text.offset_to_pos(m.end()).ok()?,
+                })
+            })
+            .collect()
     }
 
     /// What [`matching_lines`] gives for this matcher's query.
-    pub fn lines(&self, _text: &TextStore) -> Vec<MatchedLine> {
-        Vec::new()
+    pub fn lines(&self, text: &TextStore) -> Vec<MatchedLine> {
+        let mut lines: Vec<MatchedLine> = Vec::new();
+        for range in self.find(text) {
+            let last = if range.end.col == 1 && range.end.line > range.start.line {
+                range.end.line - 1
+            } else {
+                range.end.line
+            };
+            for line in range.start.line..=last {
+                match lines.last_mut() {
+                    Some(l) if l.line == line => l.ranges.push(range),
+                    _ => lines.push(MatchedLine {
+                        line,
+                        text: text.line_text(line).unwrap_or_default().to_owned(),
+                        ranges: vec![range],
+                    }),
+                }
+            }
+        }
+        lines
     }
 }
 

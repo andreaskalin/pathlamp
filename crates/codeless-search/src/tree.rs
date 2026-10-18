@@ -7,7 +7,8 @@
 
 use std::path::Path;
 
-use codeless_fs::WalkOptions;
+use codeless_fs::{WalkOptions, walk_while};
+use codeless_text::TextStore;
 
 use crate::{MatchedLine, Matcher};
 
@@ -25,13 +26,24 @@ pub struct Searched {
 /// cannot be read is left out, as the walk leaves out what it cannot
 /// read: a search never fails.
 pub fn search(
-    _root: &Path,
-    _options: WalkOptions,
-    _matcher: &Matcher,
-    _keep_going: impl FnMut() -> bool,
-    _found: impl FnMut(&Path, Vec<MatchedLine>),
+    root: &Path,
+    options: WalkOptions,
+    matcher: &Matcher,
+    keep_going: impl FnMut() -> bool,
+    mut found: impl FnMut(&Path, Vec<MatchedLine>),
 ) -> Searched {
-    Searched::default()
+    let mut searched = Searched::default();
+    for path in walk_while(root, options, keep_going) {
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        searched.files += 1;
+        let lines = matcher.lines(&TextStore::from_bytes(&bytes));
+        if !lines.is_empty() {
+            found(&path, lines);
+        }
+    }
+    searched
 }
 
 #[cfg(test)]
