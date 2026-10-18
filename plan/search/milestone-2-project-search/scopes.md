@@ -121,20 +121,20 @@ the files I have visited.
 
 ## Acceptance criteria
 
-- [ ] `scope=subtree path=crates` restricts matches to files under
+- [x] `scope=subtree path=crates` restricts matches to files under
       `crates/`; `scope=types path=crates types=["rust"]` to `.rs`
       files under it.
-- [ ] `scope=types types=["rust","markdown"]` matches only `.rs` and
+- [x] `scope=types types=["rust","markdown"]` matches only `.rs` and
       `.md` files, skipping a `.txt` file in the throwaway tree.
-- [ ] `scope=text` searches every non-binary file of the throwaway
+- [x] `scope=text` searches every non-binary file of the throwaway
       tree and skips one with a NUL byte and one with a binary
       extension (`.png`), the files `fs.classify` calls binary.
-- [ ] `scope=visited` in a session that opened two of five files
+- [x] `scope=visited` in a session that opened two of five files
       searches only those two; `scope=visited path=x` is `-32602`.
-- [ ] `ignore=false` includes a file listed in `.gitignore` and a
+- [x] `ignore=false` includes a file listed in `.gitignore` and a
       dotfile, both excluded by default; `.git/` is searched by
       neither.
-- [ ] An unknown type name in `types` is `-32602 search.unknown_type`
+- [x] An unknown type name in `types` is `-32602 search.unknown_type`
       naming it in `data.types`, and `job.list` shows no new job.
 
 ## Execution notes

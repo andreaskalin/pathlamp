@@ -127,7 +127,7 @@ tree-search):
 ## Stories
 
 * [x] [Searching a tree](milestone-2-project-search/tree-search.md) — 6 pts
-* [ ] [Search scopes](milestone-2-project-search/scopes.md) — 4 pts
+* [x] [Search scopes](milestone-2-project-search/scopes.md) — 4 pts
 * [x] [Results as a document](milestone-2-project-search/results-document.md) — 5 pts
 * [ ] [Search history](milestone-2-project-search/search-history.md) — 4 pts
 * [ ] [Search within budget](milestone-2-project-search/search-budget.md) — 5 pts
