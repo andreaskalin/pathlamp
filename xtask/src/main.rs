@@ -5,6 +5,7 @@
 mod container;
 mod fixtures;
 mod licences;
+mod publish;
 mod red;
 mod scripts;
 
@@ -63,6 +64,9 @@ fn main() -> ExitCode {
     }
     if task == "red" {
         return red::run(args);
+    }
+    if task == "publish-check" {
+        return publish::run(args);
     }
     if task == "ci-container" {
         return container::run(args);
