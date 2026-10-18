@@ -279,3 +279,41 @@ fn the_history_size_caps_the_list_and_is_at_least_one() {
         .unwrap_err();
     assert_eq!(error.code(), code::INVALID_PARAMS);
 }
+
+#[test]
+fn the_scope_the_types_and_ignore_are_recorded_and_recalled() {
+    let sandbox = Sandbox::new();
+    let mut session = sandbox.session("one");
+    let wanted = search(
+        &mut session,
+        json!({"pattern": "fn", "scope": "types", "types": ["rust"], "ignore": false}),
+    );
+    let list = entries(&mut session);
+    assert_eq!(list[0]["scope"], "types");
+    assert_eq!(list[0]["types"], json!(["rust"]));
+    assert_eq!(list[0]["ignore"], false);
+    let handle = call(&mut session, "search.recall", json!({"index": 0}));
+    let job = handle_job(&handle).unwrap().to_owned();
+    assert_eq!(session.wait_job(&job, Some(TIMEOUT)).unwrap(), wanted);
+    let again = entries(&mut session);
+    assert_eq!(again.len(), 1, "the recall collapses into the entry");
+    assert_eq!(again[0]["types"], json!(["rust"]));
+    assert_eq!(again[0]["ignore"], false);
+}
+
+#[test]
+fn a_visited_search_is_recorded_without_a_path_and_recalled() {
+    let sandbox = Sandbox::new();
+    let mut session = sandbox.session("one");
+    let wanted = search(&mut session, json!({"pattern": "fn", "scope": "visited"}));
+    let list = entries(&mut session);
+    assert_eq!(list[0]["scope"], "visited");
+    assert!(list[0].get("path").is_none_or(Value::is_null));
+    let handle = call(&mut session, "search.recall", json!({"index": 0}));
+    let job = handle_job(&handle).unwrap().to_owned();
+    assert_eq!(
+        session.wait_job(&job, Some(TIMEOUT)).unwrap()["matches"],
+        wanted["matches"]
+    );
+    assert_eq!(entries(&mut session).len(), 1);
+}
