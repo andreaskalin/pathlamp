@@ -22,15 +22,15 @@ the project root of the working directory (`sym.rs::default_root`);
 
 ## Acceptance criteria
 
-- [ ] A viewer started in `/tmp` on a file of a project, after
+- [x] A viewer started in `/tmp` on a file of a project, after
       `sym.index` of that project and `g r` to a results list, `g d` on
       a line of the list answers from that project's index and starts
       no other index.
-- [ ] In one results list with lines from two projects, `g d` on a
+- [x] In one results list with lines from two projects, `g d` on a
       line of each answers from that line's project.
-- [ ] On a results line with no target, the session's last indexed
+- [x] On a results line with no target, the session's last indexed
       root is used; with none, the working directory as today.
-- [ ] Outside a results list nothing changes.
+- [x] Outside a results list nothing changes.
 
 ## Execution notes
 
