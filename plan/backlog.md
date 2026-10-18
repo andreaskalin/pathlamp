@@ -213,3 +213,7 @@ From an external review (Codex, 2026-10-06).
   `io::ErrorKind` to command errors in five places. A helper taking the
   namespace's not-found and unreadable kinds would replace them. A
   haiku-sized cleanup, for any story that next touches those files.
+* **`doc.text path=<results id>`** reads from disk and answers 1001,
+  while `doc.blocks path=` takes a document id (found by search 2's
+  results-document, 2026-10-18). A small fix: resolve an open
+  document's id before the disk.

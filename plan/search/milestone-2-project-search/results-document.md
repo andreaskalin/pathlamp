@@ -129,24 +129,24 @@ so that history, marks and search work in the result list too.
 
 ## Acceptance criteria
 
-- [ ] The document a `search.tree` job fills has `doc.info` reporting
+- [x] The document a `search.tree` job fills has `doc.info` reporting
       `kind: "results"`, path `results:search.tree`.
-- [ ] `doc.blocks` on it shows one file-name `line` block per matched
+- [x] `doc.blocks` on it shows one file-name `line` block per matched
       file (its text the path relative to the root, linked to the
       file), followed by that file's match blocks (`  line: text`,
       linked to `path:line:col`), files in walk order, matches in line
       order.
-- [ ] After a `search.progressed` event, `doc.blocks` shows more blocks
+- [x] After a `search.progressed` event, `doc.blocks` shows more blocks
       than before it and `doc.info`'s `revision` has increased; the
       blocks are there when the subscriber sees the event, not later.
-- [ ] `nav.follow` on a match's link opens the target file at the
+- [x] `nav.follow` on a match's link opens the target file at the
       matched line and column and pushes a history entry; on a
       file-name link, at line 1.
-- [ ] A search that reaches the result cap ends with a last block
+- [x] A search that reaches the result cap ends with a last block
       without a link that says so, present in `doc.blocks` once.
-- [ ] A matched line holding ESC, a C1 control and a bidi control is
+- [x] A matched line holding ESC, a C1 control and a bidi control is
       shown with them replaced, in `doc.text` and in the block's span.
-- [ ] A cursor moved to line 3 of the results (`nav.goto`) stays on
+- [x] A cursor moved to line 3 of the results (`nav.goto`) stays on
       line 3 while later batches land; a second `search.tree` replaces
       the document and the hook of the first job appends nothing to
       it.
