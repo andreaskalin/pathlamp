@@ -23,11 +23,11 @@ and clap answered "unexpected argument '--version'".
 
 ## Acceptance criteria
 
-- [ ] `codeless --version` and `codeless -V` print `codeless <the
+- [x] `codeless --version` and `codeless -V` print `codeless <the
       workspace version>` (read from `CARGO_PKG_VERSION` in the test,
       not written into it) and exit 0, in a black-box test of the
       built binary.
-- [ ] `codeless --help` lists `-V, --version`.
+- [x] `codeless --help` lists `-V, --version`.
 
 ## Execution notes
 
