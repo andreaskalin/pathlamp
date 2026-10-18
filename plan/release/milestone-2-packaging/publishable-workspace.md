@@ -208,31 +208,31 @@ one line. That is the whole promise: none.
 
 ## Acceptance criteria
 
-- [ ] `cargo metadata --no-deps` shows exactly twenty members without
+- [x] `cargo metadata --no-deps` shows exactly twenty members without
       `publish = false`, each with a non-empty `description` and
       `repository`, `license` "MIT", version equal to
       `[workspace.package].version`, and every internal non-dev
       dependency requiring `=<that version>`; `codeless-ptytest` and
       `xtask` are `publish = false`, and `codeless-ptytest` appears in
       published crates only as a dev-dependency without a version.
-- [ ] `cargo package --list -p <crate>` for every published crate
+- [x] `cargo package --list -p <crate>` for every published crate
       lists no path under `tests/` or `proptest-regressions/`, and
       lists `Cargo.lock` for `codeless`; `cargo package --list -p
       codeless` lists `README.md`.
-- [ ] `cargo publish --dry-run --workspace` exits 0 and prints no
+- [x] `cargo publish --dry-run --workspace` exits 0 and prints no
       "manifest has no description" warning, with nothing on
       crates.io.
-- [ ] `cargo xtask publish-check` passes on the branch and fails,
+- [x] `cargo xtask publish-check` passes on the branch and fails,
       naming the crate and field, when a published crate's
       `description` is removed, when an internal requirement is changed
       to `0.1.0` (caret) and when `codeless-ptytest` is given a
       `version` (each tried in a test of xtask on a temporary copy of a
       minimal workspace).
-- [ ] Its metadata part runs inside `cargo xtask ci`; the dry run is a
+- [x] Its metadata part runs inside `cargo xtask ci`; the dry run is a
       `publish-check` job in `.gitlab-ci.yml`.
-- [ ] `cargo install --path crates/codeless` into a temporary
+- [x] `cargo install --path crates/codeless` into a temporary
       `--root` yields a `codeless` that runs `--version`.
-- [ ] Every library crate's description ends with the internal-crate
+- [x] Every library crate's description ends with the internal-crate
       sentence above; `crates/codeless/README.md` exists and says what
       the `codeless-*` crates are.
 
@@ -278,3 +278,11 @@ one line. That is the whole promise: none.
   (`target/publish-check`, emptied first), empties `target/package`, and
   removes the unpacked `<member>-<workspace version>` directories of the
   workspace's published crates from every `registry/src/*/`, nothing else.
+
+## Verified (2026-10-18, the orchestrator)
+
+On main with tree-search and results-document merged: `cargo xtask
+ci`, `cargo xtask red`, `cargo xtask publish-check` twice in a row
+(both exit 0, every upload aborted), and `cargo install --locked
+--path crates/codeless` into a temporary root, whose `codeless
+--version` prints `codeless 0.1.0` (version-flag merged meanwhile).

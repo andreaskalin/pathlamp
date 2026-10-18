@@ -47,7 +47,7 @@ name waits for Andreas):
 
 * [ ] [The project's new name](milestone-2-packaging/rename.md) — 3 pts
 * [x] [The version on the command line](milestone-2-packaging/version-flag.md) — 1 pt (Andreas, 2026-10-18)
-* [ ] [Publishable workspace](milestone-2-packaging/publishable-workspace.md) — 5 pts
+* [x] [Publishable workspace](milestone-2-packaging/publishable-workspace.md) — 5 pts
 * [ ] [Publishing 0.1.0](milestone-2-packaging/crate-publish.md) — 3 pts
 * [ ] [Release builds](milestone-2-packaging/release-builds.md) — 5 pts
 * [ ] [Packages](milestone-2-packaging/packages.md) — 5 pts
