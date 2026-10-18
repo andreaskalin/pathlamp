@@ -86,6 +86,37 @@ the files I have visited.
   list and the parameter checks.
 * **Model:** sonnet.
 
+## As built (2026-10-18)
+
+* **codeless-fs:** `FileTypes::new(&[String])` (names from `ignore`'s
+  default type definitions; the error is the list of unknown names, in
+  order) and `walk_typed_while(root, options, Option<&FileTypes>,
+  keep_going)`; `walk_while` is it with `None`. `WalkOptions` stays
+  `Copy` and unchanged; `ignore`'s `Types` does not leave the crate.
+* **codeless-search:** `tree::search` gained a `types:
+  Option<&FileTypes>` parameter; `tree::search_list(paths, matcher,
+  keep_going, found)` reads an explicit list, both through one
+  read-and-match function.
+* **codeless-core, `search_tree.rs`:** `scope` is `subtree`, `types`,
+  `text` or `visited`; `types` and `ignore` are new parameters. `text`
+  and `subtree` are the same walk (the walk lists text files only).
+  `ignore=false` is `ignore: false, hidden: true`. The parameter checks
+  and the root choice run before any job starts. `visited` is the
+  current document, then the history most recent first, then the other
+  open documents, distinct, leaving out `results`, `help` and
+  directory documents and what is not a file; each result path is
+  relative to the project root of that file.
+* **Review item (results document as the starting point):** the
+  handler remembers the project (`base_of` of the root) the last
+  path-based search searched; a search with no `path`, run while
+  `results:search.tree` is the current document, takes it, otherwise
+  `default_root` as before. A `visited` search leaves the remembered
+  project as it was. Deviation to note: the project, not the directory
+  `path` named, is remembered, so `path=crates` then a pathless search
+  searches the whole project.
+* **Tests:** `crates/codeless-fs/tests/walk.rs`, the unit tests of
+  `tree.rs`, `crates/codeless-core/tests/search_scopes.rs`.
+
 ## Acceptance criteria
 
 - [ ] `scope=subtree path=crates` restricts matches to files under
