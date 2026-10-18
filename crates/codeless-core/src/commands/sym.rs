@@ -246,7 +246,7 @@ fn index_root(open: &Open, path: Option<&str>) -> Result<PathBuf, Error> {
 
 /// The project root of the current document, else of the working
 /// directory, canonical where it exists.
-fn default_root(open: &Open) -> PathBuf {
+pub(super) fn default_root(open: &Open) -> PathBuf {
     let root = match open.current() {
         Some(document) => project_root(Path::new(&document.path)),
         None => project_root(&std::env::current_dir().unwrap_or_default()),

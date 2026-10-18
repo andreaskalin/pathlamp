@@ -117,7 +117,7 @@ fn a_search_options_are_those_of_the_other_search_commands() {
     let mut session = Session::new();
     let job = start(
         &mut session,
-        json!({"pattern": r"^pub fn \w$", "mode": "regex", "path": project.crates()}),
+        json!({"pattern": r"^pub fn \w\(", "mode": "regex", "path": project.crates()}),
     );
     let result = session.wait_job(&job, Some(TIMEOUT)).unwrap();
     assert_eq!(
