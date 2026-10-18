@@ -158,18 +158,22 @@ so that I can repeat a search without retyping it.
   directory keeps its history for the session) and `record`, which
   `search.tree` calls once after its parameters are checked. The
   binary sets the state directory in `term_commands::session()`.
-* The project of a history is the project root of the current
-  document, else of the working directory; while a `results` document
-  is current it is the project of the last recorded search.
+* The project of a history is scopes' rule, one rule for both:
+  `search_tree::current_project` is the project root of the current
+  document, else of the working directory, and while a `results`
+  document is current the project the last search searched
+  (`Running.root`). A search is recorded under the project it
+  searches (the `base` of `files_of`), so the history read from its
+  results is the one it went into.
 * `path` is stored relative to that root, absolute when outside it, and
   omitted when it is the root itself (so a recall, which always passes
   the root explicitly, collapses into the entry it repeats).
 * `search.recall` dispatches `search.tree` with the stored parameters;
   recording is therefore `search.tree`'s own, and the collapse
   (question 8) falls out of it.
-* `search.tree` records `scope=subtree`, no `types`, `ignore=true`
-  until scopes lands its parameters: the `search_history::Query` in
-  `search_tree.rs::start` takes them from there.
+* `search.tree` records its real `scope`, `types` (with
+  `scope=types`) and `ignore`; `search.recall` sends them back, and
+  sends no `path` for `scope=visited`.
 * Tests: `crates/codeless-core/tests/search_history.rs`,
   `crates/codeless/tests/search_history.rs` (processes),
   unit and property tests in `history.rs`, `project_key.rs`, `dirs.rs`.

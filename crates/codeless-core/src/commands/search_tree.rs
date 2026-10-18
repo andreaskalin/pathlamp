@@ -565,13 +565,18 @@ fn start(context: &mut Context<'_, Open>, p: TreeParams) -> Result<Handle, Error
                 CaseParam::Insensitive => "insensitive",
             },
             word: p.word,
-            scope: "subtree",
+            scope: match p.scope {
+                ScopeParam::Subtree => "subtree",
+                ScopeParam::Types => "types",
+                ScopeParam::Text => "text",
+                ScopeParam::Visited => "visited",
+            },
             path: match &files {
                 Files::Walk { root, .. } if p.path.is_some() => Some(root.as_path()),
                 _ => None,
             },
-            types: None,
-            ignore: true,
+            types: p.types.as_deref().filter(|_| p.scope == ScopeParam::Types),
+            ignore: p.ignore.unwrap_or(true),
         },
     );
     let before = running(context).job.take();
@@ -581,6 +586,7 @@ fn start(context: &mut Context<'_, Open>, p: TreeParams) -> Result<Handle, Error
     context
         .state_mut()
         .jump_derived(results_document(DOCUMENT.to_owned(), &[]));
+    let fallback_project = base.clone();
     let growth = Growth::new(base.clone());
     let queue = Arc::clone(&growth.queue);
     context
@@ -608,6 +614,10 @@ fn start(context: &mut Context<'_, Open>, p: TreeParams) -> Result<Handle, Error
     running.job = started;
     if project.is_some() {
         running.root = project;
+    } else if running.root.is_none() {
+        // A search of the files visited names the project too when no
+        // search has: the history it was recorded in is found by it.
+        running.root = Some(fallback_project);
     }
     Ok(handle)
 }
