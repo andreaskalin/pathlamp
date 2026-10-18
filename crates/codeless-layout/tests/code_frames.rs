@@ -481,24 +481,27 @@ proptest! {
 
     #[test]
     fn code_in_containers_shows_every_character_once_and_no_prefix(
-        code in "[a-z ]{0,6}(\n[a-z ]{0,6}){0,3}",
-        fenced in any::<bool>(),
-        (first, rest) in prop::sample::select(vec![
-            ("", ""),
-            ("> ", "> "),
-            ("> ", ">"),
-            ("- ", "  "),
-            ("1. ", "   "),
-            ("> - ", ">   "),
-            ("- > ", "  > "),
-        ]),
+        // An indented block's first line is not blank, and a list item
+        // has text after its marker: the first line starts with a letter.
+        code in "[a-z][a-z ]{0,5}(\n[a-z ]{0,6}){0,3}",
+        // Without its space, `>` leaves an indented line one column
+        // short, so `(">", ">")` is only offered for a fenced block.
+        (fenced, (first, rest)) in any::<bool>().prop_flat_map(|fenced| {
+            let mut containers = vec![
+                ("", ""),
+                ("> ", "> "),
+                ("- ", "  "),
+                ("1. ", "   "),
+                ("> - ", ">   "),
+                ("- > ", "  > "),
+            ];
+            if fenced {
+                containers.push(("> ", ">"));
+            }
+            prop::sample::select(containers).prop_map(move |c| (fenced, c))
+        }),
         w in prop::sample::select(vec![0usize, 3, 8, 12, 20, 80]),
     ) {
-        // An indented block's first line is not blank, and a list item
-        // has text after its marker.
-        prop_assume!(!code.lines().next().unwrap_or("").trim().is_empty() && !code.starts_with(' '));
-        // Without its space, `>` leaves an indented line one column short.
-        prop_assume!(fenced || rest != ">");
         let md = contained(&code, fenced, first, rest);
         let d = doc(&md);
         let l = layout(&d, w, &LayoutOptions::default(), Glyphs::Unicode);

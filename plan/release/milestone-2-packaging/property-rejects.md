@@ -27,3 +27,15 @@ their `prop_assume!` discards about a third of the cases.
 * **Model:** sonnet.
 * **Points:** 2.
 * **Split roles:** no (tests only; no layout code changes).
+
+## As built
+
+* `block_modes.rs`: `code` is drawn from two patterns (a first line that
+  starts with a letter; or one or two leading newlines followed by a
+  line with a letter, then more lines). Together they are the old
+  pattern minus the strings the filter threw away.
+* `code_frames.rs`: `code` starts with a letter (`[a-z][a-z ]{0,5}...`),
+  which is exactly "first line not blank, not starting with a space".
+  The `(">", ">")` container is offered only when `fenced` is true,
+  through `prop_flat_map`.
+* The `prop_assume!` calls are gone; the assertions are unchanged.
