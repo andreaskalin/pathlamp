@@ -85,8 +85,21 @@ pub fn state_dir() -> Option<PathBuf> {
 /// [`state_dir`], reading the environment variables through `var`. A
 /// variable that is empty or not an absolute path counts as unset.
 pub fn state_dir_in(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    let _ = var;
-    None
+    let absolute = |name| {
+        var(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    absolute("XDG_STATE_HOME")
+        .map(|state| state.join("codeless"))
+        .or_else(|| {
+            let (variable, under) = imp::STATE;
+            Some(
+                under
+                    .iter()
+                    .fold(absolute(variable)?, |dir, part| dir.join(part)),
+            )
+        })
 }
 
 #[cfg(unix)]
