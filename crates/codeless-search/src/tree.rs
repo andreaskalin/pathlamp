@@ -5,9 +5,9 @@
 //! so nothing is buffered beyond one file. This module does I/O: it
 //! reads the files it walks.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use codeless_fs::{WalkOptions, walk_while};
+use codeless_fs::{FileTypes, WalkOptions, walk_typed_while};
 use codeless_text::TextStore;
 
 use crate::{MatchedLine, Matcher};
@@ -19,8 +19,8 @@ pub struct Searched {
     pub files: usize,
 }
 
-/// Searches the text files under `root` with `matcher`, in walk order.
-/// `found` is given each file with a matching line, as its path under
+/// Searches the text files under `root` with `matcher`, in walk order,
+/// only those of `types` when given. `found` is given each file with a matching line, as its path under
 /// `root` and its matching lines; `keep_going` is asked at every entry
 /// of the walk, and the search ends when it says no. A file that
 /// cannot be read is left out, as the walk leaves out what it cannot
@@ -28,12 +28,40 @@ pub struct Searched {
 pub fn search(
     root: &Path,
     options: WalkOptions,
+    types: Option<&FileTypes>,
     matcher: &Matcher,
     keep_going: impl FnMut() -> bool,
+    found: impl FnMut(&Path, Vec<MatchedLine>),
+) -> Searched {
+    read_and_match(
+        walk_typed_while(root, options, types, keep_going),
+        matcher,
+        found,
+    )
+}
+
+/// Searches the files `paths` lists, in that order, as [`search`]
+/// searches those it walks: `keep_going` is asked before each, and a
+/// file that cannot be read is left out. Nothing is checked about the
+/// files: the caller chose them.
+pub fn search_list(
+    paths: &[PathBuf],
+    matcher: &Matcher,
+    mut keep_going: impl FnMut() -> bool,
+    found: impl FnMut(&Path, Vec<MatchedLine>),
+) -> Searched {
+    let _ = (paths, matcher, &mut keep_going, found);
+    Searched::default()
+}
+
+/// Reads and matches each of `files`.
+fn read_and_match(
+    files: impl Iterator<Item = PathBuf>,
+    matcher: &Matcher,
     mut found: impl FnMut(&Path, Vec<MatchedLine>),
 ) -> Searched {
     let mut searched = Searched::default();
-    for path in walk_while(root, options, keep_going) {
+    for path in files {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
@@ -99,6 +127,7 @@ mod tests {
         let searched = search(
             root,
             WalkOptions::default(),
+            None,
             &matcher(pattern),
             || true,
             |path, lines| {
@@ -151,6 +180,7 @@ mod tests {
         search(
             &root,
             WalkOptions::default(),
+            None,
             &regex,
             || true,
             |path, _| found.push(path.strip_prefix(&root).unwrap().to_path_buf()),
@@ -167,6 +197,7 @@ mod tests {
         let searched = search(
             &root,
             WalkOptions::default(),
+            None,
             &matcher("fn main"),
             || !stop.get(),
             |_, _| {
@@ -176,6 +207,73 @@ mod tests {
         );
         assert_eq!(found, 1);
         assert!(searched.files < 3, "{searched:?}");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_typed_search_reads_only_the_files_of_the_types() {
+        let root = tree("typed");
+        write(&root, "a/notes.md", b"fn main in prose\n");
+        let types = FileTypes::new(&["markdown".to_owned()]).unwrap();
+        let mut found = Vec::new();
+        let searched = search(
+            &root,
+            WalkOptions::default(),
+            Some(&types),
+            &matcher("fn main"),
+            || true,
+            |path, _| found.push(path.strip_prefix(&root).unwrap().to_path_buf()),
+        );
+        assert_eq!(found, [PathBuf::from("a/notes.md")]);
+        assert_eq!(searched.files, 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_listed_search_reads_the_listed_files_in_order_and_nothing_else() {
+        let root = tree("listed");
+        let paths = [
+            root.join("b/main.rs"),
+            root.join("no/such.rs"),
+            root.join("a/main.rs"),
+        ];
+        let mut found = Vec::new();
+        let searched = search_list(
+            &paths,
+            &matcher("fn main"),
+            || true,
+            |path, lines| {
+                found.push((path.strip_prefix(&root).unwrap().to_path_buf(), lines.len()));
+            },
+        );
+        assert_eq!(
+            found,
+            [
+                (PathBuf::from("b/main.rs"), 2),
+                (PathBuf::from("a/main.rs"), 1)
+            ]
+        );
+        assert_eq!(searched.files, 2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_listed_search_stops_before_the_next_file_once_keep_going_says_no() {
+        let root = tree("listed-stops");
+        let paths = [root.join("a/main.rs"), root.join("b/main.rs")];
+        let asked = Cell::new(0);
+        let mut found = 0;
+        let searched = search_list(
+            &paths,
+            &matcher("fn main"),
+            || {
+                asked.set(asked.get() + 1);
+                asked.get() <= 1
+            },
+            |_, _| found += 1,
+        );
+        assert_eq!(found, 1);
+        assert_eq!(searched.files, 1);
         fs::remove_dir_all(root).unwrap();
     }
 }

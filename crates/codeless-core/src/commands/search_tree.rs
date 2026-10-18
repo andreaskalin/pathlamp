@@ -363,6 +363,7 @@ fn walk(worker: &Worker, root: &Path, base: &Path, matcher: &Matcher) -> Searche
     let searched = tree::search(
         root,
         WalkOptions::default(),
+        None,
         matcher,
         || {
             progress.borrow_mut().tick();
