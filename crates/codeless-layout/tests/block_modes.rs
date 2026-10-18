@@ -140,11 +140,16 @@ proptest! {
     #[test]
     fn a_mode_never_loses_text(
         cells in prop::collection::vec("[a-z]{1,30}( [a-z]{1,12}){0,8}", 1..6),
-        code in "[a-z ]{0,60}(\n[a-z ]{0,60}){0,3}",
+        // Valid by construction: not starting with a space, and with a
+        // letter somewhere. Either the first line starts with a letter,
+        // or the code opens with newlines and a later line has one.
+        code in prop_oneof![
+            "[a-z][a-z ]{0,59}(\n[a-z ]{0,60}){0,3}",
+            "\n{1,2}[a-z ]{0,30}[a-z][a-z ]{0,29}(\n[a-z ]{0,60}){0,2}",
+        ],
         w in prop::sample::select(vec![0usize, 6, 12, 20, 30, 80]),
         mode in prop::sample::select(vec![BlockMode::Wrap, BlockMode::Scroll]),
     ) {
-        prop_assume!(!code.trim().is_empty() && !code.starts_with(' '));
         let header = vec!["h"; cells.len()].join(" | ");
         let rule = vec!["---"; cells.len()].join("|");
         let md = format!("| {header} |\n|{rule}|\n| {} |\n\n```\n{code}\n```", cells.join(" | "));
