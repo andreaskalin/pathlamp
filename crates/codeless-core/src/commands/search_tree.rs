@@ -23,7 +23,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use codeless_fs::WalkOptions;
+use codeless_fs::{FileTypes, WalkOptions};
+use codeless_model::DocumentKind;
 use codeless_search::{MatchedLine, Matcher, tree};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -52,12 +53,18 @@ const BATCH_INTERVAL: Duration = Duration::from_millis(50);
 const BATCH_MATCHES: usize = 200;
 
 /// Which files are searched.
-#[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
+#[derive(Deserialize, JsonSchema, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum ScopeParam {
     /// The text files under `path`, by the ignore rules.
     #[default]
     Subtree,
+    /// The text files under `path` of the file types `types`.
+    Types,
+    /// Every text file under `path`: what `subtree` is.
+    Text,
+    /// The files visited in this session.
+    Visited,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -73,9 +80,21 @@ struct TreeParams {
     /// Match only on word boundaries.
     #[serde(default)]
     word: bool,
-    /// `subtree` (the default): the files under `path`.
+    /// `subtree` (the default): the files under `path`; `types`: those
+    /// of the file types `types`; `text`: every file that is not
+    /// binary under `path`; `visited`: the files opened in this
+    /// session, which takes neither `path` nor `ignore`.
     #[serde(default)]
     scope: ScopeParam,
+    /// With `scope=types` (and only then), the names of the types, as
+    /// the `ignore` crate defines them: `rust`, `markdown`, `py`, ...
+    #[serde(default)]
+    types: Option<Vec<String>>,
+    /// Honour `.gitignore`, `.ignore` and leave hidden files out (the
+    /// default, true); false searches them too. `.git` is never
+    /// searched.
+    #[serde(default)]
+    ignore: Option<bool>,
     /// The directory to search. Omitted: the project root of the
     /// current document, else of the working directory.
     #[serde(default)]
@@ -117,7 +136,12 @@ struct Found {
 
 /// The `search.tree` job running, if any: the next search cancels it.
 #[derive(Default)]
-struct Running(Option<u64>);
+struct Running {
+    /// The job of the search running.
+    job: Option<u64>,
+    /// The project the last search searched.
+    root: Option<PathBuf>,
+}
 
 /// The progress the hook of a job has been given and [`grow`] has not
 /// yet taken.
@@ -230,9 +254,9 @@ pub(crate) fn grow(registry: &mut Registry) {
 
 /// The directory `path` names, canonical, or the default root; a path
 /// that does not exist is 1001, one that is no directory 1003.
-fn search_root(open: &Open, path: Option<&str>) -> Result<PathBuf, Error> {
+fn search_root(open: &Open, path: Option<&str>, last: Option<&Path>) -> Result<PathBuf, Error> {
     let Some(path) = path else {
-        return Ok(default_root(open));
+        return Ok(root_without_path(open, last));
     };
     let root = std::fs::canonicalize(path).map_err(|e| {
         let message = format!("cannot search `{path}`: {e}");
@@ -251,6 +275,50 @@ fn search_root(open: &Open, path: Option<&str>) -> Result<PathBuf, Error> {
         .with_data("path", path.into()));
     }
     Ok(root)
+}
+
+/// The directory searched when no `path` is given. From the results
+/// document of the last search, the project that search searched, as
+/// the working directory's project is not what its list is about;
+/// anywhere else the project root of the current document, else of the
+/// working directory.
+fn root_without_path(open: &Open, last: Option<&Path>) -> PathBuf {
+    let in_results = open.current().is_some_and(|d| d.path == DOCUMENT);
+    match last {
+        Some(last) if in_results => last.to_path_buf(),
+        _ => default_root(open),
+    }
+}
+
+/// The files visited in this session that still exist, the current
+/// document first and then the most recently visited first. A
+/// `results` or `help` document and a directory are not files visited.
+fn visited(open: &Open) -> Vec<PathBuf> {
+    let derived = |path: &str| {
+        open.get(path).is_some_and(|d| {
+            matches!(
+                d.kind,
+                DocumentKind::Results | DocumentKind::Help | DocumentKind::Directory
+            )
+        })
+    };
+    let current = open.current().map(|d| d.path.as_str());
+    let history = open
+        .history()
+        .entries()
+        .iter()
+        .rev()
+        .map(|l| l.path.as_str());
+    let documents = open.documents().iter().map(|d| d.path.as_str());
+    let mut seen = std::collections::HashSet::new();
+    current
+        .into_iter()
+        .chain(history)
+        .chain(documents)
+        .filter(|path| !derived(path) && seen.insert(*path))
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+        .collect()
 }
 
 /// What the paths of the results are relative to: the project root of
@@ -354,23 +422,45 @@ impl<R: FnMut(Value), C: FnMut() -> Instant> Progress<R, C> {
     }
 }
 
-/// Searches `root` with `matcher` on the worker.
-fn walk(worker: &Worker, root: &Path, base: &Path, matcher: &Matcher) -> Searched {
+/// Which files a search reads.
+enum Files {
+    /// The text files under `root`, those of `types` when given.
+    Walk {
+        root: PathBuf,
+        options: WalkOptions,
+        types: Option<FileTypes>,
+    },
+    /// These files, as they are.
+    List(Vec<PathBuf>),
+}
+
+/// Searches `files` with `matcher` on the worker.
+fn walk(worker: &Worker, files: &Files, base: &Path, matcher: &Matcher) -> Searched {
     let progress = RefCell::new(Progress::new(
         |progress| worker.progress(progress),
         Instant::now,
     ));
-    let searched = tree::search(
-        root,
-        WalkOptions::default(),
-        None,
-        matcher,
-        || {
-            progress.borrow_mut().tick();
-            !worker.is_cancelled()
-        },
-        |path, lines| progress.borrow_mut().file(relative(base, path), &lines),
-    );
+    let keep_going = || {
+        progress.borrow_mut().tick();
+        !worker.is_cancelled()
+    };
+    let searched = match files {
+        Files::Walk {
+            root,
+            options,
+            types,
+        } => tree::search(
+            root,
+            *options,
+            types.as_ref(),
+            matcher,
+            keep_going,
+            |path, lines| progress.borrow_mut().file(relative(base, path), &lines),
+        ),
+        Files::List(paths) => tree::search_list(paths, matcher, keep_going, |path, lines| {
+            progress.borrow_mut().file(relative(base, path), &lines);
+        }),
+    };
     let mut progress = progress.into_inner();
     progress.report();
     Searched {
@@ -381,21 +471,83 @@ fn walk(worker: &Worker, root: &Path, base: &Path, matcher: &Matcher) -> Searche
     }
 }
 
+fn invalid(message: &str) -> Error {
+    Error::invalid_params("rpc.invalid_params", message)
+}
+
+/// The files `p` selects, checked before anything starts; and the
+/// project a search of them searches, if it has one.
+fn files_of(
+    open: &Open,
+    p: &TreeParams,
+    last: Option<&Path>,
+) -> Result<(Files, PathBuf, Option<PathBuf>), Error> {
+    if p.scope != ScopeParam::Types && p.types.is_some() {
+        return Err(invalid("`types` goes with `scope=types` only"));
+    }
+    if p.scope == ScopeParam::Visited {
+        if p.path.is_some() || p.ignore.is_some() {
+            return Err(invalid(
+                "`scope=visited` searches the files visited: it takes neither `path` nor `ignore`",
+            ));
+        }
+        return Ok((
+            Files::List(visited(open)),
+            root_without_path(open, last),
+            None,
+        ));
+    }
+    let types = match (p.scope, &p.types) {
+        (ScopeParam::Types, Some(names)) if !names.is_empty() => {
+            let types = FileTypes::new(names).map_err(|unknown| {
+                Error::invalid_params(
+                    "search.unknown_type",
+                    format!("unknown file type: {}", unknown.join(", ")),
+                )
+                .with_data("types", json!(unknown))
+            })?;
+            Some(types)
+        }
+        (ScopeParam::Types, _) => {
+            return Err(invalid("`scope=types` needs `types`, at least one name"));
+        }
+        _ => None,
+    };
+    let root = search_root(open, p.path.as_deref(), last)?;
+    let options = if p.ignore.unwrap_or(true) {
+        WalkOptions::default()
+    } else {
+        WalkOptions {
+            ignore: false,
+            hidden: true,
+        }
+    };
+    let project = base_of(&root);
+    Ok((
+        Files::Walk {
+            root,
+            options,
+            types,
+        },
+        project.clone(),
+        Some(project),
+    ))
+}
+
 /// Starts `search.tree`: checks `p`, cancels the search running, makes
 /// the empty results document current as a jump, and spawns the walk.
 fn start(context: &mut Context<'_, Open>, p: TreeParams) -> Result<Handle, Error> {
     let matcher =
-        Matcher::new(&query(p.pattern, p.mode, p.case, p.word)).map_err(invalid_pattern)?;
-    let ScopeParam::Subtree = p.scope;
-    let root = search_root(context.state_mut(), p.path.as_deref())?;
-    let before = running(context).0.take();
+        Matcher::new(&query(p.pattern.clone(), p.mode, p.case, p.word)).map_err(invalid_pattern)?;
+    let last = running(context).root.clone();
+    let (files, base, project) = files_of(context.state_mut(), &p, last.as_deref())?;
+    let before = running(context).job.take();
     if let Some(before) = before {
         jobs(context).cancel(before);
     }
     context
         .state_mut()
         .jump_derived(results_document(DOCUMENT.to_owned(), &[]));
-    let base = base_of(&root);
     let growth = Growth::new(base.clone());
     let queue = Arc::clone(&growth.queue);
     context
@@ -405,7 +557,7 @@ fn start(context: &mut Context<'_, Open>, p: TreeParams) -> Result<Handle, Error
     let handle = jobs(context).spawn_collecting(
         "search.tree",
         Box::new(move |worker: &Worker| {
-            Ok(serde_json::to_value(walk(worker, &root, &base, &matcher))
+            Ok(serde_json::to_value(walk(worker, &files, &base, &matcher))
                 .expect("a result serialises"))
         }),
     );
@@ -419,7 +571,11 @@ fn start(context: &mut Context<'_, Open>, p: TreeParams) -> Result<Handle, Error
         });
         jobs(context).on_progress(started, hook);
     }
-    running(context).0 = started;
+    let running = running(context);
+    running.job = started;
+    if project.is_some() {
+        running.root = project;
+    }
     Ok(handle)
 }
 
@@ -447,10 +603,21 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `pattern`, with `mode`, `case` and `word` as `text.search` \
              takes them, as a job: it returns the job's handle at once. \
              Without `path` the project root of the current document is \
-             searched, else that of the working directory. `scope=subtree`, \
-             the default, is every file under `path` that is not binary, by \
-             the ignore rules (`.gitignore`, `.ignore`, hidden files left \
-             out, `.git` never entered). A search already running is \
+             searched, else that of the working directory; from the \
+             results document of the last search, the project that \
+             search searched. `scope` chooses the files: `subtree`, the \
+             default, is every file under `path` that is not binary; \
+             `types` those of the file types named in `types` (`rust`, \
+             `markdown`, ... as the `ignore` crate defines them); `text` \
+             every file under `path` that is not binary; `visited` the \
+             files opened in this session, the current one first and then \
+             the latest first, which takes neither `path` nor `ignore`. \
+             The ignore rules (`.gitignore`, `.ignore`, hidden files left \
+             out) hold unless `ignore` is false; `.git` is never entered. \
+             `types` without `scope=types`, `scope=types` without a name \
+             in `types`, and `path` or `ignore` with `scope=visited` are \
+             -32602; an unknown type is -32602 `search.unknown_type`, \
+             naming the unknown ones in `data.types`. A search already running is \
              cancelled. The `results` document `results:search.tree` \
              becomes the current document at once, a jump, so `nav.back` \
              returns to where the search started. It lists the matches \
