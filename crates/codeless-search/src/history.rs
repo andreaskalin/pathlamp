@@ -47,7 +47,11 @@ impl Entry {
 /// replaces it (with the later time), and the list keeps at most `cap`
 /// entries (at least one), the oldest evicted first.
 pub fn push(entries: &mut Vec<Entry>, entry: Entry, cap: usize) {
-    let _ = (entries, entry, cap);
+    if entries.first().is_some_and(|newest| newest.repeats(&entry)) {
+        entries.remove(0);
+    }
+    entries.insert(0, entry);
+    entries.truncate(cap.max(1));
 }
 
 /// The file that holds the history of the project `key` under the state
@@ -59,15 +63,32 @@ pub fn file(dir: &Path, key: &str) -> PathBuf {
 /// The history of the project `key`, newest first; a missing or
 /// malformed file is an empty history, not an error.
 pub fn load(dir: &Path, key: &str) -> Vec<Entry> {
-    let _ = (dir, key);
-    Vec::new()
+    fs::read(file(dir, key))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
 }
 
 /// Writes `entries` as the history of the project `key`, creating the
-/// directory, in place of what was there.
+/// directory, in place of what was there: the file is whole or absent
+/// at every moment, since it is written beside itself, under a name of
+/// this write's own, and renamed.
 pub fn save(dir: &Path, key: &str, entries: &[Entry]) -> io::Result<()> {
-    let _ = (dir, key, entries);
-    Ok(())
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let file = file(dir, key);
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let number = WRITES.fetch_add(1, Ordering::Relaxed);
+    let beside = file.with_extension(format!("{}.{number}.tmp", std::process::id()));
+    let written = serde_json::to_vec(entries)
+        .map_err(io::Error::other)
+        .and_then(|bytes| fs::write(&beside, bytes))
+        .and_then(|()| fs::rename(&beside, &file));
+    if written.is_err() {
+        let _ = fs::remove_file(&beside);
+    }
+    written
 }
 
 #[cfg(test)]
