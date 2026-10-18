@@ -7,6 +7,7 @@
 //! that `search.progressed` is published there, in order, before
 //! `search.finished`.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -15,7 +16,7 @@ use codeless_fs::WalkOptions;
 use codeless_search::{MatchedLine, Matcher, tree};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::fs::project_root;
 use super::open::Open;
@@ -149,23 +150,28 @@ fn relative(base: &Path, path: &Path) -> String {
         .join("/")
 }
 
-/// What the worker has found so far, and the matches not yet reported.
-struct Progress<'w> {
-    worker: &'w Worker,
+/// What the worker has found so far, and the matches not yet reported:
+/// they go to `report` as `search.progressed`'s `progress`, by the
+/// time `clock` gives.
+struct Progress<R, C> {
+    report: R,
+    clock: C,
     files: Vec<File>,
     matches: usize,
     batch: Vec<Found>,
     reported: Instant,
 }
 
-impl<'w> Progress<'w> {
-    fn new(worker: &'w Worker) -> Self {
+impl<R: FnMut(Value), C: FnMut() -> Instant> Progress<R, C> {
+    fn new(report: R, mut clock: C) -> Self {
+        let reported = clock();
         Progress {
-            worker,
+            report,
+            clock,
             files: Vec::new(),
             matches: 0,
             batch: Vec::new(),
-            reported: Instant::now(),
+            reported,
         }
     }
 
@@ -188,37 +194,47 @@ impl<'w> Progress<'w> {
             path,
             matches: lines.len(),
         });
-        if self.batch.len() >= BATCH_MATCHES || self.reported.elapsed() >= BATCH_INTERVAL {
+        if self.batch.len() >= BATCH_MATCHES || (self.clock)() - self.reported >= BATCH_INTERVAL {
             self.report();
         }
     }
 
-    /// Publishes the matches not yet reported, if there are any.
+    /// Called at every entry of the walk. Stub.
+    fn tick(&mut self) {}
+
+    /// Reports the matches not yet reported, if there are any.
     fn report(&mut self) {
         if self.batch.is_empty() {
             return;
         }
         let batch = std::mem::take(&mut self.batch);
-        self.worker.progress(json!({
+        (self.report)(json!({
             "files": self.files.len(),
             "matches": self.matches,
             "batch": batch,
         }));
-        self.reported = Instant::now();
+        self.reported = (self.clock)();
     }
 }
 
 /// Searches `root` with `matcher` on the worker.
 fn walk(worker: &Worker, root: &Path, matcher: &Matcher) -> Searched {
     let base = base_of(root);
-    let mut progress = Progress::new(worker);
+    let progress = RefCell::new(Progress::new(
+        |progress| worker.progress(progress),
+        Instant::now,
+    ));
     let searched = tree::search(
         root,
         WalkOptions::default(),
         matcher,
-        || !worker.is_cancelled(),
-        |path, lines| progress.file(relative(&base, path), &lines),
+        || {
+            progress.borrow_mut().tick();
+            !worker.is_cancelled()
+        },
+        |path, lines| progress.borrow_mut().file(relative(&base, path), &lines),
     );
+    let mut progress = progress.into_inner();
     progress.report();
     Searched {
         document: DOCUMENT,
@@ -298,4 +314,95 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         start,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    use codeless_text::{Pos, Range};
+
+    use super::*;
+
+    /// `count` matching lines, each with its match at column 1.
+    fn lines(count: usize) -> Vec<MatchedLine> {
+        (1..=count)
+            .map(|line| {
+                let pos = Pos {
+                    offset: 0,
+                    line,
+                    col: 1,
+                };
+                MatchedLine {
+                    line,
+                    text: format!("line {line}"),
+                    ranges: vec![Range {
+                        start: pos,
+                        end: pos,
+                    }],
+                }
+            })
+            .collect()
+    }
+
+    /// A `Progress` on a clock the test sets, and what it reported.
+    #[allow(clippy::type_complexity)]
+    fn progress() -> (
+        Progress<impl FnMut(Value), impl FnMut() -> Instant>,
+        Rc<RefCell<Vec<Value>>>,
+        Rc<Cell<Instant>>,
+    ) {
+        let reported: Rc<RefCell<Vec<Value>>> = Rc::default();
+        let now = Rc::new(Cell::new(Instant::now()));
+        let (into, clock) = (Rc::clone(&reported), Rc::clone(&now));
+        let progress = Progress::new(
+            move |progress| into.borrow_mut().push(progress),
+            move || clock.get(),
+        );
+        (progress, reported, now)
+    }
+
+    fn sizes(reported: &RefCell<Vec<Value>>) -> Vec<usize> {
+        reported
+            .borrow()
+            .iter()
+            .map(|progress| progress["batch"].as_array().unwrap().len())
+            .collect()
+    }
+
+    #[test]
+    fn a_file_with_more_matches_than_a_batch_holds_is_reported_in_full_batches() {
+        let (mut progress, reported, _) = progress();
+        progress.file("big.rs".into(), &lines(2 * BATCH_MATCHES + 50));
+        assert_eq!(sizes(&reported), [BATCH_MATCHES, BATCH_MATCHES]);
+        assert_eq!(reported.borrow()[0]["files"], 1);
+        assert_eq!(reported.borrow()[0]["matches"], BATCH_MATCHES);
+        assert_eq!(reported.borrow()[1]["matches"], 2 * BATCH_MATCHES);
+        progress.report();
+        assert_eq!(sizes(&reported), [BATCH_MATCHES, BATCH_MATCHES, 50]);
+        assert_eq!(reported.borrow()[2]["matches"], 2 * BATCH_MATCHES + 50);
+    }
+
+    #[test]
+    fn a_pending_match_is_reported_once_the_interval_has_passed_while_the_walk_goes_on() {
+        let (mut progress, reported, now) = progress();
+        progress.file("a.rs".into(), &lines(1));
+        assert_eq!(sizes(&reported), [] as [usize; 0]);
+        now.set(now.get() + BATCH_INTERVAL / 2);
+        progress.tick();
+        assert_eq!(sizes(&reported), [] as [usize; 0]);
+        now.set(now.get() + BATCH_INTERVAL);
+        progress.tick();
+        assert_eq!(sizes(&reported), [1]);
+    }
+
+    #[test]
+    fn nothing_pending_is_never_reported() {
+        let (mut progress, reported, now) = progress();
+        now.set(now.get() + 10 * BATCH_INTERVAL);
+        progress.tick();
+        progress.report();
+        assert!(reported.borrow().is_empty());
+    }
 }
