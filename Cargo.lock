@@ -375,6 +375,7 @@ dependencies = [
 name = "codeless-search"
 version = "0.1.0"
 dependencies = [
+ "codeless-fs",
  "codeless-text",
  "proptest",
  "regex",

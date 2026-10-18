@@ -1,10 +1,12 @@
 //! In-document matching: the layer-1 primitive behind `text.search`.
 //! [`find`] returns every match of a pattern in a [`TextStore`] as
-//! [`Range`]s. Pure: no I/O, no state between calls.
+//! [`Range`]s. Pure: no I/O, no state between calls. Project search,
+//! which walks and reads a tree, is [`tree`].
 
 use codeless_text::{Range, TextStore};
 
 mod session;
+pub mod tree;
 
 pub use session::{Direction, Session, first_from, overlapping, step};
 
@@ -111,6 +113,24 @@ pub fn matching_lines(text: &TextStore, query: &Query) -> Result<Vec<MatchedLine
     Ok(lines)
 }
 
+/// A query compiled once, for matching many texts: what a project
+/// search uses, so that the pattern is not compiled again per file.
+#[derive(Debug, Clone)]
+pub struct Matcher {}
+
+impl Matcher {
+    /// Compiles `query`; an empty pattern compiles to a matcher that
+    /// matches nothing.
+    pub fn new(_query: &Query) -> Result<Matcher, PatternError> {
+        Ok(Matcher {})
+    }
+
+    /// What [`matching_lines`] gives for this matcher's query.
+    pub fn lines(&self, _text: &TextStore) -> Vec<MatchedLine> {
+        Vec::new()
+    }
+}
+
 fn compile(query: &Query) -> Result<regex::Regex, PatternError> {
     let body = match query.mode {
         Mode::Plain => regex::escape(&query.pattern),
@@ -172,6 +192,37 @@ fn has_upper_case(pattern: &str, mode: Mode) -> bool {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn a_matcher_gives_what_matching_lines_gives() {
+        let text = store("a Foo foo\nb\nfoo c\n");
+        for pattern in ["foo", "Foo", "o+", ""] {
+            let query = Query {
+                pattern: pattern.into(),
+                mode: Mode::Regex,
+                ..Query::default()
+            };
+            let matcher = Matcher::new(&query).unwrap();
+            assert_eq!(
+                matcher.lines(&text),
+                matching_lines(&text, &query).unwrap(),
+                "{pattern}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_matcher_of_an_invalid_pattern_is_the_pattern_error() {
+        let query = Query {
+            pattern: "a(".into(),
+            mode: Mode::Regex,
+            ..Query::default()
+        };
+        assert_eq!(
+            Matcher::new(&query).unwrap_err(),
+            find(&store("a"), &query).unwrap_err()
+        );
+    }
 
     #[test]
     fn matching_lines_lists_each_line_once_in_order_with_its_matches() {

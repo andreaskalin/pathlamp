@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+codeless-fs.workspace = true
 codeless-text.workspace = true
 regex.workspace = true
 regex-syntax.workspace = true
