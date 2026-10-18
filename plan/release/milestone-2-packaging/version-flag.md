@@ -35,3 +35,17 @@ and clap answered "unexpected argument '--version'".
 * **Model:** haiku.
 * **Points:** 1.
 * **Split roles:** no.
+
+## As built
+
+* `crates/codeless/src/main.rs`: `version` added to the top-level
+  `#[command(...)]` attribute. clap now answers `--version` and `-V`
+  with `codeless <CARGO_PKG_VERSION>` on stdout, exit 0, and lists
+  `-V, --version` in `--help`. Nothing else changed; the subcommands
+  have no version flag of their own.
+* `crates/codeless/tests/version.rs`: three black-box tests of the
+  built binary (long flag, short flag, help). The version is read from
+  `CARGO_PKG_VERSION` in the test, not written into it.
+* Red commit `red: release/m2: codeless --version and -V print the
+  version` ran with all three tests failing; the implementation
+  commit makes them pass.
