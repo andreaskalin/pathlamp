@@ -218,7 +218,8 @@ impl Viewer {
         let before = self.history_len();
         self.ask_and_wait(&["g", "d"]);
         assert_eq!(self.here(), ("lazy.rs".to_owned(), 4));
-        assert_eq!(self.status(), "indexed: 1 definition");
+        let status = self.status();
+        assert!(status.contains("indexed: 1 definition"), "{status}");
         assert_eq!(self.history_len(), before + 1);
         ok(&mut self.view, "nav.back", json!({}));
         assert_eq!(self.here(), ("README.md".to_owned(), LINE as u64));

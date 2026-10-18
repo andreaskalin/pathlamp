@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 use std::sync::mpsc::Receiver;
 use std::thread;
 
-use codeless_core::command::Event as Published;
+use codeless_core::command::{Error, Event as Published};
 use codeless_core::runtime::Event;
 use codeless_core::{Ran, Session};
 use serde_json::{Value, json};
@@ -40,6 +40,8 @@ pub(crate) struct Asked {
     pub(crate) at: (String, usize),
     /// The `sym.index` job the answer waits for.
     pub(crate) job: String,
+    /// Whether the answer found anything: a `sym.not_found` did not.
+    pub(crate) found: bool,
 }
 
 /// What the end of the recorded job asks of the client.
@@ -159,15 +161,15 @@ pub(crate) fn refresh(session: &mut Session) {
 
 /// The answers a key's commands gave: the key is the reader acting, so
 /// what was noted goes; and an answer of `sym.definition` or
-/// `sym.references` that is not complete is noted, with the index job
-/// it waits for. `document` is the id of the document the view showed
+/// `sym.references` that is not complete, `sym.not_found` included, is
+/// noted, with the index job it waits for. `document` is the id of the document the view showed
 /// when the key was pressed.
 pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<String>) {
     view_of(session).indexing.forget();
-    let Some((command, Ok(result))) = ran.last() else {
+    let Some((command, result)) = ran.last() else {
         return;
     };
-    let Some((command, name)) = noted_answer(command, result) else {
+    let Some((command, name, found)) = noted_answer(command, result) else {
         return;
     };
     let Some(document) = document else {
@@ -188,18 +190,33 @@ pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<Stri
         document,
         at,
         job: job.to_owned(),
+        found,
     };
     view_of(session).indexing.note(asked);
 }
 
-/// The command word and the name of an answer worth noting: one of
-/// `sym.definition` or `sym.references` that is not complete.
-fn noted_answer<'a>(command: &'a str, result: &'a Value) -> Option<(&'a str, &'a str)> {
+/// The command word, the name and whether anything was found, of an
+/// answer worth noting: one of `sym.definition` or `sym.references`
+/// that is not complete, a result or a `sym.not_found` error.
+fn noted_answer<'a>(
+    command: &'a str,
+    result: &'a Result<Value, Error>,
+) -> Option<(&'a str, &'a str, bool)> {
     let word = command.split_whitespace().next()?;
-    if !matches!(word, "sym.definition" | "sym.references") || result["complete"] != false {
+    if !matches!(word, "sym.definition" | "sym.references") {
         return None;
     }
-    Some((word, result["name"].as_str()?))
+    let (complete, name, found) = match result {
+        Ok(result) => (&result["complete"], &result["name"], true),
+        Err(error) if error.kind() == "sym.not_found" => {
+            (error.data("complete")?, error.data("name")?, false)
+        }
+        Err(_) => return None,
+    };
+    if complete != false {
+        return None;
+    }
+    Some((word, name.as_str()?, found))
 }
 
 /// The job a noted answer waits for, from the result of `job.list`.
@@ -244,7 +261,7 @@ pub(crate) fn reask(session: &mut Session) {
             let links = session
                 .current_document()
                 .map_or(0, |document| document.links().count());
-            told(&asked.command, &result, links)
+            told(&asked, &result, links)
         }
     };
     if let Some(message) = message {
@@ -255,22 +272,22 @@ pub(crate) fn reask(session: &mut Session) {
 /// What the status line says of the answer that came with the index:
 /// nothing while the answer is still not complete. `links` is the
 /// count of the links of the document the answer rebuilt.
-fn told(command: &str, result: &Value, links: usize) -> Option<String> {
+fn told(asked: &Asked, result: &Value, links: usize) -> Option<String> {
     if result["complete"] != true {
         return None;
     }
-    Some(say(command, result, links))
+    Some(say(asked, result, links))
 }
 
-fn say(command: &str, result: &Value, links: usize) -> String {
-    if command == "sym.references" {
+fn say(asked: &Asked, result: &Value, links: usize) -> String {
+    if asked.command == "sym.references" {
         return match links {
             0 => "indexed: no references".to_owned(),
             1 => "indexed: 1 reference".to_owned(),
             n => format!("indexed: {n} references"),
         };
     }
-    if result["followed"] == true {
+    if result["followed"] == true && asked.found {
         return "indexed: no other definition".to_owned();
     }
     match result["candidates"].as_array().map_or(0, Vec::len) {
@@ -313,6 +330,14 @@ mod tests {
             document: "/p/main.rs".into(),
             at: ("/p/main.rs".into(), 1),
             job: job.into(),
+            found: true,
+        }
+    }
+
+    fn of(command: &str) -> Asked {
+        Asked {
+            command: command.into(),
+            ..asked("job-1")
         }
     }
 
@@ -392,25 +417,46 @@ mod tests {
 
     #[test]
     fn only_an_incomplete_definition_or_references_answer_is_noted() {
-        let incomplete = json!({"name": "helper", "complete": false});
-        let complete = json!({"name": "helper", "complete": true});
+        let incomplete = Ok(json!({"name": "helper", "complete": false}));
+        let complete = Ok(json!({"name": "helper", "complete": true}));
         assert_eq!(
             noted_answer("sym.definition", &incomplete),
-            Some(("sym.definition", "helper"))
+            Some(("sym.definition", "helper", true))
         );
         assert_eq!(
             noted_answer("sym.references helper", &incomplete),
-            Some(("sym.references", "helper"))
+            Some(("sym.references", "helper", true))
         );
         assert_eq!(noted_answer("sym.definition", &complete), None);
         assert_eq!(noted_answer("sym.references", &complete), None);
         assert_eq!(noted_answer("sym.search", &incomplete), None);
         assert_eq!(noted_answer("doc.outline", &incomplete), None);
         assert_eq!(
-            noted_answer("sym.definition", &json!({"complete": false})),
+            noted_answer("sym.definition", &Ok(json!({"complete": false}))),
             None
         );
         assert_eq!(noted_answer("", &incomplete), None);
+    }
+
+    fn not_found(complete: bool) -> Result<Value, Error> {
+        Err(
+            Error::not_found("sym.not_found", "no definition of `helper`")
+                .with_data("name", json!("helper"))
+                .with_data("complete", json!(complete)),
+        )
+    }
+
+    #[test]
+    fn a_name_not_found_before_the_index_is_noted_as_found_nowhere() {
+        assert_eq!(
+            noted_answer("sym.definition", &not_found(false)),
+            Some(("sym.definition", "helper", false))
+        );
+        assert_eq!(noted_answer("sym.definition", &not_found(true)), None);
+        assert_eq!(noted_answer("sym.search", &not_found(false)), None);
+        let no_name = Err(Error::not_found("sym.no_identifier", "no name here")
+            .with_data("complete", json!(false)));
+        assert_eq!(noted_answer("sym.definition", &no_name), None);
     }
 
     fn job(id: &str, command: &str, state: &str) -> Value {
@@ -437,35 +483,47 @@ mod tests {
     #[test]
     fn a_re_ask_still_incomplete_says_nothing_and_a_complete_one_says_what_it_found() {
         let incomplete = json!({"complete": false, "candidates": [1, 2]});
-        assert_eq!(told("sym.definition", &incomplete, 0), None);
-        assert_eq!(told("sym.references", &incomplete, 3), None);
-        assert_eq!(told("sym.definition", &json!({"candidates": [1]}), 0), None);
+        assert_eq!(told(&of("sym.definition"), &incomplete, 0), None);
+        assert_eq!(told(&of("sym.references"), &incomplete, 3), None);
+        assert_eq!(
+            told(&of("sym.definition"), &json!({"candidates": [1]}), 0),
+            None
+        );
         let two = json!({"complete": true, "candidates": [1, 2]});
         assert_eq!(
-            told("sym.definition", &two, 0).as_deref(),
+            told(&of("sym.definition"), &two, 0).as_deref(),
             Some("indexed: 2 definitions")
         );
         let one = json!({"complete": true, "candidates": [1]});
         assert_eq!(
-            told("sym.definition", &one, 0).as_deref(),
+            told(&of("sym.definition"), &one, 0).as_deref(),
             Some("indexed: 1 definition")
         );
         let followed = json!({"complete": true, "followed": true});
         assert_eq!(
-            told("sym.definition", &followed, 0).as_deref(),
+            told(&of("sym.definition"), &followed, 0).as_deref(),
             Some("indexed: no other definition")
+        );
+        let found_nowhere = Asked {
+            found: false,
+            ..of("sym.definition")
+        };
+        let followed_one = json!({"complete": true, "followed": true, "candidates": [1]});
+        assert_eq!(
+            told(&found_nowhere, &followed_one, 0).as_deref(),
+            Some("indexed: 1 definition")
         );
         let refs = json!({"complete": true});
         assert_eq!(
-            told("sym.references", &refs, 0).as_deref(),
+            told(&of("sym.references"), &refs, 0).as_deref(),
             Some("indexed: no references")
         );
         assert_eq!(
-            told("sym.references", &refs, 1).as_deref(),
+            told(&of("sym.references"), &refs, 1).as_deref(),
             Some("indexed: 1 reference")
         );
         assert_eq!(
-            told("sym.references", &refs, 4).as_deref(),
+            told(&of("sym.references"), &refs, 4).as_deref(),
             Some("indexed: 4 references")
         );
     }
