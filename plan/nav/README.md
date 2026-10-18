@@ -100,11 +100,11 @@ Design stances:
   become links, the way an agent's output reads.
   Demo: a markdown file mentioning a path and a `path:line` reference
   lists both as implicit links; an unmatched name does not.
-* [ ] **Milestone 5 — File-manager feel** ([milestone-5-file-manager.md](milestone-5-file-manager.md)) — 16 pts
+* [ ] **Milestone 5 — File-manager feel** ([milestone-5-file-manager.md](milestone-5-file-manager.md)) — 20 pts
   The conveniences that make a navigator feel like Midnight
   Commander: preview, bookmarks, stepping between sibling files,
   quick path entry, and a visited-files list.
   Demo: step to the next file without opening the directory pane,
   bookmark a directory, and list the files visited in the project.
 
-Total: 93 pts across 5 milestones.
+Total: 97 pts across 5 milestones.
