@@ -13,12 +13,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
-const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|scripts|ci> \
+const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|publish-metadata|scripts|ci> \
      [--target <triple>] [--root <dir>] [--deny-checks <check,...>] \
      [--bin <codeless>] [--script-timeout <secs>]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--root <dir>]\n       \
      xtask gen-large --bytes <N> [--out <path>]\n       \
      xtask red <range> [--allow-none]\n       \
+     xtask publish-check [--metadata-only] [--root <dir>]\n       \
      xtask ci-container [--engine <podman|docker>] [--fresh] [JOB...]";
 
 /// Packages whose tests depend on timing: pseudo-terminals, signals,
@@ -35,7 +36,15 @@ const STRESS_PACKAGES: [&str; 7] = [
 ];
 
 /// Sub-tasks in the order `ci` runs them.
-const CI_ORDER: [&str; 6] = ["fmt", "clippy", "test", "deny", "third-party", "scripts"];
+const CI_ORDER: [&str; 7] = [
+    "fmt",
+    "clippy",
+    "test",
+    "deny",
+    "third-party",
+    "publish-metadata",
+    "scripts",
+];
 
 struct Options {
     target: Option<String>,
@@ -78,7 +87,7 @@ fn main() -> ExitCode {
     let result = match task.as_str() {
         "ci" => ci(&options),
         "stress" => stress(&options),
-        "fmt" | "clippy" | "test" | "deny" | "third-party" | "scripts" => {
+        "fmt" | "clippy" | "test" | "deny" | "third-party" | "publish-metadata" | "scripts" => {
             run_named(&task, &options)
         }
         _ => {
@@ -153,6 +162,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
         }
         "deny" => deny(options),
         "third-party" => third_party(options),
+        "publish-metadata" => publish_metadata(options),
         _ => scripts::run(options),
     };
     if ok { Ok(()) } else { Err(name.to_string()) }
@@ -180,6 +190,16 @@ fn deny(options: &Options) -> bool {
 
 fn third_party(options: &Options) -> bool {
     match licences::check_third_party(&options.root) {
+        Ok(()) => true,
+        Err(problems) => {
+            eprintln!("{problems}");
+            false
+        }
+    }
+}
+
+fn publish_metadata(options: &Options) -> bool {
+    match publish::check_metadata(&options.root) {
         Ok(()) => true,
         Err(problems) => {
             eprintln!("{problems}");

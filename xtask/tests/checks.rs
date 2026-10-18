@@ -20,7 +20,7 @@ impl Scratch {
         fs::create_dir_all(dir.join("src")).unwrap();
         fs::write(
             dir.join("Cargo.toml"),
-            "[package]\nname = \"scratch\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\n",
+            "[package]\nname = \"scratch\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\npublish = false\n",
         )
         .unwrap();
         fs::write(dir.join("src/lib.rs"), lib_rs).unwrap();
@@ -68,13 +68,21 @@ fn ci_on_clean_workspace_passes_and_names_every_sub_task() {
     let out = scratch.xtask(&["ci", "--deny-checks", "licenses,bans"]);
     assert!(out.status.success(), "{out:?}");
     let text = stdout(&out);
-    let positions: Vec<_> = ["fmt", "clippy", "test", "deny", "third-party", "scripts"]
-        .iter()
-        .map(|name| {
-            text.find(&format!("xtask: {name}"))
-                .unwrap_or_else(|| panic!("{name} not printed in {text}"))
-        })
-        .collect();
+    let positions: Vec<_> = [
+        "fmt",
+        "clippy",
+        "test",
+        "deny",
+        "third-party",
+        "publish-metadata",
+        "scripts",
+    ]
+    .iter()
+    .map(|name| {
+        text.find(&format!("xtask: {name}"))
+            .unwrap_or_else(|| panic!("{name} not printed in {text}"))
+    })
+    .collect();
     assert!(positions.is_sorted(), "sub-tasks out of order: {text}");
 }
 
