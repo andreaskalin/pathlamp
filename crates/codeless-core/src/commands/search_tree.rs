@@ -175,7 +175,14 @@ impl<R: FnMut(Value), C: FnMut() -> Instant> Progress<R, C> {
         }
     }
 
+    /// Takes the matching `lines` of the file at `path`: a batch is
+    /// reported as soon as it holds [`BATCH_MATCHES`], and what is left
+    /// once the interval has passed.
     fn file(&mut self, path: String, lines: &[MatchedLine]) {
+        self.files.push(File {
+            path: path.clone(),
+            matches: 0,
+        });
         for line in lines {
             let col = line
                 .ranges
@@ -188,19 +195,25 @@ impl<R: FnMut(Value), C: FnMut() -> Instant> Progress<R, C> {
                 col,
                 text: flat(&line.text),
             });
+            self.matches += 1;
+            if let Some(file) = self.files.last_mut() {
+                file.matches += 1;
+            }
+            if self.batch.len() >= BATCH_MATCHES {
+                self.report();
+            }
         }
-        self.matches += lines.len();
-        self.files.push(File {
-            path,
-            matches: lines.len(),
-        });
-        if self.batch.len() >= BATCH_MATCHES || (self.clock)() - self.reported >= BATCH_INTERVAL {
+        self.tick();
+    }
+
+    /// Reports the matches pending once [`BATCH_INTERVAL`] has passed
+    /// since the last report: called at every entry of the walk, so a
+    /// match waits no longer while files without one are read.
+    fn tick(&mut self) {
+        if !self.batch.is_empty() && (self.clock)() - self.reported >= BATCH_INTERVAL {
             self.report();
         }
     }
-
-    /// Called at every entry of the walk. Stub.
-    fn tick(&mut self) {}
 
     /// Reports the matches not yet reported, if there are any.
     fn report(&mut self) {
