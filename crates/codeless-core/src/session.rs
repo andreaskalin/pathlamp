@@ -283,6 +283,16 @@ impl Session {
         self.indexing().set_cache_dir(cache_dir);
     }
 
+    /// Sets the directory where what a project keeps between runs (the
+    /// search history) is written; `None`, which a new session has, for
+    /// nowhere: it is kept for the session only. The owner of the session
+    /// gives it the user's state directory; a test, a directory of its
+    /// own. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_state_dir(&mut self, state_dir: Option<PathBuf>) {
+        let _ = state_dir;
+    }
+
     /// Sets the symbol source `sym.index` reads files with, in place
     /// of the scope tier. A test counts or holds the files read with
     /// it. Not part of the command API.
