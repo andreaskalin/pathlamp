@@ -366,7 +366,7 @@ mod tests {
     fn real_file_yields_two_jobs_with_image_variables_and_script_in_order() {
         let jobs = parse_jobs(&real_file()).unwrap();
         let names: Vec<_> = jobs.iter().map(|j| j.name.as_str()).collect();
-        assert_eq!(names, ["linux-glibc", "linux-musl"]);
+        assert_eq!(names, ["linux-glibc", "linux-musl", "publish-check"]);
         for job in &jobs {
             assert_eq!(job.image, "rust:1");
             let variables: Vec<_> = job
@@ -395,6 +395,7 @@ mod tests {
             jobs[1].script.last().unwrap(),
             "cargo xtask ci --target x86_64-unknown-linux-musl"
         );
+        assert_eq!(jobs[2].script.last().unwrap(), "cargo xtask publish-check");
     }
 
     #[test]

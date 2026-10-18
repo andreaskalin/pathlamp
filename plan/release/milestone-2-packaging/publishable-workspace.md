@@ -244,3 +244,25 @@ one line. That is the whole promise: none.
 * **Model:** sonnet. Twenty manifests and an xtask check with its own
   tests: well specified, but the metadata check needs judgement about
   `cargo metadata`'s shape, which is more than haiku.
+
+## As built
+
+* `cargo xtask publish-check [--metadata-only] [--root <dir>]`
+  (`xtask/src/publish.rs`, tests in `xtask/tests/publish.rs` on a
+  temporary three-crate workspace). The metadata part is also the
+  `publish-metadata` sub-task of `cargo xtask ci`. The workspace
+  version is read from the root manifest's `[workspace.package]`
+  (`cargo metadata` does not show it). The existing `ci` tests' scratch
+  package gained `publish = false`. `cargo xtask ci-container` runs the
+  new `publish-check` job too.
+* Manifests: version, repository and homepage in `[workspace.package]`;
+  `=0.1.0` on the nineteen internal entries; `exclude`, `readme = false`
+  and the internal-crate sentence on the nineteen libraries; `codeless`
+  has README, keywords, categories.
+* `cargo publish --dry-run --workspace` exits 0, no "no description"
+  warning (only "ignoring test ... not included" warnings, expected
+  from the `exclude`).
+* Deviation: the installed binary has no `--version` flag
+  ("unexpected argument '--version'"); the installed `codeless` was
+  verified with `--help` instead. Whether to add `--version` is
+  decided separately.
