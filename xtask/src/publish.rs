@@ -196,3 +196,55 @@ fn problems(metadata: &Value, version: Option<&str>) -> Vec<String> {
     }
     problems
 }
+
+/// The unpacked copies of the workspace's own crates, at the workspace
+/// version, under `registry_src` (`$CARGO_HOME/registry/src`). Nothing
+/// else is listed.
+fn stale_unpacked_crates(
+    _registry_src: &Path,
+    _members: &[String],
+    _version: &str,
+) -> Vec<PathBuf> {
+    Vec::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_members_at_the_workspace_version_are_picked() {
+        let src = std::env::temp_dir().join(format!("xtask-registry-src-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&src);
+        for dir in [
+            "hash-a/alpha-0.1.0",
+            "hash-a/alpha-0.0.9",
+            "hash-a/alpha-extra-0.1.0",
+            "hash-a/serde-0.1.0",
+            "hash-b/alpha-0.1.0",
+            "hash-b/beta-0.1.0",
+        ] {
+            std::fs::create_dir_all(src.join(dir)).unwrap();
+        }
+        std::fs::write(src.join("hash-a/alpha-0.1.0.txt"), "").unwrap();
+        let members = ["alpha".to_string(), "beta".to_string()];
+        let mut picked = stale_unpacked_crates(&src, &members, "0.1.0");
+        picked.sort();
+        let expected: Vec<PathBuf> = [
+            "hash-a/alpha-0.1.0",
+            "hash-b/alpha-0.1.0",
+            "hash-b/beta-0.1.0",
+        ]
+        .iter()
+        .map(|p| src.join(p))
+        .collect();
+        let _ = std::fs::remove_dir_all(&src);
+        assert_eq!(picked, expected);
+    }
+
+    #[test]
+    fn a_missing_registry_src_picks_nothing() {
+        let missing = std::env::temp_dir().join("xtask-registry-src-missing-dir");
+        assert!(stale_unpacked_crates(&missing, &["alpha".into()], "0.1.0").is_empty());
+    }
+}
