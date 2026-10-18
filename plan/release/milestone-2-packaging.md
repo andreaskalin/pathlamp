@@ -46,6 +46,7 @@ Packaging (the rename first, before anything is published; ⚠️ the
 name waits for Andreas):
 
 * [ ] [The project's new name](milestone-2-packaging/rename.md) — 3 pts
+* [ ] [The version on the command line](milestone-2-packaging/version-flag.md) — 1 pt (Andreas, 2026-10-18)
 * [ ] [Publishable workspace](milestone-2-packaging/publishable-workspace.md) — 5 pts
 * [ ] [Publishing 0.1.0](milestone-2-packaging/crate-publish.md) — 3 pts
 * [ ] [Release builds](milestone-2-packaging/release-builds.md) — 5 pts
@@ -59,4 +60,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 36 pts
+Total: 37 pts

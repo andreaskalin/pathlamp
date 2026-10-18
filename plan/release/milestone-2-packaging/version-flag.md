@@ -1,0 +1,37 @@
+# The version on the command line
+
+As a user who installed the program from crates.io
+I want `codeless --version` to say which version I have
+so that I can tell what I installed and quote it in a bug report.
+
+Decided by Andreas on 2026-10-18, before the first publish: found
+when publishable-workspace's install check ran `codeless --version`
+and clap answered "unexpected argument '--version'".
+
+## Refinement
+
+* clap's own version flag: `#[command(version)]` on the top-level
+  parser in `crates/codeless/src/main.rs`, which takes the version
+  from `CARGO_PKG_VERSION` (the workspace version). It gives
+  `--version` and `-V`; nothing else on the command line uses `-V`.
+* Output as clap writes it: `codeless 0.1.0` and a newline on stdout,
+  exit 0. No build date, commit or feature list.
+* The subcommands do not get their own `--version`.
+* Not a command of the command API: `rpc.discover` already gives
+  `api_version`, and the program's version is a property of the
+  binary, not of a session.
+
+## Acceptance criteria
+
+- [ ] `codeless --version` and `codeless -V` print `codeless <the
+      workspace version>` (read from `CARGO_PKG_VERSION` in the test,
+      not written into it) and exit 0, in a black-box test of the
+      built binary.
+- [ ] `codeless --help` lists `-V, --version`.
+
+## Execution notes
+
+* **Crates:** codeless (`src/main.rs`, a test under `tests/`).
+* **Model:** haiku.
+* **Points:** 1.
+* **Split roles:** no.
