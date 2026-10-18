@@ -14,16 +14,11 @@ use crate::{Options, cargo};
 
 const SCRIPTS_DIR: &str = "examples/scripts";
 
-/// Printed with every report: the `--wait` script needs a command that
-/// starts a job, and none is shipped yet.
-const PENDING: &str = "the job script (--wait) is pending: it arrives with search 2 (tree-search)";
-
 pub fn run(options: &Options) -> bool {
     let dir = options.root.join(SCRIPTS_DIR);
     let scripts = find_scripts(&dir);
     if scripts.is_empty() {
         println!("xtask: scripts: no scripts in {SCRIPTS_DIR}");
-        println!("xtask: scripts: {PENDING}");
         return true;
     }
     let Some(bin) = binary(options) else {
@@ -48,7 +43,6 @@ pub fn run(options: &Options) -> bool {
         scripts.len() - failed,
         scripts.len()
     );
-    println!("xtask: scripts: {PENDING}");
     failed == 0
 }
 
