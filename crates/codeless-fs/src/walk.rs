@@ -44,10 +44,23 @@ impl FileTypes {
     /// The files of the types `names`. Names the definitions do not
     /// know are the error, in the order given.
     pub fn new(names: &[String]) -> Result<FileTypes, Vec<String>> {
-        let _ = names;
-        let types = ignore::types::TypesBuilder::new()
-            .build()
-            .map_err(|_| Vec::new())?;
+        let known = |names: &[String]| {
+            let mut builder = ignore::types::TypesBuilder::new();
+            builder.add_defaults();
+            for name in names {
+                builder.select(name);
+            }
+            builder.build()
+        };
+        let unknown: Vec<String> = names
+            .iter()
+            .filter(|name| known(std::slice::from_ref(name)).is_err())
+            .cloned()
+            .collect();
+        if !unknown.is_empty() {
+            return Err(unknown);
+        }
+        let types = known(names).map_err(|_| names.to_vec())?;
         Ok(FileTypes(types))
     }
 }
@@ -72,8 +85,11 @@ pub fn walk_typed_while(
     types: Option<&FileTypes>,
     mut keep_going: impl FnMut() -> bool,
 ) -> impl Iterator<Item = PathBuf> {
-    let _ = types;
-    ignore::WalkBuilder::new(root)
+    let mut walker = ignore::WalkBuilder::new(root);
+    if let Some(FileTypes(types)) = types {
+        walker.types(types.clone());
+    }
+    walker
         .standard_filters(options.ignore)
         .hidden(!options.hidden)
         .git_global(false)
