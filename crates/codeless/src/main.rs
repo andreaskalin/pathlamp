@@ -28,7 +28,7 @@ mod viewer;
 
 /// A read-only terminal viewer and navigator for markdown and source code.
 #[derive(Parser)]
-#[command(name = "codeless", subcommand_precedence_over_arg = true)]
+#[command(name = "codeless", version, subcommand_precedence_over_arg = true)]
 struct Cli {
     /// Do not query the terminal; rely on the environment and overrides.
     #[arg(long, global = true)]
