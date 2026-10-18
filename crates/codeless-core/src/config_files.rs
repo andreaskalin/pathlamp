@@ -97,6 +97,17 @@ impl ConfigLoad {
             })
     }
 
+    /// The value of `search.history_size`.
+    pub(crate) fn history_size(&self) -> usize {
+        self.options
+            .get("search.history_size")
+            .ok()
+            .and_then(serde_json::Value::as_u64)
+            .map_or(codeless_config::DEFAULT_HISTORY_SIZE as usize, |value| {
+                usize::try_from(value).unwrap_or(usize::MAX)
+            })
+    }
+
     /// The value of `nav.implicit_links`.
     pub(crate) fn implicit_links(&self) -> bool {
         self.options

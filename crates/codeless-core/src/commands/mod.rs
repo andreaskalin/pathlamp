@@ -4,6 +4,7 @@
 use codeless_command::{RegisterError, Registry};
 
 use crate::discovery::{self, Discovery};
+use crate::state::StateDir;
 
 mod config;
 mod dir;
@@ -19,6 +20,7 @@ mod open;
 mod prompt;
 mod rpc;
 mod search;
+mod search_history;
 mod search_tree;
 mod session;
 mod sym;
@@ -52,6 +54,7 @@ const NAMESPACES: &[Register] = &[
     nav::register,
     prompt::register,
     search::register,
+    search_history::register,
     search_tree::register,
     session::register,
     sym::register,
@@ -69,6 +72,9 @@ pub(crate) fn register_all(registry: &mut Registry, extensions: &[Register]) {
     registry
         .insert_state(Discovery::default())
         .expect("the discovery slot is inserted once");
+    registry
+        .insert_state(StateDir::default())
+        .expect("the state directory slot is inserted once");
     for register in NAMESPACES.iter().chain(extensions) {
         register(registry).expect("command registration is valid");
     }

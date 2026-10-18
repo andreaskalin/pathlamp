@@ -20,6 +20,7 @@ use crate::highlight;
 use crate::index::Indexing;
 use crate::jobs::{Handle, Jobs};
 use crate::links::Links;
+use crate::state::StateDir;
 use crate::watch::Watch;
 
 /// A core instance. `codeless run` builds one per process and drops it
@@ -290,7 +291,10 @@ impl Session {
     /// own. Not part of the command API.
     #[doc(hidden)]
     pub fn set_state_dir(&mut self, state_dir: Option<PathBuf>) {
-        let _ = state_dir;
+        self.registry
+            .state_mut::<StateDir>()
+            .expect("the state directory slot is inserted at registration")
+            .0 = state_dir;
     }
 
     /// Sets the symbol source `sym.index` reads files with, in place

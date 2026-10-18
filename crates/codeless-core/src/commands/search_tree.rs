@@ -33,6 +33,7 @@ use serde_json::{Value, json};
 use super::fs::project_root;
 use super::open::Open;
 use super::search::{Entry, flat, results_document};
+use super::search_history;
 use super::sym::default_root;
 use super::text::{CaseParam, ModeParam, invalid_pattern, query};
 use crate::jobs::{Handle, Jobs, Worker, number};
@@ -290,6 +291,14 @@ fn root_without_path(open: &Open, last: Option<&Path>) -> PathBuf {
     }
 }
 
+/// The project whose history is current: that of the current document,
+/// else of the working directory; while the `results` of a search are
+/// current, the project that search searched.
+pub(super) fn current_project(context: &mut Context<'_, Open>) -> PathBuf {
+    let last = running(context).root.clone();
+    root_without_path(context.state_mut(), last.as_deref())
+}
+
 /// The files visited in this session that still exist, the current
 /// document first and then the most recently visited first. A
 /// `results` or `help` document and a directory are not files visited.
@@ -541,6 +550,30 @@ fn start(context: &mut Context<'_, Open>, p: TreeParams) -> Result<Handle, Error
         Matcher::new(&query(p.pattern.clone(), p.mode, p.case, p.word)).map_err(invalid_pattern)?;
     let last = running(context).root.clone();
     let (files, base, project) = files_of(context.state_mut(), &p, last.as_deref())?;
+    search_history::record(
+        context,
+        project.as_deref().unwrap_or(&base),
+        &search_history::Query {
+            pattern: &p.pattern,
+            mode: match p.mode {
+                ModeParam::Plain => "plain",
+                ModeParam::Regex => "regex",
+            },
+            case: match p.case {
+                CaseParam::Smart => "smart",
+                CaseParam::Sensitive => "sensitive",
+                CaseParam::Insensitive => "insensitive",
+            },
+            word: p.word,
+            scope: "subtree",
+            path: match &files {
+                Files::Walk { root, .. } if p.path.is_some() => Some(root.as_path()),
+                _ => None,
+            },
+            types: None,
+            ignore: true,
+        },
+    );
     let before = running(context).job.take();
     if let Some(before) = before {
         jobs(context).cancel(before);

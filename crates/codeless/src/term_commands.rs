@@ -67,14 +67,14 @@ pub fn set_set_flags(assignments: Vec<String>) {
 /// commands, configured from the configuration file: `--config`, else
 /// `$CODELESS_CONFIG`, else the XDG location, with the base and profile
 /// files beside it and the `--profile` names, then `$CODELESS` and the
-/// `--set` assignments over them. A broken file does not
+/// `--set` assignments over them, and the user's state directory. A broken file does not
 /// stop the session; see [`Session::config_issues`].
 pub fn session() -> Session {
     let path = config_file(CONFIG_FLAG.get().map(PathBuf::as_path), |name| {
         std::env::var_os(name)
     });
     let profiles = PROFILE_FLAGS.get().cloned().unwrap_or_default();
-    Session::with_config(
+    let mut session = Session::with_config(
         &EXTENSIONS,
         load(ConfigSpec {
             file: path,
@@ -84,7 +84,9 @@ pub fn session() -> Session {
             })),
             settings: SET_FLAGS.get().cloned().unwrap_or_default(),
         }),
-    )
+    );
+    session.set_state_dir(codeless_platform::dirs::state_dir());
+    session
 }
 
 /// `term.caps` and `term.suspend` take no parameters.

@@ -21,9 +21,8 @@ pub struct Entry {
     pub case: String,
     pub word: bool,
     pub scope: String,
-    /// The directory searched, relative to the project root, `.` for
-    /// the root itself; absolute when it lies outside the project.
-    /// `None`: the project root of where the search is recalled.
+    /// The directory searched, relative to the project root; absolute
+    /// when it lies outside the project. `None`: the project root.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

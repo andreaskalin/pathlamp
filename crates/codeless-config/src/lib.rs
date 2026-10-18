@@ -131,6 +131,28 @@ impl<'de> Deserialize<'de> for TabWidth {
     }
 }
 
+/// The value of `search.history_size`: how many searches a project's
+/// history keeps, at least 1.
+#[derive(Serialize, JsonSchema)]
+#[serde(transparent)]
+struct HistorySize(#[schemars(range(min = 1))] u32);
+
+impl<'de> Deserialize<'de> for HistorySize {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let size = u32::deserialize(deserializer)?;
+        if size >= 1 {
+            Ok(HistorySize(size))
+        } else {
+            Err(serde::de::Error::custom(
+                "a history keeps at least one search",
+            ))
+        }
+    }
+}
+
+/// The default of `search.history_size`.
+pub const DEFAULT_HISTORY_SIZE: u32 = 200;
+
 /// One option as `config.list` reports it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OptionInfo {
@@ -239,6 +261,13 @@ impl Options {
              to highlight: it is shown as plain text, so a minified bundle \
              or a one-line data file opens without stalling. At least 1. A \
              change applies to documents opened afterwards.",
+        );
+        options.register(
+            "search.history_size",
+            HistorySize(DEFAULT_HISTORY_SIZE),
+            "How many project searches (`search.tree`) the history of a \
+             project keeps, at least 1; the oldest is dropped first. \
+             `search.history` lists them, `search.recall` repeats one.",
         );
         options.register(
             "tabs.width",

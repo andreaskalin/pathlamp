@@ -921,6 +921,36 @@ files that `.gitignore` and `.ignore` do not exclude, hidden files left
 out. The cache is safe to delete at any time: deleting it costs the
 next index, nothing else. Nothing there is configuration.
 
+## Search history
+
+Every project search (`search.tree`) that starts a job is remembered
+for its project, the project root of the current document, else of the
+working directory. `search.history` lists the searches, newest first;
+`search.recall index=N` runs one again with its stored parameters:
+
+```bash
+codeless run search.tree pattern=TODO --wait
+codeless run search.history               # another process: the same list
+codeless run search.recall index=0 --wait
+```
+
+A search that repeats the newest, recalled or typed, is one entry with
+the later time; the same pattern with another option is another entry.
+The history is kept as one JSON file per project under
+`$XDG_STATE_HOME/codeless/search-history/`, or
+`~/.local/state/codeless/search-history/`
+(`~/Library/Application Support/codeless/search-history/` on macOS,
+`%LOCALAPPDATA%\codeless\state\search-history\` on Windows). Without a
+home directory in the environment nothing is written and the history
+lasts for the session. `search.history_size` (default 200, at least 1)
+is how many searches a project keeps, the oldest dropped first:
+
+```toml
+search.history_size = 50
+```
+
+Deleting the files forgets the history, nothing else.
+
 ## Going to a definition
 
 `sym.definition` goes to where the name at the cursor is defined: `g d`
