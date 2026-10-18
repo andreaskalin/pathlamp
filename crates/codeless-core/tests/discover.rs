@@ -108,6 +108,7 @@ fn methods_are_every_command_sorted_by_name() {
             "search.next",
             "search.prev",
             "search.start",
+            "search.tree",
             "search.update",
             "session.close",
             "session.info",

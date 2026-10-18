@@ -91,6 +91,7 @@ fn every_command_is_registered_once_in_the_session() {
             "search.next",
             "search.prev",
             "search.start",
+            "search.tree",
             "search.update",
             "session.close",
             "session.info",

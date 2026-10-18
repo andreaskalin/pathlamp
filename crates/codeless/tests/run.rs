@@ -432,6 +432,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "search.next",
             "search.prev",
             "search.start",
+            "search.tree",
             "search.update",
             "sel.clear",
             "sel.extend",
