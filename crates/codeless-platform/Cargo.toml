@@ -1,9 +1,14 @@
 [package]
 name = "codeless-platform"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Platform abstraction of the codeless viewer: signals, terminal control, clipboard, local IPC and runtime directories. Internal crate of the codeless viewer: no stable API, may change in any release; install `codeless` instead."
+readme = false
+exclude = ["/tests", "/proptest-regressions"]
 
 [features]
 # Reading back the modes of a pseudo-terminal opened with portable-pty.

@@ -1,9 +1,16 @@
 [package]
 name = "codeless"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "A read-only terminal viewer and navigator for markdown and source code: less for agentic coding."
+readme = "README.md"
+keywords = ["pager", "markdown", "viewer", "terminal", "tui"]
+categories = ["command-line-utilities", "text-processing"]
+exclude = ["/tests", "/proptest-regressions"]
 
 [[bin]]
 name = "codeless"
