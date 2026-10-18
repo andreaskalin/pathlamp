@@ -20,6 +20,8 @@ variables:
 
 stages:
   - check
+  - publish
+  - install-smoke
 
 linux-glibc:
   stage: check
@@ -40,3 +42,39 @@ publish-check:
   script:
     - rustup toolchain install
     - cargo xtask publish-check
+
+# The two jobs below run in tag pipelines only (`v*`; the tags are
+# protected, so only the maintainer can push one). The publish job holds
+# no secret: GitLab signs a short-lived OIDC token for it, crates.io
+# trades that for a token that expires after 30 minutes. The setup is
+# in docs/releasing.md.
+publish:
+  stage: publish
+  needs: [publish-check]
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v.+/'
+  environment: release
+  id_tokens:
+    CRATES_IO_ID_TOKEN:
+      aud: crates.io
+  script:
+    - rustup toolchain install
+    - apt-get update -qq && apt-get install -y -qq jq
+    - |
+      set -eu
+      response=$(curl --silent --show-error --fail-with-body \
+        --request POST https://crates.io/api/v1/trusted_publishing/tokens \
+        --header "Content-Type: application/json" \
+        --data "{\"jwt\": \"$CRATES_IO_ID_TOKEN\"}")
+      CARGO_REGISTRY_TOKEN=$(printf '%s' "$response" | jq -r .token)
+      test -n "$CARGO_REGISTRY_TOKEN" -a "$CARGO_REGISTRY_TOKEN" != null
+      export CARGO_REGISTRY_TOKEN
+    - cargo publish --workspace --no-verify
+
+install-smoke:
+  stage: install-smoke
+  needs: [publish]
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v.+/'
+  script:
+    - scripts/install-smoke.sh --registry

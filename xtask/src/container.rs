@@ -6,9 +6,19 @@ use std::time::Instant;
 
 use yaml_rust2::{Yaml, YamlLoader};
 
-/// Keys a job may have: `stage` is accepted and ignored, the jobs run in
-/// file order.
-const JOB_KEYS: [&str; 4] = ["stage", "image", "variables", "script"];
+/// Keys a job may have: `stage`, `needs`, `environment` and `id_tokens`
+/// are accepted and ignored, the jobs run in file order. `rules` only
+/// tells whether the job runs on tags alone (see `Job::tags_only`).
+const JOB_KEYS: [&str; 8] = [
+    "stage",
+    "image",
+    "variables",
+    "script",
+    "rules",
+    "needs",
+    "environment",
+    "id_tokens",
+];
 /// Keys `default` may have. `cache` is replaced by the named volumes.
 const DEFAULT_KEYS: [&str; 2] = ["image", "cache"];
 
@@ -22,6 +32,10 @@ pub struct Job {
     pub image: String,
     pub variables: Vec<(String, String)>,
     pub script: Vec<String>,
+    /// The job runs only in tag pipelines (a `rules` condition on
+    /// `$CI_COMMIT_TAG`). A run of all jobs skips it: it needs the
+    /// release environment, which a container does not have.
+    pub tags_only: bool,
 }
 
 /// The jobs of a `.gitlab-ci.yml`, in file order.
@@ -73,11 +87,24 @@ pub fn parse_jobs(yaml: &str) -> Result<Vec<Job>, String> {
                     .ok_or_else(|| format!("job `{name}`: a script line is not a string"))
             })
             .collect::<Result<_, _>>()?;
+        let tags_only = body
+            .get(&key("rules"))
+            .and_then(Yaml::as_vec)
+            .is_some_and(|rules| {
+                !rules.is_empty()
+                    && rules.iter().all(|rule| {
+                        rule.as_hash()
+                            .and_then(|r| r.get(&key("if")))
+                            .and_then(Yaml::as_str)
+                            .is_some_and(|c| c.contains("$CI_COMMIT_TAG"))
+                    })
+            });
         jobs.push(Job {
             name: name.to_string(),
             image: image.to_string(),
             variables: vars,
             script,
+            tags_only,
         });
     }
     Ok(jobs)
@@ -229,7 +256,13 @@ fn run_jobs(args: impl Iterator<Item = String>) -> Result<bool, String> {
         .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
     let all = parse_jobs(&yaml)?;
     let selected: Vec<&Job> = if request.names.is_empty() {
-        all.iter().collect()
+        for job in all.iter().filter(|j| j.tags_only) {
+            println!(
+                "xtask: ci-container: {} skipped: it runs only on tags (name it to run it anyway)",
+                job.name
+            );
+        }
+        all.iter().filter(|j| !j.tags_only).collect()
     } else {
         let mut selected = Vec::new();
         for name in &request.names {
@@ -363,11 +396,22 @@ mod tests {
     }
 
     #[test]
-    fn real_file_yields_two_jobs_with_image_variables_and_script_in_order() {
+    fn real_file_yields_the_jobs_with_image_variables_and_script_in_order() {
         let jobs = parse_jobs(&real_file()).unwrap();
         let names: Vec<_> = jobs.iter().map(|j| j.name.as_str()).collect();
-        assert_eq!(names, ["linux-glibc", "linux-musl", "publish-check"]);
-        for job in &jobs {
+        assert_eq!(
+            names,
+            [
+                "linux-glibc",
+                "linux-musl",
+                "publish-check",
+                "publish",
+                "install-smoke"
+            ]
+        );
+        let tags: Vec<_> = jobs.iter().map(|j| j.tags_only).collect();
+        assert_eq!(tags, [false, false, false, true, true]);
+        for job in jobs.iter().take(3) {
             assert_eq!(job.image, "rust:1");
             let variables: Vec<_> = job
                 .variables
@@ -415,9 +459,9 @@ mod tests {
 
     #[test]
     fn a_job_with_an_unsupported_key_is_rejected_naming_job_and_key() {
-        let yaml = "j:\n  script:\n    - echo\n  rules:\n    - if: x\n";
+        let yaml = "j:\n  script:\n    - echo\n  retry: 2\n";
         let err = parse_jobs(yaml).unwrap_err();
-        assert!(err.contains("`j`") && err.contains("`rules`"), "{err}");
+        assert!(err.contains("`j`") && err.contains("`retry`"), "{err}");
     }
 
     #[test]
@@ -433,6 +477,16 @@ mod tests {
     }
 
     #[test]
+    fn a_job_is_tags_only_when_every_rule_tests_the_tag() {
+        let tags = "j:\n  image: a\n  script: [x]\n  rules:\n    - if: '$CI_COMMIT_TAG =~ /^v/'\n";
+        assert!(parse_jobs(tags).unwrap()[0].tags_only);
+        let mixed = "j:\n  image: a\n  script: [x]\n  rules:\n    - if: '$CI_COMMIT_TAG'\n    - when: always\n";
+        assert!(!parse_jobs(mixed).unwrap()[0].tags_only);
+        let none = "j:\n  image: a\n  script: [x]\n";
+        assert!(!parse_jobs(none).unwrap()[0].tags_only);
+    }
+
+    #[test]
     fn the_supported_keys_are_accepted() {
         let yaml = "default:\n  image: a\n  cache:\n    paths: [x]\nstages: [s]\n\
                     j:\n  stage: s\n  image: a\n  variables: {A: b}\n  script: [x]\n";
@@ -445,6 +499,7 @@ mod tests {
             image: "rust:1".into(),
             variables: vec![("CARGO_HOME".into(), "$CI_PROJECT_DIR/.cargo-home".into())],
             script: vec!["echo one".into(), "echo two".into()],
+            tags_only: false,
         }
     }
 

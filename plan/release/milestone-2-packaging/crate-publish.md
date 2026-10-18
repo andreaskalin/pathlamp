@@ -245,3 +245,60 @@ Andreas's hands-on time: about 45 minutes, plus the waiting in step 4.
 * **Model:** sonnet. A job file, a script and a document from a
   complete specification, but the job's security facts (no secret, no
   branch run) must be read carefully, so not haiku.
+
+## As built
+
+The agent's part, 2026-10-18. Nothing was published and no
+authenticated request was made. Criteria 1 to 3 are done (not ticked:
+the orchestrator ticks); criterion 4 is not met as written (below);
+criteria 5 and 6 are Andreas's.
+
+* `docs/releasing.md`: the eight steps each marked automated or ⚠️,
+  the crate order once (a fenced block; the publish loop reads it with
+  `grep`), the rate limit, the four trusted-publishing fields, the
+  fallback, the warning about the customer's GitHub account, token
+  scopes and revoking. The order is cargo's own, from `cargo publish
+  --dry-run --workspace` (it differs a little from the order in the
+  refinement: nav comes after layout). The loop retries a 429 and
+  sleeps until the time the error names (600 s if it cannot read it),
+  skips a crate that "already exists", stops on any other error. It was
+  run against a fake `cargo` on `PATH` that answers 429 once, "already
+  exists" once and an error once; it behaved as described.
+* `.gitlab-ci.yml`: stages `check`, `publish`, `install-smoke`; the
+  `publish` job (rules on `$CI_COMMIT_TAG =~ /^v.+/` only,
+  `environment: release`, `id_tokens` `CRATES_IO_ID_TOKEN` with
+  audience `crates.io`, `needs: [publish-check]`, the token exchange
+  with `curl` and `jq`, `cargo publish --workspace --no-verify`, no
+  `variables`); the `install-smoke` job after it. The exchange request
+  (`{"jwt": ...}`, response field `token`) is written from memory of
+  crates.io's documentation and not checked against a live exchange:
+  step 7 of the runbook is where it is proved.
+* `xtask/tests/release.rs` (red commit first): parses the file and
+  checks the tag-only rule, the environment, the id token, `needs` and
+  stage order, no job variables and no token variable, the smoke job;
+  and that the documented crate order is exactly the published set with
+  dependencies first (from `cargo metadata`); and that the document
+  does not mention the plan directory.
+* `xtask ci-container`: accepts `rules`, `needs`, `environment`,
+  `id_tokens`; a job whose rules all test `$CI_COMMIT_TAG` is
+  `tags_only` and skipped when no job is named (it says so); naming it
+  runs it anyway.
+* `scripts/install-smoke.sh` (`--registry`, `--path <dir>`,
+  `--container <engine>`, `--expect <version>`): installs into a
+  temporary `--root`, compares `codeless --version` with `codeless
+  <workspace version>`, retries the registry install for ten minutes
+  (index lag after a publish). The `--path crates/codeless` mode ran
+  here and printed `ok: codeless 0.1.0`; a wrong `--expect` fails. The
+  `--registry` and `--container` modes cannot run before the publish.
+* Deviation, the rehearsal (criterion 4). `cargo publish --dry-run -p
+  <crate>` over the twenty names does not exit 0 for all twenty: for
+  codeless-core it fails with "no matching package named
+  `codeless-command` found, location searched: crates.io index",
+  because a single-crate dry run resolves internal dependencies from
+  crates.io, where they are not yet. Only crates without internal
+  dependencies pass (codeless-fs did); `-p codeless-command -p
+  codeless-core` fails too, as the set is not closed under dependencies
+  (codeless-config is missing); `cargo publish --dry-run --workspace`
+  passes, and that is `cargo xtask publish-check`, which is the
+  rehearsal. The loop's own logic is rehearsed with the fake `cargo`
+  above. The criterion text should be amended to say so.

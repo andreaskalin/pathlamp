@@ -214,10 +214,10 @@ fn an_unsupported_key_in_the_file_fails_the_command_naming_it() {
     let yaml = fs::read_to_string(scratch.dir.join(".gitlab-ci.yml")).unwrap();
     fs::write(
         scratch.dir.join(".gitlab-ci.yml"),
-        format!("{yaml}  rules: []\n"),
+        format!("{yaml}  retry: 2\n"),
     )
     .unwrap();
     let out = scratch.xtask(&[]);
     assert!(!out.status.success(), "{out:?}");
-    assert!(text(&out.stderr).contains("`rules`"), "{out:?}");
+    assert!(text(&out.stderr).contains("`retry`"), "{out:?}");
 }
