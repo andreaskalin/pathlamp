@@ -25,6 +25,16 @@
 //! for a job that ends `done`: a cancelled or failed job's hook is
 //! dropped unrun.
 //!
+//! **Progress collected like completion.** A worker's progress is
+//! published from its own thread as it reports it, unless the job was
+//! started with [`Jobs::spawn_collecting`]: its progress goes down the
+//! same channel as its outcome, wakes the loop, and is published on the
+//! main thread when collected, in the order the worker reported it and
+//! before the job's `finished` events. A hook left with
+//! [`Jobs::on_progress`] runs there first, with the progress, so what it
+//! changes in the session is in place before a client hears the event.
+//! Progress of a job that is no longer running is dropped.
+//!
 //! Cancellation is cooperative: `job.cancel` sets a flag the worker
 //! reads with [`Worker::is_cancelled`] and marks the job `cancelled` at
 //! once; whatever the worker returns afterwards is dropped.
@@ -65,13 +75,22 @@ pub fn handle_job(result: &Value) -> Option<&str> {
     result.get("job")?.as_str()
 }
 
-/// What a worker is given: the cancellation flag, and the bus to report
-/// progress on.
+/// What a worker is given: the cancellation flag, and where to report
+/// progress.
 pub struct Worker {
     job: String,
     namespace: String,
     cancel: Arc<AtomicBool>,
     bus: Bus,
+    /// Set for a job whose progress is collected.
+    collected: Option<Collected>,
+}
+
+/// Where a job whose progress is collected sends it.
+struct Collected {
+    number: u64,
+    sender: Sender<Report>,
+    waker: Arc<Mutex<Option<Waker>>>,
 }
 
 impl Worker {
@@ -86,12 +105,26 @@ impl Worker {
     }
 
     /// Publishes `<namespace>.progressed` with the job's id and
-    /// `progress`.
+    /// `progress`: at once, or for a job whose progress is collected,
+    /// when the main thread collects it.
     pub fn progress(&self, progress: Value) {
-        self.bus.publish(
-            &format!("{}.progressed", self.namespace),
-            json!({"job": self.job, "progress": progress}),
-        );
+        match &self.collected {
+            None => {
+                self.bus.publish(
+                    &format!("{}.progressed", self.namespace),
+                    json!({"job": self.job, "progress": progress}),
+                );
+            }
+            Some(collected) => {
+                let report = Report::Progress {
+                    number: collected.number,
+                    progress,
+                };
+                if collected.sender.send(report).is_ok() {
+                    wake(&collected.waker);
+                }
+            }
+        }
     }
 }
 
@@ -107,10 +140,24 @@ pub(crate) type Done = Box<dyn FnOnce() + Send>;
 /// What [`Jobs::on_progress`] is given: called with each `progress`.
 pub(crate) type Progressed = Box<dyn FnMut(&Value) + Send>;
 
-/// A worker's outcome.
-struct Completion {
-    number: u64,
-    outcome: Result<Value, Error>,
+/// What a worker sends down the channel: progress to collect, or its
+/// outcome.
+enum Report {
+    Progress {
+        number: u64,
+        progress: Value,
+    },
+    Done {
+        number: u64,
+        outcome: Result<Value, Error>,
+    },
+}
+
+/// Calls the waker, if one is set.
+fn wake(waker: &Mutex<Option<Waker>>) {
+    if let Some(wake) = &*waker.lock().unwrap_or_else(|e| e.into_inner()) {
+        wake();
+    }
 }
 
 /// The session's jobs: the table, and the channel workers report on.
@@ -118,8 +165,10 @@ pub(crate) struct Jobs {
     table: Table,
     /// What to run when a job is collected `done`, by job number.
     done: HashMap<u64, Done>,
-    completions: Receiver<Completion>,
-    sender: Sender<Completion>,
+    /// What to run with each collected progress, by job number.
+    progressed: HashMap<u64, Progressed>,
+    completions: Receiver<Report>,
+    sender: Sender<Report>,
     waker: Arc<Mutex<Option<Waker>>>,
     bus: Bus,
 }
@@ -130,6 +179,7 @@ impl Jobs {
         Jobs {
             table: Table::default(),
             done: HashMap::new(),
+            progressed: HashMap::new(),
             completions,
             sender,
             waker: Arc::default(),
@@ -159,12 +209,28 @@ impl Jobs {
 
     /// Starts `work` for a job of `command` on a worker thread.
     pub(crate) fn spawn(&mut self, command: &str, work: Work) -> Handle {
+        self.start(command, work, false)
+    }
+
+    /// Starts `work` as [`spawn`](Jobs::spawn) does, but its progress is
+    /// collected like its completion: published on the main thread,
+    /// after the hook [`on_progress`](Jobs::on_progress) leaves.
+    pub(crate) fn spawn_collecting(&mut self, command: &str, work: Work) -> Handle {
+        self.start(command, work, true)
+    }
+
+    fn start(&mut self, command: &str, work: Work, collecting: bool) -> Handle {
         let (number, cancel) = self.table.start(command);
         let worker = Worker {
             job: id(number),
             namespace: command.split('.').next().unwrap_or(command).to_owned(),
             cancel,
             bus: self.bus.clone(),
+            collected: collecting.then(|| Collected {
+                number,
+                sender: self.sender.clone(),
+                waker: Arc::clone(&self.waker),
+            }),
         };
         let sender = self.sender.clone();
         let waker = Arc::clone(&self.waker);
@@ -172,10 +238,8 @@ impl Jobs {
             let outcome = catch_unwind(AssertUnwindSafe(|| work(&worker))).unwrap_or_else(|_| {
                 Err(Error::internal("job.panicked", "the job's worker panicked"))
             });
-            if sender.send(Completion { number, outcome }).is_ok()
-                && let Some(wake) = &*waker.lock().unwrap_or_else(|e| e.into_inner())
-            {
-                wake();
+            if sender.send(Report::Done { number, outcome }).is_ok() {
+                wake(&waker);
             }
         });
         Handle {
@@ -184,15 +248,20 @@ impl Jobs {
         }
     }
 
-    /// Starts `work` as [`spawn`](Jobs::spawn) does, but its progress is
-    /// collected like its completion. Stub.
-    pub(crate) fn spawn_collecting(&mut self, command: &str, work: Work) -> Handle {
-        self.spawn(command, work)
-    }
-
     /// Leaves `hook` to run on the main thread with each progress of
-    /// the running job `number`. Stub.
-    pub(crate) fn on_progress(&mut self, _number: u64, _hook: Progressed) {}
+    /// the running job `number`, started with
+    /// [`spawn_collecting`](Jobs::spawn_collecting), as it is collected
+    /// and before it is published. It is dropped when the job finishes.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the `search.tree` handler hooks it once its results document grows with the search"
+        )
+    )]
+    pub(crate) fn on_progress(&mut self, number: u64, hook: Progressed) {
+        self.progressed.insert(number, hook);
+    }
 
     /// Leaves `hook` to run on the main thread when the outcome of the
     /// running job `number` is collected and the job is `done`.
@@ -204,25 +273,52 @@ impl Jobs {
     /// a finished or unknown job is left as it is.
     pub(crate) fn cancel(&mut self, number: u64) {
         if let Ok(Some(status)) = self.table.cancel(number) {
+            self.progressed.remove(&number);
             self.publish_finished(&status);
         }
     }
 
-    /// Applies every outcome workers have reported.
+    /// Applies every outcome, and every collected progress, workers
+    /// have reported.
     pub(crate) fn collect(&mut self) {
-        while let Ok(completion) = self.completions.try_recv() {
-            self.apply(completion);
+        while let Ok(report) = self.completions.try_recv() {
+            self.apply(report);
         }
     }
 
-    fn apply(&mut self, completion: Completion) {
-        let hook = self.done.remove(&completion.number);
-        if let Some(status) = self.table.finish(completion.number, completion.outcome) {
+    fn apply(&mut self, report: Report) {
+        let (number, outcome) = match report {
+            Report::Progress { number, progress } => return self.progressed(number, progress),
+            Report::Done { number, outcome } => (number, outcome),
+        };
+        self.progressed.remove(&number);
+        let hook = self.done.remove(&number);
+        if let Some(status) = self.table.finish(number, outcome) {
             if let (State::Done, Some(hook)) = (status.state, hook) {
                 hook();
             }
             self.publish_finished(&status);
         }
+    }
+
+    /// Runs the progress hook of job `number` with `progress` and
+    /// publishes `<namespace>.progressed`, while the job runs.
+    fn progressed(&mut self, number: u64, progress: Value) {
+        let Some(status) = self
+            .table
+            .status(number)
+            .filter(|status| status.state == State::Running)
+        else {
+            return;
+        };
+        if let Some(hook) = self.progressed.get_mut(&number) {
+            hook(&progress);
+        }
+        let namespace = status.command.split('.').next().unwrap_or_default();
+        self.bus.publish(
+            &format!("{namespace}.progressed"),
+            json!({"job": status.job, "progress": progress}),
+        );
     }
 
     /// Publishes `job.finished` and `<namespace>.finished`.
@@ -246,7 +342,7 @@ impl Jobs {
             if let Some(outcome) = outcome(&status) {
                 return outcome;
             }
-            let completion = match deadline {
+            let report = match deadline {
                 None => self.completions.recv().map_err(|_| timed_out(job)),
                 Some(deadline) => self
                     .completions
@@ -257,7 +353,7 @@ impl Jobs {
                         }
                     }),
             }?;
-            self.apply(completion);
+            self.apply(report);
         }
     }
 }
@@ -360,7 +456,10 @@ mod tests {
         let (release, released) = mpsc::channel();
         let handle = jobs.spawn_collecting("test.collected", reporting(released));
         let number = number(&handle.job).unwrap();
-        let ran: Arc<Mutex<Vec<(thread::ThreadId, Value, Vec<String>)>>> = Arc::default();
+        // Where each run of the hook ran, its progress, and the events
+        // published before it.
+        type Runs = Vec<(thread::ThreadId, Value, Vec<String>)>;
+        let ran: Arc<Mutex<Runs>> = Arc::default();
         let (seen, record) = (Arc::clone(&events), Arc::clone(&ran));
         jobs.on_progress(
             number,
