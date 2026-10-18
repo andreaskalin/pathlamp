@@ -104,8 +104,10 @@ the files I have visited.
   and the root choice run before any job starts. `visited` is the
   current document, then the history most recent first, then the other
   open documents, distinct, leaving out `results`, `help` and
-  directory documents and what is not a file; each result path is
-  relative to the project root of that file.
+  directory documents and what is not a file; result paths are
+  relative to the project root the search would take without `path`
+  (the results document's `Growth` has one base), and absolute for a
+  file outside it.
 * **Review item (results document as the starting point):** the
   handler remembers the project (`base_of` of the root) the last
   path-based search searched; a search with no `path`, run while
