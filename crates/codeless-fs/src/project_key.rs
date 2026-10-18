@@ -3,10 +3,18 @@
 use std::path::Path;
 
 /// A name for the project at `root`, for the file that holds what is
-/// kept for it: sixteen hex digits.
+/// kept for it: sixteen hex digits of an FNV-1a hash (64 bits) of the
+/// root's bytes, which is the same in every build and on every system,
+/// as `DefaultHasher` is not. For naming a file, not against anyone: a
+/// collision costs a project the history of another.
 pub fn project_key(root: &Path) -> String {
-    let _ = root;
-    String::new()
+    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let bytes = root.as_os_str().as_encoded_bytes();
+    let hash = bytes.iter().chain(&[0xff]).fold(OFFSET, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(PRIME)
+    });
+    format!("{hash:016x}")
 }
 
 #[cfg(test)]
