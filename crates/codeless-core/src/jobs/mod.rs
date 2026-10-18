@@ -104,6 +104,9 @@ type Waker = Box<dyn Fn() + Send>;
 /// What [`Jobs::when_done`] is given.
 pub(crate) type Done = Box<dyn FnOnce() + Send>;
 
+/// What [`Jobs::on_progress`] is given: called with each `progress`.
+pub(crate) type Progressed = Box<dyn FnMut(&Value) + Send>;
+
 /// A worker's outcome.
 struct Completion {
     number: u64,
@@ -180,6 +183,16 @@ impl Jobs {
             state: State::Running,
         }
     }
+
+    /// Starts `work` as [`spawn`](Jobs::spawn) does, but its progress is
+    /// collected like its completion. Stub.
+    pub(crate) fn spawn_collecting(&mut self, command: &str, work: Work) -> Handle {
+        self.spawn(command, work)
+    }
+
+    /// Leaves `hook` to run on the main thread with each progress of
+    /// the running job `number`. Stub.
+    pub(crate) fn on_progress(&mut self, _number: u64, _hook: Progressed) {}
 
     /// Leaves `hook` to run on the main thread when the outcome of the
     /// running job `number` is collected and the job is `done`.
@@ -301,4 +314,140 @@ where
         let work = start(params)?;
         Ok::<_, Error>(jobs.spawn(&command, Box::new(work)))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::Receiver;
+
+    use codeless_command::Event;
+
+    use super::*;
+
+    const TIMEOUT: Duration = Duration::from_secs(20);
+
+    /// A `Jobs` slot whose waker reports on the returned receiver, and
+    /// a subscription to every event of its bus.
+    fn jobs() -> (Jobs, Receiver<()>, Receiver<Event>) {
+        let bus = Bus::new();
+        let events = bus.subscribe("*");
+        let mut jobs = Jobs::new(bus);
+        let (woken, wakes) = mpsc::channel();
+        jobs.set_waker(Box::new(move || {
+            let _ = woken.send(());
+        }));
+        (jobs, wakes, events)
+    }
+
+    /// Work that reports one progress, then waits for `release` before
+    /// it returns.
+    fn reporting(release: Receiver<()>) -> Work {
+        Box::new(move |worker: &Worker| {
+            worker.progress(json!({"n": 1}));
+            let _ = release.recv();
+            Ok(json!({"done": true}))
+        })
+    }
+
+    fn names(events: &Receiver<Event>) -> Vec<String> {
+        events.try_iter().map(|event| event.name).collect()
+    }
+
+    #[test]
+    fn collected_progress_runs_its_hook_on_the_collecting_thread_before_the_event() {
+        let (mut jobs, wakes, events) = jobs();
+        let events = Arc::new(Mutex::new(events));
+        let (release, released) = mpsc::channel();
+        let handle = jobs.spawn_collecting("test.collected", reporting(released));
+        let number = number(&handle.job).unwrap();
+        let ran: Arc<Mutex<Vec<(thread::ThreadId, Value, Vec<String>)>>> = Arc::default();
+        let (seen, record) = (Arc::clone(&events), Arc::clone(&ran));
+        jobs.on_progress(
+            number,
+            Box::new(move |progress| {
+                let before = names(&seen.lock().unwrap());
+                record
+                    .lock()
+                    .unwrap()
+                    .push((thread::current().id(), progress.clone(), before));
+            }),
+        );
+
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("progress wakes the loop");
+        assert_eq!(names(&events.lock().unwrap()), [] as [&str; 0]);
+        jobs.collect();
+        assert_eq!(
+            *ran.lock().unwrap(),
+            [(thread::current().id(), json!({"n": 1}), vec![])],
+            "the hook ran here, before anything was published"
+        );
+        let published: Vec<(String, Value)> = events
+            .lock()
+            .unwrap()
+            .try_iter()
+            .map(|event| (event.name, event.data))
+            .collect();
+        assert_eq!(
+            published,
+            [(
+                "test.progressed".to_owned(),
+                json!({"job": handle.job, "progress": {"n": 1}})
+            )]
+        );
+
+        release.send(()).unwrap();
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("completion wakes the loop");
+        jobs.collect();
+        assert_eq!(
+            names(&events.lock().unwrap()),
+            ["job.finished", "test.finished"]
+        );
+        assert_eq!(ran.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn waiting_applies_collected_progress_before_the_finished_events() {
+        let (mut jobs, _wakes, events) = jobs();
+        let (release, released) = mpsc::channel();
+        let handle = jobs.spawn_collecting("test.collected", reporting(released));
+        let ran: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let record = Arc::clone(&ran);
+        jobs.on_progress(
+            number(&handle.job).unwrap(),
+            Box::new(move |progress| record.lock().unwrap().push(progress.clone())),
+        );
+        release.send(()).unwrap();
+        assert_eq!(jobs.wait(&handle.job, None), Ok(json!({"done": true})));
+        assert_eq!(*ran.lock().unwrap(), [json!({"n": 1})]);
+        assert_eq!(
+            names(&events),
+            ["test.progressed", "job.finished", "test.finished"]
+        );
+    }
+
+    #[test]
+    fn progress_collected_after_a_cancel_is_dropped_unhooked_and_unpublished() {
+        let (mut jobs, wakes, events) = jobs();
+        let (release, released) = mpsc::channel();
+        let handle = jobs.spawn_collecting("test.collected", reporting(released));
+        let number = number(&handle.job).unwrap();
+        let ran = Arc::new(Mutex::new(0));
+        let record = Arc::clone(&ran);
+        jobs.on_progress(number, Box::new(move |_| *record.lock().unwrap() += 1));
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("progress wakes the loop");
+        jobs.cancel(number);
+        release.send(()).unwrap();
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("completion wakes the loop");
+        jobs.collect();
+        assert_eq!(*ran.lock().unwrap(), 0);
+        assert_eq!(names(&events), ["job.finished", "test.finished"]);
+    }
 }
