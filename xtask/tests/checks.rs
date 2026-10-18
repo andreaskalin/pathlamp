@@ -165,14 +165,14 @@ fn stderr(out: &Output) -> String {
 const HELLO: &str = "echo hello\n";
 
 #[test]
-fn scripts_pass_when_output_matches_and_say_the_job_script_is_pending() {
+fn scripts_pass_when_output_matches_and_no_script_is_pending() {
     let scratch = Scratch::new(CLEAN);
     let bin = add_script(&scratch, "greet", HELLO, "hello\n");
     let out = scripts(&scratch, &bin, &[]);
     assert!(out.status.success(), "{out:?}");
     let text = stdout(&out);
     assert!(text.contains("xtask: scripts: greet passed"), "{text}");
-    assert!(text.contains("search 2"), "{text}");
+    assert!(!text.contains("pending"), "{text}");
 }
 
 #[test]
