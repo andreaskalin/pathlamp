@@ -24,7 +24,7 @@ session.
   same shape `codeless ctl` already answers requests in, reversed.
 * The invocation is a job (`job.status`, `job.wait`): a plugin can be
   slow or unresponsive. It carries a timeout; timing out produces error
-  1005, matching ext/milestone-1's filter-and-foreground story.
+  1005, matching ext/milestone-1's filter-mode story.
 * When the registering connection closes (exit, crash, or an explicit
   `session.unregister`), every command it registered is removed at
   once; an in-flight invocation at that moment fails with error 1006

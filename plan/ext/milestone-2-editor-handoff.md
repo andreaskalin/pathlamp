@@ -66,7 +66,7 @@ version of this demo presses, per the milestone design.
   milestone consumes that reload-and-re-anchor mechanism; it does not
   build it.
 * Shipped as user commands, using the foreground mode built in
-  ext/milestone-1's filter-and-foreground story.
+  ext/milestone-1's foreground-mode story.
 
 ## Stories
 
