@@ -118,6 +118,61 @@ as a pager without anyone noticing until a user complains.
   proof and the release run.
 * **Model:** opus (timings, the xtask; search-budget's precedent).
 
+## As built (2026-10-19)
+
+* **The test** is `crates/codeless/tests/startup_budget.rs`, five
+  tests run one at a time; `cargo xtask ci` runs it in its `test` step
+  (debug, 2 s), and `cargo xtask bench` runs it as its second step on a
+  release build with `CODELESS_BENCH_FIRST_FRAME_MS=200`, after the
+  search budget's step, which is unchanged. `bench` is now a list of
+  steps (`BENCH_STEPS` in `xtask/src/main.rs`), each with its package,
+  test, the prefix of the lines it shows (`codeless: ` here), whether
+  it builds release, and its environment.
+* **The generators** are in `xtask/src/fixtures/ordinary.rs`, a file
+  of plain `std` that the test includes by `#[path]`, so that the test
+  and `cargo xtask gen-large --kind markdown|rust` make the same files
+  without a shared crate. This file was not in the adjusted file list;
+  `fixtures.rs` itself could not be included, as its tests would run
+  in the codeless test binary. Each file is a structure of fixed and
+  flexible lines; the flexible ones share out the bytes that are left,
+  so the size and the line count (`bytes × 2000 / 102400`) are exact.
+  At least 1 KiB; `gen-large` refuses less. `write_large_file` became
+  `write_generated` with a `Kind`.
+* **The render limit.** `codeless render --color=always` of the
+  2 MiB file takes about 28 s in debug: the test stops it after 10 s
+  and prints `render --color=always stopped, not done after N ms`,
+  which is still longer than the first frame. Release finishes it.
+* **Measured on this machine**, while a mutation-testing run used two
+  cores, medians of five:
+
+  | Fixture | Debug (`ci`) | Release (`bench`) |
+  |---|---|---|
+  | markdown, 100 KiB, 2 000 lines | 109–117 ms | 24–32 ms |
+  | Rust, 100 KiB, 2 000 lines | 42–82 ms | 13–18 ms |
+  | markdown on a pipe, 100 KiB | 101–375 ms | 20–24 ms |
+  | Rust, 2 MiB, 40 960 lines | 98–102 ms | 52–65 ms |
+  | `render --color=always`, 2 MiB | 27.6 s (stopped at 10 s) | 3.4–6.0 s |
+
+  The 50 ms target is met in release for every 100 KiB case. Nothing
+  was optimised.
+* **Finding: the 2 MiB criterion fails in release.** The 2 MiB Rust
+  first frame is 3.5 to 4 times the 100 KiB one in release (52–65 ms
+  against 13–18 ms), above the "three times" of the criterion, so
+  `cargo xtask bench` fails on it. In debug, where the process start
+  weighs more, it passed every run (2.4 times at worst, 102 ms against
+  42 ms), but with little margin: a fast 100 KiB run below 34 ms would
+  fail it, so the test can flake in `cargo xtask ci`. The growth is not the highlighting: a plain
+  text file of 2 MiB, which has none, takes 68 ms, and the Rust first
+  frame grows about linearly, 30 ms at 1 MiB and 88 ms at 4 MiB, while
+  the render that waits for the highlighting takes seconds. It is the
+  open itself, about 20 ms a MiB (`codeless render` without colour of
+  the 2 MiB file, open and the whole layout, takes 0.37 s and 300 MB).
+  A markdown file of 2 MiB takes 242 ms to its first frame, above the
+  200 ms bound, which no criterion covers. Both are for Andreas: keep
+  the factor and optimise the open in another story, or prove the size
+  point by a factor against a plain text file of the same size, or
+  against the render.
+
 ## Acceptance criteria
 
 Revised on 2026-10-19: two thresholds, generated fixtures, the proof
