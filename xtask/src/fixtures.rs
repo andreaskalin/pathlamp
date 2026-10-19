@@ -93,10 +93,11 @@ struct GenLarge {
 }
 
 /// Parses `--bytes <N> [--kind <kind>] [--out <path>]`; `--bytes` is
-/// required, the kind is `text` unless given.
+/// required, the kind is `text` unless given, and the markdown and Rust
+/// kinds need at least 1 KiB.
 fn parse_gen_large(mut args: impl Iterator<Item = String>) -> Result<GenLarge, String> {
     let mut bytes = None;
-    let kind = Kind::Text;
+    let mut kind = Kind::Text;
     let mut out = None;
     while let Some(flag) = args.next() {
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
@@ -108,11 +109,30 @@ fn parse_gen_large(mut args: impl Iterator<Item = String>) -> Result<GenLarge, S
                         .map_err(|_| format!("invalid --bytes value `{value}`"))?,
                 );
             }
+            "--kind" => {
+                kind = match value.as_str() {
+                    "text" => Kind::Text,
+                    "markdown" => Kind::Markdown,
+                    "rust" => Kind::Rust,
+                    _ => return Err(format!("invalid --kind value `{value}`")),
+                };
+            }
             "--out" => out = Some(PathBuf::from(value)),
             _ => return Err(format!("unknown option `{flag}`")),
         }
     }
     let bytes = bytes.ok_or("--bytes is required")?;
+    if kind != Kind::Text && bytes < ordinary::MIN_BYTES {
+        return Err(format!(
+            "a generated {value} file has at least {min} bytes",
+            value = if kind == Kind::Rust {
+                "Rust"
+            } else {
+                "markdown"
+            },
+            min = ordinary::MIN_BYTES
+        ));
+    }
     Ok(GenLarge { bytes, kind, out })
 }
 

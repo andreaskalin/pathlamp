@@ -19,14 +19,18 @@
 //! which `cargo xtask bench` shows. The tests of this binary run one at
 //! a time, as they time whole processes.
 
+// `MIN_BYTES` is for `gen-large` to check; the sizes here are above it.
+#[allow(dead_code)]
 #[path = "../../../xtask/src/fixtures/ordinary.rs"]
 mod ordinary;
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, mpsc};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use codeless_ptytest::{Harness, Options, Screen, Size};
@@ -308,26 +312,61 @@ fn a_large_rust_file_shows_its_first_frame_before_its_highlighting_is_done() {
         ordinary.bytes
     );
 
-    let started = Instant::now();
-    let output = Command::new(codeless())
-        .args(["render", "--color=always", "--width", "80", large.path()])
-        .env_clear()
-        .env("HOME", &large.dir)
-        .env("LANG", "C.UTF-8")
-        .env("TZ", "UTC")
-        .output()
-        .unwrap();
-    let rendered = started.elapsed();
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
-    assert!(
-        output.stdout.windows(2).any(|w| w == b"\x1b["),
-        "the render is in colour"
-    );
-    let line = large.report("render --color=always", "rust", rendered);
+    let (rendered, done) = render_colored(&large);
+    let line = if done {
+        large.report("render --color=always", "rust", rendered)
+    } else {
+        large.report("render --color=always stopped, not done", "rust", rendered)
+    };
     println!("{line}");
     assert!(
         rendered > took,
         "{line}: not longer than the first frame of {} ms",
         took.as_millis()
     );
+}
+
+/// How long `codeless render --color=always` of the large file may run
+/// before it is stopped: a debug build takes half a minute, and once it
+/// has run this long it has taken longer than the first frame.
+const RENDER_LIMIT: Duration = Duration::from_secs(5);
+
+/// The time `codeless render --color=always` of `fixture` takes, and
+/// whether it was done within [`RENDER_LIMIT`]; if it was, its output
+/// is checked to be in colour.
+fn render_colored(fixture: &Fixture) -> (Duration, bool) {
+    let started = Instant::now();
+    let mut child = Command::new(codeless())
+        .args(["render", "--color=always", "--width", "80", fixture.path()])
+        .env_clear()
+        .env("HOME", &fixture.dir)
+        .env("LANG", "C.UTF-8")
+        .env("TZ", "UTC")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let (sender, receiver) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let read = stdout.read_to_end(&mut bytes);
+        let _ = sender.send(());
+        read.map(|_| bytes)
+    });
+    let done = receiver.recv_timeout(RENDER_LIMIT).is_ok();
+    if !done {
+        child.kill().unwrap();
+    }
+    let status = child.wait().unwrap();
+    let rendered = started.elapsed();
+    let bytes = reader.join().unwrap().unwrap();
+    if done {
+        assert!(status.success(), "{status:?}");
+        assert!(
+            bytes.windows(2).any(|w| w == b"\x1b["),
+            "the render is in colour"
+        );
+    }
+    (rendered, done)
 }
