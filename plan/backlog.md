@@ -93,6 +93,22 @@ a track when it earns a milestone. Each entry says why it waits.
 * **termina** as terminal back end. Helix has moved to it. It is young.
 * **Windows as a first-class platform.**
 * **GNU screen.** Its behaviour is unverified in the research.
+* **A theme of one's own.** A colleague of Andreas's asked (2026-10-19)
+  for other colour palettes. `codeless-theme` already parses a theme
+  file (`Theme::from_toml`: a base, and per class `fg`, bold, italic,
+  underline, strikethrough, reverse), but no option or command loads
+  one; the viewer knows only `dark` and `light`. Mostly the wiring: an
+  option naming a built-in theme or a file, read as the configuration
+  is. The built-in themes use the terminal's 16 named colours, so they
+  already follow the reader's own palette; a user theme with `#rrggbb`
+  is the opt-in away from it. Small; a story when wanted.
+* **Text in other sizes** (kitty's text sizing protocol, OSC 66): the
+  same colleague asked for a smaller or larger size for metadata, and
+  headings could use it too. Waits because only kitty has it, zellij
+  and tmux do not pass it (so not on Andreas's own chain), and scaled
+  text takes a block of cells (scale 2 is two rows and twice the
+  columns), so the layout must count it; the core stays free of rows
+  and columns. Opt-in, and plain text wherever the terminal lacks it.
 
 ## Navigation
 
