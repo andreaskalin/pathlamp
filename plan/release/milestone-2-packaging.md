@@ -44,15 +44,19 @@ before the release; moved from the backlog):
 * [ ] [Two sessions starting at once from a stale socket](milestone-2-packaging/socket-start.md) — 3 pts (external review, 2026-10-19)
 * [ ] [Unsubscribed event forwarders end](milestone-2-packaging/event-forwarders.md) — 3 pts (external review, 2026-10-19)
 * [ ] [`job.wait` asks again when its event may be lost](milestone-2-packaging/job-wait-status.md) — 2 pts (external review, 2026-10-19)
+* [ ] [Shutdown never hangs when the socket file was replaced](milestone-2-packaging/shutdown-wake.md) — 3 pts (second external review, 2026-10-19)
 
-The three of 2026-10-19 are concurrency bugs an external review found
-and reproduced with a stress program; none leads to a crash (the
-review found no path to a SIGSEGV; the crashes are most likely a
-faulty processor core, not proven by Intel's diagnostic tool or OCCT,
-see [Test binaries that crash](milestone-2-packaging/test-crashes.md)).
+The four of 2026-10-19 are concurrency bugs external reviews found
+and reproduced with stress programs: the first three by one review,
+the fourth by a second review the same day, confirmed in the code.
+None leads to a crash (the first review found no path to a SIGSEGV;
+the crashes are most likely a faulty processor core, not proven by
+Intel's diagnostic tool or OCCT, see
+[Test binaries that crash](milestone-2-packaging/test-crashes.md)).
 Socket start and event forwarders are split roles and can run beside
 each other; `job.wait` comes after event forwarders, since both edit
-codeless-rpc.
+codeless-rpc; shutdown wake comes last, after socket start (both edit
+`ipc.rs`) and after the two codeless-rpc stories.
 
 Packaging (the rename first, before anything is published; ⚠️ the
 name waits for Andreas):
@@ -72,4 +76,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 45 pts
+Total: 48 pts
