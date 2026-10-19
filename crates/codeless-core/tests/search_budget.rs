@@ -4,14 +4,22 @@
 //! `.git`, ten directories of small files, each with its matching
 //! lines). The tests of this binary run one at a time, as some of them
 //! time or measure the whole process.
+//!
+//! **Memory** is counted by this binary's global allocator, a wrapper of
+//! `System` that keeps the bytes outstanding and their peak: Rust has
+//! no portable allocator statistics, and only this binary needs them.
 
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, MutexGuard};
-use std::time::Duration;
+use std::thread::{self, ThreadId};
+use std::time::{Duration, Instant};
 
-use codeless_command::code;
+use codeless_command::{Event, code};
 use codeless_core::Session;
 use codeless_core::jobs::handle_job;
 use serde_json::{Value, json};
@@ -20,6 +28,59 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The pattern every generated matching line holds.
 const PATTERN: &str = "needle";
+
+/// The bytes allocated and not yet freed, and their peak.
+static OUTSTANDING: AtomicUsize = AtomicUsize::new(0);
+static PEAK: AtomicUsize = AtomicUsize::new(0);
+
+/// `System`, counting.
+struct Counting;
+
+fn allocated(bytes: usize) {
+    let now = OUTSTANDING.fetch_add(bytes, Ordering::SeqCst) + bytes;
+    PEAK.fetch_max(now, Ordering::SeqCst);
+}
+
+fn freed(bytes: usize) {
+    OUTSTANDING.fetch_sub(bytes, Ordering::SeqCst);
+}
+
+// SAFETY: every call is passed on to `System` unchanged; the counters
+// only observe it.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let p = unsafe { System.alloc(layout) };
+        if !p.is_null() {
+            allocated(layout.size());
+        }
+        p
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        let p = unsafe { System.alloc_zeroed(layout) };
+        if !p.is_null() {
+            allocated(layout.size());
+        }
+        p
+    }
+
+    unsafe fn dealloc(&self, p: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(p, layout) };
+        freed(layout.size());
+    }
+
+    unsafe fn realloc(&self, p: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        let q = unsafe { System.realloc(p, layout, size) };
+        if !q.is_null() {
+            allocated(size);
+            freed(layout.size());
+        }
+        q
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
 
 /// Holds the tests of this binary to one at a time.
 fn serial() -> MutexGuard<'static, ()> {
@@ -186,4 +247,170 @@ fn the_result_cap_is_5000_by_default_and_refuses_0() {
         )
         .unwrap_err();
     assert_eq!(error.code(), code::INVALID_PARAMS);
+}
+
+/// A session whose job waker reports on the returned receiver, and
+/// whose worker threads report on the other when they end.
+fn with_loop() -> (Session, Receiver<()>, Receiver<ThreadId>) {
+    /// Reports the end of the thread it lives on.
+    struct Ends(Sender<ThreadId>);
+    impl Drop for Ends {
+        fn drop(&mut self) {
+            let _ = self.0.send(thread::current().id());
+        }
+    }
+    thread_local! {
+        static ENDS: RefCell<Option<Ends>> = const { RefCell::new(None) };
+    }
+    let mut session = Session::new();
+    let (woken, wakes) = mpsc::channel();
+    let (end, ended) = mpsc::channel();
+    let end = Mutex::new(end);
+    session.set_job_waker(move || {
+        ENDS.with(|ends| {
+            ends.borrow_mut()
+                .get_or_insert_with(|| Ends(end.lock().unwrap().clone()));
+        });
+        let _ = woken.send(());
+    });
+    (session, wakes, ended)
+}
+
+/// Collects the jobs each time the worker wakes the loop, handing every
+/// event of `events` to `seen`, until `seen` says it has had enough.
+fn run_loop(
+    session: &mut Session,
+    wakes: &Receiver<()>,
+    events: &Receiver<Event>,
+    mut seen: impl FnMut(&Event) -> bool,
+) {
+    loop {
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("the worker wakes the loop");
+        session.collect_jobs();
+        for event in events.try_iter() {
+            if seen(&event) {
+                return;
+            }
+        }
+    }
+}
+
+/// Runs a search of `tree` in a session with a loop until it finishes.
+fn search_to_the_end(session: &mut Session, wakes: &Receiver<()>, tree: &Tree) -> Value {
+    let events = session.registry().bus().subscribe("search.*");
+    let job = start(session, tree);
+    let mut result = Value::Null;
+    run_loop(session, wakes, &events, |event| {
+        let done = event.name == "search.finished" && event.data["job"] == job.as_str();
+        if done {
+            result = event.data["result"].clone();
+        }
+        done
+    });
+    result
+}
+
+#[test]
+fn the_first_batch_of_a_search_of_10000_files_arrives_within_a_second() {
+    let _serial = serial();
+    let tree = Tree::new(10_000, 1);
+    let (mut session, wakes, _) = with_loop();
+    let events = session.registry().bus().subscribe("search.*");
+    let called = Instant::now();
+    let job = start(&mut session, &tree);
+    let mut first = None;
+    run_loop(&mut session, &wakes, &events, |event| {
+        if event.name == "search.progressed" && first.is_none() {
+            first = Some(called.elapsed());
+        }
+        event.name == "search.finished"
+    });
+    let first = first.expect("a search.progressed before search.finished");
+    println!(
+        "search.tree: first batch after {} ms on 10000 files",
+        first.as_millis()
+    );
+    assert!(first < Duration::from_secs(1), "{first:?} for {job}");
+}
+
+/// The peak of the bytes outstanding, above those outstanding before,
+/// during a search of `files` files of `matches` matching lines each,
+/// with the cap `cap`; and the search's result.
+fn peak_of_a_search(files: usize, matches: usize, cap: Option<u64>) -> (usize, Value) {
+    let tree = Tree::new(files, matches);
+    let (mut session, wakes, _) = with_loop();
+    if let Some(cap) = cap {
+        set_cap(&mut session, cap);
+    }
+    let before = OUTSTANDING.load(Ordering::SeqCst);
+    PEAK.store(before, Ordering::SeqCst);
+    let result = search_to_the_end(&mut session, &wakes, &tree);
+    (PEAK.load(Ordering::SeqCst) - before, result)
+}
+
+const MIB: usize = 1 << 20;
+
+/// What a search may hold of the generated tree with every one of its
+/// 10 000 matches listed. Measured on 2026-10-19: 66 MiB, nearly all of
+/// it the results document (about 2 KiB a line) while it is rebuilt
+/// beside the one it replaces; a walk without a match holds 300 KiB.
+const CEILING: usize = 96 * MIB;
+
+#[test]
+fn a_search_of_10000_files_listing_every_match_stays_under_a_fixed_ceiling() {
+    let _serial = serial();
+    let (peak, result) = peak_of_a_search(10_000, 1, Some(10_000));
+    println!("search.tree: peak {} KiB on 10000 files", peak / 1024);
+    assert_eq!(result["matches"], 10_000);
+    assert_eq!(result["capped"], false);
+    assert!(peak < CEILING, "{} MiB", peak / MIB);
+}
+
+#[test]
+fn ten_times_the_matches_per_file_does_not_raise_the_peak_in_proportion() {
+    let _serial = serial();
+    let (one, result) = peak_of_a_search(10_000, 1, None);
+    assert_eq!(result["capped"], true);
+    let (ten, result) = peak_of_a_search(10_000, 10, None);
+    assert_eq!(result["capped"], true);
+    println!(
+        "search.tree: peak {} KiB with 1 match per file, {} KiB with 10",
+        one / 1024,
+        ten / 1024
+    );
+    // What is held is bounded by the cap, not by the matches the tree
+    // holds: ten times as many does not even double it.
+    assert!(ten < 2 * one, "{one} then {ten}");
+}
+
+#[test]
+fn a_cancelled_search_publishes_no_more_progress_and_its_worker_ends_within_200_ms() {
+    let _serial = serial();
+    let tree = Tree::new(10_000, 1);
+    let (mut session, wakes, ended) = with_loop();
+    let events = session.registry().bus().subscribe("search.*");
+    let job = start(&mut session, &tree);
+    run_loop(&mut session, &wakes, &events, |event| {
+        event.name == "search.progressed"
+    });
+    let cancelled = Instant::now();
+    call(&mut session, "job.cancel", json!({ "job": job }));
+    assert_eq!(
+        call(&mut session, "job.status", json!({ "job": job }))["state"],
+        "cancelled"
+    );
+    let bound = Duration::from_millis(200);
+    ended
+        .recv_timeout(bound)
+        .expect("the worker thread ends within 200 ms");
+    let took = cancelled.elapsed();
+    session.collect_jobs();
+    let progressed: Vec<Event> = events
+        .try_iter()
+        .filter(|event| event.name == "search.progressed")
+        .collect();
+    assert!(progressed.is_empty(), "{progressed:?}");
+    assert!(took < bound, "{took:?}");
 }
