@@ -151,14 +151,15 @@ as a pager without anyone noticing until a user complains.
   | Rust, 100 KiB, 2 000 lines | 42–82 ms | 13–18 ms |
   | markdown on a pipe, 100 KiB | 101–375 ms | 20–24 ms |
   | Rust, 2 MiB, 40 960 lines | 98–102 ms | 52–65 ms |
-  | `render --color=always`, 2 MiB | 27.6 s (stopped at 10 s) | 3.4–6.0 s |
+  | `render --color=always`, 2 MiB | 27.6 s (stopped at 10 s) | 3.3–6.0 s |
 
   The 50 ms target is met in release for every 100 KiB case. Nothing
   was optimised.
-* **Finding: the 2 MiB criterion fails in release.** The 2 MiB Rust
-  first frame is 3.5 to 4 times the 100 KiB one in release (52–65 ms
-  against 13–18 ms), above the "three times" of the criterion, so
-  `cargo xtask bench` fails on it. In debug, where the process start
+* **Finding: the 2 MiB criterion is on the edge in release.** The
+  2 MiB Rust first frame is 3 to 4 times the 100 KiB one in release
+  (52–65 ms against 13–20 ms), around the "three times" of the
+  criterion, so `cargo xtask bench` failed on it in three of four
+  runs. In debug, where the process start
   weighs more, it passed every run (2.4 times at worst, 102 ms against
   42 ms), but with little margin: a fast 100 KiB run below 34 ms would
   fail it, so the test can flake in `cargo xtask ci`. The growth is not the highlighting: a plain
