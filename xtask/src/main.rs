@@ -263,37 +263,45 @@ fn stress(options: &Options) -> Result<(), String> {
     }
 }
 
-/// What `bench` prints of the tests' output: each line from this on
-/// (`-q` prints a test's dot before its output).
-const BENCH_PREFIX: &str = "search.tree: ";
+/// One test binary `bench` runs, and what of its output it shows.
+struct BenchStep {
+    package: &'static str,
+    test: &'static str,
+    /// What `bench` prints of the test's output: each line from this on
+    /// (`-q` prints a test's dot before its output).
+    prefix: &'static str,
+    /// Built with `--release`.
+    release: bool,
+    /// Set for the test.
+    env: &'static [(&'static str, &'static str)],
+}
 
-/// Runs `codeless-core`'s search budget tests, which generate a tree of
-/// 10 000 files and search it, and prints what they measured: the time
-/// to the first batch, and the peak memory. They fail above their
+/// The steps of `bench`, in order. `codeless-core`'s search budget
+/// tests generate a tree of 10 000 files and search it, and print the
+/// time to the first batch and the peak memory; they fail above their
 /// bounds (1 s, a memory ceiling, 200 ms to release a cancelled worker).
+const BENCH_STEPS: [BenchStep; 1] = [BenchStep {
+    package: "codeless-core",
+    test: "search_budget",
+    prefix: "search.tree: ",
+    release: false,
+    env: &[],
+}];
+
+/// Runs each of [`BENCH_STEPS`] and prints what it measured.
 fn bench(options: &Options) -> Result<(), String> {
     println!("xtask: bench");
-    let mut command = Command::new(cargo_program());
-    command.current_dir(&options.root).args([
-        "test",
-        "-q",
-        "-p",
-        "codeless-core",
-        "--test",
-        "search_budget",
-    ]);
-    if let Some(target) = &options.target {
-        command.args(["--target", target]);
-    }
-    command.args(["--", "--nocapture"]).stderr(Stdio::inherit());
-    let Ok(output) = command.output() else {
+    BENCH_STEPS
+        .iter()
+        .try_for_each(|step| bench_step(step, options))
+}
+
+fn bench_step(step: &BenchStep, options: &Options) -> Result<(), String> {
+    let Ok(output) = bench_command(step, options).output() else {
         return Err("bench".into());
     };
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let measured: Vec<&str> = stdout
-        .lines()
-        .filter_map(|line| line.find(BENCH_PREFIX).map(|at| &line[at..]))
-        .collect();
+    let measured = measured_lines(&stdout, step.prefix);
     if !output.status.success() || measured.is_empty() {
         print!("{stdout}");
         return Err("bench".into());
@@ -304,10 +312,122 @@ fn bench(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
+/// `cargo test` of one step's test binary, its output captured but for
+/// the build's, which goes to the terminal.
+fn bench_command(step: &BenchStep, options: &Options) -> Command {
+    let mut command = Command::new(cargo_program());
+    command.current_dir(&options.root).args([
+        "test",
+        "-q",
+        "-p",
+        step.package,
+        "--test",
+        step.test,
+    ]);
+    if step.release {
+        command.arg("--release");
+    }
+    if let Some(target) = &options.target {
+        command.args(["--target", target]);
+    }
+    command
+        .args(["--", "--nocapture"])
+        .envs(step.env.iter().copied())
+        .stderr(Stdio::inherit());
+    command
+}
+
+/// The lines of `stdout` from `prefix` on, where they hold it.
+fn measured_lines<'a>(stdout: &'a str, prefix: &str) -> Vec<&'a str> {
+    stdout
+        .lines()
+        .filter_map(|line| line.find(prefix).map(|at| &line[at..]))
+        .collect()
+}
+
 fn cargo_program() -> String {
     std::env::var("CARGO").unwrap_or_else(|_| "cargo".into())
 }
 
 fn succeeded(command: &mut Command) -> bool {
     command.status().is_ok_and(|status| status.success())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn options() -> Options {
+        parse_options(std::iter::empty()).unwrap()
+    }
+
+    fn args(command: &Command) -> Vec<String> {
+        command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn step(test: &str) -> &'static BenchStep {
+        BENCH_STEPS
+            .iter()
+            .find(|step| step.test == test)
+            .unwrap_or_else(|| panic!("bench has no step for {test}"))
+    }
+
+    #[test]
+    fn bench_runs_the_search_budget_first_as_it_was() {
+        let first = &BENCH_STEPS[0];
+        assert_eq!(
+            (first.package, first.test),
+            ("codeless-core", "search_budget")
+        );
+        let args = args(&bench_command(first, &options()));
+        assert!(!args.contains(&"--release".to_string()), "{args:?}");
+        assert!(
+            args.ends_with(&["--".into(), "--nocapture".into()]),
+            "{args:?}"
+        );
+    }
+
+    #[test]
+    fn bench_runs_the_startup_budget_on_a_release_build_with_200_ms() {
+        let startup = step("startup_budget");
+        assert_eq!(startup.package, "codeless");
+        assert_eq!(startup.prefix, "codeless: ");
+        let command = bench_command(startup, &options());
+        let args = args(&command);
+        for arg in [
+            "test",
+            "-p",
+            "codeless",
+            "--test",
+            "startup_budget",
+            "--release",
+        ] {
+            assert!(args.contains(&arg.to_string()), "{arg}: {args:?}");
+        }
+        assert!(
+            args.ends_with(&["--".into(), "--nocapture".into()]),
+            "{args:?}"
+        );
+        let threshold = command
+            .get_envs()
+            .find(|(name, _)| *name == "CODELESS_BENCH_FIRST_FRAME_MS")
+            .and_then(|(_, value)| value);
+        assert_eq!(threshold, Some(std::ffi::OsStr::new("200")));
+    }
+
+    #[test]
+    fn bench_shows_the_measured_lines_from_their_prefix_on() {
+        let stdout = "\nrunning 5 tests\n.codeless: first frame after 9 ms, markdown\n\
+                      codeless: conditions: TERM=xterm\ntest result: ok.\n";
+        assert_eq!(
+            measured_lines(stdout, "codeless: "),
+            [
+                "codeless: first frame after 9 ms, markdown",
+                "codeless: conditions: TERM=xterm"
+            ]
+        );
+    }
 }
