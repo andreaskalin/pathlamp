@@ -124,6 +124,24 @@ tree-search):
   two searches `nav.back` first lands on the results document itself;
   `search.filter_lines` does the same.
 
+## Milestone end (2026-10-19)
+
+* **Mutants** (`--in-diff` over the milestone's source files, `-j 2`):
+  122 mutants, 99 caught, 16 unviable, 1 timeout, 6 missed. Four are
+  now caught by tests (the root outside a results document, the column
+  of a match, `state_dir` twice); one was a match count nobody read,
+  now removed; one is equivalent (`p.path.is_some()` in `start`: with
+  no `path` the walk root is the history root, which `record` drops
+  anyway). A rerun of the 21 mutants there: 20 caught, that one missed.
+* **Demo:** the three lines run against a headless session give 61
+  files for `fn main` under `crates`, a types search, a visited
+  search; `search.result_cap=10` stops at 10, `capped: true`. Waits
+  for Andreas to run it before the milestone is ticked.
+* **Left from tree-search's review, not done in search-budget** (needs
+  a chunked reader and a rule for truncating `text`, which clients
+  see; for Andreas): a large text file is still read and matched
+  whole, and a matching minified line goes into `text` untruncated.
+
 ## Stories
 
 * [x] [Searching a tree](milestone-2-project-search/tree-search.md) — 6 pts

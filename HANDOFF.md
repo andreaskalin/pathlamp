@@ -222,6 +222,48 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-19 (Andreas away; work that did not need him).**
+`python3 plan/status.py` for the numbers.
+
+* **Merged:** search-budget (ticked; search 2's five stories are all
+  in), pager-mode without its pipe criterion (5 of 6 criteria
+  checked, story open), tests for search 2's mutants and a dead field
+  removed. search 2's mutants are done; **its demo waits for
+  Andreas**, then tick the milestone.
+* **Adjusted against the code:** release 1 (11 → 15 pts, a new story
+  alternate-screen, after term 5's tier-c), search 3 (13 → 16), tui 7
+  (13 → 16). The questions are in each milestone's Adjusted section.
+* **Waiting on Andreas, blocking:**
+  * release 1 Q5: `-F` on a pipe waits for EOF or a screenful, and
+    `doc.info` of `-` gains `complete` (one contract cell) [yes].
+    Blocks pager-mode's last criterion.
+  * release 1 Q6: several files on the command line as a `results`
+    document `results:args` [yes], or `doc.next`/`doc.prev`
+    commands. Blocks less-arguments.
+  * search 3 Q1–Q3: an in-house fuzzy matcher, no crate [yes]; a new
+    command `text.fuzzy` [yes]; the shape of `search.files` [as
+    written]. Block all of search 3.
+  * tui 7 Q9 (`prompt.open kind=project`) and Q11 (a `pick` key
+    context and `prompt.edit action=select`, a contract change).
+  * startup-budget (branch `startup-budget`, worktree
+    `../codeless-wt/startup-budget`, CI green, not merged): the
+    criterion "a 2 MiB file's first frame within three times a 100 KiB
+    file's" failed 3 of 4 release bench runs. The cause is opening the
+    file (about 20 ms a MiB, a 2 MiB markdown file 242 ms), not
+    highlighting. Choose: keep the factor and optimise the open later;
+    compare with a 2 MiB plain text file; or compare with the render
+    time. 100 KiB files: first frame 13–32 ms in release.
+  * search-budget's memory test ceiling is 96 MiB, not the
+    adjustment's 64: the results document of 10 000 lines is about
+    68 MiB (about 2 KiB a line). Accepted for now; slimming the
+    document is a later story if wanted.
+* **Still open from yesterday:** nav 5, term 5, ext 1 questions; the
+  rename and publish; markdown 5's mutants (on Andreas's word).
+* **The colleague on Windows** got the musl Linux build; it runs in
+  WSL only (a Linux shell, `user@HOST:~$`), not from PowerShell, and
+  must not be renamed `.exe`. A Windows `codeless.exe` with `render`
+  and `run` only was offered.
+
 **2026-10-18 (Andreas rebooting into Windows for a CPU test).**
 `python3 plan/status.py` for the numbers.
 
