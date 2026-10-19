@@ -149,15 +149,15 @@ const NOTHING_SET: Modes = Modes {
     bracketed_paste: false,
 };
 
-/// A markdown file of `lines` lines in `dir`: a heading, then lines of
-/// text with some strong words, so its rendering has colour.
+/// A markdown file in `dir` that renders as `lines` lines: a tight list
+/// of items with a strong word, so the rendering has colour.
 fn markdown(dir: &Path, name: &str, lines: usize) -> PathBuf {
-    let mut text = String::from("# Title\n");
-    for n in 2..=lines {
-        text.push_str(&format!("line {n} with **bold**\n"));
-    }
+    let text: String = (2..lines + 2)
+        .map(|n| format!("- line {n} with **bold**\n"))
+        .collect();
     let path = dir.join(name);
     fs::write(&path, text).unwrap();
+    assert_eq!(rendered(dir, &path).len(), lines);
     path
 }
 

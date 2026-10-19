@@ -15,7 +15,7 @@ use codeless_layout::Glyphs;
 use codeless_rpc::lines::{Line, read_bounded_line, request_too_large_response};
 use codeless_term::{Background, ColorMode, GlyphSet, Overrides};
 use codeless_text::sanitise;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 mod clip_commands;
 mod ctl;
@@ -390,6 +390,9 @@ fn view(
     query: Option<Duration>,
 ) -> io::Result<i32> {
     if render::stdout_is_interactive() {
+        if let Some(printed) = print_if_it_fits(&opening.path, glyphs, color) {
+            return printed;
+        }
         return viewer::run(&opening.path, opening.target, socket, query);
     }
     print_rendered(
@@ -398,6 +401,35 @@ fn view(
         requested_glyphs(glyphs),
         color,
     )
+}
+
+/// `-F` (`term.quit_if_one_screen`): a file whose rendering at the
+/// terminal's width is at most one line fewer than its rows is printed
+/// on the main screen, as `codeless render` prints it, without entering
+/// the terminal, so the shell prompt follows without scrolling the first
+/// line away (the rule of `less -F`). `None` when the option is off,
+/// when `path` is a directory or standard input, or when the rendering
+/// does not fit or cannot be made: the viewer then runs and reports.
+fn print_if_it_fits(
+    path: &str,
+    glyphs: Option<GlyphSet>,
+    color: ColorMode,
+) -> Option<io::Result<i32>> {
+    if path == opening::STDIN || std::path::Path::new(path).is_dir() {
+        return None;
+    }
+    let mut session = term_commands::session();
+    let wanted = session
+        .dispatch("config.get", json!({ "name": "term.quit_if_one_screen" }))
+        .ok()?;
+    if wanted != json!(true) {
+        return None;
+    }
+    let size = codeless_platform::tty::size().ok()?;
+    let width = usize::from(size.cols);
+    let lines = render::render_file(&mut session, path, width, requested_glyphs(glyphs)).ok()?;
+    (lines.len() < usize::from(size.rows))
+        .then(|| print_rendered(path, width, requested_glyphs(glyphs), color))
 }
 
 /// The glyphs of `--glyphs`; plain rendering draws `unicode` without it.

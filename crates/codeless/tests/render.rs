@@ -135,6 +135,13 @@ fn a_piped_codeless_file_equals_render_at_the_inherited_width() {
         assert_eq!(piped.status.code(), Some(0), "{file}");
         assert_eq!(piped.stdout, rendered.stdout, "{file}");
         assert!(!piped.stdout.is_empty());
+        // `-F` changes nothing where there is no terminal.
+        let quitting = codeless(&["-F", file])
+            .env("COLUMNS", "60")
+            .output()
+            .unwrap();
+        assert_eq!(quitting.status.code(), Some(0), "{file}");
+        assert_eq!(quitting.stdout, rendered.stdout, "{file}");
     }
 }
 
