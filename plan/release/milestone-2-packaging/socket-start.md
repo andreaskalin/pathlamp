@@ -136,3 +136,21 @@ them believe they serve.
   (`NAME.sock.lock`). The implementer takes the default unless told
   otherwise before the red commit, since the test writer needs the
   path.
+
+## As built
+
+* One lock file per directory, `<dir>/.lock` (a relative path with no
+  directory locks `./.lock`). `imp::DirLock` in `ipc.rs` opens it
+  `O_CREAT`, 0600, takes `flock(LOCK_EX)` (retrying on `EINTR`) and
+  releases it on drop; the file is never removed.
+* `imp::Listener::bind` holds it across the probe, the unlink of a
+  stale file, the bind, the `chmod` and the identity capture. A
+  `NotFound` from the unlink is ignored. `imp::Listener::remove` takes
+  it around the identity check and the unlink; when the lock cannot be
+  taken (the directory gone), the check is still made.
+* `probe_means_stale` is true for `ConnectionRefused` and `NotFound`
+  only; any other probe error is returned and the file left alone.
+* `list_sessions` (codeless-rpc) needed no change: it lists only names
+  ending in `.sock`. The Windows `imp` is unchanged.
+* The module doc and `Listener::bind`'s doc describe the lock;
+  `docs/command-api.md` is not changed.

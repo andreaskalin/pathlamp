@@ -2,7 +2,16 @@
 //! [`Listener`] and [`Stream`] types so that callers need no `cfg`.
 //!
 //! A bound socket has mode 0600. Its path is checked against the
-//! platform's `sun_path` limit before binding and never truncated. On
+//! platform's `sun_path` limit before binding and never truncated.
+//!
+//! Starters exclude each other through an advisory `flock(2)` on
+//! `.lock` in the socket's directory, one file shared by every socket
+//! there, created with mode 0600 and never removed. It is held while
+//! an existing socket file is probed, a stale one removed and the new
+//! one bound, so that of two starters from one stale socket exactly one
+//! binds; and again while a dropped listener removes its file. Only a
+//! refused connection makes a socket file stale; a probe that fails for
+//! another reason is returned and leaves the file alone. On
 //! Windows none of this exists yet (it will be a named pipe); every
 //! function returns an [`io::ErrorKind::Unsupported`] error.
 
@@ -26,9 +35,12 @@ pub struct Listener {
 impl Listener {
     /// Binds a socket at `path`, with mode 0600.
     ///
-    /// An existing socket file is probed by connecting to it: when no
-    /// one listens it is stale and is replaced; when someone does, the
-    /// error is [`io::ErrorKind::AddrInUse`] and the file is left alone.
+    /// Binding holds the lock on `.lock` in the directory of `path`
+    /// (see the module documentation). An existing socket file is
+    /// probed by connecting to it: when the connection is refused it is
+    /// stale and is replaced; when someone listens, the error is
+    /// [`io::ErrorKind::AddrInUse`] and the file is left alone, as it is
+    /// when the probe fails for any other reason, which is returned.
     /// A path longer than [`max_path_len`] is an
     /// [`io::ErrorKind::InvalidInput`] error naming the path; any other
     /// file at `path` an [`io::ErrorKind::AlreadyExists`] one.
@@ -113,10 +125,11 @@ impl Write for Stream {
 
 #[cfg(unix)]
 mod imp {
-    use std::fs;
+    use std::fs::{self, File, OpenOptions};
     use std::io::{self, Read, Write};
     use std::net::Shutdown;
-    use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::Path;
 
@@ -136,8 +149,47 @@ mod imp {
         (metadata.dev(), metadata.ino())
     }
 
+    /// The lock on `.lock` in the directory of a socket, held until
+    /// dropped.
+    struct DirLock(File);
+
+    impl Drop for DirLock {
+        fn drop(&mut self) {
+            // SAFETY: flock on a descriptor `self.0` owns. Closing the
+            // file would release the lock too; this says so.
+            unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) };
+        }
+    }
+
+    impl DirLock {
+        fn take(socket: &Path) -> io::Result<DirLock> {
+            let dir = match socket.parent() {
+                Some(dir) if !dir.as_os_str().is_empty() => dir,
+                _ => Path::new("."),
+            };
+            let file = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .mode(0o600)
+                .open(dir.join(".lock"))?;
+            loop {
+                // SAFETY: flock on a descriptor `file` owns and keeps open.
+                if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } == 0 {
+                    return Ok(DirLock(file));
+                }
+                let error = io::Error::last_os_error();
+                if error.kind() != io::ErrorKind::Interrupted {
+                    return Err(error);
+                }
+            }
+        }
+    }
+
     impl Listener {
         pub fn bind(path: &Path) -> io::Result<Listener> {
+            let _lock = DirLock::take(path)?;
             if let Ok(metadata) = fs::symlink_metadata(path) {
                 if !metadata.file_type().is_socket() {
                     return Err(io::Error::new(
@@ -155,7 +207,10 @@ mod imp {
                     Err(error) if !probe_means_stale(error.kind()) => return Err(error),
                     Err(_) => {}
                 }
-                fs::remove_file(path)?;
+                match fs::remove_file(path) {
+                    Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                    _ => {}
+                }
             }
             let listener = UnixListener::bind(path)?;
             fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
@@ -168,6 +223,9 @@ mod imp {
         }
 
         pub fn remove(&self, path: &Path) {
+            // Without the lock (its directory gone, say) the check is
+            // still made: a file that is there and is ours is removed.
+            let _lock = DirLock::take(path).ok();
             if fs::symlink_metadata(path).is_ok_and(|m| identity(&m) == self.file) {
                 let _ = fs::remove_file(path);
             }
@@ -178,8 +236,11 @@ mod imp {
     /// nobody listens there: refused (stale, so the file is replaced)
     /// or not found (gone since it was seen, so the bind proceeds).
     /// Any other failure leaves the file alone.
-    fn probe_means_stale(_kind: io::ErrorKind) -> bool {
-        true
+    fn probe_means_stale(kind: io::ErrorKind) -> bool {
+        matches!(
+            kind,
+            io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
+        )
     }
 
     pub struct Stream(UnixStream);
