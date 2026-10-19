@@ -20,6 +20,7 @@ pub mod clipboard;
 mod env;
 mod file;
 
+pub use env::flag;
 pub use file::{Issue, config_file};
 
 /// The default of `source.long_line_threshold`, in bytes.

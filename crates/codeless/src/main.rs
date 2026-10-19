@@ -72,6 +72,28 @@ struct Cli {
     /// Mouse reporting in the viewer: auto or never (`term.mouse`)
     #[arg(long, value_name = "WHEN", value_enum, hide_possible_values = true)]
     mouse: Option<MouseWhen>,
+    /// Show line numbers (`view.line_numbers`)
+    #[arg(short = 'N', global = true)]
+    line_numbers: bool,
+    /// Do not wrap long lines (`view.wrap`); not yet in effect
+    #[arg(short = 'S', global = true)]
+    chop: bool,
+    /// Ignore case in searches unless the pattern has an upper-case
+    /// letter (`search.case`); not yet in effect
+    #[arg(short = 'i', global = true)]
+    smart_case: bool,
+    /// Accepted for `less`; coloured input is shown in colour whatever
+    /// this is (`view.raw_control`)
+    #[arg(short = 'R', global = true)]
+    raw_control: bool,
+    /// Print the file and exit if it fits on one screen
+    /// (`term.quit_if_one_screen`)
+    #[arg(short = 'F', global = true)]
+    quit_if_one_screen: bool,
+    /// Do not use the alternate screen (`term.alternate_screen`); not yet
+    /// in effect
+    #[arg(short = 'X', global = true)]
+    no_alternate_screen: bool,
     /// Open no control socket.
     #[arg(long)]
     no_socket: bool,
@@ -134,6 +156,12 @@ impl MouseWhen {
         };
         format!("term.mouse={when}")
     }
+}
+
+/// The `--set` assignment a short flag stands for, from the table
+/// `CODELESS` uses.
+fn flag_assignment(letter: char) -> Option<String> {
+    codeless_config::flag(letter).map(|(name, value)| format!("{name}={value}"))
 }
 
 #[derive(Subcommand)]
@@ -279,6 +307,12 @@ fn main() -> ExitCode {
         mut set,
         keys,
         mouse,
+        line_numbers,
+        chop,
+        smart_case,
+        raw_control,
+        quit_if_one_screen,
+        no_alternate_screen,
         no_socket,
         session,
         mode,
@@ -286,6 +320,20 @@ fn main() -> ExitCode {
     } = cli;
     set.extend(keys.map(KeysProfile::assignment));
     set.extend(mouse.map(MouseWhen::assignment));
+    let letters = [
+        (line_numbers, 'N'),
+        (chop, 'S'),
+        (smart_case, 'i'),
+        (raw_control, 'R'),
+        (quit_if_one_screen, 'F'),
+        (no_alternate_screen, 'X'),
+    ];
+    set.extend(
+        letters
+            .into_iter()
+            .filter(|(given, _)| *given)
+            .filter_map(|(_, letter)| flag_assignment(letter)),
+    );
     if let Some(config) = config {
         term_commands::set_config_flag(config);
     }

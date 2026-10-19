@@ -9,8 +9,9 @@ use crate::{Options, Source};
 
 /// The option a short flag of `CODELESS` sets, and the value it sets it
 /// to. `-i` is less's smart case: ignore case unless the pattern has an
-/// upper-case letter.
-fn flag(letter: char) -> Option<(&'static str, Value)> {
+/// upper-case letter. The one table of the letters, for `CODELESS` and
+/// for the command line.
+pub fn flag(letter: char) -> Option<(&'static str, Value)> {
     Some(match letter {
         'N' => ("view.line_numbers", json!(true)),
         'S' => ("view.wrap", json!(false)),

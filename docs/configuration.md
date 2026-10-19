@@ -126,6 +126,10 @@ were, so `q` quits only from outside the help. Bindings under
 ## The environment
 
 `CODELESS` holds short flags in the manner of `LESS`: `CODELESS=-NS`.
+The same letters are flags of the command line (`codeless -NS FILE`, or
+`-N -S`, before or after the file), each standing for the assignment in
+the table; they are the command-line layer, so they win over `CODELESS`
+and over a `--set` before them.
 
 | Flag | Sets |
 |---|---|
