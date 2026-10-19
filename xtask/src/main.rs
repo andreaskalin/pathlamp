@@ -1,6 +1,8 @@
 //! Developer tasks. `cargo xtask ci` runs every quality gate.
 //! `cargo xtask stress` repeats the timing-sensitive tests pinned to one
 //! CPU, where races that a fast machine always wins show up.
+//! `cargo xtask bench` runs the search budget tests and prints what they
+//! measured.
 
 mod container;
 mod fixtures;
@@ -17,6 +19,7 @@ const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|publish-meta
      [--target <triple>] [--root <dir>] [--deny-checks <check,...>] \
      [--bin <codeless>] [--script-timeout <secs>]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--root <dir>]\n       \
+     xtask bench [--target <triple>] [--root <dir>]\n       \
      xtask gen-large --bytes <N> [--out <path>]\n       \
      xtask red <range> [--allow-none]\n       \
      xtask publish-check [--metadata-only] [--root <dir>]\n       \
@@ -87,6 +90,7 @@ fn main() -> ExitCode {
     let result = match task.as_str() {
         "ci" => ci(&options),
         "stress" => stress(&options),
+        "bench" => bench(&options),
         "fmt" | "clippy" | "test" | "deny" | "third-party" | "publish-metadata" | "scripts" => {
             run_named(&task, &options)
         }
@@ -257,6 +261,47 @@ fn stress(options: &Options) -> Result<(), String> {
     } else {
         Err("stress".into())
     }
+}
+
+/// What `bench` prints of the tests' output: each line from this on
+/// (`-q` prints a test's dot before its output).
+const BENCH_PREFIX: &str = "search.tree: ";
+
+/// Runs `codeless-core`'s search budget tests, which generate a tree of
+/// 10 000 files and search it, and prints what they measured: the time
+/// to the first batch, and the peak memory. They fail above their
+/// bounds (1 s, a memory ceiling, 200 ms to release a cancelled worker).
+fn bench(options: &Options) -> Result<(), String> {
+    println!("xtask: bench");
+    let mut command = Command::new(cargo_program());
+    command.current_dir(&options.root).args([
+        "test",
+        "-q",
+        "-p",
+        "codeless-core",
+        "--test",
+        "search_budget",
+    ]);
+    if let Some(target) = &options.target {
+        command.args(["--target", target]);
+    }
+    command.args(["--", "--nocapture"]).stderr(Stdio::inherit());
+    let Ok(output) = command.output() else {
+        return Err("bench".into());
+    };
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let measured: Vec<&str> = stdout
+        .lines()
+        .filter_map(|line| line.find(BENCH_PREFIX).map(|at| &line[at..]))
+        .collect();
+    if !output.status.success() || measured.is_empty() {
+        print!("{stdout}");
+        return Err("bench".into());
+    }
+    for line in measured {
+        println!("{line}");
+    }
+    Ok(())
 }
 
 fn cargo_program() -> String {
