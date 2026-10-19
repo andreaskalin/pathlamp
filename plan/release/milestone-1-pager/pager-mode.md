@@ -163,7 +163,7 @@ tier-c builds. This story is the flags on the command line and `-F`.
 Revised on 2026-10-19: `-X` moved to alternate-screen, `-R` is
 accepted and inert, `-F` and `-F` on a pipe spelled out.
 
-- [ ] `codeless -F FILE` in the harness (80×24) with a file whose
+- [x] `codeless -F FILE` in the harness (80×24) with a file whose
       rendering is 23 lines or fewer prints the rendering on the main
       screen and exits 0 without a key: the rows are `codeless render
       FILE --width 80`'s, in colour, the raw output holds no `1049`
@@ -182,23 +182,23 @@ accepted and inert, `-F` and `-F` on a pipe spelled out.
       while the producer is open and `true` after it closes, and a file
       document's `doc.info` has no `complete`. (Waits on milestone
       question 5.)
-- [ ] `-N`, `-S`, `-i`, `-R`, `-F` and `-X` are accepted on the command
+- [x] `-N`, `-S`, `-i`, `-R`, `-F` and `-X` are accepted on the command
       line, singly, clustered (`-FX`) and before or after FILE, and set
       the option each `CODELESS` letter sets, over `CODELESS`: with
       `CODELESS=-N`, `codeless -S run config.get name=view.line_numbers`
       is `true` and `name=view.wrap` is `false`; the help lists each
       flag with the option it sets.
-- [ ] Coloured input in the viewer: `fixtures/ansi/git-diff.txt` on
+- [x] Coloured input in the viewer: `fixtures/ansi/git-diff.txt` on
       standard input, in the harness, shows the fixture's words in the
       fixture's colours (the screen model's cell colours), with and
       without `-R`; at the command level `doc.open path=-` of the
       fixture gives `line` blocks whose spans carry `style` and no
       `token.*` class, and no highlighting job is started.
-- [ ] With standard output not a terminal, `codeless FILE` writes the
+- [x] With standard output not a terminal, `codeless FILE` writes the
       plain rendering and exits 0 (exists:
       `render.rs::a_piped_codeless_file_equals_render_at_the_inherited_width`);
       `codeless -F FILE` there writes the same.
-- [ ] `CODELESS=-R codeless run config.get name=view.raw_control` is
+- [x] `CODELESS=-R codeless run config.get name=view.raw_control` is
       `true` and no escape byte reaches the output (exists:
       `run.rs::raw_control_flag_does_not_let_an_escape_through`); the
       option's description no longer says "no effect on terminal
