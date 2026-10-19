@@ -8,8 +8,9 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -259,4 +260,107 @@ fn without_events_job_wait_reaches_the_dispatcher_which_never_waits() {
     assert_eq!(reply["error"]["code"], 1004, "{reply}");
     assert_eq!(reply["error"]["data"]["kind"], "job.no_connection");
     client.call(3, "job.cancel", json!({ "job": job }));
+}
+
+/// A server whose sink is the test's: `script(n, bus)` is called for
+/// the n-th `job.status` (from 0) and returns the `result` to answer
+/// with, after doing whatever to the bus it likes. The counter is the
+/// number of calls so far.
+fn scripted(
+    name: &str,
+    script: impl Fn(usize, &codeless_command::Bus) -> Value + Send + Sync + 'static,
+) -> (Server, PathBuf, codeless_command::Bus, Arc<AtomicUsize>) {
+    let dir = PathBuf::from("/tmp").join(format!("cl-job-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir(&dir).unwrap();
+    let bus = codeless_command::Bus::new();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let sink_bus = bus.clone();
+    let sink_calls = Arc::clone(&calls);
+    let sink = move |line: String, reply: Sender<String>| {
+        let request: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(request["method"], "job.status", "{line}");
+        let n = sink_calls.fetch_add(1, Ordering::SeqCst);
+        let result = script(n, &sink_bus);
+        let response = json!({"jsonrpc": "2.0", "id": request["id"], "result": result});
+        reply.send(response.to_string()).is_ok()
+    };
+    let server = Server::bind_with_events(&dir.join("s.sock"), sink, bus.clone()).unwrap();
+    (server, dir, bus, calls)
+}
+
+fn status(state: &str) -> Value {
+    match state {
+        "done" => json!({"job": "target", "state": "done", "result": 42}),
+        _ => json!({"job": "target", "state": state}),
+    }
+}
+
+/// The review's order: the first status is answered `running` only
+/// after more events than a queue holds, and the target's, were
+/// published.
+fn burst_then_running(n: usize, bus: &codeless_command::Bus) -> Value {
+    if n > 0 {
+        return status("done");
+    }
+    for i in 0..codeless_command::MAX_QUEUED_EVENTS {
+        bus.publish(
+            "job.finished",
+            json!({"job": format!("other{i}"), "state": "done"}),
+        );
+    }
+    bus.publish("job.finished", status("done"));
+    status("running")
+}
+
+#[test]
+fn job_wait_asks_again_when_the_targets_event_was_dropped() {
+    let (server, dir, _bus, calls) = scripted("dropped", burst_then_running);
+    let mut client = Client::connect(server.path());
+    let reply = client.call(1, "job.wait", json!({"job": "target", "timeout_ms": 2000}));
+    assert_eq!(reply["result"], 42, "{reply}");
+    assert!(calls.load(Ordering::SeqCst) >= 2);
+    drop(server);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn job_wait_without_timeout_asks_again_when_the_targets_event_was_dropped() {
+    let (server, dir, _bus, _calls) = scripted("dropped-forever", burst_then_running);
+    let mut client = Client::connect(server.path());
+    let reply = client.call(1, "job.wait", json!({"job": "target"}));
+    assert_eq!(reply["result"], 42, "{reply}");
+    drop(server);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn an_event_after_a_gap_makes_the_wait_ask_again() {
+    let (server, dir, bus, _calls) = scripted("gap", burst_then_running);
+    let mut client = Client::connect(server.path());
+    client.send(1, "job.wait", json!({"job": "target"}));
+    // One more unrelated event, after the gap; published until the
+    // waiter has drained its queue and the event is kept.
+    let give_up = Instant::now() + Duration::from_secs(10);
+    while client.pending() && Instant::now() < give_up {
+        bus.publish("job.finished", json!({"job": "unrelated", "state": "done"}));
+        thread::yield_now();
+    }
+    let reply = client.next();
+    assert_eq!(reply["result"], 42, "{reply}");
+    drop(server);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_job_finishing_after_several_quiet_slices_is_answered() {
+    let (server, dir, _bus, calls) = scripted("slices", |n, _| {
+        status(if n < 4 { "running" } else { "done" })
+    });
+    let mut client = Client::connect(server.path());
+    let reply = client.call(1, "job.wait", json!({"job": "target"}));
+    assert_eq!(reply["result"], 42, "{reply}");
+    assert_eq!(calls.load(Ordering::SeqCst), 5);
+    drop(server);
+    let _ = fs::remove_dir_all(dir);
 }

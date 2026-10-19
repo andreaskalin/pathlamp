@@ -181,3 +181,30 @@ fn outcome(status: &Value) -> Option<Outcome> {
         _ => None,
     }
 }
+
+/// Whether `seq` follows `previous` with events missing in between. The
+/// first event received sets the baseline.
+fn gap(_previous: Option<u64>, _seq: u64) -> bool {
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gap;
+
+    #[test]
+    fn the_first_event_sets_the_baseline() {
+        assert!(!gap(None, 17));
+    }
+
+    #[test]
+    fn the_next_seq_is_no_gap() {
+        assert!(!gap(Some(5), 6));
+    }
+
+    #[test]
+    fn a_skipped_seq_is_a_gap() {
+        assert!(gap(Some(5), 7));
+        assert!(gap(Some(5), 1030));
+    }
+}
