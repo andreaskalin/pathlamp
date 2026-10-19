@@ -132,7 +132,10 @@ so that a search on a large repository never makes codeless painful to use.
   worker's thread end is seen through a thread-local guard the job
   waker installs on the worker thread, dropped when the thread ends,
   so nothing sleeps. Progress of a cancelled job is never published
-  (`Jobs` drops it when collected).
+  (`Jobs` drops it when collected); `job.cancel` collects first, so a
+  batch reported before it may be published during the call, and the
+  test checks that nothing follows the cancelled `search.finished`.
+  `cargo xtask stress` passed 10 of 10 pinned to one CPU.
 * **From tree-search's review.** The progress queued while nobody
   collects is bounded by the cap now that the engine stops at it (each
   report holds at least one match). Not handled: a large text file is
