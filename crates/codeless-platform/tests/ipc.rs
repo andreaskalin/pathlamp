@@ -6,10 +6,15 @@
 //! it execs, which makes a just-dropped listener look live.
 #![cfg(unix)]
 
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::path::PathBuf;
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Barrier, mpsc};
+use std::thread;
+use std::time::Duration;
 
 use codeless_platform::ipc::{Listener, Stream, max_path_len};
 
@@ -125,5 +130,171 @@ fn dropping_a_listener_leaves_a_socket_that_replaced_its_file() {
     assert!(path.exists());
     drop(new);
     assert!(!path.exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+/// Device and inode of the file at `path`.
+fn identity(path: &Path) -> (u64, u64) {
+    let metadata = fs::symlink_metadata(path).unwrap();
+    (metadata.dev(), metadata.ino())
+}
+
+/// A socket file nobody listens on: a listener that went away without
+/// cleaning up.
+fn make_stale(path: &Path) {
+    drop(UnixListener::bind(path).unwrap());
+    assert!(path.exists());
+}
+
+/// How long a `bind` waiting for the lock is given to show that it does
+/// not return. A `bind` that does not wait returns in far less.
+const STILL_WAITING: Duration = Duration::from_millis(300);
+
+/// How long a `bind` is given to return once nothing holds it up.
+const RETURNS: Duration = Duration::from_secs(20);
+
+#[test]
+fn a_bind_waits_for_the_lock_and_then_finds_the_socket_that_replaced_the_stale_one() {
+    let dir = scratch("lock");
+    let path = dir.join("s.sock");
+    make_stale(&path);
+
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(dir.join(".lock"))
+        .unwrap();
+    // SAFETY: flock on a file descriptor this test owns and keeps open.
+    assert_eq!(unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) }, 0);
+
+    let (done, result) = mpsc::channel();
+    let starter = {
+        let path = path.clone();
+        thread::spawn(move || {
+            let bound = Listener::bind(&path);
+            done.send(bound.map(drop)).unwrap();
+        })
+    };
+    match result.recv_timeout(STILL_WAITING) {
+        Err(mpsc::RecvTimeoutError::Timeout) => {}
+        other => panic!("bind returned while the lock was held: {other:?}"),
+    }
+
+    // Another starter, holding the lock, replaces the stale file.
+    fs::remove_file(&path).unwrap();
+    let ours = UnixListener::bind(&path).unwrap();
+    let before = identity(&path);
+    // SAFETY: as above.
+    assert_eq!(unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_UN) }, 0);
+
+    let bound = result
+        .recv_timeout(RETURNS)
+        .expect("bind returns once the lock is released");
+    starter.join().unwrap();
+    assert_eq!(
+        bound.err().map(|e| e.kind()),
+        Some(io::ErrorKind::AddrInUse)
+    );
+    assert_eq!(identity(&path), before, "our socket is untouched");
+    drop(ours);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+/// Starters per round, and rounds. The race this guards against showed
+/// up within a few rounds; enough rounds make it show up in every run.
+const STARTERS: usize = 16;
+const ROUNDS: usize = 200;
+
+#[test]
+fn of_many_starters_from_a_stale_socket_exactly_one_binds_and_the_others_are_told_it_is_in_use() {
+    let dir = scratch("many");
+    let path = dir.join("s.sock");
+    for round in 0..ROUNDS {
+        make_stale(&path);
+        let barrier = Arc::new(Barrier::new(STARTERS));
+        let starters: Vec<_> = (0..STARTERS)
+            .map(|_| {
+                let barrier = Arc::clone(&barrier);
+                let path = path.clone();
+                thread::spawn(move || {
+                    barrier.wait();
+                    Listener::bind(&path)
+                })
+            })
+            .collect();
+        let results: Vec<_> = starters.into_iter().map(|t| t.join().unwrap()).collect();
+        let mut bound = Vec::new();
+        let mut refused = Vec::new();
+        for result in results {
+            match result {
+                Ok(listener) => bound.push(listener),
+                Err(error) => refused.push(error),
+            }
+        }
+        assert_eq!(
+            bound.len(),
+            1,
+            "round {round}: {} bound, not one",
+            bound.len()
+        );
+        for error in &refused {
+            assert_eq!(
+                error.kind(),
+                io::ErrorKind::AddrInUse,
+                "round {round}: {error}"
+            );
+        }
+        let _client = Stream::connect(&path).unwrap();
+        bound[0].accept().unwrap();
+        drop(bound);
+        assert!(
+            !path.exists(),
+            "round {round}: the listener removed its socket"
+        );
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_socket_that_cannot_be_probed_for_another_reason_than_refusal_is_left_alone() {
+    // SAFETY: geteuid has no preconditions.
+    if unsafe { libc::geteuid() } == 0 {
+        eprintln!("skipped: running as root, where a mode 0000 socket can still be connected to");
+        return;
+    }
+    let dir = scratch("denied");
+    let path = dir.join("s.sock");
+    let live = Listener::bind(&path).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    let before = identity(&path);
+
+    let error = Listener::bind(&path).err();
+    let after = fs::symlink_metadata(&path).map(|m| (m.dev(), m.ino()));
+    assert_eq!(
+        error.map(|e| e.kind()),
+        Some(io::ErrorKind::PermissionDenied)
+    );
+    assert_eq!(after.ok(), Some(before), "the file is left alone");
+
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let _client = Stream::connect(&path).unwrap();
+    live.accept().unwrap();
+    drop(live);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_lock_file_has_mode_0600_and_stays_when_a_listener_is_dropped() {
+    let dir = scratch("lockfile");
+    let path = dir.join("s.sock");
+    let lock = dir.join(".lock");
+    drop(Listener::bind(&path).unwrap());
+    assert!(!path.exists(), "dropping the listener removes the socket");
+    let metadata = fs::symlink_metadata(&lock).expect("the lock file is there");
+    assert!(metadata.is_file());
+    assert_eq!(metadata.mode() & 0o777, 0o600);
     fs::remove_dir_all(dir).unwrap();
 }

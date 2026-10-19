@@ -145,11 +145,15 @@ mod imp {
                         format!("{} exists and is not a socket", path.display()),
                     ));
                 }
-                if UnixStream::connect(path).is_ok() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::AddrInUse,
-                        format!("a server already listens at {}", path.display()),
-                    ));
+                match UnixStream::connect(path) {
+                    Ok(_) => {
+                        return Err(io::Error::new(
+                            io::ErrorKind::AddrInUse,
+                            format!("a server already listens at {}", path.display()),
+                        ));
+                    }
+                    Err(error) if !probe_means_stale(error.kind()) => return Err(error),
+                    Err(_) => {}
                 }
                 fs::remove_file(path)?;
             }
@@ -168,6 +172,14 @@ mod imp {
                 let _ = fs::remove_file(path);
             }
         }
+    }
+
+    /// Whether a failed probe of an existing socket file means that
+    /// nobody listens there: refused (stale, so the file is replaced)
+    /// or not found (gone since it was seen, so the bind proceeds).
+    /// Any other failure leaves the file alone.
+    fn probe_means_stale(_kind: io::ErrorKind) -> bool {
+        true
     }
 
     pub struct Stream(UnixStream);
@@ -199,6 +211,28 @@ mod imp {
 
         pub fn flush(&mut self) -> io::Result<()> {
             self.0.flush()
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::probe_means_stale;
+        use std::io::ErrorKind;
+
+        #[test]
+        fn only_a_refused_or_vanished_socket_counts_as_stale() {
+            assert!(probe_means_stale(ErrorKind::ConnectionRefused));
+            assert!(probe_means_stale(ErrorKind::NotFound));
+            for kind in [
+                ErrorKind::PermissionDenied,
+                ErrorKind::WouldBlock,
+                ErrorKind::Interrupted,
+                ErrorKind::TimedOut,
+                ErrorKind::ConnectionReset,
+                ErrorKind::Other,
+            ] {
+                assert!(!probe_means_stale(kind), "{kind:?} is not stale");
+            }
         }
     }
 }
