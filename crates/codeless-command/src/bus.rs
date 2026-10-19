@@ -11,7 +11,10 @@
 //! `seq` starts at [`FIRST_SEQ`] and increases by exactly one per
 //! published event, whether or not anyone subscribes. Delivery is to
 //! every subscriber whose pattern matches, in subscription order, over
-//! a channel bounded to [`MAX_QUEUED_EVENTS`]; a subscriber whose
+//! a channel bounded to [`MAX_QUEUED_EVENTS`]. A subscription taken out
+//! with [`Bus::subscribe_with_handle`] is removed at once by
+//! [`Bus::unsubscribe`], which drops its sender, so its receiver ends
+//! without waiting for an event; besides that, a subscriber whose
 //! receiver was dropped is forgotten on the next publish. There is no
 //! back-pressure: while a subscriber's queue is full its further events
 //! are dropped (the newest, so the queue keeps the oldest unread ones),
@@ -55,12 +58,15 @@ impl Queue {
 }
 
 struct Subscriber {
+    id: SubscriptionId,
     pattern: String,
     queue: Queue,
 }
 
 struct Inner {
     next_seq: u64,
+    /// The id the next subscription gets; ids are never reused.
+    next_id: u64,
     subscribers: Vec<Subscriber>,
 }
 
@@ -81,6 +87,7 @@ impl Default for Bus {
         Bus {
             inner: Arc::new(Mutex::new(Inner {
                 next_seq: FIRST_SEQ,
+                next_id: 0,
                 subscribers: Vec::new(),
             })),
         }
@@ -122,27 +129,25 @@ impl Bus {
     /// [`MAX_QUEUED_EVENTS`] are queued; further ones are dropped while
     /// the queue is full.
     pub fn subscribe(&self, pattern: &str) -> Receiver<Event> {
-        let (sender, receiver) = sync_channel(MAX_QUEUED_EVENTS);
-        self.add(pattern, Queue::Bounded(sender));
-        receiver
+        self.subscribe_with_handle(pattern).0
     }
 
     /// Like [`subscribe`](Bus::subscribe), and also returns the id that
     /// [`unsubscribe`](Bus::unsubscribe) takes the subscription out by.
-    ///
-    /// Stub of the red step (story "Unsubscribed event forwarders end"):
-    /// the id names nothing yet.
+    /// Every subscription has an id of its own, also two of one pattern.
     pub fn subscribe_with_handle(&self, pattern: &str) -> (Receiver<Event>, SubscriptionId) {
-        (self.subscribe(pattern), SubscriptionId(0))
+        let (sender, receiver) = sync_channel(MAX_QUEUED_EVENTS);
+        let id = self.add(pattern, Queue::Bounded(sender));
+        (receiver, id)
     }
 
     /// Takes the subscription `id` out at once, without waiting for a
     /// publish: its sender is dropped, so its receiver yields the events
     /// already queued and then reports the channel closed. An id already
     /// taken out is ignored.
-    ///
-    /// Stub of the red step: does nothing yet.
-    pub fn unsubscribe(&self, _id: SubscriptionId) {}
+    pub fn unsubscribe(&self, id: SubscriptionId) {
+        self.lock().subscribers.retain(|s| s.id != id);
+    }
 
     /// Like [`subscribe`](Bus::subscribe), but the queue has no bound.
     ///
@@ -158,11 +163,16 @@ impl Bus {
         receiver
     }
 
-    fn add(&self, pattern: &str, queue: Queue) {
-        self.lock().subscribers.push(Subscriber {
+    fn add(&self, pattern: &str, queue: Queue) -> SubscriptionId {
+        let mut inner = self.lock();
+        let id = SubscriptionId(inner.next_id);
+        inner.next_id += 1;
+        inner.subscribers.push(Subscriber {
+            id,
             pattern: pattern.to_string(),
             queue,
         });
+        id
     }
 }
 

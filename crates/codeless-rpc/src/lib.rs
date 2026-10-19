@@ -32,7 +32,7 @@
 //!
 //! The bus is passed in by the binary: this crate depends on
 //! `codeless-command` (which owns [`Bus`]) but not on the core. A
-//! subscription is one [`Bus::subscribe`] receiver per pattern, drained
+//! subscription is one [`Bus::subscribe_with_handle`] receiver per pattern, drained
 //! by a forwarder thread of the connection that writes `event`
 //! notifications. The bus queues at most
 //! [`MAX_QUEUED_EVENTS`](codeless_command::MAX_QUEUED_EVENTS) events per
@@ -44,9 +44,14 @@
 //! order is not promised; clients use a dedicated connection for events
 //! (`docs/command-api.md`, Events). A pattern subscribed twice counts
 //! once; two different patterns that both match an event deliver it
-//! twice. A forwarder ends when its subscription is dropped or the
-//! connection closes, and the bus forgets its sender on the next
-//! matching publish.
+//! twice. A forwarder ends when its pattern is unsubscribed or the
+//! connection closes: the connection takes the subscription out of the
+//! bus, which drops its sender, so the forwarder's receiver reports the
+//! channel closed and the thread returns without waiting for an event.
+//! The connection then joins it, after releasing the writer lock (a
+//! forwarder with an event in hand waits for that lock), so once
+//! `events.unsubscribe` has replied, or the connection has ended, the
+//! thread is gone.
 
 pub mod client;
 pub mod lines;
@@ -61,7 +66,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use codeless_command::{Bus, Error as CommandError, MAX_REQUEST_LINE};
+use codeless_command::{Bus, Error as CommandError, MAX_REQUEST_LINE, SubscriptionId};
 use codeless_platform::dirs;
 use codeless_platform::ipc::{self, Listener, Stream};
 
@@ -412,8 +417,18 @@ fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>, stop: &AtomicBool) -
 struct Events {
     bus: Bus,
     writer: Writer,
-    /// The subscribed patterns, each with the flag its forwarder checks.
-    active: Vec<(String, Arc<AtomicBool>)>,
+    /// The subscribed patterns, one forwarder each.
+    active: Vec<Forwarder>,
+}
+
+/// The thread that writes one pattern's events to the connection.
+struct Forwarder {
+    pattern: String,
+    /// Its subscription on the bus; taking it out ends the thread.
+    subscription: SubscriptionId,
+    /// Checked under the writer lock before each write.
+    live: Arc<AtomicBool>,
+    thread: JoinHandle<()>,
 }
 
 impl Drop for Events {
@@ -459,14 +474,14 @@ impl Events {
             CommandError::invalid_params("events.invalid_params", "`patterns` is required")
         })?;
         for pattern in patterns {
-            if self.active.iter().any(|(p, _)| *p == pattern) {
+            if self.active.iter().any(|f| f.pattern == pattern) {
                 continue;
             }
-            let receiver = self.bus.subscribe(&pattern);
+            let (receiver, subscription) = self.bus.subscribe_with_handle(&pattern);
             let live = Arc::new(AtomicBool::new(true));
             let writer = Arc::clone(&self.writer);
             let flag = Arc::clone(&live);
-            thread::spawn(move || {
+            let thread = thread::spawn(move || {
                 while let Ok(event) = receiver.recv() {
                     let notification = serde_json::json!({
                         "jsonrpc": "2.0",
@@ -483,7 +498,12 @@ impl Events {
                     }
                 }
             });
-            self.active.push((pattern, live));
+            self.active.push(Forwarder {
+                pattern,
+                subscription,
+                live,
+                thread,
+            });
         }
         Ok(())
     }
@@ -496,17 +516,27 @@ impl Events {
         Ok(())
     }
 
-    /// Ends the subscriptions whose pattern satisfies `which`. Under the
-    /// writer lock, so a forwarder mid-write finishes first.
+    /// Ends the subscriptions whose pattern satisfies `which`, and waits
+    /// for their forwarders to end. The flags are cleared and the bus
+    /// subscriptions taken out under the writer lock, so a forwarder
+    /// mid-write finishes first and none writes afterwards; the threads
+    /// are joined once the lock is released, since a forwarder with an
+    /// event in hand waits for it.
     fn stop(&mut self, which: impl Fn(&str) -> bool) {
-        let _writing = lock(&self.writer);
-        self.active.retain(|(pattern, live)| {
-            let stop = which(pattern);
-            if stop {
-                live.store(false, Ordering::SeqCst);
+        let (stopped, kept): (Vec<Forwarder>, Vec<Forwarder>) = std::mem::take(&mut self.active)
+            .into_iter()
+            .partition(|f| which(&f.pattern));
+        self.active = kept;
+        {
+            let _writing = lock(&self.writer);
+            for forwarder in &stopped {
+                forwarder.live.store(false, Ordering::SeqCst);
+                self.bus.unsubscribe(forwarder.subscription);
             }
-            !stop
-        });
+        }
+        for forwarder in stopped {
+            let _ = forwarder.thread.join();
+        }
     }
 }
 

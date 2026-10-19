@@ -131,3 +131,23 @@ had been 2**. Publishing the pattern afterwards released them all.
   `codeless_platform::host::thread_count` (recommended) or a
   Linux-only test file. The test writer needs the answer before the
   red commit; the default stands unless told otherwise.
+
+## As built
+
+* `Bus::subscribe_with_handle` returns the receiver and a
+  `SubscriptionId`; every subscription gets the next id of a counter
+  in the bus, so ids are never reused, also for one pattern.
+  `Bus::subscribe` is now `subscribe_with_handle` without the id.
+  `Bus::unsubscribe` removes the subscriber with that id under the bus
+  lock, dropping its sender; an unknown id matches nothing.
+* `Events` keeps a `Forwarder` per pattern: the pattern, its
+  `SubscriptionId`, the flag and the thread's `JoinHandle`.
+  `Events::stop` (used by `events.unsubscribe` and by `Drop for
+  Events`) takes the stopped forwarders out of the list, clears their
+  flags and unsubscribes them on the bus under the writer lock, then
+  releases the lock and joins the threads. Lock order is writer, then
+  bus; no thread takes them the other way round (a forwarder holds only
+  the writer lock, `publish` only the bus lock and never blocks).
+* The flag is still checked under the writer lock before each write,
+  so a forwarder that had an event in hand when `stop` ran writes
+  nothing for it.
