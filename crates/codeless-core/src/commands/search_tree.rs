@@ -12,8 +12,9 @@
 //! are another state slot; it queues the progress it is given, and
 //! [`grow`], which the session runs after it has collected jobs, lets
 //! each queued batch into the entries held, rebuilds the `results`
-//! document and puts it in place with `Open::reload`, one revision
-//! higher per batch. So the blocks are in place before any client that
+//! document once and puts it in place with `Open::reload`, one revision
+//! higher for what it collected: building a document per batch held
+//! them all at once. So the blocks are in place before any client that
 //! heard `search.progressed` can ask for them. No `doc.reloaded` is
 //! published for that.
 
@@ -232,9 +233,9 @@ impl Growth {
 struct Growing(Option<Growth>);
 
 /// Lets what the hook of the search has queued into the document, which
-/// is put in place one revision higher for each batch; once the search
-/// has finished `capped`, one revision more ends it with the notice.
-/// Nothing when the document is no longer open.
+/// is rebuilt once and put in place one revision higher, however many
+/// batches were queued; once the search has finished `capped`, the
+/// notice ends it. Nothing when the document is no longer open.
 pub(crate) fn grow(registry: &mut Registry) {
     let finished = registry
         .state::<Growing>()
@@ -250,24 +251,20 @@ pub(crate) fn grow(registry: &mut Registry) {
         return;
     };
     let queued = std::mem::take(&mut *growth.queue.lock().unwrap_or_else(|e| e.into_inner()));
-    let mut documents: Vec<_> = queued
-        .iter()
-        .map(|progress| {
-            growth.take(progress);
-            growth.document()
-        })
-        .collect();
+    for progress in &queued {
+        growth.take(progress);
+    }
+    let mut changed = !queued.is_empty();
     if let Some(status) = finished {
         growth.job = None;
         if status.result.is_some_and(|result| result["capped"] == true) {
             growth.capped = true;
-            documents.push(growth.document());
+            changed = true;
         }
     }
-    if let Some(open) = registry.state_mut::<Open>() {
-        for document in documents {
-            open.reload(document, &[], &[]);
-        }
+    let document = changed.then(|| growth.document());
+    if let (Some(document), Some(open)) = (document, registry.state_mut::<Open>()) {
+        open.reload(document, &[], &[]);
     }
 }
 
@@ -698,7 +695,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              as they are found, grouped by file: a line with the file's \
              path, a link to the file, then a line `  <line>: <text>` per \
              match, a link to its line and column, so that the document \
-             grows in place, one revision higher per batch, with no \
+             grows in place, one revision higher each time batches are \
+             collected, with no \
              `doc.reloaded`. The search stops at the first matching line \
              beyond `search.result_cap` (default 5 000), and a last line \
              without a link says `not listed: more than <cap> matches`. \
