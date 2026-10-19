@@ -204,6 +204,19 @@ fn unsubscribe_with_patterns_narrows_the_stream() {
 }
 
 #[test]
+fn a_pattern_unsubscribed_and_subscribed_again_forwards_the_next_event_once() {
+    let fx = Fixture::new("again");
+    let mut sub = fx.client();
+    sub.subscribe(json!(["a.*"]));
+    let reply = sub.call(2, "events.unsubscribe", json!({"patterns": ["a.*"]}));
+    assert_eq!(reply["result"], json!({}), "{reply}");
+    sub.subscribe(json!(["a.*"]));
+    fx.bus.publish("a.b", json!({}));
+    assert_eq!(sub.next()["params"]["name"], "a.b");
+    assert!(sub.silent());
+}
+
+#[test]
 fn closing_the_subscriber_does_not_trouble_the_server() {
     let fx = Fixture::new("closed");
     let mut sub = fx.client();
