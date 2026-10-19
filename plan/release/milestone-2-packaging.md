@@ -47,8 +47,9 @@ before the release; moved from the backlog):
 
 The three of 2026-10-19 are concurrency bugs an external review found
 and reproduced with a stress program; none leads to a crash (the
-review found no path to a SIGSEGV; those were the processor, see
-[Test binaries that crash](milestone-2-packaging/test-crashes.md)).
+review found no path to a SIGSEGV; the crashes are most likely a
+faulty processor core, not proven by Intel's diagnostic tool or OCCT,
+see [Test binaries that crash](milestone-2-packaging/test-crashes.md)).
 Socket start and event forwarders are split roles and can run beside
 each other; `job.wait` comes after event forwarders, since both edit
 codeless-rpc.
