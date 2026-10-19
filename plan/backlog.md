@@ -233,3 +233,12 @@ From an external review (Codex, 2026-10-06).
   while `doc.blocks path=` takes a document id (found by search 2's
   results-document, 2026-10-18). A small fix: resolve an open
   document's id before the disk.
+* **`job.wait` asks less often.** Since 2026-10-19 (job-wait-status)
+  a waiting `job.wait` asks `job.status` again at every `STOP_CHECK`
+  slice, 50 ms, so about 20 cheap dispatches a second per waiter while
+  a job runs. A separate, slower interval (half a second) for the
+  re-ask, keeping 50 ms for the stop check, would do. Small.
+* **`session.info` names the process id**, not the `--session` name
+  (`"name": "3473214"` for `--session t1`), seen by socket-start's
+  test writer on 2026-10-19. Check what the signature promises; a
+  small fix or a doc correction.
