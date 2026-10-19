@@ -311,3 +311,102 @@ fn quit_if_one_screen_is_no_longer_marked_not_in_effect() {
     let text = description(&dir, "term.quit_if_one_screen");
     assert!(!text.contains("Not yet in effect"), "{text}");
 }
+
+// Coloured input (P58) in the viewer, with and without `-R`: `-R` is
+// accepted and changes nothing, since coloured input is coloured
+// whatever it says.
+
+fn git_diff() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ansi/git-diff.txt")
+}
+
+/// The cell colour of the first character of `text` on the screen the
+/// bytes in `output` draw, and whether it is bold.
+fn style_of(output: &[u8], text: &str) -> (vt100::Color, bool) {
+    let mut parser = vt100::Parser::new(SIZE.rows, SIZE.cols, 0);
+    parser.process(output);
+    let screen = parser.screen();
+    for row in 0..SIZE.rows {
+        let line = screen.contents_between(row, 0, row, SIZE.cols);
+        if let Some(col) = line.find(text) {
+            let col = u16::try_from(line[..col].chars().count()).unwrap();
+            let cell = screen.cell(row, col).unwrap();
+            return (cell.fgcolor(), cell.bold());
+        }
+    }
+    panic!("`{text}` is not on the screen:\n{}", screen.contents());
+}
+
+#[test]
+fn coloured_input_in_the_viewer_shows_the_fixtures_words_in_its_colours() {
+    for flags in ["", "-R"] {
+        let line = format!(
+            "cat '{}' | exec '{}' --no-query {flags}",
+            git_diff().display(),
+            env!("CARGO_BIN_EXE_codeless"),
+        );
+        let harness = Harness::spawn(
+            Path::new("/bin/sh"),
+            &["-c", &line],
+            SIZE,
+            Options {
+                no_query: false,
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        harness
+            .wait_for(
+                |screen| screen.contains("println!(\"hello, {name}\");"),
+                TIMEOUT,
+            )
+            .unwrap();
+        let output = harness.output();
+        let default = vt100::Color::Default;
+        let (header, header_bold) = style_of(&output, "diff --git");
+        let (hunk, _) = style_of(&output, "@@ -1,7");
+        let (removed, _) = style_of(&output, "-fn greet()");
+        let (also_removed, _) = style_of(&output, "-    println");
+        let (added, _) = style_of(&output, "fn greet(name");
+        assert!(header_bold, "{flags}: the header is bold");
+        assert_eq!(header, default, "{flags}: the header has no colour");
+        assert_ne!(removed, default, "{flags}: removed lines are coloured");
+        assert_eq!(removed, also_removed, "{flags}");
+        assert_ne!(added, default, "{flags}");
+        assert_ne!(added, removed, "{flags}: added and removed differ");
+        assert_ne!(hunk, default, "{flags}");
+        assert_ne!(hunk, removed, "{flags}");
+        harness.send_keys("q").unwrap();
+        assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+    }
+}
+
+#[test]
+fn coloured_input_parses_to_styled_lines_with_no_token_classes() {
+    let dir = scratch("colour-parse");
+    for flags in [&[][..], &["-R"]] {
+        let mut args = flags.to_vec();
+        args.extend(["run", "doc.parse", "path=-"]);
+        let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+            .args(&args)
+            .env("HOME", &dir)
+            .env("XDG_CONFIG_HOME", dir.join("xdg"))
+            .env_remove("CODELESS")
+            .stdin(fs::File::open(git_diff()).unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{flags:?}: {output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        let result: Value = serde_json::from_str(&text).unwrap();
+        let blocks = result["document"]["blocks"].as_array().unwrap();
+        assert!(blocks.iter().all(|block| block["kind"] == "line"));
+        assert!(
+            blocks
+                .iter()
+                .flat_map(|block| block["spans"].as_array().unwrap())
+                .any(|span| span["style"]["fg"] == "red"),
+            "{flags:?}"
+        );
+        assert!(!text.contains("token."), "{flags:?}: {text}");
+    }
+}
