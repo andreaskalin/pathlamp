@@ -353,7 +353,7 @@ fn peak_of_a_search(files: usize, matches: usize, cap: Option<u64>) -> (usize, V
 const MIB: usize = 1 << 20;
 
 /// What a search may hold of the generated tree with every one of its
-/// 10 000 matches listed. Measured on 2026-10-19: 66 MiB, nearly all of
+/// 10 000 matches listed. Measured on 2026-10-19: 68 MiB, nearly all of
 /// it the results document (about 2 KiB a line) while it is rebuilt
 /// beside the one it replaces; a walk without a match holds 300 KiB.
 const CEILING: usize = 96 * MIB;
