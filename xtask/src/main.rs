@@ -1,8 +1,8 @@
 //! Developer tasks. `cargo xtask ci` runs every quality gate.
 //! `cargo xtask stress` repeats the timing-sensitive tests pinned to one
 //! CPU, where races that a fast machine always wins show up.
-//! `cargo xtask bench` runs the search budget tests and prints what they
-//! measured.
+//! `cargo xtask bench` runs the search budget tests and, on a release
+//! build, the start-up budget tests, and prints what they measured.
 
 mod container;
 mod fixtures;
@@ -20,7 +20,7 @@ const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|publish-meta
      [--bin <codeless>] [--script-timeout <secs>]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--root <dir>]\n       \
      xtask bench [--target <triple>] [--root <dir>]\n       \
-     xtask gen-large --bytes <N> [--out <path>]\n       \
+     xtask gen-large --bytes <N> [--kind <text|markdown|rust>] [--out <path>]\n       \
      xtask red <range> [--allow-none]\n       \
      xtask publish-check [--metadata-only] [--root <dir>]\n       \
      xtask ci-container [--engine <podman|docker>] [--fresh] [JOB...]";
@@ -280,13 +280,26 @@ struct BenchStep {
 /// tests generate a tree of 10 000 files and search it, and print the
 /// time to the first batch and the peak memory; they fail above their
 /// bounds (1 s, a memory ceiling, 200 ms to release a cancelled worker).
-const BENCH_STEPS: [BenchStep; 1] = [BenchStep {
-    package: "codeless-core",
-    test: "search_budget",
-    prefix: "search.tree: ",
-    release: false,
-    env: &[],
-}];
+/// `codeless`'s start-up budget tests generate files of an ordinary size
+/// and one of 2 MiB, and print the conditions and the time to the
+/// viewer's first frame of each; on the release build they fail above
+/// 200 ms (the target is 50 ms; in `ci`'s debug build, 2 s).
+const BENCH_STEPS: [BenchStep; 2] = [
+    BenchStep {
+        package: "codeless-core",
+        test: "search_budget",
+        prefix: "search.tree: ",
+        release: false,
+        env: &[],
+    },
+    BenchStep {
+        package: "codeless",
+        test: "startup_budget",
+        prefix: "codeless: ",
+        release: true,
+        env: &[("CODELESS_BENCH_FIRST_FRAME_MS", "200")],
+    },
+];
 
 /// Runs each of [`BENCH_STEPS`] and prints what it measured.
 fn bench(options: &Options) -> Result<(), String> {

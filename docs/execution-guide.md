@@ -107,6 +107,17 @@ environment (`TERM`, `COLORTERM`, `LANG=C.UTF-8`, `TZ=UTC`, `HOME` in a
 temp directory), `--no-query`, wait for a screen predicate and never
 sleep, no wall-clock content in the UI.
 
+Budgets: a test that times something asserts a bound loose enough for
+a debug build on a loaded machine, and runs in `cargo xtask ci` like
+any other. `cargo xtask bench` runs those tests on their own and
+prints what they measured: the search budget
+(`crates/codeless-core/tests/search_budget.rs`), then the start-up
+budget (`crates/codeless/tests/startup_budget.rs`) on a release build,
+where its bound is 200 ms (`CODELESS_BENCH_FIRST_FRAME_MS`), with the
+conditions it ran under. The targets are measured, not asserted.
+`cargo xtask gen-large --kind markdown|rust --bytes 102400` writes the
+start-up budget's files for a look by hand.
+
 ## Rules
 
 * **8 points is a hard story ceiling.** If a story proves larger during
