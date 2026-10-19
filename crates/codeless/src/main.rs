@@ -72,26 +72,22 @@ struct Cli {
     /// Mouse reporting in the viewer: auto or never (`term.mouse`)
     #[arg(long, value_name = "WHEN", value_enum, hide_possible_values = true)]
     mouse: Option<MouseWhen>,
-    /// Show line numbers (`view.line_numbers`)
+    /// Line numbers (`view.line_numbers`)
     #[arg(short = 'N', global = true)]
     line_numbers: bool,
-    /// Do not wrap long lines (`view.wrap`); not yet in effect
+    /// Chop long lines (`view.wrap`); not in effect yet
     #[arg(short = 'S', global = true)]
     chop: bool,
-    /// Ignore case in searches unless the pattern has an upper-case
-    /// letter (`search.case`); not yet in effect
+    /// Smart-case search (`search.case`); not in effect yet
     #[arg(short = 'i', global = true)]
     smart_case: bool,
-    /// Accepted for `less`; coloured input is shown in colour whatever
-    /// this is (`view.raw_control`)
+    /// Accepted for `less`, no change (`view.raw_control`)
     #[arg(short = 'R', global = true)]
     raw_control: bool,
-    /// Print the file and exit if it fits on one screen
-    /// (`term.quit_if_one_screen`)
+    /// Quit if one screen (`term.quit_if_one_screen`)
     #[arg(short = 'F', global = true)]
     quit_if_one_screen: bool,
-    /// Do not use the alternate screen (`term.alternate_screen`); not yet
-    /// in effect
+    /// No alternate screen (`term.alternate_screen`); not in effect yet
     #[arg(short = 'X', global = true)]
     no_alternate_screen: bool,
     /// Open no control socket.

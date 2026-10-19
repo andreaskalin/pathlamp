@@ -72,7 +72,7 @@ fn has_line(screen: &Screen, line: &str) -> bool {
 fn spawn_runs_the_real_codeless_binary_and_shows_its_help() {
     // Tall enough that the whole help text fits and its first line stays
     // on the screen as subcommands are added.
-    let size = Size { cols: 80, rows: 60 };
+    let size = Size { cols: 80, rows: 80 };
     let harness = Harness::spawn(codeless(), &["--help"], size, Options::default()).unwrap();
     // The help arrives in pieces: wait for the option checked too, or the
     // check races the child's output on a loaded machine.
