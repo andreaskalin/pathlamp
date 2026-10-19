@@ -278,3 +278,36 @@ fn f_on_a_file_that_cannot_be_read_reports_it() {
     let output = codeless(&dir, &[], &["-F", "/no/such/file.md"]);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
 }
+
+// The option descriptions say what is in effect.
+
+fn description(dir: &Path, name: &str) -> String {
+    let output = codeless(dir, &[], &["run", "config.list"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let list: Value = serde_json::from_slice(&output.stdout).unwrap();
+    list["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|option| option["name"] == name)
+        .unwrap_or_else(|| panic!("no option {name}"))["description"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn raw_control_says_coloured_input_is_shown_in_colour_whatever_it_is() {
+    let dir = scratch("describe-r");
+    let text = description(&dir, "view.raw_control");
+    assert!(!text.contains("no effect"), "{text}");
+    assert!(text.contains("coloured input"), "{text}");
+    assert!(text.contains("whatever"), "{text}");
+}
+
+#[test]
+fn quit_if_one_screen_is_no_longer_marked_not_in_effect() {
+    let dir = scratch("describe-f");
+    let text = description(&dir, "term.quit_if_one_screen");
+    assert!(!text.contains("Not yet in effect"), "{text}");
+}
