@@ -373,6 +373,37 @@ fn stream_prints_the_response_then_events_as_they_arrive() {
 }
 
 #[test]
+fn the_session_still_answers_after_streaming_clients_end_their_subscriptions() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    for _ in 0..5 {
+        let mut child = runtime
+            .codeless(&[
+                "ctl",
+                "--session",
+                "t1",
+                "--stream",
+                "events.subscribe",
+                r#"patterns=["never.published"]"#,
+            ])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        lines.read_line(&mut line).unwrap();
+        let response: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(response, json!({}), "{line}");
+        child.kill().unwrap();
+        child.wait().unwrap();
+    }
+    let info = runtime.ctl(&["--session", "t1", "session.info"]);
+    assert_eq!(info.status.code(), Some(0), "{}", stderr(&info));
+    let result: Value = serde_json::from_str(&stdout(&info)).unwrap();
+    assert!(result.is_object(), "{result}");
+}
+
+#[test]
 fn the_history_demo_runs_over_ctl() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
