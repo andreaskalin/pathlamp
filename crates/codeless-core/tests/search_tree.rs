@@ -94,6 +94,7 @@ fn search_tree_returns_a_handle_at_once_and_waiting_gives_the_final_result() {
                 {"path": "crates/b/main.rs", "matches": 1},
             ],
             "matches": 2,
+            "capped": false,
             "searched": 3,
         })
     );

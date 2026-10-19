@@ -463,12 +463,15 @@ fn walk(worker: &Worker, files: &Files, base: &Path, matcher: &Matcher) -> Searc
             *options,
             types.as_ref(),
             matcher,
+            usize::MAX,
             keep_going,
             |path, lines| progress.borrow_mut().file(relative(base, path), &lines),
         ),
-        Files::List(paths) => tree::search_list(paths, matcher, keep_going, |path, lines| {
-            progress.borrow_mut().file(relative(base, path), &lines);
-        }),
+        Files::List(paths) => {
+            tree::search_list(paths, matcher, usize::MAX, keep_going, |path, lines| {
+                progress.borrow_mut().file(relative(base, path), &lines);
+            })
+        }
     };
     let mut progress = progress.into_inner();
     progress.report();
