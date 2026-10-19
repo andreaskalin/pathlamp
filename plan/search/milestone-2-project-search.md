@@ -130,6 +130,6 @@ tree-search):
 * [x] [Search scopes](milestone-2-project-search/scopes.md) — 4 pts
 * [x] [Results as a document](milestone-2-project-search/results-document.md) — 5 pts
 * [x] [Search history](milestone-2-project-search/search-history.md) — 4 pts
-* [ ] [Search within budget](milestone-2-project-search/search-budget.md) — 5 pts
+* [x] [Search within budget](milestone-2-project-search/search-budget.md) — 5 pts
 
 Total: 24 pts

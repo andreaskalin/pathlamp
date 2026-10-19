@@ -150,20 +150,20 @@ so that a search on a large repository never makes codeless painful to use.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask bench` generates a 10 000-file tree, runs
+- [x] `cargo xtask bench` generates a 10 000-file tree, runs
       `search.tree` on it and prints the time from the call to the
       first `search.progressed` event as one line of its output; the
       test behind it fails above 1 s.
-- [ ] `search.tree` on a tree with more than 5 000 matches stops at
+- [x] `search.tree` on a tree with more than 5 000 matches stops at
       the cap: `result.capped` is `true`, `result.matches` is 5 000,
       `search.finished` carries that result, and the results document
       ends with the notice line; with `search.result_cap` set to 10,
       it stops at 10. The option refuses 0.
-- [ ] With a counting global allocator in the test binary, the peak
+- [x] With a counting global allocator in the test binary, the peak
       memory during a search of the generated tree, cap raised to
       cover every match, stays under a fixed ceiling, and ten times the
       matches per file does not raise the peak in proportion.
-- [ ] `job.cancel` during a search of the generated tree: within
+- [x] `job.cancel` during a search of the generated tree: within
       200 ms no further `search.progressed` of that job is published
       and the worker thread has ended; `job.status` is `cancelled` at
       once.
