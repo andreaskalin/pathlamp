@@ -1,13 +1,39 @@
-//! The name of this host.
+//! The name of this host, and how many threads this process runs.
 //!
-//! On Unix it is what `gethostname(2)` reports, which is what the
+//! On Unix the name is what `gethostname(2)` reports, which is what the
 //! `hostname` program prints. On Windows it is the `COMPUTERNAME`
 //! variable. Empty when the system does not say.
+//!
+//! The thread count is the number of entries of `/proc/self/task` on
+//! Linux; other systems have no portable equivalent and give `None`.
+//! Tests use it to show that threads end.
 
 /// The name of this host, as the operating system reports it; empty
 /// when it reports none.
 pub fn hostname() -> String {
     imp::hostname()
+}
+
+/// How many threads this process runs, as the operating system counts
+/// them; `None` where it cannot say (anywhere but Linux, or when
+/// `/proc` is not mounted).
+pub fn thread_count() -> Option<usize> {
+    threads::count()
+}
+
+#[cfg(target_os = "linux")]
+mod threads {
+    pub fn count() -> Option<usize> {
+        let entries = std::fs::read_dir("/proc/self/task").ok()?;
+        Some(entries.filter(Result::is_ok).count())
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+mod threads {
+    pub fn count() -> Option<usize> {
+        None
+    }
 }
 
 #[cfg(unix)]
