@@ -327,9 +327,10 @@ fn a_large_rust_file_shows_its_first_frame_before_its_highlighting_is_done() {
 }
 
 /// How long `codeless render --color=always` of the large file may run
-/// before it is stopped: a debug build takes half a minute, and once it
-/// has run this long it has taken longer than the first frame.
-const RENDER_LIMIT: Duration = Duration::from_secs(5);
+/// before it is stopped: a release build takes 3 to 6 s, a debug build
+/// half a minute, and once it has run this long it has taken longer
+/// than the first frame.
+const RENDER_LIMIT: Duration = Duration::from_secs(10);
 
 /// The time `codeless render --color=always` of `fixture` takes, and
 /// whether it was done within [`RENDER_LIMIT`]; if it was, its output
