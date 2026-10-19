@@ -216,3 +216,45 @@ accepted and inert, `-F` and `-F` on a pipe spelled out.
   on this story for `-X` on the command line.
 * **Model:** sonnet.
 * **Points:** 4.
+
+## As built
+
+* `crates/codeless/src/main.rs`: `-N -S -i -R -F -X` are global clap
+  short flags, split from clusters by clap, each pushed onto `set` as
+  the assignment `codeless_config::flag` gives its letter (after
+  `--set`, `--keys` and `--mouse`, so a flag wins). The help text of
+  each names its option; `-S`, `-i` and `-X` say "not yet in effect".
+  `view` calls `print_if_it_fits` on a terminal: with
+  `term.quit_if_one_screen` true and a file (not a directory, not `-`),
+  it lays the file out plain at the terminal's width; at most rows - 1
+  lines are printed through `print_rendered` (in colour as a terminal
+  gets under `--color=auto`) and the exit is 0, without
+  `lifecycle::enter`; otherwise, or if the file cannot be rendered, the
+  viewer runs (and reports an unreadable file as before). The plain
+  count comes first so a long file is not highlighted for nothing.
+* `crates/codeless-config`: `env::flag` is `pub`, re-exported as
+  `codeless_config::flag` (one line in `lib.rs`, beside the existing
+  `pub use`); the descriptions of `view.raw_control` and
+  `term.quit_if_one_screen` changed. `docs/configuration.md`: the flags
+  are command-line flags too, and the two table rows say what is in
+  effect. There is no generated option reference file in the tree;
+  `config.list` and `--help` are generated from the registry and clap.
+* Tests, `crates/codeless/tests/pager_flags.rs` (new): flags set their
+  options singly, clustered, after the command or a file, over
+  `CODELESS` and `--set`, and in `--help`; `-F` prints a file of 23
+  rendered lines with no mode set and no `1049`, runs the viewer at 24
+  and for a directory, by flag, `CODELESS=-F` and `--set`; the two
+  descriptions; coloured input in the viewer with and without `-R`
+  (cell colours from `vt100` over the harness's raw output, so the
+  harness is unchanged) and `doc.parse path=-` with no `token.` class.
+  `render.rs`: `-F` piped writes the rendering.
+* Red commits: the flags, `-F` printing, and the descriptions. The
+  coloured-input and non-tty criteria and the `-R` command-level
+  criterion needed no new behaviour (they hold since ansi-input and
+  tier D), so their tests were added green. "No highlighting job is
+  started" holds by construction (a `text` document gets none) and is
+  not separately observable at the command level, so it is covered by
+  the no-`token.` assertion.
+* Open: the pipe criterion (`-F` on `-`, `doc.info` gaining `complete`)
+  waits on milestone question 5 and is not built; `codeless -F` with
+  standard input behaves as the viewer does today.
