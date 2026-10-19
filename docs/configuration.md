@@ -136,8 +136,8 @@ and over a `--set` before them.
 | `-N` | `view.line_numbers = true` |
 | `-S` | `view.wrap = false` |
 | `-i` | `search.case = "smart"` |
-| `-R` | `view.raw_control = true` |
-| `-F` | `term.quit_if_one_screen = true` |
+| `-R` | `view.raw_control = true` (accepted for `less`; coloured input is shown in colour whatever it is) |
+| `-F` | `term.quit_if_one_screen = true` (a file that fits one screen is printed and codeless exits) |
 | `-X` | `term.alternate_screen = false` |
 
 An unknown flag is reported once and skipped.

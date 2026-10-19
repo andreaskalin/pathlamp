@@ -242,10 +242,11 @@ impl Options {
         options.register(
             "view.raw_control",
             false,
-            "Allow raw control characters through at the display level \
-             (`-R`). It never bypasses sanitising: a viewed file cannot \
-             emit an escape sequence whatever this is. It has no effect on \
-             terminal output yet.",
+            "Accepted for `less` compatibility (`-R`): coloured input, a \
+             file or pipe holding SGR colour sequences, is shown in colour \
+             whatever this is; every other escape sequence is skipped. It \
+             never bypasses sanitising: a viewed file cannot emit an \
+             escape sequence whatever this is.",
         );
         options.register(
             "search.case",
@@ -281,8 +282,9 @@ impl Options {
         options.register(
             "term.quit_if_one_screen",
             false,
-            "Quit at once when the content fits one screen. Not yet in \
-             effect.",
+            "Print the file and quit at once when it fits one screen \
+             (`-F`), instead of entering the full-screen view. Applies to \
+             a file, not to a directory or standard input.",
         );
         options.register(
             "term.mouse",
