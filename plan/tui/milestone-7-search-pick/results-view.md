@@ -35,32 +35,151 @@ losing my place.
   (`search/milestone-2`) and the fuzzy finders (this milestone's other
   two stories, which use the prompt, not this document view).
 
+## Adjusted (2026-10-19, against the code)
+
+* **What exists and is reused.**
+  * The results document is current from the moment `search.tree`
+    returns its handle (tree-search), and grows in place: `Open::reload`
+    one revision per batch, the generation raised, `view::follow`
+    laying it out again in the loop's turn, the cursor kept. Following
+    a match is `view.goto target=link` then `view.follow`
+    (`codeless-tui/src/link.rs`), which reports the view with
+    `nav.update` and calls `nav.follow`, so `nav.back` returns to the
+    list at the same place. The first three bullets of the refinement
+    are built; the "feeding events" criteria are stale: a test runs a
+    real search on a throwaway tree.
+  * The one `results` document has the id `results:search.tree`
+    (P60), and `doc.blocks path=` takes it (results-document as built);
+    `doc.links path=` on an open document should answer from the
+    session as `doc.outline path=` does (`commands/doc.rs::Asked`): the
+    implementer verifies, and if it reads the disk, makes it answer the
+    open `results` document (a small change in `doc.rs`, same code
+    path). A match line's link target is `<absolute path>:<line>:<col>`
+    with `%` as `%25`; a file line's is the path alone.
+  * `view.goto` targets are `motion.rs::Target`; `link` (tui 2) is
+    the model of a client-side target, with its own module.
+  * In-process events: `indexing.rs::listen`/`refresh`/`reask`
+    (`subscribe_in_process("sym.*")` once, a refresh in every turn)
+    is the pattern; `search.progressed` carries `{job, progress
+    {files, matches, batch}}`, `search.finished` the job's `Status`
+    with `command`, `state` and `result` (`capped`, `matches`, `files`
+    once search-budget lands).
+  * The prompt: `prompt.rs` (`PromptKind`, `PromptState` with one
+    history ring per kind, `mirror`, `refused`, `close`) and
+    `prompt/search.rs` (the kinds that are not the command line).
+    `prompt.accept` of the command prompt shows a failure on the status
+    line and keeps the prompt open: the project prompt does the same
+    for -32602 `search.invalid_pattern`.
+* **What changes.**
+  * **A prompt that starts a project search** (question 9):
+    `prompt.open kind=project`, lead `*`, in `prompt/search.rs` beside
+    `find` and `filter`; it records nothing to put back, since nothing
+    moves until the line is accepted. `prompt.accept` runs
+    `search.tree pattern=<line>` with no other parameter (so `subtree`
+    of the current document's project, or of the project the last
+    search searched when its results are current); the handle is
+    returned; a refused pattern stays on the status line with the
+    prompt open; an empty line closes the prompt. The line joins the
+    kind's own ring (`projects`), recalled with `up`/`down` as the
+    other prompts recall theirs. `prompt.abort` closes it.
+    `search.history`'s per-project list is not consulted here (the
+    ring is the client's, as search-history noted); a recall from it
+    is backlog.
+  * **The status line** (question 12): a new `codeless-tui/src/results.rs`
+    subscribes once to `search.*` in-process (as `indexing::listen`),
+    and its `refresh`, called from `front_end.rs::dispatched` beside
+    the others, turns the last event of a `search.tree` job into the
+    message: `searching: 12 files, 40 matches` while it runs, then
+    `40 matches in 12 files`, `capped at 5000 matches` when
+    `result.capped`, `search cancelled`. The message gives way to any
+    later one as messages do.
+  * **The step** `view.goto target=result direction=next|prev
+    count=1` (new `Target::Result` in `motion.rs`, answered by
+    `results.rs`): the client keeps the target of the match last
+    followed (`view.follow` records it when the current document is
+    `results:search.tree` and the focused link's target has a line;
+    the step records its own). The step reads the match links of
+    `results:search.tree` (those whose target ends in `:line:col`, in
+    document order), finds the recorded target among them, takes the
+    one `count` further on or back (`next` with nothing recorded is
+    the first match, `prev` the last), and calls `nav.goto` with the
+    path (`%25` made `%` again), `line` and `col`: a jump, history
+    pushed, the matched file current, the results document never
+    current in between. Beyond the last (or first) match, and with no
+    results document open, it is 1002 `view.no_result` with a message
+    that says which. A new search replaces the document and its
+    links; a recorded target that is no longer among them is treated
+    as nothing recorded.
+  * **Keys** (question 10): vi and emacs `g /` → `prompt.open
+    kind=project`, `g n` / `g p` → `view.goto target=result
+    direction=next|prev`; less `esc /`, `esc n` / `esc p`; labels in
+    `profiles/labels.toml` (`search` group: "search project", "next
+    result", "previous result"); `docs/configuration.md` names the new
+    keys where it describes the profiles, if it does.
+  * **The cap** needs no drawing: the document ends with the notice
+    line (results-document); the status message says `capped`.
+* **Files touched:** `crates/codeless-tui/src/results.rs` (new),
+  `motion.rs` (`Target::Result`), `link.rs` (recording the followed
+  match), `prompt.rs` and `prompt/search.rs` (`kind=project`, the
+  ring), `front_end.rs` (`results::listen`, `results::refresh`),
+  `lib.rs` (the module), `crates/codeless-keymap/profiles/{vi,emacs,less,labels}.toml`,
+  `docs/configuration.md`, tests `crates/codeless-tui/tests/results_view.rs`
+  and `project_prompt.rs` (a throwaway tree with three files matching
+  `fn main`, as `search_tree_document.rs` makes one; waits on bus
+  events, never on time).
+* **Split roles:** none (no sanitising, no source mapping, no main
+  loop; the subscription follows `indexing.rs`).
+* **Points 5 → 7**: the prompt kind and the status line are new to the
+  story; the step is as planned; the streaming is already built.
+* **Model:** opus (four modules of the client, events and the prompt
+  in one story).
+
 ## Acceptance criteria
 
-- [ ] After `dispatch("search.tree", {pattern:"fn main", scope:
-      "subtree", path:"crates"})`, `doc.info` reports the current
-      document's kind as `results` once the first `search.progressed`
-      event arrives, without a further command.
-- [ ] Feeding two more `search.progressed` events and polling
-      `view.render` between them shows the additional matches each
-      time, proving redraw follows the event stream.
-- [ ] Following a match link changes `doc.info` to the matched file;
-      `nav.back` returns to the results document at the exact scroll
-      position recorded when the follow happened.
-- [ ] `dispatch("view.goto", {target:"result", direction:"next"})`
-      after following the first of three matches changes `doc.info` to
-      the second match's file and line, without `doc.info` ever
-      reporting the results document as current in between.
-- [ ] `dispatch("view.goto", {target:"result", direction:"next"})` with
-      no search ever run returns error 1002.
+- [ ] `prompt.open kind=project`, `prompt.edit action=insert text="fn
+      main"`, `prompt.accept` on the virtual client starts a
+      `search.tree` job (its handle is `prompt.accept`'s result;
+      `job.list` shows it), `doc.info` reports `results:search.tree`
+      current at once, and after the job's `search.finished` is
+      collected `view.render` shows the three matches under their two
+      file lines; `prompt.accept` of an empty line closes the prompt
+      and starts nothing; a `search.tree` refusal (made to happen in
+      the test by a `path` that does not exist, through the command)
+      leaves the prompt open with the message on the status line.
+- [ ] While the job runs the status line says `searching: N files, M
+      matches` after a `search.progressed` is collected; after
+      `search.finished` it says `3 matches in 2 files`; a search whose
+      `result.capped` is true says `capped at N matches`; a cancelled
+      one `search cancelled` (tested with the loop's turn after each
+      event, as `reask_after_indexing.rs` waits).
+- [ ] `view.goto target=link direction=next` to the first match line
+      and `view.follow` make the matched file current at its line and
+      column; `nav.back` returns to `results:search.tree` with the top
+      line and cursor it had.
+- [ ] After following the first of three matches, `view.goto
+      target=result direction=next` makes the second match's file
+      current at its line and column (`doc.info`, `view.info`), with
+      `doc.info` never reporting the results document in between (a
+      bus subscriber sees no `doc.opened`/`nav.*` event of it, and the
+      history gains exactly one entry); `direction=prev` goes back to
+      the first; `count=2` skips one; `next` at the last match is 1002
+      `view.no_result`.
+- [ ] `view.goto target=result direction=next` with no project search
+      run is 1002 `view.no_result`; with the results document open but
+      no match followed it goes to the first match.
+- [ ] `keys.feed keys="g /"` (vi) dispatches `prompt.open
+      kind=project`; `keys.feed keys="g n"` dispatches `view.goto
+      target=result direction=next`; `keys.lint` passes with the new
+      labels, for all three profiles.
 
 ## Execution notes
 
-* **Crates:** codeless-core (`view.goto` extended with `target=result`;
-  event subscription wiring), codeless-tui (results-document rendering,
-  active-result bookkeeping).
-* **Commands:** view.goto (extended with target=result).
+* **Crates:** codeless-tui (the prompt kind, the status line, the
+  step, the keys); codeless-core only if `doc.links path=` must learn
+  the open results document.
+* **Commands:** `prompt.open` (`kind=project`), `view.goto`
+  (`target=result`); no new command.
 * **Depends on:** tui/milestone-1 (document-view), tui/milestone-2
-  (link-focus, back-and-forward); search/milestone-2 (results-document,
-  tree-search).
-* **Model:** sonnet.
+  (link-focus, back-and-forward), tui/milestone-4 (command-prompt);
+  search/milestone-2 (tree-search, results-document, search-budget).
+* **Model:** opus.
