@@ -96,3 +96,16 @@ finishing while one reply is in flight), and cheap to close.
 * **Points:** 2.
 * **Split roles:** no (the connection thread, not the main loop; no
   socket code).
+
+## As built
+
+* `wait.rs::wait` asks `job.status` again whenever a `STOP_CHECK`
+  slice ends without an event (so also before a timeout is answered)
+  and when `gap(previous_seq, seq)` says events were dropped; the
+  first event received sets the baseline. An event of the target still
+  answers at once.
+* Tests: `crates/codeless-rpc/tests/jobs.rs` (a scripted sink counting
+  its calls; no sleeps) and the `gap` unit tests in `wait.rs`.
+* The red commit's gap test polled with `Client::pending`, which
+  consumes a line; the fix commit corrects the test to poll the line
+  channel directly.

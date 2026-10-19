@@ -342,11 +342,16 @@ fn an_event_after_a_gap_makes_the_wait_ask_again() {
     // One more unrelated event, after the gap; published until the
     // waiter has drained its queue and the event is kept.
     let give_up = Instant::now() + Duration::from_secs(10);
-    while client.pending() && Instant::now() < give_up {
-        bus.publish("job.finished", json!({"job": "unrelated", "state": "done"}));
-        thread::yield_now();
-    }
-    let reply = client.next();
+    let reply: Value = loop {
+        match client.lines.try_recv() {
+            Ok(line) => break serde_json::from_str(&line).unwrap(),
+            Err(_) => {
+                assert!(Instant::now() < give_up, "no answer within 10 s");
+                bus.publish("job.finished", json!({"job": "unrelated", "state": "done"}));
+                thread::yield_now();
+            }
+        }
+    };
     assert_eq!(reply["result"], 42, "{reply}");
     drop(server);
     let _ = fs::remove_dir_all(dir);

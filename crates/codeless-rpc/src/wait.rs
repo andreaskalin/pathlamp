@@ -5,9 +5,13 @@
 //! first, then asks the loop for `job.status` through the sink like any
 //! other request: a finished job is answered from the status, a running
 //! one from its `job.finished` event, which carries the same status.
-//! Subscribing first means the event cannot slip between the two. The
-//! loop sees one ordinary `job.status` and nothing else; only this
-//! connection waits.
+//! Subscribing first means the event cannot slip between the two. It
+//! can still be lost to the bound of the subscription's queue (a burst
+//! of other events while the status reply is in flight), so the status
+//! is asked again when a [`STOP_CHECK`] slice ends without an event,
+//! which includes the slice before a deadline, and when the `seq` of an
+//! event shows a gap. The loop sees ordinary `job.status` requests and
+//! nothing else; only this connection waits.
 //!
 //! A server shutting down ends the wait within [`STOP_CHECK`]; the
 //! request is then not answered, like a line not yet read.
@@ -104,13 +108,15 @@ fn wait(
 ) -> Option<Outcome> {
     let deadline = timeout.map(|t| Instant::now() + t);
     let finished = bus.subscribe("job.finished");
-    let status = match status(job, sink)? {
-        Ok(status) => status,
+    match status(job, sink)? {
+        Ok(first) => {
+            if let Some(outcome) = outcome(&first) {
+                return Some(outcome);
+            }
+        }
         Err(error) => return Some(Err(error)),
-    };
-    if let Some(outcome) = outcome(&status) {
-        return Some(outcome);
     }
+    let mut previous = None;
     loop {
         if stop.load(Ordering::SeqCst) {
             return None;
@@ -121,24 +127,40 @@ fn wait(
                 .saturating_duration_since(Instant::now())
                 .min(STOP_CHECK),
         };
-        match finished.recv_timeout(slice) {
-            Ok(event) if event.data.get("job").and_then(Value::as_str) == Some(job) => {
-                if let Some(outcome) = outcome(&event.data) {
+        let ask_again = match finished.recv_timeout(slice) {
+            Ok(event) => {
+                let dropped = gap(previous, event.seq);
+                previous = Some(event.seq);
+                if event.data.get("job").and_then(Value::as_str) == Some(job)
+                    && let Some(outcome) = outcome(&event.data)
+                {
                     return Some(outcome);
                 }
+                dropped
             }
-            Ok(_) => {}
-            Err(RecvTimeoutError::Timeout)
-                if deadline.is_none_or(|deadline| Instant::now() < deadline) => {}
-            Err(_) => {
-                return Some(Err(CommandError::cancelled(
-                    "job.timeout",
-                    format!("job `{job}` did not finish in time"),
-                )
-                .with_data("job", job.into())));
+            Err(RecvTimeoutError::Timeout) => true,
+            Err(RecvTimeoutError::Disconnected) => return Some(Err(timed_out(job))),
+        };
+        if ask_again {
+            match status(job, sink)? {
+                Ok(again) => {
+                    if let Some(outcome) = outcome(&again) {
+                        return Some(outcome);
+                    }
+                }
+                Err(error) => return Some(Err(error)),
             }
         }
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            return Some(Err(timed_out(job)));
+        }
     }
+}
+
+/// The error of a wait that ran out of time.
+fn timed_out(job: &str) -> CommandError {
+    CommandError::cancelled("job.timeout", format!("job `{job}` did not finish in time"))
+        .with_data("job", job.into())
 }
 
 /// `job.status` of `job`, asked through the sink; `None` when the sink
@@ -184,8 +206,8 @@ fn outcome(status: &Value) -> Option<Outcome> {
 
 /// Whether `seq` follows `previous` with events missing in between. The
 /// first event received sets the baseline.
-fn gap(_previous: Option<u64>, _seq: u64) -> bool {
-    false
+fn gap(previous: Option<u64>, seq: u64) -> bool {
+    previous.is_some_and(|previous| seq != previous + 1)
 }
 
 #[cfg(test)]
