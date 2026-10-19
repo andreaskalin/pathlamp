@@ -24,25 +24,101 @@ so that filtering a directory or table-of-contents pane works the same way file-
 * `mode` defaults to `substring`, so callers that omit it see no
   behaviour change from before this story.
 
+## Adjusted (2026-10-19, against the code)
+
+* **What exists and is reused.**
+  * `dir.filter` (`crates/codeless-core/src/commands/dir.rs::filter`)
+    parses `mode` already (`Mode::Substring | Fuzzy`) and answers 1004
+    `dir.fuzzy_unavailable` for `fuzzy`. The filter is kept in
+    `commands/open.rs::DirView.filter: Option<Filter { text, before }>`
+    and applied in `DirView::visible` through
+    `codeless_nav::filter_tree(nodes, text)` (`codeless-nav/src/directory.rs`):
+    a substring test per entry name, the parents of a match kept.
+    Clearing (`before`, the cursor's entry and line) is independent of
+    the mode and stays as it is.
+  * `pane.filter` (`crates/codeless-tui/src/pane_filter.rs`) parses
+    `mode` too and answers 1004 `pane.fuzzy_unavailable`; `dir` hands
+    the text to `dir.filter`, `toc` and `history` keep a `filter`
+    string and narrow at draw time with `codeless_nav::filter_indices`
+    (`toc.rs::Toc::visible`, `history.rs`). The tui depends on
+    `codeless-nav` but may not depend on `codeless-search`.
+  * The matcher: `codeless_search::fuzzy::fuzzy_score` for one name,
+    and the command `text.fuzzy` (fuzzy-matcher) for a list.
+* **What the story got wrong or left open.**
+  * "Ranks and narrows": a directory listing is a tree in listing
+    order, and re-ordering it by score would break the parents and
+    children; fuzzy mode narrows and keeps the order, as substring
+    mode does (milestone question 6).
+  * `positions` have nowhere to go: `dir.filter` returns `{}`, and a
+    directory document's `line` blocks have no span for a matched
+    character. They are dropped here; the finders carry them.
+  * The toc and history panes are in the tui, where `fuzzy_match`
+    cannot be called: they ask `text.fuzzy` when the filter is set and
+    keep the indices it returns.
+* **What changes.**
+  * `codeless-nav`: `filter_tree_with(nodes, keep: &dyn Fn(&str) ->
+    bool)`; `filter_tree` is it with `matches`. Nav stays free of
+    `codeless-search`.
+  * `codeless-core`: `Filter` gains `mode`; `DirView::visible` passes
+    `filter_tree_with` a predicate from the mode: `matches` for
+    substring, `fuzzy_score(text, name).is_some()` for fuzzy (core may
+    use `codeless-search`). `dir.filter` stores the mode; the 1004
+    goes; a new filter with another mode replaces the old one as a new
+    text does; clearing is unchanged.
+  * `codeless-tui`: `pane.filter mode=fuzzy`: `dir` passes `mode` on
+    to `dir.filter`; `toc` and `history` dispatch `text.fuzzy` with
+    the entry texts (heading texts; history rows' names as they are
+    filtered today) and keep the matching indices in document order
+    (`Toc::set_filter(text, kept)`), used by `visible` instead of
+    `filter_indices`; the 1004 goes. The `f` prompt still sends
+    substring (question 7); fuzzy is reached by the command.
+  * The command descriptions of `dir.filter` and `pane.filter` lose
+    "not available yet".
+* **Files touched:** `crates/codeless-nav/src/directory.rs` (and its
+  tests), `crates/codeless-core/src/commands/open.rs` (`Filter`,
+  `visible`), `commands/dir.rs`, `crates/codeless-tui/src/pane_filter.rs`,
+  `toc.rs`, `history.rs`, tests `crates/codeless-core/tests/dir.rs`
+  (fuzzy cases beside the substring ones) and
+  `crates/codeless-tui/tests/pane_filter.rs`.
+* **Split roles:** none.
+* **Points 3 → 4**: three panes and the tui's command path, besides
+  the directory.
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
-- [ ] `dir.filter text=arc mode=fuzzy` on a directory containing
-      `architecture.md` includes it for a non-contiguous query (for
-      example `ac`).
-- [ ] `dir.filter text=... mode=substring`, and `dir.filter` with
-      `mode` omitted, behave exactly as before this story (regression
-      test against `nav/milestone-3`'s existing filter tests).
-- [ ] Fuzzy-mode results carry `positions`, read back from each
-      entry's text, matching the query in order.
-- [ ] Clearing a fuzzy filter restores the original list and cursor
-      position.
-- [ ] `codeless ctl dir.filter text=... mode=fuzzy` (dispatcher / CLI
-      level) returns the narrowed, ranked list.
+- [ ] `dir.filter text=ac mode=fuzzy` on a directory holding
+      `architecture.md`, `a.rs` and `README.md` keeps exactly the
+      entries whose name holds an `a` and later a `c`
+      (`architecture.md`), in listing order, and `doc.blocks` shows
+      them; the same text in substring mode keeps nothing.
+- [ ] In an expanded tree, a fuzzy match inside an expanded directory
+      keeps its parents, as substring mode does; the order is the
+      listing's, not by score.
+- [ ] `dir.filter` with `mode` omitted and with `mode=substring`
+      behave as before: the existing tests in
+      `crates/codeless-core/tests/dir.rs` pass unchanged.
+- [ ] Clearing a fuzzy filter (`text=""`) puts the cursor back on the
+      entry it was on before filtering began, as for substring mode;
+      a fuzzy filter replacing a substring one, and the reverse, keep
+      `before`.
+- [ ] `codeless ctl dir.open path=...` then `codeless ctl dir.filter
+      text=ac mode=fuzzy` then `codeless ctl doc.blocks` against a
+      headless server shows the narrowed listing (black box).
+- [ ] On the virtual client, `pane.filter text=stn mode=fuzzy
+      name=toc` lists the headings `text.fuzzy` keeps (`Design
+      stances`, not `Milestones`) in document order in `view.render`,
+      and clearing lists them all; the same for `name=history` on its
+      rows; `pane.filter mode=fuzzy name=dir` with the pane focused
+      narrows the directory as `dir.filter mode=fuzzy` does.
 
 ## Execution notes
 
-* **Crates:** codeless-nav (`dir.filter`'s existing home), codeless-
-  search (`fuzzy_match`, composed in codeless-core)
-* **Commands:** `dir.filter` (extended with `mode`; no new command)
+* **Crates:** codeless-nav (the predicate variant), codeless-core
+  (`dir.filter`, the directory view), codeless-tui (`pane.filter`),
+  codeless-search (`fuzzy_score`, through core; `text.fuzzy`, through
+  the tui)
+* **Commands:** `dir.filter`, `pane.filter` (`mode=fuzzy` now works;
+  no new command)
 * **Depends on:** fuzzy-matcher, nav/milestone-3
 * **Model:** sonnet
