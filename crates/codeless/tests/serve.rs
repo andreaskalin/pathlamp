@@ -2,7 +2,7 @@
 //! its socket in a private runtime directory, spoken to by a raw client.
 
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -405,4 +405,89 @@ fn a_stalled_subscriber_does_not_make_the_server_queue_events_past_the_bound() {
         .recv_timeout(TIMEOUT)
         .expect("an event after the gap");
     assert!(next > last + 1, "seq {next} follows {last} without a gap");
+}
+
+/// `codeless ctl ARGS` against this runtime directory.
+fn ctl(runtime: &RuntimeDir, args: &[&str]) -> Value {
+    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+        .arg("ctl")
+        .args(args)
+        .env("XDG_RUNTIME_DIR", &runtime.0)
+        .env_remove("CODELESS_SOCKET")
+        .current_dir(repo_root())
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+/// Across processes the window between probe and bind is too small to
+/// be hit reliably; the deterministic proof is the forced interleaving
+/// in codeless-platform's `tests/ipc.rs`. This shows the whole path:
+/// the one refused says so and exits, the other is the one reached.
+#[test]
+fn two_servers_started_at_once_from_a_stale_socket_end_with_one_serving_and_the_other_refused() {
+    let runtime = RuntimeDir::new();
+    let mut first = Server::start(&runtime, "t1", "100x30");
+    first.child.kill().unwrap();
+    first.child.wait().unwrap();
+    assert!(first.socket.exists());
+
+    // Killed on drop, should neither exit.
+    let start = || Server {
+        child: command(
+            &runtime,
+            &["--headless", "--session", "t1", "--size", "100x30"],
+        )
+        .stdin(Stdio::null())
+        .spawn()
+        .unwrap(),
+        socket: runtime.socket("t1"),
+    };
+    let mut starters = vec![start(), start()];
+    let index = until("one of the two servers to exit", || {
+        starters
+            .iter_mut()
+            .position(|server| server.child.try_wait().unwrap().is_some())
+    });
+    let mut refused = starters.remove(index);
+    let status = refused.wait();
+    let mut serving = starters.remove(0);
+    let mut stderr = String::new();
+    refused
+        .child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut stderr)
+        .unwrap();
+    assert_eq!(status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("already running"), "{stderr}");
+
+    let info = ctl(&runtime, &["--session", "t1", "session.info"]);
+    assert!(info.is_object(), "{info}");
+    // The one reached is the one still running: closing it ends it.
+    ctl(&runtime, &["--session", "t1", "session.close"]);
+    assert_eq!(serving.wait().code(), Some(0));
+}
+
+#[test]
+fn the_lock_file_beside_the_sockets_is_not_listed_as_a_session() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1", "100x30");
+    let lock = runtime.0.join("codeless").join(".lock");
+    assert!(lock.is_file(), "{} is there", lock.display());
+    let result = ctl(&runtime, &["--session", "t1", "session.list"]);
+    let names: Vec<&str> = result["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["t1"], "{result}");
 }
