@@ -163,7 +163,6 @@ struct Growth {
     entries: Vec<Entry>,
     /// The file the last file line names.
     file: Option<String>,
-    matches: usize,
     /// The search finished `capped`.
     capped: bool,
 }
@@ -177,7 +176,6 @@ impl Growth {
             base,
             entries: Vec::new(),
             file: None,
-            matches: 0,
             capped: false,
         }
     }
@@ -207,7 +205,6 @@ impl Growth {
                 text: format!("  {line}: {text}"),
                 target: Some(format!("{at}:{line}:{col}")),
             });
-            self.matches += 1;
         }
     }
 
