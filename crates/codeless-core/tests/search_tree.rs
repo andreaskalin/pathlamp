@@ -416,3 +416,30 @@ fn the_path_of_a_result_is_relative_to_the_project_root_of_the_searched_director
         json!([{"path": "crates/b/main.rs", "matches": 1}])
     );
 }
+
+#[test]
+fn without_a_path_outside_the_results_document_the_project_of_the_current_document_is_searched() {
+    let project = Project::new();
+    let other = Project::new();
+    let mut session = Session::new();
+    let job = start(
+        &mut session,
+        json!({"pattern": "fn main", "path": project.crates()}),
+    );
+    session.wait_job(&job, Some(TIMEOUT)).unwrap();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": other.path("crates/c/lib.rs")}),
+    );
+    let job = start(&mut session, json!({"pattern": "pub fn c"}));
+    let result = session.wait_job(&job, Some(TIMEOUT)).unwrap();
+    assert_eq!(
+        result["files"],
+        json!([{"path": "crates/c/lib.rs", "matches": 1}])
+    );
+    let info = call(&mut session, "doc.info", json!({}));
+    assert_eq!(info["path"], "results:search.tree");
+    let text = call(&mut session, "doc.blocks", json!({}))["blocks"].to_string();
+    assert!(text.contains(&other.path("crates/c/lib.rs")), "{text}");
+}

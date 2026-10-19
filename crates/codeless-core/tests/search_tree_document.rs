@@ -334,3 +334,17 @@ fn a_second_search_replaces_the_document_and_the_first_one_appends_nothing() {
     );
     assert_ne!(first, second);
 }
+
+#[test]
+fn a_match_not_at_the_start_of_its_line_links_to_its_column() {
+    let project = Project::new();
+    let mut session = Session::new();
+    let job = start(&mut session, &project, "main()");
+    session.wait_job(&job, Some(TIMEOUT)).unwrap();
+    let a = project.path("crates/a/main.rs");
+    let targets: Vec<Option<String>> = blocks(&mut session).iter().map(target).collect();
+    assert_eq!(targets[1], Some(format!("{a}:2:4")));
+    let followed = call(&mut session, "nav.follow", json!({"link": "l2"}));
+    assert_eq!(followed["location"]["pos"]["line"], 2);
+    assert_eq!(followed["location"]["pos"]["col"], 4);
+}
