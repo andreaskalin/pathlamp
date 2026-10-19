@@ -1,5 +1,7 @@
 //! Fixture corpus support: the `gen-large` generator and the corpus tests.
 
+mod ordinary;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -48,21 +50,53 @@ pub fn large_text(bytes: usize) -> String {
     result
 }
 
-/// Write a large text file to the specified path with exactly N bytes.
-pub fn write_large_file(path: &Path, bytes: usize) -> std::io::Result<()> {
+/// What `gen-large` writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Mixed text: prose, wide characters, emoji ([`large_text`]).
+    Text,
+    /// A markdown document: headings of three depths, paragraphs,
+    /// lists and fenced Rust blocks.
+    Markdown,
+    /// Rust source: functions, comments and strings.
+    Rust,
+}
+
+impl Kind {
+    /// The text of this kind, exactly `bytes` long.
+    pub fn generate(self, bytes: usize) -> String {
+        match self {
+            Kind::Text => large_text(bytes),
+            Kind::Markdown => ordinary::markdown(bytes),
+            Kind::Rust => ordinary::rust(bytes),
+        }
+    }
+}
+
+/// Writes `kind`'s text of exactly `bytes` bytes to `path`.
+pub fn write_generated(path: &Path, kind: Kind, bytes: usize) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(path, large_text(bytes))
+    fs::write(path, kind.generate(bytes))
 }
 
-const GEN_LARGE_USAGE: &str = "usage: xtask gen-large --bytes <N> [--out <path>]";
+const GEN_LARGE_USAGE: &str =
+    "usage: xtask gen-large --bytes <N> [--kind <text|markdown|rust>] [--out <path>]";
 
-/// Parses `--bytes <N> [--out <path>]`; `--bytes` is required.
-fn parse_gen_large(
-    mut args: impl Iterator<Item = String>,
-) -> Result<(usize, Option<PathBuf>), String> {
+/// What `gen-large` was asked for.
+#[derive(Debug, PartialEq, Eq)]
+struct GenLarge {
+    bytes: usize,
+    kind: Kind,
+    out: Option<PathBuf>,
+}
+
+/// Parses `--bytes <N> [--kind <kind>] [--out <path>]`; `--bytes` is
+/// required, the kind is `text` unless given.
+fn parse_gen_large(mut args: impl Iterator<Item = String>) -> Result<GenLarge, String> {
     let mut bytes = None;
+    let kind = Kind::Text;
     let mut out = None;
     while let Some(flag) = args.next() {
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
@@ -79,12 +113,12 @@ fn parse_gen_large(
         }
     }
     let bytes = bytes.ok_or("--bytes is required")?;
-    Ok((bytes, out))
+    Ok(GenLarge { bytes, kind, out })
 }
 
 /// Entry point of `cargo xtask gen-large`. Not part of `ci`.
 pub fn run_gen_large(args: impl Iterator<Item = String>) -> ExitCode {
-    let (bytes, out) = match parse_gen_large(args) {
+    let GenLarge { bytes, kind, out } = match parse_gen_large(args) {
         Ok(parsed) => parsed,
         Err(message) => {
             eprintln!("xtask: {message}\n{GEN_LARGE_USAGE}");
@@ -92,7 +126,7 @@ pub fn run_gen_large(args: impl Iterator<Item = String>) -> ExitCode {
         }
     };
     let out = out.unwrap_or_else(|| repo_root().join("target/fixtures/large.txt"));
-    match write_large_file(&out, bytes) {
+    match write_generated(&out, kind, bytes) {
         Ok(()) => {
             println!("xtask: wrote {bytes} bytes to {}", out.display());
             ExitCode::SUCCESS
@@ -397,11 +431,34 @@ mod tests {
                 .collect::<Vec<_>>()
                 .into_iter()
         };
-        assert_eq!(parse_gen_large(args(&["--bytes", "10"])), Ok((10, None)));
+        let asked = |bytes, kind, out: Option<&str>| {
+            Ok(GenLarge {
+                bytes,
+                kind,
+                out: out.map(PathBuf::from),
+            })
+        };
+        assert_eq!(
+            parse_gen_large(args(&["--bytes", "10"])),
+            asked(10, Kind::Text, None)
+        );
         assert_eq!(
             parse_gen_large(args(&["--bytes", "10", "--out", "x"])),
-            Ok((10, Some(PathBuf::from("x"))))
+            asked(10, Kind::Text, Some("x"))
         );
+        for (name, kind) in [
+            ("text", Kind::Text),
+            ("markdown", Kind::Markdown),
+            ("rust", Kind::Rust),
+        ] {
+            assert_eq!(
+                parse_gen_large(args(&["--kind", name, "--bytes", "2048"])),
+                asked(2048, kind, None),
+                "{name}"
+            );
+        }
+        assert!(parse_gen_large(args(&["--bytes", "2048", "--kind", "pdf"])).is_err());
+        assert!(parse_gen_large(args(&["--bytes", "100", "--kind", "rust"])).is_err());
         assert!(parse_gen_large(args(&[])).is_err());
         assert!(parse_gen_large(args(&["--bytes"])).is_err());
         assert!(parse_gen_large(args(&["--bytes", "many"])).is_err());
@@ -416,12 +473,81 @@ mod tests {
         }
     }
 
+    /// The sizes the ordinary generators are checked at: the smallest
+    /// they take, odd ones, the start-up budget's 100 KiB and 2 MiB.
+    const ORDINARY_SIZES: [usize; 5] = [1024, 4097, 33333, 102_400, 2 * 1024 * 1024];
+
+    /// About 51 bytes a line: 100 KiB is 2 000 lines.
+    fn ordinary_lines(bytes: usize) -> usize {
+        bytes * 2000 / 102_400
+    }
+
     #[test]
-    fn write_large_file_writes_the_requested_size() {
+    fn ordinary_kinds_have_the_exact_size_and_about_51_bytes_a_line() {
+        for kind in [Kind::Markdown, Kind::Rust] {
+            for bytes in ORDINARY_SIZES {
+                let text = kind.generate(bytes);
+                assert_eq!(text.len(), bytes, "{kind:?}");
+                assert!(text.ends_with('\n'), "{kind:?} {bytes}");
+                assert_eq!(text.lines().count(), ordinary_lines(bytes), "{kind:?}");
+                assert!(text.is_ascii(), "{kind:?} {bytes}");
+                assert!(
+                    text.lines().all(|line| line.len() < 100),
+                    "{kind:?} {bytes}: a line of 100 bytes or more"
+                );
+            }
+        }
+        assert_eq!(Kind::Markdown.generate(102_400).lines().count(), 2000);
+    }
+
+    #[test]
+    fn ordinary_kinds_are_deterministic_and_begin_alike_at_every_size() {
+        for kind in [Kind::Markdown, Kind::Rust] {
+            assert_eq!(kind.generate(50_000), kind.generate(50_000), "{kind:?}");
+            let first = |bytes| kind.generate(bytes).lines().next().map(String::from);
+            assert!(first(1024).is_some_and(|line| !line.is_empty()), "{kind:?}");
+            assert_eq!(first(1024), first(102_400), "{kind:?}: the first line");
+        }
+    }
+
+    #[test]
+    fn the_markdown_kind_has_headings_of_three_depths_paragraphs_lists_and_rust_blocks() {
+        let text = Kind::Markdown.generate(102_400);
+        let lines: Vec<&str> = text.lines().collect();
+        for depth in ["# ", "## ", "### "] {
+            assert!(
+                lines.iter().any(|l| l.starts_with(depth)),
+                "no heading `{depth}`"
+            );
+        }
+        assert!(lines[0].starts_with("# "), "it starts with a heading");
+        assert!(lines.iter().filter(|l| l.starts_with("- ")).count() > 100);
+        let prose = |l: &&&str| l.starts_with(|c: char| c.is_ascii_alphabetic());
+        assert!(lines.iter().filter(prose).count() > 100, "few paragraphs");
+        let opened = lines.iter().filter(|l| **l == "```rust").count();
+        let fences = lines.iter().filter(|l| l.starts_with("```")).count();
+        assert!(opened > 20, "{opened} rust blocks");
+        assert_eq!(fences, 2 * opened, "every block is closed");
+    }
+
+    #[test]
+    fn the_rust_kind_has_functions_comments_and_strings_balanced() {
+        let text = Kind::Rust.generate(102_400);
+        assert!(text.starts_with("//! "), "it starts with a module comment");
+        assert!(text.matches("\npub fn ").count() > 100, "few functions");
+        assert!(text.matches("    // ").count() > 100, "few comments");
+        assert!(text.matches("/// ").count() > 100, "few doc comments");
+        assert!(text.matches(" = \"").count() > 100, "few strings");
+        assert_eq!(text.matches('{').count(), text.matches('}').count());
+        assert_eq!(text.matches('"').count() % 2, 0);
+    }
+
+    #[test]
+    fn write_generated_writes_the_requested_size() {
         let dir = std::env::temp_dir().join(format!("xtask-fixtures-{}", std::process::id()));
         let file = dir.join("nested").join("large.txt");
         for size in [0, 1, 256, 1000] {
-            write_large_file(&file, size).expect("write_large_file failed");
+            write_generated(&file, Kind::Text, size).expect("write_generated failed");
             let content = fs::read(&file).expect("read back");
             assert_eq!(content.len(), size);
             assert!(std::str::from_utf8(&content).is_ok());
