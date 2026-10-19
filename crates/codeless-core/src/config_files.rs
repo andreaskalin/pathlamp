@@ -108,6 +108,17 @@ impl ConfigLoad {
             })
     }
 
+    /// The value of `search.result_cap`.
+    pub(crate) fn result_cap(&self) -> usize {
+        self.options
+            .get("search.result_cap")
+            .ok()
+            .and_then(serde_json::Value::as_u64)
+            .map_or(codeless_config::DEFAULT_RESULT_CAP as usize, |value| {
+                usize::try_from(value).unwrap_or(usize::MAX)
+            })
+    }
+
     /// The value of `nav.implicit_links`.
     pub(crate) fn implicit_links(&self) -> bool {
         self.options

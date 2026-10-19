@@ -955,6 +955,22 @@ search.history_size = 50
 
 Deleting the files forgets the history, nothing else.
 
+## How much a project search finds
+
+A project search (`search.tree`) stops at the first matching line
+beyond `search.result_cap` (default 5 000, at least 1). Its result then
+says `"capped": true` with `matches` at the cap, and its results
+document ends with a line `not listed: more than 5000 matches`. The
+cap is also what bounds the memory a search holds, so raise it with
+care:
+
+```toml
+search.result_cap = 20000
+```
+
+The cap is read when a search starts; a search already running keeps
+its own.
+
 ## Going to a definition
 
 `sym.definition` goes to where the name at the cursor is defined: `g d`

@@ -154,6 +154,9 @@ impl<'de> Deserialize<'de> for HistorySize {
 /// The default of `search.history_size`.
 pub const DEFAULT_HISTORY_SIZE: u32 = 200;
 
+/// The default of `search.result_cap`.
+pub const DEFAULT_RESULT_CAP: u64 = 5_000;
+
 /// One option as `config.list` reports it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OptionInfo {
@@ -270,6 +273,14 @@ impl Options {
             "How many project searches (`search.tree`) the history of a \
              project keeps, at least 1; the oldest is dropped first. \
              `search.history` lists them, `search.recall` repeats one.",
+        );
+        options.register(
+            "search.result_cap",
+            NonZeroU64::new(DEFAULT_RESULT_CAP).expect("the default is not zero"),
+            "How many matching lines a project search (`search.tree`) \
+             finds, at least 1: it stops at the first one beyond, its \
+             result says `capped`, and its results document ends with a \
+             line that says so. Read when a search starts.",
         );
         options.register(
             "tabs.width",

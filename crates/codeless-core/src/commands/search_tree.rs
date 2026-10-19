@@ -36,15 +36,12 @@ use super::search::{Entry, flat, results_document};
 use super::search_history;
 use super::sym::default_root;
 use super::text::{CaseParam, ModeParam, invalid_pattern, query};
-use crate::jobs::{Handle, Jobs, Worker, number};
+use crate::config_files::ConfigLoad;
+use crate::jobs::{Handle, Jobs, State, Worker, number};
 
 /// The id of the `results` document of a project search: one per
 /// session, replaced by the next search.
 const DOCUMENT: &str = "results:search.tree";
-
-/// How many matches the document lists: later ones are not, and a last
-/// line says so.
-const RESULT_CAP: usize = 5_000;
 
 /// The longest a found match waits before `search.progressed` reports
 /// it, unless [`BATCH_MATCHES`] fill a batch sooner.
@@ -122,6 +119,9 @@ struct Searched {
     matches: usize,
     /// How many files were read.
     searched: usize,
+    /// More lines match than `search.result_cap`: the search stopped at
+    /// the first beyond it, and `matches` is the cap.
+    capped: bool,
 }
 
 /// A matching line, as `search.progressed` reports it.
@@ -151,6 +151,11 @@ type Queue = Arc<Mutex<Vec<Value>>>;
 /// What the `results` document of the last search is built from.
 struct Growth {
     queue: Queue,
+    /// The search's job, until it has finished and the notice is
+    /// settled.
+    job: Option<u64>,
+    /// The search's `search.result_cap`.
+    cap: usize,
     /// What the paths of the batches are relative to.
     base: PathBuf,
     /// The lines of the document, without the notice.
@@ -158,14 +163,16 @@ struct Growth {
     /// The file the last file line names.
     file: Option<String>,
     matches: usize,
-    /// A match beyond [`RESULT_CAP`] was found.
+    /// The search finished `capped`.
     capped: bool,
 }
 
 impl Growth {
-    fn new(base: PathBuf) -> Self {
+    fn new(base: PathBuf, cap: usize) -> Self {
         Growth {
             queue: Queue::default(),
+            job: None,
+            cap,
             base,
             entries: Vec::new(),
             file: None,
@@ -179,10 +186,6 @@ impl Growth {
     fn take(&mut self, progress: &Value) {
         let found = progress["batch"].as_array().map_or(&[][..], Vec::as_slice);
         for found in found {
-            if self.matches >= RESULT_CAP {
-                self.capped = true;
-                return;
-            }
             let (Some(path), Some(line), Some(col), Some(text)) = (
                 found["path"].as_str(),
                 found["line"].as_u64(),
@@ -212,7 +215,7 @@ impl Growth {
     fn document(&mut self) -> codeless_model::Document {
         if self.capped {
             self.entries.push(Entry {
-                text: format!("not listed: more than {RESULT_CAP} matches"),
+                text: format!("not listed: more than {} matches", self.cap),
                 target: None,
             });
         }
@@ -229,9 +232,17 @@ impl Growth {
 struct Growing(Option<Growth>);
 
 /// Lets what the hook of the search has queued into the document, which
-/// is put in place one revision higher for each batch. Nothing when the
-/// document is no longer open.
+/// is put in place one revision higher for each batch; once the search
+/// has finished `capped`, one revision more ends it with the notice.
+/// Nothing when the document is no longer open.
 pub(crate) fn grow(registry: &mut Registry) {
+    let finished = registry
+        .state::<Growing>()
+        .and_then(|growing| growing.0.as_ref()?.job)
+        .and_then(|job| {
+            let table = registry.state::<Jobs>()?.table();
+            (table.state(job)? != State::Running).then(|| table.status(job))?
+        });
     let Some(growth) = registry
         .state_mut::<Growing>()
         .and_then(|growing| growing.0.as_mut())
@@ -239,13 +250,20 @@ pub(crate) fn grow(registry: &mut Registry) {
         return;
     };
     let queued = std::mem::take(&mut *growth.queue.lock().unwrap_or_else(|e| e.into_inner()));
-    let documents: Vec<_> = queued
+    let mut documents: Vec<_> = queued
         .iter()
         .map(|progress| {
             growth.take(progress);
             growth.document()
         })
         .collect();
+    if let Some(status) = finished {
+        growth.job = None;
+        if status.result.is_some_and(|result| result["capped"] == true) {
+            growth.capped = true;
+            documents.push(growth.document());
+        }
+    }
     if let Some(open) = registry.state_mut::<Open>() {
         for document in documents {
             open.reload(document, &[], &[]);
@@ -443,8 +461,9 @@ enum Files {
     List(Vec<PathBuf>),
 }
 
-/// Searches `files` with `matcher` on the worker.
-fn walk(worker: &Worker, files: &Files, base: &Path, matcher: &Matcher) -> Searched {
+/// Searches `files` with `matcher` on the worker, up to `cap` matching
+/// lines.
+fn walk(worker: &Worker, files: &Files, base: &Path, matcher: &Matcher, cap: usize) -> Searched {
     let progress = RefCell::new(Progress::new(
         |progress| worker.progress(progress),
         Instant::now,
@@ -463,15 +482,13 @@ fn walk(worker: &Worker, files: &Files, base: &Path, matcher: &Matcher) -> Searc
             *options,
             types.as_ref(),
             matcher,
-            usize::MAX,
+            cap,
             keep_going,
             |path, lines| progress.borrow_mut().file(relative(base, path), &lines),
         ),
-        Files::List(paths) => {
-            tree::search_list(paths, matcher, usize::MAX, keep_going, |path, lines| {
-                progress.borrow_mut().file(relative(base, path), &lines);
-            })
-        }
+        Files::List(paths) => tree::search_list(paths, matcher, cap, keep_going, |path, lines| {
+            progress.borrow_mut().file(relative(base, path), &lines);
+        }),
     };
     let mut progress = progress.into_inner();
     progress.report();
@@ -480,6 +497,7 @@ fn walk(worker: &Worker, files: &Files, base: &Path, matcher: &Matcher) -> Searc
         files: progress.files,
         matches: progress.matches,
         searched: searched.files,
+        capped: searched.capped,
     }
 }
 
@@ -590,17 +608,20 @@ fn start(context: &mut Context<'_, Open>, p: TreeParams) -> Result<Handle, Error
         .state_mut()
         .jump_derived(results_document(DOCUMENT.to_owned(), &[]));
     let fallback_project = base.clone();
-    let growth = Growth::new(base.clone());
+    let cap = context
+        .other_state::<ConfigLoad>()
+        .map_or(codeless_config::DEFAULT_RESULT_CAP as usize, |config| {
+            config.result_cap()
+        });
+    let growth = Growth::new(base.clone(), cap);
     let queue = Arc::clone(&growth.queue);
-    context
-        .other_state::<Growing>()
-        .expect("the growing slot is inserted at registration")
-        .0 = Some(growth);
     let handle = jobs(context).spawn_collecting(
         "search.tree",
         Box::new(move |worker: &Worker| {
-            Ok(serde_json::to_value(walk(worker, &files, &base, &matcher))
-                .expect("a result serialises"))
+            Ok(
+                serde_json::to_value(walk(worker, &files, &base, &matcher, cap))
+                    .expect("a result serialises"),
+            )
         }),
     );
     let started = number(&handle.job);
@@ -613,6 +634,13 @@ fn start(context: &mut Context<'_, Open>, p: TreeParams) -> Result<Handle, Error
         });
         jobs(context).on_progress(started, hook);
     }
+    context
+        .other_state::<Growing>()
+        .expect("the growing slot is inserted at registration")
+        .0 = Some(Growth {
+        job: started,
+        ..growth
+    });
     let running = running(context);
     running.job = started;
     if project.is_some() {
@@ -671,16 +699,19 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              path, a link to the file, then a line `  <line>: <text>` per \
              match, a link to its line and column, so that the document \
              grows in place, one revision higher per batch, with no \
-             `doc.reloaded`; after 5 000 matches a last line without a \
-             link says `not listed: more than 5000 matches`. As lines match, \
+             `doc.reloaded`. The search stops at the first matching line \
+             beyond `search.result_cap` (default 5 000), and a last line \
+             without a link says `not listed: more than <cap> matches`. \
+             As lines match, \
              `search.progressed` reports them, at most every 50 ms or 200 \
              matching lines: `files` and `matches` so far, and the `batch` \
              of lines since the last report, each its `path`, `line`, the \
              `col` of its first match and its `text`. The result is the \
              `document`'s id, the `files` with matching lines in walk \
              order, each its `path` and how many lines `matches`, the \
-             number of matching lines `matches`, and how many files were \
-             `searched`. Paths are relative to the project root of `path`. \
+             number of matching lines `matches`, how many files were \
+             `searched`, and whether the search was `capped`, when \
+             `matches` is the cap. Paths are relative to the project root of `path`. \
              No match is a result with no files, not an error. A pattern \
              that does not compile is -32602 `search.invalid_pattern` and \
              starts nothing; a `path` that does not exist is 1001 \

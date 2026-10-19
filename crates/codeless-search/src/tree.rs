@@ -71,18 +71,27 @@ pub fn search_list(
 fn read_and_match(
     files: impl Iterator<Item = PathBuf>,
     matcher: &Matcher,
-    _cap: usize,
+    cap: usize,
     mut found: impl FnMut(&Path, Vec<MatchedLine>),
 ) -> Searched {
     let mut searched = Searched::default();
+    let mut room = cap;
     for path in files {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
         searched.files += 1;
-        let lines = matcher.lines(&TextStore::from_bytes(&bytes));
+        let mut lines = matcher.lines(&TextStore::from_bytes(&bytes));
+        if lines.len() > room {
+            lines.truncate(room);
+            searched.capped = true;
+        }
+        room -= lines.len();
         if !lines.is_empty() {
             found(&path, lines);
+        }
+        if searched.capped {
+            break;
         }
     }
     searched
