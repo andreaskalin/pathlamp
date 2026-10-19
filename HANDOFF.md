@@ -263,6 +263,32 @@ Updated 2026-09-29, end of the phase-1 implementation session.
   WSL only (a Linux shell, `user@HOST:~$`), not from PowerShell, and
   must not be renamed `.exe`. A Windows `codeless.exe` with `render`
   and `run` only was offered.
+* **Afternoon: four concurrency bugs** from two external reviews
+  (Codex, Astra; confirmed in the code; none is a path to a SIGSEGV),
+  release 2's bug list:
+  * **Merged:** socket-start (a lock on `<dir>/.lock`, only a refused
+    probe means stale; split roles), event-forwarders (`Bus` takes a
+    subscription out by id, forwarders are joined; split roles),
+    job-wait-status (re-asks `job.status`). CI and red checked by the
+    orchestrator for each; tests unchanged by the implementers.
+    `docs/command-api.md` Discovery names the lock file.
+  * **Not ticked yet:** the three stories wait for one `cargo xtask
+    stress` on `main` with all three (one run on the first two was
+    under way at shutdown; run it alone first next session), then
+    tick them.
+  * **Next:** shutdown-wake (3 pts, split roles, opus): a test writer
+    first. Its three questions take their defaults (wake reported as
+    `Interrupted`, one stderr line on a timed-out join, a 1 s bound).
+  * **Backlog:** `job.wait` re-asks every 50 ms (slower interval
+    wanted); `session.info` gives the pid as `name`; a theme of one's
+    own; kitty text sizing (a colleague's ideas).
+  * A codeless-fs test (`without_a_git_directory_the_fallback_root_is_used`)
+    failed once at random in a red check, with CPUs 8-9 offline;
+    passed on rerun. Watch it.
+* **CPU:** Intel's diagnostic tool and 18 min of OCCT found nothing;
+  the log still ties every codeless crash since 10-05 to CPUs 8/9, and
+  none since they went offline. Andreas runs a pinned test (CPU 8 vs
+  another core) this weekend; remind him from Friday.
 
 **2026-10-18 (Andreas rebooting into Windows for a CPU test).**
 `python3 plan/status.py` for the numbers.
