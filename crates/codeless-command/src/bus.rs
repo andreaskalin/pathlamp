@@ -64,6 +64,12 @@ struct Inner {
     subscribers: Vec<Subscriber>,
 }
 
+/// Names one subscription made with
+/// [`subscribe_with_handle`](Bus::subscribe_with_handle), to take it
+/// out again with [`unsubscribe`](Bus::unsubscribe).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SubscriptionId(u64);
+
 /// A handle to the event bus; clones share it.
 #[derive(Clone)]
 pub struct Bus {
@@ -120,6 +126,23 @@ impl Bus {
         self.add(pattern, Queue::Bounded(sender));
         receiver
     }
+
+    /// Like [`subscribe`](Bus::subscribe), and also returns the id that
+    /// [`unsubscribe`](Bus::unsubscribe) takes the subscription out by.
+    ///
+    /// Stub of the red step (story "Unsubscribed event forwarders end"):
+    /// the id names nothing yet.
+    pub fn subscribe_with_handle(&self, pattern: &str) -> (Receiver<Event>, SubscriptionId) {
+        (self.subscribe(pattern), SubscriptionId(0))
+    }
+
+    /// Takes the subscription `id` out at once, without waiting for a
+    /// publish: its sender is dropped, so its receiver yields the events
+    /// already queued and then reports the channel closed. An id already
+    /// taken out is ignored.
+    ///
+    /// Stub of the red step: does nothing yet.
+    pub fn unsubscribe(&self, _id: SubscriptionId) {}
 
     /// Like [`subscribe`](Bus::subscribe), but the queue has no bound.
     ///
@@ -229,6 +252,59 @@ mod tests {
         bus.publish("doc.opened", json!({}));
         bus.publish("doc.closed", json!({}));
         assert_eq!(kept.try_iter().count(), 2);
+        assert_eq!(bus.lock().subscribers.len(), 1);
+    }
+
+    #[test]
+    fn an_unsubscribed_subscription_is_gone_at_once_without_a_publish() {
+        let bus = Bus::new();
+        let (_rx, id) = bus.subscribe_with_handle("*");
+        assert_eq!(bus.lock().subscribers.len(), 1);
+        bus.unsubscribe(id);
+        assert_eq!(bus.lock().subscribers.len(), 0);
+    }
+
+    #[test]
+    fn an_unsubscribed_receiver_yields_the_queued_events_then_reports_closed() {
+        use std::sync::mpsc::TryRecvError;
+        let bus = Bus::new();
+        let (rx, id) = bus.subscribe_with_handle("*");
+        bus.publish("doc.opened", json!({}));
+        bus.publish("doc.closed", json!({}));
+        bus.unsubscribe(id);
+        assert_eq!(rx.try_recv().unwrap().name, "doc.opened");
+        assert_eq!(rx.try_recv().unwrap().name, "doc.closed");
+        assert_eq!(rx.try_recv(), Err(TryRecvError::Disconnected));
+    }
+
+    #[test]
+    fn unsubscribing_one_subscription_leaves_the_others_receiving() {
+        let bus = Bus::new();
+        let plain = bus.subscribe("*");
+        let (first, first_id) = bus.subscribe_with_handle("doc.*");
+        let (second, _second_id) = bus.subscribe_with_handle("doc.*");
+        bus.unsubscribe(first_id);
+        assert_eq!(bus.lock().subscribers.len(), 2);
+        bus.publish("doc.opened", json!({}));
+        assert_eq!(plain.try_iter().count(), 1);
+        assert_eq!(second.try_iter().count(), 1);
+        assert_eq!(first.try_iter().count(), 0);
+        // Taking it out again changes nothing.
+        bus.unsubscribe(first_id);
+        assert_eq!(bus.lock().subscribers.len(), 2);
+        bus.publish("doc.closed", json!({}));
+        assert_eq!(plain.try_iter().count(), 1);
+        assert_eq!(second.try_iter().count(), 1);
+    }
+
+    #[test]
+    fn a_dropped_receiver_with_a_handle_is_still_forgotten_on_publish() {
+        let bus = Bus::new();
+        let (gone, _id) = bus.subscribe_with_handle("*");
+        let kept = bus.subscribe("*");
+        drop(gone);
+        bus.publish("doc.opened", json!({}));
+        assert_eq!(kept.try_iter().count(), 1);
         assert_eq!(bus.lock().subscribers.len(), 1);
     }
 
