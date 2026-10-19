@@ -407,10 +407,13 @@ fn a_cancelled_search_publishes_no_more_progress_and_its_worker_ends_within_200_
         .expect("the worker thread ends within 200 ms");
     let took = cancelled.elapsed();
     session.collect_jobs();
-    let progressed: Vec<Event> = events
+    // `job.cancel` collects what was reported before it cancels: what is
+    // published after the job's `search.finished` is what may not be.
+    let after: Vec<String> = events
         .try_iter()
-        .filter(|event| event.name == "search.progressed")
+        .skip_while(|event| event.name != "search.finished")
+        .map(|event| format!("{} {}", event.name, event.data["state"]))
         .collect();
-    assert!(progressed.is_empty(), "{progressed:?}");
+    assert_eq!(after, ["search.finished \"cancelled\""]);
     assert!(took < bound, "{took:?}");
 }
