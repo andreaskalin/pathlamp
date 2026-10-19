@@ -131,7 +131,7 @@ Design stances:
   Demo: open a document with a table wider than the terminal, scroll
   it sideways with the header and first column fixed, switch to the
   record view for one row.
-* [ ] **Milestone 7 — Search and pick UI** ([milestone-7-search-pick.md](milestone-7-search-pick.md)) — 13 pts
+* [ ] **Milestone 7 — Search and pick UI** ([milestone-7-search-pick.md](milestone-7-search-pick.md)) — 16 pts
   Project search results and the fuzzy finders on screen, with
   results streaming in.
   Demo: search the project for a word, results stream in, open one,
@@ -163,4 +163,4 @@ Design stances:
   Demo: `v`, `w`, `v`, `e` `e` `e`, `y` copies three words; `w` is
   "next pane" again.
 
-Total: 207 pts across 11 milestones.
+Total: 210 pts across 11 milestones.

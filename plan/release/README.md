@@ -53,7 +53,7 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — Pager integration** ([milestone-1-pager.md](milestone-1-pager.md)) — 11 pts
+* [ ] **Milestone 1 — Pager integration** ([milestone-1-pager.md](milestone-1-pager.md)) — 15 pts
   `-F`, `-X`, `-R` and the less-style command-line conventions, with a
   start-up budget enforced in CI.
   Demo: `git log --color | codeless`, `PAGER=codeless man ls`, and
@@ -70,4 +70,4 @@ Design stances:
   Demo: the terminal set-up guide, followed on a fresh zellij
   configuration, gives working clipboard and colours.
 
-Total: 58 pts across 3 milestones.
+Total: 62 pts across 3 milestones.
