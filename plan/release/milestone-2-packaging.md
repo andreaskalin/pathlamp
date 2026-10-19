@@ -41,6 +41,17 @@ before the release; moved from the backlog):
 * [x] [Symbols in a results list use the right project](milestone-2-packaging/results-root.md) — 2 pts
 * [x] [Two layout properties that give up at high case counts](milestone-2-packaging/property-rejects.md) — 2 pts
 * [x] [`g d` asks again once the index is built](milestone-2-packaging/reask-not-made.md) — 3 pts (from code 2's demo, reproduced 2026-10-18)
+* [ ] [Two sessions starting at once from a stale socket](milestone-2-packaging/socket-start.md) — 3 pts (external review, 2026-10-19)
+* [ ] [Unsubscribed event forwarders end](milestone-2-packaging/event-forwarders.md) — 3 pts (external review, 2026-10-19)
+* [ ] [`job.wait` asks again when its event may be lost](milestone-2-packaging/job-wait-status.md) — 2 pts (external review, 2026-10-19)
+
+The three of 2026-10-19 are concurrency bugs an external review found
+and reproduced with a stress program; none leads to a crash (the
+review found no path to a SIGSEGV; those were the processor, see
+[Test binaries that crash](milestone-2-packaging/test-crashes.md)).
+Socket start and event forwarders are split roles and can run beside
+each other; `job.wait` comes after event forwarders, since both edit
+codeless-rpc.
 
 Packaging (the rename first, before anything is published; ⚠️ the
 name waits for Andreas):
@@ -60,4 +71,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 37 pts
+Total: 45 pts
