@@ -33,26 +33,136 @@ relearning anything.
   the top and reports that nothing matched, rather than failing to
   open the file at all.
 
+## Adjusted (2026-10-19, against the code)
+
+* **What exists and is reused.**
+  * `+N`, `+/PATTERN` and `FILE:LINE[:COL]`: `crates/codeless/src/opening.rs`
+    (`parse`, `plus_target`, `Request::locate` through `fs.resolve`)
+    and `crates/codeless/src/viewer.rs::place`, which puts the view at
+    the line, or at the first hit of `text.search` (`mode=regex`),
+    with `view.goto target=line value=N`; a pattern with no match
+    leaves the view at the top and says `pattern not found: …` in the
+    status line; a pattern that does not compile is a usage error
+    before the terminal is touched; a directory ignores the place.
+    Seventeen black-box tests in `crates/codeless/tests/open_at.rs`
+    (`plus_n_opens_with_the_cursor_on_line_n`,
+    `plus_slash_opens_at_the_first_match`,
+    `plus_slash_is_a_regular_expression`,
+    `plus_slash_with_no_match_opens_at_line_1_and_says_so`,
+    `a_line_past_the_end_opens_on_the_last_line`,
+    `a_position_on_a_directory_is_ignored`, the usage errors, …) and
+    the unit tests in `opening.rs`. Three of the five criteria are
+    built.
+  * `view.goto target=line` with no `value` is the last line
+    (`docs/command-signatures.md`, conventions); `G` is bound to it in
+    all three profiles. That is `+G`.
+  * `search.start pattern= mode= case= word= direction=` and
+    `search.accept` (search 1) make a pattern the current search, so
+    `n` and `N` (`search.next`, `search.prev`) continue it.
+  * `results` documents: `commands/search.rs::results_document(id,
+    entries)` builds one (`line` blocks of `link` spans), used for
+    `search.filter_lines`, `sym.definition` with several candidates
+    and `sym.references`; `nav.rs` builds `results:nav.follow:<name>`
+    for a name with several matches (P57); `Open::jump` makes a
+    document current and pushes history. `enter` (`view.follow`) on a
+    line follows its link, `nav.back` returns.
+  * Tier D: `main.rs::view` prints through `print_rendered` when
+    standard output is not a terminal.
+* **What is missing.** `+G` is refused (`+G: expected +LINE or
+  +/PATTERN`, status 2) and a second FILE is refused (`only one FILE
+  is allowed`), both checked on the built binary.
+* **What the story got wrong or left open.**
+  * `+/PATTERN` is built with `text.search` plus `view.goto`, not
+    `search.start`/`search.accept`, so after `codeless +/needle f.md`
+    the key `n` has no search to continue (error in the status line).
+    less continues the pattern with `n`. Revised: `place` goes through
+    `search.start … direction=forward` and `search.accept`, so the
+    pattern is the current search and `n`/`N` work; the no-match case
+    keeps its message (milestone question 8).
+  * `+G`: `plus_target` accepts `G` alone as a third `Target`,
+    `End`; `place` dispatches `view.goto target=line` with no value.
+    On `-` with a stream still open it is the end of what has arrived
+    (no follow mode, P58). `+G1`, `+g` and `+GG` stay usage errors.
+  * Several files (milestone question 6). There is no `:n`/`:p`: `:`
+    opens the command prompt in every profile, and no key is bound in
+    this milestone. The list of names is a `results` document,
+    `results:args`, one entry per name as written (a `:LINE[:COL]`
+    suffix kept in the entry, as a search result's `path:line` is, so
+    following it lands on the line), made current as a jump by a
+    `pub` function of codeless-core next to the P57 builder (a crate
+    API, not a command; the binary already uses crate APIs such as
+    `Session::highlight`), and then the first file is opened on top
+    of it. So the history is list → first file, `nav.back` shows the
+    list, `j` and `enter` open the next, and when tui 7's
+    `view.goto target=result direction=next` lands it steps through
+    this document as through any results document, with no work here.
+    `+N`, `+/PATTERN` and `+G` apply to the first file only. A missing
+    first file ends the run as today (status 1, terminal untouched);
+    a missing later file reports `doc.not_found` when followed. `-`
+    among several files is a usage error (one stream, and a stream
+    once read cannot be shown again from the list).
+  * Not a terminal with several files: like `cat`, the renderings one
+    after the other in the order given; a file that fails prints its
+    error to standard error and the rest still print, status 1 at the
+    end.
+  * The alternative, two new commands `doc.next`/`doc.prev` over the
+    argument list, needs two catalogue rows and a key in three
+    profiles; not recommended while the results document does it with
+    what exists.
+* **Files touched:** `crates/codeless/src/opening.rs` (`Target::End`,
+  several files), `crates/codeless/src/viewer.rs` (`place` through
+  `search.start`; the list), `crates/codeless/src/main.rs` (the
+  `file` argument's help, `view` for several files when piped),
+  `crates/codeless-core/src/commands/nav.rs` or `search.rs` (the
+  list builder made reachable), tests `crates/codeless/tests/open_at.rs`
+  (`+G`, `n` after `+/`), `crates/codeless/tests/file_list.rs` (new;
+  harness and `ctl`), the unit tests of `opening.rs`; the help text is
+  the documentation until release 2's man page.
+* **Split roles:** none.
+* **Points 3 → 4**: `+G` is small; the list document and the piped
+  form are most of the story.
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
-- [ ] `codeless +42 fixture.md` opens with the view positioned at line
-      42.
-- [ ] `codeless +/needle fixture.md` opens with the cursor at the
-      first match of `needle` in the file, exercised through the
-      command line and matching what `codeless run text.search
-      path=fixture.md pattern=needle` finds as the first hit.
-- [ ] `codeless +G fixture.md` opens positioned at the last line of
-      the file.
-- [ ] `codeless a.md b.md` opens `a.md` first; the next-file command
-      moves to `b.md`; the previous-file command returns to `a.md`.
-- [ ] `codeless +/missing fixture.md` where `missing` has no match
-      opens at the top of the file and reports no match, rather than
-      exiting with an error.
+Revised on 2026-10-19: three criteria exist and stay as checks; `+G`,
+`n` after `+/`, the list document and the piped form are the work.
+
+- [ ] `codeless +42 fixture.md` opens with the cursor on line 42
+      (exists: `open_at.rs::plus_n_opens_with_the_cursor_on_line_n`).
+- [ ] `codeless +/needle fixture.md` opens at the first match of
+      `needle`, the same line `codeless run text.search path=fixture.md
+      pattern=needle mode=regex` gives first (exists:
+      `plus_slash_opens_at_the_first_match`); new: `n` then moves to
+      the second match and `N` back, read through `view.info` over
+      `codeless ctl`.
+- [ ] `codeless +G fixture.md` opens with the cursor on the last line
+      (`view.info`'s `cursor` is the file's line count), the same as
+      opening the file and typing `G`; `fixture.md +G` is the same;
+      `+G` on a directory is ignored; `+G1` and `+g` are usage errors,
+      status 2.
+- [ ] `codeless a.md b.md`: the viewer shows `a.md`; `codeless ctl
+      nav.back` lands on a `results` document (`doc.info` kind
+      `results`) listing `a.md` and `b.md`; `j`, `enter` opens `b.md`;
+      `nav.history` holds the list, `a.md`, `b.md`. `codeless a.md:5
+      b.md` opens `a.md` at line 5 and the list's entry keeps `:5`.
+      `codeless a.md -` and `codeless - b.md` are usage errors.
+- [ ] `codeless +/missing fixture.md` opens at the top and says the
+      pattern was not found (exists:
+      `plus_slash_with_no_match_opens_at_line_1_and_says_so`).
+- [ ] Not a terminal: `codeless a.md b.md | cat` prints `codeless
+      render a.md` then `codeless render b.md`, status 0; with a
+      missing file between them its error goes to standard error, the
+      others print, status 1.
 
 ## Execution notes
 
-* **Crates:** codeless.
-* **Commands:** none (CLI argument handling that dispatches to
-  existing `view.goto`, `search.*` commands).
-* **Depends on:** pager-mode.
+* **Crates:** codeless (the parsing, the place, the list), codeless-core
+  (the list builder made reachable; no new command).
+* **Commands:** none new; `search.start`, `search.accept`, `view.goto`
+  and the results document serve it.
+* **Depends on:** none that is not built (search 1, nav 1, P57's
+  results documents). tui 7's `view.goto target=result` later steps
+  through the list; not needed here.
 * **Model:** sonnet.
+* **Points:** 4.
