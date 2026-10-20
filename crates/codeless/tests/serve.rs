@@ -8,7 +8,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use codeless_platform::ipc::Stream;
+use codeless_platform::ipc::{Listener, Stream};
 use codeless_platform::signals::{self, Signal};
 use serde_json::{Value, json};
 
@@ -181,6 +181,20 @@ fn sigterm_ends_the_server_with_status_0_and_removes_the_socket() {
     let status = server.wait();
     assert_eq!(status.code(), Some(0));
     assert!(!server.socket.exists());
+}
+
+#[test]
+fn sigterm_ends_the_server_whose_socket_file_was_replaced_and_leaves_the_replacement() {
+    let runtime = RuntimeDir::new();
+    let mut server = Server::start(&runtime, "t1", "100x30");
+    fs::rename(&server.socket, server.socket.with_extension("moved")).unwrap();
+    let other = Listener::bind(&server.socket).unwrap();
+    signals::send(server.child.id(), Signal::Term).unwrap();
+    let status = server.wait();
+    assert_eq!(status.code(), Some(0));
+    assert!(server.socket.exists(), "the file that replaced it stays");
+    let _client = Stream::connect(&server.socket).unwrap();
+    other.accept().unwrap();
 }
 
 #[test]
