@@ -41,9 +41,9 @@ before the release; moved from the backlog):
 * [x] [Symbols in a results list use the right project](milestone-2-packaging/results-root.md) — 2 pts
 * [x] [Two layout properties that give up at high case counts](milestone-2-packaging/property-rejects.md) — 2 pts
 * [x] [`g d` asks again once the index is built](milestone-2-packaging/reask-not-made.md) — 3 pts (from code 2's demo, reproduced 2026-10-18)
-* [ ] [Two sessions starting at once from a stale socket](milestone-2-packaging/socket-start.md) — 3 pts (external review, 2026-10-19)
-* [ ] [Unsubscribed event forwarders end](milestone-2-packaging/event-forwarders.md) — 3 pts (external review, 2026-10-19)
-* [ ] [`job.wait` asks again when its event may be lost](milestone-2-packaging/job-wait-status.md) — 2 pts (external review, 2026-10-19)
+* [x] [Two sessions starting at once from a stale socket](milestone-2-packaging/socket-start.md) — 3 pts (external review, 2026-10-19)
+* [x] [Unsubscribed event forwarders end](milestone-2-packaging/event-forwarders.md) — 3 pts (external review, 2026-10-19)
+* [x] [`job.wait` asks again when its event may be lost](milestone-2-packaging/job-wait-status.md) — 2 pts (external review, 2026-10-19)
 * [ ] [Shutdown never hangs when the socket file was replaced](milestone-2-packaging/shutdown-wake.md) — 3 pts (second external review, 2026-10-19)
 
 The four of 2026-10-19 are concurrency bugs external reviews found

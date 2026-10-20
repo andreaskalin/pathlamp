@@ -71,7 +71,7 @@ them believe they serve.
 
 ## Acceptance criteria
 
-- [ ] *Forced interleaving, socket level* (`crates/codeless-platform/tests/ipc.rs`):
+- [x] *Forced interleaving, socket level* (`crates/codeless-platform/tests/ipc.rs`):
       the test makes a stale socket, takes the lock file itself with
       `flock(LOCK_EX)` (through `libc`, a dependency of the crate's
       tests too), and starts `Listener::bind` on a thread. While the
@@ -82,14 +82,14 @@ them believe they serve.
       `std::os::unix::net::UnixListener` of its own, releases the lock,
       and `bind` returns `AddrInUse`; the test's socket is untouched
       (same device and inode as before).
-- [ ] *Many starters, socket level:* from a stale socket, sixteen
+- [x] *Many starters, socket level:* from a stale socket, sixteen
       threads bind the same path behind a `Barrier`, for a bounded
       number of rounds (the review's program found the race on round 3
       of at most 500; the test writer confirms the test fails on
       today's code in ten runs out of ten, raising the rounds if it
       does not); in every round exactly one `bind` returns `Ok`, the
       others `AddrInUse`, and the one listener accepts a connection.
-- [ ] *Not stale, socket level:* a probe that fails for another reason
+- [x] *Not stale, socket level:* a probe that fails for another reason
       than refusal leaves the file alone. Connecting to a Unix socket
       needs write permission on its file (`unix(7)`), so the test
       binds a socket, sets its file to mode 0000, and calls
@@ -100,10 +100,10 @@ them believe they serve.
       `NotFound`) and which do not is a unit test of the function that
       decides, in `ipc.rs` (`#[cfg(test)]` inside the Unix `imp`
       module), where the rule lives.
-- [ ] *Removal under the lock:* `dropping_a_listener_leaves_a_socket_that_replaced_its_file`
+- [x] *Removal under the lock:* `dropping_a_listener_leaves_a_socket_that_replaced_its_file`
       and `a_stale_socket_is_replaced` (existing) still pass; a
       dropped listener still removes its own file.
-- [ ] *Command level* (`crates/codeless/tests/serve.rs`): from a stale
+- [x] *Command level* (`crates/codeless/tests/serve.rs`): from a stale
       socket of session `NAME`, two `codeless serve --headless
       --session NAME` processes started at the same moment: one serves
       and `codeless ctl --session NAME session.info` reaches it; the
@@ -112,7 +112,7 @@ them believe they serve.
       Accepted as a regression test: across processes the window is
       too small to fail reliably today; the red test is the forced
       interleaving above.
-- [ ] The lock file is not listed by `session.list` and not removed by
+- [x] The lock file is not listed by `session.list` and not removed by
       `Listener`'s drop.
 
 ## Execution notes

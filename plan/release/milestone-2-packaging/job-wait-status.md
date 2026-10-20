@@ -54,7 +54,7 @@ finishing while one reply is in flight), and cheap to close.
 
 ## Acceptance criteria
 
-- [ ] *Forced order, socket level* (`crates/codeless-rpc/tests/jobs.rs`,
+- [x] *Forced order, socket level* (`crates/codeless-rpc/tests/jobs.rs`,
       a `Server::bind_with_events` with a sink closure of the test's,
       as the review's program): on the first `job.status` the sink
       publishes 1 024 unrelated `job.finished` events and then the
@@ -63,10 +63,10 @@ finishing while one reply is in flight), and cheap to close.
       result. `job.wait job=target timeout_ms=2000` answers
       `result: 42` (today: `job.timeout`). The sink counts its calls;
       no sleeps.
-- [ ] *The same with no `timeout_ms`:* the wait answers `result: 42`
+- [x] *The same with no `timeout_ms`:* the wait answers `result: 42`
       (today: never; the test's own read has a bound of seconds as a
       harness limit, not as synchronisation).
-- [ ] *A gap re-asks at once:* as above, but the sink's first reply is
+- [x] *A gap re-asks at once:* as above, but the sink's first reply is
       `running` after publishing the 1 024 fillers and the target's
       event, and the test then publishes one more unrelated
       `job.finished` on the bus; the waiter answers `result: 42` from
@@ -74,12 +74,12 @@ finishing while one reply is in flight), and cheap to close.
       slice cannot be told apart from outside; the gap rule itself
       (previous `seq`, this `seq`, dropped or not) is a unit test in
       `wait.rs` of the function that decides.
-- [ ] *A running job is still waited for:* a job that finishes after
+- [x] *A running job is still waited for:* a job that finishes after
       several slices with no event in between (the sink answers
       `running` to the first re-asks, then `done`) answers its result;
       `job_wait_timeout_is_1005_before_completion` and the other
       existing `job.wait` tests pass unchanged.
-- [ ] *Command level:* `codeless ctl --wait` and `codeless run --wait`
+- [x] *Command level:* `codeless ctl --wait` and `codeless run --wait`
       behave as before (the existing tests); the forced order cannot
       be made through a real session, so the socket level is the
       proof.

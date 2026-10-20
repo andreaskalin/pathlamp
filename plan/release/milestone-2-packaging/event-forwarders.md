@@ -80,12 +80,12 @@ had been 2**. Publishing the pattern afterwards released them all.
 
 ## Acceptance criteria
 
-- [ ] *Bus, unit level* (`bus.rs` tests): a subscription removed with
+- [x] *Bus, unit level* (`bus.rs` tests): a subscription removed with
       the new method is gone from `subscribers` at once, without a
       publish; its receiver's `recv()` returns `Err` after the events
       already queued; other subscriptions, and a dropped receiver's
       removal on publish, are unchanged.
-- [ ] *Forwarders end, socket level* (`crates/codeless-rpc/tests/events.rs`):
+- [x] *Forwarders end, socket level* (`crates/codeless-rpc/tests/events.rs`):
       one client connected and its first reply received (so the
       connection thread exists; a count taken right after connecting
       could run before the accept), then the thread count taken;
@@ -93,14 +93,14 @@ had been 2**. Publishing the pattern afterwards released them all.
       `never.published`, each reply awaited; the thread count is the
       same as before the cycles (today it is thirty more). No event
       of the pattern is published in the test.
-- [ ] *Teardown ends them too:* a client subscribes to
+- [x] *Teardown ends them too:* a client subscribes to
       `never.published` and disconnects; after `Server::shutdown`
       returns, the thread count is what it was before the client
       connected (the connection thread and its forwarder both ended).
-- [ ] *Still forwarding:* the existing events tests pass unchanged; a
+- [x] *Still forwarding:* the existing events tests pass unchanged; a
       pattern unsubscribed and subscribed again on one connection
       forwards the next event once.
-- [ ] *Command level:* `codeless ctl --stream` with
+- [x] *Command level:* `codeless ctl --stream` with
       `events.subscribe`, ended by the client, against
       `serve --headless`: the session answers a `session.info` on a
       new connection afterwards, and the existing `ctl` tests pass.
