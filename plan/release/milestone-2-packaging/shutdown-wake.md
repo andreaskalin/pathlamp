@@ -95,7 +95,7 @@ confirmed it in the code.
 
 ## Acceptance criteria
 
-- [ ] *The replaced path, socket level* (`crates/codeless-rpc/tests/server.rs`):
+- [x] *The replaced path, socket level* (`crates/codeless-rpc/tests/server.rs`):
       a `Server` is bound; the test renames its socket file away
       (`fs::rename`) and binds a listener of its own at the old path
       (`codeless_platform::ipc::Listener::bind`, which needs no
@@ -109,7 +109,7 @@ confirmed it in the code.
       afterwards and its file is still at the path; the test's
       directory is removed at the end. The server is moved into the
       thread, so a hang fails the test instead of hanging its drop.
-- [ ] *The waker, socket level* (`crates/codeless-platform/tests/ipc.rs`):
+- [x] *The waker, socket level* (`crates/codeless-platform/tests/ipc.rs`):
       a thread calls `accept()` twice on a bound listener and sends
       each result's kind on a channel; the test calls `wake()` once
       and gets `Interrupted` within a bounded `recv_timeout` (the
@@ -118,24 +118,24 @@ confirmed it in the code.
       then the test connects, and the second result is a stream (one
       wake returns one `accept`, and the listener still accepts). The
       red commit's `wake()` does nothing, so the first wait times out.
-- [ ] *The accepted stream blocks* (`tests/ipc.rs`): the stream
+- [x] *The accepted stream blocks* (`tests/ipc.rs`): the stream
       `accept()` returns has `O_NONBLOCK` clear (`libc::fcntl` with
       `F_GETFL`; libc is a dependency of the crate on Unix, and the
       file is `#![cfg(unix)]`). On Linux this passes before the fix;
       it is the macOS case made explicit.
-- [ ] *The bound, unit level* (`lib.rs`, `#[cfg(test)]`): the function
+- [x] *The bound, unit level* (`lib.rs`, `#[cfg(test)]`): the function
       that waits for the accept thread is given a thread that never
       ends (blocked on a channel the test holds) and returns `false`
       within its bound; given a thread that has ended, `true` at
       once. The test calls the function on a thread and waits with a
       bound, so a function that joins without one fails the test
       instead of hanging it; the held channel is released at the end.
-- [ ] *Still shutting down cleanly:* `shutdown_writes_the_response_owed_before_it_returns`,
+- [x] *Still shutting down cleanly:* `shutdown_writes_the_response_owed_before_it_returns`,
       `shutdown_ends_the_connections_so_clients_read_end_of_file` and
       the other existing server, client and ipc tests pass unchanged;
       a normal shutdown still removes the socket file and returns
       `true`.
-- [ ] *Command level* (`crates/codeless/tests/serve.rs`): a
+- [x] *Command level* (`crates/codeless/tests/serve.rs`): a
       `codeless serve --headless --session NAME` is started; the test
       renames its socket file away and binds a listener of its own at
       the path; SIGTERM; the process exits with status 0 within the
@@ -185,3 +185,14 @@ confirmed it in the code.
      the binaries print one line on stderr (recommended) or nothing is
      said, as for the connection drain today.
   3. The bound: one second (recommended), or `SHUTDOWN_TIMEOUT`'s five.
+
+## Done
+
+2026-10-20, split roles. The three open questions took their
+defaults: a wake is `Err` of kind `Interrupted`, `shutdown` returns
+`bool` and the binaries print one stderr line, the bound is one
+second. The accepted stream's blocking is tested by a read that must
+wait, not by `fcntl`: `Stream` has no raw descriptor, and adding one
+for a test was not wanted. A drain empties every pending wake, so two
+wakes before one `accept` return it once. Windows checked by
+inspection (no Windows target installed).

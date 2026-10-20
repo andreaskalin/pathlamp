@@ -44,7 +44,7 @@ before the release; moved from the backlog):
 * [x] [Two sessions starting at once from a stale socket](milestone-2-packaging/socket-start.md) — 3 pts (external review, 2026-10-19)
 * [x] [Unsubscribed event forwarders end](milestone-2-packaging/event-forwarders.md) — 3 pts (external review, 2026-10-19)
 * [x] [`job.wait` asks again when its event may be lost](milestone-2-packaging/job-wait-status.md) — 2 pts (external review, 2026-10-19)
-* [ ] [Shutdown never hangs when the socket file was replaced](milestone-2-packaging/shutdown-wake.md) — 3 pts (second external review, 2026-10-19)
+* [x] [Shutdown never hangs when the socket file was replaced](milestone-2-packaging/shutdown-wake.md) — 3 pts (second external review, 2026-10-19)
 
 The four of 2026-10-19 are concurrency bugs external reviews found
 and reproduced with stress programs: the first three by one review,
