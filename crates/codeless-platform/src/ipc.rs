@@ -11,7 +11,13 @@
 //! one bound, so that of two starters from one stale socket exactly one
 //! binds; and again while a dropped listener removes its file. Only a
 //! refused connection makes a socket file stale; a probe that fails for
-//! another reason is returned and leaves the file alone. On
+//! another reason is returned and leaves the file alone.
+//!
+//! A listener wakes its own `accept` through a [`Waker`], never through
+//! its path, which another socket may have taken: on Unix a self-pipe,
+//! close-on-exec, whose read end `accept` polls together with the
+//! listening socket. The listening socket is non-blocking; the streams
+//! `accept` returns are blocking. On
 //! Windows none of this exists yet (it will be a named pipe); every
 //! function returns an [`io::ErrorKind::Unsupported`] error.
 
@@ -67,7 +73,9 @@ impl Listener {
         &self.path
     }
 
-    /// Blocks until a client connects.
+    /// Blocks until a client connects, or until a [`Waker`] of this
+    /// listener wakes it: then the error is of kind
+    /// [`io::ErrorKind::Interrupted`]. The stream returned is blocking.
     pub fn accept(&self) -> io::Result<Stream> {
         self.inner.accept().map(Stream)
     }
@@ -142,12 +150,13 @@ impl Write for Stream {
 #[cfg(unix)]
 mod imp {
     use std::fs::{self, File, OpenOptions};
-    use std::io::{self, Read, Write};
+    use std::io::{self, PipeReader, PipeWriter, Read, Write};
     use std::net::Shutdown;
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::Path;
+    use std::sync::Arc;
 
     pub const MAX_PATH_LEN: usize = {
         // SAFETY: sockaddr_un is plain data; all zeroes is a valid value.
@@ -159,6 +168,21 @@ mod imp {
         listener: UnixListener,
         /// Device and inode of the socket file this listener created.
         file: (u64, u64),
+        /// The read end of the self-pipe its [`Waker`] writes to.
+        woken: PipeReader,
+        waker: Waker,
+    }
+
+    /// Sets `O_NONBLOCK` on a descriptor.
+    fn set_nonblocking(fd: &impl AsRawFd) -> io::Result<()> {
+        let fd = fd.as_raw_fd();
+        // SAFETY: fcntl on a descriptor the caller owns and keeps open.
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+        // SAFETY: as above.
+        if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
     }
 
     fn identity(metadata: &fs::Metadata) -> (u64, u64) {
@@ -231,15 +255,67 @@ mod imp {
             let listener = UnixListener::bind(path)?;
             fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
             let file = identity(&fs::symlink_metadata(path)?);
-            Ok(Listener { listener, file })
+            listener.set_nonblocking(true)?;
+            let (woken, wake) = io::pipe()?;
+            set_nonblocking(&woken)?;
+            set_nonblocking(&wake)?;
+            Ok(Listener {
+                listener,
+                file,
+                woken,
+                waker: Waker(Arc::new(wake)),
+            })
         }
 
         pub fn accept(&self) -> io::Result<Stream> {
-            self.listener.accept().map(|(stream, _)| Stream(stream))
+            loop {
+                let mut fds =
+                    [self.listener.as_raw_fd(), self.woken.as_raw_fd()].map(|fd| libc::pollfd {
+                        fd,
+                        events: libc::POLLIN,
+                        revents: 0,
+                    });
+                // SAFETY: poll on two descriptors `self` owns, through an
+                // array of exactly the length passed.
+                if unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) } < 0 {
+                    let error = io::Error::last_os_error();
+                    if error.kind() == io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    return Err(error);
+                }
+                if fds[1].revents != 0 {
+                    self.drain();
+                    return Err(io::Error::new(
+                        io::ErrorKind::Interrupted,
+                        "accept was woken",
+                    ));
+                }
+                if fds[0].revents == 0 {
+                    continue;
+                }
+                match self.listener.accept() {
+                    Ok((stream, _)) => {
+                        // An accepted socket inherits the listener's
+                        // O_NONBLOCK on macOS and the BSDs, not on Linux.
+                        stream.set_nonblocking(false)?;
+                        return Ok(Stream(stream));
+                    }
+                    // The pending connection went away after the poll.
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+
+        /// Empties the self-pipe, so that the next `accept` waits again.
+        fn drain(&self) {
+            let mut buf = [0; 64];
+            while matches!((&self.woken).read(&mut buf), Ok(n) if n > 0) {}
         }
 
         pub fn waker(&self) -> Waker {
-            Waker
+            self.waker.clone()
         }
 
         pub fn remove(&self, path: &Path) {
@@ -252,11 +328,15 @@ mod imp {
         }
     }
 
+    /// The write end of a listener's self-pipe, non-blocking.
     #[derive(Clone)]
-    pub struct Waker;
+    pub struct Waker(Arc<PipeWriter>);
 
     impl Waker {
-        pub fn wake(&self) {}
+        pub fn wake(&self) {
+            // A full pipe already holds a wake that has not been seen.
+            let _ = (&*self.0).write(&[1]);
+        }
     }
 
     /// Whether a failed probe of an existing socket file means that
