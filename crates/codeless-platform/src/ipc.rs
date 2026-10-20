@@ -71,6 +71,22 @@ impl Listener {
     pub fn accept(&self) -> io::Result<Stream> {
         self.inner.accept().map(Stream)
     }
+
+    /// A handle that wakes a blocked [`Listener::accept`].
+    pub fn waker(&self) -> Waker {
+        Waker(self.inner.waker())
+    }
+}
+
+/// Wakes the `accept` of the listener it came from, from any thread.
+#[derive(Clone)]
+pub struct Waker(imp::Waker);
+
+impl Waker {
+    /// Makes one `accept` return an [`io::ErrorKind::Interrupted`] error.
+    pub fn wake(&self) {
+        self.0.wake();
+    }
 }
 
 impl Drop for Listener {
@@ -222,6 +238,10 @@ mod imp {
             self.listener.accept().map(|(stream, _)| Stream(stream))
         }
 
+        pub fn waker(&self) -> Waker {
+            Waker
+        }
+
         pub fn remove(&self, path: &Path) {
             // Without the lock (its directory gone, say) the check is
             // still made: a file that is there and is ours is removed.
@@ -230,6 +250,13 @@ mod imp {
                 let _ = fs::remove_file(path);
             }
         }
+    }
+
+    #[derive(Clone)]
+    pub struct Waker;
+
+    impl Waker {
+        pub fn wake(&self) {}
     }
 
     /// Whether a failed probe of an existing socket file means that
@@ -325,7 +352,20 @@ mod imp {
             match self.0 {}
         }
 
+        pub fn waker(&self) -> Waker {
+            match self.0 {}
+        }
+
         pub fn remove(&self, _path: &Path) {
+            match self.0 {}
+        }
+    }
+
+    #[derive(Clone)]
+    pub struct Waker(Infallible);
+
+    impl Waker {
+        pub fn wake(&self) {
             match self.0 {}
         }
     }

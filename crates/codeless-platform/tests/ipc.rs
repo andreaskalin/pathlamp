@@ -7,7 +7,7 @@
 #![cfg(unix)]
 
 use std::fs::{self, OpenOptions};
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixListener;
@@ -296,5 +296,78 @@ fn the_lock_file_has_mode_0600_and_stays_when_a_listener_is_dropped() {
     let metadata = fs::symlink_metadata(&lock).expect("the lock file is there");
     assert!(metadata.is_file());
     assert_eq!(metadata.mode() & 0o777, 0o600);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+/// How long a test waits for something that must happen; a harness
+/// limit, not a behaviour.
+const HARNESS: Duration = Duration::from_secs(5);
+
+#[test]
+fn a_wake_returns_one_blocked_accept_as_interrupted_and_the_listener_still_accepts() {
+    let dir = scratch("wake");
+    let path = dir.join("s.sock");
+    let listener = Listener::bind(&path).unwrap();
+    let waker = listener.waker();
+    let (kinds, results) = mpsc::channel();
+    let accepting = thread::spawn(move || {
+        for _ in 0..2 {
+            let kind = match listener.accept() {
+                Ok(_) => None,
+                Err(error) => Some(error.kind()),
+            };
+            kinds.send(kind).unwrap();
+        }
+        listener
+    });
+
+    // The thread may not be inside accept yet: a wake before the call
+    // is not lost.
+    waker.wake();
+    assert_eq!(
+        results.recv_timeout(HARNESS),
+        Ok(Some(io::ErrorKind::Interrupted)),
+        "the wake returns the first accept"
+    );
+
+    let _client = Stream::connect(&path).unwrap();
+    assert_eq!(
+        results.recv_timeout(HARNESS),
+        Ok(None),
+        "one wake returns one accept; the second gets the connection"
+    );
+    drop(accepting.join().unwrap());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+/// The stream `accept` returns blocks: on macOS and the BSDs an accepted
+/// socket inherits a non-blocking listener's flag, so the code must set
+/// it blocking again. Observed through a read with nothing to read,
+/// which blocks (`O_NONBLOCK` clear) instead of failing with
+/// `WouldBlock`. Passes on Linux before the fix.
+#[test]
+fn the_accepted_stream_blocks_on_read() {
+    let dir = scratch("blocking");
+    let path = dir.join("s.sock");
+    let listener = Listener::bind(&path).unwrap();
+    let mut client = Stream::connect(&path).unwrap();
+    let mut accepted = listener.accept().unwrap();
+
+    let (outcomes, results) = mpsc::channel();
+    let reading = thread::spawn(move || {
+        let mut byte = [0u8; 1];
+        outcomes
+            .send(accepted.read(&mut byte).map_err(|e| e.kind()))
+            .unwrap();
+    });
+    assert_eq!(
+        results.recv_timeout(Duration::from_millis(300)),
+        Err(mpsc::RecvTimeoutError::Timeout),
+        "a read with nothing to read blocks"
+    );
+    client.write_all(b"x").unwrap();
+    assert_eq!(results.recv_timeout(HARNESS), Ok(Ok(1)));
+    reading.join().unwrap();
+    drop(listener);
     fs::remove_dir_all(dir).unwrap();
 }
