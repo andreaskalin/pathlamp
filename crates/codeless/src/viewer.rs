@@ -161,8 +161,13 @@ pub fn run(
     codeless_term::input::quiesce();
     let left = lifecycle::leave();
     let discarded = codeless_term::input::discard();
-    if let Some(bound) = bound.as_mut() {
-        bound.server.shutdown();
+    if let Some(bound) = bound.as_mut()
+        && !bound.server.shutdown()
+    {
+        eprintln!(
+            "codeless: the socket at {} did not stop accepting; leaving it behind",
+            bound.server.path().display()
+        );
     }
     shown.and(left).and(discarded).map(|()| 0)
 }

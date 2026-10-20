@@ -76,7 +76,12 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
     let ran = event_loop.run();
     // Stops accepting, removes the socket file and returns once the
     // responses owed are written.
-    server.shutdown();
+    if !server.shutdown() {
+        eprintln!(
+            "codeless serve: the socket at {} did not stop accepting; leaving it behind",
+            server.path().display()
+        );
+    }
     ran.map(|_| 0)
 }
 
