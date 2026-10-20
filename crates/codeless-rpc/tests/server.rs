@@ -9,11 +9,12 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
+use std::time::Duration;
 
 use codeless_core::Session;
 use codeless_core::runtime::{Event, FrontEnd, Runtime};
 use codeless_platform::dirs;
-use codeless_platform::ipc::{self, Stream};
+use codeless_platform::ipc::{self, Listener, Stream};
 use codeless_rpc::{Error, Server, socket_path_in};
 use serde_json::{Value, json};
 
@@ -342,6 +343,43 @@ fn shutdown_ends_the_connections_so_clients_read_end_of_file() {
     client.reader.read_to_string(&mut rest).unwrap();
     assert_eq!(rest, "");
     fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_normal_shutdown_returns_true_and_removes_the_socket_file() {
+    let dir = runtime_dir("clean");
+    let path = socket(&dir, "clean");
+    let mut server = Server::bind(&path, echo).unwrap();
+    assert!(path.exists());
+    assert!(server.shutdown(), "every thread ended");
+    assert!(!path.exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn shutdown_returns_when_the_socket_file_was_replaced_and_leaves_the_replacement_alone() {
+    let dir = runtime_dir("replaced");
+    let path = socket(&dir, "replaced");
+    let mut server = Server::bind(&path, echo).unwrap();
+    // The file is renamed away and another listener binds the path.
+    fs::rename(&path, dir.join("moved.sock")).unwrap();
+    let other = Listener::bind(&path).unwrap();
+
+    let (returned, answer) = mpsc::channel();
+    let shutting_down = thread::spawn(move || {
+        // The server is moved in, so a hang fails the test at the
+        // wait below instead of hanging its drop.
+        let _ = returned.send(server.shutdown());
+    });
+    let result = answer.recv_timeout(Duration::from_secs(10));
+    assert!(result.is_ok(), "shutdown did not return: {result:?}");
+    shutting_down.join().unwrap();
+
+    assert!(path.exists(), "the file that replaced the socket stays");
+    let _client = Stream::connect(&path).unwrap();
+    other.accept().unwrap();
+    drop(other);
+    fs::remove_dir_all(dir).unwrap();
 }
 
 const LIMIT: usize = codeless_command::MAX_REQUEST_LINE;

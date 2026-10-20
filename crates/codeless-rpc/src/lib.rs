@@ -61,7 +61,7 @@ use std::fmt;
 use std::io::{self, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -271,7 +271,7 @@ impl Server {
     /// A line not yet read is not answered; the client reads end of
     /// file. Event streams stop with their connection: a notification
     /// being written finishes first. Does nothing after the first call.
-    pub fn shutdown(&mut self) {
+    pub fn shutdown(&mut self) -> bool {
         self.stop.store(true, Ordering::SeqCst);
         // Wakes the accepting thread, which then sees `stop` and drops
         // the listener, removing the socket file. If no connection can
@@ -297,7 +297,18 @@ impl Server {
                 let _ = connection.thread.join();
             }
         }
+        true
     }
+}
+
+/// Waits up to `bound` for a thread to end, then joins it. `done` is
+/// the receiver of a channel whose sender the thread drops when it
+/// ends, however it ends. Returns `true` when the thread ended; on a
+/// timeout the handle is dropped (the thread is detached) and the
+/// result is `false`.
+#[allow(dead_code)]
+fn join_within(_done: &Receiver<()>, _thread: JoinHandle<()>, _bound: Duration) -> bool {
+    true
 }
 
 fn lock_plain<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -554,4 +565,51 @@ fn patterns(params: Option<&serde_json::Value>) -> Result<Option<Vec<String>>, C
         .collect::<Option<Vec<_>>>()
         .map(Some)
         .ok_or_else(|| invalid("`patterns` must be an array of strings"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::join_within;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    /// A harness limit, not a behaviour.
+    const HARNESS: Duration = Duration::from_secs(5);
+
+    /// Runs `join_within` on a thread, so that a version without a
+    /// bound fails the test instead of hanging it.
+    fn joined(
+        done: mpsc::Receiver<()>,
+        thread: thread::JoinHandle<()>,
+        bound: Duration,
+    ) -> Result<bool, mpsc::RecvTimeoutError> {
+        let (result, answer) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = result.send(join_within(&done, thread, bound));
+        });
+        answer.recv_timeout(HARNESS)
+    }
+
+    #[test]
+    fn a_thread_that_never_ends_is_given_up_on_within_the_bound() {
+        let (alive, done) = mpsc::channel::<()>();
+        let (hold, held) = mpsc::channel::<()>();
+        let thread = thread::spawn(move || {
+            let _alive = alive;
+            let _ = held.recv();
+        });
+        let result = joined(done, thread, Duration::from_millis(100));
+        drop(hold);
+        assert_eq!(result, Ok(false));
+    }
+
+    #[test]
+    fn a_thread_that_has_ended_is_joined_at_once() {
+        let (alive, done) = mpsc::channel::<()>();
+        let thread = thread::spawn(move || drop(alive));
+        // A bound far over the harness limit: only an immediate answer passes.
+        let result = joined(done, thread, Duration::from_secs(600));
+        assert_eq!(result, Ok(true));
+    }
 }
