@@ -222,6 +222,14 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-20.** All four concurrency bugs from the external reviews
+are done. Stress on `main` passed 10 of 10, and socket-start,
+event-forwarders and job-wait-status are ticked. shutdown-wake is
+merged and ticked (split roles: sonnet tests, opus implementation;
+red, ci and stress 10 of 10 checked by the orchestrator). Its
+deviations are in the story's Done section. The blocking questions
+listed under 2026-10-19 are still open.
+
 **2026-10-19 (Andreas away; work that did not need him).**
 `python3 plan/status.py` for the numbers.
 
