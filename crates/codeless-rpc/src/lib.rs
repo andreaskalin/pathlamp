@@ -61,7 +61,7 @@ use std::fmt;
 use std::io::{self, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -166,13 +166,20 @@ pub fn socket_path_in(dir: &Path, session: &str) -> Result<PathBuf, Error> {
 pub struct Server {
     path: PathBuf,
     stop: Arc<AtomicBool>,
-    accept: Option<JoinHandle<()>>,
+    waker: ipc::Waker,
+    /// The accepting thread, and the receiver of a channel whose sender
+    /// it drops when it ends.
+    accept: Option<(JoinHandle<()>, Receiver<()>)>,
     connections: Arc<Connections>,
 }
 
 /// How long [`Server::shutdown`] waits for connections to finish the
 /// line they are handling.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long [`Server::shutdown`] waits for the accepting thread once
+/// it is woken: it has nothing left to do but drop the listener.
+const ACCEPT_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// The open connections: a handle on each stream, to end its reading,
 /// and its thread, to wait for.
@@ -240,15 +247,21 @@ impl Server {
         })?;
         let stop = Arc::new(AtomicBool::new(false));
         let connections = Arc::new(Connections::default());
+        let waker = listener.waker();
+        let (alive, done) = mpsc::channel::<()>();
         let accept = {
             let stop = Arc::clone(&stop);
             let connections = Arc::clone(&connections);
-            thread::spawn(move || accept(&listener, &stop, &sink, bus.as_ref(), &connections))
+            thread::spawn(move || {
+                let _alive = alive;
+                accept(&listener, &stop, &sink, bus.as_ref(), &connections);
+            })
         };
         Ok(Server {
             path: path.to_owned(),
             stop,
-            accept: Some(accept),
+            waker,
+            accept: Some((accept, done)),
             connections,
         })
     }
@@ -262,7 +275,10 @@ impl Server {
 impl Server {
     /// Shuts the server down, once the lines in hand are answered:
     ///
-    /// 1. stops accepting and removes the socket file;
+    /// 1. stops accepting and removes the socket file: the accepting
+    ///    thread is woken through the listener's [`ipc::Waker`], not
+    ///    through the path, which another socket may have taken, and is
+    ///    waited for up to a second;
     /// 2. ends the reading of every open connection, so each ends after
     ///    the line it is handling;
     /// 3. waits, for a bounded time, for those connections to write
@@ -271,16 +287,21 @@ impl Server {
     /// A line not yet read is not answered; the client reads end of
     /// file. Event streams stop with their connection: a notification
     /// being written finishes first. Does nothing after the first call.
+    ///
+    /// Returns `false` when the accepting thread did not end within a
+    /// second: it is left behind, with the listener and its socket
+    /// file, which the next start finds stale. `true` otherwise.
     pub fn shutdown(&mut self) -> bool {
         self.stop.store(true, Ordering::SeqCst);
-        // Wakes the accepting thread, which then sees `stop` and drops
-        // the listener, removing the socket file. If no connection can
-        // be made the thread is left blocked: joining it would hang.
-        if let Some(accept) = self.accept.take()
-            && Stream::connect(&self.path).is_ok()
-        {
-            let _ = accept.join();
-        }
+        // The accepting thread wakes, sees `stop` and drops the
+        // listener, removing the socket file if it is still its own.
+        let accepted = match self.accept.take() {
+            Some((thread, done)) => {
+                self.waker.wake();
+                join_within(&done, thread, ACCEPT_TIMEOUT)
+            }
+            None => true,
+        };
         let open = std::mem::take(&mut *lock_plain(&self.connections.open));
         for connection in &open {
             let _ = connection.stream.shutdown_read();
@@ -297,7 +318,7 @@ impl Server {
                 let _ = connection.thread.join();
             }
         }
-        true
+        accepted
     }
 }
 
@@ -306,8 +327,11 @@ impl Server {
 /// ends, however it ends. Returns `true` when the thread ended; on a
 /// timeout the handle is dropped (the thread is detached) and the
 /// result is `false`.
-#[allow(dead_code)]
-fn join_within(_done: &Receiver<()>, _thread: JoinHandle<()>, _bound: Duration) -> bool {
+fn join_within(done: &Receiver<()>, thread: JoinHandle<()>, bound: Duration) -> bool {
+    if done.recv_timeout(bound) == Err(RecvTimeoutError::Timeout) {
+        return false;
+    }
+    let _ = thread.join();
     true
 }
 
