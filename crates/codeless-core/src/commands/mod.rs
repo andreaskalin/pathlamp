@@ -20,6 +20,7 @@ mod open;
 mod prompt;
 mod rpc;
 mod search;
+mod search_files;
 mod search_history;
 mod search_tree;
 mod session;
@@ -54,6 +55,7 @@ const NAMESPACES: &[Register] = &[
     nav::register,
     prompt::register,
     search::register,
+    search_files::register,
     search_history::register,
     search_tree::register,
     session::register,

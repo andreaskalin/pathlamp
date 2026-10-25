@@ -86,6 +86,7 @@ fn every_command_is_registered_once_in_the_session() {
             "search.abort",
             "search.accept",
             "search.clear",
+            "search.files",
             "search.filter_lines",
             "search.history",
             "search.matches",

@@ -103,6 +103,7 @@ fn methods_are_every_command_sorted_by_name() {
             "search.abort",
             "search.accept",
             "search.clear",
+            "search.files",
             "search.filter_lines",
             "search.history",
             "search.matches",
