@@ -150,3 +150,33 @@ fn run_prints_the_same_list_complete_with_no_job() {
     assert!(result.get("job").is_none(), "{result}");
     assert_eq!(result["root"], sandbox.root().to_string_lossy().as_ref());
 }
+
+#[test]
+fn a_list_above_the_scoring_threshold_answers_with_a_job_and_wait_prints_the_complete_matches() {
+    let sandbox = Sandbox::new();
+    // More files than `search.files` scores on the main loop (2 000).
+    for n in 0..2500 {
+        sandbox.write(&format!("gen/{}/file{n}.txt", n % 50), "");
+    }
+    let _server = Server::start(&sandbox);
+    let ctl = |pattern: &str, wait: bool| {
+        let pattern = format!("pattern={pattern}");
+        let mut args = vec!["ctl", "--session", "f1", "search.files", pattern.as_str()];
+        if wait {
+            args.push("--wait");
+        }
+        sandbox.result(&args)
+    };
+    let walked = ctl("", true);
+    assert_eq!(walked["files"], 2503, "{}", walked["files"]);
+    assert_eq!(walked["complete"], true);
+    let handle = ctl("arch", false);
+    assert_eq!(handle["state"], "running", "{handle}");
+    assert!(handle["job"].is_string(), "{handle}");
+    assert_eq!(handle["files"], 2503);
+    let done = ctl("arch", true);
+    assert_eq!(done["matches"][0]["path"], "docs/architecture.md", "{done}");
+    assert_eq!(done["complete"], true);
+    assert_eq!(done["files"], 2503);
+    assert!(done.get("job").is_none(), "{done}");
+}
