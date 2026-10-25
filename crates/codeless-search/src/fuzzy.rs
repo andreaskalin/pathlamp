@@ -260,6 +260,92 @@ mod tests {
         assert_eq!(fuzzy_score("a", ""), None);
     }
 
+    /// The matcher as it was before it was made cheaper (2026-10-25):
+    /// the full dynamic programme over every query character and every
+    /// candidate character, with fresh tables per candidate. The test
+    /// oracle for the cheaper one.
+    fn plain_score(query: &str, candidate: &str) -> Option<(i64, Vec<usize>)> {
+        let q: Vec<char> = query.chars().collect();
+        if q.is_empty() {
+            return Some((0, Vec::new()));
+        }
+        let c: Vec<char> = candidate.chars().collect();
+        if q.len() > c.len() {
+            return None;
+        }
+        let insensitive = !q.iter().any(|ch| ch.is_uppercase());
+        let same =
+            |a: char, b: char| a == b || (insensitive && a.to_lowercase().eq(b.to_lowercase()));
+        let width = c.len();
+        // best[i][j]: the best score with q[i] matched at c[j]; from[i][j]:
+        // where q[i - 1] sits in that alignment.
+        let mut best = vec![vec![NONE; width]; q.len()];
+        let mut from = vec![vec![0usize; width]; q.len()];
+        for (i, &qc) in q.iter().enumerate() {
+            // The best `best[i - 1][k] + k` over k <= j - 2, with its k: a
+            // gap of g characters costs GAP_OPEN + (g - 1) * GAP_EXTEND.
+            let mut spread: Option<(i64, usize)> = None;
+            for j in 0..width {
+                if j >= 2 && i > 0 && best[i - 1][j - 2] > NONE {
+                    let value = best[i - 1][j - 2] + (j - 2) as i64 * GAP_EXTEND;
+                    if spread.is_none_or(|(v, _)| value > v) {
+                        spread = Some((value, j - 2));
+                    }
+                }
+                if !same(c[j], qc) {
+                    continue;
+                }
+                let here = MATCH
+                    + if plain_word_start(&c, j) {
+                        WORD_START
+                    } else {
+                        0
+                    };
+                if i == 0 {
+                    best[0][j] = here;
+                    continue;
+                }
+                let mut choice: Option<(i64, usize)> = None;
+                if j >= 1 && best[i - 1][j - 1] > NONE {
+                    choice = Some((best[i - 1][j - 1] + CONSECUTIVE, j - 1));
+                }
+                if let Some((v, k)) = spread {
+                    let value = v - GAP_OPEN - j as i64 * GAP_EXTEND + 2 * GAP_EXTEND;
+                    if choice.is_none_or(|(w, _)| value > w) {
+                        choice = Some((value, k));
+                    }
+                }
+                if let Some((value, k)) = choice {
+                    best[i][j] = here + value;
+                    from[i][j] = k;
+                }
+            }
+        }
+        let last = q.len() - 1;
+        let (end, top) = (0..width)
+            .filter(|&j| best[last][j] > NONE)
+            .map(|j| (j, best[last][j]))
+            .fold(None, |acc: Option<(usize, i64)>, (j, v)| match acc {
+                Some((_, w)) if w >= v => acc,
+                _ => Some((j, v)),
+            })?;
+        let mut positions = vec![0; q.len()];
+        let mut j = end;
+        for i in (0..q.len()).rev() {
+            positions[i] = j;
+            j = from[i][j];
+        }
+        Some((top - width as i64, positions))
+    }
+
+    fn plain_word_start(c: &[char], j: usize) -> bool {
+        let Some(&prev) = j.checked_sub(1).map(|p| &c[p]) else {
+            return true;
+        };
+        matches!(prev, '/' | '\\' | '_' | '-' | '.' | ' ')
+            || (prev.is_lowercase() && c[j].is_uppercase())
+    }
+
     proptest! {
         #[test]
         fn positions_spell_the_query_and_the_result_is_sorted(
@@ -294,6 +380,30 @@ mod tests {
                 })
                 .count();
             prop_assert_eq!(found.len(), expected);
+        }
+        #[test]
+        fn the_matcher_scores_and_places_as_the_plain_dynamic_programme(
+            query in "[a-dA-D/_. åÅK\u{212a}İi-]{0,5}",
+            candidate in "[a-dA-D/_. åÅK\u{212a}İi-]{0,24}",
+        ) {
+            prop_assert_eq!(fuzzy_score(&query, &candidate), plain_score(&query, &candidate));
+        }
+
+        #[test]
+        fn the_ranking_is_the_plain_programmes_sorted_by_score_then_input_order(
+            query in "[a-cA-C/_]{0,3}",
+            candidates in proptest::collection::vec("[a-cA-C/_ .]{0,12}", 0..12),
+        ) {
+            let mut expected: Vec<FuzzyMatch> = candidates
+                .iter()
+                .enumerate()
+                .filter_map(|(index, c)| {
+                    let (score, positions) = plain_score(&query, c)?;
+                    Some(FuzzyMatch { index, score, positions })
+                })
+                .collect();
+            expected.sort_by(|a, b| b.score.cmp(&a.score).then(a.index.cmp(&b.index)));
+            prop_assert_eq!(fuzzy_match(&query, candidates.iter().map(String::as_str)), expected);
         }
     }
 }
