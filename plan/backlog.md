@@ -252,16 +252,3 @@ From an external review (Codex, 2026-10-06).
   (P67). Today `rust-toolchain.toml` and `rust-version = "1.88"`;
   raise both to the current stable, fix new clippy lints, and note
   the MSRV in `docs/releasing.md`. Before publishing; a cleanup story.
-
-## Proposed, waiting for Andreas
-
-* **`enter` in a results document does nothing** (search 2's demo,
-  2026-10-25). `enter` is `view.follow`, which follows only a link
-  focused with `tab`; with none it answers 1002 `view.no_link`. A
-  directory document falls back to the entry under the cursor
-  (`crates/codeless-tui/src/link.rs`, `enter_entry`); a results
-  document has no such fallback, so a reader who scrolls to a match
-  and presses `enter` gets nothing. Proposal: in a `results` document,
-  `view.follow` with no focused link follows the first link on the
-  cursor line, as directories do. A behaviour change, so Andreas
-  decides.
