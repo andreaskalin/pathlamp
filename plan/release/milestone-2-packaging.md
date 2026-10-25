@@ -58,6 +58,10 @@ each other; `job.wait` comes after event forwarders, since both edit
 codeless-rpc; shutdown wake comes last, after socket start (both edit
 `ipc.rs`) and after the two codeless-rpc stories.
 
+From use (2026-10-25):
+
+* [ ] [`--session` before `ctl` chooses the session](milestone-2-packaging/session-before-ctl.md) — 1 pt
+
 Packaging (the rename first, before anything is published; ⚠️ the
 name waits for Andreas):
 
