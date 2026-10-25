@@ -254,6 +254,7 @@ fn place(event_loop: &mut EventLoop, target: &Target) -> Result<(), String> {
         return Ok(());
     };
     let line = match target {
+        Target::End => None,
         Target::Line { line, .. } => Some(*line),
         Target::Pattern(pattern) => {
             let found = session

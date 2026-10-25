@@ -16,13 +16,15 @@ pub enum Target {
     Line { line: usize, col: usize },
     /// The first match of a regular expression.
     Pattern(String),
+    /// The last line, as `G` reaches it.
+    End,
 }
 
 /// The positional arguments, told apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
-    /// The file as written, maybe with a `:LINE[:COL]` suffix.
-    pub file: String,
+    /// The files as written, each maybe with a `:LINE[:COL]` suffix.
+    pub files: Vec<String>,
     /// The `+N` or `+/PATTERN` argument.
     pub plus: Option<Target>,
 }
@@ -42,7 +44,7 @@ pub struct Opening {
 ///
 /// The usage error, as a message.
 pub fn parse(args: &[String], stdin_is_terminal: bool) -> Result<Request, String> {
-    let mut file = None;
+    let mut files = Vec::new();
     let mut plus = None;
     for arg in args {
         match arg.strip_prefix('+') {
@@ -52,18 +54,20 @@ pub fn parse(args: &[String], stdin_is_terminal: bool) -> Result<Request, String
                 }
             }
             None => {
-                if file.replace(arg.clone()).is_some() {
+                if !files.is_empty() {
                     return Err("only one FILE is allowed".to_owned());
                 }
+                files.push(arg.clone());
             }
         }
     }
-    let file = match file {
-        Some(file) => file,
-        None if stdin_is_terminal => return Err("a FILE is required".to_owned()),
-        None => STDIN.to_owned(),
-    };
-    Ok(Request { file, plus })
+    if files.is_empty() {
+        if stdin_is_terminal {
+            return Err("a FILE is required".to_owned());
+        }
+        files.push(STDIN.to_owned());
+    }
+    Ok(Request { files, plus })
 }
 
 /// The target `spec`, what follows the `+` of `arg`, stands for.
@@ -104,7 +108,8 @@ impl Request {
     /// name as written is that file; otherwise `fs.resolve` splits a
     /// `:LINE[:COL]` suffix off. The `+` argument wins over a suffix.
     pub fn locate(self, session: &mut Session) -> Opening {
-        let Request { file, plus } = self;
+        let Request { files, plus } = self;
+        let file = files[0].clone();
         let split = if file == STDIN || Path::new(&file).exists() {
             None
         } else {
@@ -137,15 +142,15 @@ mod tests {
 
     #[test]
     fn no_file_is_standard_input_unless_that_is_a_terminal() {
-        assert_eq!(parse(&args(&[]), false).unwrap().file, "-");
+        assert_eq!(parse(&args(&[]), false).unwrap().files, ["-"]);
         let with_plus = parse(&args(&["+3"]), false).unwrap();
-        assert_eq!(with_plus.file, "-");
+        assert_eq!(with_plus.files, ["-"]);
         assert_eq!(with_plus.plus, Some(Target::Line { line: 3, col: 1 }));
         assert_eq!(
             parse(&args(&[]), true),
             Err("a FILE is required".to_owned())
         );
-        assert_eq!(parse(&args(&["a.rs"]), false).unwrap().file, "a.rs");
+        assert_eq!(parse(&args(&["a.rs"]), false).unwrap().files, ["a.rs"]);
     }
 
     #[test]
@@ -172,7 +177,7 @@ mod tests {
     #[test]
     fn plus_n_is_the_line_n_from_column_1() {
         let parsed = request(&["+120", "src/main.rs"]);
-        assert_eq!(parsed.file, "src/main.rs");
+        assert_eq!(parsed.files, ["src/main.rs"]);
         assert_eq!(parsed.plus, Some(Target::Line { line: 120, col: 1 }));
     }
 
@@ -194,9 +199,46 @@ mod tests {
     }
 
     #[test]
+    fn plus_g_is_the_end_of_the_file() {
+        assert_eq!(request(&["+G", "a.rs"]).plus, Some(Target::End));
+        assert_eq!(request(&["a.rs", "+G"]).plus, Some(Target::End));
+    }
+
+    #[test]
+    fn only_a_capital_g_alone_is_plus_g() {
+        for bad in ["+g", "+GG", "+G1", "+1G", "+ G"] {
+            let error = parse(&args(&[bad, "a.rs"]), true).unwrap_err();
+            assert!(
+                error.contains("expected +LINE or +/PATTERN"),
+                "{bad}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn several_files_are_kept_in_the_order_given() {
+        let parsed = request(&["a.md", "b.md:5", "c.md"]);
+        assert_eq!(parsed.files, ["a.md", "b.md:5", "c.md"]);
+        assert_eq!(parsed.plus, None);
+        let mixed = request(&["a.md", "+G", "b.md"]);
+        assert_eq!(mixed.files, ["a.md", "b.md"]);
+        assert_eq!(mixed.plus, Some(Target::End));
+    }
+
+    #[test]
+    fn dash_among_several_files_is_a_usage_error() {
+        for bad in [&["a.md", "-"][..], &["-", "b.md"], &["a.md", "-", "b.md"]] {
+            let error = parse(&args(bad), true).unwrap_err();
+            assert!(error.contains('-'), "{bad:?}: {error}");
+            assert_ne!(error, "a FILE is required");
+        }
+        assert_eq!(request(&["-"]).files, ["-"]);
+    }
+
+    #[test]
     fn a_file_alone_has_no_plus_argument() {
         let parsed = request(&["src/main.rs:120:5"]);
-        assert_eq!(parsed.file, "src/main.rs:120:5");
+        assert_eq!(parsed.files, ["src/main.rs:120:5"]);
         assert_eq!(parsed.plus, None);
     }
 
@@ -219,7 +261,6 @@ mod tests {
             &["+99999999999999999999999", "a.rs"],
             &["+1", "+2", "a.rs"],
             &["+1"],
-            &["a.rs", "b.rs"],
         ] {
             let error = parse(&args(bad), true).unwrap_err();
             assert!(!error.is_empty(), "{bad:?}");
@@ -252,7 +293,7 @@ mod tests {
 
     fn located(file: &str, plus: Option<Target>) -> Opening {
         Request {
-            file: file.to_owned(),
+            files: vec![file.to_owned()],
             plus,
         }
         .locate(&mut Session::new())

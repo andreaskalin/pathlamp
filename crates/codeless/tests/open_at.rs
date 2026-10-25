@@ -287,3 +287,99 @@ fn a_position_on_a_directory_is_ignored() {
     harness.wait_for(|s| s.contains("sub"), TIMEOUT).unwrap();
     quit(&harness);
 }
+
+/// Polls `view.info` until the cursor is on `line`.
+fn wait_for_cursor(scratch: &Scratch, session: &str, line: u64) {
+    let give_up = Instant::now() + TIMEOUT;
+    while scratch.cursor(session) != line {
+        assert!(
+            Instant::now() < give_up,
+            "the cursor never reached {line}, it is on {}",
+            scratch.cursor(session)
+        );
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn n_after_plus_slash_continues_the_pattern_and_capital_n_goes_back() {
+    let scratch = Scratch::new();
+    let file = scratch.path("todo.txt");
+    let harness = scratch.view("s3", &["+/TODO", &file]);
+    assert_eq!(scratch.cursor("s3"), 42);
+    harness.send_keys("n").unwrap();
+    wait_for_cursor(&scratch, "s3", 60);
+    harness.send_keys("N").unwrap();
+    wait_for_cursor(&scratch, "s3", 42);
+    quit(&harness);
+}
+
+#[test]
+fn plus_g_opens_on_the_last_line() {
+    let scratch = Scratch::new();
+    let file = scratch.path("long.txt");
+    let harness = scratch.view("g1", &["+G", &file]);
+    assert_eq!(scratch.cursor("g1"), 200);
+    harness
+        .wait_for(|s| s.contains("line 200"), TIMEOUT)
+        .unwrap();
+    quit(&harness);
+}
+
+#[test]
+fn plus_g_after_the_file_is_the_same() {
+    let scratch = Scratch::new();
+    let file = scratch.path("long.txt");
+    let harness = scratch.view("g2", &[&file, "+G"]);
+    assert_eq!(scratch.cursor("g2"), 200);
+    quit(&harness);
+}
+
+#[test]
+fn plus_g_is_what_opening_the_file_and_typing_capital_g_gives() {
+    let scratch = Scratch::new();
+    let file = scratch.path("long.txt");
+    let opened = scratch.view("g3", &["+G", &file]);
+    let typed = scratch.view("g4", &[&file]);
+    typed.send_keys("G").unwrap();
+    opened.wait_for(|s| s.contains("200/200"), TIMEOUT).unwrap();
+    typed
+        .wait_for(|s| s.rows() == opened.screen().rows(), TIMEOUT)
+        .unwrap();
+    quit(&opened);
+    quit(&typed);
+}
+
+#[test]
+fn plus_g_on_a_directory_is_ignored() {
+    let scratch = Scratch::new();
+    let dir = scratch.path("sub");
+    let harness = scratch.view("g5", &["+G", &dir]);
+    harness.wait_for(|s| s.contains("sub"), TIMEOUT).unwrap();
+    quit(&harness);
+}
+
+#[test]
+fn plus_g_with_anything_else_is_a_usage_error_with_status_2() {
+    let scratch = Scratch::new();
+    let file = scratch.path("fifty.txt");
+    for bad in ["+G1", "+g", "+GG"] {
+        let output = piped(&[bad, &file]);
+        assert_eq!(output.status.code(), Some(2), "{bad}");
+        assert!(output.stdout.is_empty(), "{bad}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("expected +LINE or +/PATTERN"),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn without_a_terminal_plus_g_is_accepted_and_ignored() {
+    let scratch = Scratch::new();
+    let file = scratch.path("todo.txt");
+    let plain = piped(&[&file]);
+    let output = piped(&["+G", &file]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, plain.stdout);
+}
