@@ -1,56 +1,381 @@
-//! `search.files`: finding a file by a few characters of its path.
+//! `search.files`: finding a file by a few characters of its path
+//! (`docs/command-api.md`, Jobs). The list of the text files under a
+//! root is walked once, by a job, and kept for the session: a call
+//! answers at once from the list as it is, scored by
+//! [`codeless_search::fuzzy`], so retyping a character never walks the
+//! tree again. The first call for a root, `refresh=true` or another
+//! root drops the list, cancels a walk still running and starts a new
+//! one; its paths arrive in batches as `search.progressed`, and the
+//! hook the handler leaves with `Jobs::on_progress` appends them to the
+//! list on the main thread before the event is published. While the
+//! walk runs every answer carries its `job` and `state`, so a client
+//! can wait on any of them. With no loop (`codeless run`) the handler
+//! walks in the calling thread and answers complete.
 
-use std::path::Path;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_fs::WalkOptions;
+use codeless_search::fuzzy::fuzzy_match;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use super::open::Open;
+use super::search_tree::{base_of, current_project, relative, search_root};
+use crate::jobs::{Jobs, State, Worker, id, number};
 
-/// The most paths the list holds: stub.
-const FILE_CAP: usize = 0;
+/// The most paths the list holds: the walk stops at the first beyond.
+const FILE_CAP: usize = 100_000;
+
+/// The longest a listed path waits before `search.progressed` reports
+/// it, unless [`BATCH_PATHS`] fill a batch sooner.
+const BATCH_INTERVAL: Duration = Duration::from_millis(50);
+
+/// The most paths one `search.progressed` reports.
+const BATCH_PATHS: usize = 500;
+
+fn default_limit() -> usize {
+    100
+}
 
 #[derive(Deserialize, JsonSchema)]
 struct FilesParams {
-    /// The characters to look for, in order, in each file's path.
+    /// The characters to look for, in order, in each file's path; case
+    /// is smart. The empty pattern lists the files in walk order.
     pattern: String,
-    /// The directory whose files are listed.
+    /// The directory whose files are listed. Omitted: the project root
+    /// of the current document, else of the working directory.
     #[serde(default)]
     path: Option<String>,
-    /// Walk the tree again.
+    /// Walk the tree again, though a list of it is kept.
     #[serde(default)]
     refresh: bool,
-    /// The most matches to give.
-    #[serde(default)]
-    limit: Option<usize>,
+    /// The most matches to give, at least 1.
+    #[serde(default = "default_limit")]
+    limit: usize,
 }
 
+/// A file whose path matches.
 #[derive(Serialize, JsonSchema)]
-struct Found {}
+struct Match {
+    /// The path relative to `root`, `/`-separated.
+    path: String,
+    /// Higher is better.
+    score: i64,
+    /// The indices of the matched characters of `path`.
+    positions: Vec<usize>,
+}
 
-/// Lists the text files under `root`: stub.
+/// What `search.files` answers, and its walk's job gives.
+#[derive(Serialize, JsonSchema)]
+struct Found {
+    /// The best matches, ties in walk order.
+    matches: Vec<Match>,
+    /// The absolute directory the `path`s are relative to.
+    root: String,
+    /// How many files the list holds so far.
+    files: usize,
+    /// The walk is done.
+    complete: bool,
+    /// The list stopped at its cap.
+    capped: bool,
+    /// The walk's job, while it runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    job: Option<String>,
+    /// `running`, while the walk runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state: Option<State>,
+}
+
+/// The files of the root walked last.
+#[derive(Default)]
+struct Listing {
+    files: Vec<String>,
+    complete: bool,
+    capped: bool,
+}
+
+/// The session's list, one root at a time.
+#[derive(Default)]
+struct Cache {
+    /// The directory walked, canonical.
+    walked: Option<PathBuf>,
+    /// What the paths are relative to.
+    base: PathBuf,
+    /// Shared with the hook of the walk filling it.
+    listing: Arc<Mutex<Listing>>,
+    /// The walk's job.
+    job: Option<u64>,
+}
+
+/// Gives `found` the text files under `root`, relative to `base`, in
+/// walk order, at most `cap`; true when there were more. `keep_going`
+/// is asked at every entry of the walk.
 fn list_files(
-    _root: &Path,
-    _base: &Path,
-    _cap: usize,
-    _keep_going: impl FnMut() -> bool,
-    _found: impl FnMut(String),
+    root: &Path,
+    base: &Path,
+    cap: usize,
+    keep_going: impl FnMut() -> bool,
+    mut found: impl FnMut(String),
 ) -> bool {
+    for (listed, path) in
+        codeless_fs::walk_while(root, WalkOptions::default(), keep_going).enumerate()
+    {
+        if listed == cap {
+            return true;
+        }
+        found(relative(base, &path));
+    }
     false
 }
 
-fn find(_context: &mut Context<'_, Open>, _p: FilesParams) -> Result<Found, Error> {
-    Err(Error::internal("search.unimplemented", "not yet"))
+/// The answer for `pattern` and `limit` from `listing`.
+fn answer(listing: &Listing, pattern: &str, limit: usize, base: &Path) -> Found {
+    let mut matches = fuzzy_match(pattern, listing.files.iter().map(String::as_str));
+    matches.truncate(limit);
+    Found {
+        matches: matches
+            .into_iter()
+            .map(|found| Match {
+                path: listing.files[found.index].clone(),
+                score: found.score,
+                positions: found.positions,
+            })
+            .collect(),
+        root: base.to_string_lossy().into_owned(),
+        files: listing.files.len(),
+        complete: listing.complete,
+        capped: listing.capped,
+        job: None,
+        state: None,
+    }
+}
+
+/// The paths listed and not yet reported: they go to the worker's
+/// progress at most every [`BATCH_INTERVAL`] or [`BATCH_PATHS`].
+struct Batch<'a> {
+    worker: &'a Worker,
+    files: usize,
+    paths: Vec<String>,
+    reported: Instant,
+}
+
+impl Batch<'_> {
+    fn take(&mut self, path: String) {
+        self.files += 1;
+        self.paths.push(path);
+        if self.paths.len() >= BATCH_PATHS {
+            self.report();
+        }
+    }
+
+    fn tick(&mut self) {
+        if self.reported.elapsed() >= BATCH_INTERVAL {
+            self.report();
+        }
+    }
+
+    fn report(&mut self) {
+        if self.paths.is_empty() {
+            return;
+        }
+        let batch = std::mem::take(&mut self.paths);
+        self.worker
+            .progress(json!({"files": self.files, "batch": batch}));
+        self.reported = Instant::now();
+    }
+}
+
+/// The walk on the worker: the list, reported in batches, and the
+/// answer for `pattern` and `limit` once it is complete.
+fn walk(worker: &Worker, root: &Path, base: &Path, pattern: &str, limit: usize) -> (Found, bool) {
+    let batch = RefCell::new(Batch {
+        worker,
+        files: 0,
+        paths: Vec::new(),
+        reported: Instant::now(),
+    });
+    let mut listing = Listing::default();
+    let capped = list_files(
+        root,
+        base,
+        FILE_CAP,
+        || {
+            batch.borrow_mut().tick();
+            !worker.is_cancelled()
+        },
+        |path| {
+            listing.files.push(path.clone());
+            batch.borrow_mut().take(path);
+        },
+    );
+    batch.into_inner().report();
+    listing.complete = true;
+    listing.capped = capped;
+    (answer(&listing, pattern, limit, base), capped)
+}
+
+fn lock(listing: &Mutex<Listing>) -> std::sync::MutexGuard<'_, Listing> {
+    listing.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Drops the list, cancels the walk running, and lists `walked` anew:
+/// in a job with a loop, at once without.
+fn start(context: &mut Context<'_, Open>, walked: PathBuf, pattern: &str, limit: usize) -> Found {
+    if let Some(job) = cache(context).job.take() {
+        jobs(context).cancel(job);
+    }
+    let base = base_of(&walked);
+    let listing = Arc::new(Mutex::new(Listing::default()));
+    *cache(context) = Cache {
+        walked: Some(walked.clone()),
+        base: base.clone(),
+        listing: Arc::clone(&listing),
+        job: None,
+    };
+    if !jobs(context).has_loop() {
+        let mut files = Vec::new();
+        let capped = list_files(&walked, &base, FILE_CAP, || true, |path| files.push(path));
+        let mut listed = lock(&listing);
+        *listed = Listing {
+            files,
+            complete: true,
+            capped,
+        };
+        return answer(&listed, pattern, limit, &base);
+    }
+    let capped = Arc::new(AtomicBool::new(false));
+    let found_capped = Arc::clone(&capped);
+    let owned = pattern.to_owned();
+    let worker_base = base.clone();
+    let handle = jobs(context).spawn_collecting(
+        "search.files",
+        Box::new(move |worker: &Worker| {
+            let (found, capped) = walk(worker, &walked, &worker_base, &owned, limit);
+            found_capped.store(capped, Ordering::SeqCst);
+            Ok(serde_json::to_value(found).expect("a result serialises"))
+        }),
+    );
+    if let Some(started) = number(&handle.job) {
+        let into = Arc::clone(&listing);
+        let hook = Box::new(move |progress: &Value| {
+            let batch = progress["batch"].as_array().map_or(&[][..], Vec::as_slice);
+            lock(&into)
+                .files
+                .extend(batch.iter().filter_map(Value::as_str).map(str::to_owned));
+        });
+        jobs(context).on_progress(started, hook);
+        let done = Arc::clone(&listing);
+        jobs(context).when_done(
+            started,
+            Box::new(move || {
+                let mut done = lock(&done);
+                done.complete = true;
+                done.capped = capped.load(Ordering::SeqCst);
+            }),
+        );
+        cache(context).job = Some(started);
+    }
+    running_answer(context, pattern, limit)
+}
+
+/// The answer from the list kept, with the walk's `job` and `state`
+/// while it runs.
+fn running_answer(context: &mut Context<'_, Open>, pattern: &str, limit: usize) -> Found {
+    let running = running_job(context);
+    let cache = cache(context);
+    let mut found = answer(&lock(&cache.listing), pattern, limit, &cache.base);
+    if let Some(job) = running {
+        found.job = Some(id(job));
+        found.state = Some(State::Running);
+    }
+    found
+}
+
+/// The walk of the list kept, if it is still running.
+fn running_job(context: &mut Context<'_, Open>) -> Option<u64> {
+    let job = cache(context).job?;
+    (jobs(context).table().state(job) == Some(State::Running)).then_some(job)
+}
+
+fn find(context: &mut Context<'_, Open>, p: FilesParams) -> Result<Found, Error> {
+    if p.limit == 0 {
+        return Err(Error::invalid_params(
+            "rpc.invalid_params",
+            "`limit` is at least 1",
+        ));
+    }
+    let walked = match p.path.as_deref() {
+        Some(path) => search_root(context.state_mut(), Some(path), None)?,
+        None => current_project(context),
+    };
+    let kept = {
+        let running = running_job(context).is_some();
+        let cache = cache(context);
+        cache.walked.as_ref() == Some(&walked) && (running || lock(&cache.listing).complete)
+    };
+    if kept && !p.refresh {
+        return Ok(running_answer(context, &p.pattern, p.limit));
+    }
+    Ok(start(context, walked, &p.pattern, p.limit))
+}
+
+fn cache<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Cache {
+    context
+        .other_state::<Cache>()
+        .expect("the file list slot is inserted at registration")
+}
+
+fn jobs<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Jobs {
+    context
+        .other_state::<Jobs>()
+        .expect("the jobs slot is inserted at registration")
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.insert_state(Cache::default())?;
     registry.register_with_context(
         CommandSpec::new(
             "search.files",
             Layer::Session,
             Stability::Unstable,
-            "Finds files by a fuzzy `pattern`.",
+            "Finds files by a few characters of their paths: the text \
+             files under the directory `path` whose path relative to the \
+             project root holds the characters of `pattern` in order, \
+             scored as `text.fuzzy` scores them (case is smart). Without \
+             `path` the project root of the current document is listed, \
+             else that of the working directory; from the results document \
+             of a project search, the project it searched. The ignore \
+             rules hold, hidden files are left out and `.git` is never \
+             entered, as for `search.tree`. The list of files is walked \
+             once and kept for the session, one root at a time: the first \
+             call for a root, `refresh=true`, or a `path` naming another \
+             root drops it, cancels a walk still running and starts the \
+             walk as a job `search.files`. The answer comes at once from \
+             the list as it is: the first `limit` (default 100, at least \
+             1, -32602 otherwise) `matches` by score, ties in walk order, \
+             each its `path`, `score` and the `positions` of the matched \
+             characters in `path` (the empty pattern lists the files in \
+             walk order, with no positions); `root`, the absolute directory \
+             the paths are relative to; `files`, how many the list holds \
+             so far; `complete`, whether the walk is done; and `capped`, \
+             whether the list stopped at 100 000 paths. While the walk \
+             runs the answer also carries its `job` and `state` \
+             `running`, so it is the job's handle: the job's result is \
+             the answer for the `pattern` and `limit` of the call that \
+             started it, complete. The walk reports its paths as \
+             `search.progressed`, at most every 50 ms or 500 paths: \
+             `files` so far and the `batch` of paths since the last \
+             report. Nothing watches the tree: `refresh=true` gets a fresh \
+             list. In a session with no loop (`codeless run`) the walk \
+             runs at once and the answer is complete, with no job. A \
+             `path` that does not exist is 1001 `search.root_not_found`, \
+             one that is no directory 1003 `search.not_a_directory`.",
         ),
         find,
     )

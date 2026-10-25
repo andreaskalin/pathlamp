@@ -267,7 +267,11 @@ pub(crate) fn grow(registry: &mut Registry) {
 
 /// The directory `path` names, canonical, or the default root; a path
 /// that does not exist is 1001, one that is no directory 1003.
-fn search_root(open: &Open, path: Option<&str>, last: Option<&Path>) -> Result<PathBuf, Error> {
+pub(super) fn search_root(
+    open: &Open,
+    path: Option<&str>,
+    last: Option<&Path>,
+) -> Result<PathBuf, Error> {
     let Some(path) = path else {
         return Ok(root_without_path(open, last));
     };
@@ -344,7 +348,7 @@ fn visited(open: &Open) -> Vec<PathBuf> {
 
 /// What the paths of the results are relative to: the project root of
 /// `root`, or `root` itself when it lies outside that.
-fn base_of(root: &Path) -> PathBuf {
+pub(super) fn base_of(root: &Path) -> PathBuf {
     let base = project_root(root);
     let base = std::fs::canonicalize(&base).unwrap_or(base);
     if root.starts_with(&base) {
@@ -355,7 +359,7 @@ fn base_of(root: &Path) -> PathBuf {
 }
 
 /// `path` relative to `base`, with `/` between its components.
-fn relative(base: &Path, path: &Path) -> String {
+pub(super) fn relative(base: &Path, path: &Path) -> String {
     let path = path.strip_prefix(base).unwrap_or(path);
     path.components()
         .map(|component| component.as_os_str().to_string_lossy())
