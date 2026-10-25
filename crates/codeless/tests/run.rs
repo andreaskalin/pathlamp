@@ -454,6 +454,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "term.caps",
             "term.mouse",
             "term.suspend",
+            "text.fuzzy",
             "text.search",
             "toc.collapse",
             "toc.expand",
@@ -802,6 +803,24 @@ fn text_search_prints_the_same_ranges_as_the_dispatcher() {
         )
         .unwrap();
     assert_eq!(stdout_json(&output), in_process);
+}
+
+#[test]
+fn text_fuzzy_prints_the_same_matches_as_the_dispatcher() {
+    let output = run(&[
+        "text.fuzzy",
+        "pattern=arch",
+        r#"candidates=["docs/command-api.md","docs/architecture.md"]"#,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let in_process = codeless_core::Session::new()
+        .dispatch(
+            "text.fuzzy",
+            json!({"pattern": "arch", "candidates": ["docs/command-api.md", "docs/architecture.md"]}),
+        )
+        .unwrap();
+    assert_eq!(stdout_json(&output), in_process);
+    assert_eq!(in_process["matches"][0]["index"], 1);
 }
 
 #[test]

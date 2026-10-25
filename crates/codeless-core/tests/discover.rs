@@ -121,6 +121,7 @@ fn methods_are_every_command_sorted_by_name() {
             "sym.references",
             "sym.rules",
             "sym.search",
+            "text.fuzzy",
             "text.search"
         ]
     );
