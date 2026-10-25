@@ -321,18 +321,104 @@ fn finding_nothing_is_a_no_match_error() {
 }
 
 #[test]
-fn fuzzy_filtering_is_an_error_until_search_3() {
-    for name in ["toc", "dir", "history"] {
-        let (mut view, _) = dir_view();
-        open(&mut view, name);
-        let (code, text) = error_of(dispatch(
-            &mut view,
-            "pane.filter",
-            json!({"text": "a", "mode": "fuzzy"}),
-        ));
-        assert_eq!(code, 1004, "{name}");
-        assert!(text.contains("fuzzy"), "{text}");
-    }
+fn fuzzy_filtering_the_toc_lists_the_headings_text_fuzzy_keeps_in_document_order() {
+    let mut view = toc_view();
+    open(&mut view, "toc");
+    let whole = entries(&mut view);
+    ok(&mut view, "pane.filter", json!({"text": "rsk"}));
+    assert!(entries(&mut view).is_empty());
+    ok(
+        &mut view,
+        "pane.filter",
+        json!({"text": "rsk", "mode": "fuzzy"}),
+    );
+    let shown = entries(&mut view);
+    assert_eq!(shown.len(), 3, "{shown:?}");
+    assert!(shown[0].ends_with("Risks"), "{shown:?}");
+    assert!(shown[1].ends_with("Risk register"), "{shown:?}");
+    assert!(shown[2].ends_with("RISK log"), "{shown:?}");
+    // Smart case: an upper-case letter makes the whole text exact.
+    ok(
+        &mut view,
+        "pane.filter",
+        json!({"text": "RSK", "mode": "fuzzy"}),
+    );
+    let shown = entries(&mut view);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(shown[0].ends_with("RISK log"), "{shown:?}");
+    ok(&mut view, "pane.filter", json!({"text": ""}));
+    assert_eq!(entries(&mut view), whole);
+}
+
+#[test]
+fn a_fuzzy_toc_filter_gives_way_to_a_substring_one() {
+    let mut view = toc_view();
+    open(&mut view, "toc");
+    ok(
+        &mut view,
+        "pane.filter",
+        json!({"text": "rsk", "mode": "fuzzy"}),
+    );
+    ok(&mut view, "pane.filter", json!({"text": "plan"}));
+    let shown = entries(&mut view);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(shown[0].ends_with("Plan"), "{shown:?}");
+}
+
+#[test]
+fn fuzzy_filtering_the_history_keeps_the_rows_text_fuzzy_keeps() {
+    let mut view = history_view();
+    open(&mut view, "history");
+    let whole = entries(&mut view);
+    ok(&mut view, "pane.filter", json!({"text": "2t"}));
+    assert!(entries(&mut view).is_empty());
+    ok(
+        &mut view,
+        "pane.filter",
+        json!({"text": "2t", "mode": "fuzzy"}),
+    );
+    assert_eq!(entries(&mut view), ["g2.txt:1"]);
+    ok(
+        &mut view,
+        "pane.filter",
+        json!({"text": "gt", "mode": "fuzzy"}),
+    );
+    assert_eq!(entries(&mut view), ["g2.txt:1", "g4.txt:1"]);
+    ok(&mut view, "pane.filter", json!({"text": ""}));
+    assert_eq!(entries(&mut view), whole);
+}
+
+#[test]
+fn fuzzy_filtering_the_dir_pane_narrows_the_directory_as_dir_filter_does() {
+    let (mut view, _) = dir_view();
+    open(&mut view, "dir");
+    let whole = entries(&mut view);
+    ok(&mut view, "pane.filter", json!({"text": "arv"}));
+    assert!(entries(&mut view).is_empty());
+    ok(
+        &mut view,
+        "pane.filter",
+        json!({"text": "arv", "mode": "fuzzy"}),
+    );
+    let narrowed = entries(&mut view);
+    assert_eq!(narrowed.len(), 1, "{narrowed:?}");
+    assert!(narrowed[0].contains("archive"), "{narrowed:?}");
+    ok(&mut view, "pane.filter", json!({"text": ""}));
+    assert_eq!(entries(&mut view), whole);
+}
+
+#[test]
+fn fuzzy_filtering_the_dir_pane_needs_focus_as_substring_does() {
+    let (mut view, _) = dir_view();
+    open(&mut view, "dir");
+    ok(&mut view, "pane.focus", json!({"name": "document"}));
+    let (code, text) = error_of(dispatch(
+        &mut view,
+        "pane.filter",
+        json!({"name": "dir", "text": "arv", "mode": "fuzzy"}),
+    ));
+    assert_eq!(code, 1002);
+    assert!(text.contains("pane.not_current"), "{text}");
 }
 
 #[test]
