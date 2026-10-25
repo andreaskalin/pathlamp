@@ -128,32 +128,71 @@ relearning anything.
 Revised on 2026-10-19: three criteria exist and stay as checks; `+G`,
 `n` after `+/`, the list document and the piped form are the work.
 
-- [ ] `codeless +42 fixture.md` opens with the cursor on line 42
+- [x] `codeless +42 fixture.md` opens with the cursor on line 42
       (exists: `open_at.rs::plus_n_opens_with_the_cursor_on_line_n`).
-- [ ] `codeless +/needle fixture.md` opens at the first match of
+- [x] `codeless +/needle fixture.md` opens at the first match of
       `needle`, the same line `codeless run text.search path=fixture.md
       pattern=needle mode=regex` gives first (exists:
       `plus_slash_opens_at_the_first_match`); new: `n` then moves to
       the second match and `N` back, read through `view.info` over
       `codeless ctl`.
-- [ ] `codeless +G fixture.md` opens with the cursor on the last line
+- [x] `codeless +G fixture.md` opens with the cursor on the last line
       (`view.info`'s `cursor` is the file's line count), the same as
       opening the file and typing `G`; `fixture.md +G` is the same;
       `+G` on a directory is ignored; `+G1` and `+g` are usage errors,
       status 2.
-- [ ] `codeless a.md b.md`: the viewer shows `a.md`; `codeless ctl
+- [x] `codeless a.md b.md`: the viewer shows `a.md`; `codeless ctl
       nav.back` lands on a `results` document (`doc.info` kind
       `results`) listing `a.md` and `b.md`; `j`, `enter` opens `b.md`;
       `nav.history` holds the list, `a.md`, `b.md`. `codeless a.md:5
       b.md` opens `a.md` at line 5 and the list's entry keeps `:5`.
       `codeless a.md -` and `codeless - b.md` are usage errors.
-- [ ] `codeless +/missing fixture.md` opens at the top and says the
+- [x] `codeless +/missing fixture.md` opens at the top and says the
       pattern was not found (exists:
       `plus_slash_with_no_match_opens_at_line_1_and_says_so`).
-- [ ] Not a terminal: `codeless a.md b.md | cat` prints `codeless
+- [x] Not a terminal: `codeless a.md b.md | cat` prints `codeless
       render a.md` then `codeless render b.md`, status 0; with a
       missing file between them its error goes to standard error, the
       others print, status 1.
+
+## As built
+
+* `Target::End` (`+G`) in `opening.rs`; only a capital `G` alone is
+  accepted, `+g`, `+GG`, `+G1` stay usage errors. `place` in
+  `viewer.rs` dispatches `view.goto target=line` with no value for it.
+* `+/PATTERN` goes through `search.start mode=regex direction=forward`
+  and `search.accept`, then `codeless_tui::view::follow` so the view
+  shows the new location; `n`/`N` continue it. No match: `search.abort`
+  and the message `pattern not found: …`, the view at the top. An
+  invalid pattern is still a usage error (status 2).
+* `Request.files` is a list; `Request::locate` returns one `Opening`
+  per file, the `+` argument on the first only. `-` among several is a
+  usage error.
+* codeless-core: `Session::open_list(id, entries)` (a crate API, not a
+  command) over `nav.rs::jump_list`, next to the P57 builder; it makes
+  the `results` document a jump. Each entry is `(text, target)`; the
+  binary passes the name as written and its absolute path (a
+  `:LINE[:COL]` suffix kept).
+* `viewer::run` takes the list: it opens `results:args`, follows its
+  first link (`doc.links`, `nav.follow`), so the history is the list,
+  then the first file; a missing first file is the `nav.follow` error
+  on stderr, status 1, terminal untouched. Then the usual `Viewing::open`
+  and `place`.
+* `main.rs::view` prints each rendering in turn when not on a terminal,
+  errors on stderr, the highest status at the end; `-F` applies to one
+  file only (the code path is otherwise untouched).
+* Tests: `open_at.rs` (`+G`, `n`/`N` after `+/`), new `file_list.rs`,
+  unit tests in `opening.rs`.
+* Deviations from the criterion text. (1) `j` then `enter` does not
+  open `b.md`: `enter` is `view.follow`, which follows only a link
+  focused with `tab` (error 1002 `view.no_link` otherwise). The test
+  uses `tab`, `tab`, `enter` after `nav.back`. `view.follow` is not
+  changed (a proposal waits for Andreas). (2) After `nav.back` and
+  following `b.md`, `nav.history` is the list and `b.md`: a jump from
+  the middle of the history discards the entries after it, so `a.md` is
+  gone. Right after the start the history is the list, then `a.md`.
+* Fixtures are `.txt`: in a `.md` file consecutive lines are one
+  paragraph, one line of the view, so a cursor line is not testable.
 
 ## Execution notes
 
