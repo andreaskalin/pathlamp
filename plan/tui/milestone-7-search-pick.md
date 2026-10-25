@@ -103,6 +103,7 @@ Each story carries its own section. What applies to the milestone:
   control and bidi characters one for one, so match positions stay
   valid), layout's source mapping or the main loop; the subscriptions
   follow `indexing.rs`.
+* **Decided by Andreas on 2026-10-25: 9–13 as recommended (P68 in `docs/decisions.md`).**
 * **Open questions for Andreas** (recommended defaults in brackets;
   numbered after search 3's eight):
   9. A prompt kind for a project search: `prompt.open kind=project`,

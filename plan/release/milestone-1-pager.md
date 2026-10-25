@@ -138,6 +138,7 @@ Each story carries its own section. What applies to the milestone:
 * **The demo.** Line 1 is built (ansi-input, stdin-input); line 2
   likewise, with man-db; line 3 is pager-mode's `-F`. A fourth line,
   `git log --color | codeless -X` then `q`, shows alternate-screen.
+* **Decided by Andreas on 2026-10-25: all thirteen as recommended (P65 in `docs/decisions.md`); startup-budget merges without its factor-of-three criterion, which moves to the backlog (P66).**
 * **Open questions for Andreas** (recommended defaults in brackets):
   1. Split pager-mode into the flags and `-F` (now) and
      alternate-screen (`-X`, the option in effect; after term 5's

@@ -179,6 +179,7 @@ Each story carries its own section. What applies to the milestone:
     the socket (`doc.open`); the socket is 0600 in a 0700 directory
     and admits the reader only, so no new boundary. The guard and the
     rate limit bound a loop; the rate limit is per hook and event.
+* **Decided by Andreas on 2026-10-25: all fourteen as recommended (P69 in `docs/decisions.md`).**
 * **Open questions for Andreas** (recommended defaults in brackets):
   (1) the crate table: `codeless-core` may depend on `codeless-ext`
   (a note on the row, as for `codeless-index`), `codeless-ext` stays

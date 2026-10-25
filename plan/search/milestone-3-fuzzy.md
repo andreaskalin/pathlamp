@@ -76,6 +76,7 @@ Each story carries its own section. What applies to the milestone:
   them stops and reports.
 * **No key is bound in this milestone** (tui 7 binds them), and no
   option is added.
+* **Decided by Andreas on 2026-10-25: all eight as recommended (P67 in `docs/decisions.md`).**
 * **Open questions for Andreas** (recommended defaults in brackets;
   "blocks" names the story that waits for the answer):
   1. The matcher: in-house, fzf-v1 style, no dependency [yes; frizbee

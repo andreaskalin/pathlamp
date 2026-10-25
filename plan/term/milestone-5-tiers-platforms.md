@@ -111,6 +111,7 @@ Each story carries its own section. What applies to the milestone:
   row of `command-api.md` gains a Windows cell (windows-pipe,
   question 10). The platform table of `architecture.md` is unchanged
   unless Andreas downgrades macOS (question 1, option D).
+* **Decided by Andreas on 2026-10-25: 2–12 as recommended; 1 is still open (P71 in `docs/decisions.md`): the macOS and Windows jobs wait.**
 * **Open questions for Andreas** (recommended defaults in brackets):
   1. **How macOS and Windows are tested** (the ⚠️; D3). Options:
      (A) a public mirror on GitHub under the private account, filled

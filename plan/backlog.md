@@ -242,3 +242,26 @@ From an external review (Codex, 2026-10-06).
   (`"name": "3473214"` for `--session t1`), seen by socket-start's
   test writer on 2026-10-19. Check what the signature promises; a
   small fix or a doc correction.
+* **Opening a large file is slow.** About 20 ms a MiB in release
+  (a 2 MiB markdown file 242 ms before its first frame), measured by
+  release 1's startup-budget. The goal stays "a 2 MiB file's first
+  frame within three times a 100 KiB file's" (P66 in
+  `docs/decisions.md`); this story makes the open cheaper and turns
+  that criterion into a passing test.
+* **Move to the latest stable Rust.** Asked by Andreas on 2026-10-25
+  (P67). Today `rust-toolchain.toml` and `rust-version = "1.88"`;
+  raise both to the current stable, fix new clippy lints, and note
+  the MSRV in `docs/releasing.md`. Before publishing; a cleanup story.
+
+## Proposed, waiting for Andreas
+
+* **`enter` in a results document does nothing** (search 2's demo,
+  2026-10-25). `enter` is `view.follow`, which follows only a link
+  focused with `tab`; with none it answers 1002 `view.no_link`. A
+  directory document falls back to the entry under the cursor
+  (`crates/codeless-tui/src/link.rs`, `enter_entry`); a results
+  document has no such fallback, so a reader who scrolls to a match
+  and presses `enter` gets nothing. Proposal: in a `results` document,
+  `view.follow` with no focused link follows the first link on the
+  cursor line, as directories do. A behaviour change, so Andreas
+  decides.

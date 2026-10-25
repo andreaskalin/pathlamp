@@ -96,6 +96,7 @@ Each story carries its own section. What applies to the milestone:
   `dir.enter` and `mark.jump` do); that correction is the
   orchestrator's, not a subagent's (question 10). The command
   reference is `rpc.discover`; there is no file to regenerate.
+* **Decided by Andreas on 2026-10-25: all ten as recommended (P70 in `docs/decisions.md`).**
 * **Open questions for Andreas** (recommended defaults in brackets):
   (1) the state directory is given by the session's owner
   (`term_commands::session()` →
