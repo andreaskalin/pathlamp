@@ -6,7 +6,7 @@ use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use codeless_command::MAX_REQUEST_LINE;
 use codeless_core::Session;
 use codeless_core::jobs::handle_job;
@@ -67,10 +67,16 @@ struct Cli {
     #[arg(long, global = true, value_name = "NAME=VALUE")]
     set: Vec<String>,
     /// The key profile: vi, emacs or less (`keys.profile`)
-    #[arg(long, value_name = "NAME", value_enum)]
+    #[arg(long, value_name = "NAME", value_enum, global = true)]
     keys: Option<KeysProfile>,
     /// Mouse reporting in the viewer: auto or never (`term.mouse`)
-    #[arg(long, value_name = "WHEN", value_enum, hide_possible_values = true)]
+    #[arg(
+        long,
+        value_name = "WHEN",
+        value_enum,
+        hide_possible_values = true,
+        global = true
+    )]
     mouse: Option<MouseWhen>,
     /// Line numbers (`view.line_numbers`)
     #[arg(short = 'N', global = true)]
@@ -93,7 +99,8 @@ struct Cli {
     /// Open no control socket.
     #[arg(long)]
     no_socket: bool,
-    /// Session name (default: the process id).
+    /// Name this viewer's own session (default: the process id). To
+    /// choose the session a `ctl` command talks to, use `ctl --session NAME`.
     #[arg(long, value_name = "NAME", conflicts_with = "no_socket")]
     session: Option<String>,
     #[command(subcommand)]
@@ -275,12 +282,51 @@ struct RunArgs {
 
 const USAGE_ERROR: i32 = 2;
 
+/// A viewer-only option (one that is not `global`, and FILE) given before
+/// the subcommand is a usage error: it would otherwise be silently ignored.
+fn refuse_viewer_options_before(matches: &clap::ArgMatches) -> Result<(), clap::Error> {
+    let Some(subcommand) = matches.subcommand_name() else {
+        return Ok(());
+    };
+    let mut command = Cli::command();
+    let given = command
+        .get_arguments()
+        .filter(|arg| !arg.is_global_set())
+        .find(|arg| {
+            matches.value_source(arg.get_id().as_str())
+                == Some(clap::parser::ValueSource::CommandLine)
+        })
+        .map(|arg| {
+            let flag = match arg.get_long() {
+                Some(long) => format!("--{long}"),
+                None => "FILE".to_owned(),
+            };
+            (flag, arg.get_id().as_str() == "session")
+        });
+    let Some((flag, is_session)) = given else {
+        return Ok(());
+    };
+    let mut message = format!(
+        "{flag} applies to the viewer only; it cannot come before the subcommand `{subcommand}`"
+    );
+    if is_session {
+        message.push_str(
+            "; to choose a session, put it after the subcommand, e.g. `codeless ctl --session x …`",
+        );
+    }
+    Err(command.error(clap::error::ErrorKind::ArgumentConflict, message))
+}
+
 fn main() -> ExitCode {
     #[cfg(debug_assertions)]
     if let Some(code) = debug_hooks::run() {
         return code;
     }
-    let cli = match Cli::try_parse() {
+    let parsed = Cli::command().try_get_matches().and_then(|matches| {
+        refuse_viewer_options_before(&matches)?;
+        Cli::from_arg_matches(&matches)
+    });
+    let cli = match parsed {
         Ok(cli) => cli,
         Err(error) => {
             let text = sanitise(&error.render().to_string()).into_owned();
