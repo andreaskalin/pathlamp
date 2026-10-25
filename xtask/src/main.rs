@@ -2,7 +2,8 @@
 //! `cargo xtask stress` repeats the timing-sensitive tests pinned to one
 //! CPU, where races that a fast machine always wins show up.
 //! `cargo xtask bench` runs the search budget tests and, on a release
-//! build, the start-up budget tests, and prints what they measured.
+//! build, the start-up and fuzzy budget tests, and prints what they
+//! measured.
 
 mod container;
 mod fixtures;
@@ -284,7 +285,12 @@ struct BenchStep {
 /// and one of 2 MiB, and print the conditions and the time to the
 /// viewer's first frame of each; on the release build they fail above
 /// 200 ms (the target is 50 ms; in `ci`'s debug build, 2 s).
-const BENCH_STEPS: [BenchStep; 2] = [
+/// `codeless-search`'s fuzzy budget scores 100 000 generated paths for
+/// three patterns and prints each time; on the release build it fails
+/// above 100 ms. `codeless-core`'s file-finder budget times each
+/// `search.files` call over a list of 100 000 paths in the debug build
+/// and fails above a frame (16 ms).
+const BENCH_STEPS: [BenchStep; 4] = [
     BenchStep {
         package: "codeless-core",
         test: "search_budget",
@@ -298,6 +304,20 @@ const BENCH_STEPS: [BenchStep; 2] = [
         prefix: "codeless: ",
         release: true,
         env: &[("CODELESS_BENCH_FIRST_FRAME_MS", "200")],
+    },
+    BenchStep {
+        package: "codeless-search",
+        test: "fuzzy_budget",
+        prefix: "text.fuzzy: ",
+        release: true,
+        env: &[("CODELESS_BENCH_FUZZY_MS", "100")],
+    },
+    BenchStep {
+        package: "codeless-core",
+        test: "files_budget",
+        prefix: "search.files: ",
+        release: false,
+        env: &[],
     },
 ];
 
