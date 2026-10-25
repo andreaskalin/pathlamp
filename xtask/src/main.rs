@@ -432,6 +432,23 @@ mod tests {
     }
 
     #[test]
+    fn bench_scores_the_capped_file_list_on_a_release_build_within_100_ms() {
+        let fuzzy = step("fuzzy_budget");
+        assert_eq!(fuzzy.package, "codeless-search");
+        assert_eq!(fuzzy.prefix, "text.fuzzy: ");
+        assert!(fuzzy.release);
+        assert_eq!(fuzzy.env, [("CODELESS_BENCH_FUZZY_MS", "100")]);
+    }
+
+    #[test]
+    fn bench_times_search_files_dispatch_on_a_debug_build() {
+        let files = step("files_budget");
+        assert_eq!(files.package, "codeless-core");
+        assert_eq!(files.prefix, "search.files: ");
+        assert!(!files.release);
+    }
+
+    #[test]
     fn bench_shows_the_measured_lines_from_their_prefix_on() {
         let stdout = "\nrunning 5 tests\n.codeless: first frame after 9 ms, markdown\n\
                       codeless: conditions: TERM=xterm\ntest result: ok.\n";
