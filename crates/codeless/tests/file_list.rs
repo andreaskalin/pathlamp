@@ -156,6 +156,29 @@ fn following_an_entry_of_the_list_opens_that_file() {
     quit(&harness);
 }
 
+/// Waits until the current document is `path`.
+fn wait_for_document(scratch: &Scratch, session: &str, path: &str) {
+    let give_up = Instant::now() + TIMEOUT;
+    while scratch.ctl(session, "doc.info", &[])["path"] != json!(path) {
+        assert!(Instant::now() < give_up, "{path} was never shown");
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn back_to_the_list_then_down_and_enter_opens_the_second_file() {
+    let scratch = Scratch::new();
+    let (a, b) = (scratch.path("a.txt"), scratch.path("b.txt"));
+    let harness = scratch.view("l6", &[&a, &b]);
+    harness.send_keys("H").unwrap();
+    wait_for_document(&scratch, "l6", "results:args");
+    harness.send_keys("j").unwrap();
+    harness.send_keys("\r").unwrap();
+    wait_for_document(&scratch, "l6", &b);
+    assert_eq!(scratch.history("l6"), ["results:args", &b]);
+    quit(&harness);
+}
+
 #[test]
 fn the_history_holds_the_list_then_the_first_file() {
     let scratch = Scratch::new();
