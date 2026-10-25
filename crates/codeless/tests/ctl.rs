@@ -756,6 +756,39 @@ fn filter_and_find_a_directory_over_ctl() {
 }
 
 #[test]
+fn fuzzy_filter_a_directory_over_ctl() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let ctl = |args: &[&str]| -> Value {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        serde_json::from_str(&stdout(&output)).unwrap()
+    };
+    let lines = |ctl: &dyn Fn(&[&str]) -> Value| -> Vec<String> {
+        let text = ctl(&["doc.text"])["text"].as_str().unwrap().to_owned();
+        text.lines().map(str::to_owned).collect()
+    };
+    ctl(&["dir.open", "path=docs"]);
+    let all = lines(&ctl);
+    ctl(&["dir.filter", "text=ac", "mode=fuzzy"]);
+    let narrowed = lines(&ctl);
+    assert!(!narrowed.is_empty() && narrowed.len() < all.len());
+    assert!(narrowed.iter().all(|n| {
+        let rest = n.split_once('a').map(|(_, r)| r);
+        rest.is_some_and(|r| r.contains('c'))
+    }));
+    ctl(&["dir.filter", "text="]);
+    assert_eq!(lines(&ctl), all);
+}
+
+#[test]
 fn breadcrumbs_over_ctl_give_the_path_and_the_heading_trail() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");

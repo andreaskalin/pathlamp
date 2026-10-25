@@ -930,12 +930,8 @@ fn the_cursor_stays_on_its_entry_while_it_is_visible() {
 }
 
 #[test]
-fn fuzzy_mode_is_unavailable_and_filter_needs_a_directory() {
-    let (mut session, base) = mixed("fuzzy");
-    let e = session
-        .dispatch("dir.filter", json!({"text": "a", "mode": "fuzzy"}))
-        .unwrap_err();
-    assert_eq!(e.code(), 1004);
+fn filter_needs_a_directory() {
+    let (mut session, base) = mixed("needs");
     call(
         &mut session,
         "doc.open",
@@ -943,11 +939,104 @@ fn fuzzy_mode_is_unavailable_and_filter_needs_a_directory() {
     );
     for (method, params) in [
         ("dir.filter", json!({"text": "a"})),
+        ("dir.filter", json!({"text": "a", "mode": "fuzzy"})),
         ("dir.find", json!({"text": "a", "direction": "next"})),
     ] {
         let e = session.dispatch(method, params).unwrap_err();
         assert_eq!(e.code(), 1001, "{method}");
     }
+}
+
+#[test]
+fn fuzzy_filter_keeps_the_names_holding_the_letters_in_order_in_listing_order() {
+    let (mut session, _) = mixed("fuzzy");
+    let all = names(&mut session);
+    call(
+        &mut session,
+        "dir.filter",
+        json!({"text": "ac", "mode": "fuzzy"}),
+    );
+    assert_eq!(names(&mut session), ["arch.md", "architecture.md"]);
+    let blocks = call(&mut session, "doc.blocks", json!({}));
+    assert_eq!(blocks["blocks"].as_array().unwrap().len(), 2);
+    call(
+        &mut session,
+        "dir.filter",
+        json!({"text": "ac", "mode": "substring"}),
+    );
+    assert!(names(&mut session).is_empty());
+    call(&mut session, "dir.filter", json!({"text": ""}));
+    assert_eq!(names(&mut session), all);
+}
+
+#[test]
+fn fuzzy_filter_is_smart_case_and_leaves_the_order_to_the_listing() {
+    let (mut session, _) = mixed("fuzzy-case");
+    call(
+        &mut session,
+        "dir.filter",
+        json!({"text": "rdm", "mode": "fuzzy"}),
+    );
+    assert_eq!(names(&mut session), ["README", "readme.md"]);
+    call(
+        &mut session,
+        "dir.filter",
+        json!({"text": "Rd", "mode": "fuzzy"}),
+    );
+    assert_eq!(names(&mut session), ["README"]);
+    call(
+        &mut session,
+        "dir.filter",
+        json!({"text": "arm", "mode": "fuzzy"}),
+    );
+    assert_eq!(names(&mut session), ["arch.md", "architecture.md"]);
+}
+
+#[test]
+fn fuzzy_filter_keeps_the_parents_of_a_match_in_an_expanded_directory() {
+    let (mut session, _) = mixed("fuzzy-tree");
+    call(&mut session, "dir.expand", json!({"path": "docs"}));
+    call(
+        &mut session,
+        "dir.filter",
+        json!({"text": "mrc", "mode": "fuzzy"}),
+    );
+    assert_eq!(names(&mut session), ["docs/", "march.md"]);
+    call(
+        &mut session,
+        "dir.filter",
+        json!({"text": "xr", "mode": "fuzzy"}),
+    );
+    assert_eq!(names(&mut session), ["docs/", "x.rs"]);
+}
+
+#[test]
+fn omitting_the_mode_is_substring() {
+    let (mut session, _) = mixed("mode-default");
+    call(&mut session, "dir.filter", json!({"text": "ac"}));
+    assert!(names(&mut session).is_empty());
+}
+
+#[test]
+fn clearing_a_fuzzy_filter_restores_the_cursor_across_mode_changes() {
+    let (mut session, _) = mixed("fuzzy-clear");
+    let all = names(&mut session);
+    let line = all.iter().position(|n| n == "notes.txt").unwrap() as u64 + 1;
+    at(&mut session, line);
+    call(
+        &mut session,
+        "dir.filter",
+        json!({"text": "ac", "mode": "fuzzy"}),
+    );
+    call(&mut session, "dir.filter", json!({"text": "readme"}));
+    call(
+        &mut session,
+        "dir.filter",
+        json!({"text": "rm", "mode": "fuzzy"}),
+    );
+    call(&mut session, "dir.filter", json!({"text": ""}));
+    assert_eq!(names(&mut session), all);
+    assert_eq!(cursor_line(&mut session), line);
 }
 
 #[test]
