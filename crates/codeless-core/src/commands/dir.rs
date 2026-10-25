@@ -18,7 +18,7 @@ use serde_json::json;
 
 use super::doc::long_line_threshold;
 use super::nav::{Readable, START, readable_file};
-use super::open::{DirView, Filter, Open};
+use super::open::{DirView, Filter, FilterMode, Open};
 
 #[derive(Deserialize, JsonSchema)]
 struct OpenParams {
@@ -90,11 +90,13 @@ enum Mode {
 
 #[derive(Deserialize, JsonSchema)]
 struct FilterParams {
-    /// What an entry name must contain, ignoring case. Empty or omitted:
+    /// What an entry name must contain, ignoring case, or in `fuzzy`
+    /// mode the characters it must hold in order. Empty or omitted:
     /// clear the filter.
     #[serde(default)]
     text: String,
-    /// `substring` (default). `fuzzy` is not available yet: error 1004.
+    /// `substring` (default), or `fuzzy`: the characters of `text` in
+    /// order, smart case.
     #[serde(default)]
     mode: Mode,
 }
@@ -467,8 +469,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              cursor back on the entry it was on before filtering began, or \
              the nearest line when that is gone. Navigating to another \
              directory with `dir.enter` or `dir.up` lists it unfiltered. \
-             `mode` `fuzzy` is not available yet: error 1004. The current \
-             document is not a directory: error 1001.",
+             `mode` `fuzzy` keeps the entries whose name holds the \
+             characters of `text` in order (smart case: insensitive unless \
+             `text` has an upper-case letter), in listing order and with \
+             the parents of a match kept, as substring does; it carries no \
+             match positions. The current document is not a directory: \
+             error 1001.",
         ),
         |open: &mut Open, p: FilterParams| filter(open, &p.text, p.mode),
     )?;
@@ -522,12 +528,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// `dir.filter`: applies, replaces or (empty `text`) clears the filter of
 /// the open directory document, without listing it afresh.
 fn filter(open: &mut Open, text: &str, mode: Mode) -> Result<Empty, Error> {
-    if matches!(mode, Mode::Fuzzy) {
-        return Err(Error::unavailable(
-            "dir.fuzzy_unavailable",
-            "fuzzy filtering is not available yet",
-        ));
-    }
+    let mode = match mode {
+        Mode::Substring => FilterMode::Substring,
+        Mode::Fuzzy => FilterMode::Fuzzy,
+    };
     let (document, view) = current_directory(open)?;
     let directory = document.path.clone();
     let line = open.location().map_or(1, |l| l.pos.line);
@@ -563,6 +567,7 @@ fn filter(open: &mut Open, text: &str, mode: Mode) -> Result<Empty, Error> {
         let before = remembered.unwrap_or_else(|| cursor_path.clone().map(|p| (p, line)));
         view.filter = Some(Filter {
             text: text.to_owned(),
+            mode,
             before,
         });
         let shown = view.visible();

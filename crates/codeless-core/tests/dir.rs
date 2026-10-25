@@ -981,7 +981,7 @@ fn fuzzy_filter_is_smart_case_and_leaves_the_order_to_the_listing() {
     call(
         &mut session,
         "dir.filter",
-        json!({"text": "Rd", "mode": "fuzzy"}),
+        json!({"text": "RD", "mode": "fuzzy"}),
     );
     assert_eq!(names(&mut session), ["README"]);
     call(
@@ -1001,13 +1001,13 @@ fn fuzzy_filter_keeps_the_parents_of_a_match_in_an_expanded_directory() {
         "dir.filter",
         json!({"text": "mrc", "mode": "fuzzy"}),
     );
-    assert_eq!(names(&mut session), ["docs/", "march.md"]);
+    assert_eq!(names(&mut session), ["docs/", "  march.md"]);
     call(
         &mut session,
         "dir.filter",
         json!({"text": "xr", "mode": "fuzzy"}),
     );
-    assert_eq!(names(&mut session), ["docs/", "x.rs"]);
+    assert_eq!(names(&mut session), ["docs/", "  x.rs"]);
 }
 
 #[test]

@@ -40,11 +40,22 @@ pub(crate) struct DirView {
     pub(crate) filter: Option<Filter>,
 }
 
-/// An active `dir.filter`: the text, and where the cursor was before
-/// the first filter was applied, for when it is cleared.
+/// How a `dir.filter` tests an entry name.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum FilterMode {
+    /// The name contains the text, ignoring case.
+    Substring,
+    /// The text's characters occur in the name in order; smart case.
+    Fuzzy,
+}
+
+/// An active `dir.filter`: the text and how it matches, and where the
+/// cursor was before the first filter was applied, for when it is
+/// cleared.
 #[derive(Clone)]
 pub(crate) struct Filter {
     pub(crate) text: String,
+    pub(crate) mode: FilterMode,
     /// The path of the entry the cursor was on and its line.
     pub(crate) before: Option<(PathBuf, usize)>,
 }
@@ -79,7 +90,12 @@ impl DirView {
     /// The entries the document shows: `nodes`, narrowed by the filter.
     pub(crate) fn visible(&self) -> Vec<codeless_nav::TreeNode> {
         match &self.filter {
-            Some(f) => codeless_nav::filter_tree(&self.nodes, &f.text),
+            Some(f) => match f.mode {
+                FilterMode::Substring => codeless_nav::filter_tree(&self.nodes, &f.text),
+                FilterMode::Fuzzy => codeless_nav::filter_tree_with(&self.nodes, &|name| {
+                    codeless_search::fuzzy::fuzzy_score(&f.text, name).is_some()
+                }),
+            },
             None => self.nodes.clone(),
         }
     }
