@@ -222,6 +222,54 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-25 (Sunday; Andreas answered in the morning, then mostly
+away).** `python3 plan/status.py`: 825 of 1161 points (71%), v0.2 at
+53% of phase 4.
+
+* **Decided:** P65–P73 in `docs/decisions.md` (release 1, search 3,
+  tui 7, ext 1, nav 5 and term 5 questions all as recommended; P72
+  `enter` opens the result on the cursor line; P73 viewer-only
+  options before a subcommand are refused). Contract cells done by
+  the orchestrator: `doc.info`'s `complete`, `text.fuzzy`, the
+  `search.files` and `search.headings` rows, the in-house matcher.
+* **Merged and ticked** (ci, red, fmt, clippy run by the orchestrator
+  each time): fuzzy-matcher, startup-budget (2 MiB factor printed,
+  not asserted, P66), pager-mode (`-F` on a pipe; stress 10 of 10),
+  less-arguments (stress 10 of 10 on a rerun), heading-finder,
+  list-filter-fuzzy, session-before-ctl (release 2; `--keys` and
+  `--mouse` became global, the means adjusted, P73 updated).
+* **Merged, not ticked:** file-finder. Its scoring of 100 000 paths
+  took 75-450 ms on the main loop, so files-within-a-frame was split
+  off (3 pts). Tick file-finder together with it.
+* **Waiting on Andreas, blocking a merge:** files-within-a-frame
+  (branch and worktree `files-within-a-frame`, verified: ci, red,
+  fmt, clippy, bench all green; 0.1 ms in the loop at 100 000 paths).
+  The faster matcher alone was not enough, so a list above 2 000
+  paths is scored by a job. The `search.files` row must then say the
+  answer is a job handle "while the walk **or the scoring** runs":
+  one word, a contract change. Recommend yes; then edit the row,
+  merge, tick both stories.
+* **Running at handoff:** results-enter (tui 7, P72; branch and
+  worktree `results-enter`, sonnet). Verify (ci, red, fmt, clippy)
+  and the `view.follow` row of `docs/command-signatures.md` (the
+  orchestrator adds the results fallback) before merging.
+* **Still open for Andreas:** macOS testing (P71: GitLab for Open
+  Source needs a namespace of open-source projects only; a separate
+  group is the likely way, eligibility per group to be checked); the
+  rename and publish; markdown 5's mutants; search 2's demo is done
+  (lines passed; `enter` led to P72), so search 2 can be ticked after
+  its mutants run.
+* **CPU:** the pinned test ran (suite in a loop, built without 8-9):
+  CPU 8 two runs, one SIGSEGV; CPU 10 two runs, none. CPUs 8-9 were
+  online all day; every cargo command ran under `taskset -c
+  0-7,10-31` (agents `1-7,10-31`, stress on CPU 0). Ask Andreas to
+  take them offline again.
+* **Disk:** the disk filled (each worktree `target/` is 40-70 GB);
+  ENOSPC looked like flaky tests. `target/` of `stress-main` and
+  `verify-main` deleted. Check `df -h /` before a wave.
+* **Lesson:** Andreas wants every question with background and a file
+  reference (memory `decision-background`).
+
 **2026-10-20.** All four concurrency bugs from the external reviews
 are done. Stress on `main` passed 10 of 10, and socket-start,
 event-forwarders and job-wait-status are ticked. shutdown-wake is
