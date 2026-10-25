@@ -95,6 +95,12 @@ impl Stream {
         self.active.is_some()
     }
 
+    /// Whether the stream has ended; `None` when none is open.
+    pub(crate) fn is_complete(&self) -> Option<bool> {
+        let active = self.active.as_ref()?;
+        Some(locked(&active.shared).ended)
+    }
+
     /// Starts the reader thread and waits at most one window for its
     /// first read. Returns the text that has arrived, possibly none.
     pub(crate) fn start(&mut self) -> TextStore {

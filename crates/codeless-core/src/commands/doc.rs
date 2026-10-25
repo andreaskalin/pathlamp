@@ -534,15 +534,17 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             })
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "doc.info",
             Layer::Session,
             Stability::Unstable,
             "Returns the path, kind, revision and block count of an open \
-             document; without `path`, the current one.",
+             document; without `path`, the current one. For standard input \
+             (`-`) also `complete`: false until the stream has ended.",
         ),
-        |open: &mut Open, p: OptionalPath| {
+        |context: &mut Context<'_, Open>, p: OptionalPath| {
+            let open = context.state_mut();
             let document = match p.path {
                 Some(path) => {
                     let path = resolve_lenient(&path);
@@ -550,9 +552,28 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 }
                 None => current(open)?,
             };
-            Ok(DocInfo::of(document))
+            let info = DocInfo::of(document);
+            let complete = if info.path == STDIN {
+                context
+                    .other_state::<Stream>()
+                    .and_then(|stream| stream.is_complete())
+            } else {
+                None
+            };
+            Ok(StreamInfo { info, complete })
         },
     )
+}
+
+/// What `doc.info` says: the info, and for standard input whether the
+/// stream has ended.
+#[derive(Serialize, JsonSchema)]
+struct StreamInfo {
+    #[serde(flatten)]
+    info: DocInfo,
+    /// Standard input only: false until the stream has ended.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    complete: Option<bool>,
 }
 
 /// The path standing for standard input.
