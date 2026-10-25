@@ -249,10 +249,10 @@ away).** `python3 plan/status.py`: 825 of 1161 points (71%), v0.2 at
   answer is a job handle "while the walk **or the scoring** runs":
   one word, a contract change. Recommend yes; then edit the row,
   merge, tick both stories.
-* **Running at handoff:** results-enter (tui 7, P72; branch and
-  worktree `results-enter`, sonnet). Verify (ci, red, fmt, clippy)
-  and the `view.follow` row of `docs/command-signatures.md` (the
-  orchestrator adds the results fallback) before merging.
+* **Also merged and ticked:** results-enter (tui 7, P72; ci, red, fmt,
+  clippy by the orchestrator; the `view.follow` row says the results
+  fallback). A `search.tree` file heading line is a link too, so only
+  the cap notice has none.
 * **Still open for Andreas:** macOS testing (P71: GitLab for Open
   Source needs a namespace of open-source projects only; a separate
   group is the likely way, eligibility per group to be checked); the
