@@ -2,10 +2,11 @@
 //! [`find`] returns every match of a pattern in a [`TextStore`] as
 //! [`Range`]s. Pure: no I/O, no state between calls. Project search,
 //! which walks and reads a tree, is [`tree`]; the list of past searches is
-//! [`history`].
+//! [`history`]; fuzzy matching of short strings is [`fuzzy`].
 
 use codeless_text::{Range, TextStore};
 
+pub mod fuzzy;
 pub mod history;
 mod session;
 pub mod tree;
