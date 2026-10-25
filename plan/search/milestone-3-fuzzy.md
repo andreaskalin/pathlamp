@@ -119,7 +119,7 @@ Each story carries its own section. What applies to the milestone:
 
 ## Stories
 
-* [ ] [Fuzzy matching](milestone-3-fuzzy/fuzzy-matcher.md) — 4 pts
+* [x] [Fuzzy matching](milestone-3-fuzzy/fuzzy-matcher.md) — 4 pts
 * [ ] [Finding files](milestone-3-fuzzy/file-finder.md) — 6 pts
 * [ ] [Finding headings](milestone-3-fuzzy/heading-finder.md) — 2 pts
 * [ ] [Fuzzy option for list filters](milestone-3-fuzzy/list-filter-fuzzy.md) — 4 pts
