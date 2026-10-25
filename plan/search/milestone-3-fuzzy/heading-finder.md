@@ -64,21 +64,21 @@ so that I can reach a section without opening the full table of contents.
 
 ## Acceptance criteria
 
-- [ ] `search.headings pattern=refine` on a markdown document whose
+- [x] `search.headings pattern=refine` on a markdown document whose
       headings include `Refinement`, `Acceptance criteria` and
       `Execution notes` ranks `Refinement` first, with its `level`,
       `slug` and `location` as `doc.outline` gives them, and `complete:
       true`.
-- [ ] Each heading's `positions`, read back from its `text` as
+- [x] Each heading's `positions`, read back from its `text` as
       character indices, spell out the pattern in order; the empty
       pattern lists every heading in document order with no positions.
-- [ ] On a `source` document whose highlighting has finished, the
+- [x] On a `source` document whose highlighting has finished, the
       definitions are the candidates (`kind` kept); while it is still
       extracting, the answer is `complete: false` with no headings.
-- [ ] On a plain-text document, and with no document open,
+- [x] On a plain-text document, and with no document open,
       `search.headings pattern=x` is `{headings: [], complete: true}`,
       not an error.
-- [ ] Black box over the socket (a `codeless run` keeps no session for
+- [x] Black box over the socket (a `codeless run` keeps no session for
       a later call): `codeless ctl doc.open path=...` then `codeless
       ctl search.headings pattern=...` against a headless server
       prints the ranked list.
@@ -90,3 +90,20 @@ so that I can reach a section without opening the full table of contents.
 * **Commands:** `search.headings` (new)
 * **Depends on:** fuzzy-matcher
 * **Model:** sonnet
+
+## As built
+
+* `commands/search_headings.rs`: `search.headings pattern=` dispatches
+  `doc.outline` (no `path`), scores each heading's `text` with
+  `codeless_search::fuzzy::fuzzy_match`, and answers `{headings,
+  complete}`: each heading as `doc.outline` gave it plus `score` and
+  `positions`, best first, ties in document order. The empty pattern
+  lists all in document order, score 0, no positions. Error kind
+  `doc.no_current` becomes `{headings: [], complete: true}`; a `text`
+  or `table` document is empty by `doc.outline` itself; a source
+  document still extracting is `complete: false` with none.
+* Tests: `crates/codeless-core/tests/search_headings.rs` (one per
+  criterion, plus smart case) and `crates/codeless/tests/search_headings_ctl.rs`
+  (black box: `ctl doc.open`, then `ctl search.headings`, headless
+  server). The command lists in three test files gained the name.
+* No deviation. The contract row needed no change.

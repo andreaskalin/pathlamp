@@ -83,7 +83,12 @@ fn the_empty_pattern_lists_every_heading_in_document_order() {
     let answer = headings(&mut session, "");
     assert_eq!(
         texts(&answer),
-        vec!["Notes", "Refinement", "Acceptance criteria", "Execution notes"]
+        vec![
+            "Notes",
+            "Refinement",
+            "Acceptance criteria",
+            "Execution notes"
+        ]
     );
     for h in answer["headings"].as_array().unwrap() {
         assert_eq!(h["score"], 0);
