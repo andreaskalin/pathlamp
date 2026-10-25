@@ -565,3 +565,25 @@ fn a_stream_found_to_be_source_stays_source_as_more_arrives() {
     events.revision("the second line");
     assert_eq!(info(&runtime)["kind"], "source");
 }
+
+#[test]
+fn doc_info_of_a_stream_is_incomplete_while_the_producer_is_open_and_complete_after() {
+    let (runtime, mut server) = streaming("# Streamed\n\nfirst\n\n");
+    assert_eq!(info(&runtime)["complete"], false, "{}", info(&runtime));
+    server.write(paragraph("more").as_bytes());
+    assert_eq!(info(&runtime)["complete"], false);
+    server.close_producer();
+    until("the stream to be complete", || {
+        (info(&runtime)["complete"] == true).then_some(())
+    });
+}
+
+#[test]
+fn doc_info_of_a_file_has_no_complete() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime);
+    let file = repo_root().join("README.md");
+    runtime.result(&["doc.open", &format!("path={}", file.display())]);
+    let report = runtime.result(&["doc.info"]);
+    assert!(report.get("complete").is_none(), "{report}");
+}

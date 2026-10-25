@@ -279,6 +279,102 @@ fn f_on_a_file_that_cannot_be_read_reports_it() {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
 }
 
+// `-F` on a pipe.
+
+/// `codeless -F < FIFO` in a PTY of 80x24, and the write end of the
+/// fifo, opened once the shell has opened the read end.
+fn on_a_fifo(dir: &Path) -> (Harness, fs::File) {
+    let fifo = dir.join("producer.fifo");
+    let made = Command::new("mkfifo").arg(&fifo).status().unwrap();
+    assert!(made.success());
+    let line = format!(
+        "exec '{}' --no-query -F < '{}'",
+        env!("CARGO_BIN_EXE_codeless"),
+        fifo.display()
+    );
+    let harness = Harness::spawn(
+        Path::new("/bin/sh"),
+        &["-c", &line],
+        SIZE,
+        Options {
+            no_query: false,
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    let producer = fs::OpenOptions::new().write(true).open(&fifo).unwrap();
+    (harness, producer)
+}
+
+#[test]
+fn f_on_a_closed_pipe_prints_the_lines_and_exits() {
+    let harness = Harness::spawn(
+        Path::new("/bin/sh"),
+        &[
+            "-c",
+            &format!(
+                "printf 'a\\nb\\n' | exec '{}' --no-query -F",
+                env!("CARGO_BIN_EXE_codeless")
+            ),
+        ],
+        SIZE,
+        Options {
+            no_query: false,
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert_eq!(status.exit_code(), 0, "{}", harness.screen());
+    let screen = harness.screen();
+    assert_eq!(&screen.rows()[..2], ["a", "b"], "{screen}");
+    assert_eq!(harness.modes().unwrap(), NOTHING_SET);
+    let bytes = harness.output();
+    assert!(!String::from_utf8_lossy(&bytes).contains("1049"));
+}
+
+#[test]
+fn f_on_an_open_pipe_shows_nothing_until_it_closes() {
+    use std::io::Write;
+    let dir = scratch("f-pipe-open");
+    let (harness, mut producer) = on_a_fifo(&dir);
+    producer.write_all(b"only line\n").unwrap();
+    producer.flush().unwrap();
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(
+        harness.output().is_empty(),
+        "{}",
+        String::from_utf8_lossy(&harness.output())
+    );
+    assert_eq!(harness.modes().unwrap(), NOTHING_SET);
+    drop(producer);
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert_eq!(status.exit_code(), 0, "{}", harness.screen());
+    assert_eq!(harness.screen().rows()[0], "only line");
+    assert_eq!(harness.modes().unwrap(), NOTHING_SET);
+}
+
+#[test]
+fn f_on_an_open_pipe_runs_the_viewer_once_a_screenful_has_arrived() {
+    use std::io::Write;
+    let dir = scratch("f-pipe-screenful");
+    let (harness, mut producer) = on_a_fifo(&dir);
+    producer.write_all(b"first\n").unwrap();
+    producer.flush().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(harness.output().is_empty());
+    let more: String = (2..=30).map(|n| format!("line {n}\n")).collect();
+    producer.write_all(more.as_bytes()).unwrap();
+    producer.flush().unwrap();
+    harness
+        .wait_for(|screen| screen.contains("first"), TIMEOUT)
+        .unwrap();
+    assert!(harness.modes().unwrap().alternate_screen);
+    harness.send_keys("q").unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+    drop(producer);
+}
+
 // The option descriptions say what is in effect.
 
 fn description(dir: &Path, name: &str) -> String {
