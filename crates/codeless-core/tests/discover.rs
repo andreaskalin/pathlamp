@@ -105,6 +105,7 @@ fn methods_are_every_command_sorted_by_name() {
             "search.clear",
             "search.files",
             "search.filter_lines",
+            "search.headings",
             "search.history",
             "search.matches",
             "search.next",
