@@ -36,6 +36,9 @@ pub(crate) struct History {
     cursor: usize,
     /// The text `pane.filter` narrows the rows to; empty for none.
     filter: String,
+    /// With a fuzzy filter, the indices `text.fuzzy` kept, in order;
+    /// `None` for a substring filter.
+    kept: Option<Vec<usize>>,
     /// Where the cursor was when the filter began.
     before: Option<usize>,
 }
@@ -45,6 +48,7 @@ impl History {
     /// list is empty. The cursor goes to the current entry.
     pub(crate) fn load(&mut self, list: Option<&Value>) {
         self.filter.clear();
+        self.kept = None;
         self.before = None;
         self.rows = list
             .and_then(|l| l["entries"].as_array())
@@ -76,17 +80,27 @@ impl History {
     /// The indices of the rows the pane lists: those matching the
     /// filter.
     pub(crate) fn visible(&self) -> Vec<usize> {
+        if let (false, Some(kept)) = (self.filter.is_empty(), &self.kept) {
+            return kept.clone();
+        }
         let names: Vec<&str> = self.rows.iter().map(|r| r.name.as_str()).collect();
         codeless_nav::filter_indices(&names, &self.filter)
     }
 
+    /// The file names of the rows: what a fuzzy filter ranks.
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.rows.iter().map(|r| r.name.clone()).collect()
+    }
+
     /// Narrows the rows to those whose file name contains `text`,
-    /// ignoring case, and moves the cursor to the nearest row left. The
+    /// ignoring case (with `kept`, the indices a fuzzy match kept, to
+    /// those), and moves the cursor to the nearest row left. The
     /// empty text lists every row and puts the cursor back where it was
     /// when the filter began.
-    pub(crate) fn set_filter(&mut self, text: &str) {
+    pub(crate) fn set_filter(&mut self, text: &str, kept: Option<Vec<usize>>) {
         if text.is_empty() {
             self.filter.clear();
+            self.kept = None;
             if let Some(before) = self.before.take() {
                 self.cursor = before.min(self.rows.len().saturating_sub(1));
             }
@@ -96,6 +110,7 @@ impl History {
             self.before = Some(self.cursor);
         }
         self.filter = text.to_owned();
+        self.kept = kept;
         let visible = self.visible();
         if let Some(&at) = visible
             .iter()

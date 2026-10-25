@@ -1,7 +1,8 @@
 //! `pane.filter` and `pane.find`: the same two commands for every pane
 //! that lists entries. The directory pane hands them to `dir.filter`
 //! and `dir.find`; the table of contents and the history pane apply
-//! the generic list functions of `codeless-nav` to their own lists.
+//! the generic list functions of `codeless-nav` to their own lists, or
+//! for `mode=fuzzy` keep what `text.fuzzy` accepts.
 //!
 //! A filter narrows what the pane shows and nothing else: `doc.outline`
 //! and the directory listing are not touched. Find moves the cursor (the
@@ -20,7 +21,7 @@ use crate::history;
 use crate::pane::target;
 use crate::view::ViewState;
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize, JsonSchema, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
 enum Mode {
     Substring,
@@ -40,7 +41,8 @@ struct FilterParams {
     /// clears the filter.
     #[serde(default)]
     text: String,
-    /// `substring` (default). `fuzzy` is not available yet: error 1004.
+    /// `substring` (default), or `fuzzy`: the characters of `text` in
+    /// order, smart case.
     mode: Option<Mode>,
     /// The pane; default the focused one.
     name: Option<String>,
@@ -71,28 +73,54 @@ fn not_current() -> Error {
     )
 }
 
+/// For a fuzzy filter, the indices of the `candidates` that `text.fuzzy`
+/// keeps for `text`, in list order (not by score); `None` for a
+/// substring filter or an empty `text`.
+fn kept_by_fuzzy(
+    context: &mut Context<'_, ViewState>,
+    fuzzy: bool,
+    text: &str,
+    candidates: &[String],
+) -> Result<Option<Vec<usize>>, Error> {
+    if !fuzzy || text.is_empty() {
+        return Ok(None);
+    }
+    let found = context.dispatch(
+        "text.fuzzy",
+        json!({ "pattern": text, "candidates": candidates }),
+    )?;
+    let mut kept: Vec<usize> = found["matches"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m["index"].as_u64().and_then(|i| usize::try_from(i).ok()))
+        .collect();
+    kept.sort_unstable();
+    Ok(Some(kept))
+}
+
 fn filter(context: &mut Context<'_, ViewState>, p: FilterParams) -> Result<Value, Error> {
     let name = target(context.state_mut(), p.name)?;
-    if matches!(p.mode, Some(Mode::Fuzzy)) {
-        return Err(Error::unavailable(
-            "pane.fuzzy_unavailable",
-            "fuzzy filtering is not available yet",
-        ));
-    }
+    let fuzzy = matches!(p.mode, Some(Mode::Fuzzy));
     let view = context.state_mut();
     match name.as_str() {
         dir_pane::NAME => {
             if !(view.panes.is_focused(dir_pane::NAME) && view.dir_current()) {
                 return Err(not_current());
             }
-            context.dispatch("dir.filter", json!({ "text": p.text }))
+            let mode = if fuzzy { "fuzzy" } else { "substring" };
+            context.dispatch("dir.filter", json!({ "text": p.text, "mode": mode }))
         }
         "toc" => {
-            view.toc.set_filter(&p.text);
+            let candidates = view.toc.texts();
+            let kept = kept_by_fuzzy(context, fuzzy, &p.text, &candidates)?;
+            context.state_mut().toc.set_filter(&p.text, kept);
             Ok(json!({}))
         }
         history::NAME => {
-            view.history.set_filter(&p.text);
+            let candidates = view.history.names();
+            let kept = kept_by_fuzzy(context, fuzzy, &p.text, &candidates)?;
+            context.state_mut().history.set_filter(&p.text, kept);
             Ok(json!({}))
         }
         _ => Err(no_list(&name)),
@@ -151,8 +179,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              shown heading before the cursor. `history`: the rows shown; \
              the cursor moves to the nearest row left, and clearing puts \
              it back on the entry it was on before. `doc.outline` and \
-             `fs.list` are not changed. `mode` `fuzzy` is not available \
-             yet: error 1004 (pane.fuzzy_unavailable). Error 1002 \
+             `fs.list` are not changed. `mode` `fuzzy` keeps the entries \
+             that hold the characters of `text` in order (smart case), in \
+             list order and not by score: `dir` through `dir.filter \
+             mode=fuzzy`, `toc` and `history` through `text.fuzzy`. Error 1002 \
              (pane.not_current) for the `dir` pane without focus, \
              (pane.no_list) for a pane with no list, (pane.no_focus) with \
              no `name` while the document has focus. Error -32602 \

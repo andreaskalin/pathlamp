@@ -64,6 +64,9 @@ pub(crate) struct Toc {
     collapsed: HashMap<String, BTreeSet<String>>,
     /// The text `pane.filter` narrows the headings to; empty for none.
     filter: String,
+    /// With a fuzzy filter, the indices `text.fuzzy` kept, in document
+    /// order; `None` for a substring filter.
+    kept: Option<Vec<usize>>,
     /// The session's `sym.upgraded` events, once subscribed.
     events: Option<Receiver<Published>>,
 }
@@ -75,6 +78,7 @@ impl Toc {
     pub(crate) fn load(&mut self, path: Option<String>, outline: Option<&Value>) {
         self.path = path;
         self.filter.clear();
+        self.kept = None;
         self.entries = outline
             .and_then(|o| o["headings"].as_array())
             .map(|headings| {
@@ -114,6 +118,9 @@ impl Toc {
     /// heading.
     fn visible(&self) -> Vec<usize> {
         if !self.filter.is_empty() {
+            if let Some(kept) = &self.kept {
+                return kept.clone();
+            }
             let texts: Vec<&str> = self.entries.iter().map(|e| e.text.as_str()).collect();
             return codeless_nav::filter_indices(&texts, &self.filter);
         }
@@ -142,10 +149,17 @@ impl Toc {
         self.visible().into_iter().rfind(|&index| index <= at)
     }
 
+    /// The heading texts, in document order: what a fuzzy filter ranks.
+    pub(crate) fn texts(&self) -> Vec<String> {
+        self.entries.iter().map(|e| e.text.clone()).collect()
+    }
+
     /// Narrows the listed headings to those containing `text`, ignoring
-    /// case; the empty text lists them all again.
-    pub(crate) fn set_filter(&mut self, text: &str) {
+    /// case, or with `kept` (the indices a fuzzy match kept, in document
+    /// order) to those; the empty text lists them all again.
+    pub(crate) fn set_filter(&mut self, text: &str, kept: Option<Vec<usize>>) {
         self.filter = text.to_owned();
+        self.kept = kept;
     }
 
     /// The source line of the listed heading matching `text` after (or,
