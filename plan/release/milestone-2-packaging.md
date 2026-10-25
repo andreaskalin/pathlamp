@@ -60,7 +60,7 @@ codeless-rpc; shutdown wake comes last, after socket start (both edit
 
 From use (2026-10-25):
 
-* [ ] [`--session` before `ctl` chooses the session](milestone-2-packaging/session-before-ctl.md) — 1 pt
+* [ ] [Viewer options before a subcommand are refused](milestone-2-packaging/session-before-ctl.md) — 1 pt
 
 Packaging (the rename first, before anything is published; ⚠️ the
 name waits for Andreas):
