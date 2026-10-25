@@ -58,6 +58,12 @@ pub fn filter_tree(nodes: &[TreeNode], text: &str) -> Vec<TreeNode> {
         .collect()
 }
 
+/// The tree `nodes` narrowed as [`filter_tree`] does, with the test of an
+/// entry name given by `keep` instead of [`crate::matches`].
+pub fn filter_tree_with(nodes: &[TreeNode], keep: &dyn Fn(&str) -> bool) -> Vec<TreeNode> {
+    unimplemented!()
+}
+
 /// The node of the entry at `path` anywhere in `nodes`.
 pub fn find_node_mut<'a>(nodes: &'a mut [TreeNode], path: &Path) -> Option<&'a mut TreeNode> {
     for node in nodes {
@@ -274,6 +280,25 @@ mod tests {
         let names: Vec<_> = rows(&kept).iter().map(|r| r.1.name.clone()).collect();
         assert_eq!(names, ["sub", "y.md", "a.md"]);
         assert_eq!(rows(&filter_tree(&nodes, "")).len(), 5);
+    }
+
+    #[test]
+    fn filter_tree_with_keeps_what_the_predicate_accepts_and_the_parents() {
+        let mut sub = TreeNode::new(entry("sub", true, None));
+        sub.children = vec![
+            TreeNode::new(entry("x.rs", false, None)),
+            TreeNode::new(entry("y.md", false, None)),
+        ];
+        let nodes = vec![
+            sub,
+            TreeNode::new(entry("a.md", false, None)),
+            TreeNode::new(entry("b.rs", false, None)),
+        ];
+        let kept = filter_tree_with(&nodes, &|name| name.starts_with('x') || name == "b.rs");
+        let names: Vec<_> = rows(&kept).iter().map(|r| r.1.name.clone()).collect();
+        assert_eq!(names, ["sub", "x.rs", "b.rs"]);
+        assert_eq!(rows(&filter_tree_with(&nodes, &|_| false)).len(), 0);
+        assert_eq!(rows(&filter_tree_with(&nodes, &|_| true)).len(), 5);
     }
 
     #[test]

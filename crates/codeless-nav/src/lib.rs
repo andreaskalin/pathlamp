@@ -29,7 +29,8 @@ pub use anchor::{Heading, Stage, anchor_of, re_anchor, re_anchor_location};
 pub use breadcrumbs::{Segment, segments};
 pub use directory::{
     CursorMemory, TreeNode, cursor_after_relist, directory_document, entry_line, filter_tree,
-    find_node_mut, line_start, parent_directory, rows, sort_entries, tree_document,
+    filter_tree_with, find_node_mut, line_start, parent_directory, rows, sort_entries,
+    tree_document,
 };
 pub use implicit::{
     Candidate, Found, Identifier, candidates, encode_path, identifiers, split_position,
