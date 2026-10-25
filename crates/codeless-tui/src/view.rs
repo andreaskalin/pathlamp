@@ -743,6 +743,9 @@ pub struct ViewState {
     /// Whether the session's current document is a directory, as
     /// [`follow`] last saw it.
     dir_current: bool,
+    /// Whether the session's current document is a results document, as
+    /// [`follow`] last saw it.
+    results_current: bool,
     /// The position the session was last told of, or
     /// found in the location it showed ([`DocView::position`]).
     pub(crate) reported: Option<Position>,
@@ -794,6 +797,7 @@ impl Default for ViewState {
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
             shown: Some(0),
             dir_current: false,
+            results_current: false,
             reported: None,
             resized: false,
             help_asked: None,
@@ -866,6 +870,11 @@ impl ViewState {
     /// Whether the session's current document is a directory.
     pub(crate) fn dir_current(&self) -> bool {
         self.dir_current
+    }
+
+    /// Whether the session's current document is a results document.
+    pub(crate) fn results_current(&self) -> bool {
+        self.results_current
     }
 
     /// The file the document area shows, as the path and the position
@@ -1194,9 +1203,13 @@ pub fn follow(session: &mut Session) {
     let mut placed = false;
     let view = view_state(session);
     view.shown = Some(generation);
-    view.dir_current = document
-        .as_ref()
-        .is_some_and(|d| serde_json::to_value(d.kind).is_ok_and(|kind| kind == "directory"));
+    let kind_is = |name: &str| {
+        document
+            .as_ref()
+            .is_some_and(|d| serde_json::to_value(d.kind).is_ok_and(|kind| kind == name))
+    };
+    view.dir_current = kind_is("directory");
+    view.results_current = kind_is("results");
     if let Some(document) = &document {
         crate::dir_pane::follow_focus(view, &document.id);
     }

@@ -36,18 +36,18 @@ pressed `enter`, and nothing happened.
 
 ## Acceptance criteria
 
-- [ ] In `results:search.tree` over `codeless ctl` (headless session):
+- [x] In `results:search.tree` over `codeless ctl` (headless session):
       with no focused link, `view.goto target=line value=N` on a match
       line, then `view.follow`, opens that match's file at its line
       (`doc.info` path, `view.info` cursor); `nav.back` returns to the
       list.
-- [ ] A focused link wins over the cursor line.
-- [ ] On a results line with no link, `view.follow` is 1002
+- [x] A focused link wins over the cursor line.
+- [x] On a results line with no link, `view.follow` is 1002
       `view.no_link`; in a document that is neither a directory nor
       a results document, behaviour is unchanged.
-- [ ] In the harness, `codeless a.md b.md`, `H` (back to the list),
+- [x] In the harness, `codeless a.md b.md`, `H` (back to the list),
       `j`, `enter` opens `b.md`.
-- [ ] The cursor line of a results document is drawn with the
+- [x] The cursor line of a results document is drawn with the
       `cursor.line` overlay (screen test).
 
 ## Execution notes
@@ -60,3 +60,23 @@ pressed `enter`, and nothing happened.
 * **Split roles:** none.
 * **Model:** sonnet.
 * **Points:** 2.
+
+## As built
+
+* `view.follow` with no focused link in a `results` document
+  (`ViewState::results_current`, set by `follow` from the document's
+  kind as `dir_current` is) calls `nav.update` and then `nav.follow`
+  with the first link of the cursor line (`link.rs`,
+  `follow_cursor_line`). A line with no link, or no cursor line, is
+  1002. `follow_link` is shared with the focused-link path. The
+  command's description says it.
+* The cursor line of a results document was already drawn with the
+  `cursor.line` overlay: the document area draws it for every
+  document. Criterion 5 held before the story; its test
+  (`crates/codeless-tui/tests/results_cursor_line.rs`) was added green.
+* Tests: `crates/codeless/tests/results_enter.rs` (criteria 1 to 3, over
+  `codeless ctl` on a headless session; the no-link case is the notice
+  line of a capped search) and `back_to_the_list_then_down_and_enter_opens_the_second_file`
+  in `crates/codeless/tests/file_list.rs` (criterion 4).
+* A file heading line of `search.tree` is itself a link (to the file),
+  so `enter` on it opens the file; only the cap notice has no link.

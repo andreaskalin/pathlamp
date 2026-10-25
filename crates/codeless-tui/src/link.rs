@@ -76,6 +76,44 @@ fn enter_entry(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
     context.dispatch("dir.enter", json!({}))
 }
 
+/// `view.follow` with no focused link in a results document: reports
+/// the cursor and top line, then `nav.follow` takes the first link on
+/// the cursor line. Error 1002 when the line has none.
+fn follow_cursor_line(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
+    let shown = context.state_mut().active();
+    let line = shown.cursor_source_line();
+    let link = shown
+        .layout
+        .lines
+        .get(shown.cursor)
+        .and_then(|layout_line| layout_line.runs.iter().find_map(|run| run.link.clone()));
+    let (Some(line), Some(link)) = (line, link) else {
+        return Err(no_link());
+    };
+    let top_line = shown.top_source_line();
+    let update = json!({ "line": line, "top_line": top_line, "hscroll": shown.hscroll });
+    context.dispatch("nav.update", update)?;
+    follow_link(context, &link)
+}
+
+fn no_link() -> Error {
+    Error::nothing_to_do(
+        "view.no_link",
+        "no link is focused: move to one with `view.goto target=link`",
+    )
+}
+
+/// Calls `nav.follow` with `link`; an external URL goes to the external
+/// URL policy.
+fn follow_link(context: &mut Context<'_, ViewState>, link: &str) -> Result<Value, Error> {
+    let result = context.dispatch("nav.follow", json!({ "link": link }))?;
+    if result["kind"] == "external" {
+        let url = result["url"].as_str().unwrap_or_default().to_owned();
+        crate::external::follow(context, &url);
+    }
+    Ok(result)
+}
+
 /// Registers `view.follow`.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.register_with_context(
@@ -91,9 +129,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `nav.external_open` says, and the message line tells which. \
              With no link focused in a directory \
              document it calls `dir.enter` on the entry under the cursor \
-             instead. Error 1002 (view.no_link) when no link is focused \
-             in any other document, error 1006 (view.no_client) when no \
-             client is attached.",
+             instead; in a results document it follows the first link on \
+             the cursor line. Error 1002 (view.no_link) when no link is \
+             focused in any other document or the cursor line of a \
+             results document has none, error 1006 (view.no_client) when \
+             no client is attached.",
         ),
         |context: &mut Context<'_, ViewState>, _: NoParams| {
             let view = context.state_mut();
@@ -103,21 +143,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 if view.dir_current() {
                     return enter_entry(context);
                 }
-                return Err(Error::nothing_to_do(
-                    "view.no_link",
-                    "no link is focused: move to one with `view.goto target=link`",
-                ));
+                if view.results_current() {
+                    return follow_cursor_line(context);
+                }
+                return Err(no_link());
             };
             let line = shown.cursor_source_line().unwrap_or(1);
             let top_line = shown.top_source_line();
             let update = json!({ "line": line, "top_line": top_line, "hscroll": shown.hscroll });
             context.dispatch("nav.update", update)?;
-            let result = context.dispatch("nav.follow", json!({ "link": link }))?;
-            if result["kind"] == "external" {
-                let url = result["url"].as_str().unwrap_or_default().to_owned();
-                crate::external::follow(context, &url);
-            }
-            Ok::<Value, Error>(result)
+            follow_link(context, &link)
         },
     )
 }
