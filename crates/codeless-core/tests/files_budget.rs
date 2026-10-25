@@ -114,13 +114,29 @@ fn no_call_keeps_the_loop_longer_than_a_frame_with_the_list_at_its_cap() {
         };
         let matches = done["matches"].as_array().unwrap().len();
         println!(
-            "search.files: {} ms in the loop for `{pattern}` over {FILES} paths, \
+            "search.files: {:.1} ms in the loop for `{pattern}` over {FILES} paths, \
              {matches} matches, {build}",
-            elapsed.as_millis()
+            elapsed.as_secs_f64() * 1000.0
         );
         assert!(elapsed <= FRAME, "`{pattern}`: {elapsed:?}");
         assert_eq!(matches, expected, "`{pattern}`");
         assert_eq!(done["complete"], true);
         assert_eq!(done["files"], FILES);
     }
+    // A call cancels the scoring of an earlier call still running: the
+    // slowest pattern, then another at once.
+    let earlier = session
+        .dispatch("search.files", params("cratesrc"))
+        .unwrap();
+    let later = session.dispatch("search.files", params("kwy")).unwrap();
+    let job = handle_job(&earlier).unwrap();
+    let status = session.dispatch("job.status", json!({"job": job})).unwrap();
+    assert_eq!(status["state"], "cancelled", "{status}");
+    assert_eq!(
+        wait(&mut session, &later)["matches"]
+            .as_array()
+            .unwrap()
+            .len(),
+        FILES / 1000
+    );
 }
