@@ -32,11 +32,12 @@ pub fn fuzzy_match<'a>(
     query: &str,
     candidates: impl IntoIterator<Item = &'a str>,
 ) -> Vec<FuzzyMatch> {
+    let mut matcher = Matcher::new(query);
     let mut found: Vec<FuzzyMatch> = candidates
         .into_iter()
         .enumerate()
         .filter_map(|(index, candidate)| {
-            let (score, positions) = fuzzy_score(query, candidate)?;
+            let (score, positions) = matcher.score(candidate)?;
             Some(FuzzyMatch {
                 index,
                 score,
@@ -44,8 +45,14 @@ pub fn fuzzy_match<'a>(
             })
         })
         .collect();
-    found.sort_by(|a, b| b.score.cmp(&a.score).then(a.index.cmp(&b.index)));
+    rank(&mut found);
     found
+}
+
+/// Sorts `found` best first, ties in input order, as [`fuzzy_match`]
+/// gives them.
+pub fn rank(found: &mut [FuzzyMatch]) {
+    found.sort_by(|a, b| b.score.cmp(&a.score).then(a.index.cmp(&b.index)));
 }
 
 /// The score of one candidate and the matched character positions, or
@@ -55,71 +62,199 @@ pub fn fuzzy_match<'a>(
 /// bonus for a word start and for a run, a penalty per gap, and a
 /// shorter candidate wins a tie.
 pub fn fuzzy_score(query: &str, candidate: &str) -> Option<(i64, Vec<usize>)> {
-    let q: Vec<char> = query.chars().collect();
-    if q.is_empty() {
-        return Some((0, Vec::new()));
-    }
-    let c: Vec<char> = candidate.chars().collect();
-    if q.len() > c.len() {
-        return None;
-    }
-    let insensitive = !q.iter().any(|ch| ch.is_uppercase());
-    let same = |a: char, b: char| a == b || (insensitive && a.to_lowercase().eq(b.to_lowercase()));
-    let width = c.len();
-    // best[i][j]: the best score with q[i] matched at c[j]; from[i][j]:
-    // where q[i - 1] sits in that alignment.
-    let mut best = vec![vec![NONE; width]; q.len()];
-    let mut from = vec![vec![0usize; width]; q.len()];
-    for (i, &qc) in q.iter().enumerate() {
-        // The best `best[i - 1][k] + k` over k <= j - 2, with its k: a
-        // gap of g characters costs GAP_OPEN + (g - 1) * GAP_EXTEND.
-        let mut spread: Option<(i64, usize)> = None;
-        for j in 0..width {
-            if j >= 2 && i > 0 && best[i - 1][j - 2] > NONE {
-                let value = best[i - 1][j - 2] + (j - 2) as i64 * GAP_EXTEND;
-                if spread.is_none_or(|(v, _)| value > v) {
-                    spread = Some((value, j - 2));
-                }
-            }
-            if !same(c[j], qc) {
-                continue;
-            }
-            let here = MATCH + if word_start(&c, j) { WORD_START } else { 0 };
-            if i == 0 {
-                best[0][j] = here;
-                continue;
-            }
-            let mut choice: Option<(i64, usize)> = None;
-            if j >= 1 && best[i - 1][j - 1] > NONE {
-                choice = Some((best[i - 1][j - 1] + CONSECUTIVE, j - 1));
-            }
-            if let Some((v, k)) = spread {
-                let value = v - GAP_OPEN - j as i64 * GAP_EXTEND + 2 * GAP_EXTEND;
-                if choice.is_none_or(|(w, _)| value > w) {
-                    choice = Some((value, k));
-                }
-            }
-            if let Some((value, k)) = choice {
-                best[i][j] = here + value;
-                from[i][j] = k;
-            }
+    Matcher::new(query).score(candidate)
+}
+
+/// One query, scored against many candidates: [`fuzzy_score`] with its
+/// tables kept from one candidate to the next.
+pub struct Matcher {
+    query: Vec<char>,
+    insensitive: bool,
+    /// The query is ASCII.
+    ascii: bool,
+    /// The candidate's characters.
+    chars: Vec<char>,
+    /// `lo[i]..=hi[i]`: where `query[i]` can sit in an alignment of the
+    /// whole query; outside it no alignment exists.
+    lo: Vec<usize>,
+    hi: Vec<usize>,
+    /// `best[i * width + j]`: the best score with `query[i]` at `j`;
+    /// `from[..]`: where `query[i - 1]` sits in that alignment. Only the
+    /// cells of row `i` within `lo[i]..=hi[i]` are written and read.
+    best: Vec<i64>,
+    from: Vec<usize>,
+}
+
+impl Matcher {
+    pub fn new(query: &str) -> Matcher {
+        let query: Vec<char> = query.chars().collect();
+        let insensitive = !query.iter().any(|ch| ch.is_uppercase());
+        Matcher {
+            lo: vec![0; query.len()],
+            hi: vec![0; query.len()],
+            ascii: query.iter().all(char::is_ascii),
+            query,
+            insensitive,
+            chars: Vec::new(),
+            best: Vec::new(),
+            from: Vec::new(),
         }
     }
-    let last = q.len() - 1;
-    let (end, top) = (0..width)
-        .filter(|&j| best[last][j] > NONE)
-        .map(|j| (j, best[last][j]))
-        .fold(None, |acc: Option<(usize, i64)>, (j, v)| match acc {
-            Some((_, w)) if w >= v => acc,
-            _ => Some((j, v)),
-        })?;
-    let mut positions = vec![0; q.len()];
-    let mut j = end;
-    for i in (0..q.len()).rev() {
-        positions[i] = j;
-        j = from[i][j];
+
+    /// Whether the query's bytes occur in order in `candidate`, both
+    /// ASCII: most candidates leave here, before their characters are
+    /// collected.
+    fn in_order(&self, candidate: &[u8]) -> bool {
+        let mut rest = candidate.iter();
+        self.query.iter().all(|&q| {
+            let q = q as u8;
+            if self.insensitive {
+                let q = q.to_ascii_lowercase();
+                rest.any(|b| b.to_ascii_lowercase() == q)
+            } else {
+                rest.any(|&b| b == q)
+            }
+        })
     }
-    Some((top - width as i64, positions))
+
+    fn same(&self, a: char, b: char) -> bool {
+        if a.is_ascii() && b.is_ascii() {
+            a == b || (self.insensitive && a.eq_ignore_ascii_case(&b))
+        } else {
+            a == b || (self.insensitive && a.to_lowercase().eq(b.to_lowercase()))
+        }
+    }
+
+    /// Sets `lo` and `hi` for the candidate in `chars`: the first
+    /// placement of each query character after the one before, and the
+    /// last before the one after. False when the query does not occur in
+    /// order.
+    fn bounds(&mut self) -> bool {
+        let mut j = 0;
+        for i in 0..self.query.len() {
+            let Some(at) = (j..self.chars.len()).find(|&k| self.same(self.chars[k], self.query[i]))
+            else {
+                return false;
+            };
+            self.lo[i] = at;
+            j = at + 1;
+        }
+        let mut end = self.chars.len();
+        for i in (0..self.query.len()).rev() {
+            let at = (self.lo[i]..end)
+                .rev()
+                .find(|&k| self.same(self.chars[k], self.query[i]))
+                .expect("the forward placement is a placement");
+            self.hi[i] = at;
+            end = at;
+        }
+        true
+    }
+
+    /// [`fuzzy_score`] of `candidate` for this matcher's query.
+    pub fn score(&mut self, candidate: &str) -> Option<(i64, Vec<usize>)> {
+        let n = self.query.len();
+        if n == 0 {
+            return Some((0, Vec::new()));
+        }
+        if self.ascii && candidate.is_ascii() && !self.in_order(candidate.as_bytes()) {
+            return None;
+        }
+        self.chars.clear();
+        self.chars.extend(candidate.chars());
+        let width = self.chars.len();
+        if n > width || !self.bounds() {
+            return None;
+        }
+        if self.best.len() < n * width {
+            self.best.resize(n * width, NONE);
+            self.from.resize(n * width, 0);
+        }
+        for i in 0..n {
+            let qc = self.query[i];
+            let row = i * width;
+            let (lo, hi) = (self.lo[i], self.hi[i]);
+            // The cells of the row before that can be read, NONE elsewhere.
+            let before = |best: &[i64], k: usize| {
+                if i > 0 && k >= self.lo[i - 1] && k <= self.hi[i - 1] {
+                    best[row - width + k]
+                } else {
+                    NONE
+                }
+            };
+            // The best `best[i - 1][k] + k` over k <= j - 2, with its k: a
+            // gap of g characters costs GAP_OPEN + (g - 1) * GAP_EXTEND.
+            let mut spread: Option<(i64, usize)> = None;
+            if i > 0 {
+                for k in self.lo[i - 1]..lo.saturating_sub(1) {
+                    let v = before(&self.best, k);
+                    if v > NONE {
+                        let value = v + k as i64 * GAP_EXTEND;
+                        if spread.is_none_or(|(w, _)| value > w) {
+                            spread = Some((value, k));
+                        }
+                    }
+                }
+            }
+            for j in lo..=hi {
+                if j >= 2 && j - 2 >= lo.saturating_sub(1) {
+                    let v = before(&self.best, j - 2);
+                    if v > NONE {
+                        let value = v + (j - 2) as i64 * GAP_EXTEND;
+                        if spread.is_none_or(|(w, _)| value > w) {
+                            spread = Some((value, j - 2));
+                        }
+                    }
+                }
+                self.best[row + j] = NONE;
+                if !self.same(self.chars[j], qc) {
+                    continue;
+                }
+                let here = MATCH
+                    + if word_start(&self.chars, j) {
+                        WORD_START
+                    } else {
+                        0
+                    };
+                if i == 0 {
+                    self.best[row + j] = here;
+                    continue;
+                }
+                let mut choice: Option<(i64, usize)> = None;
+                if j >= 1 {
+                    let v = before(&self.best, j - 1);
+                    if v > NONE {
+                        choice = Some((v + CONSECUTIVE, j - 1));
+                    }
+                }
+                if let Some((v, k)) = spread {
+                    let value = v - GAP_OPEN - j as i64 * GAP_EXTEND + 2 * GAP_EXTEND;
+                    if choice.is_none_or(|(w, _)| value > w) {
+                        choice = Some((value, k));
+                    }
+                }
+                if let Some((value, k)) = choice {
+                    self.best[row + j] = here + value;
+                    self.from[row + j] = k;
+                }
+            }
+        }
+        let last = (n - 1) * width;
+        let (end, top) = (self.lo[n - 1]..=self.hi[n - 1])
+            .filter(|&j| self.best[last + j] > NONE)
+            .map(|j| (j, self.best[last + j]))
+            .fold(None, |acc: Option<(usize, i64)>, (j, v)| match acc {
+                Some((_, w)) if w >= v => acc,
+                _ => Some((j, v)),
+            })?;
+        let mut positions = vec![0; n];
+        let mut j = end;
+        for i in (0..n).rev() {
+            positions[i] = j;
+            j = self.from[i * width + j];
+        }
+        Some((top - width as i64, positions))
+    }
 }
 
 /// Whether `c[j]` starts a word: the first character, one after a
