@@ -14,7 +14,8 @@
 //!    touched, so a file that cannot be read is reported on a terminal
 //!    left as it was, like `codeless render` reports it. A place given
 //!    on the command line (`+N`, `+/PATTERN`, `FILE:LINE`) is then
-//!    applied with the commands `text.search` and `view.goto`, and a
+//!    applied with the commands `view.goto` (a line, `+G`) and
+//!    `search.start` with `search.accept` (a pattern), and a
 //!    pattern that does not compile is a usage error, also before the
 //!    terminal is touched.
 //!    With `-F` on standard input the decision is taken here too,
@@ -243,8 +244,10 @@ fn print_pipe_if_it_fits(
 }
 
 /// Puts the view of the open document at `target`: the cursor on the
-/// line, as `view.goto target=line` does. A pattern with no match leaves
-/// the view at the top and says so in the status line. A directory has
+/// line, as `view.goto target=line` does, or on the last line (`+G`).
+/// A pattern becomes the current search, as `search.start` and
+/// `search.accept` make it, so `n` and `N` continue it; with no match
+/// the view stays at the top and the status line says so. A directory has
 /// no place to open at. The error is the message of a pattern that does
 /// not compile.
 fn place(event_loop: &mut EventLoop, target: &Target) -> Result<(), String> {
@@ -253,28 +256,30 @@ fn place(event_loop: &mut EventLoop, target: &Target) -> Result<(), String> {
     let Some(info) = info.filter(|info| info["kind"] != "directory") else {
         return Ok(());
     };
-    let line = match target {
-        Target::End => None,
-        Target::Line { line, .. } => Some(*line),
+    match target {
+        Target::End => {
+            let _ = session.dispatch("view.goto", json!({ "target": "line" }));
+        }
+        Target::Line { line, .. } => {
+            let _ = session.dispatch("view.goto", json!({ "target": "line", "value": line }));
+        }
         Target::Pattern(pattern) => {
             let found = session
                 .dispatch(
-                    "text.search",
-                    json!({ "path": info["path"], "pattern": pattern, "mode": "regex" }),
+                    "search.start",
+                    json!({ "pattern": pattern, "mode": "regex", "direction": "forward" }),
                 )
                 .map_err(|error| format!("+/{pattern}: {}", error.message()))?;
-            let first = found["ranges"][0]["start"]["line"].as_u64();
-            if first.is_none() {
+            if found["match"].is_null() {
+                let _ = session.dispatch("search.abort", Value::Null);
                 event_loop
                     .view_mut()
                     .set_message(Some(format!("pattern not found: {pattern}")));
+            } else {
+                let _ = session.dispatch("search.accept", Value::Null);
+                codeless_tui::view::follow(session);
             }
-            first.and_then(|line| usize::try_from(line).ok())
         }
-    };
-    if let Some(line) = line {
-        let session = event_loop.session_mut();
-        let _ = session.dispatch("view.goto", json!({ "target": "line", "value": line }));
     }
     Ok(())
 }

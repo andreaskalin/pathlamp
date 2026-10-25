@@ -54,12 +54,12 @@ pub fn parse(args: &[String], stdin_is_terminal: bool) -> Result<Request, String
                 }
             }
             None => {
-                if !files.is_empty() {
-                    return Err("only one FILE is allowed".to_owned());
-                }
                 files.push(arg.clone());
             }
         }
+    }
+    if files.len() > 1 && files.iter().any(|file| file == STDIN) {
+        return Err("- (standard input) cannot be one of several FILEs".to_owned());
     }
     if files.is_empty() {
         if stdin_is_terminal {
@@ -72,6 +72,9 @@ pub fn parse(args: &[String], stdin_is_terminal: bool) -> Result<Request, String
 
 /// The target `spec`, what follows the `+` of `arg`, stands for.
 fn plus_target(arg: &str, spec: &str) -> Result<Target, String> {
+    if spec == "G" {
+        return Ok(Target::End);
+    }
     if let Some(pattern) = spec.strip_prefix('/')
         && !pattern.is_empty()
     {
