@@ -87,25 +87,25 @@ so that filtering a directory or table-of-contents pane works the same way file-
 
 ## Acceptance criteria
 
-- [ ] `dir.filter text=ac mode=fuzzy` on a directory holding
+- [x] `dir.filter text=ac mode=fuzzy` on a directory holding
       `architecture.md`, `a.rs` and `README.md` keeps exactly the
       entries whose name holds an `a` and later a `c`
       (`architecture.md`), in listing order, and `doc.blocks` shows
       them; the same text in substring mode keeps nothing.
-- [ ] In an expanded tree, a fuzzy match inside an expanded directory
+- [x] In an expanded tree, a fuzzy match inside an expanded directory
       keeps its parents, as substring mode does; the order is the
       listing's, not by score.
-- [ ] `dir.filter` with `mode` omitted and with `mode=substring`
+- [x] `dir.filter` with `mode` omitted and with `mode=substring`
       behave as before: the existing tests in
       `crates/codeless-core/tests/dir.rs` pass unchanged.
-- [ ] Clearing a fuzzy filter (`text=""`) puts the cursor back on the
+- [x] Clearing a fuzzy filter (`text=""`) puts the cursor back on the
       entry it was on before filtering began, as for substring mode;
       a fuzzy filter replacing a substring one, and the reverse, keep
       `before`.
-- [ ] `codeless ctl dir.open path=...` then `codeless ctl dir.filter
+- [x] `codeless ctl dir.open path=...` then `codeless ctl dir.filter
       text=ac mode=fuzzy` then `codeless ctl doc.blocks` against a
       headless server shows the narrowed listing (black box).
-- [ ] On the virtual client, `pane.filter text=stn mode=fuzzy
+- [x] On the virtual client, `pane.filter text=stn mode=fuzzy
       name=toc` lists the headings `text.fuzzy` keeps (`Design
       stances`, not `Milestones`) in document order in `view.render`,
       and clearing lists them all; the same for `name=history` on its
@@ -122,3 +122,31 @@ so that filtering a directory or table-of-contents pane works the same way file-
   no new command)
 * **Depends on:** fuzzy-matcher, nav/milestone-3
 * **Model:** sonnet
+
+## As built
+
+* `codeless-nav`: `filter_tree_with(nodes, &dyn Fn(&str) -> bool)`;
+  `filter_tree` is it with `matches`.
+* `codeless-core`: `Filter` gained `mode` (`FilterMode`, internal);
+  `DirView::visible` uses `fuzzy_score(text, name).is_some()` for
+  fuzzy. `dir.filter` stores the mode, the 1004 is gone. Narrowing is
+  in listing order with parents kept, no `positions` (questions 6).
+* `codeless-tui`: `pane.filter mode=fuzzy` passes `mode` to
+  `dir.filter` for `dir`; for `toc` and `history` it dispatches
+  `text.fuzzy` over the heading texts / row file names and keeps the
+  returned indices sorted into list order (`set_filter(text, kept)`,
+  `texts()` / `names()`). The `f` prompt still sends substring
+  (question 7); no `pane.filter_mode` option (backlog). Smart case
+  (question 8) comes from the matcher: an upper-case letter makes the
+  whole text exact.
+* Tests: `crates/codeless-core/tests/dir.rs` (fuzzy cases; the old
+  "unavailable" test became `filter_needs_a_directory`),
+  `crates/codeless/tests/ctl.rs` (`fuzzy_filter_a_directory_over_ctl`,
+  the black-box criterion), `crates/codeless-tui/tests/pane_filter.rs`
+  (the old "error until search 3" test replaced by five fuzzy tests).
+  The story's `Design stances` example is not in that test's fixture;
+  the toc test uses `rsk` on the fixture's `Risk` headings instead.
+* Deviation: the core red commit's expected names for the expanded
+  tree lacked the two-space indent of nested entries and one smart-case
+  case used a lower-case second letter; both expectations were fixed in
+  the implementation commit.
