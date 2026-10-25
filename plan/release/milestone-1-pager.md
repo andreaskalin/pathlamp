@@ -223,7 +223,7 @@ Adjusted against the code on 2026-10-19 (each story file has an
 given two thresholds. In dependency order:
 
 * [x] [Pager mode: the less flags and `-F`](milestone-1-pager/pager-mode.md) — 4 pts
-* [ ] [Arguments in the manner of less](milestone-1-pager/less-arguments.md) — 4 pts
+* [x] [Arguments in the manner of less](milestone-1-pager/less-arguments.md) — 4 pts
 * [x] [Start-up within budget](milestone-1-pager/startup-budget.md) — 4 pts
 * [ ] [In place: no alternate screen](milestone-1-pager/alternate-screen.md) — 3 pts
 
