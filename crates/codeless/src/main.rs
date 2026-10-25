@@ -397,7 +397,7 @@ fn main() -> ExitCode {
         (None, args) if args.is_empty() && io::stdin().is_terminal() => missing_file_help(),
         (None, args) => match opening::parse(&args, io::stdin().is_terminal()) {
             Ok(request) => view(
-                request.locate(&mut Session::new()),
+                request.locate(&mut Session::new()).remove(0),
                 viewer::Socket::new(no_socket, session),
                 glyphs,
                 color,

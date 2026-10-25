@@ -110,7 +110,7 @@ impl Request {
     /// The file and the place to open it at. A file that exists under the
     /// name as written is that file; otherwise `fs.resolve` splits a
     /// `:LINE[:COL]` suffix off. The `+` argument wins over a suffix.
-    pub fn locate(self, session: &mut Session) -> Opening {
+    pub fn locate(self, session: &mut Session) -> Vec<Opening> {
         let Request { files, plus } = self;
         let file = files[0].clone();
         let split = if file == STDIN || Path::new(&file).exists() {
@@ -118,7 +118,7 @@ impl Request {
         } else {
             suffix(session, &file)
         };
-        match split {
+        vec![match split {
             Some((path, suffix)) => Opening {
                 path,
                 target: plus.or(suffix),
@@ -127,7 +127,7 @@ impl Request {
                 path: file,
                 target: plus,
             },
-        }
+        }]
     }
 }
 
@@ -164,7 +164,7 @@ mod tests {
         let name = dir.join("notes.md:2");
         std::fs::write(&name, "# Colon\n").unwrap();
         let name = name.to_string_lossy().into_owned();
-        let opening = request(&[&name]).locate(&mut Session::new());
+        let opening = request(&[&name]).locate(&mut Session::new()).remove(0);
         assert_eq!(opening.path, name);
         assert_eq!(opening.target, None);
     }
@@ -172,7 +172,7 @@ mod tests {
     #[test]
     fn dash_is_not_split_at_a_line_suffix() {
         let mut session = Session::new();
-        let opening = request(&["-"]).locate(&mut session);
+        let opening = request(&["-"]).locate(&mut session).remove(0);
         assert_eq!(opening.path, "-");
         assert_eq!(opening.target, None);
     }
@@ -300,6 +300,7 @@ mod tests {
             plus,
         }
         .locate(&mut Session::new())
+        .remove(0)
     }
 
     #[test]
@@ -345,6 +346,38 @@ mod tests {
         let opening = located(&file, None);
         assert_eq!(opening.path, file);
         assert_eq!(opening.target, None);
+    }
+
+    #[test]
+    fn several_files_are_located_each_with_its_own_suffix_and_the_plus_on_the_first() {
+        let scratch = Scratch::new("several");
+        let (a, b, c) = (
+            scratch.file("a.rs"),
+            scratch.file("b.rs"),
+            scratch.file("c.rs"),
+        );
+        let request = Request {
+            files: vec![format!("{a}:2"), format!("{b}:3:4"), c.clone()],
+            plus: Some(Target::End),
+        };
+        let openings = request.locate(&mut Session::new());
+        assert_eq!(
+            openings,
+            [
+                Opening {
+                    path: a,
+                    target: Some(Target::End)
+                },
+                Opening {
+                    path: b,
+                    target: Some(Target::Line { line: 3, col: 4 })
+                },
+                Opening {
+                    path: c,
+                    target: None
+                },
+            ]
+        );
     }
 
     #[test]

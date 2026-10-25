@@ -1,0 +1,238 @@
+//! `codeless a.md b.md` on the real binary: the viewer shows the first
+//! file with the list of the names, a `results:args` document, behind it
+//! in the history (`nav.back` shows it, following an entry opens that
+//! file); where there is no terminal the renderings come one after the
+//! other, like `cat`.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use codeless_ptytest::{Harness, Options, Size};
+use serde_json::{Value, json};
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+const SIZE: Size = Size { cols: 80, rows: 24 };
+
+fn codeless() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_codeless"))
+}
+
+/// A private directory with the files of the tests, removed on drop.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Scratch {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "cl-file-list-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        for name in ["a", "b", "c"] {
+            let body: String = (1..=30).map(|n| format!("{name} line {n}\n")).collect();
+            fs::write(dir.join(format!("{name}.md")), body).unwrap();
+        }
+        Scratch(dir)
+    }
+
+    fn path(&self, name: &str) -> String {
+        self.0.join(name).display().to_string()
+    }
+
+    /// The viewer started with `args`, once its first frame is up.
+    fn view(&self, session: &str, args: &[&str]) -> Harness {
+        let quoted: Vec<String> = args.iter().map(|a| format!("'{a}'")).collect();
+        let line = format!(
+            "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --session {session} {}",
+            self.0.display(),
+            codeless().display(),
+            quoted.join(" ")
+        );
+        let options = Options {
+            no_query: false,
+            ..Options::default()
+        };
+        let harness = Harness::spawn(Path::new("/bin/sh"), &["-c", &line], SIZE, options).unwrap();
+        harness
+            .wait_for(|s| s.rows().last().is_some_and(|r| !r.is_empty()), TIMEOUT)
+            .unwrap();
+        harness
+    }
+
+    /// `codeless ctl COMMAND PARAMS` in `session`, retried until the
+    /// socket answers; the result.
+    fn ctl(&self, session: &str, command: &str, params: &[&str]) -> Value {
+        let give_up = Instant::now() + TIMEOUT;
+        loop {
+            let output = Command::new(codeless())
+                .args(["ctl", "--session", session, command])
+                .args(params)
+                .env("XDG_RUNTIME_DIR", &self.0)
+                .output()
+                .unwrap();
+            if output.status.code() == Some(0) {
+                return serde_json::from_slice(&output.stdout).unwrap();
+            }
+            assert!(Instant::now() < give_up, "no answer from {session}");
+            std::thread::yield_now();
+        }
+    }
+
+    fn cursor(&self, session: &str) -> u64 {
+        self.ctl(session, "view.info", &[])["cursor"]
+            .as_u64()
+            .unwrap()
+    }
+
+    /// The paths of the history, oldest first.
+    fn history(&self, session: &str) -> Vec<String> {
+        self.ctl(session, "nav.history", &[])["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["path"].as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn quit(harness: &Harness) {
+    harness.send_keys("q").unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+}
+
+fn piped(args: &[&str]) -> Output {
+    Command::new(codeless()).args(args).output().unwrap()
+}
+
+#[test]
+fn the_viewer_shows_the_first_file_and_the_list_is_behind_it() {
+    let scratch = Scratch::new();
+    let (a, b) = (scratch.path("a.md"), scratch.path("b.md"));
+    let harness = scratch.view("l1", &[&a, &b]);
+    assert_eq!(scratch.ctl("l1", "doc.info", &[])["path"], json!(a));
+    scratch.ctl("l1", "nav.back", &[]);
+    let info = scratch.ctl("l1", "doc.info", &[]);
+    assert_eq!(info["kind"], "results");
+    assert_eq!(info["path"], "results:args");
+    let text = scratch.ctl("l1", "doc.text", &["path=results:args"]);
+    assert_eq!(text["text"], json!(format!("{a}\n{b}")));
+    quit(&harness);
+}
+
+#[test]
+fn following_an_entry_of_the_list_opens_that_file() {
+    let scratch = Scratch::new();
+    let (a, b) = (scratch.path("a.md"), scratch.path("b.md"));
+    let harness = scratch.view("l2", &[&a, &b]);
+    scratch.ctl("l2", "nav.back", &[]);
+    harness.send_keys("j").unwrap();
+    harness.send_keys("\t").unwrap();
+    harness.send_keys("\r").unwrap();
+    let give_up = Instant::now() + TIMEOUT;
+    while scratch.ctl("l2", "doc.info", &[])["path"] != json!(b) {
+        assert!(Instant::now() < give_up, "b.md was never opened");
+        std::thread::yield_now();
+    }
+    assert_eq!(scratch.history("l2"), ["results:args", &b]);
+    quit(&harness);
+}
+
+#[test]
+fn the_history_holds_the_list_then_the_first_file() {
+    let scratch = Scratch::new();
+    let (a, b) = (scratch.path("a.md"), scratch.path("b.md"));
+    let harness = scratch.view("l3", &[&a, &b]);
+    assert_eq!(scratch.history("l3"), ["results:args", &a]);
+    quit(&harness);
+}
+
+#[test]
+fn a_line_suffix_opens_the_first_file_there_and_stays_in_the_list() {
+    let scratch = Scratch::new();
+    let (a, b) = (scratch.path("a.md"), scratch.path("b.md"));
+    let harness = scratch.view("l4", &[&format!("{a}:5"), &b]);
+    assert_eq!(scratch.cursor("l4"), 5);
+    scratch.ctl("l4", "nav.back", &[]);
+    let text = scratch.ctl("l4", "doc.text", &["path=results:args"]);
+    assert_eq!(text["text"], json!(format!("{a}:5\n{b}")));
+    quit(&harness);
+}
+
+#[test]
+fn plus_arguments_apply_to_the_first_file_only() {
+    let scratch = Scratch::new();
+    let (a, b) = (scratch.path("a.md"), scratch.path("b.md"));
+    let harness = scratch.view("l5", &["+G", &a, &b]);
+    assert_eq!(scratch.cursor("l5"), 30);
+    quit(&harness);
+}
+
+#[test]
+fn dash_among_several_files_is_a_usage_error_with_status_2() {
+    let scratch = Scratch::new();
+    let a = scratch.path("a.md");
+    for args in [[a.as_str(), "-"], ["-", a.as_str()]] {
+        let output = piped(&args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        assert!(!output.stderr.is_empty(), "{args:?}");
+    }
+}
+
+#[test]
+fn a_missing_first_file_ends_the_run_with_status_1_and_the_terminal_untouched() {
+    let scratch = Scratch::new();
+    let (missing, b) = (scratch.path("absent.md"), scratch.path("b.md"));
+    let harness = Harness::spawn(
+        codeless(),
+        &["--no-socket", &missing, &b],
+        SIZE,
+        Options::default(),
+    )
+    .unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 1);
+}
+
+#[test]
+fn without_a_terminal_the_renderings_come_one_after_the_other() {
+    let scratch = Scratch::new();
+    let (a, b) = (scratch.path("a.md"), scratch.path("b.md"));
+    let both = piped(&[&a, &b]);
+    assert_eq!(both.status.code(), Some(0));
+    let render = |file: &str| {
+        let output = piped(&["render", file]);
+        assert_eq!(output.status.code(), Some(0));
+        output.stdout
+    };
+    let mut expected = render(&a);
+    expected.extend(render(&b));
+    assert_eq!(both.stdout, expected);
+    assert!(both.stderr.is_empty());
+}
+
+#[test]
+fn without_a_terminal_a_missing_file_goes_to_stderr_and_the_others_print() {
+    let scratch = Scratch::new();
+    let (a, missing, c) = (
+        scratch.path("a.md"),
+        scratch.path("absent.md"),
+        scratch.path("c.md"),
+    );
+    let output = piped(&[&a, &missing, &c]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("a line 1"));
+    assert!(text.contains("c line 30"));
+    assert!(!text.contains("absent"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("absent.md"));
+}
