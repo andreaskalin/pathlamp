@@ -197,7 +197,10 @@ fn a_results_line_with_no_link_is_1002() {
 fn in_a_plain_file_following_with_no_focused_link_is_still_1002() {
     let sandbox = Sandbox::new();
     let _server = Server::start(&sandbox);
-    sandbox.ctl(&["doc.open", &format!("path={}", sandbox.path("crates/a/main.rs"))]);
+    sandbox.ctl(&[
+        "doc.open",
+        &format!("path={}", sandbox.path("crates/a/main.rs")),
+    ]);
     let error = sandbox.ctl(&["view.follow"]);
     assert_eq!(error["code"], 1002, "{error}");
 }

@@ -27,7 +27,8 @@ fn caps() -> Caps {
 }
 
 fn project() -> PathBuf {
-    let root = std::env::temp_dir().join(format!("codeless-tui-results-line-{}", std::process::id()));
+    let root =
+        std::env::temp_dir().join(format!("codeless-tui-results-line-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join(".git")).unwrap();
     for (dir, text) in [("a", "// a\nfn main() {}\n"), ("b", "fn main() {\n}\n")] {
