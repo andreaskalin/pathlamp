@@ -1,14 +1,17 @@
-//! The viewer's own options, as a black box. A viewer-only option before a
-//! subcommand is a usage error (status 2, nothing runs); a global option
-//! stays accepted there; the viewer forms still work. The user's real
-//! configuration is never read: HOME and XDG_CONFIG_HOME point into a
-//! scratch directory.
+//! The viewer's own options, as a black box. `--session`, `--no-socket` and
+//! FILE belong to the viewer: before a subcommand they are a usage error
+//! (status 2, nothing runs). The assignment flags (`--keys`, `--mouse`, the
+//! `-N`-style flags) are global and accepted before or after a subcommand.
+//! The viewer forms still work. The user's real configuration is never read:
+//! HOME and XDG_CONFIG_HOME point into a scratch directory.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("codeless-viewopts-{name}-{}", std::process::id()));
@@ -50,28 +53,32 @@ fn codeless(dir: &Path, args: &[&str]) -> Output {
 
 /// The refusal of a viewer-only option before a subcommand: status 2,
 /// nothing on standard output, a message on standard error.
-fn assert_refused(dir: &Path, args: &[&str]) {
+fn assert_refused(dir: &Path, args: &[&str], message: &str) {
     let output = codeless(dir, args);
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
     assert!(output.stdout.is_empty(), "{args:?} printed: {output:?}");
-    assert!(stderr.contains("applies to the viewer only"), "{args:?}: {stderr}");
+    assert!(stderr.contains(message), "{args:?}: {stderr}");
 }
 
 /// The value of the option `name` for `codeless ARGS... run config.get`.
-fn option_value(dir: &Path, flags: &[&str], name: &str) -> String {
+fn option_value(dir: &Path, flags: &[&str], name: &str) -> Value {
     let mut args = flags.to_vec();
     let name = format!("name={name}");
     args.extend(["run", "config.get", &name]);
     let output = codeless(dir, &args);
     assert_eq!(output.status.code(), Some(0), "{flags:?}: {output:?}");
-    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    serde_json::from_slice(&output.stdout).unwrap()
 }
 
 #[test]
 fn session_before_a_subcommand_is_refused() {
     let dir = scratch("session");
-    assert_refused(&dir, &["--session", "x", "ctl", "session.info"]);
+    assert_refused(
+        &dir,
+        &["--session", "x", "ctl", "session.info"],
+        "--session applies to the viewer only",
+    );
     let output = codeless(&dir, &["--session", "x", "ctl", "session.info"]);
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     assert!(stderr.contains("codeless ctl --session x"), "{stderr}");
@@ -80,19 +87,38 @@ fn session_before_a_subcommand_is_refused() {
 #[test]
 fn no_socket_before_a_subcommand_is_refused() {
     let dir = scratch("no-socket");
-    assert_refused(&dir, &["--no-socket", "run", "doc.info"]);
+    assert_refused(
+        &dir,
+        &["--no-socket", "run", "doc.info"],
+        "--no-socket applies to the viewer only",
+    );
 }
 
 #[test]
-fn keys_before_a_subcommand_is_refused() {
-    let dir = scratch("keys");
-    assert_refused(&dir, &["--keys", "vi", "render", "doc.md"]);
+fn file_before_a_subcommand_is_refused() {
+    let dir = scratch("file");
+    assert_refused(
+        &dir,
+        &["doc.md", "run", "config.list"],
+        "FILE applies to the viewer only",
+    );
+    assert_refused(&dir, &["doc.md", "render"], "FILE applies to the viewer only");
 }
 
 #[test]
-fn mouse_before_a_subcommand_is_refused() {
-    let dir = scratch("mouse");
-    assert_refused(&dir, &["--mouse", "never", "serve", "--headless", "--size", "80x24"]);
+fn keys_and_mouse_are_assignments_accepted_before_a_subcommand() {
+    let dir = scratch("assignments");
+    assert_eq!(
+        option_value(&dir, &["--keys", "less"], "keys.profile"),
+        json!("less")
+    );
+    assert_eq!(
+        option_value(&dir, &["--mouse", "never"], "term.mouse"),
+        json!("never")
+    );
+    let output = codeless(&dir, &["--keys", "vi", "render", "doc.md"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(!output.stdout.is_empty(), "{output:?}");
 }
 
 #[test]
@@ -100,9 +126,9 @@ fn global_options_are_still_accepted_before_a_subcommand() {
     let dir = scratch("globals");
     assert_eq!(
         option_value(&dir, &["--set", "view.line_numbers=true"], "view.line_numbers"),
-        "true"
+        json!(true)
     );
-    assert_eq!(option_value(&dir, &["-N"], "view.line_numbers"), "true");
+    assert_eq!(option_value(&dir, &["-N"], "view.line_numbers"), json!(true));
     let output = codeless(&dir, &["--color", "never", "render", "doc.md"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(!output.stdout.is_empty(), "{output:?}");
