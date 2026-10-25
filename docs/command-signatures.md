@@ -200,7 +200,7 @@ document, wherever the client draws it (P29).
 |---|---|---|---|
 | `view.scroll` | `unit=line\|half_page\|page`, `count=1` | top line | tui 1, motions |
 | `view.goto` | `target`, `direction?`, `value?`, `count=1` | the position | tui 1, motions |
-| `view.follow` | — | the location; error 1002 if no link is focused | tui 2, link-focus |
+| `view.follow` | — | the location; with no focused link, a directory document enters the entry under the cursor and a `results` document follows the first link on the cursor line (P72); error 1002 if no link is focused and there is none to fall back to | tui 2, link-focus; tui 7, results-enter |
 | `view.cursor` | `line?`, `col?` | the cursor line; with the column cursor on also `col` and `offset`. `col` (from 1, in characters of the source line) places the column cursor and turns it on; a place that is not drawn is the nearest drawn one | tui 1, cursor-line; tui 11, column-cursor |
 | `view.column` | `enabled?` | `{enabled}`, and `line`, `col`, `offset` when on. Omitted: toggles. Turned on, the column cursor stands on the first character drawn of the cursor line, or, where search marks are shown and one starts on that line, on the first of them; turned off, a selection is cleared as by `sel.clear` | tui 11, column-cursor |
 | `view.info` | — | size, top line, cursor, percent, panes; `document`: the rows and columns the document is shown in (tui 2); `hscroll`: the horizontal offset in cells (tui 6) | tui 1, document-view |
