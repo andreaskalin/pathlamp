@@ -49,13 +49,13 @@ fn codeless(dir: &Path, args: &[&str]) -> Output {
 }
 
 /// The refusal of a viewer-only option before a subcommand: status 2,
-/// nothing on standard output, clap's message on standard error.
+/// nothing on standard output, a message on standard error.
 fn assert_refused(dir: &Path, args: &[&str]) {
     let output = codeless(dir, args);
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
     assert!(output.stdout.is_empty(), "{args:?} printed: {output:?}");
-    assert!(stderr.contains("cannot be used with"), "{args:?}: {stderr}");
+    assert!(stderr.contains("applies to the viewer only"), "{args:?}: {stderr}");
 }
 
 /// The value of the option `name` for `codeless ARGS... run config.get`.
@@ -72,6 +72,9 @@ fn option_value(dir: &Path, flags: &[&str], name: &str) -> String {
 fn session_before_a_subcommand_is_refused() {
     let dir = scratch("session");
     assert_refused(&dir, &["--session", "x", "ctl", "session.info"]);
+    let output = codeless(&dir, &["--session", "x", "ctl", "session.info"]);
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("codeless ctl --session x"), "{stderr}");
 }
 
 #[test]
