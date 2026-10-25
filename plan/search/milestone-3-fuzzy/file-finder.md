@@ -101,7 +101,7 @@ so that I can jump to it without navigating the directory tree.
 
 ## Acceptance criteria
 
-- [ ] In a session with a loop, the first `search.files pattern=arch`
+- [x] In a session with a loop, the first `search.files pattern=arch`
       on a throwaway project (`docs/architecture.md`,
       `docs/command-api.md`, `src/main.rs`, a `.gitignore`d file and a
       dotfile whose names would match) returns at once with `complete:
@@ -109,27 +109,27 @@ so that I can jump to it without navigating the directory tree.
       `matches` with `docs/architecture.md` first, `complete: true`,
       `files: 3`, and `root`; the ignored file and the dotfile are not
       listed.
-- [ ] A second call with another `pattern` after the walk is done
+- [x] A second call with another `pattern` after the walk is done
       answers from the cache: no new job in `job.list`, `complete:
       true` at once; `refresh=true` starts a new job; a different
       `path` starts a new job and drops the old list.
-- [ ] Each match's `positions`, read back from its `path` as character
+- [x] Each match's `positions`, read back from its `path` as character
       indices, spell out the pattern in order; the empty pattern lists
       the files in walk order with no positions; `limit=1` gives one
       match and `limit=0` is -32602.
-- [ ] `search.files pattern=arch path=docs` lists only files under
+- [x] `search.files pattern=arch path=docs` lists only files under
       `docs/`, their `path`s relative to the project root; a `path`
       that does not exist is 1001 `search.root_not_found`, a file 1003
       `search.not_a_directory`.
-- [ ] `codeless ctl search.files pattern=arch --wait` against a
+- [x] `codeless ctl search.files pattern=arch --wait` against a
       headless server on the throwaway project prints the final result
       with `.matches[0].path` equal to `docs/architecture.md` (the
       milestone demo); `codeless run search.files pattern=arch` (no
       loop) prints the same list, complete, with no `job`.
-- [ ] With `FILE_CAP` reached (a test constructor or a `cfg(test)`
+- [x] With `FILE_CAP` reached (a test constructor or a `cfg(test)`
       cap, not a tree of 100 000 files), `capped` is true, `files` is
       the cap, and the walk stopped (no file past the cap is listed).
-- [ ] At least one `search.progressed` of the job (`progress.batch`
+- [x] At least one `search.progressed` of the job (`progress.batch`
       non-empty, `progress.files`) is published before
       `search.finished`, both with the job's id, on one bus
       subscription.
@@ -142,3 +142,35 @@ so that I can jump to it without navigating the directory tree.
   `search.finished` (of its job)
 * **Depends on:** fuzzy-matcher, search/milestone-2
 * **Model:** opus
+
+## As built
+
+* `crates/codeless-core/src/commands/search_files.rs`: the slot
+  `Cache` (the root walked, the base, the list behind an
+  `Arc<Mutex<Listing>>`, the walk's job), `list_files` (over
+  `codeless_fs::walk_while`, stopping at the first path beyond the
+  cap), the worker's `walk` with a `Batch` that reports at most every
+  50 ms (checked at every walk entry) or 500 paths, and the handler.
+  The hook left with `Jobs::on_progress` appends each batch; the hook
+  left with `Jobs::when_done` sets `complete` and `capped`, so a job
+  cancelled with `job.cancel` leaves an incomplete list that the next
+  call walks again. `FILE_CAP` is 100 000; the cap criterion is proved
+  by unit tests of `list_files` with a cap of 3.
+* `commands/search_tree.rs`: `search_root`, `base_of` and `relative`
+  are `pub(super)`. `root_without_path` stays private: without `path`
+  the handler uses `current_project`, which already was `pub(super)`
+  and is `root_without_path` with the root of the last project
+  search.
+* The empty pattern answers `score: 0` and `positions: []` (the
+  matcher's answer), not a missing field.
+* Tests: `crates/codeless-core/tests/search_files.rs` (12, a
+  session with a loop through a job waker; no sleeps) and
+  `crates/codeless/tests/search_files.rs` (`ctl --wait` against a
+  headless server, and `codeless run`).
+* **Found:** answering is the matcher over the whole list on the main
+  thread. Over 100 000 paths of about 50 characters, `fuzzy_match`
+  takes about 75 ms for `x`, 260 ms for `arch` (nothing matches)
+  and 450 ms for `cmdfile` (all match), in release. That is well over a
+  frame at the cap; at 10 000 paths it is a tenth of that. A follow-up
+  (a quick subsequence check before the scoring, or scoring in a job)
+  is for the orchestrator to plan.
