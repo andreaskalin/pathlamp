@@ -78,28 +78,46 @@ so that file and heading finders share one scoring and highlighting implementati
 
 ## Acceptance criteria
 
-- [ ] `fuzzy_match("arch", ["docs/command-api.md",
+- [x] `fuzzy_match("arch", ["docs/command-api.md",
       "docs/architecture.md", "crates/codeless-search/src/lib.rs"])`
       ranks `docs/architecture.md` first and leaves out the file whose
       name does not contain `a`, `r`, `c`, `h` in order.
-- [ ] A candidate equal to the query outranks one that merely contains
+- [x] A candidate equal to the query outranks one that merely contains
       it; a match at a word start (`docs/arch…` for `arch`) outranks
       the same characters inside a word (`research`); a run of
       consecutive matches outranks the same characters spread out.
-- [ ] Property test: for any query and candidate list, every match's
+- [x] Property test: for any query and candidate list, every match's
       `positions` are strictly increasing indices of the candidate's
       characters that spell out the query's characters in order (smart
       case: equal ignoring case when the query has no upper-case
       letter), and the result is sorted by score descending, ties in
       input order.
-- [ ] An empty query returns every candidate in input order, each with
+- [x] An empty query returns every candidate in input order, each with
       score 0 and an empty `positions` list; a query with a character
       absent from a candidate excludes that candidate.
-- [ ] `text.fuzzy pattern=arch candidates='["docs/command-api.md",
+- [x] `text.fuzzy pattern=arch candidates='["docs/command-api.md",
       "docs/architecture.md"]'` through `dispatch` and through
       `codeless run` gives `matches` with `index` 1 first, its `score`
       and `positions`; an empty `candidates` list gives no matches,
       not an error.
+
+## As built
+
+* `crates/codeless-search/src/fuzzy.rs`: `fuzzy_match` (over
+  `IntoIterator<Item = &str>`), `fuzzy_score` and `FuzzyMatch`. No
+  dependency. A dynamic programme over (query character, candidate
+  position) finds the best alignment in O(query x candidate): 16 per
+  matched character, +10 at a word start, +12 for a match right after
+  the previous one, -3 for the first skipped character of a gap and -1
+  for each further one, -1 per candidate character (so the shorter
+  candidate wins a tie). Smart case reuses search 1's rule (no
+  upper-case letter in the query means insensitive).
+* `text.fuzzy` in `commands/text.rs`, layer 1, unstable; tests in
+  `crates/codeless-core/tests/text_fuzzy.rs` and `tests/run.rs`.
+* Criteria: 1 to 4 are proven by the unit tests and the property
+  test in `fuzzy.rs`; 5 by `text_fuzzy.rs` and
+  `text_fuzzy_prints_the_same_matches_as_the_dispatcher`.
+* No deviation. The constants are this story's choice, not a contract.
 
 ## Execution notes
 

@@ -53,7 +53,58 @@ struct SearchResult {
     ranges: Vec<Range>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct FuzzyParams {
+    /// The characters to find, in order; smart case. An empty pattern
+    /// matches every candidate.
+    pattern: String,
+    /// The strings to rank.
+    candidates: Vec<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct FuzzyResult {
+    /// The candidates that match, best first, ties in input order.
+    matches: Vec<FuzzyHit>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct FuzzyHit {
+    /// Position of the candidate in `candidates`.
+    index: usize,
+    score: i64,
+    /// Indices of the matched characters (not bytes), strictly increasing.
+    positions: Vec<usize>,
+}
+
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register(
+        CommandSpec::new(
+            "text.fuzzy",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Ranks `candidates` by how well they fuzzy-match `pattern`: \
+             every character of the pattern must occur in the candidate, \
+             in order. `matches` lists `index`, `score` and the matched \
+             character `positions`, best first, ties in input order. \
+             Smart case: insensitive unless the pattern has an upper-case \
+             letter. An empty pattern gives every candidate with score 0.",
+        ),
+        |p: FuzzyParams| {
+            let matches = codeless_search::fuzzy::fuzzy_match(
+                &p.pattern,
+                p.candidates.iter().map(String::as_str),
+            )
+            .into_iter()
+            .map(|m| FuzzyHit {
+                index: m.index,
+                score: m.score,
+                positions: m.positions,
+            })
+            .collect();
+            Ok::<FuzzyResult, Error>(FuzzyResult { matches })
+        },
+    )?;
     registry.register(
         CommandSpec::new(
             "text.search",
