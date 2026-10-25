@@ -75,6 +75,23 @@ pub fn render_file(
     Ok(render_plain(&document, width, &options, glyphs))
 }
 
+/// The plain-text lines of the current document, laid out as
+/// [`render_file`] lays a document out: the document the session holds,
+/// not read again (standard input, once a stream of it is open, cannot
+/// be). The error is `doc.no_current`'s.
+pub fn render_current(
+    session: &mut Session,
+    width: usize,
+    glyphs: Glyphs,
+) -> Result<Vec<String>, Error> {
+    let document = session
+        .current_document()
+        .ok_or_else(|| Error::internal("doc.no_current", "no document is open"))?
+        .into_owned();
+    let options = layout_options(session, &document)?;
+    Ok(render_plain(&document, width, &options, glyphs))
+}
+
 /// The lines of the file or directory at `path` as [`render_file`]
 /// lays them out, in colour: each run in its theme style (with the style
 /// coloured input gave its span merged on top, P58), degraded to

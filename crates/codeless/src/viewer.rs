@@ -17,6 +17,8 @@
 //!    applied with the commands `text.search` and `view.goto`, and a
 //!    pattern that does not compile is a usage error, also before the
 //!    terminal is touched.
+//!    With `-F` on standard input the decision is taken here too,
+//!    before the terminal is entered ([`print_pipe_if_it_fits`]).
 //! 3. The terminal is entered, with mouse reporting on unless the
 //!    capabilities have no mouse or the option `term.mouse` (`--mouse`)
 //!    is `never`; the input thread started (a resize
@@ -45,6 +47,7 @@ use codeless_core::Session;
 use codeless_core::wire::encode;
 use codeless_platform::tty::Size as TtySize;
 use codeless_rpc::{Error as SocketError, Server, socket_path};
+use codeless_term::ColorMode;
 use codeless_term::query::{self, Query};
 use codeless_term::{lifecycle, mouse, suspend};
 use codeless_tui::{Client, Event, EventLoop, Size, Viewing, input};
@@ -97,6 +100,7 @@ pub fn run(
     target: Option<Target>,
     socket: Socket,
     query: Option<Duration>,
+    color: ColorMode,
 ) -> io::Result<i32> {
     let report = term_commands::detected();
     let caps = report.caps.clone();
@@ -128,6 +132,11 @@ pub fn run(
         && let Err(message) = place(&mut event_loop, &target)
     {
         return crate::usage_error(&message);
+    }
+    if path == crate::opening::STDIN
+        && let Some(printed) = print_pipe_if_it_fits(&mut event_loop, size.rows, color)
+    {
+        return printed;
     }
     let bound = match bind(&socket, &event_loop, bus) {
         Err(error)
@@ -170,6 +179,67 @@ pub fn run(
         );
     }
     shown.and(left).and(discarded).map(|()| 0)
+}
+
+/// How often a stream held up by `-F` is read again.
+const PIPE_POLL: Duration = Duration::from_millis(100);
+
+/// `-F` on standard input (`term.quit_if_one_screen`): waits, with no
+/// bound as `less` does, until the stream has ended or its rendering
+/// is a screen (`rows` lines) or more, reading what has arrived with
+/// `doc.reload path=-` every `PIPE_POLL`. A stream that ended with at
+/// most `rows - 1` lines is printed as `codeless render` prints a file,
+/// from the document the session holds (standard input is not read
+/// again) and the exit status is 0; `None` when the option is off, or
+/// the rendering is a screen or more, or cannot be made: the viewer
+/// then runs on what the session holds, and the terminal was not
+/// touched.
+fn print_pipe_if_it_fits(
+    event_loop: &mut EventLoop,
+    rows: u16,
+    color: ColorMode,
+) -> Option<io::Result<i32>> {
+    let session = event_loop.session_mut();
+    let wanted = session
+        .dispatch("config.get", json!({ "name": "term.quit_if_one_screen" }))
+        .ok()?;
+    if wanted != json!(true) {
+        return None;
+    }
+    let width = usize::from(codeless_platform::tty::size().ok()?.cols);
+    let mut caps = term_commands::detected().caps;
+    let glyphs = render::layout_glyphs(caps.glyphs);
+    loop {
+        // Asked before the reload, so that what ended it is in it.
+        let complete =
+            session.dispatch("doc.info", json!({ "path": "-" })).ok()?["complete"] != json!(false);
+        session
+            .dispatch("doc.reload", json!({ "path": "-" }))
+            .ok()?;
+        let lines = render::render_current(session, width, glyphs).ok()?;
+        if lines.len() >= usize::from(rows) {
+            return None;
+        }
+        if complete {
+            break;
+        }
+        std::thread::sleep(PIPE_POLL);
+    }
+    let depth = color.output_depth(caps.color, crate::render::stdout_is_interactive());
+    let rendered = match depth {
+        None => render::render_current(session, width, glyphs),
+        Some(depth) => {
+            caps.color = depth;
+            render::render_file_styled(session, "-", width, glyphs, &caps)
+        }
+    };
+    Some(match rendered {
+        Ok(lines) => {
+            let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+            crate::write_text(&mut io::stdout(), &text).map(|()| 0)
+        }
+        Err(error) => crate::write_text(&mut io::stderr(), &(encode(&error) + "\n")).map(|()| 1),
+    })
 }
 
 /// Puts the view of the open document at `target`: the cursor on the

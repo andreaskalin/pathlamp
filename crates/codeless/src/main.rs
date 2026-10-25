@@ -389,7 +389,7 @@ fn view(
         if let Some(printed) = print_if_it_fits(&opening.path, glyphs, color) {
             return printed;
         }
-        return viewer::run(&opening.path, opening.target, socket, query);
+        return viewer::run(&opening.path, opening.target, socket, query, color);
     }
     print_rendered(
         &opening.path,

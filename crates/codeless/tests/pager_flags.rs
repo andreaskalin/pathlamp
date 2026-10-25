@@ -359,11 +359,11 @@ fn f_on_an_open_pipe_runs_the_viewer_once_a_screenful_has_arrived() {
     use std::io::Write;
     let dir = scratch("f-pipe-screenful");
     let (harness, mut producer) = on_a_fifo(&dir);
-    producer.write_all(b"first\n").unwrap();
+    producer.write_all(b"first\n\n").unwrap();
     producer.flush().unwrap();
     std::thread::sleep(Duration::from_millis(300));
     assert!(harness.output().is_empty());
-    let more: String = (2..=30).map(|n| format!("line {n}\n")).collect();
+    let more: String = (2..=30).map(|n| format!("line {n}\n\n")).collect();
     producer.write_all(more.as_bytes()).unwrap();
     producer.flush().unwrap();
     harness

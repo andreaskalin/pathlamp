@@ -173,15 +173,15 @@ accepted and inert, `-F` and `-F` on a pipe spelled out.
       through `sh -c`, as `open_at.rs` sets `XDG_RUNTIME_DIR`), and
       `--set term.quit_if_one_screen=true` too. A directory is shown
       in the viewer whatever `-F` says.
-- [ ] `-F` on a pipe: `printf 'a\nb\n' | codeless -F` prints the two
+- [x] `-F` on a pipe: `printf 'a\nb\n' | codeless -F` prints the two
       lines and exits 0; a producer that writes one line and keeps the
       pipe open gets no frame and no terminal switch until it closes
       (then the line is printed) or has written a screenful (then the
       viewer). `codeless run doc.info` cannot see it, so the check is
       over the socket: `doc.info path=-` reports `complete: false`
       while the producer is open and `true` after it closes, and a file
-      document's `doc.info` has no `complete`. (Waits on milestone
-      question 5.)
+      document's `doc.info` has no `complete`. (Milestone question 5,
+      decided P65.)
 - [x] `-N`, `-S`, `-i`, `-R`, `-F` and `-X` are accepted on the command
       line, singly, clustered (`-FX`) and before or after FILE, and set
       the option each `CODELESS` letter sets, over `CODELESS`: with
@@ -255,6 +255,21 @@ accepted and inert, `-F` and `-F` on a pipe spelled out.
   started" holds by construction (a `text` document gets none) and is
   not separately observable at the command level, so it is covered by
   the no-`token.` assertion.
-* Open: the pipe criterion (`-F` on `-`, `doc.info` gaining `complete`)
-  waits on milestone question 5 and is not built; `codeless -F` with
-  standard input behaves as the viewer does today.
+* The pipe criterion (P65), `-F` on `-`: `viewer::run` decides after
+  `event_loop.open` and `place`, before `lifecycle::enter`, in
+  `print_pipe_if_it_fits`: with `term.quit_if_one_screen` true it asks
+  `doc.info path=-` (`complete`), runs `doc.reload path=-` and lays the
+  held document out (`render::render_current`, new: `doc.parse path=-`
+  would read the stream to its end), every 100 ms with no bound, until
+  the layout is `rows` lines or more (the viewer runs, on the
+  session's document) or the stream has ended (printed, plain or
+  styled by `--color`, exit 0). `complete` is asked before the reload
+  so what ended the stream is in the reload. `viewer::run` gained a
+  `color` parameter for that. Core: `doc.info` returns `complete` for
+  `-` (`Stream::is_complete`), none for a file.
+  Tests: `pager_flags.rs` (closed pipe prints; an open fifo shows no
+  output and no mode until it closes; a screenful starts the viewer)
+  and `stdin_streaming.rs` (`complete` false then true over the
+  socket; none for a file). The streams of this test use paragraphs:
+  the kind is found on the first chunk, and "first\nline 2" would be one
+  markdown paragraph. Red commit: both files in one.
