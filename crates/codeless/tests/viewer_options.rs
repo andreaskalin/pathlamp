@@ -102,7 +102,11 @@ fn file_before_a_subcommand_is_refused() {
         &["doc.md", "run", "config.list"],
         "FILE applies to the viewer only",
     );
-    assert_refused(&dir, &["doc.md", "render"], "FILE applies to the viewer only");
+    assert_refused(
+        &dir,
+        &["doc.md", "render"],
+        "FILE applies to the viewer only",
+    );
 }
 
 #[test]
@@ -125,10 +129,17 @@ fn keys_and_mouse_are_assignments_accepted_before_a_subcommand() {
 fn global_options_are_still_accepted_before_a_subcommand() {
     let dir = scratch("globals");
     assert_eq!(
-        option_value(&dir, &["--set", "view.line_numbers=true"], "view.line_numbers"),
+        option_value(
+            &dir,
+            &["--set", "view.line_numbers=true"],
+            "view.line_numbers"
+        ),
         json!(true)
     );
-    assert_eq!(option_value(&dir, &["-N"], "view.line_numbers"), json!(true));
+    assert_eq!(
+        option_value(&dir, &["-N"], "view.line_numbers"),
+        json!(true)
+    );
     let output = codeless(&dir, &["--color", "never", "render", "doc.md"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(!output.stdout.is_empty(), "{output:?}");
