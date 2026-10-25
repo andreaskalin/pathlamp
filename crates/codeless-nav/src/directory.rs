@@ -46,22 +46,22 @@ pub fn rows(nodes: &[TreeNode]) -> Vec<(usize, &Entry)> {
 /// entry below it does, so a match inside an expanded directory keeps
 /// its parents for context; a kept entry's children are the kept ones.
 pub fn filter_tree(nodes: &[TreeNode], text: &str) -> Vec<TreeNode> {
-    nodes
-        .iter()
-        .filter_map(|node| {
-            let children = filter_tree(&node.children, text);
-            (crate::matches(&node.entry.name, text) || !children.is_empty()).then(|| TreeNode {
-                entry: node.entry.clone(),
-                children,
-            })
-        })
-        .collect()
+    filter_tree_with(nodes, &|name| crate::matches(name, text))
 }
 
 /// The tree `nodes` narrowed as [`filter_tree`] does, with the test of an
 /// entry name given by `keep` instead of [`crate::matches`].
 pub fn filter_tree_with(nodes: &[TreeNode], keep: &dyn Fn(&str) -> bool) -> Vec<TreeNode> {
-    unimplemented!()
+    nodes
+        .iter()
+        .filter_map(|node| {
+            let children = filter_tree_with(&node.children, keep);
+            (keep(&node.entry.name) || !children.is_empty()).then(|| TreeNode {
+                entry: node.entry.clone(),
+                children,
+            })
+        })
+        .collect()
 }
 
 /// The node of the entry at `path` anywhere in `nodes`.
