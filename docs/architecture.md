@@ -438,7 +438,7 @@ tier-1 outline (P50). Nothing is downloaded automatically.
 | Symbols, scope tier | The highlighter's scopes and TOML rule files in `crates/codeless-highlight/rules/` | — |
 | Symbols, tree-sitter (feature `tree-sitter`) | tree-sitter, tree-sitter-tags, the grammar crates of the covered languages and their `tags.scm`; queries of our own for Bash and TOML. Never Helix's queries (MPL-2.0, D2) | MIT |
 | Search | `regex`, `grep-*`, `ignore` | MIT OR Apache-2.0; Unlicense OR MIT |
-| Fuzzy matching | frizbee | MIT |
+| Fuzzy matching | in-house (`codeless-search::fuzzy`, fzf-v1 style); frizbee the fallback | — |
 | Serialisation | serde, serde_json, schemars | MIT OR Apache-2.0; MIT |
 | Arguments | clap | MIT OR Apache-2.0 |
 | Config | toml | MIT OR Apache-2.0 |

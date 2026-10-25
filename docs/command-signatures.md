@@ -103,6 +103,7 @@ No session. Each takes `path`.
 | `doc.outline` | `path?` | `headings[]`: `level`, `slug`, `text`, `location`, and for a `source` document `kind`; `complete` (false while a `source` document's symbols are still being extracted, P50) | markdown 1, outline; code 2, source-outline |
 | `doc.links` | `path?`, `check=false`, `range?` | `links[]`: `id`, `kind`, `target`, `broken?`; `complete` (false while the document's `doc.implicit_links` job runs or has not been collected; implicit links come when it ends, P57) | markdown 1, links; nav 4 |
 | `text.search` | `path`, `pattern`, `mode=plain\|regex`, `case=smart\|sensitive\|insensitive`, `word=false` | `ranges[]` | search 1, matcher |
+| `text.fuzzy` | `pattern`, `candidates[]` | `matches[] {index, score, positions}`, best first, ties in input order; smart case; an empty pattern gives every candidate with score 0 | search 3, fuzzy-matcher |
 | `fs.list` | `path`, `hidden=false`, `ignore=false`, `sort?` | `entries[]` | nav 3, listing |
 | `fs.stat` | `path` | one entry | nav 3, listing |
 | `fs.classify` | `path` | `text`, `document_kind` | nav 3, classify |
@@ -124,7 +125,7 @@ session-state).
 | `doc.open` | `path` (`-` for standard input) | the document's info; a directory opens as a `directory` document (tui 8) | core 2, session-state; tui 8, open-directory |
 | `doc.close` | `path?` | — | core 2, session-state |
 | `doc.list` | — | open documents | core 2, session-state |
-| `doc.info` | `path?` | `path`, `kind`, `revision`, block count | core 2, session-state |
+| `doc.info` | `path?` | `path`, `kind`, `revision`, block count; for standard input (`-`) also `complete`, false until the stream has ended | core 2, session-state; release 1, pager-mode |
 | `doc.reload` | `path?` (an open document; default the current one) | the document's info with the new `revision`, one higher, also for an unchanged file, and `stage` (`exact`, `text`, `heading` or `line`: how the current location was found again in the new text, when it is in the document; absent otherwise); publishes `doc.reloaded` (`path`, `revision`, `stage?`). 1001 `doc.no_current` with no path and no document, 1001 `doc.not_open` for a path not open, 1001 `doc.not_found` / 1003 `doc.unreadable` when the file cannot be read again (the document stays as it was), 1003 `doc.not_a_file` for a directory, results or help document, and for `-` when no stream is open. With a stream open (`doc.open path=-` in a session with a change poster), `doc.reload path=-` takes what has arrived on standard input, up to its last complete character (all of it after the end), parses it as the kind found on the first text, and gives the next revision; with nothing new it returns the info and publishes nothing. The session posts it by itself as text arrives, debounced 100 ms. A session with a change poster (the viewer, `serve`) reloads its open files by itself when they change on disk, debounced 100 ms, through the same command | markdown 5, reload |
 | `dir.open` | `path` | the directory document | nav 3, directory-document |
 | `help.open` | `context?` (default `document`: the key context whose keys come first), `columns?` (1 to 4, default 1: groups side by side in the key sheet) | the `help` document's info; it becomes the current document (a jump) | tui 9, help-readable (P43) |

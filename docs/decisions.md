@@ -38,7 +38,7 @@ compatible with a permissive project. The affected choices:
 
 | Dependency | MPL-2.0 option | Permissive alternative chosen |
 |---|---|---|
-| Fuzzy matching | nucleo (Helix's; better known) | frizbee (MIT) |
+| Fuzzy matching | nucleo (Helix's; better known) | frizbee (MIT); in-house since P67 |
 | Language server table | Helix's `languages.toml`, about 221 servers | Our own table of about 25 |
 | Highlighting with tree-sitter | tree-house | Not needed; syntect |
 
