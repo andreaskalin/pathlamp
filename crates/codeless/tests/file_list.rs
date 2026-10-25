@@ -1,4 +1,4 @@
-//! `codeless a.md b.md` on the real binary: the viewer shows the first
+//! `codeless a.txt b.txt` on the real binary: the viewer shows the first
 //! file with the list of the names, a `results:args` document, behind it
 //! in the history (`nav.back` shows it, following an entry opens that
 //! file); where there is no terminal the renderings come one after the
@@ -34,7 +34,7 @@ impl Scratch {
         fs::create_dir_all(&dir).unwrap();
         for name in ["a", "b", "c"] {
             let body: String = (1..=30).map(|n| format!("{name} line {n}\n")).collect();
-            fs::write(dir.join(format!("{name}.md")), body).unwrap();
+            fs::write(dir.join(format!("{name}.txt")), body).unwrap();
         }
         Scratch(dir)
     }
@@ -88,13 +88,23 @@ impl Scratch {
             .unwrap()
     }
 
+    /// The targets of the links of the current document, in order.
+    fn targets(&self, session: &str) -> Vec<String> {
+        self.ctl(session, "doc.links", &[])["links"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l["target"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
     /// The paths of the history, oldest first.
     fn history(&self, session: &str) -> Vec<String> {
         self.ctl(session, "nav.history", &[])["entries"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|e| e["path"].as_str().unwrap().to_owned())
+            .map(|e| e["location"]["path"].as_str().unwrap().to_owned())
             .collect()
     }
 }
@@ -117,30 +127,29 @@ fn piped(args: &[&str]) -> Output {
 #[test]
 fn the_viewer_shows_the_first_file_and_the_list_is_behind_it() {
     let scratch = Scratch::new();
-    let (a, b) = (scratch.path("a.md"), scratch.path("b.md"));
+    let (a, b) = (scratch.path("a.txt"), scratch.path("b.txt"));
     let harness = scratch.view("l1", &[&a, &b]);
     assert_eq!(scratch.ctl("l1", "doc.info", &[])["path"], json!(a));
     scratch.ctl("l1", "nav.back", &[]);
     let info = scratch.ctl("l1", "doc.info", &[]);
     assert_eq!(info["kind"], "results");
     assert_eq!(info["path"], "results:args");
-    let text = scratch.ctl("l1", "doc.text", &["path=results:args"]);
-    assert_eq!(text["text"], json!(format!("{a}\n{b}")));
+    assert_eq!(scratch.targets("l1"), [a, b]);
     quit(&harness);
 }
 
 #[test]
 fn following_an_entry_of_the_list_opens_that_file() {
     let scratch = Scratch::new();
-    let (a, b) = (scratch.path("a.md"), scratch.path("b.md"));
+    let (a, b) = (scratch.path("a.txt"), scratch.path("b.txt"));
     let harness = scratch.view("l2", &[&a, &b]);
     scratch.ctl("l2", "nav.back", &[]);
-    harness.send_keys("j").unwrap();
+    harness.send_keys("\t").unwrap();
     harness.send_keys("\t").unwrap();
     harness.send_keys("\r").unwrap();
     let give_up = Instant::now() + TIMEOUT;
     while scratch.ctl("l2", "doc.info", &[])["path"] != json!(b) {
-        assert!(Instant::now() < give_up, "b.md was never opened");
+        assert!(Instant::now() < give_up, "b.txt was never opened");
         std::thread::yield_now();
     }
     assert_eq!(scratch.history("l2"), ["results:args", &b]);
@@ -150,7 +159,7 @@ fn following_an_entry_of_the_list_opens_that_file() {
 #[test]
 fn the_history_holds_the_list_then_the_first_file() {
     let scratch = Scratch::new();
-    let (a, b) = (scratch.path("a.md"), scratch.path("b.md"));
+    let (a, b) = (scratch.path("a.txt"), scratch.path("b.txt"));
     let harness = scratch.view("l3", &[&a, &b]);
     assert_eq!(scratch.history("l3"), ["results:args", &a]);
     quit(&harness);
@@ -159,19 +168,18 @@ fn the_history_holds_the_list_then_the_first_file() {
 #[test]
 fn a_line_suffix_opens_the_first_file_there_and_stays_in_the_list() {
     let scratch = Scratch::new();
-    let (a, b) = (scratch.path("a.md"), scratch.path("b.md"));
+    let (a, b) = (scratch.path("a.txt"), scratch.path("b.txt"));
     let harness = scratch.view("l4", &[&format!("{a}:5"), &b]);
     assert_eq!(scratch.cursor("l4"), 5);
     scratch.ctl("l4", "nav.back", &[]);
-    let text = scratch.ctl("l4", "doc.text", &["path=results:args"]);
-    assert_eq!(text["text"], json!(format!("{a}:5\n{b}")));
+    assert_eq!(scratch.targets("l4"), [format!("{a}:5"), b]);
     quit(&harness);
 }
 
 #[test]
 fn plus_arguments_apply_to_the_first_file_only() {
     let scratch = Scratch::new();
-    let (a, b) = (scratch.path("a.md"), scratch.path("b.md"));
+    let (a, b) = (scratch.path("a.txt"), scratch.path("b.txt"));
     let harness = scratch.view("l5", &["+G", &a, &b]);
     assert_eq!(scratch.cursor("l5"), 30);
     quit(&harness);
@@ -180,7 +188,7 @@ fn plus_arguments_apply_to_the_first_file_only() {
 #[test]
 fn dash_among_several_files_is_a_usage_error_with_status_2() {
     let scratch = Scratch::new();
-    let a = scratch.path("a.md");
+    let a = scratch.path("a.txt");
     for args in [[a.as_str(), "-"], ["-", a.as_str()]] {
         let output = piped(&args);
         assert_eq!(output.status.code(), Some(2), "{args:?}");
@@ -192,7 +200,7 @@ fn dash_among_several_files_is_a_usage_error_with_status_2() {
 #[test]
 fn a_missing_first_file_ends_the_run_with_status_1_and_the_terminal_untouched() {
     let scratch = Scratch::new();
-    let (missing, b) = (scratch.path("absent.md"), scratch.path("b.md"));
+    let (missing, b) = (scratch.path("absent.txt"), scratch.path("b.txt"));
     let harness = Harness::spawn(
         codeless(),
         &["--no-socket", &missing, &b],
@@ -206,7 +214,7 @@ fn a_missing_first_file_ends_the_run_with_status_1_and_the_terminal_untouched() 
 #[test]
 fn without_a_terminal_the_renderings_come_one_after_the_other() {
     let scratch = Scratch::new();
-    let (a, b) = (scratch.path("a.md"), scratch.path("b.md"));
+    let (a, b) = (scratch.path("a.txt"), scratch.path("b.txt"));
     let both = piped(&[&a, &b]);
     assert_eq!(both.status.code(), Some(0));
     let render = |file: &str| {
@@ -224,9 +232,9 @@ fn without_a_terminal_the_renderings_come_one_after_the_other() {
 fn without_a_terminal_a_missing_file_goes_to_stderr_and_the_others_print() {
     let scratch = Scratch::new();
     let (a, missing, c) = (
-        scratch.path("a.md"),
-        scratch.path("absent.md"),
-        scratch.path("c.md"),
+        scratch.path("a.txt"),
+        scratch.path("absent.txt"),
+        scratch.path("c.txt"),
     );
     let output = piped(&[&a, &missing, &c]);
     assert_eq!(output.status.code(), Some(1));
@@ -234,5 +242,5 @@ fn without_a_terminal_a_missing_file_goes_to_stderr_and_the_others_print() {
     assert!(text.contains("a line 1"));
     assert!(text.contains("c line 30"));
     assert!(!text.contains("absent"));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("absent.md"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("absent.txt"));
 }

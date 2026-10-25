@@ -106,15 +106,20 @@ struct Cli {
     #[command(subcommand)]
     mode: Option<Mode>,
     /// View FILE, or a directory as a listing, opened at a place:
-    /// `+LINE` or `+/PATTERN` (a regular expression; the first match)
-    /// before or after FILE, or `FILE:LINE[:COL]`. A name that starts
-    /// with a plus is given as `./+name`. Where there is no terminal to
-    /// draw on (output piped or redirected, or TERM=dumb) this is
-    /// `codeless render FILE`, and the place is ignored. `-` is the
-    /// document on standard input, and so is no FILE with standard
-    /// input not a terminal; a document from standard input cannot be
-    /// reloaded.
-    #[arg(value_name = "[+LINE | +/PATTERN] FILE[:LINE[:COL]]")]
+    /// `+LINE`, `+G` (the last line) or `+/PATTERN` (a regular
+    /// expression; the first match, which `n` and `N` continue) before
+    /// or after FILE, or `FILE:LINE[:COL]`. A name that starts with a
+    /// plus is given as `./+name`. With several FILEs the first is
+    /// shown and the list of them is the document behind it (`nav.back`
+    /// shows it, `tab` to a name and `enter` opens that file); the
+    /// place is for the first. Where there is no terminal to draw on
+    /// (output piped or redirected, or TERM=dumb) this is `codeless
+    /// render FILE` for each FILE in turn, a file that fails reported
+    /// on standard error and the status 1 at the end, and the place is
+    /// ignored. `-` is the document on standard input, and so is no FILE
+    /// with standard input not a terminal; a document from standard
+    /// input cannot be reloaded, and `-` cannot be one of several FILEs.
+    #[arg(value_name = "[+LINE | +G | +/PATTERN] FILE[:LINE[:COL]]...")]
     file: Vec<String>,
 }
 
@@ -397,7 +402,7 @@ fn main() -> ExitCode {
         (None, args) if args.is_empty() && io::stdin().is_terminal() => missing_file_help(),
         (None, args) => match opening::parse(&args, io::stdin().is_terminal()) {
             Ok(request) => view(
-                request.locate(&mut Session::new()).remove(0),
+                request,
                 viewer::Socket::new(no_socket, session),
                 glyphs,
                 color,
@@ -421,28 +426,57 @@ fn render_command(args: RenderArgs, glyphs: Option<GlyphSet>, color: ColorMode) 
     print_rendered(&file, width, requested_glyphs(glyphs), color)
 }
 
-/// `codeless FILE`, with no subcommand: the viewer on a terminal, the
-/// rendering anywhere else. `query` is the deadline for the terminal's
-/// replies, `None` for `--no-query`.
+/// `codeless FILE...`, with no subcommand: the viewer on a terminal, the
+/// renderings one after the other anywhere else. Several files are the
+/// viewer's first file with the list of them behind it; the place
+/// argument is for the first. `query` is the deadline for the
+/// terminal's replies, `None` for `--no-query`.
 fn view(
-    opening: opening::Opening,
+    request: opening::Request,
     socket: viewer::Socket,
     glyphs: Option<GlyphSet>,
     color: ColorMode,
     query: Option<Duration>,
 ) -> io::Result<i32> {
+    let list = file_list(&request.files);
+    let mut openings = request.locate(&mut Session::new());
     if render::stdout_is_interactive() {
-        if let Some(printed) = print_if_it_fits(&opening.path, glyphs, color) {
+        let first = openings.swap_remove(0);
+        if list.is_empty()
+            && let Some(printed) = print_if_it_fits(&first.path, glyphs, color)
+        {
             return printed;
         }
-        return viewer::run(&opening.path, opening.target, socket, query, color);
+        return viewer::run(&first.path, first.target, &list, socket, query, color);
     }
-    print_rendered(
-        &opening.path,
-        render::resolve_width(None),
-        requested_glyphs(glyphs),
-        color,
-    )
+    let mut status = 0;
+    for opening in &openings {
+        let printed = print_rendered(
+            &opening.path,
+            render::resolve_width(None),
+            requested_glyphs(glyphs),
+            color,
+        )?;
+        status = status.max(printed);
+    }
+    Ok(status)
+}
+
+/// The `(text, target)` entries of the list of `files`, empty for one
+/// file or none: each name as written, and where it leads from any
+/// directory.
+fn file_list(files: &[String]) -> Vec<(String, String)> {
+    if files.len() < 2 {
+        return Vec::new();
+    }
+    files
+        .iter()
+        .map(|file| {
+            let target = std::path::absolute(file)
+                .map_or_else(|_| file.clone(), |path| path.to_string_lossy().into_owned());
+            (file.clone(), target)
+        })
+        .collect()
 }
 
 /// `-F` (`term.quit_if_one_screen`): a file whose rendering at the

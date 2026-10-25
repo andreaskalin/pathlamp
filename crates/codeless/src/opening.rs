@@ -107,27 +107,37 @@ fn suffix(session: &mut Session, file: &str) -> Option<(String, Option<Target>)>
 }
 
 impl Request {
-    /// The file and the place to open it at. A file that exists under the
-    /// name as written is that file; otherwise `fs.resolve` splits a
-    /// `:LINE[:COL]` suffix off. The `+` argument wins over a suffix.
+    /// The files and the places to open them at, in the order given.
+    /// A file that exists under the name as written is that file;
+    /// otherwise `fs.resolve` splits a `:LINE[:COL]` suffix off. The `+`
+    /// argument applies to the first file only, and wins over its
+    /// suffix.
     pub fn locate(self, session: &mut Session) -> Vec<Opening> {
         let Request { files, plus } = self;
-        let file = files[0].clone();
-        let split = if file == STDIN || Path::new(&file).exists() {
-            None
-        } else {
-            suffix(session, &file)
-        };
-        vec![match split {
-            Some((path, suffix)) => Opening {
-                path,
-                target: plus.or(suffix),
-            },
-            None => Opening {
-                path: file,
-                target: plus,
-            },
-        }]
+        let mut plus = plus;
+        files
+            .into_iter()
+            .map(|file| locate_one(session, file, plus.take()))
+            .collect()
+    }
+}
+
+/// `file` and the place to open it at.
+fn locate_one(session: &mut Session, file: String, plus: Option<Target>) -> Opening {
+    let split = if file == STDIN || Path::new(&file).exists() {
+        None
+    } else {
+        suffix(session, &file)
+    };
+    match split {
+        Some((path, suffix)) => Opening {
+            path,
+            target: plus.or(suffix),
+        },
+        None => Opening {
+            path: file,
+            target: plus,
+        },
     }
 }
 

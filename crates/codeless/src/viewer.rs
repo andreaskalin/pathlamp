@@ -43,7 +43,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use codeless_command::Bus;
+use codeless_command::{Bus, Error};
 use codeless_core::Session;
 use codeless_core::wire::encode;
 use codeless_platform::tty::Size as TtySize;
@@ -58,6 +58,9 @@ use crate::opening::Target;
 use crate::render;
 use crate::serve::LoopSink;
 use crate::term_commands;
+
+/// The document of the files named on the command line.
+const LIST_ID: &str = "results:args";
 
 /// Whether the viewer listens on a control socket, and as which session.
 pub enum Socket {
@@ -95,10 +98,13 @@ enum Binding {
 /// to stderr as JSON). `query` is the deadline for the terminal's
 /// replies, or `None` to ask nothing (`--no-query`). With a `target` the
 /// view opens at that place; a pattern that is not a regular expression
-/// is a usage error, status 2.
+/// is a usage error, status 2. A `list` of `(text, target)` entries, the
+/// files named on the command line when there are several, is the
+/// `results:args` document behind `path`, which is its first.
 pub fn run(
     path: &str,
     target: Option<Target>,
+    list: &[(String, String)],
     socket: Socket,
     query: Option<Duration>,
     color: ColorMode,
@@ -125,6 +131,12 @@ pub fn run(
         },
     );
     event_loop.view_mut().set_background(background);
+    if !list.is_empty()
+        && let Err(error) = open_first_of(event_loop.session_mut(), list)
+    {
+        crate::write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
+        return Ok(1);
+    }
     if let Err(error) = event_loop.open(path, glyphs) {
         crate::write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
         return Ok(1);
@@ -243,6 +255,16 @@ fn print_pipe_if_it_fits(
     })
 }
 
+/// Makes the `results:args` document of `list` current and follows its
+/// first entry, so the history is the list, then the first file.
+fn open_first_of(session: &mut Session, list: &[(String, String)]) -> Result<(), Error> {
+    session.open_list(LIST_ID, list);
+    let links = session.dispatch("doc.links", json!({}))?;
+    let first = links["links"][0]["id"].clone();
+    session.dispatch("nav.follow", json!({ "link": first }))?;
+    Ok(())
+}
+
 /// Puts the view of the open document at `target`: the cursor on the
 /// line, as `view.goto target=line` does, or on the last line (`+G`).
 /// A pattern becomes the current search, as `search.start` and
@@ -253,9 +275,9 @@ fn print_pipe_if_it_fits(
 fn place(event_loop: &mut EventLoop, target: &Target) -> Result<(), String> {
     let session = event_loop.session_mut();
     let info = session.dispatch("doc.info", Value::Null).ok();
-    let Some(info) = info.filter(|info| info["kind"] != "directory") else {
+    if info.is_none_or(|info| info["kind"] == "directory") {
         return Ok(());
-    };
+    }
     match target {
         Target::End => {
             let _ = session.dispatch("view.goto", json!({ "target": "line" }));

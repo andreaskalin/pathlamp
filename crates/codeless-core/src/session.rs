@@ -77,6 +77,20 @@ impl Session {
         result
     }
 
+    /// Makes the `results` document `id` current as a jump: one line per
+    /// `(text, target)` entry, each a link to its target, a path as
+    /// `nav.follow` reads it (`:LINE[:COL]` allowed). For a client with
+    /// a list of names to offer, such as the files on the command line.
+    /// Not a command.
+    pub fn open_list(&mut self, id: &str, entries: &[(String, String)]) {
+        let open = self
+            .registry
+            .state_mut::<Open>()
+            .expect("the session slot is inserted at registration");
+        commands::jump_list(open, id, entries);
+        commands::grow(&mut self.registry);
+    }
+
     /// Whether `session.close` has run. The session's owner ends it
     /// after the batch of commands in hand.
     pub fn is_closed(&self) -> bool {

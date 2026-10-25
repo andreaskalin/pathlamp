@@ -586,6 +586,22 @@ fn several(
     })
 }
 
+/// Makes the `results` document `id` current as a jump: one line per
+/// `(text, target)` entry, each a link to its target, a path as
+/// `nav.follow` reads it (`:LINE[:COL]` allowed). For a client that has
+/// a list of names to offer, such as the files on the command line; not
+/// a command.
+pub(crate) fn jump_list(open: &mut Open, id: &str, entries: &[(String, String)]) {
+    let entries: Vec<Entry> = entries
+        .iter()
+        .map(|(text, target)| Entry {
+            text: text.clone(),
+            target: Some(codeless_nav::encode_path(target)),
+        })
+        .collect();
+    open.jump_derived(results_document(id.to_owned(), &entries));
+}
+
 /// What a local file is, for opening it.
 pub(super) enum Readable {
     /// An image (by extension), not opened; its size when the header says.
