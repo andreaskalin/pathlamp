@@ -173,13 +173,18 @@ as a pager without anyone noticing until a user complains.
   the factor and optimise the open in another story, or prove the size
   point by a factor against a plain text file of the same size, or
   against the render.
+* **Decision P66 (Andreas, 2026-10-25):** the factor of three is
+  printed, not asserted, and the goal moves to the backlog entry
+  "Opening a large file is slow"; this story merges without it. The
+  2 MiB first frame stays asserted within the threshold.
 
 ## Acceptance criteria
 
 Revised on 2026-10-19: two thresholds, generated fixtures, the proof
-by size, the pipe, the conditions printed.
+by size, the pipe, the conditions printed. Revised on 2026-10-25: the
+factor is printed, not asserted (P66).
 
-- [ ] `cargo xtask ci` runs `crates/codeless/tests/startup_budget.rs`:
+- [x] `cargo xtask ci` runs `crates/codeless/tests/startup_budget.rs`:
       it generates the 100 KiB markdown and Rust fixtures, starts the
       viewer on each in the harness (80×24, `Options::default()`),
       measures from before `Harness::spawn` to the first frame, median
@@ -187,20 +192,22 @@ by size, the pipe, the conditions printed.
       after N ms, markdown, 102400 bytes, 2000 lines, debug`), and
       fails above 2 s, or above `CODELESS_BENCH_FIRST_FRAME_MS` when
       set.
-- [ ] `cargo xtask bench` builds release and runs the same test with
+- [x] `cargo xtask bench` builds release and runs the same test with
       the threshold 200 ms, printing its lines in the task's own
       output; search-budget's step stays. The 50 ms target and the
       measured figures are recorded in this story.
-- [ ] The markdown fixture on a pipe (`cat fixture.md | codeless`)
+- [x] The markdown fixture on a pipe (`cat fixture.md | codeless`)
       is measured and asserted the same way, on its own line.
-- [ ] A 2 MB Rust fixture's first frame is within the threshold and
-      within three times the 100 KiB fixture's, and `codeless render
-      --color=always` of it takes longer than that first frame; both
+- [x] A 2 MB Rust fixture's first frame is within the threshold, and
+      `codeless render --color=always` of it takes longer than that
+      first frame. The factor of its first frame to the 100 KiB
+      fixture's is printed, not asserted: the factor-of-three goal is
+      in the backlog entry "Opening a large file is slow" (P66). The
       figures are printed.
-- [ ] The conditions are printed on one line: `TERM`, `COLORTERM`,
+- [x] The conditions are printed on one line: `TERM`, `COLORTERM`,
       `LANG`, `TZ`, the size, `--no-query`, debug or release, the
       threshold; the harness gives an isolated `HOME`.
-- [ ] If the 50 ms target is missed in release on Andreas's machine,
+- [x] If the 50 ms target is missed in release on Andreas's machine,
       the figure is reported in "As built" and nothing is optimised
       here (the refinement's last point stands).
 
