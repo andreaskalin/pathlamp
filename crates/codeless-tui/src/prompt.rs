@@ -15,9 +15,9 @@
 //! (`method key=value ...`, as `codeless ctl` takes it) and runs it, a
 //! failure staying on the status line with the prompt open and the line
 //! as typed; `prompt.abort` closes the prompt and puts the view back.
-//! `prompt.open kind=search`, `find` and `filter` open the prompts of
-//! the [`search`] submodule, which hand the line to the core's search
-//! session or to the focused pane.
+//! `prompt.open kind=search`, `find`, `filter` and `project` open the
+//! prompts of the [`search`] submodule, which hand the line to the
+//! core's search session, to the focused pane or to a project search.
 //!
 //! While a prompt is open the `prompt` key context is on top of the
 //! stack ([`apply`], [`release`]) and the prompt is drawn on the last
@@ -53,6 +53,8 @@ pub enum PromptKind {
     Find,
     /// The `f` prompt of a pane: filters its list.
     Filter,
+    /// The prompt that starts a project search (`search.tree`).
+    Project,
 }
 
 /// The prompt line, its kill ring and the history rings.
@@ -81,6 +83,8 @@ pub struct PromptState {
     pane: Option<String>,
     /// The filter prompt's history.
     filters: Vec<String>,
+    /// The project prompt's history.
+    projects: Vec<String>,
     /// What the last `tab` found, when it found more than one.
     candidates: Vec<String>,
     /// Whether the `prompt` context is on the session's key stack.
@@ -147,6 +151,7 @@ impl PromptState {
                 (PromptKind::Search, true) => "?",
                 (PromptKind::Search | PromptKind::Find, _) => "/",
                 (PromptKind::Filter, _) => "&",
+                (PromptKind::Project, _) => "*",
             },
             text: self.text().to_owned(),
             cursor: self.cursor(),
@@ -179,6 +184,7 @@ impl PromptState {
             PromptKind::Command => &mut self.commands,
             PromptKind::Search | PromptKind::Find => &mut self.searches,
             PromptKind::Filter => &mut self.filters,
+            PromptKind::Project => &mut self.projects,
         }
     }
 
@@ -304,7 +310,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              none has focus): `filter` calls `pane.filter` as the line \
              changes, and `prompt.abort` clears the filter; `find` calls \
              `pane.find` on `prompt.accept`, and a find that matches \
-             nothing returns its error and leaves the prompt open. The \
+             nothing returns its error and leaves the prompt open. \
+             `project` starts a project search on `prompt.accept`: \
+             `search.tree` with the line as its `pattern` and nothing \
+             else, a refusal staying on the status line with the prompt \
+             open. The \
              `prompt` key context is active while a prompt is open. \
              Opening a prompt that is open starts its line again and keeps \
              what was recorded. `files` and `headings` are not yet \
@@ -317,10 +327,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 Kind::Search => PromptKind::Search,
                 Kind::Find => PromptKind::Find,
                 Kind::Filter => PromptKind::Filter,
+                Kind::Project => PromptKind::Project,
                 Kind::Files | Kind::Headings => {
                     return Err(Error::unavailable(
                         "prompt.kind_unsupported",
-                        "only `command`, `search`, `find` and `filter` are available",
+                        "only `command`, `search`, `find`, `filter` and `project` are available",
                     ));
                 }
             };
@@ -366,8 +377,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              -32700) or a command that fails returns that error, shows its \
              message on the status line and leaves the prompt open with \
              the line as typed. The line joins the prompt's history when \
-             the command ran. Error 1002 (prompt.not_open) when no prompt \
-             is open.",
+             the command ran. The other kinds do what `prompt.open` says \
+             of them. Error 1002 (prompt.not_open) when no prompt is open.",
         ),
         |ctx: &mut Context<'_, PromptState>, _: NoParams| {
             let line = ctx.state_mut().open_line()?;
@@ -474,12 +485,14 @@ enum Kind {
     Find,
     Files,
     Headings,
+    Project,
 }
 
 #[derive(Deserialize, JsonSchema)]
 struct OpenParams {
     /// Which prompt: `command` is the `:` prompt, `search` the `/` and `?`
-    /// prompt, `find` and `filter` those of a pane.
+    /// prompt, `find` and `filter` those of a pane, `project` the one
+    /// that starts a project search.
     kind: Kind,
     /// For `search`: `forward` or `backward`.
     direction: Option<Direction>,
