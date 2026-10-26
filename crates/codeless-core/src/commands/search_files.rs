@@ -9,8 +9,11 @@
 //! hook the handler leaves with `Jobs::on_progress` appends them to the
 //! list on the main thread before the event is published. While the
 //! walk runs every answer carries its `job` and `state`, so a client
-//! can wait on any of them. With no loop (`codeless run`) the handler
-//! walks in the calling thread and answers complete.
+//! can wait on any of them. A list longer than [`SCORED_AT_ONCE`] is
+//! scored by a job of its own, so no answer keeps the loop longer than
+//! a frame: the answer is then that job's handle. With no loop
+//! (`codeless run`) the handler walks and scores in the calling thread
+//! and answers complete.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -38,6 +41,12 @@ const BATCH_INTERVAL: Duration = Duration::from_millis(50);
 
 /// The most paths one `search.progressed` reports.
 const BATCH_PATHS: usize = 500;
+
+/// The most paths an answer scores on the main loop; a longer list is
+/// scored by a job. In a debug build the slowest pattern measured (all
+/// of 100 000 paths of about 50 characters match) took about 4.5 µs a
+/// path on 2026-10-25, so this many take about 9 ms of a 16 ms frame.
+const SCORED_AT_ONCE: usize = 2_000;
 
 fn default_limit() -> usize {
     100
@@ -84,20 +93,39 @@ struct Found {
     complete: bool,
     /// The list stopped at its cap.
     capped: bool,
-    /// The walk's job, while it runs.
+    /// The job of the walk or of the scoring, while it runs.
     #[serde(skip_serializing_if = "Option::is_none")]
     job: Option<String>,
-    /// `running`, while the walk runs.
+    /// `running`, while the walk or the scoring runs.
     #[serde(skip_serializing_if = "Option::is_none")]
     state: Option<State>,
 }
 
-/// The files of the root walked last.
-#[derive(Default)]
+/// The files of the root walked last. Cloning it shares the paths: a
+/// job scoring the list takes a clone.
+#[derive(Default, Clone)]
 struct Listing {
-    files: Vec<String>,
+    /// The paths in walk order, in the batches they were listed in.
+    batches: Vec<Arc<[String]>>,
+    /// How many paths the batches hold.
+    files: usize,
     complete: bool,
     capped: bool,
+}
+
+impl Listing {
+    fn push(&mut self, batch: Vec<String>) {
+        if !batch.is_empty() {
+            self.files += batch.len();
+            self.batches.push(batch.into());
+        }
+    }
+
+    fn paths(&self) -> impl Iterator<Item = &str> {
+        self.batches
+            .iter()
+            .flat_map(|batch| batch.iter().map(String::as_str))
+    }
 }
 
 /// The session's list, one root at a time.
@@ -111,6 +139,8 @@ struct Cache {
     listing: Arc<Mutex<Listing>>,
     /// The walk's job.
     job: Option<u64>,
+    /// The job scoring the list for the last call, if it had one.
+    scoring: Option<u64>,
 }
 
 /// Gives `found` the text files under `root`, relative to `base`, in
@@ -134,26 +164,49 @@ fn list_files(
     false
 }
 
-/// The answer for `pattern` and `limit` from `listing`.
-fn answer(listing: &Listing, pattern: &str, limit: usize, base: &Path) -> Found {
-    let mut matches = fuzzy_match(pattern, listing.files.iter().map(String::as_str));
+/// The answer for `pattern` and `limit` from `listing`, or `None` when
+/// `keep_going`, asked before each path, says to stop.
+fn scored(
+    listing: &Listing,
+    pattern: &str,
+    limit: usize,
+    base: &Path,
+    keep_going: impl Fn() -> bool,
+) -> Option<Found> {
+    let paths: Vec<&str> = listing.paths().collect();
+    let mut stopped = false;
+    let mut matches = fuzzy_match(
+        pattern,
+        paths.iter().copied().take_while(|_| {
+            stopped = !keep_going();
+            !stopped
+        }),
+    );
+    if stopped {
+        return None;
+    }
     matches.truncate(limit);
-    Found {
+    Some(Found {
         matches: matches
             .into_iter()
             .map(|found| Match {
-                path: listing.files[found.index].clone(),
+                path: paths[found.index].to_owned(),
                 score: found.score,
                 positions: found.positions,
             })
             .collect(),
         root: base.to_string_lossy().into_owned(),
-        files: listing.files.len(),
+        files: listing.files,
         complete: listing.complete,
         capped: listing.capped,
         job: None,
         state: None,
-    }
+    })
+}
+
+/// [`scored`] to the end.
+fn answer(listing: &Listing, pattern: &str, limit: usize, base: &Path) -> Found {
+    scored(listing, pattern, limit, base, || true).expect("scoring to the end")
 }
 
 /// The paths listed and not yet reported: they go to the worker's
@@ -200,7 +253,7 @@ fn walk(worker: &Worker, root: &Path, base: &Path, pattern: &str, limit: usize) 
         paths: Vec::new(),
         reported: Instant::now(),
     });
-    let mut listing = Listing::default();
+    let mut files = Vec::new();
     let capped = list_files(
         root,
         base,
@@ -210,11 +263,13 @@ fn walk(worker: &Worker, root: &Path, base: &Path, pattern: &str, limit: usize) 
             !worker.is_cancelled()
         },
         |path| {
-            listing.files.push(path.clone());
+            files.push(path.clone());
             batch.borrow_mut().take(path);
         },
     );
     batch.into_inner().report();
+    let mut listing = Listing::default();
+    listing.push(files);
     listing.complete = true;
     listing.capped = capped;
     (answer(&listing, pattern, limit, base), capped)
@@ -237,16 +292,15 @@ fn start(context: &mut Context<'_, Open>, walked: PathBuf, pattern: &str, limit:
         base: base.clone(),
         listing: Arc::clone(&listing),
         job: None,
+        scoring: cache(context).scoring.take(),
     };
     if !jobs(context).has_loop() {
         let mut files = Vec::new();
         let capped = list_files(&walked, &base, FILE_CAP, || true, |path| files.push(path));
         let mut listed = lock(&listing);
-        *listed = Listing {
-            files,
-            complete: true,
-            capped,
-        };
+        listed.push(files);
+        listed.complete = true;
+        listed.capped = capped;
         return answer(&listed, pattern, limit, &base);
     }
     let capped = Arc::new(AtomicBool::new(false));
@@ -265,9 +319,13 @@ fn start(context: &mut Context<'_, Open>, walked: PathBuf, pattern: &str, limit:
         let into = Arc::clone(&listing);
         let hook = Box::new(move |progress: &Value| {
             let batch = progress["batch"].as_array().map_or(&[][..], Vec::as_slice);
-            lock(&into)
-                .files
-                .extend(batch.iter().filter_map(Value::as_str).map(str::to_owned));
+            lock(&into).push(
+                batch
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect(),
+            );
         });
         jobs(context).on_progress(started, hook);
         let done = Arc::clone(&listing);
@@ -285,15 +343,61 @@ fn start(context: &mut Context<'_, Open>, walked: PathBuf, pattern: &str, limit:
 }
 
 /// The answer from the list kept, with the walk's `job` and `state`
-/// while it runs.
+/// while it runs. A scoring still running for an earlier call is
+/// cancelled; a list longer than [`SCORED_AT_ONCE`] is scored by a new
+/// one, in a session with a loop.
 fn running_answer(context: &mut Context<'_, Open>, pattern: &str, limit: usize) -> Found {
+    if let Some(job) = cache(context).scoring.take() {
+        jobs(context).cancel(job);
+    }
     let running = running_job(context);
-    let cache = cache(context);
-    let mut found = answer(&lock(&cache.listing), pattern, limit, &cache.base);
+    let (listing, base) = {
+        let cache = cache(context);
+        (lock(&cache.listing).clone(), cache.base.clone())
+    };
+    if listing.files > SCORED_AT_ONCE && jobs(context).has_loop() {
+        return score_in_job(context, listing, pattern, limit, base);
+    }
+    let mut found = answer(&listing, pattern, limit, &base);
     if let Some(job) = running {
         found.job = Some(id(job));
         found.state = Some(State::Running);
     }
+    found
+}
+
+/// Scores `listing` in a job `search.files`: the answer is its handle,
+/// with no matches yet, and its result the answer for `pattern` and
+/// `limit` from `listing`.
+fn score_in_job(
+    context: &mut Context<'_, Open>,
+    listing: Listing,
+    pattern: &str,
+    limit: usize,
+    base: PathBuf,
+) -> Found {
+    let mut found = Found {
+        matches: Vec::new(),
+        root: base.to_string_lossy().into_owned(),
+        files: listing.files,
+        complete: listing.complete,
+        capped: listing.capped,
+        job: None,
+        state: None,
+    };
+    let owned = pattern.to_owned();
+    let handle = jobs(context).spawn(
+        "search.files",
+        Box::new(move |worker: &Worker| {
+            let found = scored(&listing, &owned, limit, &base, || !worker.is_cancelled());
+            Ok(found.map_or(Value::Null, |found| {
+                serde_json::to_value(found).expect("a result serialises")
+            }))
+        }),
+    );
+    cache(context).scoring = number(&handle.job);
+    found.job = Some(handle.job);
+    found.state = Some(handle.state);
     found
 }
 
@@ -368,7 +472,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              runs the answer also carries its `job` and `state` \
              `running`, so it is the job's handle: the job's result is \
              the answer for the `pattern` and `limit` of the call that \
-             started it, complete. The walk reports its paths as \
+             started it, complete. A list of more than 2 000 paths is \
+             scored by a job `search.files` of its own, so no call holds \
+             the loop for long: the answer then has no `matches` and is \
+             that job's handle, and its result is the answer from the \
+             list as it was at the call. A call cancels the scoring of \
+             an earlier call still running. The walk reports its paths as \
              `search.progressed`, at most every 50 ms or 500 paths: \
              `files` so far and the `batch` of paths since the last \
              report. Nothing watches the tree: `refresh=true` gets a fresh \
