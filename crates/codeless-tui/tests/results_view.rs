@@ -471,3 +471,67 @@ fn a_new_search_forgets_the_match_followed_in_the_last() {
     let first = step(&mut fixture.view, json!({"direction": "next"})).unwrap();
     assert_eq!(fixture.place(&first), at("crates/b/main.rs", 2, 5));
 }
+
+// The keys.
+
+/// The command strings `keys` ran in the profile `name`, their words
+/// sorted, since `keys.feed` writes the parameters in an order of its
+/// own.
+fn ran(view: &mut EventLoop, name: &str, keys: &str) -> Vec<Vec<String>> {
+    ok(view, "keys.profile", json!({ "name": name }));
+    let fed = ok(view, "keys.feed", json!({ "keys": keys, "wait": true }));
+    fed["dispatched"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| words(d["command"].as_str().unwrap()))
+        .collect()
+}
+
+fn words(command: &str) -> Vec<String> {
+    let mut words: Vec<String> = command.split(' ').map(str::to_owned).collect();
+    words.sort_unstable();
+    words
+}
+
+#[test]
+fn the_keys_open_the_project_prompt_and_step_through_the_results() {
+    for (name, prefix) in [("vi", "g"), ("emacs", "g"), ("less", "esc")] {
+        let mut fixture = searched();
+        let view = &mut fixture.view;
+        assert_eq!(
+            ran(view, name, &format!("{prefix} /")),
+            [words("prompt.open kind=project")],
+            "{name}"
+        );
+        ok(view, "prompt.abort", json!({}));
+        assert_eq!(
+            ran(view, name, &format!("{prefix} n")),
+            [words("view.goto target=result direction=next")],
+            "{name}"
+        );
+        assert!(current(view).ends_with("crates/a/main.rs"), "{name}");
+        assert_eq!(
+            ran(view, name, &format!("{prefix} p")),
+            [words("view.goto target=result direction=prev")],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn keys_lint_is_clean_in_the_three_profiles_with_the_new_labels() {
+    let mut fixture = viewing();
+    for name in ["vi", "emacs", "less"] {
+        let report = ok(
+            &mut fixture.view,
+            "keys.lint",
+            json!({ "profiles": [name] }),
+        );
+        assert_eq!(report["errors"], json!([]), "{name}");
+    }
+    assert_eq!(
+        ok(&mut fixture.view, "keys.lint", json!({}))["errors"],
+        json!([])
+    );
+}
