@@ -46,7 +46,9 @@
 //!   the entries of the contents pane's outline ([`crate::toc::Toc`]),
 //!   by their source lines.
 
-use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_core::command::{
+    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+};
 use codeless_layout::{Cell, Layout, Line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -111,6 +113,9 @@ enum Target {
     Find,
     /// The character next to that occurrence, on the cursor's side.
     Till,
+    /// The next or previous match of the last project search: its file
+    /// opened at its line and column.
+    Result,
 }
 
 /// The `value` of `view.goto`: a number for a line or a percent, one
@@ -132,14 +137,14 @@ pub(crate) enum Direction {
 #[derive(Deserialize, JsonSchema)]
 struct GotoParams {
     target: Target,
-    /// For `block`, `heading` and `link`, and for `char`, `word`,
-    /// `word_end`, `row`, `find` and `till`.
+    /// For `block`, `heading`, `link` and `result`, and for `char`,
+    /// `word`, `word_end`, `row`, `find` and `till`.
     direction: Option<Direction>,
     /// For `line` (from 1) and `percent`, a number; a typed `count`
     /// replaces it. For `find` and `till`, one character.
     value: Option<GotoValue>,
-    /// For `block`, `heading`, `char`, `word`, `word_end`, `row`, `find`
-    /// and `till`, how many to move; a negative count reverses the
+    /// For `block`, `heading`, `result`, `char`, `word`, `word_end`,
+    /// `row`, `find` and `till`, how many to move; a negative count reverses the
     /// direction. For `line` and `percent`, it is `value`. Default 1.
     count: Option<i64>,
 }
@@ -197,6 +202,16 @@ struct MotionResult {
     line: usize,
 }
 
+/// What `view.goto` answers: where the view moved to in the document
+/// it shows, or, for `result`, the location `nav.goto` went to.
+#[derive(Serialize, JsonSchema)]
+#[serde(untagged)]
+enum GotoResult {
+    Moved(MotionResult),
+    /// The location of the match gone to.
+    Jumped(serde_json::Value),
+}
+
 /// Registers `view.scroll` and `view.goto`, and the bookkeeping of
 /// project searches that `view.goto target=result` steps through.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
@@ -237,7 +252,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok::<_, Error>(result(view))
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "view.goto",
             Layer::View,
@@ -261,11 +276,30 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              it); with nowhere to go they do nothing. Returns the new \
              top layout line (from 0) and its source line. Error 1002 \
              (view.no_column) for those eight while the column cursor is \
-             off (`view.column`). Error 1006 \
+             off (`view.column`). `result` goes to the next or previous \
+             match of the last project search (`search.tree`) by \
+             `direction`, `count` times, from the match last followed or \
+             gone to (with none, `next` is the first and `prev` the last): \
+             a jump with `nav.goto` to its file, line and column, which it \
+             returns, the results document never current in between; \
+             error 1002 (view.no_result) beyond the last or first match \
+             and when no results of a project search are open. Error 1006 \
              (view.no_client) when no client is attached.",
         ),
-        |view: &mut ViewState, p: GotoParams| {
+        |context: &mut Context<'_, ViewState>, p: GotoParams| {
+            let view = context.state_mut();
             let height = view.active_rows()?;
+            if let Target::Result = p.target {
+                let Some(direction) = p.direction else {
+                    return Err(Error::invalid_params(
+                        "view.no_direction",
+                        "result motion needs `direction=next|prev`",
+                    ));
+                };
+                let steps = signed(p.count, direction);
+                return crate::results::step(context, steps).map(GotoResult::Jumped);
+            }
+            let view = context.state_mut();
             let outlined = outline_target(view, &p);
             let view = view.active_mut();
             match p.target {
@@ -341,8 +375,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let motion = ColumnMotion::Till(p.character()?, p.steps()?);
                     view.move_column(motion, height)?;
                 }
+                Target::Result => unreachable!("answered above"),
             }
-            Ok::<_, Error>(result(view))
+            Ok::<_, Error>(GotoResult::Moved(result(view)))
         },
     )
 }

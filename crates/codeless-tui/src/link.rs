@@ -12,7 +12,9 @@
 //! session with `nav.update`, so that going back restores them, and then calls
 //! `nav.follow` with the focused link's id. The view shows what the
 //! session then holds ([`crate::view::follow`]); an external URL is
-//! handed to the external URL policy ([`crate::external`]).
+//! handed to the external URL policy ([`crate::external`]). A match
+//! followed from the results of a project search is kept for
+//! `view.goto target=result` ([`crate::results`]).
 
 use codeless_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
@@ -93,6 +95,7 @@ fn follow_cursor_line(context: &mut Context<'_, ViewState>) -> Result<Value, Err
     let top_line = shown.top_source_line();
     let update = json!({ "line": line, "top_line": top_line, "hscroll": shown.hscroll });
     context.dispatch("nav.update", update)?;
+    crate::results::note_followed(context, &link);
     follow_link(context, &link)
 }
 
@@ -152,6 +155,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let top_line = shown.top_source_line();
             let update = json!({ "line": line, "top_line": top_line, "hscroll": shown.hscroll });
             context.dispatch("nav.update", update)?;
+            crate::results::note_followed(context, &link);
             follow_link(context, &link)
         },
     )

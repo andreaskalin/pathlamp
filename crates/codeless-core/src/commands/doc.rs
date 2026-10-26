@@ -270,7 +270,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Primitive,
             Stability::Unstable,
             "Lists every link of a markdown file, or of the current document \
-             when `path` is omitted, in document order: explicit, reference \
+             when `path` is omitted, or of the open `results` document \
+             `path` names by its id, in document order: explicit, reference \
              and autolinks, images and footnote references, each with its \
              id, kind, target and source range; and the file names written \
              in the prose or the inline code that name a file that exists, \
@@ -897,6 +898,14 @@ fn with_implicit_links(
     let Some(path) = path else {
         return current_with_implicit_links(context, enabled);
     };
+    // A `results` document is the session's alone: its id names no file.
+    if let Some(open_already) = context
+        .state_mut()
+        .get(&resolve_lenient(path))
+        .filter(|d| d.kind == DocumentKind::Results)
+    {
+        return Ok((open_already.clone(), true));
+    }
     let document = markdown_of(context.state_mut(), Some(path))?;
     if !enabled {
         return Ok((document, true));
