@@ -212,3 +212,54 @@ fn ctrl_z_with_dash_x_gives_the_terminal_back_in_place_and_fg_redraws_in_place()
     harness.wait_for(prompt_last, TIMEOUT).unwrap();
     assert_eq!(harness.modes().unwrap(), RESTORED);
 }
+
+/// `codeless ARGS` with a home of its own and no `CODELESS`, without a
+/// terminal; its standard output, after a 0 exit.
+fn run(name: &str, args: &[&str]) -> String {
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("alternate-screen-{name}"));
+    fs::create_dir_all(&home).unwrap();
+    let output = std::process::Command::new(codeless())
+        .args(args)
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join("xdg"))
+        .env_remove("CODELESS_CONFIG")
+        .env_remove("CODELESS")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn the_option_is_true_by_default_and_false_with_dash_x() {
+    let get = ["run", "config.get", "name=term.alternate_screen"];
+    assert_eq!(run("default", &get).trim(), "true");
+    let with_x: Vec<&str> = ["-X"].iter().chain(&get).copied().collect();
+    assert_eq!(run("dash-x", &with_x).trim(), "false");
+}
+
+#[test]
+fn the_option_and_the_flag_are_no_longer_marked_not_in_effect() {
+    let list: serde_json::Value =
+        serde_json::from_str(&run("describe", &["run", "config.list"])).unwrap();
+    let description = list["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|option| option["name"] == "term.alternate_screen")
+        .unwrap()["description"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        !description.to_lowercase().contains("not yet in effect"),
+        "{description}"
+    );
+    let help = run("help", &["--help"]);
+    let flag = help
+        .lines()
+        .find(|line| line.trim_start().starts_with("-X"))
+        .unwrap_or_else(|| panic!("{help}"));
+    assert!(!flag.contains("not in effect"), "{flag}");
+}
