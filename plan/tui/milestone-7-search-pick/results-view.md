@@ -136,7 +136,7 @@ losing my place.
 
 ## Acceptance criteria
 
-- [ ] `prompt.open kind=project`, `prompt.edit action=insert text="fn
+- [x] `prompt.open kind=project`, `prompt.edit action=insert text="fn
       main"`, `prompt.accept` on the virtual client starts a
       `search.tree` job (its handle is `prompt.accept`'s result;
       `job.list` shows it), `doc.info` reports `results:search.tree`
@@ -178,7 +178,9 @@ losing my place.
   `prompt/search.rs`; `prompt.accept` runs `search.tree pattern=<line>`
   and keeps the `prompt.accept` row's empty result: the handle is not
   returned (the row says `—`; the job is in `job.list`, as the test
-  checks). A refused search cannot be made from the prompt's line
+  checks). P75 settled it: `prompt.accept` of a project prompt answers
+  `{job}`, the handle `job.list` shows, and the first criterion is
+  met. A refused search cannot be made from the prompt's line
   alone (the pattern is plain text and the root is never checked
   without `path`), so the refusal is tested on a registry with a
   stand-in `search.tree` that refuses with 1001
