@@ -222,6 +222,23 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-26 (Monday, a work day: Andreas's attention is elsewhere).**
+`python3 plan/status.py`: 836 of 1161 points (72%), v0.2 at 85%.
+
+* **Decided:** the `search.files` row says the answer is a job handle
+  "while the walk or the scoring runs" (Andreas: yes). Row edited,
+  files-within-a-frame merged, file-finder and files-within-a-frame
+  ticked (ci, fmt, clippy on the merged `main` by the orchestrator;
+  red checked on the branch). All of search 3's stories are in; the
+  milestone waits for its demo and mutants.
+* **CPUs 8-9 stay online:** Andreas runs SQL Server for priority work,
+  and it does not cope with offline cores. Do not ask him to offline
+  them; run every cargo command (and tell agents to) under `taskset -c
+  0-7,10-31`.
+* **Not now:** the rename and macOS testing (Andreas is not ready).
+* **Next without Andreas:** tui 7 (3 open), release 1 (1 open), then
+  nav 5 and term 5.
+
 **2026-10-25 (Sunday; Andreas answered in the morning, then mostly
 away).** `python3 plan/status.py`: 825 of 1161 points (71%), v0.2 at
 53% of phase 4.

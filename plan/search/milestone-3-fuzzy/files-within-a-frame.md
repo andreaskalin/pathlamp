@@ -111,11 +111,10 @@ loop for longer than a frame" (`CLAUDE.md`). Nothing binds a key to
   running (typing in the finder spawns one per key). With no loop
   (`codeless run`) the list is scored at once, as before. Dispatch
   at 100 000 paths, debug: 0.1 ms for each of the three patterns.
-* **Contract, open**: the `search.files` row of
-  `docs/command-signatures.md` still says `job` and `state` come
-  "while the walk runs"; it needs "while the walk or the scoring
-  runs". Not edited here (for Andreas). The command's own description
-  in the code says so already.
+* **Contract**: the `search.files` row of
+  `docs/command-signatures.md` now says `job` and `state` come
+  "while the walk or the scoring runs" (Andreas said yes on
+  2026-10-26; the orchestrator edited the row before the merge).
 * Tests: `files_budget.rs` (the three dispatches, waiting gives the
   complete matches, a later call cancels an earlier scoring), and
   `crates/codeless/tests/search_files.rs`

@@ -83,9 +83,9 @@ Design stances:
   Search a subtree, chosen file types, all text files, or visited
   files, as a cancellable job whose results are a navigable document.
   Demo: search `crates/` for `fn main` and wait for the job to finish.
-* [ ] **Milestone 3 — Fuzzy finding** ([milestone-3-fuzzy.md](milestone-3-fuzzy.md)) — 16 pts
+* [ ] **Milestone 3 — Fuzzy finding** ([milestone-3-fuzzy.md](milestone-3-fuzzy.md)) — 19 pts
   Find a file or a heading by typing a few characters of it.
   Demo: `search.files pattern=arch` returns `docs/architecture.md`
   first.
 
-Total: 60 pts across 3 milestones.
+Total: 63 pts across 3 milestones.
