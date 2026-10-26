@@ -504,6 +504,38 @@ fn the_list_grows_while_the_walk_runs_without_a_key() {
 }
 
 #[test]
+fn a_refused_accept_keeps_its_message_while_the_walk_makes_no_progress() {
+    let files: Vec<(String, String)> = (0..1500)
+        .map(|n| (format!("many/file{n:04}.md"), "x\n".to_owned()))
+        .chain(three())
+        .collect();
+    let mut fixture = viewing_files(&files);
+    ok(&mut fixture.view, "prompt.open", json!({"kind": "files"}));
+    insert(&mut fixture.view, "zzzzq");
+    let refused = dispatch(&mut fixture.view, "prompt.accept", json!({}));
+    assert!(refused.is_err(), "nothing matches: {refused:?}");
+    // A turn in which the walk reported nothing new leaves the message.
+    let mut quiet = None;
+    for _ in 0..200 {
+        while fixture.progressed.try_recv().is_ok() {}
+        let rows = screen(&mut fixture.view);
+        if fixture.progressed.try_recv().is_err() && fixture.finished.try_recv().is_err() {
+            quiet = Some(rows);
+            break;
+        }
+        // Progress came: the walk's own words may replace the message,
+        // so say it again and look at the next turn.
+        let _ = dispatch(&mut fixture.view, "prompt.accept", json!({}));
+    }
+    if let Some(rows) = quiet {
+        assert!(
+            rows.iter().any(|row| row.contains("no file matches")),
+            "{rows:?}"
+        );
+    }
+}
+
+#[test]
 fn a_list_scored_by_a_job_shows_its_result_once_the_job_is_done() {
     // More paths than `search.files` scores on the loop: the answer to
     // each question is then a job's handle, and the finder keeps the
