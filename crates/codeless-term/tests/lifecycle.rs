@@ -182,9 +182,11 @@ fn in_place_entered_is_raw_mode_hidden_cursor_and_bracketed_paste_on_the_main_sc
 fn in_place_leave_restores_every_mode_with_the_cursor_at_the_start_of_the_last_row() {
     let (modes, screen) = after(&["in-place", "enter", "leave"]);
     assert_eq!(modes, RESTORED);
-    // `done` is written where leaving left the cursor.
+    // `done` is written where leaving left the cursor; its own newline
+    // scrolls it up one row.
     let rows = screen.rows();
-    assert_eq!(rows[rows.len() - 1], "done", "{screen}");
+    assert_eq!(rows[rows.len() - 2], "done", "{screen}");
+    assert_eq!(rows[rows.len() - 1], "", "{screen}");
 }
 
 #[test]

@@ -13,6 +13,11 @@
 //!   cleared, the size read again, and a full redraw by whoever owns
 //!   the screen.
 //!
+//! The alternate screen and bracketed paste are those
+//! [`lifecycle::configure`](crate::lifecycle::configure) asked for: in
+//! place, suspending leaves the frame with the cursor below it, and
+//! resuming scrolls the shell's lines away before the redraw.
+//!
 //! # Who calls what
 //!
 //! Raw mode clears `ISIG`, so Ctrl-Z arrives as a key; the key handler
