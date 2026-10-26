@@ -143,8 +143,8 @@ Each story carries its own section. What applies to the milestone:
 ## Stories
 
 * [x] [Enter opens the result on the cursor line](milestone-7-search-pick/results-enter.md) — 2 pts
-* [ ] [Results view](milestone-7-search-pick/results-view.md) — 7 pts
-* [ ] [File finder](milestone-7-search-pick/file-finder-ui.md) — 6 pts
-* [ ] [Heading finder](milestone-7-search-pick/heading-finder-ui.md) — 3 pts
+* [x] [Results view](milestone-7-search-pick/results-view.md) — 7 pts
+* [x] [File finder](milestone-7-search-pick/file-finder-ui.md) — 6 pts
+* [x] [Heading finder](milestone-7-search-pick/heading-finder-ui.md) — 3 pts
 
-Total: 16 pts
+Total: 18 pts
