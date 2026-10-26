@@ -19,7 +19,7 @@
 use codeless_core::command::{Context, Error};
 use serde_json::json;
 
-use super::{Empty, PromptKind, PromptState, close, mirror, refused};
+use super::{Accepted, PromptKind, PromptState, close, mirror, refused};
 use crate::pane::target;
 use crate::view::ViewState;
 
@@ -107,9 +107,11 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
     };
 }
 
-/// `prompt.accept` of one of these prompts, whose line is `line`.
-pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Empty, Error> {
+/// `prompt.accept` of one of these prompts, whose line is `line`. A
+/// project prompt answers the job of its search (P75).
+pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Accepted, Error> {
     let kind = ctx.state_mut().kind;
+    let mut job = None;
     if !line.is_empty() {
         let pane = ctx.state_mut().pane.clone();
         let done = match kind {
@@ -118,8 +120,12 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<E
             PromptKind::Project => ctx.dispatch("search.tree", json!({ "pattern": line })),
             _ => Ok(json!({})),
         };
-        if let Err(error) = done {
-            return Err(refused(ctx, error));
+        match done {
+            Ok(started) if kind == PromptKind::Project => {
+                job = started["job"].as_str().map(str::to_owned);
+            }
+            Ok(_) => {}
+            Err(error) => return Err(refused(ctx, error)),
         }
         ctx.state_mut().accept(line);
         if kind == PromptKind::Search {
@@ -130,7 +136,7 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<E
     }
     ctx.state_mut().origin = None;
     close(ctx);
-    Ok(Empty {})
+    Ok(Accepted { job })
 }
 
 /// `prompt.abort` of one of these prompts.

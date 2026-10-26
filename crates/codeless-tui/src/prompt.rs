@@ -420,12 +420,15 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              message on the status line and leaves the prompt open with \
              the line as typed. The line joins the prompt's history when \
              the command ran. The other kinds do what `prompt.open` says \
-             of them. Error 1002 (prompt.not_open) when no prompt is open.",
+             of them. A `project` prompt answers the handle of the \
+             `search.tree` job it started as `{job}`; the others answer \
+             nothing. Error 1002 (prompt.not_open) when no prompt is open.",
         ),
         |ctx: &mut Context<'_, PromptState>, _: NoParams| {
             let line = ctx.state_mut().open_line()?;
             if ctx.state_mut().kind.is_finder() {
-                return finder::accept(ctx);
+                finder::accept(ctx)?;
+                return Ok(Accepted { job: None });
             }
             if ctx.state_mut().kind != PromptKind::Command {
                 return search::accept(ctx, &line);
@@ -433,7 +436,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             if line.trim().is_empty() {
                 ctx.state_mut().origin = None;
                 close(ctx);
-                return Ok(Empty {});
+                return Ok(Accepted { job: None });
             }
             let (method, params) = match parse_command_string(&line) {
                 Ok(parsed) => parsed,
@@ -447,7 +450,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let prompt = ctx.state_mut();
                     prompt.accept(&line);
                     mirror(ctx);
-                    Ok(Empty {})
+                    Ok(Accepted { job: None })
                 }
                 Err(error) => {
                     let prompt = ctx.state_mut();
@@ -551,6 +554,15 @@ struct NoParams {}
 
 #[derive(Serialize, JsonSchema)]
 struct Empty {}
+
+/// What `prompt.accept` answers.
+#[derive(Serialize, JsonSchema)]
+struct Accepted {
+    /// For a `project` prompt: the handle of the `search.tree` job it
+    /// started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    job: Option<String>,
+}
 
 impl PromptState {
     /// The line, when the prompt is open; error 1002 when it is not.
