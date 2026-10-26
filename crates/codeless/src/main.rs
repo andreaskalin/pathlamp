@@ -93,7 +93,7 @@ struct Cli {
     /// Quit if one screen (`term.quit_if_one_screen`)
     #[arg(short = 'F', global = true)]
     quit_if_one_screen: bool,
-    /// No alternate screen (`term.alternate_screen`); not in effect yet
+    /// No alternate screen, the last screen stays (`term.alternate_screen`)
     #[arg(short = 'X', global = true)]
     no_alternate_screen: bool,
     /// Open no control socket.

@@ -22,7 +22,11 @@
 //!    before the terminal is entered ([`print_pipe_if_it_fits`]).
 //! 3. The terminal is entered, with mouse reporting on unless the
 //!    capabilities have no mouse or the option `term.mouse` (`--mouse`)
-//!    is `never`; the input thread started (a resize
+//!    is `never`, and on the alternate screen unless the capabilities
+//!    have none or the option `term.alternate_screen` (`-X`) is false,
+//!    in which case codeless draws in place and leaves its last frame
+//!    on the main screen (`codeless_term::lifecycle::configure`); the
+//!    input thread started (a resize
 //!    since the size was read is then caught up with) and every
 //!    resume from a suspend made a full redraw; then the event loop
 //!    runs until the session is closed (`q`, or `session.close`).
@@ -121,6 +125,10 @@ pub fn run(
     let size = codeless_platform::tty::size()?;
     let mut session = term_commands::session();
     mouse::allow(caps.mouse && uses_mouse(&mut session));
+    lifecycle::configure(
+        caps.alternate_screen && uses_alternate_screen(&mut session),
+        true,
+    );
     let bus = session.registry().bus().clone();
     let mut event_loop = EventLoop::new(
         session,
@@ -312,6 +320,14 @@ fn uses_mouse(session: &mut Session) -> bool {
     session
         .dispatch("config.get", json!({ "name": "term.mouse" }))
         .is_ok_and(|value| value != "never")
+}
+
+/// Whether the option `term.alternate_screen` (`-X`) lets the viewer use
+/// the alternate screen; read once, when the viewer starts.
+fn uses_alternate_screen(session: &mut Session) -> bool {
+    session
+        .dispatch("config.get", json!({ "name": "term.alternate_screen" }))
+        .is_ok_and(|value| value != false)
 }
 
 /// Binds the socket of the session `socket` names, handing its lines

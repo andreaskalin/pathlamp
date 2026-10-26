@@ -2,7 +2,10 @@
 //! calls `lifecycle::enter` and `lifecycle::leave` in the order its
 //! arguments name them (`enter`, `leave`), and the mouse functions
 //! (`mouse`: `mouse::allow(true)`; `mouse-on`, `mouse-off`:
-//! `mouse::set`), then prints `done` and exits.
+//! `mouse::set`), the lifecycle switch (`in-place`:
+//! `lifecycle::configure(false, true)`; `no-paste`:
+//! `lifecycle::configure(true, false)`) and `print`, which writes the
+//! line `before`; then prints `done` and exits.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
@@ -21,11 +24,23 @@ fn main() -> ExitCode {
                 mouse::allow(true);
                 Ok(())
             }
+            "in-place" => {
+                lifecycle::configure(false, true);
+                Ok(())
+            }
+            "no-paste" => {
+                lifecycle::configure(true, false);
+                Ok(())
+            }
+            "print" => {
+                let mut stdout = io::stdout().lock();
+                write!(stdout, "before\r\n").and_then(|()| stdout.flush())
+            }
             "mouse-on" => mouse::set(true).map(drop).map_err(io::Error::other),
             "mouse-off" => mouse::set(false).map(drop).map_err(io::Error::other),
             _ => {
                 eprintln!(
-                    "usage: codeless-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off]..."
+                    "usage: codeless-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print]..."
                 );
                 return ExitCode::from(2);
             }

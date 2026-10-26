@@ -5,6 +5,15 @@
 //! bracketed paste and, when the session uses the mouse
 //! ([`crate::mouse`]), mouse reporting. [`leave`] undoes them in the
 //! exact reverse order, ending with raw mode off and the cursor shown.
+//!
+//! [`configure`] decides, before [`enter`], whether the alternate screen
+//! and bracketed paste are used, as [`crate::mouse::allow`] decides the
+//! mouse. Without the alternate screen codeless draws in place, as
+//! `less -X` does: entering scrolls what the screen showed away (into
+//! the scrollback), so the frame is drawn on a blank screen from its top
+//! row, and leaving keeps what is drawn, puts the cursor at the start of
+//! the last row and writes a newline, so the shell's prompt comes below
+//! the last frame.
 //! Every way codeless ends goes through the same restore routine:
 //!
 //! * a normal quit calls [`leave`];
@@ -35,38 +44,56 @@ use std::panic;
 use std::sync::{Mutex, MutexGuard, TryLockError};
 
 use codeless_platform::signals::{self, Signal};
+use codeless_platform::tty;
 use crossterm::cursor::{Hide, MoveTo, Show};
 use crossterm::event::{
     self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEvent, KeyEventKind,
     KeyModifiers,
 };
-use crossterm::execute;
 use crossterm::style::{Attribute, Print, SetAttribute};
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
+use crossterm::{execute, queue};
 
 use crate::{mouse, suspend};
 
 /// Whether the terminal is entered, whether it was given back by a
 /// suspend and is to be taken back on resume, whether the session uses
 /// the mouse and whether reporting is wanted now (see [`crate::mouse`]),
-/// and whether the panic hook and the signal thread exist yet (they are
-/// set up once, by the first [`enter`], and stay for the life of the
-/// process).
+/// which modes [`configure`] wants and which the last take-over wrote
+/// (restoring undoes those), and whether the panic hook and the signal
+/// thread exist yet (they are set up once, by the first [`enter`], and
+/// stay for the life of the process).
 pub(crate) struct State {
     pub(crate) entered: bool,
     pub(crate) suspended: bool,
     pub(crate) mouse_allowed: bool,
     pub(crate) mouse: bool,
+    wanted: Screen,
+    taken: Screen,
     guarded: bool,
 }
+
+/// The screen modes [`configure`] switches.
+#[derive(Clone, Copy)]
+struct Screen {
+    alternate_screen: bool,
+    bracketed_paste: bool,
+}
+
+const FULL: Screen = Screen {
+    alternate_screen: true,
+    bracketed_paste: true,
+};
 
 static STATE: Mutex<State> = Mutex::new(State {
     entered: false,
     suspended: false,
     mouse_allowed: false,
     mouse: false,
+    wanted: FULL,
+    taken: FULL,
     guarded: false,
 });
 
@@ -76,6 +103,19 @@ pub(crate) fn lock() -> MutexGuard<'static, State> {
     STATE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Decides, before the terminal is entered, whether entering uses the
+/// alternate screen and bracketed paste; both are used until this is
+/// called. Without the alternate screen codeless draws in place (see
+/// the module documentation). Called while entered, it applies from
+/// the next take-over: the next [`enter`], or the resume after a
+/// suspend; leaving always undoes what was written.
+pub fn configure(alternate_screen: bool, bracketed_paste: bool) {
+    lock().wanted = Screen {
+        alternate_screen,
+        bracketed_paste,
+    };
 }
 
 /// Takes over the terminal on standard output: raw mode, the alternate
@@ -107,18 +147,33 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     disable_raw_mode()?;
     enable_raw_mode()?;
     state.entered = true;
-    execute!(
-        io::stdout(),
-        EnterAlternateScreen,
-        Hide,
-        EnableBracketedPaste
-    )?;
+    state.taken = state.wanted;
+    let mut stdout = io::stdout();
+    if state.taken.alternate_screen {
+        queue!(stdout, EnterAlternateScreen)?;
+    } else {
+        // From wherever the cursor is, one newline per row scrolls every
+        // row up to the cursor's into the scrollback and leaves the
+        // screen blank.
+        let rows = tty::size()?.rows;
+        queue!(
+            stdout,
+            Print("\r\n".repeat(usize::from(rows))),
+            MoveTo(0, 0)
+        )?;
+    }
+    queue!(stdout, Hide)?;
+    if state.taken.bracketed_paste {
+        queue!(stdout, EnableBracketedPaste)?;
+    }
+    stdout.flush()?;
     mouse::write(mouse::transition(false, state.mouse))
 }
 
 /// Gives the terminal back: mouse reporting off, bracketed paste off,
-/// attributes reset, the main screen, the cursor shown, then raw mode
-/// off, everything flushed. Calling it when not entered does nothing,
+/// attributes reset, the main screen (in place: the cursor at the start
+/// of the last row and a newline), the cursor shown, then raw mode off,
+/// everything flushed. Calling it when not entered does nothing,
 /// so calling it twice is harmless.
 pub fn leave() -> io::Result<()> {
     let mut state = lock();
@@ -137,15 +192,28 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     // failed: a line discipline left raw is the worst outcome. Mouse
     // reporting stays wanted, for a resume or another `enter`.
     let mouse = mouse::write(mouse::transition(state.mouse, false));
-    let written = execute!(
-        io::stdout(),
-        DisableBracketedPaste,
-        SetAttribute(Attribute::Reset),
-        LeaveAlternateScreen,
-        Show
-    );
+    let written = give_back_screen(state.taken);
     let cooked = disable_raw_mode();
     mouse.and(written).and(cooked)
+}
+
+/// The screen half of [`restore`]: undoes the modes `taken` names.
+fn give_back_screen(taken: Screen) -> io::Result<()> {
+    let mut stdout = io::stdout();
+    if taken.bracketed_paste {
+        queue!(stdout, DisableBracketedPaste)?;
+    }
+    queue!(stdout, SetAttribute(Attribute::Reset))?;
+    if taken.alternate_screen {
+        queue!(stdout, LeaveAlternateScreen)?;
+    } else {
+        // Without a size, a row past the end: terminals put the cursor
+        // on the last row.
+        let last = tty::size().map_or(u16::MAX, |size| size.rows.saturating_sub(1));
+        queue!(stdout, MoveTo(0, last), Print("\r\n"))?;
+    }
+    queue!(stdout, Show)?;
+    stdout.flush()
 }
 
 /// Cleanup to run when `SIGTERM` or `SIGHUP` ends the process.

@@ -81,27 +81,50 @@ tier-c), so it is kept apart from the flags, which can go now.
 
 ## Acceptance criteria
 
-- [ ] Harness: `codeless -X FILE`, `j`, `q`: the raw output holds no
+- [x] Harness: `codeless -X FILE`, `j`, `q`: the raw output holds no
       `1049` mode sequence; after the exit `Harness::modes()` shows no
       alternate screen and no raw mode, the screen still shows the
       document's last frame, the cursor is on the last row, and the
       exit status is 0.
-- [ ] `CODELESS=-X` (through `sh -c`) and `--set
+- [x] `CODELESS=-X` (through `sh -c`) and `--set
       term.alternate_screen=false` do the same; with the default the
       alternate screen is entered and left as today
       (`lifecycle.rs::entering_sets_raw_mode_alternate_screen_hidden_cursor_and_bracketed_paste`
       and `q_leaves_the_terminal_restored_and_exits_0` still pass).
-- [ ] Under a job-control shell with `-X`: Ctrl-Z gives the terminal
+- [x] Under a job-control shell with `-X`: Ctrl-Z gives the terminal
       back without a `1049` sequence, `fg` redraws in place, and the
       modes after the resume are raw mode on and no alternate screen
       (the pattern of `suspend.rs`).
-- [ ] `TERM=vt100` with the option true still enters no alternate
+- [x] `TERM=vt100` with the option true still enters no alternate
       screen: the capabilities and the option are one switch (tier-c's
       criterion, kept here as a check).
-- [ ] `codeless run config.get name=term.alternate_screen` is `true`
+- [x] `codeless run config.get name=term.alternate_screen` is `true`
       by default and the option's description no longer says "not yet
       in effect"; `codeless -X run config.get name=term.alternate_screen`
       is `false`.
+
+## As built (2026-10-26)
+
+* tier-c had not been dispatched, so this story built its switch:
+  `codeless_term::lifecycle::configure(alternate_screen,
+  bracketed_paste)`, both true until called. `take_over` records what it
+  wrote and `restore` undoes exactly that, so a `configure` while
+  entered applies from the next take-over (an `enter`, or the resume
+  after a suspend). In place, entering writes one newline per row
+  (what the shell showed goes to the scrollback, the screen is blank)
+  and leaving puts the cursor on the last row and writes a newline.
+  Tested on `codeless-term-fixture` (new steps `in-place`, `no-paste`,
+  `print`) in `crates/codeless-term/tests/lifecycle.rs`.
+* `viewer::run` calls `configure(caps.alternate_screen &&
+  term.alternate_screen, true)` once, when it starts: bracketed paste
+  stays on until tier-c feeds it from `caps`. A `config.set` of the
+  option during a session is not applied.
+* The cursor criterion is checked by the shell around codeless
+  printing a mark after it exits: the mark lands on the last row,
+  under the last frame scrolled up by one row.
+* Also touched: `crates/codeless/src/main.rs` (the `-X` help no longer
+  says "not in effect yet"), `crates/codeless-term/src/suspend.rs` (a
+  doc paragraph), the fixture `crates/codeless-term/src/bin/fixture.rs`.
 
 ## Execution notes
 

@@ -362,8 +362,10 @@ impl Options {
             "term.alternate_screen",
             true,
             "Draw on the terminal's alternate screen, leaving the \
-             scrollback as it was; false draws in place. Not yet in \
-             effect.",
+             scrollback as it was; false draws in place and leaves the \
+             last screen on the terminal when codeless quits (`-X`). A \
+             terminal without an alternate screen always draws in \
+             place. Read when the viewer starts.",
         );
         options
     }
