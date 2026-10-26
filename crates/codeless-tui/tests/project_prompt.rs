@@ -179,6 +179,33 @@ fn accepting_the_project_prompt_starts_a_project_search_whose_results_are_curren
 }
 
 #[test]
+fn accepting_the_project_prompt_answers_the_job_that_job_list_shows() {
+    let mut fixture = viewing();
+    let answer = fixture.search("fn main").unwrap();
+    let jobs = search_jobs(&mut fixture.view);
+    assert_eq!(jobs.len(), 1, "one search.tree job: {jobs:?}");
+    assert_eq!(answer["job"], jobs[0]["job"], "{answer}");
+    assert!(answer["job"].is_string(), "{answer}");
+    let finished = fixture.wait_finished();
+    assert_eq!(finished.data["job"], answer["job"]);
+}
+
+#[test]
+fn the_other_prompts_answer_no_job() {
+    let mut fixture = viewing();
+    ok(&mut fixture.view, "prompt.open", json!({"kind": "command"}));
+    ok(
+        &mut fixture.view,
+        "prompt.edit",
+        json!({"action": "insert", "text": "view.info"}),
+    );
+    let answer = ok(&mut fixture.view, "prompt.accept", json!({}));
+    assert!(answer.get("job").is_none(), "{answer}");
+    let empty = fixture.search("").unwrap();
+    assert!(empty.get("job").is_none(), "{empty}");
+}
+
+#[test]
 fn the_search_is_of_the_pattern_typed_with_the_defaults() {
     let mut fixture = viewing();
     fixture.search("fn main").unwrap();
