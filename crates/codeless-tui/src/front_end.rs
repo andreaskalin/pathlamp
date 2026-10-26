@@ -136,6 +136,7 @@ impl FrontEnd for Client {
         crate::indexing::refresh(session);
         crate::search_marks::refresh(session);
         crate::results::refresh(session);
+        crate::prompt::refresh(session);
         report_view(session);
         crate::breadcrumbs::refresh(session);
         crate::column::leave_unfocused(session);

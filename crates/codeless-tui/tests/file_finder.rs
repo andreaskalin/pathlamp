@@ -503,6 +503,28 @@ fn the_list_grows_while_the_walk_runs_without_a_key() {
     assert!(rows.iter().all(|row| !row.contains("walking")), "{rows:?}");
 }
 
+#[test]
+fn a_list_scored_by_a_job_shows_its_result_once_the_job_is_done() {
+    // More paths than `search.files` scores on the loop: the answer to
+    // each question is then a job's handle, and the finder keeps the
+    // list it has until the job has finished.
+    let files: Vec<(String, String)> = (0..2600)
+        .map(|n| (format!("many/file{n:04}.md"), "x\n".to_owned()))
+        .chain(three())
+        .collect();
+    let mut fixture = viewing_files(&files);
+    fixture.open_finder();
+    insert(&mut fixture.view, "arch");
+    while fixture.list() != ["docs/architecture.md"] {
+        fixture.view.turn().unwrap();
+    }
+    ok(&mut fixture.view, "prompt.accept", json!({}));
+    assert_eq!(
+        current(&mut fixture.view),
+        fixture.absolute("docs/architecture.md")
+    );
+}
+
 // Keys.
 
 fn feed(view: &mut EventLoop, keys: &str) -> Vec<String> {

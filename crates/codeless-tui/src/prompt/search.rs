@@ -86,6 +86,10 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error
 
 /// Hands a changed line to the open prompt's session or pane.
 pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
+    if ctx.state_mut().kind == PromptKind::Files {
+        super::finder::sync(ctx);
+        return;
+    }
     let prompt = ctx.state_mut();
     if !prompt.open || prompt.text() == prompt.applied_text {
         return;

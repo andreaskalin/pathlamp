@@ -1,0 +1,327 @@
+//! The file finder: `prompt.open kind=files`.
+//!
+//! The finder is the command prompt's machinery with a candidate list
+//! beneath the line. Opening dispatches `search.files` with `refresh`
+//! (a fresh walk, so a file made a moment ago is found) and an empty
+//! pattern; every edit that changes the line asks again with the line
+//! as the pattern, and the answer replaces the list, best first. The
+//! list is as long as the rows it is drawn in ([`rows`]), so that is
+//! the `limit`.
+//!
+//! While the walk runs the answer is the walk job's handle with the
+//! files listed so far. The finder listens for the job's
+//! `search.progressed` and `search.finished` events ([`refresh`], in
+//! every turn of the loop) and asks again with the current line, so the
+//! list grows without a key being pressed, and the message says
+//! `walking: N files`. A list of many paths is scored by a job of its
+//! own: the answer is then that job's handle with no matches, and the
+//! finder keeps the list it has until the job's `search.finished` brings
+//! the new one.
+//!
+//! The selection is a row of the list ([`select`]); `prompt.accept`
+//! goes to the selected file with `nav.goto`, a jump with a history
+//! entry. A kind of finder that lists something else, the headings of
+//! the document, joins here with its own question and its own
+//! candidates.
+
+use std::sync::mpsc::Receiver;
+
+use codeless_core::Session;
+use codeless_core::command::{Context, Error, Event as Published, RegisterError, Registry};
+use serde_json::{Value, json};
+
+use super::{Direction, Empty, PromptKind, PromptState, close, mirror, refused};
+use crate::view::ViewState;
+
+/// A listed file: its path relative to the walked root and the indices
+/// of the characters of it that matched the line.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Candidate {
+    pub(crate) text: String,
+    pub(crate) positions: Vec<usize>,
+}
+
+/// What the open finder holds.
+#[derive(Default)]
+pub(crate) struct Finder {
+    /// The list, best first.
+    pub(crate) list: Vec<Candidate>,
+    /// The directory the paths of the list are relative to.
+    root: String,
+    /// The row selected.
+    pub(crate) selected: usize,
+    /// How many files the walk has listed so far.
+    files: u64,
+    /// Whether the walk is done.
+    complete: bool,
+    /// The job of the walk, while it runs.
+    walk: Option<String>,
+    /// The job scoring the list for the last question, when it is one.
+    scoring: Option<String>,
+}
+
+/// The `search.*` events, taken from the start so that no walk is
+/// missed.
+pub(crate) struct Events(Receiver<Published>);
+
+/// Registers the slot that listens for the walk's events.
+pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    let events = registry.bus().subscribe_in_process("search.*");
+    registry.insert_state(Events(events))
+}
+
+/// How many rows the list has on a screen of `height` rows: a third of
+/// it, at least 1 and at most 10.
+pub(crate) fn rows(height: u16) -> usize {
+    usize::from(height / 3).clamp(1, 10)
+}
+
+/// The answer of `search.files`, as the finder takes it.
+struct Answer {
+    list: Vec<Candidate>,
+    root: String,
+    files: u64,
+    complete: bool,
+    job: Option<String>,
+}
+
+fn answer(found: &Value) -> Answer {
+    let list = found["matches"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|m| Candidate {
+            text: m["path"].as_str().unwrap_or_default().to_owned(),
+            positions: m["positions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|p| usize::try_from(p.as_u64()?).ok())
+                .collect(),
+        })
+        .collect();
+    Answer {
+        list,
+        root: found["root"].as_str().unwrap_or_default().to_owned(),
+        files: found["files"].as_u64().unwrap_or(0),
+        complete: found["complete"].as_bool().unwrap_or(true),
+        job: found["job"].as_str().map(str::to_owned),
+    }
+}
+
+impl Finder {
+    /// Takes the answer to a question. `fresh` is the answer to the
+    /// question that started the walk, whose job is the walk's; `first`
+    /// selects the first row again.
+    fn take(&mut self, found: &Answer, fresh: bool, first: bool) {
+        self.root.clone_from(&found.root);
+        self.files = found.files;
+        self.complete = found.complete;
+        if fresh {
+            self.walk = found.job.clone().filter(|_| !found.complete);
+            self.scoring = None;
+        }
+        if first {
+            self.selected = 0;
+        }
+        if found.job.is_some() && found.job != self.walk {
+            // Scored by a job: the list stays until the job is done.
+            self.scoring.clone_from(&found.job);
+            return;
+        }
+        self.scoring = None;
+        self.list.clone_from(&found.list);
+        self.selected = self.selected.min(self.list.len().saturating_sub(1));
+    }
+
+    /// The message of a walk that is not done.
+    fn walking(&self) -> Option<String> {
+        (!self.complete).then(|| format!("walking: {} files", self.files))
+    }
+}
+
+/// What the finder asks `search.files`: the line, as many matches as
+/// the list has rows.
+fn question(prompt: &PromptState, height: Option<u16>, refresh: bool) -> Value {
+    let limit = rows(height.unwrap_or(12));
+    let mut params = json!({ "pattern": prompt.text(), "limit": limit });
+    if refresh {
+        params["refresh"] = json!(true);
+    }
+    params
+}
+
+fn height(ctx: &mut Context<'_, PromptState>) -> Option<u16> {
+    ctx.other_state::<ViewState>()
+        .and_then(|view| view.size())
+        .map(|size| size.height)
+}
+
+/// Opens the finder: the line starts empty and the walk starts afresh.
+/// The caller has recorded the origin.
+pub(super) fn open(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
+    let prompt = ctx.state_mut();
+    prompt.open(PromptKind::Files);
+    prompt.candidates.clear();
+    prompt.applied_text.clear();
+    let rows = height(ctx);
+    let params = question(ctx.state_mut(), rows, true);
+    let found = ctx.dispatch("search.files", params)?;
+    let prompt = ctx.state_mut();
+    prompt.finder.take(&answer(&found), true, true);
+    prompt.open = true;
+    announce(ctx);
+    mirror(ctx);
+    Ok(())
+}
+
+/// Hands the changed line to `search.files`; the first row is selected
+/// again. A refused question keeps the list.
+pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
+    let prompt = ctx.state_mut();
+    if !prompt.open || prompt.text() == prompt.applied_text {
+        return;
+    }
+    prompt.applied_text = prompt.text().to_owned();
+    let rows = height(ctx);
+    let params = question(ctx.state_mut(), rows, false);
+    match ctx.dispatch("search.files", params) {
+        Ok(found) => ctx.state_mut().finder.take(&answer(&found), false, true),
+        Err(error) => {
+            refused(ctx, error);
+        }
+    }
+    announce(ctx);
+}
+
+/// Says `walking: N files` while the walk runs, and takes the words
+/// back when it is done.
+fn announce(ctx: &mut Context<'_, PromptState>) {
+    let told = ctx.state_mut().finder.walking();
+    if let Some(view) = ctx.other_state::<ViewState>() {
+        tell(view, told);
+    }
+}
+
+fn tell(view: &mut ViewState, told: Option<String>) {
+    match told {
+        Some(told) => view.set_message(Some(told)),
+        None if view
+            .message
+            .as_deref()
+            .is_some_and(|m| m.starts_with("walking: ")) =>
+        {
+            view.set_message(None);
+        }
+        None => {}
+    }
+}
+
+/// `prompt.edit action=select`: moves the selection one row, staying at
+/// the ends; an error without a list.
+pub(super) fn select(
+    ctx: &mut Context<'_, PromptState>,
+    direction: Option<&Direction>,
+) -> Result<(), Error> {
+    let prompt = ctx.state_mut();
+    if !prompt.open || prompt.kind != PromptKind::Files {
+        return Err(Error::nothing_to_do(
+            "prompt.no_list",
+            "this prompt has no list to select from",
+        ));
+    }
+    let finder = &mut prompt.finder;
+    let last = finder.list.len().saturating_sub(1);
+    finder.selected = match direction {
+        Some(Direction::Back) => finder.selected.saturating_sub(1),
+        _ => (finder.selected + 1).min(last),
+    };
+    Ok(())
+}
+
+/// `prompt.accept`: goes to the selected file. With an empty list the
+/// prompt stays open and says so.
+pub(super) fn accept(ctx: &mut Context<'_, PromptState>) -> Result<Empty, Error> {
+    let prompt = ctx.state_mut();
+    let finder = &prompt.finder;
+    let Some(chosen) = finder.list.get(finder.selected) else {
+        return Err(refused(
+            ctx,
+            Error::nothing_to_do("prompt.no_match", "no file matches"),
+        ));
+    };
+    let path = format!("{}/{}", finder.root.trim_end_matches('/'), chosen.text);
+    let line = prompt.text().to_owned();
+    if let Err(error) = ctx.dispatch("nav.goto", json!({ "path": path })) {
+        return Err(refused(ctx, error));
+    }
+    let prompt = ctx.state_mut();
+    prompt.accept(&line);
+    prompt.origin = None;
+    close(ctx);
+    Ok(Empty {})
+}
+
+/// Takes the events of the walk that arrived since the last turn, and
+/// asks again when the finder that is open has something new to show.
+pub(crate) fn refresh(session: &mut Session) {
+    let Some(events) = session.state_mut::<Events>() else {
+        return;
+    };
+    let events: Vec<Published> = events.0.try_iter().collect();
+    let Some(prompt) = session.state_mut::<PromptState>() else {
+        return;
+    };
+    if !prompt.open || prompt.kind != PromptKind::Files {
+        return;
+    }
+    let mut ask = false;
+    for event in &events {
+        let job = event.data["job"].as_str();
+        match event.name.as_str() {
+            "search.progressed" | "search.finished"
+                if job.is_some() && job == prompt.finder.walk.as_deref() =>
+            {
+                ask = true;
+            }
+            "search.finished"
+                if job.is_some()
+                    && job == prompt.finder.scoring.as_deref()
+                    && event.data["state"] == "done"
+                    && !event.data["result"].is_null() =>
+            {
+                let found = answer(&event.data["result"]);
+                let finder = &mut prompt.finder;
+                finder.scoring = None;
+                finder.list = found.list;
+                finder.selected = finder.selected.min(finder.list.len().saturating_sub(1));
+            }
+            _ => {}
+        }
+    }
+    if ask {
+        let height = session
+            .state_mut::<ViewState>()
+            .and_then(|view| view.size())
+            .map(|size| size.height);
+        let params = question(
+            session.state_mut::<PromptState>().expect("checked above"),
+            height,
+            false,
+        );
+        if let Ok(found) = session.dispatch("search.files", params) {
+            let finder = &mut session
+                .state_mut::<PromptState>()
+                .expect("checked above")
+                .finder;
+            finder.take(&answer(&found), false, false);
+        }
+    }
+    let prompt = session.state_mut::<PromptState>().expect("checked above");
+    let told = prompt.finder.walking();
+    let line = prompt.line_view();
+    if let Some(view) = session.state_mut::<ViewState>() {
+        tell(view, told);
+        view.prompt = line;
+    }
+}
