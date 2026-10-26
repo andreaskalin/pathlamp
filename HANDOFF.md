@@ -262,11 +262,14 @@ Updated 2026-09-29, end of the phase-1 implementation session.
   `results_current`, one in `doc.rs`. search 3 mutants (275): 22
   missed, most in `fuzzy.rs`'s `Matcher::score` arithmetic (some may
   be equivalent), four in `search_files.rs`'s `Batch`, one in
-  `search_headings.rs`; a `--test-workspace` rerun of them was started
-  at 19:00. The lists and diffs are kept in the untracked folder
-  (`mutants-2026-10-26`). **Tomorrow:** rerun the tui survivors with
-  `--test-workspace` (daytime), then a story-free test pass (sonnet)
-  for the real gaps, then the tick waits on the demos. All
+  `search_headings.rs`. A `--test-workspace` rerun stopped at its
+  50-minute cap with no result (its filter took far more than the 22
+  mutants). The diffs were the files the `tui/m7:` and `search/m3:`
+  commits changed, tests and xtask left out, from each milestone's
+  first commit to `HEAD`. **Tomorrow:** rerun only the survivors with
+  `--test-workspace` (daytime; select them exactly, by file and
+  function), then a test pass (sonnet) for the real gaps; the ticks
+  then wait on the demos. All
   three then wait for Andreas's demos only (release 1: the header's
   three lines and `-X`; tui 7: `g /`, `g n`, `g f`, `g t`; search 3:
   the finders).
