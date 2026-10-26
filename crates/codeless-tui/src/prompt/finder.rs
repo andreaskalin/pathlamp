@@ -222,9 +222,9 @@ impl Finder {
 
 /// What the finder asks `search.files`: the line, as many matches as
 /// the list has rows.
-fn question(prompt: &PromptState, height: Option<u16>, refresh: bool) -> Value {
+fn question(pattern: &str, height: Option<u16>, refresh: bool) -> Value {
     let limit = rows(height.unwrap_or(12));
-    let mut params = json!({ "pattern": prompt.text(), "limit": limit });
+    let mut params = json!({ "pattern": pattern, "limit": limit });
     if refresh {
         params["refresh"] = json!(true);
     }
@@ -244,6 +244,11 @@ fn reading(ctx: &mut Context<'_, PromptState>) -> Option<usize> {
     if !ctx.state_mut().text().is_empty() {
         return None;
     }
+    reading_line(ctx)
+}
+
+/// The source line the reading position is on.
+fn reading_line(ctx: &mut Context<'_, PromptState>) -> Option<usize> {
     ctx.other_state::<ViewState>()
         .and_then(|view| view.active().position())
         .map(|position| position.line)
@@ -252,23 +257,25 @@ fn reading(ctx: &mut Context<'_, PromptState>) -> Option<usize> {
 /// Opens a finder of `kind`: the line starts empty, and the walk of a
 /// file finder starts afresh. The caller has recorded the origin.
 pub(super) fn open(ctx: &mut Context<'_, PromptState>, kind: PromptKind) -> Result<(), Error> {
-    let prompt = ctx.state_mut();
-    prompt.open(kind);
-    prompt.candidates.clear();
-    prompt.applied_text.clear();
+    // The question comes first: a refused one changes nothing.
     if kind == PromptKind::Headings {
-        let under = reading(ctx);
+        let under = reading_line(ctx);
         let found = ctx.dispatch("search.headings", json!({ "pattern": "" }))?;
         let prompt = ctx.state_mut();
+        prompt.open(kind);
+        prompt.candidates.clear();
+        prompt.applied_text.clear();
         prompt.finder.take_headings(&found, true, under);
         prompt.open = true;
         mirror(ctx);
         return Ok(());
     }
     let rows = height(ctx);
-    let params = question(ctx.state_mut(), rows, true);
-    let found = ctx.dispatch("search.files", params)?;
+    let found = ctx.dispatch("search.files", question("", rows, true))?;
     let prompt = ctx.state_mut();
+    prompt.open(kind);
+    prompt.candidates.clear();
+    prompt.applied_text.clear();
     prompt.finder.take(&answer(&found), true, true);
     prompt.open = true;
     announce(ctx);
@@ -296,7 +303,7 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
         return;
     }
     let rows = height(ctx);
-    let params = question(ctx.state_mut(), rows, false);
+    let params = question(ctx.state_mut().text(), rows, false);
     match ctx.dispatch("search.files", params) {
         Ok(found) => ctx.state_mut().finder.take(&answer(&found), false, true),
         Err(error) => {
@@ -437,7 +444,10 @@ pub(crate) fn refresh(session: &mut Session) {
             .and_then(|view| view.size())
             .map(|size| size.height);
         let params = question(
-            session.state_mut::<PromptState>().expect("checked above"),
+            session
+                .state_mut::<PromptState>()
+                .expect("checked above")
+                .text(),
             height,
             false,
         );

@@ -388,7 +388,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     search::abort(ctx);
                 }
                 record_origin(ctx);
-                finder::open(ctx, kind)?;
+                if let Err(error) = finder::open(ctx, kind) {
+                    let prompt = ctx.state_mut();
+                    if !prompt.open {
+                        prompt.origin = None;
+                    }
+                    return Err(error);
+                }
                 return Ok(Empty {});
             }
             if kind != PromptKind::Command {
