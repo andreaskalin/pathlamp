@@ -225,8 +225,8 @@ document, wherever the client draws it (P29).
 | `hints.show` | — | labels | tui 2, link-hints |
 | `hints.type` | `key` (one key per call) | — | tui 2, link-hints |
 | `hints.cancel` | — | — | tui 2, link-hints |
-| `prompt.open` | `kind=command\|search\|filter\|find\|files\|headings`, `direction?` for `search` | — | tui 4, command-prompt |
-| `prompt.edit` | `action` (incl. `complete`, P42), `text?`, `direction?` | `text`, `cursor` | tui 4, line-editor |
+| `prompt.open` | `kind=command\|search\|filter\|find\|files\|headings\|project` (`project` starts `search.tree` on accept, P68), `direction?` for `search` | — | tui 4, command-prompt |
+| `prompt.edit` | `action` (incl. `complete`, P42; `select` with `direction=next\|prev`, moving a finder's selection, 1002 `prompt.no_list` without a list, P68), `text?`, `direction?` | `text`, `cursor` | tui 4, line-editor |
 | `prompt.complete` | `line`, `cursor` | `prefix`, `candidates[]` | tui 4, completion |
 | `prompt.accept`, `prompt.abort` | — | — | tui 4, command-prompt |
 | `sel.start` | `mode=char\|line` | —; it turns the column cursor on if it is off, and anchors at its character (`char`) or at its row (`line`: whole rows as drawn, from the anchor's row to the cursor's; a row contributes the source it shows, an empty source line its line end, a blank row of the layout's own nothing, P53) | tui 5, select-mode; tui 11, cursor-select; tui 11, blank-rows |

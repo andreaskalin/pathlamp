@@ -372,10 +372,11 @@ Platforms:
 - Contexts: `document`, `toc`, `dir`, `results`, `prompt`, `hints`,
   `ask`, `select`, `help` (the document area showing the `help` document;
   falls through to `document`; P43), `cursor` (the column cursor is
-  on; P45). `toc`, `dir`, `results`, `help`, `select` and `cursor`
-  fall through to `document`, so motions work in them;
-  `prompt`, `hints` and `ask` (a yes/no question is open; P44) fall
-  through nowhere.
+  on; P45), `pick` (above `prompt` while a finder with a candidate
+  list is open; falls through to `prompt`; P68). `toc`, `dir`,
+  `results`, `help`, `select` and `cursor` fall through to `document`,
+  so motions work in them; `prompt`, `hints` and `ask` (a yes/no
+  question is open; P44) fall through nowhere.
 - **The innermost context wins** (P48): keys typed are looked up in the
   context in effect first, and its fallback is asked only for a key
   sequence that the nearer context neither binds nor begins. So in
