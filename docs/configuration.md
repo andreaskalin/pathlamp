@@ -55,7 +55,7 @@ Your own key bindings go in the user file under `[keys.<context>]`, one
 `"key notation" = "command string"` entry each, over the key profile. The contexts are `document`, `toc`, `dir`, `results`,
 `prompt`, `pick`, `hints`, `ask`, `select`, `help` and `cursor` (the
 cursor mode, see Selecting with the keyboard). `pick` is on top of
-`prompt` while the file finder is open and falls through to it: it
+`prompt` while a finder (files or headings) is open and falls through to it: it
 binds `up` and `down` (and `ctrl-p` and `ctrl-n`) to the selection in
 the list, where `prompt` binds them to the history.
 
@@ -138,6 +138,13 @@ file's name, the files of the project that hold them in order are
 listed above the prompt with the matched characters set apart,
 `up` and `down` move the selection, `enter` opens the selected file as
 a jump (`nav.back` returns) and `esc` leaves things as they were.
+
+The heading finder is `g t` in the vi and emacs profiles and `esc t` in
+the less profile (`prompt.open kind=headings`): the same prompt and
+list over the headings of the document you are reading (the
+definitions, in a source file), with the heading you are under
+selected. `enter` goes to the selected heading as a jump (`nav.back`
+returns) and `esc` leaves things as they were.
 
 ## The environment
 

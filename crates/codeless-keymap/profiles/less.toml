@@ -8,7 +8,7 @@
 # is exactly on a name: that mode has no till motion here (`f <char>`
 # and `h` do it), since `t` and `T` are less's tag keys. `v` (editor)
 # and `T` (the previous tag) are left unbound until the commands exist. `esc u` clears the search
-# highlight, `esc v` enters the cursor mode, `esc f` opens the file finder, `esc /` searches the
+# highlight, `esc v` enters the cursor mode, `esc f` opens the file finder, `esc t` the heading finder, `esc /` searches the
 # project and `esc n` and `esc p` step to its next and previous result
 # (less's own `ESC-n` searches across files); they are the only
 # esc-prefixed sequences, and a lone `esc` does nothing in the document.
@@ -50,6 +50,7 @@ document = [
     ["esc v", "view.column enabled=true"],
     ["esc /", "prompt.open kind=project"],
     ["esc f", "prompt.open kind=files"],
+    ["esc t", "prompt.open kind=headings"],
     ["esc n", "view.goto target=result direction=next"],
     ["esc p", "view.goto target=result direction=prev"],
     [":", "prompt.open kind=command"],
