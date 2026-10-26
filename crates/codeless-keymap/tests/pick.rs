@@ -2,9 +2,7 @@
 //! candidate list is open. It falls through to `prompt`, and the
 //! shipped profiles bind the selection keys in it.
 
-use codeless_keymap::{
-    Context, Key, Keymap, Layers, Lookup, PROFILE_NAMES, base, parse, profile,
-};
+use codeless_keymap::{Context, Key, Keymap, Layers, Lookup, PROFILE_NAMES, base, parse, profile};
 
 fn ks(s: &str) -> Vec<Key> {
     s.split_whitespace().map(|k| parse(k).unwrap()).collect()

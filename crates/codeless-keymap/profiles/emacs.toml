@@ -220,6 +220,16 @@ prompt = [
     ["ctrl-n", "prompt.edit action=history direction=forward"],
 ]
 
+# The finder's candidate list, on top of the prompt while a finder with
+# one is open: `up` and `down` (and the chords) move the selection
+# instead of recalling history; every other key is the prompt's.
+pick = [
+    ["up", "prompt.edit action=select direction=prev"],
+    ["ctrl-p", "prompt.edit action=select direction=prev"],
+    ["down", "prompt.edit action=select direction=next"],
+    ["ctrl-n", "prompt.edit action=select direction=next"],
+]
+
 # The yes/no question: its keys are in base.toml, but for `backspace`,
 # which is here with `ctrl-h` because the two must mean the same and
 # the base layer has no chords.
