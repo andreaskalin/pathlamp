@@ -236,8 +236,34 @@ Updated 2026-09-29, end of the phase-1 implementation session.
   them; run every cargo command (and tell agents to) under `taskset -c
   0-7,10-31`.
 * **Not now:** the rename and macOS testing (Andreas is not ready).
-* **Next without Andreas:** tui 7 (3 open), release 1 (1 open), then
-  nav 5 and term 5.
+* **Afternoon, merged and ticked** (ci, red, fmt, clippy by the
+  orchestrator): release 1 alternate-screen (built tier-c's lifecycle
+  switch `lifecycle::configure`; the lifecycle, suspend and
+  alternate-screen tests 10 of 10 pinned to CPU 0, since `xtask stress`
+  failed on watcher tests only: inotify watches exhausted by codegraph
+  servers, `ivr-validation-tool-3`'s holding 344 000); tui 7
+  results-view, file-finder-ui, heading-finder-ui (stacked branches,
+  merged together; an opus review found nothing serious, its five
+  small findings fixed with red commits).
+* **Decided:** P74 key sheet budget 53 (at 80x24 the Session group is
+  below the first screen, at 80x26 four entries); P75 `prompt.accept`
+  of a project prompt answers the job handle. Contract cells by the
+  orchestrator: `prompt.open kind=project`, `prompt.edit
+  action=select`, the `pick` context (P68), `prompt.accept` (P75),
+  and as built `doc.links path=` of a results document and `view.goto
+  target=result` giving a location.
+* **Milestone ends:** release 1 mutants clean (6 survivors all caught
+  with `--test-workspace`); tui 7 and search 3 mutants running. All
+  three then wait for Andreas's demos only (release 1: the header's
+  three lines and `-X`; tui 7: `g /`, `g n`, `g f`, `g t`; search 3:
+  the finders).
+* **Open for Andreas, not blocking:** alternate-screen reads
+  `term.alternate_screen` once at start (a `config.set` applies from
+  the next start); with `-X` the status line stays on screen at quit
+  where `less -X` clears its prompt line; an empty file finder accept
+  is error 1002 `prompt.no_match` (so the message stays after a key).
+* **Next without Andreas:** nav 5 and term 5 (tier-d, tier-c's rest,
+  multiplexer-smoke).
 
 **2026-10-25 (Sunday; Andreas answered in the morning, then mostly
 away).** `python3 plan/status.py`: 825 of 1161 points (71%), v0.2 at
