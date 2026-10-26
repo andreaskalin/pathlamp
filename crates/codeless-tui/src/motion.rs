@@ -299,6 +299,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                         "result motion needs `direction=next|prev`",
                     ));
                 };
+                if p.count == Some(0) {
+                    // Like every motion, no step moves nothing.
+                    return Ok(GotoResult::Moved(result(context.state_mut().active())));
+                }
                 let steps = signed(p.count, direction);
                 return crate::results::step(context, steps).map(GotoResult::Jumped);
             }
