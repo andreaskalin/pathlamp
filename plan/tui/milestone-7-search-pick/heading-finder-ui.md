@@ -72,23 +72,23 @@ table of contents pane first.
 
 ## Acceptance criteria
 
-- [ ] On the virtual client viewing a markdown fixture whose headings
+- [x] On the virtual client viewing a markdown fixture whose headings
       include `Design stances` and `Milestones`, `prompt.open
       kind=headings` lists every heading above the prompt row;
       `prompt.edit action=insert text=stances` leaves `Design stances`
       first with the matched cells in the highlight style, as
       `search.headings` reports the positions (insta snapshot).
-- [ ] `prompt.accept` with `Design stances` selected makes its line
+- [x] `prompt.accept` with `Design stances` selected makes its line
       the cursor line (`view.info`), `nav.history` is one entry longer,
       and `nav.back` returns to the line the finder was opened from.
-- [ ] On a plain-text document, and on a `source` document whose
+- [x] On a plain-text document, and on a `source` document whose
       definitions are not extracted yet, the finder opens with an
       empty list and no error; for the `source` document, once
       `sym.upgraded` is collected the list holds its definitions
       without a key being pressed.
-- [ ] `prompt.abort` leaves `view.info` (top line, cursor) as it was
+- [x] `prompt.abort` leaves `view.info` (top line, cursor) as it was
       before the finder opened, also after the selection was moved.
-- [ ] `keys.feed keys="g t"` (vi) dispatches `prompt.open
+- [x] `keys.feed keys="g t"` (vi) dispatches `prompt.open
       kind=headings`; `keys.lint` passes with the new label.
 
 ## Execution notes
@@ -99,3 +99,34 @@ table of contents pane first.
 * **Depends on:** file-finder-ui; search/milestone-3
   (heading-finder).
 * **Model:** sonnet.
+
+## As built
+
+* `PromptKind::Headings` (lead `#`, own history ring) in
+  `prompt/finder.rs`: `open` asks `search.headings pattern=""` and
+  selects the heading the reading position is under (the last at or
+  before the cursor's source line, else the first); `sync` asks again on
+  every edit and selects the first match, or the heading under the
+  reading position again when the line is empty. `accept` is `nav.goto
+  path= line=` with the heading's own location; an empty list refuses
+  with 1002 `prompt.no_match` ("no heading matches"), the prompt staying
+  open. Abort and the `pick` context are the file finder's
+  (`PromptKind::is_finder`, `keeps_origin`).
+* `sym.upgraded` has its own subscription in the finder (`Upgrades`);
+  an open heading finder asks again on it, the selection staying on its
+  row. No `complete` flag is kept: the question is cheap.
+* The level is not drawn (the positions index the text).
+* `draw_list` scrolls a list longer than its rows to keep the selected
+  row in the middle, as the contents pane does. It was needed because a
+  document's headings are all listed, not at most the rows. (The file
+  finder's question asks for `rows(height)` matches while the drawing
+  has `rows(height - 1)` rows, one fewer at some heights; the scrolling
+  keeps its selection visible too.)
+* Keys: `g t` (vi, emacs), `esc t` (less), label "find heading";
+  `docs/configuration.md`. The test `the_heading_kind_is_not_open_yet`
+  of `command_prompt.rs` is gone: every kind is open.
+* Tests: `tests/heading_finder.rs`, at 60x15 so that the list has 4
+  rows. The source-document test cannot hold the extraction back, so it
+  waits for the list to fill without a key; it does not prove that the
+  `sym.upgraded` path ran when the job was quicker than the first
+  question.
