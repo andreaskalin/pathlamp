@@ -146,17 +146,17 @@ losing my place.
       and starts nothing; a `search.tree` refusal (made to happen in
       the test by a `path` that does not exist, through the command)
       leaves the prompt open with the message on the status line.
-- [ ] While the job runs the status line says `searching: N files, M
+- [x] While the job runs the status line says `searching: N files, M
       matches` after a `search.progressed` is collected; after
       `search.finished` it says `3 matches in 2 files`; a search whose
       `result.capped` is true says `capped at N matches`; a cancelled
       one `search cancelled` (tested with the loop's turn after each
       event, as `reask_after_indexing.rs` waits).
-- [ ] `view.goto target=link direction=next` to the first match line
+- [x] `view.goto target=link direction=next` to the first match line
       and `view.follow` make the matched file current at its line and
       column; `nav.back` returns to `results:search.tree` with the top
       line and cursor it had.
-- [ ] After following the first of three matches, `view.goto
+- [x] After following the first of three matches, `view.goto
       target=result direction=next` makes the second match's file
       current at its line and column (`doc.info`, `view.info`), with
       `doc.info` never reporting the results document in between (a
@@ -164,13 +164,48 @@ losing my place.
       history gains exactly one entry); `direction=prev` goes back to
       the first; `count=2` skips one; `next` at the last match is 1002
       `view.no_result`.
-- [ ] `view.goto target=result direction=next` with no project search
+- [x] `view.goto target=result direction=next` with no project search
       run is 1002 `view.no_result`; with the results document open but
       no match followed it goes to the first match.
-- [ ] `keys.feed keys="g /"` (vi) dispatches `prompt.open
+- [x] `keys.feed keys="g /"` (vi) dispatches `prompt.open
       kind=project`; `keys.feed keys="g n"` dispatches `view.goto
       target=result direction=next`; `keys.lint` passes with the new
       labels, for all three profiles.
+
+## As built (2026-10-26)
+
+* **The prompt.** `prompt.open kind=project` (lead `*`) in
+  `prompt/search.rs`; `prompt.accept` runs `search.tree pattern=<line>`
+  and keeps the `prompt.accept` row's empty result: the handle is not
+  returned (the row says `—`; the job is in `job.list`, as the test
+  checks). A refused search cannot be made from the prompt's line
+  alone (the pattern is plain text and the root is never checked
+  without `path`), so the refusal is tested on a registry with a
+  stand-in `search.tree` that refuses with 1001
+  `search.root_not_found`.
+* **The status line.** `results.rs` subscribes to `search.*` when it is
+  registered (from `motion::register`), not in `Viewing::open`, so no
+  search is missed and no `listen` is needed: the job wakes the loop
+  for its own events. A project search's progress is told from a file
+  name search's by its `matches`. Counts of one are singular (`1 match
+  in 1 file`); a failed search says `search failed: <message>`. The
+  `searching` and `cancelled` messages are tested with events
+  published on the bus followed by a turn: a real search of three
+  files cannot be caught running.
+* **The step.** `view.goto target=result` answers with `nav.goto`'s
+  location (the view lays out the file only in the loop's next turn),
+  where the other targets answer `{top, line}`. `doc.links path=`
+  answers an open `results` document from the session (`doc.rs`). No
+  `nav.*` event exists on the bus today, so "no event of the list" is
+  checked with the history: one entry gained, right after the first
+  match's file.
+* **Keys.** As question 10. The vi key sheet now has 51 entries
+  against a budget of 48 (`help/sheet.rs`), so its last group,
+  Session, is cut from the first screen: eleven help tests fail (one
+  in `codeless/tests/run.rs`, six in `codeless-core/tests/help.rs`,
+  four in `codeless-tui/tests/help.rs`, among them the 80x24 and 80x26
+  fits and the 80x24 drawing). Raising the budget to 51 does not make
+  the sheet fit those screens again. Left for Andreas.
 
 ## Execution notes
 
