@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use codeless_ptytest::{Harness, Modes, Options, Size};
+use codeless_ptytest::{Harness, Modes, Options, Screen, Size};
 
 /// Generous, so a loaded CI machine does not fail a test; every wait
 /// ends as soon as its predicate holds.
@@ -136,4 +136,79 @@ fn by_default_the_alternate_screen_is_entered_and_left() {
     assert_eq!(bytes.matches("\x1b[?1049l").count(), 1, "{bytes:?}");
     assert_eq!(harness.modes().unwrap(), RESTORED);
     assert!(!harness.screen().contains("row-001"));
+}
+
+/// Whether the shell's prompt (`$`, or `#` for root, as in a CI
+/// container) is the last line with anything on it.
+fn prompt_last(screen: &Screen) -> bool {
+    screen
+        .rows()
+        .iter()
+        .rev()
+        .find(|row| !row.is_empty())
+        .is_some_and(|row| row.ends_with(['$', '#']))
+}
+
+/// Runs a command line in the shell.
+fn type_line(harness: &Harness, line: &str) {
+    harness.send_keys(&format!("{line}\r")).unwrap();
+}
+
+#[test]
+fn ctrl_z_with_dash_x_gives_the_terminal_back_in_place_and_fg_redraws_in_place() {
+    // An interactive shell with job control and without line editing,
+    // so that it changes no terminal mode of its own.
+    let harness = Harness::spawn(
+        Path::new("/bin/sh"),
+        &["+o", "emacs", "+o", "vi", "-i"],
+        SIZE,
+        options("xterm-256color"),
+    )
+    .unwrap();
+    harness.wait_for(prompt_last, TIMEOUT).unwrap();
+    type_line(
+        &harness,
+        &format!(
+            "'{}' --no-query -X '{}'",
+            codeless().display(),
+            document().display()
+        ),
+    );
+    harness
+        .wait_for(|s| s.contains("row-001"), TIMEOUT)
+        .unwrap();
+    harness.send_raw(&[0x1a]).unwrap();
+    harness
+        .wait_for(|s| s.contains("Stopped") && prompt_last(s), TIMEOUT)
+        .unwrap();
+    assert!(
+        !written(&harness).contains("1049"),
+        "{:?}",
+        written(&harness)
+    );
+    assert_eq!(harness.modes().unwrap(), RESTORED);
+    type_line(&harness, "fg");
+    harness
+        .wait_for(
+            |s| s.contains("row-001") && !s.contains("Stopped") && !s.contains("fg"),
+            TIMEOUT,
+        )
+        .unwrap();
+    assert_eq!(
+        harness.modes().unwrap(),
+        Modes {
+            raw: true,
+            alternate_screen: false,
+            cursor_visible: false,
+            bracketed_paste: true,
+        }
+    );
+    assert!(
+        !written(&harness).contains("1049"),
+        "{:?}",
+        written(&harness)
+    );
+    harness.send_keys("q").unwrap();
+    harness.wait_for(prompt_last, TIMEOUT).unwrap();
+    assert_eq!(harness.modes().unwrap(), RESTORED);
 }
