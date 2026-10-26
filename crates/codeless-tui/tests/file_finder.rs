@@ -536,6 +536,57 @@ fn a_refused_accept_keeps_its_message_while_the_walk_makes_no_progress() {
 }
 
 #[test]
+fn a_failed_open_leaves_the_command_prompt_as_it_was() {
+    let mut registry = codeless_core::command::Registry::new();
+    codeless_tui::register(&mut registry).unwrap();
+    registry
+        .register(
+            codeless_core::command::CommandSpec::new(
+                "search.files",
+                codeless_core::command::Layer::Primitive,
+                codeless_core::command::Stability::Unstable,
+                "Refuses: the root does not exist.",
+            ),
+            |_: Value| -> Result<Value, codeless_core::command::Error> {
+                Err(codeless_core::command::Error::not_found(
+                    "search.root_not_found",
+                    "cannot search `/nowhere`: No such file or directory",
+                ))
+            },
+        )
+        .unwrap();
+    registry
+        .state_mut::<codeless_tui::ViewState>()
+        .unwrap()
+        .attach(Size {
+            width: 60,
+            height: 6,
+        });
+    registry
+        .dispatch("prompt.open", json!({"kind": "command"}))
+        .unwrap();
+    registry
+        .dispatch("prompt.edit", json!({"action": "insert", "text": "goto"}))
+        .unwrap();
+    let refused = registry
+        .dispatch("prompt.open", json!({"kind": "files"}))
+        .unwrap_err();
+    assert_eq!(refused.kind(), "search.root_not_found");
+    let rows: Vec<String> = serde_json::from_value(
+        registry.dispatch("view.render", json!({})).unwrap()["lines"].clone(),
+    )
+    .unwrap();
+    assert_eq!(rows.last().unwrap().trim(), ":goto", "{rows:#?}");
+    let no_list = registry
+        .dispatch(
+            "prompt.edit",
+            json!({"action": "select", "direction": "next"}),
+        )
+        .unwrap_err();
+    assert_eq!(no_list.kind(), "prompt.no_list", "still a command prompt");
+}
+
+#[test]
 fn a_list_scored_by_a_job_shows_its_result_once_the_job_is_done() {
     // More paths than `search.files` scores on the loop: the answer to
     // each question is then a job's handle, and the finder keeps the
