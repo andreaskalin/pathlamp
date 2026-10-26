@@ -120,9 +120,9 @@ proptest! {
 
     #[test]
     fn every_link_resolves_to_a_line_and_a_sheet_key_points_at_its_entry(
-        contexts in prop::collection::vec(own(), 10),
+        contexts in prop::collection::vec(own(), Context::ALL.len()),
         labels in prop::collection::vec(command(), 1..5),
-        first in 0..10usize,
+        first in 0..Context::ALL.len(),
         columns in 1..5usize,
     ) {
         let names: Vec<&str> = Context::ALL.iter().map(|c| c.name()).collect();

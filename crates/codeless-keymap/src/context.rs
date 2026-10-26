@@ -18,6 +18,7 @@ pub enum Context {
     Dir,
     Results,
     Prompt,
+    Pick,
     Hints,
     Ask,
     Select,
@@ -27,12 +28,13 @@ pub enum Context {
 
 impl Context {
     /// Every context, in declaration order.
-    pub const ALL: [Context; 10] = [
+    pub const ALL: [Context; 11] = [
         Context::Document,
         Context::Toc,
         Context::Dir,
         Context::Results,
         Context::Prompt,
+        Context::Pick,
         Context::Hints,
         Context::Ask,
         Context::Select,
@@ -48,6 +50,7 @@ impl Context {
             Context::Dir => "dir",
             Context::Results => "results",
             Context::Prompt => "prompt",
+            Context::Pick => "pick",
             Context::Hints => "hints",
             Context::Ask => "ask",
             Context::Select => "select",
@@ -62,7 +65,8 @@ impl Context {
     /// column cursor changes lines with them); the others (free-text
     /// `prompt`, `hints`, `ask`, where a yes/no question is open and
     /// every key is its answer, and `document` itself) fall through
-    /// nowhere.
+    /// nowhere. `pick`, the finder's list on top of `prompt`, falls
+    /// through to `prompt`.
     /// Siblings are never searched.
     pub fn fallback(self) -> Option<Context> {
         match self {
@@ -72,6 +76,7 @@ impl Context {
             | Context::Select
             | Context::Help
             | Context::Cursor => Some(Context::Document),
+            Context::Pick => Some(Context::Prompt),
             _ => None,
         }
     }
@@ -114,7 +119,7 @@ impl FromStr for Context {
 /// fall-through chain without copying tries.
 #[derive(Debug, Clone, Default)]
 pub struct Keymap {
-    contexts: [Bindings; 10],
+    contexts: [Bindings; 11],
 }
 
 impl Keymap {

@@ -49,8 +49,8 @@ fn ask_is_a_context_by_name_listed_between_hints_and_select() {
     assert_eq!(
         names,
         [
-            "document", "toc", "dir", "results", "prompt", "hints", "ask", "select", "help",
-            "cursor"
+            "document", "toc", "dir", "results", "prompt", "pick", "hints", "ask", "select",
+            "help", "cursor"
         ]
     );
 }

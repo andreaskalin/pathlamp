@@ -32,6 +32,11 @@ document = [
     ["?", "prompt.open kind=search direction=backward"],
     ["n", "search.next"],
     ["N", "search.prev"],
+    ["g /", "prompt.open kind=project"],
+    ["g f", "prompt.open kind=files"],
+    ["g t", "prompt.open kind=headings"],
+    ["g n", "view.goto target=result direction=next"],
+    ["g p", "view.goto target=result direction=prev"],
     ["esc", "search.clear"],
     ["#", "config.toggle name=view.line_numbers"],
     ["f", "hints.show"],
@@ -192,6 +197,16 @@ prompt = [
 # base layer.
 help = [
     ["g ?", "nav.back"],
+]
+
+# The finder's candidate list, on top of the prompt while a finder with
+# one is open: `up` and `down` (and the chords) move the selection
+# instead of recalling history; every other key is the prompt's.
+pick = [
+    ["up", "prompt.edit action=select direction=prev"],
+    ["ctrl-p", "prompt.edit action=select direction=prev"],
+    ["down", "prompt.edit action=select direction=next"],
+    ["ctrl-n", "prompt.edit action=select direction=next"],
 ]
 
 # The yes/no question: its keys are in base.toml, but for `backspace`,

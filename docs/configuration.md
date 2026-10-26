@@ -53,8 +53,11 @@ the layer below stays. `CODELESS` has no flag for it.
 
 Your own key bindings go in the user file under `[keys.<context>]`, one
 `"key notation" = "command string"` entry each, over the key profile. The contexts are `document`, `toc`, `dir`, `results`,
-`prompt`, `hints`, `ask`, `select`, `help` and `cursor` (the cursor
-mode, see Selecting with the keyboard).
+`prompt`, `pick`, `hints`, `ask`, `select`, `help` and `cursor` (the
+cursor mode, see Selecting with the keyboard). `pick` is on top of
+`prompt` while a finder (files or headings) is open and falls through to it: it
+binds `up` and `down` (and `ctrl-p` and `ctrl-n`) to the selection in
+the list, where `prompt` binds them to the history.
 
 ```toml
 [keys.document]
@@ -104,7 +107,7 @@ without a modifier where there is one, the profile's before the base
 layer's. A key you bound to a command without a label is under `Other`.
 The sheet stands in as many columns as the width allows, one per 26
 columns and at most four, and is laid out again when the terminal is
-resized. With more than 45 rows it shows whole groups up to that and
+resized. With more than 53 entries it shows whole groups up to that and
 says that the rest is below; your own bindings are never left out. Each
 key on the sheet is a link: click it, or press `f` and its hint, to jump
 to its entry in the reference; `q` returns to the sheet.
@@ -122,6 +125,26 @@ While it is shown the keys resolve in the `help` context, which falls
 through to `document`: there the help key and `q` go back to where you
 were, so `q` quits only from outside the help. Bindings under
 `[keys.help]` apply in the help alone.
+
+A project search has keys of its own: `g /` in the vi and emacs
+profiles, `esc /` in the less profile, opens the project prompt (`*`),
+whose line is searched for in the project (`search.tree`), and `g n`
+and `g p` (`esc n` and `esc p`) open the next and the previous match
+without going back to the list of results.
+
+The file finder is `g f` in the vi and emacs profiles and `esc f` in
+the less profile (`prompt.open kind=files`): type a few characters of a
+file's name, the files of the project that hold them in order are
+listed above the prompt with the matched characters set apart,
+`up` and `down` move the selection, `enter` opens the selected file as
+a jump (`nav.back` returns) and `esc` leaves things as they were.
+
+The heading finder is `g t` in the vi and emacs profiles and `esc t` in
+the less profile (`prompt.open kind=headings`): the same prompt and
+list over the headings of the document you are reading (the
+definitions, in a source file), with the heading you are under
+selected. `enter` goes to the selected heading as a jump (`nav.back`
+returns) and `esc` leaves things as they were.
 
 ## The environment
 

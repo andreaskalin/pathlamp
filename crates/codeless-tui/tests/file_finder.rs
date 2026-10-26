@@ -1,0 +1,656 @@
+//! The file finder on the virtual client: `prompt.open kind=files`, the
+//! candidate list beneath the prompt, the selection, and what accept
+//! and abort do.
+//!
+//! The project is a throwaway tree with a `.git` directory:
+//! `docs/architecture.md`, `docs/command-api.md` and `src/main.rs`, the
+//! file the viewer shows first. Walks are waited for by their
+//! `search.finished` on the bus, turning the loop until it has come,
+//! never for a time.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver};
+
+use codeless_core::Session;
+use codeless_core::command::Event as Published;
+use codeless_layout::Glyphs;
+use codeless_term::{Caps, ColorDepth, Overrides, detect};
+use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
+use serde_json::{Value, json};
+
+const SIZE: Size = Size {
+    width: 60,
+    height: 12,
+};
+
+fn caps() -> Caps {
+    detect(
+        &|_| None,
+        &Overrides {
+            color: Some(ColorDepth::Rgb),
+            synchronized_output: Some(false),
+            ..Overrides::default()
+        },
+    )
+    .caps
+}
+
+fn project(files: &[(String, String)]) -> PathBuf {
+    static RUNS: AtomicUsize = AtomicUsize::new(0);
+    let root = std::env::temp_dir().join(format!(
+        "codeless-tui-file-finder-{}-{}",
+        std::process::id(),
+        RUNS.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    for (file, text) in files {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    std::fs::canonicalize(root).unwrap()
+}
+
+fn three() -> Vec<(String, String)> {
+    [
+        ("docs/architecture.md", "# Architecture\n"),
+        ("docs/command-api.md", "# Commands\n"),
+        ("src/main.rs", "fn main() {}\n"),
+    ]
+    .map(|(f, t)| (f.to_owned(), t.to_owned()))
+    .to_vec()
+}
+
+struct Fixture {
+    view: EventLoop,
+    root: PathBuf,
+    finished: Receiver<Published>,
+    progressed: Receiver<Published>,
+}
+
+/// A viewer on `src/main.rs` of a project made of `files`.
+fn viewing_files(files: &[(String, String)]) -> Fixture {
+    let root = project(files);
+    let session = Session::with_extensions(&[codeless_tui::register]);
+    let finished = session
+        .registry()
+        .bus()
+        .subscribe_in_process("search.finished");
+    let progressed = session
+        .registry()
+        .bus()
+        .subscribe_in_process("search.progressed");
+    let mut view = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
+    view.open(root.join("src/main.rs").to_str().unwrap(), Glyphs::Unicode)
+        .unwrap();
+    view.draw().unwrap();
+    Fixture {
+        view,
+        root,
+        finished,
+        progressed,
+    }
+}
+
+fn viewing() -> Fixture {
+    viewing_files(&three())
+}
+
+fn dispatch(view: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
+    let (reply, answer) = mpsc::channel();
+    view.sender()
+        .send(Event::Command {
+            method: method.into(),
+            params,
+            reply: Some(reply),
+        })
+        .unwrap();
+    loop {
+        view.turn().unwrap();
+        if let Ok(result) = answer.try_recv() {
+            return result.map_err(|error| serde_json::to_value(error).unwrap());
+        }
+    }
+}
+
+fn ok(view: &mut EventLoop, method: &str, params: Value) -> Value {
+    dispatch(view, method, params).unwrap_or_else(|e| panic!("{method}: {e}"))
+}
+
+fn screen(view: &mut EventLoop) -> Vec<String> {
+    let lines = ok(view, "view.render", json!({}))["lines"].clone();
+    serde_json::from_value(lines).unwrap()
+}
+
+fn current(view: &mut EventLoop) -> String {
+    ok(view, "doc.info", json!({}))["path"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn history_len(view: &mut EventLoop) -> usize {
+    ok(view, "nav.history", json!({}))["entries"]
+        .as_array()
+        .unwrap()
+        .len()
+}
+
+fn insert(view: &mut EventLoop, text: &str) {
+    ok(
+        view,
+        "prompt.edit",
+        json!({"action": "insert", "text": text}),
+    );
+}
+
+fn select(view: &mut EventLoop, direction: &str) -> Result<Value, Value> {
+    dispatch(
+        view,
+        "prompt.edit",
+        json!({"action": "select", "direction": direction}),
+    )
+}
+
+impl Fixture {
+    /// Turns the loop until a `search.finished` has been published,
+    /// then once more so that the client has taken it.
+    fn wait_finished(&mut self) {
+        loop {
+            if self.finished.try_recv().is_ok() {
+                break;
+            }
+            self.view.turn().unwrap();
+        }
+        ok(&mut self.view, "view.info", json!({}));
+    }
+
+    /// Opens the finder and waits for its walk.
+    fn open_finder(&mut self) {
+        ok(&mut self.view, "prompt.open", json!({"kind": "files"}));
+        self.wait_finished();
+    }
+
+    /// The list: the rows above the prompt row, top to bottom, as far
+    /// as they are candidates (rows of the document, the message and
+    /// the status line are not).
+    fn list(&mut self) -> Vec<String> {
+        let rows = screen(&mut self.view);
+        let prompt = rows.len() - 1;
+        rows[..prompt]
+            .iter()
+            .rev()
+            .map(|row| row.trim().to_owned())
+            .skip_while(|row| row.starts_with("walking: ") || row == "no file matches")
+            .take_while(|row| row.contains('/') || row.ends_with(".md") || row.ends_with(".rs"))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect()
+    }
+
+    /// What `search.files` answers for `pattern` now: the paths in order.
+    fn ranked(&mut self, pattern: &str) -> Vec<String> {
+        ok(
+            &mut self.view,
+            "search.files",
+            json!({"pattern": pattern, "path": self.root}),
+        )["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["path"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    fn absolute(&self, relative: &str) -> String {
+        self.root.join(relative).to_str().unwrap().to_owned()
+    }
+}
+
+// Opening, listing, narrowing.
+
+#[test]
+fn opening_lists_the_files_above_the_prompt_with_the_first_selected() {
+    let mut fixture = viewing();
+    fixture.open_finder();
+    let mut listed = fixture.list();
+    let first = listed[0].clone();
+    listed.sort();
+    assert_eq!(
+        listed,
+        ["docs/architecture.md", "docs/command-api.md", "src/main.rs"]
+    );
+    let all = fixture.ranked("");
+    assert_eq!(first, all[0], "the first row is the first match");
+    let info = ok(&mut fixture.view, "doc.info", json!({}));
+    assert_eq!(info["path"], fixture.absolute("src/main.rs"));
+}
+
+#[test]
+fn opening_starts_a_walk_with_refresh() {
+    let mut fixture = viewing();
+    ok(&mut fixture.view, "prompt.open", json!({"kind": "files"}));
+    let jobs = ok(&mut fixture.view, "job.list", json!({}));
+    let walks = jobs["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|job| job["command"] == "search.files")
+        .count();
+    assert_eq!(walks, 1, "{jobs}");
+    fixture.wait_finished();
+}
+
+#[test]
+fn typing_narrows_the_list_in_the_order_search_files_ranks() {
+    let mut fixture = viewing();
+    fixture.open_finder();
+    insert(&mut fixture.view, "arch");
+    assert_eq!(fixture.list(), ["docs/architecture.md"]);
+    let mut fixture = viewing();
+    fixture.open_finder();
+    insert(&mut fixture.view, "ma");
+    let ranked = fixture.ranked("ma");
+    assert!(ranked.len() >= 2, "{ranked:?}");
+    assert_eq!(fixture.list(), ranked);
+}
+
+// Drawing.
+
+/// For each list row: a mask, `R` where the cell is reversed and `.`
+/// where it is not, then `|` and the row's text.
+fn masks(fixture: &mut Fixture) -> Vec<String> {
+    let rows = screen(&mut fixture.view);
+    let message = usize::from(
+        rows[rows.len() - 2].starts_with(' ') && rows[rows.len() - 2].trim().starts_with("walking"),
+    );
+    let first = rows.len() - 1 - message - fixture.list().len();
+    (first..rows.len() - 1 - message)
+        .map(|y| {
+            let mask: String = (0..40u16)
+                .map(|x| {
+                    let style = fixture
+                        .view
+                        .front_end()
+                        .style_at(x, u16::try_from(y).unwrap())
+                        .unwrap();
+                    if style.reverse { 'R' } else { '.' }
+                })
+                .collect();
+            format!("{mask}|{}", rows[y].trim_end())
+        })
+        .collect()
+}
+
+#[test]
+fn the_matched_cells_are_set_apart_and_the_selected_row_is_reversed() {
+    let mut fixture = viewing();
+    fixture.open_finder();
+    insert(&mut fixture.view, "arch");
+    let rows = masks(&mut fixture);
+    assert_eq!(rows.len(), 1);
+    // The selected row is reversed, the matched cells the other way round.
+    let mask = rows[0].split('|').next().unwrap();
+    let text = rows[0].split('|').nth(1).unwrap();
+    let at = text.find("docs/architecture.md").unwrap();
+    let matched = [at + 5, at + 6, at + 7, at + 8];
+    for (x, c) in mask.chars().enumerate() {
+        let want = if matched.contains(&x) { '.' } else { 'R' };
+        assert_eq!(c, want, "column {x} of {rows:?}");
+    }
+    insta::assert_snapshot!("finder_arch_selected", rows.join("\n"));
+}
+
+#[test]
+fn in_a_row_that_is_not_selected_only_the_matched_cells_are_reversed() {
+    let mut fixture = viewing();
+    fixture.open_finder();
+    insert(&mut fixture.view, "ma");
+    let rows = masks(&mut fixture);
+    assert!(rows.len() >= 2, "{rows:?}");
+    let all = ok(
+        &mut fixture.view,
+        "search.files",
+        json!({"pattern": "ma", "path": fixture.root}),
+    );
+    let second = &all["matches"][1];
+    let positions: Vec<usize> = second["positions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| usize::try_from(p.as_u64().unwrap()).unwrap())
+        .collect();
+    let mask = rows[1].split('|').next().unwrap();
+    let text = rows[1].split('|').nth(1).unwrap();
+    let at = text.find(second["path"].as_str().unwrap()).unwrap();
+    for (x, c) in mask.chars().enumerate() {
+        let want = if positions.iter().any(|p| at + p == x) {
+            'R'
+        } else {
+            '.'
+        };
+        assert_eq!(c, want, "column {x} of {rows:?}");
+    }
+}
+
+#[test]
+fn a_control_character_in_a_path_is_drawn_replaced_with_the_positions_aligned() {
+    let mut files = three();
+    files.push(("odd\u{7}name.md".to_owned(), "# x\n".to_owned()));
+    let mut fixture = viewing_files(&files);
+    fixture.open_finder();
+    insert(&mut fixture.view, "oddn");
+    let rows = masks(&mut fixture);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let text = rows[0].split('|').nth(1).unwrap();
+    assert!(text.contains("odd\u{FFFD}name.md"), "{text:?}");
+    assert!(!text.contains('\u{7}'));
+    let mask = rows[0].split('|').next().unwrap();
+    let at = text.find("odd").unwrap();
+    // `o`, `d`, `d` and `n` are matched: the selected row's cells there
+    // are not reversed, the replaced character's is.
+    for (offset, want) in [(0, '.'), (1, '.'), (2, '.'), (3, 'R'), (4, '.'), (5, 'R')] {
+        assert_eq!(
+            mask.chars().nth(at + offset).unwrap(),
+            want,
+            "offset {offset} of {rows:?}"
+        );
+    }
+}
+
+// Selecting and accepting.
+
+#[test]
+fn select_next_then_accept_opens_the_second_and_pushes_history() {
+    let mut fixture = viewing();
+    fixture.open_finder();
+    let ranked = fixture.ranked("");
+    let before = history_len(&mut fixture.view);
+    ok(
+        &mut fixture.view,
+        "prompt.edit",
+        json!({"action": "select", "direction": "next"}),
+    );
+    ok(&mut fixture.view, "prompt.accept", json!({}));
+    assert_eq!(current(&mut fixture.view), fixture.absolute(&ranked[1]));
+    assert_eq!(history_len(&mut fixture.view), before + 1);
+    let shown = screen(&mut fixture.view);
+    assert!(
+        shown.iter().all(|row| !row.contains("walking")),
+        "{shown:?}"
+    );
+    let error = dispatch(&mut fixture.view, "prompt.accept", json!({})).unwrap_err();
+    assert_eq!(error["data"]["kind"], "prompt.not_open", "{error}");
+}
+
+#[test]
+fn select_stops_at_the_last_row_and_at_the_first() {
+    let mut fixture = viewing();
+    fixture.open_finder();
+    let ranked = fixture.ranked("");
+    for _ in 0..5 {
+        select(&mut fixture.view, "next").unwrap();
+    }
+    ok(&mut fixture.view, "prompt.accept", json!({}));
+    assert_eq!(
+        current(&mut fixture.view),
+        fixture.absolute(ranked.last().unwrap())
+    );
+    fixture.open_finder();
+    select(&mut fixture.view, "prev").unwrap();
+    ok(&mut fixture.view, "prompt.accept", json!({}));
+    assert_eq!(current(&mut fixture.view), fixture.absolute(&ranked[0]));
+}
+
+#[test]
+fn select_in_the_command_prompt_is_no_list() {
+    let mut fixture = viewing();
+    ok(&mut fixture.view, "prompt.open", json!({"kind": "command"}));
+    let error = select(&mut fixture.view, "next").unwrap_err();
+    assert_eq!(error["data"]["kind"], "prompt.no_list", "{error}");
+    assert_eq!(error["code"], 1002, "{error}");
+}
+
+#[test]
+fn editing_selects_the_first_again() {
+    let mut fixture = viewing();
+    fixture.open_finder();
+    select(&mut fixture.view, "next").unwrap();
+    insert(&mut fixture.view, "m");
+    let ranked = fixture.ranked("m");
+    ok(&mut fixture.view, "prompt.accept", json!({}));
+    assert_eq!(current(&mut fixture.view), fixture.absolute(&ranked[0]));
+}
+
+// Abort and the empty list.
+
+#[test]
+fn abort_leaves_the_document_and_the_view_as_they_were() {
+    let mut fixture = viewing();
+    let doc = ok(&mut fixture.view, "doc.info", json!({}));
+    let view = ok(&mut fixture.view, "view.info", json!({}));
+    let history = history_len(&mut fixture.view);
+    fixture.open_finder();
+    select(&mut fixture.view, "next").unwrap();
+    ok(&mut fixture.view, "prompt.abort", json!({}));
+    assert_eq!(ok(&mut fixture.view, "doc.info", json!({})), doc);
+    assert_eq!(ok(&mut fixture.view, "view.info", json!({})), view);
+    assert_eq!(history_len(&mut fixture.view), history);
+    let error = dispatch(&mut fixture.view, "prompt.accept", json!({})).unwrap_err();
+    assert_eq!(error["data"]["kind"], "prompt.not_open", "{error}");
+}
+
+#[test]
+fn accepting_a_line_that_matches_nothing_keeps_the_prompt_open() {
+    let mut fixture = viewing();
+    fixture.open_finder();
+    let doc = ok(&mut fixture.view, "doc.info", json!({}));
+    insert(&mut fixture.view, "zzzzq");
+    assert!(fixture.list().is_empty());
+    let _ = dispatch(&mut fixture.view, "prompt.accept", json!({}));
+    let rows = screen(&mut fixture.view);
+    assert!(
+        rows.iter().any(|row| row.contains("no file matches")),
+        "{rows:?}"
+    );
+    assert_eq!(ok(&mut fixture.view, "doc.info", json!({})), doc);
+    // The prompt is still open: it takes another edit and then aborts.
+    insert(&mut fixture.view, "x");
+    ok(&mut fixture.view, "prompt.abort", json!({}));
+}
+
+// A walk that is not done.
+
+#[test]
+fn the_list_grows_while_the_walk_runs_without_a_key() {
+    let files: Vec<(String, String)> = (0..1500)
+        .map(|n| (format!("many/file{n:04}.md"), "x\n".to_owned()))
+        .chain(three())
+        .collect();
+    let mut fixture = viewing_files(&files);
+    ok(&mut fixture.view, "prompt.open", json!({"kind": "files"}));
+    let mut seen = 0;
+    loop {
+        fixture.view.turn().unwrap();
+        while let Ok(event) = fixture.progressed.try_recv() {
+            seen += 1;
+            let reported = event.data["progress"]["files"].as_u64().unwrap_or(0);
+            ok(&mut fixture.view, "view.info", json!({}));
+            let rows = screen(&mut fixture.view);
+            assert!(
+                !fixture.list().is_empty(),
+                "no list after progress of {reported}: {rows:?}"
+            );
+            let walking = rows
+                .iter()
+                .find_map(|row| row.trim().strip_prefix("walking: "))
+                .map(|rest| rest.trim_end_matches(" files").parse::<u64>().unwrap());
+            if let Some(walking) = walking {
+                assert!(walking >= reported, "{walking} < {reported}");
+                assert!(walking > 0);
+            }
+        }
+        if fixture.finished.try_recv().is_ok() {
+            break;
+        }
+    }
+    assert!(seen >= 3, "progress events: {seen}");
+    ok(&mut fixture.view, "view.info", json!({}));
+    let rows = screen(&mut fixture.view);
+    assert!(rows.iter().all(|row| !row.contains("walking")), "{rows:?}");
+}
+
+#[test]
+fn a_refused_accept_keeps_its_message_while_the_walk_makes_no_progress() {
+    let files: Vec<(String, String)> = (0..1500)
+        .map(|n| (format!("many/file{n:04}.md"), "x\n".to_owned()))
+        .chain(three())
+        .collect();
+    let mut fixture = viewing_files(&files);
+    ok(&mut fixture.view, "prompt.open", json!({"kind": "files"}));
+    insert(&mut fixture.view, "zzzzq");
+    let refused = dispatch(&mut fixture.view, "prompt.accept", json!({}));
+    assert!(refused.is_err(), "nothing matches: {refused:?}");
+    // A turn in which the walk reported nothing new leaves the message.
+    let mut quiet = None;
+    for _ in 0..200 {
+        while fixture.progressed.try_recv().is_ok() {}
+        let rows = screen(&mut fixture.view);
+        if fixture.progressed.try_recv().is_err() && fixture.finished.try_recv().is_err() {
+            quiet = Some(rows);
+            break;
+        }
+        // Progress came: the walk's own words may replace the message,
+        // so say it again and look at the next turn.
+        let _ = dispatch(&mut fixture.view, "prompt.accept", json!({}));
+    }
+    if let Some(rows) = quiet {
+        assert!(
+            rows.iter().any(|row| row.contains("no file matches")),
+            "{rows:?}"
+        );
+    }
+}
+
+#[test]
+fn a_failed_open_leaves_the_command_prompt_as_it_was() {
+    let mut registry = codeless_core::command::Registry::new();
+    codeless_tui::register(&mut registry).unwrap();
+    registry
+        .register(
+            codeless_core::command::CommandSpec::new(
+                "search.files",
+                codeless_core::command::Layer::Primitive,
+                codeless_core::command::Stability::Unstable,
+                "Refuses: the root does not exist.",
+            ),
+            |_: Value| -> Result<Value, codeless_core::command::Error> {
+                Err(codeless_core::command::Error::not_found(
+                    "search.root_not_found",
+                    "cannot search `/nowhere`: No such file or directory",
+                ))
+            },
+        )
+        .unwrap();
+    registry
+        .state_mut::<codeless_tui::ViewState>()
+        .unwrap()
+        .attach(Size {
+            width: 60,
+            height: 6,
+        });
+    registry
+        .dispatch("prompt.open", json!({"kind": "command"}))
+        .unwrap();
+    registry
+        .dispatch("prompt.edit", json!({"action": "insert", "text": "goto"}))
+        .unwrap();
+    let refused = registry
+        .dispatch("prompt.open", json!({"kind": "files"}))
+        .unwrap_err();
+    assert_eq!(refused.kind(), "search.root_not_found");
+    let rows: Vec<String> = serde_json::from_value(
+        registry.dispatch("view.render", json!({})).unwrap()["lines"].clone(),
+    )
+    .unwrap();
+    assert_eq!(rows.last().unwrap().trim(), ":goto", "{rows:#?}");
+    let no_list = registry
+        .dispatch(
+            "prompt.edit",
+            json!({"action": "select", "direction": "next"}),
+        )
+        .unwrap_err();
+    assert_eq!(no_list.kind(), "prompt.no_list", "still a command prompt");
+}
+
+#[test]
+fn a_list_scored_by_a_job_shows_its_result_once_the_job_is_done() {
+    // More paths than `search.files` scores on the loop: the answer to
+    // each question is then a job's handle, and the finder keeps the
+    // list it has until the job has finished.
+    let files: Vec<(String, String)> = (0..2600)
+        .map(|n| (format!("many/file{n:04}.md"), "x\n".to_owned()))
+        .chain(three())
+        .collect();
+    let mut fixture = viewing_files(&files);
+    fixture.open_finder();
+    insert(&mut fixture.view, "arch");
+    while fixture.list() != ["docs/architecture.md"] {
+        fixture.view.turn().unwrap();
+    }
+    ok(&mut fixture.view, "prompt.accept", json!({}));
+    assert_eq!(
+        current(&mut fixture.view),
+        fixture.absolute("docs/architecture.md")
+    );
+}
+
+// Keys.
+
+fn feed(view: &mut EventLoop, keys: &str) -> Vec<String> {
+    let result = ok(view, "keys.feed", json!({"keys": keys}));
+    result["dispatched"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["command"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn g_f_opens_the_finder_and_up_and_down_select() {
+    let mut fixture = viewing();
+    assert_eq!(feed(&mut fixture.view, "g f"), ["prompt.open kind=files"]);
+    fixture.wait_finished();
+    assert_eq!(
+        feed(&mut fixture.view, "down"),
+        ["prompt.edit action=select direction=next"]
+    );
+    assert_eq!(
+        feed(&mut fixture.view, "up"),
+        ["prompt.edit action=select direction=prev"]
+    );
+    assert_eq!(feed(&mut fixture.view, "esc"), ["prompt.abort"]);
+}
+
+#[test]
+fn up_in_the_command_prompt_still_recalls_history() {
+    let mut fixture = viewing();
+    feed(&mut fixture.view, ":");
+    assert_eq!(
+        feed(&mut fixture.view, "up"),
+        ["prompt.edit action=history direction=back"]
+    );
+}
+
+#[test]
+fn keys_lint_is_clean() {
+    let mut fixture = viewing();
+    assert_eq!(
+        ok(&mut fixture.view, "keys.lint", json!({}))["errors"],
+        json!([])
+    );
+}

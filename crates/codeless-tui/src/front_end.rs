@@ -33,7 +33,8 @@
 //!   per revision, and laid out again, keeping the view, in the turn
 //!   that collects the detection job ([`crate::implicit`]).
 //! * A reload of the document shown is told in the status line
-//!   ([`crate::reload`]).
+//!   ([`crate::reload`]), and so is how a project search goes
+//!   ([`crate::results`]).
 //! * A mouse gesture is answered by [`crate::mouse`]: a click or a
 //!   wheel tick dispatches the commands it stands for at its cells,
 //!   and reports them as a key's.
@@ -134,6 +135,8 @@ impl FrontEnd for Client {
         crate::toc::refresh(session);
         crate::indexing::refresh(session);
         crate::search_marks::refresh(session);
+        crate::results::refresh(session);
+        crate::prompt::refresh(session);
         report_view(session);
         crate::breadcrumbs::refresh(session);
         crate::column::leave_unfocused(session);

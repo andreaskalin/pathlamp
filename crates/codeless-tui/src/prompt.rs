@@ -15,9 +15,9 @@
 //! (`method key=value ...`, as `codeless ctl` takes it) and runs it, a
 //! failure staying on the status line with the prompt open and the line
 //! as typed; `prompt.abort` closes the prompt and puts the view back.
-//! `prompt.open kind=search`, `find` and `filter` open the prompts of
-//! the [`search`] submodule, which hand the line to the core's search
-//! session or to the focused pane.
+//! `prompt.open kind=search`, `find`, `filter` and `project` open the
+//! prompts of the [`search`] submodule, which hand the line to the
+//! core's search session, to the focused pane or to a project search.
 //!
 //! While a prompt is open the `prompt` key context is on top of the
 //! stack ([`apply`], [`release`]) and the prompt is drawn on the last
@@ -39,6 +39,7 @@ use crate::status::{clean, ellipsis, text_width, truncate_left};
 use crate::style::cell_style;
 use crate::view::{Position, ViewState};
 
+mod finder;
 mod search;
 
 /// Which prompt is open, and so which history ring it recalls from.
@@ -53,6 +54,20 @@ pub enum PromptKind {
     Find,
     /// The `f` prompt of a pane: filters its list.
     Filter,
+    /// The prompt that starts a project search (`search.tree`).
+    Project,
+    /// The file finder: a list of files narrowed as the line is typed.
+    Files,
+    /// The heading finder: the headings of the current document,
+    /// narrowed as the line is typed.
+    Headings,
+}
+
+impl PromptKind {
+    /// Whether the prompt has a list of candidates to select from.
+    fn is_finder(self) -> bool {
+        matches!(self, Self::Files | Self::Headings)
+    }
 }
 
 /// The prompt line, its kill ring and the history rings.
@@ -81,10 +96,20 @@ pub struct PromptState {
     pane: Option<String>,
     /// The filter prompt's history.
     filters: Vec<String>,
+    /// The project prompt's history.
+    projects: Vec<String>,
+    /// The file finder's history.
+    finds: Vec<String>,
+    /// The heading finder's history.
+    headings: Vec<String>,
+    /// The file finder's list, selection and walk.
+    finder: finder::Finder,
     /// What the last `tab` found, when it found more than one.
     candidates: Vec<String>,
     /// Whether the `prompt` context is on the session's key stack.
     applied: bool,
+    /// Whether the `pick` context is on it, above `prompt`.
+    applied_pick: bool,
     /// Whether a search was accepted and the view has not caught up
     /// with its jump yet ([`crate::search_mode`]).
     searched: bool,
@@ -103,6 +128,9 @@ pub(crate) struct PromptLine {
     text: String,
     cursor: usize,
     candidates: Vec<String>,
+    /// The finder's list, and the row selected in it.
+    list: Vec<finder::Candidate>,
+    selected: usize,
 }
 
 impl PromptState {
@@ -113,6 +141,7 @@ impl PromptState {
         self.set_line(String::new());
         self.recall = None;
         self.draft.clear();
+        self.finder = finder::Finder::default();
     }
 
     /// Records `line` as the newest entry of the open prompt's history,
@@ -147,10 +176,15 @@ impl PromptState {
                 (PromptKind::Search, true) => "?",
                 (PromptKind::Search | PromptKind::Find, _) => "/",
                 (PromptKind::Filter, _) => "&",
+                (PromptKind::Project, _) => "*",
+                (PromptKind::Files, _) => ">",
+                (PromptKind::Headings, _) => "#",
             },
             text: self.text().to_owned(),
             cursor: self.cursor(),
             candidates: self.candidates.clone(),
+            list: self.finder.list.clone(),
+            selected: self.finder.selected,
         })
     }
 
@@ -179,6 +213,9 @@ impl PromptState {
             PromptKind::Command => &mut self.commands,
             PromptKind::Search | PromptKind::Find => &mut self.searches,
             PromptKind::Filter => &mut self.filters,
+            PromptKind::Project => &mut self.projects,
+            PromptKind::Files => &mut self.finds,
+            PromptKind::Headings => &mut self.headings,
         }
     }
 
@@ -256,13 +293,14 @@ enum Action {
     Transpose,
     History,
     Complete,
+    Select,
 }
 
 #[derive(Deserialize, JsonSchema)]
 enum Direction {
-    #[serde(rename = "forward")]
+    #[serde(rename = "forward", alias = "next")]
     Forward,
-    #[serde(rename = "back", alias = "backward")]
+    #[serde(rename = "back", alias = "backward", alias = "prev")]
     Back,
 }
 
@@ -288,6 +326,7 @@ struct EditResult {
 /// the commands that open, run and close the prompt.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(PromptState::default())?;
+    finder::register(registry)?;
     registry.register_with_context(
         CommandSpec::new(
             "prompt.open",
@@ -304,11 +343,28 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              none has focus): `filter` calls `pane.filter` as the line \
              changes, and `prompt.abort` clears the filter; `find` calls \
              `pane.find` on `prompt.accept`, and a find that matches \
-             nothing returns its error and leaves the prompt open. The \
+             nothing returns its error and leaves the prompt open. \
+             `project` starts a project search on `prompt.accept`: \
+             `search.tree` with the line as its `pattern` and nothing \
+             else, a refusal staying on the status line with the prompt \
+             open. The \
              `prompt` key context is active while a prompt is open. \
              Opening a prompt that is open starts its line again and keeps \
-             what was recorded. `files` and `headings` are not yet \
-             available (error 1004, prompt.kind_unsupported). `direction` \
+             what was recorded. `files` is the file finder: it records \
+             where the view is as `command` does, starts a fresh walk of \
+             the project (`search.files refresh=true`) and lists the files \
+             it finds beneath the prompt, a third of the screen's rows at \
+             most 10, narrowed by `search.files` as the line changes and \
+             growing while the walk runs; the first is selected, \
+             `prompt.edit action=select` moves the selection, `prompt.accept` \
+             goes to the selected file (`nav.goto`, a jump) and \
+             `prompt.abort` puts the view back. The `pick` key context is \
+             on top of `prompt` while it is open. `headings` is the \
+             heading finder: it works as `files` does, over the headings \
+             of the current document (`search.headings`, none for a \
+             document without any), the heading the reading position is \
+             under selected first, and `prompt.accept` goes to the \
+             selected heading's line (`nav.goto`, a jump). `direction` \
              is for `search` only (error 1005 otherwise).",
         ),
         |ctx: &mut Context<'_, PromptState>, p: OpenParams| {
@@ -317,12 +373,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 Kind::Search => PromptKind::Search,
                 Kind::Find => PromptKind::Find,
                 Kind::Filter => PromptKind::Filter,
-                Kind::Files | Kind::Headings => {
-                    return Err(Error::unavailable(
-                        "prompt.kind_unsupported",
-                        "only `command`, `search`, `find` and `filter` are available",
-                    ));
-                }
+                Kind::Project => PromptKind::Project,
+                Kind::Files => PromptKind::Files,
+                Kind::Headings => PromptKind::Headings,
             };
             if p.direction.is_some() && kind != PromptKind::Search {
                 return Err(Error::invalid_params(
@@ -330,23 +383,29 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     "`direction` is for `kind=search`",
                 ));
             }
+            if kind.is_finder() {
+                if ctx.state_mut().open && !keeps_origin(ctx.state_mut().kind) {
+                    search::abort(ctx);
+                }
+                record_origin(ctx);
+                if let Err(error) = finder::open(ctx, kind) {
+                    let prompt = ctx.state_mut();
+                    if !prompt.open {
+                        prompt.origin = None;
+                    }
+                    return Err(error);
+                }
+                return Ok(Empty {});
+            }
             if kind != PromptKind::Command {
                 let backward = matches!(p.direction, Some(Direction::Back));
                 search::open(ctx, kind, backward)?;
                 return Ok(Empty {});
             }
-            if ctx.state_mut().open && ctx.state_mut().kind != PromptKind::Command {
+            if ctx.state_mut().open && !keeps_origin(ctx.state_mut().kind) {
                 search::abort(ctx);
             }
-            if !ctx.state_mut().open {
-                let origin = Origin {
-                    index: history_index(ctx),
-                    position: ctx
-                        .other_state::<ViewState>()
-                        .and_then(|view| view.active().position()),
-                };
-                ctx.state_mut().origin = Some(origin);
-            }
+            record_origin(ctx);
             let prompt = ctx.state_mut();
             prompt.open(PromptKind::Command);
             prompt.candidates.clear();
@@ -366,18 +425,24 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              -32700) or a command that fails returns that error, shows its \
              message on the status line and leaves the prompt open with \
              the line as typed. The line joins the prompt's history when \
-             the command ran. Error 1002 (prompt.not_open) when no prompt \
-             is open.",
+             the command ran. The other kinds do what `prompt.open` says \
+             of them. A `project` prompt answers the handle of the \
+             `search.tree` job it started as `{job}`; the others answer \
+             nothing. Error 1002 (prompt.not_open) when no prompt is open.",
         ),
         |ctx: &mut Context<'_, PromptState>, _: NoParams| {
             let line = ctx.state_mut().open_line()?;
+            if ctx.state_mut().kind.is_finder() {
+                finder::accept(ctx)?;
+                return Ok(Accepted { job: None });
+            }
             if ctx.state_mut().kind != PromptKind::Command {
                 return search::accept(ctx, &line);
             }
             if line.trim().is_empty() {
                 ctx.state_mut().origin = None;
                 close(ctx);
-                return Ok(Empty {});
+                return Ok(Accepted { job: None });
             }
             let (method, params) = match parse_command_string(&line) {
                 Ok(parsed) => parsed,
@@ -391,7 +456,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let prompt = ctx.state_mut();
                     prompt.accept(&line);
                     mirror(ctx);
-                    Ok(Empty {})
+                    Ok(Accepted { job: None })
                 }
                 Err(error) => {
                     let prompt = ctx.state_mut();
@@ -415,7 +480,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |ctx: &mut Context<'_, PromptState>, _: NoParams| {
             ctx.state_mut().open_line()?;
-            if ctx.state_mut().kind != PromptKind::Command {
+            if !keeps_origin(ctx.state_mut().kind) {
                 search::abort(ctx);
                 return Ok(Empty {});
             }
@@ -455,7 +520,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              default, or forward to a newer one; replaces the line) and \
              `complete` (`prompt.complete` on the line and the cursor: \
              inserts what the candidates share beyond the word typed, and \
-             lists them below the prompt when there are several). \
+             lists them below the prompt when there are several) and \
+             `select` (`direction` `next`, the default, or `prev`: moves \
+             the selection of a finder's list one row, staying at the \
+             ends; error 1002, prompt.no_list, in a prompt with no list). \
              Movement and deletion are by grapheme and Unicode word. \
              Returns the `text` and the `cursor` in graphemes. Error 1005 \
              (invalid params) for an unknown action or direction, or an \
@@ -474,12 +542,14 @@ enum Kind {
     Find,
     Files,
     Headings,
+    Project,
 }
 
 #[derive(Deserialize, JsonSchema)]
 struct OpenParams {
     /// Which prompt: `command` is the `:` prompt, `search` the `/` and `?`
-    /// prompt, `find` and `filter` those of a pane.
+    /// prompt, `find` and `filter` those of a pane, `project` the one
+    /// that starts a project search.
     kind: Kind,
     /// For `search`: `forward` or `backward`.
     direction: Option<Direction>,
@@ -490,6 +560,15 @@ struct NoParams {}
 
 #[derive(Serialize, JsonSchema)]
 struct Empty {}
+
+/// What `prompt.accept` answers.
+#[derive(Serialize, JsonSchema)]
+struct Accepted {
+    /// For a `project` prompt: the handle of the `search.tree` job it
+    /// started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    job: Option<String>,
+}
 
 impl PromptState {
     /// The line, when the prompt is open; error 1002 when it is not.
@@ -513,11 +592,32 @@ fn history_index(ctx: &mut Context<'_, PromptState>) -> usize {
         .map_or(0, |index| usize::try_from(index).unwrap_or(0))
 }
 
+/// Whether a prompt of `kind` records where the view was and puts it
+/// back on `prompt.abort`: the command prompt and the finders.
+fn keeps_origin(kind: PromptKind) -> bool {
+    kind == PromptKind::Command || kind.is_finder()
+}
+
+/// Records where the view is, for `prompt.abort`, unless a prompt that
+/// keeps an origin is open already.
+fn record_origin(ctx: &mut Context<'_, PromptState>) {
+    if !ctx.state_mut().open {
+        let origin = Origin {
+            index: history_index(ctx),
+            position: ctx
+                .other_state::<ViewState>()
+                .and_then(|view| view.active().position()),
+        };
+        ctx.state_mut().origin = Some(origin);
+    }
+}
+
 /// Closes the prompt: nothing is drawn of it and its key context goes.
 fn close(ctx: &mut Context<'_, PromptState>) {
     let prompt = ctx.state_mut();
     prompt.open = false;
     prompt.candidates.clear();
+    prompt.finder = finder::Finder::default();
     mirror(ctx);
 }
 
@@ -545,7 +645,9 @@ fn edit(ctx: &mut Context<'_, PromptState>, p: EditParams) -> Result<EditResult,
         Some(Direction::Back) => false,
         None => default,
     };
-    if matches!(p.action, Action::Complete) {
+    if matches!(p.action, Action::Select) {
+        finder::select(ctx, p.direction.as_ref())?;
+    } else if matches!(p.action, Action::Complete) {
         complete(ctx)?;
     } else {
         let prompt = ctx.state_mut();
@@ -587,7 +689,7 @@ fn edit(ctx: &mut Context<'_, PromptState>, p: EditParams) -> Result<EditResult,
             Action::Yank => prompt.handle(InputRequest::Yank),
             Action::Transpose => prompt.transpose(),
             Action::History => prompt.recall(!forward(false)),
-            Action::Complete => unreachable!("handled above"),
+            Action::Complete | Action::Select => unreachable!("handled above"),
         }
     }
     search::sync(ctx);
@@ -624,6 +726,12 @@ fn complete(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
     Ok(())
 }
 
+/// Takes the events of a finder's walk and asks again, so that its list
+/// grows as the walk goes on.
+pub(crate) fn refresh(session: &mut Session) {
+    finder::refresh(session);
+}
+
 /// Whether a prompt is open.
 pub(crate) fn is_open(session: &mut Session) -> bool {
     session
@@ -652,7 +760,7 @@ pub(crate) fn reanchor_origin(session: &mut Session) {
         .and_then(|view| view.active().position());
     if let Some(origin) = session
         .state_mut::<PromptState>()
-        .filter(|prompt| prompt.open && prompt.kind == PromptKind::Command)
+        .filter(|prompt| prompt.open && keeps_origin(prompt.kind))
         .and_then(|prompt| prompt.origin.as_mut())
     {
         origin.position = position;
@@ -668,31 +776,53 @@ pub(crate) fn take_searched(session: &mut Session) -> bool {
 
 /// Puts the `prompt` context on top of the key stack while a prompt is
 /// open, and takes it off when it is not: the last of the layers, so it
-/// is above the panes' and the hints'.
+/// is above the panes' and the hints'. A prompt with a list of
+/// candidates (the file finder) has the `pick` context above it.
 pub(crate) fn apply(session: &mut Session) {
     let Some(prompt) = session.state_mut::<PromptState>() else {
         return;
     };
     let wanted = prompt.open;
-    if wanted == prompt.applied {
+    let pick = prompt.open && prompt.kind.is_finder();
+    if wanted == prompt.applied && pick == prompt.applied_pick {
         return;
     }
+    let (had, had_pick) = (prompt.applied, prompt.applied_pick);
     prompt.applied = wanted;
+    prompt.applied_pick = pick;
     let contexts = session.key_contexts_mut();
+    if had_pick {
+        contexts.pop();
+    }
+    if had {
+        contexts.pop();
+    }
     if wanted {
         contexts.push("prompt".parse().expect("`prompt` is a key context"));
-    } else {
-        contexts.pop();
+    }
+    if pick {
+        contexts.push("pick".parse().expect("`pick` is a key context"));
     }
 }
 
-/// Takes the `prompt` context off the key stack for a moment, so that
-/// the layers under it can sync; [`apply`] puts it back.
+/// Takes the `prompt` context, and the `pick` above it, off the key
+/// stack for a moment, so that the layers under them can sync;
+/// [`apply`] puts them back.
 pub(crate) fn release(session: &mut Session) {
-    if let Some(prompt) = session.state_mut::<PromptState>()
-        && std::mem::take(&mut prompt.applied)
-    {
-        session.key_contexts_mut().pop();
+    let Some(prompt) = session.state_mut::<PromptState>() else {
+        return;
+    };
+    let had = std::mem::take(&mut prompt.applied);
+    let had_pick = std::mem::take(&mut prompt.applied_pick);
+    if !had && !had_pick {
+        return;
+    }
+    let contexts = session.key_contexts_mut();
+    if had_pick {
+        contexts.pop();
+    }
+    if had {
+        contexts.pop();
     }
 }
 
@@ -754,6 +884,72 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     }
     for row in candidate_rows(&prompt.candidates, width.saturating_sub(2)) {
         over(buffer, &row);
+    }
+    draw_list(view, buffer, above);
+}
+
+/// Draws the finder's list in the rows above `below`, best first from
+/// the top, as many as fit: the selected row in the status line's style,
+/// the matched characters of each set apart by turning the reverse
+/// attribute the other way round from the row's.
+fn draw_list(view: &ViewState, buffer: &mut Buffer, below: u16) {
+    let Some(prompt) = &view.prompt else { return };
+    let width = usize::from(buffer.area.width);
+    let shown = prompt
+        .list
+        .len()
+        .min(finder::rows(buffer.area.height))
+        .min(usize::from(below));
+    // A list longer than its rows is scrolled to keep the selected row
+    // in the middle, as the contents pane is.
+    let first = prompt
+        .selected
+        .saturating_sub(shown / 2)
+        .min(prompt.list.len() - shown);
+    let selected = cell_style(&view.theme.resolve("status"));
+    let plain = ratatui::style::Style::default();
+    for (n, candidate) in prompt.list.iter().skip(first).take(shown).enumerate() {
+        let Some(y) = below.checked_sub(u16::try_from(shown - n).unwrap_or(u16::MAX)) else {
+            continue;
+        };
+        let row = if first + n == prompt.selected {
+            selected
+        } else {
+            plain
+        };
+        buffer.set_string(0, y, " ".repeat(width), row);
+        let mark = if row
+            .add_modifier
+            .contains(ratatui::style::Modifier::REVERSED)
+        {
+            row.remove_modifier(ratatui::style::Modifier::REVERSED)
+        } else {
+            row.add_modifier(ratatui::style::Modifier::REVERSED)
+        };
+        let mut room = width.saturating_sub(2);
+        let cut = text_width(&clean(&candidate.text)) > room;
+        if cut {
+            room = room.saturating_sub(text_width(ellipsis(view.glyphs)));
+        }
+        let mut x = 1;
+        for (at, c) in clean(&candidate.text).chars().enumerate() {
+            let w = text_width(&c.to_string());
+            if x - 1 + w > room {
+                break;
+            }
+            let style = if candidate.positions.contains(&at) {
+                mark
+            } else {
+                row
+            };
+            if let Ok(column) = u16::try_from(x) {
+                buffer.set_string(column, y, c.to_string(), style);
+            }
+            x += w;
+        }
+        if cut && let Ok(column) = u16::try_from(x) {
+            buffer.set_string(column, y, ellipsis(view.glyphs), row);
+        }
     }
 }
 

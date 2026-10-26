@@ -1,5 +1,5 @@
 //! The prompts that are not the command line: `search` (`/` and `?`),
-//! and `find` and `filter` of a pane.
+//! `find` and `filter` of a pane, and `project`.
 //!
 //! * `search` runs a search session of the core. Opening starts it
 //!   (`search.start`, after telling the session where the view is, so
@@ -12,15 +12,19 @@
 //!   `pane.find` when it is accepted: a find that stepped on every
 //!   keystroke would run away from the entry the reader is typing
 //!   towards.
+//! * `project` starts a project search, `search.tree` with the line as
+//!   its pattern and the defaults, when it is accepted; nothing moves
+//!   before, so there is nothing to put back.
 
 use codeless_core::command::{Context, Error};
 use serde_json::json;
 
-use super::{Empty, PromptKind, PromptState, close, mirror, refused};
+use super::{Accepted, PromptKind, PromptState, close, mirror, refused};
 use crate::pane::target;
 use crate::view::ViewState;
 
-/// Opens a `search`, `find` or `filter` prompt; the line starts empty.
+/// Opens a `search`, `find`, `filter` or `project` prompt; the line
+/// starts empty.
 /// A search prompt that is open and looks the same way starts its line
 /// again and keeps the session; any other open search is ended first.
 pub(super) fn open(
@@ -82,6 +86,10 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error
 
 /// Hands a changed line to the open prompt's session or pane.
 pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
+    if ctx.state_mut().kind.is_finder() {
+        super::finder::sync(ctx);
+        return;
+    }
     let prompt = ctx.state_mut();
     if !prompt.open || prompt.text() == prompt.applied_text {
         return;
@@ -99,18 +107,25 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
     };
 }
 
-/// `prompt.accept` of one of these prompts, whose line is `line`.
-pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Empty, Error> {
+/// `prompt.accept` of one of these prompts, whose line is `line`. A
+/// project prompt answers the job of its search (P75).
+pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Accepted, Error> {
     let kind = ctx.state_mut().kind;
+    let mut job = None;
     if !line.is_empty() {
         let pane = ctx.state_mut().pane.clone();
         let done = match kind {
             PromptKind::Search => ctx.dispatch("search.accept", json!({})),
             PromptKind::Find => ctx.dispatch("pane.find", json!({ "text": line, "name": pane })),
+            PromptKind::Project => ctx.dispatch("search.tree", json!({ "pattern": line })),
             _ => Ok(json!({})),
         };
-        if let Err(error) = done {
-            return Err(refused(ctx, error));
+        match done {
+            Ok(started) if kind == PromptKind::Project => {
+                job = started["job"].as_str().map(str::to_owned);
+            }
+            Ok(_) => {}
+            Err(error) => return Err(refused(ctx, error)),
         }
         ctx.state_mut().accept(line);
         if kind == PromptKind::Search {
@@ -121,7 +136,7 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<E
     }
     ctx.state_mut().origin = None;
     close(ctx);
-    Ok(Empty {})
+    Ok(Accepted { job })
 }
 
 /// `prompt.abort` of one of these prompts.

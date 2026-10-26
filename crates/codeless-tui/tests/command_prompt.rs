@@ -238,13 +238,6 @@ fn view_dir(view: &mut EventLoop) -> PathBuf {
         .to_owned()
 }
 
-#[test]
-fn the_file_and_heading_kinds_are_not_open_yet() {
-    let mut view = viewing();
-    let error = dispatch(&mut view, "prompt.open", json!({"kind": "files"})).unwrap_err();
-    assert_eq!(error["code"], 1004);
-}
-
 /// The last row of the screen.
 fn last_row(view: &mut EventLoop) -> String {
     screen(view).pop().unwrap()

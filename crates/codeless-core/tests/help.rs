@@ -220,8 +220,8 @@ fn the_help_is_markdown_with_a_heading_per_context_document_first() {
     assert_eq!(
         headings[1..],
         [
-            "document", "toc", "dir", "results", "prompt", "hints", "ask", "select", "help",
-            "cursor"
+            "document", "toc", "dir", "results", "prompt", "pick", "hints", "ask", "select",
+            "help", "cursor"
         ]
     );
     let blocks = call(&mut session, "doc.blocks", json!({}))["blocks"].clone();
@@ -255,8 +255,8 @@ fn the_requested_context_comes_first_then_the_others() {
     assert_eq!(
         headings(&mut session)[1..],
         [
-            "toc", "document", "dir", "results", "prompt", "hints", "ask", "select", "help",
-            "cursor"
+            "toc", "document", "dir", "results", "prompt", "pick", "hints", "ask", "select",
+            "help", "cursor"
         ]
     );
 }
@@ -465,7 +465,7 @@ fn control_characters_of_a_user_binding_never_reach_the_help_text() {
     );
     assert_eq!(
         headings(&mut session).len(),
-        11,
+        codeless_keymap::Context::ALL.len() + 1,
         "a newline in a command string starts no block"
     );
 }
@@ -641,15 +641,15 @@ fn the_vi_document_sheet_keeps_every_group_and_ends_view_with_mouse_then_record_
 }
 
 #[test]
-fn three_columns_of_the_vi_document_keys_are_twenty_one_lines() {
-    // Header, divider and 20 rows: two more than the 22 document rows
-    // of an 80x24 screen hold under the title line and a blank row,
-    // since go to definition and references (a provisional ruling, for
-    // Andreas).
+fn three_columns_of_the_vi_document_keys_are_twenty_three_lines() {
+    // Header, divider and 21 rows: the 53 entries and 7 group titles
+    // of the vi document keys in three columns. That is more than the
+    // 22 document rows of an 80x24 screen hold under the title line and
+    // a blank row; P56 and P74 allow it.
     let mut session = Session::new();
     call(&mut session, "help.open", json!({"columns": 3}));
     let lines = text(&mut session);
-    assert_eq!(lines.lines().filter(|l| l.starts_with('|')).count(), 22);
+    assert_eq!(lines.lines().filter(|l| l.starts_with('|')).count(), 23);
 }
 
 #[test]

@@ -5,9 +5,10 @@
 # aliases. `ctrl-n`, `ctrl-p`, `alt-n` and `alt-p` are only aliases, since
 # zellij claims them. `ctrl-s` is not bound, `ctrl-space` only in the
 # cursor mode as an alias of `space`, and no binding starts with
-# `ctrl-c` or `ctrl-h`. A bare `g` is not bound:
-# `G` goes to the last line, or to line N with a count. In a pane
-# (`toc`, `dir`, `results`), `f` and `/` open the filter and find
+# `ctrl-c` or `ctrl-h`. A bare `g` is not bound, only the sequences
+# `g /`, `g n`, `g p`, `g f` and `g t` of a project search and the
+# finders: `G` goes to the last line, or to line N with a count. In a
+# pane (`toc`, `dir`, `results`), `f` and `/` open the filter and find
 # prompts; the rest falls through to `document`. `ctrl-z` has no bare
 # key: the command prompt (`:`) is its unmodified path.
 
@@ -47,6 +48,11 @@ document = [
     ["?", "prompt.open kind=search direction=backward"],
     ["n", "search.next"],
     ["N", "search.prev"],
+    ["g /", "prompt.open kind=project"],
+    ["g f", "prompt.open kind=files"],
+    ["g t", "prompt.open kind=headings"],
+    ["g n", "view.goto target=result direction=next"],
+    ["g p", "view.goto target=result direction=prev"],
     ["esc", "search.clear"],
     ["#", "config.toggle name=view.line_numbers"],
     ["o", "hints.show"],
@@ -214,6 +220,16 @@ prompt = [
     ["ctrl-p", "prompt.edit action=history direction=back"],
     ["down", "prompt.edit action=history direction=forward"],
     ["ctrl-n", "prompt.edit action=history direction=forward"],
+]
+
+# The finder's candidate list, on top of the prompt while a finder with
+# one is open: `up` and `down` (and the chords) move the selection
+# instead of recalling history; every other key is the prompt's.
+pick = [
+    ["up", "prompt.edit action=select direction=prev"],
+    ["ctrl-p", "prompt.edit action=select direction=prev"],
+    ["down", "prompt.edit action=select direction=next"],
+    ["ctrl-n", "prompt.edit action=select direction=next"],
 ]
 
 # The yes/no question: its keys are in base.toml, but for `backspace`,
