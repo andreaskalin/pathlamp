@@ -37,6 +37,8 @@
 //! * [`prompt`]: the prompt's line, and `prompt.edit` that edits it.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
 //! * `resize`: `view.resize`, the virtual client's size.
+//! * `results`: the results of a project search: the status line while
+//!   it runs.
 //! * [`screen`]: a rendered screen, the cells and the link of each.
 //! * `style`: theme styles into ratatui cell styles and back.
 //! * [`front_end`]: the clients plugged into the core's main loop
@@ -72,6 +74,7 @@ mod record;
 mod redraw;
 mod reload;
 mod resize;
+mod results;
 pub mod screen;
 mod search_marks;
 mod search_mode;

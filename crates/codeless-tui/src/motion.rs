@@ -197,8 +197,10 @@ struct MotionResult {
     line: usize,
 }
 
-/// Registers `view.scroll` and `view.goto`.
+/// Registers `view.scroll` and `view.goto`, and the bookkeeping of
+/// project searches that `view.goto target=result` steps through.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    crate::results::register(registry)?;
     registry.register_with_state(
         CommandSpec::new(
             "view.scroll",
