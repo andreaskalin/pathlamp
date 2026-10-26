@@ -101,7 +101,7 @@ No session. Each takes `path`.
 | `doc.blocks` | `path` | `blocks[]` | markdown 1, parse-command |
 | `doc.text` | `path`, `range?` (whole file when absent) | `text`, sanitised | core 1, run-cli |
 | `doc.outline` | `path?` | `headings[]`: `level`, `slug`, `text`, `location`, and for a `source` document `kind`; `complete` (false while a `source` document's symbols are still being extracted, P50) | markdown 1, outline; code 2, source-outline |
-| `doc.links` | `path?`, `check=false`, `range?` | `links[]`: `id`, `kind`, `target`, `broken?`; `complete` (false while the document's `doc.implicit_links` job runs or has not been collected; implicit links come when it ends, P57) | markdown 1, links; nav 4 |
+| `doc.links` | `path?`, `check=false`, `range?` | `links[]`: `id`, `kind`, `target`, `broken?`; `complete` (false while the document's `doc.implicit_links` job runs or has not been collected; implicit links come when it ends, P57); `path=` of an open `results` document (its id, as `results:search.tree`) answers from the session | markdown 1, links; nav 4; tui 7, results-view |
 | `text.search` | `path`, `pattern`, `mode=plain\|regex`, `case=smart\|sensitive\|insensitive`, `word=false` | `ranges[]` | search 1, matcher |
 | `text.fuzzy` | `pattern`, `candidates[]` | `matches[] {index, score, positions}`, best first, ties in input order; smart case; an empty pattern gives every candidate with score 0 | search 3, fuzzy-matcher |
 | `fs.list` | `path`, `hidden=false`, `ignore=false`, `sort?` | `entries[]` | nav 3, listing |
@@ -199,7 +199,7 @@ document, wherever the client draws it (P29).
 | Command | Parameters | Result | Owner |
 |---|---|---|---|
 | `view.scroll` | `unit=line\|half_page\|page`, `count=1` | top line | tui 1, motions |
-| `view.goto` | `target`, `direction?`, `value?`, `count=1` | the position | tui 1, motions |
+| `view.goto` | `target`, `direction?`, `value?`, `count=1` | the position; for `target=result` (a jump to the next or previous match of the project search, through `nav.goto`) the location, error 1002 `view.no_result` | tui 1, motions; tui 7, results-view |
 | `view.follow` | — | the location; with no focused link, a directory document enters the entry under the cursor and a `results` document follows the first link on the cursor line (P72); error 1002 if no link is focused and there is none to fall back to | tui 2, link-focus; tui 7, results-enter |
 | `view.cursor` | `line?`, `col?` | the cursor line; with the column cursor on also `col` and `offset`. `col` (from 1, in characters of the source line) places the column cursor and turns it on; a place that is not drawn is the nearest drawn one | tui 1, cursor-line; tui 11, column-cursor |
 | `view.column` | `enabled?` | `{enabled}`, and `line`, `col`, `offset` when on. Omitted: toggles. Turned on, the column cursor stands on the first character drawn of the cursor line, or, where search marks are shown and one starts on that line, on the first of them; turned off, a selection is cleared as by `sel.clear` | tui 11, column-cursor |
