@@ -253,7 +253,20 @@ Updated 2026-09-29, end of the phase-1 implementation session.
   and as built `doc.links path=` of a results document and `view.goto
   target=result` giving a location.
 * **Milestone ends:** release 1 mutants clean (6 survivors all caught
-  with `--test-workspace`); tui 7 and search 3 mutants running. All
+  with `--test-workspace`). tui 7 mutants (206, five hours, evening):
+  28 missed, 32 timeouts (mutants that make a test wait forever, such
+  as `draw_list` made empty; caught in effect); the missed ones are in
+  `prompt.rs`'s `draw_list` (row arithmetic), `results.rs`'s `step`
+  bounds, `finder.rs` (`rows`, `reading`, `announce`, `tell`, `news`,
+  `refresh`), `link.rs`'s `follow_cursor_line`, `view.rs`'s
+  `results_current`, one in `doc.rs`. search 3 mutants (275): 22
+  missed, most in `fuzzy.rs`'s `Matcher::score` arithmetic (some may
+  be equivalent), four in `search_files.rs`'s `Batch`, one in
+  `search_headings.rs`; a `--test-workspace` rerun of them was started
+  at 19:00. The lists and diffs are kept in the untracked folder
+  (`mutants-2026-10-26`). **Tomorrow:** rerun the tui survivors with
+  `--test-workspace` (daytime), then a story-free test pass (sonnet)
+  for the real gaps, then the tick waits on the demos. All
   three then wait for Andreas's demos only (release 1: the header's
   three lines and `-X`; tui 7: `g /`, `g n`, `g f`, `g t`; search 3:
   the finders).
