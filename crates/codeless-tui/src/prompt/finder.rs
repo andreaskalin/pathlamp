@@ -1,4 +1,4 @@
-//! The file finder: `prompt.open kind=files`.
+//! The finders: `prompt.open kind=files` and `kind=headings`.
 //!
 //! The finder is the command prompt's machinery with a candidate list
 //! beneath the line. Opening dispatches `search.files` with `refresh`
@@ -20,9 +20,16 @@
 //!
 //! The selection is a row of the list ([`select`]); `prompt.accept`
 //! goes to the selected file with `nav.goto`, a jump with a history
-//! entry. A kind of finder that lists something else, the headings of
-//! the document, joins here with its own question and its own
-//! candidates.
+//! entry.
+//!
+//! The heading finder asks `search.headings` instead, with the line as
+//! the pattern, and lists the headings of the current document: all of
+//! them in document order for the empty line, with the one the reading
+//! position is under selected, else the best match first. It starts no
+//! job; a `source` document whose definitions are still being extracted
+//! answers `complete: false`, and the finder asks again on the
+//! `sym.upgraded` that follows. `prompt.accept` goes to the line of the
+//! selected heading with `nav.goto`, in the current document.
 
 use std::sync::mpsc::Receiver;
 
@@ -33,12 +40,15 @@ use serde_json::{Value, json};
 use super::{Direction, Empty, PromptKind, PromptState, close, mirror, refused};
 use crate::view::ViewState;
 
-/// A listed file: its path relative to the walked root and the indices
-/// of the characters of it that matched the line.
+/// A listed file or heading: its path relative to the walked root, or
+/// the text of the heading, and the indices of the characters of it that
+/// matched the line.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Candidate {
     pub(crate) text: String,
     pub(crate) positions: Vec<usize>,
+    /// For a heading: its source line, from 1.
+    line: usize,
 }
 
 /// What the open finder holds.
@@ -46,7 +56,8 @@ pub(crate) struct Candidate {
 pub(crate) struct Finder {
     /// The list, best first.
     pub(crate) list: Vec<Candidate>,
-    /// The directory the paths of the list are relative to.
+    /// The directory the paths of the list are relative to; for the
+    /// headings, the path of the document.
     root: String,
     /// The row selected.
     pub(crate) selected: usize,
@@ -64,10 +75,17 @@ pub(crate) struct Finder {
 /// missed.
 pub(crate) struct Events(Receiver<Published>);
 
-/// Registers the slot that listens for the walk's events.
+/// The `sym.upgraded` events, for a heading finder that waits for the
+/// definitions of a source document.
+pub(crate) struct Upgrades(Receiver<Published>);
+
+/// Registers the slots that listen for the walk's events and for the
+/// symbols of a source document.
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     let events = registry.bus().subscribe_in_process("search.*");
-    registry.insert_state(Events(events))
+    registry.insert_state(Events(events))?;
+    let upgrades = registry.bus().subscribe_in_process("sym.upgraded");
+    registry.insert_state(Upgrades(upgrades))
 }
 
 /// How many rows the list has on a screen of `height` rows: a third of
@@ -98,6 +116,7 @@ fn answer(found: &Value) -> Answer {
                 .flatten()
                 .filter_map(|p| usize::try_from(p.as_u64()?).ok())
                 .collect(),
+            line: 0,
         })
         .collect();
     Answer {
@@ -109,7 +128,56 @@ fn answer(found: &Value) -> Answer {
     }
 }
 
+/// The answer of `search.headings`: the list, in the order asked for,
+/// and the path of the document.
+fn headings_answer(found: &Value) -> (Vec<Candidate>, String) {
+    let headings = found["headings"].as_array().into_iter().flatten();
+    let list: Vec<Candidate> = headings
+        .map(|h| Candidate {
+            text: h["text"].as_str().unwrap_or_default().to_owned(),
+            positions: h["positions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|p| usize::try_from(p.as_u64()?).ok())
+                .collect(),
+            line: h["location"]["pos"]["line"]
+                .as_u64()
+                .and_then(|line| usize::try_from(line).ok())
+                .unwrap_or(1),
+        })
+        .collect();
+    let path = found["headings"][0]["location"]["path"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    (list, path)
+}
+
 impl Finder {
+    /// Takes the answer of `search.headings`. With `under`, the source
+    /// line the reading position is on, the heading it is under is
+    /// selected; else `first` selects the first row, and a selection
+    /// kept stays on its row.
+    fn take_headings(&mut self, found: &Value, first: bool, under: Option<usize>) {
+        let (list, path) = headings_answer(found);
+        if !list.is_empty() {
+            self.root = path;
+        }
+        self.complete = true;
+        self.list = list;
+        if let Some(line) = under {
+            self.selected = self
+                .list
+                .iter()
+                .rposition(|heading| heading.line <= line)
+                .unwrap_or(0);
+        } else if first {
+            self.selected = 0;
+        }
+        self.selected = self.selected.min(self.list.len().saturating_sub(1));
+    }
+
     /// Takes the answer to a question. `fresh` is the answer to the
     /// question that started the walk, whose job is the walk's; `first`
     /// selects the first row again.
@@ -157,13 +225,34 @@ fn height(ctx: &mut Context<'_, PromptState>) -> Option<u16> {
         .map(|size| size.height)
 }
 
-/// Opens the finder: the line starts empty and the walk starts afresh.
-/// The caller has recorded the origin.
-pub(super) fn open(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
+/// The source line the reading position is on, while the line of a
+/// heading finder is empty: the heading it is under is the one to
+/// select.
+fn reading(ctx: &mut Context<'_, PromptState>) -> Option<usize> {
+    if !ctx.state_mut().text().is_empty() {
+        return None;
+    }
+    ctx.other_state::<ViewState>()
+        .and_then(|view| view.active().position())
+        .map(|position| position.line)
+}
+
+/// Opens a finder of `kind`: the line starts empty, and the walk of a
+/// file finder starts afresh. The caller has recorded the origin.
+pub(super) fn open(ctx: &mut Context<'_, PromptState>, kind: PromptKind) -> Result<(), Error> {
     let prompt = ctx.state_mut();
-    prompt.open(PromptKind::Files);
+    prompt.open(kind);
     prompt.candidates.clear();
     prompt.applied_text.clear();
+    if kind == PromptKind::Headings {
+        let under = reading(ctx);
+        let found = ctx.dispatch("search.headings", json!({ "pattern": "" }))?;
+        let prompt = ctx.state_mut();
+        prompt.finder.take_headings(&found, true, under);
+        prompt.open = true;
+        mirror(ctx);
+        return Ok(());
+    }
     let rows = height(ctx);
     let params = question(ctx.state_mut(), rows, true);
     let found = ctx.dispatch("search.files", params)?;
@@ -183,6 +272,17 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
         return;
     }
     prompt.applied_text = prompt.text().to_owned();
+    if prompt.kind == PromptKind::Headings {
+        let under = reading(ctx);
+        let pattern = ctx.state_mut().text().to_owned();
+        match ctx.dispatch("search.headings", json!({ "pattern": pattern })) {
+            Ok(found) => ctx.state_mut().finder.take_headings(&found, true, under),
+            Err(error) => {
+                refused(ctx, error);
+            }
+        }
+        return;
+    }
     let rows = height(ctx);
     let params = question(ctx.state_mut(), rows, false);
     match ctx.dispatch("search.files", params) {
@@ -224,7 +324,7 @@ pub(super) fn select(
     direction: Option<&Direction>,
 ) -> Result<(), Error> {
     let prompt = ctx.state_mut();
-    if !prompt.open || prompt.kind != PromptKind::Files {
+    if !prompt.open || !prompt.kind.is_finder() {
         return Err(Error::nothing_to_do(
             "prompt.no_list",
             "this prompt has no list to select from",
@@ -239,20 +339,29 @@ pub(super) fn select(
     Ok(())
 }
 
-/// `prompt.accept`: goes to the selected file. With an empty list the
-/// prompt stays open and says so.
+/// `prompt.accept`: goes to the selected file, or to the line of the
+/// selected heading. With an empty list the prompt stays open and says
+/// so.
 pub(super) fn accept(ctx: &mut Context<'_, PromptState>) -> Result<Empty, Error> {
     let prompt = ctx.state_mut();
     let finder = &prompt.finder;
+    let headings = prompt.kind == PromptKind::Headings;
     let Some(chosen) = finder.list.get(finder.selected) else {
-        return Err(refused(
-            ctx,
-            Error::nothing_to_do("prompt.no_match", "no file matches"),
-        ));
+        let none = if headings {
+            "no heading matches"
+        } else {
+            "no file matches"
+        };
+        return Err(refused(ctx, Error::nothing_to_do("prompt.no_match", none)));
     };
-    let path = format!("{}/{}", finder.root.trim_end_matches('/'), chosen.text);
+    let target = if headings {
+        json!({ "path": finder.root, "line": chosen.line })
+    } else {
+        let path = format!("{}/{}", finder.root.trim_end_matches('/'), chosen.text);
+        json!({ "path": path })
+    };
     let line = prompt.text().to_owned();
-    if let Err(error) = ctx.dispatch("nav.goto", json!({ "path": path })) {
+    if let Err(error) = ctx.dispatch("nav.goto", target) {
         return Err(refused(ctx, error));
     }
     let prompt = ctx.state_mut();
@@ -269,9 +378,18 @@ pub(crate) fn refresh(session: &mut Session) {
         return;
     };
     let events: Vec<Published> = events.0.try_iter().collect();
+    let upgraded = session
+        .state_mut::<Upgrades>()
+        .is_some_and(|upgrades| upgrades.0.try_iter().count() > 0);
     let Some(prompt) = session.state_mut::<PromptState>() else {
         return;
     };
+    if prompt.open && prompt.kind == PromptKind::Headings {
+        if upgraded {
+            ask_headings_again(session);
+        }
+        return;
+    }
     if !prompt.open || prompt.kind != PromptKind::Files {
         return;
     }
@@ -323,5 +441,25 @@ pub(crate) fn refresh(session: &mut Session) {
     if let Some(view) = session.state_mut::<ViewState>() {
         tell(view, told);
         view.prompt = line;
+    }
+}
+
+/// Asks `search.headings` again with the line as it is, the selection
+/// staying on its row: the definitions of a source document arrived.
+fn ask_headings_again(session: &mut Session) {
+    let pattern = session
+        .state_mut::<PromptState>()
+        .expect("checked by the caller")
+        .text()
+        .to_owned();
+    if let Ok(found) = session.dispatch("search.headings", json!({ "pattern": pattern })) {
+        let prompt = session
+            .state_mut::<PromptState>()
+            .expect("checked by the caller");
+        prompt.finder.take_headings(&found, false, None);
+        let line = prompt.line_view();
+        if let Some(view) = session.state_mut::<ViewState>() {
+            view.prompt = line;
+        }
     }
 }

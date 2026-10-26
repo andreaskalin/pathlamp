@@ -2,7 +2,7 @@
 //! kind=headings`, the list of the document's headings beneath the
 //! prompt, the selection, and what accept and abort do.
 //!
-//! The viewer is 60 columns by 12 rows, so the list has 4 rows. The
+//! The viewer is 60 columns by 15 rows, so the list has 4 rows. The
 //! documents are files of a throwaway directory.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 const SIZE: Size = Size {
     width: 60,
-    height: 12,
+    height: 15,
 };
 
 /// `Design stances` is on line 5 and `Milestones` on line 9.
@@ -335,14 +335,14 @@ fn a_source_document_lists_its_definitions_once_they_are_extracted() {
         json!({"kind": "headings"}),
     );
     let deadline = Instant::now() + Duration::from_secs(60);
-    // No key is pressed: the loop is turned until the list shows them.
+    // No key is pressed: each `view.render` turns the loop, until the
+    // list shows the definitions.
     loop {
         let rows = screen(&mut fixture.view);
-        if rows.iter().any(|row| row.trim() == "total") {
+        if rows.iter().any(|row| row.trim() == "geometry") {
             break;
         }
         assert!(Instant::now() < deadline, "the list never filled: {rows:?}");
-        fixture.view.turn().unwrap();
         std::thread::sleep(Duration::from_millis(5));
     }
     ok(&mut fixture.view, "prompt.abort", json!({}));
