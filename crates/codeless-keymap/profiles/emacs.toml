@@ -5,7 +5,8 @@
 # aliases. `ctrl-n`, `ctrl-p`, `alt-n` and `alt-p` are only aliases, since
 # zellij claims them. `ctrl-s` is not bound, `ctrl-space` only in the
 # cursor mode as an alias of `space`, and no binding starts with
-# `ctrl-c` or `ctrl-h`. A bare `g` is not bound:
+# `ctrl-c` or `ctrl-h`. A bare `g` is not bound, only the sequences
+# `g /`, `g n` and `g p` of a project search:
 # `G` goes to the last line, or to line N with a count. In a pane
 # (`toc`, `dir`, `results`), `f` and `/` open the filter and find
 # prompts; the rest falls through to `document`. `ctrl-z` has no bare
@@ -47,6 +48,9 @@ document = [
     ["?", "prompt.open kind=search direction=backward"],
     ["n", "search.next"],
     ["N", "search.prev"],
+    ["g /", "prompt.open kind=project"],
+    ["g n", "view.goto target=result direction=next"],
+    ["g p", "view.goto target=result direction=prev"],
     ["esc", "search.clear"],
     ["#", "config.toggle name=view.line_numbers"],
     ["o", "hints.show"],

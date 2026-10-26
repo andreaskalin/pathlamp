@@ -123,6 +123,12 @@ through to `document`: there the help key and `q` go back to where you
 were, so `q` quits only from outside the help. Bindings under
 `[keys.help]` apply in the help alone.
 
+A project search has keys of its own: `g /` in the vi and emacs
+profiles, `esc /` in the less profile, opens the project prompt (`*`),
+whose line is searched for in the project (`search.tree`), and `g n`
+and `g p` (`esc n` and `esc p`) open the next and the previous match
+without going back to the list of results.
+
 ## The environment
 
 `CODELESS` holds short flags in the manner of `LESS`: `CODELESS=-NS`.

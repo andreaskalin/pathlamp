@@ -56,6 +56,9 @@ links = "Links & history"
 "search.filter_lines" = ["search", "filter lines"]
 "prompt.open kind=filter" = ["search", "filter list"]
 "prompt.open kind=find" = ["search", "find in list"]
+"prompt.open kind=project" = ["search", "search project"]
+"view.goto target=result direction=next" = ["search", "next result"]
+"view.goto target=result direction=prev" = ["search", "previous result"]
 
 # links and history
 "view.goto target=link direction=next" = ["links", "next link"]

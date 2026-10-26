@@ -8,7 +8,9 @@
 # is exactly on a name: that mode has no till motion here (`f <char>`
 # and `h` do it), since `t` and `T` are less's tag keys. `v` (editor)
 # and `T` (the previous tag) are left unbound until the commands exist. `esc u` clears the search
-# highlight and `esc v` enters the cursor mode; they are the only
+# highlight, `esc v` enters the cursor mode, `esc /` searches the
+# project and `esc n` and `esc p` step to its next and previous result
+# (less's own `ESC-n` searches across files); they are the only
 # esc-prefixed sequences, and a lone `esc` does nothing in the document.
 # `ctrl-z` has no bare key: the command prompt (`:`) is its unmodified
 # path. Quit (`q`) and `f1` for help come from the base layer.
@@ -46,6 +48,9 @@ document = [
     ["' <char>", "mark.jump name={char}"],
     ["esc u", "search.clear"],
     ["esc v", "view.column enabled=true"],
+    ["esc /", "prompt.open kind=project"],
+    ["esc n", "view.goto target=result direction=next"],
+    ["esc p", "view.goto target=result direction=prev"],
     [":", "prompt.open kind=command"],
     ["h", "help.open"],
     ["H", "help.open"],
