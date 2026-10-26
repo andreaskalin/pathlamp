@@ -78,6 +78,12 @@ pub(crate) fn lock() -> MutexGuard<'static, State> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Decides, before the terminal is entered, whether entering uses the
+/// alternate screen and bracketed paste.
+pub fn configure(alternate_screen: bool, bracketed_paste: bool) {
+    let _ = (alternate_screen, bracketed_paste);
+}
+
 /// Takes over the terminal on standard output: raw mode, the alternate
 /// screen, a hidden cursor, bracketed paste, and mouse reporting when
 /// [`crate::mouse::allow`] said so. The first call also

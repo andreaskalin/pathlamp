@@ -149,3 +149,69 @@ fn turning_the_mouse_on_without_allowing_it_is_refused() {
     let bytes = String::from_utf8_lossy(&harness.output()).into_owned();
     assert!(!bytes.contains(MOUSE_ON), "{bytes:?}");
 }
+
+// The lifecycle switch: `configure(alternate_screen, bracketed_paste)`
+// before `enter` (the fixture's `in-place` and `no-paste`).
+
+const ALTERNATE_ON: &str = "\x1b[?1049h";
+const ALTERNATE_OFF: &str = "\x1b[?1049l";
+
+#[test]
+fn in_place_entering_and_leaving_write_no_alternate_screen_mode() {
+    let bytes = written(&["in-place", "enter", "leave"]);
+    assert!(!bytes.contains("1049"), "{bytes:?}");
+    assert!(bytes.contains("\x1b[?2004h"), "{bytes:?}");
+    assert!(bytes.contains("\x1b[?2004l"), "{bytes:?}");
+}
+
+#[test]
+fn in_place_entered_is_raw_mode_hidden_cursor_and_bracketed_paste_on_the_main_screen() {
+    let (modes, _) = after(&["in-place", "enter"]);
+    assert_eq!(
+        modes,
+        Modes {
+            raw: true,
+            alternate_screen: false,
+            cursor_visible: false,
+            bracketed_paste: true,
+        }
+    );
+}
+
+#[test]
+fn in_place_leave_restores_every_mode_with_the_cursor_at_the_start_of_the_last_row() {
+    let (modes, screen) = after(&["in-place", "enter", "leave"]);
+    assert_eq!(modes, RESTORED);
+    // `done` is written where leaving left the cursor.
+    let rows = screen.rows();
+    assert_eq!(rows[rows.len() - 1], "done", "{screen}");
+}
+
+#[test]
+fn in_place_entering_scrolls_away_what_the_screen_showed() {
+    let (_, screen) = after(&["print", "in-place", "enter", "leave"]);
+    assert!(!screen.contains("before"), "{screen}");
+    // The control: on the alternate screen it stays.
+    let (_, screen) = after(&["print", "enter", "leave"]);
+    assert!(screen.contains("before"), "{screen}");
+}
+
+#[test]
+fn without_bracketed_paste_no_paste_mode_is_written() {
+    let bytes = written(&["no-paste", "enter", "leave"]);
+    assert!(!bytes.contains("2004"), "{bytes:?}");
+    assert!(bytes.contains(ALTERNATE_ON), "{bytes:?}");
+    assert!(bytes.contains(ALTERNATE_OFF), "{bytes:?}");
+}
+
+#[test]
+fn configuring_while_entered_applies_from_the_next_enter() {
+    // Leaving undoes what entering wrote, whatever was configured since.
+    let bytes = written(&["enter", "in-place", "leave", "enter", "leave"]);
+    assert_eq!(bytes.matches(ALTERNATE_ON).count(), 1, "{bytes:?}");
+    assert_eq!(bytes.matches(ALTERNATE_OFF).count(), 1, "{bytes:?}");
+    assert!(
+        bytes.find(ALTERNATE_OFF).unwrap() > bytes.find(ALTERNATE_ON).unwrap(),
+        "{bytes:?}"
+    );
+}
