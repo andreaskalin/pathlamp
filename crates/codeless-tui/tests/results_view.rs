@@ -432,6 +432,25 @@ fn prev_goes_back_count_skips_and_next_at_the_last_match_is_refused() {
 }
 
 #[test]
+fn a_count_of_zero_moves_nothing_and_is_no_error() {
+    let mut fixture = viewing();
+    let before = cursor_and_top(&mut fixture.view);
+    let none = step(&mut fixture.view, json!({"direction": "next", "count": 0}));
+    let answer = none.unwrap_or_else(|e| panic!("count=0 with nothing recorded: {e}"));
+    assert!(answer["line"].is_u64(), "{answer}");
+    assert_eq!(cursor_and_top(&mut fixture.view), before);
+    let mut fixture = searched();
+    fixture.follow_first_match();
+    let before = cursor_and_top(&mut fixture.view);
+    let (length, index) = history(&mut fixture.view);
+    let held = step(&mut fixture.view, json!({"direction": "prev", "count": 0})).unwrap();
+    assert!(held["line"].is_u64(), "{held}");
+    assert!(current(&mut fixture.view).ends_with("crates/a/main.rs"));
+    assert_eq!(cursor_and_top(&mut fixture.view), before);
+    assert_eq!(history(&mut fixture.view), (length, index));
+}
+
+#[test]
 fn prev_at_the_first_match_is_refused() {
     let mut fixture = searched();
     fixture.follow_first_match();
