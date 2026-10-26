@@ -121,6 +121,7 @@ so that I can read a file on a machine where nothing better than
     `codeless ctl` or a document whose rows hold no frame or rule.
   * Behaviour on hardware stays unverified; every criterion is bytes
     in the harness.
+* **Note (2026-10-26):** the switch exists (release 1 alternate-screen): `lifecycle::configure(alternate_screen, bracketed_paste)`; tier-c only feeds `caps.bracketed_paste` to it in `viewer::run`.
 * **Files touched:** `crates/codeless-term/src/lifecycle.rs`,
   `frame.rs`, `sgr.rs`, `caps.rs`; `crates/codeless/src/viewer.rs`
   (configures the lifecycle from `caps`), `clip_commands.rs`;
