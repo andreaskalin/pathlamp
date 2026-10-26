@@ -53,8 +53,11 @@ the layer below stays. `CODELESS` has no flag for it.
 
 Your own key bindings go in the user file under `[keys.<context>]`, one
 `"key notation" = "command string"` entry each, over the key profile. The contexts are `document`, `toc`, `dir`, `results`,
-`prompt`, `hints`, `ask`, `select`, `help` and `cursor` (the cursor
-mode, see Selecting with the keyboard).
+`prompt`, `pick`, `hints`, `ask`, `select`, `help` and `cursor` (the
+cursor mode, see Selecting with the keyboard). `pick` is on top of
+`prompt` while the file finder is open and falls through to it: it
+binds `up` and `down` (and `ctrl-p` and `ctrl-n`) to the selection in
+the list, where `prompt` binds them to the history.
 
 ```toml
 [keys.document]
@@ -128,6 +131,13 @@ profiles, `esc /` in the less profile, opens the project prompt (`*`),
 whose line is searched for in the project (`search.tree`), and `g n`
 and `g p` (`esc n` and `esc p`) open the next and the previous match
 without going back to the list of results.
+
+The file finder is `g f` in the vi and emacs profiles and `esc f` in
+the less profile (`prompt.open kind=files`): type a few characters of a
+file's name, the files of the project that hold them in order are
+listed above the prompt with the matched characters set apart,
+`up` and `down` move the selection, `enter` opens the selected file as
+a jump (`nav.back` returns) and `esc` leaves things as they were.
 
 ## The environment
 

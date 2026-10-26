@@ -120,7 +120,7 @@ of navigating the directory tree.
 
 ## Acceptance criteria
 
-- [ ] On the virtual client viewing a file of a throwaway project
+- [x] On the virtual client viewing a file of a throwaway project
       (`docs/architecture.md`, `docs/command-api.md`, `src/main.rs`),
       `prompt.open kind=files` dispatches `search.files` with
       `refresh=true` (seen on the bus as a job start, or through a
@@ -129,26 +129,26 @@ of navigating the directory tree.
       prompt row with the first selected; `prompt.edit action=insert
       text=arch` narrows the list to `docs/architecture.md` first,
       ranked as `search.files` ranks.
-- [ ] The rendered row of `docs/architecture.md` for `arch` has the
+- [x] The rendered row of `docs/architecture.md` for `arch` has the
       matched cells (`a`, `r`, `c`, `h` of `architecture`) in the
       highlight style and no others, and the selected row reversed:
       an insta snapshot of the styled rows; a path with a control
       character shows U+FFFD in its place with the positions still
       aligned.
-- [ ] `prompt.edit action=select direction=next` then `prompt.accept`
+- [x] `prompt.edit action=select direction=next` then `prompt.accept`
       makes the second-ranked file current (`doc.info`), a history
       entry pushed (`nav.history` one longer), and closes the prompt;
       `select` at the last row stays there; `select` in the command
       prompt is 1002 `prompt.no_list`.
-- [ ] `prompt.abort` leaves `doc.info` and `view.info` as before the
+- [x] `prompt.abort` leaves `doc.info` and `view.info` as before the
       finder opened; `prompt.accept` with a line that matches nothing
       leaves the prompt open, the message `no file matches`, and
       `doc.info` unchanged.
-- [ ] While the walk is not complete the list grows without a key
+- [x] While the walk is not complete the list grows without a key
       being pressed: after each `search.progressed` of the finder's job
       is collected, `view.render` lists more files, and the message
       says `walking: N files`.
-- [ ] `keys.feed keys="g f"` (vi) dispatches `prompt.open kind=files`;
+- [x] `keys.feed keys="g f"` (vi) dispatches `prompt.open kind=files`;
       with the finder open, `keys.feed keys=down` dispatches
       `prompt.edit action=select direction=next` and `keys.feed
       keys=up` with the command prompt open still dispatches
@@ -165,3 +165,36 @@ of navigating the directory tree.
   results-view (the `search.*` subscription); search/milestone-3
   (fuzzy-matcher, file-finder).
 * **Model:** sonnet.
+
+## As built
+
+* `prompt/finder.rs` holds the finder: `Finder` (the list, root,
+  selection, walk and scoring jobs), `open`, `sync` (every edit that
+  changes the line asks `search.files` again), `select`, `accept` and
+  `refresh`, which takes the finder's own `search.*` subscription (an
+  `Events` slot, not shared with `results.rs`: each subscriber gets its
+  own receiver) and asks again on the walk's `search.progressed` and
+  `search.finished`. A list scored by a job (answer with no matches and
+  a job that is not the walk) is kept until that job's `search.finished`
+  brings its result. `PromptKind::Files` has its own history ring.
+* `prompt.edit action=select direction=next|prev`: `next` and `prev`
+  are aliases of `forward` and `back` of `direction`; 1002
+  `prompt.no_list` in any prompt that is not a finder.
+* `PromptLine` gained `list` and `selected`; `draw_list` draws the list
+  above the message, first row on top, selected row in the `status`
+  style, matched characters with the reverse attribute turned the other
+  way round from their row's, text through `clean`, cut with the
+  ellipsis. `rows(height)` is a third of the screen, 1 to 10.
+* Key context `pick` (after `prompt` in `Context::ALL`, falls through to
+  `prompt`), pushed by `apply` above `prompt` while a files prompt is
+  open; `up`, `down`, `ctrl-p`, `ctrl-n` in the three profiles; `g f`
+  (vi, emacs) and `esc f` (less); labels "find file", "select next",
+  "select previous".
+* `prompt.accept` with an empty list returns the error 1002
+  `prompt.no_match` ("no file matches") rather than `Ok`: the prompt
+  stays open either way, and an error is what keeps the message on the
+  status line after a key (a success clears it).
+* `prompt.abort` and `reanchor_origin` treat a files prompt like the
+  command prompt: the origin recorded at open is put back.
+* `Context::ALL` has 11 entries now: `tests/ask.rs` of codeless-keymap
+  lists them and was updated.
