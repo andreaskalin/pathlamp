@@ -57,6 +57,7 @@ links = "Links & history"
 "prompt.open kind=filter" = ["search", "filter list"]
 "prompt.open kind=find" = ["search", "find in list"]
 "prompt.open kind=project" = ["search", "search project"]
+"prompt.open kind=files" = ["search", "find file"]
 "prompt.edit action=select direction=next" = ["search", "select next"]
 "prompt.edit action=select direction=prev" = ["search", "select previous"]
 "view.goto target=result direction=next" = ["search", "next result"]

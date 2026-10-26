@@ -49,6 +49,7 @@ document = [
     ["n", "search.next"],
     ["N", "search.prev"],
     ["g /", "prompt.open kind=project"],
+    ["g f", "prompt.open kind=files"],
     ["g n", "view.goto target=result direction=next"],
     ["g p", "view.goto target=result direction=prev"],
     ["esc", "search.clear"],
