@@ -65,6 +65,10 @@ pub(crate) struct Finder {
     files: u64,
     /// Whether the walk is done.
     complete: bool,
+    /// The files and `complete` of the last time the walk was told on
+    /// the status line, so that it is told again only when they change
+    /// and does not overwrite any other message in between.
+    told: Option<(u64, bool)>,
     /// The job of the walk, while it runs.
     walk: Option<String>,
     /// The job scoring the list for the last question, when it is one.
@@ -188,6 +192,7 @@ impl Finder {
         if fresh {
             self.walk = found.job.clone().filter(|_| !found.complete);
             self.scoring = None;
+            self.told = None;
         }
         if first {
             self.selected = 0;
@@ -202,9 +207,16 @@ impl Finder {
         self.selected = self.selected.min(self.list.len().saturating_sub(1));
     }
 
-    /// The message of a walk that is not done.
-    fn walking(&self) -> Option<String> {
-        (!self.complete).then(|| format!("walking: {} files", self.files))
+    /// What to tell the status line about the walk: `None` when it
+    /// has been told already, else the message of a walk that is not
+    /// done, or none to take the words back.
+    fn news(&mut self) -> Option<Option<String>> {
+        let now = (self.files, self.complete);
+        if self.told == Some(now) {
+            return None;
+        }
+        self.told = Some(now);
+        Some((!self.complete).then(|| format!("walking: {} files", self.files)))
     }
 }
 
@@ -297,7 +309,9 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
 /// Says `walking: N files` while the walk runs, and takes the words
 /// back when it is done.
 fn announce(ctx: &mut Context<'_, PromptState>) {
-    let told = ctx.state_mut().finder.walking();
+    let Some(told) = ctx.state_mut().finder.news() else {
+        return;
+    };
     if let Some(view) = ctx.other_state::<ViewState>() {
         tell(view, told);
     }
@@ -436,10 +450,12 @@ pub(crate) fn refresh(session: &mut Session) {
         }
     }
     let prompt = session.state_mut::<PromptState>().expect("checked above");
-    let told = prompt.finder.walking();
+    let told = prompt.finder.news();
     let line = prompt.line_view();
     if let Some(view) = session.state_mut::<ViewState>() {
-        tell(view, told);
+        if let Some(told) = told {
+            tell(view, told);
+        }
         view.prompt = line;
     }
 }
