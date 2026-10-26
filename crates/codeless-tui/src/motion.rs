@@ -45,6 +45,9 @@
 //!   `source` document there are none in the layout: the motion steps
 //!   the entries of the contents pane's outline ([`crate::toc::Toc`]),
 //!   by their source lines.
+//! * **Results** (`result`) are no motion in the document shown: the
+//!   step to the next match of a project search is a jump to its file,
+//!   which [`crate::results`] makes.
 
 use codeless_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
