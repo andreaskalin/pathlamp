@@ -228,3 +228,14 @@ given two thresholds. In dependency order:
 * [x] [In place: no alternate screen](milestone-1-pager/alternate-screen.md) — 3 pts
 
 Total: 15 pts
+
+## Milestone end
+
+* **Mutants (2026-10-26):** 89 mutants on the files release 1's
+  commits changed: 70 caught, 13 unviable, 6 missed by the mutated
+  crate's own tests (`Stream::is_complete`, `Session::open_list`,
+  `jump_list`, one `==` in `doc.rs`'s `register`); all 6 are caught
+  with `--test-workspace` (the `codeless` crate's tests exercise
+  them). No gap.
+* **Demo:** waits for Andreas (the three lines above, plus `codeless
+  -X` leaving its last screen).
