@@ -595,16 +595,53 @@ const GROUPS: [&str; 7] = [
     "Session",
 ];
 
-/// The keys of the entries of `entries` that are not on `screen`: an
-/// entry whose text wraps is on it when its key is.
+/// The pairs of cells on the screen as `on_screen` has them, with the
+/// rows an entry wraps onto joined to it: a row with no key whose text
+/// is not the name of a group continues the entry above it in its
+/// column. An entry cut off by the screen's end stays cut.
+fn entries_on_screen(view: &mut EventLoop) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut last: Vec<Option<usize>> = Vec::new();
+    for row in rows(view) {
+        if !row.contains('│') {
+            continue;
+        }
+        let cells: Vec<&str> = row.split('│').map(str::trim).collect();
+        for (column, pair) in cells.chunks(2).enumerate() {
+            let text = pair.get(1).copied().unwrap_or_default();
+            if last.len() <= column {
+                last.resize(column + 1, None);
+            }
+            if pair[0].is_empty() && text.is_empty() {
+                continue;
+            }
+            match last[column] {
+                Some(entry) if pair[0].is_empty() && !GROUPS.contains(&text) => {
+                    out[entry].1.push(' ');
+                    out[entry].1.push_str(text);
+                }
+                _ => {
+                    last[column] = (!pair[0].is_empty()).then_some(out.len());
+                    out.push((pair[0].to_owned(), text.to_owned()));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The keys of the entries of `entries` that are not on `screen`, whole:
+/// the key and all of its text (`entries_on_screen`), so that an entry
+/// whose description is cut off is below it, and a key that appears
+/// twice is matched with its own text.
 fn below_the_screen<'a>(
     entries: &'a [(String, String)],
     screen: &[(String, String)],
 ) -> Vec<&'a str> {
     entries
         .iter()
+        .filter(|entry| !entry.0.is_empty() && !screen.contains(entry))
         .map(|(key, _)| key.as_str())
-        .filter(|key| !key.is_empty() && !screen.iter().any(|(on, _)| on == key))
         .collect()
 }
 
@@ -621,7 +658,7 @@ fn at_80x24_in_the_vi_profile_six_groups_and_all_but_eight_entries_are_on_the_fi
     assert_eq!(ok(&mut view, "view.info", json!({}))["top"], 0);
     let shown = rows(&mut view);
     assert_eq!(shown[0], TITLE, "{shown:#?}");
-    let screen = on_screen(&mut view);
+    let screen = entries_on_screen(&mut view);
     for group in &GROUPS[..6] {
         assert!(
             screen.contains(&(String::new(), (*group).to_owned())),
@@ -638,7 +675,7 @@ fn at_80x24_in_the_vi_profile_six_groups_and_all_but_eight_entries_are_on_the_fi
         "{shown:#?}"
     );
     assert!(screen.contains(&("j".to_owned(), "line down".to_owned())));
-    assert!(screen.contains(&("t".to_owned(), "table of".to_owned())));
+    assert!(screen.contains(&("t".to_owned(), "table of contents".to_owned())));
 }
 
 /// At 80x26 every group is on the first screen and four entries, `L`,
@@ -651,7 +688,7 @@ fn at_80x26_in_the_vi_profile_every_group_and_all_but_four_entries_are_on_the_fi
     assert_eq!(pairs, 3);
     assert_eq!(ok(&mut view, "view.info", json!({}))["top"], 0);
     let shown = rows(&mut view);
-    let screen = on_screen(&mut view);
+    let screen = entries_on_screen(&mut view);
     for group in GROUPS {
         assert!(
             screen.contains(&(String::new(), group.to_owned())),
@@ -698,9 +735,9 @@ fn at_40_columns_the_sheet_is_one_column_and_no_entry_is_cut_and_at_80_it_is_thr
     let (wide, pairs) = sheet(&mut view);
     assert_eq!(pairs, 3);
     assert_eq!(wide, entries);
-    let screen = on_screen(&mut view);
     // An entry may wrap in a narrower column (`go to definition` does at
-    // 80 columns); it is not cut: its key is on the screen.
+    // 80 columns); it is not cut: all of its text is on the screen.
+    let screen = entries_on_screen(&mut view);
     assert_eq!(below_the_screen(&entries, &screen), <[&str; 0]>::default());
 }
 
