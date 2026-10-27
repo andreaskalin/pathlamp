@@ -181,6 +181,14 @@ Each story carries its own section. What applies to the milestone:
   Models: opus for tier-c, multiplexer-smoke and windows-pipe; sonnet
   for tier-d, macos and windows.
 
+## Known gaps
+
+* **Mouse through a multiplexer is not tested** (multiplexer-smoke, as
+  built 2026-10-27): tmux cannot inject a mouse event into a detached
+  session (`send-keys -M` only replays a client's own event), and in
+  zellij mouse bytes reach the pane only with mouse mode on and
+  zellij's own translation. Andreas's demos are the check.
+
 ## Stories
 
 * [ ] [Plain output when not a terminal](milestone-5-tiers-platforms/tier-d.md) — 2 pts
