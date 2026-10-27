@@ -92,23 +92,23 @@ history stack.
 
 Revised on 2026-10-18: what counts as a visit, and a property test.
 
-- [ ] After opening three distinct files (`doc.open` for the first,
+- [x] After opening three distinct files (`doc.open` for the first,
       `nav.goto` for the others), `nav.visited` lists all three,
       newest first, each with `last_visited_at`.
-- [ ] Opening the same file twice does not duplicate it; it moves to
+- [x] Opening the same file twice does not duplicate it; it moves to
       the front. `nav.back` to an earlier file moves that file to the
       front too.
-- [ ] `dir.open` and a `results` document add no entry; neither does
+- [x] `dir.open` and a `results` document add no entry; neither does
       moving within a file.
-- [ ] `nav.visited` persists across a process restart for the same
+- [x] `nav.visited` persists across a process restart for the same
       project root and `XDG_STATE_HOME`: a second process's list
       includes the first's files; a file visited under another project
       root is not in it; with no state directory nothing is written
       and nothing fails.
-- [ ] Property test: for any sequence of visits, the list has no two
+- [x] Property test: for any sequence of visits, the list has no two
       entries with the same path, is at most `CAPACITY` long, and the
       most recent visit is first.
-- [ ] `codeless ctl nav.visited | jq -r '.entries[].path'` lists the
+- [x] `codeless ctl nav.visited | jq -r '.entries[].path'` lists the
       visited files through the command line, matching the milestone
       demo.
 
