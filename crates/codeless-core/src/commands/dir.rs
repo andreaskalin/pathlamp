@@ -117,6 +117,12 @@ struct FindParams {
     direction: Way,
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct SiblingParams {
+    /// `next` or `prev`.
+    direction: Way,
+}
+
 /// `dir.sort`, `dir.toggle_hidden`, `dir.expand`, `dir.collapse` and
 /// `dir.filter` return an empty object.
 #[derive(Serialize, JsonSchema)]
@@ -477,6 +483,17 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              error 1001.",
         ),
         |open: &mut Open, p: FilterParams| filter(open, &p.text, p.mode),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "dir.sibling",
+            Layer::Session,
+            Stability::Unstable,
+            "Not built yet.",
+        ),
+        |_: &mut Open, _: SiblingParams| {
+            Err::<GoResult, Error>(Error::not_found("dir.stub", "not built yet"))
+        },
     )?;
     registry.register_with_state(
         CommandSpec::new(
