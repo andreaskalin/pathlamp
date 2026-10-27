@@ -520,3 +520,13 @@ fn what_was_found_is_kept_while_the_option_is_off() {
         1
     );
 }
+
+#[test]
+fn doc_links_of_an_open_markdown_file_by_path_weaves_its_mentions() {
+    let (_, path) = project("open-by-path", "See docs/architecture.md here.\n");
+    let mut session = Session::new();
+    open(&mut session, &path);
+    let result = call(&mut session, "doc.links", json!({ "path": path }));
+    assert_eq!(result["complete"], true);
+    assert_eq!(implicit(&result).len(), 1);
+}
