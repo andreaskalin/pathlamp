@@ -6,11 +6,13 @@
 #![cfg(unix)]
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::Duration;
 
 use codeless_ptytest::{Harness, Options, Size};
+use serde_json::Value;
 
 /// Generous, so a loaded CI machine does not fail a test; every wait
 /// ends as soon as its predicate holds.
@@ -150,4 +152,157 @@ fn the_linux_console_gets_the_heading_colour_as_a_16_colour_parameter_as_render_
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let rendered = String::from_utf8(output.stdout).unwrap();
     assert_eq!(sgr_before(&rendered, "# ", "Title"), screen, "{rendered:?}");
+}
+
+// No clipboard and no hyperlinks: the console class and `dumb` say no
+// to OSC 52 and OSC 8 from the environment.
+
+#[test]
+fn term_caps_says_no_osc_52_and_no_osc_8_from_the_environment() {
+    for term in ["vt100", "linux", "dumb"] {
+        let output = Command::new(codeless())
+            .arg("caps")
+            .env_clear()
+            .env("TERM", term)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        for line in ["osc52: false (env)", "osc8: false (env)"] {
+            assert!(text.lines().any(|l| l == line), "{term}: {text}");
+        }
+    }
+}
+
+/// A runtime directory for the session's socket and a `PATH` directory
+/// holding a fake `xclip`, which records its standard input.
+struct Scratch {
+    root: PathBuf,
+    bin: PathBuf,
+}
+
+impl Scratch {
+    fn new(name: &str) -> Scratch {
+        let root = std::env::temp_dir().join(format!("cl-tier-c-{}-{name}", std::process::id()));
+        let bin = root.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let stdin = root.join("xclip.stdin");
+        let fake = bin.join("xclip");
+        fs::write(
+            &fake,
+            format!(
+                "#!/bin/sh\n/bin/cat > '{s}.tmp'; /bin/mv '{s}.tmp' '{s}'\n",
+                s = stdin.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+        Scratch { root, bin }
+    }
+
+    /// `codeless ctl ARGS` against `session`: its status and the JSON on
+    /// standard output (success) or standard error (an error).
+    fn ctl(&self, session: &str, args: &[&str]) -> (Option<i32>, Value) {
+        let output = Command::new(codeless())
+            .args(["ctl", "--session", session])
+            .args(args)
+            .env("XDG_RUNTIME_DIR", &self.root)
+            .output()
+            .unwrap();
+        let json = if output.status.success() {
+            &output.stdout
+        } else {
+            &output.stderr
+        };
+        let value = serde_json::from_slice(json).unwrap_or_else(|_| panic!("{output:?}"));
+        (output.status.code(), value)
+    }
+
+    /// The viewer on `file` on a terminal `term`, with the socket of
+    /// `session` here, a display and the fake on the `PATH`, once
+    /// `wait` is on the screen.
+    fn view(&self, term: &str, session: &str, args: &str, file: &Path, wait: &str) -> Harness {
+        let script = format!(
+            "XDG_RUNTIME_DIR='{}' DISPLAY=:0 PATH='{}' exec '{}' {args} --session {session} '{}'",
+            self.root.display(),
+            self.bin.display(),
+            codeless().display(),
+            file.display()
+        );
+        let harness = Harness::spawn("/bin/sh", &["-c", &script], SIZE, options(term)).unwrap();
+        harness.wait_for(|s| s.contains(wait), TIMEOUT).unwrap();
+        harness
+    }
+
+    /// What the fake `xclip` was given, once it has written it.
+    fn copied(&self) -> String {
+        let path = self.root.join("xclip.stdin");
+        let give_up = std::time::Instant::now() + TIMEOUT;
+        loop {
+            if let Ok(text) = fs::read_to_string(&path) {
+                return text;
+            }
+            assert!(std::time::Instant::now() < give_up, "xclip never ran");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+#[test]
+fn clip_copy_by_osc_52_on_a_vt100_is_refused_with_1004_and_writes_no_osc_52() {
+    let scratch = Scratch::new("osc52");
+    let file = readme();
+    let harness = scratch.view("vt100", "o1", "--set clipboard=osc52", &file, "Title");
+    let (status, error) = scratch.ctl("o1", &["clip.copy", "text=hello"]);
+    assert_eq!(status, Some(1), "{error}");
+    assert_eq!(error["code"], 1004, "{error}");
+    assert_eq!(error["data"]["kind"], "clip.osc52_unsupported", "{error}");
+    quit(&harness);
+    let bytes = written(&harness);
+    assert!(!bytes.contains("\x1b]52;"), "{bytes:?}");
+}
+
+#[test]
+fn clip_copy_both_ways_on_a_vt100_goes_natively_and_names_the_osc_52_leg_failed() {
+    let scratch = Scratch::new("both");
+    let file = readme();
+    let harness = scratch.view(
+        "vt100",
+        "b1",
+        "--set clipboard=osc52+native",
+        &file,
+        "Title",
+    );
+    let (status, result) = scratch.ctl("b1", &["clip.copy", "text=hello"]);
+    assert_eq!(status, Some(0), "{result}");
+    assert_eq!(result["bytes"], 5, "{result}");
+    assert_eq!(result["failed"]["mechanism"], "osc52", "{result}");
+    assert_eq!(result["failed"]["kind"], "clip.osc52_unsupported", "{result}");
+    assert_eq!(scratch.copied(), "hello");
+    quit(&harness);
+    let bytes = written(&harness);
+    assert!(!bytes.contains("\x1b]52;"), "{bytes:?}");
+}
+
+#[test]
+fn clip_copy_by_osc_52_on_an_xterm_still_sends_it() {
+    let scratch = Scratch::new("xterm");
+    let file = readme();
+    let harness = scratch.view("xterm-256color", "x1", "--set clipboard=osc52", &file, "Title");
+    let (status, result) = scratch.ctl("x1", &["clip.copy", "text=hello"]);
+    assert_eq!(status, Some(0), "{result}");
+    assert_eq!(result["bytes"], 5, "{result}");
+    harness
+        .wait_for_output(
+            |bytes| String::from_utf8_lossy(bytes).contains("\x1b]52;c;aGVsbG8=\x1b\\"),
+            TIMEOUT,
+        )
+        .unwrap();
+    quit(&harness);
 }
