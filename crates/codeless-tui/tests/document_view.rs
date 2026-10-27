@@ -217,7 +217,7 @@ fn a_true_colour_heading_degrades_to_the_nearest_named_colour_on_16_colours() {
     );
     let bytes = &event_loop.front_end().redraws()[0].bytes;
     assert!(!contains(bytes, b"38;2;"), "{bytes:?}");
-    assert!(contains(bytes, b"\x1b[38;5;3m"), "{bytes:?}");
+    assert!(contains(bytes, b"\x1b[1;33m"), "{bytes:?}");
 }
 
 #[test]
