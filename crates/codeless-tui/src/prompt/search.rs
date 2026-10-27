@@ -17,7 +17,7 @@
 //!   before, so there is nothing to put back.
 
 use codeless_core::command::{Context, Error};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{Accepted, PromptKind, PromptState, close, mirror, refused};
 use crate::pane::target;
@@ -140,15 +140,16 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
 }
 
 /// `prompt.abort` of one of these prompts.
-pub(super) fn abort(ctx: &mut Context<'_, PromptState>) {
+pub(super) fn abort(ctx: &mut Context<'_, PromptState>) -> Option<Value> {
     let prompt = ctx.state_mut();
     let kind = prompt.kind;
     let pane = prompt.pane.clone();
     prompt.origin = None;
     close(ctx);
-    let _ = match kind {
+    match kind {
         PromptKind::Search => ctx.dispatch("search.abort", json!({})),
         PromptKind::Filter => ctx.dispatch("pane.filter", json!({ "text": "", "name": pane })),
-        _ => return,
-    };
+        _ => return None,
+    }
+    .ok()
 }

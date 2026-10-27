@@ -31,7 +31,7 @@ use codeless_core::command::{
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use tui_input::{Input, InputRequest};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -384,10 +384,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 ));
             }
             if kind.is_finder() {
+                let mut restored = None;
                 if ctx.state_mut().open && !keeps_origin(ctx.state_mut().kind) {
-                    search::abort(ctx);
+                    restored = search::abort(ctx);
                 }
-                record_origin(ctx);
+                record_origin(ctx, restored.as_ref());
                 if let Err(error) = finder::open(ctx, kind) {
                     let prompt = ctx.state_mut();
                     if !prompt.open {
@@ -402,10 +403,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 search::open(ctx, kind, backward)?;
                 return Ok(Empty {});
             }
+            let mut restored = None;
             if ctx.state_mut().open && !keeps_origin(ctx.state_mut().kind) {
-                search::abort(ctx);
+                restored = search::abort(ctx);
             }
-            record_origin(ctx);
+            record_origin(ctx, restored.as_ref());
             let prompt = ctx.state_mut();
             prompt.open(PromptKind::Command);
             prompt.candidates.clear();
@@ -481,7 +483,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |ctx: &mut Context<'_, PromptState>, _: NoParams| {
             ctx.state_mut().open_line()?;
             if !keeps_origin(ctx.state_mut().kind) {
-                search::abort(ctx);
+                let _ = search::abort(ctx);
                 return Ok(Empty {});
             }
             let origin = ctx.state_mut().origin.take();
@@ -599,17 +601,43 @@ fn keeps_origin(kind: PromptKind) -> bool {
 }
 
 /// Records where the view is, for `prompt.abort`, unless a prompt that
-/// keeps an origin is open already.
-fn record_origin(ctx: &mut Context<'_, PromptState>) {
+/// keeps an origin is open already. `restored` is the location that the
+/// abort of a search, made just before, put the session back at: the
+/// view follows the session on its next turn only, so it still shows
+/// the match, and the origin is the place the search began.
+fn record_origin(ctx: &mut Context<'_, PromptState>, restored: Option<&Value>) {
     if !ctx.state_mut().open {
+        let shown = ctx
+            .other_state::<ViewState>()
+            .and_then(|view| view.active().position());
         let origin = Origin {
             index: history_index(ctx),
-            position: ctx
-                .other_state::<ViewState>()
-                .and_then(|view| view.active().position()),
+            position: restored
+                .and_then(|location| began(location, shown))
+                .or(shown),
         };
         ctx.state_mut().origin = Some(origin);
     }
+}
+
+/// The place of the location a search was aborted to: its line, top
+/// line and horizontal scroll, and the cursor's offset while the column
+/// cursor is on in `shown`.
+fn began(location: &Value, shown: Option<Position>) -> Option<Position> {
+    let line = usize::try_from(location["pos"]["line"].as_u64()?).ok()?;
+    let top_line = usize::try_from(location["view"]["top_line"].as_u64()?).ok()?;
+    let hscroll = usize::try_from(location["view"]["hscroll"].as_u64().unwrap_or(0)).ok()?;
+    let offset = shown.and_then(|place| place.offset).and_then(|_| {
+        location["pos"]["offset"]
+            .as_u64()
+            .and_then(|offset| usize::try_from(offset).ok())
+    });
+    Some(Position {
+        line,
+        offset,
+        top_line,
+        hscroll,
+    })
 }
 
 /// Closes the prompt: nothing is drawn of it and its key context goes.
@@ -895,10 +923,13 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
 fn draw_list(view: &ViewState, buffer: &mut Buffer, below: u16) {
     let Some(prompt) = &view.prompt else { return };
     let width = usize::from(buffer.area.width);
+    // The screen's rows, as the question's `limit` counts them: the
+    // buffer is one row shorter.
+    let height = view.size().map_or(buffer.area.height, |size| size.height);
     let shown = prompt
         .list
         .len()
-        .min(finder::rows(buffer.area.height))
+        .min(finder::rows(height))
         .min(usize::from(below));
     // A list longer than its rows is scrolled to keep the selected row
     // in the middle, as the contents pane is.

@@ -2,7 +2,7 @@
 //! kind=headings`, the list of the document's headings beneath the
 //! prompt, the selection, and what accept and abort do.
 //!
-//! The viewer is 60 columns by 15 rows, so the list has 4 rows. The
+//! The viewer is 60 columns by 14 rows, so the list has 4 rows. The
 //! documents are files of a throwaway directory.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 const SIZE: Size = Size {
     width: 60,
-    height: 15,
+    height: 14,
 };
 
 /// `Design stances` is on line 5 and `Milestones` on line 9.
