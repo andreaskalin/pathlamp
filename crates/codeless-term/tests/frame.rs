@@ -200,7 +200,12 @@ fn a_styled_run_is_one_sgr_sequence() {
         underline: Underline::Single,
         ..Style::default()
     };
-    let out = bytes(&unsynchronised(), |f| f.put(0, 0, "Title", &style));
+    let caps = caps(Overrides {
+        underline: Some(UnderlineStyle::Single),
+        synchronized_output: Some(false),
+        ..Overrides::default()
+    });
+    let out = bytes(&caps, |f| f.put(0, 0, "Title", &style));
     assert!(out.contains("\x1b[0m\x1b[1;4;36mTitle"), "{out:?}");
 }
 

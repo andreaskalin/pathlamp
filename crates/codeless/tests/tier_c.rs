@@ -78,17 +78,39 @@ fn quit(harness: &Harness) {
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
 }
 
-/// The parameters of the last SGR sequence written before the first
-/// `text` that follows one.
-fn sgr_before(bytes: &str, text: &str) -> String {
-    let at = bytes.find(text).unwrap_or_else(|| panic!("{text:?} in {bytes:?}"));
-    let before = &bytes[..at];
-    let start = before.rfind("\x1b[").expect("an SGR before the text");
-    let sequence = &before[start + 2..];
-    sequence
-        .strip_suffix('m')
-        .unwrap_or_else(|| panic!("{sequence:?} is not an SGR sequence"))
-        .to_owned()
+/// The parameters of the SGR sequence just before `prefix`, where
+/// `text` follows `prefix` with nothing but SGR sequences between (the
+/// screen writes `# Title` as one run, the renderer `# ` and `Title` as
+/// two runs of one style).
+fn sgr_before(bytes: &str, prefix: &str, text: &str) -> String {
+    bytes
+        .match_indices(prefix)
+        .find_map(|(at, _)| {
+            let parameters = trailing_sgr(&bytes[..at])?;
+            let mut rest = &bytes[at + prefix.len()..];
+            while let Some(after) = leading_sgr(rest) {
+                rest = after;
+            }
+            rest.starts_with(text).then(|| parameters.to_owned())
+        })
+        .unwrap_or_else(|| panic!("no SGR before {prefix:?}{text:?} in {bytes:?}"))
+}
+
+/// The parameters of the SGR sequence `before` ends with.
+fn trailing_sgr(before: &str) -> Option<&str> {
+    let start = before.rfind("\x1b[")?;
+    let parameters = before[start + 2..].strip_suffix('m')?;
+    parameters
+        .chars()
+        .all(|c| c.is_ascii_digit() || c == ';' || c == ':')
+        .then_some(parameters)
+}
+
+/// `text` after the SGR sequence it starts with.
+fn leading_sgr(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix("\x1b[")?;
+    let end = rest.find(|c: char| !(c.is_ascii_digit() || c == ';' || c == ':'))?;
+    rest[end..].strip_prefix('m')
 }
 
 /// Whether an SGR parameter sets a foreground colour of 16 colours.
@@ -108,7 +130,7 @@ fn the_linux_console_gets_the_heading_colour_as_a_16_colour_parameter_as_render_
     let bytes = written(&harness);
     assert!(!bytes.contains("38;5;"), "{bytes:?}");
     assert!(!bytes.contains("38;2;"), "{bytes:?}");
-    let screen = sgr_before(&bytes, "Title");
+    let screen = sgr_before(&bytes, "# ", "Title");
     assert!(
         screen.split(';').any(is_16_colour),
         "the heading's SGR {screen:?}"
@@ -127,5 +149,5 @@ fn the_linux_console_gets_the_heading_colour_as_a_16_colour_parameter_as_render_
         .unwrap();
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let rendered = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(sgr_before(&rendered, "Title"), screen, "{rendered:?}");
+    assert_eq!(sgr_before(&rendered, "# ", "Title"), screen, "{rendered:?}");
 }

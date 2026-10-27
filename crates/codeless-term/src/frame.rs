@@ -12,7 +12,10 @@
 //! * ending with attributes reset and the output flushed.
 //!
 //! Every style is degraded to `Caps` here, whatever the caller did
-//! already ([`degrade`] is idempotent), and every control character in
+//! already ([`degrade`] is idempotent), and set with one SGR sequence
+//! from the parameters [`crate::sgr`] builds for `codeless render`: a
+//! named colour is `30`–`37` or `90`–`97` at every depth, and only an
+//! indexed one is `38;5;N`. Every control character in
 //! the text is replaced by U+FFFD before it is written: the text is
 //! meant to arrive sanitised, and this is the last line of defence, so
 //! a viewed file can never send an escape sequence to the terminal.
@@ -32,13 +35,13 @@
 
 use std::io::{self, Write};
 
-use codeless_theme::{Color, Style, Underline};
+use codeless_theme::Style;
 use crossterm::cursor::MoveTo;
 use crossterm::queue;
-use crossterm::style::{Attribute, Color as TermColor, Print, SetAttribute, SetForegroundColor};
+use crossterm::style::{Attribute, Print, SetAttribute};
 use crossterm::terminal::{BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate};
 
-use crate::{Caps, Decoration, degrade, hyperlink, lifecycle, query};
+use crate::{Caps, Decoration, degrade, hyperlink, lifecycle, query, sgr};
 
 /// A frame being drawn; see the module documentation.
 pub struct Frame<'w> {
@@ -150,51 +153,13 @@ pub fn draw_terminal(
     Ok(true)
 }
 
+/// One SGR sequence for `style`, built by [`sgr`]'s parameter builder,
+/// so the screen and `codeless render` set a style with the same bytes;
+/// nothing for the plain style.
 fn set_style(mut out: &mut dyn Write, style: &Style) -> io::Result<()> {
-    if let Some(color) = style.fg {
-        queue!(&mut out, SetForegroundColor(term_color(color)))?;
+    let parameters = sgr::parameters(style);
+    if parameters.is_empty() {
+        return Ok(());
     }
-    if style.bold {
-        queue!(&mut out, SetAttribute(Attribute::Bold))?;
-    }
-    if style.italic {
-        queue!(&mut out, SetAttribute(Attribute::Italic))?;
-    }
-    match style.underline {
-        Underline::None => {}
-        Underline::Single => queue!(&mut out, SetAttribute(Attribute::Underlined))?,
-        Underline::Curly => queue!(&mut out, SetAttribute(Attribute::Undercurled))?,
-    }
-    if style.strikethrough {
-        queue!(&mut out, SetAttribute(Attribute::CrossedOut))?;
-    }
-    if style.reverse {
-        queue!(&mut out, SetAttribute(Attribute::Reverse))?;
-    }
-    Ok(())
-}
-
-/// The theme's colour names are the ANSI ones; crossterm calls the
-/// normal ones `Dark*` (and white `Grey`) and the bright ones plain.
-fn term_color(color: Color) -> TermColor {
-    match color {
-        Color::Black => TermColor::Black,
-        Color::Red => TermColor::DarkRed,
-        Color::Green => TermColor::DarkGreen,
-        Color::Yellow => TermColor::DarkYellow,
-        Color::Blue => TermColor::DarkBlue,
-        Color::Magenta => TermColor::DarkMagenta,
-        Color::Cyan => TermColor::DarkCyan,
-        Color::White => TermColor::Grey,
-        Color::BrightBlack => TermColor::DarkGrey,
-        Color::BrightRed => TermColor::Red,
-        Color::BrightGreen => TermColor::Green,
-        Color::BrightYellow => TermColor::Yellow,
-        Color::BrightBlue => TermColor::Blue,
-        Color::BrightMagenta => TermColor::Magenta,
-        Color::BrightCyan => TermColor::Cyan,
-        Color::BrightWhite => TermColor::White,
-        Color::Indexed(n) => TermColor::AnsiValue(n),
-        Color::Rgb(r, g, b) => TermColor::Rgb { r, g, b },
-    }
+    queue!(&mut out, Print(format!("\x1b[{}m", parameters.join(";"))))
 }
