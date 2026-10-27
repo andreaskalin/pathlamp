@@ -495,6 +495,8 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
+    use codeless_command::Bus;
+
     use super::*;
 
     /// A throwaway tree of the text files `a.txt` to `e.txt`.
@@ -536,5 +538,46 @@ mod tests {
     #[test]
     fn the_cap_of_the_session_is_a_hundred_thousand_paths() {
         assert_eq!(FILE_CAP, 100_000);
+    }
+
+    /// The `files` of each `search.progressed` that `tick` makes on a
+    /// batch of one path last reported at `reported`.
+    fn ticked(reported: Instant) -> Vec<Value> {
+        let bus = Bus::new();
+        let events = bus.subscribe("search.*");
+        let mut jobs = Jobs::new(bus);
+        let (done, finished) = std::sync::mpsc::channel();
+        jobs.spawn(
+            "search.files",
+            Box::new(move |worker: &Worker| {
+                let mut batch = Batch {
+                    worker,
+                    files: 1,
+                    paths: vec!["a.txt".to_owned()],
+                    reported,
+                };
+                batch.tick();
+                done.send(()).unwrap();
+                Ok(Value::Null)
+            }),
+        );
+        finished.recv_timeout(Duration::from_secs(20)).unwrap();
+        events
+            .try_iter()
+            .map(|event| event.data["progress"].clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_tick_after_the_interval_reports_the_paths_listed() {
+        let reports = ticked(Instant::now() - BATCH_INTERVAL);
+        assert_eq!(reports, [json!({"files": 1, "batch": ["a.txt"]})]);
+    }
+
+    #[test]
+    fn a_tick_inside_the_interval_reports_nothing() {
+        // An instant in the future has no time elapsed.
+        let reports = ticked(Instant::now() + Duration::from_secs(3600));
+        assert!(reports.is_empty(), "{reports:?}");
     }
 }

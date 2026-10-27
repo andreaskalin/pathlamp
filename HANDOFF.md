@@ -228,6 +228,42 @@ start only; with `-X` the status line is erased at quit, new 1-pt
 story release 1 clear-status-on-quit; the empty finder accept stays
 error 1002). Release 1's demo now waits on that story too.
 
+* **Order after 0.3** (Andreas): mermaid (first an investigation of
+  text drawing against images), then (La)TeX, then images, then phase
+  6 (`plan/README.md`, Phases; backlog).
+* **Merged and ticked** (red, fmt, clippy and the full suite by the
+  orchestrator on each branch with `main` merged in; `xtask ci` green
+  on the merged `main`): release 1 clear-status-on-quit; term 5 tier-d,
+  tier-c, multiplexer-smoke; nav 5 quick-go, sibling-step, preview,
+  bookmarks; tui 7 finder-fixes (new, 1 pt: a finder opened over a
+  search gave back the search's match on abort, and its list drew one
+  row short). Contract cells by the orchestrator: `dir.sibling` and
+  `bookmark.jump` answer the location (P70), `clip.copy`'s 1004
+  `clip.osc52_unsupported` (tier-c).
+* **Mutants gaps closed**, tests only: tui 7 (21 killed, 6
+  equivalent, 1 unreachable), search 3 (10 killed, 12 equivalent).
+  The whole-workspace rerun was skipped; each new test was proved
+  against its mutant by a narrow run. Recorded in each milestone file.
+* **tier-c changed a sanitising test** (`document_view.rs`): the frame
+  now writes `ESC [ 31 m` itself for a red run parsed from the file, so
+  the check forbids the file's bytes in context (`colour: ESC [ 31 m`);
+  the orchestrator reviewed it: any raw passthrough of the file still
+  trips the other forbidden sequences (OSC, DCS, BEL, cursor-up, home,
+  C1 CSI).
+* **multiplexer-smoke**: `cargo xtask mux-smoke` (strict pins: tmux
+  3.5a, zellij 0.45.1; `--any-version` locally, tmux here is 3.7c);
+  the CI job has the real sha256 of zellij's tarball (computed, and
+  its binary matches the release's published sum), but has never run
+  on GitLab. Isolated sockets: Andreas's sessions are never touched.
+  Mouse through a multiplexer is a known gap (milestone file).
+* **Machine**: Andreas worked on it all day. All builds ran niced on
+  CPUs 16-31 (a throttle loop). Two codegraph servers of his other
+  sessions held the inotify watches in the morning; watch tests time
+  out then (environmental). Main's `target/debug` was deleted (105 GB).
+* **Still open for Andreas:** P71 (how macOS and Windows are tested)
+  blocks term 5's macos, windows, windows-pipe; demos of release 1,
+  tui 7, search 3.
+
 **2026-10-26 (Monday, a work day: Andreas's attention is elsewhere).**
 `python3 plan/status.py`: 836 of 1161 points (72%), v0.2 at 85%.
 

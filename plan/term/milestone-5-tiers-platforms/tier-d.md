@@ -75,20 +75,20 @@ getting in the way.
 
 ## Acceptance criteria
 
-- [ ] `codeless README.md | head` (stdout piped) produces the
+- [x] `codeless README.md | head` (stdout piped) produces the
       rendered document as plain text with no escape sequences,
       verified on the captured bytes; it is byte for byte
       `codeless render README.md` (exists:
       `a_piped_codeless_file_equals_render_at_the_inherited_width`).
-- [ ] `TERM=dumb codeless README.md`, run with stdout attached to a
+- [x] `TERM=dumb codeless README.md`, run with stdout attached to a
       real tty, writes the plain rendering and not one `ESC` byte,
       asserted on the harness's raw output; so no query, no mode
       switch and no SGR under tier D.
-- [ ] `TERM=vt100 codeless render README.md --color=always` produces
+- [x] `TERM=vt100 codeless render README.md --color=always` produces
       ANSI colour codes, 16-colour ones, even though the default
       tier-D path would omit them (exists:
       `always_beats_a_monochrome_term_and_no_color_with_16_colours`).
-- [ ] Tier-D output exits with status 0 and does not hang waiting for
+- [x] Tier-D output exits with status 0 and does not hang waiting for
       any key or terminal reply; when the reader closes the pipe early
       (`codeless big.md | head -1`) codeless ends with status 0 and
       nothing on standard error.

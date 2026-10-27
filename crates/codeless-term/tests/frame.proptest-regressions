@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc be454e4f19c3d2678601871710a5c1b6b06dd50ecc9b16d8fab1a7bd117cf63b # shrinks to style = Style { fg: None, bold: true, italic: false, underline: None, strikethrough: false, reverse: true }, caps = Caps { color: None, italic: false, underline: None, strikethrough: false, mouse: false, alternate_screen: false, bracketed_paste: false, osc52: false, osc8: false, unicode: Ascii, keyboard: Legacy, synchronized_output: false, multiplexer: None, locale: "", glyphs: Ascii, background: Dark }

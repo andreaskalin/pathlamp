@@ -25,7 +25,8 @@
 //!    is `never`, and on the alternate screen unless the capabilities
 //!    have none or the option `term.alternate_screen` (`-X`) is false,
 //!    in which case codeless draws in place and leaves its last frame
-//!    on the main screen (`codeless_term::lifecycle::configure`); the
+//!    on the main screen, and with bracketed paste only when the
+//!    capabilities have it (`codeless_term::lifecycle::configure`); the
 //!    input thread started (a resize
 //!    since the size was read is then caught up with) and every
 //!    resume from a suspend made a full redraw; then the event loop
@@ -127,7 +128,7 @@ pub fn run(
     mouse::allow(caps.mouse && uses_mouse(&mut session));
     lifecycle::configure(
         caps.alternate_screen && uses_alternate_screen(&mut session),
-        true,
+        caps.bracketed_paste,
     );
     let bus = session.registry().bus().clone();
     let mut event_loop = EventLoop::new(

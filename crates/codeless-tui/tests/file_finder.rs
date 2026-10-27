@@ -765,3 +765,34 @@ fn a_path_as_wide_as_the_row_allows_is_drawn_whole_and_a_wider_one_is_cut_with_d
     assert!(rows.contains(&format!(" {whole}")), "{rows:?}");
     assert!(rows.contains(&cut), "{rows:?}");
 }
+
+#[test]
+fn aborting_a_finder_opened_over_a_search_puts_the_view_where_the_search_began() {
+    for kind in ["files", "headings"] {
+        let mut fixture = viewing_files(&tall_main());
+        let start = ok(&mut fixture.view, "view.info", json!({}))["top"].clone();
+        ok(&mut fixture.view, "prompt.open", json!({"kind": "search"}));
+        insert(&mut fixture.view, "needle");
+        let moved = ok(&mut fixture.view, "view.info", json!({}))["top"].clone();
+        assert_ne!(moved, start, "the search moved the view");
+        ok(&mut fixture.view, "prompt.open", json!({"kind": kind}));
+        ok(&mut fixture.view, "prompt.abort", json!({}));
+        let after = ok(&mut fixture.view, "view.info", json!({}))["top"].clone();
+        assert_eq!(after, start, "kind={kind}");
+    }
+}
+
+#[test]
+fn the_list_draws_as_many_rows_as_the_rule_gives_for_the_screen() {
+    for (height, rows) in [(3, 1), (12, 4), (30, 10), (60, 10)] {
+        let size = Size { width: 60, height };
+        let mut fixture = viewing_sized(&crowd(20), size);
+        fixture.open_finder();
+        insert(&mut fixture.view, "file");
+        let drawn = screen(&mut fixture.view)
+            .iter()
+            .filter(|row| row.trim().starts_with("many/file"))
+            .count();
+        assert_eq!(drawn, rows, "height {height}");
+    }
+}

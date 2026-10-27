@@ -46,6 +46,15 @@ impl Project {
         fs::write(path, content).unwrap();
     }
 
+    /// `count` more files `bulk/f<n>.md`.
+    fn fill(&self, count: usize) {
+        let dir = self.0.join("bulk");
+        fs::create_dir_all(&dir).unwrap();
+        for n in 0..count {
+            fs::write(dir.join(format!("f{n}.md")), "x\n").unwrap();
+        }
+    }
+
     fn path(&self, file: &str) -> String {
         self.0.join(file).to_string_lossy().into_owned()
     }
@@ -396,4 +405,81 @@ fn the_walk_reports_batches_of_paths_before_search_finished() {
         ]
     );
     assert_eq!(progressed.last().unwrap().data["progress"]["files"], 3);
+}
+
+/// The `search.progressed` events of a walk of `project`, and the
+/// paths they report.
+fn progress_of(project: &Project) -> Vec<Vec<String>> {
+    let (mut session, wakes) = looping();
+    let events = session.registry().bus().subscribe("search.*");
+    call(
+        &mut session,
+        "search.files",
+        json!({"pattern": "", "path": project.root()}),
+    );
+    let seen = until_finished(&mut session, &wakes, &events);
+    seen.iter()
+        .filter(|event| event.name == "search.progressed")
+        .map(|event| {
+            event.data["progress"]["batch"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p.as_str().unwrap().to_owned())
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_walk_of_two_thousand_files_reports_a_few_batches_of_at_most_500_paths() {
+    let project = Project::new();
+    project.fill(1_997);
+    let batches = progress_of(&project);
+    assert_eq!(batches.iter().map(Vec::len).sum::<usize>(), 2_000);
+    assert!(
+        batches.iter().all(|batch| batch.len() <= 500),
+        "{batches:?}"
+    );
+    // 500 paths fill a batch: four of them at least, and not one event
+    // for each path or for each step of the walk.
+    assert!(batches.iter().any(|batch| batch.len() == 500));
+    assert!(batches.len() <= 12, "{} batches", batches.len());
+}
+
+/// The answer to a second call, from the list a first call walked.
+fn second_answer(project: &Project) -> Value {
+    let (mut session, _wakes) = looping();
+    let started = call(
+        &mut session,
+        "search.files",
+        json!({"pattern": "", "path": project.root()}),
+    );
+    waited(&mut session, &started);
+    call(
+        &mut session,
+        "search.files",
+        json!({"pattern": "f1", "path": project.root()}),
+    )
+}
+
+#[test]
+fn a_list_of_exactly_2000_files_is_scored_in_the_call() {
+    let project = Project::new();
+    project.fill(1_997);
+    let answer = second_answer(&project);
+    assert_eq!(answer["files"], 2_000);
+    assert!(answer["job"].is_null(), "{answer}");
+    assert_eq!(answer["complete"], true);
+    assert!(!paths(&answer).is_empty());
+}
+
+#[test]
+fn a_list_of_2001_files_is_scored_by_a_job_of_its_own() {
+    let project = Project::new();
+    project.fill(1_998);
+    let answer = second_answer(&project);
+    assert_eq!(answer["files"], 2_001);
+    assert!(answer["job"].is_string(), "{answer}");
+    assert_eq!(answer["matches"], json!([]));
 }

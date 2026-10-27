@@ -132,26 +132,26 @@ real chain.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask mux-smoke` runs the ignored tests of
+- [x] `cargo xtask mux-smoke` runs the ignored tests of
       `crates/codeless/tests/mux_smoke.rs` and fails with a message
       naming the program when tmux or zellij is missing or not the
       pinned version; `cargo xtask ci` is unchanged and passes without
       either.
-- [ ] The zellij test starts codeless in a pane of a session the
+- [x] The zellij test starts codeless in a pane of a session the
       harness hosts, sends a scripted key sequence with `zellij action
       write-chars`, and the pane dumped with `dump-screen` matches an
       insta snapshot.
-- [ ] The tmux test does the same with a detached server, its own
+- [x] The tmux test does the same with a detached server, its own
       socket and configuration file (`set-clipboard on`,
       `default-terminal` pinned), `send-keys` and `capture-pane -p`.
-- [ ] The zellij test resizes the pane mid-session (through zellij:
+- [x] The zellij test resizes the pane mid-session (through zellij:
       `zellij action resize`, or the outer terminal reflowed by zellij)
       and the screen after the resize matches the expected snapshot.
-- [ ] The tmux test's `clip.copy` (over `codeless ctl` or a key)
+- [x] The tmux test's `clip.copy` (over `codeless ctl` or a key)
       lands in a tmux paste buffer, read back with `tmux show-buffer`;
       the zellij test's `clip.copy` arrives as an OSC 52 sequence on the
       harness's PTY, the terminal outside zellij.
-- [ ] A CI job `multiplexer-smoke` installs tmux from the image's
+- [x] A CI job `multiplexer-smoke` installs tmux from the image's
       distribution and zellij from one pinned release tarball with its
       sha256 checked, prints both versions, and runs `cargo xtask
       mux-smoke`; it fails on a mismatch with a readable diff and

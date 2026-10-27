@@ -28,10 +28,10 @@ Found on 2026-10-27 while writing tests for tui 7's missed mutants
 
 ## Acceptance criteria
 
-- [ ] With a search prompt open after `/` and a match that scrolled the
+- [x] With a search prompt open after `/` and a match that scrolled the
       view, `prompt.open kind=files` then `prompt.abort` leaves `top`
       where it was before the `/` (and the same for `kind=headings`).
-- [ ] The file-finder list's drawn rows equal `rows(height)` for
+- [x] The file-finder list's drawn rows equal `rows(height)` for
       heights 3, 12, 30 and 60, or the rule is corrected as above with
       a test.
 
@@ -42,3 +42,26 @@ Found on 2026-10-27 while writing tests for tui 7's missed mutants
 * **Depends on:** tui 7 merged.
 * **Model:** sonnet.
 * **Points:** 1.
+
+## As built (2026-10-27)
+
+* **Origin over a search prompt.** The cause was not the order of the
+  calls: `search.abort` puts the session back at once, but the view
+  follows the session on its next turn, so `record_origin` read the
+  view's position while it still showed the match. `search::abort` now
+  returns the location `search.abort` answered, and `record_origin`
+  builds the origin from it (line, top line, horizontal scroll, and the
+  cursor's offset while the column cursor is on). Both finders and the
+  command prompt go through it. Test:
+  `aborting_a_finder_opened_over_a_search_puts_the_view_where_the_search_began`
+  (files and headings).
+* **The list's height.** The drawing was wrong, not the rule:
+  `draw_list` took `rows` of the buffer's height, which is one row less
+  than the screen, while the question's `limit` uses the screen's
+  height. `draw_list` now uses the client's size, so the drawn rows
+  equal `rows(height)` (heights 3, 12, 30, 60 in
+  `the_list_draws_as_many_rows_as_the_rule_gives_for_the_screen`). The
+  documented rule is unchanged.
+* Drift: `tests/heading_finder.rs` ran on 15 rows and its comment said
+  4 list rows, which was the old drawing; `rows(15)` is 5. Its screen
+  is now 14 rows (`rows(14)` is 4), so those tests keep their 4 rows.

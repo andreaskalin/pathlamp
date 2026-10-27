@@ -115,24 +115,24 @@ bash completion is.
 Revised on 2026-10-18: the function's arguments, the prompt, and a
 property test.
 
-- [ ] `complete_path("doc", Some(from), root, None, list)` with a
+- [x] `complete_path("doc", Some(from), root, None, list)` with a
       document two directories below a root that has `docs/` returns
       `docs/` among its candidates; `complete_path("ar", …)` from a
       document beside `architecture.md` returns `architecture.md` and
       nothing from the root.
-- [ ] `complete_path("~/pro", …, Some(home), …)` lists `home` and
+- [x] `complete_path("~/pro", …, Some(home), …)` lists `home` and
       returns `~/projects/`; with no home it returns nothing.
-- [ ] `nav.goto path=~/some/file.md` (black box, `HOME` set on the
+- [x] `nav.goto path=~/some/file.md` (black box, `HOME` set on the
       child) opens that file.
-- [ ] `nav.goto path=../README.md` from a document two directories
+- [x] `nav.goto path=../README.md` from a document two directories
       below the project root opens the `README.md` beside the
       document's parent, not the root's; `nav.goto path=docs/x.md`
       from a document in `crates/` opens the root's `docs/x.md`.
-- [ ] `complete_path` on a prefix matching nothing returns an empty
+- [x] `complete_path` on a prefix matching nothing returns an empty
       list, not an error; `prompt.complete` of `fs.stat path=do` with
       a document open completes against the document's directory
       first.
-- [ ] Property test: for any typed text, listing and home, every
+- [x] Property test: for any typed text, listing and home, every
       candidate starts with the typed text (the `~` kept as typed) and
       exactly the directories end in `/`.
 
