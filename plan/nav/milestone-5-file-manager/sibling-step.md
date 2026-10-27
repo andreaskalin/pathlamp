@@ -102,3 +102,23 @@ returned.
 * **Depends on:** listing, classify, up-and-enter (nav/milestone-3),
   nav/milestone-1 (history).
 * **Model:** sonnet.
+
+## As built (2026-10-27)
+
+* `dir.sibling` in `crates/codeless-core/src/commands/dir.rs`: pure
+  `sibling_of(entries, name, way, opens)` (unit tests in a `tests`
+  module there) and `sibling(open, threshold, way)`. Result is
+  `{ location }`. As adjusted: order from the parent's open directory
+  view, else default; a current dotfile lists with hidden on, other
+  files with the view's hidden state (so from `a.md`, a hidden file
+  is not a neighbour when hidden is off).
+* Errors: 1001 `nav.no_document`, 1001 `dir.no_entry`, 1002
+  `dir.no_sibling`, 1003 `dir.not_a_file` (directory, results, help,
+  or a document with no parent directory such as stdin).
+* Tests: `crates/codeless-core/tests/dir_sibling.rs` (dispatcher) and
+  `crates/codeless/tests/dir_sibling.rs` (black box over ctl).
+* Drift: the sorted command lists in `crates/codeless-core/tests/commands.rs`,
+  `crates/codeless-core/tests/discover.rs` and
+  `crates/codeless/tests/run.rs` each gained `dir.sibling` (one line;
+  expect a merge touch with other stories adding commands). No keys
+  added (the story asks for none).
