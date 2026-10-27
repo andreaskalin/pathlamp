@@ -38,6 +38,7 @@ fn every_command_is_registered_once_in_the_session() {
             "dir.find",
             "dir.open",
             "dir.preview",
+            "dir.sibling",
             "dir.sort",
             "dir.toggle_hidden",
             "dir.up",

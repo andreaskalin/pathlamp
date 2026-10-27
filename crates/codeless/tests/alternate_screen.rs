@@ -73,8 +73,8 @@ fn written(harness: &Harness) -> String {
 }
 
 /// `j`, then `q`: the frame after `j` must still be on the main screen
-/// after the exit, scrolled up one row by the newline after it, with the
-/// cursor at the start of the last row (where the shell's [`MARK`]
+/// after the exit, without its last row (the status line, erased), with
+/// the cursor at the start of the last row (where the shell's [`MARK`]
 /// lands), no `1049` mode written, the modes restored and status 0.
 fn assert_in_place(harness: &Harness) {
     harness.send_keys("j").unwrap();
@@ -90,7 +90,7 @@ fn assert_in_place(harness: &Harness) {
     let screen = harness.screen();
     let rows = screen.rows();
     let shown = last_frame.rows();
-    assert_eq!(rows[..rows.len() - 1], shown[1..], "{screen}");
+    assert_eq!(rows[..rows.len() - 1], shown[..shown.len() - 1], "{screen}");
     assert_eq!(rows[rows.len() - 1], MARK, "{screen}");
 }
 
@@ -174,9 +174,14 @@ fn ctrl_z_with_dash_x_gives_the_terminal_back_in_place_and_fg_redraws_in_place()
             document().display()
         ),
     );
-    harness
-        .wait_for(|s| s.contains("row-001"), TIMEOUT)
+    let viewing = harness
+        .wait_for(
+            |s| s.contains("row-001") && s.rows().last().is_some_and(|row| !row.is_empty()),
+            TIMEOUT,
+        )
         .unwrap();
+    let status_line = viewing.rows().last().unwrap().clone();
+    assert!(!status_line.is_empty(), "{viewing}");
     harness.send_raw(&[0x1a]).unwrap();
     harness
         .wait_for(|s| s.contains("Stopped") && prompt_last(s), TIMEOUT)
@@ -187,6 +192,9 @@ fn ctrl_z_with_dash_x_gives_the_terminal_back_in_place_and_fg_redraws_in_place()
         written(&harness)
     );
     assert_eq!(harness.modes().unwrap(), RESTORED);
+    // The status line is erased, so the prompt does not sit under it.
+    let stopped = harness.screen();
+    assert!(!stopped.rows().contains(&status_line), "{stopped}");
     type_line(&harness, "fg");
     harness
         .wait_for(
@@ -194,6 +202,7 @@ fn ctrl_z_with_dash_x_gives_the_terminal_back_in_place_and_fg_redraws_in_place()
             TIMEOUT,
         )
         .unwrap();
+    assert_eq!(harness.screen().rows().last(), Some(&status_line));
     assert_eq!(
         harness.modes().unwrap(),
         Modes {

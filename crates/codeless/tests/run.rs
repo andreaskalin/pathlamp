@@ -362,6 +362,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "dir.find",
             "dir.open",
             "dir.preview",
+            "dir.sibling",
             "dir.sort",
             "dir.toggle_hidden",
             "dir.up",

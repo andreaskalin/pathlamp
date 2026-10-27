@@ -47,3 +47,20 @@ line on screen.
 * **Depends on:** alternate-screen (merged).
 * **Model:** sonnet.
 * **Points:** 1.
+
+## As built (2026-10-27)
+
+* `give_back_screen` in `crates/codeless-term/src/lifecycle.rs`: the
+  in-place branch writes `MoveTo(0, last)` and `Clear(CurrentLine)`
+  instead of `MoveTo(0, last)` and `\r\n`. Suspend goes through the
+  same restore, so it needed no code, only its doc line in `suspend.rs`.
+  With the alternate screen the bytes are unchanged (test
+  `leaving_the_alternate_screen_writes_no_erase`).
+* Tests: `in_place_leave_erases_the_last_row_and_keeps_the_rows_above`
+  (fixture, new step `frame`: `frame` on row 2, `status` on the last
+  row) in `crates/codeless-term/tests/lifecycle.rs`; the five `-X`
+  tests in `crates/codeless/tests/alternate_screen.rs` now expect the
+  rows above the last unchanged (no scroll), and the mark at the start
+  of the last row; the Ctrl-Z test checks that no row equals the status
+  line while stopped and that `fg` brings it back on the last row.
+* `docs/configuration.md`: the `-X` row says without its status line.

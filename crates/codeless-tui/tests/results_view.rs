@@ -491,6 +491,34 @@ fn a_new_search_forgets_the_match_followed_in_the_last() {
     assert_eq!(fixture.place(&first), at("crates/b/main.rs", 2, 5));
 }
 
+#[test]
+fn the_refusal_past_either_end_says_which_end() {
+    let mut fixture = searched();
+    fixture.follow_first_match();
+    let before = step(&mut fixture.view, json!({"direction": "prev"})).unwrap_err();
+    let message = before["message"].as_str().unwrap();
+    assert!(message.contains("no result before this one"), "{before}");
+    step(&mut fixture.view, json!({"direction": "next", "count": 2})).unwrap();
+    let after = step(&mut fixture.view, json!({"direction": "next"})).unwrap_err();
+    let message = after["message"].as_str().unwrap();
+    assert!(message.contains("no result after this one"), "{after}");
+    let mut fixture = searched();
+    let past = step(&mut fixture.view, json!({"direction": "next", "count": 9})).unwrap_err();
+    let message = past["message"].as_str().unwrap();
+    assert!(message.contains("no result after this one"), "{past}");
+}
+
+#[test]
+fn follow_on_a_match_line_of_the_results_opens_the_match() {
+    let mut fixture = searched();
+    // Line 1 names the file, line 2 is its first match.
+    ok(&mut fixture.view, "view.cursor", json!({"line": 2}));
+    let followed = ok(&mut fixture.view, "view.follow", json!({}));
+    let location = &followed["location"];
+    assert_eq!(fixture.place(location), at("crates/a/main.rs", 2, 1));
+    assert!(current(&mut fixture.view).ends_with("crates/a/main.rs"));
+}
+
 // The keys.
 
 /// The command strings `keys` ran in the profile `name`, their words

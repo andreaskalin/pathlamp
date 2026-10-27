@@ -161,7 +161,7 @@ and over a `--set` before them.
 | `-i` | `search.case = "smart"` |
 | `-R` | `view.raw_control = true` (accepted for `less`; coloured input is shown in colour whatever it is) |
 | `-F` | `term.quit_if_one_screen = true` (a file that fits one screen is printed and codeless exits) |
-| `-X` | `term.alternate_screen = false` (no alternate screen: the last screen stays on the terminal when codeless quits, as with `less -X`; a terminal without an alternate screen, such as `vt100`, always works this way; the option is read when codeless starts, so a `config.set` during a session applies from the next start) |
+| `-X` | `term.alternate_screen = false` (no alternate screen: the last screen stays on the terminal when codeless quits, without its status line, as with `less -X`; a terminal without an alternate screen, such as `vt100`, always works this way; the option is read when codeless starts, so a `config.set` during a session applies from the next start) |
 
 An unknown flag is reported once and skipped.
 
