@@ -502,8 +502,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Closes an open document; without `path`, the current one. If it \
              was current, the most recently opened remaining document becomes \
-             current, or none. Its highlighting and its detection of implicit \
-             links, if running, are cancelled. \
+             current, or none. Its highlighting, its detection of implicit \
+             links and its `dir.preview`, if running, are cancelled. \
              Publishes `doc.closed` with the path.",
         ),
         move |context: &mut Context<'_, Open>, p: OptionalPath| {
@@ -515,6 +515,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             if open.close(&path) {
                 cancel_highlighting(context, &path);
                 cancel_detection(context, &path);
+                super::preview::cancel(context, &path);
                 bus.publish("doc.closed", json!({"path": path}));
                 Ok(Empty {})
             } else {

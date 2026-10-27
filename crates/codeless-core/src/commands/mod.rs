@@ -37,6 +37,7 @@ pub(crate) use keys::{
 };
 pub(crate) use nav::jump_list;
 pub(crate) use open::Open;
+pub(crate) use preview::Previews;
 pub(crate) use search_tree::grow;
 pub(crate) use session::Closed;
 

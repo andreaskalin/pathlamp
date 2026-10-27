@@ -14,7 +14,7 @@ use codeless_keymap::Key;
 
 use codeless_model::{Document, DocumentKind, Location};
 
-use crate::commands::{self, Closed, KeyFeed, Open, Ran, Register};
+use crate::commands::{self, Closed, KeyFeed, Open, Previews, Ran, Register};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight;
 use crate::index::Indexing;
@@ -296,7 +296,10 @@ impl Session {
     /// with it. Not part of the command API.
     #[doc(hidden)]
     pub fn hold_preview(&mut self, hook: impl Fn() + Send + Sync + 'static) {
-        let _ = hook;
+        self.registry
+            .state_mut::<Previews>()
+            .expect("the previews slot is inserted at registration")
+            .hold(hook);
     }
 
     /// Sets where the symbol index is cached, in place of the user's
