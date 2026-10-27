@@ -54,6 +54,7 @@ fn methods_are_every_command_sorted_by_name() {
             "dir.filter",
             "dir.find",
             "dir.open",
+            "dir.preview",
             "dir.sort",
             "dir.toggle_hidden",
             "dir.up",
