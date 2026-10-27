@@ -14,7 +14,7 @@ use codeless_keymap::Key;
 
 use codeless_model::{Document, DocumentKind, Location};
 
-use crate::commands::{self, Closed, KeyFeed, Open, Ran, Register};
+use crate::commands::{self, Closed, KeyFeed, Open, Previews, Ran, Register};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight;
 use crate::index::Indexing;
@@ -287,6 +287,18 @@ impl Session {
         self.registry
             .state_mut::<Links>()
             .expect("the detection slot is inserted at registration")
+            .hold(hook);
+    }
+
+    /// Sets a hook that every preview job's worker calls once, on its
+    /// own thread, in place of its `dir.preview_delay` wait, and then
+    /// looks whether it was cancelled. A test holds a job at its delay
+    /// with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_preview(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.registry
+            .state_mut::<Previews>()
+            .expect("the previews slot is inserted at registration")
             .hold(hook);
     }
 

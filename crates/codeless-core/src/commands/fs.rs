@@ -52,6 +52,16 @@ pub(super) fn project_root(path: &Path) -> std::path::PathBuf {
     codeless_fs::project_root_of(path, &fallback_root())
 }
 
+/// The project root of the current document, else of the working
+/// directory, canonical where it exists.
+pub(super) fn default_root(open: &Open) -> PathBuf {
+    let root = match open.current() {
+        Some(document) => project_root(Path::new(&document.path)),
+        None => project_root(&std::env::current_dir().unwrap_or_default()),
+    };
+    std::fs::canonicalize(&root).unwrap_or(root)
+}
+
 pub(crate) fn fallback_root() -> std::path::PathBuf {
     std::env::var_os(ROOT_VARIABLE)
         .map(std::path::PathBuf::from)

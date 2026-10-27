@@ -118,6 +118,12 @@ pub fn configure(alternate_screen: bool, bracketed_paste: bool) {
     };
 }
 
+/// Whether the terminal is entered now: taken over and not suspended or
+/// given back.
+pub fn entered() -> bool {
+    lock().entered
+}
+
 /// Takes over the terminal on standard output: raw mode, the alternate
 /// screen, a hidden cursor, bracketed paste, and mouse reporting when
 /// [`crate::mouse::allow`] said so. The first call also
