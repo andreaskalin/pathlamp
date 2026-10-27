@@ -185,7 +185,10 @@ fn named_colours_are_written_as_the_16_colour_parameters() {
         (Color::BrightWhite, "97"),
     ] {
         let out = bytes(&caps, |f| f.put(0, 0, "x", &fg(color)));
-        assert!(out.contains(&format!("\x1b[{parameter}mx")), "{color:?}: {out:?}");
+        assert!(
+            out.contains(&format!("\x1b[{parameter}mx")),
+            "{color:?}: {out:?}"
+        );
         assert!(!out.contains("38;5;"), "{color:?}: {out:?}");
     }
     let out = bytes(&caps, |f| f.put(0, 0, "x", &fg(Color::Indexed(208))));

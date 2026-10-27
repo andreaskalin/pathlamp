@@ -283,7 +283,10 @@ fn clip_copy_both_ways_on_a_vt100_goes_natively_and_names_the_osc_52_leg_failed(
     assert_eq!(status, Some(0), "{result}");
     assert_eq!(result["bytes"], 5, "{result}");
     assert_eq!(result["failed"]["mechanism"], "osc52", "{result}");
-    assert_eq!(result["failed"]["kind"], "clip.osc52_unsupported", "{result}");
+    assert_eq!(
+        result["failed"]["kind"], "clip.osc52_unsupported",
+        "{result}"
+    );
     assert_eq!(scratch.copied(), "hello");
     quit(&harness);
     let bytes = written(&harness);
@@ -294,7 +297,13 @@ fn clip_copy_both_ways_on_a_vt100_goes_natively_and_names_the_osc_52_leg_failed(
 fn clip_copy_by_osc_52_on_an_xterm_still_sends_it() {
     let scratch = Scratch::new("xterm");
     let file = readme();
-    let harness = scratch.view("xterm-256color", "x1", "--set clipboard=osc52", &file, "Title");
+    let harness = scratch.view(
+        "xterm-256color",
+        "x1",
+        "--set clipboard=osc52",
+        &file,
+        "Title",
+    );
     let (status, result) = scratch.ctl("x1", &["clip.copy", "text=hello"]);
     assert_eq!(status, Some(0), "{result}");
     assert_eq!(result["bytes"], 5, "{result}");
