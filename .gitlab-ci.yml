@@ -56,10 +56,10 @@ multiplexer-smoke:
   image: rust:1-trixie
   variables:
     ZELLIJ_VERSION: "0.45.1"
-    # PLACEHOLDER: the sha256 of zellij-x86_64-unknown-linux-musl.tar.gz
-    # of the release above was not at hand; until it is filled in, the
-    # check below fails and so does the job.
-    ZELLIJ_SHA256: "PLACEHOLDER-sha256-of-zellij-v0.45.1-x86_64-unknown-linux-musl"
+    # The sha256 of zellij-x86_64-unknown-linux-musl.tar.gz of the release
+    # above, computed 2026-10-27; the zellij inside matches the release's
+    # published zellij-x86_64-unknown-linux-musl.sha256sum.
+    ZELLIJ_SHA256: "40bcc2e03f5d5ae8e054e39f676081fe12ab70871506996ba595834c3718eefc"
   script:
     - rustup toolchain install
     - apt-get update -qq && apt-get install -y -qq tmux
