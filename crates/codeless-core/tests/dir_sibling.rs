@@ -125,12 +125,14 @@ fn the_order_of_an_open_directory_listing_decides() {
 }
 
 #[test]
-fn a_current_dotfile_is_found_and_its_hidden_neighbours_count() {
+fn a_current_dotfile_is_found_and_hidden_off_hides_it_from_other_files() {
     let (mut session, base) = viewing("dot", ".h.md");
     step(&mut session, "next");
     assert_eq!(current(&mut session), base.join("a.md").to_string_lossy());
-    step(&mut session, "prev");
-    assert_eq!(current(&mut session), base.join(".h.md").to_string_lossy());
+    let err = session
+        .dispatch("dir.sibling", json!({"direction": "prev"}))
+        .unwrap_err();
+    assert_eq!(err.kind(), "dir.no_sibling");
 }
 
 #[test]

@@ -484,15 +484,32 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |open: &mut Open, p: FilterParams| filter(open, &p.text, p.mode),
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "dir.sibling",
             Layer::Session,
             Stability::Unstable,
-            "Not built yet.",
+            "Opens the next (`direction` `next`) or previous (`prev`) file \
+             in the directory of the current document, without a directory \
+             document having to be open. The order is that of the parent's \
+             open directory document (its sort and hidden state) when it is \
+             open, else the default listing: directories first, by name. \
+             Directories, images and binary files are stepped over; there \
+             is no wrap-around: past the last file, or before the first, \
+             error 1002, `data.kind` `dir.no_sibling`. A jump: the file left \
+             is pushed onto the history like `nav.goto`; the neighbour \
+             opens as `nav.follow` opens a file, at its start. The current \
+             document is not a file on disk (a directory, results, help or \
+             stdin document): error 1003, `dir.not_a_file`. No document: \
+             error 1001, `nav.no_document`; the current file no longer \
+             listed: error 1001, `dir.no_entry`. Returns the new \
+             `location`.",
         ),
-        |_: &mut Open, _: SiblingParams| {
-            Err::<GoResult, Error>(Error::not_found("dir.stub", "not built yet"))
+        |context: &mut Context<'_, Open>, p: SiblingParams| {
+            let threshold = long_line_threshold(context);
+            let open = context.state_mut();
+            let location = sibling(open, threshold, p.direction)?;
+            Ok::<GoResult, Error>(GoResult { location })
         },
     )?;
     registry.register_with_state(
@@ -666,4 +683,130 @@ fn resize(open: &mut Open, path: Option<&str>, expand: bool) -> Result<Empty, Er
         .unwrap_or(1);
     open.replace_directory(document, view, line);
     Ok(Empty {})
+}
+
+/// Whether `entry` opens as a document: a file that is neither an image
+/// nor binary (an unreadable one is tried, and reports itself).
+fn opens(entry: &codeless_fs::Entry) -> bool {
+    !entry.is_dir_like
+        && !codeless_fs::is_image(&entry.path)
+        && codeless_fs::classify(&entry.path).is_ok_and(|class| class.is_text())
+}
+
+/// The entry after (`Way::Next`) or before (`Way::Prev`) the one named
+/// `name` among `entries`, skipping those `opens` rejects. `name` not
+/// among them: 1001 `dir.no_entry`; no such neighbour: 1002
+/// `dir.no_sibling`.
+fn sibling_of<'a>(
+    entries: &'a [codeless_fs::Entry],
+    name: &str,
+    way: Way,
+    opens: impl Fn(&codeless_fs::Entry) -> bool,
+) -> Result<&'a codeless_fs::Entry, Error> {
+    let at = entries
+        .iter()
+        .position(|e| e.name == name)
+        .ok_or_else(|| Error::not_found("dir.no_entry", format!("`{name}` is not listed")))?;
+    let found = match way {
+        Way::Next => entries[at + 1..].iter().find(|e| opens(e)),
+        Way::Prev => entries[..at].iter().rev().find(|e| opens(e)),
+    };
+    found.ok_or_else(|| Error::nothing_to_do("dir.no_sibling", "no more files in this direction"))
+}
+
+/// `dir.sibling`: opens the neighbouring file of the current one as a
+/// jump and returns its location.
+fn sibling(open: &mut Open, threshold: usize, way: Way) -> Result<Location, Error> {
+    let document = open
+        .current()
+        .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
+    let not_a_file = || {
+        Error::not_permitted("dir.not_a_file", "the current document is not a file")
+            .with_data("path", document.path.clone().into())
+    };
+    if matches!(
+        document.kind,
+        DocumentKind::Directory | DocumentKind::Results | DocumentKind::Help
+    ) {
+        return Err(not_a_file());
+    }
+    let (Some(parent), Some(name)) = (
+        codeless_nav::parent_directory(&document.path),
+        Path::new(&document.path)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned()),
+    ) else {
+        return Err(not_a_file());
+    };
+    let mut view = open
+        .directory_view(&parent)
+        .map_or(DirView::default(), DirView::fresh);
+    view.hidden |= name.starts_with('.');
+    let entries = list_sorted(Path::new(&parent), &view).map_err(|e| list_error(&parent, &e))?;
+    let next = sibling_of(&entries, &name, way, opens)?;
+    let target = std::fs::canonicalize(&next.path)
+        .map_err(|e| list_error(&next.path.to_string_lossy(), &e))?
+        .to_string_lossy()
+        .into_owned();
+    match readable_file(open, threshold, Path::new(&target), &target)? {
+        Readable::Image { width, height } => Err(image_refusal(&target, width, height)),
+        Readable::Document(file) => Ok(open.jump(*file, START).clone()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use codeless_fs::{Entry, Kind};
+
+    use super::*;
+
+    fn entry(name: &str, dir: bool) -> Entry {
+        Entry {
+            name: name.to_owned(),
+            path: PathBuf::from(name),
+            kind: if dir { Kind::Dir } else { Kind::File },
+            size: None,
+            mtime: None,
+            error: None,
+            is_dir_like: dir,
+        }
+    }
+
+    fn names() -> Vec<Entry> {
+        vec![
+            entry("sub", true),
+            entry("a.md", false),
+            entry("b.png", false),
+            entry("c.md", false),
+        ]
+    }
+
+    fn opens_md(e: &Entry) -> bool {
+        e.name.ends_with(".md")
+    }
+
+    #[test]
+    fn next_skips_what_does_not_open() {
+        let entries = names();
+        let found = sibling_of(&entries, "a.md", Way::Next, opens_md).unwrap();
+        assert_eq!(found.name, "c.md");
+    }
+
+    #[test]
+    fn prev_skips_directories_and_stops_at_the_first() {
+        let entries = names();
+        let found = sibling_of(&entries, "c.md", Way::Prev, opens_md).unwrap();
+        assert_eq!(found.name, "a.md");
+        let err = sibling_of(&entries, "a.md", Way::Prev, opens_md).unwrap_err();
+        assert_eq!((err.code(), err.kind()), (1002, "dir.no_sibling"));
+    }
+
+    #[test]
+    fn an_unlisted_name_is_no_entry() {
+        let entries = names();
+        let err = sibling_of(&entries, "z.md", Way::Next, opens_md).unwrap_err();
+        assert_eq!((err.code(), err.kind()), (1001, "dir.no_entry"));
+    }
 }
