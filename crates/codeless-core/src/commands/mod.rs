@@ -17,6 +17,7 @@ mod keys;
 mod mark;
 mod nav;
 mod open;
+mod preview;
 mod prompt;
 mod rpc;
 mod search;
@@ -36,6 +37,7 @@ pub(crate) use keys::{
 };
 pub(crate) use nav::jump_list;
 pub(crate) use open::Open;
+pub(crate) use preview::Previews;
 pub(crate) use search_tree::grow;
 pub(crate) use session::Closed;
 
@@ -55,6 +57,7 @@ const NAMESPACES: &[Register] = &[
     keys::register,
     mark::register,
     nav::register,
+    preview::register,
     prompt::register,
     search::register,
     search_files::register,
