@@ -178,6 +178,70 @@ fn a_tty_with_term_dumb_renders_plain() {
 }
 
 #[test]
+fn term_dumb_on_a_tty_writes_no_escape_byte() {
+    let options = Options {
+        term: "dumb".into(),
+        ..Options::default()
+    };
+    let harness = Harness::spawn(
+        env!("CARGO_BIN_EXE_codeless"),
+        &[repo_root().join("prompt.md").to_str().unwrap()],
+        Size { cols: 70, rows: 24 },
+        options,
+    )
+    .unwrap();
+    let status = harness.wait_exit(Duration::from_secs(10)).unwrap();
+    assert_eq!(status.exit_code(), 0, "{}", harness.screen());
+    let output = harness.output();
+    assert!(!output.is_empty());
+    assert!(
+        !output.contains(&0x1b),
+        "an escape byte in {:?}",
+        String::from_utf8_lossy(&output)
+    );
+    let rendered = codeless(&["render", "prompt.md"])
+        .env("COLUMNS", "70")
+        .output()
+        .unwrap();
+    let lines = String::from_utf8(output).unwrap().replace("\r\n", "\n");
+    assert_eq!(lines, stdout(&rendered));
+}
+
+#[test]
+fn a_reader_that_closes_the_pipe_early_ends_codeless_with_status_zero_and_a_quiet_stderr() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+
+    let dir = repo_root().join("target/tier-d");
+    std::fs::create_dir_all(&dir).unwrap();
+    let big = dir.join("big.md");
+    let text: String = (0..20_000)
+        .map(|n| format!("line {n} of a long file\n\n"))
+        .collect();
+    std::fs::write(&big, text).unwrap();
+
+    for args in [
+        vec![big.to_str().unwrap()],
+        vec!["render", big.to_str().unwrap()],
+    ] {
+        let mut child = codeless(&args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut reader = BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        assert!(!line.is_empty());
+        drop(reader);
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{args:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stderr), "", "{args:?}");
+    }
+}
+
+#[test]
 fn snapshots_of_every_milestone_2_fixture() {
     let fixtures = [
         "fixtures/markdown/blocks.md",
