@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc::{load, long_line_threshold, markdown_of, parse, stored_links, woven};
-use super::fs::{project_root, resolve_target};
+use super::fs::{project_root, resolve_path, resolve_target};
 use super::open::{Open, Resolution};
 use super::search::{Entry, flat, results_document};
 
@@ -175,7 +175,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, Open>, p: GotoParams| {
             let threshold = long_line_threshold(context);
             let open = context.state_mut();
-            let document = load(open, threshold, &p.path)?;
+            let typed = resolve_path(open, &p.path);
+            let document = load(open, threshold, &typed.to_string_lossy())?;
             let pos = position(&document.text, p.offset, p.line, p.col)?.unwrap_or(START);
             Ok::<Location, Error>(open.jump(document, pos).clone())
         },

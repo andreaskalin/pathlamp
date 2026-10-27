@@ -150,3 +150,48 @@ fn paths_complete_with_directories_marked_and_sorted() {
     );
     let _ = fs::remove_dir_all(&base);
 }
+
+/// A project with `docs/` and `tools/` at the root and `a/b/doc.md` holding `docs-b/`
+/// beside it; `a/b/doc.md` is open in the returned session.
+fn session_in_project(name: &str) -> (Session, std::path::PathBuf) {
+    let base = fs::canonicalize(std::env::temp_dir())
+        .unwrap()
+        .join(format!("codeless-complete-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    for dir in [".git", "docs", "tools", "a/b/docs-b", "a/b/zeta"] {
+        fs::create_dir_all(base.join(dir)).unwrap();
+    }
+    fs::write(base.join("a/b/doc.md"), "# doc\n").unwrap();
+    let mut session = Session::new();
+    session
+        .dispatch("doc.open", json!({"path": base.join("a/b/doc.md")}))
+        .unwrap();
+    (session, base)
+}
+
+fn complete_in(session: &mut Session, line: &str) -> Value {
+    session
+        .dispatch(
+            "prompt.complete",
+            json!({"line": line, "cursor": line.chars().count()}),
+        )
+        .unwrap()
+}
+
+#[test]
+fn a_relative_path_completes_beside_the_open_document_first() {
+    let (mut session, base) = session_in_project("beside");
+    let result = complete_in(&mut session, "fs.stat path=do");
+    assert_eq!(candidates(&result), ["doc.md", "docs-b/"]);
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn a_relative_path_matching_nothing_beside_the_document_completes_from_the_root() {
+    let (mut session, base) = session_in_project("root");
+    let result = complete_in(&mut session, "fs.stat path=to");
+    assert_eq!(candidates(&result), ["tools/"]);
+    let result = complete_in(&mut session, "fs.stat path=zzz");
+    assert_eq!(result, json!({"prefix": "", "candidates": []}));
+    let _ = fs::remove_dir_all(&base);
+}
