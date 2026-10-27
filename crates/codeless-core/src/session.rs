@@ -290,6 +290,15 @@ impl Session {
             .hold(hook);
     }
 
+    /// Sets a hook that every preview job's worker calls once, on its
+    /// own thread, in place of its `dir.preview_delay` wait, and then
+    /// looks whether it was cancelled. A test holds a job at its delay
+    /// with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_preview(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        let _ = hook;
+    }
+
     /// Sets where the symbol index is cached, in place of the user's
     /// cache directory; `None` for nowhere. A test points it into a
     /// directory of its own. Not part of the command API.

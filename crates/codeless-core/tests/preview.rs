@@ -4,6 +4,9 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use codeless_command::code;
@@ -183,4 +186,95 @@ fn a_cursor_on_no_entry_is_1001_and_starts_no_job() {
     let error = session.dispatch("dir.preview", json!({})).unwrap_err();
     assert_eq!(error.code(), code::NOT_FOUND);
     assert_eq!(job_count(&mut session), 0);
+}
+
+/// Holds every preview worker at its delay until [`Gate::open`].
+struct Gate {
+    open: Option<Sender<()>>,
+    entered: Arc<AtomicUsize>,
+}
+
+impl Gate {
+    fn open(&mut self) {
+        self.open.take();
+    }
+
+    /// How many workers have reached the delay.
+    fn entered(&self) -> usize {
+        self.entered.load(Ordering::SeqCst)
+    }
+}
+
+fn hold(session: &mut Session) -> Gate {
+    let (open, opened) = mpsc::channel::<()>();
+    let opened = Mutex::new(opened);
+    let entered = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&entered);
+    session.hold_preview(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+        let _ = opened.lock().unwrap_or_else(|e| e.into_inner()).recv();
+    });
+    Gate {
+        open: Some(open),
+        entered,
+    }
+}
+
+/// Makes `session` report each finished worker on the channel returned.
+fn woken(session: &mut Session) -> Receiver<()> {
+    let (wake, woken) = mpsc::channel();
+    session.set_job_waker(move || {
+        let _ = wake.send(());
+    });
+    woken
+}
+
+#[test]
+fn a_second_preview_cancels_the_first_so_only_the_entry_the_cursor_rests_on_is_read() {
+    let base = project("debounce");
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": base}));
+    let woken = woken(&mut session);
+    let mut gate = hold(&mut session);
+    let finished = session.registry().bus().subscribe("dir.finished");
+
+    cursor_on(&mut session, "notes");
+    let first = start(&mut session);
+    cursor_on(&mut session, "blob");
+    let second = start(&mut session);
+    gate.open();
+    for _ in 0..2 {
+        woken.recv_timeout(TIMEOUT).unwrap();
+    }
+    session.collect_jobs();
+
+    assert_eq!(gate.entered(), 2, "both workers reached their delay");
+    let events: Vec<_> = finished.try_iter().collect();
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert_eq!(events[0].data["job"], first);
+    assert_eq!(events[0].data["state"], "cancelled");
+    assert_eq!(events[1].data["job"], second);
+    assert_eq!(events[1].data["state"], "done");
+    assert_eq!(
+        events[1].data["result"]["path"],
+        json!(base.join("blob.dat"))
+    );
+    assert_eq!(
+        events.iter().filter(|e| e.data["state"] == "done").count(),
+        1
+    );
+}
+
+#[test]
+fn closing_the_directory_cancels_its_preview() {
+    let base = project("close");
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": base}));
+    let mut gate = hold(&mut session);
+    cursor_on(&mut session, "notes");
+    let job = start(&mut session);
+    call(&mut session, "doc.close", json!({}));
+    let status = call(&mut session, "job.status", json!({"job": job}));
+    assert_eq!(status["state"], "cancelled");
+    gate.open();
 }
