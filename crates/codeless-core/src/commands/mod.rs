@@ -29,6 +29,7 @@ mod search_tree;
 mod session;
 mod sym;
 mod text;
+mod visited;
 
 pub(crate) use config::apply_rules;
 pub(crate) use fs::fallback_root;
@@ -41,6 +42,7 @@ pub(crate) use open::Open;
 pub(crate) use preview::Previews;
 pub(crate) use search_tree::grow;
 pub(crate) use session::Closed;
+pub(crate) use visited::record as record_visits;
 
 /// A registration function: adds a group of commands to a registry.
 pub type Register = fn(&mut Registry) -> Result<(), RegisterError>;
@@ -59,6 +61,7 @@ const NAMESPACES: &[Register] = &[
     keys::register,
     mark::register,
     nav::register,
+    visited::register,
     preview::register,
     prompt::register,
     search::register,

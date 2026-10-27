@@ -216,10 +216,12 @@ impl Session {
         self.sync_watch();
     }
 
-    /// Makes the watched files those of the open file documents; done
-    /// after every command, so it holds however a document got in or
-    /// out of the open set.
+    /// Records the files that became current (`nav.visited`), and makes
+    /// the watched files those of the open file documents; done after
+    /// every command, so both hold however a document got in or out of
+    /// the open set.
     fn sync_watch(&mut self) {
+        commands::record_visits(&mut self.registry);
         if !self.registry.state::<Watch>().is_some_and(Watch::is_active) {
             return;
         }

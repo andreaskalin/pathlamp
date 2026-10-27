@@ -23,6 +23,7 @@ mod directory;
 mod implicit;
 mod marks;
 mod matching;
+mod visited;
 
 use codeless_model::Location;
 
@@ -40,6 +41,7 @@ pub use implicit::{
 };
 pub use marks::{InvalidName, Marks, PREVIOUS};
 pub use matching::{Direction, filter_indices, find, matches};
+pub use visited::{Visit, Visited};
 
 /// The URL schemes a link target may have to count as an external URL
 /// rather than a path.

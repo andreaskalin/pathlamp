@@ -120,3 +120,22 @@ Revised on 2026-10-18: what counts as a visit, and a property test.
 * **Depends on:** nav/milestone-1 (history), bookmarks (`state.rs`,
   `set_state_dir`).
 * **Model:** sonnet.
+
+## As built (2026-10-27)
+
+* `codeless_nav::Visited` / `Visit` (`visited.rs`): `push`, `from_entries`
+  (first of a repeated path wins, cut at `CAPACITY`), `entries`; unit and
+  property tests in `crates/codeless-nav/tests/visited.rs`.
+* `Open` queues visits in `note_visit`, called from `move_to` and
+  `make_current`; `take_visits` drains. `doc::STDIN` became `pub(super)`
+  for the `-` check.
+* `commands/visited.rs` (new, with `mod.rs`): the `Lists` slot (per
+  project key), `record(registry)` called first in `Session::sync_watch`,
+  and `nav.visited`, which drains the queue itself before answering so a
+  command run inside a batch sees its own visits. Persistence reuses
+  `state::read`/`write` with kind `visited`. No drift from the Adjusted
+  section; `nav.visited` registers in its own module, not `nav.rs`.
+* Tests: `crates/codeless-core/tests/visited.rs`,
+  `crates/codeless/tests/visited.rs`; command lists in `commands.rs`,
+  `discover.rs`, `run.rs` gained `nav.visited`. `docs/configuration.md`
+  gained a "Visited files" section; no option added.

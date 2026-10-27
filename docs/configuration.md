@@ -1005,6 +1005,26 @@ search history, above). Without a home directory in the environment
 nothing is written and the bookmarks last for the session. Deleting the
 files forgets them, nothing else.
 
+## Visited files
+
+`nav.visited` lists the distinct files you have opened in the project,
+the most recent first, each with `last_visited_at` (Unix seconds):
+
+```bash
+codeless ctl nav.visited | jq -r '.entries[].path'
+```
+
+A file counts when it becomes the current document by any command
+(`doc.open`, `nav.goto`, `nav.follow`, `nav.back`, `dir.enter`,
+`bookmark.jump` and the rest); directories, result lists and moving
+within a file do not. A file seen again moves to the front, and the
+list keeps the last 1000. It is kept as one JSON file per project
+under `$XDG_STATE_HOME/codeless/visited/`, or
+`~/.local/state/codeless/visited/` (the state directory of the
+bookmarks, above), and a session in the same project starts from it.
+Without a state directory nothing is written and the list lasts for the
+session. A file deleted since is still listed.
+
 ## How much a project search finds
 
 A project search (`search.tree`) stops at the first matching line

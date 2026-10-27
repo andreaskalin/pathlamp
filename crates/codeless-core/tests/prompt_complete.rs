@@ -34,7 +34,8 @@ fn a_namespace_completes_to_all_its_commands() {
             "nav.goto",
             "nav.history",
             "nav.jump",
-            "nav.update"
+            "nav.update",
+            "nav.visited"
         ]
     );
 }

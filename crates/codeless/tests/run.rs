@@ -413,6 +413,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "nav.history",
             "nav.jump",
             "nav.update",
+            "nav.visited",
             "pane.close",
             "pane.filter",
             "pane.find",

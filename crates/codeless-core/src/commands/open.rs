@@ -7,9 +7,11 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use codeless_fs::SortKey;
-use codeless_model::{Document, Link, Location, View};
+use codeless_model::{Document, DocumentKind, Link, Location, View};
 use codeless_nav::{CursorMemory, Heading, HistoryStack, Marks, Stage};
 use codeless_text::Pos;
+
+use super::doc::STDIN;
 
 /// What a link resolver says about a link's target.
 pub(crate) struct Resolution {
@@ -124,6 +126,9 @@ pub(crate) struct Open {
     /// What each document last searched keeps, by path: a search
     /// belongs to the document it ran in.
     searched: HashMap<String, Searched>,
+    /// The paths of the files that became current since the session last
+    /// took them, oldest first; see [`take_visits`](Open::take_visits).
+    visits: Vec<String>,
 }
 
 /// What a document keeps of the search that ran in it.
@@ -527,7 +532,39 @@ impl Open {
         self.generation
     }
 
+    /// The files that became current since the last call, oldest first.
+    /// A visit is a change to a different path whose document is a file
+    /// (not a directory, results or help, and not standard input); every
+    /// way a document becomes current counts, and moving within one
+    /// does not. `Open` does no I/O and has no clock, so the session
+    /// stamps and keeps them.
+    pub(crate) fn take_visits(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.visits)
+    }
+
+    fn note_visit(&mut self, path: &str) {
+        if self.current.as_deref() == Some(path) || path == STDIN {
+            return;
+        }
+        let is_file = self.documents.iter().any(|document| {
+            document.path == path
+                && matches!(
+                    document.kind,
+                    DocumentKind::Markdown
+                        | DocumentKind::Source
+                        | DocumentKind::Table
+                        | DocumentKind::Text
+                )
+        });
+        if is_file {
+            self.visits.push(path.to_owned());
+        }
+    }
+
     fn make_current(&mut self, path: Option<String>) {
+        if let Some(path) = &path {
+            self.note_visit(path);
+        }
         self.location = path.as_ref().map(|path| {
             Location::new(
                 path.clone(),
@@ -545,6 +582,7 @@ impl Open {
     /// Makes `location`'s document, which is open, current at
     /// `location`, raising the generation.
     fn move_to(&mut self, location: Location) -> &Location {
+        self.note_visit(&location.path);
         self.current = Some(location.path.clone());
         self.generation += 1;
         self.location.insert(location)

@@ -86,6 +86,7 @@ fn every_command_is_registered_once_in_the_session() {
             "nav.history",
             "nav.jump",
             "nav.update",
+            "nav.visited",
             "prompt.complete",
             "rpc.discover",
             "rpc.ping",

@@ -579,7 +579,7 @@ struct StreamInfo {
 }
 
 /// The path standing for standard input.
-const STDIN: &str = "-";
+pub(super) const STDIN: &str = "-";
 
 /// Replaces the open document of `document`'s path by it, one revision
 /// higher, re-anchoring what points into it, and publishes
