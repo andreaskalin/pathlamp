@@ -173,6 +173,45 @@ Rewritten on 2026-10-18: the event is `dir.finished`, the result has a
 - [ ] The current document is not a directory, or the cursor is on no
       entry: error 1001, and `job.list` shows no new job.
 
+## As built (2026-10-27)
+
+* `crates/codeless-core/src/commands/preview.rs` registers
+  `dir.preview` and holds the `Previews` slot (directory document path
+  → running job number, and the test hook). On the main thread the
+  handler only finds the entry under the cursor (1001
+  `dir.no_directory` / `dir.no_entry`, no job started), cancels the
+  directory's running preview, and spawns the job. The worker waits
+  `dir.preview_delay` in 5 ms slices, checking cancellation (or, with
+  `Session::hold_preview` set, calls the hook in place of the wait and
+  then checks), and then classifies and reads. The job ends with the
+  framework's `dir.finished`.
+* The result is discriminated by `kind`, always with `path` (the
+  entry's path as listed, not canonicalised): `document` (`document`,
+  `truncated`), `directory` (`document`, `truncated`; the listing in
+  the open document's hidden, sort and reverse state), `image`
+  (`width`, `height` when known), `binary` (`text: false`,
+  `document_kind: "binary"`).
+* Drift: `dir.rs::current_directory` is private and `dir.rs` was
+  hands-off (sibling-step), so `preview.rs` finds the entry itself with
+  the same `Open` calls and error kinds; it also has its own small
+  `list_error`. `read_as_declared` stays private: `doc.rs` gains
+  `read_prefix(path, cap)` (reads at most `cap` + 1 bytes, cuts back to
+  the last `\n` when there was more, and says so), sharing a new
+  `decode` with `read_as_declared`; `parse_text` is `pub(super)`. A
+  prefix with no line ending in its first 64 KiB is kept at the cap.
+* `truncated` is true when the file had more than the 64 KiB read or
+  the parse had more than `dir.preview_blocks` blocks; for a directory,
+  when it has more entries.
+* Options `dir.preview_delay` (u64 ms, default 100) and
+  `dir.preview_blocks` (non-zero, default 64) in `codeless-config`,
+  read through `ConfigLoad`; documented in `docs/configuration.md`
+  ("Previews"). `doc.close` cancels the directory's preview.
+* Tests: `crates/codeless-core/tests/preview.rs` (the four kinds, 1001
+  twice, the gated debounce, close, blocks option, byte cap) and
+  `crates/codeless/tests/preview.rs` (`ctl dir.preview --wait` over a
+  headless server). `dir.preview` added to the sorted command lists in
+  `tests/commands.rs`, `tests/discover.rs` and `codeless/tests/run.rs`.
+
 ## Execution notes
 
 * **Crates:** codeless-core (the command, the `Previews` slot, the
