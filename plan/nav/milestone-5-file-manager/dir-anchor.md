@@ -44,3 +44,17 @@ Found on 2026-10-27 by the nav 5 milestone-end mutants test pass.
 * **Depends on:** quick-go, bookmarks (merged).
 * **Model:** sonnet.
 * **Points:** 1.
+
+## As built (2026-10-27)
+
+* `document_anchor` (`commands/fs.rs`) now gives a directory document the
+  anchor `<dir>/_` (constant `DIRECTORY_ANCHOR_NAME`) instead of
+  `<dir>/.`: a real name, so `Path::parent` is the directory itself.
+  `resolve_path`, the prompt path provider and `bookmark.set` needed no
+  change. The anchor's text changed, so the unit test
+  `the_anchor_of_a_file_is_its_path_and_of_a_directory_a_name_inside_it`
+  (from `mutants-m5`, not on this branch) must expect `dir/_` instead of
+  `dir/.`; its intent holds.
+* Tests: `goto_paths::a_relative_path_from_a_directory_listing_is_taken_inside_it`,
+  `prompt_complete::a_relative_path_from_a_directory_listing_completes_inside_it`,
+  `bookmarks::a_relative_path_from_a_directory_listing_is_bookmarked_inside_it`.

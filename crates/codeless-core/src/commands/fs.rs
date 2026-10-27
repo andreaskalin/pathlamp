@@ -82,6 +82,10 @@ pub(crate) fn home_dir() -> Option<PathBuf> {
     std::env::home_dir().filter(|h| !h.as_os_str().is_empty())
 }
 
+/// The placeholder name given to a directory document's anchor. It must
+/// be a real name: `Path::parent` of `dir/.` is the parent of `dir`.
+const DIRECTORY_ANCHOR_NAME: &str = "_";
+
 /// A path whose parent is the directory that relative paths typed at a
 /// prompt are taken beside: the current document's own path, or, for a
 /// directory document, a name inside it. `None` when no file is open
@@ -94,7 +98,7 @@ pub(crate) fn document_anchor(open: &Open) -> Option<PathBuf> {
     let path = PathBuf::from(&document.path);
     Some(
         if document.kind == codeless_model::DocumentKind::Directory {
-            path.join(".")
+            path.join(DIRECTORY_ANCHOR_NAME)
         } else {
             path
         },
