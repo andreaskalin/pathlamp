@@ -444,6 +444,10 @@ clipboard = "osc52"
 or `--set clipboard=osc52` for one run. OSC 52 works over ssh, et and
 mosh, because the text travels in the terminal stream. Every value but
 `osc52+native` uses one mechanism per copy, whatever the environment.
+On a terminal known not to have OSC 52 (the Linux console, `vt100`
+and its class, `TERM=dumb`), an OSC 52 copy is refused with error 1004
+`clip.osc52_unsupported` instead of writing a sequence the terminal
+would show as text; with `osc52+native` the native leg still copies.
 Through mosh, copying the same text
 twice in a row sends it once: mosh does not pass on a copy identical
 to the last one of its session, so a text you have since replaced in
