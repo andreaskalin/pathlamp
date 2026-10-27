@@ -84,3 +84,17 @@ fn an_absolute_path_is_taken_as_it_is() {
     assert_eq!(at["path"], base.join("README.md").to_str().unwrap());
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn a_relative_path_from_a_directory_listing_is_taken_inside_it() {
+    let base = project("dir-inside");
+    fs::create_dir_all(base.join("sub")).unwrap();
+    fs::write(base.join("sub/a.txt"), "inside\n").unwrap();
+    let mut session = Session::new();
+    session
+        .dispatch("dir.open", json!({"path": base.join("sub")}))
+        .unwrap();
+    let at = goto(&mut session, "a.txt").unwrap();
+    assert_eq!(at["path"], base.join("sub/a.txt").to_str().unwrap());
+    let _ = fs::remove_dir_all(&base);
+}

@@ -315,3 +315,22 @@ fn set_of_a_path_that_does_not_exist_is_target_missing_and_stores_nothing() {
     assert!(listed(&mut session).is_empty());
     assert!(!sandbox.state().join("bookmarks").exists());
 }
+
+#[test]
+fn a_relative_path_from_a_directory_listing_is_bookmarked_inside_it() {
+    let sandbox = Sandbox::new();
+    fs::write(sandbox.0.join("one/docs/a.txt"), "inside\n").unwrap();
+    let mut session = sandbox.session("one/top.md");
+    call(
+        &mut session,
+        "dir.open",
+        json!({"path": sandbox.path("one/docs")}),
+    );
+    call(
+        &mut session,
+        "bookmark.set",
+        json!({"name": "x", "path": "a.txt"}),
+    );
+    let list = listed(&mut session);
+    assert_eq!(list[0]["path"], sandbox.path("one/docs/a.txt"));
+}

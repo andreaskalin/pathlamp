@@ -44,3 +44,20 @@ Found on 2026-10-27 by the nav 5 milestone-end mutants test pass.
 * **Depends on:** quick-go, bookmarks (merged).
 * **Model:** sonnet.
 * **Points:** 1.
+
+## As built (2026-10-27)
+
+* `document_anchor` (`commands/fs.rs`) is replaced by
+  `document_base(open) -> Option<PathBuf>`: the directory relative paths
+  are taken in (a file's parent; a directory document itself). No made-up
+  child name. `resolve_path` (project root from the base),
+  the prompt path provider and `bookmark.set` (its `here` helper is gone)
+  use it.
+* `codeless_nav::complete_path`'s `from` parameter is now the base
+  directory instead of a document path (it no longer calls `.parent()`);
+  its tests pass the directory.
+* Unit test `fs::tests::the_base_of_a_file_is_its_directory_and_of_a_directory_itself`
+  replaces `the_anchor_of_a_file_is_its_path_and_of_a_directory_a_name_inside_it`.
+* Tests: `goto_paths::a_relative_path_from_a_directory_listing_is_taken_inside_it`,
+  `prompt_complete::a_relative_path_from_a_directory_listing_completes_inside_it`,
+  `bookmarks::a_relative_path_from_a_directory_listing_is_bookmarked_inside_it`.

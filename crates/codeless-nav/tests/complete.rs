@@ -51,7 +51,7 @@ fn the_documents_directory_comes_first_and_the_root_adds_nothing() {
     ]);
     let got = complete_path(
         "ar",
-        Some(Path::new("/p/docs/other.md")),
+        Some(Path::new("/p/docs")),
         Path::new("/p"),
         None,
         &lister(&tree),
@@ -66,10 +66,10 @@ fn a_directory_part_is_listed_beside_the_document_else_under_the_root() {
         ("/p/x/src", &[("main.rs", false)]),
         ("/p/x", &[("a.md", false)]),
     ]);
-    let from = Path::new("/p/x/a.md");
+    let from = Path::new("/p/x");
     let got = complete_path("src/", Some(from), Path::new("/p"), None, &lister(&tree));
     assert_eq!(got, ["src/main.rs"]);
-    let from = Path::new("/p/y/a.md");
+    let from = Path::new("/p/y");
     let got = complete_path("src/", Some(from), Path::new("/p"), None, &lister(&tree));
     assert_eq!(got, ["src/lib.rs"]);
 }
@@ -150,7 +150,7 @@ proptest! {
         let listing =
             |_: &Path| entries.iter().map(|(n, d)| (n.clone(), *d)).collect::<Vec<_>>();
         let home = has_home.then(|| Path::new("/home/me"));
-        let from = has_from.then(|| Path::new("/p/x/a.md"));
+        let from = has_from.then(|| Path::new("/p/x"));
         let got = complete_path(&typed, from, Path::new("/p"), home, &listing);
         for word in &got {
             prop_assert!(word.starts_with(&typed), "{word} vs {typed}");

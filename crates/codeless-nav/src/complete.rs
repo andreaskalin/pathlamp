@@ -9,10 +9,10 @@ use std::path::Path;
 /// The directory part resolves as `fs.resolve` resolves a target: `~` and
 /// `~/…` are under `home` (no home: no candidates); an absolute part is
 /// listed as written; a relative one is listed beside the document
-/// `from` and, when nothing there matches, under `root`.
+/// `base` (the directory the reader is in) and, when nothing there matches, under `root`.
 pub fn complete_path(
     typed: &str,
-    from: Option<&Path>,
+    base: Option<&Path>,
     root: &Path,
     home: Option<&Path>,
     list_dir: &dyn Fn(&Path) -> Vec<(String, bool)>,
@@ -30,10 +30,7 @@ pub fn complete_path(
     if Path::new(dir).is_absolute() {
         return entries_of(Path::new(dir));
     }
-    let beside = from
-        .and_then(Path::parent)
-        .map(|d| entries_of(&d.join(dir)))
-        .unwrap_or_default();
+    let beside = base.map(|d| entries_of(&d.join(dir))).unwrap_or_default();
     if beside.is_empty() {
         entries_of(&root.join(dir))
     } else {
