@@ -117,21 +117,21 @@ often in a project.
 Revised on 2026-10-18: `path` resolution, the error kinds, files as
 targets, and the no-state-directory case.
 
-- [ ] `bookmark.set name=proj path=.` while reading a file, then
+- [x] `bookmark.set name=proj path=.` while reading a file, then
       `bookmark.list`, includes `proj` with the file's directory as
       `path` and `stale: false`; `bookmark.set name=proj` again with
       another `path` replaces it; an empty `name` is -32602.
-- [ ] `bookmark.jump name=proj` opens that directory as a directory
+- [x] `bookmark.jump name=proj` opens that directory as a directory
       document, returns the location, and pushes the previous location
       onto history (`nav.back` returns to it); a bookmark to a file
       opens the file.
-- [ ] `bookmark.delete name=proj` removes it; a following
+- [x] `bookmark.delete name=proj` removes it; a following
       `bookmark.jump name=proj` returns 1001 `bookmark.not_set`.
-- [ ] Bookmarks set in one process are listed by `bookmark.list` in a
+- [x] Bookmarks set in one process are listed by `bookmark.list` in a
       fresh process started against the same project root with the
       same `XDG_STATE_HOME`; a process on another root lists none;
       with no state directory nothing is written and nothing fails.
-- [ ] A bookmark whose path was deleted from disk since it was set is
+- [x] A bookmark whose path was deleted from disk since it was set is
       still listed, `stale: true`, and `bookmark.jump` on it is 1001
       `bookmark.target_missing`; `bookmark.set` to a path that does
       not exist is 1001 `bookmark.target_missing` and stores nothing.

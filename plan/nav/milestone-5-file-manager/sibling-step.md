@@ -79,19 +79,19 @@ manager's next/previous key does.
 Revised on 2026-10-18: files only, the error kinds, the location
 returned.
 
-- [ ] `dir.sibling direction=next` while viewing `a.md` in a directory
+- [x] `dir.sibling direction=next` while viewing `a.md` in a directory
       of `a.md`, `b.md` and `sub/` opens `b.md`, with no directory
       document having been opened first, and returns the location.
-- [ ] `dir.sibling direction=prev` from `b.md` returns to `a.md`.
-- [ ] `dir.sibling direction=next` on the last file is 1002
+- [x] `dir.sibling direction=prev` from `b.md` returns to `a.md`.
+- [x] `dir.sibling direction=next` on the last file is 1002
       `dir.no_sibling`, and `prev` on the first the same; a directory
       entry, a `.png` and a binary file between two text files are
       stepped over.
-- [ ] `dir.sibling` pushes the file it moved from onto history;
+- [x] `dir.sibling` pushes the file it moved from onto history;
       `nav.back` returns to it.
-- [ ] From a directory or `results` document: 1003 `dir.not_a_file`;
+- [x] From a directory or `results` document: 1003 `dir.not_a_file`;
       with no document: 1001.
-- [ ] `codeless ctl dir.sibling direction=next` (black box, over the
+- [x] `codeless ctl dir.sibling direction=next` (black box, over the
       socket) matches the milestone demo.
 
 ## Execution notes

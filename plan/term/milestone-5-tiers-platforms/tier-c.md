@@ -139,29 +139,29 @@ so that I can read a file on a machine where nothing better than
 
 ## Acceptance criteria
 
-- [ ] Harness test: `TERM=vt100 codeless README.md` (queries on, not
+- [x] Harness test: `TERM=vt100 codeless README.md` (queries on, not
       only `--no-query`) sends no colour SGR parameter (`3x`, `9x`,
       `38;`), no OSC sequence of any kind, no mouse mode, no
       alternate-screen mode (1049) and no bracketed-paste mode (2004),
       asserted on the raw bytes; `j`, `G` and `q` still work, and the
       PTY is left in cooked mode with what was drawn still on the main
       screen and the cursor on the last row.
-- [ ] Harness test: `TERM=linux codeless README.md` writes a themed
+- [x] Harness test: `TERM=linux codeless README.md` writes a themed
       heading's colour as one of `30`–`37` / `90`–`97`, and the raw
       bytes hold no `38;5;` and no `38;2;`; `codeless render
       --color=16` writes the same parameters for the same heading (one
       SGR writer for the screen and the renderer).
-- [ ] Harness test: `TERM=vt100` renders frames and rules with ASCII
+- [x] Harness test: `TERM=vt100` renders frames and rules with ASCII
       only (no UTF-8 box-drawing bytes in the output), with
       `LANG=C.UTF-8`.
-- [ ] Under `TERM=vt100` (and `linux`, `dumb`), `term.caps` reports
+- [x] Under `TERM=vt100` (and `linux`, `dumb`), `term.caps` reports
       `osc52: false (env)` and `osc8: false (env)`; `clip.copy` with
       policy `osc52` is refused with 1004 `clip.osc52_unsupported` and
       no OSC 52 is written, under `osc52+native` the OSC 52 leg is the
       `failed` entry; a link is drawn with no OSC 8. Under
       `TERM=xterm-256color` (`osc52: false (default)`) `clip.copy`
       still sends OSC 52.
-- [ ] A keyboard-only interaction (the same keys moving down a
+- [x] A keyboard-only interaction (the same keys moving down a
       document) leaves the cursor on the same line under `TERM=vt100`
       and `TERM=xterm-256color` in the harness, read back through
       `nav.location` over `codeless ctl`.

@@ -26,17 +26,17 @@ line on screen.
 
 ## Acceptance criteria
 
-- [ ] Harness: `codeless -X FILE`, `j`, `q`: after the exit the
+- [x] Harness: `codeless -X FILE`, `j`, `q`: after the exit the
       screen's last row is empty, the rows above it show the
       document's last frame without the status line, and the cursor is
       at column 0 of the last row; exit status 0.
-- [ ] The shell around codeless prints a mark after it exits: the mark
+- [x] The shell around codeless prints a mark after it exits: the mark
       is at the start of the last row (replacing alternate-screen's
       criterion "under the last frame scrolled up by one row").
-- [ ] Under a job-control shell with `-X`, Ctrl-Z leaves the last row
+- [x] Under a job-control shell with `-X`, Ctrl-Z leaves the last row
       empty before the shell's prompt; `fg` redraws in place with the
       status line back.
-- [ ] Without `-X` the alternate screen is entered and left exactly as
+- [x] Without `-X` the alternate screen is entered and left exactly as
       today (the existing lifecycle tests pass unchanged).
 
 ## Execution notes

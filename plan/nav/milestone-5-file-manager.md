@@ -144,10 +144,10 @@ Each story carries its own section. What applies to the milestone:
 
 ## Stories
 
-* [ ] [Preview of the entry under the cursor](milestone-5-file-manager/preview.md) — 6 pts
-* [ ] [Bookmarks](milestone-5-file-manager/bookmarks.md) — 4 pts
-* [ ] [Next and previous file](milestone-5-file-manager/sibling-step.md) — 2 pts
-* [ ] [Go to a path with completion](milestone-5-file-manager/quick-go.md) — 4 pts
+* [x] [Preview of the entry under the cursor](milestone-5-file-manager/preview.md) — 6 pts
+* [x] [Bookmarks](milestone-5-file-manager/bookmarks.md) — 4 pts
+* [x] [Next and previous file](milestone-5-file-manager/sibling-step.md) — 2 pts
+* [x] [Go to a path with completion](milestone-5-file-manager/quick-go.md) — 4 pts
 * [ ] [Visited files](milestone-5-file-manager/visited.md) — 4 pts
 
 Total: 20 pts

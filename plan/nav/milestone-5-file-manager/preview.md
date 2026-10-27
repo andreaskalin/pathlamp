@@ -144,33 +144,33 @@ pane lets me, without losing my place in the listing.
 Rewritten on 2026-10-18: the event is `dir.finished`, the result has a
 `kind`, and the debounce test uses a gate, not a clock.
 
-- [ ] `dir.preview` with the cursor on a markdown entry returns `{job,
+- [x] `dir.preview` with the cursor on a markdown entry returns `{job,
       state: "running"}` at once; `job.wait` on it, and the
       `dir.finished` event, give `command: "dir.preview"` and a
       `result` with `kind: "document"`, the entry's `path`, and a
       `document` of kind `markdown` whose blocks are the file's first
       blocks.
-- [ ] On a binary entry the result is `kind: "binary"`, `text: false`,
+- [x] On a binary entry the result is `kind: "binary"`, `text: false`,
       `document_kind: "binary"` and no `document`; on a PNG entry
       `kind: "image"` with `width` and `height`; on a directory entry
       `kind: "directory"` with a directory document of its entries.
-- [ ] Two `dir.preview` calls for different entries, the workers held
+- [x] Two `dir.preview` calls for different entries, the workers held
       at their delay with `Session::hold_preview`: after the gate
       opens, the first job's `dir.finished` says `cancelled` and the
       second's `done` with the second entry's path; exactly one
       `dir.finished` has `state: "done"` (no sleeps: `set_job_waker`
       and the gate, as `tests/jobs.rs`).
-- [ ] With `dir.preview_blocks` set to 3, an entry of a thousand
+- [x] With `dir.preview_blocks` set to 3, an entry of a thousand
       paragraphs previews as three blocks with `truncated: true`; an
       entry of two paragraphs has `truncated: false`; the option
       refuses 0.
-- [ ] A file larger than the byte cap previews within it: the
+- [x] A file larger than the byte cap previews within it: the
       `document`'s text ends at a line ending and is no longer than
       the cap.
-- [ ] `codeless ctl dir.preview --wait` (black box, over the socket,
+- [x] `codeless ctl dir.preview --wait` (black box, over the socket,
       after `dir.open` of a throwaway directory) prints the preview of
       the entry under the cursor.
-- [ ] The current document is not a directory, or the cursor is on no
+- [x] The current document is not a directory, or the cursor is on no
       entry: error 1001, and `job.list` shows no new job.
 
 ## As built (2026-10-27)
