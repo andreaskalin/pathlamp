@@ -12,8 +12,8 @@
 //! `less -X` does: entering scrolls what the screen showed away (into
 //! the scrollback), so the frame is drawn on a blank screen from its top
 //! row, and leaving keeps what is drawn, puts the cursor at the start of
-//! the last row and writes a newline, so the shell's prompt comes below
-//! the last frame.
+//! the last row and erases that row (the status line) without a
+//! newline, so the shell's prompt starts on it, as after `less -X`.
 //! Every way codeless ends goes through the same restore routine:
 //!
 //! * a normal quit calls [`leave`];
@@ -52,7 +52,7 @@ use crossterm::event::{
 };
 use crossterm::style::{Attribute, Print, SetAttribute};
 use crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+    Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 use crossterm::{execute, queue};
 
@@ -172,7 +172,7 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
 
 /// Gives the terminal back: mouse reporting off, bracketed paste off,
 /// attributes reset, the main screen (in place: the cursor at the start
-/// of the last row and a newline), the cursor shown, then raw mode off,
+/// of the last row, which is erased), the cursor shown, then raw mode off,
 /// everything flushed. Calling it when not entered does nothing,
 /// so calling it twice is harmless.
 pub fn leave() -> io::Result<()> {
@@ -210,7 +210,7 @@ fn give_back_screen(taken: Screen) -> io::Result<()> {
         // Without a size, a row past the end: terminals put the cursor
         // on the last row.
         let last = tty::size().map_or(u16::MAX, |size| size.rows.saturating_sub(1));
-        queue!(stdout, MoveTo(0, last), Print("\r\n"))?;
+        queue!(stdout, MoveTo(0, last), Clear(ClearType::CurrentLine))?;
     }
     queue!(stdout, Show)?;
     stdout.flush()
