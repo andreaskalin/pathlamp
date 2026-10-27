@@ -382,3 +382,56 @@ fn keys_lint_is_clean() {
         json!([])
     );
 }
+
+// The list scrolls to keep the selected row in the middle.
+
+fn selected_rows(line: usize) -> Vec<String> {
+    let mut fixture = viewing(&many(10));
+    goto_line(&mut fixture.view, line);
+    open_finder(&mut fixture.view);
+    list(&mut fixture.view, 4)
+}
+
+#[test]
+fn a_selected_row_in_the_middle_of_a_long_list_is_listed_in_the_middle() {
+    // Heading `H6` is on line 11, the sixth of ten; the list has 4 rows.
+    assert_eq!(selected_rows(11), ["H4", "H5", "H6", "H7"]);
+}
+
+#[test]
+fn the_last_row_selected_ends_a_full_list() {
+    // Heading `H10` is on line 19.
+    assert_eq!(selected_rows(19), ["H7", "H8", "H9", "H10"]);
+}
+
+#[test]
+fn the_first_row_selected_starts_a_full_list() {
+    assert_eq!(selected_rows(1), ["H1", "H2", "H3", "H4"]);
+}
+
+// The reading position selects only while the line is empty.
+
+#[test]
+fn a_typed_line_selects_the_first_match_not_the_heading_the_reading_is_under() {
+    let mut fixture = viewing(&many(8));
+    goto_line(&mut fixture.view, 13);
+    open_finder(&mut fixture.view);
+    insert(&mut fixture.view, "H");
+    ok(&mut fixture.view, "prompt.accept", json!({}));
+    assert_eq!(cursor_line(&mut fixture.view), 1);
+}
+
+#[test]
+fn emptying_the_line_selects_the_heading_the_reading_is_under_again() {
+    let mut fixture = viewing(&many(8));
+    goto_line(&mut fixture.view, 13);
+    open_finder(&mut fixture.view);
+    insert(&mut fixture.view, "H");
+    ok(
+        &mut fixture.view,
+        "prompt.edit",
+        json!({"action": "delete_char"}),
+    );
+    ok(&mut fixture.view, "prompt.accept", json!({}));
+    assert_eq!(cursor_line(&mut fixture.view), 13);
+}
