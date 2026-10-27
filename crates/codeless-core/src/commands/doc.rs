@@ -1031,13 +1031,42 @@ fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
     }
     refuse_device(path)?;
     let bytes = std::fs::read(path).map_err(|e| io_error(path, &e))?;
+    Ok(decode(path, &bytes))
+}
+
+/// Reads at most `cap` bytes of the file `path` and decodes them as
+/// [`read_as_declared`] does, and says whether the file has more. A
+/// prefix cut short ends at its last line ending; with none, at the
+/// cap.
+pub(super) fn read_prefix(path: &str, cap: usize) -> Result<(TextStore, Option<u8>, bool), Error> {
+    refuse_device(path)?;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| {
+            io::Read::read_to_end(&mut io::Read::take(file, cap as u64 + 1), &mut bytes)
+        })
+        .map_err(|e| io_error(path, &e))?;
+    let more = bytes.len() > cap;
+    if more {
+        bytes.truncate(cap);
+        if let Some(newline) = bytes.iter().rposition(|&b| b == b'\n') {
+            bytes.truncate(newline + 1);
+        }
+    }
+    let (text, tab_width) = decode(path, &bytes);
+    Ok((text, tab_width, more))
+}
+
+/// `bytes` of the file `path` as text: Latin-1 when its
+/// `.editorconfig` says so, else UTF-8; and the tab width it gives.
+fn decode(path: &str, bytes: &[u8]) -> (TextStore, Option<u8>) {
     let declared = codeless_fs::editorconfig(std::path::Path::new(path));
     let text = if declared.latin1 {
-        TextStore::from_latin1(&bytes)
+        TextStore::from_latin1(bytes)
     } else {
-        TextStore::from_bytes(&bytes)
+        TextStore::from_bytes(bytes)
     };
-    Ok((text, declared.tab_width))
+    (text, declared.tab_width)
 }
 
 /// `1003 doc.unreadable` if `path`, symlinks followed, is a character
@@ -1094,7 +1123,7 @@ fn parse_as(kind: DocumentKind, path: &str, text: TextStore, threshold: usize) -
     }
 }
 
-fn parse_text(path: &str, text: TextStore, threshold: usize) -> Document {
+pub(super) fn parse_text(path: &str, text: TextStore, threshold: usize) -> Document {
     if codeless_source::is_table(path) {
         codeless_source::parse_table(path, text)
     } else if is_markdown(path, text.text()) {

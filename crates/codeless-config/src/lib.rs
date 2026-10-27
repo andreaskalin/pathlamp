@@ -155,6 +155,9 @@ impl<'de> Deserialize<'de> for HistorySize {
 /// debounce's.
 pub const DEFAULT_PREVIEW_DELAY: u64 = 100;
 
+/// The default of `dir.preview_blocks`.
+pub const DEFAULT_PREVIEW_BLOCKS: u64 = 64;
+
 /// The default of `search.history_size`.
 pub const DEFAULT_HISTORY_SIZE: u32 = 200;
 
@@ -370,6 +373,14 @@ impl Options {
              same directory in that time cancels the one waiting, so \
              only the entry the cursor rests on is read. Read when \
              `dir.preview` is called.",
+        );
+        options.register(
+            "dir.preview_blocks",
+            NonZeroU64::new(DEFAULT_PREVIEW_BLOCKS).expect("the default is not zero"),
+            "How many blocks of a file, or entries of a directory, \
+             `dir.preview` keeps, at least 1; the preview says \
+             `truncated` when there were more. Read when `dir.preview` \
+             is called.",
         );
         options.register(
             "term.alternate_screen",

@@ -130,6 +130,17 @@ impl ConfigLoad {
         std::time::Duration::from_millis(millis)
     }
 
+    /// The value of `dir.preview_blocks`.
+    pub(crate) fn preview_blocks(&self) -> usize {
+        self.options
+            .get("dir.preview_blocks")
+            .ok()
+            .and_then(serde_json::Value::as_u64)
+            .map_or(codeless_config::DEFAULT_PREVIEW_BLOCKS as usize, |value| {
+                usize::try_from(value).unwrap_or(usize::MAX)
+            })
+    }
+
     /// The value of `nav.implicit_links`.
     pub(crate) fn implicit_links(&self) -> bool {
         self.options

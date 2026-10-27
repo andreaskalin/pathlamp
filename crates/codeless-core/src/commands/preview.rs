@@ -14,7 +14,7 @@ use codeless_model::{Document, DocumentKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::{long_line_threshold, parse};
+use super::doc::{long_line_threshold, parse_text, read_prefix};
 use super::open::Open;
 use crate::config_files::ConfigLoad;
 use crate::jobs::{Handle, Jobs, Worker, number};
@@ -68,6 +68,10 @@ struct Entry {
     reverse: bool,
 }
 
+/// The most of a file a preview reads: well under a frame to parse,
+/// whatever the file's size.
+const PREVIEW_BYTES: usize = 64 * 1024;
+
 /// How often a waiting worker looks whether it was cancelled.
 const SLICE: Duration = Duration::from_millis(5);
 
@@ -116,10 +120,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              cancels the job, so a client may call it on every cursor \
              move and only the entry the cursor rests on is read. The \
              result has the \
-             entry's `path` and a `kind`: `document`, with the `document` \
-             the file parses to; `directory`, with a directory `document` \
-             of its entries, in the open document's sort and hidden \
-             state; `image`, with `width` and `height` in pixels when its \
+             entry's `path` and a `kind`: `document`, with a `document` \
+             of the file's kind parsed from its first 64 KiB, cut back to \
+             a line ending, and holding its first `dir.preview_blocks` \
+             blocks; `directory`, with a directory `document` of its first \
+             `dir.preview_blocks` entries, in the open document's sort and \
+             hidden state; each with `truncated` true when the file or \
+             directory has more; `image`, with `width` and `height` in pixels when its \
              header gives them; `binary`, with `text` false and \
              `document_kind` `binary`, as `fs.classify` reports it. The \
              current document is not a directory, or the cursor is on no \
@@ -127,9 +134,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |context: &mut Context<'_, Open>, _: NoParams| {
             let threshold = long_line_threshold(context);
-            let delay = context
-                .other_state::<ConfigLoad>()
-                .map_or(Duration::ZERO, |config| config.preview_delay());
+            let (delay, blocks) = context.other_state::<ConfigLoad>().map_or(
+                (
+                    Duration::ZERO,
+                    codeless_config::DEFAULT_PREVIEW_BLOCKS as usize,
+                ),
+                |config| (config.preview_delay(), config.preview_blocks()),
+            );
             let entry = entry_under_cursor(context.state_mut())?;
             let directory = entry.directory.clone();
             cancel(context, &directory);
@@ -147,7 +158,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                             }
                             None => wait(worker, delay)?,
                         }
-                        let preview = preview(&entry, threshold)?;
+                        let preview = preview(&entry, threshold, blocks)?;
                         Ok(serde_json::to_value(preview).expect("a preview serialises"))
                     }),
                 );
@@ -221,15 +232,15 @@ fn stop_if_cancelled(worker: &Worker) -> Result<(), Error> {
 }
 
 /// Reads and parses the entry, on the worker.
-fn preview(entry: &Entry, threshold: usize) -> Result<Preview, Error> {
+fn preview(entry: &Entry, threshold: usize, blocks: usize) -> Result<Preview, Error> {
     let file = entry.path.as_path();
     let path = file.to_string_lossy().into_owned();
     if entry.is_dir_like {
-        let document = listing(entry, &path)?;
+        let (document, truncated) = listing(entry, &path, blocks)?;
         return Ok(Preview::Directory {
             path,
             document,
-            truncated: false,
+            truncated,
         });
     }
     if codeless_fs::is_image(file) {
@@ -247,17 +258,22 @@ fn preview(entry: &Entry, threshold: usize) -> Result<Preview, Error> {
             document_kind: "binary",
         });
     }
-    let document = parse(&path, threshold)?;
+    let (text, tab_width, cut) = read_prefix(&path, PREVIEW_BYTES)?;
+    let mut document = parse_text(&path, text, threshold);
+    document.tab_width = tab_width;
+    let more = document.blocks.len() > blocks;
+    document.blocks.truncate(blocks);
     Ok(Preview::Document {
         path,
         document,
-        truncated: false,
+        truncated: cut || more,
     })
 }
 
-/// The directory entry's listing as a directory document, in the open
-/// document's sort and hidden state.
-fn listing(entry: &Entry, path: &str) -> Result<Document, Error> {
+/// The first `blocks` entries of the directory entry's listing as a
+/// directory document, in the open document's sort and hidden state,
+/// and whether it has more.
+fn listing(entry: &Entry, path: &str, blocks: usize) -> Result<(Document, bool), Error> {
     let mut entries = codeless_fs::list(
         Path::new(path),
         ListOptions {
@@ -268,11 +284,13 @@ fn listing(entry: &Entry, path: &str) -> Result<Document, Error> {
     )
     .map_err(|e| list_error(path, &e))?;
     codeless_nav::sort_entries(&mut entries, entry.sort, entry.reverse);
+    let more = entries.len() > blocks;
     let nodes: Vec<_> = entries
         .into_iter()
+        .take(blocks)
         .map(codeless_nav::TreeNode::new)
         .collect();
-    Ok(codeless_nav::tree_document(path, &nodes))
+    Ok((codeless_nav::tree_document(path, &nodes), more))
 }
 
 fn list_error(path: &str, e: &io::Error) -> Error {
