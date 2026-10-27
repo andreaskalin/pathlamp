@@ -18,6 +18,7 @@
 
 mod anchor;
 mod breadcrumbs;
+mod complete;
 mod directory;
 mod implicit;
 mod marks;
@@ -27,6 +28,7 @@ use codeless_model::Location;
 
 pub use anchor::{Heading, Stage, anchor_of, re_anchor, re_anchor_location};
 pub use breadcrumbs::{Segment, segments};
+pub use complete::complete_path;
 pub use directory::{
     CursorMemory, TreeNode, cursor_after_relist, directory_document, entry_line, filter_tree,
     filter_tree_with, find_node_mut, line_start, parent_directory, rows, sort_entries,
