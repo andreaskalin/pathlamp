@@ -1,5 +1,6 @@
 //! Styled text as a line of SGR escape sequences, for output that is
-//! not a screen: `codeless render` with colour.
+//! not a screen: `codeless render` with colour. The screen
+//! ([`crate::frame`]) sets its styles with the same parameters.
 //!
 //! [`line`] writes each run in its theme style degraded to `Caps` by
 //! [`degrade`], the one place styles meet the terminal: a run whose
@@ -69,7 +70,8 @@ fn push_run(out: &mut String, text: &str, style: &Style, uri: Option<&str>, caps
 }
 
 /// The SGR parameters that set `style`; empty for the plain style.
-fn parameters(style: &Style) -> Vec<String> {
+/// The screen ([`crate::frame`]) sets its styles with them too.
+pub(crate) fn parameters(style: &Style) -> Vec<String> {
     let mut parameters: Vec<String> = [
         (style.bold, "1"),
         (style.italic, "3"),

@@ -166,6 +166,65 @@ so that I can read a file on a machine where nothing better than
       and `TERM=xterm-256color` in the harness, read back through
       `nav.location` over `codeless ctl`.
 
+## As built (2026-10-27)
+
+* **Lifecycle.** The switch was release 1's (alternate-screen):
+  `viewer::run` now calls `lifecycle::configure(caps.alternate_screen
+  && term.alternate_screen, caps.bracketed_paste)`, so the console
+  class, `dumb` and an unset `TERM` get no `2004`. In place, leaving
+  erases the last row (P77), unchanged. `lifecycle::entered()` is new
+  (public, one line), for `clip.copy`.
+* **One SGR writer.** `sgr::parameters` is `pub(crate)` and
+  `frame.rs`'s `set_style` writes one `ESC [ params m` per run from it,
+  after the reset; crossterm's colour and attribute commands and the
+  `term_color` table are gone from the frame. Named colours are
+  `30`–`37` / `90`–`97` at every depth, `38;5;N` only for an indexed
+  colour. Tests: `crates/codeless-term/tests/frame.rs`
+  (`named_colours_are_written_as_the_16_colour_parameters`,
+  `a_styled_run_is_one_sgr_sequence`, and the property
+  `a_run_on_the_screen_is_set_as_sgr_line_sets_it` over every style and
+  caps).
+* **Tests that read the old bytes**, updated: `codeless-tui`'s
+  `client.rs` (`\x1b[1;31mR`), `document_view.rs` (the true-colour and
+  16-colour headings are one sequence with bold now; the hostile-file
+  test forbade `ESC [ 31 m` anywhere, which codeless now writes itself
+  for the file's ANSI red run, so it forbids the file's own bytes in
+  context, `colour: ESC [ 31 m`), and `crates/codeless/tests/query.rs`
+  (the heading SGR `1;4;36` / `1;4;34`).
+* **OSC 52 / OSC 8.** `Rules::for_term` gives the console class
+  `osc52` and `osc8` `Some(false)` (source `env`); `dumb` already did.
+  `clip.copy`'s OSC 52 leg (`clip_commands::osc52`) checks, in order,
+  the cap (1003), then whether a terminal is entered (1006 as before, so
+  a headless session or `codeless run` is unchanged whatever `TERM`
+  says), then `term_commands::caps()`: `osc52` false with source `env`
+  is 1004 `clip.osc52_unsupported` and nothing is written. Under
+  `osc52+native` it is the leg's `failed` entry. The command's
+  description (the generated reference) says so. A `false` from an
+  override is not refused (the story names `env` only).
+* **Keyboard criterion:** there is no `nav.location`; the test reads
+  `view.cursor` (no parameters) over `codeless ctl` after
+  `jjjjjjjjjjkkk5j`, once row 13 is at the top, and compares the two
+  terminals.
+* **Tests**, all in the new `crates/codeless/tests/tier_c.rs`:
+  `a_vt100_gets_no_colour_osc_mouse_alternate_screen_or_bracketed_paste_and_keys_still_work`
+  (queries on; every CSI parsed: no colour SGR parameter, no mouse,
+  47/1047/1049 or 2004 mode, no OSC; `j`, `G`, `q`; modes restored, the
+  last frame on the main screen and the shell's mark on the last row),
+  `the_linux_console_gets_the_heading_colour_as_a_16_colour_parameter_as_render_writes_it`,
+  `a_vt100_draws_frames_and_rules_in_ascii_with_a_utf8_locale` (with an
+  xterm control that does draw box drawing),
+  `term_caps_says_no_osc_52_and_no_osc_8_from_the_environment`,
+  `clip_copy_by_osc_52_on_a_vt100_is_refused_with_1004_and_writes_no_osc_52`,
+  `clip_copy_both_ways_on_a_vt100_goes_natively_and_names_the_osc_52_leg_failed`,
+  `clip_copy_by_osc_52_on_an_xterm_still_sends_it`,
+  `the_same_keys_leave_the_cursor_on_the_same_line_on_a_vt100_and_an_xterm`;
+  and `the_console_class_and_dumb_say_no_to_osc_52_and_osc_8_from_the_environment`
+  in `crates/codeless-term/tests/caps.rs`.
+* **Not done here:** `docs/command-signatures.md`'s cell (the
+  orchestrator's), and a sentence in `docs/configuration.md`'s
+  Clipboard section that `osc52` is refused on the console class (that
+  file is another story's in this wave).
+
 ## Execution notes
 
 * **Crates:** codeless-term, codeless (the viewer's lifecycle set-up,

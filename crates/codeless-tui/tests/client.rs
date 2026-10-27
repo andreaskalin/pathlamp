@@ -83,7 +83,7 @@ fn cell_styles_reach_the_frame() {
     let mut client = Client::new_virtual(caps());
     client.present(buffer, false).unwrap();
     let out = text(&client.redraws()[0].bytes);
-    assert!(out.contains("\x1b[38;5;1m\x1b[1mR"), "{out:?}");
+    assert!(out.contains("\x1b[1;31mR"), "{out:?}");
 }
 
 #[test]

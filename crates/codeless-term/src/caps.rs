@@ -317,7 +317,9 @@ pub struct Overrides {
 ///   `COLORTERM=truecolor` beats `TERM=dumb` for colour only.
 /// * Everything else comes from a class of `TERM`. `dumb`: nothing is
 ///   supported. The console (`linux`, `ansi`, `vt<digit>*`): no mouse,
-///   alternate screen or bracketed paste. Modern (the allow-list without
+///   alternate screen, bracketed paste, OSC 52 or OSC 8 (so a copy can
+///   tell a terminal known to lack OSC 52 from one nobody vouched for,
+///   whose `false` is the default). Modern (the allow-list without
 ///   `*-direct`): italic, strikethrough, curly underline, OSC 8, OSC 52,
 ///   synchronised output and the xterm trio (section 0: what kitty
 ///   passes end to end). Any other set `TERM` is xterm-like: mouse,
@@ -540,6 +542,8 @@ impl Rules {
                 mouse: Some(false),
                 alternate_screen: Some(false),
                 bracketed_paste: Some(false),
+                osc52: Some(false),
+                osc8: Some(false),
                 ..Rules::default()
             };
         }

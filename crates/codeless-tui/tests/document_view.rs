@@ -200,7 +200,7 @@ fn a_true_colour_heading_is_drawn_in_true_colour_on_a_true_colour_terminal() {
         }
     );
     let bytes = &event_loop.front_end().redraws()[0].bytes;
-    assert!(contains(bytes, b"\x1b[38;2;250;130;10m"), "{bytes:?}");
+    assert!(contains(bytes, b"\x1b[1;38;2;250;130;10m"), "{bytes:?}");
 }
 
 #[test]
@@ -217,7 +217,7 @@ fn a_true_colour_heading_degrades_to_the_nearest_named_colour_on_16_colours() {
     );
     let bytes = &event_loop.front_end().redraws()[0].bytes;
     assert!(!contains(bytes, b"38;2;"), "{bytes:?}");
-    assert!(contains(bytes, b"\x1b[38;5;3m"), "{bytes:?}");
+    assert!(contains(bytes, b"\x1b[1;33m"), "{bytes:?}");
 }
 
 #[test]
@@ -284,7 +284,9 @@ fn a_literal_escape_byte_never_reaches_the_rendered_text_or_the_frame() {
             assert!(!line.chars().any(char::is_control), "{file}: {line:?}");
         }
         // Only codeless's own sequences are in the frame: cursor moves,
-        // SGR and the clear, never the file's.
+        // SGR and the clear, never the file's. The file's `ESC [ 31 m` is
+        // known by the text before it: codeless draws the run it colours
+        // red with the same SGR, after a cursor move and a reset.
         let bytes = &event_loop.front_end().redraws()[0].bytes;
         for forbidden in [
             &b"\x1b]"[..],
@@ -292,7 +294,7 @@ fn a_literal_escape_byte_never_reaches_the_rendered_text_or_the_frame() {
             b"\x1b\\",
             b"\x07",
             b"\x1b[10A",
-            b"\x1b[31m",
+            b"colour: \x1b[31m",
             b"\x1b[H",
             b"\xc2\x9b",
         ] {
