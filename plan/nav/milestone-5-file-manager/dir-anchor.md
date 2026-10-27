@@ -1,0 +1,46 @@
+# A typed path from a directory listing resolves inside it
+
+As a reader
+I want a relative path typed while a directory listing is current to be
+taken inside that directory
+so that `g o a.txt` (and a bookmark or a prompt completion) from
+`docs/` finds `docs/a.txt`.
+
+Found on 2026-10-27 by the nav 5 milestone-end mutants test pass.
+
+## Refinement
+
+* quick-go's `resolve_path` (`crates/codeless-core/src/commands/fs.rs`)
+  takes a relative path beside the current document, through
+  `document_anchor`. Its doc comment says that for a directory document
+  the anchor is "a name inside it", so the parent is the directory
+  itself. It returns `dir/.`, and `Path::parent` of `dir/.` is the
+  directory's own parent (the trailing `.` is dropped as a component),
+  so the path is looked up beside the directory, not in it.
+* Fix the anchor so that relative paths resolve inside a directory
+  document, for `nav.goto`, `prompt.complete`'s path provider and
+  `bookmark.set`. The order after "beside" (project root, then the
+  working directory) is unchanged.
+* The unit test `fs::tests::the_anchor_of_a_file_is_its_path_and_of_a_directory_a_name_inside_it`
+  pins the anchor's text today (`dir/.`); change it to what the fix
+  needs, keeping its intent: the anchor's parent is the directory.
+
+## Acceptance criteria
+
+- [ ] `dir.open path=<base>/sub` then `nav.goto path=a.txt`, with
+      `sub/a.txt` present and no `<base>/a.txt`, opens `sub/a.txt`.
+- [ ] `prompt.complete` of a path from a directory document lists the
+      entries of that directory (`a.` → `a.txt`).
+- [ ] `bookmark.set name=x path=a.txt` from that directory stores
+      `<base>/sub/a.txt`.
+- [ ] A file document still resolves beside the file (quick-go's tests
+      pass unchanged).
+
+## Execution notes
+
+* **Crates:** codeless-core (`commands/fs.rs`), tests.
+* **Commands:** `nav.goto`, `prompt.complete`, `bookmark.set` (behaviour
+  only).
+* **Depends on:** quick-go, bookmarks (merged).
+* **Model:** sonnet.
+* **Points:** 1.
