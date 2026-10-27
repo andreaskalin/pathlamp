@@ -87,6 +87,21 @@ their `Depends on:` lines allow.
 
 The MVP is phases 1 to 3: 174 stories, 607 points.
 
+**Order after phase 5 (Andreas, 2026-10-27).** Phase 6 is no longer
+next. First finish what is started and ship 0.3 (phases 4 and 5);
+then, around a 0.4, in this order:
+
+1. **Mermaid**, with images before it if mermaid needs them. It starts
+   with an investigation that compares drawing diagrams as text with
+   rendering them as images. Graphic rendering is wanted in the end, so
+   text is chosen only if it is the shorter path to mermaid; no mermaid
+   on a terminal without image support is acceptable.
+2. **Mathematics, (La)TeX**: needed by one of Andreas's projects.
+3. **Images**, where support can be detected.
+4. **Everything else**, phase 6 (servers, plugins, web) included.
+
+The entries are in [backlog.md](backlog.md) until they earn milestones.
+
 Milestones per phase:
 
 | Phase | Milestones |

@@ -5,6 +5,9 @@ a track when it earns a milestone. Each entry says why it waits.
 
 ## Content
 
+Priority after 0.3 (Andreas, 2026-10-27; `README.md`, Phases): mermaid,
+then mathematics, then images, then the rest.
+
 * **Images** in the terminal (kitty graphics, sixel). Waits because
   images need zellij 0.45.0 or later on the remote host, do not work
   over mosh, and the usual library links a C library by default. The
