@@ -145,3 +145,26 @@ property test.
 * **Depends on:** nav/milestone-1 (history), nav/milestone-2
   (resolve), tui 4 (completion).
 * **Model:** sonnet.
+
+## As built (2026-10-27)
+
+* `codeless-nav::complete_path(typed, from, root, home, list_dir)`
+  (`complete.rs`): the provider moved out of `commands/prompt.rs` with
+  its filters (dotfiles, names with whitespace or quotes, `/` on
+  directories). A relative directory part is listed beside `from`'s
+  directory and, when nothing there matches, under `root`. `~` alone
+  completes to `~/`; `~/…` is listed under `home` and keeps the `~`; no
+  home means no candidates. Property test in `tests/complete.rs`.
+* `commands/fs.rs`: `resolve_path(open, typed)` (crate-public,
+  documented; bookmarks reuses it), `document_anchor(open)` (a path
+  whose parent is the directory typed paths are taken beside; for a
+  directory document, a name inside it, so completion and `nav.goto`
+  work from a listing) and `home_dir()` (`std::env::home_dir`).
+* `nav.goto` resolves `path` with `resolve_path` before `load`; `-`
+  stays standard input. `prompt.complete` reads the current document
+  through `other_state::<Open>()` and passes `document_anchor`, its
+  project root (the working directory when none) and `home_dir()`.
+* Drift: none in contracts. `prompt.rs` had no path unit tests to move.
+  Tests: `codeless-nav/tests/complete.rs`, `codeless-core/tests/
+  goto_paths.rs`, `prompt_complete.rs` (two new), `codeless/tests/
+  goto_home.rs`. No key binding was needed.
