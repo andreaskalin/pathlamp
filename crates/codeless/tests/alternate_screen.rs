@@ -198,11 +198,15 @@ fn ctrl_z_with_dash_x_gives_the_terminal_back_in_place_and_fg_redraws_in_place()
     type_line(&harness, "fg");
     harness
         .wait_for(
-            |s| s.contains("row-001") && !s.contains("Stopped") && !s.contains("fg"),
+            |s| {
+                s.contains("row-001")
+                    && !s.contains("Stopped")
+                    && !s.contains("fg")
+                    && s.rows().last() == Some(&status_line)
+            },
             TIMEOUT,
         )
         .unwrap();
-    assert_eq!(harness.screen().rows().last(), Some(&status_line));
     assert_eq!(
         harness.modes().unwrap(),
         Modes {
