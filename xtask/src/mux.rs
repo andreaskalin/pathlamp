@@ -34,14 +34,43 @@ pub const PINS: [Pin; 2] = [
 ];
 
 /// The cargo arguments that run the smoke tests, and only them.
-pub const TEST_ARGS: &[&str] = &[];
+pub const TEST_ARGS: &[&str] = &[
+    "test",
+    "-p",
+    "codeless",
+    "--test",
+    "mux_smoke",
+    "--",
+    "--ignored",
+];
 
 /// Checks one program from what its version flag printed (`None` when
 /// it could not be run). `Ok` is the line to show, `Err` why the run
 /// cannot go on; both name the program.
 pub fn check(pin: &Pin, reported: Option<&str>, any_version: bool) -> Result<String, String> {
-    let _ = (reported, any_version);
-    Ok(pin.program.to_string())
+    let (program, pinned) = (pin.program, pin.version);
+    let Some(reported) = reported else {
+        return Err(format!(
+            "{program} not found: mux-smoke needs {program} {pinned} on PATH"
+        ));
+    };
+    let found = reported
+        .trim()
+        .strip_prefix(program)
+        .and_then(|rest| rest.strip_prefix(' '))
+        .unwrap_or(reported.trim());
+    if found == pinned {
+        Ok(format!("{program} {pinned}"))
+    } else if any_version {
+        Ok(format!(
+            "{program} {found}, not the pinned {pinned}: run anyway (--any-version)"
+        ))
+    } else {
+        Err(format!(
+            "{program} is {found:?}, but mux-smoke is pinned to {program} {pinned} \
+             (--any-version runs it anyway)"
+        ))
+    }
 }
 
 pub fn run(options: &Options) -> bool {
