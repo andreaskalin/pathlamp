@@ -53,7 +53,7 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — Pager integration** ([milestone-1-pager.md](milestone-1-pager.md)) — 15 pts
+* [ ] **Milestone 1 — Pager integration** ([milestone-1-pager.md](milestone-1-pager.md)) — 16 pts
   `-F`, `-X`, `-R` and the less-style command-line conventions, with a
   start-up budget enforced in CI.
   Demo: `git log --color | codeless`, `PAGER=codeless man ls`, and

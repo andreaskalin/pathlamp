@@ -222,6 +222,12 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-27 (Tuesday, Andreas at his day job).** Decided P76-P78
+(the three open questions of 2026-10-26: alternate screen read at
+start only; with `-X` the status line is erased at quit, new 1-pt
+story release 1 clear-status-on-quit; the empty finder accept stays
+error 1002). Release 1's demo now waits on that story too.
+
 **2026-10-26 (Monday, a work day: Andreas's attention is elsewhere).**
 `python3 plan/status.py`: 836 of 1161 points (72%), v0.2 at 85%.
 

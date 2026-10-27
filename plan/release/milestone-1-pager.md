@@ -226,8 +226,9 @@ given two thresholds. In dependency order:
 * [x] [Arguments in the manner of less](milestone-1-pager/less-arguments.md) — 4 pts
 * [x] [Start-up within budget](milestone-1-pager/startup-budget.md) — 4 pts
 * [x] [In place: no alternate screen](milestone-1-pager/alternate-screen.md) — 3 pts
+* [ ] [In place: the status line goes at quit](milestone-1-pager/clear-status-on-quit.md) — 1 pt (added 2026-10-27, P77)
 
-Total: 15 pts
+Total: 16 pts
 
 ## Milestone end
 
