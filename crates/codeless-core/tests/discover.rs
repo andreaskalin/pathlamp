@@ -103,6 +103,7 @@ fn methods_are_every_command_sorted_by_name() {
             "nav.history",
             "nav.jump",
             "nav.update",
+            "nav.visited",
             "prompt.complete",
             "rpc.discover",
             "rpc.ping",
