@@ -143,11 +143,12 @@ proptest! {
     #[test]
     fn every_candidate_starts_with_the_typed_text_and_only_directories_end_in_a_slash(
         typed in "(~|~/|/|\\.|\\./)?[a-c/.]{0,5}",
-        entries in proptest::collection::vec(("[a-c.]{1,3}", any::<bool>()), 0..8),
+        entries in proptest::collection::btree_map("[a-c][a-c.]{0,2}", any::<bool>(), 0..8),
         has_home in any::<bool>(),
         has_from in any::<bool>(),
     ) {
-        let listing = |_: &Path| entries.clone();
+        let listing =
+            |_: &Path| entries.iter().map(|(n, d)| (n.clone(), *d)).collect::<Vec<_>>();
         let home = has_home.then(|| Path::new("/home/me"));
         let from = has_from.then(|| Path::new("/p/x/a.md"));
         let got = complete_path(&typed, from, Path::new("/p"), home, &listing);
@@ -159,7 +160,7 @@ proptest! {
             if typed == "~" {
                 prop_assert_eq!(word, "~/");
             } else {
-                let dir = entries.iter().find(|(n, _)| n == name).map(|(_, d)| *d);
+                let dir = entries.get(name).copied();
                 prop_assert_eq!(dir, Some(is_dir_word), "{}", word);
             }
         }
