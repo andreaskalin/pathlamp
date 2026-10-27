@@ -5,7 +5,8 @@
 //! `mouse::set`), the lifecycle switch (`in-place`:
 //! `lifecycle::configure(false, true)`; `no-paste`:
 //! `lifecycle::configure(true, false)`) and `print`, which writes the
-//! line `before`; then prints `done` and exits.
+//! line `before`, and `frame`, which draws `frame` on the second row and
+//! `status` on the last; then prints `done` and exits.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
@@ -13,6 +14,19 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use codeless_term::{lifecycle, mouse};
+
+/// `frame` on the second row, `status` on the last.
+fn draw_frame() -> io::Result<()> {
+    let last = codeless_platform::tty::size()?.rows.saturating_sub(1);
+    let mut stdout = io::stdout().lock();
+    crossterm::execute!(
+        stdout,
+        crossterm::cursor::MoveTo(0, 1),
+        crossterm::style::Print("frame"),
+        crossterm::cursor::MoveTo(0, last),
+        crossterm::style::Print("status")
+    )
+}
 
 fn main() -> ExitCode {
     for step in std::env::args().skip(1) {
@@ -36,11 +50,12 @@ fn main() -> ExitCode {
                 let mut stdout = io::stdout().lock();
                 write!(stdout, "before\r\n").and_then(|()| stdout.flush())
             }
+            "frame" => draw_frame(),
             "mouse-on" => mouse::set(true).map(drop).map_err(io::Error::other),
             "mouse-off" => mouse::set(false).map(drop).map_err(io::Error::other),
             _ => {
                 eprintln!(
-                    "usage: codeless-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print]..."
+                    "usage: codeless-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame]..."
                 );
                 return ExitCode::from(2);
             }
