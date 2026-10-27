@@ -196,3 +196,16 @@ fn a_relative_path_matching_nothing_beside_the_document_completes_from_the_root(
     assert_eq!(result, json!({"prefix": "", "candidates": []}));
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn a_relative_path_from_a_directory_listing_completes_inside_it() {
+    let (mut session, base) = session_in_project("dir-inside");
+    fs::create_dir_all(base.join("sub")).unwrap();
+    fs::write(base.join("sub/a.txt"), "inside\n").unwrap();
+    session
+        .dispatch("dir.open", json!({"path": base.join("sub")}))
+        .unwrap();
+    let result = complete_in(&mut session, "fs.stat path=a.");
+    assert_eq!(candidates(&result), ["a.txt"]);
+    let _ = fs::remove_dir_all(&base);
+}
