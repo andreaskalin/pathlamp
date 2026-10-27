@@ -1,7 +1,8 @@
 # Every check lives in `cargo xtask ci`; these jobs only install tooling
 # and call it, so hosted CI cannot drift from what a contributor runs.
 # The metadata part of `publish-check` is inside `ci`; the dry run, which
-# packages and builds every published crate, is a job of its own.
+# packages and builds every published crate, is a job of its own, and so
+# is `mux-smoke`, which needs tmux and zellij installed.
 
 default:
   image: rust:1
@@ -42,6 +43,32 @@ publish-check:
   script:
     - rustup toolchain install
     - cargo xtask publish-check
+
+# codeless through real multiplexers (crates/codeless/tests/mux_smoke.rs).
+# The versions are pinned, since their behaviour is version-sensitive:
+# tmux is the one Debian 13 ships (hence `rust:1-trixie`, not `rust:1`),
+# zellij, which is in no Debian suite, one release tarball checked against
+# its sha256. `cargo xtask mux-smoke` fails when either is not the version
+# it pins (xtask/src/mux.rs), so a bump changes both files. `cargo xtask
+# ci` is not repeated here.
+multiplexer-smoke:
+  stage: check
+  image: rust:1-trixie
+  variables:
+    ZELLIJ_VERSION: "0.45.1"
+    # PLACEHOLDER: the sha256 of zellij-x86_64-unknown-linux-musl.tar.gz
+    # of the release above was not at hand; until it is filled in, the
+    # check below fails and so does the job.
+    ZELLIJ_SHA256: "PLACEHOLDER-sha256-of-zellij-v0.45.1-x86_64-unknown-linux-musl"
+  script:
+    - rustup toolchain install
+    - apt-get update -qq && apt-get install -y -qq tmux
+    - curl --silent --show-error --fail --location --output /tmp/zellij.tar.gz "https://github.com/zellij-org/zellij/releases/download/v${ZELLIJ_VERSION}/zellij-x86_64-unknown-linux-musl.tar.gz"
+    - echo "${ZELLIJ_SHA256}  /tmp/zellij.tar.gz" | sha256sum --check --strict
+    - tar -xzf /tmp/zellij.tar.gz -C /usr/local/bin zellij
+    - tmux -V
+    - zellij --version
+    - cargo xtask mux-smoke
 
 # The two jobs below run in tag pipelines only (`v*`; the tags are
 # protected, so only the maintainer can push one). The publish job holds
