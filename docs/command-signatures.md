@@ -136,7 +136,7 @@ session-state).
 | `dir.expand`, `dir.collapse` | `path?` (default: the entry under the cursor) | — | nav 3, tree |
 | `dir.filter` | `text`, `mode=substring\|fuzzy` | — | nav 3, filter-and-find; `fuzzy` by search 3 |
 | `dir.find` | `text`, `direction=next\|prev` | — | nav 3, filter-and-find |
-| `dir.sibling` | `direction=next\|prev` | — | nav 5, sibling-step |
+| `dir.sibling` | `direction=next\|prev` | the location | nav 5, sibling-step |
 | `dir.preview` | — | a job | nav 5, preview |
 | `nav.goto` | `path`, `line?`, `col?`, `offset?` | the location | nav 1, history |
 | `nav.follow` | `link` | `kind`, and `location`, `url`, or for an image `path`, `width`, `height` | nav 2, follow |
@@ -151,7 +151,8 @@ session-state).
 | `mark.delete` | `name` | — | nav 1, marks |
 | `mark.list` | — | marks | nav 1, marks |
 | `bookmark.set` | `name`, `path?` | — | nav 5, bookmarks |
-| `bookmark.delete`, `bookmark.jump` | `name` | — | nav 5, bookmarks |
+| `bookmark.delete` | `name` | — | nav 5, bookmarks |
+| `bookmark.jump` | `name` | the location | nav 5, bookmarks |
 | `bookmark.list` | — | bookmarks | nav 5, bookmarks |
 | `search.start` | `pattern`, `mode`, `case`, `word`, `direction=forward\|backward` | first match | search 1, search-session |
 | `search.update` | `pattern` | `pattern_valid` | search 1, search-session |
