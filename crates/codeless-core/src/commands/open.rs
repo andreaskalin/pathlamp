@@ -666,4 +666,14 @@ mod tests {
         assert_eq!(paths(&open), ["/a"]);
         assert_eq!(open.generation(), 1);
     }
+
+    #[test]
+    fn a_file_becomes_a_visit_once_and_standard_input_never() {
+        let mut open = Open::default();
+        open.open(doc("/a"));
+        open.open(doc("/a"));
+        assert_eq!(open.take_visits(), ["/a"]);
+        open.open(doc(STDIN));
+        assert!(open.take_visits().is_empty());
+    }
 }

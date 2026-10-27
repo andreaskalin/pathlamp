@@ -413,3 +413,53 @@ fn register_classify(registry: &mut Registry) -> Result<(), RegisterError> {
         },
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use codeless_text::TextStore;
+
+    use super::*;
+
+    fn open_with(path: &str) -> Open {
+        let mut open = Open::default();
+        open.open(codeless_model::Document::from_text(
+            path,
+            TextStore::from_bytes(b"x\n"),
+        ));
+        open
+    }
+
+    /// `Path` equality ignores a trailing `.`, so the text is compared.
+    fn text(anchor: Option<PathBuf>) -> Option<String> {
+        anchor.map(|path| path.to_string_lossy().into_owned())
+    }
+
+    #[test]
+    fn the_anchor_of_a_file_is_its_path_and_of_a_directory_a_name_inside_it() {
+        assert_eq!(text(document_anchor(&Open::default())), None);
+        assert_eq!(text(document_anchor(&open_with("-"))), None);
+        assert_eq!(
+            text(document_anchor(&open_with("/p/a.txt"))).as_deref(),
+            Some("/p/a.txt")
+        );
+        let mut directory = Open::default();
+        directory.open(codeless_nav::tree_document("/p/dir", &[]));
+        assert_eq!(
+            text(document_anchor(&directory)).as_deref(),
+            Some("/p/dir/.")
+        );
+    }
+
+    #[test]
+    fn a_tilde_alone_or_with_a_path_is_under_the_home_directory() {
+        let Some(home) = std::env::home_dir().filter(|h| !h.as_os_str().is_empty()) else {
+            return;
+        };
+        let home_found = home_dir().expect("the process has a home directory");
+        assert!(home_found.is_absolute(), "{home_found:?}");
+        let open = Open::default();
+        assert_eq!(resolve_path(&open, "~"), home_found);
+        assert_eq!(resolve_path(&open, "~/x/y"), home_found.join("x/y"));
+        assert_eq!(home_found, home);
+    }
+}
