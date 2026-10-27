@@ -25,6 +25,10 @@ fn every_command_is_registered_once_in_the_session() {
     assert_eq!(
         names,
         [
+            "bookmark.delete",
+            "bookmark.jump",
+            "bookmark.list",
+            "bookmark.set",
             "config.get",
             "config.list",
             "config.reload",
@@ -37,6 +41,7 @@ fn every_command_is_registered_once_in_the_session() {
             "dir.filter",
             "dir.find",
             "dir.open",
+            "dir.preview",
             "dir.sibling",
             "dir.sort",
             "dir.toggle_hidden",

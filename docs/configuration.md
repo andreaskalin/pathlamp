@@ -978,6 +978,29 @@ search.history_size = 50
 
 Deleting the files forgets the history, nothing else.
 
+## Bookmarks
+
+A bookmark is a name for a directory or file of a project, kept between
+sessions. The project is the project root of the current document, else
+of the working directory. `bookmark.set` names the current directory (or
+the directory of the current file) or a `path`; `bookmark.jump` opens it
+as a jump, so `nav.back` returns:
+
+```bash
+codeless run bookmark.set name=docs path=docs
+codeless run bookmark.list                # another process: the same list
+codeless run bookmark.jump name=docs
+```
+
+A bookmark whose path has since gone is listed with `stale: true` and is
+kept until `bookmark.delete name=...` removes it; `bookmark.jump` on it
+is error 1001. Bookmarks are kept as one JSON file per project under
+`$XDG_STATE_HOME/codeless/bookmarks/`, or
+`~/.local/state/codeless/bookmarks/` (the state directory of the
+search history, above). Without a home directory in the environment
+nothing is written and the bookmarks last for the session. Deleting the
+files forgets them, nothing else.
+
 ## How much a project search finds
 
 A project search (`search.tree`) stops at the first matching line
@@ -993,6 +1016,27 @@ search.result_cap = 20000
 
 The cap is read when a search starts; a search already running keeps
 its own.
+
+## Previews
+
+`dir.preview` shows the start of the entry under the cursor of a
+directory listing without opening it. It is a job: a client may call
+it on every cursor move, because each call waits
+`dir.preview_delay` milliseconds (default 100) before it reads
+anything, and a new call for the same directory cancels the one still
+waiting. Only the entry the cursor rests on is read.
+
+A file's preview is parsed from at most its first 64 KiB, cut back to
+a line ending, and keeps its first `dir.preview_blocks` blocks
+(default 64, at least 1); a directory's keeps that many entries. The
+preview says `"truncated": true` when there was more.
+
+```toml
+dir.preview_delay = 200
+dir.preview_blocks = 20
+```
+
+Both are read when `dir.preview` is called.
 
 ## Going to a definition
 
