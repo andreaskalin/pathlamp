@@ -175,7 +175,10 @@ fn ctrl_z_with_dash_x_gives_the_terminal_back_in_place_and_fg_redraws_in_place()
         ),
     );
     let viewing = harness
-        .wait_for(|s| s.contains("row-001"), TIMEOUT)
+        .wait_for(
+            |s| s.contains("row-001") && s.rows().last().is_some_and(|row| !row.is_empty()),
+            TIMEOUT,
+        )
         .unwrap();
     let status_line = viewing.rows().last().unwrap().clone();
     assert!(!status_line.is_empty(), "{viewing}");
