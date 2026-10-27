@@ -260,9 +260,19 @@ error 1002). Release 1's demo now waits on that story too.
   CPUs 16-31 (a throttle loop). Two codegraph servers of his other
   sessions held the inotify watches in the morning; watch tests time
   out then (environmental). Main's `target/debug` was deleted (105 GB).
+* **Afternoon:** nav 5 visited merged and ticked, so all of nav 5's
+  stories are in. A flaky test fixed on `main`: alternate-screen's
+  Ctrl-Z test read the screen after `fg` before the status line was
+  drawn again (failed under load; now waits for it; 10 of 10).
+  Milestone-end mutants of nav 5 (150) and term 5 (22) started, on the
+  lines changed today, niced on CPUs 16-31, capped at 4 hours; output
+  under the untracked mutants folder of today.
 * **Still open for Andreas:** P71 (how macOS and Windows are tested)
-  blocks term 5's macos, windows, windows-pipe; demos of release 1,
-  tui 7, search 3.
+  blocks term 5's macos, windows, windows-pipe; demos of release 1
+  (with `-X` now erasing the status line), tui 7, search 3, nav 5
+  (`dir.preview`, bookmarks, `dir.sibling`, quick-go, `nav.visited`;
+  no keys yet beyond what the stories asked) and term 5 (`codeless
+  README.md | head`, `TERM=dumb`, `TERM=vt100`).
 
 **2026-10-26 (Monday, a work day: Andreas's attention is elsewhere).**
 `python3 plan/status.py`: 836 of 1161 points (72%), v0.2 at 85%.
