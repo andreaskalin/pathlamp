@@ -267,6 +267,19 @@ error 1002). Release 1's demo now waits on that story too.
   Milestone-end mutants of nav 5 (150) and term 5 (22) started, on the
   lines changed today, niced on CPUs 16-31, capped at 4 hours; output
   under the untracked mutants folder of today.
+* **Evening:** milestone-end mutants done in 53 minutes: term 5 22
+  (3 missed), nav 5 150 (15 missed); all 18 closed by tests (merged).
+  The test pass found a bug: a relative path typed from a directory
+  listing resolved beside the directory; story nav 5 dir-anchor (1 pt)
+  fixed it (`document_base` replaces `document_anchor`;
+  `codeless_nav::complete_path` takes the base directory). Merged and
+  ticked. **The inotify watches were exhausted again from mid-day**
+  (Andreas's other session's codegraph server, about 413 000 watches),
+  so the file-watch tests (`reload`, `reload_watch`, `reload_watch_set`,
+  `watch`, `watch_bare_name`, `watch_directories`) did not run green on
+  the last three merges (mutants tests, dir-anchor); none of them
+  touches watch code. **Next:** rerun `cargo xtask ci` on `main` when
+  the watches are free.
 * **Still open for Andreas:** P71 (how macOS and Windows are tested)
   blocks term 5's macos, windows, windows-pipe; demos of release 1
   (with `-X` now erasing the status line), tui 7, search 3, nav 5

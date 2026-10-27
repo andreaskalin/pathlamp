@@ -149,7 +149,7 @@ Each story carries its own section. What applies to the milestone:
 * [x] [Next and previous file](milestone-5-file-manager/sibling-step.md) — 2 pts
 * [x] [Go to a path with completion](milestone-5-file-manager/quick-go.md) — 4 pts
 * [x] [Visited files](milestone-5-file-manager/visited.md) — 4 pts
-* [ ] [A typed path from a directory listing resolves inside it](milestone-5-file-manager/dir-anchor.md) — 1 pt (added 2026-10-27, from the mutants)
+* [x] [A typed path from a directory listing resolves inside it](milestone-5-file-manager/dir-anchor.md) — 1 pt (added 2026-10-27, from the mutants)
 
 Total: 21 pts
 

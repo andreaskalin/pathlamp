@@ -27,13 +27,13 @@ Found on 2026-10-27 by the nav 5 milestone-end mutants test pass.
 
 ## Acceptance criteria
 
-- [ ] `dir.open path=<base>/sub` then `nav.goto path=a.txt`, with
+- [x] `dir.open path=<base>/sub` then `nav.goto path=a.txt`, with
       `sub/a.txt` present and no `<base>/a.txt`, opens `sub/a.txt`.
-- [ ] `prompt.complete` of a path from a directory document lists the
+- [x] `prompt.complete` of a path from a directory document lists the
       entries of that directory (`a.` → `a.txt`).
-- [ ] `bookmark.set name=x path=a.txt` from that directory stores
+- [x] `bookmark.set name=x path=a.txt` from that directory stores
       `<base>/sub/a.txt`.
-- [ ] A file document still resolves beside the file (quick-go's tests
+- [x] A file document still resolves beside the file (quick-go's tests
       pass unchanged).
 
 ## Execution notes
