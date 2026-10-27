@@ -29,7 +29,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc::{current, load, long_line_threshold, parse, read, resolve_lenient};
-use super::fs::{project_root, resolve_target};
+use super::fs::{default_root, project_root, resolve_target};
 use super::nav::{START, position};
 use super::open::Open;
 use super::search::{Entry, flat, results_document};
@@ -242,16 +242,6 @@ fn index_root(open: &Open, path: Option<&str>) -> Result<PathBuf, Error> {
         .with_data("path", path.into()));
     }
     Ok(root)
-}
-
-/// The project root of the current document, else of the working
-/// directory, canonical where it exists.
-pub(super) fn default_root(open: &Open) -> PathBuf {
-    let root = match open.current() {
-        Some(document) => project_root(Path::new(&document.path)),
-        None => project_root(&std::env::current_dir().unwrap_or_default()),
-    };
-    std::fs::canonicalize(&root).unwrap_or(root)
 }
 
 /// The project root for a name looked up with no file given. On a

@@ -347,6 +347,10 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
     assert_eq!(
         names,
         [
+            "bookmark.delete",
+            "bookmark.jump",
+            "bookmark.list",
+            "bookmark.set",
             "clip.copy",
             "clip.policy",
             "config.get",

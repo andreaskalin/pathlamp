@@ -6,6 +6,7 @@ use codeless_command::{RegisterError, Registry};
 use crate::discovery::{self, Discovery};
 use crate::state::StateDir;
 
+mod bookmark;
 mod config;
 mod dir;
 mod doc;
@@ -46,6 +47,7 @@ pub type Register = fn(&mut Registry) -> Result<(), RegisterError>;
 const NAMESPACES: &[Register] = &[
     rpc::register,
     doc::register,
+    bookmark::register,
     config::register,
     dir::register,
     events::register,
