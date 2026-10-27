@@ -278,3 +278,59 @@ fn closing_the_directory_cancels_its_preview() {
     assert_eq!(status["state"], "cancelled");
     gate.open();
 }
+
+#[test]
+fn dir_preview_blocks_caps_the_blocks_and_says_when_the_file_had_more() {
+    let base = project("blocks");
+    let long: String = (1..=1000).map(|n| format!("Paragraph {n}.\n\n")).collect();
+    fs::write(base.join("long.md"), long).unwrap();
+    fs::write(base.join("two.md"), "One.\n\nTwo.\n").unwrap();
+    fs::create_dir_all(base.join("many")).unwrap();
+    for n in 1..=5 {
+        fs::write(base.join(format!("many/f{n}")), "").unwrap();
+    }
+    let mut session = opened(&base);
+    call(
+        &mut session,
+        "config.set",
+        json!({"name": "dir.preview_blocks", "value": 3}),
+    );
+
+    let result = preview(&mut session, "long");
+    let blocks = result["document"]["blocks"].as_array().unwrap();
+    assert_eq!(blocks.len(), 3);
+    assert_eq!(result["truncated"], true);
+
+    let result = preview(&mut session, "two");
+    assert_eq!(result["document"]["blocks"].as_array().unwrap().len(), 2);
+    assert_eq!(result["truncated"], false);
+
+    let result = preview(&mut session, "many");
+    assert_eq!(result["kind"], "directory");
+    assert_eq!(result["document"]["text"]["text"], "f1\nf2\nf3");
+    assert_eq!(result["truncated"], true);
+
+    let refused = session.dispatch(
+        "config.set",
+        json!({"name": "dir.preview_blocks", "value": 0}),
+    );
+    assert!(refused.is_err(), "{refused:?}");
+}
+
+#[test]
+fn a_file_larger_than_the_byte_cap_previews_within_it_up_to_a_line_ending() {
+    const CAP: usize = 64 * 1024;
+    let base = project("bytes");
+    let big: String = (1..=20_000).map(|n| format!("line {n}\n")).collect();
+    assert!(big.len() > CAP);
+    fs::write(base.join("big.txt"), big).unwrap();
+    let mut session = opened(&base);
+
+    let result = preview(&mut session, "big");
+    assert_eq!(result["kind"], "document");
+    assert_eq!(result["truncated"], true);
+    let text = result["document"]["text"]["text"].as_str().unwrap();
+    assert!(text.len() <= CAP, "{} bytes", text.len());
+    assert!(text.len() > CAP / 2, "{} bytes", text.len());
+    assert!(text.ends_with('\n'));
+}
