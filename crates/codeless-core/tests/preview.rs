@@ -152,7 +152,7 @@ fn a_directory_entry_previews_as_a_directory_document_of_its_entries() {
     assert_eq!(result["truncated"], false);
     let document = &result["document"];
     assert_eq!(document["kind"], "directory");
-    assert_eq!(document["text"], "a.txt\nb.txt");
+    assert_eq!(document["text"]["text"], "a.txt\nb.txt");
     assert_eq!(document["blocks"].as_array().unwrap().len(), 2);
 }
 

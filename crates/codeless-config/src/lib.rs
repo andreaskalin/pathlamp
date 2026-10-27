@@ -151,6 +151,10 @@ impl<'de> Deserialize<'de> for HistorySize {
     }
 }
 
+/// The default of `dir.preview_delay`, in milliseconds: the reload
+/// debounce's.
+pub const DEFAULT_PREVIEW_DELAY: u64 = 100;
+
 /// The default of `search.history_size`.
 pub const DEFAULT_HISTORY_SIZE: u32 = 200;
 
@@ -357,6 +361,15 @@ impl Options {
              it names a file that exists. false lists and follows none and \
              starts no detection job; what was found stays for when it is \
              true again. Read when asked, so a change applies at once.",
+        );
+        options.register(
+            "dir.preview_delay",
+            DEFAULT_PREVIEW_DELAY,
+            "How long, in milliseconds, `dir.preview` waits before it \
+             reads the entry under the cursor. A new `dir.preview` of the \
+             same directory in that time cancels the one waiting, so \
+             only the entry the cursor rests on is read. Read when \
+             `dir.preview` is called.",
         );
         options.register(
             "term.alternate_screen",
