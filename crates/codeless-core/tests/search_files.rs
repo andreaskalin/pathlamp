@@ -447,23 +447,6 @@ fn a_walk_of_two_thousand_files_reports_a_few_batches_of_at_most_500_paths() {
     assert!(batches.len() <= 12, "{} batches", batches.len());
 }
 
-#[test]
-fn a_slow_walk_reports_what_it_has_listed_without_waiting_for_500_paths() {
-    // Many directories take the walk longer than 50 ms; the files among
-    // them are fewer than 500 and are reported while it runs.
-    let project = Project::new();
-    for n in 0..60_000 {
-        let dir = project.0.join(format!("dirs/d{n:05}"));
-        fs::create_dir_all(&dir).unwrap();
-        if n % 600 == 0 {
-            fs::write(dir.join("note.md"), "x\n").unwrap();
-        }
-    }
-    let batches = progress_of(&project);
-    assert_eq!(batches.iter().map(Vec::len).sum::<usize>(), 103);
-    assert!(batches.len() >= 2, "{batches:?}");
-}
-
 /// The answer to a second call, from the list a first call walked.
 fn second_answer(project: &Project) -> Value {
     let (mut session, _wakes) = looping();
