@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::Duration;
 
-use codeless_ptytest::{Harness, Options, Size};
+use codeless_ptytest::{Harness, Modes, Options, Size};
 use serde_json::Value;
 
 /// Generous, so a loaded CI machine does not fail a test; every wait
@@ -80,6 +80,25 @@ fn quit(harness: &Harness) {
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
 }
 
+/// Every CSI sequence in `bytes`: its parameter bytes and final byte.
+fn csi_sequences(bytes: &str) -> Vec<(String, char)> {
+    let mut found = Vec::new();
+    let mut rest = bytes;
+    while let Some(at) = rest.find("\x1b[") {
+        rest = &rest[at + 2..];
+        let params: String = rest
+            .chars()
+            .take_while(|c| ('\x30'..='\x3f').contains(c))
+            .collect();
+        let after = &rest[params.len()..];
+        let after = after.trim_start_matches(|c| ('\x20'..='\x2f').contains(&c));
+        if let Some(last) = after.chars().next() {
+            found.push((params, last));
+        }
+    }
+    found
+}
+
 /// The parameters of the SGR sequence just before `prefix`, where
 /// `text` follows `prefix` with nothing but SGR sequences between (the
 /// screen writes `# Title` as one run, the renderer `# ` and `Title` as
@@ -122,6 +141,89 @@ fn is_16_colour(parameter: &str) -> bool {
         .is_ok_and(|n| (30..=37).contains(&n) || (90..=97).contains(&n))
 }
 
+// vt100: no colour, no OSC, no mode it does not have; keys still work
+// and the terminal is left as the shell had it.
+
+/// The modes a shell expects to find.
+const RESTORED: Modes = Modes {
+    raw: false,
+    alternate_screen: false,
+    cursor_visible: true,
+    bracketed_paste: false,
+};
+
+/// What the shell prints once codeless has exited: it lands where
+/// codeless left the cursor.
+const MARK: &str = "MARK";
+
+/// Mouse reporting modes (X10, normal, button, any-event, focus, and the
+/// UTF-8, SGR, urxvt and pixel encodings).
+const MOUSE_MODES: [&str; 9] = [
+    "9", "1000", "1002", "1003", "1004", "1005", "1006", "1015", "1016",
+];
+
+/// Whether an SGR parameter sets a colour (`3x`, `9x`, `38`, and the
+/// backgrounds `4x`, `10x`, `48`).
+fn is_colour(parameter: &str) -> bool {
+    parameter
+        .parse::<u8>()
+        .is_ok_and(|n| (30..=49).contains(&n) || (90..=97).contains(&n) || (100..=107).contains(&n))
+}
+
+#[test]
+fn a_vt100_gets_no_colour_osc_mouse_alternate_screen_or_bracketed_paste_and_keys_still_work() {
+    let file = readme();
+    // Queries on: no `--no-query`.
+    let script = format!(
+        "'{}' '{}'; status=$?; printf {MARK}; exit $status",
+        codeless().display(),
+        file.display()
+    );
+    let harness = Harness::spawn("/bin/sh", &["-c", &script], SIZE, options("vt100")).unwrap();
+    harness.wait_for(|s| s.contains("Title"), TIMEOUT).unwrap();
+    harness.send_keys("j").unwrap();
+    // One row scrolled: the heading has left the top.
+    harness
+        .wait_for(|s| s.rows()[2] == "See the page.", TIMEOUT)
+        .unwrap();
+    harness.send_keys("G").unwrap();
+    let last_frame = harness
+        .wait_for(|s| s.contains("row-060") && !s.contains("row-001"), TIMEOUT)
+        .unwrap();
+    harness.send_keys("q").unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert_eq!(status.exit_code(), 0, "{status:?}");
+
+    let bytes = written(&harness);
+    assert!(!bytes.contains("\x1b]"), "an OSC in {bytes:?}");
+    assert!(!bytes.contains('\u{9d}'), "a C1 OSC in {bytes:?}");
+    for (parameters, last) in csi_sequences(&bytes) {
+        if last == 'm' {
+            assert!(
+                !parameters.split([';', ':']).any(is_colour),
+                "colour SGR {parameters:?} in {bytes:?}"
+            );
+        }
+        if let Some(modes) = parameters.strip_prefix('?')
+            && (last == 'h' || last == 'l')
+        {
+            for mode in modes.split(';') {
+                assert!(
+                    !MOUSE_MODES.contains(&mode) && !["47", "1047", "1049", "2004"].contains(&mode),
+                    "mode {mode} in {bytes:?}"
+                );
+            }
+        }
+    }
+
+    assert_eq!(harness.modes().unwrap(), RESTORED);
+    let screen = harness.screen();
+    let rows = screen.rows();
+    let shown = last_frame.rows();
+    assert_eq!(rows[..rows.len() - 1], shown[..shown.len() - 1], "{screen}");
+    assert_eq!(rows[rows.len() - 1], MARK, "{screen}");
+}
+
 // The Linux console: named colours as `30`-`37` / `90`-`97`.
 
 #[test]
@@ -152,6 +254,65 @@ fn the_linux_console_gets_the_heading_colour_as_a_16_colour_parameter_as_render_
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let rendered = String::from_utf8(output.stdout).unwrap();
     assert_eq!(sgr_before(&rendered, "# ", "Title"), screen, "{rendered:?}");
+}
+
+// Glyphs: ASCII only on a vt100, even with a UTF-8 locale.
+
+/// Whether `bytes` holds a character of the Box Drawing block
+/// (U+2500 to U+257F).
+fn has_box_drawing(bytes: &str) -> bool {
+    bytes
+        .chars()
+        .any(|c| ('\u{2500}'..='\u{257f}').contains(&c))
+}
+
+#[test]
+fn a_vt100_draws_frames_and_rules_in_ascii_with_a_utf8_locale() {
+    let file = readme();
+    // The harness's locale is C.UTF-8; an xterm gets box drawing for
+    // the same document, so the document has frames and rules to draw.
+    let xterm = viewing("xterm-256color", "--no-query", &file, "Title");
+    quit(&xterm);
+    assert!(has_box_drawing(&written(&xterm)));
+
+    let vt100 = viewing("vt100", "--no-query", &file, "Title");
+    let screen = vt100.screen();
+    quit(&vt100);
+    let bytes = written(&vt100);
+    assert!(!has_box_drawing(&bytes), "{bytes:?}");
+    assert!(screen.contains("fn main() {}"), "{screen}");
+}
+
+// Keyboard only: the same keys move the cursor to the same line.
+
+/// A document of a hundred rows, `row-001` to `row-100`.
+fn rows() -> PathBuf {
+    let path = dir("rows").join("rows.txt");
+    let text: String = (1..=100).map(|n| format!("row-{n:03}\n")).collect();
+    fs::write(&path, text).unwrap();
+    path
+}
+
+#[test]
+fn the_same_keys_leave_the_cursor_on_the_same_line_on_a_vt100_and_an_xterm() {
+    let file = rows();
+    let lines: Vec<Value> = ["vt100", "xterm-256color"]
+        .into_iter()
+        .map(|term| {
+            let scratch = Scratch::new(&format!("keys-{term}"));
+            let harness = scratch.view(term, "k1", "--no-query", &file, "row-001");
+            harness.send_keys("jjjjjjjjjjkkk5j").unwrap();
+            // Each `j` and `k` scrolls one row: row 13 is at the top.
+            harness
+                .wait_for(|s| s.rows()[1] == "row-013", TIMEOUT)
+                .unwrap();
+            let (status, cursor) = scratch.ctl("k1", &["view.cursor"]);
+            assert_eq!(status, Some(0), "{term}: {cursor}");
+            quit(&harness);
+            cursor
+        })
+        .collect();
+    assert_eq!(lines[0], lines[1]);
 }
 
 // No clipboard and no hyperlinks: the console class and `dumb` say no
