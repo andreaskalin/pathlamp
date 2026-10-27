@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use codeless_command::code;
 use codeless_core::Session;
@@ -333,4 +333,127 @@ fn a_file_larger_than_the_byte_cap_previews_within_it_up_to_a_line_ending() {
     assert!(text.len() <= CAP, "{} bytes", text.len());
     assert!(text.len() > CAP / 2, "{} bytes", text.len());
     assert!(text.ends_with('\n'));
+}
+
+#[test]
+fn the_worker_waits_dir_preview_delay_before_it_reads() {
+    const DELAY: Duration = Duration::from_millis(300);
+    let base = project("delay");
+    let mut session = Session::new();
+    call(
+        &mut session,
+        "config.set",
+        json!({"name": "dir.preview_delay", "value": DELAY.as_millis() as u64}),
+    );
+    call(&mut session, "dir.open", json!({"path": base}));
+    cursor_on(&mut session, "notes");
+    let started = Instant::now();
+    let job = start(&mut session);
+    session.wait_job(&job, Some(TIMEOUT)).unwrap();
+    assert!(
+        started.elapsed() >= DELAY,
+        "the preview came after {:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn cancelling_stops_a_worker_in_its_delay_at_once() {
+    let base = project("cancel-delay");
+    let mut session = Session::new();
+    call(
+        &mut session,
+        "config.set",
+        json!({"name": "dir.preview_delay", "value": 600_000}),
+    );
+    call(&mut session, "dir.open", json!({"path": base}));
+    let woken = woken(&mut session);
+    cursor_on(&mut session, "notes");
+    start(&mut session);
+    call(&mut session, "doc.close", json!({}));
+    woken
+        .recv_timeout(TIMEOUT)
+        .expect("the worker stopped instead of waiting out its delay");
+}
+
+#[test]
+fn a_file_of_exactly_as_many_blocks_as_the_cap_is_not_truncated() {
+    let base = project("exact-blocks");
+    fs::write(base.join("three.md"), "One.\n\nTwo.\n\nThree.\n").unwrap();
+    let mut session = opened(&base);
+    call(
+        &mut session,
+        "config.set",
+        json!({"name": "dir.preview_blocks", "value": 3}),
+    );
+    let result = preview(&mut session, "three");
+    assert_eq!(result["document"]["blocks"].as_array().unwrap().len(), 3);
+    assert_eq!(result["truncated"], false);
+}
+
+#[test]
+fn a_directory_of_exactly_as_many_entries_as_the_cap_is_not_truncated() {
+    let base = project("exact-entries");
+    fs::create_dir_all(base.join("three")).unwrap();
+    for name in ["f1", "f2", "f3"] {
+        fs::write(base.join("three").join(name), "").unwrap();
+    }
+    let mut session = opened(&base);
+    call(
+        &mut session,
+        "config.set",
+        json!({"name": "dir.preview_blocks", "value": 3}),
+    );
+    let result = preview(&mut session, "three");
+    assert_eq!(result["document"]["text"]["text"], "f1\nf2\nf3");
+    assert_eq!(result["truncated"], false);
+}
+
+#[test]
+fn a_file_of_exactly_the_byte_cap_is_not_truncated() {
+    const CAP: usize = 64 * 1024;
+    let base = project("exact-bytes");
+    let mut text = "x".repeat(CAP - 1);
+    text.push('\n');
+    fs::write(base.join("exact.txt"), &text).unwrap();
+    let mut session = opened(&base);
+    let result = preview(&mut session, "exact");
+    assert_eq!(result["truncated"], false);
+    assert_eq!(
+        result["document"]["text"]["text"].as_str().unwrap().len(),
+        CAP
+    );
+}
+
+#[test]
+fn a_directory_that_vanished_is_not_found() {
+    let base = project("vanished");
+    fs::create_dir_all(base.join("gone")).unwrap();
+    let mut session = opened(&base);
+
+    cursor_on(&mut session, "gone");
+    fs::remove_dir(base.join("gone")).unwrap();
+    let job = start(&mut session);
+    let error = session.wait_job(&job, Some(TIMEOUT)).unwrap_err();
+    assert_eq!(error.kind(), "dir.not_found", "{error:?}");
+    assert_eq!(error.code(), code::NOT_FOUND);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_directory_that_cannot_be_read_is_not_permitted() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = project("locked");
+    fs::create_dir_all(base.join("locked")).unwrap();
+    let mut session = opened(&base);
+    let locked = base.join("locked");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read_dir(&locked).is_err() {
+        cursor_on(&mut session, "locked");
+        let job = start(&mut session);
+        let error = session.wait_job(&job, Some(TIMEOUT)).unwrap_err();
+        assert_eq!(error.kind(), "dir.unreadable", "{error:?}");
+        assert_eq!(error.code(), code::NOT_PERMITTED);
+    }
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
 }

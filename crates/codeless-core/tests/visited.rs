@@ -98,7 +98,12 @@ fn three_files_are_listed_newest_first_each_with_a_time() {
         ]
     );
     for entry in &entries {
-        assert!(entry["last_visited_at"].as_u64().unwrap() > 0);
+        let at = entry["last_visited_at"].as_u64().unwrap();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        assert!(at.abs_diff(now) <= 3600, "stamped {at}, the time is {now}");
     }
 }
 
