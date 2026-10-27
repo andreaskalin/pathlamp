@@ -165,3 +165,65 @@ real chain.
 * **Commands:** none.
 * **Depends on:** term/milestone-1, term/milestone-3, term/milestone-4.
 * **Model:** opus.
+
+## As built (2026-10-27)
+
+* **Tests.** `crates/codeless/tests/mux_smoke.rs` holds two ignored
+  tests, one per multiplexer, each one flow: start, a key (`G`), a
+  `clip.copy` over `codeless ctl`, a resize to 60x20, and `q`. The
+  six snapshots (`mux_smoke__{tmux,zellij}_{start,after_keys,resized}`)
+  are identical between the two, as they should be.
+  * `tmux_pane_shows_keys_resize_clipboard_and_quit`: a detached
+    server on its own socket (`-S` in the scratch directory) and
+    configuration file (`set-clipboard on`, `default-terminal
+    tmux-256color`, `status off`, `remain-on-exit on`); `send-keys`,
+    `capture-pane -p`, `show-buffer` (reads `hello`),
+    `resize-window -x 60 -y 20`; after `q`, `#{pane_dead_status}` is 0.
+  * `zellij_pane_shows_keys_resize_clipboard_and_quit`: the zellij
+    client runs in `codeless_ptytest::Harness` (through `/usr/bin/env`,
+    which adds `ZELLIJ_SOCKET_DIR` and `HOME` to the harness's cleared
+    environment: no change to `codeless-ptytest` was needed); `zellij
+    --session <name> action write-chars` and `dump-screen`; the OSC 52
+    of `clip.copy` is read on the harness's PTY (`wait_for_output`);
+    the resize is `Harness::resize` of the outer terminal, which zellij
+    reflows; after `q` the pane closes (`close_on_exit`) and the client
+    ends.
+* **Isolation from the person's own sessions.** Every tmux and zellij
+  command starts from a cleared environment (`TMUX`, `ZELLIJ`,
+  `ZELLIJ_SESSION_NAME` are never inherited), tmux always with `-S`,
+  zellij always with `ZELLIJ_SOCKET_DIR` and `HOME` in the scratch
+  directory and `--session <unique name>`. Teardown is `kill-server` on
+  that socket and `kill-session <name>` in that socket directory.
+  Checked with `zellij ls` before and after: the live sessions were
+  unchanged.
+* **Drift.**
+  * The document is read from standard input (`codeless < smoke.md`),
+    so the status line shows `-` instead of a path in the scratch
+    directory, which holds the process id.
+  * zellij 0.45.1 started its default layout (tab bar, status bar, a
+    shell) when the layout was given by path next to `--config`; the
+    configuration and the layout are now in the private `HOME`'s
+    `.config/zellij`, the layout by name (`-n smoke`). Cause not
+    investigated.
+  * Every command a test runs is bounded (20 s, then killed), so a hung
+    multiplexer client fails the test instead of hanging the job.
+  * `xtask mux-smoke` has `--any-version`: another version of tmux or
+    zellij runs with a warning instead of failing; a missing program
+    still fails. Needed locally: this machine has tmux 3.7c (snap).
+  * The job uses `rust:1-trixie`, not `rust:1`, so the Debian suite and
+    with it the tmux version stay fixed; the tmux pin is 3.5a, trixie's
+    version as far as known here (not checked in the image: that needs a
+    download).
+  * `docs/execution-guide.md`'s test-level row names the task, the test
+    file and the job.
+* **Open.** The zellij tarball's sha256 in `.gitlab-ci.yml` is a marked
+  placeholder (`ZELLIJ_SHA256`): it was not on this machine and nothing
+  was downloaded, so the job fails at `sha256sum --check` until it is
+  filled in. The job has not run, neither hosted nor under `xtask
+  ci-container` (that pulls `rust:1-trixie` and downloads zellij).
+* **Mouse through a multiplexer: a known gap.** Not tested. tmux has no
+  way to inject a mouse event into a detached session (`send-keys -M`
+  only replays a client's own event), and in zellij mouse bytes written
+  to the outer terminal reach the pane only with mouse mode on and
+  zellij's own translation, which this smoke test does not try. The
+  milestone file should carry this line.

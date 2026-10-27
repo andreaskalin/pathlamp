@@ -72,6 +72,11 @@ struct Fixture {
 
 /// A viewer on `src/main.rs` of a project made of `files`.
 fn viewing_files(files: &[(String, String)]) -> Fixture {
+    viewing_sized(files, SIZE)
+}
+
+/// As [`viewing_files`], on a screen of `size`.
+fn viewing_sized(files: &[(String, String)], size: Size) -> Fixture {
     let root = project(files);
     let session = Session::with_extensions(&[codeless_tui::register]);
     let finished = session
@@ -82,7 +87,7 @@ fn viewing_files(files: &[(String, String)]) -> Fixture {
         .registry()
         .bus()
         .subscribe_in_process("search.progressed");
-    let mut view = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
+    let mut view = EventLoop::new(session, Client::new_virtual(caps()), size);
     view.open(root.join("src/main.rs").to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     view.draw().unwrap();
@@ -653,4 +658,110 @@ fn keys_lint_is_clean() {
         ok(&mut fixture.view, "keys.lint", json!({}))["errors"],
         json!([])
     );
+}
+
+// The rows of the list, the words of the walk, and the origin.
+
+/// `count` markdown files in `many/`, besides the three of every
+/// project.
+fn crowd(count: usize) -> Vec<(String, String)> {
+    (0..count)
+        .map(|n| (format!("many/file{n:02}.md"), "x\n".to_owned()))
+        .chain(three())
+        .collect()
+}
+
+#[test]
+fn the_list_has_at_most_a_third_of_the_screen_rows() {
+    let mut fixture = viewing_files(&crowd(12));
+    fixture.open_finder();
+    let shown = fixture.list().len();
+    assert!((1..=4).contains(&shown), "12 rows: a third of them at most");
+}
+
+#[test]
+fn the_list_of_a_tall_screen_has_more_rows_up_to_ten() {
+    let tall = Size {
+        width: 60,
+        height: 30,
+    };
+    let mut fixture = viewing_sized(&crowd(14), tall);
+    fixture.open_finder();
+    // The walk is done: the question of the typed line is the one that
+    // sets the limit.
+    insert(&mut fixture.view, "file");
+    let shown = fixture.list().len();
+    assert!(
+        (5..=10).contains(&shown),
+        "30 rows: more than 4, at most 10"
+    );
+}
+
+#[test]
+fn a_walk_that_is_not_done_is_told_on_the_row_above_the_prompt() {
+    let files: Vec<(String, String)> = (0..4000)
+        .map(|n| (format!("many/file{n:04}.md"), "x\n".to_owned()))
+        .chain(three())
+        .collect();
+    let mut fixture = viewing_files(&files);
+    ok(&mut fixture.view, "prompt.open", json!({"kind": "files"}));
+    let rows = screen(&mut fixture.view);
+    let done = fixture.finished.try_recv().is_ok();
+    assert!(
+        done || rows.iter().any(|row| row.trim().starts_with("walking: ")),
+        "{rows:?}"
+    );
+}
+
+/// A long document of `fn main` lines, with `needle` on line 20.
+fn tall_main() -> Vec<(String, String)> {
+    let text: String = (1..=40)
+        .map(|n| {
+            if n == 20 {
+                "needle\n".to_owned()
+            } else {
+                format!("line {n}\n")
+            }
+        })
+        .collect();
+    let mut files = three();
+    files.retain(|(f, _)| f != "src/main.rs");
+    files.push(("src/main.rs".to_owned(), text));
+    files
+}
+
+#[test]
+fn opening_a_finder_over_the_search_prompt_ends_the_search_and_gives_the_view_back() {
+    let mut fixture = viewing_files(&tall_main());
+    let start = ok(&mut fixture.view, "view.info", json!({}))["top"].clone();
+    ok(&mut fixture.view, "prompt.open", json!({"kind": "search"}));
+    insert(&mut fixture.view, "needle");
+    let moved = ok(&mut fixture.view, "view.info", json!({}))["top"].clone();
+    assert_ne!(moved, start, "the search moved the view");
+    ok(&mut fixture.view, "prompt.open", json!({"kind": "files"}));
+    let opened = ok(&mut fixture.view, "view.info", json!({}))["top"].clone();
+    assert_eq!(opened, start, "the search was aborted");
+}
+
+#[test]
+fn a_path_as_wide_as_the_row_allows_is_drawn_whole_and_a_wider_one_is_cut_with_dots() {
+    // The room of a row is the width less a cell at each side: 58.
+    let whole = format!("dir/{}.md", "a".repeat(51));
+    let wider = format!("dir/{}.md", "b".repeat(53));
+    assert_eq!((whole.len(), wider.len()), (58, 60));
+    let mut files = three();
+    files.push((whole.clone(), "x\n".to_owned()));
+    files.push((wider.clone(), "x\n".to_owned()));
+    let mut fixture = viewing_files(&files);
+    fixture.open_finder();
+    insert(&mut fixture.view, "dir/");
+    let rows: Vec<String> = screen(&mut fixture.view)
+        .iter()
+        .filter(|row| row.starts_with(" dir/"))
+        .cloned()
+        .collect();
+    let cut = format!(" {}\u{2026}", &wider[..57]);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows.contains(&format!(" {whole}")), "{rows:?}");
+    assert!(rows.contains(&cut), "{rows:?}");
 }

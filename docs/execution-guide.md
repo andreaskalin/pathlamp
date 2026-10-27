@@ -97,7 +97,7 @@ and test modules).
 | Script | `examples/scripts/*.sh` with expected output | Proof that bash is a first-class client |
 | Screen | `view.render` on the virtual client; ratatui `TestBackend`; `insta` snapshots | Layout and widgets |
 | Terminal | The PTY harness (`codeless-ptytest`) | Lifecycle, suspend, resize, queries, escape output |
-| Multiplexer | zellij and tmux smoke jobs | The primary chain |
+| Multiplexer | `cargo xtask mux-smoke`: the ignored tests of `crates/codeless/tests/mux_smoke.rs` in real tmux and zellij sessions, at pinned versions; the CI job `multiplexer-smoke` | The primary chain |
 
 Test commands, not keys. A key binding gets one test that it maps to
 the right command; the behaviour is tested on the command.

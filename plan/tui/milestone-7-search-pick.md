@@ -146,5 +146,26 @@ Each story carries its own section. What applies to the milestone:
 * [x] [Results view](milestone-7-search-pick/results-view.md) — 7 pts
 * [x] [File finder](milestone-7-search-pick/file-finder-ui.md) — 6 pts
 * [x] [Heading finder](milestone-7-search-pick/heading-finder-ui.md) — 3 pts
+* [ ] [Finder fixes found by the mutants](milestone-7-search-pick/finder-fixes.md) — 1 pt (added 2026-10-27)
 
-Total: 18 pts
+Total: 19 pts
+
+## Milestone end
+
+* **Mutants (2026-10-26, gaps closed 2026-10-27):** 206 mutants on the
+  files the `tui/m7:` commits changed: 28 missed, 32 timeouts (caught
+  in effect). The 28 after a test pass (tests only, merged):
+  * 21 killed by new tests in codeless-tui (`results_view.rs`,
+    `file_finder.rs`, `heading_finder.rs`, `prompt/finder.rs`'s test
+    module) and codeless-core (`links_implicit.rs`);
+  * 6 equivalent: `reanchor_origin`'s `&&` (the origin is read only
+    for kinds where both forms agree), `results.rs`'s `step` `>` to
+    `>=` twice (`count=0` returns before `step`), `finder.rs`'s
+    `refresh` `>` to `==`/`>=` (only how often an identical
+    `search.headings` is asked again), `announce` to `()` (likely:
+    `refresh` tells the same message one step later);
+  * 1 still missed: `prompt.rs`'s `register`, the `!` in the branch
+    after a failed finder open; no session can make the finder open
+    fail, so it needs no test until one can.
+  Two findings went to finder-fixes.
+* **Demo:** waits for Andreas (`g /`, `g n`, `g f`, `g t`).

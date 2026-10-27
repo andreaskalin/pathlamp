@@ -4,10 +4,13 @@
 //! `cargo xtask bench` runs the search budget tests and, on a release
 //! build, the start-up and fuzzy budget tests, and prints what they
 //! measured.
+//! `cargo xtask mux-smoke` runs codeless through real tmux and zellij
+//! sessions; it is not part of `ci`, which passes without either.
 
 mod container;
 mod fixtures;
 mod licences;
+mod mux;
 mod publish;
 mod red;
 mod scripts;
@@ -21,6 +24,7 @@ const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|publish-meta
      [--bin <codeless>] [--script-timeout <secs>]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--root <dir>]\n       \
      xtask bench [--target <triple>] [--root <dir>]\n       \
+     xtask mux-smoke [--any-version] [--target <triple>] [--root <dir>]\n       \
      xtask gen-large --bytes <N> [--kind <text|markdown|rust>] [--out <path>]\n       \
      xtask red <range> [--allow-none]\n       \
      xtask publish-check [--metadata-only] [--root <dir>]\n       \
@@ -64,6 +68,9 @@ struct Options {
     bin: Option<PathBuf>,
     /// How long one script may run before it is killed.
     script_timeout: Duration,
+    /// `mux-smoke` runs with tmux and zellij at other than the pinned
+    /// versions, with a warning.
+    any_version: bool,
 }
 
 fn main() -> ExitCode {
@@ -92,6 +99,7 @@ fn main() -> ExitCode {
         "ci" => ci(&options),
         "stress" => stress(&options),
         "bench" => bench(&options),
+        "mux-smoke" => mux::run(&options).then_some(()).ok_or_else(|| task.clone()),
         "fmt" | "clippy" | "test" | "deny" | "third-party" | "publish-metadata" | "scripts" => {
             run_named(&task, &options)
         }
@@ -120,6 +128,7 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
         packages: STRESS_PACKAGES.map(String::from).to_vec(),
         bin: None,
         script_timeout: Duration::from_secs(60),
+        any_version: false,
     };
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -133,6 +142,7 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
                 options.packages = args.next()?.split(',').map(String::from).collect();
             }
             "--bin" => options.bin = Some(PathBuf::from(args.next()?)),
+            "--any-version" => options.any_version = true,
             "--script-timeout" => {
                 options.script_timeout = Duration::from_secs(args.next()?.parse().ok()?);
             }
@@ -406,6 +416,18 @@ mod tests {
             .iter()
             .find(|step| step.test == test)
             .unwrap_or_else(|| panic!("bench has no step for {test}"))
+    }
+
+    #[test]
+    fn ci_does_not_run_the_multiplexer_smoke_tests() {
+        assert!(!CI_ORDER.contains(&"mux-smoke"));
+    }
+
+    #[test]
+    fn any_version_is_an_option_and_off_by_default() {
+        assert!(!options().any_version);
+        let given = parse_options(["--any-version".to_string()].into_iter()).unwrap();
+        assert!(given.any_version);
     }
 
     #[test]

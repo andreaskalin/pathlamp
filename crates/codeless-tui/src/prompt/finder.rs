@@ -489,3 +489,49 @@ fn ask_headings_again(session: &mut Session) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn walking(files: u64, complete: bool) -> Finder {
+        Finder {
+            files,
+            complete,
+            ..Finder::default()
+        }
+    }
+
+    #[test]
+    fn a_walk_is_told_once_per_change_and_taken_back_when_done() {
+        let mut finder = walking(7, false);
+        assert_eq!(finder.news(), Some(Some("walking: 7 files".to_owned())));
+        assert_eq!(finder.news(), None, "told already");
+        finder.files = 9;
+        assert_eq!(finder.news(), Some(Some("walking: 9 files".to_owned())));
+        finder.complete = true;
+        assert_eq!(finder.news(), Some(None), "the words are taken back");
+        assert_eq!(finder.news(), None);
+    }
+
+    #[test]
+    fn the_walks_words_are_set_and_taken_back_but_no_other_message() {
+        let mut view = ViewState::default();
+        tell(&mut view, Some("walking: 3 files".to_owned()));
+        assert_eq!(view.message.as_deref(), Some("walking: 3 files"));
+        tell(&mut view, None);
+        assert_eq!(view.message, None);
+        view.set_message(Some("no file matches".to_owned()));
+        tell(&mut view, None);
+        assert_eq!(view.message.as_deref(), Some("no file matches"));
+    }
+
+    #[test]
+    fn rows_are_a_third_of_the_height_between_one_and_ten() {
+        assert_eq!(rows(0), 1);
+        assert_eq!(rows(5), 1);
+        assert_eq!(rows(12), 4);
+        assert_eq!(rows(30), 10);
+        assert_eq!(rows(60), 10);
+    }
+}

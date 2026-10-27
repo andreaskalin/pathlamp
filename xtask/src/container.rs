@@ -405,12 +405,13 @@ mod tests {
                 "linux-glibc",
                 "linux-musl",
                 "publish-check",
+                "multiplexer-smoke",
                 "publish",
                 "install-smoke"
             ]
         );
         let tags: Vec<_> = jobs.iter().map(|j| j.tags_only).collect();
-        assert_eq!(tags, [false, false, false, true, true]);
+        assert_eq!(tags, [false, false, false, false, true, true]);
         for job in jobs.iter().take(3) {
             assert_eq!(job.image, "rust:1");
             let variables: Vec<_> = job
@@ -440,6 +441,44 @@ mod tests {
             "cargo xtask ci --target x86_64-unknown-linux-musl"
         );
         assert_eq!(jobs[2].script.last().unwrap(), "cargo xtask publish-check");
+    }
+
+    /// The job installs the pinned multiplexers, checks the zellij
+    /// download, shows both versions and runs `mux-smoke` only.
+    #[test]
+    fn the_multiplexer_job_installs_the_pinned_versions_and_runs_mux_smoke_only() {
+        let jobs = parse_jobs(&real_file()).unwrap();
+        let job = jobs.iter().find(|j| j.name == "multiplexer-smoke").unwrap();
+        let script = job.script.join("\n");
+        let zellij = crate::mux::PINS
+            .iter()
+            .find(|p| p.program == "zellij")
+            .unwrap();
+        let version = job
+            .variables
+            .iter()
+            .find(|(name, _)| name == "ZELLIJ_VERSION")
+            .map(|(_, value)| value.as_str());
+        assert_eq!(version, Some(zellij.version));
+        assert!(
+            job.variables
+                .iter()
+                .any(|(name, _)| name == "ZELLIJ_SHA256"),
+            "{:?}",
+            job.variables
+        );
+        for part in [
+            "apt-get install",
+            " tmux",
+            "zellij-x86_64-unknown-linux-musl.tar.gz",
+            "sha256sum --check",
+            "tmux -V",
+            "zellij --version",
+        ] {
+            assert!(script.contains(part), "{part}:\n{script}");
+        }
+        assert_eq!(job.script.last().unwrap(), "cargo xtask mux-smoke");
+        assert!(!script.contains("cargo xtask ci"), "{script}");
     }
 
     #[test]

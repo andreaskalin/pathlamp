@@ -1017,6 +1017,27 @@ search.result_cap = 20000
 The cap is read when a search starts; a search already running keeps
 its own.
 
+## Previews
+
+`dir.preview` shows the start of the entry under the cursor of a
+directory listing without opening it. It is a job: a client may call
+it on every cursor move, because each call waits
+`dir.preview_delay` milliseconds (default 100) before it reads
+anything, and a new call for the same directory cancels the one still
+waiting. Only the entry the cursor rests on is read.
+
+A file's preview is parsed from at most its first 64 KiB, cut back to
+a line ending, and keeps its first `dir.preview_blocks` blocks
+(default 64, at least 1); a directory's keeps that many entries. The
+preview says `"truncated": true` when there was more.
+
+```toml
+dir.preview_delay = 200
+dir.preview_blocks = 20
+```
+
+Both are read when `dir.preview` is called.
+
 ## Going to a definition
 
 `sym.definition` goes to where the name at the cursor is defined: `g d`
