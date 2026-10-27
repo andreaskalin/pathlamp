@@ -395,6 +395,65 @@ mod tests {
         assert_eq!(fuzzy_score("a", ""), None);
     }
 
+    #[test]
+    fn a_gap_that_costs_more_than_a_match_earns_still_matches() {
+        // The alignment's running score goes below zero here: it is
+        // still an alignment, and only a missing character excludes.
+        let candidate = format!("a{}b", "x".repeat(100));
+        let (score, positions) = fuzzy_score("ab", &candidate).unwrap();
+        assert_eq!(positions, vec![0, 101]);
+        assert!(score < 0);
+        assert!(score < self::score("ab", "axb"));
+    }
+
+    #[test]
+    fn a_character_matches_what_lower_cases_to_it_outside_ascii() {
+        // The Kelvin sign lower-cases to an ASCII `k`.
+        assert_eq!(fuzzy_score("k", "\u{212a}").unwrap().1, vec![0]);
+        assert!(fuzzy_score("\u{212a}", "k").is_none());
+        assert!(fuzzy_score("K", "\u{212a}").is_none());
+        assert!(fuzzy_score("k", "x\u{212a}").is_some());
+    }
+
+    #[test]
+    fn an_ascii_query_with_an_upper_case_letter_matches_the_same_letters_exactly() {
+        // The case-sensitive pre-filter must not drop an exact match.
+        assert_eq!(fuzzy_score("Ab", "Ab").unwrap().1, vec![0, 1]);
+        assert_eq!(fuzzy_score("Ab", "xAyb").unwrap().1, vec![1, 3]);
+        assert!(fuzzy_score("Ab", "ab").is_none());
+        assert!(fuzzy_score("Ab", "bA").is_none());
+    }
+
+    /// Alignments of equal score are told apart the same way every
+    /// time, so a result does not move between runs or versions: the
+    /// plain programme and the matcher place a tie alike.
+    fn placed(query: &str, candidate: &str) -> Vec<usize> {
+        let got = fuzzy_score(query, candidate).unwrap();
+        assert_eq!(Some(got.clone()), plain_score(query, candidate));
+        got.1
+    }
+
+    #[test]
+    fn of_two_earlier_matches_with_one_total_the_earlier_is_kept() {
+        // `a` at 0 (word start) and `a` at 10 (not) leave the same
+        // total before the `b`; the gap is the longer for the first.
+        assert_eq!(placed("ab", "axxxxxxxxxaxb"), vec![0, 12]);
+        assert_eq!(placed("ba", "bbbxxxxx_xb_xaaa"), vec![0, 13]);
+        assert_eq!(placed("bab", "b_xaxaxb"), vec![0, 3, 7]);
+    }
+
+    #[test]
+    fn the_same_tie_holds_when_the_earlier_match_is_met_inside_the_scan() {
+        assert_eq!(placed("ab", "a_xbxxbaxxa_bxa_"), vec![0, 12]);
+        assert_eq!(placed("baa", "xbxxaxxax_a"), vec![1, 4, 10]);
+    }
+
+    #[test]
+    fn a_run_and_a_gap_of_equal_score_resolve_to_the_run_or_the_gap_alike_each_time() {
+        assert_eq!(placed("aba", "_xxabbaabxa_"), vec![3, 5, 6]);
+        assert_eq!(placed("aab", "aaxxaa_xaxxab"), vec![0, 11, 12]);
+    }
+
     /// The matcher as it was before it was made cheaper (2026-10-25):
     /// the full dynamic programme over every query character and every
     /// candidate character, with fresh tables per candidate. The test
