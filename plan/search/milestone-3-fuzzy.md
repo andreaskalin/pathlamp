@@ -126,3 +126,17 @@ Each story carries its own section. What applies to the milestone:
 * [x] [Fuzzy option for list filters](milestone-3-fuzzy/list-filter-fuzzy.md) — 4 pts
 
 Total: 19 pts (files-within-a-frame split off file-finder)
+
+## Milestone end
+
+* **Mutants (2026-10-26, gaps closed 2026-10-27):** 275 mutants on the
+  files the `search/m3:` commits changed: 22 missed. After a test pass
+  (tests only, merged): 10 killed by new tests (the matcher's sentinel,
+  case folding outside ASCII, tie placement; the walk's batch size and
+  interval, by unit test; the 2 000-path scoring boundary), 12
+  equivalent (`in_order` is a pre-filter that `bounds()` repeats; `*`
+  and `/` by `GAP_EXTEND` = 1; `> NONE` against `>= NONE`, where `NONE`
+  never wins; a table resized to its own length; `search.headings`'s
+  guard, whose call can fail only with `doc.no_current`). No gap left.
+  The tie tests pin current behaviour, not a stated rule.
+* **Demo:** waits for Andreas (the file and heading finders).

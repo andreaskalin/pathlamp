@@ -146,7 +146,7 @@ Each story carries its own section. What applies to the milestone:
 * [x] [Results view](milestone-7-search-pick/results-view.md) — 7 pts
 * [x] [File finder](milestone-7-search-pick/file-finder-ui.md) — 6 pts
 * [x] [Heading finder](milestone-7-search-pick/heading-finder-ui.md) — 3 pts
-* [ ] [Finder fixes found by the mutants](milestone-7-search-pick/finder-fixes.md) — 1 pt (added 2026-10-27)
+* [x] [Finder fixes found by the mutants](milestone-7-search-pick/finder-fixes.md) — 1 pt (added 2026-10-27)
 
 Total: 19 pts
 

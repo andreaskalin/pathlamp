@@ -28,10 +28,10 @@ Found on 2026-10-27 while writing tests for tui 7's missed mutants
 
 ## Acceptance criteria
 
-- [ ] With a search prompt open after `/` and a match that scrolled the
+- [x] With a search prompt open after `/` and a match that scrolled the
       view, `prompt.open kind=files` then `prompt.abort` leaves `top`
       where it was before the `/` (and the same for `kind=headings`).
-- [ ] The file-finder list's drawn rows equal `rows(height)` for
+- [x] The file-finder list's drawn rows equal `rows(height)` for
       heights 3, 12, 30 and 60, or the rule is corrected as above with
       a test.
 
