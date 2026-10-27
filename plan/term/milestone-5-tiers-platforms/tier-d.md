@@ -100,3 +100,15 @@ getting in the way.
 * **Commands:** none.
 * **Depends on:** term/milestone-2.
 * **Model:** sonnet.
+
+## As built (2026-10-27)
+
+* Verification plus two gaps, as adjusted. No drift.
+* Gap 1: `term_dumb_on_a_tty_writes_no_escape_byte` (render.rs) spawns
+  `codeless prompt.md` on a PTY with `TERM=dumb`, and asserts the raw
+  output has no `ESC` byte and equals `codeless render` (CRLF folded).
+  It passed at once: the behaviour existed.
+* Gap 2: `a_reader_that_closes_the_pipe_early_ends_codeless_with_status_zero_and_a_quiet_stderr`
+  reads one line of a 20,000-paragraph file and closes the pipe, for
+  `codeless FILE` and `codeless render FILE`: status 0, empty stderr.
+  Fix: `main.rs::exit_code` maps `BrokenPipe` to 0 (P71).

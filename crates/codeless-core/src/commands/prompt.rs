@@ -22,6 +22,9 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::config_files::ConfigLoad;
 use crate::discovery::Discovery;
 
+use super::fs::{document_anchor, fallback_root, home_dir, project_root};
+use super::open::Open;
+
 /// The most directory entries one completion reads, so that a huge
 /// directory cannot stall the main loop.
 const MAX_ENTRIES: usize = 5000;
@@ -63,6 +66,13 @@ struct Sources<'a> {
     profiles: &'a [&'a str],
     /// Lists a directory: entry names, and whether each is a directory.
     list_dir: &'a dyn Fn(&Path) -> Vec<(String, bool)>,
+    /// The current document (see `fs::document_anchor`), which relative
+    /// paths are completed beside.
+    from: Option<&'a Path>,
+    /// Where relative paths are completed when nothing matches beside
+    /// the document: the project root, or the working directory.
+    root: &'a Path,
+    home: Option<&'a Path>,
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
@@ -91,6 +101,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .unwrap_or_default();
             let discovery = context.other_state::<Discovery>().cloned();
             let discovery = discovery.unwrap_or_default();
+            let anchor = context
+                .other_state::<Open>()
+                .and_then(|o| document_anchor(o));
+            let root = anchor.as_deref().map_or_else(fallback_root, project_root);
+            let home = home_dir();
             let sources = Sources {
                 commands: discovery
                     .methods
@@ -100,6 +115,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 options: options.iter().map(String::as_str).collect(),
                 profiles: &codeless_keymap::PROFILE_NAMES,
                 list_dir: &read_dir,
+                from: anchor.as_deref(),
+                root: &root,
+                home: home.as_deref(),
             };
             Ok::<_, Error>(complete(&p.line, p.cursor, &sources))
         },
@@ -192,7 +210,13 @@ fn complete_value(
         found.extend(sources.profiles.iter().map(|s| s.to_string()));
         sort = false;
     } else if PATH_PARAMS.contains(&key) {
-        found.extend(complete_path(value, sources));
+        found.extend(codeless_nav::complete_path(
+            value,
+            sources.from,
+            sources.root,
+            sources.home,
+            sources.list_dir,
+        ));
     } else if let Some(property) = schema.get("properties").and_then(|p| p.get(key)) {
         found.extend(enumerated(property, schema, 0));
         sort = false;
@@ -202,22 +226,6 @@ fn complete_value(
     }
     found.retain(|c| c.starts_with(value));
     found
-}
-
-/// The path words that continue `typed`: a directory's entries, the
-/// directories with a trailing `/`.
-fn complete_path(typed: &str, sources: &Sources) -> Vec<String> {
-    let (dir, name) = typed
-        .rsplit_once('/')
-        .map_or(("", typed), |(d, n)| (&typed[..d.len() + 1], n));
-    let list = if dir.is_empty() { "." } else { dir };
-    (sources.list_dir)(Path::new(list))
-        .into_iter()
-        .filter(|(entry, _)| entry.starts_with(name))
-        .filter(|(entry, _)| name.starts_with('.') || !entry.starts_with('.'))
-        .filter(|(entry, _)| !entry.contains(|c: char| c.is_whitespace() || c == '\'' || c == '"'))
-        .map(|(entry, is_dir)| format!("{dir}{entry}{}", if is_dir { "/" } else { "" }))
-        .collect()
 }
 
 /// The values a parameter's schema enumerates: strings of `enum`,
@@ -311,6 +319,9 @@ mod tests {
             options: Vec::new(),
             profiles: &[],
             list_dir: &no_dir,
+            from: None,
+            root: Path::new("."),
+            home: None,
         };
         complete(line, line.graphemes(true).count(), &sources)
     }
@@ -358,6 +369,9 @@ mod tests {
             options: Vec::new(),
             profiles: &[],
             list_dir: &no_dir,
+            from: None,
+            root: Path::new("."),
+            home: None,
         };
         assert_eq!(complete("nav.b xyz", 5, &sources).prefix, "nav.back");
     }
