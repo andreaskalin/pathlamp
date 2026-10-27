@@ -152,3 +152,15 @@ Each story carries its own section. What applies to the milestone:
 * [ ] [A typed path from a directory listing resolves inside it](milestone-5-file-manager/dir-anchor.md) — 1 pt (added 2026-10-27, from the mutants)
 
 Total: 21 pts
+
+## Milestone end
+
+* **Mutants (2026-10-27):** 150 mutants on the lines today's nav 5
+  commits changed: 104 caught, 31 unviable, 15 missed by the mutated
+  crate's own tests. All 15 killed by new tests (tests only, merged):
+  the preview's delay, cancellation, exact caps and listing errors;
+  the visited stamp and `note_visit`; `home_dir`, `document_anchor`
+  and `resolve_path`; `read_prefix` at exactly the byte cap. The test
+  pass found a bug (a relative path from a directory listing resolved
+  beside the directory): story dir-anchor.
+* **Demo:** waits for Andreas.
