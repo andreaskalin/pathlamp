@@ -199,3 +199,14 @@ Each story carries its own section. What applies to the milestone:
 * [ ] [The control socket as a named pipe on Windows](milestone-5-tiers-platforms/windows-pipe.md) — 4 pts
 
 Total: 27 pts
+
+## Milestone end (partial: tier-d, tier-c, multiplexer-smoke)
+
+* **Mutants (2026-10-27):** 22 mutants on the lines today's term 5
+  commits changed: 17 caught, 2 unviable, 3 missed by the mutated
+  crate's own tests. `lifecycle::entered` (2) is caught by the
+  `codeless` crate's clip tests; the broken-pipe guard of `exit_code`
+  is killed by a new test (any other output error, to `/dev/full`, is
+  status 1). No gap.
+* **Open:** macos, windows, windows-pipe wait on P71; the demo waits
+  for Andreas.
