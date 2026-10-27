@@ -82,27 +82,21 @@ pub(crate) fn home_dir() -> Option<PathBuf> {
     std::env::home_dir().filter(|h| !h.as_os_str().is_empty())
 }
 
-/// The placeholder name given to a directory document's anchor. It must
-/// be a real name: `Path::parent` of `dir/.` is the parent of `dir`.
-const DIRECTORY_ANCHOR_NAME: &str = "_";
-
-/// A path whose parent is the directory that relative paths typed at a
-/// prompt are taken beside: the current document's own path, or, for a
-/// directory document, a name inside it. `None` when no file is open
-/// (nothing, or standard input).
-pub(crate) fn document_anchor(open: &Open) -> Option<PathBuf> {
+/// The directory that relative paths typed at a prompt are taken in:
+/// the directory of the current file, or, for a directory document, the
+/// directory itself. `None` when no file is open (nothing, or standard
+/// input).
+pub(crate) fn document_base(open: &Open) -> Option<PathBuf> {
     let document = open.current()?;
     if document.path == "-" {
         return None;
     }
     let path = PathBuf::from(&document.path);
-    Some(
-        if document.kind == codeless_model::DocumentKind::Directory {
-            path.join(DIRECTORY_ANCHOR_NAME)
-        } else {
-            path
-        },
-    )
+    if document.kind == codeless_model::DocumentKind::Directory {
+        Some(path)
+    } else {
+        path.parent().map(Path::to_path_buf)
+    }
 }
 
 /// The path a user typed at a prompt or in a command's `path`, as it is
@@ -131,13 +125,10 @@ pub(crate) fn resolve_path(open: &Open, typed: &str) -> PathBuf {
     if path.is_absolute() {
         return path.to_path_buf();
     }
-    let anchor = document_anchor(open);
-    let beside = anchor
-        .as_deref()
-        .and_then(Path::parent)
-        .map(|dir| dir.join(path));
-    let root = match &anchor {
-        Some(document) => project_root(document),
+    let base = document_base(open);
+    let beside = base.as_deref().map(|dir| dir.join(path));
+    let root = match &base {
+        Some(dir) => project_root(dir),
         None => fallback_root(),
     };
     let candidates = beside
@@ -439,19 +430,16 @@ mod tests {
     }
 
     #[test]
-    fn the_anchor_of_a_file_is_its_path_and_of_a_directory_a_name_inside_it() {
-        assert_eq!(text(document_anchor(&Open::default())), None);
-        assert_eq!(text(document_anchor(&open_with("-"))), None);
+    fn the_base_of_a_file_is_its_directory_and_of_a_directory_itself() {
+        assert_eq!(text(document_base(&Open::default())), None);
+        assert_eq!(text(document_base(&open_with("-"))), None);
         assert_eq!(
-            text(document_anchor(&open_with("/p/a.txt"))).as_deref(),
-            Some("/p/a.txt")
+            text(document_base(&open_with("/p/a.txt"))).as_deref(),
+            Some("/p")
         );
         let mut directory = Open::default();
         directory.open(codeless_nav::tree_document("/p/dir", &[]));
-        assert_eq!(
-            text(document_anchor(&directory)).as_deref(),
-            Some("/p/dir/.")
-        );
+        assert_eq!(text(document_base(&directory)).as_deref(), Some("/p/dir"));
     }
 
     #[test]

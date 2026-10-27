@@ -22,7 +22,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::config_files::ConfigLoad;
 use crate::discovery::Discovery;
 
-use super::fs::{document_anchor, fallback_root, home_dir, project_root};
+use super::fs::{document_base, fallback_root, home_dir, project_root};
 use super::open::Open;
 
 /// The most directory entries one completion reads, so that a huge
@@ -66,8 +66,8 @@ struct Sources<'a> {
     profiles: &'a [&'a str],
     /// Lists a directory: entry names, and whether each is a directory.
     list_dir: &'a dyn Fn(&Path) -> Vec<(String, bool)>,
-    /// The current document (see `fs::document_anchor`), which relative
-    /// paths are completed beside.
+    /// The current document 's directory (see `fs::document_base`), in
+    /// which relative paths are completed.
     from: Option<&'a Path>,
     /// Where relative paths are completed when nothing matches beside
     /// the document: the project root, or the working directory.
@@ -101,10 +101,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .unwrap_or_default();
             let discovery = context.other_state::<Discovery>().cloned();
             let discovery = discovery.unwrap_or_default();
-            let anchor = context
-                .other_state::<Open>()
-                .and_then(|o| document_anchor(o));
-            let root = anchor.as_deref().map_or_else(fallback_root, project_root);
+            let base = context.other_state::<Open>().and_then(|o| document_base(o));
+            let root = base.as_deref().map_or_else(fallback_root, project_root);
             let home = home_dir();
             let sources = Sources {
                 commands: discovery
@@ -115,7 +113,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 options: options.iter().map(String::as_str).collect(),
                 profiles: &codeless_keymap::PROFILE_NAMES,
                 list_dir: &read_dir,
-                from: anchor.as_deref(),
+                from: base.as_deref(),
                 root: &root,
                 home: home.as_deref(),
             };

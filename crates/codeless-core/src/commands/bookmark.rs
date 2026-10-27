@@ -12,13 +12,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use codeless_model::{DocumentKind, Location};
+use codeless_model::Location;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::dir;
 use super::doc::long_line_threshold;
-use super::fs::{default_root, document_anchor, resolve_path};
+use super::fs::{default_root, document_base, resolve_path};
 use super::nav::{Readable, START, readable_file};
 use super::open::Open;
 use crate::state::{self, StateDir};
@@ -125,24 +125,12 @@ fn target_missing(path: &str) -> Error {
     .with_data("path", path.into())
 }
 
-/// The directory the reader is in: the current directory document, or
-/// the directory of the current file. `None` with no file or directory
-/// open.
-fn here(open: &Open) -> Option<PathBuf> {
-    let anchor = document_anchor(open)?;
-    if open.current()?.kind == DocumentKind::Directory {
-        return open.current().map(|document| PathBuf::from(&document.path));
-    }
-    anchor.parent().map(Path::to_path_buf)
-}
-
 /// The absolute, canonical path to bookmark, or an error.
 fn target(open: &Open, path: Option<&str>) -> Result<String, Error> {
     let typed = match path {
         Some(path) => resolve_path(open, path),
-        None => {
-            here(open).ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?
-        }
+        None => document_base(open)
+            .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?,
     };
     std::fs::canonicalize(&typed)
         .map(|path| path.to_string_lossy().into_owned())
