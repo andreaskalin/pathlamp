@@ -545,8 +545,12 @@ fn print_rendered(path: &str, width: usize, glyphs: Glyphs, color: ColorMode) ->
 }
 
 fn exit_code(result: io::Result<i32>) -> ExitCode {
-    // A closed stdout or stderr (`| head`) leaves nothing to report to.
-    let code = result.unwrap_or(1);
+    // A closed stdout or stderr (`| head`) leaves nothing to report to,
+    // and is a normal end for a reader that stopped early (P71).
+    let code = match result {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => 0,
+        other => other.unwrap_or(1),
+    };
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 

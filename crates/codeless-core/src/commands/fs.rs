@@ -1,11 +1,13 @@
 //! `fs.*`: queries on the filesystem. Pure: no session state.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+use super::open::Open;
 
 /// The environment variable that names the project root when the
 /// document is in no git work tree.
@@ -62,6 +64,78 @@ pub(crate) fn fallback_root() -> std::path::PathBuf {
 /// the root when `from` is in no git work tree.
 pub(super) fn resolve_target(target: &str, from: &Path) -> codeless_fs::Resolved {
     codeless_fs::resolve(target, from, &fallback_root())
+}
+
+/// The user's home directory, from the process environment (`HOME`;
+/// on Windows the profile); `None` when it has none.
+pub(crate) fn home_dir() -> Option<PathBuf> {
+    std::env::home_dir().filter(|h| !h.as_os_str().is_empty())
+}
+
+/// A path whose parent is the directory that relative paths typed at a
+/// prompt are taken beside: the current document's own path, or, for a
+/// directory document, a name inside it. `None` when no file is open
+/// (nothing, or standard input).
+pub(crate) fn document_anchor(open: &Open) -> Option<PathBuf> {
+    let document = open.current()?;
+    if document.path == "-" {
+        return None;
+    }
+    let path = PathBuf::from(&document.path);
+    Some(
+        if document.kind == codeless_model::DocumentKind::Directory {
+            path.join(".")
+        } else {
+            path
+        },
+    )
+}
+
+/// The path a user typed at a prompt or in a command's `path`, as it is
+/// resolved for opening: `~` and `~/…` under the home directory; an
+/// absolute path as it is; a relative one beside the current document,
+/// then under its project root, then under the working directory, the
+/// first that exists. When none exists the result is the path beside the
+/// document, so that an error names a sensible path. With no document
+/// open the order is the root (`CODELESS_ROOT`, else the working
+/// directory), then the working directory, and a path that exists
+/// nowhere stays as typed. `-` (standard input) stays as typed.
+///
+/// Public to the crate so that every command that takes a typed path
+/// (`nav.goto`, bookmarks) resolves it the same way.
+pub(crate) fn resolve_path(open: &Open, typed: &str) -> PathBuf {
+    if typed == "-" {
+        return PathBuf::from(typed);
+    }
+    if typed == "~" || typed.starts_with("~/") {
+        return match home_dir() {
+            Some(home) => home.join(typed.trim_start_matches('~').trim_start_matches('/')),
+            None => PathBuf::from(typed),
+        };
+    }
+    let path = Path::new(typed);
+    if path.is_absolute() {
+        return path.to_path_buf();
+    }
+    let anchor = document_anchor(open);
+    let beside = anchor
+        .as_deref()
+        .and_then(Path::parent)
+        .map(|dir| dir.join(path));
+    let root = match &anchor {
+        Some(document) => project_root(document),
+        None => fallback_root(),
+    };
+    let candidates = beside
+        .iter()
+        .cloned()
+        .chain([root.join(path), path.to_path_buf()]);
+    for candidate in candidates {
+        if candidate.exists() {
+            return candidate;
+        }
+    }
+    beside.unwrap_or_else(|| path.to_path_buf())
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {

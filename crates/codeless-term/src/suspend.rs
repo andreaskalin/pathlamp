@@ -15,7 +15,7 @@
 //!
 //! The alternate screen and bracketed paste are those
 //! [`lifecycle::configure`](crate::lifecycle::configure) asked for: in
-//! place, suspending leaves the frame with the cursor below it, and
+//! place, suspending leaves the frame with the cursor on its erased last row, and
 //! resuming scrolls the shell's lines away before the redraw.
 //!
 //! # Who calls what
