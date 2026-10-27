@@ -190,6 +190,24 @@ fn in_place_leave_restores_every_mode_with_the_cursor_at_the_start_of_the_last_r
 }
 
 #[test]
+fn in_place_leave_erases_the_last_row_and_keeps_the_rows_above() {
+    let (_, screen) = after(&["in-place", "enter", "frame", "leave"]);
+    let rows = screen.rows();
+    // `done` lands on the erased row and is scrolled up one row by its
+    // own newline; the frame goes up with it.
+    assert_eq!(rows[0], "frame", "{screen}");
+    assert_eq!(rows[rows.len() - 2], "done", "{screen}");
+    assert_eq!(rows[rows.len() - 1], "", "{screen}");
+    assert!(!screen.contains("status"), "{screen}");
+}
+
+#[test]
+fn leaving_the_alternate_screen_writes_no_erase() {
+    let bytes = written(&["enter", "frame", "leave"]);
+    assert!(!bytes.contains("\x1b[2K"), "{bytes:?}");
+}
+
+#[test]
 fn in_place_entering_scrolls_away_what_the_screen_showed() {
     let (_, screen) = after(&["print", "in-place", "enter", "leave"]);
     assert!(!screen.contains("before"), "{screen}");
