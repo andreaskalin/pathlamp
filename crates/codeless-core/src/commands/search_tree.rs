@@ -31,11 +31,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::fs::default_root;
 use super::fs::project_root;
 use super::open::Open;
 use super::search::{Entry, flat, results_document};
 use super::search_history;
-use super::sym::default_root;
 use super::text::{CaseParam, ModeParam, invalid_pattern, query};
 use crate::config_files::ConfigLoad;
 use crate::jobs::{Handle, Jobs, State, Worker, number};

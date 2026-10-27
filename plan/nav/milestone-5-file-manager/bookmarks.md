@@ -147,3 +147,29 @@ targets, and the no-state-directory case.
   (resolve, for the project root), nav/milestone-3
   (directory-document), quick-go (`resolve_path`).
 * **Model:** sonnet.
+
+## As built (2026-10-27)
+
+* `crates/codeless-core/src/commands/bookmark.rs` (new): the four
+  commands. The `StateDir` slot and `codeless_platform::dirs::state_dir`
+  already existed (search-history); the project key is
+  `codeless_fs::project_key`. `state.rs` gained the generic
+  `read::<T>(dir, kind, key)` and `write(dir, kind, key, value)` for
+  `<state>/<kind>/<key>.json` (atomic rename; missing or malformed is
+  the default). Bookmarks are a name-to-path map per project, in memory
+  per project key, read on the first use of a root. `visited` reuses
+  `state::read`/`write`.
+* `default_root` moved from `sym.rs` to `fs.rs` (`pub(super)`);
+  `search_tree.rs` imports it from there.
+* `path` omitted: the current directory document's path, or the
+  directory of the current file. `path` given: `resolve_path`, then
+  canonicalised. Jump: a directory through `dir::go`, a file through
+  `readable_file` and `Open::jump`; an image is refused with `fs.image`
+  as `dir.enter` does (a small local copy: `dir.rs` is another story's).
+* Registered after `doc` in `NAMESPACES` (it needs the `Open` state).
+* No change to `term_commands.rs` (it already passes `state_dir()`),
+  `session.rs` or `mod.rs` beyond the registration, and none to the
+  signature table. `docs/configuration.md` has a Bookmarks section.
+* Tests: `crates/codeless-core/tests/bookmarks.rs` (16),
+  `crates/codeless/tests/bookmarks.rs` (2, across processes with
+  `XDG_STATE_HOME`); sorted command lists updated.

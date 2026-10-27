@@ -21,9 +21,12 @@ use codeless_platform::clipboard::{
     self as platform, CommandError, Mechanism, NativeError, Signals,
 };
 use codeless_term::clipboard::{self, ClipError, Copied};
+use codeless_term::{Source, lifecycle};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+
+use crate::term_commands;
 
 #[derive(Deserialize, JsonSchema)]
 struct CopyParams {
@@ -152,7 +155,11 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `osc52` writes one OSC 52 sequence \
              (`ESC ] 52 ; c ; <base64> ESC \\`) to the terminal, and with no \
              terminal entered, as in a headless session or under `codeless \
-             run`, is refused with 1006 (term.no_terminal). `native` is \
+             run`, is refused with 1006 (term.no_terminal); on a terminal \
+             the environment says has no OSC 52 (`term.caps` reports `osc52` \
+             false from `env`: TERM linux, ansi, vt100 and the like, or \
+             dumb) it is refused with 1004 (clip.osc52_unsupported) and \
+             nothing is written. `native` is \
              refused with 1004 (clip.native_unavailable) until a native \
              backend is built in. `command:<cmd>` runs the command with the \
              text on its standard input and returns once it is started, not \
@@ -215,13 +222,11 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
             ));
         }
         Resolved::Osc52 => {
-            return clipboard::copy(text, truncate)
-                .map(|Copied { bytes, truncated }| Sent {
-                    bytes,
-                    truncated,
-                    failed: None,
-                })
-                .map_err(clip_error);
+            return osc52(text, truncate).map(|Copied { bytes, truncated }| Sent {
+                bytes,
+                truncated,
+                failed: None,
+            });
         }
         _ => clipboard::fit(text, truncate).map_err(clip_error)?,
     };
@@ -244,7 +249,7 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
             })
             .map_err(command_error),
         Resolved::Osc52Native => {
-            let osc52 = clipboard::copy(sent, false).map(|_| ()).map_err(clip_error);
+            let osc52 = osc52(sent, false).map(|_| ());
             let path = std::env::var_os("PATH").unwrap_or_default();
             let native = platform::copy_native(signals(), &path, sent)
                 .map(|_| ())
@@ -261,6 +266,27 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
         }
         Resolved::Osc52 | Resolved::Off => unreachable!("handled above"),
     }
+}
+
+/// The OSC 52 leg: refused with 1003 above the cap, 1006 with no
+/// terminal, and 1004 `clip.osc52_unsupported` on a terminal the
+/// environment says lacks OSC 52 (`term.caps` reports `osc52: false`
+/// from `env`: the console class and `dumb`). A `false` that is only the
+/// default (an xterm, tmux) still sends: OSC 52 may work there with
+/// configuration.
+fn osc52(text: &str, truncate: bool) -> Result<Copied, Error> {
+    clipboard::fit(text, truncate).map_err(clip_error)?;
+    if lifecycle::entered() {
+        let report = term_commands::caps();
+        if !report.caps.osc52 && report.sources.osc52 == Source::Env {
+            return Err(Error::unavailable(
+                "clip.osc52_unsupported",
+                "this terminal does not take OSC 52 (TERM says so); use the policy \
+                 `native` or `command:<cmd>`",
+            ));
+        }
+    }
+    clipboard::copy(text, truncate).map_err(clip_error)
 }
 
 /// The outcome of a copy that went both ways, from what each leg gave:

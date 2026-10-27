@@ -6,6 +6,7 @@ use codeless_command::{RegisterError, Registry};
 use crate::discovery::{self, Discovery};
 use crate::state::StateDir;
 
+mod bookmark;
 mod config;
 mod dir;
 mod doc;
@@ -17,6 +18,7 @@ mod keys;
 mod mark;
 mod nav;
 mod open;
+mod preview;
 mod prompt;
 mod rpc;
 mod search;
@@ -36,6 +38,7 @@ pub(crate) use keys::{
 };
 pub(crate) use nav::jump_list;
 pub(crate) use open::Open;
+pub(crate) use preview::Previews;
 pub(crate) use search_tree::grow;
 pub(crate) use session::Closed;
 
@@ -46,6 +49,7 @@ pub type Register = fn(&mut Registry) -> Result<(), RegisterError>;
 const NAMESPACES: &[Register] = &[
     rpc::register,
     doc::register,
+    bookmark::register,
     config::register,
     dir::register,
     events::register,
@@ -55,6 +59,7 @@ const NAMESPACES: &[Register] = &[
     keys::register,
     mark::register,
     nav::register,
+    preview::register,
     prompt::register,
     search::register,
     search_files::register,

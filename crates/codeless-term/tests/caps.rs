@@ -175,6 +175,22 @@ fn the_linux_console_has_no_alternate_screen_or_mouse() {
 }
 
 #[test]
+fn the_console_class_and_dumb_say_no_to_osc_52_and_osc_8_from_the_environment() {
+    for term in ["linux", "ansi", "vt100", "vt220", "dumb"] {
+        let r = report(&[("TERM", term)]);
+        assert!(!r.caps.osc52 && !r.caps.osc8, "{term}");
+        assert_eq!(r.sources.osc52, Source::Env, "{term}");
+        assert_eq!(r.sources.osc8, Source::Env, "{term}");
+    }
+    // An xterm is not known to lack them: OSC 52 may work there with
+    // configuration (tmux's `set-clipboard`), so it is a default.
+    let xterm = report(&[("TERM", "xterm-256color")]);
+    assert!(!xterm.caps.osc52);
+    assert_eq!(xterm.sources.osc52, Source::Default);
+    assert_eq!(xterm.sources.osc8, Source::Default);
+}
+
+#[test]
 fn nothing_is_assumed_without_term() {
     let r = report(&[]);
     let c = r.caps;

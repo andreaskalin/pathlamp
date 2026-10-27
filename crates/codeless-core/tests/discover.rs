@@ -42,6 +42,10 @@ fn methods_are_every_command_sorted_by_name() {
     assert_eq!(
         names,
         [
+            "bookmark.delete",
+            "bookmark.jump",
+            "bookmark.list",
+            "bookmark.set",
             "config.get",
             "config.list",
             "config.reload",
@@ -54,6 +58,7 @@ fn methods_are_every_command_sorted_by_name() {
             "dir.filter",
             "dir.find",
             "dir.open",
+            "dir.preview",
             "dir.sibling",
             "dir.sort",
             "dir.toggle_hidden",

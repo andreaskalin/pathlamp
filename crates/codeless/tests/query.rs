@@ -409,15 +409,15 @@ fn written(harness: &Harness) -> String {
 }
 
 /// The SGR foreground of the first-level heading in each built-in
-/// theme (256-colour indexed, as the harness terminal gets it).
+/// theme (a named colour, written as `30`–`37`).
 struct Themes {
     dark: &'static str,
     light: &'static str,
 }
 
 const THEMES: Themes = Themes {
-    dark: "\x1b[38;5;6m",
-    light: "\x1b[38;5;4m",
+    dark: "\x1b[1;4;36m",
+    light: "\x1b[1;4;34m",
 };
 
 /// Whether the viewer drew the heading `# Title` in the SGR colour
