@@ -13,6 +13,7 @@ exclude = ["/tests", "/proptest-regressions"]
 [dependencies]
 codeless-command.workspace = true
 codeless-config.workspace = true
+codeless-ext.workspace = true
 codeless-highlight.workspace = true
 codeless-index.workspace = true
 codeless-keymap.workspace = true

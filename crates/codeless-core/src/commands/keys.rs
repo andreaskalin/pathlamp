@@ -529,14 +529,13 @@ pub(crate) fn apply_user_file(registry: &mut Registry) {
     }
 }
 
-/// `config.reload`: reads the configuration again and replaces the
+/// `config.reload`, once the configuration is read again: replaces the
 /// whole `user` layer with the file's `[keys.<context>]` tables, and the
 /// profile layer follows the option `keys.profile`. A
 /// sequence pending now still resolves against the bindings it started
 /// with. The key problems join the configuration's issues, after the
 /// reload refreshed them.
 pub(crate) fn reload_user_file(ctx: &mut CommandContext<'_, ConfigLoad>) {
-    ctx.state_mut().reload();
     let file = ctx.state_mut().user_file.clone();
     let (layer, issues) = user_layer(file.as_ref(), &|m| ctx.command(m).map(|_| ()));
     ctx.state_mut().issues.extend(issues);

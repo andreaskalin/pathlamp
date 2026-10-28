@@ -29,6 +29,9 @@ mod search_tree;
 mod session;
 mod sym;
 mod text;
+mod user;
+mod user_context;
+mod user_output;
 mod visited;
 
 pub(crate) use config::apply_rules;
@@ -42,6 +45,7 @@ pub(crate) use open::Open;
 pub(crate) use preview::Previews;
 pub(crate) use search_tree::grow;
 pub(crate) use session::Closed;
+pub(crate) use user::apply as apply_user_commands;
 pub(crate) use visited::record as record_visits;
 
 /// A registration function: adds a group of commands to a registry.
@@ -72,6 +76,7 @@ const NAMESPACES: &[Register] = &[
     session::register,
     sym::register,
     text::register,
+    user::register,
 ];
 
 /// Registers every command, then fills the [`Discovery`] slot that
@@ -91,8 +96,15 @@ pub(crate) fn register_all(registry: &mut Registry, extensions: &[Register]) {
     for register in NAMESPACES.iter().chain(extensions) {
         register(registry).expect("command registration is valid");
     }
+    refresh_discovery(registry);
+}
+
+/// Builds the [`Discovery`] document again from the registry, for
+/// `rpc.discover`: after [`register_all`], and whenever the command set
+/// changes (the user commands, at start-up and on `config.reload`).
+pub(crate) fn refresh_discovery(registry: &mut Registry) {
     let document = discovery::build(registry);
     *registry
         .state_mut::<Discovery>()
-        .expect("the discovery slot was inserted above") = document;
+        .expect("the discovery slot is inserted at registration") = document;
 }

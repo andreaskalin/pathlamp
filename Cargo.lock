@@ -235,6 +235,7 @@ version = "0.1.0"
 dependencies = [
  "codeless-command",
  "codeless-config",
+ "codeless-ext",
  "codeless-fs",
  "codeless-highlight",
  "codeless-index",

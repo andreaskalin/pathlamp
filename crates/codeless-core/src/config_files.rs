@@ -63,6 +63,10 @@ pub struct ConfigLoad {
     /// The user file as read, for the `[keys.<context>]` tables the
     /// keymap takes from it once the commands are known.
     pub user_file: Option<UserFile>,
+    /// Every configuration file applied, as read, lowest layer first:
+    /// base, the profiles in order, the user file last. For the tables
+    /// read from every layer (`[commands.<name>]`).
+    pub files: Vec<UserFile>,
     /// The symbol rules in effect: the shipped files, and the user's
     /// `rules/<language>.toml` over them.
     pub rules: RuleSet,
@@ -281,8 +285,21 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
     };
 
     let mut options = Options::builtin();
+    let mut files = Vec::new();
+    let mut read = |path: &Path, text: Option<String>| {
+        if let Some(text) = &text {
+            files.push(UserFile {
+                path: path.to_path_buf(),
+                text: text.clone(),
+            });
+        }
+        text
+    };
     if let Some(base) = &base {
-        apply_file(&mut options, base, FileLayer::Base, &mut issues);
+        read(
+            base,
+            apply_file(&mut options, base, FileLayer::Base, &mut issues),
+        );
     }
     for name in &profiles {
         let problem = |message: String| ConfigIssue {
@@ -300,7 +317,10 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
             Some(dir) => {
                 let path = dir.join("profiles").join(format!("{name}.toml"));
                 if path.is_file() {
-                    apply_file(&mut options, &path, FileLayer::Profile, &mut issues);
+                    read(
+                        &path,
+                        apply_file(&mut options, &path, FileLayer::Profile, &mut issues),
+                    );
                 } else {
                     let hint = if PROFILE_NAMES.contains(&name.as_str()) {
                         format!(" (for the key profile use `--keys {name}`)")
@@ -317,7 +337,11 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
         }
     }
     let user_file = spec.file.as_ref().and_then(|path| {
-        apply_file(&mut options, path, FileLayer::User, &mut issues).map(|text| UserFile {
+        read(
+            path,
+            apply_file(&mut options, path, FileLayer::User, &mut issues),
+        )
+        .map(|text| UserFile {
             path: path.clone(),
             text,
         })
@@ -347,6 +371,7 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
         issues,
         spec,
         user_file,
+        files,
         rules,
     }
 }

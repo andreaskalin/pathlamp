@@ -1,0 +1,181 @@
+//! `user.<name>`: the external programs declared in configuration
+//! (`[commands.<name>]`, read from every layer by `codeless-ext`), one
+//! command each. Every invocation is a job: the program is found and
+//! started on the main thread, so a program that is not there is error
+//! 1004 at once, and a worker waits for it. What it is given is
+//! [`user_context`](super::user_context)'s, what it gives back
+//! [`user_output`](super::user_output)'s.
+//!
+//! The set is replaced wholesale at start-up and on `config.reload`, and
+//! the discovery document is built again each time.
+
+use std::collections::BTreeMap;
+
+use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_ext::{Declaration, Mode, merge, parse};
+use codeless_platform::spawn::{self, Output, RunSpec};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+use super::fs::home_dir;
+use super::{refresh_discovery, user_context, user_output};
+use crate::config_files::{ConfigIssue, ConfigLoad};
+use crate::jobs::{Handle, Jobs};
+
+/// The declarations in effect, by command name (`user.<name>`).
+#[derive(Default)]
+pub(crate) struct UserCommands {
+    declarations: BTreeMap<String, Declaration>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct NoParams {}
+
+pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.insert_state(UserCommands::default())
+}
+
+/// Registers the user commands the configuration declares, at start-up;
+/// their problems join the configuration's issues.
+pub(crate) fn apply(registry: &mut Registry) {
+    let declared = declared(
+        registry
+            .state_mut::<ConfigLoad>()
+            .expect("the configuration slot is inserted at registration"),
+    );
+    install(registry, declared);
+}
+
+/// `config.reload`: replaces the user commands with those the files,
+/// read again, declare.
+pub(super) fn reload(ctx: &mut Context<'_, ConfigLoad>) {
+    let declared = declared(ctx.state_mut());
+    install(ctx.registry_mut(), declared);
+}
+
+/// The declarations of every file `config` read, the later layer
+/// replacing by name; their problems are added to its issues.
+fn declared(config: &mut ConfigLoad) -> Vec<Declaration> {
+    let mut layers = Vec::new();
+    for file in &config.files {
+        let parsed = parse(&file.text);
+        config
+            .issues
+            .extend(parsed.issues.into_iter().map(|issue| ConfigIssue {
+                file: file.path.clone(),
+                line: Some(issue.line),
+                message: issue.message,
+            }));
+        layers.push(parsed.commands);
+    }
+    merge(layers)
+}
+
+/// Makes `declarations` the user commands: the ones registered before
+/// are removed, these registered, and the discovery document rebuilt.
+fn install(registry: &mut Registry, declarations: Vec<Declaration>) {
+    let before: Vec<String> = slot(registry).declarations.keys().cloned().collect();
+    for name in &before {
+        registry.unregister(name);
+    }
+    let mut installed = BTreeMap::new();
+    for declaration in declarations {
+        let name = declaration.command();
+        let spec = CommandSpec::new(
+            name.clone(),
+            Layer::Session,
+            Stability::Unstable,
+            declaration.description(),
+        );
+        let command = name.clone();
+        let registered = registry.register_with_context(
+            spec,
+            move |ctx: &mut Context<'_, UserCommands>, _: NoParams| invoke(ctx, &command),
+        );
+        // The declaration's name passed the registry's rule at load, and
+        // `user.*` is reserved for these commands: neither refusal can
+        // happen, and a command that is not registered is not kept.
+        if registered.is_ok() {
+            installed.insert(name, declaration);
+        }
+    }
+    slot(registry).declarations = installed;
+    refresh_discovery(registry);
+}
+
+fn slot(registry: &mut Registry) -> &mut UserCommands {
+    registry
+        .state_mut::<UserCommands>()
+        .expect("the user commands slot is inserted at registration")
+}
+
+/// Runs the user command `name` as its mode says.
+fn invoke(ctx: &mut Context<'_, UserCommands>, name: &str) -> Result<Handle, Error> {
+    let declaration = ctx
+        .state_mut()
+        .declarations
+        .get(name)
+        .cloned()
+        .ok_or_else(|| Error::unknown_method(name))?;
+    match declaration.mode {
+        Mode::Async => start(ctx, &declaration),
+        Mode::Filter | Mode::Foreground => Err(Error::unavailable(
+            "user.mode_unsupported",
+            format!(
+                "`{name}`: mode `{}` is not supported yet",
+                declaration.mode.name()
+            ),
+        )),
+    }
+}
+
+/// Finds and starts the program, and hands the wait for it to a job.
+fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Result<Handle, Error> {
+    let name = declaration.command();
+    let argv = declaration.argv();
+    let (program, args) = argv
+        .split_first()
+        .ok_or_else(|| missing(&name, "", "there is no program".to_owned()))?;
+    let path = std::env::var_os("PATH");
+    let resolved =
+        spawn::resolve(program, home_dir().as_deref(), path.as_deref()).ok_or_else(|| {
+            missing(
+                &name,
+                program,
+                format!("`{name}`: no program `{program}` (a bare name is looked up on PATH)"),
+            )
+        })?;
+    let prepared = user_context::prepare();
+    let running = spawn::run(RunSpec {
+        program: resolved,
+        args: args.to_vec(),
+        env: prepared.env,
+        stdin: prepared.stdin,
+        stdout: Output::Capture,
+        stderr: Output::Capture,
+        limit: user_output::STREAM_LIMIT,
+    })
+    .map_err(|error| missing(&name, program, format!("`{name}`: {error}")))?;
+    let jobs = ctx
+        .other_state::<Jobs>()
+        .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
+    Ok(jobs.spawn(
+        &name,
+        Box::new(move |_| {
+            let finished = running.wait().map_err(|error| {
+                Error::internal(
+                    "user.wait_failed",
+                    format!("waiting for the program: {error}"),
+                )
+            })?;
+            Ok(user_output::result(finished))
+        }),
+    ))
+}
+
+/// Error 1004, `user.program_missing`.
+fn missing(name: &str, program: &str, message: String) -> Error {
+    Error::unavailable("user.program_missing", message)
+        .with_data("command", name.into())
+        .with_data("program", program.into())
+}

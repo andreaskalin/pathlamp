@@ -1134,6 +1134,60 @@ line says `indexed: N references`. A name used nowhere is a list with
 the one line `no references to <name>`. Beyond 200 uses the last line
 counts the rest.
 
+## User commands
+
+A program of your own becomes a command: declare it under
+`[commands.<name>]` and it is `user.<name>`, callable from the prompt,
+`codeless ctl`, `codeless run` and key bindings like any other command,
+listed by `rpc.discover`.
+
+```toml
+[commands.word_count]
+run     = "~/.config/codeless/bin/word-count.sh"
+mode    = "async"
+stdin   = "none"
+stdout  = "ignore"
+timeout = "5s"
+```
+
+**A user command runs with your own authority.** codeless does not
+sandbox it, check it or ask before starting it: it can do whatever you
+can do in a shell. Declare only programs you trust, as you would put a
+line in your shell's startup file. Only your configuration directory is
+read (the base file, the profiles, the user file); a repository you
+read cannot declare a command.
+
+| Field | Value |
+|---|---|
+| `run` | required. The program and its fixed arguments, split on whitespace: no shell, no quoting, nothing substituted. `~/` is your home directory, an absolute path is taken as written, and a bare name is looked up on `PATH`, never in the working directory or the project; a relative path such as `bin/tool` is never run. The program is looked up each time the command runs |
+| `mode` | `async` (the default), `filter` or `foreground`. Only `async` runs yet: the command returns a job at once and the program runs on its own. The other two are accepted in the file and refused when run, with error 1004 (`user.mode_unsupported`) |
+| `stdin` | `selection`, `document` or `none`. The program's standard input is closed for now, whatever this says; it never reads the terminal |
+| `stdout` | `commands`, `status` or `ignore` (the default). Not acted on yet: the output comes back in the job's result |
+| `timeout` | a duration in a string, such as `"5s"`. Not acted on yet |
+
+`codeless ctl user.word_count` returns a job handle,
+`{"job":"j3","state":"running"}`. `job.status`, `job.wait`, `job.list`
+and `--wait` follow it, and `user.finished` is published when it ends.
+Its result is `exit` (the exit code; `null` when a signal ended the
+program), `stdout` and `stderr` (the program's output, each kept up to
+1 MiB, invalid UTF-8 replaced) and `truncated` (either stream was cut).
+A program that exits with a non-zero code is a finished job with that
+code, not an error. A program that is not there or cannot be started is
+error 1004 (`user.program_missing`) at once, and no job starts. A user
+command takes no parameters. None of the `CODELESS_*` variables is set
+in the program's environment yet, and any that codeless itself
+inherited is removed; the rest of codeless's environment (`PATH`,
+`HOME`, `EDITOR`) is passed on.
+
+The name is lower-case letters, digits and underscores, starting with a
+letter. A declaration with another name, without `run`, or with a value
+that is not one of the choices is reported with its file and line and
+not registered; the other declarations of the file still are. An
+unknown field is reported and ignored. A declaration in a later layer
+replaces one of the same name in an earlier layer (base, profiles, user
+file). `config.reload` replaces the whole set: a command removed from
+the file is gone (-32601), and a key binding may name a command added.
+
 ## Inspecting
 
 ```bash
