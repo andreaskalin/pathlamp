@@ -59,17 +59,17 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — Blame** ([milestone-1-blame.md](milestone-1-blame.md)) — 13 pts
+* [ ] **Milestone 1 — Blame** ([milestone-1-blame.md](milestone-1-blame.md)) — 15 pts
   Parses `git blame --incremental`, shows it as a document with a
   gutter of commit, author and age, and opens the commit behind any
   line.
   Demo: blame `src/main.rs`, open the commit of the current line, then
   blame the parent.
-* [ ] **Milestone 2 — Review** ([milestone-2-review.md](milestone-2-review.md)) — 16 pts
+* [ ] **Milestone 2 — Review** ([milestone-2-review.md](milestone-2-review.md)) — 20 pts
   Lists changed files in the working tree and shows each as a diff
   document, with hunk navigation and gutter change marks in the
   ordinary file view.
   Demo: after an agent has worked, list changed files, open one as a
   diff, and step from hunk to hunk.
 
-Total: 29 pts across 2 milestones.
+Total: 35 pts across 2 milestones.
