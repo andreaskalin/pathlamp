@@ -221,7 +221,7 @@ impl<S: 'static> Context<'_, S> {
     /// handler is held apart from the command table, so even its own
     /// entry may be replaced.
     pub fn registry_mut(&mut self) -> &mut Registry {
-        todo!()
+        self.registry
     }
 
     /// Runs another command, exactly as [`Registry::dispatch`] would.
@@ -381,15 +381,20 @@ impl Registry {
     }
 
     /// Removes the command `name`; `false` when there is none.
-    pub fn unregister(&mut self, _name: &str) -> bool {
-        todo!()
+    pub fn unregister(&mut self, name: &str) -> bool {
+        self.commands.remove(name).is_some()
     }
 
     /// Whether `name` is a valid command name: `namespace.verb`, two
     /// segments, each a lower-case ASCII letter followed by lower-case
     /// letters, digits or underscores.
-    pub fn is_valid_name(_name: &str) -> bool {
-        todo!()
+    pub fn is_valid_name(name: &str) -> bool {
+        let segment = |s: &str| {
+            let mut chars = s.chars();
+            chars.next().is_some_and(|c| c.is_ascii_lowercase())
+                && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        };
+        matches!(name.split_once('.'), Some((namespace, verb)) if segment(namespace) && segment(verb))
     }
 
     /// Every registered command, ordered by name.
@@ -446,7 +451,7 @@ impl Registry {
         spec: CommandSpec,
         handler: Handlers,
     ) -> Result<(), RegisterError> {
-        if !is_valid_name(&spec.name) {
+        if !Self::is_valid_name(&spec.name) {
             return Err(RegisterError::InvalidName(spec.name));
         }
         if self.commands.contains_key(&spec.name) {
@@ -501,15 +506,4 @@ fn declared_params(schema: &Value) -> Option<BTreeSet<String>> {
 
 fn slot_mut<S: 'static>(slots: &mut Slots) -> Option<&mut S> {
     slots.get_mut(&TypeId::of::<S>())?.downcast_mut()
-}
-
-/// `namespace.verb`: two segments, each a lower-case ASCII letter
-/// followed by lower-case letters, digits or underscores.
-fn is_valid_name(name: &str) -> bool {
-    let segment = |s: &str| {
-        let mut chars = s.chars();
-        chars.next().is_some_and(|c| c.is_ascii_lowercase())
-            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-    };
-    matches!(name.split_once('.'), Some((namespace, verb)) if segment(namespace) && segment(verb))
 }
