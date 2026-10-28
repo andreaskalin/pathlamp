@@ -163,4 +163,4 @@ Design stances:
   Demo: `v`, `w`, `v`, `e` `e` `e`, `y` copies three words; `w` is
   "next pane" again.
 
-Total: 212 pts across 11 milestones.
+Total: 213 pts across 11 milestones.

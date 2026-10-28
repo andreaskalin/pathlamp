@@ -107,4 +107,4 @@ Design stances:
   Demo: step to the next file without opening the directory pane,
   bookmark a directory, and list the files visited in the project.
 
-Total: 97 pts across 5 milestones.
+Total: 98 pts across 5 milestones.

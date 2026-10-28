@@ -198,6 +198,25 @@ then mathematics, then images, then the rest.
   copy on select; `ctrl-ins` could be an alias of `sel.yank` too, where
   the terminal passes it. Meanwhile kitty's own selection works with
   shift held while dragging (and kitty's `copy_on_select` option).
+* **Finding the match a search moved to.** After `/`, it is hard to
+  see where on the screen the match is (Andreas, 2026-10-28). Today
+  every visible match is drawn reversed alike
+  (`crates/codeless-tui/src/search_marks.rs`), and the core knows
+  which one is current (`search.start` and `search.update` answer
+  it as `match`). Ideas: a short flash on the
+  current match after each jump; a marker in a side column on its
+  row; and, cheapest, a style of its own for the current match, as
+  vim and less give it. Related to the column of `FILE:LINE:COL`
+  above (one place shown that is neither the cursor nor a selection).
+  Not decided which.
+* **Search history across sessions**, as less keeps it in
+  `~/.lesshst` (Andreas, 2026-10-28). The `/` and `?` prompt's history
+  ring (`crates/codeless-tui/src/prompt.rs`, tui 4) lives in memory
+  for the session, and it is gone when codeless quits. Project search
+  already keeps its queries on disk (`search.history`, search 2), in
+  the state directory, per project. To decide: per project or one
+  file for all, as less does; which prompt kinds are kept (search,
+  filter, go-to); and the cap. Related to "Resume where I was" above.
 * **Follow mode** as `less +F`: a reader on the last line of a growing
   document (a pipe still being written, a log) follows its end.
   Waits until asked for; stdin-streaming (markdown 5) keeps the
