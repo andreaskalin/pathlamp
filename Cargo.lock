@@ -255,6 +255,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "codeless-ext"
+version = "0.1.0"
+dependencies = [
+ "codeless-command",
+ "toml",
+]
+
+[[package]]
 name = "codeless-fs"
 version = "0.1.0"
 dependencies = [

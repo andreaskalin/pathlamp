@@ -1,0 +1,14 @@
+//! User commands: external programs declared in configuration
+//! (`[commands.<name>]`), callable as `user.<name>`.
+//!
+//! This is a pure crate that performs no I/O: the TOML text of a
+//! configuration file comes in, declarations and the problems found in
+//! them, with their lines, come out. Starting a program belongs to
+//! `codeless-platform`, the command to `codeless-core`.
+
+mod declare;
+
+pub use declare::{
+    COMMANDS_TABLE, Declaration, Declarations, Issue, Mode, NAMESPACE, Stdin, Stdout, merge,
+    parse,
+};
