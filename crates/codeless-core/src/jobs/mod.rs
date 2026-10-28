@@ -137,6 +137,11 @@ type Waker = Box<dyn Fn() + Send>;
 /// What [`Jobs::when_done`] is given.
 pub(crate) type Done = Box<dyn FnOnce() + Send>;
 
+/// What [`Jobs::after`] is given: called on the main thread with the
+/// registry and the job's result, it returns the result the job
+/// finishes with.
+pub(crate) type FollowUp = Box<dyn FnOnce(&mut Registry, Value) -> Value + Send>;
+
 /// What [`Jobs::on_progress`] is given: called with each `progress`.
 pub(crate) type Progressed = Box<dyn FnMut(&Value) + Send>;
 
@@ -262,6 +267,10 @@ impl Jobs {
         self.done.insert(number, hook);
     }
 
+    /// Leaves `follow` to run on the main thread with the registry when
+    /// the running job `number` ends with a result; see [`follow_up`].
+    pub(crate) fn after(&mut self, _number: u64, _follow: FollowUp) {}
+
     /// Cancels the running job `number`, publishing that it finished;
     /// a finished or unknown job is left as it is.
     pub(crate) fn cancel(&mut self, number: u64) {
@@ -326,9 +335,16 @@ impl Jobs {
     /// as they arrive, for at most `timeout` (`None`: no limit). For a
     /// session with no loop and no socket (`codeless run --wait`), whose
     /// process may block.
-    pub(crate) fn wait(&mut self, job: &str, timeout: Option<Duration>) -> Result<Value, Error> {
+    pub(crate) fn wait(
+        &mut self,
+        job: &str,
+        deadline: Option<Instant>,
+    ) -> Option<Result<Value, Error>> {
+        Some(self.wait_finished(job, deadline))
+    }
+
+    fn wait_finished(&mut self, job: &str, deadline: Option<Instant>) -> Result<Value, Error> {
         let number = known(&self.table, job)?;
-        let deadline = timeout.map(|t| Instant::now() + t);
         loop {
             self.collect();
             let status = self.table.status(number).ok_or_else(|| not_found(job))?;
@@ -349,6 +365,12 @@ impl Jobs {
             self.apply(report);
         }
     }
+}
+
+/// Runs the follow-ups of the jobs whose results are in, with
+/// `registry`, then finishes those jobs. Returns whether any ran.
+pub(crate) fn follow_up(_registry: &mut Registry) -> bool {
+    false
 }
 
 /// The number of the known job `job`, or 1001.
@@ -513,7 +535,10 @@ mod tests {
             Box::new(move |progress| record.lock().unwrap().push(progress.clone())),
         );
         release.send(()).unwrap();
-        assert_eq!(jobs.wait(&handle.job, None), Ok(json!({"done": true})));
+        assert_eq!(
+            jobs.wait(&handle.job, None),
+            Some(Ok(json!({"done": true})))
+        );
         assert_eq!(*ran.lock().unwrap(), [json!({"n": 1})]);
         assert_eq!(
             names(&events),
@@ -541,5 +566,199 @@ mod tests {
         jobs.collect();
         assert_eq!(*ran.lock().unwrap(), 0);
         assert_eq!(names(&events), ["job.finished", "test.finished"]);
+    }
+
+    /// How often `test.count` ran.
+    #[derive(Default)]
+    struct Counted(u32);
+
+    #[derive(serde::Deserialize, JsonSchema)]
+    struct NoParams {}
+
+    /// A registry with the jobs slot, `test.count`, and a subscription
+    /// to every event; jobs' workers wake the returned receiver.
+    fn registry() -> (Registry, Receiver<()>, Receiver<Event>) {
+        let mut registry = Registry::new();
+        let events = registry.bus().subscribe("*");
+        let mut jobs = Jobs::new(registry.bus().clone());
+        let (woken, wakes) = mpsc::channel();
+        jobs.set_waker(Box::new(move || {
+            let _ = woken.send(());
+        }));
+        registry.insert_state(jobs).unwrap();
+        registry.insert_state(Counted::default()).unwrap();
+        registry
+            .register_with_state(
+                CommandSpec::new(
+                    "test.count",
+                    codeless_command::Layer::Primitive,
+                    codeless_command::Stability::Internal,
+                    "Counts.",
+                ),
+                |counted: &mut Counted, _: NoParams| {
+                    counted.0 += 1;
+                    Ok::<_, Error>(json!({"count": counted.0}))
+                },
+            )
+            .unwrap();
+        (registry, wakes, events)
+    }
+
+    fn slot(registry: &mut Registry) -> &mut Jobs {
+        registry.state_mut::<Jobs>().unwrap()
+    }
+
+    fn state_of(registry: &mut Registry, job: &str) -> State {
+        slot(registry).table().state(number(job).unwrap()).unwrap()
+    }
+
+    /// Leaves a follow-up on `job` that records the events published
+    /// before it, dispatches `test.count`, and adds `followed` to the
+    /// result. Returns what it recorded.
+    fn follow(
+        registry: &mut Registry,
+        job: &str,
+        events: Arc<Mutex<Receiver<Event>>>,
+    ) -> Arc<Mutex<Vec<Vec<String>>>> {
+        let ran: Arc<Mutex<Vec<Vec<String>>>> = Arc::default();
+        let record = Arc::clone(&ran);
+        slot(registry).after(
+            number(job).unwrap(),
+            Box::new(move |registry: &mut Registry, mut result: Value| {
+                record.lock().unwrap().push(names(&events.lock().unwrap()));
+                let counted = registry.dispatch("test.count", Value::Null).unwrap();
+                result["followed"] = counted;
+                result
+            }),
+        );
+        ran
+    }
+
+    #[test]
+    fn a_follow_up_runs_with_the_registry_before_the_finished_events_and_makes_the_result() {
+        let (mut registry, wakes, events) = registry();
+        let events = Arc::new(Mutex::new(events));
+        let handle = slot(&mut registry).spawn("test.followed", Box::new(|_| Ok(json!({"n": 1}))));
+        let ran = follow(&mut registry, &handle.job, Arc::clone(&events));
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("completion wakes the loop");
+
+        slot(&mut registry).collect();
+        assert_eq!(ran.lock().unwrap().len(), 0, "not run by collecting");
+        assert_eq!(state_of(&mut registry, &handle.job), State::Running);
+        assert_eq!(names(&events.lock().unwrap()), [] as [&str; 0]);
+
+        assert!(follow_up(&mut registry));
+        assert_eq!(*ran.lock().unwrap(), [Vec::<String>::new()]);
+        assert_eq!(registry.state::<Counted>().unwrap().0, 1);
+        let result = json!({"n": 1, "followed": {"count": 1}});
+        let published: Vec<(String, Value)> = events
+            .lock()
+            .unwrap()
+            .try_iter()
+            .map(|event| (event.name, event.data["result"].clone()))
+            .collect();
+        assert_eq!(
+            published,
+            [
+                ("job.finished".to_owned(), result.clone()),
+                ("test.finished".to_owned(), result.clone())
+            ]
+        );
+        let status = slot(&mut registry)
+            .table()
+            .status(number(&handle.job).unwrap())
+            .unwrap();
+        assert_eq!((status.state, status.result), (State::Done, Some(result)));
+        assert!(!follow_up(&mut registry), "a follow-up runs once");
+    }
+
+    #[test]
+    fn a_failed_job_s_follow_up_is_dropped_unrun() {
+        let (mut registry, wakes, events) = registry();
+        let events = Arc::new(Mutex::new(events));
+        let handle = slot(&mut registry).spawn(
+            "test.followed",
+            Box::new(|_| Err(Error::not_found("test.failed", "failed"))),
+        );
+        let ran = follow(&mut registry, &handle.job, Arc::clone(&events));
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("completion wakes the loop");
+        slot(&mut registry).collect();
+        assert_eq!(state_of(&mut registry, &handle.job), State::Error);
+        assert!(!follow_up(&mut registry));
+        assert_eq!(ran.lock().unwrap().len(), 0);
+        assert_eq!(
+            names(&events.lock().unwrap()),
+            ["job.finished", "test.finished"]
+        );
+    }
+
+    #[test]
+    fn a_job_cancelled_before_its_follow_up_runs_drops_it_unrun() {
+        let (mut registry, wakes, events) = registry();
+        let events = Arc::new(Mutex::new(events));
+        let handle = slot(&mut registry).spawn("test.followed", Box::new(|_| Ok(json!({}))));
+        let ran = follow(&mut registry, &handle.job, Arc::clone(&events));
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("completion wakes the loop");
+        slot(&mut registry).collect();
+        slot(&mut registry).cancel(number(&handle.job).unwrap());
+        assert!(!follow_up(&mut registry));
+        assert_eq!(ran.lock().unwrap().len(), 0);
+        assert_eq!(state_of(&mut registry, &handle.job), State::Cancelled);
+        assert_eq!(
+            names(&events.lock().unwrap()),
+            ["job.finished", "test.finished"]
+        );
+    }
+
+    #[test]
+    fn waiting_returns_when_the_follow_up_is_ready_and_the_result_after_it_ran() {
+        let (mut registry, _wakes, events) = registry();
+        let events = Arc::new(Mutex::new(events));
+        let handle = slot(&mut registry).spawn("test.followed", Box::new(|_| Ok(json!({"n": 1}))));
+        let ran = follow(&mut registry, &handle.job, Arc::clone(&events));
+        assert_eq!(slot(&mut registry).wait(&handle.job, None), None);
+        assert_eq!(ran.lock().unwrap().len(), 0);
+        assert!(follow_up(&mut registry));
+        assert_eq!(
+            slot(&mut registry).wait(&handle.job, None),
+            Some(Ok(json!({"n": 1, "followed": {"count": 1}})))
+        );
+    }
+
+    #[test]
+    fn a_follow_up_that_starts_a_job_with_a_follow_up_leaves_it_for_later() {
+        let (mut registry, wakes, _events) = registry();
+        let handle = slot(&mut registry).spawn("test.first", Box::new(|_| Ok(json!({}))));
+        let second: Arc<Mutex<Option<String>>> = Arc::default();
+        let started = Arc::clone(&second);
+        slot(&mut registry).after(
+            number(&handle.job).unwrap(),
+            Box::new(move |registry: &mut Registry, result: Value| {
+                let jobs = registry.state_mut::<Jobs>().unwrap();
+                let next = jobs.spawn("test.second", Box::new(|_| Ok(json!({}))));
+                jobs.after(number(&next.job).unwrap(), Box::new(|_, r| r));
+                *started.lock().unwrap() = Some(next.job);
+                result
+            }),
+        );
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("completion wakes the loop");
+        slot(&mut registry).collect();
+        assert!(follow_up(&mut registry));
+        let next = second.lock().unwrap().clone().unwrap();
+        assert_eq!(state_of(&mut registry, &next), State::Running);
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("completion wakes the loop");
+        slot(&mut registry).collect();
+        assert!(follow_up(&mut registry));
+        assert_eq!(state_of(&mut registry, &next), State::Done);
     }
 }

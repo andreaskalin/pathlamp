@@ -250,9 +250,10 @@ impl Session {
     /// out; 1001 for an unknown job. Only for an owner with no loop to
     /// keep serving, such as `codeless run --wait`.
     pub fn wait_job(&mut self, job: &str, timeout: Option<Duration>) -> Result<Value, Error> {
-        let outcome = self.jobs().wait(job, timeout);
+        let deadline = timeout.map(|t| std::time::Instant::now() + t);
+        let outcome = self.jobs().wait(job, deadline);
         commands::grow(&mut self.registry);
-        outcome
+        outcome.expect("waited")
     }
 
     /// Starts highlighting the code of the open document `path`
