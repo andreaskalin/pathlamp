@@ -1162,7 +1162,7 @@ read cannot declare a command.
 | `run` | required. The program and its fixed arguments, split on whitespace: no shell, no quoting, nothing substituted. `~/` is your home directory, an absolute path is taken as written, and a bare name is looked up on `PATH`, never in the working directory or the project; a relative path such as `bin/tool` is never run. The program is looked up each time the command runs |
 | `mode` | `async` (the default), `filter` or `foreground`. Only `async` runs yet: the command returns a job at once and the program runs on its own. The other two are accepted in the file and refused when run, with error 1004 (`user.mode_unsupported`) |
 | `stdin` | `selection`, `document` or `none`. The program's standard input is closed for now, whatever this says; it never reads the terminal |
-| `stdout` | `commands`, `status` or `ignore` (the default). Not acted on yet: the output comes back in the job's result |
+| `stdout` | `commands`, `status` or `ignore` (the default): what the program's standard output does, below |
 | `timeout` | a duration in a string, such as `"5s"`. Not acted on yet |
 
 `codeless ctl user.word_count` returns a job handle,
@@ -1178,6 +1178,38 @@ command takes no parameters. None of the `CODELESS_*` variables is set
 in the program's environment yet, and any that codeless itself
 inherited is removed; the rest of codeless's environment (`PATH`,
 `HOME`, `EDITOR`) is passed on.
+
+What the standard output does, once the program has ended:
+
+* `stdout = "commands"`: each line is a command, run in order: a
+  command string as a key binding or `codeless ctl` takes it
+  (`nav.goto path=notes.md line=12`), or a JSON-RPC request object on
+  one line (`{"jsonrpc":"2.0","method":"nav.back"}`), whose `id` is
+  ignored. Blank lines are skipped. Each line is checked as a request
+  on the socket is (the method, its parameters, at most 1 MiB). A line
+  that is neither, or that fails, is reported and the next one still
+  runs. The results are dropped, and nothing is answered: a script that
+  wants an answer calls `codeless ctl` itself. The result gains
+  `commands`: `ran`, how many lines ran, and `failed`, one
+  `{line, text, error}` for each line that did not (its number from 1,
+  its first 4 KiB, and why). The lines run even when the program exits
+  with a non-zero code. A line that runs a user command starts it again
+  as a new job, so a program whose output names itself runs again and
+  again, as a shell script that calls itself does.
+* `stdout = "status"`: the whole output, trimmed, is a message, never
+  run: the result gains `status`, its first 4 KiB.
+* `stdout = "ignore"`: nothing is done with it.
+
+**Output can steer codeless.** A `commands` script that prints text
+from the document or the selection into a line
+(`echo "nav.goto path=$selected"`) lets that text choose what runs;
+quote it, or check it first.
+
+The result keeps `exit`, `stdout` and `stderr` whatever `stdout` says.
+It is what `--wait` prints and what `user.finished` carries; for a
+`commands` program the job finishes, and `user.finished` is published,
+after its lines have run. A `foreground` program writes to the
+terminal, so its output is never run, whatever `stdout` says.
 
 The name is lower-case letters, digits and underscores, starting with a
 letter. A declaration with another name, without `run`, or with a value
