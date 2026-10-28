@@ -173,3 +173,35 @@ fn a_handler_reaches_another_state_slot_and_a_missing_one_is_none() {
     );
     assert_eq!(registry.state::<Inner>().unwrap().0, 10);
 }
+
+/// A handler that changes the command set: `set.swap` unregisters
+/// `inner.bump`, itself included in what it may replace, and registers
+/// `inner.fresh`.
+#[test]
+fn a_context_handler_can_unregister_and_register_commands() {
+    let mut registry = registry();
+    registry
+        .register_with_context(
+            spec("set.swap"),
+            |ctx: &mut Context<'_, Inner>, _: NoParams| {
+                let registry = ctx.registry_mut();
+                assert!(registry.unregister("inner.bump"));
+                assert!(registry.unregister("set.swap"), "the running command too");
+                registry
+                    .register(spec("inner.fresh"), |_: NoParams| Ok::<_, Error>("fresh"))
+                    .unwrap();
+                Ok::<_, Error>(())
+            },
+        )
+        .unwrap();
+    assert_eq!(registry.dispatch("set.swap", json!({})), Ok(Value::Null));
+    assert_eq!(
+        registry.dispatch("inner.bump", json!({})).unwrap_err().code(),
+        code::UNKNOWN_METHOD
+    );
+    assert_eq!(
+        registry.dispatch("set.swap", json!({})).unwrap_err().code(),
+        code::UNKNOWN_METHOD
+    );
+    assert_eq!(registry.dispatch("inner.fresh", json!({})), Ok(json!("fresh")));
+}

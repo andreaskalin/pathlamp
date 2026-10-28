@@ -216,6 +216,14 @@ impl<S: 'static> Context<'_, S> {
         self.registry.state_mut::<T>()
     }
 
+    /// The whole registry, for a command that changes the command set
+    /// (`config.reload` replacing the user commands). The running
+    /// handler is held apart from the command table, so even its own
+    /// entry may be replaced.
+    pub fn registry_mut(&mut self) -> &mut Registry {
+        todo!()
+    }
+
     /// Runs another command, exactly as [`Registry::dispatch`] would.
     /// A nested call that would exceed [`MAX_DISPATCH_DEPTH`] is error
     /// `1000`, kind `rpc.recursion_limit`.
@@ -370,6 +378,18 @@ impl Registry {
     /// The registered command called `name`, if any.
     pub fn command(&self, name: &str) -> Option<&CommandInfo> {
         self.commands.get(name).map(|command| &command.info)
+    }
+
+    /// Removes the command `name`; `false` when there is none.
+    pub fn unregister(&mut self, _name: &str) -> bool {
+        todo!()
+    }
+
+    /// Whether `name` is a valid command name: `namespace.verb`, two
+    /// segments, each a lower-case ASCII letter followed by lower-case
+    /// letters, digits or underscores.
+    pub fn is_valid_name(_name: &str) -> bool {
+        todo!()
     }
 
     /// Every registered command, ordered by name.

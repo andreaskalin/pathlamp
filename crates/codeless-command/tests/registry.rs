@@ -438,3 +438,31 @@ fn optional_parameters_are_known() {
     );
     assert_eq!(registry.dispatch("test.opt", json!({})), Ok(json!(null)));
 }
+
+#[test]
+fn the_name_rule_is_public_and_is_the_one_registration_checks() {
+    for name in ["user.word_count", "a.b", "nav.goto2"] {
+        assert!(Registry::is_valid_name(name), "{name}");
+    }
+    for name in ["user.Word", "user.a.b", "user.1x", "user", "User.x", "user.", ".x"] {
+        assert!(!Registry::is_valid_name(name), "{name}");
+        let refused = Registry::new().register(spec(name), |_: NoParams| Ok::<_, Error>(()));
+        assert_eq!(refused, Err(RegisterError::InvalidName(name.to_owned())));
+    }
+}
+
+#[test]
+fn an_unregistered_command_is_unknown_and_its_name_is_free_again() {
+    let mut registry = echo_registry();
+    assert!(registry.unregister("test.echo"));
+    assert!(registry.command("test.echo").is_none());
+    let error = registry
+        .dispatch("test.echo", json!({"text": "x"}))
+        .unwrap_err();
+    assert_eq!(error.code(), code::UNKNOWN_METHOD);
+    assert!(!registry.unregister("test.echo"), "already gone");
+    registry
+        .register(spec("test.echo"), |_: NoParams| Ok::<_, Error>(7))
+        .unwrap();
+    assert_eq!(registry.dispatch("test.echo", json!({})), Ok(json!(7)));
+}
