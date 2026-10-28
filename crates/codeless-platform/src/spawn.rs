@@ -144,6 +144,21 @@ impl Running {
         self.group
     }
 
+    /// Waits at most `limit` for it to end; `true` when it has. The
+    /// result is kept for [`wait`](Running::wait).
+    pub fn wait_timeout(&mut self, limit: std::time::Duration) -> io::Result<bool> {
+        let _ = limit;
+        todo!()
+    }
+
+    /// Ends it and everything it started in its process group: asks
+    /// with a termination signal, and after `grace` insists. Returns
+    /// once the program itself is gone.
+    pub fn kill_group(&mut self, grace: std::time::Duration) -> io::Result<()> {
+        let _ = grace;
+        todo!()
+    }
+
     /// Waits for it to end and for its streams to close.
     pub fn wait(mut self) -> io::Result<Finished> {
         let status = self.child.wait()?;

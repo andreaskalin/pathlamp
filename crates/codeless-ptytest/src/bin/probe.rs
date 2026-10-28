@@ -71,7 +71,7 @@ fn report_signals(listener: signals::Listener) -> io::Result<()> {
                 say("resumed")?;
             }
             Signal::Cont => say("cont")?,
-            Signal::Hup | Signal::Int | Signal::Term => {}
+            Signal::Hup | Signal::Int | Signal::Term | Signal::Kill => {}
         }
     }
     Ok(())

@@ -223,3 +223,120 @@ fn the_working_directory_is_never_searched() {
         assert_eq!(resolve(odd, None, Some(&absolute)), None, "{odd}");
     }
 }
+
+fn started(dir: &Dir, body: &str) -> codeless_platform::spawn::Running {
+    run(spec(&dir.script("p", body), Input::Closed)).unwrap()
+}
+
+/// The pid a script wrote to `file`, once it has.
+fn pid_in(file: &Path) -> i32 {
+    let give_up = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        if let Some(pid) = fs::read_to_string(file)
+            .ok()
+            .and_then(|t| t.trim().parse().ok())
+        {
+            return pid;
+        }
+        assert!(std::time::Instant::now() < give_up, "no pid in {file:?}");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// Whether the process `pid` is gone (a zombie is gone enough: it runs
+/// nothing). Waits a while for its parent to reap it.
+fn gone(pid: i32) -> bool {
+    for _ in 0..400 {
+        let state = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid.to_string()])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&state.stdout);
+        if state.trim().is_empty() || state.trim().starts_with('Z') {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    false
+}
+
+#[test]
+fn wait_timeout_is_false_while_it_runs_and_true_once_it_ended_and_wait_still_has_the_status() {
+    let dir = Dir::new("wait-timeout");
+    let gate = dir.0.join("gate");
+    let mut running = started(
+        &dir,
+        &format!(
+            "while [ ! -e '{}' ]; do sleep 0.02; done; echo out; exit 3",
+            gate.display()
+        ),
+    );
+    assert!(
+        !running
+            .wait_timeout(std::time::Duration::from_millis(30))
+            .unwrap()
+    );
+    fs::write(&gate, "").unwrap();
+    while !running
+        .wait_timeout(std::time::Duration::from_millis(50))
+        .unwrap()
+    {}
+    // Asking again after the end is still `true`.
+    assert!(running.wait_timeout(std::time::Duration::ZERO).unwrap());
+    let finished = running.wait().unwrap();
+    assert_eq!(finished.code, Some(3));
+    assert_eq!(finished.stdout.bytes, b"out\n");
+}
+
+#[test]
+fn kill_group_ends_the_program_and_the_child_it_forked() {
+    let dir = Dir::new("kill-group");
+    let pidfile = dir.0.join("child.pid");
+    let mut running = started(
+        &dir,
+        &format!("sleep 60 & echo $! > '{}'; wait", pidfile.display()),
+    );
+    let child = pid_in(&pidfile);
+    running
+        .kill_group(std::time::Duration::from_millis(500))
+        .unwrap();
+    let finished = running.wait().unwrap();
+    assert_eq!(finished.code, None);
+    assert_eq!(finished.signal, Some(15));
+    assert!(gone(child), "the forked child {child} is still there");
+}
+
+#[test]
+fn kill_group_insists_after_the_grace_when_the_program_ignores_the_request() {
+    let dir = Dir::new("kill-insist");
+    let pidfile = dir.0.join("child.pid");
+    let mut running = started(
+        &dir,
+        &format!(
+            "trap '' TERM; sleep 60 & echo $! > '{}'; while :; do sleep 1; done",
+            pidfile.display()
+        ),
+    );
+    let child = pid_in(&pidfile);
+    let begun = std::time::Instant::now();
+    running
+        .kill_group(std::time::Duration::from_millis(100))
+        .unwrap();
+    assert!(begun.elapsed() >= std::time::Duration::from_millis(100));
+    assert_eq!(running.wait().unwrap().signal, Some(9));
+    assert!(gone(child), "the forked child {child} is still there");
+}
+
+#[test]
+fn kill_group_on_a_program_that_already_ended_is_not_an_error() {
+    let dir = Dir::new("kill-ended");
+    let mut running = started(&dir, "exit 0");
+    while !running
+        .wait_timeout(std::time::Duration::from_millis(50))
+        .unwrap()
+    {}
+    running
+        .kill_group(std::time::Duration::from_millis(10))
+        .unwrap();
+    assert_eq!(running.wait().unwrap().code, Some(0));
+}

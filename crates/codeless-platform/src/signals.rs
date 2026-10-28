@@ -15,6 +15,8 @@ pub enum Signal {
     Int,
     /// `SIGTERM`: please terminate.
     Term,
+    /// `SIGKILL`: end the process, which cannot refuse.
+    Kill,
     /// `SIGTSTP`: stop request from the terminal (Ctrl-Z).
     Tstp,
     /// `SIGCONT`: continue after a stop.
@@ -164,7 +166,9 @@ pub fn wait_until_stopped(pid: u32) -> io::Result<()> {
 mod imp {
     use std::io;
 
-    use signal_hook::consts::signal::{SIGCONT, SIGHUP, SIGINT, SIGTERM, SIGTSTP, SIGWINCH};
+    use signal_hook::consts::signal::{
+        SIGCONT, SIGHUP, SIGINT, SIGKILL, SIGTERM, SIGTSTP, SIGWINCH,
+    };
     use signal_hook::iterator::Signals;
 
     use super::Signal;
@@ -174,6 +178,7 @@ mod imp {
             Signal::Hup => SIGHUP,
             Signal::Int => SIGINT,
             Signal::Term => SIGTERM,
+            Signal::Kill => SIGKILL,
             Signal::Tstp => SIGTSTP,
             Signal::Cont => SIGCONT,
             Signal::Winch => SIGWINCH,
@@ -185,6 +190,7 @@ mod imp {
             Signal::Hup,
             Signal::Int,
             Signal::Term,
+            Signal::Kill,
             Signal::Tstp,
             Signal::Cont,
             Signal::Winch,
