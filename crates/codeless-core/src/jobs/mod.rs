@@ -25,6 +25,18 @@
 //! for a job that ends `done`: a cancelled or failed job's hook is
 //! dropped unrun.
 //!
+//! **What a finished job does with the registry.** A hook needs only
+//! what it captured; a job whose result is to be acted on with commands
+//! (a user command's `commands` output) leaves a follow-up with
+//! [`Jobs::after`]. Collecting cannot run it, since the `Jobs` slot
+//! lives in the registry: a job that ends with a result and has a
+//! follow-up stays `running` and is set aside, and [`follow_up`] runs
+//! the follow-up with the registry, whose `dispatch` checks each command
+//! as it checks a request, then finishes the job with the result the
+//! follow-up returns, publishing its `finished` events. The session
+//! calls it after collecting, after waiting and after every dispatch. A
+//! cancelled or failed job's follow-up is dropped unrun.
+//!
 //! **Progress collected like completion.** A worker's progress is
 //! published from its own thread as it reports it, unless the job was
 //! started with [`Jobs::spawn_collecting`]: its progress goes down the
@@ -47,7 +59,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use codeless_command::{Bus, CommandSpec, Error, RegisterError, Registry};
 use schemars::JsonSchema;
@@ -172,6 +184,12 @@ pub(crate) struct Jobs {
     done: HashMap<u64, Done>,
     /// What to run with each collected progress, by job number.
     progressed: HashMap<u64, Progressed>,
+    /// What to run with the registry when a job ends with a result, by
+    /// job number.
+    follow: HashMap<u64, FollowUp>,
+    /// The jobs whose results are in and whose follow-ups are to run,
+    /// in the order collected.
+    ready: Vec<(u64, FollowUp, Value)>,
     completions: Receiver<Report>,
     sender: Sender<Report>,
     waker: Arc<Mutex<Option<Waker>>>,
@@ -185,6 +203,8 @@ impl Jobs {
             table: Table::default(),
             done: HashMap::new(),
             progressed: HashMap::new(),
+            follow: HashMap::new(),
+            ready: Vec::new(),
             completions,
             sender,
             waker: Arc::default(),
@@ -269,7 +289,9 @@ impl Jobs {
 
     /// Leaves `follow` to run on the main thread with the registry when
     /// the running job `number` ends with a result; see [`follow_up`].
-    pub(crate) fn after(&mut self, _number: u64, _follow: FollowUp) {}
+    pub(crate) fn after(&mut self, number: u64, follow: FollowUp) {
+        self.follow.insert(number, follow);
+    }
 
     /// Cancels the running job `number`, publishing that it finished;
     /// a finished or unknown job is left as it is.
@@ -294,6 +316,18 @@ impl Jobs {
             Report::Done { number, outcome } => (number, outcome),
         };
         self.progressed.remove(&number);
+        match (outcome, self.follow.remove(&number)) {
+            (Ok(result), Some(follow)) if self.table.state(number) == Some(State::Running) => {
+                self.ready.push((number, follow, result));
+            }
+            (outcome, _) => self.finish(number, outcome),
+        }
+    }
+
+    /// Records the outcome of job `number`, runs its `when_done` hook,
+    /// and publishes that it finished; nothing when it had finished
+    /// already.
+    fn finish(&mut self, number: u64, outcome: Result<Value, Error>) {
         let hook = self.done.remove(&number);
         if let Some(status) = self.table.finish(number, outcome) {
             if let (State::Done, Some(hook)) = (status.state, hook) {
@@ -332,24 +366,30 @@ impl Jobs {
     }
 
     /// Waits on this thread for job `job` to finish, applying outcomes
-    /// as they arrive, for at most `timeout` (`None`: no limit). For a
-    /// session with no loop and no socket (`codeless run --wait`), whose
-    /// process may block.
+    /// as they arrive, until `deadline` (`None`: no limit), and returns
+    /// what `job.wait` would. `None` when the job's result is in and its
+    /// follow-up is to run: the caller runs [`follow_up`] and waits
+    /// again. For a session with no loop and no socket
+    /// (`codeless run --wait`), whose process may block.
     pub(crate) fn wait(
         &mut self,
         job: &str,
         deadline: Option<Instant>,
     ) -> Option<Result<Value, Error>> {
-        Some(self.wait_finished(job, deadline))
-    }
-
-    fn wait_finished(&mut self, job: &str, deadline: Option<Instant>) -> Result<Value, Error> {
-        let number = known(&self.table, job)?;
+        let number = match known(&self.table, job) {
+            Ok(number) => number,
+            Err(error) => return Some(Err(error)),
+        };
         loop {
             self.collect();
-            let status = self.table.status(number).ok_or_else(|| not_found(job))?;
+            if self.ready.iter().any(|(ready, ..)| *ready == number) {
+                return None;
+            }
+            let Some(status) = self.table.status(number) else {
+                return Some(Err(not_found(job)));
+            };
             if let Some(outcome) = outcome(&status) {
-                return outcome;
+                return Some(outcome);
             }
             let report = match deadline {
                 None => self.completions.recv().map_err(|_| timed_out(job)),
@@ -361,16 +401,44 @@ impl Jobs {
                             timed_out(job)
                         }
                     }),
-            }?;
-            self.apply(report);
+            };
+            match report {
+                Ok(report) => self.apply(report),
+                Err(error) => return Some(Err(error)),
+            }
         }
     }
 }
 
 /// Runs the follow-ups of the jobs whose results are in, with
 /// `registry`, then finishes those jobs. Returns whether any ran.
-pub(crate) fn follow_up(_registry: &mut Registry) -> bool {
-    false
+/// A follow-up that starts another job with a follow-up leaves it for a
+/// later call; a job cancelled while its follow-up waited has it
+/// dropped unrun.
+pub(crate) fn follow_up(registry: &mut Registry) -> bool {
+    let Some(jobs) = registry.state_mut::<Jobs>() else {
+        return false;
+    };
+    let ready = std::mem::take(&mut jobs.ready);
+    let mut ran = false;
+    for (number, follow, result) in ready {
+        let running = registry
+            .state::<Jobs>()
+            .and_then(|jobs| jobs.table.state(number))
+            == Some(State::Running);
+        if !running {
+            if let Some(jobs) = registry.state_mut::<Jobs>() {
+                jobs.done.remove(&number);
+            }
+            continue;
+        }
+        let result = follow(registry, result);
+        ran = true;
+        if let Some(jobs) = registry.state_mut::<Jobs>() {
+            jobs.finish(number, Ok(result));
+        }
+    }
+    ran
 }
 
 /// The number of the known job `job`, or 1001.
@@ -430,6 +498,7 @@ where
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::Receiver;
+    use std::time::Duration;
 
     use codeless_command::Event;
 
