@@ -30,31 +30,92 @@ definitions for free, with no new tool required.
 * Out of scope: Emacs `TAGS` format and u-ctags JSON lines output —
   only the tab-separated extended format is read.
 
+## Adjusted (2026-10-28, against the code)
+
+* **What exists and is reused.**
+  * The `Provider` trait, `Hint` and the per-root `Providers` slot of
+    provider-interface; `locate` and `checked` in core read the file
+    of every candidate under the root (`read_under`,
+    `crates/codeless-core/src/commands/sym.rs`), so a tag whose
+    address is a pattern costs no read of its own: the pattern is
+    matched against the file's lines while locating.
+  * `codeless-index` already does file I/O (`cache.rs`) and is not one
+    of the pure crates (`CLAUDE.md`), so the reader lives there
+    (`src/tags.rs`): `TagsFile::open(path)` reads the header lines
+    (`!_TAG_FILE_SORTED`, `!_TAG_PROGRAM_NAME` for "As built"),
+    `lookup(name) -> Vec<Hint>` by binary search over the file when
+    sorted (reading blocks, backing up to a line start, as every tags
+    reader does; `libreadtags` is the public-domain reference of the
+    algorithm, not code to copy), by one pass when `!_TAG_FILE_SORTED`
+    is 0; `prefix(text, limit)` the same way for `sym.search`. A
+    case-folded sort (2) is read as unsorted. The file's modification
+    time is kept for staleness.
+  * The kind table is question 7 of the milestone; the long
+    `kind:name` field wins over the letter when both are there. A tag
+    file name is relative to the tags file's directory; `..` and
+    links are stopped by `read_under`, nothing here needs to be
+    clever.
+  * Where the file is looked for is question 9 (`tags` in the
+    project root); the provider is made when the root is first asked
+    about and is dropped when the file is gone or has changed
+    (modification time and size, as `Stamp` compares), so a tags file
+    rebuilt during a session is read anew on the next query.
+* **What the story got wrong or left open.**
+  * Generation and the Universal Ctags probe are question 6 (default:
+    the backlog; "GPL tools are run, never linked" stays the stance
+    for when they come). The second and third criteria are replaced.
+  * "Without running any subprocess" is true of the whole story then.
+  * The binary search is bounded: at most about forty reads of one
+    block each for a file of any size, so it runs in the calling
+    thread (question 8); `sym.search`'s prefix query reads the run of
+    matching lines after the search, up to `limit`.
+  * A tags file lists definitions only: the provider answers `None`
+    to `References`, `Callers` and `Callees`, so the scope tier's
+    references stay, and `source` for `sym.references` never says
+    `tags`.
+* **Files touched:** `crates/codeless-index/src/lib.rs`, `tags.rs`
+  (new), `tests/tags.rs` (new, with the property test and fixtures
+  for number and pattern addresses, sorted and unsorted files, a
+  `kind:` field and a letter); `crates/codeless-core/src/commands/providers.rs`
+  (the lookup for `tags` in the root, the provider's registration),
+  `tests/sym_tags.rs` (new: a fixture project with a `tags` file,
+  through `dispatch`); `crates/codeless/tests/sym_definition.rs` (a
+  `codeless run` case with a tags file); `docs/configuration.md` (a
+  section "Tags files": what is read, that nothing is generated,
+  `source: "tags"`).
+* **Split roles:** none.
+* **Points 5 → 4** (question 6: generation and detection dropped;
+  the pattern addresses and the prefix search added).
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
-- [ ] A fixture `tags` file with ten entries answers
-      `sym.definition name=<one of them>` with the entry's location,
-      without running any subprocess.
-- [ ] Detection against a fixture GNU Emacs `etags-ctags` binary (or a
-      script standing in for one, rejecting `--fields`) reports
-      "not Universal Ctags"; detection against a script that accepts
-      the flags and emits the expected format reports "Universal
-      Ctags available".
-- [ ] With no `tags` file present and generation requested via config,
-      and a detected Universal Ctags available, a generated `tags`
-      file is produced and then read successfully.
-- [ ] With no `tags` file present and generation not requested,
-      `sym.definition` falls back to Tier 1 (tree-sitter) results with
-      no error and no subprocess spawned.
-- [ ] Property test: binary-searching the fixture `tags` file for a
-      randomly chosen entry among its ten always finds it, and finding
-      a name absent from the file always reports no match, never a
-      false positive.
+- [ ] A fixture project with a sorted `tags` file of ten entries
+      answers `sym.definition name=<one of them>` with the entry's
+      location, `source: "tags"`, without running any subprocess; an
+      entry with a line-number address and one with a pattern address
+      both locate; an entry whose pattern no longer matches any line
+      of its file is not a candidate.
+- [ ] `sym.search name=<prefix> match=prefix` on the same project
+      lists the entries that start with the prefix from the tags
+      file, merged with the index's by the milestone's rule, `limit`
+      kept.
+- [ ] An unsorted fixture (`!_TAG_FILE_SORTED 0`) gives the same
+      answers by one pass; a file with no header is read as unsorted.
+- [ ] With no `tags` file in the root, `sym.definition` answers from
+      tier 1 with no error, and `sym.references` never names `tags`
+      in `source`, tags file or not.
+- [ ] Property test: binary-searching a generated sorted tags file of
+      any size for any of its names finds every entry of that name,
+      and for any name not in the file reports none, never a false
+      positive; a tags file whose lines are arbitrary bytes never
+      panics the reader.
 
 ## Execution notes
 
-* **Crates:** codeless-index.
+* **Crates:** codeless-index (`tags.rs`), codeless-core
+  (`commands/providers.rs`).
 * **Commands:** none (registers as a provider behind existing `sym.*`
-  commands).
+  commands; `source` may say `tags`).
 * **Depends on:** provider-interface.
 * **Model:** sonnet.

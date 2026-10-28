@@ -33,30 +33,129 @@ understand its database.
 * Out of scope: any write access to `.codegraph/` (codeless never
   triggers a scan or update).
 
+## Adjusted (2026-10-28, against the code)
+
+* **What exists and is reused.**
+  * The installed command line (codegraph 0.7.4, checked 2026-10-28):
+    `codegraph query <search> --json [--path <root>] [--limit N]
+    [--kind K]`, `codegraph status --json [path]`, `codegraph files
+    --json`. **No `callers`, `callees`, `node` or `impact`** (question 1
+    of the milestone, ⚠️). `query` returns a JSON array of
+    `{node: {id, kind, name, qualifiedName, filePath, language,
+    startLine, endLine, startColumn, endColumn, docstring, signature,
+    visibility, ..., updatedAt}, score}`; it is fuzzy (an exact name
+    scores about 99), `filePath` is relative to the project, and
+    `startLine`/`startColumn` are the node's start, not the name's,
+    so the hint's column is unknown and `locate` finds the name on
+    the line. Measured: 0.07 s wall per invocation on this
+    repository, `status` and `query` alike. The story's timing
+    criterion stays as a test that records the figure for the stub
+    and the real binary when present, with no threshold.
+  * `kind` to the vocabulary: `function` → `function`, `method` →
+    `method`, `struct`, `enum`, `class` → `class`, `trait`,
+    `interface` → `interface`, `type_alias` → `type`, `variable` →
+    `variable`, `enum_member`, `constant` → `constant`, `module`,
+    `namespace` → `module`; `file`, `import` and anything else are not
+    symbols and are dropped. Written as a table in `codegraph.rs`
+    with a test; a kind seen on another language's project joins it
+    when seen.
+  * Running the program: `codeless_platform::spawn::run` from ext 1
+    (question 12): the argv is `["codegraph", "query", name, "--json",
+    "--path", root, "--limit", "200"]`, no shell, stdin closed, stdout
+    captured (1 MiB cap), a 5 s timeout then kill (question 8).
+    `name` reaches the argv only when it is an identifier
+    (`[A-Za-z0-9_]+`); anything else is no tier 2 answer. The program
+    is looked up on `$PATH` only, never in the project.
+  * Detection: `.codegraph/` in the project root (`project_root`, as
+    `sym.index` roots) and `codegraph` found on `$PATH` (`which`-like
+    search of `PATH` in `codeless-platform`, which `nav.external_command`
+    does not have; a small function `spawn::find_program(name)`,
+    portable through `std::env::split_paths`). Absence of either
+    means no provider for that root and no child process ever.
+  * The JSON parsing is pure, in `codeless-index/src/codegraph.rs`:
+    `parse_query(text) -> Result<Vec<Hint>, String>` with
+    `serde_json`, tolerant of unknown fields and of a node without a
+    kind it knows (dropped); a parse error is the provider's "no
+    answer" with the reason for `job.status`.
+  * `Later`: in a session the run is a job (later-answers); under
+    `codeless run` it runs in the calling thread.
+* **What the story got wrong or left open.**
+  * "`query`, `callers`, `callees`, `node`, `files`, `status`": only
+    `query`, `status` and `files` exist on the command line. If
+    question 1's upgrade gives `callers`/`callees`, this story adds
+    their parsing and call-hierarchy exposes them; if not, this
+    provider answers `None` to `Callers` and `Callees` and
+    call-hierarchy's tier 2 criteria are dropped there.
+  * "Measuring decides between a persistent subprocess and per-query
+    spawning": decided by the measurement above, per query.
+  * The research's `--json` on `files` and `status` is not needed by
+    any `sym.*` command; `status` is read once per root for "As
+    built" and for staleness's fallback only.
+  * `updatedAt` per node (milliseconds since the epoch) is the index
+    time staleness uses; the provider keeps it on each hint.
+  * The stub for tests is a `#!/bin/sh` script written into a
+    temporary directory put first on `PATH` for the child only
+    (`crates/codeless/tests/clip_policy.rs` shows the pattern of a
+    temporary `PATH`), printing fixed JSON, or garbage, or sleeping
+    past the timeout, or exiting non-zero, by its arguments.
+* **Files touched:** `crates/codeless-index/src/lib.rs`, `codegraph.rs`
+  (new: `parse_query`, the kind table, the argv builder as a pure
+  function), `tests/codegraph.rs` (new);
+  `crates/codeless-platform/src/spawn.rs` (`find_program`; `run` if
+  ext 1 has not landed, question 12); `crates/codeless-core/src/commands/providers.rs`
+  (detection per root, the provider over `spawn::run`, the job),
+  `tests/sym_codegraph.rs` (new: the stub scripts, through
+  `dispatch` and a served session); `crates/codeless/tests/sym_definition.rs`
+  (a `codeless run` case with the stub); `docs/configuration.md` (a
+  section "codegraph": what is run, with which arguments, the
+  timeout, that `.codegraph/` is never written, `source: "codegraph"`).
+* **Split roles:** none by the triggers. A child process with the
+  reader's authority: the orchestrator reviews the diff with the
+  security notes of the milestone (argv fixed, the name an
+  identifier, `$PATH` only, the caps, the timeout and the kill) and
+  runs `cargo xtask stress` before merging.
+* **Points:** 5, unchanged (the callers parsing left out balances
+  `find_program`, the kind table and the stub scripts).
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
 - [ ] A fixture project with a `.codegraph/` directory and a stub
-      `codegraph` script on `$PATH` that returns fixed `--json` output
-      answers `sym.definition name=<fixture name>` with that output's
-      location.
-- [ ] A project with `.codegraph/` present but no `codegraph` binary
-      on `$PATH` falls back to Tier 1 results with no error.
-- [ ] A project with no `.codegraph/` directory registers no answers
-      from this provider, with no subprocess spawned at all.
-- [ ] A timing test invokes the stub `codegraph` binary enough times
-      to report a stable measured start-up cost, recorded as a
-      documented figure (no pass/fail threshold, since none exists
-      yet).
-- [ ] Malformed or unexpected `--json` output from the stub binary is
-      handled without a panic: the provider registers no answer for
-      that query and the command still returns whatever other tiers
-      have.
+      `codegraph` script on `$PATH` that prints fixed `query --json`
+      output answers `sym.definition name=<fixture name>` with that
+      output's nodes located in their files, `source: "codegraph"`,
+      the stub having been called with `query`, the name, `--json`,
+      `--path` and the root, and nothing else; a `name` that is not an
+      identifier never reaches the stub.
+- [ ] A project with `.codegraph/` present but no `codegraph` on
+      `$PATH` answers from tier 1 with no error and no child process;
+      a project with no `.codegraph/` directory the same, whatever is
+      on `$PATH`.
+- [ ] In a served session the stub's answer comes as a job
+      (later-answers): the result carries `job` and `state`,
+      `job.wait` gives the located candidates, `sym.upgraded` is
+      published; under `codeless run` the answer is complete at once.
+- [ ] A timing test runs the stub twenty times and prints the mean
+      and the spread of one invocation; "As built" records it and the
+      real binary's figure on this repository (0.07 s on 2026-10-28).
+- [ ] Output that is not JSON, JSON of another shape, a non-zero exit,
+      and a stub that sleeps past the timeout each leave the tier 1
+      answer in place without a panic or an error to the reader, the
+      reason readable in `job.status`; the timed-out child is killed
+      (no process of the stub remains).
+- [ ] The kind table maps every kind seen on this repository's index
+      (`enum`, `enum_member`, `function`, `method`, `struct`, `trait`,
+      `type_alias`, `variable`) to the vocabulary and drops `file` and
+      `import`; a kind not in the table is dropped, not passed
+      through.
 
 ## Execution notes
 
-* **Crates:** codeless-index.
+* **Crates:** codeless-index (`codegraph.rs`), codeless-platform
+  (`find_program`), codeless-core (`commands/providers.rs`).
 * **Commands:** none (registers as a provider behind existing `sym.*`
   commands; `sym.callers`/`sym.callees` are exposed by
-  `call-hierarchy`).
-* **Depends on:** provider-interface.
+  `call-hierarchy`, if question 1 gives them a source).
+* **Depends on:** provider-interface, later-answers; ext/milestone-1
+  user-commands for `spawn::run` (question 12).
 * **Model:** sonnet.

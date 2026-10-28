@@ -101,7 +101,7 @@ Design stances:
   foreground execution modes, structured output handling and hooks.
   Demo: a shipped three-line script becomes `user.word_count` and
   shows a word count in the status line.
-* [ ] **Milestone 2 — Editor handoff** ([milestone-2-editor-handoff.md](milestone-2-editor-handoff.md)) — 10 pts
+* [ ] **Milestone 2 — Editor handoff** ([milestone-2-editor-handoff.md](milestone-2-editor-handoff.md)) — 12 pts
   Opening the file being read in the reader's own editor at the
   current line, and returning to the same place afterwards.
   Demo: open `$EDITOR` at line 120, edit a line above it, quit, and see
@@ -122,4 +122,4 @@ Design stances:
   Demo: a thirty-line Python plugin registers `user.toc_stats` and
   answers it from the prompt.
 
-Total: 81 pts across 5 milestones.
+Total: 83 pts across 5 milestones.

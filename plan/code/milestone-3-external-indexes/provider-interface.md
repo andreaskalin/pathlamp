@@ -37,27 +37,114 @@ which source actually answered.
   already call into, now made an explicit trait with more than one
   implementation.
 
+## Adjusted (2026-10-28, against the code)
+
+* **What exists and is reused.**
+  * Tier 1 is `symbols_named` in
+    `crates/codeless-core/src/commands/sym.rs`: the open documents'
+    symbols (`Highlights::symbols_where`) plus `Index::lookup` from
+    the `Indexing` slot (`crates/codeless-core/src/index.rs`), with
+    `complete` and `indexed` in `Found`. `rank`, `checked`,
+    `read_under`, `entries` and `results_document` follow for every
+    command. This story keeps all of it and calls it the tier 1
+    provider; it is not moved into `codeless-index`, because the open
+    documents are core's.
+  * The trait goes in `codeless-index` (`src/provider.rs`), which the
+    crate table lets `codeless-lsp` depend on later:
+    `Provider { fn name(&self) -> &'static str; fn tier(&self) -> Tier;
+    fn answer(&self, query: &Query) -> Answer }`, with `Query` being
+    `Definitions(name)`, `References(name)`, `Search { prefix, limit }`,
+    `Callers(name)`, `Callees(name)` and `Answer` being `None`,
+    `Found(Vec<Hint>)` or `Later` (a job was started: later-answers).
+    A `Hint` is what an index knows: `path` (relative to its root or
+    absolute), `line`, `col?`, `name`, `kind`, `role`; it is not a
+    `Symbol`, because a `Symbol`'s `location` needs the byte offset
+    (`checked` verifies `offset_to_pos(offset) == pos`), which only
+    the file gives. `locate(root, hints)` in core turns hints into
+    `Symbol`s by reading each file once under the root (the read
+    `checked` does today, so one read serves both) and finding the
+    name on the line; a hint whose line has no such name is dropped.
+  * The merge is pure, in `codeless-index` (`provider.rs::merge`):
+    the answers of every provider, by tier; the highest tier with a
+    non-empty answer wins (question 5); peers of one tier are joined,
+    duplicates by identical `(path, line, name)` collapsed. Its
+    property test is the crate's.
+  * Registration: a `Providers` slot in core (`Registry::insert_state`,
+    as `Indexing` is inserted in `sym::register`), filled at
+    `Session::with_config` as `apply_rules` is, from the project root
+    of the query (a provider is made per root and kept: a `tags`
+    file or a `.codegraph/` directory is looked for when a root is
+    first asked about). `Session::with_extensions(&[Register])`
+    (`session.rs`) is how a test registers a double.
+  * The `source` field (question 3): the sorted `+`-joined names of
+    the sources whose candidates are in the result. For tier 1 the
+    name per candidate comes from `FileEntry.source` (code 5,
+    tree-sitter-symbols) and, for an open document, from the
+    `Source` its outline reports.
+* **What the story got wrong or left open.**
+  * "Tier 1 becomes the first implementation, refactored to fit": no.
+    `codeless-index` cannot see the open documents, and the five
+    steps after the lookup (rank, check, entries, jump) are the same
+    for every tier. The seam is between `symbols_named` and `rank`:
+    the tier 1 result and the tier 2 answers meet in `merge`, and
+    everything after it is untouched.
+  * "Upgrade in place" is its own story, later-answers; this one
+    answers synchronously (a double that answers at once; `Later` is
+    defined here and used there). The fourth criterion moved there.
+  * Candidates of a tier 2 provider are hints, located by reading the
+    file; they go through `checked` like everything else, so a stale
+    index entry whose line no longer holds the name is dropped there,
+    which is also why staleness is a flag and not a filter.
+  * `sym.search` with `match=prefix` asks providers with
+    `Search { prefix, limit }`; a provider that cannot search by prefix
+    (codegraph's fuzzy `query` can, a tags file can by its sort)
+    answers `None` for it.
+* **Files touched:** `crates/codeless-index/src/lib.rs`, `provider.rs`
+  (new: the trait, `Query`, `Answer`, `Hint`, `merge`),
+  `tests/provider.rs` (new, with the property test);
+  `crates/codeless-core/src/commands/sym.rs` (`symbols_named` → the
+  tier 1 answer; the merge before `rank`; `source` on three results),
+  `commands/providers.rs` (new: the slot, lookup per root, `locate`),
+  `commands/mod.rs`, `session.rs` (the slot filled with the
+  configuration), `tests/sym_providers.rs` (new: the doubles),
+  `tests/sym_definition.rs` and `sym_references.rs` (`source`
+  present, unchanged behaviour); `docs/command-signatures.md` only by
+  the orchestrator (question 3).
+* **Split roles:** none.
+* **Points 5 → 5**, after the split: later-answers took 3 and the
+  hints, `locate`, `source` and the per-root slot came in.
+* **Model:** opus.
+
 ## Acceptance criteria
 
-- [ ] A test double provider tagged Tier 2, with candidates differing
-      from tier 1's, causes `sym.definition` to return
-      the Tier 2 candidates for the same name.
-- [ ] Two Tier 2 test doubles with overlapping candidates (same
-      location from both) produce one merged entry, not a duplicate.
-- [ ] Registering no Tier 2 or Tier 3 provider leaves
-      `sym.definition`/`sym.references`/`sym.search` behaving exactly
-      as milestone 2 left them (regression test).
-- [ ] A provider answering after the command already replied with a
-      lower tier's result triggers a follow-up upgrade, observed as
-      an event, with no polling or re-querying by the caller.
-- [ ] Property test: for any registered providers and any query, the
-      merged result's tier is the highest tier with a non-empty
-      answer.
+- [ ] A test double provider at tier 2, with candidates differing
+      from tier 1's, causes `sym.definition name=<n>` to return the
+      tier 2 candidates for the name, located and checked in their
+      files, with `source` naming the double; a double whose answer
+      is empty leaves tier 1's candidates in place (question 5).
+- [ ] Two tier 2 test doubles with overlapping candidates (same file,
+      line and name from both) produce one merged entry, not a
+      duplicate, and `source` names both, sorted and joined with `+`.
+- [ ] Registering no tier 2 or tier 3 provider leaves
+      `sym.definition`, `sym.references` and `sym.search` behaving
+      exactly as milestone 2 left them (every existing test passes;
+      the only new field is `source`, `scopes` or `tree-sitter` or
+      both).
+- [ ] A hint whose line in the file does not hold the name is not a
+      candidate; a hint whose path leads outside the project root
+      (`..`, a symbolic link) is not read.
+- [ ] Property test (in `codeless-index`): for any set of answers
+      with tiers and any query, the merged answer's tier is the
+      highest tier with a non-empty answer, its candidates are the
+      union of that tier's answers without duplicates, and an empty
+      answer at any tier changes nothing.
 
 ## Execution notes
 
-* **Crates:** codeless-index.
-* **Commands:** none (the seam `sym.outline`, `sym.definition`,
-  `sym.references`, `sym.search` already call, refactored to use it).
-* **Depends on:** none.
+* **Crates:** codeless-index (the trait, the merge), codeless-core
+  (the slot, `locate`, the seam in `commands/sym.rs`).
+* **Commands:** none new (`sym.definition`, `sym.references`,
+  `sym.search` gain `source`).
+* **Depends on:** code/milestone-5 tree-sitter-symbols (the source
+  name per indexed file).
 * **Model:** opus.
