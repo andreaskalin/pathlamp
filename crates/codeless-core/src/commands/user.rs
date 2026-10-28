@@ -20,7 +20,7 @@ use serde::Deserialize;
 use super::fs::home_dir;
 use super::{refresh_discovery, user_context, user_output};
 use crate::config_files::{ConfigIssue, ConfigLoad};
-use crate::jobs::{Handle, Jobs};
+use crate::jobs::{Handle, Jobs, number};
 
 /// The declarations in effect, by command name (`user.<name>`).
 #[derive(Default)]
@@ -159,7 +159,8 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
     let jobs = ctx
         .other_state::<Jobs>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
-    Ok(jobs.spawn(
+    let (output, follow) = user_output::prepare(declaration);
+    let handle = jobs.spawn(
         &name,
         Box::new(move |_| {
             let finished = running.wait().map_err(|error| {
@@ -168,9 +169,13 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
                     format!("waiting for the program: {error}"),
                 )
             })?;
-            Ok(user_output::result(finished))
+            Ok(output.result(finished))
         }),
-    ))
+    );
+    if let (Some(follow), Some(number)) = (follow, number(&handle.job)) {
+        jobs.after(number, follow);
+    }
+    Ok(handle)
 }
 
 /// Error 1004, `user.program_missing`.
