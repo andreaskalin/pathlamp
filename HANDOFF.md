@@ -222,6 +222,13 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-28 (Wednesday morning).** `cargo xtask ci` on `main`
+(`b090baa`) is green, the file-watch tests included: the first run
+failed them again (a codegraph server of another project held about
+433 000 inotify watches); Andreas stopped it and the rerun passed.
+The watch-test gap of 2026-10-27 is closed. Next, unchanged: ext 1
+in waves (user-commands first), Fable adjusts ext 2 and phase 5.
+
 **2026-10-27 (Tuesday, Andreas at his day job).** Decided P76-P78
 (the three open questions of 2026-10-26: alternate screen read at
 start only; with `-X` the status line is erased at quit, new 1-pt
