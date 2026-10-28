@@ -100,7 +100,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `codeless-command` | Command registry, dispatcher, parameter schemas, errors, event bus | — |
 | `codeless-config` | Options registry, TOML loading, profile layering | command |
 | `codeless-keymap` | Key notation, sequences, contexts, layered resolution | — |
-| `codeless-core` | `Session`: wires the libraries above into registered commands | all of the above |
+| `codeless-core` | `Session`: wires the libraries above into registered commands | all of the above, and ext (P69) |
 | `codeless-rpc` | Wire framing, socket server, client | command, platform |
 | `codeless-ext` | User commands as external programs, hooks | command |
 | `codeless-term` | Capabilities, queries, style degradation, terminal lifecycle, clipboard and hyperlink output | theme, platform |
