@@ -241,7 +241,7 @@ Each story carries its own section. What applies to the milestone:
 ## Stories
 
 * [x] [User commands](milestone-1-external-commands/user-commands.md) — 6 pts
-* [ ] [Filter mode](milestone-1-external-commands/filter-mode.md) — 3 pts
+* [x] [Filter mode](milestone-1-external-commands/filter-mode.md) — 3 pts
 * [ ] [Foreground mode](milestone-1-external-commands/foreground-mode.md) — 6 pts
 * [ ] [Passing context](milestone-1-external-commands/context-passing.md) — 3 pts
 * [x] [Handling output](milestone-1-external-commands/output-handling.md) — 4 pts

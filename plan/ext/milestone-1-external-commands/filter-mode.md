@@ -92,24 +92,38 @@ not.
 
 ## Acceptance criteria
 
-- [ ] `codeless ctl user.slow_filter --wait` for a fixture `filter`
+- [x] `codeless ctl user.slow_filter --wait` for a fixture `filter`
       command configured with `timeout = "200ms"` whose script sleeps
       2s returns error 1005 (`user.timeout`) within one second of wall
       time, and the script's process (and the child it forked) no
       longer exists when the error has been reported.
-- [ ] A `filter` command that finishes inside its timeout returns its
+- [x] A `filter` command that finishes inside its timeout returns its
       result normally through `--wait`, and the main loop is shown to
       keep processing a concurrent event during the wait: in-process,
       a `Runtime` dispatches another command while the fixture blocks
       on a gate (no sleeps), so the job/main-loop separation is
       exercised directly, not just timed.
-- [ ] `job.cancel` on a running `filter` job kills the program and
+- [x] `job.cancel` on a running `filter` job kills the program and
       waiting on the job is 1005 (`job.cancelled`).
-- [ ] A `filter` declaration without `timeout`, or with a value that
+- [x] A `filter` declaration without `timeout`, or with a value that
       is not an integer followed by `ms`, `s` or `m`, is a configuration
       issue naming the file and the line, and the command is not
       registered; `timeout = "2s"` on an `async` command is accepted
       and kills it the same way.
+
+## As built (2026-10-28)
+
+* `job.cancel` and an optional `timeout` end an `async` program the
+  same way as a `filter` one (`kill_group`: SIGTERM to its group,
+  500 ms, then SIGKILL to the group, so what it forked ends too).
+  Before this story `job.cancel` left an `async` program running.
+* A filter's result goes through output-handling's interpretation
+  (`output.result`), merged by the orchestrator.
+* `"0s"` and other zero durations are refused.
+* Known limit: the final SIGKILL goes to the group by number even
+  after the program ended by itself; if every member is gone, a
+  group with the same number could in a rare race belong to another
+  program of the reader's. Not guarded.
 
 ## Execution notes
 
