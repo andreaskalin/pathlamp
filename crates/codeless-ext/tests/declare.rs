@@ -194,3 +194,43 @@ fn a_later_layer_replaces_a_declaration_by_name_and_the_set_is_sorted() {
         ]
     );
 }
+
+#[test]
+fn a_filter_without_a_timeout_is_an_issue_on_its_table_and_is_not_declared() {
+    let parsed = parse(
+        "[commands.ok]\nrun = \"a\"\nmode = \"filter\"\ntimeout = \"1s\"\n\
+         [commands.bad]\nrun = \"b\"\nmode = \"filter\"\n\
+         [commands.late]\nmode = \"filter\"\nrun = \"c\"\n",
+    );
+    let names: Vec<_> = parsed.commands.iter().map(|d| d.name.as_str()).collect();
+    assert_eq!(names, ["ok"]);
+    let lines: Vec<_> = parsed.issues.iter().map(|i| i.line).collect();
+    assert_eq!(lines, [5, 8], "{:?}", parsed.issues);
+    for issue in &parsed.issues {
+        assert!(issue.message.contains("timeout"), "{}", issue.message);
+    }
+}
+
+#[test]
+fn a_timeout_that_is_not_an_integer_and_a_unit_is_an_issue_on_its_line() {
+    for (mode, bad) in [("filter", "2 s"), ("async", "soon"), ("async", "0s")] {
+        let parsed = parse(&format!(
+            "[commands.x]\nrun = \"a\"\nmode = \"{mode}\"\ntimeout = \"{bad}\"\n"
+        ));
+        assert_eq!(parsed.commands, [], "{bad}");
+        assert_eq!(parsed.issues.len(), 1, "{bad}: {:?}", parsed.issues);
+        assert_eq!(parsed.issues[0].line, 4, "{bad}");
+        assert!(parsed.issues[0].message.contains("commands.x.timeout"));
+    }
+}
+
+#[test]
+fn a_timeout_on_an_async_command_is_accepted_and_none_is_too() {
+    let parsed = parse(
+        "[commands.a]\nrun = \"a\"\nmode = \"async\"\ntimeout = \"2s\"\n\
+         [commands.b]\nrun = \"b\"\n\
+         [commands.c]\nrun = \"c\"\nmode = \"foreground\"\n",
+    );
+    assert_eq!(parsed.issues, []);
+    assert_eq!(parsed.commands.len(), 3);
+}

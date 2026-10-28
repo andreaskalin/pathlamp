@@ -7,7 +7,9 @@
 //! `codeless-platform`, the command to `codeless-core`.
 
 mod declare;
+mod duration;
 
 pub use declare::{
     COMMANDS_TABLE, Declaration, Declarations, Issue, Mode, NAMESPACE, Stdin, Stdout, merge, parse,
 };
+pub use duration::{DurationError, parse_duration};
