@@ -233,9 +233,21 @@ in waves (user-commands first), Fable adjusts ext 2 and phase 5.
 ticked (red 4 of 4, fmt, clippy, deny; the suite green but the six
 file-watch targets: the same codegraph server held the watches again
 from 14:37). The crate table now lets `codeless-core` depend on
-`codeless-ext` (P69 (1)). Wave 2 running: output-handling (opus),
-filter-mode (sonnet); context-passing after them (both edit
-`session.rs`). Fable adjusted ext 2, 3, 4, code 3, 5 and git 1, 2
+`codeless-ext` (P69 (1)). **Evening:** wave 2's output-handling
+(opus) and filter-mode (sonnet) merged and ticked; `main` (`2f790d9`)
+had the full suite green, watch tests included, on filter-mode's
+branch, which is `main`'s tip. ext 1 is at 13 of 29 points. Each
+story has an "As built" section: output-handling finishes a
+`commands` job only after its lines ran (accepted: refused lines are
+reported, `--wait` returns after them); its `foreground` criterion
+moved to foreground-mode; `job.cancel` and `timeout` now end `async`
+programs too. **Next:** context-passing (sonnet), then wave 3
+(foreground-mode opus with `cargo xtask stress`, hooks opus,
+status-line sonnet). Nothing runs overnight. A question to add to the
+list below: a `commands` program's lines all run in one turn of the
+main loop, so thousands of lines hold it for longer than a frame; cap
+the lines per turn [yes, 1000 per turn, the rest on the next] or
+leave it. Fable adjusted ext 2, 3, 4, code 3, 5 and git 1, 2
 (merged; 1177 pts). Their questions, for this evening; the full text,
 with background, is in each milestone file's "Adjusted" section, and
 every recommended default is in brackets there:
