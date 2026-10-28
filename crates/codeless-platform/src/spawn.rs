@@ -4,8 +4,9 @@
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::thread::JoinHandle;
 
-/// Why [`start`] did not start the program.
+/// Why [`start`] or [`run`] did not start the program.
 #[derive(Debug)]
 pub enum StartError {
     /// There is no program to start.
@@ -124,32 +125,148 @@ pub struct Finished {
 
 /// A program started by [`run`].
 #[derive(Debug)]
-pub struct Running {}
+pub struct Running {
+    child: std::process::Child,
+    group: Option<u32>,
+    stdin: Option<JoinHandle<()>>,
+    stdout: Option<JoinHandle<Captured>>,
+    stderr: Option<JoinHandle<Captured>>,
+}
 
 impl Running {
     /// Its process id.
     pub fn pid(&self) -> u32 {
-        todo!()
+        self.child.id()
     }
 
     /// Its process group, on a Unix: its own, numbered as its pid.
     pub fn group(&self) -> Option<u32> {
-        todo!()
+        self.group
     }
 
     /// Waits for it to end and for its streams to close.
-    pub fn wait(self) -> io::Result<Finished> {
-        todo!()
+    pub fn wait(mut self) -> io::Result<Finished> {
+        let status = self.child.wait()?;
+        let joined = |handle: Option<JoinHandle<Captured>>| {
+            handle
+                .map(|h| h.join().unwrap_or_default())
+                .unwrap_or_default()
+        };
+        let stdout = joined(self.stdout.take());
+        let stderr = joined(self.stderr.take());
+        if let Some(stdin) = self.stdin.take() {
+            let _ = stdin.join();
+        }
+        #[cfg(unix)]
+        let signal = std::os::unix::process::ExitStatusExt::signal(&status);
+        #[cfg(not(unix))]
+        let signal = None;
+        Ok(Finished {
+            code: status.code(),
+            signal,
+            stdout,
+            stderr,
+        })
     }
 }
+
+/// How many times [`run`] tries again when the program is busy: a file
+/// just written may still be open for writing in a child forked by
+/// another thread, which has not yet run its program.
+const BUSY_RETRIES: u32 = 20;
 
 /// Starts `spec.program` with its standard streams as `spec` says, in a
 /// process group of its own on a Unix, and returns without waiting. As
 /// with [`start`] there is no shell. Its stdin is written, and its
 /// captured streams read, each on a thread of its own, so a program
 /// that fills a pipe never blocks the others.
-pub fn run(_spec: RunSpec) -> Result<Running, StartError> {
-    todo!()
+pub fn run(spec: RunSpec) -> Result<Running, StartError> {
+    use std::process::{Command, Stdio};
+
+    let mut command = Command::new(&spec.program);
+    command.args(&spec.args);
+    for (name, value) in &spec.env {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
+    command.stdin(match spec.stdin {
+        Input::Closed => Stdio::null(),
+        Input::Bytes(_) => Stdio::piped(),
+        Input::Inherit => Stdio::inherit(),
+    });
+    let stdio = |output: Output| match output {
+        Output::Capture => Stdio::piped(),
+        Output::Inherit => Stdio::inherit(),
+    };
+    command
+        .stdout(stdio(spec.stdout))
+        .stderr(stdio(spec.stderr));
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut tries = 0;
+    let mut child = loop {
+        match command.spawn() {
+            Err(error)
+                if error.kind() == io::ErrorKind::ExecutableFileBusy && tries < BUSY_RETRIES =>
+            {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            other => {
+                break other.map_err(|source| StartError::Spawn {
+                    program: spec.program.display().to_string(),
+                    source,
+                })?;
+            }
+        }
+    };
+    let stdin = match (spec.stdin, child.stdin.take()) {
+        (Input::Bytes(bytes), Some(mut pipe)) => Some(std::thread::spawn(move || {
+            use std::io::Write;
+            // A program that stops reading early closes the pipe; what it
+            // did not read is not an error of the run.
+            let _ = pipe.write_all(&bytes);
+        })),
+        _ => None,
+    };
+    let limit = spec.limit;
+    let stdout = child
+        .stdout
+        .take()
+        .map(|pipe| std::thread::spawn(move || capture(pipe, limit)));
+    let stderr = child
+        .stderr
+        .take()
+        .map(|pipe| std::thread::spawn(move || capture(pipe, limit)));
+    let group = cfg!(unix).then(|| child.id());
+    Ok(Running {
+        child,
+        group,
+        stdin,
+        stdout,
+        stderr,
+    })
+}
+
+/// Reads `stream` to its end, keeping at most `limit` bytes.
+fn capture(mut stream: impl io::Read, limit: usize) -> Captured {
+    let mut captured = Captured::default();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        match stream.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => {
+                let room = limit.saturating_sub(captured.bytes.len());
+                captured.bytes.extend_from_slice(&buffer[..n.min(room)]);
+                captured.truncated |= n > room;
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => break,
+        }
+    }
+    captured
 }
 
 /// Finds the program `run` names: `~/…` under `home`, an absolute path
@@ -157,6 +274,43 @@ pub fn run(_spec: RunSpec) -> Result<Running, StartError> {
 /// order. A relative path with a directory in it, and a relative or
 /// empty entry of `path`, would be the working directory's: never
 /// searched. `None` when no executable file is found.
-pub fn resolve(_program: &str, _home: Option<&Path>, _path: Option<&OsStr>) -> Option<PathBuf> {
-    todo!()
+pub fn resolve(program: &str, home: Option<&Path>, path: Option<&OsStr>) -> Option<PathBuf> {
+    if let Some(rest) = program.strip_prefix("~/") {
+        return home
+            .filter(|home| home.is_absolute())
+            .map(|home| home.join(rest))
+            .filter(|candidate| is_executable(candidate));
+    }
+    let as_written = Path::new(program);
+    if as_written.is_absolute() {
+        return is_executable(as_written).then(|| as_written.to_path_buf());
+    }
+    let mut components = as_written.components();
+    let bare = matches!(
+        (components.next(), components.next()),
+        (Some(std::path::Component::Normal(_)), None)
+    );
+    if !bare {
+        return None;
+    }
+    std::env::split_paths(path?)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(program))
+        .find(|candidate| is_executable(candidate))
+}
+
+/// Whether `path` is a file this process may run.
+fn is_executable(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        metadata.is_file()
+    }
 }

@@ -198,12 +198,28 @@ fn a_bare_name_is_looked_up_on_path_in_order_and_must_be_executable() {
 #[test]
 fn the_working_directory_is_never_searched() {
     let dir = Dir::new("cwd");
-    dir.script("planted", "true");
-    std::env::set_current_dir(&dir.0).unwrap();
-    // An empty entry and `.` both mean the working directory to a shell.
-    let path = OsString::from(format!(":.:{}", dir.0.join("nothing").display()));
-    assert_eq!(resolve("planted", None, Some(&path)), None);
-    assert_eq!(resolve("./planted", None, Some(&path)), None);
-    assert_eq!(resolve("sub/planted", None, Some(&path)), None);
-    assert_eq!(resolve("", None, Some(&path)), None);
+    let planted = dir.script("planted", "true");
+    // A relative entry of PATH that names the directory from the working
+    // directory, as an empty entry or `.` names the working directory.
+    let cwd = std::env::current_dir().unwrap();
+    let up = "../".repeat(cwd.components().count() - 1);
+    let relative = PathBuf::from(up).join(dir.0.strip_prefix("/").unwrap());
+    assert!(relative.join("planted").is_file(), "{}", relative.display());
+    let absolute = OsString::from(&dir.0);
+    assert_eq!(resolve("planted", None, Some(&absolute)), Some(planted));
+    for path in [
+        relative.clone().into_os_string(),
+        OsString::from(format!(":.:{}", relative.display())),
+    ] {
+        assert_eq!(resolve("planted", None, Some(&path)), None, "{path:?}");
+    }
+    let through = relative.join("planted");
+    assert_eq!(
+        resolve(through.to_str().unwrap(), None, Some(&absolute)),
+        None
+    );
+    assert_eq!(resolve("./planted", None, Some(&absolute)), None);
+    for odd in ["", ".", ".."] {
+        assert_eq!(resolve(odd, None, Some(&absolute)), None, "{odd}");
+    }
 }
