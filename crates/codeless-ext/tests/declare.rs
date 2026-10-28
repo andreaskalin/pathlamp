@@ -44,7 +44,11 @@ fn every_value_of_the_three_choices_is_accepted() {
                 [commands.b]\nrun = \"b\"\nmode = \"foreground\"\nstdin = \"none\"\nstdout = \"ignore\"\n";
     let parsed = parse(text);
     assert_eq!(parsed.issues, []);
-    let modes: Vec<_> = parsed.commands.iter().map(|d| (d.mode, d.stdin, d.stdout)).collect();
+    let modes: Vec<_> = parsed
+        .commands
+        .iter()
+        .map(|d| (d.mode, d.stdin, d.stdout))
+        .collect();
     assert_eq!(
         modes,
         [
@@ -86,7 +90,10 @@ fn the_command_is_in_the_user_namespace_and_its_description_names_the_program() 
 #[test]
 fn run_is_split_on_whitespace_with_no_shell() {
     let d = declaration("x", "  ~/bin/tool  --flag\tvalue '$HOME' a|b ");
-    assert_eq!(d.argv(), ["~/bin/tool", "--flag", "value", "'$HOME'", "a|b"]);
+    assert_eq!(
+        d.argv(),
+        ["~/bin/tool", "--flag", "value", "'$HOME'", "a|b"]
+    );
 }
 
 #[test]
