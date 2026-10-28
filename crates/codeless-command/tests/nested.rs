@@ -196,12 +196,18 @@ fn a_context_handler_can_unregister_and_register_commands() {
         .unwrap();
     assert_eq!(registry.dispatch("set.swap", json!({})), Ok(Value::Null));
     assert_eq!(
-        registry.dispatch("inner.bump", json!({})).unwrap_err().code(),
+        registry
+            .dispatch("inner.bump", json!({}))
+            .unwrap_err()
+            .code(),
         code::UNKNOWN_METHOD
     );
     assert_eq!(
         registry.dispatch("set.swap", json!({})).unwrap_err().code(),
         code::UNKNOWN_METHOD
     );
-    assert_eq!(registry.dispatch("inner.fresh", json!({})), Ok(json!("fresh")));
+    assert_eq!(
+        registry.dispatch("inner.fresh", json!({})),
+        Ok(json!("fresh"))
+    );
 }

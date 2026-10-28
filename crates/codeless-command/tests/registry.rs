@@ -444,7 +444,15 @@ fn the_name_rule_is_public_and_is_the_one_registration_checks() {
     for name in ["user.word_count", "a.b", "nav.goto2"] {
         assert!(Registry::is_valid_name(name), "{name}");
     }
-    for name in ["user.Word", "user.a.b", "user.1x", "user", "User.x", "user.", ".x"] {
+    for name in [
+        "user.Word",
+        "user.a.b",
+        "user.1x",
+        "user",
+        "User.x",
+        "user.",
+        ".x",
+    ] {
         assert!(!Registry::is_valid_name(name), "{name}");
         let refused = Registry::new().register(spec(name), |_: NoParams| Ok::<_, Error>(()));
         assert_eq!(refused, Err(RegisterError::InvalidName(name.to_owned())));
