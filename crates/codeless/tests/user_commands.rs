@@ -417,3 +417,69 @@ fn ctl_wait_on_a_filter_that_finishes_in_time_prints_its_result() {
     assert_eq!(result["stdout"], "quick\n", "{result}");
     assert_eq!(result["exit"], 0, "{result}");
 }
+
+/// Two documents of ten lines in the working directory; their paths.
+fn documents(scratch: &Scratch) -> (String, String) {
+    let text: String = (1..=10).map(|n| format!("line {n}\n")).collect();
+    let paths = ["a.md", "b.md"].map(|name| {
+        let path = scratch.path("work").join(name);
+        fs::write(&path, &text).unwrap();
+        path.display().to_string()
+    });
+    let [a, b] = paths;
+    (a, b)
+}
+
+/// The current path and line, from `session.info`.
+fn at(scratch: &Scratch) -> Value {
+    let location = scratch.call(&["session.info"])["location"].clone();
+    if location.is_null() {
+        return location;
+    }
+    json!([location["path"], location["pos"]["line"]])
+}
+
+#[test]
+fn a_commands_output_runs_in_the_session_and_ctl_wait_shows_what_it_came_to() {
+    let scratch = Scratch::new();
+    let (a, b) = documents(&scratch);
+    let program = scratch.program(
+        "p",
+        &format!(
+            "echo \"nav.goto path='{a}' line=3\"\necho 'not a command'\n\
+             echo \"nav.goto path='{b}' line=5\"\necho 'half done' >&2\nexit 1"
+        ),
+    );
+    scratch.config(
+        "config.toml",
+        &format!("[commands.x]\nrun = \"{program}\"\nstdout = \"commands\"\n"),
+    );
+    let _server = Server::start(&scratch);
+    let result = scratch.call(&["user.x", "--wait"]);
+    assert_eq!(result["exit"], 1, "{result}");
+    assert_eq!(result["stderr"], "half done\n", "{result}");
+    assert_eq!(result["commands"]["ran"], 2, "{result}");
+    let failed = &result["commands"]["failed"];
+    assert_eq!(failed.as_array().unwrap().len(), 1, "{result}");
+    assert_eq!(failed[0]["line"], 2, "{result}");
+    assert_eq!(failed[0]["text"], "not a command", "{result}");
+    assert_eq!(at(&scratch), json!([b, 5]));
+    scratch.call(&["nav.back"]);
+    assert_eq!(at(&scratch), json!([a, 3]));
+}
+
+#[test]
+fn a_status_output_is_the_result_s_status_and_runs_nothing() {
+    let scratch = Scratch::new();
+    let (a, _) = documents(&scratch);
+    let program = scratch.program("p", &format!("echo \"  nav.goto path='{a}' line=1 \""));
+    scratch.config(
+        "config.toml",
+        &format!("[commands.x]\nrun = \"{program}\"\nstdout = \"status\"\n"),
+    );
+    let _server = Server::start(&scratch);
+    let result = scratch.call(&["user.x", "--wait"]);
+    assert_eq!(result["status"], format!("nav.goto path='{a}' line=1"));
+    assert_eq!(result.get("commands"), None, "{result}");
+    assert_eq!(at(&scratch), Value::Null);
+}

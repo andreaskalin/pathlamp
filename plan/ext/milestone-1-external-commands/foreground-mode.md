@@ -163,6 +163,10 @@ Split out of filter-and-foreground; see filter-mode.
       program runs with codeless's own standard streams and the result
       reports its exit status; in a headless session the same, with no
       1006.
+- [ ] A `foreground` command declared `stdout = "commands"` runs no
+      command from what it wrote to the terminal; its result has the
+      exit status and empty streams (moved from output-handling, which
+      proved it by unit tests only).
 
 ## Execution notes
 

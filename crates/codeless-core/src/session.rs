@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use codeless_command::{Error, Registry};
 use codeless_index::SymbolSource;
@@ -18,7 +18,7 @@ use crate::commands::{self, Closed, KeyFeed, Open, Previews, Ran, Register};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight;
 use crate::index::Indexing;
-use crate::jobs::{Handle, Jobs};
+use crate::jobs::{self, Handle, Jobs};
 use crate::links::Links;
 use crate::state::StateDir;
 use crate::watch::Watch;
@@ -73,6 +73,7 @@ impl Session {
     /// Runs one command; see [`Registry::dispatch`].
     pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {
         let result = self.registry.dispatch(method, params);
+        jobs::follow_up(&mut self.registry);
         commands::grow(&mut self.registry);
         self.sync_watch();
         result
@@ -237,11 +238,15 @@ impl Session {
         }
     }
 
-    /// Applies the outcomes of the jobs whose workers have finished, and
-    /// publishes their `job.finished` events.
+    /// Applies the outcomes of the jobs whose workers have finished,
+    /// runs their follow-ups, and publishes their `job.finished` events.
     pub fn collect_jobs(&mut self) {
         self.jobs().collect();
+        let followed = jobs::follow_up(&mut self.registry);
         commands::grow(&mut self.registry);
+        if followed {
+            self.sync_watch();
+        }
     }
 
     /// Waits on this thread until job `job` finishes, for at most
@@ -250,8 +255,16 @@ impl Session {
     /// out; 1001 for an unknown job. Only for an owner with no loop to
     /// keep serving, such as `codeless run --wait`.
     pub fn wait_job(&mut self, job: &str, timeout: Option<Duration>) -> Result<Value, Error> {
-        let outcome = self.jobs().wait(job, timeout);
+        let deadline = timeout.map(|t| Instant::now() + t);
+        let outcome = loop {
+            let waited = self.jobs().wait(job, deadline);
+            jobs::follow_up(&mut self.registry);
+            if let Some(outcome) = waited {
+                break outcome;
+            }
+        };
         commands::grow(&mut self.registry);
+        self.sync_watch();
         outcome
     }
 

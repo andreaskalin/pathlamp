@@ -229,6 +229,49 @@ failed them again (a codegraph server of another project held about
 The watch-test gap of 2026-10-27 is closed. Next, unchanged: ext 1
 in waves (user-commands first), Fable adjusts ext 2 and phase 5.
 
+**2026-10-28 (Wednesday, day).** ext 1 user-commands merged and
+ticked (red 4 of 4, fmt, clippy, deny; the suite green but the six
+file-watch targets: the same codegraph server held the watches again
+from 14:37). The crate table now lets `codeless-core` depend on
+`codeless-ext` (P69 (1)). Wave 2 running: output-handling (opus),
+filter-mode (sonnet); context-passing after them (both edit
+`session.rs`). Fable adjusted ext 2, 3, 4, code 3, 5 and git 1, 2
+(merged; 1177 pts). Their questions, for this evening; the full text,
+with background, is in each milestone file's "Adjusted" section, and
+every recommended default is in brackets there:
+
+* **ext 2** (`plan/ext/milestone-2-editor-handoff.md`), 3 questions.
+  (1) A declared `user.<name>` takes no parameters and `run` has fixed
+  arguments (P69), so the editor and open-with cannot be shipped
+  scripts: built-in commands under `user.*`, which a reader's own
+  declaration of that name replaces (one sentence in
+  `command-api.md`). (2) Reload after the editor by comparing size and
+  mtime. (3) `[open_with.<extension>]` rules.
+* **ext 3** (`plan/ext/milestone-3-send-to-terminal.md`), 3 questions:
+  adapters built in, not scripts; `user.send target= template=` with
+  completion instead of a picker; the recipe is configuration. ⚠️
+  three checks on your own setup: how Claude Code takes a bracketed
+  paste and a trailing Enter; kitty remote control; whether zellij
+  passes paste markers sent with `zellij action write`.
+* **ext 4** (`plan/ext/milestone-4-agent-follow.md`), 5 questions: the
+  change feed starts on demand; the changed line is the first that
+  differs; debounce and `changes.limit`; any key pauses follow mode;
+  the recipe is a file in the repository. ⚠️ Claude Code's hook
+  payload shape, and the recipe needs `jq`.
+* **code 5** (`plan/code/milestone-5-tree-sitter.md`), 4 questions:
+  TSX; the binary-size report as its own xtask; a `grammar` field on
+  `sym.rules` (contract row); query files ignored without the feature.
+* **code 3** (`plan/code/milestone-3-external-indexes.md`), 12
+  questions. ⚠️ (1) The installed codegraph (0.7.4) has no `callers`
+  on its command line (checked); you upgrade it, or callers come from
+  codeless's own index only. Three touch contracts: a result that is
+  also a job handle, `source` on the `sym.*` results, `stale?` on a
+  symbol.
+* **git 1** (`plan/git/milestone-1-blame.md`), 6 questions; **git 2**
+  (`plan/git/milestone-2-review.md`), 5. Two contract changes block
+  both: `codeless-git` only parses, and the core runs `git` through
+  `spawn::run`; every git command is a job.
+
 **2026-10-27 (Tuesday, Andreas at his day job).** Decided P76-P78
 (the three open questions of 2026-10-26: alternate screen read at
 start only; with `-X` the status line is erased at quit, new 1-pt

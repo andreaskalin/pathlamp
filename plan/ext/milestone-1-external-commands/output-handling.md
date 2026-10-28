@@ -117,33 +117,53 @@ a status message, or nothing at all.
 
 ## Acceptance criteria
 
-- [ ] A `stdout = "commands"` fixture command that prints two valid
+- [x] A `stdout = "commands"` fixture command that prints two valid
       command lines causes both to run, in the order printed (observed
       via two `nav.goto` calls landing at two locations in order), on
       the main thread after the job is collected (in-process over a
       `Runtime`, no sleeps); the result's `commands.ran` is 2.
-- [ ] A `stdout = "commands"` fixture that prints one invalid line
+- [x] A `stdout = "commands"` fixture that prints one invalid line
       between two valid ones still runs both valid lines; the result's
       `commands.failed` has one entry naming the line and why, and
       `user.finished` carries the same.
-- [ ] A `stdout = "commands"` line that is a JSON-RPC request object
+- [x] A `stdout = "commands"` line that is a JSON-RPC request object
       runs like a command string; its `id` is ignored and nothing is
       answered.
-- [ ] A `stdout = "status"` fixture command's trimmed stdout is the
+- [x] A `stdout = "status"` fixture command's trimmed stdout is the
       result's `status`, and is not dispatched as a command even when
       it happens to look like one (`nav.goto line=1` printed by a
       `status` command moves nothing).
-- [ ] A `stdout = "ignore"` fixture command's stdout produces no
+- [x] A `stdout = "ignore"` fixture command's stdout produces no
       `status` and no dispatched command; the raw `stdout` is still in
       the result, cut at 1 MiB with `truncated: true` for a program
       that prints more.
-- [ ] A fixture command that exits 1 and writes to stderr has `exit` 1
+- [x] A fixture command that exits 1 and writes to stderr has `exit` 1
       and the stderr text in the result regardless of its `stdout`
       mode, and a `commands`-mode command that exits 1 after printing a
       valid line still runs the line.
-- [ ] A `foreground` fixture declared `stdout = "commands"` runs no
+- [x] A `foreground` fixture declared `stdout = "commands"` runs no
       command from what it wrote to the terminal; its result has the
       exit status and empty streams.
+
+## As built (2026-10-28)
+
+* **Order of the follow-up and the finished events, changed.** The
+  refinement published `user.finished` before the `commands` lines
+  ran. As built, a `commands` job stays `running` until its follow-up
+  has dispatched the lines on the main thread, and only then finishes
+  and publishes: so `commands.failed` also lists lines the dispatcher
+  refuses (unknown method, bad parameters), and `--wait` returns once
+  the lines have run. `Jobs::wait` takes a deadline; `Session::wait_job`
+  waits, runs follow-ups, and waits again. Accepted by the
+  orchestrator.
+* **Limit:** the follow-up runs all of a program's lines in one turn
+  of the main loop. A program printing thousands of lines holds the
+  loop longer than a frame. Not guarded; a question for Andreas.
+* **The last criterion** (`foreground` declared `commands`) is proved
+  by unit tests only (`user_output::tests::a_foreground_command_declared_commands_has_no_follow_up_and_only_its_exit`,
+  `codeless-ext` `a_foreground_command_s_output_is_ignored_whatever_is_declared`),
+  because foreground mode did not exist yet; foreground-mode carries
+  the end-to-end check.
 
 ## Execution notes
 

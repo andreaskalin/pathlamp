@@ -8,6 +8,7 @@
 
 mod declare;
 mod duration;
+pub mod output;
 
 pub use declare::{
     COMMANDS_TABLE, Declaration, Declarations, Issue, Mode, NAMESPACE, Stdin, Stdout, merge, parse,

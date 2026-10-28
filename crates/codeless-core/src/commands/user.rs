@@ -21,7 +21,7 @@ use serde::Deserialize;
 use super::fs::home_dir;
 use super::{refresh_discovery, user_context, user_output};
 use crate::config_files::{ConfigIssue, ConfigLoad};
-use crate::jobs::{Handle, Jobs};
+use crate::jobs::{Handle, Jobs, number};
 
 /// How long a worker waits for its program before it looks at the
 /// cancellation flag and the clock again.
@@ -178,7 +178,8 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
         .other_state::<Jobs>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
     let command = name.clone();
-    Ok(jobs.spawn(
+    let (output, follow) = user_output::prepare(declaration);
+    let handle = jobs.spawn(
         &name,
         Box::new(move |worker| {
             let deadline = timeout.as_ref().map(|(_, limit)| Instant::now() + *limit);
@@ -212,9 +213,13 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
                 }
             }
             let finished = running.wait().map_err(wait_failed)?;
-            Ok(user_output::result(finished))
+            Ok(output.result(finished))
         }),
-    ))
+    );
+    if let (Some(follow), Some(number)) = (follow, number(&handle.job)) {
+        jobs.after(number, follow);
+    }
+    Ok(handle)
 }
 
 /// Error 1004, `user.program_missing`.

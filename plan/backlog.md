@@ -217,6 +217,18 @@ then mathematics, then images, then the rest.
   the state directory, per project. To decide: per project or one
   file for all, as less does; which prompt kinds are kept (search,
   filter, go-to); and the cap. Related to "Resume where I was" above.
+* **Say when a file cannot be watched.** On 2026-10-28 a viewer
+  started while the system's inotify watches were used up (another
+  program held 440 000 of 524 288) and never reloaded its file
+  (Andreas). `Watch::sync` (`crates/codeless-core/src/watch.rs`)
+  drops the error of `Watcher::watch` silently; it tries again after
+  each dispatch, so a key press after the watches are free starts the
+  watch, but nothing tells the reader. Wanted: a status message (or a
+  mark in the status line) while a shown file is not watched, naming
+  the reason (`inotify watch limit reached`), and the same in
+  `doc.info`. A failed `Watcher::new` (instance limit) gives up the
+  poster for good today: it should be retried too. Small; a bug fix
+  in nav or core.
 * **Follow mode** as `less +F`: a reader on the last line of a growing
   document (a pipe still being written, a log) follows its end.
   Waits until asked for; stdin-streaming (markdown 5) keeps the
