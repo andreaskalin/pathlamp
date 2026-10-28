@@ -32,29 +32,91 @@ loop's latest edit.
   (`symbol-index`), so there is nothing external to be stale relative
   to.
 
+## Adjusted (2026-10-28, against the code)
+
+* **What exists and is reused.**
+  * `Hint` (provider-interface) carries what its index knew; this
+    story adds `indexed_at: Option<SystemTime>` to it: the tags
+    file's modification time (`TagsFile::open` keeps it,
+    tags-provider), and codegraph's per-node `updatedAt`
+    (milliseconds since the epoch, on every node `query --json`
+    returns; codegraph-provider keeps it). `locate` in core reads the
+    file anyway (`read_under`, `fs::metadata` for `Stamp::of`), so
+    the comparison with the file's modification time costs nothing
+    more: `stale = file mtime > indexed_at`.
+  * `Symbol` (`crates/codeless-model/src/lib.rs`) has `extent?` and
+    `level`; `stale?` joins them with `skip_serializing_if`
+    (question 4 of the milestone: the orchestrator edits the Symbols
+    section of `docs/architecture.md` and the rows). The cache's
+    `StoredSymbol` does not store it: tier 1 has none.
+  * `entries` (`commands/sym.rs`) writes every results line; a stale
+    candidate's line ends in ` (stale)`.
+  * `checked` already drops a candidate whose line no longer holds
+    the name, so a stale entry that is wrong is gone before it is
+    flagged; `stale` marks the ones that still match but may have
+    moved meaning.
+* **What the story got wrong or left open.**
+  * "A timestamp from `status --json` if exposed": `status --json`
+    has no index time (checked on 0.7.4: `initialized`, `projectPath`,
+    counts, `dbSizeBytes`, `backend`, `nodesByKind`, `languages`,
+    `pendingChanges`), and its `pendingChanges` said nothing was
+    pending while the index was behind the file by 34 lines.
+    `updatedAt` per node is the time; the database file's
+    modification time is the fallback for a node without it.
+  * "Staleness is computed per answer": per candidate, in `locate`,
+    which is the one place the file is read; the tests of the fifth
+    criterion are what make that true.
+  * "A stale tier 2 result still outranks a fresh tier 1 one": the
+    merge (provider-interface) does not look at `stale`; the
+    criterion is a regression test that it still does not.
+  * The scope tier and the tree-sitter source are never stale in
+    this sense (the index is rebuilt per file by mtime and size;
+    the backlog's "the index follows the file watcher" is the next
+    step), as the story says.
+* **Files touched:** `crates/codeless-model/src/lib.rs` (`stale?`),
+  `crates/codeless-index/src/provider.rs` (`Hint.indexed_at`),
+  `tags.rs`, `codegraph.rs` (filling it), `tests/tags.rs`,
+  `tests/codegraph.rs`; `crates/codeless-core/src/commands/providers.rs`
+  (`locate` compares), `commands/sym.rs` (`entries`: the suffix),
+  `tests/sym_stale.rs` (new: fixtures with modification times set by
+  `filetime`-free means, `File::set_modified` of std 1.75+);
+  `crates/codeless/tests/sym_definition.rs` (a `codeless run` case);
+  `docs/configuration.md` (a paragraph under the tags and codegraph
+  sections); `docs/architecture.md` and `docs/command-signatures.md`
+  only by the orchestrator (question 4).
+* **Split roles:** none.
+* **Points:** 3, unchanged.
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
 - [ ] A fixture `tags` file older than a fixture source file it
-      indexes produces a `sym.definition` result with `stale: true`
-      for a candidate from that file.
+      indexes produces a `sym.definition` result whose candidate from
+      that file has `stale: true`, and whose results line ends in
+      ` (stale)`.
 - [ ] The same fixture with the source file's modification time set
-      earlier than the `tags` file produces `stale: false`.
-- [ ] A `.codegraph/` fixture with a stub `codegraph status --json`
-      reporting an index time, compared against a source file modified
-      after it, produces `stale: true` on `sym.callers` results drawn
-      from that provider.
-- [ ] A stale Tier 2 result still ranks above a fresh Tier 1 result
-      for the same name, confirmed against `provider-interface`'s
-      ranking rule.
-- [ ] `sym.references` results mix files with different staleness (one
-      index entry stale, one fresh) correctly per entry, not as one
-      flag for the whole result set.
+      earlier than the `tags` file produces `stale: false`; a tier 1
+      candidate has no `stale` field at all.
+- [ ] A `.codegraph/` fixture with a stub whose `query --json` nodes
+      carry an `updatedAt` earlier than the source file's modification
+      time produces `stale: true` on the `sym.definition` candidates
+      drawn from that provider (and on `sym.callers` entries, if
+      question 1 gives the subcommand); a node without `updatedAt`
+      uses the database file's modification time.
+- [ ] A stale tier 2 result still replaces a fresh tier 1 result for
+      the same name: the merge ignores `stale` (a regression test on
+      provider-interface's rule).
+- [ ] `sym.references` or `sym.definition` candidates from two files
+      of one index, one modified after the index and one before,
+      carry `stale` per candidate, not one flag for the result.
 
 ## Execution notes
 
-* **Crates:** codeless-index.
-* **Commands:** sym.definition, sym.references, sym.callers,
-  sym.callees (existing from this track, extended with staleness
-  metadata).
+* **Crates:** codeless-model (`stale?`), codeless-index (`Hint`,
+  `tags.rs`, `codegraph.rs`), codeless-core (`commands/providers.rs`,
+  `commands/sym.rs`).
+* **Commands:** sym.definition, sym.references, sym.search,
+  sym.callers, sym.callees (existing from this track, extended with
+  `stale` on tier 2 candidates).
 * **Depends on:** tags-provider, codegraph-provider, provider-interface.
 * **Model:** sonnet.

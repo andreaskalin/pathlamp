@@ -30,27 +30,107 @@ function by seeing where it is actually used from.
   commands return one level only, matching what codegraph's own CLI
   subcommands return.
 
+## Adjusted (2026-10-28, against the code)
+
+* **What exists and is reused.**
+  * `sym.references` (`crates/codeless-core/src/commands/sym.rs::references`)
+    is the shape of both commands: `named` (the name, the file, the
+    root), `symbols_named` with `SymbolRole::Reference`, `rank`,
+    `checked`, `entries`, `results_document("results:sym.references:<name>")`,
+    `jump_derived` when a document is open, a notice line when there
+    is nothing, `complete`. `sym.callers` is `sym.references` with
+    one more step; `sym.callees` is a lookup of the definitions of
+    the name and the references inside their extents.
+  * Extents: `Symbol.extent` is set by the tree-sitter source (code
+    5) and absent at the scope tier; `Index::files()` gives every
+    file's symbols in source order, so "the innermost definition
+    whose extent contains this offset" is a scan of one file's
+    definitions. The open documents' symbols come from
+    `Highlights::symbols_where`.
+  * The provider trait's `Callers(name)` and `Callees(name)` queries
+    and `merge` (provider-interface); the `Later` path (later-answers)
+    for codegraph; the kind table and the argv builder in
+    `codegraph.rs` (codegraph-provider), to which this story adds the
+    `callers`/`callees` subcommands' parsing **if question 1 gives
+    them** (the installed codegraph has none).
+  * The keys: none in this milestone (`g d` and `g r` are code 2's;
+    a key for callers is a keys-track question later). The commands
+    are reachable from `codeless run`, `codeless ctl` and the prompt.
+* **What the story got wrong or left open.**
+  * "Derived from `locals.scm` scoping": there is no `locals.scm`
+    (out of scope in code 5). The tier 1 approximation is: for
+    `sym.callers name=f`, every reference symbol named `f` (role
+    `reference`, as `sym.references` finds them) whose file has a
+    definition with an extent containing the reference's offset; the
+    innermost such definition is the caller, one entry per call site
+    (`path:line: text` of the call, as `sym.references` lists it,
+    with the caller's name in front: `path:line: in bump: f(x)`).
+    For a file read by the scope tier there are no extents and so
+    no callers from it, and `complete` says what it says for
+    references.
+  * `sym.callees name=f` at tier 1: the definitions of `f` (as
+    `sym.definition` finds them), and for each with an extent the
+    reference symbols inside it, one entry per call site (question
+    10); a definition without an extent contributes nothing. From
+    codegraph: one entry per callee node, located.
+  * "Callers and callees are stored by codegraph-provider for this
+    story to expose": nothing is stored; the provider answers the
+    `Callers`/`Callees` queries when it can.
+  * The tier 1 part needs the index to be there, as references do:
+    the first call starts `sym.index` (`ensure_index`) and answers
+    `complete: false` from the open documents.
+  * The result's fields (`name`, `complete`, `source`, `document`, and
+    `job`/`state` when a tier 2 job runs) are the orchestrator's row
+    edit; the story writes the `CommandSpec` descriptions as
+    `sym.references`' is written.
+* **Files touched:** `crates/codeless-index/src/calls.rs` (new: the
+  pure part: enclosing definition by extent, callers and callees
+  over an `Index` and the open documents' symbols given as slices),
+  `tests/calls.rs` (new); `crates/codeless-core/src/commands/sym.rs`
+  (the two commands), `commands/providers.rs` (the two queries),
+  `tests/sym_calls.rs` (new: a Python fixture with two classes and a
+  module function calling a method, feature `tree-sitter` on; a
+  codegraph stub for the tier 2 case); `crates/codeless/tests/sym_calls.rs`
+  (new: `codeless run` and `codeless ctl --wait`); `docs/configuration.md`
+  (a section "Callers and callees"); the command reference
+  (generated).
+* **Split roles:** none.
+* **Points 3 → 4**: the tier 1 approximation from extents is a pure
+  module with its own tests, not a by-product of the providers.
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
-- [ ] With a `.codegraph/` fixture registering `dispatch`'s callers as
-      two functions, `codeless ctl sym.callers name=dispatch --wait`
-      returns a `results` document with those two entries.
-- [ ] With no Tier 2 index, `sym.callers name=dispatch` on a
-      tree-sitter-only fixture returns the functions whose bodies
-      reference `dispatch`, derived from `locals.scm` scoping.
-- [ ] `sym.callees name=dispatch` on the same fixtures returns the
-      functions `dispatch` itself calls, not the functions that call
-      it (the two commands are not accidentally symmetric on the same
-      data).
-- [ ] When both a Tier 1 approximation and a Tier 2 codegraph answer
-      exist for the same query, the returned `results` document is the
-      Tier 2 one.
+- [ ] With a `.codegraph/` fixture and a stub whose `callers --json`
+      names two functions (only if question 1 gives the subcommand),
+      `codeless ctl sym.callers name=dispatch --wait` prints a result
+      whose `results` document has those two entries, located,
+      `source: "codegraph"`.
+- [ ] With no tier 2 index and the feature `tree-sitter`,
+      `sym.callers name=bump` on a Python fixture (a method `bump`
+      called from a module function and from another method) returns
+      the two call sites, each naming its enclosing definition, from
+      extents; the same fixture read by the scope tier alone (feature
+      off, or a `.jl` fixture) returns zero entries and `source` says
+      so.
+- [ ] `sym.callees name=run` on the same fixture returns the call
+      sites inside `run`'s extent, not the functions that call `run`
+      (the two commands are not symmetric on the same data).
+- [ ] When both a tier 1 approximation and a codegraph answer exist
+      for the same query, the `results` document is the codegraph one
+      (the milestone's merge rule), and a codegraph answer with no
+      entries leaves the tier 1 list.
 - [ ] A name with no known callers or callees returns a `results`
-      document with zero entries, not an error.
+      document with one notice line and no link, as `sym.references`
+      does, not an error; a name that is no identifier is 1002
+      `sym.no_identifier` only when read from a position, as the
+      other commands have it.
 
 ## Execution notes
 
-* **Crates:** codeless-index, codeless-core.
+* **Crates:** codeless-index (`calls.rs`), codeless-core
+  (`commands/sym.rs`, `commands/providers.rs`).
 * **Commands:** sym.callers, sym.callees (new).
-* **Depends on:** provider-interface, codegraph-provider.
+* **Depends on:** provider-interface, later-answers,
+  codegraph-provider; code/milestone-5 for the extents.
 * **Model:** sonnet.

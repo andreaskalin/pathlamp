@@ -117,7 +117,7 @@ Design stances:
   Demo: `t` on a Rust file lists its functions; `codeless ctl
   sym.definition name=dispatch` returns ranked candidates with
   nothing installed.
-* [ ] **Milestone 3 — External indexes** ([milestone-3-external-indexes.md](milestone-3-external-indexes.md)) — 21 pts
+* [ ] **Milestone 3 — External indexes** ([milestone-3-external-indexes.md](milestone-3-external-indexes.md)) — 24 pts
   A provider interface that merges tier 1 with an index the project
   already has: `tags` or `.codegraph/`.
   Demo: in a project with a `.codegraph/` directory,
@@ -127,7 +127,7 @@ Design stances:
   once a server on `$PATH` has indexed, and adds hover.
   Demo: go to definition in a Rust project shows the name-based
   answer at once, then the precise one once rust-analyzer responds.
-* [ ] **Milestone 5 — Tree-sitter** ([milestone-5-tree-sitter.md](milestone-5-tree-sitter.md)) — 15 pts
+* [ ] **Milestone 5 — Tree-sitter** ([milestone-5-tree-sitter.md](milestone-5-tree-sitter.md)) — 17 pts
   Ten grammars and their queries behind the cargo feature
   `tree-sitter`, on in release binaries, winning per language: nesting
   in the contents pane, clean C++ and TypeScript, user queries.
@@ -135,4 +135,4 @@ Design stances:
   pane of a Python file indents methods under their class; `cargo
   build --release` needs no C compiler.
 
-Total: 146 pts across 5 milestones.
+Total: 151 pts across 5 milestones.

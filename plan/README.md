@@ -81,9 +81,9 @@ their `Depends on:` lines allow.
 | 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 45 | 182 |
 | 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 79 | 254 |
 | 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; packages | 87 | 317 |
-| 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 36 | 140 |
+| 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 37 | 145 |
 | 6 | Servers and web | Language servers, plugins, web client | 23 | 100 |
-| | **Total** | | **320** | **1164** |
+| | **Total** | | **321** | **1169** |
 
 The MVP is phases 1 to 3: 174 stories, 607 points.
 
@@ -148,7 +148,7 @@ All tracks are fully broken out to story files.
 * [**Code**](code/README.md) — source files as documents, outline and
   name-based navigation from the highlighter's scopes, external
   indexes (tags, codegraph), language servers, tree-sitter as a
-  feature; delimited files as tables. 5 milestones, 146 pts.
+  feature; delimited files as tables. 5 milestones, 151 pts.
 * [**Git**](git/README.md) — blame and review of working-tree changes,
   read-only. 2 milestones, 29 pts.
 * [**Web**](web/README.md) — a web client as a second client of the

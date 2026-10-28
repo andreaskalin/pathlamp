@@ -35,21 +35,84 @@ not claimed.
   grammars between pipelines, cross builds (`cross`, `cargo-zigbuild`:
   not verified by the research).
 
+## Adjusted (2026-10-28, against the code)
+
+* **What exists and is reused.**
+  * `xtask/src/main.rs`: `Options { target, root, deny_checks, runs,
+    packages, bin, script_timeout, any_version }`, `parse_options`,
+    `CI_ORDER` (fmt, clippy, test, deny, third-party, publish-metadata,
+    scripts), `run_named`, and `cargo(options, args, takes_target)`,
+    which puts `--target` before any `--`. `--features <list>` joins
+    `Options` and goes where `--target` goes, for `clippy` and `test`
+    (and `build` where a task builds); `fmt`, `deny` (all features
+    already) and `third-party` (`--all-features` since
+    grammar-feature) take none. `cargo xtask stress` and `bench` build
+    their own commands (`stress`, `bench_command`) and get the flag
+    the same way.
+  * `.gitlab-ci.yml`: `linux-glibc` and `linux-musl` differ in one
+    line today (`--target x86_64-unknown-linux-musl`); both install
+    `cargo-deny`. `xtask/src/container.rs::parse_jobs(yaml)` already
+    parses the file for `cargo xtask ci-container [JOB...]`, with
+    unit tests; the test that the two jobs differ only in the target,
+    the feature and the `apt-get install -y -qq musl-tools` line
+    belongs beside them, not in `examples/scripts/` (those are
+    end-to-end scripts of the binary, run by `xtask/src/scripts.rs`).
+  * The metadata reader: `xtask/src/licences.rs::cargo_metadata(root)`
+    runs `cargo metadata --format-version 1 --locked` and
+    `external_packages` walks `packages` against `workspace_members`.
+    The no-C check reuses the reader with the default features
+    (**not** `--all-features`, which the third-party check now
+    passes), and names the offending crate and the member that pulls
+    it in, which is found by walking `resolve.nodes` from the members.
+  * `rust:1` is Debian-based; `musl-tools` is in Debian's `apt`. The
+    multiplexer job shows the `apt-get update -qq && apt-get install
+    -y -qq` form to copy.
+* **What the story got wrong or left open.**
+  * "The binary-size report of grammar-feature" is `cargo xtask size`
+    (question 2 of the milestone) and not part of `ci`; `--features`
+    reaches it like every other task.
+  * `cargo xtask ci --features tree-sitter --target
+    x86_64-unknown-linux-musl` in the container needs podman or
+    docker on the machine; the criterion is met once in the container
+    and on every push on GitLab. The static check is `file` or `ldd`
+    on `target/x86_64-unknown-linux-musl/debug/codeless`, run by hand
+    in the container (not a test: the test suite has no musl target to
+    assume).
+  * The no-C check runs in `ci` **only when `--features` is empty**: a
+    `ci --features tree-sitter` has `cc` by design.
+* **Files touched:** `xtask/src/main.rs` (`--features`, the check in
+  `CI_ORDER` as `no-c`), `xtask/src/licences.rs` (the metadata reader
+  shared), `xtask/src/no_c.rs` (new: the walk, the message, a test on
+  a metadata fixture under `xtask/src/fixtures/`), `xtask/src/container.rs`
+  (the yml test), `.gitlab-ci.yml`, `docs/releasing.md` only if it
+  describes the CI jobs (check; a sentence on the feature in the musl
+  job).
+* **Split roles:** none.
+* **Points 2 → 3**: `--features` through every task, the no-C check
+  with its fixture test, the yml test, and a container run are four
+  separate pieces.
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
 - [ ] `cargo xtask ci --features tree-sitter --target
       x86_64-unknown-linux-musl` passes in the CI container (`cargo
       xtask ci-container linux-musl`) with `musl-tools` installed, and
       the resulting binary is static (`ldd` reports none) and parses a
-      Rust fixture through `sym.outline` with `source: "tree-sitter"`.
+      Rust fixture through `sym.outline` with `source: "tree-sitter"`
+      (recorded in "As built", with the job's duration before and
+      after).
 - [ ] `cargo xtask ci` (no features) runs the no-C check and passes; a
       test of the check against a metadata fixture that lists `cc`
-      fails with a message naming `cc` and the dependent crate.
-- [ ] `.gitlab-ci.yml`'s two jobs differ only in the target, the
-      feature and the `musl-tools` install line; a test in xtask (or a
-      script in `examples/scripts/`) checks the file names both.
+      fails with a message naming `cc` and the dependent crate; with
+      `--features tree-sitter` the check is skipped and the output says
+      so.
+- [ ] `.gitlab-ci.yml`'s two check jobs differ only in the target, the
+      feature and the `musl-tools` install line; a test in
+      `xtask/src/container.rs` checks it on the file as committed.
 - [ ] `cargo xtask ci --features tree-sitter` on glibc passes locally
-      (the feature's tests run there too when asked).
+      (the feature's tests run there too when asked), and `--features`
+      reaches `clippy`, `test`, `stress`, `bench` and `size`.
 
 ## Execution notes
 
