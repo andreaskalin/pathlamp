@@ -164,28 +164,28 @@ scripts, exactly like any built-in command.
 
 ## Acceptance criteria
 
-- [ ] A `[commands.word_count]` entry with `run` pointing at a fixture
+- [x] A `[commands.word_count]` entry with `run` pointing at a fixture
       script registers `user.word_count`, present in `rpc.discover`'s
       command list under the `user` namespace, with a description that
       names the program.
-- [ ] `codeless ctl user.word_count` for a fixture script that sleeps
+- [x] `codeless ctl user.word_count` for a fixture script that sleeps
       returns a job handle (`{job, state: "running"}`) at once;
       `job.status` on it is `running` while the script sleeps and
       `done` afterwards, with `exit` 0 in the result; `job.list` names
       the command `user.word_count`.
-- [ ] Omitting `mode` gives the same declaration as `mode = "async"`:
+- [x] Omitting `mode` gives the same declaration as `mode = "async"`:
       the two loads register the same command with the same
       description, and both run the fixture as a job.
-- [ ] A command name containing an uppercase letter, a dot or a
+- [x] A command name containing an uppercase letter, a dot or a
       leading digit is rejected at config load as a configuration issue
       naming the file, the line and the offending TOML key; the other
       commands of the file still register; `[commands.*]` and the five
       fields produce no `no option` issue.
-- [ ] `codeless ctl user.missing_binary` for a `run` whose program does
+- [x] `codeless ctl user.missing_binary` for a `run` whose program does
       not exist returns error 1004 (`user.program_missing`) at dispatch,
       not a job; a bare program name is looked up on `$PATH` and never
       found in the working directory.
-- [ ] A `[commands.x]` in `base.toml` and another in the user file
+- [x] A `[commands.x]` in `base.toml` and another in the user file
       register one `user.x`, the user file's; after the user file is
       changed and `config.reload` runs, `user.x` runs the new program,
       a command removed from the file is -32601, and `rpc.discover`
