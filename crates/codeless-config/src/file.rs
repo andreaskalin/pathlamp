@@ -37,6 +37,11 @@ fn line_of(text: &str, at: usize) -> usize {
 /// (`keys.profile`).
 const KEYS_TABLE: &str = "keys";
 
+/// The top-level table that holds user commands
+/// (`[commands.<name>]`), which `codeless-ext` reads from the same file
+/// and reports on itself. Nothing under it is an option.
+const COMMANDS_TABLE: &str = "commands";
+
 /// The file a table is applied from.
 struct Origin<'a> {
     layer: FileLayer,
@@ -50,7 +55,8 @@ impl Options {
     /// does not fit its option, and a key that is no option, are
     /// reported and skipped while every other value applies. The
     /// `[keys.<context>]` tables are not options and are skipped silently;
-    /// a plain value under `keys` is an option.
+    /// a plain value under `keys` is an option. Nothing under `commands`
+    /// is an option either.
     ///
     /// The values are recorded as read from the file at `path`, as its
     /// `layer`. A profile file cannot select profiles: `profile` there is
@@ -82,6 +88,9 @@ impl Options {
     ) {
         for (key, value) in table {
             if prefix == KEYS_TABLE && matches!(value.get_ref(), DeValue::Table(_)) {
+                continue;
+            }
+            if prefix.is_empty() && key.get_ref() == COMMANDS_TABLE {
                 continue;
             }
             let name = if prefix.is_empty() {
