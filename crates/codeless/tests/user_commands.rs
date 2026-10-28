@@ -1,0 +1,356 @@
+//! User commands as a black box: `codeless ctl user.<name>` against a
+//! real `codeless serve --headless` whose configuration declares them,
+//! each in a private runtime and configuration directory.
+
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use codeless_platform::ipc::Stream;
+use serde_json::{Value, json};
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+const SESSION: &str = "u1";
+
+fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
+    let give_up = Instant::now() + TIMEOUT;
+    loop {
+        if let Some(found) = condition() {
+            return found;
+        }
+        assert!(Instant::now() < give_up, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A private directory holding the runtime directory (`run`), the
+/// configuration (`config`), fixture programs (`bin`) and a working
+/// directory (`work`); removed on drop.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Scratch {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "cl-user-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        for sub in ["run", "config", "bin", "work"] {
+            fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        Scratch(fs::canonicalize(dir).unwrap())
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
+    /// An executable `#!/bin/sh` program at `dir/name` running `body`.
+    fn program_in(&self, dir: &str, name: &str, body: &str) -> String {
+        let path = self.path(dir).join(name);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path.display().to_string()
+    }
+
+    fn program(&self, name: &str, body: &str) -> String {
+        self.program_in("bin", name, body)
+    }
+
+    fn config(&self, name: &str, text: &str) -> PathBuf {
+        let path = self.path("config").join(name);
+        fs::write(&path, text).unwrap();
+        path
+    }
+
+    /// `codeless ARGS` in the working directory `work`, with this
+    /// runtime directory, `PATH` and environment `env` added.
+    fn codeless(&self, args: &[&str], path: &str, env: &[(&str, &str)]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        command
+            .args(args)
+            .env("XDG_RUNTIME_DIR", self.path("run"))
+            .env("HOME", &self.0)
+            .env("XDG_CONFIG_HOME", self.path("config"))
+            .env("PATH", path)
+            .env_remove("CODELESS_SOCKET")
+            .env_remove("CODELESS_SESSION")
+            .envs(env.iter().copied())
+            .current_dir(self.path("work"));
+        command
+    }
+
+    /// `codeless ctl --session u1 ARGS`.
+    fn ctl(&self, args: &[&str]) -> Output {
+        let mut command = self.codeless(&["ctl", "--session", SESSION], "/usr/bin:/bin", &[]);
+        command.args(args).output().unwrap()
+    }
+
+    /// Like [`ctl`](Scratch::ctl), the result parsed; it must succeed.
+    fn call(&self, args: &[&str]) -> Value {
+        let output = self.ctl(args);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            text(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).unwrap()
+    }
+
+    /// The names of the `user.*` commands `rpc.discover` lists.
+    fn user_methods(&self) -> Vec<String> {
+        self.call(&["rpc.discover"])["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|m| m["name"].as_str())
+            .filter(|n| n.starts_with("user."))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Runs `method` and returns its job's result, once done.
+    fn run_job(&self, method: &str) -> Value {
+        let handle = self.call(&[method]);
+        assert_eq!(handle["state"], "running", "{handle}");
+        let job = handle["job"].as_str().unwrap().to_owned();
+        self.done(&job)["result"].clone()
+    }
+
+    /// The status of job `job` once it is no longer running.
+    fn done(&self, job: &str) -> Value {
+        until("the job to finish", || {
+            let status = self.call(&["job.status", &format!("job={job}")]);
+            (status["state"] != "running").then_some(status)
+        })
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// A running `serve --headless` reading `config/config.toml`, killed on
+/// drop.
+struct Server(Child);
+
+impl Server {
+    fn start(scratch: &Scratch) -> Server {
+        Server::start_with(scratch, "/usr/bin:/bin", &[])
+    }
+
+    fn start_with(scratch: &Scratch, path: &str, env: &[(&str, &str)]) -> Server {
+        let config = scratch.path("config").join("config.toml");
+        let child = scratch
+            .codeless(
+                &[
+                    "serve",
+                    "--headless",
+                    "--session",
+                    SESSION,
+                    "--size",
+                    "100x30",
+                ],
+                path,
+                env,
+            )
+            .env("CODELESS_CONFIG", &config)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut server = Server(child);
+        let socket = scratch
+            .path("run")
+            .join("codeless")
+            .join(format!("{SESSION}.sock"));
+        until("the socket to accept connections", || {
+            assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+            Stream::connect(&socket).ok()
+        });
+        server
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn gated(scratch: &Scratch, gate: &Path) -> String {
+    scratch.program(
+        "word-count.sh",
+        &format!(
+            "while [ ! -e '{}' ]; do sleep 0.02; done; echo counted",
+            gate.display()
+        ),
+    )
+}
+
+#[test]
+fn a_declared_command_is_in_rpc_discover_with_a_description_naming_the_program() {
+    let scratch = Scratch::new();
+    let program = scratch.program("word-count.sh", "wc -w");
+    scratch.config(
+        "config.toml",
+        &format!("[commands.word_count]\nrun = \"{program}\"\n"),
+    );
+    let _server = Server::start(&scratch);
+    let methods = scratch.call(&["rpc.discover"])["methods"].clone();
+    let method = methods
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == "user.word_count")
+        .expect("user.word_count is discovered")
+        .clone();
+    assert!(
+        method["description"].as_str().unwrap().contains(&program),
+        "{method}"
+    );
+}
+
+#[test]
+fn ctl_returns_a_handle_at_once_and_job_status_follows_the_program() {
+    let scratch = Scratch::new();
+    let gate = scratch.path("gate");
+    let program = gated(&scratch, &gate);
+    scratch.config(
+        "config.toml",
+        &format!("[commands.word_count]\nrun = \"{program}\"\n"),
+    );
+    let _server = Server::start(&scratch);
+    let handle = scratch.call(&["user.word_count"]);
+    assert_eq!(handle["state"], "running", "{handle}");
+    let job = handle["job"].as_str().unwrap().to_owned();
+    let status = scratch.call(&["job.status", &format!("job={job}")]);
+    assert_eq!(status["state"], "running", "{status}");
+    let jobs = scratch.call(&["job.list"]);
+    let listed = jobs["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|j| j["job"] == job.as_str())
+        .cloned()
+        .unwrap();
+    assert_eq!(listed["command"], "user.word_count");
+
+    fs::write(&gate, "").unwrap();
+    let status = scratch.done(&job);
+    assert_eq!(status["state"], "done", "{status}");
+    assert_eq!(status["result"]["exit"], 0, "{status}");
+    assert_eq!(status["result"]["stdout"], "counted\n", "{status}");
+}
+
+#[test]
+fn omitting_mode_and_mode_async_give_the_same_command_both_run_as_jobs() {
+    let mut seen = Vec::new();
+    for mode in ["", "mode = \"async\"\n"] {
+        let scratch = Scratch::new();
+        let program = scratch.program("p", "echo ran");
+        scratch.config(
+            "config.toml",
+            &format!("[commands.x]\nrun = \"{program}\"\n{mode}"),
+        );
+        let _server = Server::start(&scratch);
+        let methods = scratch.call(&["rpc.discover"])["methods"].clone();
+        let method = methods
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["name"] == "user.x")
+            .cloned()
+            .unwrap();
+        // The program's path differs between the two directories.
+        let description = method["description"]
+            .as_str()
+            .unwrap()
+            .replace(&program, "P");
+        seen.push((description, method["x-params-schema"].clone()));
+        assert_eq!(scratch.run_job("user.x")["stdout"], "ran\n");
+    }
+    assert_eq!(seen[0], seen[1]);
+}
+
+#[test]
+fn a_missing_program_is_1004_at_dispatch_and_the_working_directory_is_not_searched() {
+    let scratch = Scratch::new();
+    // A program of that name in the session's working directory, and
+    // another on PATH.
+    scratch.program_in("work", "planted", "echo planted");
+    scratch.program("on_path", "echo found");
+    scratch.config(
+        "config.toml",
+        "[commands.missing_binary]\nrun = \"/no/such/program\"\n\
+         [commands.planted]\nrun = \"planted\"\n\
+         [commands.on_path]\nrun = \"on_path\"\n",
+    );
+    let path = format!("{}:/usr/bin:/bin", scratch.path("bin").display());
+    let _server = Server::start_with(&scratch, &path, &[]);
+    for method in ["user.missing_binary", "user.planted"] {
+        let output = scratch.ctl(&[method]);
+        assert_eq!(output.status.code(), Some(1), "{method}");
+        let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["code"], 1004, "{method}: {error}");
+        assert_eq!(error["data"]["kind"], "user.program_missing", "{error}");
+    }
+    assert_eq!(scratch.call(&["job.list"])["jobs"], json!([]));
+    assert_eq!(scratch.run_job("user.on_path")["stdout"], "found\n");
+}
+
+#[test]
+fn the_program_gets_no_codeless_socket_or_session_from_codeless_own_environment() {
+    let scratch = Scratch::new();
+    let program = scratch.program(
+        "p",
+        "printf '%s|%s' \"${CODELESS_SOCKET-unset}\" \"${CODELESS_SESSION-unset}\"",
+    );
+    scratch.config(
+        "config.toml",
+        &format!("[commands.env]\nrun = \"{program}\"\n"),
+    );
+    let _server = Server::start_with(&scratch, "/usr/bin:/bin", &[("CODELESS_SESSION", "outer")]);
+    assert_eq!(scratch.run_job("user.env")["stdout"], "unset|unset");
+}
+
+#[test]
+fn the_user_file_wins_over_base_and_config_reload_replaces_the_set() {
+    let scratch = Scratch::new();
+    let base = scratch.program("base-x", "echo base");
+    let user = scratch.program("user-x", "echo user");
+    let newer = scratch.program("newer-x", "echo newer");
+    scratch.config("base.toml", &format!("[commands.x]\nrun = \"{base}\"\n"));
+    scratch.config(
+        "config.toml",
+        &format!("[commands.x]\nrun = \"{user}\"\n[commands.removed]\nrun = \"{user}\"\n"),
+    );
+    let _server = Server::start(&scratch);
+    assert_eq!(scratch.user_methods(), ["user.removed", "user.x"]);
+    assert_eq!(scratch.run_job("user.x")["stdout"], "user\n");
+
+    scratch.config("config.toml", &format!("[commands.x]\nrun = \"{newer}\"\n"));
+    let reloaded = scratch.call(&["config.reload"]);
+    assert_eq!(reloaded["failures"], json!([]));
+    assert_eq!(scratch.run_job("user.x")["stdout"], "newer\n");
+    let output = scratch.ctl(&["user.removed"]);
+    assert_eq!(output.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["code"], -32601, "{error}");
+    assert_eq!(scratch.user_methods(), ["user.x"]);
+}

@@ -189,6 +189,29 @@ fn only_the_top_level_keys_table_is_reserved() {
 }
 
 #[test]
+fn the_commands_table_is_not_options_whatever_it_holds() {
+    let mut options = Options::builtin();
+    let issues = options.apply_toml(
+        "view.wrap = false\n[commands.word_count]\nrun = \"wc\"\nmode = \"async\"\n\
+         stdin = \"none\"\nstdout = \"status\"\ntimeout = \"2s\"\n[commands.Bad]\nx = 1\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
+    assert_eq!(issues, []);
+    assert_eq!(options.get("view.wrap").unwrap(), &json!(false));
+    for text in ["commands = 3\n", "[commands]\nx = \"y\"\n"] {
+        let issues = options.apply_toml(text, FileLayer::User, Path::new("c.toml"));
+        assert_eq!(issues, [], "{text}: the declarations' own check reports it");
+    }
+    let issues = options.apply_toml(
+        "[tui.commands]\nx = 1\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
+    assert_eq!(issues.len(), 1, "only the top-level table: {issues:?}");
+}
+
+#[test]
 fn keys_profile_is_an_option_defaulting_to_vi_that_takes_the_three_names() {
     let mut options = Options::builtin();
     assert_eq!(options.get("keys.profile").unwrap(), &json!("vi"));
