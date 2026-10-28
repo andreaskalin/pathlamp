@@ -7,6 +7,7 @@
 //! `codeless-platform`, the command to `codeless-core`.
 
 mod declare;
+pub mod output;
 
 pub use declare::{
     COMMANDS_TABLE, Declaration, Declarations, Issue, Mode, NAMESPACE, Stdin, Stdout, merge, parse,
