@@ -4,6 +4,8 @@ use codeless_command::Registry;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
+use crate::duration::parse_duration;
+
 /// The top-level table that holds the declarations.
 pub const COMMANDS_TABLE: &str = "commands";
 
@@ -266,8 +268,12 @@ fn declaration(
                     usable = false;
                 }
             },
-            "timeout" => match string {
-                Some(timeout) => declaration.timeout = Some(timeout.to_owned()),
+            "timeout" => match string.map(|s| (s, parse_duration(s))) {
+                Some((timeout, Ok(_))) => declaration.timeout = Some(timeout.to_owned()),
+                Some((_, Err(error))) => {
+                    issue(at, format!("`{COMMANDS_TABLE}.{name}.timeout`: {error}"));
+                    usable = false;
+                }
                 None => {
                     issue(at, wrong("a duration in a string, such as \"5s\""));
                     usable = false;
@@ -284,6 +290,16 @@ fn declaration(
     }
     if !has_run {
         issue(at, format!("`{COMMANDS_TABLE}.{name}` has no `run`"));
+        usable = false;
+    }
+    if declaration.mode == Mode::Filter && declaration.timeout.is_none() && usable {
+        issue(
+            at,
+            format!(
+                "`{COMMANDS_TABLE}.{name}` is a filter and has no `timeout`, which a \
+                 filter needs (a duration such as \"5s\")"
+            ),
+        );
         usable = false;
     }
     usable.then_some(declaration)
