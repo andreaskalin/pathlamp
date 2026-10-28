@@ -5,6 +5,10 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+/// How often [`Running::wait_timeout`] looks.
+const POLL: Duration = Duration::from_millis(5);
 
 /// Why [`start`] or [`run`] did not start the program.
 #[derive(Debug)]
@@ -146,17 +150,55 @@ impl Running {
 
     /// Waits at most `limit` for it to end; `true` when it has. The
     /// result is kept for [`wait`](Running::wait).
-    pub fn wait_timeout(&mut self, limit: std::time::Duration) -> io::Result<bool> {
-        let _ = limit;
-        todo!()
+    pub fn wait_timeout(&mut self, limit: Duration) -> io::Result<bool> {
+        let deadline = Instant::now() + limit;
+        loop {
+            if self.child.try_wait()?.is_some() {
+                return Ok(true);
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(false);
+            }
+            std::thread::sleep(left.min(POLL));
+        }
     }
 
     /// Ends it and everything it started in its process group: asks
     /// with a termination signal, and after `grace` insists. Returns
     /// once the program itself is gone.
-    pub fn kill_group(&mut self, grace: std::time::Duration) -> io::Result<()> {
-        let _ = grace;
-        todo!()
+    ///
+    /// The group is the program's own (see [`run`]), never codeless's.
+    pub fn kill_group(&mut self, grace: Duration) -> io::Result<()> {
+        #[cfg(unix)]
+        {
+            use crate::signals::{Signal, send_to_group};
+            let group = self.group.expect("a program run on a Unix leads a group");
+            // A group with no member left is not an error: the program
+            // ended by itself first.
+            let gone = |result: io::Result<()>| match result {
+                Err(error) if error.raw_os_error() == Some(libc::ESRCH) => Ok(()),
+                other => other,
+            };
+            gone(send_to_group(group, Signal::Term))?;
+            let ended = self.wait_timeout(grace)?;
+            // What the program started may outlive it, or ignore the
+            // request: the group is ended whether or not it is.
+            gone(send_to_group(group, Signal::Kill))?;
+            if !ended {
+                self.child.wait()?;
+            }
+            Ok(())
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = grace;
+            match self.child.kill() {
+                Err(error) if error.kind() == io::ErrorKind::InvalidInput => Ok(()),
+                other => other,
+            }?;
+            self.child.wait().map(drop)
+        }
     }
 
     /// Waits for it to end and for its streams to close.
