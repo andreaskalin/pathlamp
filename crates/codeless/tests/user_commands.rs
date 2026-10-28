@@ -354,3 +354,66 @@ fn the_user_file_wins_over_base_and_config_reload_replaces_the_set() {
     assert_eq!(error["code"], -32601, "{error}");
     assert_eq!(scratch.user_methods(), ["user.x"]);
 }
+
+/// Whether process `pid` is gone; a zombie runs nothing and counts.
+fn gone(pid: i32) -> bool {
+    for _ in 0..400 {
+        let state = Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid.to_string()])
+            .output()
+            .unwrap();
+        let state = text(&state.stdout);
+        if state.trim().is_empty() || state.trim().starts_with('Z') {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    false
+}
+
+#[test]
+fn ctl_wait_on_a_slow_filter_is_1005_user_timeout_within_a_second_and_leaves_no_process() {
+    let scratch = Scratch::new();
+    let pids = scratch.path("pids");
+    let program = scratch.program(
+        "slow",
+        &format!(
+            "sleep 2 & echo \"$$ $!\" > '{0}.tmp'; mv '{0}.tmp' '{0}'; wait",
+            pids.display()
+        ),
+    );
+    scratch.config(
+        "config.toml",
+        &format!(
+            "[commands.slow_filter]\nrun = \"{program}\"\nmode = \"filter\"\ntimeout = \"200ms\"\n"
+        ),
+    );
+    let _server = Server::start(&scratch);
+    let begun = Instant::now();
+    let output = scratch.ctl(&["user.slow_filter", "--wait"]);
+    let elapsed = begun.elapsed();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output.stderr));
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["code"], 1005, "{error}");
+    assert_eq!(error["data"]["kind"], "user.timeout", "{error}");
+    assert!(elapsed < Duration::from_secs(1), "took {elapsed:?}");
+    let pids = until("the pids", || fs::read_to_string(&pids).ok());
+    for pid in pids.split_whitespace() {
+        let pid: i32 = pid.parse().unwrap();
+        assert!(gone(pid), "process {pid} is still there");
+    }
+}
+
+#[test]
+fn ctl_wait_on_a_filter_that_finishes_in_time_prints_its_result() {
+    let scratch = Scratch::new();
+    let program = scratch.program("fast", "echo quick");
+    scratch.config(
+        "config.toml",
+        &format!("[commands.fast]\nrun = \"{program}\"\nmode = \"filter\"\ntimeout = \"1m\"\n"),
+    );
+    let _server = Server::start(&scratch);
+    let result = scratch.call(&["user.fast", "--wait"]);
+    assert_eq!(result["stdout"], "quick\n", "{result}");
+    assert_eq!(result["exit"], 0, "{result}");
+}

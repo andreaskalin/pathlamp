@@ -10,9 +10,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
+use std::{io, sync::mpsc, thread};
 
 use codeless_core::Session;
 use codeless_core::config_files::{ConfigSpec, load};
+use codeless_core::runtime::{Event, FrontEnd, Runtime};
 use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -405,4 +407,220 @@ fn a_reload_reports_a_bad_name_and_a_key_may_bind_a_command_added_by_it() {
 fn a_session_without_configuration_has_no_user_commands() {
     let mut session = Session::new();
     assert_eq!(user_methods(&mut session), [] as [&str; 0]);
+}
+
+// Filter mode, and the timeout.
+
+/// A script that records its own pid and the pid of a child it forked in
+/// `pids`, then waits for the child, which sleeps `seconds`.
+fn forking(config: &Config, seconds: u32) -> (String, PathBuf) {
+    let pids = config.path("pids");
+    let program = config.program(
+        "forking",
+        &format!(
+            "sleep {seconds} & echo \"$$ $!\" > '{0}.tmp'; mv '{0}.tmp' '{0}'; wait",
+            pids.display()
+        ),
+    );
+    (program, pids)
+}
+
+/// The pids `forking` wrote, once it has.
+fn pids_of(file: &std::path::Path) -> Vec<i32> {
+    let give_up = std::time::Instant::now() + TIMEOUT;
+    loop {
+        if let Ok(text) = fs::read_to_string(file) {
+            return text
+                .split_whitespace()
+                .map(|p| p.parse().unwrap())
+                .collect();
+        }
+        assert!(std::time::Instant::now() < give_up, "no pids in {file:?}");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Whether process `pid` is gone; a zombie runs nothing and counts.
+fn gone(pid: i32) -> bool {
+    for _ in 0..400 {
+        let state = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid.to_string()])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&state.stdout);
+        if state.trim().is_empty() || state.trim().starts_with('Z') {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    false
+}
+
+#[test]
+fn a_filter_that_outlives_its_timeout_is_killed_with_its_children_and_waiting_is_1005() {
+    let config = Config::new("filter-timeout");
+    let (program, pids) = forking(&config, 30);
+    config.write(
+        "config.toml",
+        &format!("[commands.slow]\nrun = \"{program}\"\nmode = \"filter\"\ntimeout = \"200ms\"\n"),
+    );
+    let mut session = config.session();
+    assert_eq!(session.config_issues(), []);
+    let handle = call(&mut session, "user.slow");
+    let job = handle["job"].as_str().unwrap().to_owned();
+    let error = session.wait_job(&job, Some(TIMEOUT)).unwrap_err();
+    assert_eq!(error.code(), 1005);
+    assert_eq!(error.kind(), "user.timeout");
+    assert_eq!(error.data("timeout"), Some(&json!("200ms")));
+    for pid in pids_of(&pids) {
+        assert!(gone(pid), "process {pid} is still there");
+    }
+    assert_eq!(job_status(&mut session, &job)["state"], "error");
+}
+
+#[test]
+fn a_filter_that_finishes_inside_its_timeout_returns_its_result() {
+    let config = Config::new("filter-ok");
+    let program = config.program("p", "echo fast");
+    config.write(
+        "config.toml",
+        &format!("[commands.fast]\nrun = \"{program}\"\nmode = \"filter\"\ntimeout = \"1m\"\n"),
+    );
+    let mut session = config.session();
+    assert_eq!(
+        run_job(&mut session, "user.fast"),
+        json!({"exit": 0, "stdout": "fast\n", "stderr": "", "truncated": false})
+    );
+}
+
+struct Blind;
+
+impl FrontEnd for Blind {
+    type Size = ();
+
+    fn resize(&mut self, _: &mut Session, _: ()) {}
+
+    fn dispatched(&mut self, _: &mut Session) -> bool {
+        false
+    }
+
+    fn present(&mut self, _: &mut Session, _: bool) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_loop_serves_another_command_while_a_filter_waits_on_its_gate_and_collects_it_after() {
+    let config = Config::new("filter-loop");
+    let gate = config.path("gate");
+    let program = config.program(
+        "gated",
+        &format!(
+            "while [ ! -e '{}' ]; do sleep 0.02; done; echo gated",
+            gate.display()
+        ),
+    );
+    config.write(
+        "config.toml",
+        &format!("[commands.gated]\nrun = \"{program}\"\nmode = \"filter\"\ntimeout = \"1m\"\n"),
+    );
+    let session = config.session();
+    let finished = session.registry().bus().subscribe("job.finished");
+    let (senders, sender) = mpsc::channel();
+    let looping = thread::spawn(move || {
+        let runtime = Runtime::new(session, Blind, ());
+        senders.send(runtime.sender()).unwrap();
+        runtime.run().unwrap();
+    });
+    let sender = sender.recv().unwrap();
+    let call = |method: &str| {
+        let (reply, result) = mpsc::channel();
+        sender
+            .send(Event::Command {
+                method: method.into(),
+                params: json!({}),
+                reply: Some(reply),
+            })
+            .unwrap();
+        result.recv_timeout(TIMEOUT).unwrap()
+    };
+    let handle = call("user.gated").unwrap();
+    assert_eq!(handle["state"], "running");
+    // The program is blocked on the gate, yet the loop answers.
+    assert_eq!(call("rpc.ping"), Ok(json!({})));
+    assert!(finished.try_recv().is_err());
+    fs::write(&gate, "").unwrap();
+    let event = finished.recv_timeout(TIMEOUT).unwrap();
+    assert_eq!(event.data["state"], "done");
+    let status = call("job.list").unwrap();
+    assert_eq!(status["jobs"][0]["state"], "done");
+    call("session.close").unwrap();
+    looping.join().unwrap();
+}
+
+#[test]
+fn job_cancel_on_a_running_filter_kills_the_program_and_waiting_is_1005_cancelled() {
+    let config = Config::new("filter-cancel");
+    let (program, pids) = forking(&config, 30);
+    config.write(
+        "config.toml",
+        &format!("[commands.slow]\nrun = \"{program}\"\nmode = \"filter\"\ntimeout = \"1m\"\n"),
+    );
+    let mut session = config.session();
+    let job = call(&mut session, "user.slow")["job"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let pids = pids_of(&pids);
+    let status = session.dispatch("job.cancel", json!({"job": job})).unwrap();
+    assert_eq!(status["state"], "cancelled");
+    let error = session.wait_job(&job, Some(TIMEOUT)).unwrap_err();
+    assert_eq!(error.code(), 1005);
+    assert_eq!(error.kind(), "job.cancelled");
+    for pid in pids {
+        assert!(gone(pid), "process {pid} is still there");
+    }
+}
+
+#[test]
+fn a_timeout_on_an_async_command_kills_it_the_same_way() {
+    let config = Config::new("async-timeout");
+    let (program, pids) = forking(&config, 30);
+    config.write(
+        "config.toml",
+        &format!("[commands.slow]\nrun = \"{program}\"\ntimeout = \"200ms\"\n"),
+    );
+    let mut session = config.session();
+    assert_eq!(session.config_issues(), []);
+    let job = call(&mut session, "user.slow")["job"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let error = session.wait_job(&job, Some(TIMEOUT)).unwrap_err();
+    assert_eq!(error.code(), 1005);
+    assert_eq!(error.kind(), "user.timeout");
+    for pid in pids_of(&pids) {
+        assert!(gone(pid), "process {pid} is still there");
+    }
+}
+
+#[test]
+fn a_filter_without_a_timeout_or_with_a_bad_one_is_an_issue_and_not_registered() {
+    let config = Config::new("filter-issues");
+    let program = config.program("p", "true");
+    let file = config.write(
+        "config.toml",
+        &format!(
+            "[commands.none]\nrun = \"{program}\"\nmode = \"filter\"\n\
+             [commands.spaced]\nrun = \"{program}\"\nmode = \"filter\"\ntimeout = \"2 s\"\n\
+             [commands.hours]\nrun = \"{program}\"\nmode = \"filter\"\ntimeout = \"2h\"\n\
+             [commands.fine]\nrun = \"{program}\"\nmode = \"filter\"\ntimeout = \"2s\"\n"
+        ),
+    );
+    let mut session = config.session();
+    let issues = session.config_issues().to_vec();
+    let lines: Vec<_> = issues.iter().map(|i| i.line).collect();
+    assert_eq!(lines, [Some(1), Some(7), Some(11)], "{issues:?}");
+    assert!(issues.iter().all(|i| i.file == file));
+    assert_eq!(user_methods(&mut session), ["user.fine"]);
 }
