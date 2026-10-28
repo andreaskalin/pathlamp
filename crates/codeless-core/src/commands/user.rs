@@ -10,9 +10,10 @@
 //! the discovery document is built again each time.
 
 use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use codeless_ext::{Declaration, Mode, merge, parse};
+use codeless_ext::{Declaration, Mode, merge, parse, parse_duration};
 use codeless_platform::spawn::{self, Output, RunSpec};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -21,6 +22,14 @@ use super::fs::home_dir;
 use super::{refresh_discovery, user_context, user_output};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::jobs::{Handle, Jobs};
+
+/// How long a worker waits for its program before it looks at the
+/// cancellation flag and the clock again.
+const SLICE: Duration = Duration::from_millis(50);
+
+/// How long a program has to end after it is asked to, before it is
+/// made to.
+const KILL_GRACE: Duration = Duration::from_millis(500);
 
 /// The declarations in effect, by command name (`user.<name>`).
 #[derive(Default)]
@@ -118,8 +127,8 @@ fn invoke(ctx: &mut Context<'_, UserCommands>, name: &str) -> Result<Handle, Err
         .cloned()
         .ok_or_else(|| Error::unknown_method(name))?;
     match declaration.mode {
-        Mode::Async => start(ctx, &declaration),
-        Mode::Filter | Mode::Foreground => Err(Error::unavailable(
+        Mode::Async | Mode::Filter => start(ctx, &declaration),
+        Mode::Foreground => Err(Error::unavailable(
             "user.mode_unsupported",
             format!(
                 "`{name}`: mode `{}` is not supported yet",
@@ -156,18 +165,53 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
         limit: user_output::STREAM_LIMIT,
     })
     .map_err(|error| missing(&name, program, format!("`{name}`: {error}")))?;
+    let timeout = declaration
+        .timeout
+        .as_deref()
+        .map(|written| {
+            parse_duration(written)
+                .map(|limit| (written.to_owned(), limit))
+                .map_err(|error| Error::internal("user.bad_timeout", error.to_string()))
+        })
+        .transpose()?;
     let jobs = ctx
         .other_state::<Jobs>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
+    let command = name.clone();
     Ok(jobs.spawn(
         &name,
-        Box::new(move |_| {
-            let finished = running.wait().map_err(|error| {
+        Box::new(move |worker| {
+            let deadline = timeout.as_ref().map(|(_, limit)| Instant::now() + *limit);
+            let mut running = running;
+            let wait_failed = |error: std::io::Error| {
                 Error::internal(
                     "user.wait_failed",
                     format!("waiting for the program: {error}"),
                 )
-            })?;
+            };
+            loop {
+                // The program is ended with everything it started when the
+                // job is cancelled or its time is up; a slice at a time, so
+                // that neither waits for the program.
+                let overdue = deadline.is_some_and(|d| Instant::now() >= d);
+                if worker.is_cancelled() || overdue {
+                    running.kill_group(KILL_GRACE).map_err(wait_failed)?;
+                    return Err(match timeout {
+                        Some((written, _)) if overdue => Error::cancelled(
+                            "user.timeout",
+                            format!("`{command}` did not finish within its timeout of {written}"),
+                        )
+                        .with_data("timeout", written.into()),
+                        _ => {
+                            Error::cancelled("job.cancelled", format!("`{command}` was cancelled"))
+                        }
+                    });
+                }
+                if running.wait_timeout(SLICE).map_err(wait_failed)? {
+                    break;
+                }
+            }
+            let finished = running.wait().map_err(wait_failed)?;
             Ok(user_output::result(finished))
         }),
     ))

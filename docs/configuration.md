@@ -1160,10 +1160,10 @@ read cannot declare a command.
 | Field | Value |
 |---|---|
 | `run` | required. The program and its fixed arguments, split on whitespace: no shell, no quoting, nothing substituted. `~/` is your home directory, an absolute path is taken as written, and a bare name is looked up on `PATH`, never in the working directory or the project; a relative path such as `bin/tool` is never run. The program is looked up each time the command runs |
-| `mode` | `async` (the default), `filter` or `foreground`. Only `async` runs yet: the command returns a job at once and the program runs on its own. The other two are accepted in the file and refused when run, with error 1004 (`user.mode_unsupported`) |
+| `mode` | `async` (the default), `filter` or `foreground`. `async` and `filter` run as a job: the command returns a handle at once and the program runs on a worker, so codeless keeps drawing and taking keys. A `filter` is the same job with a required `timeout`; a caller that wants the result waits with `--wait` (`codeless ctl`, `codeless run`). `foreground` is accepted in the file and refused when run, with error 1004 (`user.mode_unsupported`) |
 | `stdin` | `selection`, `document` or `none`. The program's standard input is closed for now, whatever this says; it never reads the terminal |
 | `stdout` | `commands`, `status` or `ignore` (the default). Not acted on yet: the output comes back in the job's result |
-| `timeout` | a duration in a string, such as `"5s"`. Not acted on yet |
+| `timeout` | a duration in a string: a whole number above zero and a unit, `ms`, `s` or `m`, with no space (`"200ms"`, `"5s"`, `"1m"`). Required for `filter`; for the other modes optional, and without it the program may run as long as it likes. When it passes, the program and everything it started are ended (asked to stop, and after half a second made to), and the job fails with error 1005 (`user.timeout`, `data.timeout` the value written). `job.cancel` ends the program the same way. A `filter` without a `timeout`, or any `timeout` that is not in this format, is reported with its file and line and not registered |
 
 `codeless ctl user.word_count` returns a job handle,
 `{"job":"j3","state":"running"}`. `job.status`, `job.wait`, `job.list`
