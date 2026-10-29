@@ -218,5 +218,5 @@ Split out of filter-and-foreground; see filter-mode.
   failing target, a watch test, so the orchestrator ran its packages
   ten times by hand on CPU 0 with `--no-fail-fast`: nine runs clean but
   the watch targets, one with a tui file-finder test that fails on
-  `main` too (backlog). The full `cargo xtask stress` is owed once the
-  watches are free.
+  `main` too (backlog). On the evening of 2026-10-29, with the watches
+  free, `cargo xtask stress` on `main` (bb30596): 10 of 10.

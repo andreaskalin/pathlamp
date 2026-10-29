@@ -110,7 +110,7 @@ not claimed.
 - [x] `.gitlab-ci.yml`'s two check jobs differ only in the target, the
       feature and the `musl-tools` install line; a test in
       `xtask/src/container.rs` checks it on the file as committed.
-- [ ] `cargo xtask ci --features tree-sitter` on glibc passes locally
+- [x] `cargo xtask ci --features tree-sitter` on glibc passes locally
       (the feature's tests run there too when asked), and `--features`
       reaches `clippy`, `test`, `stress`, `bench` and `size`.
 
@@ -150,8 +150,9 @@ not claimed.
   uses the tree-sitter source until tree-sitter-symbols. To tick: after
   tree-sitter-symbols, with the watches free, run the container job
   whole and the outline on its binary, and record the job's duration.
-  The fourth criterion (`ci --features tree-sitter` on glibc, locally)
-  is open for the same reason: not run whole on the host.
+  The fourth criterion was met on 2026-10-29 evening: `cargo xtask ci
+  --features tree-sitter` green on `main` (bb30596) once the watches
+  were free.
 * **Verified by the orchestrator:** red 3 of 3, fmt, clippy with
   default and all features, deny, `cargo xtask no-c`, xtask's tests;
   the suite green but the six file-watch targets.
