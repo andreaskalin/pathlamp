@@ -73,6 +73,7 @@ fn ci_on_clean_workspace_passes_and_names_every_sub_task() {
         "clippy",
         "test",
         "deny",
+        "no-c",
         "third-party",
         "publish-metadata",
         "scripts",

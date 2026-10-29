@@ -23,12 +23,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
-const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|publish-metadata|scripts|ci> \
-     [--target <triple>] [--root <dir>] [--deny-checks <check,...>] \
+const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|no-c|third-party|publish-metadata|scripts|ci> \
+     [--target <triple>] [--features <name,...>] [--root <dir>] [--deny-checks <check,...>] \
      [--bin <codeless>] [--script-timeout <secs>]\n       \
-     xtask stress [--runs <N>] [--packages <name,...>] [--root <dir>]\n       \
-     xtask bench [--target <triple>] [--root <dir>]\n       \
-     xtask size [--target <triple>] [--root <dir>]\n       \
+     xtask stress [--runs <N>] [--packages <name,...>] [--features <name,...>] [--root <dir>]\n       \
+     xtask bench [--target <triple>] [--features <name,...>] [--root <dir>]\n       \
+     xtask size [--target <triple>] [--features <name,...>] [--root <dir>]\n       \
      xtask mux-smoke [--any-version] [--target <triple>] [--root <dir>]\n       \
      xtask gen-large --bytes <N> [--kind <text|markdown|rust>] [--out <path>]\n       \
      xtask red <range> [--allow-none]\n       \
@@ -49,11 +49,12 @@ const STRESS_PACKAGES: [&str; 7] = [
 ];
 
 /// Sub-tasks in the order `ci` runs them.
-const CI_ORDER: [&str; 7] = [
+const CI_ORDER: [&str; 8] = [
     "fmt",
     "clippy",
     "test",
     "deny",
+    "no-c",
     "third-party",
     "publish-metadata",
     "scripts",
@@ -108,9 +109,8 @@ fn main() -> ExitCode {
         "bench" => bench(&options),
         "size" => size(&options),
         "mux-smoke" => mux::run(&options).then_some(()).ok_or_else(|| task.clone()),
-        "fmt" | "clippy" | "test" | "deny" | "third-party" | "publish-metadata" | "scripts" => {
-            run_named(&task, &options)
-        }
+        "fmt" | "clippy" | "test" | "deny" | "no-c" | "third-party" | "publish-metadata"
+        | "scripts" => run_named(&task, &options),
         _ => {
             eprintln!("unknown sub-command `{task}`\n{USAGE}");
             return ExitCode::FAILURE;
@@ -152,6 +152,11 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
             }
             "--bin" => options.bin = Some(PathBuf::from(args.next()?)),
             "--any-version" => options.any_version = true,
+            "--features" => {
+                options
+                    .features
+                    .extend(args.next()?.split(',').map(String::from));
+            }
             "--script-timeout" => {
                 options.script_timeout = Duration::from_secs(args.next()?.parse().ok()?);
             }
@@ -185,6 +190,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
                 && cargo(options, &["test", "--workspace"], true)
         }
         "deny" => deny(options),
+        "no-c" => no_c(options),
         "third-party" => third_party(options),
         "publish-metadata" => publish_metadata(options),
         _ => scripts::run(options),
@@ -194,13 +200,28 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
 
 /// The `--features` argument pair for `options`, with `extra` first
 /// where one is given; empty when there is no feature.
-fn feature_args(_options: &Options, _extra: Option<&str>) -> Vec<String> {
-    Vec::new()
+fn feature_args(options: &Options, extra: Option<&str>) -> Vec<String> {
+    let mut features: Vec<&str> = extra.into_iter().collect();
+    for feature in &options.features {
+        if !features.contains(&feature.as_str()) {
+            features.push(feature);
+        }
+    }
+    if features.is_empty() {
+        Vec::new()
+    } else {
+        vec!["--features".into(), features.join(",")]
+    }
 }
 
 /// What `ci` says in place of the no-C check when it is skipped.
-fn no_c_note(_options: &Options) -> Option<String> {
-    None
+fn no_c_note(options: &Options) -> Option<String> {
+    (!options.features.is_empty()).then(|| {
+        format!(
+            "xtask: no-c: skipped, the build has the features {}: the grammars compile C by design",
+            options.features.join(",")
+        )
+    })
 }
 
 /// Runs cargo in the workspace root. The target flag goes before any `--`.
@@ -232,6 +253,21 @@ fn deny(options: &Options) -> bool {
     cargo(options, &args, false)
 }
 
+/// The no-C check, which a build with features skips.
+fn no_c(options: &Options) -> bool {
+    if let Some(note) = no_c_note(options) {
+        println!("{note}");
+        return true;
+    }
+    match no_c::check_default(&options.root) {
+        Ok(()) => true,
+        Err(problems) => {
+            eprintln!("{problems}");
+            false
+        }
+    }
+}
+
 fn third_party(options: &Options) -> bool {
     match licences::check_third_party(&options.root) {
         Ok(()) => true,
@@ -253,8 +289,16 @@ fn publish_metadata(options: &Options) -> bool {
 }
 
 /// The arguments of the `cargo test` that `stress` builds and runs.
-fn stress_test_args(_options: &Options) -> Vec<String> {
-    Vec::new()
+fn stress_test_args(options: &Options) -> Vec<String> {
+    let mut args = vec!["test".to_string(), "-q".into()];
+    for package in &options.packages {
+        args.extend(["-p".to_string(), package.clone()]);
+    }
+    args.extend(feature_args(options, None));
+    if let Some(target) = &options.target {
+        args.extend(["--target".to_string(), target.clone()]);
+    }
+    args
 }
 
 /// Builds the tests of the stress packages once, then runs them
@@ -262,12 +306,10 @@ fn stress_test_args(_options: &Options) -> Vec<String> {
 /// Every run must pass.
 fn stress(options: &Options) -> Result<(), String> {
     println!("xtask: stress");
-    let mut test = vec!["test", "-q"];
-    for package in &options.packages {
-        test.extend(["-p", package.as_str()]);
-    }
-    let build = [test.as_slice(), &["--no-run"]].concat();
-    if !cargo(options, &build, true) {
+    let test = stress_test_args(options);
+    let mut build = Command::new(cargo_program());
+    build.current_dir(&options.root).args(&test).arg("--no-run");
+    if !succeeded(&mut build) {
         return Err("stress".into());
     }
     let pinned = succeeded(
@@ -285,9 +327,6 @@ fn stress(options: &Options) -> Result<(), String> {
             Command::new(cargo_program())
         };
         command.current_dir(&options.root).args(&test);
-        if let Some(target) = &options.target {
-            command.args(["--target", target]);
-        }
         if succeeded(&mut command) {
             passed += 1;
         }
@@ -404,6 +443,7 @@ fn bench_command(step: &BenchStep, options: &Options) -> Command {
     if step.release {
         command.arg("--release");
     }
+    command.args(feature_args(options, None));
     if let Some(target) = &options.target {
         command.args(["--target", target]);
     }
@@ -459,9 +499,7 @@ fn size_command(options: &Options, features: Option<&str>) -> Command {
         "--bin",
         "codeless",
     ]);
-    if let Some(features) = features {
-        command.args(["--features", features]);
-    }
+    command.args(feature_args(options, features));
     if let Some(target) = &options.target {
         command.args(["--target", target]);
     }
