@@ -1286,8 +1286,8 @@ reported and not loaded.
 
 **A hook does not run for what it caused.** The events published while
 a `commands` hook's lines run, and the events of the hook's own job
-(`job.finished`, `user.finished`), are caused by that hook and by
-whatever caused it. A hook never runs for an event it caused, directly
+and of every job its lines start (`job.finished`, `user.finished`), are
+caused by that hook and by whatever caused it. A hook never runs for an event it caused, directly
 or through other hooks; another hook does. So a hook on `doc.opened`
 whose lines open a document does not run again for that open, and a
 hook on `job.finished` does not run again when its own job finishes.

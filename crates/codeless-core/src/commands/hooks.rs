@@ -12,8 +12,8 @@
 //! **The guard.** Each event carries the hooks it was caused by. An
 //! event published while a hook's `commands` follow-up runs is caused
 //! by that hook and by whatever caused the hook; so is every event of a
-//! job a hook started (its `data.job`: `job.finished`, `user.finished`,
-//! progress). A hook never
+//! job a hook started, or that the follow-up's lines started (its
+//! `data.job`: `job.finished`, `user.finished`, progress). A hook never
 //! runs for an event it caused, so a hook on `doc.opened` that opens a
 //! document, or one on `job.finished`, does not run again for its own
 //! action; other hooks do. An event a worker thread publishes while a
@@ -35,7 +35,7 @@ use serde_json::Value;
 
 use super::user::run_declaration;
 use crate::config_files::{ConfigIssue, ConfigLoad};
-use crate::jobs::FollowUp;
+use crate::jobs::{FollowUp, Jobs, id};
 
 /// The hooks in effect, and what running them keeps.
 pub(crate) struct Hooks {
@@ -177,15 +177,40 @@ pub(crate) fn run(registry: &mut Registry) {
     }
 }
 
-/// `follow`, with the events published while it runs attributed to
-/// `chain`.
+/// `follow`, with what it causes attributed to `chain`: the events
+/// published while it runs, and the jobs it starts.
 fn attributed(follow: FollowUp, chain: Causes) -> FollowUp {
     Box::new(move |registry: &mut Registry, result: Value| {
         take_in(registry, &Causes::new());
+        let before = newest_job(registry);
         let result = follow(registry, result);
         take_in(registry, &chain);
+        let started: Vec<u64> = registry
+            .state::<Jobs>()
+            .map(|jobs| {
+                jobs.table()
+                    .list()
+                    .map(|(number, ..)| number)
+                    .filter(|number| before.is_none_or(|before| *number > before))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let hooks = slot(registry);
+        for number in started {
+            hooks.guard.started(&id(number), chain.clone());
+        }
         result
     })
+}
+
+/// The number of the newest job, if there is any.
+fn newest_job(registry: &Registry) -> Option<u64> {
+    registry
+        .state::<Jobs>()?
+        .table()
+        .list()
+        .map(|(number, ..)| number)
+        .max()
 }
 
 /// Takes the events published since the last call into `pending`, each
