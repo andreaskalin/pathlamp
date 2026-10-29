@@ -222,6 +222,27 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-29 (Thursday, later).** Merged and ticked: ext 1
+foreground-mode, hooks and status-line, so all seven ext 1 stories
+are in (29 of 29 points); code 5 grammar-feature (6 pts). Merged
+**unticked**: code 5 ci-with-grammars, whose container run and local
+`ci --features tree-sitter` wait for tree-sitter-symbols and free
+inotify watches. All day the file-watch tests failed for inotify
+watches held by the codegraph server of Andreas's
+`ivr-validation-tool-3` session (asked whether to stop it; no answer
+yet). That also owes: a full `cargo xtask stress` on main
+(foreground-mode got ten runs by hand with `--no-fail-fast`), ext 1's
+milestone-end `cargo mutants` (the baseline would fail on the watch
+tests) and ext 1's demo with Andreas. New backlog items: a flaky
+file-finder test (7 of 10 on main, one CPU), socket variables for
+every program, the hooks' event list. **Waiting on Andreas:** (1) Rust
+`impl` blocks: label `impl Point`, methods under it, out of
+`sym.definition` [recommended]; blocks tree-sitter-symbols. (2) a
+hook whose program is missing: one configuration warning
+[recommended]. (3) the codegraph server. **Next:** tree-sitter-symbols
+(opus) after (1); then query-overrides; ext 1's mutants and demo when
+the watches are free.
+
 **2026-10-29 (Thursday).** ext 1 context-passing merged and ticked
 (red 3 of 3, fmt, clippy, deny; the suite green but the four
 file-watch targets: a codegraph server of another Claude session,
