@@ -76,12 +76,6 @@ fn tags(config: &TagsConfiguration, text: &str) -> Option<Vec<Found>> {
     let mut found: Vec<Found> = tags
         .filter_map(Result::ok)
         .filter_map(|tag| {
-            let role = if tag.is_definition {
-                SymbolRole::Definition
-            } else {
-                SymbolRole::Reference
-            };
-            let kind = kind(config.syntax_type_name(tag.syntax_type_id), role)?;
             let range = tag.name_range;
             let inside = |r: &Range<usize>| {
                 r.start <= r.end
@@ -89,9 +83,17 @@ fn tags(config: &TagsConfiguration, text: &str) -> Option<Vec<Found>> {
                     && text.is_char_boundary(r.start)
                     && text.is_char_boundary(r.end)
             };
+            // First: an `@ignore`d name can come out of the crate as a
+            // tag with no range and no syntax type.
             if range.is_empty() || !inside(&range) || !inside(&tag.range) {
                 return None;
             }
+            let role = if tag.is_definition {
+                SymbolRole::Definition
+            } else {
+                SymbolRole::Reference
+            };
+            let kind = kind(config.syntax_type_name(tag.syntax_type_id), role)?;
             // A query may tag a part beside the name (a call's
             // arguments): the extent covers both.
             let extent = tag.range.start.min(range.start)..tag.range.end.max(range.end);
