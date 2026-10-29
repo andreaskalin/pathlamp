@@ -70,6 +70,9 @@ impl Session {
             .issues
     }
 
+    /// Tells the session the control socket it is served on.
+    pub fn set_socket(&mut self, _path: PathBuf, _name: String) {}
+
     /// Runs one command; see [`Registry::dispatch`].
     pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {
         let result = self.registry.dispatch(method, params);

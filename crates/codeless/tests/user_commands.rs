@@ -315,7 +315,7 @@ fn a_missing_program_is_1004_at_dispatch_and_the_working_directory_is_not_search
 }
 
 #[test]
-fn the_program_gets_no_codeless_socket_or_session_from_codeless_own_environment() {
+fn the_program_gets_the_sessions_own_socket_and_name_not_those_of_codeless_own_environment() {
     let scratch = Scratch::new();
     let program = scratch.program(
         "p",
@@ -326,7 +326,11 @@ fn the_program_gets_no_codeless_socket_or_session_from_codeless_own_environment(
         &format!("[commands.env]\nrun = \"{program}\"\n"),
     );
     let _server = Server::start_with(&scratch, "/usr/bin:/bin", &[("CODELESS_SESSION", "outer")]);
-    assert_eq!(scratch.run_job("user.env")["stdout"], "unset|unset");
+    let socket = scratch.path("run").join("codeless").join("u1.sock");
+    assert_eq!(
+        scratch.run_job("user.env")["stdout"],
+        format!("{}|u1", socket.display())
+    );
 }
 
 #[test]
