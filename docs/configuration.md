@@ -1218,6 +1218,18 @@ What the standard output does, once the program has ended:
   run: the result gains `status`, its first 4 KiB.
 * `stdout = "ignore"`: nothing is done with it.
 
+**What a finished command says in the status line.** The viewer reads
+`user.finished` and shows, in the status line's message slot, what a
+user command or a hook (named `hook:<event>`) came to: the `status`
+text; for a non-zero exit, `user.<name>: exit <n>` and the first line
+of stderr; for a `commands` result with failed lines, `user.<name>: <k>
+lines failed:` and the first failure's message; for a timeout,
+`user.<name>: timed out`. Stderr of a program that exited 0 is shown
+alone, ahead of a `status`. Only the first line is shown, with control
+and bidirectional characters replaced, cut to the room like every
+message; the next key's command clears it. A result with nothing to say
+leaves the message as it was.
+
 **Output can steer codeless.** A `commands` script that prints text
 from the document or the selection into a line
 (`echo "nav.goto path=$selected"`) lets that text choose what runs;

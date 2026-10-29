@@ -16,6 +16,8 @@
 //!   lays it out again when they are found.
 //! * `reload`: tells in the status line that a document was reloaded, and
 //!   how the place was found.
+//! * `user_output`: tells in the status line what a finished user command
+//!   or hook said.
 //! * `link`: link focus, `view.goto target=link` and `view.follow`.
 //! * `hints`: link hints, `hints.show`, `hints.type` and `hints.cancel`.
 //! * `external`: the external URL policy, what following a link to an
@@ -83,6 +85,7 @@ mod status;
 mod style;
 mod toc;
 mod tokens;
+mod user_output;
 pub mod view;
 mod window;
 mod wrap;

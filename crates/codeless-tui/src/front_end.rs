@@ -32,6 +32,8 @@
 //! * A markdown document shown is asked for its implicit links once
 //!   per revision, and laid out again, keeping the view, in the turn
 //!   that collects the detection job ([`crate::implicit`]).
+//! * What a finished user command or hook said is told in the status
+//!   line ([`crate::user_output`]).
 //! * A reload of the document shown is told in the status line
 //!   ([`crate::reload`]), and so is how a project search goes
 //!   ([`crate::results`]).
@@ -131,6 +133,7 @@ impl FrontEnd for Client {
         view::follow_config(session);
         crate::implicit::refresh(session);
         crate::reload::refresh(session);
+        crate::user_output::refresh(session);
         crate::tokens::refresh(session, self.coloured());
         crate::toc::refresh(session);
         crate::indexing::refresh(session);
@@ -288,6 +291,7 @@ impl Viewing for EventLoop {
         crate::toc::subscribe(self.session_mut());
         crate::implicit::subscribe(self.session_mut());
         crate::reload::subscribe(self.session_mut());
+        crate::user_output::subscribe(self.session_mut());
         crate::implicit::refresh(self.session_mut());
         let coloured = self.front_end().coloured();
         crate::tokens::refresh(self.session_mut(), coloured);

@@ -763,6 +763,8 @@ pub struct ViewState {
     pub(crate) implicit: crate::implicit::Implicit,
     /// The reloads to tell ([`crate::reload`]).
     pub(crate) reload: crate::reload::Reload,
+    /// What finished user commands and hooks said ([`crate::user_output`]).
+    pub(crate) user_output: crate::user_output::UserOutput,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -805,6 +807,7 @@ impl Default for ViewState {
             indexing: crate::indexing::Indexing::default(),
             implicit: crate::implicit::Implicit::default(),
             reload: crate::reload::Reload::default(),
+            user_output: crate::user_output::UserOutput::default(),
         }
     }
 }

@@ -53,20 +53,20 @@ without this story (question 12 of the milestone).
 
 ## Acceptance criteria
 
-- [ ] After a `stdout = "status"` fixture command finishes in a session
+- [x] After a `stdout = "status"` fixture command finishes in a session
       with a virtual client, `view.render`'s status row shows its
       trimmed stdout (`128 words`), and a following key's successful
       command clears it.
-- [ ] A fixture that exits 1 with a line on stderr shows `user.<name>:
+- [x] A fixture that exits 1 with a line on stderr shows `user.<name>:
       exit 1: <stderr line>`; a fixture that exits 0 with stderr shows
       the stderr line alone.
-- [ ] A `commands`-mode fixture with one failed line shows
+- [x] A `commands`-mode fixture with one failed line shows
       `user.<name>: 1 line failed: <message>`; one with no failures
       shows nothing new.
-- [ ] A status text holding an escape sequence and a bidi control is
+- [x] A status text holding an escape sequence and a bidi control is
       shown with those characters replaced, never written raw to the
       screen (the rendered row holds no control character).
-- [ ] A timed-out `filter` fixture shows `user.<name>: timed out`.
+- [x] A timed-out `filter` fixture shows `user.<name>: timed out`.
 
 ## Execution notes
 
@@ -74,3 +74,25 @@ without this story (question 12 of the milestone).
 * **Commands:** none new.
 * **Depends on:** output-handling.
 * **Model:** sonnet.
+
+## As built (2026-10-29)
+
+* `crates/codeless-tui/src/user_output.rs`, after `reload.rs`'s pattern:
+  the client subscribes to `user.finished` once and, after each
+  dispatch (`FrontEnd::dispatched`), takes the last event with something
+  to say; a pure `message(&Value)` makes the text. The text is cut to
+  its first line and goes through `ViewState::set_message`, so
+  `status::clean` replaces control and bidi characters, and the status
+  line cleans and cuts it again.
+* **What is said**, in this order: a timeout (`user.timeout`)
+  `<command>: timed out`; a nonzero exit `<command>: exit <n>[: <first
+  stderr line>]`; a signal `<command>: ended by a signal`; failed
+  `commands` lines `<command>: <k> line(s) failed: <first message>`;
+  exit 0 with stderr, that line alone (so stderr hides a `status`:
+  "stderr is never ignored"); else the `status`. Other errors,
+  cancellation and an empty result leave the message as it was.
+* **Hooks** are told the same way, by the job's command:
+  `hook:doc.opened: exit 2: …`.
+* **Verified by the orchestrator:** red 1 of 1, fmt, clippy, deny; the
+  suite green but the six file-watch targets (inotify held by another
+  project's codegraph server).
