@@ -37,7 +37,18 @@ pub struct Facts<'a> {
 }
 
 /// Every context variable with its value, `None` for one to be left
-/// unset; in the order of [`VARIABLES`].
-pub fn environment(_facts: &Facts<'_>) -> Vec<(&'static str, Option<String>)> {
-    VARIABLES.iter().map(|name| (*name, None)).collect()
+/// unset; in the order of [`VARIABLES`]. A fact that is empty counts as
+/// missing.
+pub fn environment(facts: &Facts<'_>) -> Vec<(&'static str, Option<String>)> {
+    let text = |fact: Option<&str>| fact.filter(|text| !text.is_empty()).map(str::to_owned);
+    let values = [
+        text(facts.socket.map(|socket| socket.path)),
+        text(facts.socket.map(|socket| socket.name)),
+        text(facts.file),
+        facts.position.map(|(line, _)| line.to_string()),
+        facts.position.map(|(_, col)| col.to_string()),
+        text(facts.language),
+        text(facts.root),
+    ];
+    VARIABLES.into_iter().zip(values).collect()
 }
