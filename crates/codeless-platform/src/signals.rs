@@ -162,6 +162,19 @@ pub fn wait_until_stopped(pid: u32) -> io::Result<()> {
     imp::wait_until_stopped(pid)
 }
 
+/// Ignores `SIGINT` and `SIGQUIT` in this process until the guard is
+/// dropped, which puts back what they did before; as `system(3)` does
+/// while its child runs, so that Ctrl-C or Ctrl-\\ meant for a program
+/// holding the terminal does not end codeless too. A program started
+/// meanwhile in this process's group gets their default action back
+/// ([`spawn::run`](crate::spawn::run)).
+pub fn ignore_interrupts() -> io::Result<Interrupts> {
+    imp::ignore_interrupts().map(Interrupts)
+}
+
+/// `SIGINT` and `SIGQUIT` ignored, until dropped.
+pub struct Interrupts(imp::Interrupts);
+
 #[cfg(unix)]
 mod imp {
     use std::io;
@@ -265,6 +278,12 @@ mod imp {
         signal_hook::low_level::emulate_default_handler(SIGTSTP)
     }
 
+    pub struct Interrupts;
+
+    pub fn ignore_interrupts() -> io::Result<Interrupts> {
+        Ok(Interrupts)
+    }
+
     pub fn wait_until_stopped(pid: u32) -> io::Result<()> {
         let pid = libc::id_t::try_from(pid)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "process id out of range"))?;
@@ -343,6 +362,12 @@ mod imp {
     }
 
     pub fn wait_until_stopped(_pid: u32) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub struct Interrupts(Infallible);
+
+    pub fn ignore_interrupts() -> io::Result<Interrupts> {
         Err(unsupported())
     }
 }

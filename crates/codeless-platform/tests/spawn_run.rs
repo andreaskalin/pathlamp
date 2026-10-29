@@ -52,6 +52,7 @@ fn spec(program: &Path, input: Input) -> RunSpec {
         stdout: Output::Capture,
         stderr: Output::Capture,
         limit: 1 << 20,
+        own_group: true,
     }
 }
 

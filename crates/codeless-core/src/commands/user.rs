@@ -163,6 +163,7 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
         stdout: Output::Capture,
         stderr: Output::Capture,
         limit: user_output::STREAM_LIMIT,
+        own_group: true,
     })
     .map_err(|error| missing(&name, program, format!("`{name}`: {error}")))?;
     let timeout = declaration

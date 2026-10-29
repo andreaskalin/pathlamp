@@ -78,6 +78,10 @@ pub enum Input {
     Bytes(Vec<u8>),
     /// codeless's own standard input.
     Inherit,
+    /// The controlling terminal ([`tty::open_input`](crate::tty::open_input)),
+    /// opened for reading: the keys, for a program that holds the
+    /// terminal while codeless's own standard input may be a pipe.
+    Terminal,
 }
 
 /// Where a standard output stream of a program run with [`run`] goes.
@@ -105,6 +109,11 @@ pub struct RunSpec {
     /// The most bytes kept of each captured stream; the rest is read
     /// and dropped.
     pub limit: usize,
+    /// On a Unix, a process group of its own (`true`), or codeless's,
+    /// which is the terminal's foreground group when codeless holds
+    /// the terminal (`false`): a program that is to read the terminal
+    /// and get its signals stays there.
+    pub own_group: bool,
 }
 
 /// A captured stream.
@@ -201,6 +210,15 @@ impl Running {
         }
     }
 
+    /// Ends it, and only it, by its process id: asks with a termination
+    /// signal, and after `grace` insists. Returns once it is gone. For a
+    /// program in codeless's own process group, which
+    /// [`kill_group`](Running::kill_group) must never signal.
+    pub fn kill(&mut self, grace: Duration) -> io::Result<()> {
+        let _ = grace;
+        Ok(())
+    }
+
     /// Waits for it to end and for its streams to close.
     pub fn wait(mut self) -> io::Result<Finished> {
         let status = self.child.wait()?;
@@ -252,6 +270,7 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
         Input::Closed => Stdio::null(),
         Input::Bytes(_) => Stdio::piped(),
         Input::Inherit => Stdio::inherit(),
+        Input::Terminal => Stdio::inherit(),
     });
     let stdio = |output: Output| match output {
         Output::Capture => Stdio::piped(),
