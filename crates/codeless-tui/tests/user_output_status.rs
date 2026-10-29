@@ -123,6 +123,15 @@ impl Fixture {
         }
     }
 
+    /// A key as the terminal delivers it, and the turn that runs it.
+    fn key(&mut self, notation: &str) {
+        self.view
+            .sender()
+            .send(Event::Key(codeless_keymap::parse(notation).unwrap()))
+            .unwrap();
+        self.view.turn().unwrap();
+    }
+
     fn status(&mut self) -> String {
         let lines = self.ok("view.render", json!({}));
         let lines: Vec<String> = serde_json::from_value(lines["lines"].clone()).unwrap();
@@ -135,7 +144,7 @@ fn a_status_command_shows_its_trimmed_stdout_and_the_next_key_clears_it() {
     let mut f = fixture("stdout = \"status\"", "printf '  128 words\\n\\n'");
     f.run();
     assert!(f.status().contains("128 words"), "{}", f.status());
-    f.ok("keys.feed", json!({"keys": "j"}));
+    f.key("j");
     assert!(!f.status().contains("128 words"), "{}", f.status());
 }
 
