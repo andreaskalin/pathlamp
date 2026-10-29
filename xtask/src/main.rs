@@ -403,23 +403,64 @@ const SIZE_BUILDS: [(&str, Option<&str>); 2] = [
 /// size.
 fn size(options: &Options) -> Result<(), String> {
     println!("xtask: size");
-    let _ = (options, SIZE_BUILDS);
-    Err("size".into())
+    let mut lines = Vec::new();
+    for (label, features) in SIZE_BUILDS {
+        if !succeeded(&mut size_command(options, features)) {
+            return Err("size".into());
+        }
+        let path = release_binary(options);
+        let bytes = std::fs::metadata(&path)
+            .map_err(|e| format!("size: {}: {e}", path.display()))?
+            .len();
+        lines.push(size_line(label, bytes));
+    }
+    lines.iter().for_each(|line| println!("{line}"));
+    Ok(())
 }
 
 /// `cargo build --release` of the `codeless` binary with `features`.
-fn size_command(_options: &Options, _features: Option<&str>) -> Command {
-    Command::new(cargo_program())
+fn size_command(options: &Options, features: Option<&str>) -> Command {
+    let mut command = Command::new(cargo_program());
+    command.current_dir(&options.root).args([
+        "build",
+        "--release",
+        "--locked",
+        "-p",
+        "codeless",
+        "--bin",
+        "codeless",
+    ]);
+    if let Some(features) = features {
+        command.args(["--features", features]);
+    }
+    if let Some(target) = &options.target {
+        command.args(["--target", target]);
+    }
+    command
 }
 
-/// Where `cargo build --release` puts the `codeless` binary.
+/// Where `cargo build --release` puts the `codeless` binary: under
+/// `CARGO_TARGET_DIR` (relative to the root) or the root's `target`,
+/// and the target triple where one is given.
 fn release_binary(options: &Options) -> PathBuf {
-    options.root.clone()
+    let mut path = std::env::var_os("CARGO_TARGET_DIR")
+        .map_or_else(|| options.root.join("target"), |dir| options.root.join(dir));
+    if let Some(target) = &options.target {
+        path.push(target);
+    }
+    path.push("release");
+    path.push(if cfg!(windows) {
+        "codeless.exe"
+    } else {
+        "codeless"
+    });
+    path
 }
 
 /// What `size` prints of one build.
-fn size_line(_label: &str, _bytes: u64) -> String {
-    String::new()
+fn size_line(label: &str, bytes: u64) -> String {
+    let mebibytes = bytes as f64 / (1024.0 * 1024.0);
+    format!("xtask: size: {label}: {bytes} bytes ({mebibytes:.1} MiB)")
 }
 
 fn cargo_program() -> String {
