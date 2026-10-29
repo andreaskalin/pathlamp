@@ -17,6 +17,12 @@
 //! sequence that arrives afterwards is dropped too. A bracketed paste
 //! waits for its end, however long.
 //!
+//! While a program codeless hands the terminal to runs, [`pause`] stops
+//! the device thread from reading, so that every key reaches the
+//! program, and [`resume`] lets it read again; the thread waits for the
+//! device a slice at a time ([`codeless_platform::tty::wait_readable`])
+//! rather than in a read, which nothing could interrupt.
+//!
 //! Before exit, [`quiesce`] waits, still in raw mode, until the
 //! terminal has been quiet for a moment, so that a reply on its way is
 //! read and dropped here rather than echoed by the terminal once it is
@@ -28,8 +34,8 @@ mod decode;
 mod mouse;
 
 use std::io::{self, Read};
-use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -55,6 +61,31 @@ pub const QUIET: Duration = Duration::from_millis(100);
 
 /// The longest [`quiesce`] waits.
 pub const QUIET_LIMIT: Duration = Duration::from_millis(500);
+
+/// How long the device thread waits for the terminal before it looks
+/// whether it is asked to pause.
+const PAUSE_SLICE: Duration = Duration::from_millis(50);
+
+/// The pause of the device thread: asked for ([`pause`]), taken, and
+/// whether a device thread is reading at all.
+struct Pause {
+    requested: bool,
+    paused: bool,
+    reading: bool,
+}
+
+static PAUSE: Mutex<Pause> = Mutex::new(Pause {
+    requested: false,
+    paused: false,
+    reading: false,
+});
+
+/// Signalled whenever [`PAUSE`] changes.
+static PAUSE_CHANGED: Condvar = Condvar::new();
+
+fn pause_state() -> MutexGuard<'static, Pause> {
+    PAUSE.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// When a [`Reader`] last received bytes.
 static LAST_INPUT: Mutex<Option<Instant>> = Mutex::new(None);
@@ -93,10 +124,7 @@ impl Reader {
         let device = tty::open_input()?;
         let resizes = signals::listen(&[Signal::Winch])?;
         let (sender, chunks) = mpsc::channel();
-        let reads = sender.clone();
-        thread::Builder::new()
-            .name("codeless-term-input".into())
-            .spawn(move || read(device, &reads))?;
+        start_reading(device, sender.clone())?;
         thread::Builder::new()
             .name("codeless-term-resize".into())
             .spawn(move || {
@@ -162,6 +190,39 @@ impl Reader {
     }
 }
 
+/// Starts the device thread reading `device` into `chunks`.
+fn start_reading(device: std::fs::File, chunks: Sender<Chunk>) -> io::Result<()> {
+    // Reading from here on, so that a pause asked for before the thread
+    // first runs is waited for.
+    pause_state().reading = true;
+    let started = thread::Builder::new()
+        .name("codeless-term-input".into())
+        .spawn(move || {
+            read(device, &chunks);
+            pause_state().reading = false;
+            PAUSE_CHANGED.notify_all();
+        })
+        .map(drop);
+    if started.is_err() {
+        pause_state().reading = false;
+    }
+    started
+}
+
+/// Waits while a pause is asked for, saying it has paused.
+fn paused_while_asked() {
+    let mut state = pause_state();
+    if !state.requested {
+        return;
+    }
+    state.paused = true;
+    PAUSE_CHANGED.notify_all();
+    while state.requested {
+        state = PAUSE_CHANGED.wait(state).unwrap_or_else(|e| e.into_inner());
+    }
+    state.paused = false;
+}
+
 /// What `token` is for the reader's caller, if anything.
 fn take(token: Token) -> Option<Input> {
     match token {
@@ -177,11 +238,30 @@ fn closed() -> io::Error {
     io::Error::new(io::ErrorKind::BrokenPipe, "the terminal input closed")
 }
 
-/// Reads `device` until it fails or nobody listens.
-fn read(mut device: impl Read, chunks: &Sender<Chunk>) {
+/// Reads `device` until it fails or nobody listens, never while a
+/// [`pause`] is asked for: it waits for the device a slice at a time,
+/// looking for a pause between slices, and reads only what is there,
+/// holding the pause's lock so that a pause cannot begin mid-read.
+fn read(mut device: std::fs::File, chunks: &Sender<Chunk>) {
     let mut buffer = [0; 4096];
     loop {
-        let chunk = match device.read(&mut buffer) {
+        paused_while_asked();
+        match tty::wait_readable(&device, PAUSE_SLICE) {
+            Ok(false) => continue,
+            Ok(true) => {}
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => {
+                let _ = chunks.send(Chunk::Failed(error));
+                return;
+            }
+        }
+        let state = pause_state();
+        if state.requested {
+            continue;
+        }
+        let result = device.read(&mut buffer);
+        drop(state);
+        let chunk = match result {
             Ok(0) => Chunk::Failed(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
                 "the terminal input ended",
@@ -218,6 +298,26 @@ pub fn quiesce() {
         }
         thread::sleep(until - now);
     }
+}
+
+/// Stops the [`Reader`]'s device thread from reading the terminal, and
+/// returns once it has stopped, so that keys typed from now on reach
+/// whoever else reads the terminal (a program codeless hands it to);
+/// what was read before stays queued for [`Reader::read`]. Returns at
+/// once when no reader is reading. Undone by [`resume`].
+pub fn pause() {
+    let mut state = pause_state();
+    state.requested = true;
+    while state.reading && !state.paused {
+        state = PAUSE_CHANGED.wait(state).unwrap_or_else(|e| e.into_inner());
+    }
+}
+
+/// Lets the [`Reader`]'s device thread read the terminal again after
+/// [`pause`].
+pub fn resume() {
+    pause_state().requested = false;
+    PAUSE_CHANGED.notify_all();
 }
 
 /// Throws away input the terminal has sent and nobody has read: typed
@@ -284,6 +384,38 @@ mod tests {
                 }),
             ]
         );
+    }
+
+    /// The bytes of the next chunk the device thread sends, if one comes
+    /// within `wait`.
+    fn next_bytes(chunks: &Receiver<Chunk>, wait: Duration) -> Option<Vec<u8>> {
+        match chunks.recv_timeout(wait) {
+            Ok(Chunk::Bytes(bytes)) => Some(bytes),
+            Ok(Chunk::Resized) => panic!("a resize from a pipe"),
+            Ok(Chunk::Failed(error)) => panic!("{error}"),
+            Err(_) => None,
+        }
+    }
+
+    #[test]
+    fn while_paused_the_device_thread_reads_nothing_and_after_resume_it_reads_on() {
+        use std::io::Write;
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        let device = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
+        let (sender, chunks) = mpsc::channel();
+        start_reading(device, sender).unwrap();
+        let wait = Duration::from_secs(10);
+        writer.write_all(b"a").unwrap();
+        assert_eq!(next_bytes(&chunks, wait).as_deref(), Some(&b"a"[..]));
+        pause();
+        writer.write_all(b"b").unwrap();
+        assert_eq!(
+            next_bytes(&chunks, Duration::from_millis(300)),
+            None,
+            "read while paused"
+        );
+        resume();
+        assert_eq!(next_bytes(&chunks, wait).as_deref(), Some(&b"b"[..]));
     }
 
     #[test]

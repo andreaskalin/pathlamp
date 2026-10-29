@@ -162,6 +162,28 @@ pub fn wait_until_stopped(pid: u32) -> io::Result<()> {
     imp::wait_until_stopped(pid)
 }
 
+/// Ignores `SIGINT` and `SIGQUIT` in this process until the guard is
+/// dropped, which puts back what they did before; as `system(3)` does
+/// while its child runs, so that Ctrl-C or Ctrl-\\ meant for a program
+/// holding the terminal does not end codeless too. A program started
+/// meanwhile in this process's group gets their default action back
+/// ([`spawn::run`](crate::spawn::run)).
+pub fn ignore_interrupts() -> io::Result<Interrupts> {
+    imp::ignore_interrupts().map(|restore| Interrupts {
+        _restore_on_drop: restore,
+    })
+}
+
+/// `SIGINT` and `SIGQUIT` ignored, until dropped.
+pub struct Interrupts {
+    _restore_on_drop: imp::Interrupts,
+}
+
+/// The signal numbers [`ignore_interrupts`] ignores, for
+/// [`spawn::run`](crate::spawn::run) to give a child their default.
+#[cfg(unix)]
+pub(crate) use imp::INTERRUPTS as INTERRUPT_NUMBERS;
+
 #[cfg(unix)]
 mod imp {
     use std::io;
@@ -265,6 +287,51 @@ mod imp {
         signal_hook::low_level::emulate_default_handler(SIGTSTP)
     }
 
+    /// The interrupt signals [`ignore_interrupts`] ignores.
+    pub const INTERRUPTS: [libc::c_int; 2] = [libc::SIGINT, libc::SIGQUIT];
+
+    /// What each of [`INTERRUPTS`] did before, in that order.
+    pub struct Interrupts([libc::sigaction; 2]);
+
+    fn sigaction(
+        signal: libc::c_int,
+        action: &libc::sigaction,
+        old: &mut libc::sigaction,
+    ) -> io::Result<()> {
+        // SAFETY: both pointers are to valid, initialised `sigaction`s.
+        if unsafe { libc::sigaction(signal, action, old) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    pub fn ignore_interrupts() -> io::Result<Interrupts> {
+        // SAFETY: an all-zero `sigaction` is valid: no flags, an empty
+        // mask, and the handler set below.
+        let mut ignore: libc::sigaction = unsafe { std::mem::zeroed() };
+        ignore.sa_sigaction = libc::SIG_IGN;
+        // SAFETY: as above; these are overwritten by the old actions.
+        let mut saved: [libc::sigaction; 2] = unsafe { std::mem::zeroed() };
+        sigaction(INTERRUPTS[0], &ignore, &mut saved[0])?;
+        if let Err(error) = sigaction(INTERRUPTS[1], &ignore, &mut saved[1]) {
+            let mut unused = saved[0];
+            let _ = sigaction(INTERRUPTS[0], &saved[0], &mut unused);
+            return Err(error);
+        }
+        Ok(Interrupts(saved))
+    }
+
+    impl Drop for Interrupts {
+        fn drop(&mut self) {
+            for (signal, previous) in INTERRUPTS.into_iter().zip(self.0) {
+                let mut unused = previous;
+                // Nothing better to do while dropping than carry on.
+                let _ = sigaction(signal, &previous, &mut unused);
+            }
+        }
+    }
+
     pub fn wait_until_stopped(pid: u32) -> io::Result<()> {
         let pid = libc::id_t::try_from(pid)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "process id out of range"))?;
@@ -343,6 +410,12 @@ mod imp {
     }
 
     pub fn wait_until_stopped(_pid: u32) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub struct Interrupts(Infallible);
+
+    pub fn ignore_interrupts() -> io::Result<Interrupts> {
         Err(unsupported())
     }
 }
