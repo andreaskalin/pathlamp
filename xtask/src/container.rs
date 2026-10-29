@@ -438,7 +438,7 @@ mod tests {
         );
         assert_eq!(
             jobs[1].script.last().unwrap(),
-            "cargo xtask ci --target x86_64-unknown-linux-musl"
+            "cargo xtask ci --target x86_64-unknown-linux-musl --features tree-sitter"
         );
         assert_eq!(jobs[2].script.last().unwrap(), "cargo xtask publish-check");
     }

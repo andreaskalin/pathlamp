@@ -31,12 +31,18 @@ linux-glibc:
     - cargo install --locked cargo-deny
     - cargo xtask ci
 
+# The same checks as linux-glibc, on the static musl target and with the
+# tree-sitter feature, so every push builds the grammars on musl (their
+# build scripts need `x86_64-linux-musl-gcc`, which musl-tools has) and
+# the default build on glibc. The no-C check of `ci` runs in the glibc
+# job only; with the feature it is skipped.
 linux-musl:
   stage: check
   script:
     - rustup toolchain install
+    - apt-get update -qq && apt-get install -y -qq musl-tools
     - cargo install --locked cargo-deny
-    - cargo xtask ci --target x86_64-unknown-linux-musl
+    - cargo xtask ci --target x86_64-unknown-linux-musl --features tree-sitter
 
 publish-check:
   stage: check
