@@ -170,29 +170,29 @@ error.
 
 ## Acceptance criteria
 
-- [ ] `cargo build` (default) produces a binary whose `cargo metadata`
+- [x] `cargo build` (default) produces a binary whose `cargo metadata`
       dependency graph has no `cc`, `tree-sitter` or `tree-sitter-*`
       crate; `cargo build --features tree-sitter` links the ten
       grammars, and `cargo test --features tree-sitter` passes.
-- [ ] With the feature, `TreeSitterSource::symbols` on the Rust,
+- [x] With the feature, `TreeSitterSource::symbols` on the Rust,
       Python, TypeScript, JavaScript, Go, C, C++, Java, shell and TOML
       fixtures of `scope-symbols` returns the definitions each fixture's
       header lists, with `extent` set, `method` for methods, and (after
       `located`) a `level` of 2 for a method inside a class or `impl`;
       for `julia` and `csharp` it returns `None`; a `.tsx` path is
       parsed with the TSX grammar (question 1).
-- [ ] Every shipped query compiles under `tree-sitter-tags` and uses
+- [x] Every shipped query compiles under `tree-sitter-tags` and uses
       only the vocabulary's kinds (one test over the registry); the
       own shell and TOML queries have a fixture each.
-- [ ] `THIRD-PARTY.md` lists the ten grammar crates, `tree-sitter`,
+- [x] `THIRD-PARTY.md` lists the ten grammar crates, `tree-sitter`,
       `tree-sitter-tags`, `tree-sitter-language`, `cc` and every other
       crate the feature brings, with their licences; the third-party
       check reads `cargo metadata --all-features` and passes; `cargo
       deny check` passes (its graph already has every feature on).
-- [ ] `cargo xtask size` (question 2) prints the release binary's size
+- [x] `cargo xtask size` (question 2) prints the release binary's size
       with and without the feature, numeric, and "As built" records
       both.
-- [ ] Property test: for any fixture text, every symbol the source
+- [x] Property test: for any fixture text, every symbol the source
       returns has `location` inside `extent`, `extent` inside the
       text, and a `level` equal to one plus the number of definitions
       whose extent strictly contains its; and for any text at all, in
@@ -208,3 +208,60 @@ error.
 * **Commands:** none (the source is chosen by `tree-sitter-symbols`).
 * **Depends on:** code/milestone-2 symbol-index.
 * **Model:** opus.
+
+## As built (2026-10-29)
+
+* **The trait.** `SymbolSource::symbols(&self, path, language, text)
+  -> Option<Vec<Found>>`; `Found { name, kind, role, range, extent }`,
+  with `From<SymbolSpan>`. `located` gives the extent as positions and
+  the level as one more than the definitions whose extent strictly
+  holds the symbol (a sort-and-stack sweep that assumes nested
+  extents); a symbol with no extent is level 1, and one whose extent
+  is not on character boundaries is dropped.
+* **The source.** `TreeSitterSource::shipped()`
+  (`codeless-index/src/tree_sitter/mod.rs`), id `tree-sitter/<crate
+  version>/<hash of the grammar crates, versions and queries>`. Each
+  query compiles on the first text of its language, not at start. Of
+  what tree-sitter-tags hands back, a tag is kept only if its name is
+  non-empty and both ranges lie inside the text on character
+  boundaries, checked before the syntax-type lookup: tree-sitter-tags
+  0.27.1 hands out an `@ignore`d name with a `usize::MAX` range, and
+  its `syntax_type_name` panicked on it. No `unsafe` of codeless's own;
+  no parse timeout or cancellation flag, so a pathological file is
+  bounded by the job only.
+* **The registry.** `GRAMMARS`, eleven entries (TSX matched by the
+  extension `tsx`, any case); the crate names and versions are written
+  out and a test checks them against `Cargo.lock` (for `sym.rules`'s
+  `grammar` field, P79). TypeScript's query is JavaScript's followed by
+  TypeScript's own (TypeScript's alone has no functions or classes). A
+  function directly inside a class or interface is a `method` (Python's
+  and C++'s queries do not tell them apart).
+* **Rust `impl` blocks** are definitions of kind `class` named after
+  their type (two patterns of codeless's own before the crate's query),
+  so a method is at level 2 as the criterion asks. The outline then
+  shows the type twice. Proposed to Andreas on 2026-10-29: label the
+  block `impl Point` (`impl Display for Point`), methods under it, and
+  leave it out of `sym.definition`; tree-sitter-symbols' to do.
+* **What the crates' queries miss**, asserted per language by the
+  fixture test: Rust `UNIT`, `area` and path calls (`Point::new`);
+  TypeScript `Pair`; JavaScript `constructor`; Go `Unit`; C
+  `MAX_POINTS`, `SQUARE`; C++ `LIMIT`, `geometry`; Java `shapes`,
+  `Color`, `GREEN`, `UNIT`.
+* **TSX versus TypeScript** shows in error recovery: the TypeScript
+  grammar loses a function after a JSX arrow component.
+* **`cargo xtask size`**: 17 415 408 bytes without the feature, 17 433
+  408 with it. Nothing refers to the source yet, so the linker drops
+  the grammars; measure again after tree-sitter-symbols. Neither binary
+  is stripped.
+* **Red commits.** `cargo xtask red` runs the default features, so the
+  feature-gated tests in 03bffb7 and b979cba were checked red by hand
+  by the orchestrator (`cargo test -p codeless-index --features
+  tree-sitter` at each: 3 registry tests failed, and the `@ignore`
+  panic). ci-with-grammars should consider `--features` for `xtask red`.
+* **Docs:** nothing under `docs/` says how to build with the feature
+  yet; ci-with-grammars or release 3.
+* **Verified by the orchestrator:** red 4 of 4 (and by hand as above),
+  fmt, clippy with default and all features, deny, third-party, no
+  `cc` or `tree-sitter` crate in the default build's tree; the suite
+  green, and with the feature for index and core, but the file-watch
+  targets (inotify held by another project's codegraph server).
