@@ -128,21 +128,65 @@ impl SymbolSource for ScopeSource {
 }
 
 /// The symbols a source found in `text`, the text of the file at
-/// `path`: each at the start of its name, at level 1 and with no
-/// extent, which is all a source that gives name ranges knows.
+/// `path`: each at the start of its name, with its extent where the
+/// source knows one, and at the level its extent gives it: one more
+/// than the number of definitions whose extents strictly contain it
+/// (an equal extent does not), and 1 with no extent.
+///
+/// The extents of one parse nest or are apart, as a syntax tree's
+/// nodes do; the levels are counted for that shape.
 pub fn located(path: &str, text: &TextStore, found: Vec<Found>) -> Vec<Symbol> {
+    let levels = levels(&found);
     found
         .into_iter()
-        .filter_map(|span| {
-            let pos = text.offset_to_pos(span.range.start).ok()?;
+        .zip(levels)
+        .filter_map(|(found, level)| {
+            let pos = text.offset_to_pos(found.range.start).ok()?;
+            let extent = match found.extent {
+                Some(extent) => Some(codeless_text::Range {
+                    start: text.offset_to_pos(extent.start).ok()?,
+                    end: text.offset_to_pos(extent.end).ok()?,
+                }),
+                None => None,
+            };
             Some(Symbol {
-                name: span.name,
-                kind: span.kind,
-                role: span.role,
+                name: found.name,
+                kind: found.kind,
+                role: found.role,
                 location: Location::new(path, pos),
-                extent: None,
-                level: 1,
+                extent,
+                level,
             })
         })
         .collect()
+}
+
+/// The level of each of `found`, in its order: a sweep in order of
+/// extent (start first, the longer of two at one start first) with a
+/// stack of the definitions that contain the current one.
+fn levels(found: &[Found]) -> Vec<u8> {
+    let mut order: Vec<(usize, &Range<usize>)> = found
+        .iter()
+        .enumerate()
+        .filter_map(|(i, found)| found.extent.as_ref().map(|extent| (i, extent)))
+        .collect();
+    order.sort_by_key(|(_, extent)| (extent.start, std::cmp::Reverse(extent.end)));
+    let mut levels = vec![1_u8; found.len()];
+    let mut around: Vec<&Range<usize>> = Vec::new();
+    for (i, extent) in order {
+        while around.last().is_some_and(|outer| outer.end < extent.end) {
+            around.pop();
+        }
+        let equal = around
+            .iter()
+            .rev()
+            .take_while(|outer| **outer == extent)
+            .count();
+        let depth = around.len() - equal;
+        levels[i] = u8::try_from(depth + 1).unwrap_or(u8::MAX);
+        if found[i].role == SymbolRole::Definition {
+            around.push(extent);
+        }
+    }
+    levels
 }
