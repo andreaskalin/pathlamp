@@ -158,6 +158,50 @@ fn in_file_order<'t, 'i>(
 /// that is not TOML declares nothing and is not reported here: the
 /// options loader reports it for the whole file.
 pub fn parse(text: &str) -> Declarations {
+    parse_table(
+        text,
+        &Table {
+            name: COMMANDS_TABLE,
+            label: |name| format!("{COMMANDS_TABLE}.{name}"),
+            check: |name, _| {
+                if Registry::is_valid_name(&format!("{NAMESPACE}.{name}")) {
+                    Check::Valid
+                } else {
+                    Check::Invalid(format!(
+                        "`{COMMANDS_TABLE}.{name}` is not a valid command name: lower-case \
+                         letters, digits and underscores, starting with a letter"
+                    ))
+                }
+            },
+            values_are_options: false,
+        },
+    )
+}
+
+/// A top-level table of declarations: `[commands.<name>]` or
+/// `[hooks."<event>"]`.
+pub(crate) struct Table {
+    pub(crate) name: &'static str,
+    /// How the declaration `name` is written in messages.
+    pub(crate) label: fn(&str) -> String,
+    /// Whether `name`, whose value is the one given, may be declared.
+    pub(crate) check: fn(&str, &DeValue<'_>) -> Check,
+    /// A plain value under the table is an option, not a declaration,
+    /// and is left to the options loader.
+    pub(crate) values_are_options: bool,
+}
+
+/// What [`Table::check`] says of a name.
+pub(crate) enum Check {
+    Valid,
+    /// Declared, with this issue reported.
+    Warn(String),
+    /// Not declared; this issue is reported.
+    Invalid(String),
+}
+
+/// The declarations under `table` in `text`.
+pub(crate) fn parse_table(text: &str, table: &Table) -> Declarations {
     let mut found = Declarations::default();
     let Ok(root) = DeTable::parse(text) else {
         return found;
@@ -165,55 +209,57 @@ pub fn parse(text: &str) -> Declarations {
     let Some((key, value)) = root
         .get_ref()
         .iter()
-        .find(|(key, _)| key.get_ref() == COMMANDS_TABLE)
+        .find(|(key, _)| key.get_ref() == table.name)
     else {
         return found;
     };
-    let DeValue::Table(table) = value.get_ref() else {
+    let DeValue::Table(entries) = value.get_ref() else {
         found.issues.push(Issue {
             line: line_of(text, key.span().start),
-            message: format!(
-                "`{COMMANDS_TABLE}` must be a table of `[{COMMANDS_TABLE}.<name>]` tables"
-            ),
+            message: format!("`{0}` must be a table of `[{0}.<name>]` tables", table.name),
         });
         return found;
     };
-    for (key, value) in in_file_order(table) {
+    for (key, value) in in_file_order(entries) {
         let name = key.get_ref().to_string();
+        let label = (table.label)(&name);
         let mut issue = |at: usize, message: String| {
             found.issues.push(Issue {
                 line: line_of(text, at),
                 message,
             })
         };
-        if !Registry::is_valid_name(&format!("{NAMESPACE}.{name}")) {
-            issue(
-                key.span().start,
-                format!(
-                    "`{COMMANDS_TABLE}.{name}` is not a valid command name: lower-case \
-                     letters, digits and underscores, starting with a letter"
-                ),
-            );
+        if table.values_are_options && !matches!(value.get_ref(), DeValue::Table(_)) {
             continue;
+        }
+        match (table.check)(&name, value.get_ref()) {
+            Check::Valid => {}
+            Check::Warn(message) => issue(key.span().start, message),
+            Check::Invalid(message) => {
+                issue(key.span().start, message);
+                continue;
+            }
         }
         let DeValue::Table(fields) = value.get_ref() else {
             issue(
                 key.span().start,
-                format!("`{COMMANDS_TABLE}.{name}` must be a table with at least `run`"),
+                format!("`{label}` must be a table with at least `run`"),
             );
             continue;
         };
-        if let Some(declaration) = declaration(&name, key.span().start, fields, &mut issue) {
+        if let Some(declaration) = declaration(&name, &label, key.span().start, fields, &mut issue)
+        {
             found.commands.push(declaration);
         }
     }
     found
 }
 
-/// The declaration `name` from its table `fields`, or `None` when a
-/// problem leaves nothing to run as declared.
+/// The declaration `name`, written `label`, from its table `fields`, or
+/// `None` when a problem leaves nothing to run as declared.
 fn declaration(
     name: &str,
+    label: &str,
     at: usize,
     fields: &DeTable<'_>,
     issue: &mut impl FnMut(usize, String),
@@ -235,7 +281,7 @@ fn declaration(
             DeValue::String(string) => Some(string.as_ref()),
             _ => None,
         };
-        let wrong = |what: &str| format!("`{COMMANDS_TABLE}.{name}.{field}` must be {what}");
+        let wrong = |what: &str| format!("`{label}.{field}` must be {what}");
         match field {
             "run" => {
                 has_run = true;
@@ -271,7 +317,7 @@ fn declaration(
             "timeout" => match string.map(|s| (s, parse_duration(s))) {
                 Some((timeout, Ok(_))) => declaration.timeout = Some(timeout.to_owned()),
                 Some((_, Err(error))) => {
-                    issue(at, format!("`{COMMANDS_TABLE}.{name}.timeout`: {error}"));
+                    issue(at, format!("`{label}.timeout`: {error}"));
                     usable = false;
                 }
                 None => {
@@ -282,21 +328,21 @@ fn declaration(
             _ => issue(
                 key.span().start,
                 format!(
-                    "no field `{field}` in `{COMMANDS_TABLE}.{name}` (the fields are {})",
+                    "no field `{field}` in `{label}` (the fields are {})",
                     FIELDS.join(", ")
                 ),
             ),
         }
     }
     if !has_run {
-        issue(at, format!("`{COMMANDS_TABLE}.{name}` has no `run`"));
+        issue(at, format!("`{label}` has no `run`"));
         usable = false;
     }
     if declaration.mode == Mode::Filter && declaration.timeout.is_none() && usable {
         issue(
             at,
             format!(
-                "`{COMMANDS_TABLE}.{name}` is a filter and has no `timeout`, which a \
+                "`{label}` is a filter and has no `timeout`, which a \
                  filter needs (a duration such as \"5s\")"
             ),
         );
