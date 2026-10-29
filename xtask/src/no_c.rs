@@ -3,12 +3,114 @@
 //! default build"; decision D7 allows them only behind the
 //! `tree-sitter` feature).
 
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::licences;
+
+/// What `cargo metadata` is asked: the default features, so that the
+/// optional tree-sitter dependencies are out of the graph.
+const DEFAULT_METADATA_ARGS: [&str; 4] = ["metadata", "--format-version", "1", "--locked"];
+
+/// The no-C check of the workspace at `root`.
+pub fn check_default(root: &Path) -> Result<(), String> {
+    check(&licences::cargo_metadata(root, &DEFAULT_METADATA_ARGS)?)
+}
+
+/// Whether a crate of this name brings C into the build: `cc`, which
+/// compiles it, and tree-sitter with its grammars.
+fn is_forbidden(name: &str) -> bool {
+    name == "cc" || name == "tree-sitter" || name.starts_with("tree-sitter-")
+}
+
 /// Fails when the dependency graph in `metadata` (the output of
 /// `cargo metadata` for the default features) holds a crate that
 /// brings C into the build. `Err` names each such crate and the path to
 /// it from a workspace member.
-pub fn check(_metadata: &str) -> Result<(), String> {
-    Ok(())
+pub fn check(metadata: &str) -> Result<(), String> {
+    let root: Value =
+        serde_json::from_str(metadata).map_err(|e| format!("cannot parse cargo metadata: {e}"))?;
+    let members: Vec<&str> = array(&root, "workspace_members")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let mut names = BTreeMap::new();
+    for package in array(&root, "packages")? {
+        if let (Some(id), Some(name)) = (
+            package.get("id").and_then(Value::as_str),
+            package.get("name").and_then(Value::as_str),
+        ) {
+            names.insert(id, name);
+        }
+    }
+    let mut deps: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let nodes = root
+        .get("resolve")
+        .and_then(|resolve| resolve.get("nodes"))
+        .and_then(Value::as_array)
+        .ok_or("metadata has no resolve.nodes")?;
+    for node in nodes {
+        let Some(id) = node.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let edges = node
+            .get("deps")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|dep| dep.get("pkg").and_then(Value::as_str));
+        deps.entry(id).or_default().extend(edges);
+    }
+
+    // Breadth first from every member: the first path to a package is
+    // the shortest.
+    let mut parent: BTreeMap<&str, Option<&str>> = BTreeMap::new();
+    let mut queue = VecDeque::new();
+    for member in &members {
+        parent.insert(member, None);
+        queue.push_back(*member);
+    }
+    let mut problems = BTreeSet::new();
+    while let Some(id) = queue.pop_front() {
+        if is_forbidden(name_of(&names, id)) {
+            let mut path = vec![name_of(&names, id)];
+            let mut at = id;
+            while let Some(&Some(up)) = parent.get(at) {
+                path.push(name_of(&names, up));
+                at = up;
+            }
+            path.reverse();
+            problems.insert(format!(
+                "`{}` is in the default build, which must need no C: {}",
+                name_of(&names, id),
+                path.join(" -> ")
+            ));
+        }
+        for &next in deps.get(id).into_iter().flatten() {
+            if !parent.contains_key(next) {
+                parent.insert(next, Some(id));
+                queue.push_back(next);
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.into_iter().collect::<Vec<_>>().join("\n"))
+    }
+}
+
+/// The name of the package `id`, or the id where it has none.
+fn name_of<'a>(names: &BTreeMap<&'a str, &'a str>, id: &'a str) -> &'a str {
+    names.get(id).copied().unwrap_or(id)
+}
+
+fn array<'a>(root: &'a Value, key: &str) -> Result<&'a Vec<Value>, String> {
+    root.get(key)
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("metadata has no {key}"))
 }
 
 #[cfg(test)]
@@ -31,7 +133,10 @@ mod tests {
     fn every_forbidden_crate_is_named() {
         let problem = check(WITH_CC).unwrap_err();
         assert!(problem.contains("`tree-sitter-rust`"), "{problem}");
-        assert!(problem.contains("app -> index -> tree-sitter-rust"), "{problem}");
+        assert!(
+            problem.contains("app -> index -> tree-sitter-rust"),
+            "{problem}"
+        );
     }
 
     #[test]

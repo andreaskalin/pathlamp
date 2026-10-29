@@ -11,7 +11,7 @@ use serde_json::Value;
 /// Checks `THIRD-PARTY.md` against the packages Cargo resolved for `root`.
 /// `Err` carries a human-readable list of the discrepancies.
 pub fn check_third_party(root: &Path) -> Result<(), String> {
-    let metadata = cargo_metadata(root)?;
+    let metadata = cargo_metadata(root, &METADATA_ARGS)?;
     let actual = external_packages(&metadata)?;
     let text = std::fs::read_to_string(root.join("THIRD-PARTY.md"))
         .map_err(|e| format!("cannot read THIRD-PARTY.md: {e}"))?;
@@ -45,10 +45,11 @@ const METADATA_ARGS: [&str; 5] = [
     "--all-features",
 ];
 
-fn cargo_metadata(root: &Path) -> Result<String, String> {
+/// The output of `cargo metadata` run with `args` in `root`.
+pub fn cargo_metadata(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         .current_dir(root)
-        .args(METADATA_ARGS)
+        .args(args)
         .output()
         .map_err(|e| format!("cannot run cargo metadata: {e}"))?;
     if !output.status.success() {
