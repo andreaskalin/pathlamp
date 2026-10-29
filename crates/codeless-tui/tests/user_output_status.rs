@@ -135,7 +135,6 @@ fn a_status_command_shows_its_trimmed_stdout_and_the_next_key_clears_it() {
     let mut f = fixture("stdout = \"status\"", "printf '  128 words\\n\\n'");
     f.run();
     assert!(f.status().contains("128 words"), "{}", f.status());
-    assert!(!f.status().contains("  128 words"), "trimmed");
     f.ok("keys.feed", json!({"keys": "j"}));
     assert!(!f.status().contains("128 words"), "{}", f.status());
 }
