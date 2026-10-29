@@ -267,6 +267,38 @@ fn a_job_finished_hook_runs_once_for_a_job_and_not_for_its_own() {
 }
 
 #[test]
+fn a_job_a_hook_s_lines_start_is_the_hook_s_and_does_not_run_it_again() {
+    let config = Config::new("lines-job");
+    let command = config.program("x", "exit 0");
+    // On every `user.finished`, it runs `user.x`, which finishes too.
+    let again = config.program("again", "echo user.x");
+    config.write(
+        "config.toml",
+        &format!(
+            "[commands.x]\nrun = \"{command}\"\n{}",
+            hook("user.finished", &again, "stdout = \"commands\"")
+        ),
+    );
+    let mut session = config.session();
+
+    let handle = session.dispatch("user.x", json!({})).unwrap();
+    session
+        .wait_job(handle["job"].as_str().unwrap(), Some(TIMEOUT))
+        .unwrap();
+    settle(&mut session);
+    for (job, _) in jobs_of(&mut session, "user.x") {
+        let _ = session.wait_job(&job, Some(TIMEOUT));
+    }
+    settle(&mut session);
+    assert_eq!(
+        jobs_of(&mut session, "hook:user.finished").len(),
+        1,
+        "the user.x its line started finished without running it again"
+    );
+    assert_eq!(jobs_of(&mut session, "user.x").len(), 2);
+}
+
+#[test]
 fn a_hook_s_job_publishes_user_finished_naming_the_hook() {
     let config = Config::new("user-finished");
     let program = config.program("on-open", "exit 0");
