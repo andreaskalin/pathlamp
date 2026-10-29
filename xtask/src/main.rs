@@ -4,6 +4,9 @@
 //! `cargo xtask bench` runs the search budget tests and, on a release
 //! build, the start-up and fuzzy budget tests, and prints what they
 //! measured.
+//! `cargo xtask size` builds the release binary without and with the
+//! `tree-sitter` feature and prints its size in bytes each time; it is
+//! run by hand, not by `ci` (P79).
 //! `cargo xtask mux-smoke` runs codeless through real tmux and zellij
 //! sessions; it is not part of `ci`, which passes without either.
 
@@ -24,6 +27,7 @@ const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|third-party|publish-meta
      [--bin <codeless>] [--script-timeout <secs>]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--root <dir>]\n       \
      xtask bench [--target <triple>] [--root <dir>]\n       \
+     xtask size [--target <triple>] [--root <dir>]\n       \
      xtask mux-smoke [--any-version] [--target <triple>] [--root <dir>]\n       \
      xtask gen-large --bytes <N> [--kind <text|markdown|rust>] [--out <path>]\n       \
      xtask red <range> [--allow-none]\n       \
@@ -99,6 +103,7 @@ fn main() -> ExitCode {
         "ci" => ci(&options),
         "stress" => stress(&options),
         "bench" => bench(&options),
+        "size" => size(&options),
         "mux-smoke" => mux::run(&options).then_some(()).ok_or_else(|| task.clone()),
         "fmt" | "clippy" | "test" | "deny" | "third-party" | "publish-metadata" | "scripts" => {
             run_named(&task, &options)
@@ -388,6 +393,35 @@ fn measured_lines<'a>(stdout: &'a str, prefix: &str) -> Vec<&'a str> {
         .collect()
 }
 
+/// The builds `size` measures: a label and the features of each.
+const SIZE_BUILDS: [(&str, Option<&str>); 2] = [
+    ("without tree-sitter", None),
+    ("with tree-sitter", Some("tree-sitter")),
+];
+
+/// Builds the release binary of each of [`SIZE_BUILDS`] and prints its
+/// size.
+fn size(options: &Options) -> Result<(), String> {
+    println!("xtask: size");
+    let _ = (options, SIZE_BUILDS);
+    Err("size".into())
+}
+
+/// `cargo build --release` of the `codeless` binary with `features`.
+fn size_command(_options: &Options, _features: Option<&str>) -> Command {
+    Command::new(cargo_program())
+}
+
+/// Where `cargo build --release` puts the `codeless` binary.
+fn release_binary(options: &Options) -> PathBuf {
+    options.root.clone()
+}
+
+/// What `size` prints of one build.
+fn size_line(_label: &str, _bytes: u64) -> String {
+    String::new()
+}
+
 fn cargo_program() -> String {
     std::env::var("CARGO").unwrap_or_else(|_| "cargo".into())
 }
@@ -416,6 +450,76 @@ mod tests {
             .iter()
             .find(|step| step.test == test)
             .unwrap_or_else(|| panic!("bench has no step for {test}"))
+    }
+
+    #[test]
+    fn ci_does_not_measure_the_release_binary() {
+        assert!(!CI_ORDER.contains(&"size"));
+    }
+
+    #[test]
+    fn size_builds_the_release_binary_without_and_with_tree_sitter() {
+        let options = options();
+        let builds: Vec<_> = SIZE_BUILDS
+            .iter()
+            .map(|(_, features)| args(&size_command(&options, *features)))
+            .collect();
+        let release = [
+            "build",
+            "--release",
+            "--locked",
+            "-p",
+            "codeless",
+            "--bin",
+            "codeless",
+        ];
+        assert_eq!(builds[0], release);
+        let with: Vec<_> = release
+            .iter()
+            .chain(&["--features", "tree-sitter"])
+            .collect();
+        assert_eq!(builds[1].iter().collect::<Vec<_>>(), with);
+    }
+
+    #[test]
+    fn size_builds_for_the_target_where_one_is_given() {
+        let options =
+            parse_options(["--target".to_string(), "x86_64-unknown-linux-musl".into()].into_iter())
+                .unwrap();
+        let args = args(&size_command(&options, Some("tree-sitter")));
+        assert!(
+            args.ends_with(&["--target".into(), "x86_64-unknown-linux-musl".into()]),
+            "{args:?}"
+        );
+        let name = if cfg!(windows) {
+            "codeless.exe"
+        } else {
+            "codeless"
+        };
+        let path = release_binary(&options);
+        assert!(
+            path.ends_with(Path::new("x86_64-unknown-linux-musl/release").join(name)),
+            "{path:?}"
+        );
+    }
+
+    #[test]
+    fn size_measures_the_binary_in_the_release_directory() {
+        let path = release_binary(&options());
+        let name = if cfg!(windows) {
+            "codeless.exe"
+        } else {
+            "codeless"
+        };
+        assert!(path.ends_with(Path::new("release").join(name)), "{path:?}");
+    }
+
+    #[test]
+    fn size_prints_the_bytes_of_each_build_and_its_mebibytes() {
+        assert_eq!(
+            size_line("with tree-sitter", 25_165_824),
+            "xtask: size: with tree-sitter: 25165824 bytes (24.0 MiB)"
+        );
     }
 
     #[test]
