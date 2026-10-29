@@ -443,6 +443,40 @@ mod tests {
         assert_eq!(jobs[2].script.last().unwrap(), "cargo xtask publish-check");
     }
 
+    /// The two check jobs are one job: the musl one differs in the
+    /// target, the feature (so every push builds the grammars on musl,
+    /// the default on glibc) and the install of the C compiler driver the
+    /// grammar build scripts need.
+    #[test]
+    fn the_musl_job_differs_from_the_glibc_job_in_the_target_the_feature_and_musl_tools() {
+        let jobs = parse_jobs(&real_file()).unwrap();
+        let (glibc, musl) = (&jobs[0], &jobs[1]);
+        assert_eq!(
+            (glibc.name.as_str(), musl.name.as_str()),
+            ("linux-glibc", "linux-musl")
+        );
+        assert_eq!(glibc.image, musl.image);
+        assert_eq!(glibc.variables, musl.variables);
+        assert_eq!(glibc.tags_only, musl.tags_only);
+
+        let mut script = musl.script.clone();
+        let install = "apt-get update -qq && apt-get install -y -qq musl-tools";
+        let at = script.iter().position(|l| l == install);
+        assert!(at.is_some(), "no musl-tools install in {script:?}");
+        script.remove(at.unwrap());
+        let last = script.last_mut().unwrap();
+        *last = last
+            .replace(" --target x86_64-unknown-linux-musl", "")
+            .replace(" --features tree-sitter", "");
+        assert_eq!(script, glibc.script);
+
+        assert_eq!(
+            musl.script.last().unwrap(),
+            "cargo xtask ci --target x86_64-unknown-linux-musl --features tree-sitter"
+        );
+        assert_eq!(glibc.script.last().unwrap(), "cargo xtask ci");
+    }
+
     /// The job installs the pinned multiplexers, checks the zellij
     /// download, shows both versions and runs `mux-smoke` only.
     #[test]
