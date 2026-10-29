@@ -177,6 +177,9 @@ Each story carries its own section. What applies to the milestone:
   default build. Options: the directory is not read at all without
   the feature, and `docs/configuration.md` says so; or one issue per
   file as for an unknown language [not read; blocks query-overrides].
+* **Decided 2026-10-29 (P79):** all four as recommended. The `grammar`
+  field of question 3 is in `docs/command-signatures.md`'s `sym.rules`
+  row, edited by the orchestrator before dispatch.
 * **Points 15 → 17**: grammar-feature 5 → 6 (the trait's new type,
   levels from extents, the hostile-input tests, the third-party check
   with `--all-features`); ci-with-grammars 2 → 3 (`--features` through
