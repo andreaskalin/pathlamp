@@ -215,3 +215,65 @@ fn session_info_reports_the_socket_name_else_the_process_id() {
         "work"
     );
 }
+
+/// A session with `user.cat`, which echoes its standard input, declared
+/// with `stdin`, and `file` open.
+fn echoing(scratch: &Scratch, stdin: &str, file: &str) -> Session {
+    let program = scratch.dir.join("bin/cat.sh");
+    fs::write(&program, "#!/bin/sh\ncat\n").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(
+        scratch.dir.join("config.toml"),
+        format!(
+            "[commands.cat]\nrun = \"{}\"\nstdin = \"{stdin}\"\n",
+            program.display()
+        ),
+    )
+    .unwrap();
+    let mut session = scratch.session();
+    call(&mut session, "doc.open", json!({"path": file}));
+    session
+}
+
+fn echoed(session: &mut Session) -> Value {
+    let handle = call(session, "user.cat", json!({}));
+    let job = handle["job"].as_str().unwrap().to_owned();
+    session
+        .wait_job(&job, Some(TIMEOUT))
+        .unwrap_or_else(|e| panic!("user.cat: {e:?}"))
+}
+
+#[test]
+fn stdin_document_is_doc_text_for_a_file_larger_than_a_pipe_buffer() {
+    let scratch = Scratch::new("stdin-doc");
+    let text: String = (0..6000)
+        .map(|n| format!("line {n:05} of text\n"))
+        .collect();
+    let file = scratch.file("big.txt", &text);
+    let mut session = echoing(&scratch, "document", &file);
+    let expected = call(&mut session, "doc.text", json!({}))["text"].clone();
+    let result = echoed(&mut session);
+    assert_eq!(result["exit"], 0, "{result}");
+    assert_eq!(result["stdout"], expected);
+    assert_eq!(expected.as_str().unwrap(), text);
+}
+
+#[test]
+fn stdin_selection_in_a_session_with_no_client_is_empty_and_not_an_error() {
+    let scratch = Scratch::new("stdin-sel");
+    let file = scratch.file("a.txt", "one\ntwo\n");
+    let mut session = echoing(&scratch, "selection", &file);
+    let result = echoed(&mut session);
+    assert_eq!(result["exit"], 0, "{result}");
+    assert_eq!(result["stdout"], "", "{result}");
+}
+
+#[test]
+fn stdin_none_is_closed_not_inherited() {
+    let scratch = Scratch::new("stdin-none");
+    let file = scratch.file("a.txt", "one\ntwo\n");
+    let mut session = echoing(&scratch, "none", &file);
+    let result = echoed(&mut session);
+    assert_eq!(result["exit"], 0, "{result}");
+    assert_eq!(result["stdout"], "", "{result}");
+}
