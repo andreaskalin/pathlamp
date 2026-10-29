@@ -2,7 +2,9 @@
 //! (`[commands.<name>]`, read from every layer by `codeless-ext`), one
 //! command each. Every invocation is a job: the program is found and
 //! started on the main thread, so a program that is not there is error
-//! 1004 at once, and a worker waits for it. What it is given is
+//! 1004 at once, and a worker waits for it; a `foreground` program is
+//! waited for on the main thread, through the client's [`Handoff`], and
+//! its job has finished when the command returns. What it is given is
 //! [`user_context`](super::user_context)'s, what it gives back
 //! [`user_output`](super::user_output)'s.
 //!
@@ -11,11 +13,13 @@
 
 use std::collections::BTreeMap;
 use std::io;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_ext::{Declaration, Mode, merge, parse, parse_duration};
-use codeless_platform::spawn::{self, Output, RunSpec};
+use codeless_platform::signals;
+use codeless_platform::spawn::{self, Input, Output, RunSpec};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -152,18 +156,13 @@ fn invoke(ctx: &mut Context<'_, UserCommands>, name: &str) -> Result<Handle, Err
         .ok_or_else(|| Error::unknown_method(name))?;
     match declaration.mode {
         Mode::Async | Mode::Filter => start(ctx, &declaration),
-        Mode::Foreground => Err(Error::unavailable(
-            "user.mode_unsupported",
-            format!(
-                "`{name}`: mode `{}` is not supported yet",
-                declaration.mode.name()
-            ),
-        )),
+        Mode::Foreground => foreground(ctx, &declaration),
     }
 }
 
-/// Finds and starts the program, and hands the wait for it to a job.
-fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Result<Handle, Error> {
+/// The program `declaration` runs, found, and its arguments; 1004 when
+/// there is none.
+fn program(declaration: &Declaration) -> Result<(PathBuf, Vec<String>), Error> {
     let name = declaration.command();
     let argv = declaration.argv();
     let (program, args) = argv
@@ -178,19 +177,12 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
                 format!("`{name}`: no program `{program}` (a bare name is looked up on PATH)"),
             )
         })?;
-    let prepared = user_context::prepare(ctx, declaration.stdin);
-    let running = spawn::run(RunSpec {
-        program: resolved,
-        args: args.to_vec(),
-        env: prepared.env,
-        stdin: prepared.stdin,
-        stdout: Output::Capture,
-        stderr: Output::Capture,
-        limit: user_output::STREAM_LIMIT,
-        own_group: true,
-    })
-    .map_err(|error| missing(&name, program, format!("`{name}`: {error}")))?;
-    let timeout = declaration
+    Ok((resolved, args.to_vec()))
+}
+
+/// The declared `timeout`, as written and as a duration.
+fn timeout(declaration: &Declaration) -> Result<Option<(String, Duration)>, Error> {
+    declaration
         .timeout
         .as_deref()
         .map(|written| {
@@ -198,7 +190,183 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
                 .map(|limit| (written.to_owned(), limit))
                 .map_err(|error| Error::internal("user.bad_timeout", error.to_string()))
         })
-        .transpose()?;
+        .transpose()
+}
+
+/// Error 1005, `user.timeout`.
+fn timed_out(command: &str, written: String) -> Error {
+    Error::cancelled(
+        "user.timeout",
+        format!("`{command}` did not finish within its timeout of {written}"),
+    )
+    .with_data("timeout", written.into())
+}
+
+fn wait_failed(error: io::Error) -> Error {
+    Error::internal(
+        "user.wait_failed",
+        format!("waiting for the program: {error}"),
+    )
+}
+
+/// Runs a `foreground` program while the dispatch holds the main loop:
+/// the one command that does, as `term.suspend` does (P69). The client's
+/// [`Handover`] gives the terminal away for the run and takes it back;
+/// without one the program has codeless's standard streams. Its stdin is
+/// the terminal (or codeless's own, without a handover) unless the
+/// declaration asks for the selection, the document or nothing. It stays
+/// in codeless's process group, the terminal's, and codeless ignores
+/// `SIGINT` and `SIGQUIT` meanwhile. A `timeout` ends it by its process
+/// id. The result is a job that has finished: its exit status, nothing
+/// captured, and no `commands` run from what it wrote to the terminal.
+fn foreground(
+    ctx: &mut Context<'_, UserCommands>,
+    declaration: &Declaration,
+) -> Result<Handle, Error> {
+    let name = declaration.command();
+    let (resolved, args) = program(declaration)?;
+    let timeout = timeout(declaration)?;
+    let mut handover = ctx.other_state::<Handoff>().and_then(|slot| slot.0.take());
+    let prepared = user_context::prepare(ctx, declaration.stdin);
+    let stdin = match declaration.stdin {
+        Some(_) => prepared.stdin,
+        None if handover.is_some() => Input::Terminal,
+        None => Input::Inherit,
+    };
+    let spec = RunSpec {
+        program: resolved,
+        args,
+        env: prepared.env,
+        stdin,
+        stdout: Output::Inherit,
+        stderr: Output::Inherit,
+        limit: user_output::STREAM_LIMIT,
+        own_group: false,
+    };
+    let limit = timeout.as_ref().map(|(_, limit)| *limit);
+    let mut spec = Some(spec);
+    let mut ran = None;
+    let mut run = || {
+        if let Some(spec) = spec.take() {
+            ran = Some(run_held(spec, limit));
+        }
+    };
+    // Ignored before the terminal is given away, so that no Ctrl-C finds
+    // codeless in cooked mode unprotected; where signals do not exist
+    // there is nothing to ignore.
+    let ignored = signals::ignore_interrupts().ok();
+    let handed = match handover.as_mut() {
+        Some(handover) => handover(&mut run),
+        None => {
+            run();
+            Ok(())
+        }
+    };
+    drop(ignored);
+    if let Some(slot) = ctx.other_state::<Handoff>()
+        && slot.0.is_none()
+    {
+        slot.0 = handover;
+    }
+    handed.map_err(|error| {
+        Error::internal(
+            "user.handover_failed",
+            format!("`{name}`: the terminal could not be handed over: {error}"),
+        )
+    })?;
+    let ran = ran.ok_or_else(|| {
+        Error::internal(
+            "user.handover_failed",
+            format!("`{name}`: the client did not run the program"),
+        )
+    })?;
+    let outcome = match ran {
+        Ran::NotStarted(error) => {
+            return Err(missing(
+                &name,
+                &written_program(declaration),
+                format!("`{name}`: {error}"),
+            ));
+        }
+        Ran::Finished(finished) => {
+            let (output, _) = user_output::prepare(declaration);
+            Ok(output.result(finished))
+        }
+        Ran::TimedOut => Err(timed_out(
+            &name,
+            timeout.map(|(written, _)| written).unwrap_or_default(),
+        )),
+        Ran::Failed(error) => Err(wait_failed(error)),
+    };
+    let jobs = ctx
+        .other_state::<Jobs>()
+        .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
+    Ok(jobs.spawn(&name, Box::new(move |_| outcome)))
+}
+
+/// The program as the declaration writes it, for an error.
+fn written_program(declaration: &Declaration) -> String {
+    declaration.argv().first().cloned().unwrap_or_default()
+}
+
+/// How a held run ended.
+enum Ran {
+    NotStarted(spawn::StartError),
+    Finished(spawn::Finished),
+    TimedOut,
+    Failed(io::Error),
+}
+
+/// Starts `spec` and waits for it, at most `limit`; a program over its
+/// limit is ended by its process id.
+fn run_held(spec: RunSpec, limit: Option<Duration>) -> Ran {
+    let mut running = match spawn::run(spec) {
+        Ok(running) => running,
+        Err(error) => return Ran::NotStarted(error),
+    };
+    let deadline = limit.map(|limit| Instant::now() + limit);
+    let waited = (|| loop {
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            running.kill(KILL_GRACE)?;
+            return Ok(false);
+        }
+        if running.wait_timeout(SLICE)? {
+            return Ok(true);
+        }
+    })();
+    match waited {
+        Ok(true) => match running.wait() {
+            Ok(finished) => Ran::Finished(finished),
+            Err(error) => Ran::Failed(error),
+        },
+        Ok(false) => Ran::TimedOut,
+        Err(error) => Ran::Failed(error),
+    }
+}
+
+/// Finds and starts the program, and hands the wait for it to a job.
+fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Result<Handle, Error> {
+    let name = declaration.command();
+    let (resolved, args) = program(declaration)?;
+    let prepared = user_context::prepare(ctx, declaration.stdin);
+    let running = spawn::run(RunSpec {
+        program: resolved,
+        args,
+        env: prepared.env,
+        stdin: prepared.stdin,
+        stdout: Output::Capture,
+        stderr: Output::Capture,
+        limit: user_output::STREAM_LIMIT,
+        own_group: true,
+    })
+    .map_err(|error| {
+        missing(
+            &name,
+            &written_program(declaration),
+            format!("`{name}`: {error}"),
+        )
+    })?;
+    let timeout = timeout(declaration)?;
     let jobs = ctx
         .other_state::<Jobs>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
@@ -209,12 +377,6 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
         Box::new(move |worker| {
             let deadline = timeout.as_ref().map(|(_, limit)| Instant::now() + *limit);
             let mut running = running;
-            let wait_failed = |error: std::io::Error| {
-                Error::internal(
-                    "user.wait_failed",
-                    format!("waiting for the program: {error}"),
-                )
-            };
             loop {
                 // The program is ended with everything it started when the
                 // job is cancelled or its time is up; a slice at a time, so
@@ -223,11 +385,7 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
                 if worker.is_cancelled() || overdue {
                     running.kill_group(KILL_GRACE).map_err(wait_failed)?;
                     return Err(match timeout {
-                        Some((written, _)) if overdue => Error::cancelled(
-                            "user.timeout",
-                            format!("`{command}` did not finish within its timeout of {written}"),
-                        )
-                        .with_data("timeout", written.into()),
+                        Some((written, _)) if overdue => timed_out(&command, written),
                         _ => {
                             Error::cancelled("job.cancelled", format!("`{command}` was cancelled"))
                         }

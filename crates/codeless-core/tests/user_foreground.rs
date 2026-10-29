@@ -19,6 +19,11 @@ use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
+/// With a handover installed, a program that says nothing of its stdin
+/// reads the terminal (`/dev/tty`), which a test process may not have:
+/// the tests with a handover close it.
+const NO_TERMINAL: &str = "stdin = \"none\"";
+
 /// A configuration directory with fixture programs, removed on drop.
 struct Config {
     dir: PathBuf,
@@ -122,7 +127,7 @@ fn with_a_handover_the_program_runs_between_its_release_and_its_take_over() {
     let config = Config::new("handover");
     let marker = config.path("ran");
     let program = config.program("p", &format!("printf ran > '{}'", marker.display()));
-    let mut session = config.session(&program, "");
+    let mut session = config.session(&program, NO_TERMINAL);
     let log = logging_handover(&mut session);
     let seen = Arc::clone(&log);
     // What the program left behind, looked at when the terminal is taken
@@ -154,7 +159,7 @@ fn a_program_over_its_timeout_is_killed_the_result_is_1005_and_the_terminal_take
         "p",
         &format!("echo $$ > '{}'\nexec sleep 30", pid_file.display()),
     );
-    let mut session = config.session(&program, "timeout = \"300ms\"");
+    let mut session = config.session(&program, &format!("{NO_TERMINAL}\ntimeout = \"300ms\""));
     let log = logging_handover(&mut session);
     let error = run_fg(&mut session).unwrap_err();
     assert_eq!(error.code(), 1005, "{error:?}");
