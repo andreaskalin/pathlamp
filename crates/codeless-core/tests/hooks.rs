@@ -1,0 +1,413 @@
+//! Hooks through the session: `[hooks."<event>"]` declarations run as
+//! jobs when their event is published, drained on the main thread after
+//! each dispatch, job collection and wait; the recursion guard, the
+//! configuration issues and `config.reload`. The rate limit, which needs
+//! an injected clock, is tested inside the crate (`commands/hooks.rs`).
+
+#![cfg(unix)]
+
+use std::cell::RefCell;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use codeless_core::Session;
+use codeless_core::config_files::{ConfigSpec, load};
+use codeless_ext::hooks::PUBLISHED;
+use proptest::prelude::*;
+use proptest::test_runner::{Config as Cases, TestRunner};
+use serde_json::{Value, json};
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+/// A directory with fixture programs, documents and configuration
+/// files, removed when dropped.
+struct Config {
+    dir: PathBuf,
+}
+
+impl Config {
+    fn new(name: &str) -> Config {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "codeless-hooks-{name}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Config {
+            dir: fs::canonicalize(dir).unwrap(),
+        }
+    }
+
+    /// A text document of ten numbered lines; its path.
+    fn document(&self, name: &str) -> String {
+        let path = self.dir.join(name);
+        let text: String = (1..=10).map(|n| format!("line {n}\n")).collect();
+        fs::write(&path, text).unwrap();
+        path.display().to_string()
+    }
+
+    /// An executable `#!/bin/sh` program running `body`; its path.
+    fn program(&self, name: &str, body: &str) -> String {
+        let path = self.dir.join(name);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path.display().to_string()
+    }
+
+    fn file(&self) -> PathBuf {
+        self.dir.join("config.toml")
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        fs::write(self.dir.join(name), text).unwrap();
+    }
+
+    /// A session reading `config.toml`, whatever its issues.
+    fn loaded(&self) -> Session {
+        Session::with_config(
+            &[],
+            load(ConfigSpec {
+                file: Some(self.file()),
+                ..ConfigSpec::default()
+            }),
+        )
+    }
+
+    /// A session reading `config.toml`, which must have no issues.
+    fn session(&self) -> Session {
+        let session = self.loaded();
+        assert_eq!(session.config_issues(), []);
+        session
+    }
+}
+
+impl Drop for Config {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// `[hooks."<event>"]` running `program`, with `fields` added.
+fn hook(event: &str, program: &str, fields: &str) -> String {
+    format!("[hooks.\"{event}\"]\nrun = \"{program}\"\n{fields}\n")
+}
+
+/// The jobs whose command is `command`, as `(job, state)`.
+fn jobs_of(session: &mut Session, command: &str) -> Vec<(String, String)> {
+    session.dispatch("job.list", json!({})).unwrap()["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|job| job["command"] == command)
+        .map(|job| {
+            (
+                job["job"].as_str().unwrap().to_owned(),
+                job["state"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// The jobs of every hook.
+fn hook_jobs(session: &mut Session) -> Vec<(String, String)> {
+    let listed = session.dispatch("job.list", json!({})).unwrap();
+    listed["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|job| job["command"].as_str().unwrap().starts_with("hook:"))
+        .map(|job| {
+            (
+                job["job"].as_str().unwrap().to_owned(),
+                job["state"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// Waits for every running hook job, again and again, until none is
+/// left running; a hook that kept triggering itself would show as many
+/// jobs (bounded, so the test ends either way).
+fn settle(session: &mut Session) {
+    for _ in 0..50 {
+        let running: Vec<String> = hook_jobs(session)
+            .into_iter()
+            .filter(|(_, state)| state == "running")
+            .map(|(job, _)| job)
+            .collect();
+        if running.is_empty() {
+            return;
+        }
+        for job in running {
+            let _ = session.wait_job(&job, Some(TIMEOUT));
+        }
+    }
+}
+
+/// The path and line of the mark `name`.
+fn mark(session: &mut Session, name: &str) -> (String, u64) {
+    let location = session
+        .dispatch("mark.get", json!({"name": name}))
+        .unwrap_or_else(|e| panic!("mark {name}: {e:?}"));
+    (
+        location["path"].as_str().unwrap().to_owned(),
+        location["pos"]["line"].as_u64().unwrap(),
+    )
+}
+
+/// A `commands` hook on `doc.opened` that sets the global mark `A` at
+/// line 3 of `$CODELESS_FILE`.
+fn marking(config: &Config) -> String {
+    let program = config.program(
+        "mark-it",
+        "printf 'mark.set name=A path=%s line=3\\n' \"$CODELESS_FILE\"",
+    );
+    hook("doc.opened", &program, "stdout = \"commands\"")
+}
+
+#[test]
+fn a_doc_opened_hook_runs_once_per_open_with_codeless_file_the_file_just_opened() {
+    let config = Config::new("opened");
+    let first = config.document("first.txt");
+    let second = config.document("second.txt");
+    config.write("config.toml", &marking(&config));
+    let mut session = config.session();
+
+    session
+        .dispatch("doc.open", json!({"path": first}))
+        .unwrap();
+    let started = jobs_of(&mut session, "hook:doc.opened");
+    assert_eq!(started.len(), 1, "{started:?}");
+    let result = session.wait_job(&started[0].0, Some(TIMEOUT)).unwrap();
+    assert_eq!(result["commands"]["ran"], 1, "{result}");
+    settle(&mut session);
+    assert_eq!(mark(&mut session, "A"), (first.clone(), 3));
+    assert_eq!(jobs_of(&mut session, "hook:doc.opened").len(), 1);
+
+    session
+        .dispatch("doc.open", json!({"path": second}))
+        .unwrap();
+    settle(&mut session);
+    assert_eq!(mark(&mut session, "A"), (second, 3));
+    assert_eq!(jobs_of(&mut session, "hook:doc.opened").len(), 2);
+}
+
+#[test]
+fn a_hook_s_own_open_does_not_run_it_again_but_runs_another_hook() {
+    let config = Config::new("recursion");
+    let first = config.document("first.txt");
+    let second = config.document("second.txt");
+    // Whatever opened, it opens `second` (another `doc.opened`) and then
+    // closes it (a `doc.closed`, which another hook is bound to).
+    let opener = config.program(
+        "open-second",
+        &format!("echo \"doc.open path='{second}'\"\necho \"doc.close path='{second}'\""),
+    );
+    let closed = config.program("on-close", "exit 0");
+    config.write(
+        "config.toml",
+        &format!(
+            "{}{}",
+            hook("doc.opened", &opener, "stdout = \"commands\""),
+            hook("doc.closed", &closed, "")
+        ),
+    );
+    let mut session = config.session();
+
+    session
+        .dispatch("doc.open", json!({"path": first}))
+        .unwrap();
+    let started = jobs_of(&mut session, "hook:doc.opened");
+    assert_eq!(started.len(), 1, "{started:?}");
+    let result = session.wait_job(&started[0].0, Some(TIMEOUT)).unwrap();
+    assert_eq!(result["commands"]["ran"], 2, "{result}");
+    settle(&mut session);
+
+    assert_eq!(
+        jobs_of(&mut session, "hook:doc.opened").len(),
+        1,
+        "the hook's own open did not run it again"
+    );
+    let closing = jobs_of(&mut session, "hook:doc.closed");
+    assert_eq!(closing.len(), 1, "another hook ran for the hook's action");
+    assert_eq!(closing[0].1, "done");
+}
+
+#[test]
+fn a_job_finished_hook_runs_once_for_a_job_and_not_for_its_own() {
+    let config = Config::new("job-finished");
+    let command = config.program("x", "exit 0");
+    let on_finished = config.program("on-finished", "exit 0");
+    config.write(
+        "config.toml",
+        &format!(
+            "[commands.x]\nrun = \"{command}\"\n{}",
+            hook("job.finished", &on_finished, "")
+        ),
+    );
+    let mut session = config.session();
+
+    let handle = session.dispatch("user.x", json!({})).unwrap();
+    session
+        .wait_job(handle["job"].as_str().unwrap(), Some(TIMEOUT))
+        .unwrap();
+    let started = jobs_of(&mut session, "hook:job.finished");
+    assert_eq!(started.len(), 1, "{started:?}");
+    settle(&mut session);
+    session.collect_jobs();
+    settle(&mut session);
+    let ran = jobs_of(&mut session, "hook:job.finished");
+    assert_eq!(ran.len(), 1, "not again for its own job: {ran:?}");
+    assert_eq!(ran[0].1, "done");
+}
+
+#[test]
+fn a_hook_s_job_publishes_user_finished_naming_the_hook() {
+    let config = Config::new("user-finished");
+    let program = config.program("on-open", "exit 0");
+    config.write("config.toml", &hook("doc.opened", &program, ""));
+    let mut session = config.session();
+    let events = session.registry().bus().subscribe("user.finished");
+    let first = config.document("first.txt");
+    session
+        .dispatch("doc.open", json!({"path": first}))
+        .unwrap();
+    settle(&mut session);
+    let finished: Vec<Value> = events.try_iter().map(|event| event.data).collect();
+    assert_eq!(finished.len(), 1, "{finished:?}");
+    assert_eq!(finished[0]["command"], "hook:doc.opened");
+}
+
+#[test]
+fn an_event_with_no_hook_runs_nothing_and_never_errors() {
+    let config = Config::new("no-hook");
+    let program = config.program("on-open", "exit 0");
+    config.write("config.toml", &hook("doc.opened", &program, ""));
+    let session = RefCell::new(config.session());
+    let others: Vec<String> = PUBLISHED
+        .iter()
+        .filter(|name| **name != "doc.opened")
+        .map(|name| (*name).to_owned())
+        .collect();
+    let name = prop_oneof![
+        proptest::sample::select(others),
+        "[a-z][a-z0-9_]{0,7}\\.[a-z][a-z0-9_]{0,7}"
+            .prop_filter("not the hook's", |name| name != "doc.opened"),
+    ];
+    let mut runner = TestRunner::new(Cases::with_cases(64));
+    runner
+        .run(&proptest::collection::vec(name, 1..8), |names| {
+            let mut session = session.borrow_mut();
+            for name in &names {
+                session.registry().bus().publish(name, json!({"job": "j1"}));
+            }
+            session.collect_jobs();
+            prop_assert_eq!(hook_jobs(&mut session), Vec::<(String, String)>::new());
+            Ok(())
+        })
+        .unwrap();
+
+    // The hook that is declared does run.
+    let mut session = session.into_inner();
+    session.registry().bus().publish("doc.opened", json!({}));
+    session.collect_jobs();
+    assert_eq!(jobs_of(&mut session, "hook:doc.opened").len(), 1);
+}
+
+#[test]
+fn an_unknown_event_loads_with_a_warning_on_its_line_and_its_hook_is_kept() {
+    let config = Config::new("unknown");
+    let program = config.program("on-it", "exit 0");
+    config.write(
+        "config.toml",
+        &format!("view.wrap = false\n{}", hook("no.such.event", &program, "")),
+    );
+    let mut session = config.loaded();
+    let issues = session.config_issues().to_vec();
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0].file, config.file());
+    assert_eq!(issues[0].line, Some(2));
+    assert!(issues[0].message.starts_with("warning:"), "{issues:?}");
+    assert!(issues[0].message.contains("no.such.event"), "{issues:?}");
+    let wrap = session
+        .dispatch("config.get", json!({"name": "view.wrap"}))
+        .unwrap();
+    assert_eq!(wrap, false, "the rest of the file loaded");
+
+    session.registry().bus().publish("no.such.event", json!({}));
+    session.collect_jobs();
+    assert_eq!(jobs_of(&mut session, "hook:no.such.event").len(), 1);
+}
+
+#[test]
+fn a_filter_hook_without_a_timeout_is_an_issue_and_does_not_run() {
+    let config = Config::new("filter");
+    let program = config.program("on-open", "exit 0");
+    config.write(
+        "config.toml",
+        &hook("doc.opened", &program, "mode = \"filter\""),
+    );
+    let mut session = config.loaded();
+    let issues = session.config_issues().to_vec();
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0].file, config.file());
+    assert_eq!(issues[0].line, Some(1));
+    assert!(issues[0].message.contains("timeout"), "{issues:?}");
+
+    let first = config.document("first.txt");
+    session
+        .dispatch("doc.open", json!({"path": first}))
+        .unwrap();
+    assert_eq!(hook_jobs(&mut session), []);
+}
+
+#[test]
+fn config_reload_replaces_the_hooks_with_the_files_current_set() {
+    let config = Config::new("reload");
+    let program = config.program("on-it", "exit 0");
+    config.write("config.toml", &hook("doc.opened", &program, ""));
+    let mut session = config.session();
+    let first = config.document("first.txt");
+
+    config.write("config.toml", &hook("doc.closed", &program, ""));
+    let reloaded = session.dispatch("config.reload", json!({})).unwrap();
+    assert_eq!(reloaded["failures"], json!([]));
+    session
+        .dispatch("doc.open", json!({"path": first}))
+        .unwrap();
+    assert_eq!(hook_jobs(&mut session), [], "the doc.opened hook is gone");
+    session
+        .dispatch("doc.close", json!({"path": first}))
+        .unwrap();
+    assert_eq!(jobs_of(&mut session, "hook:doc.closed").len(), 1);
+    settle(&mut session);
+}
+
+#[test]
+fn the_user_file_s_hook_replaces_the_base_file_s_on_the_same_event() {
+    let config = Config::new("layers");
+    let base = config.program("base", "echo base");
+    let user = config.program("user", "echo user");
+    config.write(
+        "base.toml",
+        &hook("doc.opened", &base, "stdout = \"status\""),
+    );
+    config.write(
+        "config.toml",
+        &hook("doc.opened", &user, "stdout = \"status\""),
+    );
+    let mut session = config.session();
+    let first = config.document("first.txt");
+    session
+        .dispatch("doc.open", json!({"path": first}))
+        .unwrap();
+    let started = jobs_of(&mut session, "hook:doc.opened");
+    assert_eq!(started.len(), 1, "{started:?}");
+    let result = session.wait_job(&started[0].0, Some(TIMEOUT)).unwrap();
+    assert_eq!(result["status"], "user");
+}

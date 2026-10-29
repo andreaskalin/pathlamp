@@ -13,6 +13,7 @@ mod doc;
 mod events;
 mod fs;
 mod help;
+mod hooks;
 mod job;
 mod keys;
 mod mark;
@@ -61,6 +62,7 @@ const NAMESPACES: &[Register] = &[
     events::register,
     fs::register,
     help::register,
+    hooks::register,
     job::register,
     keys::register,
     mark::register,
