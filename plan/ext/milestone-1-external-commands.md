@@ -257,5 +257,6 @@ Each story carries its own section. What applies to the milestone:
 * [x] [Handling output](milestone-1-external-commands/output-handling.md) — 4 pts
 * [x] [Hooks](milestone-1-external-commands/hooks.md) — 5 pts
 * [x] [Output in the status line](milestone-1-external-commands/status-line.md) — 2 pts
+* [ ] [Closing the mutants gaps](milestone-1-external-commands/mutants-gaps.md) — 2 pts
 
-Total: 29 pts
+Total: 31 pts

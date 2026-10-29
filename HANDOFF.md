@@ -222,6 +222,28 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-29 (Thursday evening, end of day).** Andreas stopped the
+other session's codegraph server; with the watches free `main`
+(bb30596) is green: `cargo xtask ci`, `cargo xtask ci --features
+tree-sitter` (ci-with-grammars' glibc criterion, now ticked) and
+`cargo xtask stress` 10 of 10 (foreground-mode's owed run). ext 1's
+demo was tried by the orchestrator (`92 words` on the status line; a
+hook and a foreground script too): recorded in the milestone file, to
+show Andreas. ext 1's `cargo mutants` over its `src` diff, in two
+shards: 406 mutants, 44 missed, rechecked against the binary's and
+core's tests: still missed. They are a new 2-point tests-only cleanup
+story, ext 1 mutants-gaps (sonnet), which lists the gaps and the
+survivors to accept; ext 1 is ticked after it and the demo. Backlog:
+the first file's `doc.opened` hook runs before the socket is bound.
+**Next session:** mutants-gaps (sonnet, no question needed); ext 1's
+demo with Andreas; tree-sitter-symbols once Andreas answers the Rust
+`impl` question; then query-overrides; ci-with-grammars' container
+run after tree-sitter-symbols. **Questions for Andreas**, both with a
+recommendation: (1) Rust `impl` blocks: label `impl Point`, methods
+under it, out of `sym.definition` [yes]; blocks tree-sitter-symbols.
+(2) A hook whose program is missing: one configuration warning [yes].
+Andreas shuts the machine down tonight; nothing runs.
+
 **2026-10-29 (Thursday, later).** Merged and ticked: ext 1
 foreground-mode, hooks and status-line, so all seven ext 1 stories
 are in (29 of 29 points); code 5 grammar-feature (6 pts). Merged
