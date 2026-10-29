@@ -2,14 +2,17 @@
 //! standard input. The environment is the context variables
 //! ([`codeless_ext::context`]) from the session's facts, every one of
 //! them set or removed, so the program never sees one codeless's own
-//! environment holds that is not about this session; stdin is closed.
+//! environment holds that is not about this session; the standard input
+//! is the selection, the document, or closed.
 
 use std::ffi::OsString;
 
 use codeless_command::Context;
+use codeless_ext::Stdin;
 use codeless_ext::context::{Facts, Socket, environment};
 use codeless_model::DocumentKind;
 use codeless_platform::spawn::Input;
+use serde_json::json;
 
 use super::fs::default_root;
 use super::open::Open;
@@ -23,7 +26,7 @@ pub(super) struct Prepared {
     pub(super) stdin: Input,
 }
 
-pub(super) fn prepare(ctx: &mut Context<'_, UserCommands>) -> Prepared {
+pub(super) fn prepare(ctx: &mut Context<'_, UserCommands>, stdin: Option<Stdin>) -> Prepared {
     let socket = ctx
         .other_state::<SocketSlot>()
         .and_then(|slot| slot.0.as_ref())
@@ -56,8 +59,25 @@ pub(super) fn prepare(ctx: &mut Context<'_, UserCommands>) -> Prepared {
             .into_iter()
             .map(|(name, value)| (OsString::from(name), value.map(OsString::from)))
             .collect(),
-        stdin: Input::Closed,
+        stdin: input(ctx, stdin),
     }
+}
+
+/// The standard input `stdin` asks for. The selection is the client's:
+/// `sel.get` says there is none (1002) or that there is no client
+/// (1006), and either is an empty input, as is a missing document.
+fn input(ctx: &mut Context<'_, UserCommands>, stdin: Option<Stdin>) -> Input {
+    let method = match stdin {
+        Some(Stdin::Selection) => "sel.get",
+        Some(Stdin::Document) => "doc.text",
+        Some(Stdin::None) | None => return Input::Closed,
+    };
+    let text = ctx
+        .dispatch(method, json!({}))
+        .ok()
+        .and_then(|value| value["text"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    Input::Bytes(text.into_bytes())
 }
 
 /// Whether a document of `kind` at `path` is a file on disk: not a

@@ -1161,7 +1161,7 @@ read cannot declare a command.
 |---|---|
 | `run` | required. The program and its fixed arguments, split on whitespace: no shell, no quoting, nothing substituted. `~/` is your home directory, an absolute path is taken as written, and a bare name is looked up on `PATH`, never in the working directory or the project; a relative path such as `bin/tool` is never run. The program is looked up each time the command runs |
 | `mode` | `async` (the default), `filter` or `foreground`. `async` and `filter` run as a job: the command returns a handle at once and the program runs on a worker, so codeless keeps drawing and taking keys. A `filter` is the same job with a required `timeout`; a caller that wants the result waits with `--wait` (`codeless ctl`, `codeless run`). `foreground` is accepted in the file and refused when run, with error 1004 (`user.mode_unsupported`) |
-| `stdin` | `selection`, `document` or `none`. The program's standard input is closed for now, whatever this says; it never reads the terminal |
+| `stdin` | `selection`, `document` or `none`. `selection` is the text of the current selection, as `sel.get` reports it, and empty without one (or without a client); `document` is the open document's text, as `doc.text` reports it (not the file's bytes read again); `none`, and the default, is a closed input. The program never reads codeless's terminal |
 | `stdout` | `commands`, `status` or `ignore` (the default): what the program's standard output does, below |
 | `timeout` | a duration in a string: a whole number above zero and a unit, `ms`, `s` or `m`, with no space (`"200ms"`, `"5s"`, `"1m"`). Required for `filter`; for the other modes optional, and without it the program may run as long as it likes. When it passes, the program and everything it started are ended (asked to stop, and after half a second made to), and the job fails with error 1005 (`user.timeout`, `data.timeout` the value written). `job.cancel` ends the program the same way. A `filter` without a `timeout`, or any `timeout` that is not in this format, is reported with its file and line and not registered |
 
@@ -1174,10 +1174,28 @@ program), `stdout` and `stderr` (the program's output, each kept up to
 A program that exits with a non-zero code is a finished job with that
 code, not an error. A program that is not there or cannot be started is
 error 1004 (`user.program_missing`) at once, and no job starts. A user
-command takes no parameters. None of the `CODELESS_*` variables is set
-in the program's environment yet, and any that codeless itself
-inherited is removed; the rest of codeless's environment (`PATH`,
-`HOME`, `EDITOR`) is passed on.
+command takes no parameters. The program is given its context in
+seven environment variables:
+
+| Variable | Value |
+|---|---|
+| `CODELESS_SOCKET` | the path of the session's control socket |
+| `CODELESS_SESSION` | the session's name (as `session.info` reports it) |
+| `CODELESS_FILE` | the absolute path of the current document |
+| `CODELESS_LINE`, `CODELESS_COL` | the current location, 1-based |
+| `CODELESS_LANG` | the current document's language, such as `rust` |
+| `CODELESS_ROOT` | the project root, as `fs.resolve` finds it; not the working directory |
+
+A variable whose value does not exist is **unset**, never empty: no
+`CODELESS_SOCKET` and `CODELESS_SESSION` in `codeless run`, which has no
+socket; no `CODELESS_FILE` when the current document is not a file on
+disk (a directory, a list of results, the help, standard input); no
+`CODELESS_LANG` for a document without a language (markdown, plain
+text). A value codeless itself inherited under these names is never
+passed on. Large data goes on the standard input (`stdin`), never in
+the environment. The program's working directory is codeless's own.
+The rest of codeless's environment (`PATH`, `HOME`, `EDITOR`) is
+passed on.
 
 What the standard output does, once the program has ended:
 
