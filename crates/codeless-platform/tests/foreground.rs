@@ -135,7 +135,10 @@ fn kill_ends_a_program_that_ends_when_asked() {
     let started = Instant::now();
     running.kill(Duration::from_secs(5)).unwrap();
     assert!(running.wait_timeout(Duration::ZERO).unwrap(), "it is gone");
-    assert!(started.elapsed() < Duration::from_secs(5), "asked, not made");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "asked, not made"
+    );
     assert_eq!(running.wait().unwrap().signal, Some(libc::SIGTERM));
 }
 

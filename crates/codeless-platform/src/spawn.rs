@@ -215,8 +215,29 @@ impl Running {
     /// program in codeless's own process group, which
     /// [`kill_group`](Running::kill_group) must never signal.
     pub fn kill(&mut self, grace: Duration) -> io::Result<()> {
-        let _ = grace;
-        Ok(())
+        #[cfg(unix)]
+        {
+            use crate::signals::{Signal, send};
+            if self.child.try_wait()?.is_some() {
+                return Ok(());
+            }
+            // Asked while it has not been reaped: the pid is still its own.
+            send(self.pid(), Signal::Term)?;
+            if !self.wait_timeout(grace)? {
+                send(self.pid(), Signal::Kill)?;
+                self.child.wait()?;
+            }
+            Ok(())
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = grace;
+            match self.child.kill() {
+                Err(error) if error.kind() == io::ErrorKind::InvalidInput => Ok(()),
+                other => other,
+            }?;
+            self.child.wait().map(drop)
+        }
     }
 
     /// Waits for it to end and for its streams to close.
@@ -270,7 +291,14 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
         Input::Closed => Stdio::null(),
         Input::Bytes(_) => Stdio::piped(),
         Input::Inherit => Stdio::inherit(),
-        Input::Terminal => Stdio::inherit(),
+        Input::Terminal => {
+            Stdio::from(
+                crate::tty::open_input().map_err(|source| StartError::Spawn {
+                    program: spec.program.display().to_string(),
+                    source,
+                })?,
+            )
+        }
     });
     let stdio = |output: Output| match output {
         Output::Capture => Stdio::piped(),
@@ -280,7 +308,25 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
         .stdout(stdio(spec.stdout))
         .stderr(stdio(spec.stderr));
     #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    if spec.own_group {
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    } else {
+        // In codeless's group the program gets the terminal's interrupt
+        // keys, which codeless may be ignoring meanwhile
+        // ([`crate::signals::ignore_interrupts`]): an ignored signal
+        // stays ignored across `exec`, so their default action is put
+        // back in the child, as `system(3)` does.
+        // SAFETY: the closure runs between fork and exec and only calls
+        // `signal`, which is async-signal-safe.
+        unsafe {
+            std::os::unix::process::CommandExt::pre_exec(&mut command, || {
+                for signal in crate::signals::INTERRUPT_NUMBERS {
+                    libc::signal(signal, libc::SIG_DFL);
+                }
+                Ok(())
+            });
+        }
+    }
     let mut tries = 0;
     let mut child = loop {
         match command.spawn() {
@@ -316,7 +362,7 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
         .stderr
         .take()
         .map(|pipe| std::thread::spawn(move || capture(pipe, limit)));
-    let group = cfg!(unix).then(|| child.id());
+    let group = (cfg!(unix) && spec.own_group).then(|| child.id());
     Ok(Running {
         child,
         group,

@@ -125,8 +125,23 @@ mod imp {
         File::open(INPUT_DEVICE)
     }
 
-    pub fn wait_readable(_file: &File, _timeout: std::time::Duration) -> io::Result<bool> {
-        Ok(true)
+    pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
+        let mut poll = libc::pollfd {
+            fd: file.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let millis = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
+        // SAFETY: poll reads and writes one `pollfd` through the pointer;
+        // the descriptor is open for as long as `file` lives.
+        let ready = unsafe { libc::poll(&mut poll, 1, millis) };
+        match ready {
+            -1 => Err(io::Error::last_os_error()),
+            0 => Ok(false),
+            // Readable, at its end (POLLHUP) or failed (POLLERR,
+            // POLLNVAL): a read would not block either way.
+            _ => Ok(poll.revents != 0),
+        }
     }
 
     pub fn discard_input() -> io::Result<()> {
@@ -258,10 +273,7 @@ mod imp {
         Err(unsupported())
     }
 
-    pub fn wait_readable(
-        _file: &std::fs::File,
-        _timeout: std::time::Duration,
-    ) -> io::Result<bool> {
+    pub fn wait_readable(_file: &std::fs::File, _timeout: std::time::Duration) -> io::Result<bool> {
         Err(unsupported())
     }
 
