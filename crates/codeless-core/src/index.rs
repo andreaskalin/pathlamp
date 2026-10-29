@@ -326,7 +326,7 @@ impl Plan<'_> {
         }
         let document = codeless_source::parse(path, text, self.threshold);
         let language = document.language.as_deref().unwrap_or_default();
-        let spans = self.source.symbols(language, &unguarded(&document));
+        let spans = self.source.symbols(path, language, &unguarded(&document));
         Some(spans.map_or_else(Vec::new, |spans| located(path, &document.text, spans)))
     }
 }

@@ -17,7 +17,7 @@ mod source;
 
 pub use index::{FileEntry, Index, Match, Stamp};
 pub use rank::rank;
-pub use source::{ScopeSource, SymbolSource, SymbolSpan, located};
+pub use source::{Found, ScopeSource, SymbolSource, SymbolSpan, located};
 
 /// A hash of `parts` that is the same in every build and on every
 /// system (FNV-1a, 64 bits), each part ended so that two lists of

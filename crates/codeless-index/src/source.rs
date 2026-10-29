@@ -1,13 +1,42 @@
 //! Where symbols come from: the [`SymbolSource`] interface and the
 //! scope tier behind it.
 
+use std::ops::Range;
 use std::sync::OnceLock;
 
 use codeless_highlight::{Highlighter, LanguageId, RuleSet, SyntectHighlighter, resolve_language};
-use codeless_model::{Location, Symbol};
+use codeless_model::{Location, Symbol, SymbolKind, SymbolRole};
 use codeless_text::TextStore;
 
 pub use codeless_highlight::SymbolSpan;
+
+/// A symbol as a source finds it in a text: what it is, the byte range
+/// of its name, and the byte range of the whole definition (or use)
+/// when the source knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub name: String,
+    pub kind: SymbolKind,
+    pub role: SymbolRole,
+    /// Byte range of the name in the text.
+    pub range: Range<usize>,
+    /// Byte range of the whole definition or use; `None` at the scope
+    /// tier, which knows names only.
+    pub extent: Option<Range<usize>>,
+}
+
+impl From<SymbolSpan> for Found {
+    /// A scope symbol: no extent.
+    fn from(span: SymbolSpan) -> Self {
+        Found {
+            name: span.name,
+            kind: span.kind,
+            role: span.role,
+            range: span.range,
+            extent: None,
+        }
+    }
+}
 
 /// Something that finds the symbols of a text in the languages it
 /// covers. The scope tier is one; a tree-sitter source is another.
@@ -16,11 +45,14 @@ pub trait SymbolSource: Send + Sync {
     /// its version and its rules. Another id means other symbols.
     fn id(&self) -> String;
 
-    /// The definitions and references of `text`, in source order, each
-    /// with the byte range of its name; `None` for a `language` (as
-    /// `codeless_source::detect_language` names it) the source does
-    /// not cover.
-    fn symbols(&self, language: &str, text: &str) -> Option<Vec<SymbolSpan>>;
+    /// The definitions and references of `text`, the text of the file
+    /// at `path`, in source order, each with the byte range of its name
+    /// and, where the source knows it, of its extent; `None` for a
+    /// `language` (as `codeless_source::detect_language` names it) the
+    /// source does not cover. `path` is for a source that tells
+    /// dialects of one language apart by extension (TSX beside
+    /// TypeScript); the scope tier ignores it.
+    fn symbols(&self, path: &str, language: &str, text: &str) -> Option<Vec<Found>>;
 }
 
 /// The scope tier: symbols from the highlighter's scopes, by the rule
@@ -72,7 +104,7 @@ impl SymbolSource for ScopeSource {
 
     /// Each line goes to the highlighter without its line ending, as
     /// the viewer gives it the lines of an open document.
-    fn symbols(&self, language: &str, text: &str) -> Option<Vec<SymbolSpan>> {
+    fn symbols(&self, _path: &str, language: &str, text: &str) -> Option<Vec<Found>> {
         let language = resolve_language(language).filter(|id| self.covered.contains(id))?;
         let highlighter = self
             .highlighter
@@ -86,7 +118,7 @@ impl SymbolSource for ScopeSource {
             let highlighted = highlighter.highlight(language, code, state.as_ref());
             symbols.extend(highlighted.symbols.into_iter().map(|mut symbol| {
                 symbol.range = symbol.range.start + start..symbol.range.end + start;
-                symbol
+                Found::from(symbol)
             }));
             state = Some(highlighted.state);
             start += line.len();
@@ -98,8 +130,8 @@ impl SymbolSource for ScopeSource {
 /// The symbols a source found in `text`, the text of the file at
 /// `path`: each at the start of its name, at level 1 and with no
 /// extent, which is all a source that gives name ranges knows.
-pub fn located(path: &str, text: &TextStore, spans: Vec<SymbolSpan>) -> Vec<Symbol> {
-    spans
+pub fn located(path: &str, text: &TextStore, found: Vec<Found>) -> Vec<Symbol> {
+    found
         .into_iter()
         .filter_map(|span| {
             let pos = text.offset_to_pos(span.range.start).ok()?;
