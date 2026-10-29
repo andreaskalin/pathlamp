@@ -74,15 +74,15 @@ fn an_empty_fact_is_unset_not_empty() {
     assert!(set.iter().all(|(_, v)| v.is_none()), "{set:?}");
 }
 
-fn facts() -> impl Strategy<
-    Value = (
-        Option<(String, String)>,
-        Option<String>,
-        Option<(usize, usize)>,
-        Option<String>,
-        Option<String>,
-    ),
-> {
+type Generated = (
+    Option<(String, String)>,
+    Option<String>,
+    Option<(usize, usize)>,
+    Option<String>,
+    Option<String>,
+);
+
+fn facts() -> impl Strategy<Value = Generated> {
     (
         proptest::option::of((".{0,12}", ".{0,12}")),
         proptest::option::of(".{0,12}"),
