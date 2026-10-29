@@ -18,8 +18,140 @@ pub(super) struct Grammar {
     pub(super) query: &'static [&'static str],
 }
 
-/// The grammars, in the order of D6.
-pub(super) const GRAMMARS: &[Grammar] = &[];
+/// Rust's `impl` blocks as the definitions their methods nest in, of
+/// the type they implement, so that a method is one level inside
+/// them. Before the crate's query: of two patterns that tag one name,
+/// tree-sitter-tags keeps the first, and the crate's tags an `impl`'s
+/// type as a reference. Written for codeless (MIT).
+const RUST_IMPLS: &str = "
+(impl_item
+    type: (type_identifier) @name) @definition.class
+
+(impl_item
+    type: (generic_type
+        type: (type_identifier) @name)) @definition.class
+";
+
+/// The grammars, in the order of D6. TypeScript's query adds to
+/// JavaScript's, as its grammar adds to JavaScript's grammar.
+pub(super) const GRAMMARS: &[Grammar] = &[
+    Grammar {
+        language: "rust",
+        extension: None,
+        crate_name: "tree-sitter-rust",
+        version: "0.24.2",
+        grammar: tree_sitter_rust::LANGUAGE,
+        query: &[RUST_IMPLS, tree_sitter_rust::TAGS_QUERY],
+    },
+    Grammar {
+        language: "python",
+        extension: None,
+        crate_name: "tree-sitter-python",
+        version: "0.25.0",
+        grammar: tree_sitter_python::LANGUAGE,
+        query: &[tree_sitter_python::TAGS_QUERY],
+    },
+    Grammar {
+        language: "typescript",
+        extension: None,
+        crate_name: "tree-sitter-typescript",
+        version: "0.23.2",
+        grammar: tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
+        query: &[
+            tree_sitter_javascript::TAGS_QUERY,
+            tree_sitter_typescript::TAGS_QUERY,
+        ],
+    },
+    Grammar {
+        language: "typescript",
+        extension: Some("tsx"),
+        crate_name: "tree-sitter-typescript",
+        version: "0.23.2",
+        grammar: tree_sitter_typescript::LANGUAGE_TSX,
+        query: &[
+            tree_sitter_javascript::TAGS_QUERY,
+            tree_sitter_typescript::TAGS_QUERY,
+        ],
+    },
+    Grammar {
+        language: "javascript",
+        extension: None,
+        crate_name: "tree-sitter-javascript",
+        version: "0.25.0",
+        grammar: tree_sitter_javascript::LANGUAGE,
+        query: &[tree_sitter_javascript::TAGS_QUERY],
+    },
+    Grammar {
+        language: "go",
+        extension: None,
+        crate_name: "tree-sitter-go",
+        version: "0.25.0",
+        grammar: tree_sitter_go::LANGUAGE,
+        query: &[tree_sitter_go::TAGS_QUERY],
+    },
+    Grammar {
+        language: "c",
+        extension: None,
+        crate_name: "tree-sitter-c",
+        version: "0.24.2",
+        grammar: tree_sitter_c::LANGUAGE,
+        query: &[tree_sitter_c::TAGS_QUERY],
+    },
+    Grammar {
+        language: "cpp",
+        extension: None,
+        crate_name: "tree-sitter-cpp",
+        version: "0.23.4",
+        grammar: tree_sitter_cpp::LANGUAGE,
+        query: &[tree_sitter_cpp::TAGS_QUERY],
+    },
+    Grammar {
+        language: "java",
+        extension: None,
+        crate_name: "tree-sitter-java",
+        version: "0.23.5",
+        grammar: tree_sitter_java::LANGUAGE,
+        query: &[tree_sitter_java::TAGS_QUERY],
+    },
+    Grammar {
+        language: "shell",
+        extension: None,
+        crate_name: "tree-sitter-bash",
+        version: "0.25.1",
+        grammar: tree_sitter_bash::LANGUAGE,
+        query: &[include_str!("../../queries/shell/tags.scm")],
+    },
+    Grammar {
+        language: "toml",
+        extension: None,
+        crate_name: "tree-sitter-toml-ng",
+        version: "0.7.0",
+        grammar: tree_sitter_toml_ng::LANGUAGE,
+        query: &[include_str!("../../queries/toml/tags.scm")],
+    },
+];
+
+/// The grammar for a file at `path` in `language`: the one for the
+/// path's extension where the language has one for it, else the
+/// language's first.
+pub(super) fn find(language: &str, path: &str) -> Option<usize> {
+    let extension = std::path::Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase);
+    let of_language = || {
+        GRAMMARS
+            .iter()
+            .enumerate()
+            .filter(move |(_, grammar)| grammar.language == language)
+    };
+    of_language()
+        .find(|(_, grammar)| {
+            grammar.extension.is_some() && grammar.extension == extension.as_deref()
+        })
+        .or_else(|| of_language().find(|(_, grammar)| grammar.extension.is_none()))
+        .map(|(i, _)| i)
+}
 
 #[cfg(test)]
 mod tests {

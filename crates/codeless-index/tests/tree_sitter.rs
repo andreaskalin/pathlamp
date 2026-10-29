@@ -24,7 +24,8 @@ const COVERED: [(&str, &str, &[&str]); 10] = [
     ("symbols.py", "python", &[]),
     // TypeScript's query has no type aliases.
     ("symbols.ts", "typescript", &["Pair"]),
-    ("symbols.js", "javascript", &[]),
+    // JavaScript's query leaves out constructors.
+    ("symbols.js", "javascript", &["constructor"]),
     // Go's query has no constants and no interface methods.
     ("symbols.go", "go", &["Unit"]),
     // C's query has no macros.
@@ -43,17 +44,13 @@ const COVERED: [(&str, &str, &[&str]); 10] = [
 
 /// The names a fixture's header lists under "Definitions:".
 fn header(text: &str) -> Vec<String> {
-    let mut lines = text
-        .lines()
-        .map(|line| line.trim_start_matches(['/', '#', ' ']))
-        .skip_while(|line| *line != "Definitions:")
-        .skip(1);
-    let mut names = Vec::new();
-    while let Some(line) = lines.next().filter(|line| !line.is_empty()) {
-        let (_, name) = line.split_once(' ').unwrap();
-        names.push(name.to_owned());
-    }
-    names
+    text.lines()
+        .map(|line| line.trim_start_matches(['/', '#']))
+        .skip_while(|line| line.trim() != "Definitions:")
+        .skip(1)
+        .map_while(|line| line.strip_prefix("   "))
+        .map(|line| line.split_once(' ').unwrap().1.to_owned())
+        .collect()
 }
 
 fn definitions(found: &[Found]) -> Vec<&str> {
@@ -127,12 +124,7 @@ fn a_method_is_a_method_one_level_inside_its_class_or_impl() {
     for (file, language, class, methods) in [
         ("symbols.rs", "rust", "Point", &["new", "norm"][..]),
         ("symbols.py", "python", "Counter", &["__init__", "bump"]),
-        (
-            "symbols.js",
-            "javascript",
-            "Queue",
-            &["constructor", "push"],
-        ),
+        ("symbols.js", "javascript", "Queue", &["push"]),
         ("symbols.java", "java", "Symbols", &["norm"]),
     ] {
         let symbols = outline(file, language);
@@ -176,7 +168,8 @@ fn calls_are_references() {
         .filter(|f| f.role == SymbolRole::Reference && f.kind == SymbolKind::Function)
         .map(|f| f.name.as_str())
         .collect();
-    for name in ["scaled", "norm", "new", "total"] {
+    // Rust's query has no calls through a path (`Point::new`).
+    for name in ["scaled", "norm", "total", "square"] {
         assert!(calls.contains(&name), "{name} in {calls:?}");
     }
 }
@@ -254,41 +247,38 @@ fn julia_csharp_and_languages_without_a_grammar_are_not_covered() {
     assert_eq!(source.symbols("a.rs", "rust", ""), Some(Vec::new()));
 }
 
-/// A React component: TSX, which the TypeScript grammar reads wrongly.
+/// React components: TSX. The TypeScript grammar reads the JSX as
+/// errors, and loses the function after it.
 const COMPONENT: &str = "\
-interface Props {
-    name: string;
-}
-
-function Greeting(props: Props) {
-    return <div className=\"greeting\">{props.name}</div>;
-}
-
-class Panel {
-    render() {
-        return <Greeting name=\"a\" />;
-    }
-}
-
-function after() {
-    return 1;
-}
+export const Card = () => (
+  <section>
+    <h1>Title</h1>
+    <p>{text}</p>
+  </section>
+);
+export function Footer() { return <footer />; }
 ";
 
 #[test]
 fn a_tsx_file_is_parsed_with_the_tsx_grammar() {
     let source = TreeSitterSource::shipped();
+    let expected = ["Card", "Footer"];
     let tsx = source
         .symbols("/p/App.tsx", "typescript", COMPONENT)
         .unwrap();
-    assert_eq!(
-        definitions(&tsx),
-        ["Props", "Greeting", "Panel", "render", "after"]
-    );
+    assert_eq!(definitions(&tsx), expected);
+    let upper = source
+        .symbols("/p/App.TSX", "typescript", COMPONENT)
+        .unwrap();
+    assert_eq!(upper, tsx);
     let ts = source
         .symbols("/p/App.ts", "typescript", COMPONENT)
         .unwrap();
-    assert_ne!(ts, tsx, "the TypeScript grammar does not read JSX");
+    assert_ne!(
+        definitions(&ts),
+        expected,
+        "the TypeScript grammar does not read JSX"
+    );
 }
 
 #[test]
@@ -375,8 +365,6 @@ fn every_fixtures_symbols_are_inside_their_extents_at_the_level_of_their_nesting
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
-
     #[test]
     fn any_text_in_any_covered_language_gives_ranges_inside_it(
         which in 0..LANGUAGES.len(),

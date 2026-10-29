@@ -1,5 +1,6 @@
 //! THIRD-PARTY.md completeness: every non-workspace package in
-//! `cargo metadata` must be listed, and nothing else may be.
+//! `cargo metadata` with every feature on must be listed, and nothing
+//! else may be.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -33,8 +34,16 @@ pub fn check_third_party(root: &Path) -> Result<(), String> {
     }
 }
 
-/// What the check asks `cargo metadata`.
-const METADATA_ARGS: [&str; 4] = ["metadata", "--format-version", "1", "--locked"];
+/// What the check asks `cargo metadata`: the packages of every
+/// feature, so that an optional dependency (the tree-sitter grammars)
+/// is listed too.
+const METADATA_ARGS: [&str; 5] = [
+    "metadata",
+    "--format-version",
+    "1",
+    "--locked",
+    "--all-features",
+];
 
 fn cargo_metadata(root: &Path) -> Result<String, String> {
     let output = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
