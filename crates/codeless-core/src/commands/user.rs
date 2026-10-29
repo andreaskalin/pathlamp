@@ -10,6 +10,7 @@
 //! the discovery document is built again each time.
 
 use std::collections::BTreeMap;
+use std::io;
 use std::time::{Duration, Instant};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
@@ -40,8 +41,31 @@ pub(crate) struct UserCommands {
 #[derive(Deserialize, JsonSchema)]
 struct NoParams {}
 
+/// How the client gives the terminal to a `foreground` program and
+/// takes it back: given the program's run, it releases the terminal,
+/// calls the run, which returns once the program has ended, and takes
+/// the terminal over again with a full redraw. An error is the
+/// release's or the take-over's.
+pub type Handover = Box<dyn FnMut(&mut dyn FnMut()) -> io::Result<()> + Send>;
+
+/// The slot for the client's [`Handover`]. The core has no terminal:
+/// the viewer installs one; with none (a headless session,
+/// `codeless run`) a `foreground` program simply inherits codeless's
+/// standard streams.
+#[derive(Default)]
+pub struct Handoff(Option<Handover>);
+
+impl Handoff {
+    /// Makes `handover` the one a `foreground` program runs through,
+    /// replacing any before; `None` removes it.
+    pub fn install(&mut self, handover: Option<Handover>) {
+        self.0 = handover;
+    }
+}
+
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.insert_state(UserCommands::default())
+    registry.insert_state(UserCommands::default())?;
+    registry.insert_state(Handoff::default())
 }
 
 /// Registers the user commands the configuration declares, at start-up;

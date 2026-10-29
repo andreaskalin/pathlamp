@@ -46,6 +46,7 @@ pub(crate) use preview::Previews;
 pub(crate) use search_tree::grow;
 pub(crate) use session::{Closed, SocketInfo, SocketSlot};
 pub(crate) use user::apply as apply_user_commands;
+pub use user::{Handoff, Handover};
 pub(crate) use visited::record as record_visits;
 
 /// A registration function: adds a group of commands to a registry.
