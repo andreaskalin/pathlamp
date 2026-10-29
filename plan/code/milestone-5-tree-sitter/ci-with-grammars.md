@@ -102,15 +102,15 @@ not claimed.
       Rust fixture through `sym.outline` with `source: "tree-sitter"`
       (recorded in "As built", with the job's duration before and
       after).
-- [ ] `cargo xtask ci` (no features) runs the no-C check and passes; a
+- [x] `cargo xtask ci` (no features) runs the no-C check and passes; a
       test of the check against a metadata fixture that lists `cc`
       fails with a message naming `cc` and the dependent crate; with
       `--features tree-sitter` the check is skipped and the output says
       so.
-- [ ] `.gitlab-ci.yml`'s two check jobs differ only in the target, the
+- [x] `.gitlab-ci.yml`'s two check jobs differ only in the target, the
       feature and the `musl-tools` install line; a test in
       `xtask/src/container.rs` checks it on the file as committed.
-- [ ] `cargo xtask ci --features tree-sitter` on glibc passes locally
+- [x] `cargo xtask ci --features tree-sitter` on glibc passes locally
       (the feature's tests run there too when asked), and `--features`
       reaches `clippy`, `test`, `stress`, `bench` and `size`.
 
@@ -120,3 +120,36 @@ not claimed.
 * **Commands:** none.
 * **Depends on:** grammar-feature.
 * **Model:** sonnet.
+
+## As built (2026-10-29, merged with the first criterion open)
+
+* **The no-C check:** `xtask/src/no_c.rs`, a breadth-first walk of
+  `cargo metadata --locked` (default features) from the workspace
+  members, forbidding `cc`, `tree-sitter` and `tree-sitter-*`, each hit
+  named with its path (`app -> index -> tree-sitter-rust -> cc`). In
+  `CI_ORDER` as `no-c` after `deny`, and a sub-command of its own; with
+  `--features` it is skipped with a note. `licences::cargo_metadata` is
+  shared.
+* **`--features`** reaches clippy, test, stress (`stress_test_args`),
+  bench, size, scripts and mux-smoke; not fmt, fetch or deny.
+  `cargo xtask red` still runs default features only (it runs its own
+  `cargo test --workspace`): feature-gated red tests are checked by hand.
+* **`.gitlab-ci.yml`:** `linux-musl` installs `musl-tools` and runs
+  `cargo xtask ci --target x86_64-unknown-linux-musl --features
+  tree-sitter`; a test checks that it differs from the glibc job only
+  there.
+* **The first criterion, open.** In the container (`cargo xtask
+  ci-container linux-musl`, under `taskset`; podman's own processes
+  could not be pinned without changing xtask) fmt and clippy passed
+  with the ten grammars on musl, and the `test` step failed on the
+  file-watch tests, as on the host (inotify held by another project's
+  codegraph server; the container shares the host's limits). The
+  remaining steps run one by one in the container passed (deny,
+  third-party, publish-metadata, scripts 5 of 5); `ldd` says
+  `statically linked`. `sym.outline` gave `"source": "scopes"`: nothing
+  uses the tree-sitter source until tree-sitter-symbols. To tick: after
+  tree-sitter-symbols, with the watches free, run the container job
+  whole and the outline on its binary, and record the job's duration.
+* **Verified by the orchestrator:** red 3 of 3, fmt, clippy with
+  default and all features, deny, `cargo xtask no-c`, xtask's tests;
+  the suite green but the six file-watch targets.
