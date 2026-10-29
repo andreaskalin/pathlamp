@@ -31,5 +31,10 @@ serde.workspace = true
 serde_json.workspace = true
 unicode-segmentation.workspace = true
 
+[features]
+# The tree-sitter symbol source (codeless-index's feature). Off by
+# default: the default build has no C.
+tree-sitter = ["codeless-index/tree-sitter"]
+
 [dev-dependencies]
 proptest.workspace = true

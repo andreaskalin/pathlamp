@@ -123,6 +123,15 @@ impl ConfigLoad {
             })
     }
 
+    /// The value of `hooks.rate_limit`: runs of one hook a second.
+    pub(crate) fn hook_rate_limit(&self) -> u64 {
+        self.options
+            .get("hooks.rate_limit")
+            .ok()
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(codeless_config::DEFAULT_HOOK_RATE_LIMIT)
+    }
+
     /// The value of `dir.preview_delay`.
     pub(crate) fn preview_delay(&self) -> std::time::Duration {
         let millis = self

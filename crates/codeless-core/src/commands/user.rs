@@ -26,7 +26,7 @@ use serde::Deserialize;
 use super::fs::home_dir;
 use super::{refresh_discovery, user_context, user_output};
 use crate::config_files::{ConfigIssue, ConfigLoad};
-use crate::jobs::{Handle, Jobs, number};
+use crate::jobs::{FollowUp, Handle, Jobs, number};
 
 /// How long a worker waits for its program before it looks at the
 /// cancellation flag and the clock again.
@@ -154,16 +154,28 @@ fn invoke(ctx: &mut Context<'_, UserCommands>, name: &str) -> Result<Handle, Err
         .get(name)
         .cloned()
         .ok_or_else(|| Error::unknown_method(name))?;
+    run_declaration(ctx.registry_mut(), &declaration, name, |_, follow| follow)
+}
+
+/// Runs `declaration` as its mode says, as a job of `command` (its
+/// `user.<name>`, or a hook's `hook:<event>`). A `commands` output's
+/// follow-up is given to `wrap`, with the job's number, and what it
+/// returns is left to run; a `foreground` program has none.
+pub(super) fn run_declaration(
+    registry: &mut Registry,
+    declaration: &Declaration,
+    command: &str,
+    wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
+) -> Result<Handle, Error> {
     match declaration.mode {
-        Mode::Async | Mode::Filter => start(ctx, &declaration),
-        Mode::Foreground => foreground(ctx, &declaration),
+        Mode::Async | Mode::Filter => start(registry, declaration, command, wrap),
+        Mode::Foreground => foreground(registry, declaration, command),
     }
 }
 
-/// The program `declaration` runs, found, and its arguments; 1004 when
-/// there is none.
-fn program(declaration: &Declaration) -> Result<(PathBuf, Vec<String>), Error> {
-    let name = declaration.command();
+/// The program `declaration` runs, found, and its arguments; 1004, for
+/// a job of `name`, when there is none.
+fn program(declaration: &Declaration, name: &str) -> Result<(PathBuf, Vec<String>), Error> {
     let argv = declaration.argv();
     let (program, args) = argv
         .split_first()
@@ -220,14 +232,17 @@ fn wait_failed(error: io::Error) -> Error {
 /// id. The result is a job that has finished: its exit status, nothing
 /// captured, and no `commands` run from what it wrote to the terminal.
 fn foreground(
-    ctx: &mut Context<'_, UserCommands>,
+    registry: &mut Registry,
     declaration: &Declaration,
+    command: &str,
 ) -> Result<Handle, Error> {
-    let name = declaration.command();
-    let (resolved, args) = program(declaration)?;
+    let name = command.to_owned();
+    let (resolved, args) = program(declaration, &name)?;
     let timeout = timeout(declaration)?;
-    let mut handover = ctx.other_state::<Handoff>().and_then(|slot| slot.0.take());
-    let prepared = user_context::prepare(ctx, declaration.stdin);
+    let mut handover = registry
+        .state_mut::<Handoff>()
+        .and_then(|slot| slot.0.take());
+    let prepared = user_context::prepare(registry, declaration.stdin);
     let stdin = match declaration.stdin {
         Some(_) => prepared.stdin,
         None if handover.is_some() => Input::Terminal,
@@ -263,7 +278,7 @@ fn foreground(
         }
     };
     drop(ignored);
-    if let Some(slot) = ctx.other_state::<Handoff>()
+    if let Some(slot) = registry.state_mut::<Handoff>()
         && slot.0.is_none()
     {
         slot.0 = handover;
@@ -298,8 +313,8 @@ fn foreground(
         )),
         Ran::Failed(error) => Err(wait_failed(error)),
     };
-    let jobs = ctx
-        .other_state::<Jobs>()
+    let jobs = registry
+        .state_mut::<Jobs>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
     Ok(jobs.spawn(&name, Box::new(move |_| outcome)))
 }
@@ -344,11 +359,17 @@ fn run_held(spec: RunSpec, limit: Option<Duration>) -> Ran {
     }
 }
 
-/// Finds and starts the program, and hands the wait for it to a job.
-fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Result<Handle, Error> {
-    let name = declaration.command();
-    let (resolved, args) = program(declaration)?;
-    let prepared = user_context::prepare(ctx, declaration.stdin);
+/// Finds and starts the program, and hands the wait for it to a job of
+/// `command`.
+fn start(
+    registry: &mut Registry,
+    declaration: &Declaration,
+    command: &str,
+    wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
+) -> Result<Handle, Error> {
+    let name = command.to_owned();
+    let (resolved, args) = program(declaration, &name)?;
+    let prepared = user_context::prepare(registry, declaration.stdin);
     let running = spawn::run(RunSpec {
         program: resolved,
         args,
@@ -367,8 +388,8 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
         )
     })?;
     let timeout = timeout(declaration)?;
-    let jobs = ctx
-        .other_state::<Jobs>()
+    let jobs = registry
+        .state_mut::<Jobs>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
     let command = name.clone();
     let (output, follow) = user_output::prepare(declaration);
@@ -400,7 +421,7 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
         }),
     );
     if let (Some(follow), Some(number)) = (follow, number(&handle.job)) {
-        jobs.after(number, follow);
+        jobs.after(number, wrap(number, follow));
     }
     Ok(handle)
 }

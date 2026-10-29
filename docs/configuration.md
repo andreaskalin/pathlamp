@@ -1160,7 +1160,7 @@ read cannot declare a command.
 | Field | Value |
 |---|---|
 | `run` | required. The program and its fixed arguments, split on whitespace: no shell, no quoting, nothing substituted. `~/` is your home directory, an absolute path is taken as written, and a bare name is looked up on `PATH`, never in the working directory or the project; a relative path such as `bin/tool` is never run. The program is looked up each time the command runs |
-| `mode` | `async` (the default), `filter` or `foreground`. `async` and `filter` run as a job: the command returns a handle at once and the program runs on a worker, so codeless keeps drawing and taking keys. A `filter` is the same job with a required `timeout`; a caller that wants the result waits with `--wait` (`codeless ctl`, `codeless run`). `foreground` hands the terminal to the program, for an editor or anything interactive: codeless gives the terminal back as it does on Ctrl-Z, stops reading keys, and waits, drawing nothing and answering no request, until the program exits; then it takes the terminal over again and redraws in full. Every key typed meanwhile is the program's, Ctrl-C and Ctrl-\\ reach the program and never end codeless, and the command returns a job handle whose job has already finished, with the exit status and empty `stdout` and `stderr`. Without a terminal (`codeless run`, `serve --headless`) the program runs on codeless's own standard streams |
+| `mode` | `async` (the default), `filter` or `foreground`. `async` and `filter` run as a job: the command returns a handle at once and the program runs on a worker, so codeless keeps drawing and taking keys. A `filter` is the same job with a required `timeout`; a caller that wants the result waits with `--wait` (`codeless ctl`, `codeless run`). `foreground` hands the terminal to the program, for an editor or anything interactive: codeless gives the terminal back as it does on Ctrl-Z, stops reading keys, and waits, drawing nothing and answering no request, until the program exits; then it takes the terminal over again and redraws in full. Every key typed meanwhile is the program's, Ctrl-C and Ctrl-\\ reach the program and never end codeless, and the command returns a job handle whose job has already finished, with the exit status and empty `stdout` and `stderr`. Without a terminal (`codeless run`, `serve --headless`) the program runs on codeless's own standard streams. |
 | `stdin` | `selection`, `document` or `none`. `selection` is the text of the current selection, as `sel.get` reports it, and empty without one (or without a client); `document` is the open document's text, as `doc.text` reports it (not the file's bytes read again); `none`, and the default, is a closed input. The program never reads codeless's terminal, except a `foreground` program that declares no `stdin`: it reads the terminal (codeless's own standard input when there is none) |
 | `stdout` | `commands`, `status` or `ignore` (the default): what the program's standard output does, below |
 | `timeout` | a duration in a string: a whole number above zero and a unit, `ms`, `s` or `m`, with no space (`"200ms"`, `"5s"`, `"1m"`). Required for `filter`; for the other modes optional, and without it the program may run as long as it likes. When it passes, the program and everything it started are ended (asked to stop, and after half a second made to; for `foreground`, the program alone), and the job fails with error 1005 (`user.timeout`, `data.timeout` the value written). `job.cancel` ends the program the same way. A `filter` without a `timeout`, or any `timeout` that is not in this format, is reported with its file and line and not registered |
@@ -1237,6 +1237,65 @@ unknown field is reported and ignored. A declaration in a later layer
 replaces one of the same name in an earlier layer (base, profiles, user
 file). `config.reload` replaces the whole set: a command removed from
 the file is gone (-32601), and a key binding may name a command added.
+
+## Hooks
+
+A hook runs a program of your own when an event happens, without
+polling: `[hooks."<event>"]` holds the same five fields as a
+`[commands.<name>]` table, and the program runs as a user command's
+does, with the same environment, standard input and handling of its
+output. The event name has a dot, so it is written in quotes.
+
+```toml
+[hooks."doc.opened"]
+run    = "~/.config/codeless/bin/on-open.sh"
+stdout = "commands"
+
+[hooks]
+rate_limit = 20
+```
+
+**A hook runs with your own authority**, as a user command does, and
+on events anything that talks to the session can cause (a script that
+runs `codeless ctl doc.open`). Only your configuration directory
+declares hooks; a repository you read cannot.
+
+A hook has no command name of its own: it cannot be called, only
+triggered. Each run is a job whose command is `hook:<event>`
+(`hook:doc.opened`), listed by `job.list`, and `user.finished` is
+published when it ends, its `command` naming the hook. There is one
+hook per event; a hook in a later layer replaces one on the same event
+in an earlier layer, and `config.reload` replaces the whole set. A hook
+whose program is not there does not run, and nothing reports it.
+
+The environment is the session's state when the event is handled,
+which is in the same turn as it was published: for `doc.opened`,
+`CODELESS_FILE` is the file just opened.
+
+The events published today are `doc.opened`, `doc.closed`,
+`doc.reloaded`, `doc.progressed` and `doc.finished` (highlighting and
+implicit links), `dir.finished` (a preview), `job.finished` (every
+job), `search.progressed` and `search.finished`, `sym.progressed`,
+`sym.finished` and `sym.upgraded`, and `user.finished`. A hook on any
+other name, such as `nav.moved`, which the command reference lists but
+nothing publishes yet, loads with a warning naming its file and line
+and is kept, so it runs if the event ever comes. A name that cannot be
+an event (no dot, an upper-case letter), and a declaration with a
+problem a command would have (a `filter` without `timeout`), is
+reported and not loaded.
+
+**A hook does not run for what it caused.** The events published while
+a `commands` hook's lines run, and the events of the hook's own job
+and of every job its lines start (`job.finished`, `user.finished`), are
+caused by that hook and by whatever caused it. A hook never runs for an event it caused, directly
+or through other hooks; another hook does. So a hook on `doc.opened`
+whose lines open a document does not run again for that open, and a
+hook on `job.finished` does not run again when its own job finishes.
+
+**At most `hooks.rate_limit` runs a second** (default 20, at least 1)
+for each hook. Events beyond it in the same second are dropped for that
+hook, never queued, so a hook cannot build a backlog. A change with
+`config.set` applies to the next event.
 
 ## Inspecting
 

@@ -245,7 +245,7 @@ Each story carries its own section. What applies to the milestone:
 * [ ] [Foreground mode](milestone-1-external-commands/foreground-mode.md) — 6 pts
 * [x] [Passing context](milestone-1-external-commands/context-passing.md) — 3 pts
 * [x] [Handling output](milestone-1-external-commands/output-handling.md) — 4 pts
-* [ ] [Hooks](milestone-1-external-commands/hooks.md) — 5 pts
+* [x] [Hooks](milestone-1-external-commands/hooks.md) — 5 pts
 * [ ] [Output in the status line](milestone-1-external-commands/status-line.md) — 2 pts
 
 Total: 29 pts

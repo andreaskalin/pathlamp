@@ -222,6 +222,22 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-29 (Thursday).** ext 1 context-passing merged and ticked
+(red 3 of 3, fmt, clippy, deny; the suite green but the four
+file-watch targets: a codegraph server of another Claude session,
+project `ivr-validation-tool-3`, held 453 000 of 524 288 inotify
+watches; left running, not ours). ext 1 is at 16 of 29 points.
+Andreas chose code 5 to run beside ext (he likes to complete things
+over opening the git track) and took all four code 5 questions as
+recommended (P79; the `grammar` field is in `sym.rules`'s row).
+Contract changes are always acceptable below 1.0 (Andreas). **Running:**
+code 5 grammar-feature (opus), ext 1 foreground-mode (opus, `cargo
+xtask stress` before its merge) and hooks (opus). **Next:** ext 1
+status-line (sonnet) when disk allows (each worktree 50-70 GB); then
+code 5 wave 2 (ci-with-grammars sonnet, tree-sitter-symbols opus).
+Still open for Andreas: the `commands` lines-per-turn cap (below), and
+the questions of ext 2, 3, 4, code 3, git 1, git 2.
+
 **2026-10-28 (Wednesday morning).** `cargo xtask ci` on `main`
 (`b090baa`) is green, the file-watch tests included: the first run
 failed them again (a codegraph server of another project held about

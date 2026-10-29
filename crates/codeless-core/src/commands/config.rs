@@ -6,7 +6,7 @@ use std::sync::Arc;
 use codeless_model::{Document, DocumentKind};
 
 use super::open::Open;
-use super::{keys, user};
+use super::{hooks, keys, user};
 use crate::config_files::ConfigLoad;
 use crate::highlight::Highlights;
 use crate::index::Indexing;
@@ -277,7 +277,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              bindings it started with. The `[commands.<name>]` tables of \
              every file replace the whole set of `user.*` commands, before \
              the key tables are read, so a key may name a command added; \
-             `rpc.discover` lists the new set. The symbol rules (`rules/<language>.toml`) are read \
+             `rpc.discover` lists the new set. The `[hooks.\"<event>\"]` \
+             tables of every file replace the whole set of hooks. The symbol rules (`rules/<language>.toml`) are read \
              again; when the files are not those in effect, each open \
              source document's highlighting job is started again, so \
              that its outline has the new rules once `sym.upgraded` is \
@@ -288,6 +289,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |ctx: &mut Context<'_, ConfigLoad>, _: NoParams| {
             ctx.state_mut().reload();
             user::reload(ctx);
+            hooks::reload(ctx);
             keys::reload_user_file(ctx);
             renew_rules(ctx);
             Ok::<ReloadResult, Error>(ReloadResult {

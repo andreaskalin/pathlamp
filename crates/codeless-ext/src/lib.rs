@@ -1,5 +1,6 @@
 //! User commands: external programs declared in configuration
-//! (`[commands.<name>]`), callable as `user.<name>`.
+//! (`[commands.<name>]`), callable as `user.<name>`, and hooks, the
+//! same declarations bound to events (`[hooks."<event>"]`).
 //!
 //! This is a pure crate that performs no I/O: the TOML text of a
 //! configuration file comes in, declarations and the problems found in
@@ -9,6 +10,7 @@
 pub mod context;
 mod declare;
 mod duration;
+pub mod hooks;
 pub mod output;
 
 pub use declare::{

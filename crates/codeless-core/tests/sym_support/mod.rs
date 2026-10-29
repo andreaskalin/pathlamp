@@ -11,7 +11,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime};
 
 use codeless_core::Session;
-use codeless_index::{ScopeSource, SymbolSource, SymbolSpan};
+use codeless_index::{Found, ScopeSource, SymbolSource};
 use serde_json::{Value, json};
 
 /// The modification time, in seconds since the epoch, that
@@ -294,7 +294,7 @@ impl SymbolSource for Instrumented {
         self.inner.id()
     }
 
-    fn symbols(&self, language: &str, text: &str) -> Option<Vec<SymbolSpan>> {
+    fn symbols(&self, path: &str, language: &str, text: &str) -> Option<Vec<Found>> {
         if let Some(hook) = self.at_first.lock().unwrap().take() {
             hook();
         }
@@ -305,6 +305,6 @@ impl SymbolSource for Instrumented {
             open = self.opened.wait(open).unwrap();
         }
         drop(open);
-        self.inner.symbols(language, text)
+        self.inner.symbols(path, language, text)
     }
 }

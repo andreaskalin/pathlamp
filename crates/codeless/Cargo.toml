@@ -33,6 +33,11 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[features]
+# The tree-sitter symbol source (codeless-index's feature). Off by
+# default: the default build has no C.
+tree-sitter = ["codeless-core/tree-sitter"]
+
 [dev-dependencies]
 codeless-ptytest.workspace = true
 insta.workspace = true
