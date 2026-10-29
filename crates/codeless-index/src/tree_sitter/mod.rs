@@ -64,43 +64,49 @@ impl SymbolSource for TreeSitterSource {
 
     fn symbols(&self, path: &str, language: &str, text: &str) -> Option<Vec<Found>> {
         let config = self.config(registry::find(language, path)?)?;
-        let mut context = TagsContext::new();
-        let (tags, _) = context.generate_tags(config, text.as_bytes(), None).ok()?;
-        let mut found: Vec<Found> = tags
-            .filter_map(Result::ok)
-            .filter_map(|tag| {
-                let role = if tag.is_definition {
-                    SymbolRole::Definition
-                } else {
-                    SymbolRole::Reference
-                };
-                let kind = kind(config.syntax_type_name(tag.syntax_type_id), role)?;
-                let range = tag.name_range;
-                let inside = |r: &Range<usize>| {
-                    r.start <= r.end
-                        && r.end <= text.len()
-                        && text.is_char_boundary(r.start)
-                        && text.is_char_boundary(r.end)
-                };
-                if range.is_empty() || !inside(&range) || !inside(&tag.range) {
-                    return None;
-                }
-                // A query may tag a part beside the name (a call's
-                // arguments): the extent covers both.
-                let extent = tag.range.start.min(range.start)..tag.range.end.max(range.end);
-                Some(Found {
-                    name: text[range.clone()].to_owned(),
-                    kind,
-                    role,
-                    range,
-                    extent: Some(extent),
-                })
-            })
-            .collect();
-        found.sort_by_key(|found| found.range.start);
-        methods(&mut found);
-        Some(found)
+        tags(config, text)
     }
+}
+
+/// The symbols of `text` by `config`, in source order; `None` where
+/// the parser cannot be given the grammar.
+fn tags(config: &TagsConfiguration, text: &str) -> Option<Vec<Found>> {
+    let mut context = TagsContext::new();
+    let (tags, _) = context.generate_tags(config, text.as_bytes(), None).ok()?;
+    let mut found: Vec<Found> = tags
+        .filter_map(Result::ok)
+        .filter_map(|tag| {
+            let role = if tag.is_definition {
+                SymbolRole::Definition
+            } else {
+                SymbolRole::Reference
+            };
+            let kind = kind(config.syntax_type_name(tag.syntax_type_id), role)?;
+            let range = tag.name_range;
+            let inside = |r: &Range<usize>| {
+                r.start <= r.end
+                    && r.end <= text.len()
+                    && text.is_char_boundary(r.start)
+                    && text.is_char_boundary(r.end)
+            };
+            if range.is_empty() || !inside(&range) || !inside(&tag.range) {
+                return None;
+            }
+            // A query may tag a part beside the name (a call's
+            // arguments): the extent covers both.
+            let extent = tag.range.start.min(range.start)..tag.range.end.max(range.end);
+            Some(Found {
+                name: text[range.clone()].to_owned(),
+                kind,
+                role,
+                range,
+                extent: Some(extent),
+            })
+        })
+        .collect();
+    found.sort_by_key(|found| found.range.start);
+    methods(&mut found);
+    Some(found)
 }
 
 /// The kind of a tag captured as `@definition.<name>` or
@@ -139,5 +145,24 @@ fn methods(found: &mut [Found]) {
         if let Some((_, SymbolKind::Class | SymbolKind::Interface)) = around {
             symbol.kind = SymbolKind::Method;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// tree-sitter-tags 0.27.1 hands out the last `@ignore`d name it
+    /// queued as a tag with no range and syntax type 0, which a query
+    /// with no other capture does not have.
+    #[test]
+    fn an_ignored_name_is_no_symbol() {
+        let config = TagsConfiguration::new(
+            tree_sitter_rust::LANGUAGE.into(),
+            "(identifier) @ignore\n",
+            "",
+        )
+        .unwrap();
+        assert_eq!(tags(&config, "fn skipped() {}\n"), Some(Vec::new()));
     }
 }
