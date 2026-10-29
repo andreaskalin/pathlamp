@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 14f694f5c1065e50457d6f7554c41a4cdd39d01e5119a3beca726500ea79add1 # shrinks to (socket, file, position, language, root) = (None, Some(" "), None, None, None)
