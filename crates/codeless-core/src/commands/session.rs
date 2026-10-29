@@ -3,7 +3,7 @@
 //! headless server) ends it after the command in hand. `session.info`
 //! reports the open documents and the current location.
 
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_model::Location;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,16 @@ use super::open::Open;
 /// Whether `session.close` has run.
 #[derive(Default)]
 pub(crate) struct Closed(pub(crate) bool);
+
+/// The control socket the session is served on, once its owner has
+/// told it (`Session::set_socket`).
+#[derive(Default)]
+pub(crate) struct SocketSlot(pub(crate) Option<SocketInfo>);
+
+pub(crate) struct SocketInfo {
+    pub(crate) path: String,
+    pub(crate) name: String,
+}
 
 #[derive(Deserialize, JsonSchema)]
 pub(super) struct NoParams {}
@@ -39,7 +49,7 @@ struct ListedSession {
 
 #[derive(Serialize, JsonSchema)]
 struct InfoResult {
-    /// `--session NAME`, else the process id.
+    /// The session's name: `--session NAME`, else the process id.
     name: String,
     /// The open documents, the most recently opened last.
     documents: Vec<DocInfo>,
@@ -54,6 +64,7 @@ struct InfoResult {
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Closed::default())?;
+    registry.insert_state(SocketSlot::default())?;
     registry.register_with_state(
         CommandSpec::new(
             "session.close",
@@ -68,7 +79,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok::<_, Error>(Empty {})
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "session.info",
             Layer::Session,
@@ -76,9 +87,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Reports the session: its name, the open documents, the current \
              document and the current location with its generation.",
         ),
-        |open: &mut Open, _: NoParams| {
+        |ctx: &mut Context<'_, Open>, _: NoParams| {
+            let name = ctx
+                .other_state::<SocketSlot>()
+                .and_then(|slot| slot.0.as_ref().map(|socket| socket.name.clone()))
+                .unwrap_or_else(|| std::process::id().to_string());
+            let open = ctx.state_mut();
             Ok::<_, Error>(InfoResult {
-                name: std::process::id().to_string(),
+                name,
                 documents: open.documents().iter().map(DocInfo::of).collect(),
                 current: open.current().map(|d| d.path.clone()),
                 location: open.location().cloned(),

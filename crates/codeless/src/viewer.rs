@@ -160,7 +160,7 @@ pub fn run(
     {
         return printed;
     }
-    let bound = match bind(&socket, &event_loop, bus) {
+    let bound = match bind(&socket, &mut event_loop, bus) {
         Err(error)
             if matches!(
                 error,
@@ -333,7 +333,11 @@ fn uses_alternate_screen(session: &mut Session) -> bool {
 
 /// Binds the socket of the session `socket` names, handing its lines
 /// to `event_loop`; `None` when there is to be no socket.
-fn bind(socket: &Socket, event_loop: &EventLoop, bus: Bus) -> Result<Option<Bound>, SocketError> {
+fn bind(
+    socket: &Socket,
+    event_loop: &mut EventLoop,
+    bus: Bus,
+) -> Result<Option<Bound>, SocketError> {
     let Socket::On(name) = socket else {
         return Ok(None);
     };
@@ -342,6 +346,7 @@ fn bind(socket: &Socket, event_loop: &EventLoop, bus: Bus) -> Result<Option<Boun
         .unwrap_or_else(|| std::process::id().to_string());
     let path = socket_path(&name)?;
     let server = Server::bind_with_events(&path, LoopSink(event_loop.sender()), bus)?;
+    event_loop.session_mut().set_socket(path.clone(), name);
     Ok(Some(Bound { server, path }))
 }
 

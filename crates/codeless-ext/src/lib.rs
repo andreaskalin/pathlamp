@@ -6,6 +6,7 @@
 //! them, with their lines, come out. Starting a program belongs to
 //! `codeless-platform`, the command to `codeless-core`.
 
+pub mod context;
 mod declare;
 mod duration;
 pub mod output;

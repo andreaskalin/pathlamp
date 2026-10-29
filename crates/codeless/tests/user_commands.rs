@@ -315,7 +315,7 @@ fn a_missing_program_is_1004_at_dispatch_and_the_working_directory_is_not_search
 }
 
 #[test]
-fn the_program_gets_no_codeless_socket_or_session_from_codeless_own_environment() {
+fn the_program_gets_the_sessions_own_socket_and_name_not_those_of_codeless_own_environment() {
     let scratch = Scratch::new();
     let program = scratch.program(
         "p",
@@ -326,7 +326,11 @@ fn the_program_gets_no_codeless_socket_or_session_from_codeless_own_environment(
         &format!("[commands.env]\nrun = \"{program}\"\n"),
     );
     let _server = Server::start_with(&scratch, "/usr/bin:/bin", &[("CODELESS_SESSION", "outer")]);
-    assert_eq!(scratch.run_job("user.env")["stdout"], "unset|unset");
+    let socket = scratch.path("run").join("codeless").join("u1.sock");
+    assert_eq!(
+        scratch.run_job("user.env")["stdout"],
+        format!("{}|u1", socket.display())
+    );
 }
 
 #[test]
@@ -482,4 +486,88 @@ fn a_status_output_is_the_result_s_status_and_runs_nothing() {
     assert_eq!(result["status"], format!("nav.goto path='{a}' line=1"));
     assert_eq!(result.get("commands"), None, "{result}");
     assert_eq!(at(&scratch), Value::Null);
+}
+
+/// A configuration declaring `user.sel`, `user.doc` and `user.none`, each
+/// echoing its standard input back with `cat` and asking for the
+/// selection, the document and nothing.
+fn echoing(scratch: &Scratch) {
+    let program = scratch.program("echo-stdin", "cat");
+    scratch.config(
+        "config.toml",
+        &format!(
+            "[commands.sel]\nrun = \"{program}\"\nstdin = \"selection\"\n\
+             [commands.doc]\nrun = \"{program}\"\nstdin = \"document\"\n\
+             [commands.none]\nrun = \"{program}\"\nstdin = \"none\"\n"
+        ),
+    );
+}
+
+fn open_file(scratch: &Scratch, text: &str) {
+    let file = scratch.path("work").join("notes.txt");
+    fs::write(&file, text).unwrap();
+    scratch.call(&["doc.open", &format!("path={}", file.display())]);
+}
+
+#[test]
+fn stdin_selection_is_the_text_sel_get_reports_for_a_multi_line_selection() {
+    let scratch = Scratch::new();
+    echoing(&scratch);
+    let _server = Server::start(&scratch);
+    open_file(&scratch, "alpha\nbeta\ngamma\ndelta\n");
+    scratch.call(&[
+        "sel.set",
+        "--json",
+        &json!({"range": {"start": {"offset": 2}, "end": {"offset": 14}}}).to_string(),
+    ]);
+    let selected = scratch.call(&["sel.get"])["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(selected.contains('\n'), "{selected:?}");
+    let result = scratch.run_job("user.sel");
+    assert_eq!(result["exit"], 0, "{result}");
+    assert_eq!(result["stdout"], selected.as_str(), "{result}");
+}
+
+#[test]
+fn stdin_selection_without_a_selection_is_empty_and_not_an_error() {
+    let scratch = Scratch::new();
+    echoing(&scratch);
+    let _server = Server::start(&scratch);
+    open_file(&scratch, "alpha\nbeta\n");
+    let result = scratch.run_job("user.sel");
+    assert_eq!(result["exit"], 0, "{result}");
+    assert_eq!(result["stdout"], "", "{result}");
+}
+
+#[test]
+fn stdin_document_is_doc_text_for_a_file_larger_than_a_pipe_buffer() {
+    let scratch = Scratch::new();
+    echoing(&scratch);
+    let _server = Server::start(&scratch);
+    let text: String = (0..6000)
+        .map(|n| format!("line {n:05} of text\n"))
+        .collect();
+    assert!(text.len() > 100 * 1024);
+    open_file(&scratch, &text);
+    let expected = scratch.call(&["doc.text"])["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(expected, text);
+    let result = scratch.run_job("user.doc");
+    assert_eq!(result["exit"], 0, "{result}");
+    assert_eq!(result["stdout"], expected.as_str());
+}
+
+#[test]
+fn stdin_none_reads_end_of_file_at_once() {
+    let scratch = Scratch::new();
+    echoing(&scratch);
+    let _server = Server::start(&scratch);
+    open_file(&scratch, "alpha\n");
+    let result = scratch.run_job("user.none");
+    assert_eq!(result["exit"], 0, "{result}");
+    assert_eq!(result["stdout"], "", "{result}");
 }
