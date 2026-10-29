@@ -28,6 +28,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | by_address | 1.2.1 | MIT OR Apache-2.0 |
 | caseless | 0.2.2 | MIT |
 | castaway | 0.2.4 | MIT |
+| cc | 1.10.0 | MIT OR Apache-2.0 |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 |
 | cfg_aliases | 0.1.1 | MIT |
 | clap | 4.6.7 | MIT OR Apache-2.0 |
@@ -61,6 +62,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | fancy-regex | 0.16.2 | MIT |
 | fastrand | 2.5.0 | Apache-2.0 OR MIT |
 | filedescriptor | 0.8.3 | MIT |
+| find-msvc-tools | 0.1.15 | MIT OR Apache-2.0 |
 | finl_unicode | 1.5.0 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 |
 | flate2 | 1.1.10 | MIT OR Apache-2.0 |
 | fnv | 1.0.7 | Apache-2.0 / MIT |
@@ -151,6 +153,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | serial2 | 0.2.38 | BSD-2-Clause OR Apache-2.0 |
 | shared_library | 0.1.9 | Apache-2.0/MIT |
 | shell-words | 1.1.1 | MIT/Apache-2.0 |
+| shlex | 2.0.1 | MIT OR Apache-2.0 |
 | signal-hook | 0.3.18 | Apache-2.0/MIT |
 | signal-hook-mio | 0.2.5 | MIT OR Apache-2.0 |
 | signal-hook-registry | 1.4.8 | MIT OR Apache-2.0 |
@@ -159,6 +162,7 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | siphasher | 1.0.4 | MIT OR Apache-2.0 |
 | smallvec | 1.16.2 | MIT OR Apache-2.0 |
 | static_assertions | 1.1.0 | MIT OR Apache-2.0 |
+| streaming-iterator | 0.1.9 | MIT OR Apache-2.0 |
 | strsim | 0.11.1 | MIT |
 | strum | 0.28.0 | MIT |
 | strum_macros | 0.28.0 | MIT |
@@ -177,6 +181,19 @@ dependency. The licence allow-list itself lives in `deny.toml`.
 | toml_datetime | 1.1.1+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_parser | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_writer | 1.1.2+spec-1.1.0 | MIT OR Apache-2.0 |
+| tree-sitter | 0.27.1 | MIT |
+| tree-sitter-bash | 0.25.1 | MIT |
+| tree-sitter-c | 0.24.2 | MIT |
+| tree-sitter-cpp | 0.23.4 | MIT |
+| tree-sitter-go | 0.25.0 | MIT |
+| tree-sitter-java | 0.23.5 | MIT |
+| tree-sitter-javascript | 0.25.0 | MIT |
+| tree-sitter-language | 0.1.9 | MIT |
+| tree-sitter-python | 0.25.0 | MIT |
+| tree-sitter-rust | 0.24.2 | MIT |
+| tree-sitter-tags | 0.27.1 | MIT |
+| tree-sitter-toml-ng | 0.7.0 | MIT |
+| tree-sitter-typescript | 0.23.2 | MIT |
 | tui-input | 0.15.5 | MIT |
 | two-face | 0.4.5 | MIT OR Apache-2.0 |
 | typed-arena | 2.0.2 | MIT |
@@ -237,6 +254,25 @@ themes are not.
   SystemVerilog, TypeScript
 * BSD-2-Clause (2): Org mode; Apache (FreeBSD variant)
 * BSD-3-Clause (1): HTML (Twig)
+
+## Tree-sitter grammars and queries
+
+The `tree-sitter` feature of `codeless-index` (off by default, D7)
+brings `cc`, `find-msvc-tools`, `shlex`, `streaming-iterator`,
+`tree-sitter`, `tree-sitter-language`, `tree-sitter-tags` and the ten
+grammar crates above; the default build has none of them. The grammars
+are generated C, compiled into the binary.
+
+* The tags queries of Rust, Python, JavaScript, TypeScript, Go, C, C++
+  and Java are the grammar crates' own `tags.scm` (their `TAGS_QUERY`),
+  MIT with the grammar. TypeScript's is JavaScript's followed by
+  TypeScript's, as the grammar extends JavaScript's.
+* Written for codeless, MIT: the queries of shell
+  (`crates/codeless-index/queries/shell/tags.scm`, for tree-sitter-bash)
+  and TOML (`queries/toml/tags.scm`, for tree-sitter-toml-ng), and the
+  two patterns that make Rust's `impl` blocks definitions
+  (`src/tree_sitter/registry.rs`). No line is taken from Helix's queries
+  (MPL-2.0) or aerial.nvim's.
 
 ## Ported code
 
