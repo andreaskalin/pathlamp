@@ -118,7 +118,7 @@ without codeless inventing a second way to pass data.
 
 ## Acceptance criteria
 
-- [ ] A fixture command with `stdin = "none"` that prints its
+- [x] A fixture command with `stdin = "none"` that prints its
       environment shows all seven `CODELESS_*` variables set to the
       values of a session with a socket, at a known file, line and
       column, in a `.rs` file under a project root: `CODELESS_SOCKET`
@@ -126,24 +126,24 @@ without codeless inventing a second way to pass data.
       `CODELESS_FILE` the document's absolute path, `CODELESS_LINE`
       and `CODELESS_COL` 1-based, `CODELESS_LANG` `rust`,
       `CODELESS_ROOT` the project root.
-- [ ] In a session without a socket (`codeless run`), and with a
+- [x] In a session without a socket (`codeless run`), and with a
       directory or `results` document current, `CODELESS_SOCKET`,
       `CODELESS_SESSION` and `CODELESS_FILE` are unset (absent from the
       environment the fixture prints), not empty; `CODELESS_ROOT` is
       still set.
-- [ ] A fixture command with `stdin = "selection"` receives exactly the
+- [x] A fixture command with `stdin = "selection"` receives exactly the
       `text` `sel.get` reports for a multi-line selection made with
       `sel.set` on a virtual client; without a selection, and in a
       session with no client, it receives empty input and the command
       is not an error.
-- [ ] A fixture command with `stdin = "document"` receives the whole
+- [x] A fixture command with `stdin = "document"` receives the whole
       open document's text as `doc.text` reports it, for a file over
       64 KiB (larger than a pipe buffer), so the writer thread is
       exercised.
-- [ ] A fixture command with `stdin = "none"` reads EOF immediately on
+- [x] A fixture command with `stdin = "none"` reads EOF immediately on
       its stdin (codeless does not leak its own terminal stdin to the
       child).
-- [ ] `CODELESS_LANG` for an open `.rs` file is `rust`, the document
+- [x] `CODELESS_LANG` for an open `.rs` file is `rust`, the document
       model's `language`, and for a markdown or plain-text file it is
       unset.
 
@@ -153,3 +153,32 @@ without codeless inventing a second way to pass data.
 * **Commands:** none new.
 * **Depends on:** user-commands.
 * **Model:** sonnet.
+
+## As built (2026-10-29)
+
+* **Where it lives.** The pure assembly is `codeless_ext::context`
+  (`VARIABLES`, `Facts`, `Socket`, `environment`; a missing or empty
+  fact leaves its variable unset), tested with a property test. The
+  handler is `commands/user_context.rs::prepare(ctx, stdin)`; the
+  socket slot is `commands/session.rs::SocketSlot`, set by
+  `Session::set_socket(path, name)` from `serve::run` and
+  `viewer::bind` (which now takes `&mut EventLoop`); `session.info`
+  reports that name, else the process id.
+* **A file on disk** is a `markdown`, `source`, `text` or `table`
+  document whose path is not `-`.
+* **`CODELESS_ROOT`** comes from `sym.rs`'s rule (`default_root`): for
+  a directory, `results`, `help` or stdin document it is the working
+  directory's project root, and always set.
+* **Stdin.** `selection` and `document` dispatch `sel.get` and
+  `doc.text`; any error (1002, 1006, no document) gives empty input,
+  not an error. `none`, or no `stdin` declared, closes it; the two
+  `none` tests passed before this story (stdin was already closed) and
+  stand as characterisation tests inside the third red commit.
+* **Left for a cleanup story:** `spawn::start` (the URL and clipboard
+  programs) still exports no `CODELESS_SOCKET` or `CODELESS_SESSION`,
+  though `command-api.md`'s Discovery row says every program gets them.
+* **Verified by the orchestrator:** red 3 of 3, fmt, clippy, deny; the
+  full suite green but the four file-watch targets (`reload`,
+  `reload_watch`, `reload_watch_set`, the `codeless-fs` watch tests),
+  which failed for inotify watches held by another project's codegraph
+  server (453 000 of 524 288), as on 2026-10-28.
