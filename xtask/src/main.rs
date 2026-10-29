@@ -76,6 +76,8 @@ struct Options {
     /// `mux-smoke` runs with tmux and zellij at other than the pinned
     /// versions, with a warning.
     any_version: bool,
+    /// Cargo features every task that builds passes on (`--features`).
+    features: Vec<String>,
 }
 
 fn main() -> ExitCode {
@@ -135,6 +137,7 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
         bin: None,
         script_timeout: Duration::from_secs(60),
         any_version: false,
+        features: Vec::new(),
     };
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -189,17 +192,37 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
     if ok { Ok(()) } else { Err(name.to_string()) }
 }
 
+/// The `--features` argument pair for `options`, with `extra` first
+/// where one is given; empty when there is no feature.
+fn feature_args(_options: &Options, _extra: Option<&str>) -> Vec<String> {
+    Vec::new()
+}
+
+/// What `ci` says in place of the no-C check when it is skipped.
+fn no_c_note(_options: &Options) -> Option<String> {
+    None
+}
+
 /// Runs cargo in the workspace root. The target flag goes before any `--`.
 fn cargo(options: &Options, args: &[&str], takes_target: bool) -> bool {
+    succeeded(&mut cargo_command(options, args, takes_target))
+}
+
+/// The cargo command for `args`. The feature and target flags go before
+/// any `--`.
+fn cargo_command(options: &Options, args: &[&str], takes_target: bool) -> Command {
     let mut command = Command::new(cargo_program());
     command.current_dir(&options.root);
     let split = args.iter().position(|a| *a == "--").unwrap_or(args.len());
     command.args(&args[..split]);
+    if takes_target {
+        command.args(feature_args(options, None));
+    }
     if let (true, Some(target)) = (takes_target, &options.target) {
         command.args(["--target", target]);
     }
     command.args(&args[split..]);
-    succeeded(&mut command)
+    command
 }
 
 /// `cargo deny check`, optionally restricted to the checks in `--deny-checks`.
@@ -227,6 +250,11 @@ fn publish_metadata(options: &Options) -> bool {
             false
         }
     }
+}
+
+/// The arguments of the `cargo test` that `stress` builds and runs.
+fn stress_test_args(_options: &Options) -> Vec<String> {
+    Vec::new()
 }
 
 /// Builds the tests of the stress packages once, then runs them
@@ -492,6 +520,160 @@ mod tests {
             .iter()
             .find(|step| step.test == test)
             .unwrap_or_else(|| panic!("bench has no step for {test}"))
+    }
+
+    fn with_features(features: &[&str]) -> Options {
+        let mut options = options();
+        options.features = features.iter().map(|f| f.to_string()).collect();
+        options
+    }
+
+    fn musl(features: &[&str]) -> Options {
+        let mut options = with_features(features);
+        options.target = Some("x86_64-unknown-linux-musl".into());
+        options
+    }
+
+    #[test]
+    fn features_are_an_option_split_at_commas_and_empty_by_default() {
+        assert!(options().features.is_empty());
+        let given = parse_options(
+            ["--features", "a,b", "--features", "c"]
+                .map(String::from)
+                .into_iter(),
+        )
+        .unwrap();
+        assert_eq!(given.features, ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn the_usage_shows_features() {
+        assert!(USAGE.contains("--features"), "{USAGE}");
+    }
+
+    #[test]
+    fn clippy_and_test_carry_the_features_before_the_target_and_the_separator() {
+        let options = musl(&["tree-sitter"]);
+        let clippy = args(&cargo_command(
+            &options,
+            &["clippy", "--all-targets", "--", "-D", "warnings"],
+            true,
+        ));
+        assert_eq!(
+            clippy,
+            [
+                "clippy",
+                "--all-targets",
+                "--features",
+                "tree-sitter",
+                "--target",
+                "x86_64-unknown-linux-musl",
+                "--",
+                "-D",
+                "warnings"
+            ]
+        );
+        let test = args(&cargo_command(&options, &["test", "--workspace"], true));
+        assert_eq!(
+            test,
+            [
+                "test",
+                "--workspace",
+                "--features",
+                "tree-sitter",
+                "--target",
+                "x86_64-unknown-linux-musl"
+            ]
+        );
+    }
+
+    #[test]
+    fn several_features_are_one_comma_separated_argument() {
+        let options = with_features(&["a", "b"]);
+        let test = args(&cargo_command(&options, &["test"], true));
+        assert_eq!(test, ["test", "--features", "a,b"]);
+    }
+
+    #[test]
+    fn tasks_that_take_no_target_take_no_features() {
+        let options = with_features(&["tree-sitter"]);
+        for task in [["fmt", "--check"], ["fetch", "--locked"]] {
+            let args = args(&cargo_command(&options, &task, false));
+            assert!(!args.contains(&"--features".to_string()), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn no_features_add_no_argument() {
+        let test = args(&cargo_command(&options(), &["test", "--workspace"], true));
+        assert_eq!(test, ["test", "--workspace"]);
+    }
+
+    #[test]
+    fn the_no_c_check_is_in_ci_and_skipped_with_features_saying_so() {
+        assert!(CI_ORDER.contains(&"no-c"));
+        assert_eq!(no_c_note(&options()), None);
+        let note = no_c_note(&with_features(&["tree-sitter"])).unwrap();
+        assert!(note.contains("no-c"), "{note}");
+        assert!(note.contains("skipped"), "{note}");
+        assert!(note.contains("tree-sitter"), "{note}");
+    }
+
+    #[test]
+    fn stress_tests_with_the_features_and_the_target() {
+        let args = stress_test_args(&musl(&["tree-sitter"]));
+        let tail = &args[args.len() - 4..];
+        assert_eq!(
+            tail,
+            [
+                "--features",
+                "tree-sitter",
+                "--target",
+                "x86_64-unknown-linux-musl"
+            ]
+        );
+        assert_eq!(args[..2], ["test", "-q"]);
+    }
+
+    #[test]
+    fn bench_builds_with_the_features_before_the_target_and_the_test_arguments() {
+        let options = musl(&["tree-sitter"]);
+        let args = args(&bench_command(&BENCH_STEPS[0], &options));
+        let at = args.iter().position(|a| a == "--features").unwrap();
+        assert_eq!(
+            args[at..],
+            [
+                "--features",
+                "tree-sitter",
+                "--target",
+                "x86_64-unknown-linux-musl",
+                "--",
+                "--nocapture"
+            ]
+        );
+    }
+
+    #[test]
+    fn size_adds_the_features_to_the_ones_of_each_build() {
+        let options = with_features(&["other"]);
+        let without = args(&size_command(&options, None));
+        assert!(
+            without.ends_with(&["--features".into(), "other".into()]),
+            "{without:?}"
+        );
+        let with = args(&size_command(&options, Some("tree-sitter")));
+        assert!(
+            with.ends_with(&["--features".into(), "tree-sitter,other".into()]),
+            "{with:?}"
+        );
+        let same = args(&size_command(
+            &with_features(&["tree-sitter"]),
+            Some("tree-sitter"),
+        ));
+        assert!(
+            same.ends_with(&["--features".into(), "tree-sitter".into()]),
+            "{same:?}"
+        );
     }
 
     #[test]
