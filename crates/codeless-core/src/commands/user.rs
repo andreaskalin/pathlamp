@@ -21,7 +21,7 @@ use serde::Deserialize;
 use super::fs::home_dir;
 use super::{refresh_discovery, user_context, user_output};
 use crate::config_files::{ConfigIssue, ConfigLoad};
-use crate::jobs::{Handle, Jobs, number};
+use crate::jobs::{FollowUp, Handle, Jobs, number};
 
 /// How long a worker waits for its program before it looks at the
 /// cancellation flag and the clock again.
@@ -126,8 +126,22 @@ fn invoke(ctx: &mut Context<'_, UserCommands>, name: &str) -> Result<Handle, Err
         .get(name)
         .cloned()
         .ok_or_else(|| Error::unknown_method(name))?;
+    run_declaration(ctx.registry_mut(), &declaration, name, |_, follow| follow)
+}
+
+/// Runs `declaration` as its mode says, as a job of `command` (its
+/// `user.<name>`, or a hook's `hook:<event>`). A `commands` output's
+/// follow-up is given to `wrap`, with the job's number, and what it
+/// returns is left to run.
+pub(super) fn run_declaration(
+    registry: &mut Registry,
+    declaration: &Declaration,
+    command: &str,
+    wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
+) -> Result<Handle, Error> {
+    let name = command;
     match declaration.mode {
-        Mode::Async | Mode::Filter => start(ctx, &declaration),
+        Mode::Async | Mode::Filter => start(registry, declaration, command, wrap),
         Mode::Foreground => Err(Error::unavailable(
             "user.mode_unsupported",
             format!(
@@ -138,9 +152,15 @@ fn invoke(ctx: &mut Context<'_, UserCommands>, name: &str) -> Result<Handle, Err
     }
 }
 
-/// Finds and starts the program, and hands the wait for it to a job.
-fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Result<Handle, Error> {
-    let name = declaration.command();
+/// Finds and starts the program, and hands the wait for it to a job of
+/// `command`.
+fn start(
+    registry: &mut Registry,
+    declaration: &Declaration,
+    command: &str,
+    wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
+) -> Result<Handle, Error> {
+    let name = command.to_owned();
     let argv = declaration.argv();
     let (program, args) = argv
         .split_first()
@@ -154,7 +174,7 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
                 format!("`{name}`: no program `{program}` (a bare name is looked up on PATH)"),
             )
         })?;
-    let prepared = user_context::prepare(ctx, declaration.stdin);
+    let prepared = user_context::prepare(registry, declaration.stdin);
     let running = spawn::run(RunSpec {
         program: resolved,
         args: args.to_vec(),
@@ -174,8 +194,8 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
                 .map_err(|error| Error::internal("user.bad_timeout", error.to_string()))
         })
         .transpose()?;
-    let jobs = ctx
-        .other_state::<Jobs>()
+    let jobs = registry
+        .state_mut::<Jobs>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
     let command = name.clone();
     let (output, follow) = user_output::prepare(declaration);
@@ -217,7 +237,7 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
         }),
     );
     if let (Some(follow), Some(number)) = (follow, number(&handle.job)) {
-        jobs.after(number, follow);
+        jobs.after(number, wrap(number, follow));
     }
     Ok(handle)
 }

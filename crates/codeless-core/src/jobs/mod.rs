@@ -248,7 +248,7 @@ impl Jobs {
         let (number, cancel) = self.table.start(command);
         let worker = Worker {
             job: id(number),
-            namespace: command.split('.').next().unwrap_or(command).to_owned(),
+            namespace: namespace(command).to_owned(),
             cancel,
             bus: self.bus.clone(),
             collected: collecting.then(|| Collected {
@@ -350,7 +350,7 @@ impl Jobs {
         if let Some(hook) = self.progressed.get_mut(&number) {
             hook(&progress);
         }
-        let namespace = status.command.split('.').next().unwrap_or_default();
+        let namespace = namespace(&status.command);
         self.bus.publish(
             &format!("{namespace}.progressed"),
             json!({"job": status.job, "progress": progress}),
@@ -359,7 +359,7 @@ impl Jobs {
 
     /// Publishes `job.finished` and `<namespace>.finished`.
     pub(crate) fn publish_finished(&self, status: &Status) {
-        let namespace = status.command.split('.').next().unwrap_or_default();
+        let namespace = namespace(&status.command);
         let data = serde_json::to_value(status).expect("a status serialises");
         self.bus.publish("job.finished", data.clone());
         self.bus.publish(&format!("{namespace}.finished"), data);
@@ -408,6 +408,17 @@ impl Jobs {
             }
         }
     }
+}
+
+/// The namespace a job of `command` publishes its `progressed` and
+/// `finished` events in: the command's own (`sym` for `sym.index`). A
+/// hook's job (`hook:doc.opened`) runs a user command's declaration, and
+/// is a user command's: `user.finished`, its `command` naming the hook.
+fn namespace(command: &str) -> &str {
+    if command.starts_with(codeless_ext::hooks::JOB_PREFIX) {
+        return codeless_ext::NAMESPACE;
+    }
+    command.split('.').next().unwrap_or(command)
 }
 
 /// Runs the follow-ups of the jobs whose results are in, with

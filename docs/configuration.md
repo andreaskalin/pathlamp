@@ -1238,6 +1238,65 @@ replaces one of the same name in an earlier layer (base, profiles, user
 file). `config.reload` replaces the whole set: a command removed from
 the file is gone (-32601), and a key binding may name a command added.
 
+## Hooks
+
+A hook runs a program of your own when an event happens, without
+polling: `[hooks."<event>"]` holds the same five fields as a
+`[commands.<name>]` table, and the program runs as a user command's
+does, with the same environment, standard input and handling of its
+output. The event name has a dot, so it is written in quotes.
+
+```toml
+[hooks."doc.opened"]
+run    = "~/.config/codeless/bin/on-open.sh"
+stdout = "commands"
+
+[hooks]
+rate_limit = 20
+```
+
+**A hook runs with your own authority**, as a user command does, and
+on events anything that talks to the session can cause (a script that
+runs `codeless ctl doc.open`). Only your configuration directory
+declares hooks; a repository you read cannot.
+
+A hook has no command name of its own: it cannot be called, only
+triggered. Each run is a job whose command is `hook:<event>`
+(`hook:doc.opened`), listed by `job.list`, and `user.finished` is
+published when it ends, its `command` naming the hook. There is one
+hook per event; a hook in a later layer replaces one on the same event
+in an earlier layer, and `config.reload` replaces the whole set. A hook
+whose program is not there does not run, and nothing reports it.
+
+The environment is the session's state when the event is handled,
+which is in the same turn as it was published: for `doc.opened`,
+`CODELESS_FILE` is the file just opened.
+
+The events published today are `doc.opened`, `doc.closed`,
+`doc.reloaded`, `doc.progressed` and `doc.finished` (highlighting and
+implicit links), `dir.finished` (a preview), `job.finished` (every
+job), `search.progressed` and `search.finished`, `sym.progressed`,
+`sym.finished` and `sym.upgraded`, and `user.finished`. A hook on any
+other name, such as `nav.moved`, which the command reference lists but
+nothing publishes yet, loads with a warning naming its file and line
+and is kept, so it runs if the event ever comes. A name that cannot be
+an event (no dot, an upper-case letter), and a declaration with a
+problem a command would have (a `filter` without `timeout`), is
+reported and not loaded.
+
+**A hook does not run for what it caused.** The events published while
+a `commands` hook's lines run, and the events of the hook's own job
+(`job.finished`, `user.finished`), are caused by that hook and by
+whatever caused it. A hook never runs for an event it caused, directly
+or through other hooks; another hook does. So a hook on `doc.opened`
+whose lines open a document does not run again for that open, and a
+hook on `job.finished` does not run again when its own job finishes.
+
+**At most `hooks.rate_limit` runs a second** (default 20, at least 1)
+for each hook. Events beyond it in the same second are dropped for that
+hook, never queued, so a hook cannot build a backlog. A change with
+`config.set` applies to the next event.
+
 ## Inspecting
 
 ```bash

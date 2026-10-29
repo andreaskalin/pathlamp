@@ -57,6 +57,7 @@ impl Session {
             .state_mut::<ConfigLoad>()
             .expect("the configuration slot is inserted at registration") = config;
         commands::apply_user_commands(&mut session.registry);
+        commands::apply_hooks(&mut session.registry);
         commands::apply_user_keys(&mut session.registry);
         commands::apply_rules(&mut session.registry);
         session
@@ -85,10 +86,13 @@ impl Session {
         });
     }
 
-    /// Runs one command; see [`Registry::dispatch`].
+    /// Runs one command; see [`Registry::dispatch`]. Then, as after
+    /// every key, job collection and wait, the hooks of the events it
+    /// published run.
     pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {
         let result = self.registry.dispatch(method, params);
         jobs::follow_up(&mut self.registry);
+        commands::run_hooks(&mut self.registry);
         commands::grow(&mut self.registry);
         self.sync_watch();
         result
@@ -125,6 +129,7 @@ impl Session {
     /// [`key_timeout`]: Session::key_timeout
     pub fn feed_key(&mut self, key: Key) -> KeyFeed {
         let fed = commands::feed_key(&mut self.registry, key);
+        commands::run_hooks(&mut self.registry);
         self.sync_watch();
         fed
     }
@@ -133,6 +138,7 @@ impl Session {
     /// the pending binding, if the pending sequence is one.
     pub fn key_timeout(&mut self) -> Vec<Ran> {
         let ran = commands::key_timeout(&mut self.registry);
+        commands::run_hooks(&mut self.registry);
         self.sync_watch();
         ran
     }
@@ -258,6 +264,7 @@ impl Session {
     pub fn collect_jobs(&mut self) {
         self.jobs().collect();
         let followed = jobs::follow_up(&mut self.registry);
+        commands::run_hooks(&mut self.registry);
         commands::grow(&mut self.registry);
         if followed {
             self.sync_watch();
@@ -278,6 +285,7 @@ impl Session {
                 break outcome;
             }
         };
+        commands::run_hooks(&mut self.registry);
         commands::grow(&mut self.registry);
         self.sync_watch();
         outcome

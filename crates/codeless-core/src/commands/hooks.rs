@@ -1,13 +1,53 @@
-//! Hooks. Not yet built.
+//! Hooks: the declarations of `[hooks."<event>"]`, read from every layer
+//! by `codeless-ext`, each run as a user command's declaration is
+//! ([`run_declaration`]) when its event is published, as a job of
+//! `hook:<event>` that publishes `user.finished`.
+//!
+//! **When.** The slot subscribes to every event in the process while any
+//! hook is declared, and [`run`] drains it on the main thread after each
+//! dispatch, key, job collection and wait (`Session`), so a hook's
+//! environment is the session's state in the turn its event was
+//! published.
+//!
+//! **The guard.** Each event carries the hooks it was caused by. An
+//! event published while a hook's `commands` follow-up runs is caused
+//! by that hook and by whatever caused the hook; so is every event of a
+//! job a hook started (its `data.job`: `job.finished`, `user.finished`,
+//! progress). A hook never
+//! runs for an event it caused, so a hook on `doc.opened` that opens a
+//! document, or one on `job.finished`, does not run again for its own
+//! action; other hooks do. An event a worker thread publishes while a
+//! follow-up runs is attributed to it too, harmlessly: that hook skips
+//! one event it did not cause.
+//!
+//! **The rate limit.** A hook runs at most `hooks.rate_limit` times a
+//! second (read for each event); events beyond it are dropped for the
+//! hook, never queued.
 
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
-use codeless_command::{Context, RegisterError, Registry};
+use codeless_command::{Context, Event, RegisterError, Registry};
+use codeless_ext::hooks::{Causes, Guard, RateLimit, job_command, may_run, parse};
+use codeless_ext::{Declaration, merge};
+use serde_json::Value;
 
-use crate::config_files::ConfigLoad;
+use super::user::run_declaration;
+use crate::config_files::{ConfigIssue, ConfigLoad};
+use crate::jobs::FollowUp;
 
-/// The hooks in effect.
+/// The hooks in effect, and what running them keeps.
 pub(crate) struct Hooks {
+    /// By event name.
+    declarations: BTreeMap<String, Declaration>,
+    /// Every event, while any hook is declared.
+    events: Option<Receiver<Event>>,
+    /// Events taken from `events` and not yet handled, each with the
+    /// hooks it was caused by; only those of a declared hook are kept.
+    pending: VecDeque<(Event, Causes)>,
+    guard: Guard,
+    rate: RateLimit,
     /// What the rate limit reads the time from.
     clock: Box<dyn Fn() -> Instant + Send>,
 }
@@ -15,6 +55,11 @@ pub(crate) struct Hooks {
 impl Default for Hooks {
     fn default() -> Self {
         Hooks {
+            declarations: BTreeMap::new(),
+            events: None,
+            pending: VecDeque::new(),
+            guard: Guard::default(),
+            rate: RateLimit::default(),
             clock: Box::new(Instant::now),
         }
     }
@@ -24,11 +69,153 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Hooks::default())
 }
 
-pub(crate) fn apply(_registry: &mut Registry) {}
+/// Installs the hooks the configuration declares, at start-up; their
+/// problems join the configuration's issues.
+pub(crate) fn apply(registry: &mut Registry) {
+    let declared = declared(
+        registry
+            .state_mut::<ConfigLoad>()
+            .expect("the configuration slot is inserted at registration"),
+    );
+    install(registry, declared);
+}
 
-pub(super) fn reload(_ctx: &mut Context<'_, ConfigLoad>) {}
+/// `config.reload`: replaces the hooks with those the files, read
+/// again, declare.
+pub(super) fn reload(ctx: &mut Context<'_, ConfigLoad>) {
+    let declared = declared(ctx.state_mut());
+    install(ctx.registry_mut(), declared);
+}
 
-pub(crate) fn run(_registry: &mut Registry) {}
+/// The hooks of every file `config` read, the later layer replacing by
+/// event; their problems are added to its issues.
+fn declared(config: &mut ConfigLoad) -> Vec<Declaration> {
+    let mut layers = Vec::new();
+    for file in &config.files {
+        let parsed = parse(&file.text);
+        config
+            .issues
+            .extend(parsed.issues.into_iter().map(|issue| ConfigIssue {
+                file: file.path.clone(),
+                line: Some(issue.line),
+                message: issue.message,
+            }));
+        layers.push(parsed.commands);
+    }
+    merge(layers)
+}
+
+/// Makes `declarations` the hooks. The subscription is taken out while
+/// there are any and dropped when there are none, with the events it
+/// held.
+fn install(registry: &mut Registry, declarations: Vec<Declaration>) {
+    let bus = registry.bus().clone();
+    let hooks = slot(registry);
+    hooks.declarations = declarations
+        .into_iter()
+        .map(|declaration| (declaration.name.clone(), declaration))
+        .collect();
+    if hooks.declarations.is_empty() {
+        hooks.events = None;
+        hooks.pending.clear();
+    } else if hooks.events.is_none() {
+        hooks.events = Some(bus.subscribe_in_process("*"));
+    }
+    let declared = &hooks.declarations;
+    hooks
+        .pending
+        .retain(|(event, _)| declared.contains_key(&event.name));
+}
+
+fn slot(registry: &mut Registry) -> &mut Hooks {
+    registry
+        .state_mut::<Hooks>()
+        .expect("the hooks slot is inserted at registration")
+}
+
+/// Handles every event published since the last call: each that has a
+/// hook, which neither caused it nor ran its limit's worth in this
+/// second, runs that hook. A hook that cannot be started (its program is
+/// not there) is skipped.
+pub(crate) fn run(registry: &mut Registry) {
+    loop {
+        let next = match registry.state_mut::<Hooks>() {
+            Some(hooks) if hooks.events.is_some() => hooks.pending.pop_front(),
+            _ => return,
+        };
+        let Some((event, causes)) = next else {
+            take_in(registry, &Causes::new());
+            if slot(registry).pending.is_empty() {
+                return;
+            }
+            continue;
+        };
+        let limit = rate_limit(registry);
+        let hooks = slot(registry);
+        let Some(declaration) = hooks.declarations.get(&event.name).cloned() else {
+            continue;
+        };
+        if !may_run(&event.name, &causes) {
+            continue;
+        }
+        let now = (hooks.clock)();
+        if !hooks.rate.admit(&event.name, now, limit) {
+            continue;
+        }
+        let mut chain = causes;
+        chain.insert(event.name.clone());
+        let caused = chain.clone();
+        let started = run_declaration(
+            registry,
+            &declaration,
+            &job_command(&event.name),
+            move |_, follow| attributed(follow, caused),
+        );
+        if let Ok(handle) = started {
+            slot(registry).guard.started(&handle.job, chain);
+        }
+    }
+}
+
+/// `follow`, with the events published while it runs attributed to
+/// `chain`.
+fn attributed(follow: FollowUp, chain: Causes) -> FollowUp {
+    Box::new(move |registry: &mut Registry, result: Value| {
+        take_in(registry, &Causes::new());
+        let result = follow(registry, result);
+        take_in(registry, &chain);
+        result
+    })
+}
+
+/// Takes the events published since the last call into `pending`, each
+/// caused by the hooks of its job and by `chain`; only those with a
+/// hook are kept.
+fn take_in(registry: &mut Registry, chain: &Causes) {
+    let Some(hooks) = registry.state_mut::<Hooks>() else {
+        return;
+    };
+    let Some(events) = &hooks.events else {
+        return;
+    };
+    let arrived: Vec<Event> = events.try_iter().collect();
+    for event in arrived {
+        let mut causes = hooks.guard.causes(&event.name, &event.data);
+        if !hooks.declarations.contains_key(&event.name) {
+            continue;
+        }
+        causes.extend(chain.iter().cloned());
+        hooks.pending.push_back((event, causes));
+    }
+}
+
+/// The value of `hooks.rate_limit`.
+fn rate_limit(registry: &Registry) -> u64 {
+    registry.state::<ConfigLoad>().map_or(
+        codeless_config::DEFAULT_HOOK_RATE_LIMIT,
+        ConfigLoad::hook_rate_limit,
+    )
+}
 
 #[cfg(test)]
 mod tests {
