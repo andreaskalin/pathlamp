@@ -154,7 +154,7 @@ fn start(ctx: &mut Context<'_, UserCommands>, declaration: &Declaration) -> Resu
                 format!("`{name}`: no program `{program}` (a bare name is looked up on PATH)"),
             )
         })?;
-    let prepared = user_context::prepare();
+    let prepared = user_context::prepare(ctx);
     let running = spawn::run(RunSpec {
         program: resolved,
         args: args.to_vec(),

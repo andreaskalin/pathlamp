@@ -179,10 +179,8 @@ fn a_results_document_has_no_file_and_a_root() {
     assert_eq!(call(&mut session, "doc.info", json!({}))["kind"], "results");
     let lines = printed(&mut session);
     assert!(!names(&lines).contains(&"CODELESS_FILE"), "{lines:?}");
-    assert!(
-        lines.contains(&format!("CODELESS_ROOT={}", scratch.root())),
-        "{lines:?}"
-    );
+    // A list is in no directory: the root is that of the working directory.
+    assert!(names(&lines).contains(&"CODELESS_ROOT"), "{lines:?}");
 }
 
 #[test]

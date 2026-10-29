@@ -50,7 +50,8 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
     // Before binding, so that a SIGTERM during start-up is not lost.
     let signals = signals::listen(&[Signal::Term])?;
     let caps = detect(&|_| None, &Overrides::default()).caps;
-    let session = term_commands::session();
+    let mut session = term_commands::session();
+    session.set_socket(path.clone(), name.clone());
     let bus = session.registry().bus().clone();
     let event_loop = EventLoop::new(session, Client::new_virtual(caps), size);
 

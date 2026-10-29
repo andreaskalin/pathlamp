@@ -14,7 +14,9 @@ use codeless_keymap::Key;
 
 use codeless_model::{Document, DocumentKind, Location};
 
-use crate::commands::{self, Closed, KeyFeed, Open, Previews, Ran, Register};
+use crate::commands::{
+    self, Closed, KeyFeed, Open, Previews, Ran, Register, SocketInfo, SocketSlot,
+};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight;
 use crate::index::Indexing;
@@ -70,8 +72,18 @@ impl Session {
             .issues
     }
 
-    /// Tells the session the control socket it is served on.
-    pub fn set_socket(&mut self, _path: PathBuf, _name: String) {}
+    /// Tells the session the control socket it is served on:
+    /// `session.info` reports `name`, and user commands get the two as
+    /// `CODELESS_SOCKET` and `CODELESS_SESSION`. Not a command.
+    pub fn set_socket(&mut self, path: PathBuf, name: String) {
+        self.registry
+            .state_mut::<SocketSlot>()
+            .expect("the session slot is inserted at registration")
+            .0 = Some(SocketInfo {
+            path: path.to_string_lossy().into_owned(),
+            name,
+        });
+    }
 
     /// Runs one command; see [`Registry::dispatch`].
     pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {

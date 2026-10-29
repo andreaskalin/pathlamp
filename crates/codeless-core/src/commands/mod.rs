@@ -44,7 +44,7 @@ pub(crate) use nav::jump_list;
 pub(crate) use open::Open;
 pub(crate) use preview::Previews;
 pub(crate) use search_tree::grow;
-pub(crate) use session::Closed;
+pub(crate) use session::{Closed, SocketInfo, SocketSlot};
 pub(crate) use user::apply as apply_user_commands;
 pub(crate) use visited::record as record_visits;
 
