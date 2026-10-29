@@ -237,3 +237,23 @@ fn tabs_width_is_an_integer_from_1_to_16_defaulting_to_4() {
     }
     assert_eq!(options.get("tabs.width").unwrap(), &json!(16));
 }
+
+#[test]
+fn hooks_rate_limit_is_runs_a_second_defaulting_to_20_and_at_least_1() {
+    let mut options = Options::builtin();
+    assert_eq!(options.get("hooks.rate_limit").unwrap(), &json!(20));
+    assert_eq!(codeless_config::DEFAULT_HOOK_RATE_LIMIT, 20);
+    let info = options
+        .list()
+        .into_iter()
+        .find(|o| o.name == "hooks.rate_limit")
+        .unwrap();
+    assert!(info.description.contains("second"));
+    assert_eq!(info.schema["minimum"], json!(1));
+    options.set("hooks.rate_limit", json!(2)).unwrap();
+    for bad in [json!(0), json!(-1), json!(1.5), json!("2")] {
+        let error = options.set("hooks.rate_limit", bad.clone()).unwrap_err();
+        assert_eq!(error.kind(), "config.invalid_value", "{bad}");
+    }
+    assert_eq!(options.get("hooks.rate_limit").unwrap(), &json!(2));
+}

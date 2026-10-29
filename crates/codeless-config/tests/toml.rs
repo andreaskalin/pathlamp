@@ -212,6 +212,23 @@ fn the_commands_table_is_not_options_whatever_it_holds() {
 }
 
 #[test]
+fn a_hook_table_under_hooks_is_not_options_and_a_plain_value_there_is() {
+    let mut options = Options::builtin();
+    let issues = options.apply_toml(
+        "[hooks]\nrate_limit = 5\n[hooks.\"doc.opened\"]\nrun = \"x\"\nmode = \"async\"\n\
+         stdin = \"none\"\nstdout = \"commands\"\ntimeout = \"2s\"\n\
+         [hooks.\"no.such.event\"]\nrun = \"y\"\n[hooks.doc.closed]\nrun = \"z\"\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
+    assert_eq!(issues, [], "the hooks' own check reports them");
+    assert_eq!(options.get("hooks.rate_limit").unwrap(), &json!(5));
+    let issues = options.apply_toml("[hooks]\nx = 1\n", FileLayer::User, Path::new("c.toml"));
+    assert_eq!(issues.len(), 1, "a plain value is an option: {issues:?}");
+    assert!(issues[0].message.contains("hooks.x"), "{issues:?}");
+}
+
+#[test]
 fn keys_profile_is_an_option_defaulting_to_vi_that_takes_the_three_names() {
     let mut options = Options::builtin();
     assert_eq!(options.get("keys.profile").unwrap(), &json!("vi"));

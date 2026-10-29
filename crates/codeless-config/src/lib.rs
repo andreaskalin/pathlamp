@@ -164,6 +164,9 @@ pub const DEFAULT_HISTORY_SIZE: u32 = 200;
 /// The default of `search.result_cap`.
 pub const DEFAULT_RESULT_CAP: u64 = 5_000;
 
+/// The default of `hooks.rate_limit`: runs of one hook a second.
+pub const DEFAULT_HOOK_RATE_LIMIT: u64 = 20;
+
 /// One option as `config.list` reports it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OptionInfo {
