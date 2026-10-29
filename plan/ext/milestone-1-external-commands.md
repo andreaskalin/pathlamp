@@ -242,7 +242,7 @@ Each story carries its own section. What applies to the milestone:
 
 * [x] [User commands](milestone-1-external-commands/user-commands.md) — 6 pts
 * [x] [Filter mode](milestone-1-external-commands/filter-mode.md) — 3 pts
-* [ ] [Foreground mode](milestone-1-external-commands/foreground-mode.md) — 6 pts
+* [x] [Foreground mode](milestone-1-external-commands/foreground-mode.md) — 6 pts
 * [x] [Passing context](milestone-1-external-commands/context-passing.md) — 3 pts
 * [x] [Handling output](milestone-1-external-commands/output-handling.md) — 4 pts
 * [x] [Hooks](milestone-1-external-commands/hooks.md) — 5 pts
