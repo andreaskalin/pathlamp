@@ -179,12 +179,12 @@ fn program(declaration: &Declaration, name: &str) -> Result<(PathBuf, Vec<String
     let argv = declaration.argv();
     let (program, args) = argv
         .split_first()
-        .ok_or_else(|| missing(&name, "", "there is no program".to_owned()))?;
+        .ok_or_else(|| missing(name, "", "there is no program".to_owned()))?;
     let path = std::env::var_os("PATH");
     let resolved =
         spawn::resolve(program, home_dir().as_deref(), path.as_deref()).ok_or_else(|| {
             missing(
-                &name,
+                name,
                 program,
                 format!("`{name}`: no program `{program}` (a bare name is looked up on PATH)"),
             )
