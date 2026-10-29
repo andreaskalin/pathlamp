@@ -272,10 +272,6 @@ From an external review (Codex, 2026-10-06).
   slice, 50 ms, so about 20 cheap dispatches a second per waiter while
   a job runs. A separate, slower interval (half a second) for the
   re-ask, keeping 50 ms for the stop check, would do. Small.
-* **`session.info` names the process id**, not the `--session` name
-  (`"name": "3473214"` for `--session t1`), seen by socket-start's
-  test writer on 2026-10-19. Check what the signature promises; a
-  small fix or a doc correction.
 * **Opening a large file is slow.** About 20 ms a MiB in release
   (a 2 MiB markdown file 242 ms before its first frame), measured by
   release 1's startup-budget. The goal stays "a 2 MiB file's first
@@ -286,3 +282,19 @@ From an external review (Codex, 2026-10-06).
   (P67). Today `rust-toolchain.toml` and `rust-version = "1.88"`;
   raise both to the current stable, fix new clippy lints, and note
   the MSRV in `docs/releasing.md`. Before publishing; a cleanup story.
+* **A flaky file-finder test.** `a_refused_accept_keeps_its_message_while_the_walk_makes_no_progress`
+  (`crates/codeless-tui/tests/file_finder.rs`) failed 7 of 10 runs on
+  `main` pinned to one CPU (2026-10-29; once in ten whole-suite stress
+  runs). Either the test's "quiet turn" misses an event the walk
+  publishes between `screen` and its check, or the message is lost
+  when the walk finishes: find out which, then fix the test or the
+  code. A bug story.
+* **The socket variables for every program.** `command-api.md`'s
+  Discovery row says `CODELESS_SOCKET` and `CODELESS_SESSION` reach
+  every program codeless starts; since ext 1 context-passing only user
+  commands and hooks get them, not `spawn::start`'s URL and clipboard
+  programs. A cleanup story.
+* **The hooks' event list can drift.** `codeless_ext::hooks::PUBLISHED`
+  lists the events published today by hand (ext 1 hooks); a test that
+  compares it with what the code publishes would catch a new event
+  that warns by mistake.

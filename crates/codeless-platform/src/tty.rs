@@ -43,6 +43,14 @@ pub fn discard_input() -> io::Result<()> {
     imp::discard_input()
 }
 
+/// Waits at most `timeout` for `file` to have something to read, or to
+/// have reached its end or failed, so that a read would not block;
+/// `true` when it has. A thread that must stop reading on request
+/// waits here rather than in a read, which nothing interrupts.
+pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
+    imp::wait_readable(file, timeout)
+}
+
 /// Puts the terminal on standard input into raw mode: no line
 /// buffering, no echo, no signal keys, no output processing. The
 /// previous mode is restored when the guard is dropped.
@@ -115,6 +123,25 @@ mod imp {
 
     pub fn open_input() -> io::Result<File> {
         File::open(INPUT_DEVICE)
+    }
+
+    pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
+        let mut poll = libc::pollfd {
+            fd: file.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let millis = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
+        // SAFETY: poll reads and writes one `pollfd` through the pointer;
+        // the descriptor is open for as long as `file` lives.
+        let ready = unsafe { libc::poll(&mut poll, 1, millis) };
+        match ready {
+            -1 => Err(io::Error::last_os_error()),
+            0 => Ok(false),
+            // Readable, at its end (POLLHUP) or failed (POLLERR,
+            // POLLNVAL): a read would not block either way.
+            _ => Ok(poll.revents != 0),
+        }
     }
 
     pub fn discard_input() -> io::Result<()> {
@@ -243,6 +270,10 @@ mod imp {
     }
 
     pub fn discard_input() -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub fn wait_readable(_file: &std::fs::File, _timeout: std::time::Duration) -> io::Result<bool> {
         Err(unsupported())
     }
 

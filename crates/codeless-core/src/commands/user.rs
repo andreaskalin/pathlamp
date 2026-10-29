@@ -2,7 +2,9 @@
 //! (`[commands.<name>]`, read from every layer by `codeless-ext`), one
 //! command each. Every invocation is a job: the program is found and
 //! started on the main thread, so a program that is not there is error
-//! 1004 at once, and a worker waits for it. What it is given is
+//! 1004 at once, and a worker waits for it; a `foreground` program is
+//! waited for on the main thread, through the client's [`Handoff`], and
+//! its job has finished when the command returns. What it is given is
 //! [`user_context`](super::user_context)'s, what it gives back
 //! [`user_output`](super::user_output)'s.
 //!
@@ -10,11 +12,14 @@
 //! the discovery document is built again each time.
 
 use std::collections::BTreeMap;
+use std::io;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_ext::{Declaration, Mode, merge, parse, parse_duration};
-use codeless_platform::spawn::{self, Output, RunSpec};
+use codeless_platform::signals;
+use codeless_platform::spawn::{self, Input, Output, RunSpec};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -40,8 +45,31 @@ pub(crate) struct UserCommands {
 #[derive(Deserialize, JsonSchema)]
 struct NoParams {}
 
+/// How the client gives the terminal to a `foreground` program and
+/// takes it back: given the program's run, it releases the terminal,
+/// calls the run, which returns once the program has ended, and takes
+/// the terminal over again with a full redraw. An error is the
+/// release's or the take-over's.
+pub type Handover = Box<dyn FnMut(&mut dyn FnMut()) -> io::Result<()> + Send>;
+
+/// The slot for the client's [`Handover`]. The core has no terminal:
+/// the viewer installs one; with none (a headless session,
+/// `codeless run`) a `foreground` program simply inherits codeless's
+/// standard streams.
+#[derive(Default)]
+pub struct Handoff(Option<Handover>);
+
+impl Handoff {
+    /// Makes `handover` the one a `foreground` program runs through,
+    /// replacing any before; `None` removes it.
+    pub fn install(&mut self, handover: Option<Handover>) {
+        self.0 = handover;
+    }
+}
+
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.insert_state(UserCommands::default())
+    registry.insert_state(UserCommands::default())?;
+    registry.insert_state(Handoff::default())
 }
 
 /// Registers the user commands the configuration declares, at start-up;
@@ -132,23 +160,202 @@ fn invoke(ctx: &mut Context<'_, UserCommands>, name: &str) -> Result<Handle, Err
 /// Runs `declaration` as its mode says, as a job of `command` (its
 /// `user.<name>`, or a hook's `hook:<event>`). A `commands` output's
 /// follow-up is given to `wrap`, with the job's number, and what it
-/// returns is left to run.
+/// returns is left to run; a `foreground` program has none.
 pub(super) fn run_declaration(
     registry: &mut Registry,
     declaration: &Declaration,
     command: &str,
     wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
 ) -> Result<Handle, Error> {
-    let name = command;
     match declaration.mode {
         Mode::Async | Mode::Filter => start(registry, declaration, command, wrap),
-        Mode::Foreground => Err(Error::unavailable(
-            "user.mode_unsupported",
-            format!(
-                "`{name}`: mode `{}` is not supported yet",
-                declaration.mode.name()
-            ),
+        Mode::Foreground => foreground(registry, declaration, command),
+    }
+}
+
+/// The program `declaration` runs, found, and its arguments; 1004, for
+/// a job of `name`, when there is none.
+fn program(declaration: &Declaration, name: &str) -> Result<(PathBuf, Vec<String>), Error> {
+    let argv = declaration.argv();
+    let (program, args) = argv
+        .split_first()
+        .ok_or_else(|| missing(name, "", "there is no program".to_owned()))?;
+    let path = std::env::var_os("PATH");
+    let resolved =
+        spawn::resolve(program, home_dir().as_deref(), path.as_deref()).ok_or_else(|| {
+            missing(
+                name,
+                program,
+                format!("`{name}`: no program `{program}` (a bare name is looked up on PATH)"),
+            )
+        })?;
+    Ok((resolved, args.to_vec()))
+}
+
+/// The declared `timeout`, as written and as a duration.
+fn timeout(declaration: &Declaration) -> Result<Option<(String, Duration)>, Error> {
+    declaration
+        .timeout
+        .as_deref()
+        .map(|written| {
+            parse_duration(written)
+                .map(|limit| (written.to_owned(), limit))
+                .map_err(|error| Error::internal("user.bad_timeout", error.to_string()))
+        })
+        .transpose()
+}
+
+/// Error 1005, `user.timeout`.
+fn timed_out(command: &str, written: String) -> Error {
+    Error::cancelled(
+        "user.timeout",
+        format!("`{command}` did not finish within its timeout of {written}"),
+    )
+    .with_data("timeout", written.into())
+}
+
+fn wait_failed(error: io::Error) -> Error {
+    Error::internal(
+        "user.wait_failed",
+        format!("waiting for the program: {error}"),
+    )
+}
+
+/// Runs a `foreground` program while the dispatch holds the main loop:
+/// the one command that does, as `term.suspend` does (P69). The client's
+/// [`Handover`] gives the terminal away for the run and takes it back;
+/// without one the program has codeless's standard streams. Its stdin is
+/// the terminal (or codeless's own, without a handover) unless the
+/// declaration asks for the selection, the document or nothing. It stays
+/// in codeless's process group, the terminal's, and codeless ignores
+/// `SIGINT` and `SIGQUIT` meanwhile. A `timeout` ends it by its process
+/// id. The result is a job that has finished: its exit status, nothing
+/// captured, and no `commands` run from what it wrote to the terminal.
+fn foreground(
+    registry: &mut Registry,
+    declaration: &Declaration,
+    command: &str,
+) -> Result<Handle, Error> {
+    let name = command.to_owned();
+    let (resolved, args) = program(declaration, &name)?;
+    let timeout = timeout(declaration)?;
+    let mut handover = registry
+        .state_mut::<Handoff>()
+        .and_then(|slot| slot.0.take());
+    let prepared = user_context::prepare(registry, declaration.stdin);
+    let stdin = match declaration.stdin {
+        Some(_) => prepared.stdin,
+        None if handover.is_some() => Input::Terminal,
+        None => Input::Inherit,
+    };
+    let spec = RunSpec {
+        program: resolved,
+        args,
+        env: prepared.env,
+        stdin,
+        stdout: Output::Inherit,
+        stderr: Output::Inherit,
+        limit: user_output::STREAM_LIMIT,
+        own_group: false,
+    };
+    let limit = timeout.as_ref().map(|(_, limit)| *limit);
+    let mut spec = Some(spec);
+    let mut ran = None;
+    let mut run = || {
+        if let Some(spec) = spec.take() {
+            ran = Some(run_held(spec, limit));
+        }
+    };
+    // Ignored before the terminal is given away, so that no Ctrl-C finds
+    // codeless in cooked mode unprotected; where signals do not exist
+    // there is nothing to ignore.
+    let ignored = signals::ignore_interrupts().ok();
+    let handed = match handover.as_mut() {
+        Some(handover) => handover(&mut run),
+        None => {
+            run();
+            Ok(())
+        }
+    };
+    drop(ignored);
+    if let Some(slot) = registry.state_mut::<Handoff>()
+        && slot.0.is_none()
+    {
+        slot.0 = handover;
+    }
+    handed.map_err(|error| {
+        Error::internal(
+            "user.handover_failed",
+            format!("`{name}`: the terminal could not be handed over: {error}"),
+        )
+    })?;
+    let ran = ran.ok_or_else(|| {
+        Error::internal(
+            "user.handover_failed",
+            format!("`{name}`: the client did not run the program"),
+        )
+    })?;
+    let outcome = match ran {
+        Ran::NotStarted(error) => {
+            return Err(missing(
+                &name,
+                &written_program(declaration),
+                format!("`{name}`: {error}"),
+            ));
+        }
+        Ran::Finished(finished) => {
+            let (output, _) = user_output::prepare(declaration);
+            Ok(output.result(finished))
+        }
+        Ran::TimedOut => Err(timed_out(
+            &name,
+            timeout.map(|(written, _)| written).unwrap_or_default(),
         )),
+        Ran::Failed(error) => Err(wait_failed(error)),
+    };
+    let jobs = registry
+        .state_mut::<Jobs>()
+        .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
+    Ok(jobs.spawn(&name, Box::new(move |_| outcome)))
+}
+
+/// The program as the declaration writes it, for an error.
+fn written_program(declaration: &Declaration) -> String {
+    declaration.argv().first().cloned().unwrap_or_default()
+}
+
+/// How a held run ended.
+enum Ran {
+    NotStarted(spawn::StartError),
+    Finished(spawn::Finished),
+    TimedOut,
+    Failed(io::Error),
+}
+
+/// Starts `spec` and waits for it, at most `limit`; a program over its
+/// limit is ended by its process id.
+fn run_held(spec: RunSpec, limit: Option<Duration>) -> Ran {
+    let mut running = match spawn::run(spec) {
+        Ok(running) => running,
+        Err(error) => return Ran::NotStarted(error),
+    };
+    let deadline = limit.map(|limit| Instant::now() + limit);
+    let waited = (|| loop {
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            running.kill(KILL_GRACE)?;
+            return Ok(false);
+        }
+        if running.wait_timeout(SLICE)? {
+            return Ok(true);
+        }
+    })();
+    match waited {
+        Ok(true) => match running.wait() {
+            Ok(finished) => Ran::Finished(finished),
+            Err(error) => Ran::Failed(error),
+        },
+        Ok(false) => Ran::TimedOut,
+        Err(error) => Ran::Failed(error),
     }
 }
 
@@ -161,39 +368,26 @@ fn start(
     wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
 ) -> Result<Handle, Error> {
     let name = command.to_owned();
-    let argv = declaration.argv();
-    let (program, args) = argv
-        .split_first()
-        .ok_or_else(|| missing(&name, "", "there is no program".to_owned()))?;
-    let path = std::env::var_os("PATH");
-    let resolved =
-        spawn::resolve(program, home_dir().as_deref(), path.as_deref()).ok_or_else(|| {
-            missing(
-                &name,
-                program,
-                format!("`{name}`: no program `{program}` (a bare name is looked up on PATH)"),
-            )
-        })?;
+    let (resolved, args) = program(declaration, &name)?;
     let prepared = user_context::prepare(registry, declaration.stdin);
     let running = spawn::run(RunSpec {
         program: resolved,
-        args: args.to_vec(),
+        args,
         env: prepared.env,
         stdin: prepared.stdin,
         stdout: Output::Capture,
         stderr: Output::Capture,
         limit: user_output::STREAM_LIMIT,
+        own_group: true,
     })
-    .map_err(|error| missing(&name, program, format!("`{name}`: {error}")))?;
-    let timeout = declaration
-        .timeout
-        .as_deref()
-        .map(|written| {
-            parse_duration(written)
-                .map(|limit| (written.to_owned(), limit))
-                .map_err(|error| Error::internal("user.bad_timeout", error.to_string()))
-        })
-        .transpose()?;
+    .map_err(|error| {
+        missing(
+            &name,
+            &written_program(declaration),
+            format!("`{name}`: {error}"),
+        )
+    })?;
+    let timeout = timeout(declaration)?;
     let jobs = registry
         .state_mut::<Jobs>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
@@ -204,12 +398,6 @@ fn start(
         Box::new(move |worker| {
             let deadline = timeout.as_ref().map(|(_, limit)| Instant::now() + *limit);
             let mut running = running;
-            let wait_failed = |error: std::io::Error| {
-                Error::internal(
-                    "user.wait_failed",
-                    format!("waiting for the program: {error}"),
-                )
-            };
             loop {
                 // The program is ended with everything it started when the
                 // job is cancelled or its time is up; a slice at a time, so
@@ -218,11 +406,7 @@ fn start(
                 if worker.is_cancelled() || overdue {
                     running.kill_group(KILL_GRACE).map_err(wait_failed)?;
                     return Err(match timeout {
-                        Some((written, _)) if overdue => Error::cancelled(
-                            "user.timeout",
-                            format!("`{command}` did not finish within its timeout of {written}"),
-                        )
-                        .with_data("timeout", written.into()),
+                        Some((written, _)) if overdue => timed_out(&command, written),
                         _ => {
                             Error::cancelled("job.cancelled", format!("`{command}` was cancelled"))
                         }

@@ -28,8 +28,11 @@
 //!    on the main screen, and with bracketed paste only when the
 //!    capabilities have it (`codeless_term::lifecycle::configure`); the
 //!    input thread started (a resize
-//!    since the size was read is then caught up with) and every
-//!    resume from a suspend made a full redraw; then the event loop
+//!    since the size was read is then caught up with), every
+//!    resume from a suspend made a full redraw, and a `foreground` user
+//!    command given the terminal through a handover
+//!    ([`codeless_core::Handoff`]) that leaves and enters it the same
+//!    way, with the input thread paused meanwhile; then the event loop
 //!    runs until the session is closed (`q`, or `session.close`).
 //!    Before that, unless `--no-socket` was given, the control socket is
 //!    bound (`serve --headless` builds the same server): requests from
@@ -49,8 +52,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use codeless_command::{Bus, Error};
-use codeless_core::Session;
 use codeless_core::wire::encode;
+use codeless_core::{Handoff, Handover, Session};
 use codeless_platform::tty::Size as TtySize;
 use codeless_rpc::{Error as SocketError, Server, socket_path};
 use codeless_term::ColorMode;
@@ -372,7 +375,7 @@ fn remove(socket: &Path) {
 /// on the entered terminal until the session closes. A resize before
 /// the input thread listened is caught by reading the size again once
 /// it does.
-fn show(event_loop: EventLoop, read: TtySize) -> io::Result<()> {
+fn show(mut event_loop: EventLoop, read: TtySize) -> io::Result<()> {
     input::spawn(event_loop.sender())?;
     let now = codeless_platform::tty::size()?;
     if now != read {
@@ -382,5 +385,38 @@ fn show(event_loop: EventLoop, read: TtySize) -> io::Result<()> {
         }));
     }
     event_loop.redraw_on_resume();
+    install_handover(&mut event_loop);
     event_loop.run().map(drop)
+}
+
+/// Lets a `foreground` user command have the terminal: the replies on
+/// their way are read and dropped (`codeless_term::input::quiesce`),
+/// the input thread stops reading so that every key reaches the
+/// program, and the terminal is given back through the one restore
+/// routine; after the program it is taken over again, the input thread
+/// reads on, and the loop redraws in full at the size read again, as
+/// after a resume. A failure to give the terminal back runs nothing.
+fn install_handover(event_loop: &mut EventLoop) {
+    let sender = event_loop.sender();
+    let handover: Handover = Box::new(move |program| {
+        codeless_term::input::quiesce();
+        codeless_term::input::pause();
+        let left = lifecycle::leave();
+        if left.is_ok() {
+            program();
+        }
+        let entered = lifecycle::enter();
+        codeless_term::input::resume();
+        let size = codeless_platform::tty::size()?;
+        // The loop is gone when sending fails: nothing to redraw.
+        let _ = sender.send(Event::Resize(Size {
+            width: size.cols,
+            height: size.rows,
+        }));
+        let _ = sender.send(Event::Resumed);
+        left.and(entered)
+    });
+    if let Some(slot) = event_loop.session_mut().state_mut::<Handoff>() {
+        slot.install(Some(handover));
+    }
 }

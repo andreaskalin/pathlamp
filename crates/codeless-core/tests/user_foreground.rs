@@ -1,0 +1,220 @@
+//! `foreground` user commands through the session: the program runs
+//! while the dispatch holds, through the client's handover when one is
+//! installed and on codeless's own standard streams when none is; its
+//! result is its exit status alone; a timeout kills it (1005); and the
+//! interrupt keys meant for it do not end codeless.
+
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use codeless_core::config_files::{ConfigSpec, load};
+use codeless_core::{Handoff, Session};
+use serde_json::{Value, json};
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+/// With a handover installed, a program that says nothing of its stdin
+/// reads the terminal (`/dev/tty`), which a test process may not have:
+/// the tests with a handover close it.
+const NO_TERMINAL: &str = "stdin = \"none\"";
+
+/// A configuration directory with fixture programs, removed on drop.
+struct Config {
+    dir: PathBuf,
+}
+
+impl Config {
+    fn new(name: &str) -> Config {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "codeless-fg-{name}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Config {
+            dir: fs::canonicalize(dir).unwrap(),
+        }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.join(name)
+    }
+
+    /// An executable `#!/bin/sh` program `name` running `body`.
+    fn program(&self, name: &str, body: &str) -> String {
+        let path = self.path(name);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path.display().to_string()
+    }
+
+    /// A session declaring `user.fg` as `program` in foreground mode,
+    /// with `fields` added.
+    fn session(&self, program: &str, fields: &str) -> Session {
+        let file = self.path("config.toml");
+        fs::write(
+            &file,
+            format!("[commands.fg]\nrun = \"{program}\"\nmode = \"foreground\"\n{fields}\n"),
+        )
+        .unwrap();
+        let session = Session::with_config(
+            &[],
+            load(ConfigSpec {
+                file: Some(file),
+                ..ConfigSpec::default()
+            }),
+        );
+        assert_eq!(session.config_issues(), []);
+        session
+    }
+}
+
+impl Drop for Config {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Runs `user.fg` and waits for its job's outcome.
+fn run_fg(session: &mut Session) -> Result<Value, codeless_core::command::Error> {
+    let handle = session.dispatch("user.fg", json!({})).unwrap();
+    assert_eq!(handle["state"], "running", "{handle}");
+    let job = handle["job"].as_str().unwrap().to_owned();
+    session.wait_job(&job, Some(TIMEOUT))
+}
+
+/// Installs a handover that logs `leave`, runs the program, and logs
+/// `enter`; returns the log.
+fn logging_handover(session: &mut Session) -> Arc<Mutex<Vec<String>>> {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let kept = Arc::clone(&log);
+    session
+        .state_mut::<Handoff>()
+        .expect("the handoff slot")
+        .install(Some(Box::new(move |program| {
+            kept.lock().unwrap().push("leave".to_owned());
+            program();
+            kept.lock().unwrap().push("enter".to_owned());
+            Ok(())
+        })));
+    log
+}
+
+#[test]
+fn without_a_handover_the_program_runs_to_its_end_and_the_result_is_its_exit_status() {
+    let config = Config::new("headless");
+    let marker = config.path("ran");
+    let program = config.program("p", &format!("printf ran > '{}'\nexit 3", marker.display()));
+    let mut session = config.session(&program, "");
+    let result = run_fg(&mut session).unwrap();
+    assert_eq!(
+        result,
+        json!({"exit": 3, "stdout": "", "stderr": "", "truncated": false})
+    );
+    assert_eq!(fs::read_to_string(marker).unwrap(), "ran");
+}
+
+#[test]
+fn with_a_handover_the_program_runs_between_its_release_and_its_take_over() {
+    let config = Config::new("handover");
+    let marker = config.path("ran");
+    let program = config.program("p", &format!("printf ran > '{}'", marker.display()));
+    let mut session = config.session(&program, NO_TERMINAL);
+    let log = logging_handover(&mut session);
+    let seen = Arc::clone(&log);
+    // What the program left behind, looked at when the terminal is taken
+    // back: the run is over by then.
+    let marker_at_enter = Arc::new(Mutex::new(None));
+    let at_enter = Arc::clone(&marker_at_enter);
+    let marker_path = marker.clone();
+    session
+        .state_mut::<Handoff>()
+        .unwrap()
+        .install(Some(Box::new(move |program| {
+            seen.lock().unwrap().push("leave".to_owned());
+            program();
+            *at_enter.lock().unwrap() = fs::read_to_string(&marker_path).ok();
+            seen.lock().unwrap().push("enter".to_owned());
+            Ok(())
+        })));
+    let result = run_fg(&mut session).unwrap();
+    assert_eq!(result["exit"], 0);
+    assert_eq!(*log.lock().unwrap(), ["leave", "enter"]);
+    assert_eq!(marker_at_enter.lock().unwrap().as_deref(), Some("ran"));
+}
+
+#[test]
+fn a_program_over_its_timeout_is_killed_the_result_is_1005_and_the_terminal_taken_back() {
+    let config = Config::new("timeout");
+    let pid_file = config.path("pid");
+    let program = config.program(
+        "p",
+        &format!("echo $$ > '{}'\nexec sleep 30", pid_file.display()),
+    );
+    let mut session = config.session(&program, &format!("{NO_TERMINAL}\ntimeout = \"300ms\""));
+    let log = logging_handover(&mut session);
+    let error = run_fg(&mut session).unwrap_err();
+    assert_eq!(error.code(), 1005, "{error:?}");
+    assert_eq!(error.kind(), "user.timeout");
+    assert_eq!(*log.lock().unwrap(), ["leave", "enter"]);
+    let pid: u32 = fs::read_to_string(pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    // Killed and reaped: the process id names nobody now.
+    assert!(
+        codeless_platform::signals::send(pid, codeless_platform::signals::Signal::Cont).is_err(),
+        "the program {pid} still runs"
+    );
+}
+
+#[test]
+fn an_interrupt_meant_for_the_program_does_not_end_codeless() {
+    let config = Config::new("interrupt");
+    // The program's parent is this test process: were SIGINT and
+    // SIGQUIT not ignored while it runs, they would end the test.
+    let program = config.program("p", "kill -INT $PPID\nkill -QUIT $PPID\nexit 0");
+    let mut session = config.session(&program, "");
+    assert_eq!(run_fg(&mut session).unwrap()["exit"], 0);
+}
+
+#[test]
+fn a_foreground_program_declared_commands_runs_none_of_what_it_wrote() {
+    let config = Config::new("commands");
+    let program = config.program("p", "echo 'config.set name=view.wrap value=false'\nexit 0");
+    let mut session = config.session(&program, "stdout = \"commands\"");
+    let before = session
+        .dispatch("config.get", json!({"name": "view.wrap"}))
+        .unwrap();
+    let result = run_fg(&mut session).unwrap();
+    assert_eq!(
+        result,
+        json!({"exit": 0, "stdout": "", "stderr": "", "truncated": false})
+    );
+    assert_eq!(
+        session
+            .dispatch("config.get", json!({"name": "view.wrap"}))
+            .unwrap(),
+        before
+    );
+}
+
+#[test]
+fn a_missing_foreground_program_is_1004_at_once_and_the_terminal_is_not_given_away() {
+    let config = Config::new("missing");
+    let mut session = config.session(&config.path("nothing").display().to_string(), "");
+    let log = logging_handover(&mut session);
+    let error = session.dispatch("user.fg", json!({})).unwrap_err();
+    assert_eq!(error.code(), 1004);
+    assert_eq!(error.kind(), "user.program_missing");
+    assert!(log.lock().unwrap().is_empty());
+}

@@ -138,32 +138,32 @@ Split out of filter-and-foreground; see filter-mode.
 
 ## Acceptance criteria
 
-- [ ] In the PTY harness, a `foreground` fixture program (a script that
+- [x] In the PTY harness, a `foreground` fixture program (a script that
       prints a prompt, reads one line from its stdin and prints it
       back) receives what the test types, and after it exits codeless
       has taken the terminal back: the modes are `ENTERED` again and
       the document is redrawn in full (the screen is the viewer's,
       with no trace of the program's output).
-- [ ] While the program runs, the terminal's modes are `RESTORED`
+- [x] While the program runs, the terminal's modes are `RESTORED`
       (cooked, main screen, cursor shown, no bracketed paste, no mouse
       reporting), checked in the PTY harness between the program's
       prompt appearing and the typed line.
-- [ ] Keys typed while the program runs reach the program and never
+- [x] Keys typed while the program runs reach the program and never
       codeless: a key bound in codeless, typed to the program, has no
       effect after the return (the view is unchanged), checked in the
       PTY harness.
-- [ ] A `foreground` command that exceeds its configured timeout is
+- [x] A `foreground` command that exceeds its configured timeout is
       killed, the invocation is 1005 (`user.timeout`), and the terminal
       is `ENTERED` again afterwards (no leftover cooked mode or main
       screen), in the PTY harness.
-- [ ] Ctrl-C typed while the program runs ends the program (or is
+- [x] Ctrl-C typed while the program runs ends the program (or is
       handled by it) and codeless is still running afterwards, in the
       PTY harness.
-- [ ] Under `codeless run user.fg --wait` (no terminal entered) the
+- [x] Under `codeless run user.fg --wait` (no terminal entered) the
       program runs with codeless's own standard streams and the result
       reports its exit status; in a headless session the same, with no
       1006.
-- [ ] A `foreground` command declared `stdout = "commands"` runs no
+- [x] A `foreground` command declared `stdout = "commands"` runs no
       command from what it wrote to the terminal; its result has the
       exit status and empty streams (moved from output-handling, which
       proved it by unit tests only).
@@ -175,3 +175,48 @@ Split out of filter-and-foreground; see filter-mode.
 * **Commands:** none new (extends the mode handling of `user.*`).
 * **Depends on:** user-commands, filter-mode (the `wait_timeout`).
 * **Model:** opus.
+
+## As built (2026-10-29)
+
+* **The handover** (`crates/codeless/src/viewer.rs::install_handover`):
+  core ignores SIGINT and SIGQUIT (`signals::ignore_interrupts`, a
+  guard that restores the old actions on drop) before the terminal is
+  given away; then `input::quiesce()` (replies on their way are read
+  and dropped while still raw, so before the pause), `input::pause()`,
+  `lifecycle::leave()`; the program runs in codeless's own process
+  group, with SIGINT and SIGQUIT back to the default in the child
+  (`pre_exec`, as `system(3)` does) and stdin the terminal
+  (`Input::Terminal`) when the declaration names none; then
+  `lifecycle::enter()`, `input::resume()`, a resize and a resume event,
+  and a full redraw. If `leave` fails, nothing runs.
+* **Signatures.** `Handover = Box<dyn FnMut(&mut dyn FnMut()) ->
+  io::Result<()> + Send>`; `Handoff::install(Option<Handover>)`; a
+  handover that never calls the run is `user.handover_failed`. New
+  platform API: `signals::ignore_interrupts`, `tty::wait_readable`,
+  `spawn::Input::Terminal`, `RunSpec::own_group`, `Running::kill(grace)`.
+  After hooks, `run_declaration`'s `Foreground` arm calls
+  `foreground(registry, declaration, command)`.
+* **The input thread** waits in `poll` slices of 50 ms and checks a
+  pause flag between them, instead of blocking in `read`: twenty
+  wake-ups a second while idle.
+* **Results.** A foreground call returns a job that has already
+  finished, result `{exit, stdout: "", stderr: "", truncated: false}`.
+  A program that is missing is 1004 at once and the terminal is not
+  touched. A timeout is SIGTERM to the pid, SIGKILL after 500 ms, then
+  1005; never the group. A program a signal ends has `exit: null`.
+  Without a handover (`codeless run`, `serve --headless`) the program
+  has codeless's own streams; SIGINT and SIGQUIT are ignored there too.
+* **Not covered:** Ctrl-Z while the program runs (out of the story's
+  scope; the lifecycle's signal thread would stop the whole group).
+  Windows: the guard is a stub that answers "unsupported", so a
+  foreground command does not run there (best effort, D8). A foreground
+  program that asks its own session over the socket waits for its
+  timeout; `docs/configuration.md` says to use `async` for it.
+* **Verified by the orchestrator:** red 4 of 4, fmt, clippy, deny; the
+  suite green but the six file-watch targets (inotify held by another
+  project's codegraph server). `cargo xtask stress` stops at the first
+  failing target, a watch test, so the orchestrator ran its packages
+  ten times by hand on CPU 0 with `--no-fail-fast`: nine runs clean but
+  the watch targets, one with a tui file-finder test that fails on
+  `main` too (backlog). The full `cargo xtask stress` is owed once the
+  watches are free.
