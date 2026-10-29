@@ -30,6 +30,16 @@ The status line shows `128 words` (the actual count for the open
 document). The same three-line script, bound to a key later by the
 keys track, is the whole "add a command" story: no Rust, no rebuild.
 
+Tried by the orchestrator on 2026-10-29 (`main` at bb30596, its own
+configuration directory, the viewer in `tmux`): the demo's
+`codeless ctl user.word_count --wait` printed `{"exit":0,"status":"92
+words",…}` for `README.md` (`wc -w` says 92) and the status line
+showed `92 words` until the next key. Also tried: a
+`[hooks."doc.opened"]` script saw `CODELESS_FILE`, `CODELESS_LINE`,
+`CODELESS_LANG` (`rust` for a `.rs` file) and `CODELESS_SESSION`; a
+`foreground` script took the terminal, read a typed line, and codeless
+redrew after it. To show Andreas.
+
 ## Design notes (apply to all stories)
 
 * Declaration is exactly the `[commands.<name>]` table `command-api.md`
