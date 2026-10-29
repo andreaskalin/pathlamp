@@ -42,6 +42,12 @@ const KEYS_TABLE: &str = "keys";
 /// and reports on itself. Nothing under it is an option.
 const COMMANDS_TABLE: &str = "commands";
 
+/// The top-level table that holds hooks (`[hooks."<event>"]`), which
+/// `codeless-ext` reads from the same file and reports on itself. As
+/// under `keys`, a sub-table is skipped here and a plain value is an
+/// option (`hooks.rate_limit`).
+const HOOKS_TABLE: &str = "hooks";
+
 /// The file a table is applied from.
 struct Origin<'a> {
     layer: FileLayer,
@@ -56,7 +62,8 @@ impl Options {
     /// reported and skipped while every other value applies. The
     /// `[keys.<context>]` tables are not options and are skipped silently;
     /// a plain value under `keys` is an option. Nothing under `commands`
-    /// is an option either.
+    /// is an option either; under `hooks`, as under `keys`, a sub-table
+    /// is a hook and is skipped.
     ///
     /// The values are recorded as read from the file at `path`, as its
     /// `layer`. A profile file cannot select profiles: `profile` there is
@@ -87,7 +94,9 @@ impl Options {
         out: &mut Vec<Issue>,
     ) {
         for (key, value) in table {
-            if prefix == KEYS_TABLE && matches!(value.get_ref(), DeValue::Table(_)) {
+            if (prefix == KEYS_TABLE || prefix == HOOKS_TABLE)
+                && matches!(value.get_ref(), DeValue::Table(_))
+            {
                 continue;
             }
             if prefix.is_empty() && key.get_ref() == COMMANDS_TABLE {

@@ -293,6 +293,14 @@ impl Options {
              line that says so. Read when a search starts.",
         );
         options.register(
+            "hooks.rate_limit",
+            NonZeroU64::new(DEFAULT_HOOK_RATE_LIMIT).expect("the default is not zero"),
+            "How many times a second each hook (`[hooks.\"<event>\"]`) may \
+             run, at least 1. Events beyond it in the same second are \
+             dropped for that hook, never queued. Read each time an event \
+             is handled, so a change applies at once.",
+        );
+        options.register(
             "tabs.width",
             TabWidth(4),
             "The columns between tab stops, from 1 to 16, in every document: \
