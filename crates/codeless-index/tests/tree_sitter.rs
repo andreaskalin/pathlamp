@@ -218,6 +218,29 @@ fn an_impl_block_is_located_at_impl_and_is_no_definition_of_its_type() {
     );
 }
 
+/// A comment between `impl` and the end of the type is no part of the
+/// block's label.
+#[test]
+fn a_comment_inside_an_impl_header_is_left_out_of_its_label() {
+    let text = "\
+struct Foo;
+struct Bar<T>(T);
+impl /* SAFETY: checked */ Foo {}
+impl<T> // a note
+    Bar<T> {}
+impl /* outer /* nested */ still */ Clone for Foo {}
+";
+    let found = TreeSitterSource::shipped()
+        .symbols("a.rs", "rust", text)
+        .unwrap();
+    let blocks: Vec<&str> = found
+        .iter()
+        .filter(|f| f.role == SymbolRole::Definition && f.name.starts_with("impl"))
+        .map(|f| f.name.as_str())
+        .collect();
+    assert_eq!(blocks, ["impl Foo", "impl<T> Bar<T>", "impl Clone for Foo"]);
+}
+
 #[test]
 fn calls_are_references() {
     let (_, found) = symbols("symbols.rs", "rust");
