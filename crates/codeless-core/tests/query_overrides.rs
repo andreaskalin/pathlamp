@@ -145,6 +145,9 @@ mod with_the_feature {
     use serde_json::Value;
 
     use super::*;
+    use std::path::Path;
+
+    use sym_support::{Instrumented, Scratch, found, index_root, project, write};
 
     const SYMBOLS: &str = "code/symbols.rs";
 
@@ -240,6 +243,15 @@ mod with_the_feature {
     }
 
     #[test]
+    fn a_queries_path_that_cannot_be_read_as_a_directory_is_an_issue() {
+        let config = Config::new("queries-a-file");
+        fs::write(config.dir.join("queries"), "not a directory").unwrap();
+        let issues = config.session().config_issues().to_vec();
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].file, config.dir.join("queries"));
+    }
+
+    #[test]
     fn sym_rules_gives_the_bundled_query_the_grammar_and_the_users_path_when_there_is_a_file() {
         let config = Config::new("rules-fields");
         let mut session = config.session();
@@ -290,6 +302,122 @@ mod with_the_feature {
         let own = outline(&mut config.session(), &fixture("code/impls.rs"));
         assert!(own.contains(&"class impl Point".to_owned()), "{own:?}");
         assert!(own.iter().all(|s| s.starts_with("class impl")), "{own:?}");
+    }
+
+    /// A session over the project of `scratch`, with the
+    /// configuration of `config`, whose index nothing caches.
+    fn project_session(scratch: &Scratch, config: &Config) -> Session {
+        let mut session = config.session();
+        call(
+            &mut session,
+            "doc.open",
+            json!({"path": scratch.root().to_str().unwrap()}),
+        );
+        session
+    }
+
+    /// What `sym.search` finds for `name`, and whether it is complete.
+    fn searched(session: &mut Session, root: &Path, name: &str) -> (Vec<String>, Value) {
+        let result = call(session, "sym.search", json!({"name": name}));
+        (found(root, &result), result["complete"].clone())
+    }
+
+    #[test]
+    fn after_a_query_is_written_and_config_reload_the_index_is_not_complete_until_indexed_again() {
+        let scratch = Scratch::new("query-index");
+        let root = project(&scratch);
+        let config = Config::new("query-index");
+        let mut session = project_session(&scratch, &config);
+        index_root(&mut session, &root);
+        let display = (
+            vec!["src/main.rs:5 function display".to_owned()],
+            json!(true),
+        );
+        assert_eq!(searched(&mut session, &root, "display"), display);
+
+        // Unchanged: the index is kept.
+        call(&mut session, "config.reload", json!({}));
+        assert_eq!(searched(&mut session, &root, "display"), display);
+
+        // A query for structs: this project's Rust has none.
+        config.query(
+            "rust",
+            "(struct_item name: (type_identifier) @name) @definition.class\n",
+        );
+        call(&mut session, "config.reload", json!({}));
+        assert_eq!(
+            searched(&mut session, &root, "display"),
+            (Vec::new(), json!(false))
+        );
+        index_root(&mut session, &root);
+        assert_eq!(
+            searched(&mut session, &root, "display"),
+            (Vec::new(), json!(true))
+        );
+    }
+
+    /// A source set by the embedder is not the chooser: new queries do
+    /// not replace it.
+    #[test]
+    fn a_source_set_by_the_embedder_stays_when_the_queries_change() {
+        let scratch = Scratch::new("custom-source");
+        let root = project(&scratch);
+        let config = Config::new("custom-source");
+        let mut session = project_session(&scratch, &config);
+        session.set_symbol_source(Instrumented::counting());
+        index_root(&mut session, &root);
+        let (_, complete) = searched(&mut session, &root, "display");
+        assert_eq!(complete, json!(true));
+
+        config.query(
+            "rust",
+            "(struct_item name: (type_identifier) @name) @definition.class\n",
+        );
+        call(&mut session, "config.reload", json!({}));
+        let (_, complete) = searched(&mut session, &root, "display");
+        assert_eq!(complete, json!(true), "the index of the set source stays");
+    }
+
+    /// A language the build has no grammar for keeps the scope tier,
+    /// and its rule files.
+    #[test]
+    fn after_a_rule_file_changes_and_config_reload_the_index_is_not_complete_until_indexed_again() {
+        let scratch = Scratch::new("rules-index");
+        let root = project(&scratch);
+        write(
+            &root,
+            "tools/f.awk",
+            &fs::read_to_string(fixture("code/functions.awk")).unwrap(),
+        );
+        let config = Config::new("rules-index");
+        let mut session = project_session(&scratch, &config);
+        index_root(&mut session, &root);
+        let square = (
+            vec!["tools/f.awk:2 function square".to_owned()],
+            json!(true),
+        );
+        assert_eq!(searched(&mut session, &root, "square"), square);
+
+        // Unchanged: the index is kept.
+        call(&mut session, "config.reload", json!({}));
+        assert_eq!(searched(&mut session, &root, "square"), square);
+
+        fs::create_dir_all(config.dir.join("rules")).unwrap();
+        fs::write(
+            config.dir.join("rules/awk.toml"),
+            "[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\nafter = [\"function\"]\n\n[ignore]\nnames = [\"square\"]\n",
+        )
+        .unwrap();
+        call(&mut session, "config.reload", json!({}));
+        assert_eq!(
+            searched(&mut session, &root, "square"),
+            (Vec::new(), json!(false))
+        );
+        index_root(&mut session, &root);
+        assert_eq!(
+            searched(&mut session, &root, "square"),
+            (Vec::new(), json!(true))
+        );
     }
 
     #[test]
