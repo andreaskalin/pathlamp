@@ -198,6 +198,6 @@ Each story carries its own section. What applies to the milestone:
 * [x] [CI with grammars](milestone-5-tree-sitter/ci-with-grammars.md) — 3 pts
 * [x] [Tree-sitter symbols](milestone-5-tree-sitter/tree-sitter-symbols.md) — 5 pts
 * [x] [Queries of your own](milestone-5-tree-sitter/query-overrides.md) — 3 pts
-* [ ] [Closing the mutants gaps](milestone-5-tree-sitter/mutants-gaps.md) — 2 pts (from the milestone's mutants run, 2026-10-30)
+* [x] [Closing the mutants gaps](milestone-5-tree-sitter/mutants-gaps.md) — 2 pts (from the milestone's mutants run, 2026-10-30)
 
 Total: 19 pts

@@ -63,11 +63,11 @@ so that the milestone's new code is pinned down before it is ticked.
 
 ## Acceptance criteria
 
-- [ ] Each survivor is caught by a test (new, or of another crate as
+- [x] Each survivor is caught by a test (new, or of another crate as
       rechecked above), shown by `cargo mutants -f <file> -F <pattern>`
       with the crate's `--features tree-sitter`, or recorded as
       accepted with its reason.
-- [ ] "As built" lists each survivor and how it is caught.
+- [x] "As built" lists each survivor and how it is caught.
 
 ## As built
 

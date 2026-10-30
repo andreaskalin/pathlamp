@@ -240,11 +240,15 @@ without a cursor after `g / f enter` (on `main`, found by
 of it; code 5 **ci-with-grammars** ticked (the musl container job
 whole in 497 s, static binary, outline by tree-sitter) and
 **query-overrides** merged and ticked (ci both builds, red, stress 10
-of 10): code 5's stories are all in. **Running:** code 5's milestone
-`cargo mutants` (186 mutants over code 5's `src` diff, feature on,
-capped at 3 h from 17:50). **Next:** read the survivors (a gaps story
-as for ext 1 if any), then code 5's demo and ext 1's demo with
-Andreas. **For Andreas:** ext 1's demo; three tree-sitter-symbols points
+of 10): code 5's stories are all in. code 5's milestone `cargo mutants`
+(in three parts, each crate with its own `--features tree-sitter`,
+xtask `--in-place`; 186 mutants, 13 missed) gave story code 5
+**mutants-gaps** (merged, ticked: 8 caught by new tests, 5 accepted as
+unreachable or equivalent). A `user_foreground` SIGINT race between
+parallel tests (nested signal guards) gave ext 1
+**foreground-test-race** (merged, ticked). **Both milestones' stories
+are all in; each waits only for its demo with Andreas** (ext 1: 36
+pts, code 5: 19 pts). Nothing runs. **For Andreas:** ext 1's demo; three tree-sitter-symbols points
 to know (27 milestone 2 outline tests ignored in the feature build,
 four adapted; with the feature a user rule file no longer shapes a
 covered language's outline until query-overrides; release binary
