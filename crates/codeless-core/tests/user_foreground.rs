@@ -10,7 +10,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use codeless_core::config_files::{ConfigSpec, load};
@@ -24,13 +24,22 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 /// the tests with a handover close it.
 const NO_TERMINAL: &str = "stdin = \"none\"";
 
-/// A configuration directory with fixture programs, removed on drop.
+/// Whether a signal is ignored is the process's, and a foreground run
+/// ignores `SIGINT` and `SIGQUIT` and then restores them: two runs at
+/// once restore each other's handling, and a signal meant for the
+/// program ends the whole test binary. The tests take turns.
+static FOREGROUND: Mutex<()> = Mutex::new(());
+
+/// A configuration directory with fixture programs, removed on drop;
+/// it holds the turn for as long as it lives.
 struct Config {
     dir: PathBuf,
+    _turn: MutexGuard<'static, ()>,
 }
 
 impl Config {
     fn new(name: &str) -> Config {
+        let turn = FOREGROUND.lock().unwrap_or_else(|e| e.into_inner());
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!(
             "codeless-fg-{name}-{}-{}",
@@ -41,6 +50,7 @@ impl Config {
         fs::create_dir_all(&dir).unwrap();
         Config {
             dir: fs::canonicalize(dir).unwrap(),
+            _turn: turn,
         }
     }
 
