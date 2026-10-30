@@ -265,6 +265,11 @@ Symbol { name, kind, role, location, extent?, level }
   file. A source whose own kinds are richer maps them here (a
   tree-sitter `@definition.X` capture, LSP's `SymbolKind`); a kind
   outside the list is rejected, never passed through.
+- `name` is the name as written. A Rust `impl` block is the one
+  definition whose `name` is a label instead: `impl Point`,
+  `impl Display for Point` (generics kept, comments left out), of
+  kind `class`, its methods nested under it. Its type's name is not
+  its `name`, so it is never a definition of that type (P80).
 - `location.pos` is the start of the name, so a jump lands on it.
 - `extent` is the range of the whole definition when the source knows
   it (tree-sitter, a language server); absent at the scope tier.

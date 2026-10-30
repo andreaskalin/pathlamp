@@ -39,11 +39,11 @@ every program codeless starts.
 
 ## Acceptance criteria
 
-- [ ] In a session with a socket, the program of `nav.external_command`
+- [x] In a session with a socket, the program of `nav.external_command`
       started on a link gets `CODELESS_SOCKET` and `CODELESS_SESSION`
       with the session's values; with no socket, neither is set.
-- [ ] The same for a clipboard program that `clip.copy` pipes to.
-- [ ] `spawn::start` and the clipboard pipe each have a platform test
+- [x] The same for a clipboard program that `clip.copy` pipes to.
+- [x] `spawn::start` and the clipboard pipe each have a platform test
       that the environment given reaches the child.
 
 ## As built

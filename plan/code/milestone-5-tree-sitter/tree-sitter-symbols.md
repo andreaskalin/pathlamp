@@ -150,37 +150,37 @@ TypeScript outlines are clean, and `g d` is the same key it was.
 
 ## Acceptance criteria
 
-- [ ] With the feature, `codeless run sym.outline path=fixture.py`
+- [x] With the feature, `codeless run sym.outline path=fixture.py`
       (two classes with methods) returns `source: "tree-sitter"`,
       methods at `level` 2 with `extent`, the classes at 1; `codeless
       run doc.outline` gives the same as headings with those levels;
       `path=fixture.jl` returns `source: "scopes"` and the same result
       as without the feature.
-- [ ] Without the feature, every test of milestone 2 passes untouched,
+- [x] Without the feature, every test of milestone 2 passes untouched,
       and `sym.outline` of every fixture says `source: "scopes"`.
-- [ ] The C++ fixture of `scope-symbols` with tree-sitter gives methods
+- [x] The C++ fixture of `scope-symbols` with tree-sitter gives methods
       defined outside their class (`Foo::bar`) the kind the crate's
       query captures them as, recorded in the fixture's header; the
       TypeScript fixture gives the definitions its header lists, and a
       fixture with a generic class and three interface references
       gives one `class`, no `type` reference counted as a definition.
-- [ ] In a session with the feature, `doc.open` of the Python fixture
+- [x] In a session with the feature, `doc.open` of the Python fixture
       then `sym.upgraded` once: the store has the nested symbols;
       `sym.index --wait` on the fixture project leaves a cache
       (`VERSION` 2) whose files each name the source that read them,
       and a cache written without the feature is rebuilt by a binary
       with it (`cached: 0`), and the other way round.
-- [ ] On the virtual client with the feature, the contents pane of the
+- [x] On the virtual client with the feature, the contents pane of the
       Python fixture indents the methods by one level under their
       class; `toc.collapse` on a class hides them; `view.goto
       target=heading direction=next` from a class lands on its first
       method.
-- [ ] With the feature, `sym.outline` of a Rust file with `struct
+- [x] With the feature, `sym.outline` of a Rust file with `struct
       Point`, `impl Point` and `impl Display for Point` lists `Point`,
       `impl Point` and `impl Display for Point` at level 1, each
       block's methods at level 2 under it; `sym.definition` of `Point`
       in an indexed project gives the `struct` only (P80).
-- [ ] Property test: for any fixture text in a covered language, the
+- [x] Property test: for any fixture text in a covered language, the
       chooser's symbols equal the tree-sitter source's, and for any
       text in an uncovered one the scope source's; and without the
       feature, the chooser's equal the scope source's for every text.

@@ -196,7 +196,7 @@ Each story carries its own section. What applies to the milestone:
 
 * [x] [The grammar feature](milestone-5-tree-sitter/grammar-feature.md) — 6 pts
 * [ ] [CI with grammars](milestone-5-tree-sitter/ci-with-grammars.md) — 3 pts
-* [ ] [Tree-sitter symbols](milestone-5-tree-sitter/tree-sitter-symbols.md) — 5 pts
+* [x] [Tree-sitter symbols](milestone-5-tree-sitter/tree-sitter-symbols.md) — 5 pts
 * [ ] [Queries of your own](milestone-5-tree-sitter/query-overrides.md) — 3 pts
 
 Total: 17 pts
