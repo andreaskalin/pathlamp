@@ -289,11 +289,6 @@ From an external review (Codex, 2026-10-06).
   publishes between `screen` and its check, or the message is lost
   when the walk finishes: find out which, then fix the test or the
   code. A bug story.
-* **The socket variables for every program.** `command-api.md`'s
-  Discovery row says `CODELESS_SOCKET` and `CODELESS_SESSION` reach
-  every program codeless starts; since ext 1 context-passing only user
-  commands and hooks get them, not `spawn::start`'s URL and clipboard
-  programs. A cleanup story.
 * **The hooks' event list can drift.** `codeless_ext::hooks::PUBLISHED`
   lists the events published today by hand (ext 1 hooks); a test that
   compares it with what the code publishes would catch a new event

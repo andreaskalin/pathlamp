@@ -259,5 +259,6 @@ Each story carries its own section. What applies to the milestone:
 * [x] [Output in the status line](milestone-1-external-commands/status-line.md) — 2 pts
 * [x] [Closing the mutants gaps](milestone-1-external-commands/mutants-gaps.md) — 2 pts
 * [x] [The first file's hook has the socket](milestone-1-external-commands/first-hook-socket.md) — 2 pts (from the demo, 2026-10-29)
+* [ ] [The socket for every program](milestone-1-external-commands/socket-for-every-program.md) — 2 pts (from the backlog, 2026-10-30)
 
-Total: 33 pts
+Total: 35 pts
