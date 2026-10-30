@@ -229,6 +229,14 @@ TypeScript outlines are clean, and `g d` is the same key it was.
   Point` is not one (ours wins on that node, as in grammar-feature).
   Fixture `fixtures/code/impls.rs`. A user's query (query-overrides)
   may use `@definition.impl` too; that story should say so.
+  After review: a comment between `impl` and the end of the type
+  (`impl /* SAFETY */ Foo`, `impl<T> // note` on its own line) is left
+  out of the label, `//` to the line's end and `/* */` nested, before
+  the white space is collapsed. `unsafe impl Send for Foo` is labelled
+  with its `unsafe` and located at it, since tree-sitter-rust's
+  `impl_item` holds the keyword: `sym.search name=impl match=prefix`
+  does not find unsafe impls. Accepted as the label "by what it is"
+  (P80).
 * **TypeScript.** The type alias `Pair` was missing (neither the
   crate's query nor JavaScript's has aliases); a pattern of our own
   (`type_alias_declaration` as `@definition.type`) is added to the
@@ -299,6 +307,11 @@ TypeScript outlines are clean, and `g d` is the same key it was.
   `run_outline` 1; `toc_code` passed (the flat branch, see above). The
   TypeScript and Julia outline tests were green at red: the scope
   tier gives those headers too.
+* **Help texts.** `sym.outline`'s description names `tree-sitter`
+  beside `scopes` and `none`, and `sym.references`'s says a use is a
+  reference the symbol source extracts, a grammar or the scope rules.
+  The command reference is generated from `rpc.discover`; the
+  repository keeps no copy of it.
 * **Left to the backlog:** a progress event carrying symbols, so a
   long file's outline need not wait for its colours (the story's own
   next step); cancelling a parse in flight (tree-sitter has a

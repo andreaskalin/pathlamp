@@ -142,10 +142,55 @@ fn kind(name: &str, role: SymbolRole) -> Option<SymbolKind> {
     }
 }
 
-/// A label as written, each run of white space one space: a header
-/// written over several lines is one line in an outline.
+/// A label as written, without its comments and with each run of
+/// white space one space: a header written over several lines, or with
+/// a remark in it, is one line of code in an outline.
 fn label(written: &str) -> String {
-    written.split_whitespace().collect::<Vec<_>>().join(" ")
+    uncommented(written)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `text` with each `//` comment up to its line's end and each `/* */`
+/// comment, nested ones included, as one space. A Rust `impl` header
+/// holds no string or character literal that could hold `//` or `/*`.
+fn uncommented(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('/') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at..];
+        if after.starts_with("//") {
+            out.push(' ');
+            rest = after.find('\n').map_or("", |end| &after[end..]);
+        } else if after.starts_with("/*") {
+            out.push(' ');
+            let mut depth = 0_usize;
+            let mut i = 0;
+            rest = "";
+            while i < after.len() {
+                if after[i..].starts_with("/*") {
+                    depth += 1;
+                    i += 2;
+                } else if after[i..].starts_with("*/") {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        rest = &after[i..];
+                        break;
+                    }
+                } else {
+                    i += after[i..].chars().next().map_or(1, char::len_utf8);
+                }
+            }
+        } else {
+            out.push('/');
+            rest = &after[1..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A function defined directly in a class or an interface is a method,

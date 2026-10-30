@@ -381,9 +381,16 @@ fn the_id_names_tree_sitter_and_is_stable() {
 
 /// The text of a name as a source gives it: as written, but for a
 /// label (a Rust `impl` block's), whose runs of white space are one
-/// space each.
-fn named(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+/// space each and which has no comments: their words are a
+/// subsequence of the written text's.
+fn named(text: &str, name: &str) -> bool {
+    let written: Vec<&str> = text.split_whitespace().collect();
+    if name == written.join(" ") {
+        return true;
+    }
+    let mut words = written.iter().flat_map(|word| word.split("/*"));
+    name.split_whitespace()
+        .all(|word| words.any(|written| written.contains(word)))
 }
 
 /// Every range of `found` lies inside `text`, on character
@@ -400,7 +407,7 @@ fn check_ranges(text: &str, found: &[Found]) -> Result<(), TestCaseError> {
         prop_assert!(!found.range.is_empty(), "{found:?}");
         let written = &text[found.range.clone()];
         prop_assert!(
-            written == found.name || named(written) == found.name,
+            written == found.name || named(written, &found.name),
             "{:?} at {:?}",
             found,
             written
