@@ -42,7 +42,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use codeless_command::Error;
 use codeless_fs::WalkOptions;
 use codeless_highlight::RuleSet;
-use codeless_index::{FileEntry, Index, SourceName, Sources, Stamp, SymbolSource, cache, located};
+use codeless_index::{
+    FileEntry, Index, SourceName, Sources, Stamp, SymbolSource, UserQuery, cache, located,
+};
 use codeless_model::{Document, Symbol};
 use codeless_text::TextStore;
 use serde_json::{Value, json};
@@ -63,6 +65,8 @@ pub(crate) struct Indexing {
     /// The symbol rules the chooser's scope tier reads with; `None`:
     /// the shipped.
     rules: Option<Arc<RuleSet>>,
+    /// The user's tags queries the chooser takes over the bundled ones.
+    queries: Vec<UserQuery>,
     /// Whether `source` was set with [`set_source`](Indexing::set_source)
     /// and so stays when the rules change.
     custom: bool,
@@ -96,15 +100,18 @@ impl Indexing {
         self.custom = true;
     }
 
-    /// Puts `rules` in effect: the chooser is built again with them
-    /// when next needed, and its id is then another, so the index held
-    /// is of another source and answers nothing.
-    pub(crate) fn set_rules(&mut self, rules: Arc<RuleSet>) {
-        let same = self
-            .rules
-            .as_ref()
-            .is_some_and(|held| held.files() == rules.files());
+    /// Puts `rules` and the user's tags `queries` in effect: the
+    /// chooser is built again with them when next needed, and its id is
+    /// then another, so the index held is of another source and answers
+    /// nothing.
+    pub(crate) fn set_rules(&mut self, rules: Arc<RuleSet>, queries: &[UserQuery]) {
+        let same = self.queries == queries
+            && self
+                .rules
+                .as_ref()
+                .is_some_and(|held| held.files() == rules.files());
         self.rules = Some(rules);
+        self.queries = queries.to_vec();
         if !same && !self.custom {
             self.source = Arc::default();
         }
@@ -112,7 +119,8 @@ impl Indexing {
 
     fn loader(&self) -> impl FnOnce() -> Arc<dyn SymbolSource> + use<> {
         let rules = self.rules.clone();
-        move || load(rules.as_deref())
+        let queries = self.queries.clone();
+        move || load(rules.as_deref(), &queries)
     }
 
     fn cache_dir(&mut self) -> Option<PathBuf> {
@@ -240,8 +248,9 @@ fn found_by(source: &dyn SymbolSource, threshold: usize) -> String {
 
 /// The symbol source of a session: the chooser, its scope tier over
 /// `rules`, the shipped ones without.
-fn load(rules: Option<&RuleSet>) -> Arc<dyn SymbolSource> {
-    Arc::new(rules.map_or_else(Sources::shipped, |rules| Sources::new(rules.clone())))
+fn load(rules: Option<&RuleSet>, queries: &[UserQuery]) -> Arc<dyn SymbolSource> {
+    let rules = rules.cloned().unwrap_or_else(RuleSet::shipped);
+    Arc::new(Sources::with_queries(rules, queries).0)
 }
 
 /// What one job indexes, and how.

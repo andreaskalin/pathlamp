@@ -216,6 +216,7 @@ fn a_file_for_no_language_is_reported_and_the_session_starts() {
 }
 
 /// Functions only, named.
+#[cfg(feature = "tree-sitter")]
 const FUNCTION_QUERY: &str = "(function_item name: (identifier) @name) @definition.function\n";
 
 #[cfg(feature = "tree-sitter")]

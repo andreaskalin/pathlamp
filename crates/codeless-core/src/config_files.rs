@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use codeless_config::{FileLayer, Options, Source};
 use codeless_highlight::{RuleSet, resolve_language};
+use codeless_index::READS_QUERIES;
 pub use codeless_index::UserQuery;
 use codeless_keymap::PROFILE_NAMES;
 use serde_json::json;
@@ -274,10 +275,64 @@ fn load_rules(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> RuleSet {
     rules
 }
 
-/// The user's tags queries: `queries/<language>/tags.scm` of `dir`.
+/// The user's tags queries: the files `queries/<language>/tags.scm` of
+/// the directory `dir`, for a build that reads them (the `tree-sitter`
+/// feature); otherwise the directory is not looked at. A file that
+/// cannot be read, or whose directory names no language, is an issue
+/// and is left out. Whether the build has a grammar for the language,
+/// and whether the query compiles, the index crate says.
 fn load_queries(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> Vec<UserQuery> {
-    let _ = (dir, issues);
-    todo!("query-overrides")
+    let Some(dir) = dir.map(|d| d.join("queries")).filter(|_| READS_QUERIES) else {
+        return Vec::new();
+    };
+    let mut directories: Vec<PathBuf> = match fs::read_dir(&dir) {
+        Ok(entries) => entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .collect(),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Vec::new(),
+        Err(error) => {
+            issues.push(ConfigIssue {
+                file: dir,
+                line: None,
+                message: error.to_string(),
+            });
+            return Vec::new();
+        }
+    };
+    directories.sort();
+    let mut queries = Vec::new();
+    for directory in directories {
+        let path = directory.join("tags.scm");
+        if !path.is_file() {
+            continue;
+        }
+        let issue = |message: String| ConfigIssue {
+            file: path.clone(),
+            line: None,
+            message,
+        };
+        let name = directory
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        let Some(language) = resolve_language(name).filter(|id| id.as_str() == name) else {
+            issues.push(issue(format!(
+                "unknown language `{name}`: the file is ignored"
+            )));
+            continue;
+        };
+        match fs::read_to_string(&path) {
+            Ok(text) => queries.push(UserQuery {
+                language: language.as_str().to_owned(),
+                path: path.to_string_lossy().into_owned(),
+                text,
+            }),
+            Err(error) => issues.push(issue(error.to_string())),
+        }
+    }
+    queries
 }
 
 fn is_plain_name(name: &str) -> bool {

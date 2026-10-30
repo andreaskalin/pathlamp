@@ -63,7 +63,7 @@ use codeless_highlight::{
     CHECKPOINT_INTERVAL, Checkpointed, HighlightedLine, Highlighter, LanguageId, RuleSet,
     SyntectHighlighter, chunk_lines, resolve_language, viewport_order,
 };
-use codeless_index::{Sources, SymbolSource, located};
+use codeless_index::{QueryIssue, Sources, SymbolSource, UserQuery, located};
 use codeless_model::{Block, BlockKind, Document, DocumentKind, Location, Symbol};
 use serde_json::{Value, json};
 
@@ -82,6 +82,9 @@ const COMMAND: &str = "doc.highlight";
 pub(crate) struct Highlights {
     /// The symbol rules in effect, which the highlighter is built with.
     rules: Arc<RuleSet>,
+    /// The user's tags queries in effect, and those of them refused.
+    queries: Vec<UserQuery>,
+    query_issues: Vec<QueryIssue>,
     highlighter: Arc<OnceLock<SyntectHighlighter>>,
     /// The chooser over the same rules: which source reads a document,
     /// and with tree-sitter chosen, its symbols.
@@ -210,6 +213,8 @@ impl Highlights {
     pub(crate) fn new(bus: Bus) -> Self {
         Highlights {
             rules: Arc::new(RuleSet::shipped()),
+            queries: Vec::new(),
+            query_issues: Vec::new(),
             highlighter: Arc::default(),
             sources: Arc::new(Sources::shipped()),
             running: HashMap::new(),
@@ -225,13 +230,19 @@ impl Highlights {
         Arc::clone(&self.rules)
     }
 
+    /// The user's queries the chooser refused, with the reason.
+    pub(crate) fn query_issues(&self) -> &[QueryIssue] {
+        &self.query_issues
+    }
+
     /// The chooser of the rules in effect.
     pub(crate) fn sources(&self) -> Arc<Sources> {
         Arc::clone(&self.sources)
     }
 
-    /// Puts `rules` in effect. Rules with the same files as those in
-    /// effect change nothing but where the files came from, and give
+    /// Puts `rules` and the user's tags `queries` in effect. The same
+    /// files and queries as those in effect change nothing but where
+    /// the files came from, and give
     /// `None`. Otherwise the highlighter is built again with them when
     /// next needed, the stored symbols and the record of what an
     /// outline asked for are dropped, and the jobs running, which began
@@ -239,14 +250,21 @@ impl Highlights {
     /// were highlighting with their job numbers, for the caller to
     /// cancel in [`Jobs`], which also drops what a finished one has not
     /// yet handed over, and to start the highlighting of again.
-    pub(crate) fn set_rules(&mut self, rules: Arc<RuleSet>) -> Option<Vec<(String, u64)>> {
-        let same = self.rules.files() == rules.files();
+    pub(crate) fn set_rules(
+        &mut self,
+        rules: Arc<RuleSet>,
+        queries: &[UserQuery],
+    ) -> Option<Vec<(String, u64)>> {
+        let same = self.rules.files() == rules.files() && self.queries == queries;
         self.rules = rules;
         if same {
             return None;
         }
         self.highlighter = Arc::default();
-        self.sources = Arc::new(Sources::new(self.rules.as_ref().clone()));
+        let (sources, issues) = Sources::with_queries(self.rules.as_ref().clone(), queries);
+        self.sources = Arc::new(sources);
+        self.queries = queries.to_vec();
+        self.query_issues = issues;
         self.symbols().clear();
         self.asked.clear();
         let paths: Vec<String> = self.running.keys().cloned().collect();

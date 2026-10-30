@@ -140,6 +140,16 @@ struct RuleFile {
     source: String,
     /// The file's text.
     rules: String,
+    /// The tags query in effect, with the feature `tree-sitter` and a
+    /// grammar for the language.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    query: Option<String>,
+    /// `builtin`, or the path of the user's query file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    query_source: Option<String>,
+    /// The grammar crate and its version, as `tree-sitter-rust 0.24.2`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grammar: Option<String>,
 }
 
 /// The rule file of the language `p` names, else of the current
@@ -161,12 +171,18 @@ fn rule_file(context: &mut Context<'_, Open>, p: RulesParams) -> Result<RuleFile
                 .with_data("language", name.into()),
         );
     };
+    let query = highlights(context).sources().query(language.as_str());
     Ok(RuleFile {
         language: language.as_str(),
         source: rules
             .origin(language)
             .map_or_else(|| "builtin".to_owned(), str::to_owned),
         rules: text.to_owned(),
+        query_source: query
+            .as_ref()
+            .map(|q| q.origin.clone().unwrap_or_else(|| "builtin".to_owned())),
+        grammar: query.as_ref().map(|q| q.grammar.clone()),
+        query: query.map(|q| q.text),
     })
 }
 

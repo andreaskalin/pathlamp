@@ -8,13 +8,10 @@ mod sym_support;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::Receiver;
-use std::time::Duration;
 
-use codeless_command::Event;
 use codeless_core::Session;
 use codeless_core::config_files::{ConfigSpec, load};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use sym_support::call;
 
@@ -68,6 +65,7 @@ impl Drop for Config {
     }
 }
 
+#[cfg(feature = "tree-sitter")]
 fn fixture(name: &str) -> String {
     let path = format!("{}/../../fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
     fs::canonicalize(path)
@@ -76,6 +74,7 @@ fn fixture(name: &str) -> String {
         .into_owned()
 }
 
+#[cfg(feature = "tree-sitter")]
 /// `kind name` of each symbol `sym.outline` lists for `path`.
 fn outline(session: &mut Session, path: &str) -> Vec<String> {
     let result = call(session, "sym.outline", json!({"path": path}));
@@ -139,6 +138,12 @@ mod without_the_feature {
 
 #[cfg(feature = "tree-sitter")]
 mod with_the_feature {
+    use std::sync::mpsc::Receiver;
+    use std::time::Duration;
+
+    use codeless_command::Event;
+    use serde_json::Value;
+
     use super::*;
 
     const SYMBOLS: &str = "code/symbols.rs";
@@ -284,7 +289,7 @@ mod with_the_feature {
         config.query("rust", "(impl_item type: (_) @name) @definition.impl\n");
         let own = outline(&mut config.session(), &fixture("code/impls.rs"));
         assert!(own.contains(&"class impl Point".to_owned()), "{own:?}");
-        assert!(own.iter().all(|s| s.starts_with("class impl ")), "{own:?}");
+        assert!(own.iter().all(|s| s.starts_with("class impl")), "{own:?}");
     }
 
     #[test]

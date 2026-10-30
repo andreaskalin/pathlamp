@@ -1,13 +1,14 @@
 //! `config.*`: the options registry of `codeless-config`, held as a state
 //! slot. `config.set` changes a value for the running session only.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use codeless_model::{Document, DocumentKind};
 
 use super::open::Open;
 use super::{hooks, keys, user};
-use crate::config_files::ConfigLoad;
+use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight::Highlights;
 use crate::index::Indexing;
 use crate::jobs::Jobs;
@@ -101,24 +102,43 @@ struct ReloadResult {
     failures: Vec<Failure>,
 }
 
-/// Puts the symbol rules the configuration holds in effect at start-up,
-/// for the highlighting of open documents and for the index.
+/// Puts the symbol rules and tags queries the configuration holds in
+/// effect at start-up, for the highlighting of open documents and for
+/// the index. A query the chooser refuses is an issue of the
+/// configuration, as a rule file's error is.
 pub(crate) fn apply_rules(registry: &mut Registry) {
-    let rules = Arc::new(
-        registry
-            .state::<ConfigLoad>()
-            .expect("the configuration slot is inserted at registration")
-            .rules
-            .clone(),
-    );
-    registry
+    let config = registry
+        .state::<ConfigLoad>()
+        .expect("the configuration slot is inserted at registration");
+    let rules = Arc::new(config.rules.clone());
+    let queries = config.queries.clone();
+    let highlights = registry
         .state_mut::<Highlights>()
-        .expect("the highlighting slot is inserted at registration")
-        .set_rules(Arc::clone(&rules));
+        .expect("the highlighting slot is inserted at registration");
+    highlights.set_rules(Arc::clone(&rules), &queries);
+    let refused = query_issues(highlights);
     registry
         .state_mut::<Indexing>()
         .expect("the indexing slot is inserted at registration")
-        .set_rules(rules);
+        .set_rules(rules, &queries);
+    registry
+        .state_mut::<ConfigLoad>()
+        .expect("the configuration slot is inserted at registration")
+        .issues
+        .extend(refused);
+}
+
+/// The queries `highlights` refused, as issues of the configuration.
+fn query_issues(highlights: &Highlights) -> Vec<ConfigIssue> {
+    highlights
+        .query_issues()
+        .iter()
+        .map(|issue| ConfigIssue {
+            file: PathBuf::from(&issue.path),
+            line: None,
+            message: issue.reason.clone(),
+        })
+        .collect()
 }
 
 /// The same after a reload. When the files are not those that were in
@@ -130,12 +150,17 @@ pub(crate) fn apply_rules(registry: &mut Registry) {
 /// outline starts its job.
 fn renew_rules(ctx: &mut Context<'_, ConfigLoad>) {
     let rules = Arc::new(ctx.state_mut().rules.clone());
+    let queries = ctx.state_mut().queries.clone();
     let threshold = ctx.state_mut().long_line_threshold();
-    let stopped = ctx
-        .other_state::<Highlights>()
-        .and_then(|highlights| highlights.set_rules(Arc::clone(&rules)));
+    let mut refused = Vec::new();
+    let stopped = ctx.other_state::<Highlights>().and_then(|highlights| {
+        let stopped = highlights.set_rules(Arc::clone(&rules), &queries);
+        refused = query_issues(highlights);
+        stopped
+    });
+    ctx.state_mut().issues.extend(refused);
     if let Some(indexing) = ctx.other_state::<Indexing>() {
-        indexing.set_rules(Arc::clone(&rules));
+        indexing.set_rules(Arc::clone(&rules), &queries);
     }
     let Some(stopped) = stopped else {
         return;
@@ -278,8 +303,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              every file replace the whole set of `user.*` commands, before \
              the key tables are read, so a key may name a command added; \
              `rpc.discover` lists the new set. The `[hooks.\"<event>\"]` \
-             tables of every file replace the whole set of hooks. The symbol rules (`rules/<language>.toml`) are read \
-             again; when the files are not those in effect, each open \
+             tables of every file replace the whole set of hooks. The symbol rules (`rules/<language>.toml`) and, in a \
+             build with the `tree-sitter` feature, the tags queries \
+             (`queries/<language>/tags.scm`) are read again; a query the \
+             build refuses is a failure too and the bundled one stays; \
+             when the files are not those in effect, each open \
              source document's highlighting job is started again, so \
              that its outline has the new rules once `sym.upgraded` is \
              published (until then it is empty), and the index is of other \

@@ -931,6 +931,48 @@ that job has finished (`sym.upgraded`), and then has the new rules.
 `sym.search` is not complete until `sym.index` has run again, since an
 index belongs to the rules that made it. A reload that changes no rule
 file does none of this.
+### Queries of your own
+
+A build with the `tree-sitter` feature reads ten languages with a grammar
+and a **tags query** (`tags.scm`) instead of a rule file. Your own
+`queries/<language>/tags.scm` in the configuration directory (so
+`~/.config/codeless/queries/rust/tags.scm`, the path Helix and
+nvim-treesitter users know) **replaces** the bundled query of that
+language whole, with the same rules as a rule file: no merging, `<language>`
+a language id (`queries/rs/tags.scm` is an unknown language and ignored),
+and `sym.rules` shows what is in effect:
+
+```bash
+codeless run sym.rules language=rust | jq -r .query > ~/.config/codeless/queries/rust/tags.scm   # start from the bundled one
+$EDITOR ~/.config/codeless/queries/rust/tags.scm
+codeless ctl config.reload
+```
+
+`sym.rules` gives `query` (the text), `query_source` (`builtin`, or the path
+of your file) and `grammar` (the crate and version the query is for, such
+as `tree-sitter-rust 0.24.2`). Write a query for the grammar version the
+binary has; one written for another version may not compile. Captures are
+`@definition.<kind>` and `@reference.<kind>` with a `@name` inside, the
+kinds being those of rule files, and `@reference.call` and
+`@reference.implementation`. Rust's `@definition.impl` (a name for the
+type of an `impl` block) is codeless's own: it makes the block a class
+labelled `impl Point` or `impl Display for Point`, and your query may use
+it too.
+
+A query that does not compile, captures no `@name`, or captures a kind
+outside the vocabulary (`@definition.widget`), and a query for a language
+with no grammar (`julia`), are reported with the path and the reason, in
+the start-up message and in the `failures` of `config.reload`; the bundled
+query stays in effect, and codeless never fails to start over a query. A
+reload with a query changed acts as for a rule file: the outline of each
+open source document follows its new highlighting job (`sym.upgraded`),
+and `sym.search` is not complete until `sym.index` has run again. A query
+you install has the licence it came with; that is your business, not
+codeless's.
+
+**Without the feature** the `queries` directory is not read at all and
+nothing is reported about it; `sym.rules` has none of the three fields.
+
 
 ## The symbol index and its cache
 
