@@ -96,7 +96,7 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — External commands** ([milestone-1-external-commands.md](milestone-1-external-commands.md)) — 35 pts
+* [ ] **Milestone 1 — External commands** ([milestone-1-external-commands.md](milestone-1-external-commands.md)) — 36 pts
   Declaring an external program as a command, with async, filter and
   foreground execution modes, structured output handling and hooks.
   Demo: a shipped three-line script becomes `user.word_count` and
@@ -122,4 +122,4 @@ Design stances:
   Demo: a thirty-line Python plugin registers `user.toc_stats` and
   answers it from the prompt.
 
-Total: 89 pts across 5 milestones.
+Total: 90 pts across 5 milestones.
