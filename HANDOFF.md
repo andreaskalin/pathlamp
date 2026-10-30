@@ -222,6 +222,30 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-30 (Friday).** Andreas answered the Rust `impl` question
+(P80: label `impl Point`, methods under it, not a definition of its
+type) and stopped the codegraph servers holding the inotify watches.
+Merged and ticked, each with the full suite (file-watch tests
+included), red and, where the story asks, `cargo xtask stress` 10 of
+10: ext 1 **mutants-gaps**; ext 1 **first-hook-socket** (from the
+demo; the viewer binds its socket before the first file opens) and
+**socket-for-every-program** (from the backlog; the link opener and
+the clipboard program get `CODELESS_SOCKET`/`CODELESS_SESSION`), both
+new 2-point stories; code 5 **tree-sitter-symbols** (ci in both builds,
+an independent review, two review fixes). ext 1's stories are all in
+(35 pts); ext 1 is ticked after its demo with Andreas. New backlog
+items: a flaky `alternate_screen.rs` (one shared file), and `view.info`
+without a cursor after `g / f enter` (on `main`, found by
+`mouse_select_robust`). **Running:** code 5 query-overrides (sonnet);
+`main`'s ci in both builds. **Next:** ci-with-grammars' container run
+(`cargo xtask ci-container linux-musl`), then code 5's mutants and
+demo. **For Andreas:** ext 1's demo; three tree-sitter-symbols points
+to know (27 milestone 2 outline tests ignored in the feature build,
+four adapted; with the feature a user rule file no longer shapes a
+covered language's outline until query-overrides; release binary
+17.5 → 28.9 MB with the feature); a hook whose program is missing:
+one configuration warning [yes] (still open).
+
 **2026-10-29 (Thursday evening, end of day).** Andreas stopped the
 other session's codegraph server; with the watches free `main`
 (bb30596) is green: `cargo xtask ci`, `cargo xtask ci --features
