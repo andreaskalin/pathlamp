@@ -199,6 +199,20 @@ mod tests {
         assert!(check("{}").is_err());
     }
 
+    /// The real workspace's default build holds no C.
+    #[test]
+    fn the_default_build_of_this_workspace_passes() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        assert_eq!(check_default(&root), Ok(()));
+    }
+
+    /// A workspace that cannot be read is no pass.
+    #[test]
+    fn a_workspace_that_cargo_cannot_read_fails() {
+        let missing = std::env::temp_dir().join(format!("codeless-no-c-{}", std::process::id()));
+        assert!(check_default(&missing).is_err());
+    }
+
     fn single_dependency(name: &str) -> String {
         format!(
             r#"{{
