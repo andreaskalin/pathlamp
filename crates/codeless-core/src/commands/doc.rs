@@ -710,14 +710,14 @@ fn no_headings() -> OutlineResult {
 /// `doc.outline` names them; none while that job has not run, and none
 /// for any other kind.
 fn old_headings(context: &mut Context<'_, Open>, path: &str) -> Vec<Heading> {
-    let rules = context.other_state::<Highlights>().map(|h| h.rules());
+    let sources = context.other_state::<Highlights>().map(|h| h.sources());
     let Some(document) = context.state_mut().get(path) else {
         return Vec::new();
     };
-    let (Some(rules), DocumentKind::Source) = (rules, document.kind) else {
+    let (Some(sources), DocumentKind::Source) = (sources, document.kind) else {
         return markdown_headings(document);
     };
-    let (revision, source) = (document.revision, symbol_source(document, &rules));
+    let (revision, source) = (document.revision, symbol_source(document, &sources));
     let Some(highlights) = context.other_state::<Highlights>() else {
         return Vec::new();
     };

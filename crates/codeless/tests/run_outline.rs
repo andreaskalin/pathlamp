@@ -52,6 +52,10 @@ fn listed(text: &str) -> Vec<(String, String)> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn doc_outline_of_the_rust_fixture_lists_its_definitions_as_headings() {
     let (path, text) = fixture();
     let listed = listed(&text);
@@ -92,6 +96,10 @@ fn doc_outline_of_the_rust_fixture_lists_its_definitions_as_headings() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn sym_outline_of_the_rust_fixture_gives_the_same_definitions_as_symbols() {
     let (path, _) = fixture();
     let result = run("sym.outline", &path);
@@ -109,4 +117,99 @@ fn sym_outline_of_the_rust_fixture_gives_the_same_definitions_as_symbols() {
         assert_eq!(symbol["location"], heading["location"], "{symbol}");
         assert!(symbol.get("extent").is_none(), "{symbol}");
     }
+}
+
+/// A fixture of `fixtures/code/`: its absolute path.
+fn code(name: &str) -> String {
+    std::fs::canonicalize(format!(
+        "{}/../../fixtures/code/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap()
+    .to_string_lossy()
+    .into_owned()
+}
+
+/// `kind name level` of each entry of `entries`, named by `name`.
+fn entries(entries: &Value, name: &str) -> Vec<String> {
+    entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            format!(
+                "{} {} {}",
+                e["kind"].as_str().unwrap(),
+                e[name].as_str().unwrap(),
+                e["level"]
+            )
+        })
+        .collect()
+}
+
+#[cfg(feature = "tree-sitter")]
+#[test]
+fn with_tree_sitter_a_python_files_methods_are_one_level_inside_their_classes() {
+    let path = code("nested.py");
+    let result = run("sym.outline", &path);
+    assert_eq!(result["source"], "tree-sitter");
+    let symbols = &result["symbols"];
+    assert_eq!(
+        entries(symbols, "name"),
+        [
+            "class Reader 1",
+            "method __init__ 2",
+            "method read 2",
+            "class Writer 1",
+            "method __init__ 2",
+            "method write 2",
+            "method close 2",
+            "function main 1",
+        ]
+    );
+    assert!(
+        symbols
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["extent"].is_object()),
+        "{symbols}"
+    );
+    let outline = run("doc.outline", &path);
+    assert_eq!(
+        entries(&outline["headings"], "text"),
+        entries(symbols, "name")
+    );
+}
+
+#[cfg(feature = "tree-sitter")]
+#[test]
+fn with_tree_sitter_a_julia_file_is_read_by_the_scopes() {
+    let result = run("sym.outline", &code("symbols.jl"));
+    assert_eq!(result["source"], "scopes");
+    assert_eq!(
+        entries(&result["symbols"], "name"),
+        [
+            "constant UNIT 1",
+            "type Shape 1",
+            "class Point 1",
+            "function norm 1",
+            "macro twice 1",
+        ]
+    );
+}
+
+#[cfg(not(feature = "tree-sitter"))]
+#[test]
+fn without_tree_sitter_a_python_file_is_a_flat_list_read_by_the_scopes() {
+    let result = run("sym.outline", &code("nested.py"));
+    assert_eq!(result["source"], "scopes");
+    let listed = entries(&result["symbols"], "name");
+    assert_eq!(listed.len(), 8, "{listed:?}");
+    assert!(
+        listed.iter().all(|entry| entry.ends_with(" 1")),
+        "{listed:?}"
+    );
+    let symbols = result["symbols"].as_array().unwrap();
+    assert!(symbols.iter().all(|s| s.get("extent").is_none()));
 }

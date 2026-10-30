@@ -8,6 +8,8 @@ use codeless_highlight::{Highlighter, LanguageId, RuleSet, SyntectHighlighter, r
 use codeless_model::{Location, Symbol, SymbolKind, SymbolRole};
 use codeless_text::TextStore;
 
+use crate::SourceName;
+
 pub use codeless_highlight::SymbolSpan;
 
 /// A symbol as a source finds it in a text: what it is, the byte range
@@ -53,6 +55,11 @@ pub trait SymbolSource: Send + Sync {
     /// dialects of one language apart by extension (TSX beside
     /// TypeScript); the scope tier ignores it.
     fn symbols(&self, path: &str, language: &str, text: &str) -> Option<Vec<Found>>;
+
+    /// The name of the source that reads a text in `language`, as
+    /// [`symbols`](Self::symbols) would; `None` for a language it does
+    /// not cover. What an index records for each file.
+    fn which(&self, language: &str) -> Option<SourceName>;
 }
 
 /// The scope tier: symbols from the highlighter's scopes, by the rule
@@ -100,6 +107,12 @@ impl SymbolSource for ScopeSource {
     /// `scopes`, this crate's version, and a hash of the rule files.
     fn id(&self) -> String {
         self.id.clone()
+    }
+
+    fn which(&self, language: &str) -> Option<SourceName> {
+        resolve_language(language)
+            .filter(|id| self.covered.contains(id))
+            .map(|_| SourceName::Scopes)
     }
 
     /// Each line goes to the highlighter without its line ending, as

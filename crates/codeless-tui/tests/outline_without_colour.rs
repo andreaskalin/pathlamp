@@ -53,7 +53,16 @@ fn pane_names(viewer: &mut Viewer) -> Vec<String> {
         .take(11)
         .map(|row| row.split('│').next().unwrap_or("").trim_end().to_owned())
         .filter(|row| !row.is_empty())
-        .map(|row| row.chars().skip(1).collect::<String>().trim().to_owned())
+        .map(|row| {
+            let name: String = row.chars().skip(1).collect();
+            let name = name.trim();
+            // The fold glyph of an entry with entries below it.
+            ["▾ ", "▸ "]
+                .iter()
+                .find_map(|glyph| name.strip_prefix(glyph))
+                .unwrap_or(name)
+                .to_owned()
+        })
         .collect()
 }
 
@@ -75,7 +84,10 @@ fn on_a_viewer_without_colour_the_pane_lists_the_definitions_after_the_job() {
     let mut viewer = colourless();
     viewer.ok("pane.open", json!({"name": "toc"}));
     let defined = definitions(&mut viewer);
-    assert_eq!(defined.len(), 12);
+    // Tree-sitter's query has no constants and no trait signatures, and
+    // has the `impl` block (code 5).
+    let source = viewer.ok("sym.outline", json!({}))["source"].clone();
+    assert_eq!(defined.len(), if source == "tree-sitter" { 11 } else { 12 });
     let shown = pane_names(&mut viewer);
     let expected: Vec<String> = defined.iter().map(|(name, _)| name.clone()).collect();
     let n = shown.len().min(expected.len());

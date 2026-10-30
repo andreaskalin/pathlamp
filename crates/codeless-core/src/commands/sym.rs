@@ -62,7 +62,7 @@ pub(super) enum Asked {
 /// and `1001 doc.no_current` without a path and a current document.
 pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Result<Asked, Error> {
     let threshold = long_line_threshold(context);
-    let rules = highlights(context).rules();
+    let sources = highlights(context).sources();
     let open = context.state_mut();
     let open_source = match path {
         None => Some(current(open)?),
@@ -73,7 +73,7 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
         (
             document.path.clone(),
             document.revision,
-            symbol_source(document, &rules),
+            symbol_source(document, &sources),
         )
     });
     Ok(match (open_source, path) {
@@ -879,7 +879,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              current document), or with no parameters the identifier at \
              the session cursor, found as `sym.definition` finds it; none \
              there is 1002 `sym.no_identifier`. A use is a `reference` \
-             symbol the scope rules extract, matched by name alone, with \
+             symbol the symbol source extracts (a tree-sitter grammar, or \
+             the scope rules), matched by name alone, with \
              no scope or type checking, so a common name lists the uses \
              of unrelated definitions that share it. A definition is not a \
              use. The `document` is a `results` document \
@@ -925,10 +926,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Returns the definitions of a source file, or of the current \
              document when `path` is omitted, in source order: name, kind, \
-             level and location. `source` says which symbol source found \
-             them: `scopes`, or `none` for a language without symbol rules \
-             and for a document that is no source code, which have no \
-             symbols. An open document is answered from what its \
+             level and location, and the extent where the source knows \
+             it. `source` says which symbol source found them: \
+             `tree-sitter` (in a build with the feature, for the languages \
+             of its grammars), `scopes`, or `none` for a language with \
+             neither and for a document that is no source code, which have \
+             no symbols. An open document is answered from what its \
              highlighting job extracted: `complete` is false, with no \
              symbols, until that job has finished, and `sym.upgraded` then \
              carries the result. Asking starts the job when none is \

@@ -97,6 +97,10 @@ impl Drop for Server {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn ctl_doc_outline_of_an_opened_rust_file_ends_complete_with_its_definitions() {
     let path = fs::canonicalize(concat!(
         env!("CARGO_MANIFEST_DIR"),

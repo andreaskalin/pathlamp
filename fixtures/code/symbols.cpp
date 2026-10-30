@@ -12,6 +12,19 @@
 //
 // Not told by the syntax: a member's declaration from its definition,
 // so `scaled` is listed at both, the second without its `Point::`.
+//
+// With tree-sitter, the members are methods one level inside the
+// class, and the out-of-class `Point::scaled` is a method at the top:
+// tree-sitter-cpp's query captures a declarator with a scope as
+// `@definition.method`. The query has no macros and no namespaces.
+//
+// With tree-sitter:
+//   class Point 1
+//   method norm 2
+//   method scaled 2
+//   method scaled 1
+//   function total 1
+//   function main 1
 #include <vector>
 
 #define LIMIT 16

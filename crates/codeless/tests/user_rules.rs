@@ -93,6 +93,10 @@ fn outline(home: &Home, fixture_name: &str) -> Vec<String> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn a_user_file_of_functions_only_leaves_the_functions_of_the_rust_fixture() {
     let home = Home::new("functions");
     home.rules("rust.toml", FUNCTIONS_ONLY);
@@ -110,6 +114,10 @@ fn a_user_file_of_functions_only_leaves_the_functions_of_the_rust_fixture() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn without_the_file_the_outline_has_every_kind_of_definition() {
     let home = Home::new("shipped");
     assert_eq!(outline(&home, "code/symbols.rs").len(), 12);
@@ -161,6 +169,10 @@ fn sym_rules_for_a_language_without_rules_fails_with_1001() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn a_broken_user_file_is_reported_with_its_path_and_line_and_the_shipped_rules_stay() {
     let home = Home::new("broken");
     let path = home.rules(

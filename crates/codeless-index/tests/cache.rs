@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
-use codeless_index::{FileEntry, Index, Stamp, cache};
+use codeless_index::{FileEntry, Index, SourceName, Stamp, cache};
 use codeless_model::{Location, Symbol, SymbolKind, SymbolRole};
 use codeless_text::{Pos, Range};
 use serde_json::Value;
@@ -54,6 +54,7 @@ fn sample() -> Index {
                 mtime: 1_700_000_000_123_456_789,
                 size: 120,
             },
+            source: Some(SourceName::TreeSitter),
             symbols: vec![
                 Symbol {
                     name: "dispatch".to_owned(),
@@ -78,9 +79,18 @@ fn sample() -> Index {
         },
     );
     index.insert(
+        "/p/tools/run.jl",
+        FileEntry {
+            stamp: Stamp { mtime: 7, size: 3 },
+            source: Some(SourceName::Scopes),
+            symbols: Vec::new(),
+        },
+    );
+    index.insert(
         "/p/notes.txt",
         FileEntry {
             stamp: Stamp { mtime: -5, size: 0 },
+            source: None,
             symbols: Vec::new(),
         },
     );
@@ -128,7 +138,7 @@ fn the_file_names_its_source_and_root_and_each_file_with_mtime_size_and_symbols(
     assert_eq!(json["source"], SOURCE);
     assert_eq!(json["root"], "/p");
     let files = json["files"].as_object().unwrap();
-    assert_eq!(files.len(), 2);
+    assert_eq!(files.len(), 3);
     let main = &files["/p/src/main.rs"];
     assert_eq!(main["mtime"], 1_700_000_000_123_456_789_i64);
     assert_eq!(main["size"], 120);
@@ -139,6 +149,47 @@ fn the_file_names_its_source_and_root_and_each_file_with_mtime_size_and_symbols(
     assert_eq!(symbols[0]["role"], "definition");
     assert_eq!(files["/p/notes.txt"]["mtime"], -5);
     assert_eq!(files["/p/notes.txt"]["symbols"], serde_json::json!([]));
+}
+
+#[test]
+fn the_file_is_of_the_second_version_and_each_file_names_the_source_that_read_it() {
+    let scratch = Scratch::new();
+    cache::save(&scratch.cache(), root(), SOURCE, &sample()).unwrap();
+    let text = fs::read_to_string(cache::file(&scratch.cache(), root())).unwrap();
+    let json: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(json["version"], 2);
+    let files = &json["files"];
+    assert_eq!(files["/p/src/main.rs"]["source"], "tree-sitter");
+    assert_eq!(files["/p/tools/run.jl"]["source"], "scopes");
+    assert!(
+        files["/p/notes.txt"].get("source").is_none(),
+        "no source read a file with no language"
+    );
+}
+
+/// A file written before the second version, whose files name no
+/// source.
+#[test]
+fn a_cache_of_the_first_version_is_no_cache() {
+    let scratch = Scratch::new();
+    let file = cache::file(&scratch.cache(), root());
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let first = serde_json::json!({
+        "version": 1,
+        "source": SOURCE,
+        "root": "/p",
+        "files": {"/p/a.rs": {"mtime": 1, "size": 1, "symbols": []}},
+    });
+    fs::write(&file, first.to_string()).unwrap();
+    assert_eq!(cache::load(&scratch.cache(), root(), SOURCE), None);
+    let second = first
+        .to_string()
+        .replacen("\"version\":1", "\"version\":2", 1);
+    fs::write(&file, second).unwrap();
+    assert!(
+        cache::load(&scratch.cache(), root(), SOURCE).is_some(),
+        "the same file of the second version is one"
+    );
 }
 
 #[test]
@@ -208,7 +259,7 @@ fn a_damaged_cache_is_no_cache() {
             "{damaged:?}"
         );
     }
-    let other_format = whole.replacen("\"version\":1", "\"version\":2", 1);
+    let other_format = whole.replacen("\"version\":2", "\"version\":3", 1);
     assert_ne!(other_format, whole, "the file says which format it is");
     fs::write(&file, other_format).unwrap();
     assert_eq!(cache::load(&scratch.cache(), root(), SOURCE), None);
@@ -244,7 +295,12 @@ fn sized(name: &str, files: usize) -> Index {
             })
             .collect();
         let stamp = Stamp { mtime: 1, size: 1 };
-        index.insert(&path, FileEntry { stamp, symbols });
+        let entry = FileEntry {
+            stamp,
+            source: Some(SourceName::Scopes),
+            symbols,
+        };
+        index.insert(&path, entry);
     }
     index
 }

@@ -22,8 +22,7 @@ const COVERED: [(&str, &str, &[&str]); 10] = [
     // is a signature, not a function item.
     ("symbols.rs", "rust", &["UNIT", "area"]),
     ("symbols.py", "python", &[]),
-    // TypeScript's query has no type aliases.
-    ("symbols.ts", "typescript", &["Pair"]),
+    ("symbols.ts", "typescript", &[]),
     // JavaScript's query leaves out constructors.
     ("symbols.js", "javascript", &["constructor"]),
     // Go's query has no constants and no interface methods.
@@ -158,6 +157,88 @@ fn a_top_level_function_is_a_function_at_level_one() {
             "{file}"
         );
     }
+}
+
+/// The definitions of `impls.rs` as `(kind, name, level)`.
+fn impls() -> (String, Vec<Symbol>) {
+    let text = fixture("impls.rs");
+    let found = TreeSitterSource::shipped()
+        .symbols("impls.rs", "rust", &text)
+        .unwrap();
+    let symbols = located("impls.rs", &TextStore::from_bytes(text.as_bytes()), found);
+    (text, symbols)
+}
+
+#[test]
+fn a_rust_impl_block_is_labelled_by_what_it_is_and_holds_its_methods() {
+    let (text, symbols) = impls();
+    let definitions: Vec<(String, SymbolKind, u8)> = symbols
+        .iter()
+        .filter(|s| s.role == SymbolRole::Definition)
+        .map(|s| (format!("{} {}", s.kind.name(), s.name), s.kind, s.level))
+        .collect();
+    let listed: Vec<String> = text
+        .lines()
+        .map(|line| line.trim_start_matches('/'))
+        .skip_while(|line| line.trim() != "Definitions, with tree-sitter:")
+        .skip(1)
+        .map_while(|line| line.strip_prefix("   "))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(listed.len(), 9, "the fixture's header");
+    assert_eq!(
+        definitions.iter().map(|d| d.0.clone()).collect::<Vec<_>>(),
+        listed
+    );
+    let levels: Vec<u8> = definitions.iter().map(|d| d.2).collect();
+    assert_eq!(levels, [1, 1, 2, 2, 1, 2, 1, 1, 2]);
+}
+
+#[test]
+fn an_impl_block_is_located_at_impl_and_is_no_definition_of_its_type() {
+    let (text, symbols) = impls();
+    let points: Vec<&Symbol> = symbols
+        .iter()
+        .filter(|s| s.name == "Point" && s.role == SymbolRole::Definition)
+        .collect();
+    assert_eq!(points.len(), 1, "the struct alone: {points:?}");
+    assert!(text[..points[0].location.pos.offset].ends_with("struct "));
+    let display = find(&symbols, "impl Display for Point");
+    let at = text.find("\nimpl Display").unwrap() + 1;
+    assert_eq!(display.location.pos.offset, at);
+    let extent = display.extent.unwrap();
+    assert_eq!(extent.start.offset, at);
+    assert!(text[..extent.end.offset].ends_with("}\n}"));
+    // The trait's name is a reference, as the crate's query has it.
+    assert!(
+        symbols
+            .iter()
+            .any(|s| s.name == "Display" && s.role == SymbolRole::Reference),
+        "{symbols:?}"
+    );
+}
+
+/// A comment between `impl` and the end of the type is no part of the
+/// block's label.
+#[test]
+fn a_comment_inside_an_impl_header_is_left_out_of_its_label() {
+    let text = "\
+struct Foo;
+struct Bar<T>(T);
+impl /* SAFETY: checked */ Foo {}
+impl<T> // a note
+    Bar<T> {}
+impl /* outer /* nested */ still */ Clone for Foo {}
+";
+    let found = TreeSitterSource::shipped()
+        .symbols("a.rs", "rust", text)
+        .unwrap();
+    let blocks: Vec<&str> = found
+        .iter()
+        .filter(|f| f.role == SymbolRole::Definition && f.name.starts_with("impl"))
+        .map(|f| f.name.as_str())
+        .collect();
+    assert_eq!(blocks, ["impl Foo", "impl<T> Bar<T>", "impl Clone for Foo"]);
 }
 
 #[test]
@@ -298,6 +379,20 @@ fn the_id_names_tree_sitter_and_is_stable() {
     assert_eq!(id, TreeSitterSource::shipped().id());
 }
 
+/// The text of a name as a source gives it: as written, but for a
+/// label (a Rust `impl` block's), whose runs of white space are one
+/// space each and which has no comments: their words are a
+/// subsequence of the written text's.
+fn named(text: &str, name: &str) -> bool {
+    let written: Vec<&str> = text.split_whitespace().collect();
+    if name == written.join(" ") {
+        return true;
+    }
+    let mut words = written.iter().flat_map(|word| word.split("/*"));
+    name.split_whitespace()
+        .all(|word| words.any(|written| written.contains(word)))
+}
+
 /// Every range of `found` lies inside `text`, on character
 /// boundaries, its name inside its extent.
 fn check_ranges(text: &str, found: &[Found]) -> Result<(), TestCaseError> {
@@ -310,7 +405,13 @@ fn check_ranges(text: &str, found: &[Found]) -> Result<(), TestCaseError> {
     for found in found {
         prop_assert!(inside(&found.range), "{found:?}");
         prop_assert!(!found.range.is_empty(), "{found:?}");
-        prop_assert_eq!(&text[found.range.clone()], found.name.as_str());
+        let written = &text[found.range.clone()];
+        prop_assert!(
+            written == found.name || named(written, &found.name),
+            "{:?} at {:?}",
+            found,
+            written
+        );
         if let Some(extent) = &found.extent {
             prop_assert!(inside(extent), "{found:?}");
             prop_assert!(extent.start <= found.range.start && found.range.end <= extent.end);

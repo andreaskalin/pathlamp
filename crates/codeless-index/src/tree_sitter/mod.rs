@@ -14,6 +14,7 @@ use std::sync::OnceLock;
 use codeless_model::{SymbolKind, SymbolRole};
 use tree_sitter_tags::{TagsConfiguration, TagsContext};
 
+use crate::SourceName;
 use crate::source::{Found, SymbolSource};
 use registry::GRAMMARS;
 
@@ -66,6 +67,10 @@ impl SymbolSource for TreeSitterSource {
         let config = self.config(registry::find(language, path)?)?;
         tags(config, text)
     }
+
+    fn which(&self, language: &str) -> Option<SourceName> {
+        registry::find(language, "").map(|_| SourceName::TreeSitter)
+    }
 }
 
 /// The symbols of `text` by `config`, in source order; `None` where
@@ -93,12 +98,19 @@ fn tags(config: &TagsConfiguration, text: &str) -> Option<Vec<Found>> {
             } else {
                 SymbolRole::Reference
             };
-            let kind = kind(config.syntax_type_name(tag.syntax_type_id), role)?;
+            let syntax_type = config.syntax_type_name(tag.syntax_type_id);
+            let kind = kind(syntax_type, role)?;
             // A query may tag a part beside the name (a call's
             // arguments): the extent covers both.
             let extent = tag.range.start.min(range.start)..tag.range.end.max(range.end);
+            let (name, range) = if syntax_type == LABELLED {
+                let range = extent.start..range.end;
+                (label(&text[range.clone()]), range)
+            } else {
+                (text[range.clone()].to_owned(), range)
+            };
             Some(Found {
-                name: text[range.clone()].to_owned(),
+                name,
                 kind,
                 role,
                 range,
@@ -111,16 +123,74 @@ fn tags(config: &TagsConfiguration, text: &str) -> Option<Vec<Found>> {
     Some(found)
 }
 
+/// The capture of a definition named by its text from its start to
+/// the end of its name, a Rust `impl` block's: `impl Display for
+/// Point`, not `Point` (P80).
+const LABELLED: &str = "impl";
+
 /// The kind of a tag captured as `@definition.<name>` or
 /// `@reference.<name>`; `None` for a name outside the vocabulary. A
 /// reference may also be a `call` (of a function) or an
-/// `implementation` (of an interface).
+/// `implementation` (of an interface), and a definition an `impl`, a
+/// class by its label.
 fn kind(name: &str, role: SymbolRole) -> Option<SymbolKind> {
     match (name, role) {
         ("call", SymbolRole::Reference) => Some(SymbolKind::Function),
         ("implementation", SymbolRole::Reference) => Some(SymbolKind::Interface),
+        (LABELLED, SymbolRole::Definition) => Some(SymbolKind::Class),
         _ => SymbolKind::from_name(name),
     }
+}
+
+/// A label as written, without its comments and with each run of
+/// white space one space: a header written over several lines, or with
+/// a remark in it, is one line of code in an outline.
+fn label(written: &str) -> String {
+    uncommented(written)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `text` with each `//` comment up to its line's end and each `/* */`
+/// comment, nested ones included, as one space. A Rust `impl` header
+/// holds no string or character literal that could hold `//` or `/*`.
+fn uncommented(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('/') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at..];
+        if after.starts_with("//") {
+            out.push(' ');
+            rest = after.find('\n').map_or("", |end| &after[end..]);
+        } else if after.starts_with("/*") {
+            out.push(' ');
+            let mut depth = 0_usize;
+            let mut i = 0;
+            rest = "";
+            while i < after.len() {
+                if after[i..].starts_with("/*") {
+                    depth += 1;
+                    i += 2;
+                } else if after[i..].starts_with("*/") {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        rest = &after[i..];
+                        break;
+                    }
+                } else {
+                    i += after[i..].chars().next().map_or(1, char::len_utf8);
+                }
+            }
+        } else {
+            out.push('/');
+            rest = &after[1..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A function defined directly in a class or an interface is a method,

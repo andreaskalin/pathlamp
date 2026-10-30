@@ -87,6 +87,10 @@ fn a_second_index_takes_every_file_from_the_cache_which_has_four_entries() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn sym_search_finds_both_definitions_of_dispatch_with_their_paths() {
     let scratch = Scratch::new("search");
     let root = project(&scratch);
@@ -1056,5 +1060,121 @@ fn the_index_of_a_file_is_the_outline_of_the_same_file() {
             })
             .collect();
         assert_eq!(indexed, outlined, "{file}");
+    }
+}
+
+/// The source the build reads Rust, Python and Go with.
+const CHOSEN: &str = if cfg!(feature = "tree-sitter") {
+    "tree-sitter"
+} else {
+    "scopes"
+};
+
+#[test]
+fn the_cache_is_of_the_second_version_and_each_file_names_the_source_that_read_it() {
+    let scratch = Scratch::new("per-file-source");
+    let root = project(&scratch);
+    write(&root, "tools/shapes.jl", "function norm(p)\n    p\nend\n");
+    index_root(&mut scratch.session(), &root);
+    let cached = scratch.cached();
+    assert_eq!(cached["version"], 2);
+    let files = &cached["files"];
+    for file in ["src/main.rs", "tools/run.py", "server.go"] {
+        assert_eq!(files[&scratch.path(file)]["source"], CHOSEN, "{file}");
+    }
+    assert_eq!(
+        files[&scratch.path("tools/shapes.jl")]["source"],
+        "scopes",
+        "no grammar for Julia"
+    );
+    assert!(
+        files[&scratch.path("notes.txt")].get("source").is_none(),
+        "no source reads a text file"
+    );
+}
+
+#[cfg(feature = "tree-sitter")]
+mod with_tree_sitter {
+    use std::sync::Arc;
+
+    use codeless_index::{ScopeSource, SymbolSource};
+
+    use super::*;
+
+    /// A session that reads with the scope tier alone, as a build
+    /// without the feature does.
+    fn without_the_feature(scratch: &Scratch) -> Session {
+        let mut session = scratch.session();
+        session.set_symbol_source(Arc::new(ScopeSource::shipped()) as Arc<dyn SymbolSource>);
+        session
+    }
+
+    #[test]
+    fn a_cache_written_without_the_feature_is_rebuilt_with_it_and_the_other_way_round() {
+        let scratch = Scratch::new("feature-switch");
+        let root = project(&scratch);
+        index_root(&mut without_the_feature(&scratch), &root);
+        let scoped = scratch.cached();
+        assert_eq!(
+            scoped["files"][&scratch.path("src/main.rs")]["source"],
+            "scopes"
+        );
+
+        let with = index_root(&mut scratch.session(), &root);
+        assert_eq!(with["cached"], 0, "{with}");
+        let chosen = scratch.cached();
+        assert_ne!(chosen["source"], scoped["source"]);
+        assert_eq!(
+            chosen["files"][&scratch.path("src/main.rs")]["source"],
+            "tree-sitter"
+        );
+        assert_eq!(index_root(&mut scratch.session(), &root)["cached"], 4);
+
+        let without = index_root(&mut without_the_feature(&scratch), &root);
+        assert_eq!(without["cached"], 0, "{without}");
+        assert_eq!(scratch.cached(), scoped, "written again, as it was");
+    }
+
+    /// Rust's `impl` blocks are no definitions of their type (P80).
+    #[test]
+    fn the_definition_of_a_type_with_impl_blocks_is_its_struct_alone() {
+        let scratch = Scratch::new("impls");
+        let root = scratch.root();
+        let text = fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../fixtures/code/impls.rs"
+        ))
+        .unwrap();
+        write(&root, "impls.rs", &text);
+        let mut session = scratch.session();
+        index_root(&mut session, &root);
+        let found = call(&mut session, "sym.definition", json!({"name": "Point"}));
+        assert_eq!(found["followed"], true, "{found}");
+        let candidates = found["candidates"].as_array().unwrap();
+        assert_eq!(candidates.len(), 1, "{found}");
+        assert_eq!(candidates[0]["kind"], "class");
+        let offset = candidates[0]["location"]["pos"]["offset"].as_u64().unwrap() as usize;
+        assert!(text[..offset].ends_with("struct "), "{found}");
+
+        let searched = search(&mut session, json!({"name": "Point"}));
+        assert_eq!(found_names(&searched), ["Point"]);
+        let blocks = search(&mut session, json!({"name": "impl", "match": "prefix"}));
+        assert_eq!(
+            found_names(&blocks),
+            [
+                "impl Display for Point",
+                "impl Point",
+                "impl<T: Clone> From<T> for Wrapper<T>"
+            ]
+        );
+    }
+
+    fn found_names(result: &Value) -> Vec<&str> {
+        result["symbols"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["name"].as_str().unwrap())
+            .collect()
     }
 }
