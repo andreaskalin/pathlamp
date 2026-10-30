@@ -300,12 +300,12 @@ From an external review (Codex, 2026-10-06).
   writes the same `CARGO_TARGET_TMPDIR/alternate-screen/rows.txt`
   (`document()`), so one test's `fs::write` can truncate the file
   another is opening. A file per test fixes it. A bug story, small.
-* **`view.info` without a cursor after a search key or a click and
-  `v`.** On 2026-10-30 `mouse_select_robust`'s property test
+* **`view.info` without a cursor after `g / f enter`.** On 2026-10-30 `mouse_select_robust`'s property test
   (`crates/codeless-tui/tests/mouse_select_robust.rs`) failed on `main`
   and on tree-sitter-symbols' branch alike: `cursor()` in
   `tests/mouse_common/mod.rs` unwraps a `view.info` result with no
-  `cursor`. proptest shrank it to two inputs: `g`, `/`, `f`, `enter`;
-  and a left click at row 1, column 5, then `v`. Find which view
+  `cursor`. proptest shrank it to `g`, `/`, `f`, `enter` (seed
+  `cc 17454a25c9f16e7b75098feb4f738e96ef6b9cf45ad6a88947c12cdf50332e6f`;
+  add it to the test's `.proptest-regressions` file). Find which view
   `view.info` describes then, and whether the test or the command is
   wrong. A bug story.
