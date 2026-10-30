@@ -32,7 +32,7 @@ so that one test's restored signal handling cannot kill another's.
 
 ## Acceptance criteria
 
-- [ ] The foreground tests of `user_foreground.rs` (and any other file
+- [x] The foreground tests of `user_foreground.rs` (and any other file
       found) cannot run at the same time; 50 runs of the binary
       pinned to one CPU pass.
 
