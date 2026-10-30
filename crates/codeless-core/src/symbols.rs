@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use codeless_index::SourceName;
 use codeless_model::{Location, Symbol, SymbolKind, SymbolRole};
 use codeless_text::Range;
 use schemars::JsonSchema;
@@ -50,8 +51,23 @@ impl Symbols {
 pub(crate) enum Source {
     /// The highlighter's scopes, by the language's rule file.
     Scopes,
+    /// A tree-sitter grammar's tags (the `tree-sitter` feature).
+    #[serde(rename = "tree-sitter")]
+    TreeSitter,
     /// No source knows the document's language, or it has none.
     None,
+}
+
+impl From<Option<SourceName>> for Source {
+    /// The source a chooser names; `None` for a language it does not
+    /// cover.
+    fn from(name: Option<SourceName>) -> Self {
+        match name {
+            Some(SourceName::Scopes) => Source::Scopes,
+            Some(SourceName::TreeSitter) => Source::TreeSitter,
+            None => Source::None,
+        }
+    }
 }
 
 /// What `sym.outline` returns, and `sym.upgraded` carries.
@@ -59,7 +75,8 @@ pub(crate) enum Source {
 pub(crate) struct Outline {
     /// The document's definitions, in source order.
     pub(crate) symbols: Vec<Definition>,
-    /// `scopes`, or `none` for a document no symbol source reads.
+    /// `scopes`, `tree-sitter`, or `none` for a document no symbol
+    /// source reads.
     pub(crate) source: Source,
     /// False while an open document's symbols are still being
     /// extracted: `symbols` is empty until they are.

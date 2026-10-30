@@ -128,6 +128,14 @@ fn reload_shows_the_new_outline(depth: ColorDepth, name: &str) {
     walk.settle();
     walk.ok("view.info", json!({}));
     let after = walk.pane().join("\n");
+    let done = walk.jobs().iter().filter(|state| *state == "done").count();
+    assert_eq!(done, 2, "one job before the reload and one after it");
+    if walk.ok("sym.outline", json!({}))["source"] == "tree-sitter" {
+        // A rule file is the scope tier's: tree-sitter reads Rust with its
+        // grammar, and the outline stays (code 5).
+        assert_eq!(after, before);
+        return;
+    }
     for gone in ["geometry", "UNIT", "Point", "Shape", "Area", "square"] {
         assert!(
             !after.contains(gone),
@@ -137,8 +145,6 @@ fn reload_shows_the_new_outline(depth: ColorDepth, name: &str) {
     for name in ["area", "norm", "scaled", "total", "main"] {
         assert!(after.contains(name), "{name} is not in the pane:\n{after}");
     }
-    let done = walk.jobs().iter().filter(|state| *state == "done").count();
-    assert_eq!(done, 2, "one job before the reload and one after it");
 }
 
 #[test]

@@ -126,7 +126,13 @@ proptest! {
         });
         let stored = stored(&path, viewport.clone());
         prop_assert_eq!(&stored["complete"], &json!(true));
-        prop_assert_eq!(&stored["source"], &json!("scopes"));
+        let (name, _) = FIXTURES[fixture];
+        let source = if cfg!(feature = "tree-sitter") && !matches!(name, "symbols.cs" | "symbols.jl") {
+            "tree-sitter"
+        } else {
+            "scopes"
+        };
+        prop_assert_eq!(&stored["source"], &json!(source));
         prop_assert!(
             !stored["symbols"].as_array().unwrap().is_empty(),
             "every fixture has definitions"

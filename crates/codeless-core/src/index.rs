@@ -42,7 +42,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use codeless_command::Error;
 use codeless_fs::WalkOptions;
 use codeless_highlight::RuleSet;
-use codeless_index::{FileEntry, Index, ScopeSource, Stamp, SymbolSource, cache, located};
+use codeless_index::{FileEntry, Index, SourceName, Sources, Stamp, SymbolSource, cache, located};
 use codeless_model::{Document, Symbol};
 use codeless_text::TextStore;
 use serde_json::{Value, json};
@@ -60,7 +60,8 @@ pub(crate) struct Indexing {
     /// `None` until asked for or set: the user's cache directory.
     cache_dir: Option<Option<PathBuf>>,
     source: Arc<OnceLock<Arc<dyn SymbolSource>>>,
-    /// The symbol rules the scope tier reads with; `None`: the shipped.
+    /// The symbol rules the chooser's scope tier reads with; `None`:
+    /// the shipped.
     rules: Option<Arc<RuleSet>>,
     /// Whether `source` was set with [`set_source`](Indexing::set_source)
     /// and so stays when the rules change.
@@ -95,7 +96,7 @@ impl Indexing {
         self.custom = true;
     }
 
-    /// Puts `rules` in effect: the scope tier is built again with them
+    /// Puts `rules` in effect: the chooser is built again with them
     /// when next needed, and its id is then another, so the index held
     /// is of another source and answers nothing.
     pub(crate) fn set_rules(&mut self, rules: Arc<RuleSet>) {
@@ -237,12 +238,10 @@ fn found_by(source: &dyn SymbolSource, threshold: usize) -> String {
     format!("{}/long-line-{threshold}", source.id())
 }
 
-/// The symbol source of a session: the scope tier over `rules`, the
-/// shipped ones without.
+/// The symbol source of a session: the chooser, its scope tier over
+/// `rules`, the shipped ones without.
 fn load(rules: Option<&RuleSet>) -> Arc<dyn SymbolSource> {
-    Arc::new(rules.map_or_else(ScopeSource::shipped, |rules| {
-        ScopeSource::with_rules(rules.clone())
-    }))
+    Arc::new(rules.map_or_else(Sources::shipped, |rules| Sources::new(rules.clone())))
 }
 
 /// What one job indexes, and how.
@@ -289,9 +288,9 @@ impl Plan<'_> {
                     entry.clone()
                 }
                 _ => match self.extract(&path) {
-                    Some(symbols) => FileEntry {
+                    Some((source, symbols)) => FileEntry {
                         stamp,
-                        source: None,
+                        source,
                         symbols,
                     },
                     None => continue,
@@ -320,18 +319,21 @@ impl Plan<'_> {
         Ok((result, index))
     }
 
-    /// The symbols of the file at `path`: none for a file with no
-    /// language, or one the source does not cover; `None` for a file
-    /// that cannot be read.
-    fn extract(&self, path: &str) -> Option<Vec<Symbol>> {
+    /// The symbols of the file at `path`, and which source read it:
+    /// none for a file with no language, or one the source does not
+    /// cover; `None` for a file that cannot be read.
+    fn extract(&self, path: &str) -> Option<(Option<SourceName>, Vec<Symbol>)> {
         let text = TextStore::from_bytes(&fs::read(path).ok()?);
         if codeless_source::detect_language(path, text.text()).is_none() {
-            return Some(Vec::new());
+            return Some((None, Vec::new()));
         }
         let document = codeless_source::parse(path, text, self.threshold);
         let language = document.language.as_deref().unwrap_or_default();
-        let spans = self.source.symbols(path, language, &unguarded(&document));
-        Some(spans.map_or_else(Vec::new, |spans| located(path, &document.text, spans)))
+        let Some(spans) = self.source.symbols(path, language, &unguarded(&document)) else {
+            return Some((None, Vec::new()));
+        };
+        let source = self.source.which(language);
+        Some((source, located(path, &document.text, spans)))
     }
 }
 
@@ -346,7 +348,7 @@ fn cancelled(worker: &Worker) -> Result<(), Error> {
 /// The text of a `source` document as a symbol source gets it: each
 /// guarded line, which the highlighter never sees, is blank, and every
 /// offset is where it was.
-fn unguarded(document: &Document) -> Cow<'_, str> {
+pub(crate) fn unguarded(document: &Document) -> Cow<'_, str> {
     let text = document.text.text();
     if !document.blocks.iter().any(|block| block.guarded) {
         return Cow::Borrowed(text);

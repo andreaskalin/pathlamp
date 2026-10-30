@@ -16,6 +16,10 @@ fn call(session: &mut Session, method: &str, params: Value) -> Value {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn a_job_finished_but_not_collected_when_the_rules_are_renewed_leaves_only_the_new_rules_symbols() {
     let dir = std::env::temp_dir().join(format!("codeless-rules-stale-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);

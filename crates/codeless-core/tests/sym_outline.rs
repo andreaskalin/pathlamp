@@ -111,6 +111,10 @@ fn many(name: &str) -> (String, usize) {
 /// and references together, and lists none of them: the session has
 /// them, in source order whatever chunk was highlighted first.
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn the_jobs_result_counts_the_symbols_and_the_stored_ones_are_in_source_order() {
     let (path, times) = many("many.rs");
     let mut session = Session::new();
@@ -136,6 +140,10 @@ fn the_jobs_result_counts_the_symbols_and_the_stored_ones_are_in_source_order() 
 /// The finished events go to every subscriber and `job.status` copies
 /// the result, on the main thread: a file's symbols are not in them.
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn the_finished_events_of_a_file_with_many_definitions_hold_no_symbol_list() {
     let (path, times) = many("finished.rs");
     let mut session = Session::new();
@@ -197,20 +205,6 @@ fn outlined(outline: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The `kind name …` lines a fixture's header lists under `title`.
-fn listed(text: &str, title: &str) -> Vec<String> {
-    text.lines()
-        .map_while(|line| {
-            let comment = line.strip_prefix("//").or_else(|| line.strip_prefix('#'))?;
-            Some(comment.trim())
-        })
-        .skip_while(|line| *line != title)
-        .skip(1)
-        .take_while(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
 #[cfg(not(feature = "tree-sitter"))]
 #[test]
 fn without_tree_sitter_every_fixture_is_read_by_the_scopes() {
@@ -233,6 +227,18 @@ fn without_tree_sitter_every_fixture_is_read_by_the_scopes() {
 #[cfg(feature = "tree-sitter")]
 mod with_tree_sitter {
     use super::*;
+
+    /// The `kind name …` lines a fixture's header lists under `title`,
+    /// each indented by three spaces.
+    fn listed(text: &str, title: &str) -> Vec<String> {
+        text.lines()
+            .map_while(|line| line.strip_prefix("//").or_else(|| line.strip_prefix('#')))
+            .skip_while(|line| line.trim() != title)
+            .skip(1)
+            .map_while(|line| line.strip_prefix("   "))
+            .map(str::to_owned)
+            .collect()
+    }
 
     fn outline_of(file: &str) -> Value {
         let path = fixture(&format!("code/{file}"));

@@ -87,6 +87,10 @@ fn a_second_index_takes_every_file_from_the_cache_which_has_four_entries() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn sym_search_finds_both_definitions_of_dispatch_with_their_paths() {
     let scratch = Scratch::new("search");
     let root = project(&scratch);

@@ -51,9 +51,11 @@ fn listed(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-// The scope tier's definitions: with tree-sitter, Rust has others.
-#[cfg(not(feature = "tree-sitter"))]
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn doc_outline_of_the_rust_fixture_lists_its_definitions_as_headings() {
     let (path, text) = fixture();
     let listed = listed(&text);
@@ -93,9 +95,11 @@ fn doc_outline_of_the_rust_fixture_lists_its_definitions_as_headings() {
     assert_eq!(headings[11]["location"]["pos"]["offset"], main);
 }
 
-// The scope tier's definitions: with tree-sitter, Rust has others.
-#[cfg(not(feature = "tree-sitter"))]
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn sym_outline_of_the_rust_fixture_gives_the_same_definitions_as_symbols() {
     let (path, _) = fixture();
     let result = run("sym.outline", &path);
@@ -200,11 +204,12 @@ fn with_tree_sitter_a_julia_file_is_read_by_the_scopes() {
 fn without_tree_sitter_a_python_file_is_a_flat_list_read_by_the_scopes() {
     let result = run("sym.outline", &code("nested.py"));
     assert_eq!(result["source"], "scopes");
-    let symbols = result["symbols"].as_array().unwrap();
-    assert_eq!(symbols.len(), 8);
+    let listed = entries(&result["symbols"], "name");
+    assert_eq!(listed.len(), 8, "{listed:?}");
     assert!(
-        symbols
-            .iter()
-            .all(|s| s["level"] == 1 && s.get("extent").is_none())
+        listed.iter().all(|entry| entry.ends_with(" 1")),
+        "{listed:?}"
     );
+    let symbols = result["symbols"].as_array().unwrap();
+    assert!(symbols.iter().all(|s| s.get("extent").is_none()));
 }

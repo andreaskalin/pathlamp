@@ -63,11 +63,13 @@ use codeless_highlight::{
     CHECKPOINT_INTERVAL, Checkpointed, HighlightedLine, Highlighter, LanguageId, RuleSet,
     SyntectHighlighter, chunk_lines, resolve_language, viewport_order,
 };
+use codeless_index::{Sources, SymbolSource, located};
 use codeless_model::{Block, BlockKind, Document, DocumentKind, Location, Symbol};
 use serde_json::{Value, json};
 
 use crate::commands::Open;
 use crate::config_files::ConfigLoad;
+use crate::index::unguarded;
 use crate::jobs::{Done, Handle, Jobs, Work, Worker, number};
 use crate::symbols::{Outline, Source, Symbols};
 
@@ -81,6 +83,9 @@ pub(crate) struct Highlights {
     /// The symbol rules in effect, which the highlighter is built with.
     rules: Arc<RuleSet>,
     highlighter: Arc<OnceLock<SyntectHighlighter>>,
+    /// The chooser over the same rules: which source reads a document,
+    /// and with tree-sitter chosen, its symbols.
+    sources: Arc<Sources>,
     running: HashMap<String, Running>,
     /// Shared with the jobs' completion hooks, which run on the main
     /// thread as every other user of it does: the lock is never
@@ -206,6 +211,7 @@ impl Highlights {
         Highlights {
             rules: Arc::new(RuleSet::shipped()),
             highlighter: Arc::default(),
+            sources: Arc::new(Sources::shipped()),
             running: HashMap::new(),
             symbols: Arc::default(),
             asked: HashMap::new(),
@@ -217,6 +223,11 @@ impl Highlights {
     /// The symbol rules in effect.
     pub(crate) fn rules(&self) -> Arc<RuleSet> {
         Arc::clone(&self.rules)
+    }
+
+    /// The chooser of the rules in effect.
+    pub(crate) fn sources(&self) -> Arc<Sources> {
+        Arc::clone(&self.sources)
     }
 
     /// Puts `rules` in effect. Rules with the same files as those in
@@ -235,6 +246,7 @@ impl Highlights {
             return None;
         }
         self.highlighter = Arc::default();
+        self.sources = Arc::new(Sources::new(self.rules.as_ref().clone()));
         self.symbols().clear();
         self.asked.clear();
         let paths: Vec<String> = self.running.keys().cloned().collect();
@@ -260,7 +272,8 @@ impl Highlights {
         let stopped = self.stop(&document.path);
         let highlighter = Arc::clone(&self.highlighter);
         let rules = Arc::clone(&self.rules);
-        let source = symbol_source(&document, &rules);
+        let sources = Arc::clone(&self.sources);
+        let source = symbol_source(&document, &sources);
         let hold = self.hold.clone();
         let live = Arc::new(Mutex::new(true));
         let path = document.path.clone();
@@ -301,8 +314,16 @@ impl Highlights {
                     hold();
                 }
                 let highlighter = highlighter.get_or_init(|| load(&rules));
-                let (result, symbols) =
-                    run(highlighter, &document, threshold, viewport, worker, &live)?;
+                let tree_sitter = (source == Source::TreeSitter).then_some(sources.as_ref());
+                let (result, symbols) = run(
+                    highlighter,
+                    &document,
+                    threshold,
+                    viewport,
+                    tree_sitter,
+                    worker,
+                    &live,
+                )?;
                 if let Some(extracted) = extracted {
                     let outline = Outline::complete(&symbols, source);
                     *extracted.lock().unwrap_or_else(|e| e.into_inner()) = Some(Extracted {
@@ -394,8 +415,13 @@ impl Highlights {
 
     /// The outline of the `source` document `document`, which is not
     /// open: extracted here, in the calling thread, in one pass over
-    /// the whole of it.
+    /// the whole of it: with tree-sitter chosen, one parse, and no
+    /// highlighting, which nothing would see.
     pub(crate) fn extract(&self, document: &Document, threshold: usize) -> Outline {
+        let source = symbol_source(document, &self.sources);
+        if source == Source::TreeSitter {
+            return Outline::complete(&parsed(&self.sources, document), source);
+        }
         let highlighter = self.highlighter.get_or_init(|| load(&self.rules));
         let mut symbols = Vec::new();
         let extracted: Result<usize, Error> =
@@ -404,22 +430,30 @@ impl Highlights {
                 Ok(())
             });
         debug_assert!(extracted.is_ok(), "nothing cancels the pass");
-        Outline::complete(&symbols, symbol_source(document, &self.rules))
+        Outline::complete(&symbols, source)
     }
 }
 
-/// Which symbol source reads `document`: the scopes for a `source`
-/// document in a language `rules` has a file for, none for any other.
-pub(crate) fn symbol_source(document: &Document, rules: &RuleSet) -> Source {
-    let language = match document.kind {
-        DocumentKind::Source => document.language.as_deref().and_then(resolve_language),
-        _ => None,
-    };
-    if language.is_some_and(|language| rules.has(language)) {
-        Source::Scopes
-    } else {
-        Source::None
+/// Which symbol source reads `document`, as the chooser `sources`
+/// picks it for a `source` document's language; none for a document
+/// of any other kind or in a language no source covers.
+pub(crate) fn symbol_source(document: &Document, sources: &Sources) -> Source {
+    match (document.kind, document.language.as_deref()) {
+        (DocumentKind::Source, Some(language)) => Source::from(sources.which(language)),
+        _ => Source::None,
     }
+}
+
+/// The symbols of the `source` document `document` as the chooser
+/// `sources` reads its text, in source order: what a tree-sitter
+/// grammar finds, nested. A line too long to highlight is blank to
+/// it, as it is to the scopes and to the index.
+fn parsed(sources: &Sources, document: &Document) -> Vec<Symbol> {
+    let language = document.language.as_deref().unwrap_or_default();
+    let found = sources.symbols(&document.path, language, &unguarded(document));
+    found.map_or_else(Vec::new, |found| {
+        located(&document.path, &document.text, found)
+    })
 }
 
 /// A run of code to highlight, a fenced block or a whole source file:
@@ -484,20 +518,24 @@ impl Chunk<'_> {
 
 /// The worker: highlights every chunk of every unit in viewport order,
 /// publishing each as it is done. Returns the job's result, and the
-/// symbols of a `source` document in source order.
+/// symbols of a `source` document in source order: those the chunks'
+/// scopes found, or with `tree_sitter`, the chooser's with tree-sitter
+/// chosen, from one parse of the whole text after the last chunk, so
+/// that the colours of the viewport do not wait for it.
 fn run(
     highlighter: &SyntectHighlighter,
     document: &Document,
     threshold: usize,
     viewport: Option<Range<usize>>,
+    tree_sitter: Option<&Sources>,
     worker: &Worker,
     live: &Mutex<bool>,
 ) -> Result<(Value, Vec<Symbol>), Error> {
-    let source = document.kind == DocumentKind::Source;
+    let scopes = document.kind == DocumentKind::Source && tree_sitter.is_none();
     let mut symbols = Vec::new();
     let highlighted = highlight_chunks(highlighter, document, threshold, viewport, |chunk| {
         let tokens = chunk.tokens();
-        if source {
+        if scopes {
             symbols.extend(chunk.symbols(document));
         }
         let live = live.lock().unwrap_or_else(|e| e.into_inner());
@@ -516,6 +554,16 @@ fn run(
         }));
         Ok(())
     })?;
+    if let Some(sources) = tree_sitter {
+        symbols = parsed(sources, document);
+        let live = live.lock().unwrap_or_else(|e| e.into_inner());
+        if !*live || worker.is_cancelled() {
+            return Err(Error::cancelled(
+                "job.cancelled",
+                "highlighting was cancelled",
+            ));
+        }
+    }
     // The chunks came in viewport order.
     symbols.sort_by_key(|symbol| symbol.location.pos.offset);
     let result = json!({

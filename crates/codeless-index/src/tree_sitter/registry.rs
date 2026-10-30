@@ -31,8 +31,16 @@ const RUST_IMPLS: &str = "
     type: (_) @name) @definition.impl
 ";
 
+/// TypeScript's type aliases, which neither its query nor
+/// JavaScript's has. Written for codeless (MIT).
+const TYPESCRIPT_TYPES: &str = "
+(type_alias_declaration
+    name: (type_identifier) @name) @definition.type
+";
+
 /// The grammars, in the order of D6. TypeScript's query adds to
-/// JavaScript's, as its grammar adds to JavaScript's grammar.
+/// JavaScript's, as its grammar adds to JavaScript's grammar, and
+/// codeless's type aliases to both.
 pub(super) const GRAMMARS: &[Grammar] = &[
     Grammar {
         language: "rust",
@@ -59,6 +67,7 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         query: &[
             tree_sitter_javascript::TAGS_QUERY,
             tree_sitter_typescript::TAGS_QUERY,
+            TYPESCRIPT_TYPES,
         ],
     },
     Grammar {
@@ -70,6 +79,7 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         query: &[
             tree_sitter_javascript::TAGS_QUERY,
             tree_sitter_typescript::TAGS_QUERY,
+            TYPESCRIPT_TYPES,
         ],
     },
     Grammar {

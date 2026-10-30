@@ -200,6 +200,10 @@ fn woken(session: &mut Session) -> Receiver<()> {
 // A file that is not open: extracted in the calling thread.
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn doc_outline_of_a_rust_file_that_is_not_open_gives_its_definitions_as_headings() {
     let (path, text) = rust_fixture();
     let definitions = definitions("rust", &text);
@@ -215,6 +219,10 @@ fn doc_outline_of_a_rust_file_that_is_not_open_gives_its_definitions_as_headings
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn sym_outline_of_a_rust_file_that_is_not_open_gives_its_definitions_as_symbols() {
     let (path, text) = rust_fixture();
     let definitions = definitions("rust", &text);
@@ -240,6 +248,10 @@ fn sym_outline_of_a_rust_file_that_is_not_open_gives_its_definitions_as_symbols(
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn doc_outline_and_sym_outline_agree_entry_by_entry() {
     let (path, _) = rust_fixture();
     let outline = cold("doc.outline", &path);
@@ -258,6 +270,10 @@ fn doc_outline_and_sym_outline_agree_entry_by_entry() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn definitions_of_one_name_get_slugs_made_unique_as_heading_slugs_are() {
     let text = "struct A {\n    x: u8,\n}\n\nstruct B {\n    x: u8,\n}\n\n\
                 impl A {\n    fn new() -> Self {\n        A { x: 0 }\n    }\n}\n\n\
@@ -421,6 +437,10 @@ fn doc_outline_of_an_open_markdown_document_is_complete_with_no_highlighting() {
 // An open source document: from its highlighting job.
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn an_open_source_document_has_an_empty_incomplete_outline_until_its_job_finishes() {
     let (path, text) = rust_fixture();
     let definitions = definitions("rust", &text);
@@ -505,6 +525,10 @@ fn an_open_documents_outline_by_its_path_is_the_sessions_not_a_second_extraction
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn the_symbols_are_stored_and_the_upgrade_published_when_the_main_loop_collects_the_job() {
     let (path, _) = rust_fixture();
     let mut session = Session::new();
@@ -529,6 +553,10 @@ fn the_symbols_are_stored_and_the_upgrade_published_when_the_main_loop_collects_
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn a_client_that_sees_the_job_done_in_job_status_gets_the_complete_outline() {
     let (path, _) = rust_fixture();
     let mut session = Session::new();
@@ -571,6 +599,10 @@ fn closing_the_document_while_its_job_runs_stores_nothing_and_publishes_no_upgra
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn a_job_cancelled_by_highlighting_again_stores_nothing_and_the_second_publishes_one_upgrade() {
     let (path, _) = rust_fixture();
     let mut session = Session::new();

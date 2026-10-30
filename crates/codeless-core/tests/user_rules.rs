@@ -103,6 +103,10 @@ fn names(listed: &[(String, String)]) -> Vec<&str> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn with_a_user_file_of_functions_only_the_outline_of_rust_lists_the_functions() {
     let config = Config::new("rust-functions");
     config.rules("rust", FUNCTIONS_ONLY);
@@ -118,6 +122,10 @@ fn with_a_user_file_of_functions_only_the_outline_of_rust_lists_the_functions() 
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn without_the_file_the_outline_of_rust_lists_the_structs_enums_and_traits_too() {
     let config = Config::new("rust-shipped");
     let listed = outline(&mut config.session(), &fixture("code/symbols.rs"));
@@ -215,6 +223,10 @@ fn sym_rules_without_a_language_and_a_document_is_error_1001_no_rules() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn a_user_file_with_an_unknown_kind_is_reported_with_its_path_and_line_and_the_shipped_rules_stay()
 {
     let config = Config::new("broken");
@@ -250,6 +262,10 @@ fn a_user_file_with_an_unknown_kind_is_reported_with_its_path_and_line_and_the_s
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn a_file_for_no_detected_language_is_reported_as_an_unknown_language_and_the_session_starts() {
     let config = Config::new("unknown-language");
     let path = config.rules("zzz", FUNCTIONS_ONLY);
@@ -279,6 +295,10 @@ fn a_file_for_no_detected_language_is_reported_as_an_unknown_language_and_the_se
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn a_rules_directory_that_cannot_be_read_is_reported_and_the_session_starts() {
     let config = Config::new("rules-not-a-directory");
     let rules = config.dir.join("rules");
@@ -320,6 +340,10 @@ fn ignoring(name: &str) -> String {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn the_index_holds_the_symbols_the_users_file_gives() {
     let scratch = Scratch::new("user-index");
     let root = project(&scratch);
@@ -345,6 +369,10 @@ fn the_index_holds_the_symbols_the_users_file_gives() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn after_the_file_changes_and_config_reload_the_index_is_not_complete_until_indexed_again() {
     let scratch = Scratch::new("reload-index");
     let root = project(&scratch);
@@ -387,6 +415,10 @@ fn newest_job(session: &mut Session, old: &[String]) -> String {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn an_open_documents_outline_reflects_a_changed_file_after_config_reload_and_its_new_job() {
     let config = Config::new("reload-outline");
     let mut session = config.session();
@@ -432,6 +464,10 @@ fn an_open_documents_outline_reflects_a_changed_file_after_config_reload_and_its
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn removing_the_users_file_and_reloading_brings_the_shipped_rules_back() {
     let config = Config::new("reload-removed");
     let path = config.rules("rust", FUNCTIONS_ONLY);
@@ -477,6 +513,10 @@ fn outlined(config: &Config) -> (Session, Receiver<Event>, String) {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn config_reload_with_a_changed_file_starts_the_highlighting_job_of_the_open_document_unasked() {
     let config = Config::new("reload-unasked");
     let (mut session, events, first) = outlined(&config);
@@ -546,6 +586,10 @@ fn config_reload_starts_the_job_of_every_open_source_document_with_rules() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
+)]
 fn config_reload_with_unchanged_files_starts_no_job_and_keeps_the_outline() {
     let config = Config::new("reload-same");
     config.rules("rust", FUNCTIONS_ONLY);

@@ -70,9 +70,19 @@ fn rows(viewer: &mut Viewer) -> Vec<String> {
         .collect()
 }
 
+/// The names of `rows`, without the marker column, the indent and the
+/// fold glyph of an entry with entries below it.
 fn names(rows: &[String]) -> Vec<String> {
     rows.iter()
-        .map(|row| row.chars().skip(1).collect::<String>().trim().to_owned())
+        .map(|row| {
+            let name: String = row.chars().skip(1).collect();
+            let name = name.trim();
+            ["▾ ", "▸ "]
+                .iter()
+                .find_map(|glyph| name.strip_prefix(glyph))
+                .unwrap_or(name)
+                .to_owned()
+        })
         .collect()
 }
 
@@ -220,12 +230,12 @@ fn finding_steps_between_the_names_containing_the_text() {
     let defined = definitions(&mut viewer);
     let hits: Vec<u64> = defined
         .iter()
-        .filter(|(name, _)| name.contains("ea"))
+        .filter(|(name, _)| name.contains("al"))
         .map(|(_, line)| *line)
         .collect();
     assert!(hits.len() >= 2, "{defined:?}");
     for hit in hits.iter().chain(hits.iter().take(1)) {
-        viewer.ok("pane.find", json!({"text": "ea", "direction": "next"}));
+        viewer.ok("pane.find", json!({"text": "al", "direction": "next"}));
         assert_eq!(line(&mut viewer), *hit);
     }
 }
@@ -283,7 +293,8 @@ fn a_markdown_document_after_a_source_one_lists_its_headings() {
     let other = viewer.dir.join("doc.md");
     std::fs::write(&other, "# One\n\ntext\n\n## Two\n").unwrap();
     viewer.ok("doc.open", json!({"path": other.to_str().unwrap()}));
-    assert_eq!(names(&rows(&mut viewer)), ["▾ One", "Two"]);
+    assert_eq!(names(&rows(&mut viewer)), ["One", "Two"]);
+    assert!(rows(&mut viewer)[0].contains("▾ One"));
 }
 
 #[test]

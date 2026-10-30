@@ -22,8 +22,7 @@ const COVERED: [(&str, &str, &[&str]); 10] = [
     // is a signature, not a function item.
     ("symbols.rs", "rust", &["UNIT", "area"]),
     ("symbols.py", "python", &[]),
-    // TypeScript's query has no type aliases.
-    ("symbols.ts", "typescript", &["Pair"]),
+    ("symbols.ts", "typescript", &[]),
     // JavaScript's query leaves out constructors.
     ("symbols.js", "javascript", &["constructor"]),
     // Go's query has no constants and no interface methods.

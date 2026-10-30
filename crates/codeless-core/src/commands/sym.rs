@@ -62,7 +62,7 @@ pub(super) enum Asked {
 /// and `1001 doc.no_current` without a path and a current document.
 pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Result<Asked, Error> {
     let threshold = long_line_threshold(context);
-    let rules = highlights(context).rules();
+    let sources = highlights(context).sources();
     let open = context.state_mut();
     let open_source = match path {
         None => Some(current(open)?),
@@ -73,7 +73,7 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
         (
             document.path.clone(),
             document.revision,
-            symbol_source(document, &rules),
+            symbol_source(document, &sources),
         )
     });
     Ok(match (open_source, path) {

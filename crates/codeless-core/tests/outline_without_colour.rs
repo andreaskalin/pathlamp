@@ -129,6 +129,10 @@ fn sym_outline_of_an_opened_rust_file_is_incomplete_and_starts_a_highlighting_jo
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn after_the_job_is_collected_doc_outline_is_complete_and_sym_upgraded_was_published_once() {
     let (mut session, mut gate, events) = held();
     call(&mut session, "doc.outline", json!({}));
@@ -147,6 +151,10 @@ fn after_the_job_is_collected_doc_outline_is_complete_and_sym_upgraded_was_publi
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn after_the_job_is_collected_sym_outline_is_complete_and_sym_upgraded_was_published_once() {
     let (mut session, mut gate, events) = held();
     call(&mut session, "sym.outline", json!({}));
@@ -198,6 +206,10 @@ fn asking_after_the_job_has_finished_starts_none() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "tree-sitter",
+    ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
+)]
 fn a_later_highlight_cancels_the_outlines_job_and_the_outline_still_completes_once() {
     let (mut session, mut gate, events) = held();
     let woken = woken(&mut session);
