@@ -1,6 +1,8 @@
 //! Clipboard: which mechanism `auto` picks, and running a clipboard
 //! command.
 
+use std::ffi::OsString;
+
 /// The operating system family, as far as the clipboard cares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Os {
@@ -141,11 +143,18 @@ pub fn run_command(
     command: &str,
     text: &str,
     leak_guard: std::time::Duration,
+    env: &[(OsString, Option<OsString>)],
 ) -> Result<(), CommandError> {
     let mut words = command.split_whitespace();
     let program = words.next().ok_or(CommandError::Empty)?;
     let args: Vec<&str> = words.collect();
-    spawn(std::path::Path::new(program), &args, text, Some(leak_guard))
+    spawn(
+        std::path::Path::new(program),
+        &args,
+        text,
+        Some(leak_guard),
+        env,
+    )
 }
 
 /// How long [`spawn`] waits for the text to be written to the program.
@@ -167,6 +176,7 @@ pub fn spawn(
     args: &[&str],
     text: &str,
     leak_guard: Option<std::time::Duration>,
+    _env: &[(OsString, Option<OsString>)],
 ) -> Result<(), CommandError> {
     use std::io::Write;
     use std::process::{Command, Stdio};
@@ -326,11 +336,12 @@ pub fn copy_native(
     signals: &Signals,
     path: &std::ffi::OsStr,
     text: &str,
+    env: &[(OsString, Option<OsString>)],
 ) -> Result<Backend, NativeError> {
     let candidates = candidates(signals);
     for backend in &candidates {
         if let Some(found) = find_on_path(backend.program, path) {
-            spawn(&found, backend.args, text, None).map_err(NativeError::Spawn)?;
+            spawn(&found, backend.args, text, None, env).map_err(NativeError::Spawn)?;
             return Ok(*backend);
         }
     }

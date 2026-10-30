@@ -183,7 +183,7 @@ fn run(context: &mut Context<'_, ViewState>, url: &str) -> String {
     let Some(argv) = argv(&command, usable) else {
         return "nav.external_command is empty: there is no program to start".to_owned();
     };
-    match codeless_platform::spawn::start(&argv) {
+    match codeless_platform::spawn::start(&argv, &[]) {
         Ok(()) => format!("started {}: {}", argv[0], usable.as_str()),
         Err(error) => error.to_string(),
     }

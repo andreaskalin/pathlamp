@@ -3,6 +3,7 @@
 
 #![cfg(unix)]
 
+use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -76,7 +77,7 @@ fn the_text_arrives_on_stdin_exactly() {
     let script = dir.script("sink", "cat > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"");
     let out = dir.path("out");
     let text = "a \"quoted\" $(touch pwned); `x` \\ line\nsecond\u{e9}\x1b[2J\n";
-    run_command(&line(&script, &[&out]), text, LONG).unwrap();
+    run_command(&line(&script, &[&out]), text, LONG, &[]).unwrap();
     wait_for(&out, text);
     assert!(!Path::new("pwned").exists());
 }
@@ -87,7 +88,7 @@ fn seventy_kilobytes_arrive_whole() {
     let script = dir.script("sink", "cat > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"");
     let out = dir.path("out");
     let text = "0123456789".repeat(7_000);
-    run_command(&line(&script, &[&out]), &text, LONG).unwrap();
+    run_command(&line(&script, &[&out]), &text, LONG, &[]).unwrap();
     wait_for(&out, &text);
 }
 
@@ -103,6 +104,7 @@ fn arguments_split_on_whitespace_and_there_is_no_shell() {
         &format!("{} {} a  $HOME *", script.display(), out.display()),
         "",
         LONG,
+        &[],
     )
     .unwrap();
     wait_for(&out, &format!("{}|a|$HOME|*|", out.display()));
@@ -113,7 +115,7 @@ fn a_missing_program_is_a_spawn_error() {
     // It forks too, so it waits its turn like the tests with a script.
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     assert!(matches!(
-        run_command("/no/such/clipboard-program", "x", LONG),
+        run_command("/no/such/clipboard-program", "x", LONG, &[]),
         Err(CommandError::Spawn { .. })
     ));
 }
@@ -121,11 +123,11 @@ fn a_missing_program_is_a_spawn_error() {
 #[test]
 fn an_empty_command_line_is_refused() {
     assert!(matches!(
-        run_command("", "x", LONG),
+        run_command("", "x", LONG, &[]),
         Err(CommandError::Empty)
     ));
     assert!(matches!(
-        run_command("  \t ", "x", LONG),
+        run_command("  \t ", "x", LONG, &[]),
         Err(CommandError::Empty)
     ));
 }
@@ -135,5 +137,21 @@ fn a_command_that_ignores_stdin_still_succeeds() {
     let dir = Dir::new("ignore");
     let script = dir.script("ignore", "exit 0");
     let text = "z".repeat(70_000);
-    run_command(&script.display().to_string(), &text, LONG).unwrap();
+    run_command(&script.display().to_string(), &text, LONG, &[]).unwrap();
+}
+
+#[test]
+fn the_environment_given_reaches_the_command_set_and_removed() {
+    let dir = Dir::new("env");
+    let script = dir.script(
+        "env",
+        "cat > /dev/null; printf '%s|%s' \"${CL_CLIP_SET-unset}\" \"${HOME-unset}\" > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"",
+    );
+    let out = dir.path("out");
+    let env = [
+        (OsString::from("CL_CLIP_SET"), Some(OsString::from("a b"))),
+        (OsString::from("HOME"), None),
+    ];
+    run_command(&line(&script, &[&out]), "x", LONG, &env).unwrap();
+    wait_for(&out, "a b|unset");
 }

@@ -233,7 +233,7 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
     match mechanism {
         Resolved::Native => {
             let path = std::env::var_os("PATH").unwrap_or_default();
-            platform::copy_native(signals(), &path, sent)
+            platform::copy_native(signals(), &path, sent, &[])
                 .map(|_| Sent {
                     bytes: sent.len(),
                     truncated: sent.len() < text.len(),
@@ -241,7 +241,7 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
                 })
                 .map_err(native_error)
         }
-        Resolved::Command(command) => platform::run_command(&command, sent, LEAK_GUARD)
+        Resolved::Command(command) => platform::run_command(&command, sent, LEAK_GUARD, &[])
             .map(|()| Sent {
                 bytes: sent.len(),
                 truncated: sent.len() < text.len(),
@@ -251,7 +251,7 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
         Resolved::Osc52Native => {
             let osc52 = osc52(sent, false).map(|_| ());
             let path = std::env::var_os("PATH").unwrap_or_default();
-            let native = platform::copy_native(signals(), &path, sent)
+            let native = platform::copy_native(signals(), &path, sent, &[])
                 .map(|_| ())
                 .map_err(native_error);
             both_ways(

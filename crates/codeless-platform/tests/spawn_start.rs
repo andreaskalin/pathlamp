@@ -4,6 +4,7 @@
 
 #![cfg(unix)]
 
+use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -79,7 +80,11 @@ fn every_argument_arrives_as_one_argument_byte_for_byte() {
         "https://e.org/a b \"q\" 'r' $(touch {p}) `touch {p}`; touch {p} | x & *?\n-x",
         p = pwned.display()
     );
-    start(&[program, "--flag".into(), String::new(), hostile.clone()]).unwrap();
+    start(
+        &[program, "--flag".into(), String::new(), hostile.clone()],
+        &[],
+    )
+    .unwrap();
     dir.finished();
     let mut want = b"--flag\0\0".to_vec();
     want.extend_from_slice(hostile.as_bytes());
@@ -93,7 +98,7 @@ fn it_returns_at_once_while_the_program_runs_on() {
     let dir = Dir::new("slow");
     let program = dir.script("sleep 1");
     let before = Instant::now();
-    start(&[program]).unwrap();
+    start(&[program], &[]).unwrap();
     assert!(
         before.elapsed() < Duration::from_millis(500),
         "waited {:?}",
@@ -108,7 +113,7 @@ fn the_program_reads_nothing_on_its_standard_input() {
     let dir = Dir::new("stdin");
     let out = dir.path("in");
     let program = dir.script(&format!("cat > '{}'", out.display()));
-    start(&[program]).unwrap();
+    start(&[program], &[]).unwrap();
     dir.finished();
     assert_eq!(read(&out), b"");
 }
@@ -118,7 +123,7 @@ fn the_program_is_in_a_process_group_of_its_own() {
     let dir = Dir::new("group");
     let out = dir.path("group");
     let program = dir.script(&format!("ps -o pgid= -p $$ > '{}'", out.display()));
-    start(&[program]).unwrap();
+    start(&[program], &[]).unwrap();
     dir.finished();
     let group = |text: &[u8]| String::from_utf8_lossy(text).trim().to_owned();
     let ours = Command::new("ps")
@@ -134,7 +139,7 @@ fn the_program_is_in_a_process_group_of_its_own() {
 fn a_program_that_cannot_be_started_is_an_error_that_names_it() {
     // It forks too, so it waits its turn like the tests with a script.
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let error = start(&["/no/such/opener".into(), "https://e.org".into()]).unwrap_err();
+    let error = start(&["/no/such/opener".into(), "https://e.org".into()], &[]).unwrap_err();
     assert!(matches!(&error, StartError::Spawn { program, .. } if program == "/no/such/opener"));
     assert!(error.to_string().contains("/no/such/opener"), "{error}");
     assert!(!error.to_string().contains("e.org"), "{error}");
@@ -142,5 +147,38 @@ fn a_program_that_cannot_be_started_is_an_error_that_names_it() {
 
 #[test]
 fn no_program_is_an_error() {
-    assert!(matches!(start(&[]), Err(StartError::Empty)));
+    assert!(matches!(start(&[], &[]), Err(StartError::Empty)));
+}
+
+#[test]
+fn the_environment_given_reaches_the_program_set_and_removed() {
+    let dir = Dir::new("env");
+    let out = dir.path("env");
+    let program = dir.script(&format!(
+        "printf '%s|%s' \"${{CL_START_SET-unset}}\" \"${{HOME-unset}}\" > '{}'",
+        out.display()
+    ));
+    let env = [
+        (OsString::from("CL_START_SET"), Some(OsString::from("a b"))),
+        (OsString::from("HOME"), None),
+    ];
+    start(&[program], &env).unwrap();
+    dir.finished();
+    assert_eq!(read(&out), b"a b|unset");
+}
+
+#[test]
+fn with_no_environment_given_the_program_gets_codeless_own() {
+    let dir = Dir::new("env-none");
+    let out = dir.path("env");
+    let program = dir.script(&format!(
+        "printf '%s' \"${{PATH-unset}}\" > '{}'",
+        out.display()
+    ));
+    start(&[program], &[]).unwrap();
+    dir.finished();
+    assert_eq!(
+        read(&out),
+        std::env::var_os("PATH").unwrap().as_encoded_bytes()
+    );
 }

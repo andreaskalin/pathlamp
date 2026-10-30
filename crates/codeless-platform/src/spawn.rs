@@ -47,7 +47,7 @@ impl std::error::Error for StartError {}
 ///
 /// A detached thread waits for the program, so that it is reaped when
 /// it ends; nothing else waits. Only a failure to start is an error.
-pub fn start(argv: &[String]) -> Result<(), StartError> {
+pub fn start(argv: &[String], _env: &[(OsString, Option<OsString>)]) -> Result<(), StartError> {
     use std::process::{Command, Stdio};
 
     let (program, arguments) = argv.split_first().ok_or(StartError::Empty)?;

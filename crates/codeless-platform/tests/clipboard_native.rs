@@ -298,7 +298,7 @@ mod on_unix {
         );
         let s = signals(Os::Unix, true, false);
         let text = "it's \"x\" $(touch pwned)\nline two\u{e9}";
-        let used = copy_native(&s, &fake_path(&dir), text).unwrap();
+        let used = copy_native(&s, &fake_path(&dir), text, &[]).unwrap();
         assert_eq!(used, XCLIP);
         wait_for(&out, text);
         wait_for(&args, "-selection|clipboard|");
@@ -308,7 +308,7 @@ mod on_unix {
     fn copy_native_with_nothing_found_names_what_it_looked_for() {
         let dir = Dir::new("none");
         let s = signals(Os::Unix, true, true);
-        match copy_native(&s, &fake_path(&dir), "x") {
+        match copy_native(&s, &fake_path(&dir), "x", &[]) {
             Err(NativeError::Missing { looked_for }) => {
                 assert_eq!(looked_for, ["wl-copy", "xclip", "xsel", "clip.exe"]);
             }
@@ -323,7 +323,7 @@ mod on_unix {
         dir.file("xclip", 0o755, "#!/no/such/interpreter\n");
         let s = signals(Os::Unix, true, false);
         assert!(matches!(
-            copy_native(&s, &fake_path(&dir), "x"),
+            copy_native(&s, &fake_path(&dir), "x", &[]),
             Err(NativeError::Spawn(_))
         ));
     }
@@ -354,10 +354,33 @@ mod on_unix {
     }
 
     #[test]
+    fn the_environment_given_reaches_the_backend_set_and_removed() {
+        let dir = Dir::new("env");
+        let out = dir.0.join("out");
+        dir.script(
+            "xclip",
+            &format!(
+                "/bin/cat > /dev/null; printf '%s|%s' \"${{CL_NAT_SET-unset}}\" \"${{HOME-unset}}\" > '{o}.tmp'; /bin/mv '{o}.tmp' '{o}'",
+                o = out.display()
+            ),
+        );
+        let s = signals(Os::Unix, true, false);
+        let env = [
+            (
+                std::ffi::OsString::from("CL_NAT_SET"),
+                Some(std::ffi::OsString::from("a b")),
+            ),
+            (std::ffi::OsString::from("HOME"), None),
+        ];
+        copy_native(&s, &fake_path(&dir), "x", &env).unwrap();
+        wait_for(&out, "a b|unset");
+    }
+
+    #[test]
     fn a_leak_guard_kills_a_program_that_outlives_it() {
         let dir = Dir::new("guard");
         let (script, pidfile) = owner(&dir);
-        spawn(&script, &[], "x", Some(Duration::from_millis(1500))).unwrap();
+        spawn(&script, &[], "x", Some(Duration::from_millis(1500)), &[]).unwrap();
         let pid = read_pid(&pidfile);
         let give_up = Instant::now() + Duration::from_secs(5);
         while alive(&pid) {
@@ -370,7 +393,7 @@ mod on_unix {
     fn without_a_guard_the_program_keeps_running_after_the_copy() {
         let dir = Dir::new("noguard");
         let (script, pidfile) = owner(&dir);
-        spawn(&script, &[], "x", None).unwrap();
+        spawn(&script, &[], "x", None, &[]).unwrap();
         let pid = read_pid(&pidfile);
         std::thread::sleep(Duration::from_millis(800));
         let still = alive(&pid);
@@ -387,7 +410,7 @@ mod on_unix {
         fs::rename(&script, dir.0.join("xclip")).unwrap();
         let s = signals(Os::Unix, true, false);
         let start = Instant::now();
-        copy_native(&s, &fake_path(&dir), "x").unwrap();
+        copy_native(&s, &fake_path(&dir), "x", &[]).unwrap();
         assert!(start.elapsed() < Duration::from_secs(2), "copy waited");
         let pid = read_pid(&pidfile);
         std::thread::sleep(Duration::from_millis(800));

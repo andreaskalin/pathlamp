@@ -69,7 +69,7 @@ fn a_program_that_runs_for_two_seconds_does_not_hold_the_call_for_500_ms() {
     let dir = Dir::new("slow");
     let script = dir.script("slow", "exec sleep 2");
     let started = Instant::now();
-    run_command(&script.display().to_string(), "x", GUARD).unwrap();
+    run_command(&script.display().to_string(), "x", GUARD, &[]).unwrap();
     assert!(started.elapsed() < PROMPT, "{:?}", started.elapsed());
 }
 
@@ -83,6 +83,7 @@ fn the_program_still_gets_the_whole_text_on_stdin() {
         &format!("{} {}", script.display(), out.display()),
         &text,
         GUARD,
+        &[],
     )
     .unwrap();
     wait_until("the program's file", || {
@@ -101,6 +102,7 @@ fn a_program_that_never_reads_stdin_is_killed_by_the_leak_guard() {
         &format!("{} {}", script.display(), pid_file.display()),
         &text,
         Duration::from_millis(300),
+        &[],
     )
     .unwrap();
     assert!(started.elapsed() < PROMPT, "{:?}", started.elapsed());
@@ -120,6 +122,7 @@ fn a_program_that_exits_at_once_leaves_no_zombie() {
         &format!("{} {}", script.display(), pid_file.display()),
         "x",
         GUARD,
+        &[],
     )
     .unwrap();
     wait_until("the program's pid", || {
@@ -136,7 +139,7 @@ fn a_missing_program_is_still_a_spawn_error_at_once() {
     // It forks too, so it waits its turn like the tests with a script.
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let started = Instant::now();
-    let result = run_command("/no/such/clipboard-program", "x", GUARD);
+    let result = run_command("/no/such/clipboard-program", "x", GUARD, &[]);
     assert!(
         matches!(result, Err(CommandError::Spawn { .. })),
         "{result:?}"
