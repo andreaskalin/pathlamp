@@ -95,7 +95,7 @@ not claimed.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask ci --features tree-sitter --target
+- [x] `cargo xtask ci --features tree-sitter --target
       x86_64-unknown-linux-musl` passes in the CI container (`cargo
       xtask ci-container linux-musl`) with `musl-tools` installed, and
       the resulting binary is static (`ldd` reports none) and parses a
@@ -153,6 +153,16 @@ not claimed.
   The fourth criterion was met on 2026-10-29 evening: `cargo xtask ci
   --features tree-sitter` green on `main` (bb30596) once the watches
   were free.
+* **The first criterion, met on 2026-10-30.** On `main` at 4146229
+  (tree-sitter-symbols in), with the inotify watches free, `cargo xtask
+  ci-container linux-musl` passed whole in 497 s (the earlier run had
+  no whole time to compare with: it failed at `test`). Its binary
+  (`x86_64-unknown-linux-musl/debug/codeless`, in the job's target
+  volume) is `static-pie`, `ldd` says `statically linked`, and
+  `codeless run sym.outline path=fixtures/code/impls.rs` gives
+  `"source":"tree-sitter"`, `impl Point` at level 1 with its methods at
+  level 2. The debug binary is 87 MB; the release size with the feature
+  is in tree-sitter-symbols' "As built" (glibc, 28.9 MB).
 * **Verified by the orchestrator:** red 3 of 3, fmt, clippy with
   default and all features, deny, `cargo xtask no-c`, xtask's tests;
   the suite green but the six file-watch targets.
