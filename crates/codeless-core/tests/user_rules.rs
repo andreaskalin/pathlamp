@@ -81,6 +81,15 @@ fn fixture(name: &str) -> String {
         .into_owned()
 }
 
+/// A `sym.rules` result without the fields of the query in effect,
+/// which a build with the `tree-sitter` feature adds (query-overrides).
+fn rule_file_only(mut result: serde_json::Value) -> serde_json::Value {
+    for field in ["query", "query_source", "grammar"] {
+        result.as_object_mut().unwrap().remove(field);
+    }
+    result
+}
+
 /// The names `sym.outline` of `path` lists.
 fn outline(session: &mut Session, path: &str) -> Vec<(String, String)> {
     let result = call(session, "sym.outline", json!({"path": path}));
@@ -165,7 +174,7 @@ fn sym_rules_gives_the_shipped_file_as_builtin() {
         .unwrap()
         .1;
     assert_eq!(
-        result,
+        rule_file_only(result),
         json!({"language": "rust", "source": "builtin", "rules": shipped})
     );
 }
@@ -177,7 +186,7 @@ fn sym_rules_gives_the_users_file_with_its_path() {
     let mut session = config.session();
     let result = call(&mut session, "sym.rules", json!({"language": "rust"}));
     assert_eq!(
-        result,
+        rule_file_only(result),
         json!({"language": "rust", "source": path.to_str().unwrap(), "rules": FUNCTIONS_ONLY})
     );
 }
