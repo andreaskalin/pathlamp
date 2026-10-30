@@ -18,18 +18,17 @@ pub(super) struct Grammar {
     pub(super) query: &'static [&'static str],
 }
 
-/// Rust's `impl` blocks as the definitions their methods nest in, of
-/// the type they implement, so that a method is one level inside
-/// them. Before the crate's query: of two patterns that tag one name,
-/// tree-sitter-tags keeps the first, and the crate's tags an `impl`'s
-/// type as a reference. Written for codeless (MIT).
+/// Rust's `impl` blocks as the definitions their methods nest in, so
+/// that a method is one level inside its block. The block is an
+/// `@definition.impl`: a class labelled by what it is, `impl Point`,
+/// and no definition of `Point` (P80). Its name is the type, which the
+/// source widens to the label; before the crate's query, because of two
+/// patterns that tag one name tree-sitter-tags keeps the first, and the
+/// crate's tags an `impl`'s type as a reference. Written for codeless
+/// (MIT).
 const RUST_IMPLS: &str = "
 (impl_item
-    type: (type_identifier) @name) @definition.class
-
-(impl_item
-    type: (generic_type
-        type: (type_identifier) @name)) @definition.class
+    type: (_) @name) @definition.impl
 ";
 
 /// The grammars, in the order of D6. TypeScript's query adds to

@@ -56,10 +56,10 @@ pub trait SymbolSource: Send + Sync {
     /// TypeScript); the scope tier ignores it.
     fn symbols(&self, path: &str, language: &str, text: &str) -> Option<Vec<Found>>;
 
-    /// Which source reads a text in `language`.
-    fn which(&self, _language: &str) -> Option<SourceName> {
-        None
-    }
+    /// The name of the source that reads a text in `language`, as
+    /// [`symbols`](Self::symbols) would; `None` for a language it does
+    /// not cover. What an index records for each file.
+    fn which(&self, language: &str) -> Option<SourceName>;
 }
 
 /// The scope tier: symbols from the highlighter's scopes, by the rule
@@ -107,6 +107,12 @@ impl SymbolSource for ScopeSource {
     /// `scopes`, this crate's version, and a hash of the rule files.
     fn id(&self) -> String {
         self.id.clone()
+    }
+
+    fn which(&self, language: &str) -> Option<SourceName> {
+        resolve_language(language)
+            .filter(|id| self.covered.contains(id))
+            .map(|_| SourceName::Scopes)
     }
 
     /// Each line goes to the highlighter without its line ending, as

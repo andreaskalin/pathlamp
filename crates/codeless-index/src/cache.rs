@@ -1,6 +1,7 @@
 //! The index on disk: one JSON file per root under `<cache>/index/`,
 //! named by a hash of the root's path. It holds the id of the source
-//! that found the symbols and, per file, its stamp and symbols. A file
+//! that found the symbols and, per file, its stamp, the name of the
+//! source that read it, and its symbols. A file
 //! that is missing, unreadable, damaged, written for another root or
 //! by another source is no cache at all: nothing here fails for what
 //! the cache holds, and deleting it only costs the next index.
@@ -16,10 +17,11 @@ use codeless_model::{Location, Symbol, SymbolKind, SymbolRole};
 use codeless_text::{Pos, Range};
 use serde::{Deserialize, Serialize};
 
-use crate::{FileEntry, Index, Stamp};
+use crate::{FileEntry, Index, SourceName, Stamp};
 
-/// The format of the file. A file of another version is no cache.
-const VERSION: u32 = 1;
+/// The format of the file. A file of another version is no cache;
+/// version 1 had no source per file.
+const VERSION: u32 = 2;
 
 #[derive(Serialize, Deserialize)]
 struct Stored<'a> {
@@ -33,6 +35,9 @@ struct Stored<'a> {
 struct StoredFile<'a> {
     mtime: i64,
     size: u64,
+    /// The source that read the file; none for a file no source covers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<SourceName>,
     symbols: Vec<StoredSymbol<'a>>,
 }
 
@@ -86,7 +91,7 @@ pub fn load(cache: &Path, root: &Path, source: &str) -> Option<Index> {
             &path,
             FileEntry {
                 stamp,
-                source: None,
+                source: file.source,
                 symbols,
             },
         );
@@ -126,6 +131,7 @@ fn stored_file(entry: &FileEntry) -> StoredFile<'_> {
     StoredFile {
         mtime: entry.stamp.mtime,
         size: entry.stamp.size,
+        source: entry.source,
         symbols: entry
             .symbols
             .iter()

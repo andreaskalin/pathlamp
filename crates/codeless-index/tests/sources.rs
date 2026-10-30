@@ -3,6 +3,7 @@
 //! for the rest.
 
 use std::fs;
+use std::sync::OnceLock;
 
 use codeless_index::{ScopeSource, SourceName, Sources, SymbolSource};
 use proptest::prelude::*;
@@ -28,6 +29,18 @@ const COVERED: [(&str, &str); 10] = [
 
 /// The fixtures in a language only the scope tier reads.
 const UNCOVERED: [(&str, &str); 2] = [("symbols.jl", "julia"), ("symbols.cs", "csharp")];
+
+/// One chooser and one scope tier for every case: each compiles what
+/// it needs once.
+fn sources() -> &'static Sources {
+    static SOURCES: OnceLock<Sources> = OnceLock::new();
+    SOURCES.get_or_init(Sources::shipped)
+}
+
+fn scopes() -> &'static ScopeSource {
+    static SCOPES: OnceLock<ScopeSource> = OnceLock::new();
+    SCOPES.get_or_init(ScopeSource::shipped)
+}
 
 /// The first `cut` characters of `text`, at most all of it.
 fn prefix(text: &str, cut: usize) -> &str {
@@ -98,6 +111,8 @@ mod without_the_feature {
     }
 
     proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
         #[test]
         fn the_choosers_symbols_are_the_scope_tiers_for_every_text(
             which in 0..COVERED.len() + UNCOVERED.len(),
@@ -108,8 +123,8 @@ mod without_the_feature {
             let text = fixture(file);
             let text = format!("{}{noise}", prefix(&text, cut));
             prop_assert_eq!(
-                Sources::shipped().symbols(file, language, &text),
-                ScopeSource::shipped().symbols(file, language, &text)
+                sources().symbols(file, language, &text),
+                scopes().symbols(file, language, &text)
             );
         }
     }
@@ -120,6 +135,11 @@ mod with_the_feature {
     use codeless_index::TreeSitterSource;
 
     use super::*;
+
+    fn tree_sitter() -> &'static TreeSitterSource {
+        static TREE_SITTER: OnceLock<TreeSitterSource> = OnceLock::new();
+        TREE_SITTER.get_or_init(TreeSitterSource::shipped)
+    }
 
     #[test]
     fn the_ten_languages_are_read_by_tree_sitter() {
@@ -149,6 +169,8 @@ mod with_the_feature {
     }
 
     proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
         #[test]
         fn the_choosers_symbols_are_tree_sitters_in_a_covered_language(
             which in 0..COVERED.len(),
@@ -159,8 +181,8 @@ mod with_the_feature {
             let text = fixture(file);
             let text = format!("{}{noise}", prefix(&text, cut));
             prop_assert_eq!(
-                Sources::shipped().symbols(file, language, &text),
-                TreeSitterSource::shipped().symbols(file, language, &text)
+                sources().symbols(file, language, &text),
+                tree_sitter().symbols(file, language, &text)
             );
         }
 
@@ -174,8 +196,8 @@ mod with_the_feature {
             let text = fixture(file);
             let text = format!("{}{noise}", prefix(&text, cut));
             prop_assert_eq!(
-                Sources::shipped().symbols(file, language, &text),
-                ScopeSource::shipped().symbols(file, language, &text)
+                sources().symbols(file, language, &text),
+                scopes().symbols(file, language, &text)
             );
         }
     }

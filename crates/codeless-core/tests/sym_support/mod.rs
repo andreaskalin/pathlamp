@@ -11,7 +11,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime};
 
 use codeless_core::Session;
-use codeless_index::{Found, ScopeSource, SymbolSource};
+use codeless_index::{Found, SourceName, Sources, SymbolSource};
 use serde_json::{Value, json};
 
 /// The modification time, in seconds since the epoch, that
@@ -228,10 +228,10 @@ pub fn found(root: &Path, result: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The scope tier, counting the texts it is asked for and holding
-/// each until the gate is open.
+/// The build's symbol source, counting the texts it is asked for and
+/// holding each until the gate is open.
 pub struct Instrumented {
-    inner: ScopeSource,
+    inner: Sources,
     extracted: AtomicUsize,
     open: Mutex<bool>,
     opened: Condvar,
@@ -255,7 +255,7 @@ impl Instrumented {
 
     fn new(open: bool) -> Arc<Instrumented> {
         Arc::new(Instrumented {
-            inner: ScopeSource::shipped(),
+            inner: Sources::shipped(),
             extracted: AtomicUsize::new(0),
             open: Mutex::new(open),
             opened: Condvar::new(),
@@ -306,5 +306,9 @@ impl SymbolSource for Instrumented {
         }
         drop(open);
         self.inner.symbols(path, language, text)
+    }
+
+    fn which(&self, language: &str) -> Option<SourceName> {
+        self.inner.which(language)
     }
 }

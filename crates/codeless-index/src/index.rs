@@ -39,6 +39,8 @@ impl Stamp {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {
     pub stamp: Stamp,
+    /// The source that read the file; `None` for a file in a language
+    /// no source covers, which has no symbols.
     pub source: Option<SourceName>,
     /// The file's definitions and references, in source order.
     pub symbols: Vec<Symbol>,

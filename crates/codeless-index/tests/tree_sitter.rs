@@ -205,7 +205,7 @@ fn an_impl_block_is_located_at_impl_and_is_no_definition_of_its_type() {
     assert_eq!(points.len(), 1, "the struct alone: {points:?}");
     assert!(text[..points[0].location.pos.offset].ends_with("struct "));
     let display = find(&symbols, "impl Display for Point");
-    let at = text.find("impl Display").unwrap();
+    let at = text.find("\nimpl Display").unwrap() + 1;
     assert_eq!(display.location.pos.offset, at);
     let extent = display.extent.unwrap();
     assert_eq!(extent.start.offset, at);
