@@ -217,18 +217,6 @@ then mathematics, then images, then the rest.
   the state directory, per project. To decide: per project or one
   file for all, as less does; which prompt kinds are kept (search,
   filter, go-to); and the cap. Related to "Resume where I was" above.
-* **Say when a file cannot be watched.** On 2026-10-28 a viewer
-  started while the system's inotify watches were used up (another
-  program held 440 000 of 524 288) and never reloaded its file
-  (Andreas). `Watch::sync` (`crates/codeless-core/src/watch.rs`)
-  drops the error of `Watcher::watch` silently; it tries again after
-  each dispatch, so a key press after the watches are free starts the
-  watch, but nothing tells the reader. Wanted: a status message (or a
-  mark in the status line) while a shown file is not watched, naming
-  the reason (`inotify watch limit reached`), and the same in
-  `doc.info`. A failed `Watcher::new` (instance limit) gives up the
-  poster for good today: it should be retried too. Small; a bug fix
-  in nav or core.
 * **Follow mode** as `less +F`: a reader on the last line of a growing
   document (a pipe still being written, a log) follows its end.
   Waits until asked for; stdin-streaming (markdown 5) keeps the
@@ -263,10 +251,6 @@ From an external review (Codex, 2026-10-06).
   `io::ErrorKind` to command errors in five places. A helper taking the
   namespace's not-found and unreadable kinds would replace them. A
   haiku-sized cleanup, for any story that next touches those files.
-* **`doc.text path=<results id>`** reads from disk and answers 1001,
-  while `doc.blocks path=` takes a document id (found by search 2's
-  results-document, 2026-10-18). A small fix: resolve an open
-  document's id before the disk.
 * **`job.wait` asks less often.** Since 2026-10-19 (job-wait-status)
   a waiting `job.wait` asks `job.status` again at every `STOP_CHECK`
   slice, 50 ms, so about 20 cheap dispatches a second per waiter while
@@ -282,35 +266,7 @@ From an external review (Codex, 2026-10-06).
   (P67). Today `rust-toolchain.toml` and `rust-version = "1.88"`;
   raise both to the current stable, fix new clippy lints, and note
   the MSRV in `docs/releasing.md`. Before publishing; a cleanup story.
-* **A flaky file-finder test.** `a_refused_accept_keeps_its_message_while_the_walk_makes_no_progress`
-  (`crates/codeless-tui/tests/file_finder.rs`) failed 7 of 10 runs on
-  `main` pinned to one CPU (2026-10-29; once in ten whole-suite stress
-  runs). Either the test's "quiet turn" misses an event the walk
-  publishes between `screen` and its check, or the message is lost
-  when the walk finishes: find out which, then fix the test or the
-  code. A bug story.
 * **The hooks' event list can drift.** `codeless_ext::hooks::PUBLISHED`
   lists the events published today by hand (ext 1 hooks); a test that
   compares it with what the code publishes would catch a new event
   that warns by mistake.
-* **A flaky alternate-screen test file.** On 2026-10-30 all five
-  viewer tests of `crates/codeless/tests/alternate_screen.rs` timed out
-  in one `cargo xtask ci` run on first-hook-socket's branch, the screen
-  showing `rows.txt` open and empty; three reruns passed. Every test
-  writes the same `CARGO_TARGET_TMPDIR/alternate-screen/rows.txt`
-  (`document()`), so one test's `fs::write` can truncate the file
-  another is opening. A file per test fixes it. A bug story, small.
-* **`view.info` without a cursor after `g / f enter`.** On 2026-10-30 `mouse_select_robust`'s property test
-  (`crates/codeless-tui/tests/mouse_select_robust.rs`) failed on `main`
-  and on tree-sitter-symbols' branch alike: `cursor()` in
-  `tests/mouse_common/mod.rs` unwraps a `view.info` result with no
-  `cursor`. proptest shrank it to `g`, `/`, `f`, `enter` (seed
-  `cc 17454a25c9f16e7b75098feb4f738e96ef6b9cf45ad6a88947c12cdf50332e6f`;
-  add it to the test's `.proptest-regressions` file). A `cargo
-  xtask ci` run on `main` the same day saved a third case that shrinks
-  to `ops = []` (seed
-  `cc bfcfe95879b356837f41d41f783011cc083dddb05d4627882d62cc9413973ae6`):
-  the first `cursor()` itself can fail, so it may be timing (the
-  document not yet shown) rather than a key. Find which view
-  `view.info` describes then, and whether the test or the command is
-  wrong. A bug story.

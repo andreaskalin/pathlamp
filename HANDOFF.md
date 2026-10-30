@@ -248,7 +248,11 @@ unreachable or equivalent). A `user_foreground` SIGINT race between
 parallel tests (nested signal guards) gave ext 1
 **foreground-test-race** (merged, ticked). **Both milestones' stories
 are all in; each waits only for its demo with Andreas** (ext 1: 36
-pts, code 5: 19 pts). Nothing runs. **For Andreas:** ext 1's demo; three tree-sitter-symbols points
+pts, code 5: 19 pts). Andreas: bugs are not backlog items, they are
+fixed before 0.3; the five bugs in the backlog became release 2
+stories (8 pts: watch-failure-shown, doc-text-results-id,
+file-finder-flaky, alternate-screen-flaky, view-info-cursor), next to
+dispatch. Nothing runs; the machine is shut down for the night. **For Andreas:** ext 1's demo; three tree-sitter-symbols points
 to know (27 milestone 2 outline tests ignored in the feature build,
 four adapted; with the feature a user rule file no longer shapes a
 covered language's outline until query-overrides; release binary
