@@ -342,4 +342,55 @@ mod tests {
         .unwrap();
         assert_eq!(tags(&config, "fn skipped() {}\n"), Some(Vec::new()));
     }
+
+    fn found(kind: SymbolKind, role: SymbolRole, extent: Range<usize>) -> Found {
+        Found {
+            name: "x".to_owned(),
+            kind,
+            role,
+            range: extent.clone(),
+            extent: Some(extent),
+        }
+    }
+
+    fn kinds(found: &[Found]) -> Vec<SymbolKind> {
+        found.iter().map(|f| f.kind).collect()
+    }
+
+    use SymbolKind::{Class, Function, Method};
+    use SymbolRole::{Definition, Reference};
+
+    /// Only a function definition turns into a method.
+    #[test]
+    fn a_class_in_a_class_and_a_reference_in_a_class_stay_what_they_are() {
+        let mut all = [
+            found(Class, Definition, 0..100),
+            found(Class, Definition, 10..50),
+            found(Function, Reference, 60..70),
+            found(Function, Definition, 80..90),
+        ];
+        methods(&mut all);
+        assert_eq!(kinds(&all), [Class, Class, Function, Method]);
+    }
+
+    /// A function in a function in a class is a function: the class
+    /// to look at is the innermost, the smallest around it.
+    #[test]
+    fn the_innermost_enclosing_definition_decides() {
+        let mut all = [
+            // By the sum of its ends the class is the smaller...
+            found(Class, Definition, 10..100),
+            found(Function, Definition, 60..90),
+            found(Function, Definition, 70..80),
+            // ...by the quotient of its ends the two are alike.
+            found(Class, Definition, 200..210),
+            found(Function, Definition, 201..206),
+            found(Function, Definition, 202..204),
+        ];
+        methods(&mut all);
+        assert_eq!(
+            kinds(&all),
+            [Class, Method, Function, Class, Method, Function]
+        );
+    }
 }

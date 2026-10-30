@@ -165,6 +165,31 @@ mod with_the_feature {
         assert_eq!(python.origin, None);
     }
 
+    /// The last query of a language is the one in effect, and the
+    /// queries of other languages stay.
+    #[test]
+    fn a_second_query_for_a_language_replaces_the_first() {
+        let structs = "(struct_item name: (type_identifier) @name) @definition.class";
+        let python = "(function_definition name: (identifier) @name) @definition.function";
+        let both = chosen(&[query("rust", structs), query("rust", FUNCTIONS)]).0;
+        let last = chosen(&[query("rust", FUNCTIONS)]).0;
+        assert_eq!(both.id(), last.id());
+        assert_eq!(
+            names(both.symbols("a.rs", "rust", RUST)),
+            ["norm", "main"],
+            "the last one is in effect"
+        );
+        let with_python = chosen(&[
+            query("python", python),
+            query("rust", structs),
+            query("rust", FUNCTIONS),
+        ])
+        .0;
+        let python_and_last = chosen(&[query("python", python), query("rust", FUNCTIONS)]).0;
+        assert_eq!(with_python.id(), python_and_last.id());
+        assert_ne!(with_python.id(), last.id(), "the python query stays");
+    }
+
     #[test]
     fn a_refused_query_is_not_the_query_in_effect() {
         let (sources, _) = chosen(&[query("rust", "(function_item @definition.function")]);
