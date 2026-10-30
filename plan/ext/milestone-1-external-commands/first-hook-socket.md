@@ -39,13 +39,13 @@ first file on.
 
 ## Acceptance criteria
 
-- [ ] A viewer started on a file with a `doc.opened` hook (a script
+- [x] A viewer started on a file with a `doc.opened` hook (a script
       that writes its environment to a file) gives that first run
       `CODELESS_SOCKET` and `CODELESS_SESSION`, equal to what
       `session.info` reports; black box, through the real binary in
       the PTY harness or as the existing hooks tests start it.
-- [ ] The same with several files on the command line.
-- [ ] A file that cannot be opened, and `-F` on a pipe that fits,
+- [x] The same with several files on the command line.
+- [x] A file that cannot be opened, and `-F` on a pipe that fits,
       leave no socket file in the runtime directory; `--no-socket`
       still runs the hook, without the variables.
 
