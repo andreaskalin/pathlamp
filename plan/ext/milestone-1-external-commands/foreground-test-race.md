@@ -36,6 +36,33 @@ so that one test's restored signal handling cannot kill another's.
       found) cannot run at the same time; 50 runs of the binary
       pinned to one CPU pass.
 
+## As built
+
+* **Cause confirmed** by reading `ignore_interrupts`
+  (`codeless-platform/src/signals.rs`): each guard saves the current
+  `SIGINT`/`SIGQUIT` action and puts it back on drop. Two guards alive
+  at once in one process nest wrongly: the first saves the default,
+  the second saves "ignored"; when the first drops it restores the
+  default while the second program is still running, and its
+  `kill -INT $PPID` ends the test binary. Test isolation only, as the
+  story says; the platform's own `tests/foreground.rs` already takes a
+  `SIGNALS` lock for the same reason.
+* **Race shown before the fix:** not with the default thread count
+  under `taskset -c 0` (one test thread: 0 of 100 runs failed), but
+  with `--test-threads=16` under `taskset -c 0`, each run in its own
+  session: 12 of 50 runs killed. No deterministic test is possible
+  (it is a timing race between tests), so there is no `red:` commit;
+  the fix is an ordinary commit.
+* **Fix:** a `static FOREGROUND: Mutex<()>` in
+  `crates/codeless-core/tests/user_foreground.rs`, whose guard the
+  `Config` fixture holds for its lifetime (poisoning ignored), so every
+  test of the file takes its turn. Other test binaries checked (grep
+  for `kill -INT`, `kill -QUIT`, `run_fg`, `Handover`, `ignore_interrupts`):
+  only `codeless-platform/tests/foreground.rs`, which is locked
+  already; `codeless-ext` only declares the mode.
+* **After the fix:** 50 of 50 runs pass pinned to one CPU with the
+  default thread count, and 50 of 50 with `--test-threads=16`.
+
 ## Execution notes
 
 * **Crates:** codeless-core (tests only).
