@@ -23,7 +23,7 @@ mod tree_sitter;
 pub use index::{FileEntry, Index, Match, Stamp};
 pub use rank::rank;
 pub use source::{Found, ScopeSource, SymbolSource, SymbolSpan, located};
-pub use sources::{SourceName, Sources};
+pub use sources::{QueryInfo, QueryIssue, READS_QUERIES, SourceName, Sources, UserQuery};
 #[cfg(feature = "tree-sitter")]
 pub use tree_sitter::TreeSitterSource;
 

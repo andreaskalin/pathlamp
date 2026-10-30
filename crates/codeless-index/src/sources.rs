@@ -31,6 +31,39 @@ impl SourceName {
     }
 }
 
+/// Whether this build reads users' tag queries: whether it has the
+/// `tree-sitter` feature. Where it does not, a query file is not read
+/// and nothing is reported about it.
+pub const READS_QUERIES: bool = cfg!(feature = "tree-sitter");
+
+/// A tags query of the user's own for a language, as text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserQuery {
+    /// The language id.
+    pub language: String,
+    /// The file it was read from, as shown to the user.
+    pub path: String,
+    pub text: String,
+}
+
+/// Why a user's query is not in effect; the bundled one stays.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueryIssue {
+    pub language: String,
+    pub path: String,
+    pub reason: String,
+}
+
+/// The query in effect for a language.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueryInfo {
+    pub text: String,
+    /// The user's file; `None` for the bundled query.
+    pub origin: Option<String>,
+    /// The grammar crate and its version: `tree-sitter-rust 0.24.2`.
+    pub grammar: String,
+}
+
 /// The symbol source of a build: the one source that answers for each
 /// language. Its heavy parts (the syntax set, the compiled queries)
 /// are loaded when the first text that needs them is put to it.
@@ -49,6 +82,24 @@ impl Sources {
 
     /// The chooser whose scope tier reads by `rules`.
     pub fn new(rules: RuleSet) -> Self {
+        Self::build(rules)
+    }
+
+    /// The chooser with the user's `queries` over the bundled ones, and
+    /// what was wrong with those not taken.
+    pub fn with_queries(rules: RuleSet, queries: &[UserQuery]) -> (Self, Vec<QueryIssue>) {
+        let _ = (rules, queries);
+        unimplemented!("query-overrides")
+    }
+
+    /// The query in effect for `language`; `None` where the build has no
+    /// grammar for it.
+    pub fn query(&self, language: &str) -> Option<QueryInfo> {
+        let _ = language;
+        unimplemented!("query-overrides")
+    }
+
+    fn build(rules: RuleSet) -> Self {
         let scopes = ScopeSource::with_rules(rules);
         #[cfg(feature = "tree-sitter")]
         {
