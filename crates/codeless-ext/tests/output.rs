@@ -161,3 +161,19 @@ fn a_foreground_command_s_output_is_ignored_whatever_is_declared() {
         assert_eq!(handling(Mode::Filter, stdout), stdout);
     }
 }
+
+#[test]
+fn a_line_of_exactly_the_request_limit_is_accepted_and_one_byte_more_is_not() {
+    let prefix = "nav.goto path=";
+    let exact = format!("{prefix}{}", "a".repeat(MAX_REQUEST_LINE - prefix.len()));
+    assert_eq!(exact.len(), MAX_REQUEST_LINE);
+    let over = format!("{exact}a");
+    let parsed = parsed(&format!("{exact}\n{over}\n"));
+    assert_eq!(parsed.len(), 2);
+    assert!(
+        matches!(parsed[0].1, Parsed::Command { .. }),
+        "{:?}",
+        parsed[0].1
+    );
+    assert!(why(&parsed[1].1).contains("bytes"), "{:?}", parsed[1].1);
+}

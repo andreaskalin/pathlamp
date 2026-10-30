@@ -234,3 +234,43 @@ fn a_timeout_on_an_async_command_is_accepted_and_none_is_too() {
     assert_eq!(parsed.issues, []);
     assert_eq!(parsed.commands.len(), 3);
 }
+
+#[test]
+fn a_description_names_the_mode_as_the_configuration_writes_it() {
+    for mode in ["async", "filter", "foreground"] {
+        let timeout = if mode == "filter" {
+            "timeout = \"1s\"\n"
+        } else {
+            ""
+        };
+        let parsed = parse(&format!(
+            "[commands.a]\nrun = \"a\"\nmode = \"{mode}\"\n{timeout}"
+        ));
+        assert_eq!(parsed.issues, [], "{mode}");
+        assert!(
+            parsed.commands[0]
+                .description()
+                .contains(&format!("in mode `{mode}`")),
+            "{mode}: {}",
+            parsed.commands[0].description()
+        );
+    }
+}
+
+#[test]
+fn a_value_outside_the_choices_gets_a_message_listing_them_quoted() {
+    let parsed = parse(
+        "[commands.a]\nrun = \"a\"\nmode = \"sync\"\n\
+         [commands.b]\nrun = \"b\"\nstdin = \"x\"\n\
+         [commands.c]\nrun = \"c\"\nstdout = \"screen\"\n",
+    );
+    let messages: Vec<&str> = parsed.issues.iter().map(|i| i.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "`commands.a.mode` must be one of \"async\", \"filter\", \"foreground\"",
+            "`commands.b.stdin` must be one of \"selection\", \"document\", \"none\"",
+            "`commands.c.stdout` must be one of \"commands\", \"status\", \"ignore\"",
+        ]
+    );
+}

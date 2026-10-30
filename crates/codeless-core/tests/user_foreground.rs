@@ -218,3 +218,57 @@ fn a_missing_foreground_program_is_1004_at_once_and_the_terminal_is_not_given_aw
     assert_eq!(error.kind(), "user.program_missing");
     assert!(log.lock().unwrap().is_empty());
 }
+
+#[test]
+fn a_foreground_program_that_is_there_but_cannot_start_is_1004_naming_the_program_as_written() {
+    let config = Config::new("unstartable");
+    let path = config.path("broken");
+    fs::write(&path, "#!/codeless-no-such-interpreter\n").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let written = path.display().to_string();
+    let mut session = config.session(&format!("{written} --flag"), NO_TERMINAL);
+    let log = logging_handover(&mut session);
+    let error = session.dispatch("user.fg", json!({})).unwrap_err();
+    assert_eq!(error.code(), 1004);
+    assert_eq!(error.kind(), "user.program_missing");
+    assert_eq!(error.data("program"), Some(&json!(written)));
+    assert_eq!(*log.lock().unwrap(), ["leave", "enter"]);
+}
+
+/// Set in the copy of this test run without a controlling terminal.
+const WITHOUT_TERMINAL: &str = "CODELESS_TEST_WITHOUT_TERMINAL";
+
+#[test]
+fn under_a_handover_a_program_with_no_stdin_declared_reads_the_terminal_not_codelesss_stdin() {
+    const NAME: &str =
+        "under_a_handover_a_program_with_no_stdin_declared_reads_the_terminal_not_codelesss_stdin";
+    if std::env::var_os(WITHOUT_TERMINAL).is_none() {
+        // Run again with no controlling terminal (as the `term.suspend`
+        // test does with `setsid`), where the terminal cannot be opened:
+        // were codeless's own stdin (here, null) used instead, the
+        // program would start.
+        let output = std::process::Command::new("setsid")
+            .arg("-w")
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
+            .env(WITHOUT_TERMINAL, "1")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && text.contains("1 passed"),
+            "{text}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+    let config = Config::new("terminal-stdin");
+    let program = config.program("p", "exit 0");
+    let mut session = config.session(&program, "");
+    let log = logging_handover(&mut session);
+    let error = session.dispatch("user.fg", json!({})).unwrap_err();
+    assert_eq!(error.code(), 1004, "{error:?}");
+    assert_eq!(error.kind(), "user.program_missing");
+    assert_eq!(*log.lock().unwrap(), ["leave", "enter"]);
+}

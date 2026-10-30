@@ -624,3 +624,25 @@ fn a_filter_without_a_timeout_or_with_a_bad_one_is_an_issue_and_not_registered()
     assert!(issues.iter().all(|i| i.file == file));
     assert_eq!(user_methods(&mut session), ["user.fine"]);
 }
+
+#[test]
+fn a_program_that_is_there_but_cannot_start_is_1004_naming_the_program_as_written() {
+    let config = Config::new("unstartable");
+    // Executable, but its interpreter is not there: found, then not started.
+    let path = config.path("bin/broken");
+    config.write("bin/broken", "#!/codeless-no-such-interpreter\n");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    config.write(
+        "config.toml",
+        &format!("[commands.broken]\nrun = \"{} --flag\"\n", path.display()),
+    );
+    let mut session = config.session();
+    let error = session.dispatch("user.broken", json!({})).unwrap_err();
+    assert_eq!(error.code(), 1004);
+    assert_eq!(error.kind(), "user.program_missing");
+    assert_eq!(
+        error.data("program"),
+        Some(&json!(path.display().to_string()))
+    );
+    assert_eq!(call(&mut session, "job.list")["jobs"], json!([]));
+}

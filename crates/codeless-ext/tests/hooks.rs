@@ -261,3 +261,27 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn an_event_name_is_dotted_lower_case_words_and_the_edges_are_not_one() {
+    // Unknown but well formed: kept, with a warning.
+    for name in ["a.b", "a.b.c", "x_1.y2", "no.such_event.at3"] {
+        let parsed = hooks::parse(&format!("[hooks.\"{name}\"]\nrun = \"x\"\n"));
+        assert_eq!(parsed.commands.len(), 1, "{name}");
+        assert_eq!(parsed.issues.len(), 1, "{name}");
+        assert!(parsed.issues[0].message.starts_with("warning:"), "{name}");
+    }
+    // Not an event name: an error, not loaded.
+    for name in [
+        "a", "a.", ".a", "a..b", "a.b.", "A.b", "a.B", "a.1b", "_a.b", "a.b-c", "a.b c", "a.é",
+    ] {
+        let parsed = hooks::parse(&format!("[hooks.\"{name}\"]\nrun = \"x\"\n"));
+        assert_eq!(parsed.commands, [], "{name}");
+        assert_eq!(parsed.issues.len(), 1, "{name}");
+        assert!(
+            !parsed.issues[0].message.starts_with("warning:"),
+            "{name}: {}",
+            parsed.issues[0].message
+        );
+    }
+}
