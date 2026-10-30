@@ -82,38 +82,44 @@ impl Sources {
 
     /// The chooser whose scope tier reads by `rules`.
     pub fn new(rules: RuleSet) -> Self {
-        Self::build(rules)
+        Self::with_queries(rules, &[]).0
     }
 
     /// The chooser with the user's `queries` over the bundled ones, and
-    /// what was wrong with those not taken.
+    /// what was wrong with those not taken. Without the `tree-sitter`
+    /// feature no query is read and there is nothing to report.
     pub fn with_queries(rules: RuleSet, queries: &[UserQuery]) -> (Self, Vec<QueryIssue>) {
-        let _ = (rules, queries);
-        unimplemented!("query-overrides")
+        let scopes = ScopeSource::with_rules(rules);
+        #[cfg(feature = "tree-sitter")]
+        {
+            let (tree_sitter, issues) = TreeSitterSource::with_queries(queries);
+            let sources = Sources {
+                id: format!("{}+{}", tree_sitter.id(), scopes.id()),
+                scopes,
+                tree_sitter,
+            };
+            (sources, issues)
+        }
+        #[cfg(not(feature = "tree-sitter"))]
+        {
+            let _ = queries;
+            let sources = Sources {
+                id: scopes.id(),
+                scopes,
+            };
+            (sources, Vec::new())
+        }
     }
 
     /// The query in effect for `language`; `None` where the build has no
     /// grammar for it.
     pub fn query(&self, language: &str) -> Option<QueryInfo> {
-        let _ = language;
-        unimplemented!("query-overrides")
-    }
-
-    fn build(rules: RuleSet) -> Self {
-        let scopes = ScopeSource::with_rules(rules);
         #[cfg(feature = "tree-sitter")]
-        {
-            let tree_sitter = TreeSitterSource::shipped();
-            Sources {
-                id: format!("{}+{}", tree_sitter.id(), scopes.id()),
-                scopes,
-                tree_sitter,
-            }
-        }
+        return self.tree_sitter.query(language);
         #[cfg(not(feature = "tree-sitter"))]
-        Sources {
-            id: scopes.id(),
-            scopes,
+        {
+            let _ = language;
+            None
         }
     }
 }

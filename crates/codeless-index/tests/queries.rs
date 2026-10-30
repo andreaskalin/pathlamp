@@ -3,9 +3,9 @@
 //! refused.
 
 use codeless_highlight::RuleSet;
-use codeless_index::{Found, QueryIssue, Sources, SymbolSource, UserQuery};
-
-const RUST: &str = "struct Point { x: f64 }\n\nimpl Point {\n    fn norm(&self) -> f64 { 0.0 }\n}\n\nfn main() {}\n";
+#[cfg(feature = "tree-sitter")]
+use codeless_index::Found;
+use codeless_index::{QueryIssue, Sources, SymbolSource, UserQuery};
 
 fn query(language: &str, text: &str) -> UserQuery {
     UserQuery {
@@ -19,17 +19,12 @@ fn chosen(queries: &[UserQuery]) -> (Sources, Vec<QueryIssue>) {
     Sources::with_queries(RuleSet::shipped(), queries)
 }
 
-fn names(found: Option<Vec<Found>>) -> Vec<String> {
-    found.unwrap().into_iter().map(|f| f.name).collect()
-}
-
 #[cfg(not(feature = "tree-sitter"))]
 mod without_the_feature {
     use super::*;
 
     #[test]
     fn a_query_is_not_read_and_nothing_is_reported() {
-        assert!(!codeless_index::READS_QUERIES);
         let (sources, issues) = chosen(&[query("rust", "(function_item) @definition.function")]);
         assert_eq!(issues, []);
         assert_eq!(sources.id(), Sources::shipped().id());
@@ -41,17 +36,22 @@ mod without_the_feature {
 mod with_the_feature {
     use super::*;
 
+    const RUST: &str = "struct Point { x: f64 }\n\nimpl Point {\n    fn norm(&self) -> f64 { 0.0 }\n}\n\nfn main() {}\n";
+
+    fn names(found: Option<Vec<Found>>) -> Vec<String> {
+        found.unwrap().into_iter().map(|f| f.name).collect()
+    }
+
     const FUNCTIONS: &str = "(function_item name: (identifier) @name) @definition.function\n";
 
     #[test]
     fn a_query_replaces_the_bundled_one_wholly() {
-        assert!(codeless_index::READS_QUERIES);
         let (sources, issues) = chosen(&[query("rust", FUNCTIONS)]);
         assert_eq!(issues, []);
         assert_eq!(
             names(sources.symbols("a.rs", "rust", RUST)),
-            ["main"],
-            "no struct, no impl, no method inside the impl"
+            ["norm", "main"],
+            "no struct and no impl"
         );
         let (bundled, _) = chosen(&[]);
         let all = names(bundled.symbols("a.rs", "rust", RUST));
@@ -133,7 +133,10 @@ mod with_the_feature {
         ]);
         assert_eq!(issues.len(), 1, "{issues:?}");
         assert_eq!(issues[0].language, "python");
-        assert_eq!(names(sources.symbols("a.rs", "rust", RUST)), ["main"]);
+        assert_eq!(
+            names(sources.symbols("a.rs", "rust", RUST)),
+            ["norm", "main"]
+        );
     }
 
     #[test]

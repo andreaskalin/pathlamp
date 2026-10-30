@@ -14,8 +14,8 @@ use std::sync::OnceLock;
 use codeless_model::{SymbolKind, SymbolRole};
 use tree_sitter_tags::{TagsConfiguration, TagsContext};
 
-use crate::SourceName;
 use crate::source::{Found, SymbolSource};
+use crate::{QueryInfo, QueryIssue, SourceName, UserQuery};
 use registry::GRAMMARS;
 
 /// Symbols from tree-sitter's tags, in the languages of the registry.
@@ -24,26 +24,115 @@ pub struct TreeSitterSource {
     /// when the first text of its language is put to the source; `None`
     /// for a query the crate rejects.
     configs: Vec<OnceLock<Option<TagsConfiguration>>>,
+    /// The user's query in effect for each grammar: its file and text.
+    overrides: Vec<Option<(String, String)>>,
     id: String,
 }
 
 impl TreeSitterSource {
     /// The source over the shipped queries.
     pub fn shipped() -> Self {
-        let parts = GRAMMARS.iter().flat_map(|grammar| {
-            [grammar.crate_name, grammar.version]
-                .into_iter()
-                .chain(grammar.query.iter().copied())
-                .map(str::as_bytes)
-        });
-        TreeSitterSource {
-            configs: GRAMMARS.iter().map(|_| OnceLock::new()).collect(),
-            id: format!(
-                "tree-sitter/{}/{:016x}",
-                env!("CARGO_PKG_VERSION"),
-                crate::hash(parts)
-            ),
+        Self::with_queries(&[]).0
+    }
+
+    /// The source over the shipped queries, with the user's `queries`
+    /// in place of the shipped query of their language. A query is
+    /// taken only if it compiles with every grammar of its language
+    /// and captures nothing outside the vocabulary; otherwise it is an
+    /// issue, and the shipped query stays.
+    pub fn with_queries(queries: &[UserQuery]) -> (Self, Vec<QueryIssue>) {
+        let mut issues = Vec::new();
+        let mut configs: Vec<OnceLock<Option<TagsConfiguration>>> =
+            GRAMMARS.iter().map(|_| OnceLock::new()).collect();
+        let mut overrides: Vec<Option<(String, String)>> = vec![None; GRAMMARS.len()];
+        let mut taken: Vec<&UserQuery> = Vec::new();
+        for query in queries {
+            let issue = |reason: String| QueryIssue {
+                language: query.language.clone(),
+                path: query.path.clone(),
+                reason,
+            };
+            let grammars: Vec<usize> = (0..GRAMMARS.len())
+                .filter(|&i| GRAMMARS[i].language == query.language)
+                .collect();
+            if grammars.is_empty() {
+                issues.push(issue(format!(
+                    "no tree-sitter grammar for `{}`: the file is ignored",
+                    query.language
+                )));
+                continue;
+            }
+            let compiled: Result<Vec<TagsConfiguration>, String> = grammars
+                .iter()
+                .map(|&i| {
+                    let config =
+                        TagsConfiguration::new(GRAMMARS[i].grammar.into(), &query.text, "")
+                            .map_err(|e| format!("does not compile: {e}"))?;
+                    if !config.query.capture_names().contains(&"name") {
+                        return Err("captures no `@name`".to_owned());
+                    }
+                    match outside_the_vocabulary(&config) {
+                        Some(capture) => Err(format!(
+                            "captures `@{capture}`, which is not a kind codeless knows"
+                        )),
+                        None => Ok(config),
+                    }
+                })
+                .collect();
+            match compiled {
+                Ok(compiled) => {
+                    for (i, config) in grammars.into_iter().zip(compiled) {
+                        configs[i] = OnceLock::from(Some(config));
+                        overrides[i] = Some((query.path.clone(), query.text.clone()));
+                    }
+                    taken.retain(|earlier| earlier.language != query.language);
+                    taken.push(query);
+                }
+                Err(reason) => issues.push(issue(format!("{reason}: the bundled query stays"))),
+            }
         }
+        let parts = GRAMMARS
+            .iter()
+            .flat_map(|grammar| {
+                [grammar.crate_name, grammar.version]
+                    .into_iter()
+                    .chain(grammar.query.iter().copied())
+                    .map(str::as_bytes)
+            })
+            .chain(
+                taken
+                    .iter()
+                    .flat_map(|q| [q.language.as_bytes(), q.text.as_bytes()]),
+            );
+        let id = format!(
+            "tree-sitter/{}/{:016x}",
+            env!("CARGO_PKG_VERSION"),
+            crate::hash(parts)
+        );
+        (
+            TreeSitterSource {
+                configs,
+                overrides,
+                id,
+            },
+            issues,
+        )
+    }
+
+    /// The query in effect for `language`: its text, where it came
+    /// from and the grammar it is for.
+    pub fn query(&self, language: &str) -> Option<QueryInfo> {
+        let i = registry::find(language, "")?;
+        let grammar = &GRAMMARS[i];
+        let (origin, text) = match &self.overrides[i] {
+            Some((path, text)) => (Some(path.clone()), text.clone()),
+            None => (None, grammar.query.concat()),
+        };
+        Some(QueryInfo {
+            text,
+            origin,
+            grammar: format!("{} {}", grammar.crate_name, grammar.version),
+        })
     }
 
     fn config(&self, grammar: usize) -> Option<&TagsConfiguration> {
@@ -71,6 +160,22 @@ impl SymbolSource for TreeSitterSource {
     fn which(&self, language: &str) -> Option<SourceName> {
         registry::find(language, "").map(|_| SourceName::TreeSitter)
     }
+}
+
+/// The first capture of `config` that is neither a kind of the
+/// vocabulary nor one of the query's own (`name`, `doc`, `ignore`...).
+fn outside_the_vocabulary(config: &TagsConfiguration) -> Option<String> {
+    config.query.capture_names().iter().find_map(|capture| {
+        let (role, name) = capture
+            .strip_prefix("definition.")
+            .map(|name| (SymbolRole::Definition, name))
+            .or_else(|| {
+                capture
+                    .strip_prefix("reference.")
+                    .map(|name| (SymbolRole::Reference, name))
+            })?;
+        kind(name, role).is_none().then(|| (*capture).to_owned())
+    })
 }
 
 /// The symbols of `text` by `config`, in source order; `None` where
