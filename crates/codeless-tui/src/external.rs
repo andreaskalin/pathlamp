@@ -24,10 +24,10 @@
 //! URL on, and both take what `vet` returns. Nothing here starts a
 //! program but [`run`], and only the one the reader configured.
 
-use codeless_core::Session;
 use codeless_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
+use codeless_core::{Session, SocketSlot};
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -183,7 +183,11 @@ fn run(context: &mut Context<'_, ViewState>, url: &str) -> String {
     let Some(argv) = argv(&command, usable) else {
         return "nav.external_command is empty: there is no program to start".to_owned();
     };
-    match codeless_platform::spawn::start(&argv, &[]) {
+    let env = context
+        .other_state::<SocketSlot>()
+        .map(|slot| slot.environment())
+        .unwrap_or_default();
+    match codeless_platform::spawn::start(&argv, &env) {
         Ok(()) => format!("started {}: {}", argv[0], usable.as_str()),
         Err(error) => error.to_string(),
     }

@@ -35,19 +35,31 @@ impl std::fmt::Display for StartError {
 
 impl std::error::Error for StartError {}
 
+/// Sets (`Some`) or removes (`None`) each variable of `env` in the
+/// environment `command` inherits from codeless.
+pub(crate) fn apply_env(command: &mut std::process::Command, env: &[(OsString, Option<OsString>)]) {
+    for (name, value) in env {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
+}
+
 /// Starts the program `argv[0]` with the arguments `argv[1..]`, and
 /// returns without waiting for it.
 ///
 /// There is no shell: every element of `argv` is one argument, exactly
 /// as given, whatever it holds. The program reads nothing on its
 /// standard input, and its standard output and error go nowhere, so it
-/// cannot draw over the terminal. On a Unix it gets a process group of
+/// cannot draw over the terminal. `env` is applied to the environment it
+/// inherits: a variable set (`Some`) or removed (`None`). On a Unix it gets a process group of
 /// its own: a hangup or an interrupt of the terminal is not sent to it,
 /// and it outlives the caller.
 ///
 /// A detached thread waits for the program, so that it is reaped when
 /// it ends; nothing else waits. Only a failure to start is an error.
-pub fn start(argv: &[String], _env: &[(OsString, Option<OsString>)]) -> Result<(), StartError> {
+pub fn start(argv: &[String], env: &[(OsString, Option<OsString>)]) -> Result<(), StartError> {
     use std::process::{Command, Stdio};
 
     let (program, arguments) = argv.split_first().ok_or(StartError::Empty)?;
@@ -57,6 +69,7 @@ pub fn start(argv: &[String], _env: &[(OsString, Option<OsString>)]) -> Result<(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    apply_env(&mut command, env);
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn().map_err(|source| StartError::Spawn {
@@ -281,12 +294,7 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
 
     let mut command = Command::new(&spec.program);
     command.args(&spec.args);
-    for (name, value) in &spec.env {
-        match value {
-            Some(value) => command.env(name, value),
-            None => command.env_remove(name),
-        };
-    }
+    apply_env(&mut command, &spec.env);
     command.stdin(match spec.stdin {
         Input::Closed => Stdio::null(),
         Input::Bytes(_) => Stdio::piped(),

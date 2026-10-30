@@ -46,6 +46,34 @@ every program codeless starts.
 - [ ] `spawn::start` and the clipboard pipe each have a platform test
       that the environment given reaches the child.
 
+## As built
+
+* `codeless_platform::spawn::start(argv, env)`,
+  `clipboard::run_command(command, text, leak_guard, env)`,
+  `clipboard::spawn(.., env)` and `clipboard::copy_native(.., env)` take
+  the environment as `&[(OsString, Option<OsString>)]`, the type of
+  `RunSpec::env`: a variable set (`Some`) or removed (`None`). One
+  helper, `spawn::apply_env`, serves `run`, `start` and the clipboard.
+* The accessor is `codeless_core::SocketSlot::environment()`, now public
+  and exported from the crate root. It gives `CODELESS_SOCKET` and
+  `CODELESS_SESSION` from the session's socket, or removes both when
+  there is none (so an outer codeless's values never leak through), from
+  the same `codeless_ext::context::environment` that user commands use.
+  `clip.copy` and `nav.external_command` run inside command handlers,
+  which hold a `Context`, not the `Session`: they read the slot with
+  `Context::other_state::<SocketSlot>()`. A `Session::` method beside
+  `set_socket` would have no caller. `clip.copy` is now registered with
+  `register_with_context`. `session.info` and every command's
+  parameters and results are unchanged.
+* Tests: platform tests for `start`, `run_command` and `copy_native`
+  (the environment reaches the child, set and removed);
+  `crates/codeless/tests/socket_for_programs.rs`, the real binary: the
+  link opener (viewer on a PTY) and the clipboard command (`serve
+  --headless` and `codeless run`), each with a socket and with none,
+  all started with a wrong outer `CODELESS_SOCKET` and
+  `CODELESS_SESSION`. The oracle copy of `external.rs` passes `&[]`,
+  as its tests do not need more.
+
 ## Execution notes
 
 * **Crates:** codeless-platform, codeless-core (the accessor),

@@ -3,7 +3,10 @@
 //! headless server) ends it after the command in hand. `session.info`
 //! reports the open documents and the current location.
 
+use std::ffi::OsString;
+
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_ext::context::{Facts, Socket, environment};
 use codeless_model::Location;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -18,7 +21,29 @@ pub(crate) struct Closed(pub(crate) bool);
 /// The control socket the session is served on, once its owner has
 /// told it (`Session::set_socket`).
 #[derive(Default)]
-pub(crate) struct SocketSlot(pub(crate) Option<SocketInfo>);
+pub struct SocketSlot(pub(crate) Option<SocketInfo>);
+
+impl SocketSlot {
+    /// The environment for a program codeless starts that is not a user
+    /// command: `CODELESS_SOCKET` and `CODELESS_SESSION` set to the
+    /// session's own, or both removed when there is no socket, so that
+    /// the program never sees those of an outer codeless. Pairs as
+    /// [`RunSpec::env`](codeless_platform::spawn::RunSpec::env) takes them.
+    pub fn environment(&self) -> Vec<(OsString, Option<OsString>)> {
+        let facts = Facts {
+            socket: self.0.as_ref().map(|socket| Socket {
+                path: &socket.path,
+                name: &socket.name,
+            }),
+            ..Facts::default()
+        };
+        environment(&facts)
+            .into_iter()
+            .take(2)
+            .map(|(name, value)| (OsString::from(name), value.map(OsString::from)))
+            .collect()
+    }
+}
 
 pub(crate) struct SocketInfo {
     pub(crate) path: String,

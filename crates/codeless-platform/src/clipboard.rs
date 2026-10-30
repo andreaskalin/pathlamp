@@ -138,7 +138,9 @@ impl std::error::Error for CommandError {}
 /// the program and its arguments, with no quoting, and the text never
 /// goes anywhere but the standard input. See [`spawn`] for the rest;
 /// `leak_guard` is its guard: a program still running after it is
-/// killed. Only a failure to start is an error.
+/// killed. `env` is applied to the environment the program inherits:
+/// a variable set (`Some`) or removed (`None`). Only a failure to start
+/// is an error.
 pub fn run_command(
     command: &str,
     text: &str,
@@ -170,28 +172,29 @@ const WRITE_GRACE: std::time::Duration = std::time::Duration::from_millis(50);
 /// after it is killed, so that the threads do not live for ever; with
 /// `None` the program is waited for however long it lives, which is what
 /// a program that owns the clipboard needs: killing it would empty the
-/// clipboard.
+/// clipboard. `env` is applied as in [`run_command`].
 pub fn spawn(
     program: &std::path::Path,
     args: &[&str],
     text: &str,
     leak_guard: Option<std::time::Duration>,
-    _env: &[(OsString, Option<OsString>)],
+    env: &[(OsString, Option<OsString>)],
 ) -> Result<(), CommandError> {
     use std::io::Write;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
 
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|source| CommandError::Spawn {
-            program: program.display().to_string(),
-            source,
-        })?;
+        .stderr(Stdio::null());
+    crate::spawn::apply_env(&mut command, env);
+    let mut child = command.spawn().map_err(|source| CommandError::Spawn {
+        program: program.display().to_string(),
+        source,
+    })?;
     let mut stdin = child.stdin.take().expect("stdin was piped");
     let bytes = text.as_bytes().to_vec();
     let (written, wrote) = std::sync::mpsc::channel();
@@ -331,7 +334,7 @@ pub enum NativeError {
 /// Starts the best native backend for `signals` found in `path` (a
 /// `PATH` value) with `text` on its standard input, and returns which
 /// one without waiting for it. It is never killed: it may own the
-/// clipboard.
+/// clipboard. `env` is applied as in [`run_command`].
 pub fn copy_native(
     signals: &Signals,
     path: &std::ffi::OsStr,

@@ -11,11 +11,13 @@
 //! (named, or what `auto` settles on inside a multiplexer), which sends
 //! the one text both ways.
 
+use std::ffi::OsString;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_config::clipboard::Policy;
+use codeless_core::SocketSlot;
 use codeless_core::config_files::ConfigLoad;
 use codeless_platform::clipboard::{
     self as platform, CommandError, Mechanism, NativeError, Signals,
@@ -140,7 +142,7 @@ fn resolve(policy: &Policy, signals: &Signals) -> Resolved {
 }
 
 pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "clip.copy",
             Layer::Primitive,
@@ -173,8 +175,17 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              OSC 52 leg's with the native leg's in `data.native`. \
              `off` is refused with 1004 (clip.off).",
         ),
-        |config: &mut ConfigLoad, params: CopyParams| {
-            copy(&policy(config), &params.text, params.truncate)
+        |context: &mut Context<'_, ConfigLoad>, params: CopyParams| {
+            let env = context
+                .other_state::<SocketSlot>()
+                .map(|slot| slot.environment())
+                .unwrap_or_default();
+            copy(
+                &policy(context.state_mut()),
+                &params.text,
+                params.truncate,
+                &env,
+            )
         },
     )?;
     registry.register_with_state(
@@ -212,7 +223,12 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 /// One copy, by the mechanism the policy gives.
-fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
+fn copy(
+    policy: &Policy,
+    text: &str,
+    truncate: bool,
+    env: &[(OsString, Option<OsString>)],
+) -> Result<Sent, Error> {
     let mechanism = resolve(policy, signals());
     let sent = match &mechanism {
         Resolved::Off => {
@@ -233,7 +249,7 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
     match mechanism {
         Resolved::Native => {
             let path = std::env::var_os("PATH").unwrap_or_default();
-            platform::copy_native(signals(), &path, sent, &[])
+            platform::copy_native(signals(), &path, sent, env)
                 .map(|_| Sent {
                     bytes: sent.len(),
                     truncated: sent.len() < text.len(),
@@ -241,7 +257,7 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
                 })
                 .map_err(native_error)
         }
-        Resolved::Command(command) => platform::run_command(&command, sent, LEAK_GUARD, &[])
+        Resolved::Command(command) => platform::run_command(&command, sent, LEAK_GUARD, env)
             .map(|()| Sent {
                 bytes: sent.len(),
                 truncated: sent.len() < text.len(),
@@ -251,7 +267,7 @@ fn copy(policy: &Policy, text: &str, truncate: bool) -> Result<Sent, Error> {
         Resolved::Osc52Native => {
             let osc52 = osc52(sent, false).map(|_| ());
             let path = std::env::var_os("PATH").unwrap_or_default();
-            let native = platform::copy_native(signals(), &path, sent, &[])
+            let native = platform::copy_native(signals(), &path, sent, env)
                 .map(|_| ())
                 .map_err(native_error);
             both_ways(
