@@ -112,26 +112,26 @@ shipped, is mine to fix without a rebuild, as a rule file is.
 
 ## Acceptance criteria
 
-- [ ] With `queries/rust/tags.scm` in a temporary configuration
+- [x] With `queries/rust/tags.scm` in a temporary configuration
       directory that captures only `function_item` as
       `@definition.function`, `codeless run sym.outline
       path=fixture.rs` (feature on) lists the functions and no struct;
       without the file, all of them.
-- [ ] A user query that does not compile, and one capturing
+- [x] A user query that does not compile, and one capturing
       `@definition.widget`, are each reported with the file's path and
       the reason in the start-up message of a headless session
       (`Session::config_issues`) and in `config.reload`'s `failures`;
       the bundled query stays in effect; the session starts.
-- [ ] `codeless run sym.rules language=rust` (feature on) returns
+- [x] `codeless run sym.rules language=rust` (feature on) returns
       `query`, `query_source: "builtin"` and the grammar's name and
       version as question 3 decides; with the user file, `query_source`
       is its path; without the feature, or for `julia`, none of the
       fields.
-- [ ] In a session, after the user query is written and
+- [x] In a session, after the user query is written and
       `config.reload` called, the open Rust fixture's outline reflects
       it once its new highlighting job finishes (`sym.upgraded`); a
       reload with the query unchanged starts no job.
-- [ ] A query file for `julia` (no grammar) and one at `rs/tags.scm`
+- [x] A query file for `julia` (no grammar) and one at `rs/tags.scm`
       (no language id) are each reported as ignored, with the path and
       the reason, and change nothing; in a build without the feature
       the directory is handled as question 4 decides.
