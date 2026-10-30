@@ -50,11 +50,11 @@ so that the milestone's new code is pinned down before it is ticked.
 
 ## Acceptance criteria
 
-- [ ] Each gap above has a test that fails with its mutant applied
+- [x] Each gap above has a test that fails with its mutant applied
       (shown by `cargo mutants --in-diff` over the story's own diff, or
       by `cargo mutants -F <file> --re <name>` for the listed mutants:
       all caught).
-- [ ] The accepted survivors are listed in "As built" with the reason.
+- [x] The accepted survivors are listed in "As built" with the reason.
 
 ## As built
 
