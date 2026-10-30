@@ -298,3 +298,10 @@ From an external review (Codex, 2026-10-06).
   lists the events published today by hand (ext 1 hooks); a test that
   compares it with what the code publishes would catch a new event
   that warns by mistake.
+* **A flaky alternate-screen test file.** On 2026-10-30 all five
+  viewer tests of `crates/codeless/tests/alternate_screen.rs` timed out
+  in one `cargo xtask ci` run on first-hook-socket's branch, the screen
+  showing `rows.txt` open and empty; three reruns passed. Every test
+  writes the same `CARGO_TARGET_TMPDIR/alternate-screen/rows.txt`
+  (`document()`), so one test's `fs::write` can truncate the file
+  another is opening. A file per test fixes it. A bug story, small.

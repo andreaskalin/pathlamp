@@ -123,6 +123,24 @@ fn large_streams_both_ways_never_deadlock_and_are_capped() {
 }
 
 #[test]
+fn output_of_exactly_the_limit_is_whole_and_one_byte_more_is_truncated() {
+    let dir = Dir::new("limit");
+    for (written, truncated) in [(9, false), (10, false), (11, true)] {
+        let program = dir.script(
+            "p",
+            &format!("head -c {written} /dev/zero | tr '\\0' x; head -c {written} /dev/zero | tr '\\0' y >&2"),
+        );
+        let mut spec = spec(&program, Input::Closed);
+        spec.limit = 10;
+        let finished = run(spec).unwrap().wait().unwrap();
+        for (stream, byte) in [(&finished.stdout, b'x'), (&finished.stderr, b'y')] {
+            assert_eq!(stream.bytes, vec![byte; written.min(10)], "{written}");
+            assert_eq!(stream.truncated, truncated, "{written} bytes, limit 10");
+        }
+    }
+}
+
+#[test]
 fn variables_are_set_and_removed_and_the_rest_is_inherited() {
     let dir = Dir::new("env");
     let program = dir.script(

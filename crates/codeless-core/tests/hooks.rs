@@ -443,3 +443,58 @@ fn the_user_file_s_hook_replaces_the_base_file_s_on_the_same_event() {
     let result = session.wait_job(&started[0].0, Some(TIMEOUT)).unwrap();
     assert_eq!(result["status"], "user");
 }
+
+#[test]
+fn a_job_running_before_a_hook_s_follow_up_is_not_attributed_to_it() {
+    let config = Config::new("older-job");
+    let hook_gate = config.dir.join("hook-gate");
+    let gate = config.dir.join("gate");
+    let quick = config.program("quick", "exit 0");
+    let slow = config.program(
+        "slow",
+        &format!("while [ ! -e '{}' ]; do sleep 0.05; done", gate.display()),
+    );
+    // The hook's follow-up runs one command; it starts no job. The hook
+    // waits, so that it is still running when the slow job starts.
+    let on_finished = config.program(
+        "on-finished",
+        &format!(
+            "while [ ! -e '{}' ]; do sleep 0.05; done\necho job.list",
+            hook_gate.display()
+        ),
+    );
+    config.write(
+        "config.toml",
+        &format!(
+            "[commands.quick]\nrun = \"{quick}\"\n[commands.slow]\nrun = \"{slow}\"\n{}",
+            hook("job.finished", &on_finished, "stdout = \"commands\"")
+        ),
+    );
+    let mut session = config.session();
+
+    // The quick job is 1 and its hook 2; the slow job, started while the
+    // hook runs, is 3: the newest job when the hook's follow-up begins.
+    let handle = session.dispatch("user.quick", json!({})).unwrap();
+    session
+        .wait_job(handle["job"].as_str().unwrap(), Some(TIMEOUT))
+        .unwrap();
+    let hooks = hook_jobs(&mut session);
+    assert_eq!(hooks.len(), 1, "{hooks:?}");
+    let slow_job = session.dispatch("user.slow", json!({})).unwrap()["job"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fs::write(&hook_gate, "").unwrap();
+    let result = session.wait_job(&hooks[0].0, Some(TIMEOUT)).unwrap();
+    assert_eq!(result["commands"]["ran"], 1, "{result}");
+
+    fs::write(&gate, "").unwrap();
+    session.wait_job(&slow_job, Some(TIMEOUT)).unwrap();
+    settle(&mut session);
+    let ran = jobs_of(&mut session, "hook:job.finished");
+    assert_eq!(
+        ran.len(),
+        2,
+        "the slow job began before the follow-up, so its finish runs the hook: {ran:?}"
+    );
+}
