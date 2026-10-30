@@ -236,10 +236,15 @@ an independent review, two review fixes). ext 1's stories are all in
 (35 pts); ext 1 is ticked after its demo with Andreas. New backlog
 items: a flaky `alternate_screen.rs` (one shared file), and `view.info`
 without a cursor after `g / f enter` (on `main`, found by
-`mouse_select_robust`). **Running:** code 5 query-overrides (sonnet);
-`main`'s ci in both builds. **Next:** ci-with-grammars' container run
-(`cargo xtask ci-container linux-musl`), then code 5's mutants and
-demo. **For Andreas:** ext 1's demo; three tree-sitter-symbols points
+`mouse_select_robust`). Later: `main` green in both builds with all
+of it; code 5 **ci-with-grammars** ticked (the musl container job
+whole in 497 s, static binary, outline by tree-sitter) and
+**query-overrides** merged and ticked (ci both builds, red, stress 10
+of 10): code 5's stories are all in. **Running:** code 5's milestone
+`cargo mutants` (186 mutants over code 5's `src` diff, feature on,
+capped at 3 h from 17:50). **Next:** read the survivors (a gaps story
+as for ext 1 if any), then code 5's demo and ext 1's demo with
+Andreas. **For Andreas:** ext 1's demo; three tree-sitter-symbols points
 to know (27 milestone 2 outline tests ignored in the feature build,
 four adapted; with the feature a user rule file no longer shapes a
 covered language's outline until query-overrides; release binary
