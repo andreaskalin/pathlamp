@@ -136,6 +136,84 @@ shipped, is mine to fix without a rebuild, as a rule file is.
       the reason, and change nothing; in a build without the feature
       the directory is handled as question 4 decides.
 
+## As built (2026-10-30)
+
+* **The index crate.** `Sources::with_queries(rules, &[UserQuery]) ->
+  (Sources, Vec<QueryIssue>)` (`sources.rs`; `Sources::new` is the same
+  with no queries). `UserQuery { language, path, text }` and `QueryIssue
+  { language, path, reason }` exist in both builds, so core does not
+  need the feature; `READS_QUERIES` (`cfg!(feature = "tree-sitter")`) is
+  how core asks whether to read the directory. `TreeSitterSource::
+  with_queries` compiles each query against **every grammar of its
+  language** (TypeScript has two: a `typescript` query must compile
+  with both the TypeScript and the TSX grammar, else it is refused) and
+  pre-fills the registry's lazy slot with the compiled configuration, so
+  nothing is compiled twice. Refused, each with the bundled query kept:
+  no grammar (`no tree-sitter grammar for `julia``), does not compile
+  (tree-sitter's message), no `@name` capture (the crate accepts such a
+  query and then yields no symbol, so it is refused here), a
+  `@definition.`/`@reference.` capture outside the vocabulary (names the
+  capture). The source id hashes the accepted queries' language and
+  text after the shipped parts, so it is the shipped id when nothing is
+  taken, and another when a query is, which is what makes the index
+  incomplete after a change. The path is not in the id.
+  `Sources::query(language) -> Option<QueryInfo { text, origin, grammar
+  }>` feeds `sym.rules`.
+* **Core.** `load_queries` (`config_files.rs`) reads
+  `<config>/queries/<dir>/tags.scm` only when `READS_QUERIES`; a
+  directory whose name is no language id is an unknown-language issue
+  with the `tags.scm` path (`rs`), a directory without `tags.scm` is no
+  issue, an unreadable `queries` or file is an issue. The language
+  check against grammars is the index crate's. `ConfigLoad::queries`
+  carries them. `Highlights::set_rules(rules, &queries)` and
+  `Indexing::set_rules(rules, &queries)` take both and compare both
+  (unchanged: nothing dropped, no job); the story's `set_sources` name
+  was not needed. `apply_rules` and `renew_rules` turn
+  `Highlights::query_issues()` into `ConfigIssue`s appended to
+  `ConfigLoad::issues` (start-up message, `config.reload`'s `failures`,
+  every reload, since the list is rebuilt there). `Indexing` builds its
+  own chooser lazily from the same queries, so a bad query is compiled
+  twice, once for the issue and once for the index (cheap; the issues
+  are taken from the highlighting slot only).
+* **`sym.rules`** gains `query`, `query_source` (`builtin` or the
+  path) and `grammar` (`tree-sitter-rust 0.24.2`), each left out
+  without the feature or for a language without a grammar (P79). The
+  `config.reload` help text names the queries.
+* **P79 as decided.** Without the feature the `queries` directory is
+  not read and nothing is reported; `sym.rules` has none of the three
+  fields; `docs/configuration.md` says so ("Queries of your own", a
+  subsection of "Rule files").
+* **`@definition.impl` in a user query** works as in the bundled one
+  (the source maps the capture, not the query): a test with
+  `(impl_item type: (_) @name) @definition.impl` as the only pattern
+  outlines the three `impl` blocks of `impls.rs` as `impl Point` and so
+  on. A user query that replaces Rust's wholly has no impl blocks unless
+  it has that pattern, as with any other construct. Documented in
+  `docs/configuration.md`.
+* **Vocabulary.** A capture outside it refuses the whole query (the
+  bundled one stays), as the story says; `@name`, `@doc`, `@ignore`
+  and other captures that are not `definition.*` or `reference.*` are
+  not checked.
+* **Tests.** `codeless-index/tests/queries.rs` (13, 12 with the
+  feature, 1 without), `codeless-core/tests/query_overrides.rs` (8 with
+  the feature, 1 without), `codeless/tests/user_rules.rs` (3 with, 1
+  without).
+* **Red commits.** `cargo xtask red` runs default features only; the
+  stubs panic with `unimplemented!`/`todo!`, so each red also fails
+  there. By hand with the feature: the first red,
+  `cargo test -p codeless-index --features tree-sitter --test queries
+  --no-fail-fast`: 13 failed (all of `with_the_feature::`). The second,
+  `cargo test -p codeless -p codeless-core --features
+  codeless/tree-sitter --test query_overrides --test user_rules
+  --no-fail-fast`: the 8 `query_overrides::with_the_feature::` tests,
+  the 3 new `user_rules` ones, and every other test of both files,
+  because the stub `load_queries` is `todo!()` and runs in
+  `config::load`. One test of that commit,
+  `a_query_may_use_definition_impl_for_the_label_of_a_block`, asserted
+  `starts_with("class impl ")` and so would have failed for `impl<T>`
+  after the implementation too; corrected in the implementation commit
+  to `"class impl"`.
+
 ## Execution notes
 
 * **Crates:** codeless-core (`config_files.rs`, `commands/config.rs`,
