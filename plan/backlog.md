@@ -298,8 +298,3 @@ From an external review (Codex, 2026-10-06).
   lists the events published today by hand (ext 1 hooks); a test that
   compares it with what the code publishes would catch a new event
   that warns by mistake.
-* **The first file's `doc.opened` hook has no socket.** The viewer
-  opens the file named on its command line before it binds the
-  socket, so that one hook run gets no `CODELESS_SOCKET` or
-  `CODELESS_SESSION` (found trying ext 1's demo, 2026-10-29). Bind
-  first, or hold the hooks until the socket is set. Small.
