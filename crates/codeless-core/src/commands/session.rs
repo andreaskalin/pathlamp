@@ -39,7 +39,7 @@ impl SocketSlot {
         };
         environment(&facts)
             .into_iter()
-            .take(2)
+            .filter(|(name, _)| matches!(*name, "CODELESS_SOCKET" | "CODELESS_SESSION"))
             .map(|(name, value)| (OsString::from(name), value.map(OsString::from)))
             .collect()
     }
