@@ -306,6 +306,11 @@ From an external review (Codex, 2026-10-06).
   `tests/mouse_common/mod.rs` unwraps a `view.info` result with no
   `cursor`. proptest shrank it to `g`, `/`, `f`, `enter` (seed
   `cc 17454a25c9f16e7b75098feb4f738e96ef6b9cf45ad6a88947c12cdf50332e6f`;
-  add it to the test's `.proptest-regressions` file). Find which view
+  add it to the test's `.proptest-regressions` file). A `cargo
+  xtask ci` run on `main` the same day saved a third case that shrinks
+  to `ops = []` (seed
+  `cc bfcfe95879b356837f41d41f783011cc083dddb05d4627882d62cc9413973ae6`):
+  the first `cursor()` itself can fail, so it may be timing (the
+  document not yet shown) rather than a key. Find which view
   `view.info` describes then, and whether the test or the command is
   wrong. A bug story.
