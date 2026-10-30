@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use codeless_config::{FileLayer, Options, Source};
 use codeless_highlight::{RuleSet, resolve_language};
+pub use codeless_index::UserQuery;
 use codeless_keymap::PROFILE_NAMES;
 use serde_json::json;
 
@@ -70,6 +71,9 @@ pub struct ConfigLoad {
     /// The symbol rules in effect: the shipped files, and the user's
     /// `rules/<language>.toml` over them.
     pub rules: RuleSet,
+    /// The user's tags queries (`queries/<language>/tags.scm`), read
+    /// only by a build with the `tree-sitter` feature.
+    pub queries: Vec<UserQuery>,
 }
 
 /// A configuration file and its text.
@@ -270,6 +274,12 @@ fn load_rules(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> RuleSet {
     rules
 }
 
+/// The user's tags queries: `queries/<language>/tags.scm` of `dir`.
+fn load_queries(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> Vec<UserQuery> {
+    let _ = (dir, issues);
+    todo!("query-overrides")
+}
+
 fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\'])
 }
@@ -375,6 +385,7 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
             .expect("a list of names is a valid profile option");
     }
     let rules = load_rules(dir, &mut issues);
+    let queries = load_queries(dir, &mut issues);
     ConfigLoad {
         options,
         issues,
@@ -382,5 +393,6 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
         user_file,
         files,
         rules,
+        queries,
     }
 }

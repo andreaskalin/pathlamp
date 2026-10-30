@@ -37,6 +37,15 @@ impl Home {
         path
     }
 
+    /// Writes `queries/<language>/tags.scm`.
+    fn query(&self, language: &str, text: &str) -> PathBuf {
+        let dir = self.dir.join("config/codeless/queries").join(language);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tags.scm");
+        fs::write(&path, text).unwrap();
+        path
+    }
+
     fn run(&self, args: &[&str]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_codeless"))
             .arg("run")
@@ -203,5 +212,81 @@ fn a_file_for_no_language_is_reported_and_the_session_starts() {
     assert!(
         stderr.contains(&format!("{}: unknown language `zzz`", path.display())),
         "{stderr}"
+    );
+}
+
+/// Functions only, named.
+const FUNCTION_QUERY: &str = "(function_item name: (identifier) @name) @definition.function\n";
+
+#[cfg(feature = "tree-sitter")]
+#[test]
+fn a_user_query_of_functions_only_leaves_the_functions_of_the_rust_fixture() {
+    let home = Home::new("query-functions");
+    let shipped = outline(&home, "code/symbols.rs");
+    assert!(shipped.contains(&"class Point".to_owned()), "{shipped:?}");
+    home.query("rust", FUNCTION_QUERY);
+    let own = outline(&home, "code/symbols.rs");
+    assert!(!own.is_empty() && own.len() < shipped.len(), "{own:?}");
+    assert!(own.iter().all(|s| s.starts_with("function ")), "{own:?}");
+}
+
+#[cfg(feature = "tree-sitter")]
+#[test]
+fn a_broken_user_query_is_reported_with_its_path_and_the_bundled_one_stays() {
+    let home = Home::new("query-broken");
+    let shipped = outline(&home, "code/symbols.rs");
+    let broken = home.query("rust", "(function_item @definition.function\n");
+    let widget = home.query(
+        "python",
+        "(function_definition name: (identifier) @name) @definition.widget\n",
+    );
+    let output = home.run(&[
+        "sym.outline",
+        &format!("path={}", fixture("code/symbols.rs")),
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.contains(&format!("{}:", broken.display())),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!("{}:", widget.display())) && stderr.contains("widget"),
+        "{stderr}"
+    );
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["symbols"].as_array().unwrap().len(), shipped.len());
+}
+
+#[cfg(feature = "tree-sitter")]
+#[test]
+fn sym_rules_names_the_query_its_source_and_the_grammar() {
+    let home = Home::new("query-rules");
+    let result = home.result(&["sym.rules", "language=rust"]);
+    assert_eq!(result["query_source"], "builtin");
+    assert_eq!(result["grammar"], "tree-sitter-rust 0.24.2");
+    let path = home.query("rust", FUNCTION_QUERY);
+    let result = home.result(&["sym.rules", "language=rust"]);
+    assert_eq!(result["query_source"], path.to_str().unwrap());
+    assert_eq!(result["query"], FUNCTION_QUERY);
+    let julia = home.result(&["sym.rules", "language=julia"]);
+    assert!(
+        julia.get("query").is_none() && julia.get("grammar").is_none(),
+        "{julia}"
+    );
+}
+
+#[cfg(not(feature = "tree-sitter"))]
+#[test]
+fn without_the_feature_a_query_file_is_not_read_and_nothing_is_reported() {
+    let home = Home::new("query-default");
+    home.query("rust", "(this does not compile");
+    let output = home.run(&["sym.rules", "language=rust"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        result.get("query").is_none() && result.get("grammar").is_none(),
+        "{result}"
     );
 }
