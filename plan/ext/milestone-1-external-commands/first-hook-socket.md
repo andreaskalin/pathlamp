@@ -49,6 +49,39 @@ first file on.
       leave no socket file in the runtime directory; `--no-socket`
       still runs the hook, without the variables.
 
+## As built
+
+* **Bind first.** `viewer::run` binds the socket, and so calls
+  `Session::set_socket`, before `open_first_of` and `event_loop.open`.
+  Holding the hook runs would have needed `codeless-core`'s hooks code,
+  which another story is changing; binding first is a change of order
+  in `crates/codeless/src/viewer.rs` alone. A failed bind or
+  `--no-socket` never calls `set_socket`, so those hooks run without
+  the two variables, as before.
+* **Early exits.** The opening, `place` and `-F` steps moved into one
+  helper, `viewer::open`, which returns the exit status when the
+  viewer is not to run. On that path the event loop is dropped first,
+  so a request that came in meanwhile has its reply channel closed
+  rather than holding up the server's shutdown, then the server, whose
+  drop stops accepting and removes the socket file. A file that cannot
+  be opened (exit 1, error on stderr), a pattern that does not compile
+  (exit 2) and `-F` on a pipe that fits (exit 0) leave no socket file.
+* **Error order.** When the session name is already running (or is
+  invalid) and the file cannot be opened, the session error is
+  reported (`codeless: … already running`, exit 1) and the file is not
+  opened. Before this story it was the other way round.
+* **Side effects:** while `-F` waits for a pipe to end or fill a
+  screen, the socket now exists; a request sent then waits for the
+  loop, or gets end of file if the pipe fits and the viewer exits. The
+  status-line message of a failed bind is set after the open, so
+  opening the document does not clear it.
+* **Tests:** `crates/codeless/tests/viewer_hooks.rs`, the real binary
+  in the PTY harness with a `doc.opened` hook that appends
+  `CODELESS_FILE`, `CODELESS_SOCKET` and `CODELESS_SESSION` to a file:
+  one file and several files (compared with `session.info` over the
+  socket), a missing file, `-F` on a pipe that fits, `--no-socket`.
+* **Backlog:** nothing new.
+
 ## Execution notes
 
 * **Crates:** codeless (the binary).

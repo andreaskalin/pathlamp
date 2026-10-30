@@ -10,6 +10,15 @@
 //!    OSC 11 reply, else dark) is the view's; a reply that comes after
 //!    the first frame changes it from the next frame on.
 //! 2. The session has core's, the terminal's and the view's commands.
+//!    Unless `--no-socket` was given, the control socket is bound
+//!    (`serve --headless` builds the same server) before the first file
+//!    is opened, so that the hooks of its `doc.opened` get
+//!    `CODELESS_SOCKET` and `CODELESS_SESSION`; requests from it wait
+//!    for the loop and run there beside the keys. A socket that cannot
+//!    be bound leaves the viewer running with a message in the status
+//!    line; a session name already in use, or not a plain file name, is
+//!    a refusal to start, reported before a file that cannot be opened.
+//!    Every exit before the terminal is entered removes the socket file.
 //!    The document is opened into the view before the terminal is
 //!    touched, so a file that cannot be read is reported on a terminal
 //!    left as it was, like `codeless render` reports it. A place given
@@ -34,11 +43,6 @@
 //!    ([`codeless_core::Handoff`]) that leaves and enters it the same
 //!    way, with the input thread paused meanwhile; then the event loop
 //!    runs until the session is closed (`q`, or `session.close`).
-//!    Before that, unless `--no-socket` was given, the control socket is
-//!    bound (`serve --headless` builds the same server): requests from
-//!    it run in the loop beside the keys. A socket that cannot be bound
-//!    leaves the viewer running with a message in the status line; a
-//!    session name already in use is a refusal to start.
 //! 4. A batch still out is waited for (until its deadline at most),
 //!    then, still in raw mode, a moment of quiet from the terminal
 //!    (`codeless_term::input::quiesce`, half a second at most); the
@@ -143,26 +147,8 @@ pub fn run(
         },
     );
     event_loop.view_mut().set_background(background);
-    if !list.is_empty()
-        && let Err(error) = open_first_of(event_loop.session_mut(), list)
-    {
-        crate::write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
-        return Ok(1);
-    }
-    if let Err(error) = event_loop.open(path, glyphs) {
-        crate::write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
-        return Ok(1);
-    }
-    if let Some(target) = target
-        && let Err(message) = place(&mut event_loop, &target)
-    {
-        return crate::usage_error(&message);
-    }
-    if path == crate::opening::STDIN
-        && let Some(printed) = print_pipe_if_it_fits(&mut event_loop, size.rows, color)
-    {
-        return printed;
-    }
+    // Bound before the first file is opened, so that the hooks of its
+    // `doc.opened` have the socket, as every later run does.
     let bound = match bind(&socket, &mut event_loop, bus) {
         Err(error)
             if matches!(
@@ -177,17 +163,32 @@ pub fn run(
         Ok(None) => Binding::Off,
         Ok(Some(bound)) => Binding::Bound(bound),
     };
-    let mut bound = match bound {
+    let (mut bound, message) = match bound {
         Binding::Bound(bound) => {
             guard_removal(&bound.path);
-            Some(bound)
+            (Some(bound), None)
         }
-        Binding::Off => None,
-        Binding::Failed(message) => {
-            event_loop.view_mut().set_message(Some(message));
-            None
-        }
+        Binding::Off => (None, None),
+        Binding::Failed(message) => (None, Some(message)),
     };
+    if let Some(status) = open(
+        &mut event_loop,
+        path,
+        target,
+        list,
+        glyphs,
+        size.rows,
+        color,
+    ) {
+        // The loop first, which lets go of a request that came in
+        // meanwhile, then the server, which removes the socket file.
+        drop(event_loop);
+        drop(bound);
+        return status;
+    }
+    if let Some(message) = message {
+        event_loop.view_mut().set_message(Some(message));
+    }
     lifecycle::enter()?;
     let shown = show(event_loop, size);
     suspend::set_redraw(None);
@@ -204,6 +205,40 @@ pub fn run(
         );
     }
     shown.and(left).and(discarded).map(|()| 0)
+}
+
+/// Opens `path` (behind the `results:args` document of `list` when
+/// there are several files) and puts the view at `target`, then, on
+/// standard input, takes the `-F` decision. `None` when the viewer is
+/// to run; else the exit status: 1 for a file that cannot be opened,
+/// its error on stderr, 2 for a pattern that does not compile, and that
+/// of printing a pipe that fits.
+fn open(
+    event_loop: &mut EventLoop,
+    path: &str,
+    target: Option<Target>,
+    list: &[(String, String)],
+    glyphs: codeless_layout::Glyphs,
+    rows: u16,
+    color: ColorMode,
+) -> Option<io::Result<i32>> {
+    let opened = if list.is_empty() {
+        Ok(())
+    } else {
+        open_first_of(event_loop.session_mut(), list)
+    };
+    if let Err(error) = opened.and_then(|()| event_loop.open(path, glyphs)) {
+        return Some(crate::write_text(&mut io::stderr(), &(encode(&error) + "\n")).map(|()| 1));
+    }
+    if let Some(target) = target
+        && let Err(message) = place(event_loop, &target)
+    {
+        return Some(crate::usage_error(&message));
+    }
+    if path == crate::opening::STDIN {
+        return print_pipe_if_it_fits(event_loop, rows, color);
+    }
+    None
 }
 
 /// How often a stream held up by `-F` is read again.
