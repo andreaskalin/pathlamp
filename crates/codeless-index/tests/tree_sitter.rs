@@ -160,6 +160,65 @@ fn a_top_level_function_is_a_function_at_level_one() {
     }
 }
 
+/// The definitions of `impls.rs` as `(kind, name, level)`.
+fn impls() -> (String, Vec<Symbol>) {
+    let text = fixture("impls.rs");
+    let found = TreeSitterSource::shipped()
+        .symbols("impls.rs", "rust", &text)
+        .unwrap();
+    let symbols = located("impls.rs", &TextStore::from_bytes(text.as_bytes()), found);
+    (text, symbols)
+}
+
+#[test]
+fn a_rust_impl_block_is_labelled_by_what_it_is_and_holds_its_methods() {
+    let (text, symbols) = impls();
+    let definitions: Vec<(String, SymbolKind, u8)> = symbols
+        .iter()
+        .filter(|s| s.role == SymbolRole::Definition)
+        .map(|s| (format!("{} {}", s.kind.name(), s.name), s.kind, s.level))
+        .collect();
+    let listed: Vec<String> = text
+        .lines()
+        .map(|line| line.trim_start_matches('/'))
+        .skip_while(|line| line.trim() != "Definitions, with tree-sitter:")
+        .skip(1)
+        .map_while(|line| line.strip_prefix("   "))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(listed.len(), 9, "the fixture's header");
+    assert_eq!(
+        definitions.iter().map(|d| d.0.clone()).collect::<Vec<_>>(),
+        listed
+    );
+    let levels: Vec<u8> = definitions.iter().map(|d| d.2).collect();
+    assert_eq!(levels, [1, 1, 2, 2, 1, 2, 1, 1, 2]);
+}
+
+#[test]
+fn an_impl_block_is_located_at_impl_and_is_no_definition_of_its_type() {
+    let (text, symbols) = impls();
+    let points: Vec<&Symbol> = symbols
+        .iter()
+        .filter(|s| s.name == "Point" && s.role == SymbolRole::Definition)
+        .collect();
+    assert_eq!(points.len(), 1, "the struct alone: {points:?}");
+    assert!(text[..points[0].location.pos.offset].ends_with("struct "));
+    let display = find(&symbols, "impl Display for Point");
+    let at = text.find("impl Display").unwrap();
+    assert_eq!(display.location.pos.offset, at);
+    let extent = display.extent.unwrap();
+    assert_eq!(extent.start.offset, at);
+    assert!(text[..extent.end.offset].ends_with("}\n}"));
+    // The trait's name is a reference, as the crate's query has it.
+    assert!(
+        symbols
+            .iter()
+            .any(|s| s.name == "Display" && s.role == SymbolRole::Reference),
+        "{symbols:?}"
+    );
+}
+
 #[test]
 fn calls_are_references() {
     let (_, found) = symbols("symbols.rs", "rust");
@@ -298,6 +357,13 @@ fn the_id_names_tree_sitter_and_is_stable() {
     assert_eq!(id, TreeSitterSource::shipped().id());
 }
 
+/// The text of a name as a source gives it: as written, but for a
+/// label (a Rust `impl` block's), whose runs of white space are one
+/// space each.
+fn named(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Every range of `found` lies inside `text`, on character
 /// boundaries, its name inside its extent.
 fn check_ranges(text: &str, found: &[Found]) -> Result<(), TestCaseError> {
@@ -310,7 +376,13 @@ fn check_ranges(text: &str, found: &[Found]) -> Result<(), TestCaseError> {
     for found in found {
         prop_assert!(inside(&found.range), "{found:?}");
         prop_assert!(!found.range.is_empty(), "{found:?}");
-        prop_assert_eq!(&text[found.range.clone()], found.name.as_str());
+        let written = &text[found.range.clone()];
+        prop_assert!(
+            written == found.name || named(written) == found.name,
+            "{:?} at {:?}",
+            found,
+            written
+        );
         if let Some(extent) = &found.extent {
             prop_assert!(inside(extent), "{found:?}");
             prop_assert!(extent.start <= found.range.start && found.range.end <= extent.end);

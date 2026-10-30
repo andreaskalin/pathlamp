@@ -82,7 +82,14 @@ pub fn load(cache: &Path, root: &Path, source: &str) -> Option<Index> {
             mtime: file.mtime,
             size: file.size,
         };
-        index.insert(&path, FileEntry { stamp, symbols });
+        index.insert(
+            &path,
+            FileEntry {
+                stamp,
+                source: None,
+                symbols,
+            },
+        );
     }
     Some(index)
 }

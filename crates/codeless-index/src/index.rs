@@ -7,6 +7,8 @@ use std::time::UNIX_EPOCH;
 
 use codeless_model::{Symbol, SymbolRole};
 
+use crate::SourceName;
+
 /// What a file looked like when its symbols were extracted. A file
 /// with the same stamp is taken to have the same symbols.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +39,7 @@ impl Stamp {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {
     pub stamp: Stamp,
+    pub source: Option<SourceName>,
     /// The file's definitions and references, in source order.
     pub symbols: Vec<Symbol>,
 }

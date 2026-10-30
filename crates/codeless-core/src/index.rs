@@ -289,7 +289,11 @@ impl Plan<'_> {
                     entry.clone()
                 }
                 _ => match self.extract(&path) {
-                    Some(symbols) => FileEntry { stamp, symbols },
+                    Some(symbols) => FileEntry {
+                        stamp,
+                        source: None,
+                        symbols,
+                    },
                     None => continue,
                 },
             };

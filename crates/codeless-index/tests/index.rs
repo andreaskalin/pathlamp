@@ -34,6 +34,7 @@ fn entry(path: &str, symbols: &[(&str, SymbolRole)]) -> FileEntry {
             mtime: 1_000,
             size: symbols.len() as u64,
         },
+        source: None,
         symbols: symbols
             .iter()
             .enumerate()
