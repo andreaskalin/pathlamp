@@ -332,6 +332,9 @@ mod tests {
     use super::*;
     use crossterm::event::{KeyCode, KeyModifiers};
 
+    /// The pause state is the process's: the tests that pause take turns.
+    static PAUSING: Mutex<()> = Mutex::new(());
+
     #[test]
     fn a_key_and_a_paste_reach_the_caller_as_events() {
         let key = crossterm::event::KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
@@ -400,6 +403,7 @@ mod tests {
     #[test]
     fn while_paused_the_device_thread_reads_nothing_and_after_resume_it_reads_on() {
         use std::io::Write;
+        let _turn = PAUSING.lock().unwrap_or_else(|e| e.into_inner());
         let (reader, mut writer) = std::io::pipe().unwrap();
         let device = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
         let (sender, chunks) = mpsc::channel();
@@ -421,5 +425,38 @@ mod tests {
     #[test]
     fn what_is_ignored_reaches_nobody() {
         assert_eq!(take(Token::Ignored), None);
+    }
+
+    #[test]
+    fn pause_waits_for_a_running_reader_to_acknowledge_and_not_for_one_that_is_not_running() {
+        let _turn = PAUSING.lock().unwrap_or_else(|e| e.into_inner());
+        let (reader, writer) = std::io::pipe().unwrap();
+        let device = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
+        let (sender, _chunks) = mpsc::channel();
+        start_reading(device, sender).unwrap();
+        pause();
+        assert!(
+            pause_state().paused,
+            "pause returned before the reader had paused"
+        );
+        resume();
+        // The reader ends with the pipe; then no reader is running.
+        drop(writer);
+        let end = Instant::now() + Duration::from_secs(10);
+        while pause_state().reading {
+            assert!(Instant::now() < end, "the reader did not end");
+            thread::sleep(Duration::from_millis(5));
+        }
+        let (done, returned) = mpsc::channel();
+        thread::spawn(move || {
+            pause();
+            let _ = done.send(());
+        });
+        let waited = returned.recv_timeout(Duration::from_secs(5));
+        resume();
+        assert!(
+            waited.is_ok(),
+            "pause waited for a reader that is not running"
+        );
     }
 }
