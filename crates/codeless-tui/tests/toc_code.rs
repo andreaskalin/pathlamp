@@ -16,6 +16,9 @@ use token_colours_common::{Viewer, viewing};
 
 const FIXTURE: &str = include_str!("../../../fixtures/code/symbols.rs");
 
+/// Two classes with methods, and a function.
+const NESTED: &str = include_str!("../../../fixtures/code/nested.py");
+
 const SHAPES: &str = "\
 fn display() {}
 
@@ -333,5 +336,74 @@ fn the_pane_fills_when_the_job_finishes_with_no_key_pressed() {
         }
         assert!(Instant::now() < deadline, "the pane never filled");
         std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Where a row's text starts, after the marker column, the indent and
+/// the fold glyph, and the text.
+fn placed(row: &str) -> (usize, String) {
+    let rest: String = row.chars().skip(1).collect();
+    let text = rest.trim_start_matches(' ');
+    let indent = rest.chars().count() - text.chars().count();
+    match text.strip_prefix("▾ ").or_else(|| text.strip_prefix("▸ ")) {
+        Some(name) => (indent + 2, name.to_owned()),
+        None => (indent, text.to_owned()),
+    }
+}
+
+fn placed_rows(viewer: &mut Viewer) -> Vec<(usize, String)> {
+    rows(viewer).iter().map(|row| placed(row)).collect()
+}
+
+/// With tree-sitter the methods of the Python fixture are a level
+/// inside their class, fold with it and are stepped through one by
+/// one; without it, the list is flat, as in milestone 2. Which build
+/// this is, the outline's `source` says.
+#[test]
+fn the_methods_of_a_python_class_are_indented_under_it_and_fold_with_it() {
+    let mut viewer = viewing(&[("nested.py", NESTED)]);
+    viewer.ok("pane.open", json!({"name": "toc"}));
+    let defined = definitions(&mut viewer);
+    let names: Vec<&str> = defined.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Reader", "__init__", "read", "Writer", "__init__", "write", "close", "main"
+        ]
+    );
+    let placed = placed_rows(&mut viewer);
+    let source = viewer.ok("sym.outline", json!({}))["source"].clone();
+    if source == "scopes" {
+        assert!(placed.iter().all(|(at, _)| *at == 2), "flat: {placed:?}");
+        return;
+    }
+    assert_eq!(source, "tree-sitter");
+    let at: Vec<usize> = placed.iter().map(|(at, _)| *at).collect();
+    assert_eq!(at, [2, 4, 4, 2, 4, 4, 4, 2], "{placed:?}");
+
+    let slug = viewer.ok("doc.outline", json!({}))["headings"][0]["slug"].clone();
+    viewer.ok("toc.collapse", json!({"slug": slug}));
+    let folded: Vec<String> = placed_rows(&mut viewer)
+        .into_iter()
+        .map(|(_, n)| n)
+        .collect();
+    assert_eq!(
+        folded,
+        ["Reader", "Writer", "__init__", "write", "close", "main"]
+    );
+    assert!(
+        rows(&mut viewer)[0].contains("▸ Reader"),
+        "{:?}",
+        rows(&mut viewer)
+    );
+    viewer.ok("toc.expand", json!({"slug": slug}));
+
+    on_first(&mut viewer, &defined);
+    next(&mut viewer, 1).unwrap();
+    assert_eq!(line(&mut viewer), defined[1].1, "the class's first method");
+    viewer.ok("keys.profile", json!({"name": "vi"}));
+    for method in &defined[2..4] {
+        viewer.key("] ]");
+        assert_eq!(line(&mut viewer), method.1, "{}", method.0);
     }
 }
