@@ -134,6 +134,16 @@ TypeScript outlines are clean, and `g d` is the same key it was.
   on); `fixtures/code/nested.py` (new: two classes with methods).
 * **Split roles:** none by the triggers. The highlighting job's worker
   changes: the orchestrator runs `cargo xtask stress` before merging.
+* **Rust `impl` blocks (P80, Andreas 2026-10-30).** grammar-feature
+  made each `impl` block a `class` named after its type, so the outline
+  shows the type once per block. The block is labelled by what it is:
+  `impl Point`, `impl Display for Point` (trait and type as written,
+  generics included); its methods stay under it at level 2; an `impl`
+  block is not a definition of its type, so `sym.definition` (and the
+  index's definitions) of `Point` give the `struct` alone. Check what
+  `sym.search` and `sym.definition` match on (name or label) before
+  choosing where the label lives; a contract change goes to the
+  orchestrator.
 * **Points:** 5, unchanged.
 * **Model:** opus (the job, the index, the cache and the store at
   once).
@@ -165,6 +175,11 @@ TypeScript outlines are clean, and `g d` is the same key it was.
       class; `toc.collapse` on a class hides them; `view.goto
       target=heading direction=next` from a class lands on its first
       method.
+- [ ] With the feature, `sym.outline` of a Rust file with `struct
+      Point`, `impl Point` and `impl Display for Point` lists `Point`,
+      `impl Point` and `impl Display for Point` at level 1, each
+      block's methods at level 2 under it; `sym.definition` of `Point`
+      in an indexed project gives the `struct` only (P80).
 - [ ] Property test: for any fixture text in a covered language, the
       chooser's symbols equal the tree-sitter source's, and for any
       text in an uncovered one the scope source's; and without the
