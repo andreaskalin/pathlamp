@@ -6,6 +6,12 @@ listed here with its version and licence. `cargo xtask third-party`
 and fails if a dependency is missing or a listed crate is no longer a
 dependency. The licence allow-list itself lives in `deny.toml`.
 
+`crates/codeless/acknowledgements.md`, which `codeless
+--acknowledgements` prints, is generated from this file: codeless's
+licence, this file, and the licence files of every dependency's package
+(identical texts once). `cargo xtask third-party` fails when it is out
+of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
+
 ## Dependencies
 
 | Crate | Version | Licence |

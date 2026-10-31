@@ -96,6 +96,9 @@ struct Cli {
     /// No alternate screen, the last screen stays (`term.alternate_screen`)
     #[arg(short = 'X', global = true)]
     no_alternate_screen: bool,
+    /// Print the licences of everything codeless bundles, and exit.
+    #[arg(long)]
+    acknowledgements: bool,
     /// Open no control socket.
     #[arg(long)]
     no_socket: bool,
@@ -360,11 +363,15 @@ fn main() -> ExitCode {
         raw_control,
         quit_if_one_screen,
         no_alternate_screen,
+        acknowledgements,
         no_socket,
         session,
         mode,
         file,
     } = cli;
+    if acknowledgements {
+        return exit_code(print_acknowledgements().map(|()| 0));
+    }
     set.extend(keys.map(KeysProfile::assignment));
     set.extend(mouse.map(MouseWhen::assignment));
     let letters = [
@@ -707,6 +714,22 @@ fn batch() -> io::Result<i32> {
             stdout.flush()?;
         }
     }
+}
+
+/// What `--acknowledgements` prints: codeless's licence, the crates'
+/// notices (generated into `acknowledgements.md` by `cargo xtask
+/// third-party`), then the licences of the syntax definitions from
+/// two-face's own listing.
+fn print_acknowledgements() -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    write_text(&mut stdout, include_str!("../acknowledgements.md"))?;
+    write_text(
+        &mut stdout,
+        &format!(
+            "\n## Syntax definitions\n\n{}",
+            codeless_highlight::syntax_acknowledgements()
+        ),
+    )
 }
 
 fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {

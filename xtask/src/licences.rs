@@ -2,7 +2,7 @@
 //! `cargo metadata` with every feature on must be listed, and nothing
 //! else may be.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -27,18 +27,175 @@ pub fn check_third_party(root: &Path) -> Result<(), String> {
             "`{name}` is listed in THIRD-PARTY.md but is not a dependency"
         ));
     }
-    if problems.is_empty() {
-        Ok(())
-    } else {
-        Err(problems.join("\n"))
+    if !problems.is_empty() {
+        return Err(problems.join("\n"));
     }
+    check_acknowledgements(root, &metadata)
+}
+
+/// The generated file `crates/codeless/acknowledgements.md`, in a
+/// workspace that has the binary crate: with `XTASK_BLESS=1` in the
+/// environment it is written, otherwise it must equal what is
+/// generated now.
+fn check_acknowledgements(root: &Path, metadata: &str) -> Result<(), String> {
+    if !root.join("crates/codeless").is_dir() {
+        return Ok(());
+    }
+    let generated = generate_acknowledgements(root, metadata)?;
+    let file = root.join(ACKNOWLEDGEMENTS);
+    if std::env::var_os("XTASK_BLESS").is_some() {
+        return std::fs::write(&file, generated)
+            .map_err(|e| format!("cannot write {ACKNOWLEDGEMENTS}: {e}"));
+    }
+    let committed = std::fs::read_to_string(&file).unwrap_or_default();
+    if committed == generated {
+        return Ok(());
+    }
+    Err(format!(
+        "{ACKNOWLEDGEMENTS} is out of date ({}); regenerate it with \
+         `XTASK_BLESS=1 cargo xtask third-party`",
+        first_difference(&committed, &generated)
+    ))
+}
+
+/// The path, from the workspace root, of the generated notices.
+const ACKNOWLEDGEMENTS: &str = "crates/codeless/acknowledgements.md";
+
+/// The first differing line of two texts, for the failure message.
+fn first_difference(committed: &str, generated: &str) -> String {
+    let mut old = committed.lines();
+    let mut new = generated.lines();
+    for number in 1.. {
+        match (old.next(), new.next()) {
+            (None, None) => return "no line differs".into(),
+            (a, b) if a == b => {}
+            (a, b) => {
+                return format!(
+                    "line {number}: committed `{}`, generated `{}`",
+                    a.unwrap_or("<end of file>"),
+                    b.unwrap_or("<end of file>")
+                );
+            }
+        }
+    }
+    unreachable!()
 }
 
 /// The text of `crates/codeless/acknowledgements.md`: codeless's own
 /// licence, `THIRD-PARTY.md`, and the notices of the packages in
-/// `metadata`, identical texts once.
-pub fn generate_acknowledgements(_root: &Path, _metadata: &str) -> Result<String, String> {
-    Ok(String::new())
+/// `metadata`, identical texts once. Reads only files already on disk
+/// (the packages' sources in the cargo registry); nothing is fetched.
+pub fn generate_acknowledgements(root: &Path, metadata: &str) -> Result<String, String> {
+    let read = |name: &str| {
+        std::fs::read_to_string(root.join(name))
+            .map(|text| normalise(&text))
+            .map_err(|e| format!("cannot read {name}: {e}"))
+    };
+    let licence = read("LICENSE")?;
+    let third_party = read("THIRD-PARTY.md")?;
+
+    let parsed: Value =
+        serde_json::from_str(metadata).map_err(|e| format!("cannot parse cargo metadata: {e}"))?;
+    let members: BTreeSet<&str> = parsed
+        .get("workspace_members")
+        .and_then(Value::as_array)
+        .ok_or("metadata has no workspace_members")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let packages = parsed
+        .get("packages")
+        .and_then(Value::as_array)
+        .ok_or("metadata has no packages")?;
+
+    // Notice text -> the packages that ship it; packages with no file.
+    let mut shared: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut without: BTreeSet<String> = BTreeSet::new();
+    for package in packages {
+        let text_of = |key: &str| package.get(key).and_then(Value::as_str);
+        let id = text_of("id").ok_or("package without id")?;
+        if members.contains(id) {
+            continue;
+        }
+        let name = text_of("name").ok_or("package without name")?;
+        let version = text_of("version").ok_or("package without version")?;
+        let manifest = text_of("manifest_path").ok_or("package without manifest_path")?;
+        let label = format!("{name} {version}");
+        let texts = notice_texts(Path::new(manifest));
+        if texts.is_empty() {
+            let licence = text_of("license").unwrap_or("no licence declared");
+            without.insert(format!("{label}: {licence}"));
+        }
+        for text in texts {
+            shared.entry(text).or_default().insert(label.clone());
+        }
+    }
+
+    let mut out = String::new();
+    out.push_str(licence.trim_end());
+    out.push_str("\n\n---\n\n");
+    out.push_str(third_party.trim_end());
+    out.push_str("\n\n## Notices\n\n");
+    out.push_str(
+        "The licence and notice files that the packages above ship, as \
+         they are in the package. A text that several packages share is \
+         shown once, with those packages.\n\n",
+    );
+    let mut entries: Vec<(&BTreeSet<String>, &String)> =
+        shared.iter().map(|(text, who)| (who, text)).collect();
+    entries.sort();
+    for (who, text) in entries {
+        let who: Vec<&str> = who.iter().map(String::as_str).collect();
+        out.push_str(&format!(
+            "### {}\n\n````text\n{text}\n````\n\n",
+            who.join(", ")
+        ));
+    }
+    if !without.is_empty() {
+        out.push_str(
+            "### Packages that ship no licence file\n\nListed under the licence they declare.\n\n",
+        );
+        for line in &without {
+            out.push_str(&format!("* {line}\n"));
+        }
+    }
+    Ok(out.trim_end().to_string() + "\n")
+}
+
+/// CRLF to LF, so the output is the same on every machine.
+fn normalise(text: &str) -> String {
+    text.replace("\r\n", "\n")
+}
+
+/// The texts of the licence files beside `manifest` (`LICENSE*`,
+/// `LICENCE*`, `COPYING*`, `NOTICE*`, `UNLICENSE*`), in file name order.
+fn notice_texts(manifest: &Path) -> Vec<String> {
+    let Some(dir) = manifest.parent() else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<_> = entries
+        .filter_map(Result::ok)
+        .filter(|e| e.path().is_file() && is_notice_file(&e.file_name().to_string_lossy()))
+        .map(|e| e.path())
+        .collect();
+    files.sort();
+    files
+        .iter()
+        .filter_map(|path| std::fs::read(path).ok())
+        .map(|bytes| normalise(String::from_utf8_lossy(&bytes).trim_end()))
+        .filter(|text| !text.trim().is_empty())
+        .collect()
+}
+
+fn is_notice_file(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let known = ["license", "licence", "copying", "notice", "unlicense"];
+    let stem = lower.split('.').next().unwrap_or("");
+    let extension = lower.rsplit_once('.').map(|(_, ext)| ext);
+    known.iter().any(|k| stem.starts_with(k)) && matches!(extension, None | Some("md" | "txt"))
 }
 
 /// What the check asks `cargo metadata`: the packages of every

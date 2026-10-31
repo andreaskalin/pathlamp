@@ -27,7 +27,12 @@ use std::ops::Range;
 /// licence text, from two-face's own listing so that no syntax can be
 /// left out and an upgrade of two-face changes the output by itself.
 pub fn syntax_acknowledgements() -> String {
-    String::new()
+    let listing = two_face::acknowledgement::listing();
+    let mut markdown = String::new();
+    for licence in listing.for_syntaxes() {
+        licence.write_md(&mut markdown);
+    }
+    markdown
 }
 
 /// A classed byte range of the highlighted text.
