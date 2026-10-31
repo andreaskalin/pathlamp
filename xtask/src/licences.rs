@@ -34,6 +34,13 @@ pub fn check_third_party(root: &Path) -> Result<(), String> {
     }
 }
 
+/// The text of `crates/codeless/acknowledgements.md`: codeless's own
+/// licence, `THIRD-PARTY.md`, and the notices of the packages in
+/// `metadata`, identical texts once.
+pub fn generate_acknowledgements(_root: &Path, _metadata: &str) -> Result<String, String> {
+    Ok(String::new())
+}
+
 /// What the check asks `cargo metadata`: the packages of every
 /// feature, so that an optional dependency (the tree-sitter grammars)
 /// is listed too.
@@ -156,5 +163,86 @@ mod tests {
                   | anyhow | 1 | MIT |\n\n## Ported code\n\n| markless | MIT |\n";
         let names: Vec<_> = listed_crates(md).into_iter().collect();
         assert_eq!(names, ["anyhow", "serde"]);
+    }
+
+    /// A scratch tree with `LICENSE`, `THIRD-PARTY.md` and three
+    /// packages, two of which ship the same Apache text.
+    fn scratch_tree(tag: &str) -> (std::path::PathBuf, String) {
+        let dir = std::env::temp_dir().join(format!("xtask-ack-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let write = |rel: &str, text: &str| {
+            let path = dir.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write("LICENSE", "MIT License\n\nCopyright (c) 2026 Owner\n");
+        write("THIRD-PARTY.md", "# Third-party\n\n| Crate |\n");
+        write("reg/alpha/Cargo.toml", "");
+        write("reg/alpha/LICENSE-APACHE", "Apache text\r\nline two\r\n");
+        write("reg/alpha/LICENSE-MIT", "MIT alpha Copyright (c) Alpha\n");
+        write("reg/beta/Cargo.toml", "");
+        write("reg/beta/LICENSE", "Apache text\nline two\n");
+        write("reg/beta/src/license.rs", "not a notice");
+        write("reg/gamma/Cargo.toml", "");
+        let metadata = serde_json::json!({
+            "workspace_members": ["path+file:///repo/ws#0.1.0"],
+            "packages": [
+                {"id": "path+file:///repo/ws#0.1.0", "name": "ws", "version": "0.1.0",
+                 "license": "MIT", "manifest_path": dir.join("ws/Cargo.toml")},
+                {"id": "b", "name": "beta", "version": "2.0.0", "license": "Apache-2.0",
+                 "manifest_path": dir.join("reg/beta/Cargo.toml")},
+                {"id": "a", "name": "alpha", "version": "1.0.0", "license": "MIT OR Apache-2.0",
+                 "manifest_path": dir.join("reg/alpha/Cargo.toml")},
+                {"id": "g", "name": "gamma", "version": "0.3.0", "license": "Zlib",
+                 "manifest_path": dir.join("reg/gamma/Cargo.toml")}
+            ]
+        })
+        .to_string();
+        (dir, metadata)
+    }
+
+    #[test]
+    fn the_generated_file_starts_with_the_licence_then_third_party_then_notices() {
+        let (dir, metadata) = scratch_tree("order");
+        let text = generate_acknowledgements(&dir, &metadata).unwrap();
+        let licence = text.find("MIT License").unwrap();
+        let table = text.find("# Third-party").unwrap();
+        let notices = text.find("## Notices").unwrap();
+        assert!(licence < table && table < notices, "{text}");
+        assert_eq!(licence, 0);
+    }
+
+    #[test]
+    fn identical_notice_texts_are_shown_once_with_every_crate_that_shares_them() {
+        let (dir, metadata) = scratch_tree("dedupe");
+        let text = generate_acknowledgements(&dir, &metadata).unwrap();
+        assert_eq!(text.matches("Apache text").count(), 1, "{text}");
+        assert!(text.contains("alpha 1.0.0, beta 2.0.0"), "{text}");
+        assert!(text.contains("MIT alpha Copyright (c) Alpha"), "{text}");
+    }
+
+    #[test]
+    fn crlf_is_normalised_and_non_notice_files_are_ignored() {
+        let (dir, metadata) = scratch_tree("crlf");
+        let text = generate_acknowledgements(&dir, &metadata).unwrap();
+        assert!(!text.contains('\r'));
+        assert!(!text.contains("not a notice"));
+    }
+
+    #[test]
+    fn a_package_without_a_licence_file_is_listed_under_its_licence_name() {
+        let (dir, metadata) = scratch_tree("none");
+        let text = generate_acknowledgements(&dir, &metadata).unwrap();
+        assert!(text.contains("gamma 0.3.0: Zlib"), "{text}");
+    }
+
+    #[test]
+    fn the_generated_file_is_deterministic_and_names_no_path() {
+        let (dir, metadata) = scratch_tree("stable");
+        let first = generate_acknowledgements(&dir, &metadata).unwrap();
+        let second = generate_acknowledgements(&dir, &metadata).unwrap();
+        assert_eq!(first, second);
+        assert!(!first.contains(dir.to_str().unwrap()));
+        assert!(!first.contains("ws 0.1.0"));
     }
 }

@@ -22,6 +22,14 @@ pub use syntect::{SyntectHighlighter, SyntectState};
 
 use std::ops::Range;
 
+/// The licence of every syntax definition the build embeds, as
+/// markdown: for each one its path in the upstream bundle and its full
+/// licence text, from two-face's own listing so that no syntax can be
+/// left out and an upgrade of two-face changes the output by itself.
+pub fn syntax_acknowledgements() -> String {
+    String::new()
+}
+
 /// A classed byte range of the highlighted text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenSpan {
@@ -145,4 +153,29 @@ pub fn validate_symbols(text: &str, symbols: &[SymbolSpan]) -> Result<(), Invali
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod acknowledgement_tests {
+    use super::syntax_acknowledgements;
+
+    #[test]
+    fn every_syntax_in_the_listing_is_named_with_its_licence_text() {
+        let text = syntax_acknowledgements();
+        let listing = two_face::acknowledgement::listing();
+        assert!(!listing.for_syntaxes().is_empty());
+        for licence in listing.for_syntaxes() {
+            let name = licence.rel_path.display().to_string();
+            assert!(text.contains(&name), "{name} is missing");
+            assert!(
+                text.contains(licence.text.trim()),
+                "the licence text of {name} is missing"
+            );
+        }
+    }
+
+    #[test]
+    fn the_acknowledgements_do_not_end_without_a_newline() {
+        assert!(syntax_acknowledgements().ends_with('\n'));
+    }
 }
