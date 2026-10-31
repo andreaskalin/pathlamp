@@ -14,6 +14,11 @@ use crate::licences;
 /// optional tree-sitter dependencies are out of the graph.
 const DEFAULT_METADATA_ARGS: [&str; 4] = ["metadata", "--format-version", "1", "--locked"];
 
+/// The arguments `check_default` gives `cargo metadata`.
+fn check_default_args() -> &'static [&'static str] {
+    &DEFAULT_METADATA_ARGS
+}
+
 /// The no-C check of the workspace at `root`.
 pub fn check_default(root: &Path) -> Result<(), String> {
     check(&licences::cargo_metadata(root, &DEFAULT_METADATA_ARGS)?)
@@ -127,6 +132,22 @@ mod tests {
             problem.contains("app -> index -> tree-sitter-rust -> cc"),
             "{problem}"
         );
+    }
+
+    #[test]
+    fn the_graph_is_the_one_of_the_build_without_default_features() {
+        assert_eq!(
+            check_default_args(),
+            [
+                "metadata",
+                "--format-version",
+                "1",
+                "--locked",
+                "--no-default-features"
+            ]
+        );
+        let problem = check(WITH_CC).unwrap_err();
+        assert!(problem.contains("without default features"), "{problem}");
     }
 
     #[test]

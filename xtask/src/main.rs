@@ -79,6 +79,8 @@ struct Options {
     any_version: bool,
     /// Cargo features every task that builds passes on (`--features`).
     features: Vec<String>,
+    /// Builds without the default features (`--no-default-features`).
+    no_default_features: bool,
 }
 
 fn main() -> ExitCode {
@@ -138,6 +140,7 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
         script_timeout: Duration::from_secs(60),
         any_version: false,
         features: Vec::new(),
+        no_default_features: false,
     };
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -582,6 +585,36 @@ mod tests {
         )
         .unwrap();
         assert_eq!(given.features, ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn no_default_features_is_a_flag_passed_on_before_the_features_and_the_target() {
+        let mut given = parse_options(["--no-default-features".to_string()].into_iter())
+            .expect("--no-default-features is an option");
+        assert!(given.no_default_features);
+        assert!(!options().no_default_features);
+        given.target = Some("x86_64-unknown-linux-musl".into());
+        given.features = vec!["a".into()];
+        let test = args(&cargo_command(&given, &["test", "--workspace"], true));
+        assert_eq!(
+            test,
+            [
+                "test",
+                "--workspace",
+                "--no-default-features",
+                "--features",
+                "a",
+                "--target",
+                "x86_64-unknown-linux-musl"
+            ]
+        );
+        assert!(USAGE.contains("--no-default-features"), "{USAGE}");
+    }
+
+    #[test]
+    fn the_no_c_check_is_never_skipped_by_the_features_of_the_build() {
+        assert!(CI_ORDER.contains(&"no-c"));
+        assert!(no_c_note(&with_features(&["tree-sitter"])).is_none());
     }
 
     #[test]
