@@ -33,11 +33,12 @@ fn codeless() -> &'static Path {
 }
 
 /// A document of a hundred rows, `row-001` to `row-100`, longer than
-/// the screen.
-fn document(_name: &str) -> PathBuf {
+/// the screen. Each test has a file of its own, named after it, so that
+/// no test truncates another's document while it is being opened.
+fn document(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("alternate-screen");
     fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("rows.txt");
+    let path = dir.join(format!("{name}.txt"));
     let text: String = (1..=100).map(|n| format!("row-{n:03}\n")).collect();
     fs::write(&path, text).unwrap();
     path
