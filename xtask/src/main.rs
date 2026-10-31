@@ -11,6 +11,7 @@
 //! sessions; it is not part of `ci`, which passes without either.
 
 mod container;
+mod docs;
 mod fixtures;
 mod licences;
 mod mux;
@@ -23,9 +24,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
-const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|no-c|third-party|publish-metadata|scripts|ci> \
+const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
      [--target <triple>] [--features <name,...>] [--no-default-features] [--root <dir>] [--deny-checks <check,...>] \
-     [--bin <codeless>] [--script-timeout <secs>]\n       \
+     [--bin <codeless>] [--script-timeout <secs>] [--check (docs)]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--features <name,...>] [--root <dir>]\n       \
      xtask bench [--target <triple>] [--features <name,...>] [--root <dir>]\n       \
      xtask size [--target <triple>] [--features <name,...>] [--root <dir>]\n       \
@@ -49,7 +50,7 @@ const STRESS_PACKAGES: [&str; 7] = [
 ];
 
 /// Sub-tasks in the order `ci` runs them.
-const CI_ORDER: [&str; 8] = [
+const CI_ORDER: [&str; 9] = [
     "fmt",
     "clippy",
     "test",
@@ -58,8 +59,10 @@ const CI_ORDER: [&str; 8] = [
     "third-party",
     "publish-metadata",
     "scripts",
+    "docs",
 ];
 
+#[derive(Clone)]
 struct Options {
     target: Option<String>,
     root: PathBuf,
@@ -81,6 +84,8 @@ struct Options {
     features: Vec<String>,
     /// Builds without the default features (`--no-default-features`).
     no_default_features: bool,
+    /// `docs` compares instead of writing.
+    check: bool,
 }
 
 fn main() -> ExitCode {
@@ -112,7 +117,7 @@ fn main() -> ExitCode {
         "size" => size(&options),
         "mux-smoke" => mux::run(&options).then_some(()).ok_or_else(|| task.clone()),
         "fmt" | "clippy" | "test" | "deny" | "no-c" | "third-party" | "publish-metadata"
-        | "scripts" => run_named(&task, &options),
+        | "scripts" | "docs" => run_named(&task, &options),
         _ => {
             eprintln!("unknown sub-command `{task}`\n{USAGE}");
             return ExitCode::FAILURE;
@@ -141,6 +146,7 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
         any_version: false,
         features: Vec::new(),
         no_default_features: false,
+        check: false,
     };
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -155,6 +161,7 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
             }
             "--bin" => options.bin = Some(PathBuf::from(args.next()?)),
             "--any-version" => options.any_version = true,
+            "--check" => options.check = true,
             "--no-default-features" => options.no_default_features = true,
             "--features" => {
                 options
@@ -171,9 +178,14 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
 }
 
 fn ci(options: &Options) -> Result<(), String> {
+    // `ci` only ever checks the generated documents; it never writes them.
+    let checking = Options {
+        check: true,
+        ..options.clone()
+    };
     CI_ORDER
         .iter()
-        .try_for_each(|name| run_named(name, options))
+        .try_for_each(|name| run_named(name, if *name == "docs" { &checking } else { options }))
 }
 
 /// Runs one sub-task, announcing it first. `Err` carries the task name.
@@ -197,6 +209,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
         "no-c" => no_c(options),
         "third-party" => third_party(options),
         "publish-metadata" => publish_metadata(options),
+        "docs" => docs::run(options, options.check),
         _ => scripts::run(options),
     };
     if ok { Ok(()) } else { Err(name.to_string()) }
@@ -676,6 +689,19 @@ mod tests {
     fn no_features_add_no_argument() {
         let test = args(&cargo_command(&options(), &["test", "--workspace"], true));
         assert_eq!(test, ["test", "--workspace"]);
+    }
+
+    #[test]
+    fn the_docs_check_is_in_ci_after_scripts() {
+        let at = |name| CI_ORDER.iter().position(|n| *n == name).unwrap();
+        assert!(at("docs") > at("scripts"));
+    }
+
+    #[test]
+    fn docs_takes_check_as_an_option_and_it_is_off_by_default() {
+        assert!(!options().check);
+        let given = parse_options(["--check".to_string()].into_iter()).unwrap();
+        assert!(given.check);
     }
 
     #[test]
