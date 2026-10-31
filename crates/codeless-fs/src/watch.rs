@@ -198,3 +198,20 @@ fn keyed(path: &Path) -> PathBuf {
 fn into_io(error: notify::Error) -> io::Error {
     io::Error::other(error)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_watch_limit_is_told_in_plain_words() {
+        let error = into_io(notify::Error::new(notify::ErrorKind::MaxFilesWatch));
+        assert_eq!(error.to_string(), "inotify watch limit reached");
+    }
+
+    #[test]
+    fn another_error_keeps_its_own_text() {
+        let error = into_io(notify::Error::generic("no such thing"));
+        assert_eq!(error.to_string(), "no such thing");
+    }
+}
