@@ -38,3 +38,5 @@ MIT. See `LICENSE` for details.
 - Configuration: see `docs/configuration.md`
 - Terminal set-up (kitty, ssh and et, zellij, tmux, mosh): see
   `docs/terminal-setup.md`
+- Scripting (the command API from bash, Python and anything else): see
+  `docs/scripting-guide.md`
