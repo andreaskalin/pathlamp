@@ -90,10 +90,7 @@ fn the_zellij_block_does_not_set_copy_command() {
 #[test]
 fn the_guide_starts_with_the_readers_own_check() {
     let text = guide();
-    let first = text.find("## ").expect("a section");
-    let intro = &text[..text[first..]
-        .find("\n## ")
-        .map_or(text.len(), |n| first + n + 1)];
+    let intro = &text[..text.find("\n## kitty").expect("the kitty section")];
     assert!(intro.contains("codeless caps"), "{intro}");
     assert!(intro.contains("clip.policy"), "{intro}");
 }
