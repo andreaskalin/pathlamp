@@ -50,14 +50,14 @@ so that what I install is what the project ships.
 
 ## Acceptance criteria
 
-- [ ] `cargo build` with no flags gives a binary whose `sym.outline`
+- [x] `cargo build` with no flags gives a binary whose `sym.outline`
       of a Rust file answers `"source": "tree-sitter"`; with
       `--no-default-features` it answers `"scopes"`.
-- [ ] The no-C check runs on the build without default features and
+- [x] The no-C check runs on the build without default features and
       fails for a C crate added there (test).
-- [ ] `cargo xtask ci` passes, and passes with
+- [x] `cargo xtask ci` passes, and passes with
       `--no-default-features`; CI configuration runs both.
-- [ ] Docs say tree-sitter is on by default and how to build without
+- [x] Docs say tree-sitter is on by default and how to build without
       it; no doc or comment still says it is off by default.
 
 ## Execution notes
@@ -67,3 +67,28 @@ so that what I install is what the project ships.
 * **Commands:** none new.
 * **Depends on:** none.
 * **Model:** sonnet.
+
+## As built
+
+* `crates/codeless/Cargo.toml`: `default = ["tree-sitter"]`. The
+  library crates `codeless-core` and `codeless-index` keep it off by
+  default (a library user opts in and needs no C compiler); only the
+  binary opts in, which is what `cargo install` builds. Under `cargo
+  test --workspace` feature unification gives every crate the feature.
+* `xtask`: a `--no-default-features` flag (before `--features` and
+  `--target`); the no-C check reads `cargo metadata
+  --no-default-features` and is never skipped any more; `xtask size`'s
+  "without tree-sitter" build passes `--no-default-features`.
+* CI: `linux-glibc` runs the default (tree-sitter) suite; `linux-musl`
+  needs no `--features` (keeps `musl-tools`); a new job
+  `linux-no-tree-sitter` runs `cargo xtask ci --no-default-features`.
+  `xtask container` runs these too (not run locally).
+* Docs: `README.md` (building), `docs/configuration.md`,
+  `docs/releasing.md` (the `cargo install` smoke needs a C compiler),
+  `THIRD-PARTY.md` wording.
+* Tests (`crates/codeless/tests/run_outline.rs`): the manifest's
+  default, and `sym.outline` of a Rust file answering `tree-sitter`
+  with the feature and `scopes` without.
+* Verified by the orchestrator: `cargo xtask ci` and `cargo xtask ci
+  --no-default-features` green, red 1 of 1. The musl container job
+  runs on the next push.
