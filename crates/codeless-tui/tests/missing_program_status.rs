@@ -118,8 +118,8 @@ fn a_hook_with_a_missing_program_shows_program_missing_once_per_reload() {
     fs::write(&second, "x\n").unwrap();
     let path = second.display().to_string();
 
-    // The hook already said so for the document the fixture opened, before
-    // the viewer listened; reloading starts the count again.
+    // The hook already said so for the document the fixture opened;
+    // reloading starts the count again.
     f.ok("config.reload", json!({}));
     f.ok("doc.open", json!({"path": path}));
     let row = f.status();
