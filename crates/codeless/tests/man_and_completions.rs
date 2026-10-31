@@ -54,7 +54,10 @@ fn bash_offers(script: &Path, words: &[&str]) -> Vec<String> {
         list.join(" "),
         words.len(),
         cur = words.last().unwrap(),
-        prev = words.len().checked_sub(2).map_or("codeless", |at| words[at]),
+        prev = words
+            .len()
+            .checked_sub(2)
+            .map_or("codeless", |at| words[at]),
     );
     let output = Command::new("bash")
         .args(["--norc", "--noprofile", "-c", &program])
@@ -144,8 +147,7 @@ fn every_page_renders_with_man_and_no_warnings() {
             .map(|name| format!("man:{name}")),
     );
     for kind in pages {
-        let name = format!("{}.1", kind.replace(':', "-").replace("man-", "codeless-"));
-        let name = if kind == "man" { "codeless.1".into() } else { name };
+        let name = format!("codeless{}.1", kind.replace("man", "").replace(':', "-"));
         let page = write(&dir, &name, &generate(&kind));
         let output = Command::new("man")
             .args(["--warnings", "-l"])
@@ -157,7 +159,10 @@ fn every_page_renders_with_man_and_no_warnings() {
             .output()
             .unwrap();
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success() && stderr.is_empty(), "{kind}: {stderr}");
+        assert!(
+            output.status.success() && stderr.is_empty(),
+            "{kind}: {stderr}"
+        );
         let text = String::from_utf8_lossy(&output.stdout);
         assert!(text.contains("codeless"), "{kind}: {text}");
         if kind == "man" {
