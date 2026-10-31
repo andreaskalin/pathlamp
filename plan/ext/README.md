@@ -101,7 +101,7 @@ Design stances:
   foreground execution modes, structured output handling and hooks.
   Demo: a shipped three-line script becomes `user.word_count` and
   shows a word count in the status line.
-* [ ] **Milestone 2 — Editor handoff** ([milestone-2-editor-handoff.md](milestone-2-editor-handoff.md)) — 12 pts
+* [ ] **Milestone 2 — Editor handoff** ([milestone-2-editor-handoff.md](milestone-2-editor-handoff.md)) — 13 pts
   Opening the file being read in the reader's own editor at the
   current line, and returning to the same place afterwards.
   Demo: open `$EDITOR` at line 120, edit a line above it, quit, and see
