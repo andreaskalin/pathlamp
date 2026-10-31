@@ -78,7 +78,9 @@ fn guide_lists_no_command_by_hand() {
     for line in guide_text().lines() {
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
         let header = line.trim_start().starts_with('|')
-            && cells.get(1).is_some_and(|c| c.eq_ignore_ascii_case("command"));
+            && cells
+                .get(1)
+                .is_some_and(|c| c.eq_ignore_ascii_case("command"));
         assert!(!header, "a table with a Command column: {line}");
     }
 }
