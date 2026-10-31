@@ -292,6 +292,7 @@ impl Viewing for EventLoop {
         crate::toc::subscribe(self.session_mut());
         crate::implicit::subscribe(self.session_mut());
         crate::reload::subscribe(self.session_mut());
+        crate::reload::unwatched(self.session_mut());
         crate::user_output::subscribe(self.session_mut());
         crate::implicit::refresh(self.session_mut());
         let coloured = self.front_end().coloured();
