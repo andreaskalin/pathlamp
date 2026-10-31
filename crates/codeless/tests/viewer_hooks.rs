@@ -238,3 +238,24 @@ fn with_no_socket_the_hook_runs_without_the_two_variables() {
     assert_eq!(scratch.sockets(), Vec::<PathBuf>::new());
     quit(&harness);
 }
+
+#[test]
+fn a_file_opened_from_the_directory_pane_runs_the_hook_too() {
+    let scratch = Scratch::new();
+    let one = scratch.path("one.txt");
+    let two = scratch.path("two.txt");
+    let harness = scratch.spawn("", &format!("--session h5 '{}'", one.display()));
+    scratch.runs(&one);
+    harness.send_keys("-").unwrap();
+    until("the directory pane", || {
+        harness.screen().contains("two.txt").then_some(())
+    });
+    harness.send_keys("j").unwrap();
+    harness.send_keys("\r").unwrap();
+    let runs = scratch.runs(&two);
+    assert!(
+        runs.iter().any(|run| run[0] == two.display().to_string()),
+        "{runs:?}"
+    );
+    quit(&harness);
+}
