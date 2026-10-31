@@ -24,17 +24,17 @@
 //! second (read for each event); events beyond it are dropped for the
 //! hook, never queued.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
-use codeless_command::{Context, Event, RegisterError, Registry};
+use codeless_command::{Context, Error, Event, RegisterError, Registry};
+use codeless_ext::Declaration;
 use codeless_ext::hooks::{Causes, Guard, RateLimit, job_command, may_run, parse};
-use codeless_ext::{Declaration, merge};
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::user::run_declaration;
-use crate::config_files::{ConfigIssue, ConfigLoad};
+use super::user::{declared_by, run_declaration};
+use crate::config_files::ConfigLoad;
 use crate::jobs::{FollowUp, Jobs, id};
 
 /// The hooks in effect, and what running them keeps.
@@ -48,6 +48,9 @@ pub(crate) struct Hooks {
     pending: VecDeque<(Event, Causes)>,
     guard: Guard,
     rate: RateLimit,
+    /// The hooks, by event, whose missing program was reported since
+    /// the last install.
+    reported: BTreeSet<String>,
     /// What the rate limit reads the time from.
     clock: Box<dyn Fn() -> Instant + Send>,
 }
@@ -60,6 +63,7 @@ impl Default for Hooks {
             pending: VecDeque::new(),
             guard: Guard::default(),
             rate: RateLimit::default(),
+            reported: BTreeSet::new(),
             clock: Box::new(Instant::now),
         }
     }
@@ -90,19 +94,7 @@ pub(super) fn reload(ctx: &mut Context<'_, ConfigLoad>) {
 /// The hooks of every file `config` read, the later layer replacing by
 /// event; their problems are added to its issues.
 fn declared(config: &mut ConfigLoad) -> Vec<Declaration> {
-    let mut layers = Vec::new();
-    for file in &config.files {
-        let parsed = parse(&file.text);
-        config
-            .issues
-            .extend(parsed.issues.into_iter().map(|issue| ConfigIssue {
-                file: file.path.clone(),
-                line: Some(issue.line),
-                message: issue.message,
-            }));
-        layers.push(parsed.commands);
-    }
-    merge(layers)
+    declared_by(config, parse, |event| format!("hooks.\"{event}\""))
 }
 
 /// Makes `declarations` the hooks. The subscription is taken out while
@@ -111,6 +103,7 @@ fn declared(config: &mut ConfigLoad) -> Vec<Declaration> {
 fn install(registry: &mut Registry, declarations: Vec<Declaration>) {
     let bus = registry.bus().clone();
     let hooks = slot(registry);
+    hooks.reported.clear();
     hooks.declarations = declarations
         .into_iter()
         .map(|declaration| (declaration.name.clone(), declaration))
@@ -135,8 +128,9 @@ fn slot(registry: &mut Registry) -> &mut Hooks {
 
 /// Handles every event published since the last call: each that has a
 /// hook, which neither caused it nor ran its limit's worth in this
-/// second, runs that hook. A hook that cannot be started (its program is
-/// not there) is skipped.
+/// second, runs that hook. A hook whose program is not there is skipped,
+/// and reported once (`user.finished`, error 1004) until the hooks are
+/// installed again.
 pub(crate) fn run(registry: &mut Registry) {
     loop {
         let next = match registry.state_mut::<Hooks>() {
@@ -171,10 +165,32 @@ pub(crate) fn run(registry: &mut Registry) {
             &job_command(&event.name),
             move |_, follow| attributed(follow, caused),
         );
-        if let Ok(handle) = started {
-            slot(registry).guard.started(&handle.job, chain);
+        match started {
+            Ok(handle) => slot(registry).guard.started(&handle.job, chain),
+            Err(error) if error.kind() == "user.program_missing" => {
+                report_missing(registry, &event.name, &error);
+            }
+            Err(_) => {}
         }
     }
+}
+
+/// Tells the clients that the hook on `event` could not run because its
+/// program is not there: a `user.finished` of the hook, as for a job
+/// that ended in that error, with no job. Once per hook until the next
+/// install, so that a hook on a frequent event does not say it each time.
+fn report_missing(registry: &mut Registry, event: &str, error: &Error) {
+    if !slot(registry).reported.insert(event.to_owned()) {
+        return;
+    }
+    registry.bus().publish(
+        "user.finished",
+        json!({
+            "command": job_command(event),
+            "state": "error",
+            "error": error,
+        }),
+    );
 }
 
 /// `follow`, with what it causes attributed to `chain`: the events
