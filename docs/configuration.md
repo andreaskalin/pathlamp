@@ -452,7 +452,7 @@ Through mosh, copying the same text
 twice in a row sends it once: mosh does not pass on a copy identical
 to the last one of its session, so a text you have since replaced in
 the clipboard does not come back by copying it again. Through tmux it
-needs `set -g set-clipboard on`.
+needs `set -s set-clipboard on`.
 
 **The `native` programs.** codeless looks for these on `PATH`, in this
 order, and starts the first one it finds:
