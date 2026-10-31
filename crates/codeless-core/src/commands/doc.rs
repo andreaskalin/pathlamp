@@ -1239,6 +1239,20 @@ fn collect_spans(spans: &[Span], broken: Option<&dyn Fn(&Link) -> bool>, out: &m
     }
 }
 
+/// Publishes `doc.opened` for each file or directory that entered the
+/// open set since the last call, whichever command put it there; the
+/// session calls this after every command, before the hooks run (and
+/// `hooks` after a hook's own follow-up, so that it is attributed).
+/// `doc.open` and `dir.open` publish their own and take theirs.
+pub(crate) fn publish_entered(registry: &mut Registry) {
+    let Some(paths) = registry.state_mut::<Open>().map(Open::take_entered) else {
+        return;
+    };
+    for path in paths {
+        registry.bus().publish("doc.opened", json!({"path": path}));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1439,18 +1453,5 @@ mod tests {
             3,
             "a job for the new revision once the last one is done"
         );
-    }
-}
-
-/// Publishes `doc.opened` for each file or directory that entered the
-/// open set since the last call, whichever command put it there; the
-/// session calls this after every command, before the hooks run.
-/// `doc.open` and `dir.open` publish their own and take theirs.
-pub(crate) fn publish_entered(registry: &mut Registry) {
-    let Some(paths) = registry.state_mut::<Open>().map(Open::take_entered) else {
-        return;
-    };
-    for path in paths {
-        registry.bus().publish("doc.opened", json!({"path": path}));
     }
 }
