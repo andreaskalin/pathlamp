@@ -104,35 +104,48 @@ impl Watch {
     /// Whether a poster is set, so that there is something to keep in
     /// step with the open documents.
     pub(crate) fn is_active(&self) -> bool {
-        self.poster.is_some() || self.watcher.is_some()
+        self.poster.is_some()
     }
 
     /// Why the open file `path` is not watched; `None` when it is
     /// watched, or is not a file that can be.
-    pub(crate) fn failure(&self, _path: &str) -> Option<&str> {
-        None
+    pub(crate) fn failure(&self, path: &str) -> Option<&str> {
+        self.failures.get(path).map(String::as_str)
     }
 
     /// Makes the watched files those of `open`, the open set as
     /// (path, kind): a file document that entered it is watched, one
-    /// that left it is not. Nothing without a poster. A file that
-    /// cannot be watched is shown without live reload.
+    /// that left it is not. Called after every command, so it holds
+    /// however a document got in or out. Nothing without a poster. A
+    /// file that cannot be watched is shown without live reload, and
+    /// the reason is kept ([`failure`](Watch::failure)); every call
+    /// tries again, for the watches may be free by then.
     pub(crate) fn sync(&mut self, open: &[(String, DocumentKind)]) {
         let files: HashSet<&str> = open
             .iter()
             .filter(|(path, kind)| has_file(path, *kind))
             .map(|(path, _)| path.as_str())
             .collect();
+        self.failures.retain(|path, _| files.contains(path.as_str()));
         if files.len() == self.watched.len() && files.iter().all(|f| self.watched.contains(*f)) {
             return;
         }
+        let mut start_failure = None;
         if self.watcher.is_none()
             && !files.is_empty()
-            && let Some(poster) = self.poster.take()
+            && let Some(poster) = &self.poster
         {
-            self.watcher = (self.factory)(poster).ok();
+            match (self.factory)(poster.clone()) {
+                Ok(watcher) => self.watcher = Some(watcher),
+                Err(error) => start_failure = Some(reason(&error)),
+            }
         }
         let Some(watcher) = &mut self.watcher else {
+            if let Some(why) = start_failure {
+                for path in files {
+                    self.failures.insert(path.to_owned(), why.clone());
+                }
+            }
             return;
         };
         self.watched.retain(|path| {
@@ -143,11 +156,25 @@ impl Watch {
             keep
         });
         for path in files {
-            if !self.watched.contains(path) && watcher.watch(Path::new(path)).is_ok() {
-                self.watched.insert(path.to_owned());
+            if self.watched.contains(path) {
+                continue;
+            }
+            match watcher.watch(Path::new(path)) {
+                Ok(()) => {
+                    self.watched.insert(path.to_owned());
+                    self.failures.remove(path);
+                }
+                Err(error) => {
+                    self.failures.insert(path.to_owned(), reason(&error));
+                }
             }
         }
     }
+}
+
+/// The reason a watch failed, as the error says it.
+fn reason(error: &io::Error) -> String {
+    error.to_string()
 }
 
 /// Whether a document of `kind` at `path` is a file on disk that

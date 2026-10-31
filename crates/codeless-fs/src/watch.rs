@@ -196,6 +196,9 @@ fn keyed(path: &Path) -> PathBuf {
 }
 
 fn into_io(error: notify::Error) -> io::Error {
+    if matches!(error.kind, notify::ErrorKind::MaxFilesWatch) {
+        return io::Error::other("inotify watch limit reached");
+    }
     io::Error::other(error)
 }
 
