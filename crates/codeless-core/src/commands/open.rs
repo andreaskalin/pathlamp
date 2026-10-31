@@ -129,6 +129,10 @@ pub(crate) struct Open {
     /// The paths of the files that became current since the session last
     /// took them, oldest first; see [`take_visits`](Open::take_visits).
     visits: Vec<String>,
+    /// The paths of the files and directories that entered the open set
+    /// since the session last took them, oldest first; see
+    /// [`take_entered`](Open::take_entered).
+    entered: Vec<String>,
 }
 
 /// What a document keeps of the search that ran in it.
@@ -489,9 +493,25 @@ impl Open {
                 let existing = self.documents.remove(index);
                 self.documents.push(existing);
             }
-            None => self.documents.push(document),
+            None => {
+                if path != STDIN
+                    && !matches!(document.kind, DocumentKind::Results | DocumentKind::Help)
+                {
+                    self.entered.push(path.clone());
+                }
+                self.documents.push(document);
+            }
         }
         path
+    }
+
+    /// The files and directories that entered the open set, by any
+    /// command, since the last call, oldest first: what `doc.opened` is
+    /// published for. A document already open does not enter again; one
+    /// closed and opened again does. Standard input, results and help
+    /// are not entries.
+    pub(crate) fn take_entered(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.entered)
     }
 
     /// Closes the document at `path`; false when it is not open. If it

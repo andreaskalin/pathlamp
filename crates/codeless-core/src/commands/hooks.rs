@@ -126,13 +126,17 @@ fn slot(registry: &mut Registry) -> &mut Hooks {
         .expect("the hooks slot is inserted at registration")
 }
 
-/// Handles every event published since the last call: each that has a
+/// First publishes `doc.opened` for the documents that entered the open
+/// set since the last call (`doc::publish_entered`), hooks or none, so
+/// that the event comes however the document was opened. Then handles
+/// every event published since the last call: each that has a
 /// hook, which neither caused it nor ran its limit's worth in this
 /// second, runs that hook. A hook whose program is not there is skipped,
 /// and reported once (`user.finished`, error 1004) until the hooks are
 /// installed again.
 pub(crate) fn run(registry: &mut Registry) {
     loop {
+        super::doc::publish_entered(registry);
         let next = match registry.state_mut::<Hooks>() {
             Some(hooks) if hooks.events.is_some() => hooks.pending.pop_front(),
             _ => return,
