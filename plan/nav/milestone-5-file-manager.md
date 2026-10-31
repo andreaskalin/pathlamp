@@ -164,3 +164,5 @@ Total: 21 pts
   pass found a bug (a relative path from a directory listing resolved
   beside the directory): story dir-anchor.
 * **Demo:** waits for Andreas.
+
+* **Demo passed** (Andreas, 2026-10-31, a release build of `main`): `dir.sibling direction=next` opens `docs/command-api.md`; `bookmark.set name=here path=.`; `nav.visited` lists the visited files, newest first. Milestone ticked.
