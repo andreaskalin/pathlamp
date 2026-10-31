@@ -143,6 +143,8 @@ fn a_hook_with_a_missing_program_shows_program_missing_once_per_reload() {
 #[test]
 fn the_first_file_s_hook_with_a_missing_program_shows_program_missing() {
     let mut f = fixture();
+    // The view takes the event after a command; the next one shows it.
+    f.ok("session.info", json!({}));
     let row = f.status();
     assert!(row.contains("hook:doc.opened: program missing"), "{row}");
 }
