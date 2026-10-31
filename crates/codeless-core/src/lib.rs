@@ -25,3 +25,4 @@ pub use codeless_command as command;
 pub use commands::{Handoff, Handover, KeyFeed, Ran, Register, SocketSlot};
 pub use config_files::{ConfigIssue, ConfigLoad};
 pub use session::Session;
+pub use watch::{FileWatcher, WatcherFactory};

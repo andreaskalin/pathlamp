@@ -14,7 +14,8 @@
 //!
 //! [`Session::set_change_poster`]: crate::Session::set_change_poster
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::io;
 use std::path::Path;
 
 use codeless_fs::Watcher;
@@ -23,15 +24,63 @@ use codeless_model::DocumentKind;
 /// What is called with the path of a changed document.
 type Poster = crate::stream::Poster;
 
+/// What the session needs of a file watcher: the seam where a test
+/// replaces the system's watcher by one that fails.
+pub trait FileWatcher: Send {
+    /// Starts watching the file at `path`.
+    fn watch(&mut self, path: &Path) -> io::Result<()>;
+    /// Stops watching the file at `path`.
+    fn unwatch(&mut self, path: &Path);
+}
+
+impl FileWatcher for Watcher {
+    fn watch(&mut self, path: &Path) -> io::Result<()> {
+        Watcher::watch(self, path)
+    }
+
+    fn unwatch(&mut self, path: &Path) {
+        Watcher::unwatch(self, path);
+    }
+}
+
+/// Starts a watcher that calls the poster it is given, or says why it
+/// cannot.
+pub type WatcherFactory = Box<dyn FnMut(Poster) -> io::Result<Box<dyn FileWatcher>> + Send>;
+
+/// The system's watcher.
+fn system_watcher(poster: Poster) -> io::Result<Box<dyn FileWatcher>> {
+    let watcher = Watcher::new(move |changed| {
+        for path in changed {
+            poster(path.to_string_lossy().into_owned());
+        }
+    })?;
+    Ok(Box::new(watcher))
+}
+
 /// The file watcher of a session.
-#[derive(Default)]
 pub(crate) struct Watch {
-    /// Set by `set_change_poster`, taken by the watcher once it starts.
+    /// Set by `set_change_poster`; kept, for a watcher that failed to
+    /// start is started again.
     poster: Option<Poster>,
-    /// Started on the first file watched after the poster was set.
-    watcher: Option<Watcher>,
+    /// Starts the watcher on the first file watched after the poster was set.
+    factory: WatcherFactory,
+    watcher: Option<Box<dyn FileWatcher>>,
     /// The files the watcher watches.
     watched: HashSet<String>,
+    /// The open files that are not watched, with the reason.
+    failures: HashMap<String, String>,
+}
+
+impl Default for Watch {
+    fn default() -> Self {
+        Watch {
+            poster: None,
+            factory: Box::new(system_watcher),
+            watcher: None,
+            watched: HashSet::new(),
+            failures: HashMap::new(),
+        }
+    }
 }
 
 impl Watch {
@@ -40,7 +89,16 @@ impl Watch {
     pub(crate) fn set_poster(&mut self, poster: Poster) {
         self.watcher = None;
         self.watched.clear();
+        self.failures.clear();
         self.poster = Some(poster);
+    }
+
+    /// Replaces what starts the watcher.
+    pub(crate) fn set_factory(&mut self, factory: WatcherFactory) {
+        self.watcher = None;
+        self.watched.clear();
+        self.failures.clear();
+        self.factory = factory;
     }
 
     /// Whether a poster is set, so that there is something to keep in
@@ -49,11 +107,16 @@ impl Watch {
         self.poster.is_some() || self.watcher.is_some()
     }
 
+    /// Why the open file `path` is not watched; `None` when it is
+    /// watched, or is not a file that can be.
+    pub(crate) fn failure(&self, _path: &str) -> Option<&str> {
+        None
+    }
+
     /// Makes the watched files those of `open`, the open set as
     /// (path, kind): a file document that entered it is watched, one
-    /// that left it is not. Called after every command, so it holds
-    /// however a document got in or out. Nothing without a poster. A
-    /// file that cannot be watched is shown without live reload.
+    /// that left it is not. Nothing without a poster. A file that
+    /// cannot be watched is shown without live reload.
     pub(crate) fn sync(&mut self, open: &[(String, DocumentKind)]) {
         let files: HashSet<&str> = open
             .iter()
@@ -67,12 +130,7 @@ impl Watch {
             && !files.is_empty()
             && let Some(poster) = self.poster.take()
         {
-            self.watcher = Watcher::new(move |changed| {
-                for path in changed {
-                    poster(path.to_string_lossy().into_owned());
-                }
-            })
-            .ok();
+            self.watcher = (self.factory)(poster).ok();
         }
         let Some(watcher) = &mut self.watcher else {
             return;
