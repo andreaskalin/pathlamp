@@ -580,13 +580,13 @@ fn a_walk_event_published_while_the_accept_is_refused_is_not_a_quiet_turn() {
             if fixture.finished.try_recv().is_ok() {
                 break;
             }
-            if fixture.progressed.try_recv().is_ok() {
-                if let Some(rows) = quiet_turn(&mut fixture) {
-                    assert!(
-                        rows.iter().any(|row| row.contains("no file matches")),
-                        "the quiet turn kept the walk's words: {rows:?}"
-                    );
-                }
+            if fixture.progressed.try_recv().is_ok()
+                && let Some(rows) = quiet_turn(&mut fixture)
+            {
+                assert!(
+                    rows.iter().any(|row| row.contains("no file matches")),
+                    "the quiet turn kept the walk's words: {rows:?}"
+                );
             }
         }
     }
