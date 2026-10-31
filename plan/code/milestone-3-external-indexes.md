@@ -175,6 +175,21 @@ Each story carries its own section. What applies to the milestone:
   the command line once Andreas upgrades (verify the JSON shape first).
   1.6.2 also has anonymous usage telemetry, asked about by its
   installer, off with `codegraph telemetry off` or `DO_NOT_TRACK=1`.
+  **Upgraded the same day** (Andreas: 1.6.2, telemetry off). Checked
+  by the orchestrator on this repository: `codegraph callers <symbol>
+  --json` (and `callees`, the same shape with `callees`) prints one
+  object: `symbol`, `targets` (each `name`, `kind`, `filePath`,
+  `startLine`, `id`, `qualifiedName`, `language`), `ambiguous`,
+  `aggregation`, `filteredOut`, `total`, `truncated`, `limit`, and
+  `definitions`, each with `definition` (as a target), `roots`,
+  `callers` (each `id`, `name`, `kind`, `filePath`, `startLine`,
+  `relationships`, such as `["calls"]`), `edges`, `total`,
+  `truncated`, `limit`. Options `--path`, `--file` (narrow the
+  definitions), `--limit` (default 20). A symbol not found prints
+  `ℹ Symbol "…" not found` as text, not JSON, and exits 0: the
+  provider must not take exit 0 for an answer. `codegraph status`
+  warned of references awaiting `codegraph sync` from an interrupted
+  run (some edges missing): stale-index handling matters.
 * **Decided by Andreas on 2026-10-31: every open question below as
   recommended (the default in brackets), P82 in `docs/decisions.md`.**
   The ⚠️ human dependencies (checks on real tools) are not questions
