@@ -1,64 +1,104 @@
 # Scripting guide
 
 As a script author
-I want a guide to the command API with a generated command reference
+I want a guide to the command API, beside the generated command
+reference
 so that I can drive codeless from bash, Python or anything else
 without reading the Rust source.
 
 ## Refinement
 
-* The command reference is generated from `rpc.discover`
-  (`docs/command-api.md`, "Self-description"), never hand-written —
-  this story writes the generator and the guide text around it, not a
-  hand-maintained list that will drift from the dispatcher.
-* Covers the three layers from `docs/command-api.md` (primitives,
-  session, view) with one worked example per layer, and the
-  difference between `codeless run` (a fresh, transient core) and
-  `codeless ctl` (a running session) — a script author's first likely
-  confusion, since the two look similar but behave differently.
-* Documents `--batch` and `--stream`, jobs (`job.wait`, `--wait`), and
-  events (`events.subscribe`), reusing the example session already in
-  `docs/command-api.md` rather than inventing a parallel set that
-  could disagree with it.
-* Every example command is a real, runnable script checked in under
-  `examples/scripts/`, matching the project's "Script" test level —
-  what proves bash is a first-class client, not an afterthought.
-* States explicitly that there is no embedded scripting language:
-  every capability is a named command, reachable the same way by a
-  key, the prompt or a script — the guide's framing device throughout.
+Adjusted on 2026-10-31 against the code. The generator is its own
+story, [The generated command reference](command-reference.md); this
+story is the prose, the scripts it shows and the tests that keep the
+two honest. It starts after that story is merged.
+
+* **The file** is `docs/scripting-guide.md`, linked from `README.md`
+  and the user guide. It links to `docs/commands.md` for every
+  command and never lists commands by hand.
+* **The framing device**, stated at the start: there is no embedded
+  scripting language; every feature is a named command with JSON
+  parameters, reachable the same way from a key, the prompt (`:`)
+  and a script (`docs/command-api.md`, "The idea").
+* **Covers**, reusing what `docs/command-api.md` already defines
+  rather than inventing a parallel set: the three layers
+  (primitives, session, view) with one worked example each; `codeless
+  run` (a fresh core for one command, no server, nothing watched)
+  against `codeless ctl` (a running session through its socket) and
+  `codeless serve --headless --session NAME --size WxH`, since the two
+  look alike and behave differently; `KEY=VALUE` parsing (JSON when
+  valid, else a string), `--json`, `--raw`; the exit statuses 0, 1, 2
+  and 3; `--batch`; `--stream` and `events.subscribe` on its own
+  connection; jobs (`{job, state}` at once, `--wait`, `job.status`,
+  `job.wait`, `job.cancel`); `view.render --raw` as the screen in a
+  test; `session.list` and `--session`; user commands and hooks in
+  one paragraph with a link to `docs/configuration.md`, since a
+  script can be the other side of a hook (`stdout = "commands"`).
+* **Every example is a checked script.** The guide shows the five
+  scripts that exist under `examples/scripts/` (`batch.sh`,
+  `events-stream.sh`, `open-count.sh`, `render.sh`,
+  `search-tree.sh`), each with its expected output, and `lib/common.sh`
+  as the pattern for a script's own server (`start_server`, `ctl`,
+  `session.close` on exit). A sixth, `jobs.sh` (`job.status` on a
+  running job, then `job.wait`), only if the jobs section needs
+  output the five do not show. The guide's fenced blocks that show a
+  script start with `# examples/scripts/NAME.sh`; a test checks every
+  command line of such a block is in that script and every output
+  line shown is in `NAME.expected`. `cargo xtask scripts` runs them
+  all in `ci`. No `jq` in a checked example (CI has none); a note may
+  say `jq` is handy.
 * **A "Words used" section** (Andreas, 2026-10-31), as in the user
-  guide, for the scripting terms: command and namespace, the
-  dispatcher, session and socket, `codeless run` against `codeless
-  ctl`, job and job handle (`{job, state}`, `--wait`, `job.wait`),
-  event and subscription, hook, user command, and why a long command
-  is a job (no command holds the main loop longer than a frame: one
-  redraw, a time budget, not a sync with the terminal).
-* Out of scope: the `git`, `web` or any track-specific command
-  documentation beyond what `rpc.discover` already generates for
-  them — this guide is about the API mechanism, not a catalogue of
-  every command by hand.
+  guide, for the scripting terms, each the bold first words of its
+  entry: command and namespace, the dispatcher, session and socket
+  (`<runtime dir>/codeless/NAME.sock`), `codeless run` against
+  `codeless ctl`, job and job handle (`{job, state}`, `--wait`,
+  `job.wait`), event and subscription (and `seq`, the gap a dropped
+  event leaves), hook, user command, layer, stability, and why a long
+  command is a job: no command holds the main loop longer than a
+  frame (one redraw, a time budget), so a search returns a handle at
+  once and the viewer never freezes.
+* **Python** gets one short example, a socket client sending one
+  JSON-RPC line and reading one back, as prose only: not a checked
+  script (no Python in `ci`), and the guide says so.
+* **Out of scope:** documenting the `git`, `sym` or `web` commands
+  beyond what `docs/commands.md` generates; the user interface; the
+  wire protocol's details beyond what a script needs (they stay in
+  `docs/command-api.md`).
 
 ## Acceptance criteria
 
-- [ ] The generated command reference lists every command
-      `rpc.discover` currently reports, with its parameter schema,
-      layer and stability, regenerated by a CI step that fails on
-      drift from the committed copy.
-- [ ] Every example script under `examples/scripts/` referenced by the
-      guide runs against a fixture session and produces the output
-      the guide shows.
-- [ ] The guide's `--batch` example, run against a fixture session,
-      produces one JSON-RPC response per request line on stdout.
-- [ ] The guide's events example, run against a fixture session with
-      `events.subscribe patterns=["nav.*"]`, receives a notification
-      after a `nav.follow` call from a second connection.
-- [ ] A test asserts the guide's prose never claims a command exists
-      that is not present in the current `rpc.discover` output.
+- [ ] `docs/scripting-guide.md` exists, is linked from `README.md`
+      and the user guide, links to `docs/commands.md`, and lists no
+      command by hand (a test asserts the guide has no table whose
+      header is `Command`).
+- [ ] Every script the guide shows is one of `examples/scripts/*.sh`
+      and passes under `cargo xtask scripts`; a test asserts every
+      command line in the guide's `# examples/scripts/NAME.sh` blocks
+      is in that script and every output line shown is in
+      `NAME.expected`.
+- [ ] The guide's `--batch` example is `batch.sh`: one JSON-RPC
+      response per request line, an unknown command answered with an
+      error response and not a failure of the batch (its expected
+      file shows all three).
+- [ ] The guide's events example is `events-stream.sh`: a
+      subscription with `--stream` on one connection, `doc.open` on a
+      second, and the `doc.opened` notification read with a timeout.
+- [ ] A test asserts that every `namespace.verb` token in the guide's
+      prose and code is either a command `docs/commands.md` lists or
+      an event name of `docs/command-api.md`'s list (`doc.opened`,
+      `doc.reloaded`, `nav.moved`, `search.progressed`,
+      `search.finished`, `sel.changed`, `job.finished`,
+      `session.closing`, `sym.upgraded`).
+- [ ] The "Words used" section defines every term listed in the
+      refinement (a test checks each term is a bold entry there).
 
 ## Execution notes
 
-* **Crates:** codeless-rpc (generator only; no library behaviour
-  change).
-* **Commands:** none (consumes `rpc.discover`).
-* **Depends on:** none.
+* **Crates:** codeless (tests only). Files: `docs/scripting-guide.md`,
+  `README.md`, `examples/scripts/jobs.sh` and `.expected` if needed,
+  `crates/codeless/tests/scripting_guide.rs`.
+* **Commands:** none new.
+* **Depends on:** command-reference.
 * **Model:** sonnet.
+* **Points:** 3.
+* **Split roles:** no.
