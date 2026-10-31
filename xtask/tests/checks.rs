@@ -77,6 +77,7 @@ fn ci_on_clean_workspace_passes_and_names_every_sub_task() {
         "third-party",
         "publish-metadata",
         "scripts",
+        "docs",
     ]
     .iter()
     .map(|name| {
