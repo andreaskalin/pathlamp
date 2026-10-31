@@ -15,7 +15,7 @@ configuration, gives working clipboard and colours.
 
 ## Stories
 
-* [ ] [User guide](milestone-3-documentation/user-guide.md) — 5 pts
+* [x] [User guide](milestone-3-documentation/user-guide.md) — 5 pts
 * [ ] [The user guide's install section](milestone-3-documentation/user-guide-install.md) — 2 pts (waits for release 2)
 * [x] [The generated command reference](milestone-3-documentation/command-reference.md) — 3 pts
 * [x] [Scripting guide](milestone-3-documentation/scripting-guide.md) — 3 pts

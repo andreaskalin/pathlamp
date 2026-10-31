@@ -113,29 +113,29 @@ crates/codeless`, both already in `README.md`.
 
 ## Acceptance criteria
 
-- [ ] `docs/user-guide.md` exists, is linked from `README.md`, and
+- [x] `docs/user-guide.md` exists, is linked from `README.md`, and
       its "Getting it" section names only `cargo build --release` and
       `cargo install --path crates/codeless` (a test asserts the
       section holds no `cargo install codeless`, no package manager
       name and no download link until the install story adds them).
-- [ ] Every key the guide names as a default is a vi binding: a test
+- [x] Every key the guide names as a default is a vi binding: a test
       parses every table under a `<!-- keys: CONTEXT -->` comment and
       asserts each row's key and command string is a binding
       `keys.effective context=CONTEXT` reports with the vi profile
       and an empty configuration.
-- [ ] The guide's typed examples are run: `examples/scripts/user-guide.sh`
+- [x] The guide's typed examples are run: `examples/scripts/user-guide.sh`
       passes under `cargo xtask scripts`, and a test asserts that
       every command line of the guide's `# examples/scripts/user-guide.sh`
       blocks is in the script and every output line shown is in
       `user-guide.expected`.
-- [ ] A test asserts that the first paragraph after the title says
+- [x] A test asserts that the first paragraph after the title says
       codeless never writes to a file it shows, before any heading.
-- [ ] A test asserts that no `##` heading of the guide is also a `##`
+- [x] A test asserts that no `##` heading of the guide is also a `##`
       heading of `docs/configuration.md`, `docs/command-api.md`,
       `docs/scripting-guide.md` or `docs/terminal-setup.md` (the two
       guides only if they exist), and that the guide links to all
       four.
-- [ ] The "Words used" section defines every term listed in the
+- [x] The "Words used" section defines every term listed in the
       refinement (a test checks each term is a bold entry there).
 
 ## Execution notes
@@ -151,3 +151,26 @@ crates/codeless`, both already in `README.md`.
 * **Model:** sonnet.
 * **Points:** 5 (was 3; the tests, the script and the glossary).
 * **Split roles:** no.
+
+## As built
+
+* `docs/user-guide.md`, linked from `README.md`: getting it (only
+  `cargo build --release` and `cargo install --path crates/codeless`;
+  the heading user-guide-install fills), opening things, moving and
+  searching, keys are commands (the `examples/scripts/user-guide.sh`
+  blocks), links and coming back, marks and bookmarks, the panes,
+  finding things in the project, help, symbols (the ten tree-sitter
+  languages, then the scope tier), when a file changes, copying, the
+  status line, other key profiles, editing (a `foreground` user
+  command until ext 2 lands), and "Words used" (14 terms; "profile"
+  separates key profile and configuration profile). The first
+  paragraph says codeless never writes a file it shows.
+* Every key table has three columns (key, what it does, command) under
+  `<!-- keys: CTX -->`, checked against `keys.effective` (vi, empty
+  configuration) by `crates/codeless/tests/user_guide.rs` (9 tests).
+* Found: the vi and emacs profiles bind no key to marks or bookmarks
+  (`mark.set name=a` at the `:` prompt); only the less profile has `m a`
+  and `' a`. Not changed: key bindings are Andreas's call.
+* The heading test let "Words used" repeat (both guides have one,
+  Andreas); fixed by the orchestrator after the scripting guide merged.
+* Verified by the orchestrator: `cargo xtask ci` green, red 1 of 1.
