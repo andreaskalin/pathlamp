@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use codeless_ext::{Declaration, Mode, merge, parse, parse_duration};
+use codeless_ext::{Declaration, Declarations, Mode, merge, parse, parse_duration};
 use codeless_platform::signals;
 use codeless_platform::spawn::{self, Input, Output, RunSpec};
 use schemars::JsonSchema;
@@ -93,19 +93,58 @@ pub(super) fn reload(ctx: &mut Context<'_, ConfigLoad>) {
 /// The declarations of every file `config` read, the later layer
 /// replacing by name; their problems are added to its issues.
 fn declared(config: &mut ConfigLoad) -> Vec<Declaration> {
+    declared_by(config, parse, |name| format!("commands.{name}"))
+}
+
+/// The declarations of every file `config` read, as `parse` reads them
+/// (`label` writes a declaration's name as the file does), the later
+/// layer replacing by name. Their problems are added to the issues of
+/// `config`, and so is a warning for each declaration in effect whose
+/// program is not there; it is kept all the same, for the program is
+/// looked up each time it runs.
+pub(super) fn declared_by(
+    config: &mut ConfigLoad,
+    parse: fn(&str) -> Declarations,
+    label: fn(&str) -> String,
+) -> Vec<Declaration> {
     let mut layers = Vec::new();
+    let mut parsed_files = Vec::new();
     for file in &config.files {
         let parsed = parse(&file.text);
         config
             .issues
-            .extend(parsed.issues.into_iter().map(|issue| ConfigIssue {
+            .extend(parsed.issues.iter().map(|issue| ConfigIssue {
                 file: file.path.clone(),
                 line: Some(issue.line),
-                message: issue.message,
+                message: issue.message.clone(),
             }));
-        layers.push(parsed.commands);
+        layers.push(parsed.commands.clone());
+        parsed_files.push((file.path.clone(), parsed));
     }
-    merge(layers)
+    let merged = merge(layers);
+    for declaration in &merged {
+        if found(declaration).is_some() {
+            continue;
+        }
+        let Some((path, parsed)) = parsed_files
+            .iter()
+            .rev()
+            .find(|(_, parsed)| parsed.commands.contains(declaration))
+        else {
+            continue;
+        };
+        config.issues.push(ConfigIssue {
+            file: path.clone(),
+            line: parsed.lines.get(&declaration.name).copied(),
+            message: format!(
+                "warning: `{}`: no program `{}` (a bare name is looked up on PATH); it is \
+                 kept, and looked up each time it runs",
+                label(&declaration.name),
+                written_program(declaration),
+            ),
+        });
+    }
+    merged
 }
 
 /// Makes `declarations` the user commands: the ones registered before
@@ -173,6 +212,13 @@ pub(super) fn run_declaration(
     }
 }
 
+/// The program `declaration` runs, where it is found: as it is run.
+fn found(declaration: &Declaration) -> Option<PathBuf> {
+    let argv = declaration.argv();
+    let path = std::env::var_os("PATH");
+    spawn::resolve(argv.first()?, home_dir().as_deref(), path.as_deref())
+}
+
 /// The program `declaration` runs, found, and its arguments; 1004, for
 /// a job of `name`, when there is none.
 fn program(declaration: &Declaration, name: &str) -> Result<(PathBuf, Vec<String>), Error> {
@@ -180,15 +226,13 @@ fn program(declaration: &Declaration, name: &str) -> Result<(PathBuf, Vec<String
     let (program, args) = argv
         .split_first()
         .ok_or_else(|| missing(name, "", "there is no program".to_owned()))?;
-    let path = std::env::var_os("PATH");
-    let resolved =
-        spawn::resolve(program, home_dir().as_deref(), path.as_deref()).ok_or_else(|| {
-            missing(
-                name,
-                program,
-                format!("`{name}`: no program `{program}` (a bare name is looked up on PATH)"),
-            )
-        })?;
+    let resolved = found(declaration).ok_or_else(|| {
+        missing(
+            name,
+            program,
+            format!("`{name}`: no program `{program}` (a bare name is looked up on PATH)"),
+        )
+    })?;
     Ok((resolved, args.to_vec()))
 }
 
@@ -427,7 +471,7 @@ fn start(
 }
 
 /// Error 1004, `user.program_missing`.
-fn missing(name: &str, program: &str, message: String) -> Error {
+pub(super) fn missing(name: &str, program: &str, message: String) -> Error {
     Error::unavailable("user.program_missing", message)
         .with_data("command", name.into())
         .with_data("program", program.into())

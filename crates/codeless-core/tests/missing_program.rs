@@ -107,7 +107,7 @@ fn a_hook_and_a_command_with_a_missing_program_each_warn_with_file_and_line_and_
     assert_eq!(error.kind(), "user.program_missing", "still registered");
 
     let reloaded = session.dispatch("config.reload", json!({})).unwrap();
-    assert_eq!(reloaded["failures"], json!([]));
+    assert_eq!(reloaded["failures"].as_array().unwrap().len(), 2);
     check(&session);
     let error = session.dispatch("user.gone", json!({})).unwrap_err();
     assert_eq!(error.kind(), "user.program_missing", "still registered");

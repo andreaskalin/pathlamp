@@ -94,6 +94,8 @@ pub struct Issue {
 pub struct Declarations {
     /// In the order of the file.
     pub commands: Vec<Declaration>,
+    /// The 1-based line of each declaration's table, by name.
+    pub lines: std::collections::BTreeMap<String, usize>,
     pub issues: Vec<Issue>,
 }
 
@@ -249,6 +251,7 @@ pub(crate) fn parse_table(text: &str, table: &Table) -> Declarations {
         };
         if let Some(declaration) = declaration(&name, &label, key.span().start, fields, &mut issue)
         {
+            found.lines.insert(name, line_of(text, key.span().start));
             found.commands.push(declaration);
         }
     }
