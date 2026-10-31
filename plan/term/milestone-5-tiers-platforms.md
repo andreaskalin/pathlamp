@@ -112,6 +112,11 @@ Each story carries its own section. What applies to the milestone:
   question 10). The platform table of `architecture.md` is unchanged
   unless Andreas downgrades macOS (question 1, option D).
 * **Decided by Andreas on 2026-10-25: 2–12 as recommended; 1 is still open (P71 in `docs/decisions.md`): the macOS and Windows jobs wait.**
+* **2026-10-31, question 1:** Andreas plans GitLab's programme for open
+  source projects (option b), not soon: other work comes first. The
+  macOS and Windows jobs keep waiting; the cross-compile check from
+  the Linux job does not.
+
 * **Open questions for Andreas** (recommended defaults in brackets):
   1. **How macOS and Windows are tested** (the ⚠️; D3). Options:
      (A) a public mirror on GitHub under the private account, filled
