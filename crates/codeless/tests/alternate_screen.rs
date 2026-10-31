@@ -34,7 +34,7 @@ fn codeless() -> &'static Path {
 
 /// A document of a hundred rows, `row-001` to `row-100`, longer than
 /// the screen.
-fn document() -> PathBuf {
+fn document(_name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("alternate-screen");
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("rows.txt");
@@ -55,11 +55,11 @@ fn options(term: &str) -> Options {
 /// `env codeless --no-query ARGS FILE` under `sh -c`, which prints
 /// [`MARK`] after it and exits with codeless's status; once the document
 /// is on the screen.
-fn viewing(env: &str, args: &str, term: &str) -> Harness {
+fn viewing(name: &str, env: &str, args: &str, term: &str) -> Harness {
     let script = format!(
         "{env} '{}' --no-query {args} '{}'; status=$?; printf {MARK}; exit $status",
         codeless().display(),
-        document().display()
+        document(name).display()
     );
     let harness = Harness::spawn("/bin/sh", &["-c", &script], SIZE, options(term)).unwrap();
     harness
@@ -95,18 +95,24 @@ fn assert_in_place(harness: &Harness) {
 }
 
 #[test]
+fn each_test_gets_a_document_of_its_own() {
+    assert_ne!(document("first"), document("second"));
+}
+
+#[test]
 fn dash_x_leaves_the_last_frame_on_the_main_screen() {
-    assert_in_place(&viewing("", "-X", "xterm-256color"));
+    assert_in_place(&viewing("dash-x", "", "-X", "xterm-256color"));
 }
 
 #[test]
 fn codeless_dash_x_in_the_environment_does_the_same() {
-    assert_in_place(&viewing("CODELESS=-X", "", "xterm-256color"));
+    assert_in_place(&viewing("env", "CODELESS=-X", "", "xterm-256color"));
 }
 
 #[test]
 fn the_option_set_false_does_the_same() {
     assert_in_place(&viewing(
+        "option-false",
         "",
         "--set term.alternate_screen=false",
         "xterm-256color",
@@ -115,7 +121,7 @@ fn the_option_set_false_does_the_same() {
 
 #[test]
 fn a_terminal_without_an_alternate_screen_enters_none_with_the_option_true() {
-    let harness = viewing("", "", "vt100");
+    let harness = viewing("no-alternate", "", "", "vt100");
     assert!(
         !written(&harness).contains("1049"),
         "{:?}",
@@ -127,7 +133,7 @@ fn a_terminal_without_an_alternate_screen_enters_none_with_the_option_true() {
 
 #[test]
 fn by_default_the_alternate_screen_is_entered_and_left() {
-    let harness = viewing("", "", "xterm-256color");
+    let harness = viewing("default", "", "", "xterm-256color");
     assert!(harness.modes().unwrap().alternate_screen);
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
@@ -171,7 +177,7 @@ fn ctrl_z_with_dash_x_gives_the_terminal_back_in_place_and_fg_redraws_in_place()
         &format!(
             "'{}' --no-query -X '{}'",
             codeless().display(),
-            document().display()
+            document("ctrl-z").display()
         ),
     );
     let viewing = harness
