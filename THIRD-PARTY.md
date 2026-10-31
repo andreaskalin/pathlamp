@@ -39,8 +39,10 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | cfg_aliases | 0.1.1 | MIT |
 | clap | 4.6.7 | MIT OR Apache-2.0 |
 | clap_builder | 4.6.7 | MIT OR Apache-2.0 |
+| clap_complete | 4.6.11 | MIT OR Apache-2.0 |
 | clap_derive | 4.6.7 | MIT OR Apache-2.0 |
 | clap_lex | 1.1.1 | MIT OR Apache-2.0 |
+| clap_mangen | 0.3.3 | MIT OR Apache-2.0 |
 | compact_str | 0.9.1 | MIT |
 | comrak | 0.55.0 | BSD-2-Clause |
 | console | 0.16.6 | MIT |
@@ -142,6 +144,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | regex | 1.13.1 | MIT OR Apache-2.0 |
 | regex-automata | 0.4.18 | MIT OR Apache-2.0 |
 | regex-syntax | 0.8.11 | MIT OR Apache-2.0 |
+| roff | 1.1.1 | MIT OR Apache-2.0 |
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT |
 | rustix | 1.1.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | rustversion | 1.0.23 | MIT OR Apache-2.0 |

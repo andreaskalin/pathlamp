@@ -1,0 +1,103 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH codeless-render 1  "codeless-render " 
+.SH NAME
+codeless\-render \- Print a file laid out as text, in colour only when `\-\-color` says so; no terminal UI
+.SH SYNOPSIS
+\fBcodeless render\fR [\fB\-\-no\-query\fR] [\fB\-\-width\fR] [\fB\-\-query\-timeout\fR] [\fB\-\-color\fR] [\fB\-\-glyphs\fR] [\fB\-\-background\fR] [\fB\-\-config\fR] [\fB\-\-profile\fR] [\fB\-\-set\fR] [\fB\-\-keys\fR] [\fB\-\-mouse\fR] [\fB\-N \fR] [\fB\-S \fR] [\fB\-i \fR] [\fB\-R \fR] [\fB\-F \fR] [\fB\-X \fR] [\fB\-h\fR|\fB\-\-help\fR] [\fIFILE\fR] 
+.SH DESCRIPTION
+Print a file laid out as text, in colour only when `\-\-color` says so; no terminal UI
+.SH OPTIONS
+.TP
+\fB\-\-no\-query\fR
+Do not query the terminal; rely on the environment and overrides
+.TP
+\fB\-\-width\fR \fI<N>\fR
+Columns to lay out for
+.TP
+\fB\-\-query\-timeout\fR \fI<MS>\fR [default: 1000]
+How long to wait for the terminal\*(Aqs replies to queries, in milliseconds; what has not replied by then keeps the value the environment gave it
+.TP
+\fB\-\-color\fR \fI<WHEN>\fR
+auto, always, never, or a depth: none, 16, 256, rgb
+.TP
+\fB\-\-glyphs\fR \fI<SET>\fR
+Use this glyph set whatever the locale and TERM say; `render` and a viewer that is not on a terminal draw `unicode` unless it is given
+.TP
+\fB\-\-background\fR \fI<MODE>\fR
+Use the light or the dark theme, whatever the terminal says
+.TP
+\fB\-\-config\fR \fI<PATH>\fR
+Read configuration from PATH instead of the default location (`$CODELESS_CONFIG`, else `$XDG_CONFIG_HOME/codeless/config.toml`, else `~/.config/codeless/config.toml`)
+.TP
+\fB\-\-profile\fR \fI<NAME>\fR
+Layer the configuration profile NAME (`profiles/NAME.toml` in the configuration directory) over the base file; repeat to layer several, later winning. Replaces the `profile` setting. This is not a key profile: for the key bindings use `\-\-keys`
+.TP
+\fB\-\-set\fR \fI<NAME=VALUE>\fR
+Set the option NAME to VALUE, over the file and `$CODELESS` layers; VALUE is JSON, or a plain string when it is not. Repeat for several
+.TP
+\fB\-\-keys\fR \fI<NAME>\fR
+The key profile: vi, emacs or less (`keys.profile`)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+vi
+.IP \(bu 2
+emacs
+.IP \(bu 2
+less
+.RE
+.TP
+\fB\-\-mouse\fR \fI<WHEN>\fR
+Mouse reporting in the viewer: auto or never (`term.mouse`)
+.TP
+\fB\-N\fR
+Line numbers (`view.line_numbers`)
+.TP
+\fB\-S\fR
+Chop long lines (`view.wrap`); not in effect yet
+.TP
+\fB\-i\fR
+Smart\-case search (`search.case`); not in effect yet
+.TP
+\fB\-R\fR
+Accepted for `less`, no change (`view.raw_control`)
+.TP
+\fB\-F\fR
+Quit if one screen (`term.quit_if_one_screen`)
+.TP
+\fB\-X\fR
+No alternate screen, the last screen stays (`term.alternate_screen`)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+[\fIFILE\fR]
+The file or directory to render; markdown is recognised as by `doc.parse`, any other file is shown as text. `\-`, or no FILE with standard input not a terminal, is the document on standard input
+.SH EXTRA
+Width, first that applies:
+  1. \-\-width
+  2. the COLUMNS environment variable, when a positive integer
+  3. the width of the terminal on standard output, when it is one
+  4. 80
+
+Each line has its trailing whitespace removed and ends in a newline.
+
+Colour, by the global \-\-color:
+  auto    (default) colour only when standard output is a terminal
+  always  colour even when piped, at least 16 colours, whatever NO_COLOR
+          and TERM say
+  never   no escape sequences at all
+  none, 16, 256, rgb
+          colour at that depth even when piped; none keeps bold, underline
+          and the other attributes
+Code in fenced blocks is highlighted. Without the escape sequences the
+lines are the plain ones.
+
+Exit status:
+  0  success
+  1  the file could not be read (the error object goes to stderr as JSON)
+  2  usage error

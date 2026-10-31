@@ -3,18 +3,65 @@
 //! `--generate KIND` option to write them; see `docs/releasing.md`.
 
 use clap::Command;
+use clap_complete::Shell;
+
+/// The shells that get a completion script, with the kind naming each.
+const SHELLS: [(&str, Shell); 3] = [
+    ("bash", Shell::Bash),
+    ("zsh", Shell::Zsh),
+    ("fish", Shell::Fish),
+];
+
+/// The command the pages are named after.
+const NAME: &str = "codeless";
+
+/// A copy of `command` with the arguments `global` ones pass down to
+/// its subcommands already in place.
+fn built(command: &Command) -> Command {
+    let mut command = command.clone();
+    command.build();
+    command
+}
+
+/// The subcommands that get a page: not the generated `help`.
+fn subcommands(command: &Command) -> impl Iterator<Item = &Command> {
+    command
+        .get_subcommands()
+        .filter(|s| s.get_name() != "help" && !s.is_hide_set())
+}
 
 /// The kinds `--generate` knows, one per generated file: `man` for the
 /// page of `codeless`, `man:NAME` for that of subcommand NAME, and the
 /// completion scripts `bash`, `zsh` and `fish`.
-pub fn kinds(_command: &Command) -> Vec<String> {
-    Vec::new()
+pub fn kinds(command: &Command) -> Vec<String> {
+    let command = built(command);
+    let mut kinds = vec!["man".to_string()];
+    kinds.extend(subcommands(&command).map(|s| format!("man:{}", s.get_name())));
+    kinds.extend(SHELLS.iter().map(|(kind, _)| (*kind).to_string()));
+    kinds
 }
 
 /// The text of one generated file, or `None` for a kind that is not
 /// listed by [`kinds`].
-pub fn render(_command: &Command, _kind: &str) -> Option<Vec<u8>> {
-    None
+pub fn render(command: &Command, kind: &str) -> Option<Vec<u8>> {
+    let mut command = built(command);
+    if let Some((_, shell)) = SHELLS.iter().find(|(name, _)| *name == kind) {
+        let mut out = Vec::new();
+        clap_complete::generate(*shell, &mut command, NAME, &mut out);
+        return Some(out);
+    }
+    let page = if kind == "man" {
+        command
+    } else {
+        let name = kind.strip_prefix("man:")?;
+        let sub = subcommands(&command).find(|s| s.get_name() == name)?;
+        // A name is a `&'static str` without clap's `string` feature; the
+        // process writes one page and exits.
+        sub.clone().name(&*String::leak(format!("{NAME}-{name}")))
+    };
+    let mut out = Vec::new();
+    clap_mangen::Man::new(page).render(&mut out).ok()?;
+    Some(out)
 }
 
 #[cfg(test)]

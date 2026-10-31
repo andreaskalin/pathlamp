@@ -43,15 +43,18 @@ fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
 }
 
 /// What bash's completion function offers after `codeless WORDS...`,
-/// the last word being the one being completed.
+/// the last word being the one being completed; it is called as bash
+/// calls it, with the command, that word and the one before it.
 fn bash_offers(script: &Path, words: &[&str]) -> Vec<String> {
     let list: Vec<String> = words.iter().map(|w| format!("'{w}'")).collect();
     let program = format!(
         "source '{}'; COMP_WORDS=(codeless {}); COMP_CWORD={}; COMP_LINE=\"${{COMP_WORDS[*]}}\"; \
-         COMP_POINT=${{#COMP_LINE}}; _codeless; printf '%s\\n' \"${{COMPREPLY[@]}}\"",
+         COMP_POINT=${{#COMP_LINE}}; _codeless codeless '{cur}' '{prev}'; printf '%s\\n' \"${{COMPREPLY[@]}}\"",
         script.display(),
         list.join(" "),
-        words.len()
+        words.len(),
+        cur = words.last().unwrap(),
+        prev = words.len().checked_sub(2).map_or("codeless", |at| words[at]),
     );
     let output = Command::new("bash")
         .args(["--norc", "--noprofile", "-c", &program])

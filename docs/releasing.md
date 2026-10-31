@@ -206,8 +206,29 @@ is disabled.
 ### 8. Next release
 
 Automated: bump the workspace version and the twenty-one `=<version>`
-requirements, merge. ⚠️ Push the tag. CI publishes. You see: twenty-one
+requirements, run `cargo xtask docs` (the manual pages carry the
+version; see below) and commit what it changes, merge. ⚠️ Push the tag. CI publishes. You see: twenty-one
 `Published` lines in one job.
+
+## Manual pages and shell completions
+
+`cargo xtask docs` generates them from the same argument definitions the
+binary parses, and `cargo xtask docs --check` (in `cargo xtask ci`)
+fails when a committed copy is out of date. They are committed so that a
+package can use them without building anything:
+
+| File | Install as |
+|---|---|
+| `docs/man/codeless.1`, `docs/man/codeless-NAME.1` | `man1/` of the manual path, for example `/usr/share/man/man1/` |
+| `completions/codeless.bash` | `codeless` in `/usr/share/bash-completion/completions/` |
+| `completions/_codeless` | `_codeless` in a directory on zsh's `fpath`, for example `/usr/share/zsh/site-functions/` |
+| `completions/codeless.fish` | `/usr/share/fish/vendor_completions.d/` |
+
+`cargo install codeless` installs only the binary, so these files are
+for distribution packages and for people who copy them. The binary
+produces them through a hidden option, `codeless --generate list` and
+`codeless --generate KIND`; it is not part of the interface and is not
+in `--help`.
 
 ## Fallback: a token in CI
 

@@ -1,6 +1,9 @@
-//! `xtask docs`: writes `docs/commands.md` and `docs/keys.md` from the
+//! `xtask docs`: writes `docs/commands.md`, `docs/keys.md`, the manual
+//! pages (`docs/man/codeless.1` and one `codeless-NAME.1` per
+//! subcommand) and the shell completions (`completions/`) from the
 //! built binary, or with `--check` fails, with a diff, when a committed
-//! file differs from the regenerated one.
+//! file differs from the regenerated one. The binary lists and prints
+//! the pages and scripts through its hidden `--generate` option.
 //!
 //! [`generate`] is the entry point for other generators: it runs the
 //! binary with an empty configuration and returns the rendered files.
@@ -286,7 +289,48 @@ impl Drop for Isolation {
     }
 }
 
-/// Runs `bin` with an empty configuration and renders both files.
+/// Where the generated file of a `--generate` kind goes, `None` for a
+/// kind this does not know.
+fn generated_path(kind: &str) -> Option<PathBuf> {
+    let page = match kind {
+        "man" => "codeless.1".to_string(),
+        "bash" => return Some(PathBuf::from("completions/codeless.bash")),
+        "zsh" => return Some(PathBuf::from("completions/_codeless")),
+        "fish" => return Some(PathBuf::from("completions/codeless.fish")),
+        _ => format!("codeless-{}.1", kind.strip_prefix("man:")?),
+    };
+    Some(Path::new("docs/man").join(page))
+}
+
+/// The manual pages and completions the binary lists with
+/// `--generate list`, each printed by `--generate KIND`.
+fn generate_from_parser(bin: &Path) -> Result<Vec<Generated>, String> {
+    let print = |kind: &str| -> Result<String, String> {
+        let out = Command::new(bin)
+            .args(["--generate", kind])
+            .env_remove("CODELESS")
+            .env_remove("CODELESS_CONFIG")
+            .output()
+            .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+        if !out.status.success() {
+            return Err(format!(
+                "codeless --generate {kind} failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
+        String::from_utf8(out.stdout).map_err(|e| format!("codeless --generate {kind}: {e}"))
+    };
+    print("list")?
+        .lines()
+        .map(|kind| {
+            let path = generated_path(kind)
+                .ok_or_else(|| format!("codeless --generate list: unknown kind `{kind}`"))?;
+            Ok((path, print(kind)?))
+        })
+        .collect()
+}
+
+/// Runs `bin` with an empty configuration and renders every file.
 pub fn generate(bin: &Path) -> Result<Vec<Generated>, String> {
     let isolation = Isolation::new()?;
     let discovery = isolation.run(bin, &["rpc.discover"])?;
@@ -312,13 +356,15 @@ pub fn generate(bin: &Path) -> Result<Vec<Generated>, String> {
         }
         sheets.push((profile.to_string(), contexts));
     }
-    Ok(vec![
+    let mut files = vec![
         (
             PathBuf::from("docs/commands.md"),
             render_commands(&discovery),
         ),
         (PathBuf::from("docs/keys.md"), render_keys(&sheets)),
-    ])
+    ];
+    files.extend(generate_from_parser(bin)?);
+    Ok(files)
 }
 
 /// Writes the files, or with `check` compares them with the committed ones.
@@ -363,7 +409,8 @@ pub fn run(options: &Options, check: bool) -> bool {
                 }
             }
         } else {
-            let written = fs::create_dir_all(&docs).and_then(|()| fs::write(&full, &text));
+            let written = fs::create_dir_all(full.parent().unwrap_or(&docs))
+                .and_then(|()| fs::write(&full, &text));
             match written {
                 Ok(()) => println!("xtask: docs: wrote {}", path.display()),
                 Err(e) => {
