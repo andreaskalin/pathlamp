@@ -933,8 +933,8 @@ index belongs to the rules that made it. A reload that changes no rule
 file does none of this.
 ### Queries of your own
 
-A build with the `tree-sitter` feature reads ten languages with a grammar
-and a **tags query** (`tags.scm`) instead of a rule file. Your own
+The default build (its `tree-sitter` feature is on by default) reads ten
+languages with a grammar and a **tags query** (`tags.scm`) instead of a rule file. Your own
 `queries/<language>/tags.scm` in the configuration directory (so
 `~/.config/codeless/queries/rust/tags.scm`, the path Helix and
 nvim-treesitter users know) **replaces** the bundled query of that
@@ -970,7 +970,7 @@ and `sym.search` is not complete until `sym.index` has run again. A query
 you install has the licence it came with; that is your business, not
 codeless's.
 
-**Without the feature** the `queries` directory is not read at all and
+**In a build without the feature** (`--no-default-features`) the `queries` directory is not read at all and
 nothing is reported about it; `sym.rules` has none of the three fields.
 
 

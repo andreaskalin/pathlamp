@@ -34,8 +34,10 @@ serde.workspace = true
 serde_json.workspace = true
 
 [features]
-# The tree-sitter symbol source (codeless-index's feature). Off by
-# default: the default build has no C.
+# On by default (P81): `cargo install codeless` has the tree-sitter
+# symbols. `--no-default-features` builds without them, and without C.
+default = ["tree-sitter"]
+# The tree-sitter symbol source (codeless-index's feature).
 tree-sitter = ["codeless-core/tree-sitter"]
 
 [dev-dependencies]

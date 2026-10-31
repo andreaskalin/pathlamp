@@ -64,7 +64,8 @@ toml = "1"
 tui-input = { version = "0.15.5", default-features = false }
 # Tree-sitter, behind codeless-index's `tree-sitter` feature only (D6,
 # D7): the runtime, the tags extractor, and the ten grammars, generated
-# C compiled by `cc`. Never in the default build.
+# C compiled by `cc`. The binary crate enables the feature by default;
+# the build without default features (`--no-default-features`) has no C.
 tree-sitter = "0.27"
 tree-sitter-language = "0.1"
 tree-sitter-tags = "0.27"

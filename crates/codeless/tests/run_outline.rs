@@ -213,3 +213,32 @@ fn without_tree_sitter_a_python_file_is_a_flat_list_read_by_the_scopes() {
     let symbols = result["symbols"].as_array().unwrap();
     assert!(symbols.iter().all(|s| s.get("extent").is_none()));
 }
+
+/// The default build has tree-sitter: the feature is in the binary
+/// crate's `default` list (P81).
+#[test]
+fn tree_sitter_is_a_default_feature_of_the_binary_crate() {
+    let manifest =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).unwrap();
+    let default = manifest
+        .lines()
+        .find(|line| line.trim_start().starts_with("default"))
+        .unwrap_or("");
+    assert_eq!(default.replace(' ', ""), r#"default=["tree-sitter"]"#);
+}
+
+#[cfg(feature = "tree-sitter")]
+#[test]
+fn with_tree_sitter_a_rust_file_is_read_by_tree_sitter() {
+    let (path, _) = fixture();
+    let result = run("sym.outline", &path);
+    assert_eq!(result["source"], "tree-sitter");
+}
+
+#[cfg(not(feature = "tree-sitter"))]
+#[test]
+fn without_tree_sitter_a_rust_file_is_read_by_the_scopes() {
+    let (path, _) = fixture();
+    let result = run("sym.outline", &path);
+    assert_eq!(result["source"], "scopes");
+}
