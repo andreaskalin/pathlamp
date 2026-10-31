@@ -404,6 +404,7 @@ mod tests {
             [
                 "linux-glibc",
                 "linux-musl",
+                "linux-no-tree-sitter",
                 "publish-check",
                 "multiplexer-smoke",
                 "publish",
@@ -411,8 +412,8 @@ mod tests {
             ]
         );
         let tags: Vec<_> = jobs.iter().map(|j| j.tags_only).collect();
-        assert_eq!(tags, [false, false, false, false, true, true]);
-        for job in jobs.iter().take(3) {
+        assert_eq!(tags, [false, false, false, false, false, true, true]);
+        for job in jobs.iter().take(4) {
             assert_eq!(job.image, "rust:1");
             let variables: Vec<_> = job
                 .variables
@@ -438,17 +439,20 @@ mod tests {
         );
         assert_eq!(
             jobs[1].script.last().unwrap(),
-            "cargo xtask ci --target x86_64-unknown-linux-musl --features tree-sitter"
+            "cargo xtask ci --target x86_64-unknown-linux-musl"
         );
-        assert_eq!(jobs[2].script.last().unwrap(), "cargo xtask publish-check");
+        assert_eq!(
+            jobs[2].script.last().unwrap(),
+            "cargo xtask ci --no-default-features"
+        );
+        assert_eq!(jobs[3].script.last().unwrap(), "cargo xtask publish-check");
     }
 
     /// The two check jobs are one job: the musl one differs in the
-    /// target, the feature (so every push builds the grammars on musl,
-    /// the default on glibc) and the install of the C compiler driver the
-    /// grammar build scripts need.
+    /// target and the install of the C compiler driver the grammar build
+    /// scripts need (tree-sitter is a default feature).
     #[test]
-    fn the_musl_job_differs_from_the_glibc_job_in_the_target_the_feature_and_musl_tools() {
+    fn the_musl_job_differs_from_the_glibc_job_in_the_target_and_musl_tools() {
         let jobs = parse_jobs(&real_file()).unwrap();
         let (glibc, musl) = (&jobs[0], &jobs[1]);
         assert_eq!(
@@ -465,14 +469,12 @@ mod tests {
         assert!(at.is_some(), "no musl-tools install in {script:?}");
         script.remove(at.unwrap());
         let last = script.last_mut().unwrap();
-        *last = last
-            .replace(" --target x86_64-unknown-linux-musl", "")
-            .replace(" --features tree-sitter", "");
+        *last = last.replace(" --target x86_64-unknown-linux-musl", "");
         assert_eq!(script, glibc.script);
 
         assert_eq!(
             musl.script.last().unwrap(),
-            "cargo xtask ci --target x86_64-unknown-linux-musl --features tree-sitter"
+            "cargo xtask ci --target x86_64-unknown-linux-musl"
         );
         assert_eq!(glibc.script.last().unwrap(), "cargo xtask ci");
     }

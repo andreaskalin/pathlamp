@@ -11,6 +11,8 @@
 //! What is said, by what the job came to:
 //!
 //! * a timeout (error `user.timeout`): `<command>: timed out`;
+//! * a hook whose program is not there (error `user.program_missing`,
+//!   told once per hook by the core): `<command>: program missing`;
 //! * a nonzero `exit`: `<command>: exit <n>`, then `: ` and the first
 //!   line of stderr when there is one (`exit` is `null` when a signal
 //!   ended the program: `ended by a signal`);
@@ -76,8 +78,11 @@ fn first_line(text: &str) -> &str {
 fn message(data: &Value) -> Option<String> {
     let command = data["command"].as_str()?;
     if data["state"] == "error" {
-        return (data["error"]["data"]["kind"] == "user.timeout")
-            .then(|| format!("{command}: timed out"));
+        return match data["error"]["data"]["kind"].as_str() {
+            Some("user.timeout") => Some(format!("{command}: timed out")),
+            Some("user.program_missing") => Some(format!("{command}: program missing")),
+            _ => None,
+        };
     }
     let result = data.get("result")?;
     let stderr = first_line(result["stderr"].as_str().unwrap_or(""));
@@ -154,6 +159,16 @@ mod tests {
         assert_eq!(
             message(&failing).as_deref(),
             Some("user.x: 1 line failed: why")
+        );
+    }
+
+    #[test]
+    fn a_hook_whose_program_is_missing_is_told_by_its_name() {
+        let data = json!({"command": "hook:doc.opened", "state": "error",
+            "error": {"code": 1004, "message": "m", "data": {"kind": "user.program_missing"}}});
+        assert_eq!(
+            message(&data).as_deref(),
+            Some("hook:doc.opened: program missing")
         );
     }
 

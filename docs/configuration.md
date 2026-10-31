@@ -933,8 +933,8 @@ index belongs to the rules that made it. A reload that changes no rule
 file does none of this.
 ### Queries of your own
 
-A build with the `tree-sitter` feature reads ten languages with a grammar
-and a **tags query** (`tags.scm`) instead of a rule file. Your own
+The default build (its `tree-sitter` feature is on by default) reads ten
+languages with a grammar and a **tags query** (`tags.scm`) instead of a rule file. Your own
 `queries/<language>/tags.scm` in the configuration directory (so
 `~/.config/codeless/queries/rust/tags.scm`, the path Helix and
 nvim-treesitter users know) **replaces** the bundled query of that
@@ -970,7 +970,7 @@ and `sym.search` is not complete until `sym.index` has run again. A query
 you install has the licence it came with; that is your business, not
 codeless's.
 
-**Without the feature** the `queries` directory is not read at all and
+**In a build without the feature** (`--no-default-features`) the `queries` directory is not read at all and
 nothing is reported about it; `sym.rules` has none of the three fields.
 
 
@@ -1215,8 +1215,12 @@ program), `stdout` and `stderr` (the program's output, each kept up to
 1 MiB, invalid UTF-8 replaced) and `truncated` (either stream was cut).
 A program that exits with a non-zero code is a finished job with that
 code, not an error. A program that is not there or cannot be started is
-error 1004 (`user.program_missing`) at once, and no job starts. A user
-command takes no parameters. The program is given its context in
+error 1004 (`user.program_missing`) at once, and no job starts. Loading
+(at start-up and at `config.reload`) looks the program up the same way
+a run does, and a program that is not there is a configuration warning
+with the file and line of its table (`config.sources` and the start-up
+message show it); the command is still registered, for the program may
+be installed later. A user command takes no parameters. The program is given its context in
 seven environment variables:
 
 | Variable | Value |
@@ -1320,7 +1324,14 @@ triggered. Each run is a job whose command is `hook:<event>`
 published when it ends, its `command` naming the hook. There is one
 hook per event; a hook in a later layer replaces one on the same event
 in an earlier layer, and `config.reload` replaces the whole set. A hook
-whose program is not there does not run, and nothing reports it.
+whose program is not there does not run, and is reported twice over:
+as a configuration warning with the file and line of its table, at load
+and at `config.reload`, and, when its event is next handled, as a
+`user.finished` with error 1004 (`user.program_missing`) and no job,
+which the viewer shows in the status line as `hook:<event>: program
+missing`. That message comes once per hook until the next
+`config.reload`, so a hook on a frequent event does not fill the line.
+The hook is kept, and runs once its program is there.
 
 The environment is the session's state when the event is handled,
 which is in the same turn as it was published: for `doc.opened`,

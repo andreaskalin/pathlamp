@@ -257,10 +257,11 @@ themes are not.
 
 ## Tree-sitter grammars and queries
 
-The `tree-sitter` feature of `codeless-index` (off by default, D7)
-brings `cc`, `find-msvc-tools`, `shlex`, `streaming-iterator`,
-`tree-sitter`, `tree-sitter-language`, `tree-sitter-tags` and the ten
-grammar crates above; the default build has none of them. The grammars
+The `tree-sitter` feature of `codeless-index` (on by default in the
+`codeless` binary crate, off in the library, D7) brings `cc`,
+`find-msvc-tools`, `shlex`, `streaming-iterator`, `tree-sitter`,
+`tree-sitter-language`, `tree-sitter-tags` and the ten grammar crates
+above; a build with `--no-default-features` has none of them. The grammars
 are generated C, compiled into the binary.
 
 * The tags queries of Rust, Python, JavaScript, TypeScript, Go, C, C++

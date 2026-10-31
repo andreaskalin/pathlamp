@@ -32,13 +32,13 @@ so that a typo in my configuration never fails in silence.
 
 ## Acceptance criteria
 
-- [ ] A hook and a user command whose program is missing each give one
+- [x] A hook and a user command whose program is missing each give one
       configuration warning naming the file and line, at load and
       after `config.reload`; both are still registered.
-- [ ] A triggered hook whose program is missing puts
+- [x] A triggered hook whose program is missing puts
       `hook:<event>: program missing` in the status line once, and not
       again for the same hook until `config.reload`.
-- [ ] A program that is there gives no warning.
+- [x] A program that is there gives no warning.
 
 ## Execution notes
 
@@ -47,3 +47,30 @@ so that a typo in my configuration never fails in silence.
 * **Commands:** none new.
 * **Depends on:** none.
 * **Model:** sonnet.
+
+## As built
+
+* One lookup: `found(declaration)` in `commands/user.rs` calls
+  `spawn::resolve` with the inputs a run uses, and `program()` uses it,
+  so load and run cannot disagree. `declared_by` (shared by user
+  commands and hooks) parses and merges the layers and adds a warning
+  for each declaration in effect whose program is not found, with the
+  winning file and the table's line (`Declarations.lines`, new in
+  `codeless-ext/src/declare.rs`). A declaration replaced by a later
+  layer gets none; every declaration stays registered.
+* Warning: ``warning: `commands.gone`: no program `<program>` (a bare
+  name is looked up on PATH); it is kept, and looked up each time it
+  runs`` (`` `hooks."doc.opened"` `` for a hook). `config.reload`
+  counts it among its `failures`, as the unknown-event warning.
+* A triggered hook whose program is missing publishes `user.finished`
+  (`command: "hook:<event>"`, `state: "error"`, the 1004 error, no
+  `job`) once per hook until the next install; the viewer shows
+  `hook:<event>: program missing`. A hook on `user.finished` may run for
+  it, bounded by the once-per-hook rule.
+* Gap, moved to hook-on-every-open: the viewer subscribes to
+  `user.finished` after the first open, so the first file's hook
+  message is not shown (the start-up warning is).
+* `docs/configuration.md` (User commands, Hooks) says what is reported.
+  `user_foreground.rs`'s test now expects the one warning.
+* Verified by the orchestrator: `cargo xtask ci` green, red 1 of 1,
+  `cargo xtask stress` 10 of 10.

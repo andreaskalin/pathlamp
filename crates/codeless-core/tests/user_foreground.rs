@@ -82,7 +82,14 @@ impl Config {
                 ..ConfigSpec::default()
             }),
         );
-        assert_eq!(session.config_issues(), []);
+        // A missing program is a warning, and nothing else is wrong.
+        assert!(
+            session.config_issues().iter().all(|issue| issue
+                .message
+                .starts_with("warning: `commands.fg`: no program")),
+            "{:?}",
+            session.config_issues()
+        );
         session
     }
 }
