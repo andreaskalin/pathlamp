@@ -1,7 +1,8 @@
-//! The no-C check: the default build must not depend on a C compiler's
-//! crate or on tree-sitter (`CLAUDE.md`, "No C dependencies in the
-//! default build"; decision D7 allows them only behind the
-//! `tree-sitter` feature).
+//! The no-C check: the build without default features
+//! (`--no-default-features`) must not depend on a C compiler's crate or
+//! on tree-sitter (`CLAUDE.md`, "No C dependencies in the build without
+//! default features"; decision D7 allows them only behind the
+//! `tree-sitter` feature, which the binary crate enables by default).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::Path;
@@ -10,18 +11,25 @@ use serde_json::Value;
 
 use crate::licences;
 
-/// What `cargo metadata` is asked: the default features, so that the
+/// What `cargo metadata` is asked: no default features, so that the
 /// optional tree-sitter dependencies are out of the graph.
-const DEFAULT_METADATA_ARGS: [&str; 4] = ["metadata", "--format-version", "1", "--locked"];
+const NO_DEFAULT_FEATURES_METADATA_ARGS: [&str; 5] = [
+    "metadata",
+    "--format-version",
+    "1",
+    "--locked",
+    "--no-default-features",
+];
 
 /// The arguments `check_default` gives `cargo metadata`.
 fn check_default_args() -> &'static [&'static str] {
-    &DEFAULT_METADATA_ARGS
+    &NO_DEFAULT_FEATURES_METADATA_ARGS
 }
 
-/// The no-C check of the workspace at `root`.
+/// The no-C check of the workspace at `root`, on the build without
+/// default features.
 pub fn check_default(root: &Path) -> Result<(), String> {
-    check(&licences::cargo_metadata(root, &DEFAULT_METADATA_ARGS)?)
+    check(&licences::cargo_metadata(root, check_default_args())?)
 }
 
 /// Whether a crate of this name brings C into the build: `cc`, which
@@ -31,7 +39,7 @@ fn is_forbidden(name: &str) -> bool {
 }
 
 /// Fails when the dependency graph in `metadata` (the output of
-/// `cargo metadata` for the default features) holds a crate that
+/// `cargo metadata --no-default-features`) holds a crate that
 /// brings C into the build. `Err` names each such crate and the path to
 /// it from a workspace member.
 pub fn check(metadata: &str) -> Result<(), String> {
@@ -88,7 +96,7 @@ pub fn check(metadata: &str) -> Result<(), String> {
             }
             path.reverse();
             problems.insert(format!(
-                "`{}` is in the default build, which must need no C: {}",
+                "`{}` is in the build without default features, which must need no C: {}",
                 name_of(&names, id),
                 path.join(" -> ")
             ));
@@ -220,9 +228,9 @@ mod tests {
         assert!(check("{}").is_err());
     }
 
-    /// The real workspace's default build holds no C.
+    /// The real workspace's build without default features holds no C.
     #[test]
-    fn the_default_build_of_this_workspace_passes() {
+    fn the_build_without_default_features_of_this_workspace_passes() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         assert_eq!(check_default(&root), Ok(()));
     }

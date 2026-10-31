@@ -33,7 +33,8 @@ unicode-segmentation.workspace = true
 
 [features]
 # The tree-sitter symbol source (codeless-index's feature). Off by
-# default: the default build has no C.
+# default in this library, so a user of the crate opts in; the binary
+# crate `codeless` enables it by default.
 tree-sitter = ["codeless-index/tree-sitter"]
 
 [dev-dependencies]

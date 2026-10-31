@@ -158,7 +158,10 @@ scripts/install-smoke.sh --container podman
 
 (or `--registry` on a machine that has cargo). It runs `cargo install
 codeless` into a temporary root and checks that `codeless --version`
-prints `codeless <workspace version>`. Then tag the published commit
+prints `codeless <workspace version>`. The install builds the default
+features, tree-sitter among them, so the machine needs a C compiler;
+`--no-default-features` (a build without tree-sitter and without C) is
+not what `cargo install codeless` gives. Then tag the published commit
 and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 
 ### 6. ⚠️ Revoke the token, set up trusted publishing

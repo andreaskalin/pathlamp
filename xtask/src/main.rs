@@ -5,7 +5,7 @@
 //! build, the start-up and fuzzy budget tests, and prints what they
 //! measured.
 //! `cargo xtask size` builds the release binary without and with the
-//! `tree-sitter` feature and prints its size in bytes each time; it is
+//! default features (`tree-sitter`) and prints its size in bytes each time; it is
 //! run by hand, not by `ci` (P79).
 //! `cargo xtask mux-smoke` runs codeless through real tmux and zellij
 //! sessions; it is not part of `ci`, which passes without either.
@@ -24,7 +24,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
 const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|no-c|third-party|publish-metadata|scripts|ci> \
-     [--target <triple>] [--features <name,...>] [--root <dir>] [--deny-checks <check,...>] \
+     [--target <triple>] [--features <name,...>] [--no-default-features] [--root <dir>] [--deny-checks <check,...>] \
      [--bin <codeless>] [--script-timeout <secs>]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--features <name,...>] [--root <dir>]\n       \
      xtask bench [--target <triple>] [--features <name,...>] [--root <dir>]\n       \
@@ -155,6 +155,7 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
             }
             "--bin" => options.bin = Some(PathBuf::from(args.next()?)),
             "--any-version" => options.any_version = true,
+            "--no-default-features" => options.no_default_features = true,
             "--features" => {
                 options
                     .features
@@ -201,30 +202,33 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
     if ok { Ok(()) } else { Err(name.to_string()) }
 }
 
-/// The `--features` argument pair for `options`, with `extra` first
-/// where one is given; empty when there is no feature.
+/// The feature arguments for `options`: `--no-default-features` where
+/// it is set, then the `--features` pair with `extra` first where one
+/// is given; empty when there is none.
 fn feature_args(options: &Options, extra: Option<&str>) -> Vec<String> {
+    feature_args_for(options, extra, options.no_default_features)
+}
+
+/// [`feature_args`] with `no_default_features` given.
+fn feature_args_for(
+    options: &Options,
+    extra: Option<&str>,
+    no_default_features: bool,
+) -> Vec<String> {
+    let mut args = Vec::new();
+    if no_default_features {
+        args.push("--no-default-features".to_string());
+    }
     let mut features: Vec<&str> = extra.into_iter().collect();
     for feature in &options.features {
         if !features.contains(&feature.as_str()) {
             features.push(feature);
         }
     }
-    if features.is_empty() {
-        Vec::new()
-    } else {
-        vec!["--features".into(), features.join(",")]
+    if !features.is_empty() {
+        args.extend(["--features".to_string(), features.join(",")]);
     }
-}
-
-/// What `ci` says in place of the no-C check when it is skipped.
-fn no_c_note(options: &Options) -> Option<String> {
-    (!options.features.is_empty()).then(|| {
-        format!(
-            "xtask: no-c: skipped, the build has the features {}: the grammars compile C by design",
-            options.features.join(",")
-        )
-    })
+    args
 }
 
 /// Runs cargo in the workspace root. The target flag goes before any `--`.
@@ -256,12 +260,9 @@ fn deny(options: &Options) -> bool {
     cargo(options, &args, false)
 }
 
-/// The no-C check, which a build with features skips.
+/// The no-C check: it reads the graph of the build without default
+/// features, whatever features this run builds with.
 fn no_c(options: &Options) -> bool {
-    if let Some(note) = no_c_note(options) {
-        println!("{note}");
-        return true;
-    }
     match no_c::check_default(&options.root) {
         Ok(()) => true,
         Err(problems) => {
@@ -465,19 +466,17 @@ fn measured_lines<'a>(stdout: &'a str, prefix: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// The builds `size` measures: a label and the features of each.
-const SIZE_BUILDS: [(&str, Option<&str>); 2] = [
-    ("without tree-sitter", None),
-    ("with tree-sitter", Some("tree-sitter")),
-];
+/// The builds `size` measures: a label and whether it has the default
+/// features, tree-sitter among them.
+const SIZE_BUILDS: [(&str, bool); 2] = [("without tree-sitter", false), ("with tree-sitter", true)];
 
 /// Builds the release binary of each of [`SIZE_BUILDS`] and prints its
 /// size.
 fn size(options: &Options) -> Result<(), String> {
     println!("xtask: size");
     let mut lines = Vec::new();
-    for (label, features) in SIZE_BUILDS {
-        if !succeeded(&mut size_command(options, features)) {
+    for (label, defaults) in SIZE_BUILDS {
+        if !succeeded(&mut size_command(options, defaults)) {
             return Err("size".into());
         }
         let path = release_binary(options);
@@ -490,8 +489,9 @@ fn size(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// `cargo build --release` of the `codeless` binary with `features`.
-fn size_command(options: &Options, features: Option<&str>) -> Command {
+/// `cargo build --release` of the `codeless` binary, with the default
+/// features where `defaults` is set and without them otherwise.
+fn size_command(options: &Options, defaults: bool) -> Command {
     let mut command = Command::new(cargo_program());
     command.current_dir(&options.root).args([
         "build",
@@ -502,7 +502,11 @@ fn size_command(options: &Options, features: Option<&str>) -> Command {
         "--bin",
         "codeless",
     ]);
-    command.args(feature_args(options, features));
+    command.args(feature_args_for(
+        options,
+        None,
+        !defaults || options.no_default_features,
+    ));
     if let Some(target) = &options.target {
         command.args(["--target", target]);
     }
@@ -612,12 +616,6 @@ mod tests {
     }
 
     #[test]
-    fn the_no_c_check_is_never_skipped_by_the_features_of_the_build() {
-        assert!(CI_ORDER.contains(&"no-c"));
-        assert!(no_c_note(&with_features(&["tree-sitter"])).is_none());
-    }
-
-    #[test]
     fn the_usage_shows_features() {
         assert!(USAGE.contains("--features"), "{USAGE}");
     }
@@ -681,13 +679,8 @@ mod tests {
     }
 
     #[test]
-    fn the_no_c_check_is_in_ci_and_skipped_with_features_saying_so() {
+    fn the_no_c_check_is_in_ci() {
         assert!(CI_ORDER.contains(&"no-c"));
-        assert_eq!(no_c_note(&options()), None);
-        let note = no_c_note(&with_features(&["tree-sitter"])).unwrap();
-        assert!(note.contains("no-c"), "{note}");
-        assert!(note.contains("skipped"), "{note}");
-        assert!(note.contains("tree-sitter"), "{note}");
     }
 
     #[test]
@@ -725,26 +718,15 @@ mod tests {
     }
 
     #[test]
-    fn size_adds_the_features_to_the_ones_of_each_build() {
+    fn size_adds_the_features_to_each_build() {
         let options = with_features(&["other"]);
-        let without = args(&size_command(&options, None));
-        assert!(
-            without.ends_with(&["--features".into(), "other".into()]),
-            "{without:?}"
-        );
-        let with = args(&size_command(&options, Some("tree-sitter")));
-        assert!(
-            with.ends_with(&["--features".into(), "tree-sitter,other".into()]),
-            "{with:?}"
-        );
-        let same = args(&size_command(
-            &with_features(&["tree-sitter"]),
-            Some("tree-sitter"),
-        ));
-        assert!(
-            same.ends_with(&["--features".into(), "tree-sitter".into()]),
-            "{same:?}"
-        );
+        for defaults in [false, true] {
+            let args = args(&size_command(&options, defaults));
+            assert!(
+                args.ends_with(&["--features".into(), "other".into()]),
+                "{args:?}"
+            );
+        }
     }
 
     #[test]
@@ -757,7 +739,7 @@ mod tests {
         let options = options();
         let builds: Vec<_> = SIZE_BUILDS
             .iter()
-            .map(|(_, features)| args(&size_command(&options, *features)))
+            .map(|(_, defaults)| args(&size_command(&options, *defaults)))
             .collect();
         let release = [
             "build",
@@ -768,12 +750,9 @@ mod tests {
             "--bin",
             "codeless",
         ];
-        assert_eq!(builds[0], release);
-        let with: Vec<_> = release
-            .iter()
-            .chain(&["--features", "tree-sitter"])
-            .collect();
-        assert_eq!(builds[1].iter().collect::<Vec<_>>(), with);
+        assert_eq!(builds[1], release);
+        let without: Vec<_> = release.iter().chain(&["--no-default-features"]).collect();
+        assert_eq!(builds[0].iter().collect::<Vec<_>>(), without);
     }
 
     #[test]
@@ -781,7 +760,7 @@ mod tests {
         let options =
             parse_options(["--target".to_string(), "x86_64-unknown-linux-musl".into()].into_iter())
                 .unwrap();
-        let args = args(&size_command(&options, Some("tree-sitter")));
+        let args = args(&size_command(&options, true));
         assert!(
             args.ends_with(&["--target".into(), "x86_64-unknown-linux-musl".into()]),
             "{args:?}"
