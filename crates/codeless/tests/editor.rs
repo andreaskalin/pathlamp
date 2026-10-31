@@ -154,6 +154,15 @@ impl Batch {
 
     /// The result of `method`, which must succeed.
     fn call(&mut self, method: &str, params: Value) -> Value {
+        let response = self.request(method, params);
+        response
+            .get("result")
+            .cloned()
+            .unwrap_or_else(|| panic!("{method}: {response}"))
+    }
+
+    /// The response to `method`.
+    fn request(&mut self, method: &str, params: Value) -> Value {
         let id = self.next;
         self.next += 1;
         let request = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
@@ -165,9 +174,6 @@ impl Batch {
         let response: Value = serde_json::from_str(&line).unwrap();
         assert_eq!(response["id"], id, "{response}");
         response
-            .get("result")
-            .cloned()
-            .unwrap_or_else(|| panic!("{method}: {response}"))
     }
 }
 
@@ -191,7 +197,17 @@ fn open_in_batch(scratch: &Scratch, editor: &str) -> Value {
         .as_str()
         .unwrap_or_else(|| panic!("{handle}"))
         .to_owned();
-    batch.call("job.wait", json!({"job": job}))
+    // The editor has exited when the command returns, but its job is
+    // collected a moment later; `codeless run --batch` has no connection
+    // for `job.wait` to wait on while it is still running.
+    until("the editor's job to be collected", || {
+        let response = batch.request("job.wait", json!({"job": job}));
+        match response.get("result") {
+            Some(result) => Some(result.clone()),
+            None if response["error"]["data"]["kind"] == "job.no_connection" => None,
+            None => panic!("job.wait: {response}"),
+        }
+    })
 }
 
 #[test]
