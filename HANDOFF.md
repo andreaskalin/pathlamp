@@ -247,7 +247,7 @@ and release 3 re-adjusted against the code (ext 2: 13 pts, waves
 open-in-editor, then return-and-reload ∥ open-with; release 3: 6
 stories, 21 pts). Contracts: ext 2's `user.open_editor` and
 `user.open_with`, `doc.text` on an open document, the generated
-reference. codeless upgraded to codegraph 1.6.2 by Andreas (callers and
+reference. Andreas upgraded codegraph to 1.6.2 (callers and
 callees on the command line; shape in code 3's milestone file). zsh is
 not installed (man-and-completions' zsh test skips).
 **In flight at the time of writing** (branches in `../codeless-wt/`):
