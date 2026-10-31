@@ -87,7 +87,7 @@ fn every_shipped_row_names_the_file() {
     let table = EditorTable::shipped();
     for row in table.editors() {
         for name in &row.names {
-            let got = table.argv(&[name.clone()], FILE, 3, 4);
+            let got = table.argv(std::slice::from_ref(name), FILE, 3, 4);
             assert!(got.iter().any(|arg| arg.contains(FILE)), "{name}: {got:?}");
         }
     }
@@ -116,13 +116,13 @@ proptest! {
             .collect();
         editors.push("not-in-the-table".to_owned());
         for editor in editors {
-            let got = table.argv(&[editor.clone()], &file, line, col);
+            let got = table.argv(std::slice::from_ref(&editor), &file, line, col);
             let at = format!("{file}:{line}:{col}");
             prop_assert!(
                 got.iter().any(|arg| *arg == file || *arg == at),
                 "{}: {:?}", editor, got
             );
-            prop_assert_eq!(got.len(), table.argv(&[editor.clone()], "f", 1, 1).len());
+            prop_assert_eq!(got.len(), table.argv(std::slice::from_ref(&editor), "f", 1, 1).len());
         }
     }
 }
