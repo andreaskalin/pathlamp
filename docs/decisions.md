@@ -16,7 +16,7 @@ disagrees.
 | D4 | Reserve the crate name `codeless` | **Decided 2026-10-03:** a name cannot be reserved without publishing code. Publish the whole workspace at 0.1 (about twenty `codeless-*` crates, each described as an internal crate with no stable API); test-only crates stay unpublished. crates.io login is GitHub-only: use the private account. | Publishing | release 2 |
 | D5 | Control socket open by default | Yes | Nothing | core 2 |
 | D6 | Bundled grammar set and binary size budget | **Decided 2026-10-12: scopes first, tree-sitter as a feature.** Ten grammars behind the feature (Rust, Python, TypeScript, JavaScript, Go, C, C++, Java, Bash, TOML; about 10 MB); Julia and C# on the scope tier. Budget: the measured size, revisited at release 2 | — | code 5 |
-| D7 | Allow generated C for tree-sitter grammars | **Decided 2026-10-12: yes, behind the cargo feature `tree-sitter`, off by default, on in release binaries.** The default build stays free of C | — | code 5 |
+| D7 | Allow generated C for tree-sitter grammars | **Decided 2026-10-12: yes, behind the cargo feature `tree-sitter`.** Off by default at first; **a default feature since 2026-10-31 (P81)**, so `cargo install` has it; the build without default features stays free of C | — | code 5 |
 | D8 | Level of Windows support | Best-effort: builds and passes a smoke test | Scope of term 5 | term 5 |
 | D9 | Default key profile | vi | Nothing | keys 2 |
 
@@ -135,6 +135,14 @@ release binaries the project ships, whose users build nothing. The
 installed, the proof that the exception keeps the purpose of the rule;
 the glibc job builds without it, the proof that the default needs no
 C. `CLAUDE.md`'s hard rule is unchanged.
+
+**Revised 2026-10-31 (P81): a default feature.** Andreas, after code
+5's demo: people who `cargo install` want the better symbols. Linking
+Rust already needs a C toolchain on Linux, macOS and Windows, so the
+grammars add no requirement for them. The rule now reads "no C
+dependencies in the build without default features": the static musl
+build without `musl-gcc`, and anyone who wants no C, build with
+`--no-default-features`, and CI checks that build has no C.
 
 ### D8. Windows
 
@@ -279,3 +287,5 @@ corrected. They stand unless Andreas disagrees.
 | P78 | `prompt.accept` on a file or heading finder with no match returns error 1002 `prompt.no_match`, so a script sees an error for what may not be a failure | **Keep the error**: an error keeps "no file matches" on the status line after the next key, which a success would clear, and a script can test for 1002. Not taken: a success with a lasting message (a contract change). (Andreas, 2026-10-27) |
 | P79 | code 5 (tree-sitter), adjusted on 2026-10-28: four questions: (1) how `.tsx` files get the TSX grammar, (2) where the release-size report runs, (3) how `sym.rules` names the grammar, (4) query files in a build without the feature | **All four as recommended**: (1) a symbol source is also given the file's path, and the grammar registry picks TSX for `.tsx` (Andreas uses React `.tsx` files); (2) a separate `cargo xtask size [--features tree-sitter]`, run by hand, not part of `ci`; (3) a third field `grammar` (`"tree-sitter-rust 0.24.2"`) beside a plain `query_source`, one row of `docs/command-signatures.md`; (4) without the feature the query directory is not read, and `docs/configuration.md` says so. Contract changes are acceptable while the version is below 1.0. (Andreas, 2026-10-29) |
 | P80 | code 5 (tree-sitter): grammar-feature made a Rust `impl` block a `class` named after its type, so the outline shows `Point` once per block and `sym.definition` of `Point` offers each block | **Label the block by what it is**: `impl Point`, `impl Display for Point`; its methods stay under it (level 2); `impl` blocks are not definitions of the type, so `sym.definition` of `Point` gives the `struct` alone. Done in tree-sitter-symbols. (Andreas, 2026-10-30) |
+| P81 | Whether `cargo install` gets tree-sitter: D7 made the feature off by default to keep the default build free of C, but Andreas expects people to want it, and linking Rust already needs a C toolchain on every first-class platform | **`tree-sitter` becomes a default feature** (Andreas, 2026-10-31, after code 5's demo). `CLAUDE.md`'s hard rule becomes "no C dependencies in the build without default features"; the no-C check and the CI job without C build with `--no-default-features`; release builds also ship a smaller build without the feature (release-builds). Done by release 2 story tree-sitter-default. Contract changes are acceptable below 1.0 |
+| P82 | The 34 open questions of ext 2 (editor handoff), ext 3 (send to terminal), ext 4 (agent follow), code 3 (external indexes), git 1 (blame) and git 2 (review), each with a recommended default in its milestone file's "Adjusted" section | **All as recommended** (Andreas, 2026-10-31: he has other work first and takes the defaults; each can be overturned later). The ⚠️ human dependencies in those milestones (how Claude Code treats pasted input, kitty remote control, zellij `write-chars`, Claude Code's hook payload) are checks, not questions, and stay open. Contract changes the defaults imply are made by the orchestrator when the milestone starts; contract changes are acceptable below 1.0 |

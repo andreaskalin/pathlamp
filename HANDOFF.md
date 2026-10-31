@@ -222,6 +222,34 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-10-31 (Saturday).** release 2's bug stories in waves, each
+verified by the orchestrator (ci, red, 50 pinned runs) and merged:
+**alternate-screen-flaky** (a file per test), **file-finder-flaky** (a
+test bug: the quiet turn dropped an event the finder had taken),
+**view-info-cursor** (`view.info` gives line 1 in an open empty
+document; the `ops = []` seed was that day's full disk). New release 2
+stories: **pause-test-flaky** (a codeless-term test seen failing once),
+**tree-sitter-default** (Andreas: `tree-sitter` becomes a default
+feature; P81, D7 revised, `CLAUDE.md`'s hard rule now "no C in the
+build without default features"). Demos with Andreas: **code 5 ticked**;
+ext 1's demo found that `doc.opened` is published only by `doc.open`
+(not `nav.goto`, the directory pane, links): new ext 1 stories
+**hook-on-every-open** and **missing-program-warning** (Andreas: "No
+silent errors"); ext 1 is ticked after them. Andreas: release builds
+also ship a build without tree-sitter; copying the status line's
+message is a backlog item; D3 (term 5 question 1) will be GitLab's
+open source programme, not soon; the name waits; **every open question
+of ext 2-4, code 3, git 1-2 as recommended (P82)**. Disk: `main`'s
+`target/debug` and `verify-main/target` deleted (caches). **Running at
+the time of writing:** watch-failure-shown's verification (merged main
+in; its first stress failed only on the two tests fixed that morning),
+pause-test-flaky, tree-sitter-default, missing-program-warning.
+**Queued:** doc-text-results-id, then hook-on-every-open (both edit
+`commands/doc.rs`); `doc.info`'s new `unwatched` field goes into
+`docs/command-signatures.md` when watch-failure-shown merges; then
+ext 2, release 3's docs, man-and-completions, release-builds, then
+phase 5 (code 3, ext 3, ext 4, git 1, git 2).
+
 **2026-10-30 (Friday).** Andreas answered the Rust `impl` question
 (P80: label `impl Point`, methods under it, not a definition of its
 type) and stopped the codegraph servers holding the inotify watches.

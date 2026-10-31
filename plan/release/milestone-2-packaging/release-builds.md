@@ -30,6 +30,14 @@ else to install.
   `docs/architecture.md` marks them best-effort, and this story's
   target list is the first-class set only.
 
+* **Two builds per target** (Andreas, 2026-10-31, code 5's demo): the
+  release binaries are built with `--features tree-sitter` (D7), and
+  each target also gets a smaller build without it (stripped, 24.6 MB
+  against 13.3 MB on Linux x86_64, 2026-10-31), as a second download.
+  Whether `cargo install` gets the feature by default is a separate
+  question (D7 and `CLAUDE.md`'s "no C dependencies in the default
+  build").
+
 ## Acceptance criteria
 
 - [ ] A release build produces exactly the five artifacts named above,

@@ -26,6 +26,16 @@ cargo build --release                                # no C compiler needed
 In the viewer, with the feature: the contents pane of a Python file
 indents methods under their class.
 
+Shown to Andreas on 2026-10-31 (`main` at b303327, release builds with
+and without the feature): the contents pane of a Python file nests
+methods under their classes, a nested class under its class; without
+the feature it is flat. `sym.outline` of `commands/doc.rs` answers
+`"tree-sitter"` and 10 nested symbols with the feature, `"scopes"`
+and 0 without. Andreas noted the size (stripped: 24.6 MB with the
+feature, 13.3 MB without) and wants it anyway; whether release builds
+also ship a build without it is open. The pane shows no kind
+(class, method), only the nesting.
+
 ## Design notes (apply to all stories)
 
 * **The feature is `tree-sitter`**, on `codeless-index`, forwarded by

@@ -1577,7 +1577,8 @@ struct InfoResult {
     /// see `view.hscroll`.
     hscroll: usize,
     /// The cursor line, the source line from 1 that the current layout
-    /// line starts on; null while no document is open.
+    /// line starts on; 1 in an open document with no lines, and null
+    /// while no document is open.
     cursor: Option<usize>,
     /// The cursor's position in percent of the document, as
     /// `view.goto target=percent` would go back to it: 0 on the first
@@ -1649,7 +1650,10 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 },
                 top: view.active().global_top(),
                 hscroll: view.active().hscroll,
-                cursor: view.active().cursor_source_line(),
+                cursor: view
+                    .active()
+                    .cursor_source_line()
+                    .or(view.active().document.is_some().then_some(1)),
                 percent: view.active().percent(),
                 document: InfoSize {
                     cols: view.document_width(),

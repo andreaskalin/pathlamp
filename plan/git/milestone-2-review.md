@@ -137,12 +137,16 @@ it is not repeated here. What applies to this milestone:
   diff-look, hunk-navigation and gutter-marks draw nothing of git's
   (fixed glyphs and colours): none.
 * **Contracts.** `git.status` and `git.diff` as the tables have them,
-  jobs by git 1's question 2; the `hunk` target is in the
-  "Moving between things" table already. The `diff.*` classes join
+  jobs by git 1's question 2; the `hunk` target is in
+  `docs/command-signatures.md` already. The `diff.*` classes join
   the class vocabulary when they land; the `git.marks` job name and
   the option `git.marks` are documented in `docs/configuration.md`
   and the generated reference, as `doc.highlight` is, and extend no
   contract. The `diff` kind is named "later" in the kinds line.
+* **Decided by Andreas on 2026-10-31: every open question below as
+  recommended (the default in brackets), P82 in `docs/decisions.md`.**
+  The ⚠️ human dependencies (checks on real tools) are not questions
+  and stay open.
 * **Open questions for Andreas** (recommended defaults in brackets):
   1. **The diff document's shape.** The unified diff as git prints
      it, one `line` block per diff line classed `diff.meta`,
