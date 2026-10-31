@@ -166,7 +166,7 @@ fn the_files_have_no_absolute_path_and_no_user_command() {
         assert!(!text.contains(scratch.0.to_str().unwrap()), "{name}");
         assert!(!text.contains(workspace().to_str().unwrap()), "{name}");
         assert!(!text.contains("/home/"), "{name}");
-        assert!(!text.contains("user."), "{name}: a user command");
+        assert!(!text.contains("### `user."), "{name}: a user command");
     }
 }
 

@@ -59,7 +59,7 @@ fn find_scripts(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// The `codeless` binary: `--bin`, or a fresh debug build.
-fn binary(options: &Options) -> Option<PathBuf> {
+pub(crate) fn binary(options: &Options) -> Option<PathBuf> {
     if let Some(bin) = &options.bin {
         return Some(bin.clone());
     }
@@ -155,7 +155,7 @@ fn leftover_sockets(runtime: &Path) -> Option<String> {
         .find(|name| name.ends_with(".sock"))
 }
 
-fn diff(expected: &str, actual: &str) -> String {
+pub(crate) fn diff(expected: &str, actual: &str) -> String {
     let dir = std::env::temp_dir().join(format!("cs-diff-{}", std::process::id()));
     let _ = fs::create_dir_all(&dir);
     let (a, b) = (dir.join("expected"), dir.join("actual"));
