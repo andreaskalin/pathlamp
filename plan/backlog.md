@@ -270,3 +270,8 @@ From an external review (Codex, 2026-10-06).
   lists the events published today by hand (ext 1 hooks); a test that
   compares it with what the code publishes would catch a new event
   that warns by mistake.
+* **Copy the status line's message.** From ext 1's demo (2026-10-31,
+  Andreas: backlog, not a priority): the message (a user command's
+  output, `g i`) cannot be selected with the mouse, and `M` (mouse off,
+  to let the terminal select) clears it. Ideas: `M` keeps the message;
+  `y` with no selection copies it.
