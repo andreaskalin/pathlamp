@@ -5,3 +5,5 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc dd09c6b1b47e63f43b4b9d2ca323b1bd6444809a0e4ec2e18f9c56164f8d1c0b # shrinks to ops = [Click(Left, 1, 5), Key("v")]
+cc 17454a25c9f16e7b75098feb4f738e96ef6b9cf45ad6a88947c12cdf50332e6f # shrinks to ops = [Key("g"), Key("/"), Key("f"), Key("enter")]
+cc bfcfe95879b356837f41d41f783011cc083dddb05d4627882d62cc9413973ae6 # shrinks to ops = []
