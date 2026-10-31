@@ -122,4 +122,4 @@ Design stances:
   Demo: a thirty-line Python plugin registers `user.toc_stats` and
   answers it from the prompt.
 
-Total: 90 pts across 5 milestones.
+Total: 95 pts across 5 milestones.
