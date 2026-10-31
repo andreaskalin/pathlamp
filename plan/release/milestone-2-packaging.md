@@ -70,6 +70,7 @@ backlog items):
 * [ ] [The flaky file-finder test](milestone-2-packaging/file-finder-flaky.md) — 2 pts
 * [x] [The flaky alternate-screen tests](milestone-2-packaging/alternate-screen-flaky.md) — 1 pt
 * [ ] [`view.info` without a cursor](milestone-2-packaging/view-info-cursor.md) — 2 pts
+* [ ] [The flaky pause test](milestone-2-packaging/pause-test-flaky.md) — 1 pt (found 2026-10-31)
 
 Packaging (the rename first, before anything is published; ⚠️ the
 name waits for Andreas):
