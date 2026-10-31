@@ -250,12 +250,21 @@ stories, 21 pts). Contracts: ext 2's `user.open_editor` and
 reference. Andreas upgraded codegraph to 1.6.2 (callers and
 callees on the command line; shape in code 3's milestone file). zsh is
 not installed (man-and-completions' zsh test skips).
-**In flight at the time of writing** (branches in `../codeless-wt/`):
-man-and-completions (agent done; orchestrator's ci running),
-hook-on-every-open (agent finishing; moved `doc.opened` to the
-session's after-dispatch step at the orchestrator's request),
-open-in-editor (ext 2 wave 1, opus, agent running), stream-keeps-colour
-(agent running). **Next:** verify and merge those; ext 1 and release 1
+Later merged and ticked: release 2 **man-and-completions** (a hidden
+`--generate KIND`; `docs/man/`, `completions/`; zsh test skips, zsh not
+installed). Backlog: offer several matches in the finder (Andreas to
+decide). **Stopped at shut-down, committed, not verified** (branches
+and worktrees in `../codeless-wt/`; every cargo run killed,
+`target/xtask-red` removed): **hook-on-every-open** (6 commits; the
+agent's own red, ci and stress did not finish), **open-in-editor** (7
+commits, ext 2 wave 1; agent was fixing its last tests; it adds
+`user.open_editor`, so run `cargo xtask docs` on the branch before
+merging), **stream-keeps-colour** (3 commits incl. a merge of main;
+fix: `parse_as`'s text arm parses SGR with `parse_ansi`; the test sees
+the screen, not span colours; the orchestrator's red, ci, stress and
+tmux colour check were stopped before they ran). For each: rerun
+`cargo xtask red main..HEAD`, `ci`, `stress` (one at a time), review,
+merge. **Next:** verify and merge those; ext 1 and release 1
 ticked after their stories; ext 2 wave 2; markdown 5's milestone
 mutants; release 2's release-builds (and a build without tree-sitter);
 then phase 5. **For Andreas:** the review file (any overturn); the
