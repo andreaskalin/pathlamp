@@ -82,7 +82,7 @@ name waits for Andreas):
 * [ ] [Publishing 0.1.0](milestone-2-packaging/crate-publish.md) — 3 pts
 * [ ] [Release builds](milestone-2-packaging/release-builds.md) — 5 pts
 * [ ] [Packages](milestone-2-packaging/packages.md) — 5 pts
-* [ ] [Manual page and completions](milestone-2-packaging/man-and-completions.md) — 3 pts
+* [x] [Manual page and completions](milestone-2-packaging/man-and-completions.md) — 3 pts
 
 The crate stories come first: they depend on nothing else in the
 milestone, the source-based AUR package builds from the published
