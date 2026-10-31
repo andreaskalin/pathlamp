@@ -35,6 +35,26 @@ const HELLO_52: &str = "\x1b]52;c;aGVsbG8=";
 /// The session codeless's control socket is named after.
 const SESSION: &str = "smoke";
 
+/// The fenced block that follows the line `marker` in the terminal
+/// set-up guide, without its fences: the smoke tests run the lines the
+/// guide tells a reader to use, so a guide that breaks the clipboard
+/// fails them.
+fn guide_block(marker: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/terminal-setup.md");
+    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let mut lines = text.lines().skip_while(|l| l.trim() != marker).skip(1);
+    let fence = lines
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or_else(|| panic!("nothing after {marker} in the guide"));
+    assert!(
+        fence.starts_with("```"),
+        "{marker} is not followed by a block"
+    );
+    let mut block: Vec<&str> = lines.take_while(|l| !l.starts_with("```")).collect();
+    block.push("");
+    block.join("\n")
+}
+
 fn codeless() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_codeless"))
 }
@@ -212,16 +232,18 @@ struct Tmux {
 impl Tmux {
     fn start() -> Tmux {
         let scratch = Scratch::new("tmux");
-        // `set-clipboard on` keeps an application's OSC 52 in a paste
-        // buffer even with no outer terminal; `default-terminal` fixes
-        // the `TERM` codeless sees; `remain-on-exit` keeps the pane, so
-        // its exit status can be read after `q`.
+        // The guide's lines (`set-clipboard on` keeps an application's
+        // OSC 52 in a paste buffer even with no outer terminal), then
+        // the test's own: `default-terminal` fixes the `TERM` codeless
+        // sees, `status off` leaves the pane the whole terminal, and
+        // `remain-on-exit` keeps the pane, so its exit status can be
+        // read after `q`.
         fs::write(
             scratch.path("tmux.conf"),
-            "set -s set-clipboard on\n\
-             set -g default-terminal tmux-256color\n\
-             set -g status off\n\
-             set -g remain-on-exit on\n",
+            guide_block("<!-- tmux.conf -->")
+                + "set -g default-terminal tmux-256color\n\
+                   set -g status off\n\
+                   set -g remain-on-exit on\n",
         )
         .unwrap();
         let tmux = Tmux {
@@ -334,12 +356,13 @@ impl Zellij {
         fs::create_dir_all(config_dir.join("layouts")).unwrap();
         fs::write(
             config_dir.join("config.kdl"),
-            "pane_frames false\n\
-             show_startup_tips false\n\
-             show_release_notes false\n\
-             session_serialization false\n\
-             mouse_mode false\n\
-             copy_on_select false\n",
+            guide_block("<!-- config.kdl -->")
+                + "pane_frames false\n\
+                   show_startup_tips false\n\
+                   show_release_notes false\n\
+                   session_serialization false\n\
+                   mouse_mode false\n\
+                   copy_on_select false\n",
         )
         .unwrap();
         fs::write(

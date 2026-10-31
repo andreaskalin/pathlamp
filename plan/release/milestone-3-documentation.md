@@ -19,7 +19,7 @@ configuration, gives working clipboard and colours.
 * [ ] [The user guide's install section](milestone-3-documentation/user-guide-install.md) — 2 pts (waits for release 2)
 * [ ] [The generated command reference](milestone-3-documentation/command-reference.md) — 3 pts
 * [ ] [Scripting guide](milestone-3-documentation/scripting-guide.md) — 3 pts
-* [ ] [Terminal set-up guide](milestone-3-documentation/terminal-setup-guide.md) — 3 pts
+* [x] [Terminal set-up guide](milestone-3-documentation/terminal-setup-guide.md) — 3 pts
 * [ ] [Acknowledgements](milestone-3-documentation/acknowledgements.md) — 5 pts
 
 Total: 21 pts

@@ -348,3 +348,51 @@ fn a_match_not_at_the_start_of_its_line_links_to_its_column() {
     assert_eq!(followed["location"]["pos"]["line"], 2);
     assert_eq!(followed["location"]["pos"]["col"], 4);
 }
+
+#[test]
+fn doc_text_takes_the_id_of_an_open_results_document() {
+    let project = Project::new();
+    let mut session = Session::new();
+    let job = start(&mut session, &project, "fn main");
+    session.wait_job(&job, Some(TIMEOUT)).unwrap();
+    let current = lines(&mut session).join("\n");
+    let by_id = call(
+        &mut session,
+        "doc.text",
+        json!({"path": "results:search.tree"}),
+    );
+    assert_eq!(by_id["text"], current.as_str());
+    let ranged = call(
+        &mut session,
+        "doc.text",
+        json!({"path": "results:search.tree", "range": {"start": {"line": 1}, "end": {"line": 2}}}),
+    );
+    assert!(
+        ranged["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("crates/a/main.rs"),
+        "{ranged}"
+    );
+}
+
+#[test]
+fn doc_text_of_a_path_that_is_neither_open_nor_on_disk_is_not_found() {
+    let mut session = Session::new();
+    let err = session
+        .dispatch("doc.text", json!({"path": "results:search.tree"}))
+        .unwrap_err();
+    assert_eq!(err.code(), codeless_command::code::NOT_FOUND);
+}
+
+#[test]
+fn doc_text_of_a_file_on_disk_is_still_read_from_disk() {
+    let project = Project::new();
+    let mut session = Session::new();
+    let text = call(
+        &mut session,
+        "doc.text",
+        json!({"path": project.path("crates/c/lib.rs")}),
+    );
+    assert_eq!(text["text"], "pub fn c() {}\n");
+}

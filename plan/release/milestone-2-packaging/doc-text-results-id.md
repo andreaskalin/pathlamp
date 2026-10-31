@@ -22,7 +22,7 @@ document's id before the disk.
 
 ## Acceptance criteria
 
-- [ ] The bug is shown by a test that failed before the fix and
+- [x] The bug is shown by a test that failed before the fix and
       passes after it; for a flaky test, 50 runs pinned to one CPU
       pass.
 
@@ -32,3 +32,18 @@ document's id before the disk.
 * **Commands:** none new.
 * **Depends on:** none.
 * **Model:** sonnet.
+
+## As built
+
+* Cause as described: `doc.text` with a `path` always read the disk.
+  A private `open_document(open, path)` (`open.get(&resolve_lenient(
+  path))`) now serves both `doc.blocks` and `doc.text`
+  (`crates/codeless-core/src/commands/doc.rs`).
+* Side effect, accepted: `doc.text path=<an open file>` gives the text
+  as loaded or last reloaded, not the file read again, as `doc.blocks`
+  and a user command's `stdin = "document"` already did. The contract
+  row says so.
+* Tests in `crates/codeless-core/tests/search_tree_document.rs`: an
+  open results document by id (whole and a range), a path neither
+  open nor on disk (1001), a file on disk.
+* Verified by the orchestrator: `cargo xtask ci` green, red 1 of 1.
