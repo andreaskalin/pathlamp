@@ -130,6 +130,10 @@ Each story carries its own section. What applies to the milestone:
   commands codeless ships (ext 2, question 1). The `[send]` table and
   the templates are `docs/configuration.md` matter. Nothing else is
   touched.
+* **Decided by Andreas on 2026-10-31: every open question below as
+  recommended (the default in brackets), P82 in `docs/decisions.md`.**
+  The ⚠️ human dependencies (checks on real tools) are not questions
+  and stay open.
 * **Open questions for Andreas** (recommended defaults in brackets):
   (1) *Adapters built in, not scripts.* The plan ships four scripts
   under `scripts/send/` declared as user commands (story

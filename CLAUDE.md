@@ -73,7 +73,9 @@ shortcut (see `docs/execution-guide.md`).
   and `codeless-term` on crossterm.
 * **Pure crates do no I/O**: text, model, markdown, source, highlight,
   theme, layout, keymap.
-* **No C dependencies** in the default build.
+* **No C dependencies** in the build without default features
+  (`--no-default-features`). The default build has the `tree-sitter`
+  feature, whose grammars are generated C (D7, P81).
 * **File content is sanitised before it reaches the terminal.** A
   viewed file must never be able to emit an escape sequence.
 * **The core never assumes rows and columns.** Layout belongs to the

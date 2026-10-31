@@ -8,6 +8,14 @@ and source code.
 
 ## Refinement
 
+* **Decided (ext 2 question 3, P82; Andreas agreed on 2026-10-31):
+  a rule is keyed by the file's extension**, lower case, without the
+  dot: `[open_with.pdf] run = "zathura"`, `[open_with.png] run =
+  "feh"`. The `[open_with.<kind>]` wording and the `image` example
+  below are from before the decision. A file with no rule goes to the
+  platform's opener, which finds a program by the file's type itself
+  (on Linux `xdg-open` uses the MIME database, which also reads a
+  file's first bytes).
 * Adds `user.open_with`. Config: `[open_with.<kind>]` rules mapping a
   file classification, already produced by `fs.classify`, to a `run`
   program and a `mode` (default `async`, so a GUI viewer does not hold

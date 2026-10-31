@@ -26,6 +26,13 @@ without reading the Rust source.
 * States explicitly that there is no embedded scripting language:
   every capability is a named command, reachable the same way by a
   key, the prompt or a script — the guide's framing device throughout.
+* **A "Words used" section** (Andreas, 2026-10-31), as in the user
+  guide, for the scripting terms: command and namespace, the
+  dispatcher, session and socket, `codeless run` against `codeless
+  ctl`, job and job handle (`{job, state}`, `--wait`, `job.wait`),
+  event and subscription, hook, user command, and why a long command
+  is a job (no command holds the main loop longer than a frame: one
+  redraw, a time budget, not a sync with the terminal).
 * Out of scope: the `git`, `web` or any track-specific command
   documentation beyond what `rpc.discover` already generates for
   them — this guide is about the API mechanism, not a catalogue of
