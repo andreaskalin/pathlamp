@@ -1,16 +1,126 @@
-//! `user.open_editor`: the current document in the reader's editor.
+//! `user.open_editor`: the current document in the reader's editor, at
+//! the current line and column. The editor is `$VISUAL`, else
+//! `$EDITOR`, else the option `editor.command`; the arguments that
+//! position it come from the editor table (`codeless_ext::editors`,
+//! the user's `editors.toml` over the shipped one); and it runs as a
+//! `foreground` user command does, through [`run_composed`].
+//!
+//! Shipped in the `user` namespace (`user::SHIPPED`): a declaration
+//! `[commands.open_editor]` replaces it.
 
 use std::ffi::OsString;
+
+use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_ext::{Mode, choose};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+use super::open::Open;
+use super::user::run_composed;
+use crate::config_files::ConfigLoad;
+use crate::jobs::Handle;
+use crate::watch::has_file;
+
+const NAME: &str = "user.open_editor";
 
 /// Looks up an environment variable.
 pub type Lookup = Box<dyn Fn(&str) -> Option<OsString> + Send>;
 
-/// The slot for the lookup of `VISUAL` and `EDITOR`.
+/// The slot for the lookup of `VISUAL` and `EDITOR`, by default the
+/// process's environment. A test replaces it, so that it neither sets
+/// its own environment nor depends on the one it was started in.
 pub struct EditorEnv(Lookup);
+
+impl Default for EditorEnv {
+    fn default() -> Self {
+        EditorEnv(Box::new(|name| std::env::var_os(name)))
+    }
+}
 
 impl EditorEnv {
     /// Makes `lookup` the one the command reads the variables through.
     pub fn install(&mut self, lookup: Lookup) {
         self.0 = lookup;
     }
+
+    /// The variable `name`, when it is set and UTF-8.
+    fn get(&self, name: &str) -> Option<String> {
+        (self.0)(name).and_then(|value| value.into_string().ok())
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct NoParams {}
+
+/// Registers `user.open_editor`, and the lookup's slot the first time.
+/// Called again when a declaration of the same name is removed.
+pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    if registry.state::<EditorEnv>().is_none() {
+        registry.insert_state(EditorEnv::default())?;
+    }
+    registry.register_with_context(
+        CommandSpec::new(
+            NAME,
+            Layer::Session,
+            Stability::Unstable,
+            "Opens the current document in the reader's editor at the current \
+             line and column, and gives it the terminal until it exits. The \
+             editor is `$VISUAL`, else `$EDITOR`, else the option \
+             `editor.command`; the position is added in that editor's form \
+             (`<config>/editors.toml` over the shipped table). Returns a job \
+             handle whose job has finished: `exit`, empty `stdout` and \
+             `stderr`, `truncated`. Error 1004 `editor.none` when none of the \
+             three is set; 1001 `doc.no_current`; 1003 `doc.not_a_file`; 1004 \
+             `user.program_missing` for an editor that is not there.",
+        ),
+        |ctx: &mut Context<'_, EditorEnv>, _: NoParams| open_editor(ctx),
+    )
+}
+
+fn open_editor(ctx: &mut Context<'_, EditorEnv>) -> Result<Handle, Error> {
+    let (visual, editor) = {
+        let env = ctx.state_mut();
+        (env.get("VISUAL"), env.get("EDITOR"))
+    };
+    let registry = ctx.registry_mut();
+    let (file, line, col) = position(registry)?;
+    let config = registry
+        .state::<ConfigLoad>()
+        .ok_or_else(|| Error::internal("rpc.missing_state", "the configuration slot is missing"))?;
+    let configured = config
+        .options
+        .get("editor.command")
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    let words = choose(visual.as_deref(), editor.as_deref(), &configured).ok_or_else(|| {
+        Error::unavailable(
+            "editor.none",
+            "no editor: set `VISUAL` or `EDITOR`, or the option `editor.command`",
+        )
+    })?;
+    let argv = config.editors.argv(&words, &file, line, col);
+    run_composed(registry, argv, Mode::Foreground, None, NAME)
+}
+
+/// The current document's path, line and column (1-based), when it is
+/// a file on disk.
+fn position(registry: &Registry) -> Result<(String, usize, usize), Error> {
+    let open = registry
+        .state::<Open>()
+        .ok_or_else(|| Error::internal("rpc.missing_state", "the documents slot is missing"))?;
+    let document = open
+        .current()
+        .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))?;
+    if !has_file(&document.path, document.kind) {
+        return Err(Error::not_permitted(
+            "doc.not_a_file",
+            format!("`{}` is not a file on disk", document.path),
+        )
+        .with_data("path", document.path.as_str().into()));
+    }
+    let (line, col) = open
+        .location()
+        .map_or((1, 1), |location| (location.pos.line, location.pos.col));
+    Ok((document.path.clone(), line, col))
 }

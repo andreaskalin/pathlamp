@@ -11,20 +11,20 @@
 //! The set is replaced wholesale at start-up and on `config.reload`, and
 //! the discovery document is built again each time.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use codeless_ext::{Declaration, Declarations, Mode, merge, parse, parse_duration};
+use codeless_ext::{Declaration, Declarations, Mode, Stdin, Stdout, merge, parse, parse_duration};
 use codeless_platform::signals;
 use codeless_platform::spawn::{self, Input, Output, RunSpec};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::fs::home_dir;
-use super::{refresh_discovery, user_context, user_output};
+use super::{Register, editor, refresh_discovery, user_context, user_output};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::jobs::{FollowUp, Handle, Jobs, number};
 
@@ -67,9 +67,18 @@ impl Handoff {
     }
 }
 
+/// The commands codeless ships in the `user` namespace, each with the
+/// function that registers it. A declaration of the same name replaces
+/// one, for as long as it is declared.
+const SHIPPED: &[(&str, Register)] = &[("user.open_editor", editor::register)];
+
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(UserCommands::default())?;
-    registry.insert_state(Handoff::default())
+    registry.insert_state(Handoff::default())?;
+    for (_, register) in SHIPPED {
+        register(registry)?;
+    }
+    Ok(())
 }
 
 /// Registers the user commands the configuration declares, at start-up;
@@ -148,11 +157,20 @@ pub(super) fn declared_by(
 }
 
 /// Makes `declarations` the user commands: the ones registered before
-/// are removed, these registered, and the discovery document rebuilt.
+/// are removed, a shipped command a declaration names gives way to it,
+/// these are registered, a shipped command no declaration names is
+/// registered again if it is not, and the discovery document is
+/// rebuilt.
 fn install(registry: &mut Registry, declarations: Vec<Declaration>) {
     let before: Vec<String> = slot(registry).declarations.keys().cloned().collect();
     for name in &before {
         registry.unregister(name);
+    }
+    let claimed: BTreeSet<String> = declarations.iter().map(Declaration::command).collect();
+    for (name, _) in SHIPPED {
+        if claimed.contains(*name) {
+            registry.unregister(name);
+        }
     }
     let mut installed = BTreeMap::new();
     for declaration in declarations {
@@ -176,6 +194,11 @@ fn install(registry: &mut Registry, declarations: Vec<Declaration>) {
         }
     }
     slot(registry).declarations = installed;
+    for (name, register) in SHIPPED {
+        if !claimed.contains(*name) && registry.command(name).is_none() {
+            register(registry).expect("a shipped user command registers");
+        }
+    }
     refresh_discovery(registry);
 }
 
@@ -206,27 +229,103 @@ pub(super) fn run_declaration(
     command: &str,
     wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
 ) -> Result<Handle, Error> {
-    match declaration.mode {
-        Mode::Async | Mode::Filter => start(registry, declaration, command, wrap),
-        Mode::Foreground => foreground(registry, declaration, command),
+    run(registry, &Run::of(declaration), command, wrap)
+}
+
+/// Runs the program `argv[0]`, found as a declared `run`'s first word
+/// is, with the arguments `argv[1..]` each passed as it is, in `mode`,
+/// as a job of `command`: a call a command composes, such as the
+/// editor's. Its output is not handled (`stdout = "ignore"`) and it has
+/// no timeout.
+pub(super) fn run_composed(
+    registry: &mut Registry,
+    argv: Vec<String>,
+    mode: Mode,
+    stdin: Option<Stdin>,
+    command: &str,
+) -> Result<Handle, Error> {
+    let composed = Run {
+        argv,
+        mode,
+        stdin,
+        stdout: Stdout::Ignore,
+        timeout: None,
+    };
+    run(registry, &composed, command, |_, follow| follow)
+}
+
+/// What a run uses: the program and its arguments, and the fields of a
+/// declaration that say how it runs.
+struct Run {
+    argv: Vec<String>,
+    mode: Mode,
+    stdin: Option<Stdin>,
+    stdout: Stdout,
+    /// As written.
+    timeout: Option<String>,
+}
+
+impl Run {
+    fn of(declaration: &Declaration) -> Run {
+        Run {
+            argv: declaration.argv(),
+            mode: declaration.mode,
+            stdin: declaration.stdin,
+            stdout: declaration.stdout,
+            timeout: declaration.timeout.clone(),
+        }
+    }
+
+    /// How the program's output is handled, as for a declaration with
+    /// this run's mode and `stdout`.
+    fn output(&self) -> (user_output::Interpreter, Option<FollowUp>) {
+        user_output::prepare(&Declaration {
+            name: String::new(),
+            run: String::new(),
+            mode: self.mode,
+            stdin: self.stdin,
+            stdout: self.stdout,
+            timeout: self.timeout.clone(),
+        })
+    }
+
+    /// The program as written, for an error.
+    fn written_program(&self) -> String {
+        self.argv.first().cloned().unwrap_or_default()
+    }
+}
+
+fn run(
+    registry: &mut Registry,
+    run: &Run,
+    command: &str,
+    wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
+) -> Result<Handle, Error> {
+    match run.mode {
+        Mode::Async | Mode::Filter => start(registry, run, command, wrap),
+        Mode::Foreground => foreground(registry, run, command),
     }
 }
 
 /// The program `declaration` runs, where it is found: as it is run.
 fn found(declaration: &Declaration) -> Option<PathBuf> {
-    let argv = declaration.argv();
+    resolve(&declaration.argv())
+}
+
+/// Where the program `argv[0]` is found.
+fn resolve(argv: &[String]) -> Option<PathBuf> {
     let path = std::env::var_os("PATH");
     spawn::resolve(argv.first()?, home_dir().as_deref(), path.as_deref())
 }
 
-/// The program `declaration` runs, found, and its arguments; 1004, for
-/// a job of `name`, when there is none.
-fn program(declaration: &Declaration, name: &str) -> Result<(PathBuf, Vec<String>), Error> {
-    let argv = declaration.argv();
-    let (program, args) = argv
+/// The program `run` runs, found, and its arguments; 1004, for a job of
+/// `name`, when there is none.
+fn program(run: &Run, name: &str) -> Result<(PathBuf, Vec<String>), Error> {
+    let (program, args) = run
+        .argv
         .split_first()
         .ok_or_else(|| missing(name, "", "there is no program".to_owned()))?;
-    let resolved = found(declaration).ok_or_else(|| {
+    let resolved = resolve(&run.argv).ok_or_else(|| {
         missing(
             name,
             program,
@@ -237,9 +336,8 @@ fn program(declaration: &Declaration, name: &str) -> Result<(PathBuf, Vec<String
 }
 
 /// The declared `timeout`, as written and as a duration.
-fn timeout(declaration: &Declaration) -> Result<Option<(String, Duration)>, Error> {
-    declaration
-        .timeout
+fn timeout(run: &Run) -> Result<Option<(String, Duration)>, Error> {
+    run.timeout
         .as_deref()
         .map(|written| {
             parse_duration(written)
@@ -275,19 +373,15 @@ fn wait_failed(error: io::Error) -> Error {
 /// `SIGINT` and `SIGQUIT` meanwhile. A `timeout` ends it by its process
 /// id. The result is a job that has finished: its exit status, nothing
 /// captured, and no `commands` run from what it wrote to the terminal.
-fn foreground(
-    registry: &mut Registry,
-    declaration: &Declaration,
-    command: &str,
-) -> Result<Handle, Error> {
+fn foreground(registry: &mut Registry, run: &Run, command: &str) -> Result<Handle, Error> {
     let name = command.to_owned();
-    let (resolved, args) = program(declaration, &name)?;
-    let timeout = timeout(declaration)?;
+    let (resolved, args) = program(run, &name)?;
+    let timeout = timeout(run)?;
     let mut handover = registry
         .state_mut::<Handoff>()
         .and_then(|slot| slot.0.take());
-    let prepared = user_context::prepare(registry, declaration.stdin);
-    let stdin = match declaration.stdin {
+    let prepared = user_context::prepare(registry, run.stdin);
+    let stdin = match run.stdin {
         Some(_) => prepared.stdin,
         None if handover.is_some() => Input::Terminal,
         None => Input::Inherit,
@@ -305,7 +399,7 @@ fn foreground(
     let limit = timeout.as_ref().map(|(_, limit)| *limit);
     let mut spec = Some(spec);
     let mut ran = None;
-    let mut run = || {
+    let mut held = || {
         if let Some(spec) = spec.take() {
             ran = Some(run_held(spec, limit));
         }
@@ -315,9 +409,9 @@ fn foreground(
     // there is nothing to ignore.
     let ignored = signals::ignore_interrupts().ok();
     let handed = match handover.as_mut() {
-        Some(handover) => handover(&mut run),
+        Some(handover) => handover(&mut held),
         None => {
-            run();
+            held();
             Ok(())
         }
     };
@@ -343,12 +437,12 @@ fn foreground(
         Ran::NotStarted(error) => {
             return Err(missing(
                 &name,
-                &written_program(declaration),
+                &run.written_program(),
                 format!("`{name}`: {error}"),
             ));
         }
         Ran::Finished(finished) => {
-            let (output, _) = user_output::prepare(declaration);
+            let (output, _) = run.output();
             Ok(output.result(finished))
         }
         Ran::TimedOut => Err(timed_out(
@@ -407,13 +501,13 @@ fn run_held(spec: RunSpec, limit: Option<Duration>) -> Ran {
 /// `command`.
 fn start(
     registry: &mut Registry,
-    declaration: &Declaration,
+    run: &Run,
     command: &str,
     wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
 ) -> Result<Handle, Error> {
     let name = command.to_owned();
-    let (resolved, args) = program(declaration, &name)?;
-    let prepared = user_context::prepare(registry, declaration.stdin);
+    let (resolved, args) = program(run, &name)?;
+    let prepared = user_context::prepare(registry, run.stdin);
     let running = spawn::run(RunSpec {
         program: resolved,
         args,
@@ -424,19 +518,13 @@ fn start(
         limit: user_output::STREAM_LIMIT,
         own_group: true,
     })
-    .map_err(|error| {
-        missing(
-            &name,
-            &written_program(declaration),
-            format!("`{name}`: {error}"),
-        )
-    })?;
-    let timeout = timeout(declaration)?;
+    .map_err(|error| missing(&name, &run.written_program(), format!("`{name}`: {error}")))?;
+    let timeout = timeout(run)?;
     let jobs = registry
         .state_mut::<Jobs>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
     let command = name.clone();
-    let (output, follow) = user_output::prepare(declaration);
+    let (output, follow) = run.output();
     let handle = jobs.spawn(
         &name,
         Box::new(move |worker| {

@@ -368,6 +368,14 @@ impl Options {
              for. Empty: nothing is configured.",
         );
         options.register(
+            "editor.command",
+            String::new(),
+            "The editor `user.open_editor` runs when neither `VISUAL` nor \
+             `EDITOR` is set: the program and fixed arguments, split on \
+             whitespace, no shell; the file and the position are added in \
+             the editor's form. Empty: nothing is configured.",
+        );
+        options.register(
             "nav.implicit_links",
             true,
             "Make a file name written in a markdown document's prose or \

@@ -131,7 +131,8 @@ fn methods_are_every_command_sorted_by_name() {
             "sym.rules",
             "sym.search",
             "text.fuzzy",
-            "text.search"
+            "text.search",
+            "user.open_editor"
         ]
     );
 }
