@@ -10,6 +10,7 @@
 pub mod context;
 mod declare;
 mod duration;
+pub mod editors;
 pub mod hooks;
 pub mod output;
 
@@ -17,3 +18,4 @@ pub use declare::{
     COMMANDS_TABLE, Declaration, Declarations, Issue, Mode, NAMESPACE, Stdin, Stdout, merge, parse,
 };
 pub use duration::{DurationError, parse_duration};
+pub use editors::{EditorTable, choose};

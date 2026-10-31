@@ -1,0 +1,69 @@
+# How `user.open_editor` positions each editor: the arguments it adds
+# after the editor's own words. `{file}`, `{line}` and `{col}` are
+# replaced in each argument, alone or inside one; an editor whose
+# `args` name no `{col}` gets the line alone. The first word of
+# `$VISUAL`, `$EDITOR` or `editor.command`, its basename without
+# `.exe`, `.cmd` or `.bat`, finds the entry; no entry is `[fallback]`.
+#
+# `wait` is documentation only: the flag a reader puts in `$EDITOR` so
+# that a GUI editor stays in the foreground; codeless never adds it.
+# `verified = false`: the form was not confirmed from the editor's own
+# help, manual or documentation.
+
+[fallback]
+args = ["+{line}", "{file}"]
+
+[[editor]]
+names = ["vi", "vim", "nvim"]
+args = ["+call cursor({line},{col})", "{file}"]
+
+[[editor]]
+names = ["hx"]
+args = ["{file}:{line}:{col}"]
+
+[[editor]]
+names = ["micro"]
+args = ["+{line}:{col}", "{file}"]
+
+[[editor]]
+names = ["zed"]
+args = ["{file}:{line}:{col}"]
+wait = "--wait"
+verified = false
+
+[[editor]]
+names = ["subl"]
+args = ["{file}:{line}:{col}"]
+wait = "-w"
+
+[[editor]]
+names = ["nano"]
+args = ["+{line},{col}", "{file}"]
+
+[[editor]]
+names = ["kak", "emacs", "emacsclient"]
+args = ["+{line}:{col}", "{file}"]
+
+[[editor]]
+names = ["code", "cursor", "windsurf"]
+args = ["--goto", "{file}:{line}:{col}"]
+wait = "--wait"
+
+[[editor]]
+names = ["mcedit"]
+args = ["+{line}", "{file}"]
+
+[[editor]]
+names = ["joe", "pico"]
+args = ["+{line}", "{file}"]
+verified = false
+
+[[editor]]
+names = ["notepad++"]
+args = ["-n{line}", "-c{col}", "{file}"]
+wait = "-multiInst"
+
+[[editor]]
+names = ["notepad"]
+args = ["{file}"]
+verified = false
