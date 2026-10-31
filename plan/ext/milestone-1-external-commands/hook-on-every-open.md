@@ -29,6 +29,12 @@ so that a hook sees what I read.
 * Check the other `doc.*` events the hooks list (`doc.closed` in
   particular) for the same gap; fix a gap of the same kind here, and
   report anything larger.
+* **Also, from missing-program-warning (2026-10-31):** the viewer
+  subscribes to `user.finished` (`user_output::subscribe`, called from
+  `crates/codeless-tui/src/front_end.rs`) only after the first file is
+  open, so what the first file's `doc.opened` hook comes to (its
+  status, or `hook:doc.opened: program missing`) never reaches the
+  status line. Subscribe before the first open, with a test.
 * `docs/configuration.md` (Hooks) names the events; say there that
   `doc.opened` comes for every open. The contract change, if any, is
   the orchestrator's.
