@@ -140,3 +140,5 @@ Total: 19 pts (files-within-a-frame split off file-finder)
   guard, whose call can fail only with `doc.no_current`). No gap left.
   The tie tests pin current behaviour, not a stated rule.
 * **Demo:** waits for Andreas (the file and heading finders).
+
+* **Demo passed** (Andreas, 2026-10-31, a release build of `main`): `search.files pattern=arch` gives `docs/architecture.md` first; `g f` and `g t` in the viewer. Milestone ticked.
