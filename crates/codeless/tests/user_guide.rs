@@ -36,10 +36,8 @@ fn h2_headings(text: &str) -> Vec<String> {
     for line in text.lines() {
         if line.starts_with("```") {
             fenced = !fenced;
-        } else if !fenced {
-            if let Some(rest) = line.strip_prefix("## ") {
-                out.push(rest.trim().to_owned());
-            }
+        } else if !fenced && let Some(rest) = line.strip_prefix("## ") {
+            out.push(rest.trim().to_owned());
         }
     }
     out
@@ -292,7 +290,9 @@ fn words_used_defines_every_term() {
         "profile",
     ] {
         assert!(
-            entries.iter().any(|e| e == term || *e == format!("the {term}")),
+            entries
+                .iter()
+                .any(|e| e == term || *e == format!("the {term}")),
             "no bold entry for `{term}` in {entries:?}"
         );
     }
