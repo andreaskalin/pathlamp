@@ -459,4 +459,34 @@ mod tests {
             "pause waited for a reader that is not running"
         );
     }
+
+    #[test]
+    fn pause_still_waits_for_a_running_reader_when_an_earlier_one_ends() {
+        let _turn = PAUSING.lock().unwrap_or_else(|e| e.into_inner());
+        let (old_reader, old_writer) = std::io::pipe().unwrap();
+        let old = std::fs::File::from(std::os::fd::OwnedFd::from(old_reader));
+        let (old_sender, old_chunks) = mpsc::channel();
+        start_reading(old, old_sender).unwrap();
+        let (reader, writer) = std::io::pipe().unwrap();
+        let device = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
+        let (sender, _chunks) = mpsc::channel();
+        start_reading(device, sender).unwrap();
+        // The earlier reader ends while the later one runs.
+        drop(old_writer);
+        let end = Instant::now() + Duration::from_secs(10);
+        while !matches!(
+            old_chunks.recv_timeout(Duration::from_millis(5)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        ) {
+            assert!(Instant::now() < end, "the earlier reader did not end");
+        }
+        pause();
+        let paused = pause_state().paused;
+        resume();
+        drop(writer);
+        assert!(
+            paused,
+            "pause returned before the running reader had paused"
+        );
+    }
 }
