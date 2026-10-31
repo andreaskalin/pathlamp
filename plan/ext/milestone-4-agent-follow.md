@@ -112,6 +112,10 @@ Each story carries its own section. What applies to the milestone:
   tense, the command's namespace); the catalogue of events in
   `command-api.md` gains it: the orchestrator's one line. The option
   `changes.limit` is `docs/configuration.md` matter.
+* **Decided by Andreas on 2026-10-31: every open question below as
+  recommended (the default in brackets), P82 in `docs/decisions.md`.**
+  The ⚠️ human dependencies (checks on real tools) are not questions
+  and stay open.
 * **Open questions for Andreas** (recommended defaults in brackets):
   (1) *The feed starts on demand.* `user.changes state=start` (or
   `user.follow state=start`, which starts it) watches the project

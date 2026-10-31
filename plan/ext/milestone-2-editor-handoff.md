@@ -160,6 +160,10 @@ Each story carries its own section. What applies to the milestone:
   configuration or registered by plugins"): the orchestrator's. The
   option `editor.command`, the `[open_with]` table and the editors
   file are `docs/configuration.md` matter and extend no contract.
+* **Decided by Andreas on 2026-10-31: every open question below as
+  recommended (the default in brackets), P82 in `docs/decisions.md`.**
+  The ⚠️ human dependencies (checks on real tools) are not questions
+  and stay open.
 * **Open questions for Andreas** (recommended defaults in brackets):
   (1) *Where the two commands live.* Ext 1 fixed `run` as a program
   with fixed arguments and gave a declared `user.<name>` no
