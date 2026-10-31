@@ -40,6 +40,15 @@ showed `92 words` until the next key. Also tried: a
 `foreground` script took the terminal, read a typed line, and codeless
 redrew after it. To show Andreas.
 
+Shown to Andreas on 2026-10-31 (`main` at b303327, a release build,
+its own configuration directory): `user.word_count` by `ctl` and by a
+key, the context variables (`g i`), and a `foreground` handoff to
+`$EDITOR` all worked. The `doc.opened` hook ran only for the first
+file, not for files opened from the viewer: two stories follow (the
+hook on every open; a missing program reported, Andreas: "No silent
+errors"). Also seen: the status line's message cannot be selected
+with the mouse, and turning the mouse off (`M`) clears it.
+
 ## Design notes (apply to all stories)
 
 * Declaration is exactly the `[commands.<name>]` table `command-api.md`
@@ -261,5 +270,7 @@ Each story carries its own section. What applies to the milestone:
 * [x] [The first file's hook has the socket](milestone-1-external-commands/first-hook-socket.md) — 2 pts (from the demo, 2026-10-29)
 * [x] [The socket for every program](milestone-1-external-commands/socket-for-every-program.md) — 2 pts (from the backlog, 2026-10-30)
 * [x] [Foreground tests take turns](milestone-1-external-commands/foreground-test-race.md) — 1 pt (2026-10-30)
+* [ ] [A `doc.opened` hook runs however the file was opened](milestone-1-external-commands/hook-on-every-open.md) — 2 pts (from the demo, 2026-10-31)
+* [ ] [A missing program is reported, never silent](milestone-1-external-commands/missing-program-warning.md) — 2 pts (from the demo, 2026-10-31; Andreas)
 
-Total: 36 pts
+Total: 40 pts

@@ -1,0 +1,56 @@
+# A `doc.opened` hook runs however the file was opened
+
+As a reader with a `doc.opened` hook
+I want it to run for every file I open, from the directory pane, a
+link, the file finder or a results list, not only through `doc.open`
+so that a hook sees what I read.
+
+## Refinement
+
+* **Found** in ext 1's demo with Andreas (2026-10-31): the hook logged
+  the file named on the command line and nothing for the Rust files
+  opened afterwards in the viewer. Reproduced by the orchestrator on a
+  headless session: `doc.open` runs the hook each time (three files,
+  three `hook:doc.opened` jobs), `nav.goto path=Cargo.toml` opens the
+  file and runs none.
+* **Cause:** `doc.opened` is published only by the `doc.open` command
+  (`crates/codeless-core/src/commands/doc.rs`, its handler). `nav.goto`,
+  `dir.enter`, `nav.follow`, the finders' accept and the results lists
+  open a document by another path and publish nothing. So the bug is
+  in the event, not the hooks: every subscriber of `doc.opened` misses
+  those opens.
+* **The fix:** publish `doc.opened` (`{path}`) where a document enters
+  the open set, whichever command put it there, once per entry. Going
+  back to a document that is still open is no open and publishes
+  nothing; one that was closed and opened again publishes again. If
+  the code has no single place where a document enters the open set,
+  find the smallest one that covers the commands above, and list in
+  "As built" which commands publish it.
+* Check the other `doc.*` events the hooks list (`doc.closed` in
+  particular) for the same gap; fix a gap of the same kind here, and
+  report anything larger.
+* `docs/configuration.md` (Hooks) names the events; say there that
+  `doc.opened` comes for every open. The contract change, if any, is
+  the orchestrator's.
+* Test first: a `red:` commit that shows the bug, then the fix.
+* **Split roles:** none. **Points:** 2. **Model:** sonnet.
+
+## Acceptance criteria
+
+- [ ] `nav.goto` to a file not open, `dir.enter` on a file entry and
+      `nav.follow` of a link to a local file each publish one
+      `doc.opened` with the file's path; command level, through
+      `dispatch`.
+- [ ] Moving to a document that is already open publishes none.
+- [ ] Black box: a viewer with a `doc.opened` hook runs it for a file
+      opened from the directory pane (`-`, then `enter`), as the
+      existing `viewer_hooks.rs` tests start it.
+
+## Execution notes
+
+* **Crates:** codeless-core (`commands/doc.rs`, `commands/nav.rs`,
+  wherever documents enter the open set), codeless (tests).
+* **Commands:** none new.
+* **Depends on:** none; after doc-text-results-id (both edit
+  `commands/doc.rs`).
+* **Model:** sonnet.
