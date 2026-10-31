@@ -201,6 +201,7 @@ dependencies = [
  "codeless-command",
  "codeless-config",
  "codeless-core",
+ "codeless-highlight",
  "codeless-layout",
  "codeless-model",
  "codeless-platform",

@@ -20,7 +20,7 @@ configuration, gives working clipboard and colours.
 * [x] [The generated command reference](milestone-3-documentation/command-reference.md) — 3 pts
 * [ ] [Scripting guide](milestone-3-documentation/scripting-guide.md) — 3 pts
 * [x] [Terminal set-up guide](milestone-3-documentation/terminal-setup-guide.md) — 3 pts
-* [ ] [Acknowledgements](milestone-3-documentation/acknowledgements.md) — 5 pts
+* [x] [Acknowledgements](milestone-3-documentation/acknowledgements.md) — 5 pts
 
 Total: 21 pts
 
