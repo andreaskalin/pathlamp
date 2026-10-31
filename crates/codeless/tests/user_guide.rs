@@ -233,7 +233,9 @@ fn no_heading_repeats_another_document() {
         }
         checked += 1;
         let theirs = h2_headings(&read(other));
-        for heading in &own {
+        // Every guide has its own "Words used" section (Andreas,
+        // 2026-10-31), so that heading may repeat.
+        for heading in own.iter().filter(|heading| *heading != "Words used") {
             assert!(
                 !theirs.contains(heading),
                 "`## {heading}` is also a heading of {other}"
