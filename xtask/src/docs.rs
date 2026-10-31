@@ -510,4 +510,46 @@ mod tests {
             "an empty table is left out: {text}"
         );
     }
+
+    /// A stand-in binary: `run` prints a document both generators
+    /// accept, `--generate list` the kinds, `--generate KIND` its name.
+    fn fake_binary(dir: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = dir.join("codeless");
+        fs::write(
+            &bin,
+            "#!/bin/sh\n\
+             for arg in \"$@\"; do last=$arg; done\n\
+             case \"$*\" in\n\
+             *'--generate list'*) printf 'man\\nman:run\\nbash\\nzsh\\nfish\\n';;\n\
+             *--generate*) echo \"generated $last\";;\n\
+             *) echo '{\"methods\":[],\"markdown\":\"x\"}';;\n\
+             esac\n",
+        )
+        .unwrap();
+        fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
+        bin
+    }
+
+    #[test]
+    fn the_manual_pages_and_completions_are_generated_files_too() {
+        let dir = std::env::temp_dir().join(format!("xtask-docs-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let files = generate(&fake_binary(&dir)).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        let get = |path: &str| {
+            files
+                .iter()
+                .find(|(p, _)| p == Path::new(path))
+                .map(|(_, text)| text.as_str())
+        };
+        assert!(get("docs/commands.md").is_some());
+        assert!(get("docs/keys.md").is_some());
+        assert_eq!(get("docs/man/codeless.1"), Some("generated man\n"));
+        assert_eq!(get("docs/man/codeless-run.1"), Some("generated man:run\n"));
+        assert_eq!(get("completions/codeless.bash"), Some("generated bash\n"));
+        assert_eq!(get("completions/_codeless"), Some("generated zsh\n"));
+        assert_eq!(get("completions/codeless.fish"), Some("generated fish\n"));
+    }
 }
