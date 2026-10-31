@@ -31,6 +31,12 @@ stay correct as flags change.
   the argument parser, such as worked examples — those belong in the
   user guide and scripting guide, not the man page.
 
+* **From release 3's adjustment (2026-10-31):** release 3 adds `cargo
+  xtask docs` (story command-reference), which generates
+  `docs/commands.md` and `docs/keys.md` with a drift check. Make the
+  manual page and the completions with the same generator and check,
+  not a second one.
+
 ## Acceptance criteria
 
 - [ ] A generated man page for `codeless` lists every flag currently

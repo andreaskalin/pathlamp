@@ -65,7 +65,7 @@ From use (2026-10-25):
 From the backlog, fixed before 0.3 (Andreas, 2026-10-30: bugs are not
 backlog items):
 
-* [ ] [Say when a file cannot be watched](milestone-2-packaging/watch-failure-shown.md) — 2 pts
+* [x] [Say when a file cannot be watched](milestone-2-packaging/watch-failure-shown.md) — 2 pts
 * [ ] [`doc.text` takes an open document's id](milestone-2-packaging/doc-text-results-id.md) — 1 pt
 * [x] [The flaky file-finder test](milestone-2-packaging/file-finder-flaky.md) — 2 pts
 * [x] [The flaky alternate-screen tests](milestone-2-packaging/alternate-screen-flaky.md) — 1 pt
@@ -91,4 +91,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 57 pts
+Total: 61 pts
