@@ -247,7 +247,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, Open>, p: OptionalPath| {
             let threshold = long_line_threshold(context);
             let blocks = match p.path {
-                Some(path) => match context.state_mut().get(&resolve_lenient(&path)) {
+                Some(path) => match open_document(context.state_mut(), &path) {
                     Some(open_already) => open_already.blocks.clone(),
                     None => parse(&path, threshold)?.blocks,
                 },
@@ -382,11 +382,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Primitive,
             Stability::Unstable,
             "Returns the sanitised text of a file, or of the current document \
-             when `path` is omitted, in a range, or all of it.",
+             when `path` is omitted, in a range, or all of it. A `path` \
+             that is open (a file, or the id of a `results` document) gives \
+             the open document's text, as loaded or last reloaded.",
         ),
         |open: &mut Open, p: TextParams| {
             let store = match p.path {
-                Some(path) => read(&path)?,
+                Some(path) => match open_document(open, &path) {
+                    Some(open_already) => open_already.text.clone(),
+                    None => read(&path)?,
+                },
                 None => current(open)?.text.clone(),
             };
             let text = match p.range {
@@ -1015,6 +1020,11 @@ fn resolve(path: &str) -> Result<String, Error> {
 
 /// Like [`resolve`], but a path that cannot be resolved stays as given:
 /// for naming a document that is open, whatever became of its file.
+/// The open document a path or an id names, if there is one.
+fn open_document<'a>(open: &'a Open, path: &str) -> Option<&'a Document> {
+    open.get(&resolve_lenient(path))
+}
+
 pub(super) fn resolve_lenient(path: &str) -> String {
     resolve(path).unwrap_or_else(|_| path.to_string())
 }
