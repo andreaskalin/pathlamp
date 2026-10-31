@@ -99,7 +99,7 @@ No session. Each takes `path`.
 | `rpc.discover` | — | `methods[]`, `api_version` | core 1, discover |
 | `doc.parse` | `path` | `document` | core 1, run-cli; kinds added by markdown 1 and code 1 |
 | `doc.blocks` | `path` | `blocks[]` | markdown 1, parse-command |
-| `doc.text` | `path`, `range?` (whole file when absent) | `text`, sanitised | core 1, run-cli |
+| `doc.text` | `path`, `range?` (whole file when absent) | `text`, sanitised. A `path` that is open (a file, or the id of a `results` document) gives the open document's text, as loaded or last reloaded; otherwise the file is read from disk | core 1, run-cli; release 2, doc-text-results-id |
 | `doc.outline` | `path?` | `headings[]`: `level`, `slug`, `text`, `location`, and for a `source` document `kind`; `complete` (false while a `source` document's symbols are still being extracted, P50) | markdown 1, outline; code 2, source-outline |
 | `doc.links` | `path?`, `check=false`, `range?` | `links[]`: `id`, `kind`, `target`, `broken?`; `complete` (false while the document's `doc.implicit_links` job runs or has not been collected; implicit links come when it ends, P57); `path=` of an open `results` document (its id, as `results:search.tree`) answers from the session | markdown 1, links; nav 4; tui 7, results-view |
 | `text.search` | `path`, `pattern`, `mode=plain\|regex`, `case=smart\|sensitive\|insensitive`, `word=false` | `ranges[]` | search 1, matcher |

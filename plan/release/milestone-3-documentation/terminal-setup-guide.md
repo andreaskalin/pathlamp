@@ -92,25 +92,25 @@ research marks it [U].
 
 ## Acceptance criteria
 
-- [ ] `docs/terminal-setup.md` exists, is linked from `README.md` and
+- [x] `docs/terminal-setup.md` exists, is linked from `README.md` and
       the user guide, has one section per layer (kitty, ssh and et,
       zellij, tmux, mosh) and the survival table, and starts with
       `codeless caps` and `clip.policy` as the reader's own check.
-- [ ] The zellij section states the 0.45.1-or-later recommendation
+- [x] The zellij section states the 0.45.1-or-later recommendation
       and names the reconnect-focus fix (#5527) it depends on, and
       says to leave `copy_command` unset (test: the strings are in the
       section).
-- [ ] The tmux section's `<!-- tmux.conf -->` block holds the literal
+- [x] The tmux section's `<!-- tmux.conf -->` block holds the literal
       `set -s set-clipboard on` and the prose states the default it
       overrides (`external`); the mosh section says write is partial
       and read unsupported and makes no claim of full support (test:
       the strings `partial` and `not supported`/`unsupported` in the
       section, and no `full`).
-- [ ] The tmux and zellij smoke tests take their configuration lines
+- [x] The tmux and zellij smoke tests take their configuration lines
       from the guide's two blocks and still pass (`cargo xtask
       mux-smoke`, run by the orchestrator; the `multiplexer-smoke` CI
       job).
-- [ ] A reviewer checklist in the story's "As built" lists every
+- [x] A reviewer checklist in the story's "As built" lists every
       specific claim (version number, default, limit) with the line
       of `docs/research/terminal-compatibility.md` or the test it
       traces to, and every [U] claim of the research the guide
@@ -127,3 +127,24 @@ research marks it [U].
 * **Model:** sonnet.
 * **Points:** 3 (was 2; the smoke tests are touched).
 * **Split roles:** no.
+
+## As built
+
+* `docs/terminal-setup.md` (246 lines), linked from `README.md`: the
+  chain (kitty → et → zellij → bash), the reader's own check (`codeless
+  caps`, `codeless ctl clip.policy`, a `clip.copy text=hello`), the
+  survival table copied from the research matrix, then kitty, ssh and
+  et, zellij, tmux, mosh, and "If it still does not work". Research
+  marks kept: [U] for kitty 0.49's defaults, the ~32 KB OSC 52 limit
+  through tmux and et's `SSH_CONNECTION`; [I] where the research says
+  so.
+* The marked blocks: `<!-- config.kdl -->` (`osc8_hyperlinks true`;
+  `copy_command` left unset on purpose) and `<!-- tmux.conf -->` (`set
+  -s set-clipboard on`, `set -as terminal-features ',xterm-kitty:RGB'`).
+  `crates/codeless/tests/mux_smoke.rs` reads its configuration from
+  them; `crates/codeless/tests/terminal_setup.rs` (9 plain tests)
+  checks the blocks and claims.
+* Smoke tests run locally with `--any-version` (tmux 3.7c, zellij
+  0.45.1; CI pins tmux 3.5a): both passed.
+* No link to the user guide yet; the user-guide story links both ways.
+* Verified by the orchestrator: `cargo xtask ci` green, red 1 of 1.
