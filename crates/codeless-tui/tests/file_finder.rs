@@ -513,17 +513,22 @@ fn the_list_grows_while_the_walk_runs_without_a_key() {
 }
 
 /// A turn in which the walk reported nothing new, and the screen of
-/// it; `None` while the walk keeps reporting. The refused accept is
-/// said again each time, so the message on the screen is the one the
-/// finder had after the walk's events were taken.
+/// it; `None` while the walk keeps reporting.
+///
+/// The walk's events are published, and taken by the finder, inside the
+/// turns that dispatch commands, so none is in flight between turns.
+/// What is queued for this thread has been taken, and may have replaced
+/// the refusal with the walk's words: so the events are dropped first,
+/// and the refusal is said again after that. Then the words on the
+/// screen can only be replaced by an event this thread sees.
 fn quiet_turn(fixture: &mut Fixture) -> Option<Vec<String>> {
     for _ in 0..200 {
         while fixture.progressed.try_recv().is_ok() {}
+        let _ = dispatch(&mut fixture.view, "prompt.accept", json!({}));
         let rows = screen(&mut fixture.view);
         if fixture.progressed.try_recv().is_err() && fixture.finished.try_recv().is_err() {
             return Some(rows);
         }
-        let _ = dispatch(&mut fixture.view, "prompt.accept", json!({}));
     }
     None
 }
