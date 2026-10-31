@@ -1138,10 +1138,13 @@ pub(super) fn parse(path: &str, threshold: usize) -> Result<Document, Error> {
 }
 
 /// Parses `text` as a document of `kind`, which was found already.
+/// Coloured input has no kind of its own (it is text), so a text
+/// document is parsed as coloured again when its text has SGR (P58).
 fn parse_as(kind: DocumentKind, path: &str, text: TextStore, threshold: usize) -> Document {
     match kind {
         DocumentKind::Markdown => codeless_markdown::parse(path, text),
         DocumentKind::Source => codeless_source::parse(path, text, threshold),
+        _ if codeless_source::has_sgr(text.text()) => codeless_source::parse_ansi(path, text),
         _ => Document::from_text(path, text),
     }
 }
