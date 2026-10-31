@@ -395,7 +395,7 @@ Result: object {blocks, kind, path, revision, stage}
 
 Layer: primitive · Stability: unstable
 
-Returns the sanitised text of a file, or of the current document when `path` is omitted, in a range, or all of it.
+Returns the sanitised text of a file, or of the current document when `path` is omitted, in a range, or all of it. A `path` that is open (a file, or the id of a `results` document) gives the open document's text, as loaded or last reloaded.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
