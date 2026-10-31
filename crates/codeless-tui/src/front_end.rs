@@ -133,6 +133,7 @@ impl FrontEnd for Client {
         view::follow_config(session);
         crate::implicit::refresh(session);
         crate::reload::refresh(session);
+        crate::reload::unwatched(session);
         crate::user_output::refresh(session);
         crate::tokens::refresh(session, self.coloured());
         crate::toc::refresh(session);
