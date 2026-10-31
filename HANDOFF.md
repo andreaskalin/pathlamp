@@ -222,33 +222,44 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
-**2026-10-31 (Saturday).** release 2's bug stories in waves, each
-verified by the orchestrator (ci, red, 50 pinned runs) and merged:
-**alternate-screen-flaky** (a file per test), **file-finder-flaky** (a
-test bug: the quiet turn dropped an event the finder had taken),
-**view-info-cursor** (`view.info` gives line 1 in an open empty
-document; the `ops = []` seed was that day's full disk). New release 2
-stories: **pause-test-flaky** (a codeless-term test seen failing once),
-**tree-sitter-default** (Andreas: `tree-sitter` becomes a default
-feature; P81, D7 revised, `CLAUDE.md`'s hard rule now "no C in the
-build without default features"). Demos with Andreas: **code 5 ticked**;
-ext 1's demo found that `doc.opened` is published only by `doc.open`
-(not `nav.goto`, the directory pane, links): new ext 1 stories
-**hook-on-every-open** and **missing-program-warning** (Andreas: "No
-silent errors"); ext 1 is ticked after them. Andreas: release builds
-also ship a build without tree-sitter; copying the status line's
-message is a backlog item; D3 (term 5 question 1) will be GitLab's
-open source programme, not soon; the name waits; **every open question
-of ext 2-4, code 3, git 1-2 as recommended (P82)**. Disk: `main`'s
-`target/debug` and `verify-main/target` deleted (caches). **Running at
-the time of writing:** watch-failure-shown's verification (merged main
-in; its first stress failed only on the two tests fixed that morning),
-pause-test-flaky, tree-sitter-default, missing-program-warning.
-**Queued:** doc-text-results-id, then hook-on-every-open (both edit
-`commands/doc.rs`); `doc.info`'s new `unwatched` field goes into
-`docs/command-signatures.md` when watch-failure-shown merges; then
-ext 2, release 3's docs, man-and-completions, release-builds, then
-phase 5 (code 3, ext 3, ext 4, git 1, git 2).
+**2026-10-31 (Saturday).** Merged and ticked, each verified by the
+orchestrator (ci, red; stress where the story touches threads or the
+loop; 50 pinned runs for flaky tests): release 2's six bugs
+(alternate-screen-flaky, file-finder-flaky, view-info-cursor,
+watch-failure-shown with `doc.info`'s `unwatched`, pause-test-flaky (a
+code bug: readers counted), doc-text-results-id) and
+**tree-sitter-default** (P81: a default feature of the binary; the
+hard rule is now "no C in the build without default features"; CI job
+`linux-no-tree-sitter`); ext 1 **missing-program-warning**; release 3
+**terminal-setup-guide**, **command-reference** (`cargo xtask docs`
+generates `docs/commands.md` and `docs/keys.md`, checked in ci: every
+branch that changes a command must regenerate them), **acknowledgements**
+(`codeless --acknowledgements`; four grammar copyright notices added to
+`THIRD-PARTY.md` by hand), **scripting-guide**, **user-guide**.
+Demos with Andreas: **code 5, search 2, search 3, tui 7, nav 5
+ticked**; ext 1's demo gave hook-on-every-open and
+missing-program-warning; release 1's demo found piped colour lost on
+reload (story **stream-keeps-colour**: the stream records only the
+kind, so a reload parses SGR as plain text). Andreas took every open
+question of ext 2-4, code 3, git 1-2 as recommended (P82; review file
+in `untracked/decisions-review-2026-10-31.md`, 34 + 8 questions). ext 2
+and release 3 re-adjusted against the code (ext 2: 13 pts, waves
+open-in-editor, then return-and-reload ∥ open-with; release 3: 6
+stories, 21 pts). Contracts: ext 2's `user.open_editor` and
+`user.open_with`, `doc.text` on an open document, the generated
+reference. codeless upgraded to codegraph 1.6.2 by Andreas (callers and
+callees on the command line; shape in code 3's milestone file). zsh is
+not installed (man-and-completions' zsh test skips).
+**In flight at the time of writing** (branches in `../codeless-wt/`):
+man-and-completions (agent done; orchestrator's ci running),
+hook-on-every-open (agent finishing; moved `doc.opened` to the
+session's after-dispatch step at the orchestrator's request),
+open-in-editor (ext 2 wave 1, opus, agent running), stream-keeps-colour
+(agent running). **Next:** verify and merge those; ext 1 and release 1
+ticked after their stories; ext 2 wave 2; markdown 5's milestone
+mutants; release 2's release-builds (and a build without tree-sitter);
+then phase 5. **For Andreas:** the review file (any overturn); the
+name; the vi and emacs profiles bind no key to marks or bookmarks.
 
 **2026-10-30 (Friday).** Andreas answered the Rust `impl` question
 (P80: label `impl Point`, methods under it, not a definition of its
