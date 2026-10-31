@@ -216,6 +216,10 @@ Each story carries its own section. What applies to the milestone:
   stable), in a helper module `crates/codeless-core/tests/git_support/`
   like `sym_support`; the binary's tests use a sandbox as
   `crates/codeless/tests/sym_index.rs` does.
+* **Decided by Andreas on 2026-10-31: every open question below as
+  recommended (the default in brackets), P82 in `docs/decisions.md`.**
+  The ⚠️ human dependencies (checks on real tools) are not questions
+  and stay open.
 * **Open questions for Andreas** (recommended defaults in brackets;
   background in each):
   1. **Where git runs.** The crate table (`docs/architecture.md`) says

@@ -239,6 +239,26 @@ impl Session {
         self.sync_watch();
     }
 
+    /// Replaces what starts the file watcher, which is the system's
+    /// own by default: for a test that needs a watcher that fails, or
+    /// an embedder with a watcher of its own. Watching starts again
+    /// from the open files.
+    pub fn set_watcher_factory(&mut self, factory: crate::watch::WatcherFactory) {
+        self.registry
+            .state_mut::<Watch>()
+            .expect("the watch slot is inserted at registration")
+            .set_factory(factory);
+        self.sync_watch();
+    }
+
+    /// Why the open file `path` is not watched for changes, as the
+    /// failed watch said it; `None` when it is watched, is not a file,
+    /// or nothing watches (no change poster). Retried after every
+    /// command.
+    pub fn watch_failure(&self, path: &str) -> Option<&str> {
+        self.registry.state::<Watch>()?.failure(path)
+    }
+
     /// Records the files that became current (`nav.visited`), and makes
     /// the watched files those of the open file documents; done after
     /// every command, so both hold however a document got in or out of

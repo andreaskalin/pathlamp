@@ -8,149 +8,193 @@ and source code.
 
 ## Refinement
 
-* Adds `user.open_with`. Config: `[open_with.<kind>]` rules mapping a
-  file classification, already produced by `fs.classify`, to a `run`
-  program and a `mode` (default `async`, so a GUI viewer does not hold
-  codeless's terminal; a rule can set `mode = "foreground"` for a
-  program that wants it, reusing the same modes ext/milestone-1
-  already built rather than inventing a sixth).
-* Reuses `fs.classify`'s existing classification rather than defining a
-  second notion of file kind, calling it as a command through the
-  dispatcher rather than depending on `codeless-fs` directly (composition
-  across domains happens in `codeless-core`, `docs/architecture.md`,
-  Crates: "Rules"); example rules: `[open_with.image] run =
-  "xdg-open"`, `[open_with.pdf] run = "xdg-open"`. The opener differs
-  by platform: `xdg-open` on Linux and the BSDs, `open` on macOS
-  (`open -W` waits, for a `foreground` rule). The documentation's
-  examples show both, so a reader on a Mac is not sent to a program
-  that does not exist there.
-* A file kind with no configured rule falls back to the platform's
-  opener, mode `async`: `xdg-open` on Linux and the BSDs, `open` on
-  macOS, and on Windows `cmd /c start "" FILE`, since `start` is a
-  `cmd.exe` builtin, not a program, and codeless runs programs without
-  a shell. The opener's name comes from
-  `codeless-platform`, the only crate that may know the platform, and
-  reaches the command through `codeless-core`, which already depends on
-  it. So a reader on a Mac opens a PDF with no configuration written.
-  A configured rule for the kind wins over the fallback. Only a file
-  the classifier cannot place at all returns error 1003 ("not
-  permitted": binary file), unchanged from what happens today when
-  codeless is asked to view an unclassified binary. (P55.)
-* The file path is passed as the program's single argument, not on
-  stdin — there is no "document" to feed a binary file, so this command
-  always declares `stdin = "none"`.
-* This command is what the directory view's "open" action falls back
-  to for a file codeless cannot show; wiring that fallback into the
-  directory key handling belongs to the track that owns that view, not
-  here.
+Rewritten on 2026-10-31 against the code, with the milestone's
+questions decided (P82; question 3 confirmed by Andreas himself: a
+rule is keyed by the file's extension). The first adjustment
+(2026-10-28) is kept at the end as history.
 
-## Adjusted (2026-10-28, against the code)
+* **The command.** `user.open_with`, a Rust command of `codeless-core`
+  in `crates/codeless-core/src/commands/open_with.rs` (new), shipped
+  in the `user` namespace through `user.rs`'s `SHIPPED` list
+  (open-in-editor builds the list and the replacement by a reader's
+  declaration of the same name; this story adds one row). Parameter
+  `path?`: resolved as `nav.goto` resolves one
+  (`commands/fs.rs::resolve_path`: against the current document's
+  directory, `~`, the root); absent, the current document's file,
+  with 1001 `doc.no_current` for no document and 1003
+  `doc.not_a_file` for one that is not a file on disk
+  (`watch::has_file`), as `user.open_editor` answers (milestone
+  question 5, the default).
+* **The rules**: `[open_with.<ext>]`, keyed by the file's extension,
+  lower case, without the dot, with the five fields of a
+  `[commands.<name>]` table; `run` required, `mode` default `async`
+  so that a GUI viewer does not hold codeless's terminal, `foreground`
+  for a program that wants it (`open -W` on macOS), the modes ext 1
+  built and no sixth. `stdin`, `stdout` and `timeout` are a
+  declaration's and work as for a user command (milestone question
+  6, the default): the file is the program's last argument, never its
+  input, and the input is closed unless the rule says otherwise.
 
-* **What exists and is reused.**
-  * `fs.classify` (`crates/codeless-core/src/commands/fs.rs`,
-    `crates/codeless-fs/src/classify.rs`) answers `markdown`,
-    `source`, `table`, `text` or `binary`, by extension lists, else
-    by a NUL byte in the first block. There is no `image` or `pdf`
-    class (`is_image` in `crates/codeless-fs/src/image.rs` knows PNG,
-    JPEG and GIF by their headers, for `nav.follow`, and nothing
-    more). Rules are keyed by extension (question 3 of the
-    milestone), and the classifier is not consulted; its errors are
-    kept: 1001 `fs.not_found` for a file that does not exist, 1003
-    `fs.unreadable` for one that cannot be read (a
-    `std::fs::metadata` before anything starts).
-  * The platform's opener: `codeless_platform::clipboard::Os` and
-    `current_os()` already tell Unix, macOS and Windows apart for the
-    clipboard; `spawn.rs` gains `opener() -> Vec<String>`
-    (`["xdg-open"]`, `["open"]`, `["cmd", "/c", "start", ""]`),
-    chosen by `cfg`, in the one crate that may know (hard rule). Core
-    appends the path. `nav.external_command` (`crates/codeless-tui/src/external.rs`,
-    the option's text in `crates/codeless-config/src/lib.rs`) shows
-    the rule for appending: one argument, exactly as given.
-  * Running: the composed-declaration entry point of
-    `commands/user.rs` that open-in-editor adds: argv = the rule's
-    `run` words plus the path, the rule's `mode` (`async` by default;
-    `foreground` through the handoff), stdin none, stdout ignored.
-    `async` returns the job handle at once (ext 1's `spawn::run`, the
-    child in its own process group, reaped by the job); `foreground`
-    holds the loop as ext 1 does.
-  * The `[open_with]` table: a reserved table in
-    `codeless_config::file` beside ext 1's `commands` and `hooks`
-    (the `KEYS_TABLE` precedent, `crates/codeless-config/src/file.rs`),
-    parsed by `crates/codeless-ext/src/open_with.rs` (new, pure):
-    `[open_with.<ext>]` with `run` and `mode`, the mode parser of
-    ext 1's `declare.rs`, an issue with its line for a bad mode or an
-    empty `run`; read from every layer's text (`ConfigLoad::files`,
-    user-commands), the later layer replacing by extension; replaced
-    on `config.reload` as the user commands are.
-  * The parameter: `path`, resolved as `nav.goto` resolves one
-    (`commands/fs.rs::resolve_path`: against the current document's
-    directory, `~`, the root).
-  * The directory view: `dir.enter` refuses a binary entry with 1003
-    `fs.binary_file` and an image with `fs.image`, the `path` in the
-    error's data (`commands/dir.rs`). The tui's fallback to
-    `user.open_with` on those errors is the tui track's, as the story
-    says; what it needs is there.
-* **What the story got wrong or left open.**
-  * `[open_with.image]` and `[open_with.pdf]` keyed by a
-    classification: no such classes; keyed by extension now
-    (`[open_with.pdf]`, `[open_with.png]`), one table per extension.
-  * "A file the classifier cannot place returns 1003": with
-    extension keys there is no such file; a file with no rule goes to
-    the opener (P55). The third criterion is the two filesystem
-    errors now.
-  * "Reuses `fs.classify` through the dispatcher": nothing to reuse;
-    dropped.
-  * "The test learns the opener's name from `codeless-platform`": it
-    reads `spawn::opener()` and puts a stub of that name first on
-    `PATH`; on this project's runners that is `xdg-open`.
-  * `user.open_with` takes a parameter, so it cannot be a declared
-    command (milestone, question 1): a Rust command of
-    `codeless-core`.
-* **Files touched:** `crates/codeless-ext/src/open_with.rs` (new),
-  `lib.rs`, `crates/codeless-config/src/file.rs` (the reserved
-  table), `crates/codeless-platform/src/spawn.rs` (`opener`),
-  `crates/codeless-core/src/commands/open_with.rs` (new),
-  `commands/mod.rs`, `commands/config.rs` (reload), tests under
-  `crates/codeless-ext/`, `crates/codeless-core/tests/` and
-  `crates/codeless/tests/`, `docs/configuration.md` (a section
-  "Opening with another program": the table, the opener per
-  platform, the examples for Linux and macOS).
-* **Split roles:** none.
-* **Points 3 → 4**: the reserved table, the opener and the reload are
-  new to the story.
-* **Model:** sonnet.
+  ```toml
+  [open_with.pdf]
+  run = "zathura"
+
+  [open_with.png]
+  run = "feh --scale-down"
+
+  [open_with.html]
+  run  = "open -W"          # macOS; `xdg-open` on Linux returns at once
+  mode = "foreground"
+  ```
+
+  Parsed by `crates/codeless-ext/src/open_with.rs` (new, pure) with
+  `declare::parse_table(text, &Table { name: "open_with", label:
+  |ext| format!("open_with.{ext}"), check, values_are_options: false })`:
+  `check` accepts a key of lower-case ASCII letters and digits, at
+  least one, and refuses any other (`Check::Invalid`, the message
+  saying the extension is written lower case without the dot), so
+  `[open_with.PDF]` and `[open_with.".pdf"]` are issues with their
+  line. A bad `mode`, an empty `run` or a `filter` without `timeout`
+  is the issue `declaration()` reports today. The table is reserved
+  in `codeless_config::file` beside `commands` (`OPEN_WITH_TABLE`,
+  skipped whole: nothing under it is an option), so the options loader
+  reports nothing for it. The rules are read from every layer's text
+  (`ConfigLoad::files`, lowest first) and merged by extension with
+  `codeless_ext::merge`, the later layer replacing.
+* **The slot**: `OpenWith { rules: BTreeMap<String, Declaration> }`
+  in `commands/open_with.rs`, filled by `apply(registry)` at start
+  (one line in `session.rs` after `apply_hooks`) and by `reload(ctx)`
+  from `config.reload` (one line in `commands/config.rs` after
+  `hooks::reload`), the issues joining `ConfigLoad::issues` as
+  `user::declared` adds them. The command reads the slot at each
+  call.
+* **The lookup**: the path's `Path::extension()`, lower-cased; a file
+  without one, or with one no rule names, goes to the platform's
+  opener. `fs.classify` is not consulted (it knows `markdown`,
+  `source`, `table`, `text` and `binary`, no `image` or `pdf`), and
+  no file is refused for its kind: a markdown file with a rule for
+  `md` goes to that program, which is the reader's choice.
+* **The platform's opener** (P55): `codeless_platform::spawn::opener()
+  -> Vec<String>`, `["xdg-open"]` on a Unix, `["open"]` on macOS,
+  `["cmd", "/c", "start", ""]` on Windows (`start` is a `cmd.exe`
+  builtin, and codeless runs programs without a shell; the empty
+  string is `start`'s window title, so the path is not taken for
+  one), chosen as `clipboard::current_os()` chooses, in the one crate
+  that may know (hard rule). Core appends the path. The opener runs
+  `async`; its stdin closed, its output captured and ignored, a
+  nonzero exit (`xdg-open` says 3 for "no application") reaching the
+  status line through `user.finished` as any user command's does.
+* **Before anything starts**: `std::fs::File::open` of the resolved
+  path for reading, closed again at once: not found is 1001
+  `fs.not_found`, anything else (permission denied, an unreadable
+  device) 1003 `fs.unreadable`, the messages `commands/fs.rs` gives
+  them. A directory passes (the opener shows it in a file manager).
+* **The run**: `run_composed(registry, argv, mode, stdin,
+  "user.open_with")`, open-in-editor's entry point, with argv = the
+  rule's `run` words (or the opener) and the path as the last
+  argument, one argument as it is, never split or quoted. The first
+  word is resolved as any `run`'s is (`~/`, absolute, else `PATH`;
+  1004 `user.program_missing` when it is not there). `async` returns
+  the job handle at once; `foreground` holds the loop as ext 1 does
+  and returns a finished job.
+* **The directory view**: `dir.enter` refuses a binary entry with
+  1003 `fs.binary_file` and an image with `fs.image`, the `path` in
+  the error's data (`commands/dir.rs`). The tui's fallback to
+  `user.open_with path=` on those errors is the tui track's; what it
+  needs is here.
+* **The documentation**: `docs/configuration.md` gains a section
+  "Opening a file with another program" after "The editor": the
+  table, the fields, that the key is the extension in lower case, the
+  opener per platform with examples for Linux and macOS (`xdg-open`
+  and `open`, `open -W` with `foreground`), that a nonzero exit of
+  the opener shows in the status line, and that a reader's
+  `[commands.open_with]` replaces the shipped command. The User
+  commands section's last paragraph (open-in-editor's) names
+  `open_with` too.
+* **Tests, inside-out.** `codeless-ext`: the parsing (keys, the
+  refusals with their line, the five fields, the merge across layers).
+  `codeless-core`, through `dispatch` on an in-process
+  `Session::with_config` over a written `config.toml` whose rules name
+  a stub by its absolute path (as `crates/codeless-core/tests/user_foreground.rs`
+  does), `wait_job` for the result, and the foreground mutex for the
+  `foreground` case: the argv the stub captured, the two errors, the
+  layers and `config.reload`, the issue. The opener's case: the test
+  reads `spawn::opener()` for the name (on this project's runners
+  `xdg-open`), writes a stub of that name into a directory, and runs
+  the binary with that directory first on the child's `PATH`
+  (`crates/codeless/tests/open_with.rs`, under `serve --headless`
+  with `ctl`), since the in-process tests must not set their own
+  environment; the same file proves `async` against `foreground`
+  through the dispatcher with `job.status`.
+
+## Adjusted (2026-10-28; superseded 2026-10-31)
+
+What the first adjustment said that no longer holds: a rule had `run`
+and `mode` only and "always declared `stdin = none`"; it has the five
+fields now, parsed by the same parser as a hook. The `path` was
+required; it defaults to the current document's file. The "composed
+entry point" is `run_composed` with a list of arguments, open-in-
+editor's, so this story runs after it, not beside it. The rest (the
+opener, the reserved table, the errors, the directory view) is in the
+refinement above.
 
 ## Acceptance criteria
 
-- [ ] With `[open_with.png] run = "my-viewer --fit"`, `codeless ctl
-      user.open_with path=…` on a fixture `.png` runs the stub
-      `my-viewer` with `--fit` and the file path as its last argument
-      and nothing else (the stub captures argv); the extension is
-      matched without regard to case.
-- [ ] A fixture `.pdf` with no rule is opened with the platform's
-      opener (`spawn::opener()`, a stub of that name first on `PATH`),
-      with the file path as its only argument.
-- [ ] A path that does not exist is error 1001 `fs.not_found`, one
-      that cannot be read 1003 `fs.unreadable`; no program starts.
-- [ ] `[open_with.pdf]` and `[open_with.png]` are independent:
-      changing one rule's `run` does not change the other's
-      invocation; a rule in the user file replaces one for the same
-      extension in `base.toml`, and after the user file is changed
-      and `config.reload` runs, the new `run` is used.
-- [ ] A rule with `mode = "async"` returns a job handle before the
-      stub exits (`job.status` `running` while it sleeps, `done`
-      after); a rule with `mode = "foreground"` runs through ext 1's
-      foreground path and the dispatch's `--wait` result reports the
-      stub's exit status, under `serve --headless`, exercised through
-      the dispatcher in both cases.
-- [ ] A rule with `mode = "sideways"` is a configuration issue naming
-      the file and the line; the other rules of the file hold.
+- [ ] `codeless_ext::open_with::parse` (pure): `[open_with.pdf] run =
+      "zathura"` gives one declaration named `pdf`, mode `async`,
+      stdin unset; `[open_with.PDF]`, `[open_with.".pdf"]` and
+      `[open_with.pdf]` without `run` are issues with their line and
+      declare nothing, while the other rules of the text hold; `mode
+      = "sideways"` is the issue `declaration()` gives; a later
+      layer's `pdf` replaces an earlier's through `merge`.
+- [ ] Through `dispatch` on a `Session` with `[open_with.png] run =
+      "<stub> --fit"`: `user.open_with path=…` on a fixture `.png`
+      and on one named `.PNG` runs the stub with `--fit` and the file
+      path as its last argument and nothing else (the stub captures
+      argv); `[open_with.pdf]` and `[open_with.png]` are independent:
+      changing one rule's `run` leaves the other's invocation as it
+      was.
+- [ ] Through `dispatch`: a path that does not exist is 1001
+      `fs.not_found`, a file without read permission 1003
+      `fs.unreadable`; no program starts. Without `path`, no document
+      is 1001 `doc.no_current` and a directory document 1003
+      `doc.not_a_file`; with a file document current, its file is
+      opened.
+- [ ] A rule in the user file replaces one for the same extension in
+      `base.toml`; after the user file is changed and `config.reload`
+      runs, the new `run` is used; a rule with a bad key or mode is in
+      `Session::config_issues` with the file and the line, and the
+      other rules of the file hold. The options loader reports nothing
+      for `[open_with.<ext>]` (no "unknown option" issue).
+- [ ] A rule with `mode = "foreground"` runs through ext 1's
+      foreground path (the logging handover of
+      `user_foreground.rs` sees `leave`, the run, `enter`) and the
+      result is the stub's exit status; a rule with `mode = "async"`
+      returns a handle whose `job.status` is `running` while the stub
+      sleeps and `done` after, through the dispatcher in both cases.
+- [ ] The binary (`crates/codeless/tests/open_with.rs`), under `serve
+      --headless` with a stub named as `spawn::opener()` names the
+      opener first on the child's `PATH`: a fixture `.pdf` with no
+      rule, and a file with no extension, are each opened with that
+      stub, the file path its only argument; `ctl user.open_with
+      --wait` on a rule whose stub exits 3 returns `exit` 3 and is not
+      an error.
+- [ ] `rpc.discover` lists `user.open_with` under `user`, and a
+      configuration declaring `[commands.open_with]` replaces it (the
+      declared stub runs, with no `path` accepted), as open-in-editor's
+      mechanism promises.
 
 ## Execution notes
 
-* **Crates:** codeless-ext, codeless-config (the reserved table),
-  codeless-platform (the opener), codeless-core (the command).
-* **Commands:** adds user.open_with.
-* **Depends on:** ext/milestone-1 (user-commands, foreground-mode);
-  open-in-editor's composed entry point (the first to merge adds it).
+* **Crates:** codeless-ext (the rules), codeless-config (the reserved
+  table), codeless-platform (the opener), codeless-core (the command,
+  the slot).
+* **Commands:** adds user.open_with; one row in `user.rs`'s `SHIPPED`.
+* **Depends on:** ext/milestone-1 (merged); open-in-editor
+  (`run_composed`, `SHIPPED`, the replacement). Runs in parallel with
+  return-and-reload: the two share no source file, only
+  `docs/configuration.md` in different sections.
+* **Contracts:** the orchestrator adds the `user.open_with` row to
+  `docs/command-signatures.md` as the milestone's "Contract edits"
+  list says; the subagent does not.
 * **Model:** sonnet.

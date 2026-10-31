@@ -562,7 +562,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             } else {
                 None
             };
-            Ok(StreamInfo { info, complete })
+            let unwatched = context
+                .other_state::<Watch>()
+                .and_then(|watch| watch.failure(&info.path).map(str::to_owned));
+            Ok(StreamInfo {
+                info,
+                complete,
+                unwatched,
+            })
         },
     )
 }
@@ -576,6 +583,12 @@ struct StreamInfo {
     /// Standard input only: false until the stream has ended.
     #[serde(skip_serializing_if = "Option::is_none")]
     complete: Option<bool>,
+    /// Why the file is not watched for changes, so that it is shown
+    /// without live reload (`inotify watch limit reached`, or the
+    /// system's own text). Absent when it is watched, and for what is
+    /// no file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unwatched: Option<String>,
 }
 
 /// The path standing for standard input.

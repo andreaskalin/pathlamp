@@ -30,6 +30,8 @@ use codeless_core::command::Event as Published;
 #[derive(Default)]
 pub(crate) struct Reload {
     events: Option<Receiver<Published>>,
+    /// The path and reason of the watch failure already told.
+    told: Option<(String, String)>,
 }
 
 /// Subscribes the client to the session's `doc.reloaded` events, once.
@@ -62,6 +64,25 @@ pub(crate) fn refresh(session: &mut Session) {
     };
     crate::prompt::reanchor_origin(session);
     view_of(session).set_message(Some(message(&event.data)));
+}
+
+/// Tells, once, that the document shown is not watched for changes,
+/// and why. Not again while the same reason holds for the same file,
+/// however often the session tries to watch it; what is shown stays
+/// until the next key replaces it, as any message does.
+pub(crate) fn unwatched(session: &mut Session) {
+    let now = session.current_document().and_then(|document| {
+        let path = document.path.clone();
+        let reason = session.watch_failure(&path)?.to_owned();
+        Some((path, reason))
+    });
+    if view_of(session).reload.told == now {
+        return;
+    }
+    if let Some((_, reason)) = &now {
+        view_of(session).set_message(Some(format!("not watched: {reason}")));
+    }
+    view_of(session).reload.told = now;
 }
 
 /// The status line's message for a `doc.reloaded` event's data.

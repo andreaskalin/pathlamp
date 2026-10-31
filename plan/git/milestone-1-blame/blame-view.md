@@ -18,7 +18,8 @@ viewer.
   the demo.
 * The result is a document of kind `blame`: one block per source line,
   carrying the owning commit's short id, author, and absolute
-  committer timestamp. It fills in commit by commit as the job
+  author date (git 1 question 4, P82: the author time, as git blame
+  shows it). It fills in commit by commit as the job
   progresses — rendering mid-job shows lines resolved so far and
   blanks for the rest, not an error.
 * Gutter text (short id, author, relative age such as "3 days ago") is

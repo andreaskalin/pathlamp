@@ -67,17 +67,18 @@ pub const QUIET_LIMIT: Duration = Duration::from_millis(500);
 const PAUSE_SLICE: Duration = Duration::from_millis(50);
 
 /// The pause of the device thread: asked for ([`pause`]), taken, and
-/// whether a device thread is reading at all.
+/// how many device threads are reading (a thread that ends is not
+/// counted, whichever started first).
 struct Pause {
     requested: bool,
     paused: bool,
-    reading: bool,
+    readers: usize,
 }
 
 static PAUSE: Mutex<Pause> = Mutex::new(Pause {
     requested: false,
     paused: false,
-    reading: false,
+    readers: 0,
 });
 
 /// Signalled whenever [`PAUSE`] changes.
@@ -194,17 +195,17 @@ impl Reader {
 fn start_reading(device: std::fs::File, chunks: Sender<Chunk>) -> io::Result<()> {
     // Reading from here on, so that a pause asked for before the thread
     // first runs is waited for.
-    pause_state().reading = true;
+    pause_state().readers += 1;
     let started = thread::Builder::new()
         .name("codeless-term-input".into())
         .spawn(move || {
             read(device, &chunks);
-            pause_state().reading = false;
+            pause_state().readers -= 1;
             PAUSE_CHANGED.notify_all();
         })
         .map(drop);
     if started.is_err() {
-        pause_state().reading = false;
+        pause_state().readers -= 1;
     }
     started
 }
@@ -308,7 +309,7 @@ pub fn quiesce() {
 pub fn pause() {
     let mut state = pause_state();
     state.requested = true;
-    while state.reading && !state.paused {
+    while state.readers > 0 && !state.paused {
         state = PAUSE_CHANGED.wait(state).unwrap_or_else(|e| e.into_inner());
     }
 }
@@ -443,7 +444,7 @@ mod tests {
         // The reader ends with the pipe; then no reader is running.
         drop(writer);
         let end = Instant::now() + Duration::from_secs(10);
-        while pause_state().reading {
+        while pause_state().readers > 0 {
             assert!(Instant::now() < end, "the reader did not end");
             thread::sleep(Duration::from_millis(5));
         }
@@ -457,6 +458,36 @@ mod tests {
         assert!(
             waited.is_ok(),
             "pause waited for a reader that is not running"
+        );
+    }
+
+    #[test]
+    fn pause_still_waits_for_a_running_reader_when_an_earlier_one_ends() {
+        let _turn = PAUSING.lock().unwrap_or_else(|e| e.into_inner());
+        let (old_reader, old_writer) = std::io::pipe().unwrap();
+        let old = std::fs::File::from(std::os::fd::OwnedFd::from(old_reader));
+        let (old_sender, old_chunks) = mpsc::channel();
+        start_reading(old, old_sender).unwrap();
+        let (reader, writer) = std::io::pipe().unwrap();
+        let device = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
+        let (sender, _chunks) = mpsc::channel();
+        start_reading(device, sender).unwrap();
+        // The earlier reader ends while the later one runs.
+        drop(old_writer);
+        let end = Instant::now() + Duration::from_secs(10);
+        while !matches!(
+            old_chunks.recv_timeout(Duration::from_millis(5)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        ) {
+            assert!(Instant::now() < end, "the earlier reader did not end");
+        }
+        pause();
+        let paused = pause_state().paused;
+        resume();
+        drop(writer);
+        assert!(
+            paused,
+            "pause returned before the running reader had paused"
         );
     }
 }
