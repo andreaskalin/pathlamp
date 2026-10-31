@@ -193,3 +193,61 @@ fn real_workspace_third_party_file_is_complete() {
         .unwrap();
     assert!(out.status.success(), "{}", all_output(&out));
 }
+
+/// Gives the scratch workspace the binary crate directory that opts it
+/// in to the acknowledgements check, and a `LICENSE`.
+fn with_binary_crate(scratch: &Scratch) -> PathBuf {
+    fs::create_dir_all(scratch.0.join("crates/codeless")).unwrap();
+    fs::write(
+        scratch.0.join("LICENSE"),
+        "MIT License\n\nCopyright (c) Owner\n",
+    )
+    .unwrap();
+    scratch.0.join("crates/codeless/acknowledgements.md")
+}
+
+fn bless(scratch: &Scratch) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .args(["third-party", "--root"])
+        .arg(&scratch.0)
+        .env("XTASK_BLESS", "1")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn third_party_fails_when_the_acknowledgements_file_is_missing_or_stale_and_passes_after_generating()
+ {
+    let scratch = Scratch::with_dependency("some-dep", "MIT");
+    let file = with_binary_crate(&scratch);
+    scratch.write_third_party(&["some-dep | 1.2.3 | MIT"]);
+    let out = scratch.xtask(&["third-party"]);
+    assert!(!out.status.success(), "{}", all_output(&out));
+    assert!(all_output(&out).contains("acknowledgements.md"));
+
+    let out = bless(&scratch);
+    assert!(out.status.success(), "{}", all_output(&out));
+    let generated = fs::read_to_string(&file).unwrap();
+    assert!(generated.contains("Copyright (c) Owner"), "{generated}");
+    assert!(generated.contains("some-dep"), "{generated}");
+    let out = scratch.xtask(&["third-party"]);
+    assert!(out.status.success(), "{}", all_output(&out));
+}
+
+#[test]
+fn third_party_fails_when_a_dependency_is_added_without_regenerating() {
+    let scratch = Scratch::with_dependency("some-dep", "MIT");
+    let file = with_binary_crate(&scratch);
+    scratch.write_third_party(&["some-dep | 1.2.3 | MIT"]);
+    assert!(bless(&scratch).status.success());
+    // The committed file no longer matches THIRD-PARTY.md.
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(&file, text.replace("some-dep", "other-dep")).unwrap();
+    let out = scratch.xtask(&["third-party"]);
+    assert!(!out.status.success(), "{}", all_output(&out));
+    assert!(
+        all_output(&out).contains("other-dep"),
+        "{}",
+        all_output(&out)
+    );
+}

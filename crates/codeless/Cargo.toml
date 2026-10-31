@@ -21,6 +21,7 @@ clap.workspace = true
 codeless-command.workspace = true
 codeless-config.workspace = true
 codeless-core.workspace = true
+codeless-highlight.workspace = true
 codeless-layout.workspace = true
 codeless-model.workspace = true
 codeless-platform.workspace = true
