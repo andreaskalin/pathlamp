@@ -149,11 +149,12 @@ Rules:
 - **Only `codeless-tui` depends on ratatui**, and only `codeless-tui`
   and `codeless-term` on crossterm. A ratatui breaking release touches one
   crate.
-- **No C dependencies** in the default build, so a static musl binary
-  stays trivial. The one exception is opt-in: the cargo feature
-  `tree-sitter` compiles generated C grammars (D7, P50). It is off by
-  default, on in the release binaries the project ships, and nothing
-  the default build does depends on it.
+- **No C dependencies** in the build without default features
+  (`--no-default-features`), so a static musl binary stays trivial.
+  The one exception is the cargo feature `tree-sitter`, which compiles
+  generated C grammars (D7, P50, P81). It is a default feature, so
+  `cargo install` and the release binaries have it; nothing the build
+  without it does depends on it.
 
 ## Document model
 
