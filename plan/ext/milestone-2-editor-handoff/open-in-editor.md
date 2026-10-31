@@ -8,28 +8,81 @@ editing setup.
 
 ## Refinement
 
-* Adds `user.open_editor` (mode `foreground`), shipped in the default
-  profile as an ordinary user command per this track's design stance,
-  not a special-cased built-in.
-* Resolution order for the program to run: `$VISUAL`, then `$EDITOR`,
-  then a configured `[editor] command`. None set returns error 1004
-  (unavailable), with a message naming which of the three the reader
-  can set.
-* The current file and line come from the session's navigation state,
-  delivered through the same `CODELESS_FILE`, `CODELESS_LINE`,
-  `CODELESS_COL` environment variables every user command receives
-  (ext/milestone-1's context-passing story) — no new mechanism.
-* The value of `$VISUAL`/`$EDITOR` is split into words; the first is
-  the program and the rest are kept as its leading arguments. A lookup
-  table keyed by the program's basename (less a Windows executable
-  extension) maps to that editor's line-and-column argument form (the
-  milestone's design notes list the editors and the rules); an editor
-  not in the table is opened with `+LINE`, as less does.
-* **The table is data, not a `match`**: `crates/codeless-ext/editors.toml`,
-  embedded with `include_str!` and parsed by `codeless-ext`, in the
-  shape the rule files of P50 set. One entry per editor; placeholders
-  `{file}`, `{line}` and `{col}` are replaced in each argument, and an
-  entry whose `args` names no `{col}` gets the line alone:
+Rewritten on 2026-10-31 against the code, with the milestone's
+questions decided (P82). The first adjustment (2026-10-28) is kept at
+the end as history.
+
+* **The command.** `user.open_editor`, a Rust command of
+  `codeless-core` in `crates/codeless-core/src/commands/editor.rs`
+  (new), no parameters, `Layer::Session`, `Stability::Unstable` like
+  the other core commands. It is not a `[commands.<name>]`
+  declaration: ext 1 fixed `run` as a program with fixed arguments
+  split on whitespace, and the editor's arguments change with every
+  call (`+120`, `README.md:120:7`). It is shipped in the `user`
+  namespace (P82, question 1): `user.rs` gets a list `SHIPPED:
+  &[(&str, Register)]` of the commands codeless ships there, and
+  `user::register` registers each after the slots, so `rpc.discover`
+  lists `user.open_editor` under `user`.
+* **A declaration of the same name replaces it.** Today
+  `user::install` drops a declaration the registry refuses
+  (`registered.is_ok()`), and a registered `user.open_editor` would
+  make it refuse `[commands.open_editor]`. `install` changes: before
+  registering the declarations it unregisters every shipped name a
+  declaration claims; after, it registers again (through its
+  `Register`) every shipped name no declaration claims and that is
+  not registered now. So a reader's `[commands.open_editor]` is the
+  command, with no parameters and its own mode, as any user command;
+  removed from the file, `config.reload` brings the shipped one back.
+  `refresh_discovery` runs at the end of `install` already.
+* **The runner takes a list of arguments.** `run_declaration` and the
+  functions under it (`program`, `foreground`, `start`) take a
+  `&Declaration` and call `Declaration::argv()`, which splits `run`
+  on whitespace. The story refactors them around a private struct of
+  what they use (`argv: Vec<String>`, `mode`, `stdin`, `stdout`,
+  `timeout`) and adds `pub(super) fn run_composed(registry: &mut
+  Registry, argv: Vec<String>, mode: Mode, stdin: Option<Stdin>,
+  command: &str) -> Result<Handle, Error>`: `stdout` ignored, no
+  timeout, no `commands` follow-up. `run_declaration` keeps its
+  signature and behaviour (hooks and declared commands call it); its
+  tests stand. The first element of `argv` is resolved as a declared
+  `run`'s first word is (`spawn::resolve`: `~/`, absolute, else
+  `PATH`); the rest are passed as they are, one argument each, a path
+  with a space included. open-with and ext 3's adapters run through
+  `run_composed`.
+* **The program to run**: `$VISUAL`, else `$EDITOR`, else the option
+  `editor.command`, in that order, each read at the call. The choice
+  is a pure function of `codeless-ext::editors`, `choose(visual:
+  Option<&str>, editor: Option<&str>, configured: &str) ->
+  Option<Vec<String>>`, the words of the first that is set; a value
+  that is empty or only whitespace counts as unset, and so does one
+  that is not UTF-8. The command reads the two variables through a
+  slot `EditorEnv` in `commands/editor.rs` (a `Box<dyn Fn(&str) ->
+  Option<OsString> + Send>`, by default `std::env::var_os`) that a
+  test replaces through `Session::state_mut`, as a test installs a
+  handover through `Handoff`: an in-process test must neither set its
+  own environment (`std::env::set_var` is not safe across the test
+  threads) nor depend on what the developer's shell has in `EDITOR`.
+  `ConfigSpec::environment`, the lookup for `CODELESS`, is the
+  precedent. The option is registered in
+  `codeless_config::Options::builtin` as `nav.external_command` is: a
+  string, empty by default, "the editor `user.open_editor` runs when
+  neither `VISUAL` nor `EDITOR` is set: the program and fixed
+  arguments, split on whitespace, no shell; the file and the position
+  are added in the editor's form". None of the three set: error 1004
+  `editor.none`, the message naming `VISUAL`, `EDITOR` and
+  `editor.command`, and nothing starts.
+* **The document and the position**: `Open::current()` and
+  `Open::location()` (`commands/open.rs`), 1-based line and column,
+  the same facts `CODELESS_LINE` and `CODELESS_COL` carry. No document
+  is 1001 `doc.no_current` (`doc::current`); a document that is not a
+  file on disk by `watch::has_file(path, kind)` (a directory, results,
+  the help, standard input) is 1003 `doc.not_a_file`, the message
+  `doc.rs::not_a_file` gives. The path passed to the editor is the
+  document's `path` as the session holds it.
+* **The editor's form** comes from a table that is data, not a
+  `match`: `crates/codeless-ext/editors.toml`, embedded with
+  `include_str!` and parsed by `crates/codeless-ext/src/editors.rs`
+  (new, pure: `toml` and `serde`, which the crate has):
 
   ```toml
   [fallback]
@@ -57,188 +110,196 @@ editing setup.
   wait = "--wait"
   ```
 
-  `wait` is documentation only: the flag the reader puts in `$EDITOR`
-  so that a GUI editor stays in the foreground; codeless never adds
-  it. An entry may carry `verified = false`, which the documentation
-  shows; it replaces the "unverified in a code comment" marking, since
-  there is no code to comment.
-* **A file of your own**: `<config>/editors.toml`, in the same shape,
-  read by `codeless-core`'s configuration loading as the rule files
-  are (`config_files.rs`) and handed to `codeless-ext` as text, so
-  `codeless-ext` still depends only on `codeless-command`. An entry
-  in the user file **replaces** the shipped entry for every name it
-  lists and adds the names it is first to claim; a user `[fallback]`
-  replaces the shipped one. A user file that does not parse is
-  reported as configuration errors are (file and line), and the
-  shipped table stays in effect. `config.reload` re-reads it.
-* **The documentation's editor table is generated** from the shipped
-  file, as the command reference is from `rpc.discover`: `docs/
-  configuration.md` gains a section "Editors" that says where the file
-  is, the format with the example above, that an entry replaces by
-  name, and the generated table of editors, forms, wait flags and
-  verification. Building the table's entries is part of this story's
-  work: each is confirmed from the editor's own `--help` output or
-  documentation, or marked `verified = false`.
-* Out of scope: waiting for the editor to exit and reloading (next
-  story); this story only launches it, correctly positioned.
+  `EditorTable::shipped()`, `EditorTable::replace(text) ->
+  Result<(), Issue>` for a user file (an entry replaces the shipped
+  entry for every name it lists and adds the names it is first to
+  claim; a user `[fallback]` replaces the shipped one; `Issue` has the
+  line), and `EditorTable::argv(words: &[String], file: &str, line:
+  usize, col: usize) -> Vec<String>`: `words` is the editor value
+  split on whitespace; the first word's basename, less `.exe`, `.cmd`
+  or `.bat`, finds the entry; `{file}`, `{line}` and `{col}` are
+  replaced in each of the entry's `args`, alone in an argument or
+  inside one; an entry whose `args` name no `{col}` gets the line
+  alone; no entry is the `[fallback]` (`+LINE` and the file, as less
+  does, P54); `args = ["{file}"]` is the "no position" row. The
+  result is the words, then the arguments; the file path is one
+  argument as it is, never split or quoted. `wait` is documentation
+  only: the flag the reader puts in `$EDITOR` so that a GUI editor
+  stays in the foreground; codeless never adds it. An entry may carry
+  `verified = false`, which the documentation shows.
+* **The rows to ship**, each confirmed from the editor's own `--help`
+  or manual on the machine, or its documentation, before it ships
+  without `verified = false`: `vi`/`vim`/`nvim` `+call
+  cursor({line},{col})`; `hx`, `micro`, `zed` and `subl` (`wait =
+  "-w"`) `{file}:{line}:{col}`; `nano` `+{line},{col}` (on macOS since 13
+  `nano` is pico, which takes `+LINE` only, so the row must not break
+  pico: check and say which form it has); `kak`, `emacs`,
+  `emacsclient` `+{line}:{col}`; `code`/`cursor`/`windsurf` `--goto
+  {file}:{line}:{col}` with `wait = "--wait"`; `joe`, `mcedit`, `pico`
+  `+{line}`; `notepad++` `-n{line} -c{col}`
+  with `wait = "-multiInst"`; `notepad` no position. An editor the
+  agent cannot confirm ships `verified = false`, never a guess.
+* **A file of your own**: `<config>/editors.toml`, the same format.
+  `config_files::load` reads it beside `load_rules`
+  (`crates/codeless-core/src/config_files.rs`): `ConfigLoad` gains
+  `pub editors: EditorTable`, the shipped table with the user file
+  over it; a user file that does not parse, or an entry without
+  `args`, is a `ConfigIssue` with the file and the line, and the
+  shipped table stays in effect; no file is no issue.
+  `ConfigLoad::reload` loads everything again, so `config.reload`
+  needs no new line. The command reads the table from the `ConfigLoad`
+  slot at each call. The issue is checked through
+  `Session::config_issues`, as `crates/codeless-core/tests/user_rules.rs`
+  checks a bad rule file.
+* **The run**: `run_composed(registry, argv, Mode::Foreground, None,
+  "user.open_editor")`: the program gets the terminal through ext 1's
+  handoff (no stdin declared, so `Input::Terminal` under a handover,
+  codeless's own streams without one), and the dispatch returns a job
+  handle whose job has finished, result `{exit, stdout: "", stderr:
+  "", truncated: false}`; `--wait` returns the result, and
+  `user.finished` carries it, so the status line (ext 1) shows
+  `user.open_editor: exit 1` for an editor that failed. A program
+  that is not there is 1004 `user.program_missing` as for any user
+  command. No PTY test here: the handoff is ext 1's and tested.
+* **The documentation**: `docs/configuration.md` gains a section "The
+  editor" after "Hooks": the three places the program comes from and
+  their order, that a GUI editor needs its wait flag in `$EDITOR`,
+  the user file, the format with the example above, that an entry
+  replaces by name, and the table of editors, forms, wait flags and
+  verification, generated from `editors.toml` between the markers
+  `<!-- editors: generated from crates/codeless-ext/editors.toml -->`
+  and `<!-- /editors -->`. A test in `crates/codeless-ext/tests/editors.rs`
+  renders the table from the shipped file and compares it with the
+  text between the markers (the file is at
+  `CARGO_MANIFEST_DIR/../../docs/configuration.md`, as
+  `crates/codeless/tests/run.rs` reads docs); it fails when they
+  differ and prints the expected text, so the section is pasted, not
+  typed. The User commands section's last paragraph gains: a
+  declaration named `open_editor` (or, after open-with, `open_with`)
+  replaces the command codeless ships under that name, and
+  `config.reload` brings the shipped one back once the declaration is
+  gone.
+* **Tests, inside-out.** `codeless-ext`: the table (parsing,
+  replacement, `argv` for each form, the fallback, the basename rule,
+  a property test that `{file}` is always one argument whatever the
+  path holds). `codeless-core`, through `dispatch` on an in-process
+  `Session::with_config`, the `EditorEnv` slot replaced by a lookup
+  over a map the test owns (`VISUAL`, `EDITOR`, or neither), and the
+  stub editor named by its absolute path there or in
+  `editor.command`, so that nothing depends on the test process's
+  environment: the precedence, the errors, the argv the stub captured
+  (a `#!/bin/sh` script writing `"$@"` one per line to a file, as
+  `crates/codeless-core/tests/user_foreground.rs` makes a program),
+  the user `editors.toml`, the replacement by a declaration, with
+  `wait_job` for the result and the foreground mutex of that file's
+  pattern. `crates/codeless/tests/editor.rs`, the binary: `codeless
+  run user.open_editor --wait` and `serve --headless` with `ctl`, the
+  child's environment holding `EDITOR` and a `PATH` with the stub
+  directory first, for the real lookup and the `PATH` resolution of
+  a bare name. The core tests may set the environment of a child,
+  never their own.
+* Out of scope: the reload after the editor exits (return-and-reload
+  adds it to this command's handler); a key binding (milestone
+  question 4).
 
-## Adjusted (2026-10-28, against the code)
+## Adjusted (2026-10-28; superseded 2026-10-31)
 
-* **What exists and is reused.**
-  * The document and the position: `Open::current()` and
-    `Open::location()` (`crates/codeless-core/src/commands/open.rs`)
-    give the current `Document` and `Location { path, pos: Pos {
-    offset, line, col }, .. }`, 1-based. `watch::has_file(path, kind)`
-    (`crates/codeless-core/src/watch.rs`) says whether the document is
-    a file on disk (`-`, a directory, a results or a help document
-    are not). `doc.reload` (`commands/doc.rs`) answers 1001
-    `doc.no_current` with no document and 1003 `doc.not_a_file` for
-    those; this command answers the same two, so the last criterion's
-    1002 is 1001 now.
-  * The runner: ext 1's `commands/user.rs` runs a `Declaration` as a
-    job in its mode (`run_declaration`, named in the hooks story),
-    `user_context.rs` builds `CODELESS_FILE`, `CODELESS_LINE` and
-    `CODELESS_COL` from the same location, and the viewer's `Handoff`
-    slot does the terminal handoff for `foreground` (foreground-mode).
-    The editor is a declaration composed here, not read from a file:
-    `run` the editor's argv, `mode = foreground`, no stdin wish (the
-    child gets the terminal, P69 7), `stdout` ignored, no timeout.
-    That needs an entry point of `commands/user.rs` that takes a
-    composed declaration (argv, mode, stdin) instead of a name; this
-    story adds it if user-commands left none, and open-with and ext 3
-    use it. As for any foreground command the dispatch returns the
-    job handle and `--wait` the result, whose `exit` is the editor's.
-  * The editor's value: `VISUAL`, then `EDITOR`, from codeless's own
-    environment (`std::env::var_os`), then the option
-    `editor.command`, new, registered in
-    `codeless_config::Options::builtin`
-    (`crates/codeless-config/src/lib.rs`) in the form of
-    `nav.external_command`: a string, empty by default, "split on
-    whitespace into the program and fixed arguments". None of the
-    three set: 1004 `editor.none`, the message naming all three.
-  * The table: `crates/codeless-ext/src/editors.rs` (new, pure)
-    parses the TOML of the refinement with `toml` and `serde`, which
-    `codeless-ext` has from ext 1: `EditorTable::shipped()` from the
-    embedded `crates/codeless-ext/editors.toml`, `replace(text)` for
-    the user's file (an entry replaces the shipped one for every name
-    it lists, a `[fallback]` replaces the fallback), and
-    `argv(editor_words, file, line, col) -> Vec<String>`: the first
-    word's basename less `.exe`, `.cmd` or `.bat` finds the entry;
-    `{file}`, `{line}` and `{col}` are replaced in each of its `args`,
-    alone in an argument or inside one (`{file}:{line}:{col}`); an
-    entry with no `{col}` in its `args` gets no column; no entry:
-    `+LINE` and the file after the editor's own words; `args =
-    ["{file}"]` is the "no position" row. The file path is one
-    argument as it is, never split or quoted.
-  * The user's file: `config_files::load`
-    (`crates/codeless-core/src/config_files.rs`) reads
-    `rules/<language>.toml` of the configuration directory with
-    `load_rules`, keeps the shipped set when a file does not parse and
-    reports it as a `ConfigIssue` with the file and the line.
-    `ConfigLoad` gains `editors: EditorTable`, loaded the same way
-    from `editors.toml` of that directory, and `ConfigLoad::reload`
-    (what `config.reload` calls) reads it again; the command reads
-    the table from the `ConfigLoad` slot at each call. The issue is
-    checked through the session's issue list (`Session::config_issues`),
-    as `crates/codeless-core/tests/user_rules.rs` checks a bad rule
-    file; `config.sources` lists option layers only, and the rule
-    files are not in it either.
-  * The documentation's table: nothing in `cargo xtask ci` compares a
-    document with data today (`xtask/src/main.rs::ci` runs fmt,
-    clippy, test, deny, third-party, publish-metadata), but tests that
-    read `docs/*.md` exist (`crates/codeless/tests/run.rs`,
-    `crates/codeless-core/tests/search_files.rs`). The check is a
-    test in `codeless-ext` that renders the table from `editors.toml`
-    and compares it with the text between two marker comments in
-    `docs/configuration.md`; `cargo test`, and so `ci`, fails when
-    they differ, and the test prints the expected text so the section
-    is pasted, not typed.
-  * Tests: a stub editor is a `#!/bin/sh` script in a temp directory
-    put first on `PATH`, writing its arguments one per line to a file,
-    as `crates/codeless/tests/external_policy.rs` does for the URL
-    program; `serve --headless` with `codeless ctl user.open_editor
-    --wait` runs it with no terminal (foreground-mode's sixth
-    criterion), or an in-process `Session` with `wait_job`. No PTY
-    test here: the handoff is ext 1's.
-  * The rows, as the agent starts: `vi`/`vim`/`nvim` `+call
-    cursor({line},{col})`; `hx`, `micro`, `zed`, `subl`
-    `{file}:{line}:{col}`; `nano` `+{line},{col}`; `kak`, `emacs`,
-    `emacsclient` `+{line}:{col}`; `code`/`cursor`/`windsurf` `--goto
-    {file}:{line}:{col}`; `joe`, `mcedit`, `pico` `+{line}`;
-    `notepad++` `-n{line} -c{col}`; `notepad` no position. Each is
-    confirmed from the editor's own documentation or `--help` before
-    it ships without `verified = false`.
-* **What the story got wrong or left open.**
-  * "Shipped in the default profile as an ordinary user command" is
-    not possible with P69's `run` and parameter-less declarations
-    (milestone, question 1): the command is a Rust command of
-    `codeless-core` that composes the declaration.
-  * `[editor] command` is the option `editor.command`.
-  * 1002 for no document is 1001 `doc.no_current`; a document that is
-    not a file is 1003 `doc.not_a_file`.
-  * "Exercised through `config.sources`" is through the issue list.
-  * "Generated table, `ci` fails when they differ" is a test with
-    markers, since no document is generated by `xtask` today.
-* **Files touched:** `crates/codeless-ext/src/editors.rs` (new),
-  `editors.toml` (new), `lib.rs`, `crates/codeless-config/src/lib.rs`
-  (the option), `crates/codeless-core/src/config_files.rs`,
-  `commands/editor.rs` (new), `commands/user.rs` (the composed entry
-  point), `commands/mod.rs`, tests under `crates/codeless-ext/`,
-  `crates/codeless-core/tests/` and `crates/codeless/tests/`,
-  `docs/configuration.md` (a section "The editor": the three places,
-  the file, the format, the generated table between markers).
-* **Split roles:** none.
-* **Points 5 → 6**: the option, the composed entry point and the
-  marker test are new to the story; the rows' verification is the
-  work P54 counted.
-* **Model:** sonnet.
+What the first adjustment said that no longer holds, so that nobody
+builds it: the "composed entry point" was to take a composed
+`Declaration`, which cannot carry a path with a space
+(`Declaration::argv` splits `run`); it is `run_composed` with a list.
+A shipped `user.open_editor` was to be "replaced by name" with no
+mechanism named; `install` must unregister and re-register (above).
+The stub editor was to go "first on `PATH`" in every test, and the
+command was to read `VISUAL` and `EDITOR` straight from its own
+environment; the in-process tests replace the `EditorEnv` lookup and
+name the stub by its absolute path, and only the binary's tests set a
+child's environment. The rest of
+that section (the document and position, the option, the table, the
+user file, the marker test, the rows) is folded into the refinement
+above.
 
 ## Acceptance criteria
 
-- [ ] With `$VISUAL` unset and `$EDITOR=vim`, `codeless ctl
-      user.open_editor --wait` on line 42 of a fixture file runs the
-      stub `vim` with an argument that opens it at line 42 (the stub
-      captures argv); the dispatch without `--wait` returns a job
-      handle, and the result has `exit` 0.
-- [ ] `$VISUAL` takes precedence over `$EDITOR` when both are set;
-      with both unset, the option `editor.command` is used.
-- [ ] With neither `$VISUAL` nor `$EDITOR` set and `editor.command`
-      empty, the command returns error 1004 `editor.none`, naming the
-      three in its message, and starts nothing.
-- [ ] An editor not present in the lookup table is launched with
-      `+42` and the file path (the stub captures argv with exactly two
-      entries).
-- [ ] With `$EDITOR=hx` on line 42, column 7, the stub is launched
-      with `FILE:42:7`; with an editor whose form takes no column
-      (`pico`), the stub receives the line alone.
-- [ ] With `$EDITOR=notepad`, the stub receives the file path only:
-      a table row may say "no position", and then `+LINE` is not sent.
-- [ ] With `$EDITOR="code --wait"`, the program run is `code`, its
-      first argument is `--wait`, and the file and position follow in
-      that editor's form.
-- [ ] With `$EDITOR=notepad++.exe` (or `code.cmd`), the lookup finds
-      the `notepad++` (or `code`) row: the executable extension is not
-      part of the key.
-- [ ] A user `editors.toml` with an entry naming `vim` changes the
-      arguments `vim` is launched with, and an entry naming an editor
-      the shipped file lacks positions it instead of the fallback; a
-      user file that does not parse is a configuration issue naming
-      the file and the line, and the shipped entries stay in effect;
-      after the user file is changed and `config.reload` runs, the
-      new entry is used.
-- [ ] The editor table in `docs/configuration.md` is the one rendered
-      from `editors.toml`: a test compares them, so `cargo xtask ci`
-      fails when they differ.
-- [ ] `codeless ctl user.open_editor` with no document open returns
-      error 1001 `doc.no_current`, and with a directory or results
-      document current 1003 `doc.not_a_file`, exercised through the
-      dispatcher; nothing is started.
+- [ ] `EditorTable::argv` (pure, `codeless-ext`): for `["vim"]` on
+      line 42, column 7 the arguments are `vim`, `+call cursor(42,7)`,
+      the file; for `["hx"]` `hx`, `FILE:42:7`; for `["pico"]` (no
+      `{col}` in its row) `pico`, `+42`, the file; for `["notepad"]`
+      `notepad`, the file alone; for an editor not in the table, the
+      editor, `+42`, the file; for `["code", "--wait"]` `code`,
+      `--wait`, `--goto`, `FILE:42:7`; for `["notepad++.exe"]` and
+      `["code.cmd"]` the `notepad++` and `code` rows. A property test:
+      whatever the path holds (spaces, `{line}`, a colon), it arrives
+      as one argument, unchanged, in every row.
+- [ ] A user table text with an entry naming `vim` changes what `vim`
+      gets; an entry naming an editor the shipped file lacks positions
+      it instead of the fallback; a user `[fallback]` replaces the
+      shipped one; text that does not parse, or an entry without
+      `args`, is an `Issue` with its line and leaves the table as it
+      was (pure, `codeless-ext`).
+- [ ] `choose` (pure): `VISUAL` wins over `EDITOR`, `EDITOR` over the
+      option, the option alone when neither is set; an empty or
+      whitespace value, or one that is not UTF-8, counts as unset;
+      `"code --wait"` is the words `code`, `--wait`.
+- [ ] Through `dispatch` on a `Session` whose `EditorEnv` lookup gives
+      `EDITOR` as a stub editor's absolute path and no `VISUAL`, with
+      a fixture file open at line 42: `user.open_editor` returns a job
+      handle, `wait_job` gives `exit` 0, and the stub captured `+42`
+      and the file path as its two arguments. With the lookup giving
+      `VISUAL` as a second stub, that one runs and the first does
+      not. With neither and `editor.command` naming a stub under a
+      name in the table (a copy called `hx`), the stub captured
+      `FILE:42:7` for column 7.
+- [ ] Through `dispatch`, with the lookup giving neither and
+      `editor.command` empty: error 1004 `editor.none`, its message
+      naming `VISUAL`, `EDITOR` and `editor.command`; nothing started
+      (the stub's capture file is absent).
+- [ ] Through `dispatch`: with no document open, 1001
+      `doc.no_current`; with a directory document current, 1003
+      `doc.not_a_file`; nothing started.
+- [ ] A `Session` over a configuration directory with
+      `editors.toml` naming `vim` with other `args` launches the stub
+      called `vim` with those; after the file is changed on disk and
+      `config.reload` runs, the new `args` are used; a file that does
+      not parse is in `Session::config_issues` with the file and the
+      line, and the stub still gets the shipped form.
+- [ ] A `Session` whose configuration declares
+      `[commands.open_editor]` with `run` a stub runs that stub, with
+      no `$EDITOR` lookup (the editor stub is not run, and with
+      `editor.command` empty there is no 1004); `rpc.discover` lists
+      `user.open_editor` once, with the declaration's description;
+      after the declaration is removed from the file and
+      `config.reload` runs, `user.open_editor` is the shipped command
+      again (1004 `editor.none` with nothing set) and `rpc.discover`
+      lists it once, under `user`, with the shipped description.
+- [ ] The binary (`crates/codeless/tests/editor.rs`), the real
+      lookup: `codeless run user.open_editor --wait` on a fixture, the
+      child's environment holding `EDITOR=vim` and a `PATH` whose
+      first directory holds the stub `vim`, prints a result with
+      `exit` 0, and the stub captured `+call cursor(42,7)` and the
+      file; with `EDITOR="code --wait"` the stub `code` captured
+      `--wait`, `--goto`, `FILE:42:7`. Under `serve --headless`,
+      `codeless ctl user.open_editor` returns a job handle and
+      `--wait` the result.
+- [ ] The editor table in `docs/configuration.md` between the markers
+      is the one rendered from `editors.toml`: a test compares them,
+      so `cargo xtask ci` fails when they differ, and prints the
+      expected text.
+- [ ] `run_declaration`'s existing tests
+      (`crates/codeless-core/tests/user_commands.rs`,
+      `user_foreground.rs`, `hooks.rs`) pass unchanged after the
+      refactor: a declared command and a hook behave as before.
 
 ## Execution notes
 
-* **Crates:** codeless-ext, codeless-config (the option),
-  codeless-core (the command, the user file).
-* **Commands:** adds user.open_editor.
-* **Depends on:** ext/milestone-1 (user-commands, context-passing,
-  foreground-mode).
-* **Model:** sonnet.
+* **Crates:** codeless-ext (the table), codeless-config (the option),
+  codeless-core (the command, the runner's entry point, the shipped
+  list, the user file).
+* **Commands:** adds user.open_editor; changes `user.rs` (`SHIPPED`,
+  `install`, `run_composed`).
+* **Depends on:** ext/milestone-1 (all merged). Not in parallel with
+  ext 1's missing-program-warning (both edit `user.rs`).
+* **Contracts:** the orchestrator edits `docs/command-api.md` and
+  `docs/command-signatures.md` as the milestone's "Contract edits"
+  list says, before or at the merge; the subagent does not.
+* **Model:** opus.

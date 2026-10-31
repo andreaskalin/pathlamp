@@ -86,7 +86,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 
 | Crate | Responsibility | May depend on |
 |---|---|---|
-| `codeless-platform` | Everything that differs between operating systems: signals, the controlling terminal, clipboard programs, the local IPC endpoint (Unix socket or named pipe), runtime and state directories | — |
+| `codeless-platform` | Everything that differs between operating systems: signals, the controlling terminal, clipboard programs, the local IPC endpoint (Unix socket or named pipe), runtime and state directories, the program that opens a file (`xdg-open`, `open`, `start`) | — |
 | `codeless-text` | Text store: lossy UTF-8, line index, offset ↔ line/col, graphemes, display width, tab expansion, control-character sanitising | — |
 | `codeless-model` | Document model types: blocks, spans, links, anchors, token classes. Serialisable. No I/O. | text |
 | `codeless-markdown` | Markdown → model | model |
@@ -102,7 +102,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `codeless-keymap` | Key notation, sequences, contexts, layered resolution | — |
 | `codeless-core` | `Session`: wires the libraries above into registered commands | all of the above, and ext (P69) |
 | `codeless-rpc` | Wire framing, socket server, client | command, platform |
-| `codeless-ext` | User commands as external programs, hooks | command |
+| `codeless-ext` | User commands as external programs, hooks, the editor table and the open-with rules | command |
 | `codeless-term` | Capabilities, queries, style degradation, terminal lifecycle, clipboard and hyperlink output | theme, platform |
 | `codeless-tui` | The terminal front-end | core, keymap, term, layout, theme, nav, platform (to start the program the reader configured for external URLs; P44) |
 | `codeless` | The binary: argument parsing and mode selection | everything |

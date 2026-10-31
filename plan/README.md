@@ -80,10 +80,10 @@ their `Depends on:` lines allow.
 | 1 | First light | A markdown file rendered as markless would, scrolled by keyboard, suspended with Ctrl-Z | 50 | 171 |
 | 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 45 | 182 |
 | 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 79 | 254 |
-| 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; packages | 96 | 334 |
+| 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; packages | 102 | 354 |
 | 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 41 | 153 |
 | 6 | Servers and web | Language servers, plugins, web client | 23 | 100 |
-| | **Total** | | **334** | **1194** |
+| | **Total** | | **340** | **1214** |
 
 The MVP is phases 1 to 3: 174 stories, 607 points.
 
@@ -144,7 +144,7 @@ All tracks are fully broken out to story files.
   pickers. 11 milestones, 213 pts.
 * [**Extension**](ext/README.md) — user commands as external programs,
   hooks, editor handoff, send to a terminal running an agent, follow an
-  agent's changes, plugins. 5 milestones, 90 pts.
+  agent's changes, plugins. 5 milestones, 95 pts.
 * [**Code**](code/README.md) — source files as documents, outline and
   name-based navigation from the highlighter's scopes, external
   indexes (tags, codegraph), language servers, tree-sitter as a
@@ -154,7 +154,7 @@ All tracks are fully broken out to story files.
 * [**Web**](web/README.md) — a web client as a second client of the
   core; web shell integration. 2 milestones, 42 pts.
 * [**Release**](release/README.md) — pager integration, packaging,
-  documentation. 3 milestones, 83 pts.
+  documentation. 3 milestones, 98 pts.
 
 Recommended execution order: by phase, as in the table above. Within
 phase 1 start with core milestones 0 and 1; then markdown 1 and 2,
