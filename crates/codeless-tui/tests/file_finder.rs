@@ -8,7 +8,7 @@
 //! `search.finished` on the bus, turning the loop until it has come,
 //! never for a time.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 
@@ -77,7 +77,11 @@ fn viewing_files(files: &[(String, String)]) -> Fixture {
 
 /// As [`viewing_files`], on a screen of `size`.
 fn viewing_sized(files: &[(String, String)], size: Size) -> Fixture {
-    let root = project(files);
+    viewing_root(project(files), size)
+}
+
+/// A viewer on `src/main.rs` of the project at `root`.
+fn viewing_root(root: PathBuf, size: Size) -> Fixture {
     let session = Session::with_extensions(&[codeless_tui::register]);
     let finished = session
         .registry()
@@ -508,35 +512,83 @@ fn the_list_grows_while_the_walk_runs_without_a_key() {
     assert!(rows.iter().all(|row| !row.contains("walking")), "{rows:?}");
 }
 
-#[test]
-fn a_refused_accept_keeps_its_message_while_the_walk_makes_no_progress() {
-    let files: Vec<(String, String)> = (0..1500)
+/// A turn in which the walk reported nothing new, and the screen of
+/// it; `None` while the walk keeps reporting.
+///
+/// The walk's events are published, and taken by the finder, inside the
+/// turns that dispatch commands, so none is in flight between turns.
+/// What is queued for this thread has been taken, and may have replaced
+/// the refusal with the walk's words: so the events are dropped first,
+/// and the refusal is said again after that. Then the words on the
+/// screen can only be replaced by an event this thread sees.
+fn quiet_turn(fixture: &mut Fixture) -> Option<Vec<String>> {
+    for _ in 0..200 {
+        while fixture.progressed.try_recv().is_ok() {}
+        let _ = dispatch(&mut fixture.view, "prompt.accept", json!({}));
+        let rows = screen(&mut fixture.view);
+        if fixture.progressed.try_recv().is_err() && fixture.finished.try_recv().is_err() {
+            return Some(rows);
+        }
+    }
+    None
+}
+
+/// A project of `many` files besides the three.
+fn many_files(many: usize) -> PathBuf {
+    let files: Vec<(String, String)> = (0..many)
         .map(|n| (format!("many/file{n:04}.md"), "x\n".to_owned()))
         .chain(three())
         .collect();
-    let mut fixture = viewing_files(&files);
+    project(&files)
+}
+
+/// A viewer on `root` whose finder has refused an accept of a line
+/// that matches nothing, while the walk runs.
+fn refused_while_walking(root: &Path) -> Fixture {
+    let mut fixture = viewing_root(root.to_path_buf(), SIZE);
     ok(&mut fixture.view, "prompt.open", json!({"kind": "files"}));
     insert(&mut fixture.view, "zzzzq");
     let refused = dispatch(&mut fixture.view, "prompt.accept", json!({}));
     assert!(refused.is_err(), "nothing matches: {refused:?}");
-    // A turn in which the walk reported nothing new leaves the message.
-    let mut quiet = None;
-    for _ in 0..200 {
-        while fixture.progressed.try_recv().is_ok() {}
-        let rows = screen(&mut fixture.view);
-        if fixture.progressed.try_recv().is_err() && fixture.finished.try_recv().is_err() {
-            quiet = Some(rows);
-            break;
-        }
-        // Progress came: the walk's own words may replace the message,
-        // so say it again and look at the next turn.
-        let _ = dispatch(&mut fixture.view, "prompt.accept", json!({}));
-    }
-    if let Some(rows) = quiet {
+    fixture
+}
+
+#[test]
+fn a_refused_accept_keeps_its_message_while_the_walk_makes_no_progress() {
+    let root = many_files(1500);
+    let mut fixture = refused_while_walking(&root);
+    if let Some(rows) = quiet_turn(&mut fixture) {
         assert!(
             rows.iter().any(|row| row.contains("no file matches")),
             "{rows:?}"
         );
+    }
+}
+
+#[test]
+fn a_walk_event_published_while_the_accept_is_refused_is_not_a_quiet_turn() {
+    let root = many_files(5000);
+    for _ in 0..20 {
+        let mut fixture = refused_while_walking(&root);
+        // Say the refusal again until the walk is over. When the walk
+        // reports within that very dispatch, the finder has taken the
+        // event and its words are on the status line, replacing the
+        // refusal's: a quiet turn after that must say the refusal again.
+        for _ in 0..2000 {
+            while fixture.progressed.try_recv().is_ok() {}
+            let _ = dispatch(&mut fixture.view, "prompt.accept", json!({}));
+            if fixture.finished.try_recv().is_ok() {
+                break;
+            }
+            if fixture.progressed.try_recv().is_ok()
+                && let Some(rows) = quiet_turn(&mut fixture)
+            {
+                assert!(
+                    rows.iter().any(|row| row.contains("no file matches")),
+                    "the quiet turn kept the walk's words: {rows:?}"
+                );
+            }
+        }
     }
 }
 
