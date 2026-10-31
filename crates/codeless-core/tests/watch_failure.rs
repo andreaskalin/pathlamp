@@ -42,7 +42,10 @@ impl FileWatcher for Fake {
 fn session(name: &str, knobs: &Arc<Knobs>) -> (Session, String) {
     let dir = fs::canonicalize(std::env::temp_dir())
         .unwrap()
-        .join(format!("codeless-watch-failure-{name}-{}", std::process::id()));
+        .join(format!(
+            "codeless-watch-failure-{name}-{}",
+            std::process::id()
+        ));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join("a.md");
@@ -112,7 +115,10 @@ fn a_failed_start_of_the_watcher_is_retried_and_says_its_reason() {
     knobs.start_fails.store(true, Ordering::SeqCst);
     let (mut session, path) = session("start", &knobs);
     open(&mut session, &path);
-    assert_eq!(info(&mut session, &path)["unwatched"], "too many open files");
+    assert_eq!(
+        info(&mut session, &path)["unwatched"],
+        "too many open files"
+    );
     let tried = knobs.starts.load(Ordering::SeqCst);
     assert!(tried >= 2, "tried again after a command: {tried}");
     knobs.start_fails.store(false, Ordering::SeqCst);

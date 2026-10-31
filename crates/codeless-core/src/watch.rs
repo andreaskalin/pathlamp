@@ -126,7 +126,8 @@ impl Watch {
             .filter(|(path, kind)| has_file(path, *kind))
             .map(|(path, _)| path.as_str())
             .collect();
-        self.failures.retain(|path, _| files.contains(path.as_str()));
+        self.failures
+            .retain(|path, _| files.contains(path.as_str()));
         if files.len() == self.watched.len() && files.iter().all(|f| self.watched.contains(*f)) {
             return;
         }
