@@ -28,6 +28,13 @@ get started.
 * Written for a reader who has never used codeless, not for a
   contributor — architecture and contract details stay in `docs/`,
   not duplicated here.
+* **A "Words used" section** (Andreas, 2026-10-31): short plain
+  definitions of the terms a reader meets, so a non-native speaker
+  never has to guess: command, key context, document (and a results
+  document: one line per entry, each a link), pane, mark, history,
+  hook, job (work that runs in the background and reports when done,
+  so the viewer never freezes), the watcher (live reload), the status
+  line. Contributor terms (dispatcher, contract) stay in `docs/`.
 * Out of scope: scripting and the command API (the `scripting-guide`
   story) and terminal/multiplexer set-up (the `terminal-setup-guide`
   story) — this guide links to both rather than covering their
