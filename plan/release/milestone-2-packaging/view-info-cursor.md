@@ -32,7 +32,7 @@ wrong. A bug story.
 
 ## Acceptance criteria
 
-- [ ] The bug is shown by a test that failed before the fix and
+- [x] The bug is shown by a test that failed before the fix and
       passes after it; for a flaky test, 50 runs pinned to one CPU
       pass.
 
@@ -42,3 +42,29 @@ wrong. A bug story.
 * **Commands:** none new.
 * **Depends on:** none.
 * **Model:** sonnet.
+
+## As built
+
+* The command was wrong, not the test, and not timing. `view.info`
+  gave `cursor: null` for an open document with no layout lines,
+  while its field says null is for no document open. `g / f enter`
+  (vi) opens `results:search.tree` at once with 0 blocks while the
+  search runs; an open empty markdown file did the same, an empty
+  `.rs` file already gave 1.
+* Fix: `view.info` answers `cursor_source_line()`, or 1 while a
+  document is open (`crates/codeless-tui/src/view.rs`; the field's
+  doc comment says so). `cursor_source_line()` itself is unchanged,
+  since the status line, yank and motions use it. No contract change:
+  `docs/command-signatures.md` only says "cursor".
+* New `crates/codeless-tui/tests/view_info_cursor.rs` (empty markdown,
+  empty source, empty results, no document); both seeds in
+  `mouse_select_robust.proptest-regressions`.
+* The `ops = []` seed is not this bug: with no ops `cursor()` is never
+  called, so that run failed in its setup (writing and opening a temp
+  file), probably the full disk of that day; it passes now.
+* Not changed: `percent` of an empty document still differs by kind
+  (0 for markdown, 100 for source). The mouse tests' `g /` searches
+  the crate directory, so the property test's results depend on the
+  repository's files.
+* Verified by the orchestrator: `cargo xtask ci` green, red 1 of 1,
+  the `mouse_select_robust` test binary 50 of 50 pinned to CPU 0.
