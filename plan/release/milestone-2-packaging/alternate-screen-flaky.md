@@ -25,7 +25,7 @@ another is opening. A file per test fixes it. A bug story, small.
 
 ## Acceptance criteria
 
-- [ ] The bug is shown by a test that failed before the fix and
+- [x] The bug is shown by a test that failed before the fix and
       passes after it; for a flaky test, 50 runs pinned to one CPU
       pass.
 
@@ -35,3 +35,13 @@ another is opening. A file per test fixes it. A bug story, small.
 * **Commands:** none new.
 * **Depends on:** none.
 * **Model:** haiku.
+
+## As built
+
+* Cause as described: every viewer test wrote the same
+  `alternate-screen/rows.txt`. `document(name)` now writes
+  `alternate-screen/<name>.txt`, one name per test.
+* The red commit's test asserts two tests get different paths; it
+  shows the shared file, not the timing failure itself.
+* Verified by the orchestrator: `cargo xtask ci` green, red 1 of 1,
+  the `alternate_screen` test binary 50 of 50 pinned to CPU 0.
