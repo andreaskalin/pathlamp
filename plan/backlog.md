@@ -275,3 +275,11 @@ From an external review (Codex, 2026-10-06).
   output, `g i`) cannot be selected with the mouse, and `M` (mouse off,
   to let the terminal select) clears it. Ideas: `M` keeps the message;
   `y` with no selection copies it.
+* **A list picker** (`prompt.open kind=choose`). Promised by ext 3's
+  question 2 (P82): send-ui uses the command prompt for now.
+* **Generating a `tags` file with Universal Ctags.** Promised by code
+  3's question 6 (P82): code 3 reads a `tags` file, it does not make
+  one.
+* **A blame document that grows as blocks arrive.** Promised by git
+  1's question 5 (P82): the blame document is made from the whole
+  output first.
