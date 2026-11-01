@@ -35,4 +35,9 @@ MIT. See `LICENSE` for details.
 
 - Project plan and design: see `plan/README.md`
 - Architecture and crate design: see `docs/architecture.md`
+- User guide: see `docs/user-guide.md`
 - Configuration: see `docs/configuration.md`
+- Terminal set-up (kitty, ssh and et, zellij, tmux, mosh): see
+  `docs/terminal-setup.md`
+- Scripting (the command API from bash, Python and anything else): see
+  `docs/scripting-guide.md`

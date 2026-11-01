@@ -1,0 +1,10 @@
+"slug":"outline-fixture"
+"slug":"hello-world"
+"slug":"whats-new"
+# Outline fixture
+
+Intro paragraph.
+
+
+## Hello World
+"command":"pane.toggle name=toc","context":"document","group":"panes","keys":"t"

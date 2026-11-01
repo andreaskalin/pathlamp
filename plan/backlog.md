@@ -283,3 +283,11 @@ From an external review (Codex, 2026-10-06).
 * **A blame document that grows as blocks arrive.** Promised by git
   1's question 5 (P82): the blame document is made from the whole
   output first.
+* **Offer several matches in the finder.** When a bare file name in a
+  document matches several files (nav 4's implicit links) or
+  `sym.definition` finds several candidates (code 2), a results
+  document opens today, since no picker existed then ("No picker
+  widget"). The file finder (search 3, tui 7, `g f`) is one now: open
+  it filled with only the matches, fuzzy filter and Enter as usual.
+  `sym.references` and search results stay lists. For Andreas to
+  decide (2026-10-31).

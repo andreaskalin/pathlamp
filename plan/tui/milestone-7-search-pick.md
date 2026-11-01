@@ -169,3 +169,5 @@ Total: 19 pts
     fail, so it needs no test until one can.
   Two findings went to finder-fixes.
 * **Demo:** waits for Andreas (`g /`, `g n`, `g f`, `g t`).
+
+* **Demo passed** (Andreas, 2026-10-31, a release build of `main`): `g /` then a word: the list shows at once and fills; Enter opens a result; `g n`/`g p` step without the list (`g p` stops at the first match, no wrap). Milestone ticked.
