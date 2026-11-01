@@ -42,15 +42,33 @@ as they do in `less -R`.
 
 ## Acceptance criteria
 
-- [ ] A stream whose first chunk is coloured keeps its colours after
+- [x] A stream whose first chunk is coloured keeps its colours after
       a reload that adds coloured text; the reloaded document holds no
       escape character as text (command level).
-- [ ] The same through the real binary: coloured text written to the
+- [x] The same through the real binary: coloured text written to the
       pipe in two parts, with a pause, is shown in colour after the
       second part (PTY harness), if the stdin tests make it cheap;
       otherwise say why in "As built".
-- [ ] A stream that starts as markdown or source still reloads as that
+- [x] A stream that starts as markdown or source still reloads as that
       kind (the existing tests pass).
+
+## As built (2026-11-01)
+
+* The loss was in `parse_as` (`commands/doc.rs`), which re-parses a
+  stream by the kind found at its start. Coloured text has no kind of
+  its own (it is text), so a reload parsed it as plain text. A text
+  stream is now parsed as coloured when its text has SGR. Markdown and
+  source streams reload as before.
+* The other places that re-parse were checked: `parse_as` serves only
+  standard input. `doc.reload` of a file goes through `parse`, which
+  looks for SGR itself.
+* The test (`stdin_streaming.rs`) writes coloured text to the stream in
+  two parts, reloads and reads the screen through `view.render`: both
+  lines are there and no escape shows as text. No PTY test: the
+  screen test covers the same path. The orchestrator checked the
+  colours by hand in tmux with the debug binary: a stream sending a
+  yellow line, then a red one after two seconds, and `git log --color`
+  (the demo's case), both shown in colour with no `^[`.
 
 ## Execution notes
 

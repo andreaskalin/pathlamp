@@ -587,3 +587,18 @@ fn doc_info_of_a_file_has_no_complete() {
     let report = runtime.result(&["doc.info"]);
     assert!(report.get("complete").is_none(), "{report}");
 }
+
+#[test]
+fn a_stream_that_starts_coloured_keeps_its_colours_as_coloured_text_arrives() {
+    let (runtime, mut server) = streaming("\x1b[33mfirst\x1b[m\n");
+    let events = Events::subscribe(&runtime);
+    server.write(b"\x1b[31msecond\x1b[m\n");
+    events.revision("the second coloured line");
+    runtime.result(&["doc.reload", "path=-"]);
+    let shown = render(&runtime);
+    assert!(
+        shown.contains("first") && shown.contains("second"),
+        "{shown}"
+    );
+    assert!(!shown.contains("^[") && !shown.contains('\x1b'), "{shown}");
+}

@@ -227,7 +227,7 @@ given two thresholds. In dependency order:
 * [x] [Start-up within budget](milestone-1-pager/startup-budget.md) — 4 pts
 * [x] [In place: no alternate screen](milestone-1-pager/alternate-screen.md) — 3 pts
 * [x] [In place: the status line goes at quit](milestone-1-pager/clear-status-on-quit.md) — 1 pt (added 2026-10-27, P77)
-* [ ] [Piped colour stays colour](milestone-1-pager/stream-keeps-colour.md) — 2 pts (from the demo, 2026-10-31)
+* [x] [Piped colour stays colour](milestone-1-pager/stream-keeps-colour.md) — 2 pts (from the demo, 2026-10-31)
 
 Total: 18 pts
 
