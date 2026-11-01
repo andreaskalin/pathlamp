@@ -26,7 +26,9 @@ accounts.
 
 * `cargo-dist` builds the release artifacts; `cargo-zigbuild` handles
   cross compilation. `cross` is treated as stale — its last release
-  was 2023-02 — so it is not used.
+  was 2023-02 — so it is not used. (Adjusted 2026-11-01: `cargo-dist`
+  runs on GitHub Actions only, so `cargo xtask release` drives
+  `cargo-zigbuild` instead; see release-builds.)
 * Targets: Linux x86_64 and aarch64, both glibc and static musl; macOS
   aarch64. This matches the platform table in `docs/architecture.md`
   ("First-class, tested in CI").
@@ -80,7 +82,8 @@ name waits for Andreas):
 * [x] [The version on the command line](milestone-2-packaging/version-flag.md) — 1 pt (Andreas, 2026-10-18)
 * [x] [Publishable workspace](milestone-2-packaging/publishable-workspace.md) — 5 pts
 * [ ] [Publishing 0.1.0](milestone-2-packaging/crate-publish.md) — 3 pts
-* [ ] [Release builds](milestone-2-packaging/release-builds.md) — 5 pts
+* [ ] [Release builds](milestone-2-packaging/release-builds.md) — 5 pts (adjusted 2026-11-01: `cargo xtask release` over `cargo-zigbuild`, ten artifacts, no `cargo-dist`)
+* [ ] [Release pipeline](milestone-2-packaging/release-pipeline.md) — 4 pts (split from release builds, 2026-11-01)
 * [ ] [Packages](milestone-2-packaging/packages.md) — 5 pts
 * [x] [Manual page and completions](milestone-2-packaging/man-and-completions.md) — 3 pts
 
@@ -91,4 +94,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 61 pts
+Total: 65 pts (61 before the release-builds split of 2026-11-01)
