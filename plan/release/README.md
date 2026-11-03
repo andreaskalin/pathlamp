@@ -59,7 +59,7 @@ Design stances:
   Demo: `git log --color | codeless`, `PAGER=codeless man ls`, and
   `codeless -F short-file.md` printing and exiting when it fits on
   one screen.
-* [ ] **Milestone 2 — Packaging** ([milestone-2-packaging.md](milestone-2-packaging.md)) — 68 pts
+* [ ] **Milestone 2 — Packaging** ([milestone-2-packaging.md](milestone-2-packaging.md)) — 69 pts
   Publishing the workspace to crates.io, release builds across every
   target platform, and distribution packages.
   Demo: `cargo install codeless`; an Arch package; a Debian package; a
