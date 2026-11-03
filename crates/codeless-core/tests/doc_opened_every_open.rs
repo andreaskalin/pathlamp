@@ -114,3 +114,22 @@ fn doc_open_still_publishes_once() {
     );
     assert_eq!(paths(&rx), [json!(base.join("src.rs"))]);
 }
+
+#[test]
+fn going_back_up_to_an_open_directory_publishes_none() {
+    let (mut session, base, rx) = opened("up");
+    call(&mut session, "dir.open", json!({"path": base}));
+    assert_eq!(paths(&rx), [json!(base)], "dir.open's own event");
+    let line = call(&mut session, "doc.text", json!({}))["text"]
+        .as_str()
+        .unwrap()
+        .lines()
+        .position(|name| name.trim_end_matches('/') == "sub")
+        .unwrap()
+        + 1;
+    call(&mut session, "nav.update", json!({"line": line}));
+    call(&mut session, "dir.enter", json!({}));
+    assert_eq!(paths(&rx), [json!(base.join("sub"))], "a new open");
+    call(&mut session, "dir.up", json!({}));
+    assert_eq!(paths(&rx), Vec::<Value>::new(), "the parent is open");
+}
