@@ -8,6 +8,7 @@
 
 mod registry;
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::OnceLock;
 
@@ -96,6 +97,7 @@ impl TreeSitterSource {
             .flat_map(|grammar| {
                 [grammar.crate_name, grammar.version]
                     .into_iter()
+                    .chain(grammar.bytes_only.then_some("bytes only"))
                     .chain(grammar.query.iter().copied())
                     .map(str::as_bytes)
             })
@@ -153,8 +155,13 @@ impl SymbolSource for TreeSitterSource {
     }
 
     fn symbols(&self, path: &str, language: &str, text: &str) -> Option<Vec<Found>> {
-        let config = self.config(registry::find(language, path)?)?;
-        tags(config, text)
+        let grammar = registry::find(language, path)?;
+        let config = self.config(grammar)?;
+        if GRAMMARS[grammar].bytes_only {
+            tags(config, text, &within_a_byte(text))
+        } else {
+            tags(config, text, text)
+        }
     }
 
     fn which(&self, language: &str) -> Option<SourceName> {
@@ -178,11 +185,14 @@ fn outside_the_vocabulary(config: &TagsConfiguration) -> Option<String> {
     })
 }
 
-/// The symbols of `text` by `config`, in source order; `None` where
-/// the parser cannot be given the grammar.
-fn tags(config: &TagsConfiguration, text: &str) -> Option<Vec<Found>> {
+/// The symbols of `text` by `config`, in source order, the parser
+/// given `parsed`, `text` or a text of its length and lines; `None`
+/// where the parser cannot be given the grammar.
+fn tags(config: &TagsConfiguration, text: &str, parsed: &str) -> Option<Vec<Found>> {
     let mut context = TagsContext::new();
-    let (tags, _) = context.generate_tags(config, text.as_bytes(), None).ok()?;
+    let (tags, _) = context
+        .generate_tags(config, parsed.as_bytes(), None)
+        .ok()?;
     let mut found: Vec<Found> = tags
         .filter_map(Result::ok)
         .filter_map(|tag| {
@@ -226,6 +236,30 @@ fn tags(config: &TagsConfiguration, text: &str) -> Option<Vec<Found>> {
     found.sort_by_key(|found| found.range.start);
     methods(&mut found);
     Some(found)
+}
+
+/// `text` with each code point above U+00FF as as many DEL bytes as
+/// it has, for a grammar whose scanner reads code points with C's
+/// `<ctype.h>`: `isdigit` and the others are defined for a byte, and
+/// glibc's look a code point up past the end of a table. DEL is read
+/// by such a grammar as it reads a code point above U+00FF: a word
+/// character to its lexer (all from `~` on are), and to `iswalpha`,
+/// `iswspace` and the others in the C locale none of their classes.
+/// The ranges stay the text's, and one inside a code point is no
+/// symbol.
+fn within_a_byte(text: &str) -> Cow<'_, str> {
+    if text.chars().all(|c| u32::from(c) <= 0xFF) {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if u32::from(c) <= 0xFF {
+            out.push(c);
+        } else {
+            out.extend(std::iter::repeat_n('\x7f', c.len_utf8()));
+        }
+    }
+    Cow::Owned(out)
 }
 
 /// The capture of a definition named by its text from its start to
@@ -340,7 +374,8 @@ mod tests {
             "",
         )
         .unwrap();
-        assert_eq!(tags(&config, "fn skipped() {}\n"), Some(Vec::new()));
+        let text = "fn skipped() {}\n";
+        assert_eq!(tags(&config, text, text), Some(Vec::new()));
     }
 
     fn found(kind: SymbolKind, role: SymbolRole, extent: Range<usize>) -> Found {
