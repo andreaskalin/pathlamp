@@ -43,12 +43,12 @@ so that a hook sees what I read.
 
 ## Acceptance criteria
 
-- [ ] `nav.goto` to a file not open, `dir.enter` on a file entry and
+- [x] `nav.goto` to a file not open, `dir.enter` on a file entry and
       `nav.follow` of a link to a local file each publish one
       `doc.opened` with the file's path; command level, through
       `dispatch`.
-- [ ] Moving to a document that is already open publishes none.
-- [ ] Black box: a viewer with a `doc.opened` hook runs it for a file
+- [x] Moving to a document that is already open publishes none.
+- [x] Black box: a viewer with a `doc.opened` hook runs it for a file
       opened from the directory pane (`-`, then `enter`), as the
       existing `viewer_hooks.rs` tests start it.
 
@@ -60,3 +60,29 @@ so that a hook sees what I read.
 * **Depends on:** none; after doc-text-results-id (both edit
   `commands/doc.rs`).
 * **Model:** sonnet.
+
+## As built
+
+* `doc.opened` comes from one place: `Open::insert` records each file
+  or directory that enters the open set (`Open::take_entered`), and the
+  session publishes them after every command, key and job follow-up,
+  before the hooks run (`commands::publish_entered` in `session.rs`; a
+  hook's own follow-up publishes inside `hooks::attributed`, so the
+  event is caused by that hook). `doc.open` and `dir.open` publish
+  their own, as before, and take theirs. So every command that opens a
+  document publishes it: `nav.goto`, `nav.follow`, `dir.enter`, the
+  finders, results lists, bookmarks, and going back to a document that
+  was closed. Standard input, results and help are not entries.
+* A directory listed afresh while it is open (`dir.up` to an open
+  parent, `dir.open` again) is no new open: added by the orchestrator
+  in review, with its own red commit.
+* `doc.closed`: only `doc.close` takes a document out of the open set,
+  and it publishes; no gap of the same kind.
+* The viewer subscribes to `user.finished` before the first open
+  (`Viewing::open`), so the first file's hook outcome reaches the
+  status line.
+* Verified by the orchestrator: `cargo xtask ci` green (one run hit a
+  SIGSEGV in `codeless-index`'s tree-sitter tests, code this story
+  does not touch; reproduced on main's code, 1 in 64 runs: story
+  release 2 tree-sitter-segfault), red 3 of 3, `cargo xtask stress`
+  10 of 10.

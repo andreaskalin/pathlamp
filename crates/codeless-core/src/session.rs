@@ -92,6 +92,7 @@ impl Session {
     pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {
         let result = self.registry.dispatch(method, params);
         jobs::follow_up(&mut self.registry);
+        commands::publish_entered(&mut self.registry);
         commands::run_hooks(&mut self.registry);
         commands::grow(&mut self.registry);
         self.sync_watch();
@@ -129,6 +130,7 @@ impl Session {
     /// [`key_timeout`]: Session::key_timeout
     pub fn feed_key(&mut self, key: Key) -> KeyFeed {
         let fed = commands::feed_key(&mut self.registry, key);
+        commands::publish_entered(&mut self.registry);
         commands::run_hooks(&mut self.registry);
         self.sync_watch();
         fed
@@ -138,6 +140,7 @@ impl Session {
     /// the pending binding, if the pending sequence is one.
     pub fn key_timeout(&mut self) -> Vec<Ran> {
         let ran = commands::key_timeout(&mut self.registry);
+        commands::publish_entered(&mut self.registry);
         commands::run_hooks(&mut self.registry);
         self.sync_watch();
         ran
@@ -284,6 +287,7 @@ impl Session {
     pub fn collect_jobs(&mut self) {
         self.jobs().collect();
         let followed = jobs::follow_up(&mut self.registry);
+        commands::publish_entered(&mut self.registry);
         commands::run_hooks(&mut self.registry);
         commands::grow(&mut self.registry);
         if followed {
@@ -305,6 +309,7 @@ impl Session {
                 break outcome;
             }
         };
+        commands::publish_entered(&mut self.registry);
         commands::run_hooks(&mut self.registry);
         commands::grow(&mut self.registry);
         self.sync_watch();

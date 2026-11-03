@@ -270,7 +270,7 @@ Each story carries its own section. What applies to the milestone:
 * [x] [The first file's hook has the socket](milestone-1-external-commands/first-hook-socket.md) — 2 pts (from the demo, 2026-10-29)
 * [x] [The socket for every program](milestone-1-external-commands/socket-for-every-program.md) — 2 pts (from the backlog, 2026-10-30)
 * [x] [Foreground tests take turns](milestone-1-external-commands/foreground-test-race.md) — 1 pt (2026-10-30)
-* [ ] [A `doc.opened` hook runs however the file was opened](milestone-1-external-commands/hook-on-every-open.md) — 2 pts (from the demo, 2026-10-31)
+* [x] [A `doc.opened` hook runs however the file was opened](milestone-1-external-commands/hook-on-every-open.md) — 2 pts (from the demo, 2026-10-31)
 * [x] [A missing program is reported, never silent](milestone-1-external-commands/missing-program-warning.md) — 2 pts (from the demo, 2026-10-31; Andreas)
 
 Total: 40 pts

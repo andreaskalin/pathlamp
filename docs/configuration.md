@@ -1341,7 +1341,11 @@ The hook is kept, and runs once its program is there.
 
 The environment is the session's state when the event is handled,
 which is in the same turn as it was published: for `doc.opened`,
-`CODELESS_FILE` is the file just opened.
+`CODELESS_FILE` is the file just opened. `doc.opened` comes for every
+open, however the document got there: `doc.open`, the directory pane,
+a link, the file finder, a results list, `nav.goto`, and going back to
+a document that was closed. Moving to a document that is open already
+is no open and publishes nothing.
 
 The events published today are `doc.opened`, `doc.closed`,
 `doc.reloaded`, `doc.progressed` and `doc.finished` (highlighting and

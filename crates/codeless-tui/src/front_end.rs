@@ -282,6 +282,9 @@ pub trait Viewing {
 impl Viewing for EventLoop {
     fn open(&mut self, path: &str, glyphs: Glyphs) -> Result<(), Error> {
         let session = self.session_mut();
+        // Before the first open, so what that file's `doc.opened` hook
+        // comes to reaches the status line too.
+        crate::user_output::subscribe(session);
         session.dispatch("doc.open", json!({ "path": path }))?;
         view_of(session).glyphs = glyphs;
         view::follow_config(session);
@@ -293,7 +296,6 @@ impl Viewing for EventLoop {
         crate::implicit::subscribe(self.session_mut());
         crate::reload::subscribe(self.session_mut());
         crate::reload::unwatched(self.session_mut());
-        crate::user_output::subscribe(self.session_mut());
         crate::implicit::refresh(self.session_mut());
         let coloured = self.front_end().coloured();
         crate::tokens::refresh(self.session_mut(), coloured);
