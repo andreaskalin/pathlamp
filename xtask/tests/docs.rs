@@ -158,7 +158,7 @@ fn check_fails_when_a_file_is_missing() {
 }
 
 #[test]
-fn the_files_have_no_absolute_path_and_no_user_command() {
+fn the_files_have_no_absolute_path_and_no_declared_user_command() {
     let scratch = Scratch::new("clean");
     assert!(scratch.xtask(&[]).status.success());
     for name in ["commands.md", "keys.md"] {
@@ -166,7 +166,13 @@ fn the_files_have_no_absolute_path_and_no_user_command() {
         assert!(!text.contains(scratch.0.to_str().unwrap()), "{name}");
         assert!(!text.contains(workspace().to_str().unwrap()), "{name}");
         assert!(!text.contains("/home/"), "{name}");
-        assert!(!text.contains("### `user."), "{name}: a user command");
+        // The shipped `user.*` commands are listed; a reader's own are not.
+        for heading in text.lines().filter(|l| l.starts_with("### `user.")) {
+            assert!(
+                ["### `user.open_editor`", "### `user.open_with`"].contains(&heading),
+                "{name}: a user command: {heading}"
+            );
+        }
     }
 }
 
