@@ -53,13 +53,13 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — Pager integration** ([milestone-1-pager.md](milestone-1-pager.md)) — 16 pts
+* [x] **Milestone 1 — Pager integration** ([milestone-1-pager.md](milestone-1-pager.md)) — 18 pts
   `-F`, `-X`, `-R` and the less-style command-line conventions, with a
   start-up budget enforced in CI.
   Demo: `git log --color | codeless`, `PAGER=codeless man ls`, and
   `codeless -F short-file.md` printing and exiting when it fits on
   one screen.
-* [ ] **Milestone 2 — Packaging** ([milestone-2-packaging.md](milestone-2-packaging.md)) — 61 pts
+* [ ] **Milestone 2 — Packaging** ([milestone-2-packaging.md](milestone-2-packaging.md)) — 65 pts
   Publishing the workspace to crates.io, release builds across every
   target platform, and distribution packages.
   Demo: `cargo install codeless`; an Arch package; a Debian package; a
@@ -70,4 +70,4 @@ Design stances:
   Demo: the terminal set-up guide, followed on a fresh zellij
   configuration, gives working clipboard and colours.
 
-Total: 98 pts across 3 milestones.
+Total: 104 pts across 3 milestones.

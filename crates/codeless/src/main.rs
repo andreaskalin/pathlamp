@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 
 mod clip_commands;
 mod ctl;
+mod generate;
 mod opening;
 mod render;
 mod request;
@@ -96,6 +97,9 @@ struct Cli {
     /// No alternate screen, the last screen stays (`term.alternate_screen`)
     #[arg(short = 'X', global = true)]
     no_alternate_screen: bool,
+    /// Print the licences of everything codeless bundles, and exit.
+    #[arg(long)]
+    acknowledgements: bool,
     /// Open no control socket.
     #[arg(long)]
     no_socket: bool,
@@ -103,6 +107,10 @@ struct Cli {
     /// choose the session a `ctl` command talks to, use `ctl --session NAME`.
     #[arg(long, value_name = "NAME", conflicts_with = "no_socket")]
     session: Option<String>,
+    /// `list`, or the kind of one manual page or completion script to
+    /// print; used by `cargo xtask docs`, not part of the interface.
+    #[arg(long, hide = true, value_name = "KIND")]
+    generate: Option<String>,
     #[command(subcommand)]
     mode: Option<Mode>,
     /// View FILE, or a directory as a listing, opened at a place:
@@ -322,6 +330,24 @@ fn refuse_viewer_options_before(matches: &clap::ArgMatches) -> Result<(), clap::
     Err(command.error(clap::error::ErrorKind::ArgumentConflict, message))
 }
 
+/// The hidden `--generate KIND`: `list`, or one generated file on
+/// standard output; an unknown KIND is a usage error.
+fn generate_file(kind: &str) -> ExitCode {
+    let command = Cli::command();
+    let text = if kind == "list" {
+        let mut list = generate::kinds(&command).join("\n").into_bytes();
+        list.push(b'\n');
+        Some(list)
+    } else {
+        generate::render(&command, kind)
+    };
+    let Some(text) = text else {
+        eprintln!("codeless: unknown --generate kind `{kind}`");
+        return ExitCode::from(USAGE_ERROR as u8);
+    };
+    exit_code(io::stdout().write_all(&text).map(|()| 0))
+}
+
 fn main() -> ExitCode {
     #[cfg(debug_assertions)]
     if let Some(code) = debug_hooks::run() {
@@ -360,11 +386,19 @@ fn main() -> ExitCode {
         raw_control,
         quit_if_one_screen,
         no_alternate_screen,
+        acknowledgements,
         no_socket,
         session,
+        generate,
         mode,
         file,
     } = cli;
+    if let Some(kind) = generate {
+        return generate_file(&kind);
+    }
+    if acknowledgements {
+        return exit_code(print_acknowledgements().map(|()| 0));
+    }
     set.extend(keys.map(KeysProfile::assignment));
     set.extend(mouse.map(MouseWhen::assignment));
     let letters = [
@@ -707,6 +741,22 @@ fn batch() -> io::Result<i32> {
             stdout.flush()?;
         }
     }
+}
+
+/// What `--acknowledgements` prints: codeless's licence, the crates'
+/// notices (generated into `acknowledgements.md` by `cargo xtask
+/// third-party`), then the licences of the syntax definitions from
+/// two-face's own listing.
+fn print_acknowledgements() -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    write_text(&mut stdout, include_str!("../acknowledgements.md"))?;
+    write_text(
+        &mut stdout,
+        &format!(
+            "\n## Syntax definitions\n\n{}",
+            codeless_highlight::syntax_acknowledgements()
+        ),
+    )
 }
 
 fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {

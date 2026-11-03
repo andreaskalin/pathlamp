@@ -1,0 +1,435 @@
+# codeless user guide
+
+codeless is not an editor. It never writes to a file it shows: you read
+with it, and when you want to change something you hand the file to
+another program (see "Editing" below). So you can open any file, in any
+state, and nothing in it can be damaged.
+
+This guide takes you from a built codeless to finding your way around a
+project. It is for a reader who has never used the program. Words that
+may be new are explained once, in "Words used" at the end. For the
+details of every option, see [the configuration reference](configuration.md).
+
+## Getting it
+
+Build it from the source with Rust 1.88 or newer:
+
+```bash
+cargo build --release
+```
+
+The program is then `target/release/codeless`. To put it on your `PATH`,
+install it from a checkout:
+
+```bash
+cargo install --path crates/codeless
+```
+
+The README says more about the build, including the build without
+tree-sitter. Other ways to install it are not written yet.
+
+## Opening things
+
+```bash
+codeless README.md              # a file
+codeless src/                   # a directory, shown as a list of its entries
+codeless a.md b.md c.md         # several files: the first is shown
+codeless +120 main.rs           # a file, at line 120
+codeless +/TODO main.rs         # a file, at the first match of TODO
+codeless main.rs:120            # a file, at line 120
+git log | codeless              # standard input
+```
+
+With several files, the list of them is the document behind the first
+one: `H` shows it, `tab` goes to a name and `enter` opens that file.
+`+G` opens a file at its last line. A file name that starts with a plus
+is written `./+name`. A document that comes from standard input cannot
+be reloaded.
+
+When the output is not a terminal, for example in a pipe, codeless
+prints the file as text and exits, like `cat`: `codeless README.md | head`
+works.
+
+## Moving and searching
+
+This is the vi profile, the default. Quit with `q`. Every table in this
+guide has three columns: the key, what it does, and the command the key
+runs.
+
+<!-- keys: document -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `j` | one line down | `view.scroll unit=line` |
+| `k` | one line up | `view.scroll unit=line count=-1` |
+| `space` | one page down | `view.scroll unit=page` |
+| `b` | one page up | `view.scroll unit=page count=-1` |
+| `d` | half a page down | `view.scroll unit=half_page` |
+| `u` | half a page up | `view.scroll unit=half_page count=-1` |
+| `g g` | the top | `view.goto target=line value=1` |
+| `G` | the last line (or line N, with a count) | `view.goto target=line` |
+| `] ]` | the next heading | `view.goto target=heading direction=next` |
+| `[ [` | the previous heading | `view.goto target=heading direction=prev` |
+| `}` | the next block | `view.goto target=block direction=next` |
+| `{` | the previous block | `view.goto target=block direction=prev` |
+| `/` | search forward | `prompt.open kind=search direction=forward` |
+| `?` | search backward | `prompt.open kind=search direction=backward` |
+| `n` | the next match | `search.next` |
+| `N` | the previous match | `search.prev` |
+| `esc` | clear the highlighted matches | `search.clear` |
+| `:` | type a command | `prompt.open kind=command` |
+| `q` | quit | `session.close` |
+
+A number before a key is a count: `5 j` goes five lines down. A search
+takes a regular expression. These are only the first keys you need. The
+whole list is in the [key sheet](keys.md), and `f1` shows it inside the
+program.
+
+## Keys are commands
+
+Every key runs a command, and the third column of the table shows which.
+The same command works from the `:` prompt, from a shell with `codeless
+run`, and from a script. That is the one idea of the program. For
+example, ask which key opens the table of contents:
+
+```bash
+# examples/scripts/user-guide.sh
+codeless run keys.effective context=document | grep -o '"command":"pane.toggle name=toc"[^}]*"keys":"[^"]*"'
+"command":"pane.toggle name=toc","context":"document","group":"panes","keys":"t"
+```
+
+Or read the headings of a file, with no viewer at all:
+
+```bash
+# examples/scripts/user-guide.sh
+codeless run doc.outline path=fixtures/markdown/outline.md | grep -o '"slug":"[^"]*"' | head -n 3
+"slug":"outline-fixture"
+"slug":"hello-world"
+"slug":"whats-new"
+```
+
+And `codeless render` prints a file as the viewer would draw it:
+
+```bash
+# examples/scripts/user-guide.sh
+codeless render --width 40 fixtures/markdown/outline.md | head -n 6
+# Outline fixture
+
+Intro paragraph.
+
+
+## Hello World
+```
+
+How to use commands from your own programs is in [the scripting
+guide](scripting-guide.md). The commands are listed in [the command
+reference](commands.md), and [the command API](command-api.md) explains
+how they are built.
+
+## Following links and coming back
+
+In a markdown document, links are followed with the keys below. A link
+to another file opens it. A link to a place in the same file goes there.
+A link to a web address is not opened: it is copied, or handed to a
+program of your choice, as `docs/configuration.md` describes under
+"External links". Following a link, going to a heading, to a search
+result or to a definition is a jump, and every jump is remembered in the
+history.
+
+<!-- keys: document -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `tab` | the next link | `view.goto target=link direction=next` |
+| `F` | the previous link | `view.goto target=link direction=prev` |
+| `enter` | follow the link | `view.follow` |
+| `H` | back | `nav.back` |
+| `L` | forward | `nav.forward` |
+| `f` | label every link on the screen with a short key, to jump to one | `hints.show` |
+
+`H` goes back through the history as far as you like, and `L` comes
+forward again. The history is also a list you can look at (see "The
+panes").
+
+## Marks and bookmarks
+
+A mark is a place in a file with a one-letter name. A bookmark is a name
+for a file or a directory of the project, and it is kept for next time.
+Neither has a key in the vi profile, because letters are needed for
+motions. Use the `:` prompt (type the command, then `enter`):
+
+```bash
+mark.set name=a                     # a mark here
+mark.jump name=a                    # back to it, as a jump
+bookmark.set name=docs path=docs    # a bookmark
+bookmark.jump name=docs
+```
+
+A lower-case mark belongs to the file it is set in. An upper-case mark
+works across files. The less profile does have keys: `m a` sets the mark
+and `' a` jumps to it. Bookmarks are listed with `bookmark.list`, and
+how and where they are kept is in `docs/configuration.md`.
+
+## The panes
+
+A pane is a part of the screen beside the document. There are three:
+the table of contents, the directory and the history. Each has a key to
+open it and the same key to close it. `w` moves the focus between the
+document and the pane, and `esc` in a pane gives the focus back to the
+document.
+
+<!-- keys: document -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `t` | open or close the table of contents | `pane.toggle name=toc` |
+| `T` | open the table of contents, and keep the focus on the document | `pane.open name=toc focus=false` |
+| `-` | open or close the directory | `pane.toggle name=dir` |
+| `g h` | open or close the history | `pane.toggle name=history` |
+| `w` | move the focus to the next pane, or back to the document | `pane.focus direction=next` |
+
+In the table of contents, the keys move and open the headings. The
+table of contents also follows where you read, and for a source file it
+lists the definitions.
+
+<!-- keys: toc -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `l` | open the heading's sub-headings | `toc.expand` |
+| `h` | close the heading's sub-headings | `toc.collapse` |
+| `f` | filter the headings by what you type | `prompt.open kind=filter` |
+| `enter` | go back to the document | `pane.focus name=document` |
+| `esc` | go back to the document | `pane.focus name=document` |
+
+The directory pane lists the directory of the file you read.
+
+<!-- keys: dir -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `enter` | open the entry (a directory is entered) | `dir.enter` |
+| `h` | go up to the parent directory | `dir.up` |
+| `esc` | go back to the document | `pane.focus name=document` |
+
+The history pane, like every list of results, moves with `j` and `k`
+and opens the selected entry with `enter`.
+
+<!-- keys: results -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `j` | the next entry | `pane.move direction=next` |
+| `k` | the previous entry | `pane.move direction=prev` |
+| `enter` | open the selected entry | `pane.pick` |
+| `esc` | go back to the document | `pane.focus name=document` |
+
+`q` quits from everywhere, also from a pane.
+
+## Finding things in the project
+
+<!-- keys: document -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `g /` | search the text of every file of the project | `prompt.open kind=project` |
+| `g n` | open the next result without going back to the list | `view.goto target=result direction=next` |
+| `g p` | open the previous result | `view.goto target=result direction=prev` |
+| `g f` | find a file by a few letters of its name | `prompt.open kind=files` |
+| `g t` | find a heading of this document, or a definition of this file | `prompt.open kind=headings` |
+
+The project search lists its results as a document of its own: one line
+for each match, each a link. Move with `j` and `k`, open with `enter`,
+and `H` comes back to the list. The two finders show a list as you type.
+`up` and `down` move in it, `enter` goes to the choice (and `H` comes
+back to where you were) and `esc` leaves things as they were.
+
+## Help
+
+`f1`, or `g ?`, opens the help. The first screen is a key sheet for the
+place you opened it from. Page down for the reference of every key and
+every command. Press `q` to leave it.
+
+<!-- keys: help -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `f1` | leave the help | `nav.back` |
+| `g ?` | leave the help | `nav.back` |
+| `q` | leave the help | `nav.back` |
+
+The help is a document like any other: it scrolls, and `/` searches it.
+
+## Symbols
+
+In a source file, `g d` goes to where the name under the cursor is
+defined, and `g r` lists where it is used.
+
+<!-- keys: document -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `g d` | go to the definition | `sym.definition` |
+| `g r` | list the uses | `sym.references` |
+
+The name is the one under the cursor mode (see "Copying"): press `v`,
+move onto the name with `w` or `f`, and press `g d`. If the name has
+several definitions, they are listed, the ones in your file first. Move
+to one with `tab`, open it with `enter`, and `H` goes back.
+
+How well this works depends on the language. The default build reads
+the symbols of ten languages with a grammar, through tree-sitter: Bash,
+C, C++, Go, Java, JavaScript, Python, Rust, TOML and TypeScript. That
+gives the outline its nesting, and definitions are found by what the
+grammar says they are. Every other language that has a rule file (the
+scope tier) is read by the highlighter's scopes: the outline and the
+definitions are good for most of them, but without nesting. A file in a
+language with neither has no definitions to find. References are found
+by the name alone, with no check of scope or type, so a common name lists
+the uses of every definition that has it. The first time, the project is
+indexed in the background, and the status line says so. codeless built
+without tree-sitter uses the scope tier for all of them. The details
+are in `docs/configuration.md`, under "Symbols in prose", "Rule files",
+"Going to a definition" and "Finding references".
+
+## When a file changes
+
+codeless watches the files you have open. When one changes on disk, for
+example because an agent is writing it, the document is read again,
+once the changes have settled (a tenth of a second). You stay at the
+same place: the position, the history and the marks are found again by
+their text, so you do not lose your place if lines are added above.
+The status line says `reloaded`. A file that is deleted stays on the
+screen as it was. A document from standard input cannot be reloaded.
+
+## Copying
+
+Copying has two steps: choose the text, then copy it. `v` starts the
+cursor mode: one character is highlighted, and the keys of the table
+below move it. Move it with `h`, `l`, `j`, `k`, `w`, `b` and so on, press
+`v` again to start a selection, and press `y` to copy it.
+
+<!-- keys: cursor -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `y` | copy the selection, and leave the cursor mode | `sel.yank target=selection` |
+| `esc` | leave the cursor mode, and copy nothing | `view.column enabled=false` |
+
+<!-- keys: document -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `v` | start the cursor mode | `view.column enabled=true` |
+| `V` | select whole lines | `sel.start mode=line` |
+| `Y` | copy the cursor line | `sel.yank target=line` |
+| `g y` | copy the place, as `file:line` | `sel.yank target=location` |
+
+Where the copy goes is chosen for you: codeless looks at where it runs
+(on your own machine, over `ssh`, inside `tmux` or `zellij`) and picks a
+way that works there. For the cases where it cannot know, see [the
+terminal set-up guide](terminal-setup.md).
+
+## The status line
+
+The last row of the screen is the status line. From the left it shows the
+path of the file, a word for the state (`mouse` when the mouse works,
+`mouse off` after you pressed `M`, `no mouse` when this terminal cannot
+report it, `cursor`, `select` or `lines` in the cursor mode), the line
+you are on of how many, and how far down the file you are in percent. A
+short message appears there for a moment after something happens:
+`reloaded`, `indexing…`, how much was copied. The next key clears it.
+On a narrow terminal the state goes first.
+
+## Other key profiles
+
+The keys in this guide are the vi profile. There are two more: `emacs`
+and `less`, which keeps the keys of the `less` program. Choose one for a
+single run with `--keys`, or for good in your configuration file:
+
+```bash
+codeless --keys less README.md
+```
+
+```toml
+[keys]
+profile = "emacs"
+```
+
+The keys that differ most are the project search and the finders, which
+the less profile reaches with `esc` first, because `g` is `less`'s own
+key: `esc /` for `g /`, `esc f` for `g f` and `esc t` for `g t`. In the
+less profile `f` is a page forward, and `m a` and `' a` set and jump to
+a mark. In the emacs profile, `ctrl-n` and `ctrl-p` are aliases of the
+vi motions, and `D` and `R` are the definition and the references.
+The full tables of the three profiles are in the [key sheet](keys.md).
+Inside the program, `f1` shows the same sheet for your profile.
+
+A key profile is not a configuration profile: `--profile emacs` does not
+choose the emacs keys. Under "Profile" in "Words used" the two are told
+apart.
+
+## Editing
+
+codeless does not edit. It hands the file to a program that does, and
+that is a user command in `foreground` mode: codeless gives the terminal
+to the program, waits until it ends, and then takes the screen back. The
+live reload (see "When a file changes") shows what you changed. Write a
+small script, say `~/.config/codeless/bin/edit.sh`, and make it
+executable:
+
+```bash
+#!/bin/sh
+exec "${EDITOR:-vi}" "+$CODELESS_LINE" "$CODELESS_FILE"
+```
+
+Declare it in your configuration file, and bind it to a key you choose:
+
+```toml
+[commands.edit]
+run  = "~/.config/codeless/bin/edit.sh"
+mode = "foreground"
+
+[keys.document]
+"e" = "user.edit"
+```
+
+`CODELESS_FILE` and `CODELESS_LINE` tell the program which file and
+which line you were at. The program runs with your own authority, so
+declare only programs you trust. The fields of a user command, and the
+other variables, are in `docs/configuration.md` under "User commands".
+A key for editing that is built in is planned and does not exist yet.
+
+## Words used
+
+Each word is explained once, here. Words that only matter to people who
+work on codeless itself are not in this list; they are in the other
+documents of the `docs/` directory.
+
+- **Command**: one thing the program does, with a name such as
+  `pane.toggle` and sometimes parameters, such as `name=toc`. Every key,
+  every item you type at the `:` prompt and every call from a script is a
+  command. A command string is the name and its parameters on one line.
+- **Key context**: the place a key is read in. The same key can do
+  different things in the document, in the table of contents (`toc`), in
+  the directory pane (`dir`), in a list of results (`results`), in a
+  prompt, in the help and in the cursor mode. A context that has no
+  binding for a key lets the document's binding work.
+- **Document**: what the viewer shows: a file, a directory listing, a
+  list of results, the help or standard input.
+- **Results document**: a document of one line per entry, each line a
+  link. A project search, a list of definitions and the history pane are
+  results documents.
+- **Pane**: a part of the screen beside the document that shows a list:
+  the table of contents, the directory or the history.
+- **Mark**: a place in a file with a one-letter name, that you can jump
+  back to.
+- **Bookmark**: a name for a directory or a file of a project. It is
+  kept between sessions, one set for each project.
+- **History**: the list of the places you have jumped from. `H` goes back
+  in it and `L` forward.
+- **Hook**: a program of your own that codeless starts when an event
+  happens, for example when a document is opened.
+- **User command**: a program of your own that you give a name in the
+  configuration file, so that it is a command like the built-in ones.
+- **Job**: work that runs in the background and reports when it is done,
+  so that the viewer never freezes. A project search and the symbol index
+  are jobs.
+- **Watcher**: the part of codeless that notices that an open file has
+  changed on disk and reads it again. This is the live reload.
+- **Status line**: the last row of the screen, with the path, the state,
+  the position and short messages.
+- **Profile**: the word means two things. A key profile is a set of keys:
+  `vi`, `emacs` or `less`, chosen with `--keys` or `keys.profile`. A
+  configuration profile is a file of options that you layer over your
+  base file, chosen with `--profile`. They are not the same: `--profile
+  emacs` does not choose the emacs keys.

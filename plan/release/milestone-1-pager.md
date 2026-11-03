@@ -227,8 +227,9 @@ given two thresholds. In dependency order:
 * [x] [Start-up within budget](milestone-1-pager/startup-budget.md) — 4 pts
 * [x] [In place: no alternate screen](milestone-1-pager/alternate-screen.md) — 3 pts
 * [x] [In place: the status line goes at quit](milestone-1-pager/clear-status-on-quit.md) — 1 pt (added 2026-10-27, P77)
+* [x] [Piped colour stays colour](milestone-1-pager/stream-keeps-colour.md) — 2 pts (from the demo, 2026-10-31)
 
-Total: 16 pts
+Total: 18 pts
 
 ## Milestone end
 
@@ -240,3 +241,11 @@ Total: 16 pts
   them). No gap.
 * **Demo:** waits for Andreas (the three lines above, plus `codeless
   -X` leaving its last screen).
+
+* **Demo (Andreas, 2026-10-31, kitty → zellij → bash, a release build
+  of `main`):** `codeless -F` on a short file printed it (heading in
+  colour) and exited; `codeless -X` left the last screen without the
+  status line, as `less` does. `git log --color | codeless` and
+  `PAGER=codeless man ls` showed their colours for a moment, then the
+  escapes as text: story stream-keeps-colour. The milestone is ticked
+  after it.

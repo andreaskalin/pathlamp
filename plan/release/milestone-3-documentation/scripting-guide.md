@@ -67,29 +67,29 @@ two honest. It starts after that story is merged.
 
 ## Acceptance criteria
 
-- [ ] `docs/scripting-guide.md` exists, is linked from `README.md`
+- [x] `docs/scripting-guide.md` exists, is linked from `README.md`
       and the user guide, links to `docs/commands.md`, and lists no
       command by hand (a test asserts the guide has no table whose
       header is `Command`).
-- [ ] Every script the guide shows is one of `examples/scripts/*.sh`
+- [x] Every script the guide shows is one of `examples/scripts/*.sh`
       and passes under `cargo xtask scripts`; a test asserts every
       command line in the guide's `# examples/scripts/NAME.sh` blocks
       is in that script and every output line shown is in
       `NAME.expected`.
-- [ ] The guide's `--batch` example is `batch.sh`: one JSON-RPC
+- [x] The guide's `--batch` example is `batch.sh`: one JSON-RPC
       response per request line, an unknown command answered with an
       error response and not a failure of the batch (its expected
       file shows all three).
-- [ ] The guide's events example is `events-stream.sh`: a
+- [x] The guide's events example is `events-stream.sh`: a
       subscription with `--stream` on one connection, `doc.open` on a
       second, and the `doc.opened` notification read with a timeout.
-- [ ] A test asserts that every `namespace.verb` token in the guide's
+- [x] A test asserts that every `namespace.verb` token in the guide's
       prose and code is either a command `docs/commands.md` lists or
       an event name of `docs/command-api.md`'s list (`doc.opened`,
       `doc.reloaded`, `nav.moved`, `search.progressed`,
       `search.finished`, `sel.changed`, `job.finished`,
       `session.closing`, `sym.upgraded`).
-- [ ] The "Words used" section defines every term listed in the
+- [x] The "Words used" section defines every term listed in the
       refinement (a test checks each term is a bold entry there).
 
 ## Execution notes
@@ -102,3 +102,25 @@ two honest. It starts after that story is merged.
 * **Model:** sonnet.
 * **Points:** 3.
 * **Split roles:** no.
+
+## As built
+
+* `docs/scripting-guide.md`, linked from `README.md`: "Words used"
+  (command, namespace, dispatcher, session, socket, `run`, `ctl`,
+  layer, stability, job, job handle, frame, why a long command is a
+  job, event, subscription, `seq`, user command, hook), the three
+  layers, `run` and `ctl` (`render.sh`), arguments, output and exit
+  status (`open-count.sh`), a server of your own (`lib/common.sh`),
+  `--batch` (`batch.sh`), events (`events-stream.sh`), jobs
+  (`search-tree.sh`), the screen as text, sessions, user commands and
+  hooks (a paragraph linking `configuration.md`), and Python (prose
+  only, unchecked).
+* No `jobs.sh`: a running job's state races the worker, so its output
+  is not stable; `job.status` and `job.wait` are shown in prose
+  (release 3 question 5).
+* `crates/codeless/tests/scripting_guide.rs` (7 tests): each
+  `# examples/scripts/NAME.sh` and `.expected` block matches its file
+  (an output block may leave lines out); every command token in the
+  prose is in `docs/commands.md`, the fixed events or the error kinds
+  (fenced `python` blocks skipped); the "Words used" terms.
+* Verified by the orchestrator: `cargo xtask ci` green, red 1 of 1.

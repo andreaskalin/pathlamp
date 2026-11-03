@@ -32,7 +32,9 @@ tree-sitter-typescript = { workspace = true, optional = true }
 
 [features]
 # The tree-sitter symbol source: ten grammars of generated C, compiled
-# by `cc`. Off by default, so the default build has no C (D7).
+# by `cc`. Off by default in this library, so a user of the crate opts
+# in and needs no C compiler otherwise; the binary crate `codeless`
+# enables it by default (D7).
 tree-sitter = [
     "dep:tree-sitter",
     "dep:tree-sitter-language",

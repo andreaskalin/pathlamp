@@ -151,3 +151,5 @@ tree-search):
 * [x] [Search within budget](milestone-2-project-search/search-budget.md) — 5 pts
 
 Total: 24 pts
+
+* **Demo passed** (Andreas, 2026-10-31, a release build of `main`): `search.tree` in a subtree (71 files with `fn main` under `crates/`), by type (rust and markdown: 7 files, not capped) and over the visited files (`docs/architecture.md`, `README.md`). Milestone ticked.

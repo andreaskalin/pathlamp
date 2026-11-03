@@ -39,18 +39,18 @@ stay correct as flags change.
 
 ## Acceptance criteria
 
-- [ ] A generated man page for `codeless` lists every flag currently
+- [x] A generated man page for `codeless` lists every flag currently
       defined in the binary's argument parser, cross-checked by a test
       that walks the parser's own flag list.
-- [ ] A generated bash completion script offers `-F`, `-X`, `-R` and
+- [x] A generated bash completion script offers `-F`, `-X`, `-R` and
       the subcommands (`serve`, `run`, `ctl`, `render`) as completions
       when sourced in a test shell.
-- [ ] A generated zsh completion script is produced and loads without
+- [x] A generated zsh completion script is produced and loads without
       error in a test zsh invocation.
-- [ ] A CI check regenerates the man page and completions and fails
+- [x] A CI check regenerates the man page and completions and fails
       the build if the regenerated output differs from what is
       committed, catching drift after a flag is added or renamed.
-- [ ] `man codeless` (pointed at the generated page in a test
+- [x] `man codeless` (pointed at the generated page in a test
       environment) renders without `groff`/`man` errors.
 
 ## Execution notes
@@ -59,3 +59,29 @@ stay correct as flags change.
 * **Commands:** none.
 * **Depends on:** none.
 * **Model:** haiku.
+
+## As built
+
+* The binary has one hidden option, `--generate KIND` (not in
+  `--help`; a test checks), in `crates/codeless/src/generate.rs`
+  (clap_mangen, clap_complete): `list`, `man`, `man:<subcommand>` for
+  each subcommand (`run`, `caps`, `render`, `serve`, `ctl` today),
+  `bash`, `zsh`, `fish`. Chosen over a library target because the CLI
+  types live in `main.rs`.
+* `cargo xtask docs` (release 3's generator) writes them and `--check`
+  covers them: `docs/man/codeless.1` and one page per subcommand,
+  `completions/codeless.bash`, `completions/_codeless`,
+  `completions/codeless.fish`. `docs/releasing.md` says how packages
+  pick them up, and that a version bump needs `cargo xtask docs` (the
+  pages carry the version). `cargo install` installs neither.
+* Deviations: one page per subcommand (clap_mangen's layout);
+  `+LINE`, `+G`, `+/PATTERN` are a positional argument, shown as such.
+* New dependencies, MIT OR Apache-2.0, no C: clap_complete 4.6.11,
+  clap_mangen 0.3.3, roff 1.1.1 (`THIRD-PARTY.md`, the acknowledgements).
+* Tests: `crates/codeless/tests/man_and_completions.rs` (every flag of
+  the parser on its page; bash offers `-F -X -R` and the subcommands;
+  `man --warnings -l` clean on every page; the zsh load test, which
+  skips without zsh: zsh is not installed on Andreas's machine).
+* Verified by the orchestrator: `cargo xtask ci` and `ci
+  --no-default-features` green, red 1 of 1, `docs --check` on the
+  final main.

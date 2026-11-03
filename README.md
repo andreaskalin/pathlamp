@@ -16,6 +16,17 @@ cargo build --release
 
 The binary will be at `target/release/codeless`.
 
+The build has tree-sitter by default (the symbols of ten languages read
+by a grammar), whose grammars are generated C: building needs a C
+compiler (`cc`). `cargo install codeless` builds it the same way. To
+build without it, and with no C anywhere in the build:
+
+```bash
+cargo build --release --no-default-features
+```
+
+Symbols are then read by the scope rules alone.
+
 ## Licence
 
 MIT. See `LICENSE` for details.
@@ -24,4 +35,9 @@ MIT. See `LICENSE` for details.
 
 - Project plan and design: see `plan/README.md`
 - Architecture and crate design: see `docs/architecture.md`
+- User guide: see `docs/user-guide.md`
 - Configuration: see `docs/configuration.md`
+- Terminal set-up (kitty, ssh and et, zellij, tmux, mosh): see
+  `docs/terminal-setup.md`
+- Scripting (the command API from bash, Python and anything else): see
+  `docs/scripting-guide.md`
