@@ -160,19 +160,40 @@ impl Open {
     /// directory already open is replaced by the fresh listing and its
     /// view state by `view`: opening takes a new snapshot.
     pub(crate) fn open_directory(&mut self, document: Document, view: DirView) -> &Document {
-        self.documents.retain(|d| d.path != document.path);
-        self.directories.insert(document.path.clone(), view);
-        self.open(document)
+        let path = document.path.clone();
+        let was_open = self.take_for_relisting(&path);
+        self.directories.insert(path.clone(), view);
+        self.open(document);
+        self.relisted(&path, was_open);
+        self.documents.last().expect("a document was just pushed")
     }
 
     /// A jump to the directory document `document`, listed as `view` says,
     /// with the cursor at the start of `line`: [`open_directory`] and
     /// [`jump`](Open::jump) in one. Raises the generation.
     pub(crate) fn jump_directory(&mut self, document: Document, view: DirView, line: usize) {
-        self.documents.retain(|d| d.path != document.path);
-        self.directories.insert(document.path.clone(), view);
+        let path = document.path.clone();
+        let was_open = self.take_for_relisting(&path);
+        self.directories.insert(path.clone(), view);
         let pos = codeless_nav::line_start(&document, line);
         self.jump(document, pos);
+        self.relisted(&path, was_open);
+    }
+
+    /// Takes the open directory at `path` out, so that a fresh listing
+    /// replaces it; true when it was open.
+    fn take_for_relisting(&mut self, path: &str) -> bool {
+        let before = self.documents.len();
+        self.documents.retain(|d| d.path != path);
+        self.documents.len() != before
+    }
+
+    /// A directory that was open and is listed afresh did not enter the
+    /// open set: no `doc.opened` for it.
+    fn relisted(&mut self, path: &str, was_open: bool) {
+        if was_open {
+            self.entered.retain(|entered| entered != path);
+        }
     }
 
     /// A jump to the derived document `document` at its first line,
