@@ -465,7 +465,7 @@ Not a subagent's. The exact changes the decisions imply:
 
 ## Stories
 
-* [ ] [Open in the editor](milestone-2-editor-handoff/open-in-editor.md) — 7 pts
+* [x] [Open in the editor](milestone-2-editor-handoff/open-in-editor.md) — 7 pts
 * [ ] [Return and reload](milestone-2-editor-handoff/return-and-reload.md) — 2 pts
 * [ ] [Open with another program](milestone-2-editor-handoff/open-with.md) — 4 pts
 
