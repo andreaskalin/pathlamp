@@ -109,15 +109,9 @@ fn position(registry: &Registry) -> Result<(String, usize, usize), Error> {
     let open = registry
         .state::<Open>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the documents slot is missing"))?;
-    let document = open
-        .current()
-        .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))?;
+    let document = super::doc::current(open)?;
     if !has_file(&document.path, document.kind) {
-        return Err(Error::not_permitted(
-            "doc.not_a_file",
-            format!("`{}` is not a file on disk", document.path),
-        )
-        .with_data("path", document.path.as_str().into()));
+        return Err(super::doc::not_a_file(&document.path));
     }
     let (line, col) = open
         .location()

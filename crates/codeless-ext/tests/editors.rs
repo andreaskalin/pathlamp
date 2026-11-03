@@ -96,9 +96,14 @@ fn every_shipped_row_names_the_file() {
 fn path() -> impl Strategy<Value = String> {
     // Spaces, placeholders, colons, quotes and non-ASCII letters, which
     // a shell or a naive replacement would split or rewrite.
-    proptest::string::string_regex(r#"[a-zA-Z0-9 :{}"'$;é/._+-]{1,40}"#)
-        .unwrap()
-        .prop_map(|tail| format!("/tmp/{tail}"))
+    // The placeholders are drawn whole, so that they turn up in a path.
+    let piece = prop_oneof![
+        Just("{line}".to_owned()),
+        Just("{col}".to_owned()),
+        Just("{file}".to_owned()),
+        proptest::string::string_regex(r#"[a-zA-Z0-9 :{}"'$;é/._+-]{1,10}"#).unwrap(),
+    ];
+    proptest::collection::vec(piece, 1..6).prop_map(|pieces| format!("/tmp/{}", pieces.concat()))
 }
 
 proptest! {

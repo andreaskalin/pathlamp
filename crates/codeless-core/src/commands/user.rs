@@ -187,7 +187,8 @@ fn install(registry: &mut Registry, declarations: Vec<Declaration>) {
             move |ctx: &mut Context<'_, UserCommands>, _: NoParams| invoke(ctx, &command),
         );
         // The declaration's name passed the registry's rule at load, and
-        // `user.*` is reserved for these commands: neither refusal can
+        // `user.*` holds only these commands and the shipped ones, whose
+        // claimed names were unregistered above: neither refusal can
         // happen, and a command that is not registered is not kept.
         if registered.is_ok() {
             installed.insert(name, declaration);

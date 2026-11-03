@@ -829,7 +829,7 @@ pub(super) fn current(open: &Open) -> Result<&Document, Error> {
         .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))
 }
 
-fn not_a_file(path: &str) -> Error {
+pub(super) fn not_a_file(path: &str) -> Error {
     Error::not_permitted("doc.not_a_file", format!("`{path}` is not a file on disk"))
         .with_data("path", path.into())
 }
