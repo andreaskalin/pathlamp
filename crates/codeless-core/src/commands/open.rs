@@ -129,6 +129,10 @@ pub(crate) struct Open {
     /// The paths of the files that became current since the session last
     /// took them, oldest first; see [`take_visits`](Open::take_visits).
     visits: Vec<String>,
+    /// The paths of the files and directories that entered the open set
+    /// since the session last took them, oldest first; see
+    /// [`take_entered`](Open::take_entered).
+    entered: Vec<String>,
 }
 
 /// What a document keeps of the search that ran in it.
@@ -156,19 +160,40 @@ impl Open {
     /// directory already open is replaced by the fresh listing and its
     /// view state by `view`: opening takes a new snapshot.
     pub(crate) fn open_directory(&mut self, document: Document, view: DirView) -> &Document {
-        self.documents.retain(|d| d.path != document.path);
-        self.directories.insert(document.path.clone(), view);
-        self.open(document)
+        let path = document.path.clone();
+        let was_open = self.take_for_relisting(&path);
+        self.directories.insert(path.clone(), view);
+        self.open(document);
+        self.relisted(&path, was_open);
+        self.documents.last().expect("a document was just pushed")
     }
 
     /// A jump to the directory document `document`, listed as `view` says,
     /// with the cursor at the start of `line`: [`open_directory`] and
     /// [`jump`](Open::jump) in one. Raises the generation.
     pub(crate) fn jump_directory(&mut self, document: Document, view: DirView, line: usize) {
-        self.documents.retain(|d| d.path != document.path);
-        self.directories.insert(document.path.clone(), view);
+        let path = document.path.clone();
+        let was_open = self.take_for_relisting(&path);
+        self.directories.insert(path.clone(), view);
         let pos = codeless_nav::line_start(&document, line);
         self.jump(document, pos);
+        self.relisted(&path, was_open);
+    }
+
+    /// Takes the open directory at `path` out, so that a fresh listing
+    /// replaces it; true when it was open.
+    fn take_for_relisting(&mut self, path: &str) -> bool {
+        let before = self.documents.len();
+        self.documents.retain(|d| d.path != path);
+        self.documents.len() != before
+    }
+
+    /// A directory that was open and is listed afresh did not enter the
+    /// open set: no `doc.opened` for it.
+    fn relisted(&mut self, path: &str, was_open: bool) {
+        if was_open {
+            self.entered.retain(|entered| entered != path);
+        }
     }
 
     /// A jump to the derived document `document` at its first line,
@@ -489,9 +514,25 @@ impl Open {
                 let existing = self.documents.remove(index);
                 self.documents.push(existing);
             }
-            None => self.documents.push(document),
+            None => {
+                if path != STDIN
+                    && !matches!(document.kind, DocumentKind::Results | DocumentKind::Help)
+                {
+                    self.entered.push(path.clone());
+                }
+                self.documents.push(document);
+            }
         }
         path
+    }
+
+    /// The files and directories that entered the open set, by any
+    /// command, since the last call, oldest first: what `doc.opened` is
+    /// published for. A document already open does not enter again; one
+    /// closed and opened again does. Standard input, results and help
+    /// are not entries.
+    pub(crate) fn take_entered(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.entered)
     }
 
     /// Closes the document at `path`; false when it is not open. If it

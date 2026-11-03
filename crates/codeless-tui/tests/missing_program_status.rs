@@ -5,6 +5,7 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -42,7 +43,12 @@ impl Drop for Fixture {
 }
 
 fn fixture() -> Fixture {
-    let dir = std::env::temp_dir().join(format!("codeless-tui-missing-{}", std::process::id()));
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "codeless-tui-missing-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let dir = fs::canonicalize(dir).unwrap();
@@ -112,8 +118,8 @@ fn a_hook_with_a_missing_program_shows_program_missing_once_per_reload() {
     fs::write(&second, "x\n").unwrap();
     let path = second.display().to_string();
 
-    // The hook already said so for the document the fixture opened, before
-    // the viewer listened; reloading starts the count again.
+    // The hook already said so for the document the fixture opened;
+    // reloading starts the count again.
     f.ok("config.reload", json!({}));
     f.ok("doc.open", json!({"path": path}));
     let row = f.status();
@@ -130,6 +136,15 @@ fn a_hook_with_a_missing_program_shows_program_missing_once_per_reload() {
 
     f.ok("config.reload", json!({}));
     f.ok("doc.open", json!({"path": path}));
+    let row = f.status();
+    assert!(row.contains("hook:doc.opened: program missing"), "{row}");
+}
+
+#[test]
+fn the_first_file_s_hook_with_a_missing_program_shows_program_missing() {
+    let mut f = fixture();
+    // The view takes the event after a command; the next one shows it.
+    f.ok("session.info", json!({}));
     let row = f.status();
     assert!(row.contains("hook:doc.opened: program missing"), "{row}");
 }

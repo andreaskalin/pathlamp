@@ -36,6 +36,7 @@ mod user_output;
 mod visited;
 
 pub(crate) use config::apply_rules;
+pub(crate) use doc::publish_entered;
 pub(crate) use fs::fallback_root;
 pub(crate) use hooks::{apply as apply_hooks, run as run_hooks};
 pub use keys::{KeyFeed, Ran};
