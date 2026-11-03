@@ -135,7 +135,7 @@ impl Stdout {
 }
 
 /// The 1-based line of byte offset `at` in `text`.
-fn line_of(text: &str, at: usize) -> usize {
+pub(crate) fn line_of(text: &str, at: usize) -> usize {
     let end = at.min(text.len());
     text.as_bytes()[..end]
         .iter()
@@ -145,7 +145,7 @@ fn line_of(text: &str, at: usize) -> usize {
 }
 
 /// The entries of `table` in the order of the file.
-fn in_file_order<'t, 'i>(
+pub(crate) fn in_file_order<'t, 'i>(
     table: &'t DeTable<'i>,
 ) -> Vec<(
     &'t Spanned<std::borrow::Cow<'i, str>>,

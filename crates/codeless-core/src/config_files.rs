@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use codeless_config::{FileLayer, Options, Source};
+use codeless_ext::EditorTable;
 use codeless_highlight::{RuleSet, resolve_language};
 use codeless_index::READS_QUERIES;
 pub use codeless_index::UserQuery;
@@ -75,6 +76,9 @@ pub struct ConfigLoad {
     /// The user's tags queries (`queries/<language>/tags.scm`), read
     /// only by a build with the `tree-sitter` feature.
     pub queries: Vec<UserQuery>,
+    /// The editor table `user.open_editor` positions the editor by:
+    /// the shipped one, with the user's `editors.toml` over it.
+    pub editors: EditorTable,
 }
 
 /// A configuration file and its text.
@@ -275,6 +279,35 @@ fn load_rules(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> RuleSet {
     rules
 }
 
+/// The shipped editor table with the user's `editors.toml`, in the
+/// directory `dir`, over it. A file that cannot be read or has a
+/// problem is an issue, and the shipped table stays in effect; no file
+/// is no issue.
+fn load_editors(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> EditorTable {
+    let mut editors = EditorTable::shipped();
+    let Some(path) = dir.map(|d| d.join("editors.toml")) else {
+        return editors;
+    };
+    match fs::read_to_string(&path) {
+        Ok(text) => {
+            if let Err(issue) = editors.replace(&text) {
+                issues.push(ConfigIssue {
+                    file: path,
+                    line: Some(issue.line),
+                    message: issue.message,
+                });
+            }
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => issues.push(ConfigIssue {
+            file: path,
+            line: None,
+            message: error.to_string(),
+        }),
+    }
+    editors
+}
+
 /// The user's tags queries: the files `queries/<language>/tags.scm` of
 /// the directory `dir`, for a build that reads them (the `tree-sitter`
 /// feature); otherwise the directory is not looked at. A file that
@@ -441,6 +474,7 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
     }
     let rules = load_rules(dir, &mut issues);
     let queries = load_queries(dir, &mut issues);
+    let editors = load_editors(dir, &mut issues);
     ConfigLoad {
         options,
         issues,
@@ -449,5 +483,6 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
         files,
         rules,
         queries,
+        editors,
     }
 }
