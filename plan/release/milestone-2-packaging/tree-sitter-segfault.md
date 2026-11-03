@@ -104,8 +104,10 @@ so that what codeless does, and what its tests say, can be trusted.
   `TreeSitterSource::symbols`.
 * **Tests.** `a_code_point_after_a_brace_is_shell_text_like_any_other`
   (`tests/tree_sitter.rs`): `{c` and `{1..2c` for a code point every
-  4096 from U+0100, plus U+E0100 and U+10FFFF, in one script; before
-  the fix it crashed the binary 50 runs of 50. Beside it
+  4096 from U+0100, plus U+E0100 and U+10FFFF, in one script, parsed
+  in a child process (the test binary run again for that test alone)
+  so that a crash is a failed test, which `cargo xtask red` needs;
+  before the fix the parse crashed 50 runs of 50. Beside it
   `shell_names_in_any_script_are_found_as_written`, passing before and
   after: names with `ü`, `日本` and `𝔣` are found as written.
 * **Rates.** Before: once in 64 runs of the whole binary (the story);
