@@ -48,6 +48,7 @@ pub(crate) use keys::{
 };
 pub(crate) use nav::jump_list;
 pub(crate) use open::Open;
+pub use open_with::Opener;
 pub(crate) use open_with::apply as apply_open_with;
 pub(crate) use preview::Previews;
 pub(crate) use search_tree::grow;

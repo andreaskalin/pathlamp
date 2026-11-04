@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use codeless_core::config_files::{ConfigSpec, load};
-use codeless_core::{Handoff, Session};
+use codeless_core::{Handoff, Opener, Session};
 use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -89,15 +89,23 @@ impl Config {
         fs::write(self.path("config.toml"), text).unwrap();
     }
 
+    /// A session over `config.toml` (`text`) whose opener is the stub
+    /// `opener`, so that no test ever starts the real one.
     fn session(&self, text: &str) -> Session {
         self.write_config(text);
-        Session::with_config(
+        let mut session = Session::with_config(
             &[],
             load(ConfigSpec {
                 file: Some(self.path("config.toml")),
                 ..ConfigSpec::default()
             }),
-        )
+        );
+        let stub = self.stub("opener", 0, "");
+        session
+            .state_mut::<Opener>()
+            .expect("the opener slot")
+            .install(vec![stub]);
+        session
     }
 }
 
@@ -443,4 +451,14 @@ fn a_relative_path_that_starts_with_a_dash_reaches_the_program_as_an_absolute_on
     assert_eq!(given.len(), 1, "{given:?}");
     assert!(std::path::Path::new(&given[0]).is_absolute(), "{given:?}");
     assert!(given[0].ends_with(&name), "{given:?}");
+}
+
+#[test]
+fn a_file_with_no_rule_goes_to_the_opener_in_the_slot_with_the_path_as_its_last_argument() {
+    let config = Config::new("opener");
+    let mut session = config.session("");
+    let file = config.file("a b.pdf");
+    let result = open_with(&mut session, json!({"path": file})).unwrap();
+    assert_eq!(result["exit"], 0, "{result}");
+    assert_eq!(config.captured("opener").unwrap(), [file]);
 }

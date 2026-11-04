@@ -38,6 +38,24 @@ pub(crate) struct OpenWith {
     rules: BTreeMap<String, Declaration>,
 }
 
+/// The slot for the platform's opener, read at each call: by default
+/// `codeless_platform::spawn::opener()`. A test replaces it, so that no
+/// test starts the real one.
+pub struct Opener(Vec<String>);
+
+impl Default for Opener {
+    fn default() -> Self {
+        Opener(opener())
+    }
+}
+
+impl Opener {
+    /// Makes `words` (a program and its fixed arguments) the opener.
+    pub fn install(&mut self, words: Vec<String>) {
+        self.0 = words;
+    }
+}
+
 #[derive(Deserialize, JsonSchema)]
 struct Params {
     /// The file; default the current document's file. Resolved as
@@ -50,6 +68,9 @@ struct Params {
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     if registry.state::<OpenWith>().is_none() {
         registry.insert_state(OpenWith::default())?;
+    }
+    if registry.state::<Opener>().is_none() {
+        registry.insert_state(Opener::default())?;
     }
     registry.register_with_context(
         CommandSpec::new(
@@ -120,7 +141,9 @@ fn open_with(ctx: &mut Context<'_, OpenWith>, params: Params) -> Result<Handle, 
             run_rule(registry, argv, &rule, NAME)
         }
         None => {
-            let mut argv = opener();
+            let mut argv = registry
+                .state::<Opener>()
+                .map_or_else(opener, |slot| slot.0.clone());
             argv.push(path);
             run_composed(registry, argv, Mode::Async, None, NAME)
         }

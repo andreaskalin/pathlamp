@@ -40,7 +40,10 @@ impl Scratch {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("run")).unwrap();
         fs::create_dir_all(dir.join("bin")).unwrap();
-        Scratch(fs::canonicalize(dir).unwrap())
+        let scratch = Scratch(fs::canonicalize(dir).unwrap());
+        // Whatever a test does, the opener found on `PATH` is a stub.
+        scratch.stub(&opener()[0], 0, "");
+        scratch
     }
 
     fn path(&self, name: &str) -> PathBuf {
