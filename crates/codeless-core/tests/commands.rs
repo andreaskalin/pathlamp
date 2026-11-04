@@ -114,7 +114,8 @@ fn every_command_is_registered_once_in_the_session() {
             "sym.rules",
             "sym.search",
             "text.fuzzy",
-            "text.search"
+            "text.search",
+            "user.open_editor"
         ]
     );
 }

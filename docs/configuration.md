@@ -1296,6 +1296,12 @@ replaces one of the same name in an earlier layer (base, profiles, user
 file). `config.reload` replaces the whole set: a command removed from
 the file is gone (-32601), and a key binding may name a command added.
 
+codeless ships a command in this namespace too, `user.open_editor`
+([The editor](#the-editor)). A declaration named `open_editor`
+replaces the command codeless ships under that name: it is then your program, with no
+parameters and its own mode, as any user command. Once the declaration
+is gone from the file, `config.reload` brings the shipped command back.
+
 ## Hooks
 
 A hook runs a program of your own when an event happens, without
@@ -1335,7 +1341,11 @@ The hook is kept, and runs once its program is there.
 
 The environment is the session's state when the event is handled,
 which is in the same turn as it was published: for `doc.opened`,
-`CODELESS_FILE` is the file just opened.
+`CODELESS_FILE` is the file just opened. `doc.opened` comes for every
+open, however the document got there: `doc.open`, the directory pane,
+a link, the file finder, a results list, `nav.goto`, and going back to
+a document that was closed. Moving to a document that is open already
+is no open and publishes nothing.
 
 The events published today are `doc.opened`, `doc.closed`,
 `doc.reloaded`, `doc.progressed` and `doc.finished` (highlighting and
@@ -1361,6 +1371,100 @@ hook on `job.finished` does not run again when its own job finishes.
 for each hook. Events beyond it in the same second are dropped for that
 hook, never queued, so a hook cannot build a backlog. A change with
 `config.set` applies to the next event.
+
+## The editor
+
+`user.open_editor` opens the current document in your editor at the
+line and column you are reading, and gives it the terminal as a
+`foreground` user command does: codeless waits, drawing nothing, until
+the editor exits, then takes the terminal over again. It returns a job
+handle whose job has already finished, with the editor's exit status,
+and `user.finished` carries it, so an editor that exits with an error
+shows `user.open_editor: exit <n>` in the status line. No key is bound
+to it; bind one in `[keys.document]`, or run it with `codeless ctl
+user.open_editor`.
+
+The editor is the first of these that is set, each read when the
+command runs:
+
+1. `VISUAL`,
+2. `EDITOR`,
+3. the option `editor.command`.
+
+A value that is empty, only whitespace or not UTF-8 counts as unset.
+Each is the program and its fixed arguments, split on whitespace, with
+no shell, and the program is found as a user command's `run` is (`~/`,
+an absolute path, else `PATH`). With none set the command is error
+1004 (`editor.none`) and nothing starts. The document must be a file on
+disk: with none open it is 1001 (`doc.no_current`), and for a
+directory, a list of results, the help or standard input 1003
+(`doc.not_a_file`). An editor that is not there is 1004
+(`user.program_missing`), as for any user command.
+
+```toml
+[editor]
+command = "hx"
+```
+
+A GUI editor returns at once unless it is told to wait for the file to
+be closed: put its wait flag in the variable or the option yourself
+(`EDITOR="code --wait"`, `subl -w`). codeless never adds it.
+
+codeless adds the file and the position after your words, in the form
+the editor understands, taken from a table of editors: the first word's
+file name, without a directory and without `.exe`, `.cmd` or `.bat`,
+picks the row. An editor the table does not know gets `+LINE` and the
+file, as `less` gives it. The file is always one argument, as it is,
+never split or quoted.
+
+A file of your own, `editors.toml` in the configuration directory, goes
+over the shipped table:
+
+```toml
+[fallback]
+args = ["+{line}", "{file}"]
+
+[[editor]]
+names = ["vi", "vim", "nvim"]
+args = ["+call cursor({line},{col})", "{file}"]
+
+[[editor]]
+names = ["code", "cursor", "windsurf"]
+args = ["--goto", "{file}:{line}:{col}"]
+wait = "--wait"
+```
+
+`args` are the arguments added after your words; `{file}`, `{line}`
+and `{col}` are replaced in each, alone or inside one, and a row that
+names no `{col}` gives the line alone. `names` are the program names
+the row is for. An entry replaces the shipped row for every name it
+lists, and a name no row had is added; your `[fallback]` replaces the
+shipped one. `wait` and `verified` are documentation: the flag that
+keeps the editor in the foreground, and `verified = false` for a form
+not confirmed from the editor's own help or manual. A file that does
+not parse, or an entry without `args`, is reported with its file and
+line (`config.sources` shows it), and the shipped table stays in
+effect. `config.reload` reads the file again.
+
+The shipped table:
+
+<!-- editors: generated from crates/codeless-ext/editors.toml -->
+| Editor | Arguments added | Wait flag | Verified |
+|---|---|---|---|
+| `vi`, `vim`, `nvim` | `+call cursor({line},{col})` `{file}` | — | yes |
+| `hx` | `{file}:{line}:{col}` | — | yes |
+| `micro` | `+{line}:{col}` `{file}` | — | yes |
+| `zed` | `{file}:{line}:{col}` | `--wait` | no |
+| `subl` | `{file}:{line}:{col}` | `-w` | yes |
+| `nano` | `+{line},{col}` `{file}` | — | yes |
+| `kak`, `emacs`, `emacsclient` | `+{line}:{col}` `{file}` | — | yes |
+| `code`, `cursor`, `windsurf` | `--goto` `{file}:{line}:{col}` | `--wait` | yes |
+| `mcedit` | `+{line}` `{file}` | — | yes |
+| `joe`, `pico` | `+{line}` `{file}` | — | no |
+| `notepad++` | `-n{line}` `-c{col}` `{file}` | `-multiInst` | yes |
+| `notepad` | `{file}` | — | no |
+| any other | `+{line}` `{file}` | — | — |
+<!-- /editors -->
 
 ## Inspecting
 

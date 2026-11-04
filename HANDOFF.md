@@ -222,6 +222,39 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-11-03 (Tuesday, end of day).** Andreas is busy this week: do
+what needs no answer from him. Merged and ticked, each verified by the
+orchestrator: ext 1 **hook-on-every-open** (ci, red 3 of 3, stress 10
+of 10; the orchestrator added a red commit and fix: a directory listed
+afresh while open is no new `doc.opened`), so ext 1's stories are all
+in and its demo waits for Andreas; ext 2 **open-in-editor** (ci, red 2
+of 2, stress 10 of 10, an opus review: no bug, small fixes made;
+xtask's docs test now allows the shipped `user.*` commands). Found
+while verifying: a SIGSEGV in `codeless-index`'s tree-sitter tests, on
+CPUs 5 and 6 (not the faulty core): release 2 bug story
+**tree-sitter-segfault** (3 pts). Its agent (opus) found the cause:
+tree-sitter-bash 0.25.1's scanner calls `isdigit` on the code point
+after `{`, and glibc reads past its table for one above U+00FF, so a
+shell file can crash the viewer (upstream issue #361, PR #348, open).
+Fix: the shell grammar is given such code points as DEL bytes, ranges
+unchanged. **Committed on branch `tree-sitter-segfault` (worktree in
+`../codeless-wt/`), not verified by the orchestrator yet**: run red,
+ci, review, the 200-run criterion, merge. A second new bug story,
+**reload-window-flaky** (1 pt): `reload.rs`'s three-rewrites test saw
+two events under load average 31. Claude Code was pinned with
+`taskset -a -p` this session (Andreas forgot to start it pinned; never
+pin other sessions, SQL Server in docker needs all cores). **Next:**
+verify and merge tree-sitter-segfault; ext 2 wave 2, already scoped
+(return-and-reload and open-with in parallel, two sonnet agents, own
+worktrees from main; they share only `docs/configuration.md`, other
+sections; regenerate `docs/commands.md` for `user.open_with`);
+reload-window-flaky; markdown 5's milestone mutants; then phase 5
+(code 3, ext 3, ext 4, git 1, git 2: questions answered, adjust
+against the code first). **For Andreas** (when he has time): release
+2 release-builds' 11 questions (recommended defaults, in the story
+file); the name; ext 1's demo; the review file; vi/emacs profiles
+without marks keys; the finder's several matches.
+
 **2026-10-31 (Saturday).** Merged and ticked, each verified by the
 orchestrator (ci, red; stress where the story touches threads or the
 loop; 50 pinned runs for flaky tests): release 2's six bugs

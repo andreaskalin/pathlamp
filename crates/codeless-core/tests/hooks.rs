@@ -239,6 +239,31 @@ fn a_hook_s_own_open_does_not_run_it_again_but_runs_another_hook() {
 }
 
 #[test]
+fn a_hook_s_goto_does_not_run_it_again() {
+    let config = Config::new("goto-recursion");
+    let first = config.document("first.txt");
+    let second = config.document("second.txt");
+    let opener = config.program("goto-second", &format!("echo \"nav.goto path='{second}'\""));
+    config.write(
+        "config.toml",
+        &hook("doc.opened", &opener, "stdout = \"commands\""),
+    );
+    let mut session = config.session();
+
+    session
+        .dispatch("doc.open", json!({"path": first}))
+        .unwrap();
+    let started = jobs_of(&mut session, "hook:doc.opened");
+    session.wait_job(&started[0].0, Some(TIMEOUT)).unwrap();
+    settle(&mut session);
+    assert_eq!(
+        jobs_of(&mut session, "hook:doc.opened").len(),
+        1,
+        "the document the hook went to did not run it again"
+    );
+}
+
+#[test]
 fn a_job_finished_hook_runs_once_for_a_job_and_not_for_its_own() {
     let config = Config::new("job-finished");
     let command = config.program("x", "exit 0");

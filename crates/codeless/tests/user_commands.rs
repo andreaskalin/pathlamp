@@ -105,7 +105,7 @@ impl Scratch {
         serde_json::from_slice(&output.stdout).unwrap()
     }
 
-    /// The names of the `user.*` commands `rpc.discover` lists.
+    /// The names of the declared `user.*` commands `rpc.discover` lists.
     fn user_methods(&self) -> Vec<String> {
         self.call(&["rpc.discover"])["methods"]
             .as_array()
@@ -113,6 +113,8 @@ impl Scratch {
             .iter()
             .filter_map(|m| m["name"].as_str())
             .filter(|n| n.starts_with("user."))
+            // Shipped by codeless, not declared by these tests.
+            .filter(|n| *n != "user.open_editor")
             .map(str::to_owned)
             .collect()
     }

@@ -221,7 +221,7 @@ above.
 
 ## Acceptance criteria
 
-- [ ] `EditorTable::argv` (pure, `codeless-ext`): for `["vim"]` on
+- [x] `EditorTable::argv` (pure, `codeless-ext`): for `["vim"]` on
       line 42, column 7 the arguments are `vim`, `+call cursor(42,7)`,
       the file; for `["hx"]` `hx`, `FILE:42:7`; for `["pico"]` (no
       `{col}` in its row) `pico`, `+42`, the file; for `["notepad"]`
@@ -231,17 +231,17 @@ above.
       `["code.cmd"]` the `notepad++` and `code` rows. A property test:
       whatever the path holds (spaces, `{line}`, a colon), it arrives
       as one argument, unchanged, in every row.
-- [ ] A user table text with an entry naming `vim` changes what `vim`
+- [x] A user table text with an entry naming `vim` changes what `vim`
       gets; an entry naming an editor the shipped file lacks positions
       it instead of the fallback; a user `[fallback]` replaces the
       shipped one; text that does not parse, or an entry without
       `args`, is an `Issue` with its line and leaves the table as it
       was (pure, `codeless-ext`).
-- [ ] `choose` (pure): `VISUAL` wins over `EDITOR`, `EDITOR` over the
+- [x] `choose` (pure): `VISUAL` wins over `EDITOR`, `EDITOR` over the
       option, the option alone when neither is set; an empty or
       whitespace value, or one that is not UTF-8, counts as unset;
       `"code --wait"` is the words `code`, `--wait`.
-- [ ] Through `dispatch` on a `Session` whose `EditorEnv` lookup gives
+- [x] Through `dispatch` on a `Session` whose `EditorEnv` lookup gives
       `EDITOR` as a stub editor's absolute path and no `VISUAL`, with
       a fixture file open at line 42: `user.open_editor` returns a job
       handle, `wait_job` gives `exit` 0, and the stub captured `+42`
@@ -250,20 +250,20 @@ above.
       not. With neither and `editor.command` naming a stub under a
       name in the table (a copy called `hx`), the stub captured
       `FILE:42:7` for column 7.
-- [ ] Through `dispatch`, with the lookup giving neither and
+- [x] Through `dispatch`, with the lookup giving neither and
       `editor.command` empty: error 1004 `editor.none`, its message
       naming `VISUAL`, `EDITOR` and `editor.command`; nothing started
       (the stub's capture file is absent).
-- [ ] Through `dispatch`: with no document open, 1001
+- [x] Through `dispatch`: with no document open, 1001
       `doc.no_current`; with a directory document current, 1003
       `doc.not_a_file`; nothing started.
-- [ ] A `Session` over a configuration directory with
+- [x] A `Session` over a configuration directory with
       `editors.toml` naming `vim` with other `args` launches the stub
       called `vim` with those; after the file is changed on disk and
       `config.reload` runs, the new `args` are used; a file that does
       not parse is in `Session::config_issues` with the file and the
       line, and the stub still gets the shipped form.
-- [ ] A `Session` whose configuration declares
+- [x] A `Session` whose configuration declares
       `[commands.open_editor]` with `run` a stub runs that stub, with
       no `$EDITOR` lookup (the editor stub is not run, and with
       `editor.command` empty there is no 1004); `rpc.discover` lists
@@ -272,7 +272,7 @@ above.
       `config.reload` runs, `user.open_editor` is the shipped command
       again (1004 `editor.none` with nothing set) and `rpc.discover`
       lists it once, under `user`, with the shipped description.
-- [ ] The binary (`crates/codeless/tests/editor.rs`), the real
+- [x] The binary (`crates/codeless/tests/editor.rs`), the real
       lookup: `codeless run user.open_editor --wait` on a fixture, the
       child's environment holding `EDITOR=vim` and a `PATH` whose
       first directory holds the stub `vim`, prints a result with
@@ -281,11 +281,11 @@ above.
       `--wait`, `--goto`, `FILE:42:7`. Under `serve --headless`,
       `codeless ctl user.open_editor` returns a job handle and
       `--wait` the result.
-- [ ] The editor table in `docs/configuration.md` between the markers
+- [x] The editor table in `docs/configuration.md` between the markers
       is the one rendered from `editors.toml`: a test compares them,
       so `cargo xtask ci` fails when they differ, and prints the
       expected text.
-- [ ] `run_declaration`'s existing tests
+- [x] `run_declaration`'s existing tests
       (`crates/codeless-core/tests/user_commands.rs`,
       `user_foreground.rs`, `hooks.rs`) pass unchanged after the
       refactor: a declared command and a hook behave as before.
@@ -303,3 +303,25 @@ above.
   `docs/command-signatures.md` as the milestone's "Contract edits"
   list says, before or at the merge; the subagent does not.
 * **Model:** opus.
+
+## As built (orchestrator's notes)
+
+* Verified by the orchestrator, 2026-11-03: `cargo xtask ci` green
+  (after main was merged in), red 2 of 2, `cargo xtask stress` 10 of
+  10; an independent review (opus) found no correctness bug.
+* Review fixes by the orchestrator: the path property draws `{line}`,
+  `{col}` and `{file}` whole, so that a path holding a placeholder is
+  tested; `position` uses `doc::current` and `doc::not_a_file`; a stale
+  comment in `user.rs`'s `install`.
+* The command reference (`cargo xtask docs`) lists `user.open_editor`;
+  xtask's docs test now allows the shipped `user.*` commands and still
+  refuses a declared one.
+* Two criteria are met in a slightly different form, accepted: the
+  binary's `exit 0` case runs through `codeless run --batch`
+  (`nav.goto`, then the command, then `job.wait`), since a one-shot
+  `codeless run` has no document open; and the `user_methods` helpers
+  of both `user_commands.rs` files leave out `user.open_editor`, since
+  the shipped command is now among the `user.*` methods.
+* Not done, noted for later: editor names match case-sensitively
+  (`Code.exe` on Windows falls back to `+LINE`); a user row without
+  `{file}` is accepted silently.

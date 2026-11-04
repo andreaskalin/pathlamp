@@ -200,6 +200,9 @@ fn attributed(follow: FollowUp, chain: Causes) -> FollowUp {
         take_in(registry, &Causes::new());
         let before = newest_job(registry);
         let result = follow(registry, result);
+        // Documents the follow-up opened: their `doc.opened` is caused by
+        // this hook too.
+        super::doc::publish_entered(registry);
         take_in(registry, &chain);
         let started: Vec<u64> = registry
             .state::<Jobs>()
