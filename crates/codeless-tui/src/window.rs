@@ -494,13 +494,19 @@ impl DocView {
                 wrap_lines: false,
                 ..self.layout_options()
             };
-            match &self.measurer {
-                Some(measurer) => measurer(self.text_width, &options, 0..self.blocks)
+            match (&self.document, &self.measurer) {
+                (Some(document), _) if !self.windowed => document(self.text_width, &options)
+                    .lines
+                    .iter()
+                    .map(|line| line_width(line, &options))
+                    .max()
+                    .unwrap_or(0),
+                (_, Some(measurer)) => measurer(self.text_width, &options, 0..self.blocks)
                     .iter()
                     .map(|height| height.widest)
                     .max()
                     .unwrap_or(0),
-                None => 0,
+                _ => 0,
             }
         } else if self.whole() {
             let options = self.layout_options();
