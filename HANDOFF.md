@@ -222,6 +222,37 @@ Updated 2026-09-29, end of the phase-1 implementation session.
 
 ## Next step
 
+**2026-11-04 (Wednesday).** Andreas reads with codeless only now
+(markless dropped). Merged and ticked, each verified by the
+orchestrator (red, ci, stress 10 of 10, an opus review): release 2
+**tree-sitter-segfault** (200 of 200 runs; review fix: the crash test
+fails if its child runs no test); ext 2 **return-and-reload** and
+**open-with**, so ext 2's stories are all in and its demo waits for
+Andreas; release 2 **wrap-long-lines** (new today, from Andreas
+reading a SQL file: `view.wrap` had never been in effect; now long
+lines of a source or text file wrap by default, `-S` chops, a
+sideways scroll chops as in less and offset 0 wraps again, `W`
+outside a table or code block flips the whole document; split roles,
+two test expectations corrected by the orchestrator, review fixes for
+a full measure on every jump and a search's place). Contracts edited:
+`view.wrap` and `view.hscroll` rows. New: release 2 bug story
+**windows-opener** (3 pts; P83, Andreas: `ShellExecuteW`, since `cmd
+/c start` lets a file name such as `a&calc` run a command; Windows
+only, native Windows not shipped). An open-with test ran the real
+`xdg-open` and opened file-manager windows on Andreas's desktop; the
+opener is now a slot the tests replace, and a watcher saw no opener
+during the final runs. Andreas asked to renice test processes: run
+cargo as `nice -n 15 taskset -c 0-7,10-31` and brief agents so.
+Backlog: copy-key aliases (`ctrl+shift+c`, `ctrl-ins`), vim's `zh`/`zl`
+only if someone asks. Andreas said at the end: start no new stories,
+finish what runs; nothing runs now. **Next:** reload-window-flaky,
+windows-opener, markdown 5's and ext 2's milestone mutants, then
+phase 5. **For Andreas:** ext 1's and ext 2's demos; release 2
+release-builds' 11 questions; the name; the review file; vi/emacs
+profiles without marks keys; the finder's several matches. A release
+build (`cargo build --release`) is needed to see the wrapping in
+`target/release`.
+
 **2026-11-03 (Tuesday, end of day).** Andreas is busy this week: do
 what needs no answer from him. Merged and ticked, each verified by the
 orchestrator: ext 1 **hook-on-every-open** (ci, red 3 of 3, stress 10
