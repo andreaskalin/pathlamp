@@ -74,7 +74,7 @@ backlog items):
 * [x] [`view.info` without a cursor](milestone-2-packaging/view-info-cursor.md) — 2 pts
 * [x] [The flaky pause test](milestone-2-packaging/pause-test-flaky.md) — 1 pt (found 2026-10-31)
 * [x] [Tree-sitter by default](milestone-2-packaging/tree-sitter-default.md) — 3 pts (Andreas, 2026-10-31; P81)
-* [ ] [The tree-sitter test that crashes](milestone-2-packaging/tree-sitter-segfault.md) — 3 pts (found 2026-11-03)
+* [x] [The tree-sitter test that crashes](milestone-2-packaging/tree-sitter-segfault.md) — 3 pts (found 2026-11-03)
 * [ ] [The flaky reload-window test](milestone-2-packaging/reload-window-flaky.md) — 1 pt (found 2026-11-03)
 
 Packaging (the rename first, before anything is published; ⚠️ the

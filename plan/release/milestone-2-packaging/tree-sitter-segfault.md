@@ -48,12 +48,12 @@ so that what codeless does, and what its tests say, can be trusted.
 
 ## Acceptance criteria
 
-- [ ] The cause is named in "As built", with the evidence for it.
-- [ ] The crash is shown by a test or a bounded loop that failed
+- [x] The cause is named in "As built", with the evidence for it.
+- [x] The crash is shown by a test or a bounded loop that failed
       before the fix and passes after it; the whole `tree_sitter`
       test binary passes 200 runs in a row (pinned with `taskset -c
       0-7,10-31`).
-- [ ] If a grammar is at fault, the viewer no longer reaches the
+- [x] If a grammar is at fault, the viewer no longer reaches the
       fault, and the grammar's bug is described in "As built" for an
       upstream report.
 
