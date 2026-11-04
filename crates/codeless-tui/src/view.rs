@@ -133,8 +133,14 @@ macro_rules! show_document {
             },
         ));
         let measured = std::sync::Arc::clone(&document);
+        #[cfg(test)]
+        let probe = $view.measure_probe.clone();
         $view.measurer = Some(Box::new(
             move |width, options: &LayoutOptions, blocks: std::ops::Range<usize>| {
+                #[cfg(test)]
+                if let Some(probe) = &probe {
+                    probe(blocks.clone());
+                }
                 codeless_layout::heights_range(&measured, width, options, glyphs, blocks)
             },
         ));
@@ -302,6 +308,10 @@ pub(crate) struct DocView {
     /// Told of every run of blocks laid out ([`Probe`]); for tests.
     #[cfg(test)]
     pub(crate) probe: Option<Probe>,
+    /// Told of every run of blocks the height pass measures, from the
+    /// next time a document is shown on ([`Probe`]); for tests.
+    #[cfg(test)]
+    pub(crate) measure_probe: Option<Probe>,
     /// The number of top-level blocks of the document shown.
     pub(crate) blocks: usize,
     /// The source line, from 1, each top-level block starts on, in

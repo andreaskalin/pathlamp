@@ -48,6 +48,7 @@ mod property;
 mod record;
 mod scrolling;
 mod selection;
+mod wrap_cost;
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
