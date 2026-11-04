@@ -169,6 +169,12 @@ fn the_gutter_is_as_wide_as_the_highest_line_number_and_right_aligned() {
 fn a_line_wider_than_the_text_column_is_cut_inside_it_and_scrolls_beside_the_gutter() {
     let long = format!("{}END\nshort\n", "x".repeat(47));
     let mut view = viewing_file("long.rs", &long);
+    // Chopped (`-S`): a wrapping document is release 2 wrap-long-lines'.
+    ok(
+        &mut view,
+        "config.set",
+        json!({"name": "view.wrap", "value": false}),
+    );
     ok(&mut view, "config.toggle", json!({"name": NAME}));
     let shown = rows(&mut view);
     assert_eq!(shown[0], format!("1 {}", "x".repeat(38)));

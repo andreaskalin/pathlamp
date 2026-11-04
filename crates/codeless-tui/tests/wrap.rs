@@ -1,5 +1,5 @@
 //! `view.wrap` on the virtual client: wrap or scroll the table or code
-//! block under the cursor, per block.
+//! block under the cursor, per block; outside one, the document.
 //!
 //! The viewer is 40 columns by 40 rows, so a whole document is on screen.
 
@@ -218,11 +218,14 @@ fn without_enabled_it_flips_and_the_cursor_stays_in_the_block() {
 }
 
 #[test]
-fn outside_a_table_or_code_block_it_is_error_1002() {
+fn outside_a_table_or_code_block_it_acts_on_the_document() {
+    // Release 2, wrap-long-lines: no longer error 1002 there.
     let mut view = viewing(TEXT);
     for line in [1, PLAIN] {
         ok(&mut view, "view.cursor", json!({"line": line}));
-        let error = dispatch(&mut view, "view.wrap", json!({"enabled": false})).unwrap_err();
-        assert_eq!(error["code"], 1002, "line {line}: {error}");
+        let result = ok(&mut view, "view.wrap", json!({"enabled": false}));
+        assert_eq!(result["kind"], "document", "line {line}: {result}");
+        assert_eq!(result["enabled"], false, "line {line}: {result}");
+        assert!(result.get("block").is_none(), "line {line}: {result}");
     }
 }

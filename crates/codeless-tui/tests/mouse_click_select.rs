@@ -82,8 +82,14 @@ fn a_double_click_on_either_cell_of_a_wide_character_selects_the_word_of_wide_ch
 
 #[test]
 fn a_triple_click_on_a_line_wider_than_the_view_selects_all_of_its_one_row() {
-    // A line of a text file is one row, scrolled sideways, not wrapped.
+    // With `view.wrap` false (`-S`) a line of a text file is one row,
+    // scrolled sideways, not wrapped.
     let mut view = selecting(WRAPPED, "doc.txt", 24, 14);
+    ok(
+        &mut view,
+        "config.set",
+        json!({"name": "view.wrap", "value": false}),
+    );
     assert_eq!(screen(&mut view)[2], "after");
     let at = cell_of(&mut view, "five", 1);
 

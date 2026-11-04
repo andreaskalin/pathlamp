@@ -163,9 +163,11 @@ proptest! {
             .collect();
         match range(&mut view, cell, 3) {
             Some((start, end)) => {
+                // The row clicked (P48): a line, or the piece of a line
+                // a wrapped row shows (release 2, wrap-long-lines).
                 prop_assert!(
-                    lines.iter().any(|&(at, text)| at == start && at + text.len() == end),
-                    "{start}..{end} is no line of {doc:?}"
+                    lines.iter().any(|&(at, text)| at <= start && end <= at + text.len()),
+                    "{start}..{end} is no row of {doc:?}"
                 );
                 prop_assert!(start <= offset && offset < end);
             }
