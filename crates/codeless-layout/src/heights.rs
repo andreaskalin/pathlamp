@@ -19,12 +19,13 @@
 //!
 //! A `line` block of a text or source document whose source is printable
 //! ASCII (one byte and one cell per character, no tab) is one line of
-//! that many cells, with text unless it is empty, or when the layout
-//! wraps lines, as many rows of the width as the cells fill. That is read off the source bytes, without the
-//! builder; it is the common case of a large file. Every other block is
-//! laid out by the block builder, as the layout does, and only its
-//! lines' counts and widths are kept: the runs, the units and the
-//! position map are dropped with the builder.
+//! that many cells, with text unless it is empty, or, when the layout
+//! wraps lines, as many rows of the width as the cells fill. That is
+//! read off the source bytes, without the builder; it is the common
+//! case of a large file. Every other block is laid out by the block
+//! builder, as the layout does, and only its lines' counts and widths
+//! are kept: the runs, the units and the position map are dropped with
+//! the builder.
 
 use std::ops::Range;
 

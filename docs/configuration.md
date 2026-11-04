@@ -743,8 +743,9 @@ again, on the source line it showed.
 
 `view.wrap` (true by default; `-S` sets it false) wraps the long lines
 of a source or plain-text file to the width of the view: a line wider
-than the text column is broken at the width, at a character boundary,
-whitespace kept, and the line-number gutter numbers its first row only.
+than the text column is broken at the width, at a grapheme boundary (a
+character and its accents are never split), whitespace kept, and the
+line-number gutter numbers its first row only.
 The cursor, the column cursor, a selection and `y`, and search
 highlights treat the rows as one source line. With it false the lines
 are chopped at the right edge and `view.hscroll` (`,` `.`) scrolls them

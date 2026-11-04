@@ -433,6 +433,7 @@ impl<'a> Builder<'a> {
             class,
             link,
             style,
+            mapped: true,
         });
         open.col += width;
     }
@@ -591,7 +592,10 @@ impl<'a> Builder<'a> {
                     })
                 }
             }
-            push_unit(&mut units, Unit::single(col, item.width, Some(item.source)));
+            push_unit(
+                &mut units,
+                Unit::single(col, item.width, item.mapped.then_some(item.source)),
+            );
             col += item.width;
         }
         self.lines.push(Line {

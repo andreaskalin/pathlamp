@@ -59,10 +59,11 @@ pub(crate) fn is_token_line(block: &Block) -> bool {
 
 /// A `line` block of spans over the visible stretches of its line, as
 /// coloured input has (P58): one line of the spans' text in order, as a
-/// `text` line of that text is laid out (class `text`, tabs and whitespace
-/// as they are; wrapped hard at the width when the layout wraps lines), each grapheme in its span's style. What
-/// lies between the spans (the escape sequences) is not shown, and so
-/// maps to the text after it, as markup delimiters do.
+/// `text` line of that text is laid out (class `text`, tabs and
+/// whitespace as they are; wrapped hard at the width when the layout
+/// wraps lines), each grapheme in its span's style. What lies between
+/// the spans (the escape sequences) is not shown, and so maps to the
+/// text after it, as markup delimiters do.
 fn line_spans(b: &mut Builder<'_>, text: &str, block: &Block) {
     b.begin(&block.id, block.source.start.offset);
     for span in &block.spans {

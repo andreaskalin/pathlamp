@@ -32,8 +32,11 @@
 //!   when the first word fits after it, and dropped when it does not.
 //! * `width` 0 behaves like 1.
 //! * Tabs were expanded by the builder by column from the start of the
-//!   logical line, before wrapping; a tab is never re-expanded on the
-//!   line it lands on.
+//!   logical line, before wrapping; the word wrap never re-expands a
+//!   tab on the line it lands on. The hard wrap of a source line
+//!   ([`hard_wrap_items`]) does when a tab starts a row: it is as wide
+//!   as it is alone there, and split over rows if that is more than a
+//!   row holds.
 
 use std::ops::Range;
 
@@ -53,6 +56,9 @@ pub(crate) struct Item {
     pub link: Option<u32>,
     /// The span style, by its id in the builder's styles.
     pub style: Option<u32>,
+    /// Whether it maps to its source: not the continuation of a tab
+    /// split over rows by [`hard_wrap_items`].
+    pub mapped: bool,
 }
 
 impl Item {
@@ -228,19 +234,50 @@ pub(crate) fn hard_wrap_items(
     let mut rows: Vec<Vec<Item>> = vec![Vec::new()];
     let mut used = 0;
     for mut item in items {
-        let limit = room[usize::from(rows.len() > 1)];
-        if !rows.last().is_some_and(Vec::is_empty) && item.width > 0 && used + item.width > limit {
+        let limit = |rows: &[Vec<Item>]| room[usize::from(rows.len() > 1)];
+        if !rows.last().is_some_and(Vec::is_empty)
+            && item.width > 0
+            && used + item.width > limit(&rows)
+        {
             rows.push(Vec::new());
             used = 0;
         }
-        if rows.last().is_some_and(Vec::is_empty) {
-            // A tab that starts a row is as wide as it is alone there,
-            // and its spaces say so.
-            if item.width != item.alone && item.text.chars().all(|c| c == ' ') {
-                item.text = " ".repeat(item.alone);
-            }
-            item.width = item.alone;
+        if !rows.last().is_some_and(Vec::is_empty) {
+            used += item.width;
+            rows.last_mut().expect("there is a row").push(item);
+            continue;
         }
+        let spaces = item.text.chars().all(|c| c == ' ');
+        if spaces && item.alone > limit(&rows) {
+            // A tab wider than a row is split over rows, the first
+            // piece the one that maps.
+            let mut left = item.alone;
+            let mut first = true;
+            while left > 0 {
+                if !first {
+                    rows.push(Vec::new());
+                }
+                let width = left.min(limit(&rows));
+                let piece = Item {
+                    text: " ".repeat(width),
+                    width,
+                    alone: width,
+                    mapped: item.mapped && first,
+                    ..item.clone()
+                };
+                rows.last_mut().expect("there is a row").push(piece);
+                used = width;
+                left -= width;
+                first = false;
+            }
+            continue;
+        }
+        // A tab that starts a row is as wide as it is alone there,
+        // and its spaces say so.
+        if spaces && item.width != item.alone {
+            item.text = " ".repeat(item.alone);
+        }
+        item.width = item.alone;
         used += item.width;
         rows.last_mut().expect("there is a row").push(item);
     }
