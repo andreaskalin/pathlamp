@@ -95,25 +95,25 @@ The rest of what it said is in the refinement above.
 
 ## Acceptance criteria
 
-- [ ] Through `dispatch` on a `Session` with no change poster: after a
+- [x] Through `dispatch` on a `Session` with no change poster: after a
       stub editor that rewrites the fixture file (a line inserted
       above the position) and exits 0, `user.open_editor`'s job has
       `exit` 0, `doc.info` shows a revision higher than before, one
       `doc.reloaded` was published with `stage` `exact` or `text`, and
       `nav.history`'s current entry is on the same text, one line
       lower.
-- [ ] A stub that rewrites the file and exits 1 still gets it reloaded
+- [x] A stub that rewrites the file and exits 1 still gets it reloaded
       (the revision is higher); the result has `exit` 1 and the
       command is not an error.
-- [ ] A stub that deletes the anchored lines gets the file reloaded
+- [x] A stub that deletes the anchored lines gets the file reloaded
       and the location found by heading or by line (`stage` `heading`
       or `line`), not an error.
-- [ ] A stub that changes nothing (exits without writing) leaves the
+- [x] A stub that changes nothing (exits without writing) leaves the
       revision as it was, and no `doc.reloaded` is published.
-- [ ] A stub that deletes the file leaves the document as it was (the
+- [x] A stub that deletes the file leaves the document as it was (the
       revision unchanged, no `doc.reloaded`), and the command is not
       an error.
-- [ ] The binary, under `serve --headless` with a stub as `EDITOR`
+- [x] The binary, under `serve --headless` with a stub as `EDITOR`
       that rewrites the file: `codeless ctl user.open_editor --wait`
       returns `exit` 0, `doc.info` shows a higher revision, and a
       second connection subscribed to `doc.reloaded` received at least
