@@ -75,7 +75,11 @@ fn a_line_block_of_token_spans_lays_out_as_the_line_without_spans() {
                 .push(Span::new(SpanKind::Token, block.source, line));
         }
     }
-    let at = |d: &Document| layout(d, 10, &LayoutOptions::default(), Glyphs::Unicode);
+    let chopped = LayoutOptions {
+        wrap_lines: false,
+        ..LayoutOptions::default()
+    };
+    let at = |d: &Document| layout(d, 10, &chopped, Glyphs::Unicode);
     let (plain, tokens) = (at(&plain), at(&tokens));
     assert_eq!(texts(&tokens), texts(&plain));
     assert_eq!(

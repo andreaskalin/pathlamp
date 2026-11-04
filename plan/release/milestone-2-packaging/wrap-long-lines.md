@@ -91,3 +91,63 @@ sideways.
 * **Commands:** changes view.wrap (outside a block); the option
   view.wrap comes into effect.
 * **Depends on:** none.
+
+## Adjusted (2026-11-04, against the code)
+
+* **Where a `line` block is laid out:** `lay_out_block` sends
+  `BlockKind::Line` to `codeless-layout/src/fallback.rs`:
+  `source_lines` (a text line, or a source line of `token` spans, or a
+  guarded line without spans) and `line_spans` (coloured input, P58).
+  Neither wraps: the builder has no wrapping set. The height pass
+  (`heights.rs`, `plain_line`) has a fast path that counts a printable
+  ASCII line as one row; it must count rows when wrapping. The code
+  block's hard wrap (`code.rs` `render`, `wrap`, `rows`) is the model;
+  the compact map's linear stretches must be kept (the 5 MB line test).
+* **The gutter is already right:** `codeless-tui/src/gutter.rs` numbers
+  a row only when its `Line::source` starts on another line than the
+  row above, and the layout is made narrower by the gutter. A wrapped
+  row whose `source` is its piece of the line gets a blank gutter.
+* **Layout interface (the stub of the red commit):**
+  `LayoutOptions::wrap_lines: bool`, default true, the option
+  `view.wrap`. Coloured input is a `text` document, so its lines wrap
+  too (as `less -R` does).
+* **The tui:** `view.rs` `follow_config` must read `view.wrap` into
+  both views' options; `DocView` keeps the document's own choice from
+  `view.wrap` (outside a block) while the same revision is shown;
+  `wrap.rs` returns `{kind: "document", enabled}` outside a block. The
+  hscroll of a wrapping document chops (layout with `wrap_lines` off
+  while `hscroll > 0`), and `window.rs` `max_hscroll` must measure the
+  lines as chopped, or nothing could scroll. `wrap_target` finds a code
+  block by its `code.block` runs: a wrapped source line keeps class
+  `text`.
+* **Tests that pinned chopping, changed in the red commit:**
+  `codeless-layout/tests/fallback.rs::a_line_block_of_token_spans_lays_out_as_the_line_without_spans`
+  (now with `wrap_lines` off), `line_spans.rs::it_is_not_wrapped_as_a_paragraph_is`
+  (now `it_wraps_as_a_text_line_does_not_as_a_paragraph_is`) and the
+  one-row-per-line check of its property, `map_compact.rs` (its oracle
+  predates wrapping: compared with `wrap_lines` off; the 5 MB line
+  counts units over all rows), `heights.rs` (its parameters vary
+  `wrap_lines`), `codeless-tui/tests/wrap.rs::outside_a_table_or_code_block_it_is_error_1002`
+  (now `..._it_acts_on_the_document`), `mouse_click_select.rs::a_triple_click_on_a_line_wider_than_the_view_selects_all_of_its_one_row`,
+  `option_toggles.rs::a_line_wider_than_the_text_column_is_cut_inside_it_and_scrolls_beside_the_gutter`,
+  `search_highlight.rs::an_unscrolled_line_marks_the_matches_in_view_and_cuts_one_at_the_right_edge`
+  and `::n_after_escape_marks_the_matches_again` (these four set
+  `view.wrap` false), and `mouse_click_range.rs`'s property (a triple
+  click selects the row clicked, P48: a line or a wrapped row's piece).
+* **Tests that fail until the implementation and are not changed:**
+  `hscroll.rs::a_long_source_line_scrolls_as_a_unit`,
+  `hyperlink_cells.rs`'s scrolled-line tests, `search_highlight.rs`'s
+  scrolled ones, `tab_width.rs::the_view_scrolls_sideways_as_far_as_the_tabs_make_the_lines_wide`
+  (an offset chops, as in less); `window.rs::tests::the_widest_line_is_measured_alike_in_a_window_and_whole`
+  and `window_tests::property` (the height pass); `toc_code.rs::heading_motion_steps_through_the_definitions_and_the_selection_follows`
+  failed with a layout-only wrap, likely the height pass too.
+* **Files the implementer touches:** `codeless-layout/src/{lib,fallback,heights}.rs`
+  (perhaps `code.rs` to share its wrap), `codeless-tui/src/{view,wrap,window,hscroll}.rs`,
+  `codeless-config/src/lib.rs` (the description), `codeless/src/main.rs`
+  (`-S`'s help), `docs/configuration.md`, `docs/commands.md`
+  (generated).
+* **Fits the story; 5 points stand.** One thing it leaves open: with
+  an offset, whether a line that fits moves with the others (less
+  shifts every line). The existing `search_highlight.rs::lines_that_fit_do_not_move_with_the_scroll_of_the_wider_ones`
+  keeps today's chopped behaviour (they stay); the new tests do not pin
+  it.
