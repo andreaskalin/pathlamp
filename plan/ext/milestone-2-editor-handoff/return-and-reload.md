@@ -127,3 +127,14 @@ The rest of what it said is in the refinement above.
   open-with: it edits `commands/editor.rs` and its own test files
   only, and one section of `docs/configuration.md`.
 * **Model:** sonnet.
+
+## As built
+
+* `user.open_editor` takes the file's length and modification time
+  before and after `run_composed` and dispatches `doc.reload` when the
+  pair differs and the file can still be read (`editor.rs`, `stamp`).
+  The reload's result and error are not merged into the job's result.
+* Tests: `crates/codeless-core/tests/editor_reload.rs` (five criteria
+  through `dispatch`) and `crates/codeless/tests/editor_reload.rs`
+  (the binary under `serve --headless`). Documentation: "The editor"
+  in `docs/configuration.md`.
