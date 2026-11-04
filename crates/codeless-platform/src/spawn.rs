@@ -90,8 +90,18 @@ pub fn opener() -> Vec<String> {
 }
 
 /// [`opener`] on `os`.
-pub fn opener_for(_os: crate::clipboard::Os) -> Vec<String> {
-    Vec::new()
+///
+/// On Windows `start` is a `cmd.exe` builtin, and codeless runs programs
+/// without a shell; the empty word is `start`'s window title, so the
+/// file is not taken for one.
+pub fn opener_for(os: crate::clipboard::Os) -> Vec<String> {
+    use crate::clipboard::Os;
+    let words: &[&str] = match os {
+        Os::Unix => &["xdg-open"],
+        Os::MacOs => &["open"],
+        Os::Windows => &["cmd", "/c", "start", ""],
+    };
+    words.iter().map(|word| (*word).to_owned()).collect()
 }
 
 /// What a program run with [`run`] reads on its standard input.

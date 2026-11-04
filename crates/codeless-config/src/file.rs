@@ -48,6 +48,11 @@ const COMMANDS_TABLE: &str = "commands";
 /// option (`hooks.rate_limit`).
 const HOOKS_TABLE: &str = "hooks";
 
+/// The top-level table that holds open-with rules
+/// (`[open_with.<ext>]`), which `codeless-ext` reads from the same file
+/// and reports on itself. Nothing under it is an option.
+const OPEN_WITH_TABLE: &str = "open_with";
+
 /// The file a table is applied from.
 struct Origin<'a> {
     layer: FileLayer,
@@ -62,7 +67,7 @@ impl Options {
     /// reported and skipped while every other value applies. The
     /// `[keys.<context>]` tables are not options and are skipped silently;
     /// a plain value under `keys` is an option. Nothing under `commands`
-    /// is an option either; under `hooks`, as under `keys`, a sub-table
+    /// is an option either, nor is anything under `open_with`; under `hooks`, as under `keys`, a sub-table
     /// is a hook and is skipped.
     ///
     /// The values are recorded as read from the file at `path`, as its
@@ -99,7 +104,9 @@ impl Options {
             {
                 continue;
             }
-            if prefix.is_empty() && key.get_ref() == COMMANDS_TABLE {
+            if prefix.is_empty()
+                && (key.get_ref() == COMMANDS_TABLE || key.get_ref() == OPEN_WITH_TABLE)
+            {
                 continue;
             }
             let name = if prefix.is_empty() {
