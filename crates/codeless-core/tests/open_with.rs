@@ -389,3 +389,58 @@ fn the_shipped_command_is_listed_once_under_user() {
     session.dispatch("config.reload", json!({})).unwrap();
     assert_eq!(discovered(&mut session, "user.open_with").len(), 1);
 }
+
+// What is opened for the check, and what the program is given.
+
+#[test]
+fn a_directory_is_passed_on_and_a_named_pipe_is_1003_at_once_without_being_opened() {
+    let config = Config::new("kinds");
+    let stub = config.stub("viewer", 0, "");
+    let mut session = config.session(&format!("[open_with.dir]\nrun = \"{stub}\"\n"));
+    fs::create_dir(config.path("folder.dir")).unwrap();
+    let folder = config.path("folder.dir").display().to_string();
+    let result = open_with(&mut session, json!({"path": folder.clone()})).unwrap();
+    assert_eq!(result["exit"], 0, "{result}");
+    assert_eq!(config.captured("viewer").unwrap(), [folder]);
+    fs::remove_file(config.path("viewer.args")).unwrap();
+
+    let fifo = config.path("pipe.dir");
+    let made = std::process::Command::new("mkfifo").arg(&fifo).status();
+    if !made.is_ok_and(|status| status.success()) {
+        return;
+    }
+    // Opening a pipe for reading waits for a writer: the call must not.
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let path = fifo.display().to_string();
+    std::thread::spawn(move || {
+        let error = session
+            .dispatch("user.open_with", json!({"path": path}))
+            .unwrap_err();
+        let _ = sender.send(error);
+    });
+    let error = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the call blocked on the pipe");
+    assert_eq!(error.code(), 1003, "{error:?}");
+    assert_eq!(error.kind(), "fs.unreadable");
+    assert_eq!(config.captured("viewer"), None);
+}
+
+#[test]
+fn a_relative_path_that_starts_with_a_dash_reaches_the_program_as_an_absolute_one() {
+    let config = Config::new("dash");
+    let stub = config.stub("viewer", 0, "");
+    let mut session = config.session(&format!("[open_with.pdf]\nrun = \"{stub}\"\n"));
+    // With no document the path stays as typed, taken in the working
+    // directory, which is this crate's.
+    let name = format!("-x-{}.pdf", std::process::id());
+    let here = std::env::current_dir().unwrap().join(&name);
+    fs::write(&here, "text\n").unwrap();
+    let result = open_with(&mut session, json!({"path": name}));
+    let _ = fs::remove_file(&here);
+    result.unwrap();
+    let given = config.captured("viewer").unwrap();
+    assert_eq!(given.len(), 1, "{given:?}");
+    assert!(std::path::Path::new(&given[0]).is_absolute(), "{given:?}");
+    assert!(given[0].ends_with(&name), "{given:?}");
+}
