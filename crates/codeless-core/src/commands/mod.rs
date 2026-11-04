@@ -20,6 +20,7 @@ mod keys;
 mod mark;
 mod nav;
 mod open;
+mod open_with;
 mod preview;
 mod prompt;
 mod rpc;
@@ -47,6 +48,7 @@ pub(crate) use keys::{
 };
 pub(crate) use nav::jump_list;
 pub(crate) use open::Open;
+pub(crate) use open_with::apply as apply_open_with;
 pub(crate) use preview::Previews;
 pub(crate) use search_tree::grow;
 pub use session::SocketSlot;
