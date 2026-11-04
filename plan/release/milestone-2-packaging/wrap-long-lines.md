@@ -60,27 +60,27 @@ sideways.
 
 ## Acceptance criteria
 
-- [ ] With `view.wrap` true (the default), a `source` or `text`
+- [x] With `view.wrap` true (the default), a `source` or `text`
       document's line wider than the view is laid out on several
       rows; the gutter numbers the first row only; no row is wider
       than the view.
-- [ ] Property test: for any text and width, every byte of every line
+- [x] Property test: for any text and width, every byte of every line
       is on exactly one row, rows of a line are in order, and the
       position map round-trips (offset → cell → offset) on wrapped
       rows.
-- [ ] With `view.wrap` false or `-S`, lines are chopped and
+- [x] With `view.wrap` false or `-S`, lines are chopped and
       `view.hscroll` scrolls them, as before.
-- [ ] In a wrapping document, `view.hscroll count=8` shows the lines
+- [x] In a wrapping document, `view.hscroll count=8` shows the lines
       chopped from column 8 (one row per line, no row wider than the
       view), `view.hscroll offset=0` wraps them again, and the
       cursor's source line is the same before and after each.
-- [ ] `view.wrap` with the cursor outside a table or code block flips
+- [x] `view.wrap` with the cursor outside a table or code block flips
       the whole document between wrapping and chopping and says so in
       its result; inside a block it acts on the block as before.
-- [ ] The cursor, the column cursor, a selection and `y`, and search
+- [x] The cursor, the column cursor, a selection and `y`, and search
       highlights behave on a wrapped line as on a wrapped code-block
       line (tests through `dispatch` and `view.render`).
-- [ ] The option's description no longer says "Not yet in effect";
+- [x] The option's description no longer says "Not yet in effect";
       `docs/configuration.md` and the generated `docs/commands.md`
       describe the behaviour.
 
