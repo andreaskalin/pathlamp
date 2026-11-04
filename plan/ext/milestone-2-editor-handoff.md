@@ -467,6 +467,6 @@ Not a subagent's. The exact changes the decisions imply:
 
 * [x] [Open in the editor](milestone-2-editor-handoff/open-in-editor.md) — 7 pts
 * [x] [Return and reload](milestone-2-editor-handoff/return-and-reload.md) — 2 pts
-* [ ] [Open with another program](milestone-2-editor-handoff/open-with.md) — 4 pts
+* [x] [Open with another program](milestone-2-editor-handoff/open-with.md) — 4 pts
 
 Total: 13 pts

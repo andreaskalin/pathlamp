@@ -82,6 +82,28 @@ pub fn start(argv: &[String], env: &[(OsString, Option<OsString>)]) -> Result<()
     Ok(())
 }
 
+/// The program that opens a file in whatever the operating system
+/// associates with it, and its fixed arguments; the file is added as
+/// the last argument.
+pub fn opener() -> Vec<String> {
+    opener_for(crate::clipboard::current_os())
+}
+
+/// [`opener`] on `os`.
+///
+/// On Windows `start` is a `cmd.exe` builtin, and codeless runs programs
+/// without a shell; the empty word is `start`'s window title, so the
+/// file is not taken for one.
+pub fn opener_for(os: crate::clipboard::Os) -> Vec<String> {
+    use crate::clipboard::Os;
+    let words: &[&str] = match os {
+        Os::Unix => &["xdg-open"],
+        Os::MacOs => &["open"],
+        Os::Windows => &["cmd", "/c", "start", ""],
+    };
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
+
 /// What a program run with [`run`] reads on its standard input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
