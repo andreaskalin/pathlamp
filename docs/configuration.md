@@ -1485,7 +1485,8 @@ path=FILE`.
 The program is the rule for the file's extension, else the platform's
 opener. A rule is a table `[open_with.<ext>]`, named by the extension in
 lower case and without the dot; the file `Paper.PDF` is looked up as
-`pdf`. It has the five fields of a `[commands.<name>]` table
+`pdf`. The extension is the last one (`a.tar.gz` is `gz`), and a dotfile
+such as `.bashrc` has none and goes to the opener. It has the five fields of a `[commands.<name>]` table
 ([User commands](#user-commands)):
 
 ```toml

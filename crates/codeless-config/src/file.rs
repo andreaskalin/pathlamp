@@ -67,8 +67,8 @@ impl Options {
     /// reported and skipped while every other value applies. The
     /// `[keys.<context>]` tables are not options and are skipped silently;
     /// a plain value under `keys` is an option. Nothing under `commands`
-    /// is an option either, nor is anything under `open_with`; under `hooks`, as under `keys`, a sub-table
-    /// is a hook and is skipped.
+    /// is an option either, nor is anything under `open_with`; under
+    /// `hooks`, as under `keys`, a sub-table is a hook and is skipped.
     ///
     /// The values are recorded as read from the file at `path`, as its
     /// `layer`. A profile file cannot select profiles: `profile` there is

@@ -6,7 +6,7 @@
 use crate::declare::{Check, Declarations, Table, parse_table};
 
 /// The top-level table that holds the rules.
-pub const OPEN_WITH_TABLE: &str = "open_with";
+const OPEN_WITH_TABLE: &str = "open_with";
 
 /// The rules declared in the TOML `text` of one configuration file, each
 /// named by its extension. Text that is not TOML declares nothing and is

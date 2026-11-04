@@ -215,4 +215,4 @@ refinement above.
   timeout; the opener runs through `run_composed`, `async`.
 * The binary tests (`crates/codeless/tests/open_with.rs`) have no red
   commit: the layer below already did what they check, so they passed
-  when written.
+  when written (the layers below were driven red).

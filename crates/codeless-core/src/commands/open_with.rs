@@ -23,7 +23,7 @@ use codeless_platform::spawn::opener;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::fs::resolve_path;
+use super::fs::{fallback_root, resolve_path};
 use super::open::Open;
 use super::user::{declared_by, run_composed, run_rule};
 use crate::config_files::ConfigLoad;
@@ -134,7 +134,15 @@ fn target(registry: &Registry, typed: Option<&str>) -> Result<String, Error> {
         .state::<Open>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the documents slot is missing"))?;
     if let Some(typed) = typed {
-        return Ok(resolve_path(open, typed).to_string_lossy().into_owned());
+        // Absolute, so that no program takes a name such as `-x.pdf` for
+        // an option; a path left as typed is taken in the root.
+        let resolved = resolve_path(open, typed);
+        let resolved = if resolved.is_absolute() || typed == "-" {
+            resolved
+        } else {
+            fallback_root().join(resolved)
+        };
+        return Ok(resolved.to_string_lossy().into_owned());
     }
     let document = super::doc::current(open)?;
     if !has_file(&document.path, document.kind) {
@@ -144,8 +152,20 @@ fn target(registry: &Registry, typed: Option<&str>) -> Result<String, Error> {
 }
 
 /// Whether `path` can be opened for reading; nothing is started for a
-/// file that cannot. A directory can.
+/// file that cannot. A directory passes without being opened, and so
+/// does nothing but a regular file: a pipe would block the open until a
+/// writer came, and a device or socket is not a file to hand on.
 fn readable(path: &str) -> Result<(), Error> {
+    let kind = std::fs::metadata(path)
+        .map_err(|e| unreadable(path, &e))?
+        .file_type();
+    if kind.is_dir() {
+        return Ok(());
+    }
+    if !kind.is_file() {
+        let other = io::Error::other("it is not a regular file or a directory");
+        return Err(unreadable(path, &other));
+    }
     File::open(path).map(drop).map_err(|e| unreadable(path, &e))
 }
 
