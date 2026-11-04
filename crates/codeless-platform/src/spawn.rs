@@ -82,6 +82,18 @@ pub fn start(argv: &[String], env: &[(OsString, Option<OsString>)]) -> Result<()
     Ok(())
 }
 
+/// The program that opens a file in whatever the operating system
+/// associates with it, and its fixed arguments; the file is added as
+/// the last argument.
+pub fn opener() -> Vec<String> {
+    opener_for(crate::clipboard::current_os())
+}
+
+/// [`opener`] on `os`.
+pub fn opener_for(_os: crate::clipboard::Os) -> Vec<String> {
+    Vec::new()
+}
+
 /// What a program run with [`run`] reads on its standard input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
