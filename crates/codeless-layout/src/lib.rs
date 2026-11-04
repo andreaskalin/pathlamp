@@ -285,11 +285,19 @@ pub struct LayoutOptions {
     /// frame. The `view.code_line_numbers` option. Part of what makes a
     /// layout reusable.
     pub code_line_numbers: bool,
+    /// Whether a `line` block of a source or text document wider than
+    /// the layout width is wrapped at the width, as a code block's line
+    /// is: hard, at grapheme boundaries, whitespace kept, the
+    /// continuation rows mapping to the pieces of the line they show.
+    /// False lays every such line out on one line, however wide (it is
+    /// chopped and scrolled sideways by the client). The `view.wrap`
+    /// option. Part of what makes a layout reusable.
+    pub wrap_lines: bool,
 }
 
 impl Default for LayoutOptions {
     /// Tab stops every 4 columns, as CommonMark counts them; narrow
-    /// ambiguous width; soft breaks joined.
+    /// ambiguous width; soft breaks joined; source lines wrapped.
     fn default() -> Self {
         LayoutOptions {
             tab_width: 4,
@@ -297,6 +305,7 @@ impl Default for LayoutOptions {
             block_modes: BTreeMap::new(),
             join_lines: true,
             code_line_numbers: false,
+            wrap_lines: true,
         }
     }
 }

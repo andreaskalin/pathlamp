@@ -227,8 +227,14 @@ impl Options {
         options.register(
             "view.wrap",
             true,
-            "Wrap long lines to the width of the view; false chops them \
-             (`-S`). Not yet in effect.",
+            "Wrap the long lines of a source or text document to the width \
+             of the view, a line numbered on its first row only; false \
+             chops them, and `view.hscroll` scrolls them sideways (`-S`). \
+             Scrolling sideways in a wrapping document chops, as in less, \
+             and back at offset 0 the lines wrap again. `view.wrap` outside \
+             a table or code block flips it for the document shown. \
+             Markdown paragraphs always wrap; its tables and code blocks \
+             keep their own choice.",
         );
         options.register(
             "view.join_lines",

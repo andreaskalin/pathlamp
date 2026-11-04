@@ -1598,7 +1598,7 @@ Result: object {line, top} or any
 
 Layer: view · Stability: unstable
 
-Scrolls the lines wider than the document area sideways: by `count` columns (signed), or to `offset` (from 0), one of the two. Stops at 0 and at the widest line's end. A table's first column stays in place. Returns the new `offset`. Error 1006 (view.no_client) when no client is attached, invalid parameters when neither or both are given.
+Scrolls the lines wider than the document area sideways: by `count` columns (signed), or to `offset` (from 0), one of the two. Stops at 0 and at the widest line's end. A table's first column stays in place. In a source or text document that wraps its lines, an offset above 0 shows every line chopped from that column, and 0 wraps them again. Returns the new `offset`. Error 1006 (view.no_client) when no client is attached, invalid parameters when neither or both are given.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1679,7 +1679,7 @@ Result: object {line, top}
 
 Layer: view · Stability: unstable
 
-Makes the table or code block under the cursor wrap its contents with `enabled` true, or scroll sideways with false (see `view.hscroll`), or flips it without. The choice is remembered for that block only, while the same revision of the document is shown; other blocks keep the layout's own choice. Scrolling resets the horizontal offset to 0. Returns the `block` id, its `kind` (table or code) and whether it wraps now as `enabled`: a table whose columns cannot meet their minimum widths scrolls even when asked to wrap. Error 1002 (view.no_wrap_block) with the cursor outside a table or code block, error 1006 (view.no_client) when no client is attached.
+Makes the table or code block under the cursor wrap its contents with `enabled` true, or scroll sideways with false (see `view.hscroll`), or flips it without. With the cursor outside a table or code block it does the same for the lines of the whole document: a source or text document wraps its long lines at the width, or chops them and scrolls sideways; it starts as the option `view.wrap` says. The choice is remembered for that block, or that document, only while the same revision of the document is shown; other blocks keep the layout's own choice. Scrolling resets the horizontal offset to 0. Returns the `block` id (not for the document), its `kind` (table, code or document) and whether it wraps now as `enabled`: a table whose columns cannot meet their minimum widths scrolls even when asked to wrap. Error 1006 (view.no_client) when no client is attached.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |

@@ -506,3 +506,27 @@ fn coloured_input_parses_to_styled_lines_with_no_token_classes() {
         assert!(!text.contains("token."), "{flags:?}: {text}");
     }
 }
+
+// Release 2, wrap-long-lines: `view.wrap` is in effect, so neither its
+// description nor `-S`'s help says otherwise.
+
+#[test]
+fn wrap_is_no_longer_marked_not_in_effect() {
+    let dir = scratch("describe-wrap");
+    let text = description(&dir, "view.wrap");
+    assert!(!text.contains("Not yet in effect"), "{text}");
+    assert!(text.contains("source or text"), "{text}");
+}
+
+#[test]
+fn the_help_of_s_does_not_say_it_is_not_in_effect() {
+    let dir = scratch("help-s");
+    let output = codeless(&dir, &[], &["--help"]);
+    assert_eq!(output.status.code(), Some(0));
+    let help = String::from_utf8(output.stdout).unwrap();
+    let line = help
+        .lines()
+        .find(|line| line.trim_start().starts_with("-S"))
+        .unwrap_or_else(|| panic!("no help for -S:\n{help}"));
+    assert!(!line.contains("not in effect"), "{line:?}");
+}

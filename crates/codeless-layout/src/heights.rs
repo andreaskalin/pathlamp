@@ -19,12 +19,13 @@
 //!
 //! A `line` block of a text or source document whose source is printable
 //! ASCII (one byte and one cell per character, no tab) is one line of
-//! that many cells, with text unless it is empty: the layout never wraps
-//! a source line. That is read off the source bytes, without the
-//! builder; it is the common case of a large file. Every other block is
-//! laid out by the block builder, as the layout does, and only its
-//! lines' counts and widths are kept: the runs, the units and the
-//! position map are dropped with the builder.
+//! that many cells, with text unless it is empty, or, when the layout
+//! wraps lines, as many rows of the width as the cells fill. That is
+//! read off the source bytes, without the builder; it is the common
+//! case of a large file. Every other block is laid out by the block
+//! builder, as the layout does, and only its lines' counts and widths
+//! are kept: the runs, the units and the position map are dropped with
+//! the builder.
 
 use std::ops::Range;
 
@@ -124,11 +125,16 @@ fn measure(
     glyphs: Glyphs,
 ) -> BlockHeight {
     if let Some(cells) = plain_line(document, index) {
+        let room = if options.wrap_lines {
+            width.max(1)
+        } else {
+            usize::MAX
+        };
         return BlockHeight {
-            height: 1,
+            height: cells.div_ceil(room).max(1),
             first_text: (cells > 0).then_some(0),
             heading_starts: Vec::new(),
-            widest: cells,
+            widest: cells.min(room),
         };
     }
     let b = build_block(document, index, width, options, glyphs);

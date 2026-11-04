@@ -88,6 +88,16 @@ fn search(view: &mut EventLoop, pattern: &str) {
     key(view, "enter");
 }
 
+/// Lines chopped at the edge, not wrapped (`-S`): a match across the
+/// edge of a wrapping line is in `wrap_long_lines.rs`.
+fn chop(view: &mut EventLoop) {
+    ok(
+        view,
+        "config.set",
+        json!({"name": "view.wrap", "value": false}),
+    );
+}
+
 fn scroll_to(view: &mut EventLoop, offset: u64) {
     ok(view, "view.hscroll", json!({"offset": offset}));
 }
@@ -142,6 +152,7 @@ fn lines() -> String {
 #[test]
 fn an_unscrolled_line_marks_the_matches_in_view_and_cuts_one_at_the_right_edge() {
     let mut view = viewing_text(&lines(), "wide.txt");
+    chop(&mut view);
     search(&mut view, "NEEDLE");
     let rows = marks(&mut view, 3);
     assert_eq!(mask_of(&rows[0]), mask(&[(30, 36)]), "{rows:#?}");
@@ -240,6 +251,7 @@ fn a_mark_in_a_scrolled_column_moves_with_the_text_and_hides_under_the_frozen_on
 #[test]
 fn n_after_escape_marks_the_matches_again() {
     let mut view = viewing_text(&lines(), "wide.txt");
+    chop(&mut view);
     key(&mut view, "/");
     ok(
         &mut view,

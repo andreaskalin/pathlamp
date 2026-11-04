@@ -28,7 +28,7 @@ _codeless() {
 '--generate=[\`list\`, or the kind of one manual page or completion script to print; used by \`cargo xtask docs\`, not part of the interface]:KIND:_default' \
 '--no-query[Do not query the terminal; rely on the environment and overrides]' \
 '-N[Line numbers (\`view.line_numbers\`)]' \
-'-S[Chop long lines (\`view.wrap\`); not in effect yet]' \
+'-S[Chop long lines instead of wrapping them (\`view.wrap\`)]' \
 '-i[Smart-case search (\`search.case\`); not in effect yet]' \
 '-R[Accepted for \`less\`, no change (\`view.raw_control\`)]' \
 '-F[Quit if one screen (\`term.quit_if_one_screen\`)]' \
@@ -66,7 +66,7 @@ _arguments "${_arguments_options[@]}" : \
 '(--batch)--wait[When the result is a job handle, wait for the job and print its result instead]' \
 '--no-query[Do not query the terminal; rely on the environment and overrides]' \
 '-N[Line numbers (\`view.line_numbers\`)]' \
-'-S[Chop long lines (\`view.wrap\`); not in effect yet]' \
+'-S[Chop long lines instead of wrapping them (\`view.wrap\`)]' \
 '-i[Smart-case search (\`search.case\`); not in effect yet]' \
 '-R[Accepted for \`less\`, no change (\`view.raw_control\`)]' \
 '-F[Quit if one screen (\`term.quit_if_one_screen\`)]' \
@@ -90,7 +90,7 @@ _arguments "${_arguments_options[@]}" : \
 '--mouse=[Mouse reporting in the viewer\: auto or never (\`term.mouse\`)]:WHEN:(auto never)' \
 '--no-query[Do not query the terminal; rely on the environment and overrides]' \
 '-N[Line numbers (\`view.line_numbers\`)]' \
-'-S[Chop long lines (\`view.wrap\`); not in effect yet]' \
+'-S[Chop long lines instead of wrapping them (\`view.wrap\`)]' \
 '-i[Smart-case search (\`search.case\`); not in effect yet]' \
 '-R[Accepted for \`less\`, no change (\`view.raw_control\`)]' \
 '-F[Quit if one screen (\`term.quit_if_one_screen\`)]' \
@@ -113,7 +113,7 @@ _arguments "${_arguments_options[@]}" : \
 '--mouse=[Mouse reporting in the viewer\: auto or never (\`term.mouse\`)]:WHEN:(auto never)' \
 '--no-query[Do not query the terminal; rely on the environment and overrides]' \
 '-N[Line numbers (\`view.line_numbers\`)]' \
-'-S[Chop long lines (\`view.wrap\`); not in effect yet]' \
+'-S[Chop long lines instead of wrapping them (\`view.wrap\`)]' \
 '-i[Smart-case search (\`search.case\`); not in effect yet]' \
 '-R[Accepted for \`less\`, no change (\`view.raw_control\`)]' \
 '-F[Quit if one screen (\`term.quit_if_one_screen\`)]' \
@@ -139,7 +139,7 @@ _arguments "${_arguments_options[@]}" : \
 '--headless[Serve without a terminal\: the session'\''s client is virtual]' \
 '--no-query[Do not query the terminal; rely on the environment and overrides]' \
 '-N[Line numbers (\`view.line_numbers\`)]' \
-'-S[Chop long lines (\`view.wrap\`); not in effect yet]' \
+'-S[Chop long lines instead of wrapping them (\`view.wrap\`)]' \
 '-i[Smart-case search (\`search.case\`); not in effect yet]' \
 '-R[Accepted for \`less\`, no change (\`view.raw_control\`)]' \
 '-F[Quit if one screen (\`term.quit_if_one_screen\`)]' \
@@ -168,7 +168,7 @@ _arguments "${_arguments_options[@]}" : \
 '(--batch)--wait[When the result is a job handle, wait for the job and print its result instead]' \
 '--no-query[Do not query the terminal; rely on the environment and overrides]' \
 '-N[Line numbers (\`view.line_numbers\`)]' \
-'-S[Chop long lines (\`view.wrap\`); not in effect yet]' \
+'-S[Chop long lines instead of wrapping them (\`view.wrap\`)]' \
 '-i[Smart-case search (\`search.case\`); not in effect yet]' \
 '-R[Accepted for \`less\`, no change (\`view.raw_control\`)]' \
 '-F[Quit if one screen (\`term.quit_if_one_screen\`)]' \

@@ -1,8 +1,8 @@
 //! The `line` path of coloured input (P58): a `line` block whose spans
 //! are `text` spans over the visible stretches of the line, the escape
-//! sequences between them, is laid out in order on one layout line as a
-//! `text` line is (no wrapping, no joining, whitespace and tabs as
-//! they are); the sequences render nothing and map to the text that
+//! sequences between them, is laid out in order as a `text` line is
+//! (one layout line, wrapped at the width while `wrap_lines` is on, no
+//! joining, whitespace and tabs as they are); the sequences render nothing and map to the text that
 //! follows them, as markup delimiters do.
 //!
 //! The documents are built here as `parse_ansi` builds them (one `line`
@@ -97,6 +97,15 @@ fn lay(document: &Document, width: usize) -> Layout {
     layout(document, width, &LayoutOptions::default(), Glyphs::Unicode)
 }
 
+/// Laid out with `wrap_lines` off: every line on one row.
+fn chop(document: &Document, width: usize) -> Layout {
+    let options = LayoutOptions {
+        wrap_lines: false,
+        ..LayoutOptions::default()
+    };
+    layout(document, width, &options, Glyphs::Unicode)
+}
+
 fn text(line: &Line) -> String {
     line.runs.iter().map(|r| r.text.as_str()).collect()
 }
@@ -128,7 +137,7 @@ fn a_line_block_of_spans_is_one_line_of_its_shown_text() {
 }
 
 #[test]
-fn it_is_not_wrapped_as_a_paragraph_is() {
+fn it_wraps_as_a_text_line_does_not_as_a_paragraph_is() {
     let lines = vec![vec![
         hidden("\x1b[32m"),
         shown("aaa bbb ccc ddd eee"),
@@ -138,8 +147,11 @@ fn it_is_not_wrapped_as_a_paragraph_is() {
     for width in [1, 4, 8, 12] {
         let l = lay(&document, width);
         assert_eq!(texts(&l), texts(&lay(&plain(&lines), width)), "at {width}");
+        let l = chop(&document, width);
         assert_eq!(texts(&l), ["aaa bbb ccc ddd eee"], "at {width}");
     }
+    // Hard, at graphemes, whitespace kept (release 2, wrap-long-lines).
+    assert_eq!(texts(&lay(&document, 8)), ["aaa bbb ", "ccc ddd ", "eee"]);
 }
 
 #[test]
@@ -256,7 +268,7 @@ proptest! {
         let (document, shown) = coloured(&lines);
         let l = lay(&document, width);
         prop_assert_eq!(texts(&l), texts(&lay(&plain(&lines), width)));
-        prop_assert_eq!(l.lines.len(), document.blocks.len());
+        prop_assert_eq!(chop(&document, width).lines.len(), document.blocks.len());
 
         let is_shown = |offset: usize| shown.iter().any(|r| r.contains(&offset));
         // A cell shows a shown byte, never one of a sequence.

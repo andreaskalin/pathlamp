@@ -256,6 +256,10 @@ fn options(p: &Params) -> (LayoutOptions, Glyphs) {
         block_modes,
         join_lines: p.join_lines,
         code_line_numbers: p.code_line_numbers,
+        // The oracle predates wrapping a text document's long lines
+        // (release 2, wrap-long-lines): it is compared with them chopped.
+        // `source_wrap.rs` checks the map of wrapped lines.
+        wrap_lines: false,
         ..LayoutOptions::default()
     };
     let glyphs = [Glyphs::Unicode, Glyphs::Basic, Glyphs::Ascii][usize::from(p.glyphs)];
@@ -671,7 +675,8 @@ fn a_document_of_one_5_mb_line_has_no_unit_per_grapheme() {
     );
     // `units` still reports one unit per grapheme, expanded.
     let graphemes_shown = graphemes(&text).count();
-    assert_eq!(l.map.units(0).count(), graphemes_shown);
+    let shown: usize = (0..l.lines.len()).map(|i| l.map.units(i).count()).sum();
+    assert_eq!(shown, graphemes_shown);
     let o = 4_000_000 + text[4_000_000..].find(' ').unwrap() + 1;
     let c = l.map.to_cell(o).unwrap();
     assert_eq!(l.map.to_source(c), Some(o));

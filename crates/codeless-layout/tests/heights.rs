@@ -224,6 +224,8 @@ struct Params {
     tab_width: usize,
     join_lines: bool,
     code_line_numbers: bool,
+    /// `LayoutOptions::wrap_lines`: a long line of a text document wraps.
+    wrap_lines: bool,
     ambiguous_wide: bool,
     /// 0 Unicode, 1 Basic, 2 Ascii.
     glyphs: u8,
@@ -238,17 +240,29 @@ fn params() -> impl Strategy<Value = Params> {
         any::<bool>(),
         any::<bool>(),
         any::<bool>(),
+        any::<bool>(),
         0u8..3,
         prop::collection::vec(0u8..3, 6),
     )
         .prop_map(
-            |(tab_width, join_lines, code_line_numbers, ambiguous_wide, glyphs, modes)| Params {
+            |(
                 tab_width,
                 join_lines,
                 code_line_numbers,
+                wrap_lines,
                 ambiguous_wide,
                 glyphs,
                 modes,
+            )| {
+                Params {
+                    tab_width,
+                    join_lines,
+                    code_line_numbers,
+                    wrap_lines,
+                    ambiguous_wide,
+                    glyphs,
+                    modes,
+                }
             },
         )
 }
@@ -268,6 +282,7 @@ fn options(p: &Params) -> (LayoutOptions, Glyphs) {
         block_modes,
         join_lines: p.join_lines,
         code_line_numbers: p.code_line_numbers,
+        wrap_lines: p.wrap_lines,
         ..LayoutOptions::default()
     };
     if p.ambiguous_wide {
@@ -483,6 +498,7 @@ fn fixtures_measure_as_laid_out() {
         tab_width: 4,
         join_lines: true,
         code_line_numbers: true,
+        wrap_lines: true,
         ambiguous_wide: false,
         glyphs: 0,
         modes: vec![0; 6],
