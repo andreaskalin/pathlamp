@@ -110,7 +110,7 @@ Result: object {options}
 
 Layer: session · Stability: unstable
 
-Reads the base, profile and user files and `CODELESS` again; values set with `config.set` are kept. Returns `failures`, one per problem found with `file` (for `CODELESS` or `--set`, that name), `line` and `message`; a file that is broken falls back to the layer below for the options it does not set validly. The `[keys.<context>]` tables of the user file replace the whole `user` keymap layer, and a problem in them is a failure too; a key sequence half typed resolves against the bindings it started with. The `[commands.<name>]` tables of every file replace the whole set of `user.*` commands, before the key tables are read, so a key may name a command added; `rpc.discover` lists the new set. The `[hooks."<event>"]` tables of every file replace the whole set of hooks. The symbol rules (`rules/<language>.toml`) and, in a build with the `tree-sitter` feature, the tags queries (`queries/<language>/tags.scm`) are read again; a query the build refuses is a failure too and the bundled one stays; when the files are not those in effect, each open source document's highlighting job is started again, so that its outline has the new rules once `sym.upgraded` is published (until then it is empty), and the index is of other rules, so `sym.search` is not complete until `sym.index` has run. Otherwise session state and open documents are untouched.
+Reads the base, profile and user files and `CODELESS` again; values set with `config.set` are kept. Returns `failures`, one per problem found with `file` (for `CODELESS` or `--set`, that name), `line` and `message`; a file that is broken falls back to the layer below for the options it does not set validly. The `[keys.<context>]` tables of the user file replace the whole `user` keymap layer, and a problem in them is a failure too; a key sequence half typed resolves against the bindings it started with. The `[commands.<name>]` tables of every file replace the whole set of `user.*` commands, before the key tables are read, so a key may name a command added; `rpc.discover` lists the new set. The `[hooks."<event>"]` tables of every file replace the whole set of hooks, and the `[open_with.<ext>]` tables the whole set of open-with rules. The symbol rules (`rules/<language>.toml`) and, in a build with the `tree-sitter` feature, the tags queries (`queries/<language>/tags.scm`) are read again; a query the build refuses is a failure too and the bundled one stays; when the files are not those in effect, each open source document's highlighting job is started again, so that its outline has the new rules once `sym.upgraded` is published (until then it is empty), and the index is of other rules, so `sym.search` is not complete until `sym.index` has run. Otherwise session state and open documents are untouched.
 
 No parameters.
 
@@ -1515,6 +1515,18 @@ Layer: session · Stability: unstable
 Opens the current document in the reader's editor at the current line and column, and gives it the terminal until it exits. The editor is `$VISUAL`, else `$EDITOR`, else the option `editor.command`; the position is added in that editor's form (`<config>/editors.toml` over the shipped table). Returns a job handle whose job has finished: `exit`, empty `stdout` and `stderr`, `truncated`. Error 1004 `editor.none` when none of the three is set; 1001 `doc.no_current`; 1003 `doc.not_a_file`; 1004 `user.program_missing` for an editor that is not there.
 
 No parameters.
+
+Result: object {job, state}
+
+### `user.open_with`
+
+Layer: session · Stability: unstable
+
+Opens the file `path` (default the current document's file) in the program that suits it: the `[open_with.<ext>]` rule for its extension (lower case, without the dot), else the platform's opener (`xdg-open`, `open`, `cmd /c start ""`), with the path as the last argument. Runs `async` unless the rule says otherwise. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated`, and a nonzero exit is not an error. Error 1001 `fs.not_found`, 1003 `fs.unreadable`; without a path 1001 `doc.no_current` or 1003 `doc.not_a_file`; 1004 `user.program_missing` for a program that is not there.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | no | string | - | The file; default the current document's file. Resolved as `nav.goto` resolves one. |
 
 Result: object {job, state}
 
