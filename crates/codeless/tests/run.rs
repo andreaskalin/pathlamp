@@ -468,6 +468,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "toc.collapse",
             "toc.expand",
             "user.open_editor",
+            "user.open_with",
             "view.answer",
             "view.column",
             "view.cursor",
