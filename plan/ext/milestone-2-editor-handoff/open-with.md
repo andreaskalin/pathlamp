@@ -140,46 +140,46 @@ refinement above.
 
 ## Acceptance criteria
 
-- [ ] `codeless_ext::open_with::parse` (pure): `[open_with.pdf] run =
+- [x] `codeless_ext::open_with::parse` (pure): `[open_with.pdf] run =
       "zathura"` gives one declaration named `pdf`, mode `async`,
       stdin unset; `[open_with.PDF]`, `[open_with.".pdf"]` and
       `[open_with.pdf]` without `run` are issues with their line and
       declare nothing, while the other rules of the text hold; `mode
       = "sideways"` is the issue `declaration()` gives; a later
       layer's `pdf` replaces an earlier's through `merge`.
-- [ ] Through `dispatch` on a `Session` with `[open_with.png] run =
+- [x] Through `dispatch` on a `Session` with `[open_with.png] run =
       "<stub> --fit"`: `user.open_with path=…` on a fixture `.png`
       and on one named `.PNG` runs the stub with `--fit` and the file
       path as its last argument and nothing else (the stub captures
       argv); `[open_with.pdf]` and `[open_with.png]` are independent:
       changing one rule's `run` leaves the other's invocation as it
       was.
-- [ ] Through `dispatch`: a path that does not exist is 1001
+- [x] Through `dispatch`: a path that does not exist is 1001
       `fs.not_found`, a file without read permission 1003
       `fs.unreadable`; no program starts. Without `path`, no document
       is 1001 `doc.no_current` and a directory document 1003
       `doc.not_a_file`; with a file document current, its file is
       opened.
-- [ ] A rule in the user file replaces one for the same extension in
+- [x] A rule in the user file replaces one for the same extension in
       `base.toml`; after the user file is changed and `config.reload`
       runs, the new `run` is used; a rule with a bad key or mode is in
       `Session::config_issues` with the file and the line, and the
       other rules of the file hold. The options loader reports nothing
       for `[open_with.<ext>]` (no "unknown option" issue).
-- [ ] A rule with `mode = "foreground"` runs through ext 1's
+- [x] A rule with `mode = "foreground"` runs through ext 1's
       foreground path (the logging handover of
       `user_foreground.rs` sees `leave`, the run, `enter`) and the
       result is the stub's exit status; a rule with `mode = "async"`
       returns a handle whose `job.status` is `running` while the stub
       sleeps and `done` after, through the dispatcher in both cases.
-- [ ] The binary (`crates/codeless/tests/open_with.rs`), under `serve
+- [x] The binary (`crates/codeless/tests/open_with.rs`), under `serve
       --headless` with a stub named as `spawn::opener()` names the
       opener first on the child's `PATH`: a fixture `.pdf` with no
       rule, and a file with no extension, are each opened with that
       stub, the file path its only argument; `ctl user.open_with
       --wait` on a rule whose stub exits 3 returns `exit` 3 and is not
       an error.
-- [ ] `rpc.discover` lists `user.open_with` under `user`, and a
+- [x] `rpc.discover` lists `user.open_with` under `user`, and a
       configuration declaring `[commands.open_with]` replaces it (the
       declared stub runs, with no `path` accepted), as open-in-editor's
       mechanism promises.
