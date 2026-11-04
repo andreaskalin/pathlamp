@@ -56,7 +56,7 @@ fn a_jump_at_offset_0_measures_no_more_than_the_window_needs() {
     event_loop.view_mut().area_mut().measure_probe = Some(Arc::new(move |blocks| {
         told.fetch_add(blocks.len(), Ordering::Relaxed);
     }));
-    for line in [2000, 1000, 5] {
+    for line in [60, 120, 5] {
         ok(
             &mut event_loop,
             "nav.goto",

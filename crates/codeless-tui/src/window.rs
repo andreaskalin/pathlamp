@@ -487,21 +487,38 @@ impl DocView {
     /// (`codeless_layout::line_width`): in a window the height pass gives
     /// every block's widest line, else the whole layout's lines do.
     pub(crate) fn max_hscroll(&mut self) -> usize {
-        let widest = if !self.chops() {
-            // Wrapped, no line is wider than the width: the lines are
-            // measured as they would be chopped.
-            let options = LayoutOptions {
-                wrap_lines: false,
-                ..self.layout_options()
-            };
+        // The widest line chopped does not depend on whether the lines
+        // are wrapped now, so it is measured once for a document, a
+        // width and the options, not at every scroll sideways.
+        let options = LayoutOptions {
+            wrap_lines: false,
+            ..self.layout_options()
+        };
+        let widest = match &self.reach {
+            Some((width, kept, widest)) if *width == self.text_width && *kept == options => *widest,
+            _ => {
+                let widest = self.widest_chopped(&options);
+                self.reach = Some((self.text_width, options, widest));
+                widest
+            }
+        };
+        widest.saturating_sub(self.width.saturating_sub(self.gutter))
+    }
+
+    /// The widest line of the document with the lines chopped, in cells
+    /// as the layout counts them, from the layout when it is chopped,
+    /// else from a layout of the whole document, or the height pass
+    /// when the view lays out windows.
+    fn widest_chopped(&mut self, options: &LayoutOptions) -> usize {
+        if !self.chops() {
             match (&self.document, &self.measurer) {
-                (Some(document), _) if !self.windowed => document(self.text_width, &options)
+                (Some(document), _) if !self.windowed => document(self.text_width, options)
                     .lines
                     .iter()
-                    .map(|line| line_width(line, &options))
+                    .map(|line| line_width(line, options))
                     .max()
                     .unwrap_or(0),
-                (_, Some(measurer)) => measurer(self.text_width, &options, 0..self.blocks)
+                (_, Some(measurer)) => measurer(self.text_width, options, 0..self.blocks)
                     .iter()
                     .map(|height| height.widest)
                     .max()
@@ -520,8 +537,7 @@ impl DocView {
             self.measure_to(self.blocks);
             let heights = self.measure.heights.iter();
             heights.map(|height| height.widest).max().unwrap_or(0)
-        };
-        widest.saturating_sub(self.width.saturating_sub(self.gutter))
+        }
     }
 }
 

@@ -82,6 +82,13 @@ pub(crate) struct Kept {
     cursor: usize,
 }
 
+impl Kept {
+    /// The sideways scroll the view had.
+    pub(crate) fn hscroll(&self) -> usize {
+        self.hscroll
+    }
+}
+
 impl DocView {
     /// What to keep of this view for a search that moved the location,
     /// if the cursor mode is on: its column and selection are kept.
@@ -103,14 +110,16 @@ impl DocView {
     /// when it is one that was kept with its view: where the search
     /// began): on the match, unless the line is still being typed or the
     /// search was cancelled, when it is where it was. A match on the
-    /// screen that was shown keeps the top.
+    /// screen that was shown keeps the top. Returns the sideways scroll
+    /// the view should end with; `hscroll` is the location's.
     pub(crate) fn land(
         &mut self,
         kept: Kept,
+        hscroll: usize,
         (line, col): (usize, usize),
         restored: bool,
         rows: usize,
-    ) {
+    ) -> usize {
         let landing = !restored && !kept.typing;
         let match_row = self.global_cursor();
         let mut top = self.global_top();
@@ -124,16 +133,21 @@ impl DocView {
         } else {
             kept.cursor
         };
-        if !restored && (kept.top..kept.top + rows).contains(&match_row) {
-            top = kept.top;
-            self.hscroll = kept.hscroll;
-        }
-        if self.hscroll > 0 {
-            self.hscroll = self.hscroll.min(self.max_hscroll());
+        // The view is laid out as it was (see `follow`) and keeps its
+        // sideways scroll through a search, as it keeps its top when
+        // the match is on the screen that was shown; a restored
+        // location has its own.
+        let mut wanted = hscroll;
+        if !restored {
+            wanted = kept.hscroll;
+            if (kept.top..kept.top + rows).contains(&match_row) {
+                top = kept.top;
+            }
         }
         self.settle_at(top, cursor, rows);
         if landing {
             self.reveal_cursor(rows, 0);
         }
+        wanted
     }
 }

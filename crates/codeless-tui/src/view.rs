@@ -159,6 +159,7 @@ macro_rules! show_document {
         $view.document_lines = document.text.line_count();
         let kind = serde_json::to_value(document.kind).unwrap_or_default();
         $view.own_tab_width = document.tab_width.map(usize::from);
+        $view.reach = None;
         $view.source = kind == "source" || kind == "text";
         $view.help = kind == "help";
         $view.text = Some(crate::selection::Source::new(document.text.text()));
@@ -247,6 +248,10 @@ pub(crate) struct DocView {
     /// it has none, and `options.tab_width` decides, which is the
     /// option `tabs.width`.
     own_tab_width: Option<usize>,
+    /// The widest line of the document chopped, for the layout width
+    /// and options (with `wrap_lines` off) it was measured for: what
+    /// `view.hscroll` may reach. Ends when another document is shown.
+    pub(crate) reach: Option<(usize, LayoutOptions, usize)>,
     /// What the option `view.wrap` says; `None` until it is read, which
     /// is wrapping. The document shown starts with it
     /// (`options.wrap_lines`), and `view.wrap` outside a block changes
@@ -478,6 +483,7 @@ impl DocView {
         self.source = false;
         self.help = false;
         self.own_tab_width = None;
+        self.reach = None;
         self.options.block_modes.clear();
         self.options.wrap_lines = self.wrap_default();
         self.identity = None;
@@ -1142,14 +1148,18 @@ impl ViewState {
     /// showed. Kept while the same revision is shown.
     pub(crate) fn set_document_wrap(&mut self, enabled: bool) -> Result<(), Error> {
         let rows = self.active_rows()?;
-        let position = self.active().position();
+        let place = self.active().cursor_place();
         let shown = self.active_mut();
         shown.options.wrap_lines = enabled;
         shown.hscroll = 0;
         self.relayout();
-        if let Some(position) = position {
-            self.active_mut()
-                .show_line(position.line, Some(position.top_line), rows);
+        if let Some((position, offset)) = place {
+            self.active_mut().show_place(
+                position.line,
+                Some(offset),
+                Some(position.top_line),
+                rows,
+            );
         }
         Ok(())
     }
@@ -1161,8 +1171,12 @@ impl ViewState {
     pub(crate) fn scroll_sideways(&mut self, target: usize) -> usize {
         let shown = self.active_mut();
         let chopped = shown.chops();
-        let reach = shown.max_hscroll();
-        let offset = target.min(reach);
+        // Nothing to measure for the way back to 0.
+        let offset = if target == 0 {
+            0
+        } else {
+            target.min(shown.max_hscroll())
+        };
         if !shown.options.wrap_lines || (offset > 0) == chopped {
             shown.hscroll = offset;
             return offset;
@@ -1376,10 +1390,20 @@ pub fn follow(session: &mut Session) {
     }
     view.relayout();
     if let Ok(rows) = view.active_rows() {
-        view.scroll_sideways(hscroll);
+        // A search that keeps the mode lands on rows of the layout it
+        // left, so the document is laid out in that shape first (chopped
+        // if the view was scrolled sideways) and scrolled to where the
+        // search wants it once it has landed.
+        let shape = kept
+            .as_ref()
+            .map_or(hscroll, crate::search_mode::Kept::hscroll);
+        view.scroll_sideways(shape);
         view.active_mut().show_place(line, offset, top_line, rows);
         if let Some(kept) = kept {
-            view.active_mut().land(kept, at, top_line.is_some(), rows);
+            let wanted = view
+                .active_mut()
+                .land(kept, hscroll, at, top_line.is_some(), rows);
+            view.scroll_sideways(wanted);
         }
         if placed {
             // The column cursor of a reloaded document stays on, at

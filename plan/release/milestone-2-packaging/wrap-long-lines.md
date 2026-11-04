@@ -177,3 +177,22 @@ sideways.
   lose "not in effect"; `docs/configuration.md` has a "Long lines"
   section; `docs/commands.md`, the man pages and completions are
   regenerated.
+
+### Review fixes
+
+* `scroll_sideways` measures nothing for target 0; the widest chopped
+  line is cached per document, layout width and options
+  (`DocView.reach`, `window.rs` `max_hscroll`), so a wrapping document
+  is measured once per revision, not at every `view.hscroll`, jump or
+  search.
+* A search in the cursor mode lays the document out in the shape it
+  had (chopped when scrolled sideways), lands on its rows, then scrolls
+  to the sideways offset the view had (`search_mode.rs` `land` returns
+  it; `follow` applies it with `scroll_sideways`, which keeps the place
+  by source offset). `view.wrap` outside a block restores the cursor by
+  its offset too.
+* A tab that starts a hard-wrapped row and is wider than the row is
+  split over rows as a code line's is (`wrap.rs` `hard_wrap_items`,
+  `Item.mapped`: only the first piece maps).
+* Tests added: `source_wrap_tab.rs` (layout), `window_tests/wrap_cost.rs`
+  (`DocView.measure_probe`, test-only), `wrap_search_scrolled.rs`.

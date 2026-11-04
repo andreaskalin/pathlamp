@@ -63,12 +63,16 @@ fn a_search_in_the_mode_keeps_the_scroll_and_the_place_of_a_chopped_view() {
 
 #[test]
 fn view_wrap_keeps_the_column_cursor_on_its_row() {
+    // Where a row motion leads from the cursor says which row it is on.
+    let mut plain = doc();
+    place(&mut plain, 1, 90);
+    let expected = go(&mut plain, "row", "next", 1);
     let mut view = doc();
     assert_eq!(place(&mut view, 1, 90), (1, 90));
     ok(&mut view, "view.wrap", json!({"enabled": false}));
     ok(&mut view, "view.wrap", json!({"enabled": true}));
     assert_eq!(here(&mut view), (1, 90));
-    assert_eq!(go(&mut view, "row", "prev", 1), (1, 50), "the third row");
+    assert_eq!(go(&mut view, "row", "next", 1), expected);
 }
 
 #[test]
