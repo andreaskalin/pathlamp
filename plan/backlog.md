@@ -198,6 +198,11 @@ then mathematics, then images, then the rest.
   copy on select; `ctrl-ins` could be an alias of `sel.yank` too, where
   the terminal passes it. Meanwhile kitty's own selection works with
   shift held while dragging (and kitty's `copy_on_select` option).
+  2026-11-04: Andreas reads with codeless only now (markless dropped)
+  and often presses the wrong copy key between kitty (`ctrl+shift+c`),
+  Chrome (`ctrl+c`, where `ctrl+shift+c` opens the developer tools),
+  codeless (`y`) and terminals with `ctrl-ins`. "It may not hurt to
+  support `ctrl+shift+c`": more aliases of `sel.yank` later.
 * **Finding the match a search moved to.** After `/`, it is hard to
   see where on the screen the match is (Andreas, 2026-10-28). Today
   every visible match is drawn reversed alike
