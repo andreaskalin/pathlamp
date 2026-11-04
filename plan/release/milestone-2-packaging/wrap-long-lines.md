@@ -24,6 +24,14 @@ sideways.
   `wrap`, the gutter showing the line number on the first row only,
   blank on the rows after). With `view.wrap` false (`-S`) the lines
   are chopped and scroll sideways, as today.
+* **Scrolling sideways chops, as in less** (Andreas, 2026-11-04:
+  "less wraps by default, but you can scroll right, and then it
+  chops"). In a document that wraps, `view.hscroll` still works: an
+  offset above 0 shows every line chopped and shifted by that many
+  columns, and back at offset 0 the lines wrap again. The wrap state
+  itself (the option, or `W`'s choice) does not change; the offset
+  decides what is drawn. The cursor stays on the same source text
+  across the switch.
 * **`W` outside a table or code block** flips wrapping for the whole
   document shown, for as long as the same revision is shown, as the
   per-block choice is kept; it no longer answers 1002 there. Inside a
@@ -39,8 +47,7 @@ sideways.
   wrapped row (`view.cursor`'s `offset`, "exact on a wrapped row"),
   the selection and `y` over a wrapped line (copying the source line,
   not the rows), search highlights across a row break, the position
-  map in both directions, `view.hscroll` (no sideways scroll left when
-  every line wraps), the windowed layout's height pass, and the
+  map in both directions, `view.hscroll` (above), the windowed layout's height pass, and the
   long-line guard (`source.long_line_threshold`: a guarded line wraps
   too, uncoloured).
 * **Adjust against the code before dispatch** (execution guide): where
@@ -63,6 +70,10 @@ sideways.
       rows.
 - [ ] With `view.wrap` false or `-S`, lines are chopped and
       `view.hscroll` scrolls them, as before.
+- [ ] In a wrapping document, `view.hscroll count=8` shows the lines
+      chopped from column 8 (one row per line, no row wider than the
+      view), `view.hscroll offset=0` wraps them again, and the
+      cursor's source line is the same before and after each.
 - [ ] `view.wrap` with the cursor outside a table or code block flips
       the whole document between wrapping and chopping and says so in
       its result; inside a block it acts on the block as before.

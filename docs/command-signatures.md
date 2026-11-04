@@ -210,7 +210,7 @@ document, wherever the client draws it (P29).
 | `view.render` | — | the screen as text | tui 1, document-view |
 | `view.redraw` | — | — | term 1, resize-and-redraw |
 | `view.resize` | `width`, `height` | — | core 2, serve-headless (the virtual client) |
-| `view.hscroll` | `count` (columns, signed), or `offset` | horizontal offset | tui 6, horizontal-scroll |
+| `view.hscroll` | `count` (columns, signed), or `offset` | horizontal offset. In a wrapping source or text document, as in less, an offset above 0 shows the lines chopped from that column, and back at 0 they wrap again | tui 6, horizontal-scroll; release 2, wrap-long-lines |
 | `view.wrap` | `enabled?` | `{block?, kind, enabled}`: the table or code block under the cursor (`kind` `table` or `code`, its `block` id), or, with the cursor outside one, the whole document shown (`kind` `document`, no `block`), kept while the same revision is shown; `enabled` whether it wraps now. A source or text document wraps by the option `view.wrap` (default true, `-S` false) until this flips it | tui 6, wrap-toggle; release 2, wrap-long-lines |
 | `view.record` | `enabled?` | — | tui 6, record-view-ui |
 | `view.answer` | `answer=yes\|no` | what the asked action returned on yes, `{}` on no; 1002 `view.no_question` when no question is open | term 3, external-url-policy (P44) |
