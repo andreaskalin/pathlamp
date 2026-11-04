@@ -296,3 +296,8 @@ From an external review (Codex, 2026-10-06).
   it filled with only the matches, fuzzy filter and Enter as usual.
   `sym.references` and search results stay lists. For Andreas to
   decide (2026-10-31).
+* **vim's sideways scroll keys in the vi profile.** `zh`/`zl` (a
+  column) and `zH`/`zL` (half a screen) for `view.hscroll`, as vim
+  has them; today `,` `.` and shift-left/right scroll sideways in
+  every profile. Andreas (2026-11-04): not now; only if someone else
+  asks for it.
