@@ -14,6 +14,10 @@ pub(super) struct Grammar {
     pub(super) crate_name: &'static str,
     pub(super) version: &'static str,
     pub(super) grammar: LanguageFn,
+    /// Whether the grammar's scanner reads code points with C's
+    /// `<ctype.h>`, which is defined only for a byte, so that it must
+    /// be given none above U+00FF (`super::within_a_byte`).
+    pub(super) bytes_only: bool,
     /// The tags query, in parts: compiled as one text.
     pub(super) query: &'static [&'static str],
 }
@@ -48,6 +52,7 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         crate_name: "tree-sitter-rust",
         version: "0.24.2",
         grammar: tree_sitter_rust::LANGUAGE,
+        bytes_only: false,
         query: &[RUST_IMPLS, tree_sitter_rust::TAGS_QUERY],
     },
     Grammar {
@@ -56,6 +61,7 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         crate_name: "tree-sitter-python",
         version: "0.25.0",
         grammar: tree_sitter_python::LANGUAGE,
+        bytes_only: false,
         query: &[tree_sitter_python::TAGS_QUERY],
     },
     Grammar {
@@ -64,6 +70,7 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         crate_name: "tree-sitter-typescript",
         version: "0.23.2",
         grammar: tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
+        bytes_only: false,
         query: &[
             tree_sitter_javascript::TAGS_QUERY,
             tree_sitter_typescript::TAGS_QUERY,
@@ -76,6 +83,7 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         crate_name: "tree-sitter-typescript",
         version: "0.23.2",
         grammar: tree_sitter_typescript::LANGUAGE_TSX,
+        bytes_only: false,
         query: &[
             tree_sitter_javascript::TAGS_QUERY,
             tree_sitter_typescript::TAGS_QUERY,
@@ -88,6 +96,7 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         crate_name: "tree-sitter-javascript",
         version: "0.25.0",
         grammar: tree_sitter_javascript::LANGUAGE,
+        bytes_only: false,
         query: &[tree_sitter_javascript::TAGS_QUERY],
     },
     Grammar {
@@ -96,6 +105,7 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         crate_name: "tree-sitter-go",
         version: "0.25.0",
         grammar: tree_sitter_go::LANGUAGE,
+        bytes_only: false,
         query: &[tree_sitter_go::TAGS_QUERY],
     },
     Grammar {
@@ -104,6 +114,7 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         crate_name: "tree-sitter-c",
         version: "0.24.2",
         grammar: tree_sitter_c::LANGUAGE,
+        bytes_only: false,
         query: &[tree_sitter_c::TAGS_QUERY],
     },
     Grammar {
@@ -112,6 +123,7 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         crate_name: "tree-sitter-cpp",
         version: "0.23.4",
         grammar: tree_sitter_cpp::LANGUAGE,
+        bytes_only: false,
         query: &[tree_sitter_cpp::TAGS_QUERY],
     },
     Grammar {
@@ -120,6 +132,7 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         crate_name: "tree-sitter-java",
         version: "0.23.5",
         grammar: tree_sitter_java::LANGUAGE,
+        bytes_only: false,
         query: &[tree_sitter_java::TAGS_QUERY],
     },
     Grammar {
@@ -128,6 +141,10 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         crate_name: "tree-sitter-bash",
         version: "0.25.1",
         grammar: tree_sitter_bash::LANGUAGE,
+        // Its scanner reads what follows a `{` with `isdigit`, which
+        // glibc looks up past the end of a table of 384 entries: a
+        // code point far enough past it is a SIGSEGV.
+        bytes_only: true,
         query: &[include_str!("../../queries/shell/tags.scm")],
     },
     Grammar {
@@ -136,6 +153,7 @@ pub(super) const GRAMMARS: &[Grammar] = &[
         crate_name: "tree-sitter-toml-ng",
         version: "0.7.0",
         grammar: tree_sitter_toml_ng::LANGUAGE,
+        bytes_only: false,
         query: &[include_str!("../../queries/toml/tags.scm")],
     },
 ];

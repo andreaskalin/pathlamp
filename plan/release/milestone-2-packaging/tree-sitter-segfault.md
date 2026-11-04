@@ -63,3 +63,73 @@ so that what codeless does, and what its tests say, can be trusted.
 * **Commands:** none new.
 * **Depends on:** none.
 * **Model:** opus.
+
+## As built (2026-11-03)
+
+* **Cause: tree-sitter-bash 0.25.1's external scanner, input-specific,
+  not threads and not the stack.** In `scan` (`src/scanner.c`, the
+  `brace_start:` label, lines 1158 and 1172), looking for a brace
+  range like `{1..9}`, it calls C's `isdigit(lexer->lookahead)` on the
+  code point after `{` (and after `{1..2`). `isdigit` is defined only
+  for a value of `unsigned char` or `EOF`; glibc looks the value up in
+  a table of 384 entries (`__ctype_b`), so a code point above U+00FF
+  reads up to 2 MB past its end. Whether that address is mapped
+  depends on the address-space layout, which changes with each run:
+  hence a crash in some runs only.
+* **Evidence.** A loop of random strings (the property test's
+  `any::<String>()`), 8 threads with each input written to a file
+  before it was parsed, crashed within two seconds. Of the eight
+  inputs in flight one crashed again alone, in one thread, 9 runs in
+  10: a shell input. Deleting characters while it still crashed left
+  `{` followed by U+E019A. With the bash grammar alone (a bare
+  `tree_sitter::Parser`, no tags): `{` + U+E0100 crashed 5 of 5,
+  `{` + U+10FFFF 15 of 20, `{1..2` + U+10FFFF 18 of 20; `{` + U+10000,
+  U+1F600, U+00E9, `{a`, and U+E019A without the brace did not. No
+  other grammar's scanner calls the narrow `<ctype.h>` functions. The
+  property test reaches it only when it draws the shell, a `{` and a
+  far code point right after it, about once in 16 000 cases (once in
+  64 runs of 256), and running it alone or with others makes no
+  difference beyond the number of cases.
+* **Fix.** A grammar in the registry is marked `bytes_only`
+  (tree-sitter-bash alone), and for it the text the parser is given
+  has each code point above U+00FF as as many DEL bytes
+  (`within_a_byte` in `src/tree_sitter/mod.rs`); names and ranges are
+  still taken from the real text. The grammar reads DEL as it reads
+  such a code point: its lexer's word sets hold everything from `~` to
+  U+10FFFF, and in the C locale (codeless never calls `setlocale`)
+  glibc's `iswalpha`, `iswalnum` and `iswspace` are false for both. A
+  range that would fall inside a code point is no symbol, as before.
+  One difference: the scanner stores a heredoc's delimiter one byte
+  per code point, so two delimiters of as many non-Latin-1 characters
+  now compare equal (`cat <<日` is ended by a line `本`). Before the
+  fix truncation gave the same kind of collision (U+0165 and U+0265
+  both read as `e`); an outline only, never a crash.
+  The source's id includes the marking, so outlines cached before are
+  rebuilt. Covers the viewer too: every outline goes through
+  `TreeSitterSource::symbols`.
+* **Tests.** `a_code_point_after_a_brace_is_shell_text_like_any_other`
+  (`tests/tree_sitter.rs`): `{c` and `{1..2c` for a code point every
+  4096 from U+0100, plus U+E0100 and U+10FFFF, in one script, parsed
+  in a child process (the test binary run again for that test alone)
+  so that a crash is a failed test, which `cargo xtask red` needs;
+  before the fix the parse crashed 50 runs of 50. Beside it
+  `shell_names_in_any_script_are_found_as_written`, passing before and
+  after: names with `ü`, `日本` and `𝔣` are found as written.
+* **Rates.** Before: once in 64 runs of the whole binary (the story);
+  the hunting loop crashed in under 20 000 cases per thread. After:
+  2.4 million random shell inputs and 2.4 million in any language in
+  the same loop, no crash; the whole `tree_sitter` binary 200 runs
+  of 200 passed (pinned, four at a time).
+* **For upstream (tree-sitter-bash), in words.** "The external
+  scanner calls `isdigit()` on `lexer->lookahead`, a Unicode code
+  point, at `brace_start` (scanner.c 1158 and 1172 in 0.25.1). For a
+  value above 255 this is undefined behaviour; glibc indexes past its
+  ctype table and the process dies by SIGSEGV for input as small as
+  `{` followed by U+E0100. `iswdigit()`, or `c >= '0' && c <= '9'`,
+  fixes it." Already known upstream (found by an anonymous search
+  today, not filed by us): issue #361 "Brace-expansion scanner calls
+  isdigit() on code points (out-of-bounds read past 255)" and pull
+  request #348 "fix(scanner): use iswdigit in brace_start to avoid
+  out-of-bounds isdigit", both open; master still has the calls, and
+  0.25.1 is the latest release. When a release with the fix is taken,
+  the `bytes_only` marking can go.

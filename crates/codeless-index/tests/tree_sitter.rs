@@ -285,6 +285,69 @@ fn the_shell_query_finds_functions_in_both_forms_and_calls() {
     }
 }
 
+/// Every code point above U+00FF after a brace, as `{c` and as the
+/// start of a brace range, `{1..2c`. tree-sitter-bash 0.25.1's scanner
+/// reads what follows a `{` with C's `isdigit`, defined only for a
+/// byte; glibc looks a code point up in a table of 384 entries, as
+/// far as 2 MB past its end, and the process dies by SIGSEGV where
+/// nothing is mapped there. The text is parsed in a child process,
+/// this test binary run again for this test alone, so that a crash
+/// fails this test and not the binary.
+#[test]
+fn a_code_point_after_a_brace_is_shell_text_like_any_other() {
+    const CHILD: &str = "CODELESS_TEST_BRACE_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let text: String = (0x100..=0x10_FFFF)
+            .step_by(0x1000)
+            .chain([0xE_0100, 0x10_FFFF])
+            .filter_map(char::from_u32)
+            .map(|c| format!("{{{c}\n{{1..2{c}\n"))
+            .collect();
+        let found = TreeSitterSource::shipped()
+            .symbols("a.sh", "shell", &text)
+            .unwrap();
+        check_ranges(&text, &found).unwrap();
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "a_code_point_after_a_brace_is_shell_text_like_any_other",
+        ])
+        .env(CHILD, "1")
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", output.status);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains(" 1 passed;"),
+        "the child ran no test: {stdout}"
+    );
+}
+
+/// Names in any script are found as written, the shell grammar's
+/// scanner given no code point above U+00FF or not.
+#[test]
+fn shell_names_in_any_script_are_found_as_written() {
+    let text = "grüße_日本() {\n    echo \"{日本}\" 😀\n}\nfunction 𝔣 { grüße_日本; }\n𝔣\n";
+    let symbols = TreeSitterSource::shipped()
+        .symbols("a.sh", "shell", text)
+        .unwrap();
+    let all: Vec<_> = symbols.iter().map(|s| (s.name.as_str(), s.role)).collect();
+    use SymbolRole::{Definition, Reference};
+    assert_eq!(
+        all,
+        [
+            ("grüße_日本", Definition),
+            ("echo", Reference),
+            ("𝔣", Definition),
+            ("grüße_日本", Reference),
+            ("𝔣", Reference),
+        ]
+    );
+}
+
 #[test]
 fn the_toml_query_finds_tables_as_sections_and_keys_as_variables_inside_them() {
     let symbols = outline("symbols.toml", "toml");
