@@ -241,6 +241,11 @@ pub(crate) struct DocView {
     /// it has none, and `options.tab_width` decides, which is the
     /// option `tabs.width`.
     own_tab_width: Option<usize>,
+    /// What the option `view.wrap` says; `None` until it is read, which
+    /// is wrapping. The document shown starts with it
+    /// (`options.wrap_lines`), and `view.wrap` outside a block changes
+    /// that for as long as the same revision is shown.
+    wrap_default: Option<bool>,
     /// The columns the layout is made for, the gutter included; 0
     /// without a client.
     pub(crate) width: usize,
@@ -353,6 +358,7 @@ impl DocView {
         show_document!(self, document, glyphs);
         self.identity = None;
         self.options.block_modes.clear();
+        self.options.wrap_lines = self.wrap_default();
         self.column = None;
         self.restart();
         Ok(())
@@ -414,6 +420,24 @@ impl DocView {
         })
     }
 
+    /// Where the reader is and the source offset to come back to: the
+    /// column cursor's character, else where the cursor's layout line
+    /// starts.
+    fn cursor_place(&self) -> Option<(Position, usize)> {
+        let position = self.position()?;
+        let offset = position.offset.or_else(|| {
+            let line = self.layout.lines.get(self.cursor)?;
+            Some(line.source.start.offset)
+        })?;
+        Some((position, offset))
+    }
+
+    /// Whether the lines of the document wrap: the option's choice or
+    /// `view.wrap`'s, not whether the view is scrolled sideways.
+    pub(crate) fn wraps_lines(&self) -> bool {
+        self.options.wrap_lines
+    }
+
     /// Shows the document from the top, with the record view off; it is
     /// laid out at the next [`DocView::lay_out`]. [`show_document!`]
     /// has set the document.
@@ -445,6 +469,7 @@ impl DocView {
         self.help = false;
         self.own_tab_width = None;
         self.options.block_modes.clear();
+        self.options.wrap_lines = self.wrap_default();
         self.identity = None;
         self.text = None;
         self.selection = None;
@@ -514,8 +539,22 @@ impl DocView {
     pub(crate) fn layout_options(&self) -> LayoutOptions {
         LayoutOptions {
             tab_width: self.tab_width(),
+            wrap_lines: !self.chops(),
             ..self.options.clone()
         }
+    }
+
+    /// Whether the lines of a source or text document are laid out
+    /// chopped: wrapping is off, or the view is scrolled sideways, as
+    /// less shows a wrapping file once the reader scrolls right.
+    pub(crate) fn chops(&self) -> bool {
+        !self.options.wrap_lines || self.hscroll > 0
+    }
+
+    /// What the option `view.wrap` says, the wrapping a document starts
+    /// with.
+    pub(crate) fn wrap_default(&self) -> bool {
+        self.wrap_default.unwrap_or(true)
     }
 
     /// The columns at the start of `line` that stay in place when the
@@ -1087,6 +1126,53 @@ impl ViewState {
         Ok(())
     }
 
+    /// Makes the lines of the active document wrap or be chopped
+    /// (`view.wrap` outside a table or code block), with the horizontal
+    /// scroll at 0, and puts the view back on the source lines it
+    /// showed. Kept while the same revision is shown.
+    pub(crate) fn set_document_wrap(&mut self, enabled: bool) -> Result<(), Error> {
+        let rows = self.active_rows()?;
+        let position = self.active().position();
+        let shown = self.active_mut();
+        shown.options.wrap_lines = enabled;
+        shown.hscroll = 0;
+        self.relayout();
+        if let Some(position) = position {
+            self.active_mut()
+                .show_line(position.line, Some(position.top_line), rows);
+        }
+        Ok(())
+    }
+
+    /// Scrolls the active view sideways to `target` columns, or as far
+    /// as the lines reach; a wrapping document is laid out chopped
+    /// while the offset is above 0 and wrapped again at 0, the view
+    /// staying on the source lines it showed. Returns the offset.
+    pub(crate) fn scroll_sideways(&mut self, target: usize) -> usize {
+        let shown = self.active_mut();
+        let chopped = shown.chops();
+        let reach = shown.max_hscroll();
+        let offset = target.min(reach);
+        if !shown.options.wrap_lines || (offset > 0) == chopped {
+            shown.hscroll = offset;
+            return offset;
+        }
+        let rows = self.active_rows().ok();
+        let shown = self.active_mut();
+        let place = shown.cursor_place();
+        shown.hscroll = offset;
+        self.relayout();
+        if let (Some(rows), Some((position, offset_of))) = (rows, place) {
+            self.active_mut().show_place(
+                position.line,
+                Some(offset_of),
+                Some(position.top_line),
+                rows,
+            );
+        }
+        self.active().hscroll
+    }
+
     /// Lays both views out joining soft breaks or not
     /// (`view.join_lines`), when that changes, and puts the active view
     /// back on the source lines it showed.
@@ -1121,6 +1207,20 @@ impl ViewState {
         }
         self.area.numbered = numbered;
         self.dir.numbered = numbered;
+        self.relayout_in_place();
+    }
+
+    /// Lays both views out wrapping the lines of source and text
+    /// documents or not (`view.wrap`), when that changes, and puts the
+    /// active view back on the source lines it showed.
+    pub(crate) fn set_wrap_lines(&mut self, wrap: bool) {
+        if self.area.wrap_default() == wrap && self.dir.wrap_default() == wrap {
+            return;
+        }
+        for view in [&mut self.area, &mut self.dir] {
+            view.wrap_default = Some(wrap);
+            view.options.wrap_lines = wrap;
+        }
         self.relayout_in_place();
     }
 
@@ -1228,6 +1328,7 @@ pub fn follow(session: &mut Session) {
             let another = !same;
             if another {
                 shown.options.block_modes.clear();
+                shown.options.wrap_lines = shown.wrap_default();
             } else if revised {
                 // Block ids are index paths: a mode stays with its id
                 // for as long as the new text has a block of it.
@@ -1265,7 +1366,7 @@ pub fn follow(session: &mut Session) {
     }
     view.relayout();
     if let Ok(rows) = view.active_rows() {
-        view.active_mut().hscroll = hscroll;
+        view.scroll_sideways(hscroll);
         view.active_mut().show_place(line, offset, top_line, rows);
         if let Some(kept) = kept {
             view.active_mut().land(kept, at, top_line.is_some(), rows);
@@ -1351,6 +1452,12 @@ pub(crate) fn follow_config(session: &mut Session) {
         .and_then(|value| value.as_bool())
         .unwrap_or(false);
     view_state(session).set_code_line_numbers(code);
+    let wrap = session
+        .dispatch("config.get", json!({ "name": "view.wrap" }))
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
+    view_state(session).set_wrap_lines(wrap);
     let tab_width = session
         .dispatch("config.get", json!({ "name": "tabs.width" }))
         .ok()

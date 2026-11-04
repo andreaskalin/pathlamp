@@ -487,7 +487,22 @@ impl DocView {
     /// (`codeless_layout::line_width`): in a window the height pass gives
     /// every block's widest line, else the whole layout's lines do.
     pub(crate) fn max_hscroll(&mut self) -> usize {
-        let widest = if self.whole() {
+        let widest = if !self.chops() {
+            // Wrapped, no line is wider than the width: the lines are
+            // measured as they would be chopped.
+            let options = LayoutOptions {
+                wrap_lines: false,
+                ..self.layout_options()
+            };
+            match &self.measurer {
+                Some(measurer) => measurer(self.text_width, &options, 0..self.blocks)
+                    .iter()
+                    .map(|height| height.widest)
+                    .max()
+                    .unwrap_or(0),
+                None => 0,
+            }
+        } else if self.whole() {
             let options = self.layout_options();
             let widths = self
                 .layout

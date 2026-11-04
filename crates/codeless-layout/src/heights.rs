@@ -124,7 +124,11 @@ fn measure(
     glyphs: Glyphs,
 ) -> BlockHeight {
     if let Some(cells) = plain_line(document, index) {
-        let room = if options.wrap_lines { width.max(1) } else { usize::MAX };
+        let room = if options.wrap_lines {
+            width.max(1)
+        } else {
+            usize::MAX
+        };
         return BlockHeight {
             height: cells.div_ceil(room).max(1),
             first_text: (cells > 0).then_some(0),

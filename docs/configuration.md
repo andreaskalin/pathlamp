@@ -739,6 +739,26 @@ or `--set view.join_lines=false` for one run. In a running viewer,
 `config.set`, `config.toggle` and `config.reload` lay the document out
 again, on the source line it showed.
 
+### Long lines
+
+`view.wrap` (true by default; `-S` sets it false) wraps the long lines
+of a source or plain-text file to the width of the view: a line wider
+than the text column is broken at the width, at a character boundary,
+whitespace kept, and the line-number gutter numbers its first row only.
+The cursor, the column cursor, a selection and `y`, and search
+highlights treat the rows as one source line. With it false the lines
+are chopped at the right edge and `view.hscroll` (`,` `.`) scrolls them
+sideways.
+
+As in less, scrolling sideways in a document that wraps chops: with an
+offset above 0 every line is one row, shifted by that many columns, and
+back at offset 0 the lines wrap again, the cursor staying on its
+source line. The `view.wrap` command outside a table or code block
+flips wrapping for the whole document shown, for as long as the same
+revision is shown; inside one it acts on that block. A markdown
+document is not changed by the option: its paragraphs wrap, and its
+tables and code blocks keep their own choice.
+
 ### Line numbers
 
 `view.line_numbers = true` (or `-N`) draws a numbered gutter in front of

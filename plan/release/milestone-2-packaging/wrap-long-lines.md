@@ -151,3 +151,29 @@ sideways.
   shifts every line). The existing `search_highlight.rs::lines_that_fit_do_not_move_with_the_scroll_of_the_wider_ones`
   keeps today's chopped behaviour (they stay); the new tests do not pin
   it.
+
+## As built
+
+* **Layout:** `Builder::set_hard_wrap` (builder.rs) makes `end()` break
+  a logical line with no wrapping set by `wrap::hard_wrap_items`: hard,
+  at units, whitespace kept, as `code.rs`'s `wrap`; a tab that starts a
+  row is expanded again to the cells it has alone. `fallback.rs` turns
+  it on for a `line` block (`source_lines`, `line_spans`) when
+  `LayoutOptions::wrap_lines` is set. `heights.rs`' ASCII shortcut
+  counts `ceil(cells / width)` rows when wrapping.
+* **View:** `DocView.options.wrap_lines` is the document's choice,
+  starting from `wrap_default` (the option `view.wrap`, read by
+  `follow_config`, reset when another document is shown).
+  `layout_options()` lays out chopped while the choice is off or
+  `hscroll > 0` (`DocView::chops`). `ViewState::scroll_sideways`
+  (used by `view.hscroll` and by landing on a location) lays out again
+  when the offset crosses 0 and puts the view back on the cursor's
+  source offset; `max_hscroll` measures wrapped layouts as chopped
+  through the measurer.
+* **Command:** `view.wrap` outside a table or code block calls
+  `ViewState::set_document_wrap` and returns `{kind: "document",
+  enabled}` (no `block`); inside a block as before.
+* **Option, help, docs:** description of `view.wrap` and `-S`'s help
+  lose "not in effect"; `docs/configuration.md` has a "Long lines"
+  section; `docs/commands.md`, the man pages and completions are
+  regenerated.

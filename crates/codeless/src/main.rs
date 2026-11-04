@@ -82,7 +82,7 @@ struct Cli {
     /// Line numbers (`view.line_numbers`)
     #[arg(short = 'N', global = true)]
     line_numbers: bool,
-    /// Chop long lines (`view.wrap`); not in effect yet
+    /// Chop long lines instead of wrapping them (`view.wrap`)
     #[arg(short = 'S', global = true)]
     chop: bool,
     /// Smart-case search (`search.case`); not in effect yet
