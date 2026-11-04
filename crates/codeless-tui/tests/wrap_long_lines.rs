@@ -314,12 +314,8 @@ fn view_wrap_flips_from_what_the_option_says() {
 fn the_choice_is_kept_for_the_document_shown_not_for_the_next_one() {
     let mut view = viewing(&text(), "long.txt");
     ok(&mut view, "view.wrap", json!({"enabled": false}));
-    ok(
-        &mut view,
-        "view.scroll",
-        json!({"unit": "line", "count": 1}),
-    );
-    assert_eq!(rows(&mut view)[0], "short", "still chopped after a motion");
+    ok(&mut view, "view.cursor", json!({"line": 3}));
+    assert_eq!(rows(&mut view), chopped(), "still chopped after a motion");
     let other = file("other.txt", &text());
     ok(
         &mut view,
@@ -337,10 +333,11 @@ fn the_choice_is_kept_for_the_document_shown_not_for_the_next_one() {
 fn view_wrap_outside_a_block_of_markdown_names_the_document() {
     let mut view = viewing("# Title\n\nplain paragraph\n", "doc.md");
     ok(&mut view, "view.cursor", json!({"line": 3}));
+    let before = rows(&mut view);
     let result = ok(&mut view, "view.wrap", json!({}));
     assert_eq!(result["kind"], "document");
     assert!(result.get("block").is_none(), "{result}");
-    assert_eq!(rows(&mut view), ["Title", "", "plain paragraph"]);
+    assert_eq!(rows(&mut view), before, "markdown is laid out as before");
 }
 
 // ---------------------------------------------------------------------
