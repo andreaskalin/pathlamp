@@ -309,16 +309,21 @@ fn a_code_point_after_a_brace_is_shell_text_like_any_other() {
         check_ranges(&text, &found).unwrap();
         return;
     }
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
             "a_code_point_after_a_brace_is_shell_text_like_any_other",
         ])
         .env(CHILD, "1")
-        .stdout(std::process::Stdio::null())
-        .status()
+        .stderr(std::process::Stdio::inherit())
+        .output()
         .unwrap();
-    assert!(status.success(), "{status}");
+    assert!(output.status.success(), "{}", output.status);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains(" 1 passed;"),
+        "the child ran no test: {stdout}"
+    );
 }
 
 /// Names in any script are found as written, the shell grammar's

@@ -99,6 +99,11 @@ so that what codeless does, and what its tests say, can be trusted.
   U+10FFFF, and in the C locale (codeless never calls `setlocale`)
   glibc's `iswalpha`, `iswalnum` and `iswspace` are false for both. A
   range that would fall inside a code point is no symbol, as before.
+  One difference: the scanner stores a heredoc's delimiter one byte
+  per code point, so two delimiters of as many non-Latin-1 characters
+  now compare equal (`cat <<日` is ended by a line `本`). Before the
+  fix truncation gave the same kind of collision (U+0165 and U+0265
+  both read as `e`); an outline only, never a crash.
   The source's id includes the marking, so outlines cached before are
   rebuilt. Covers the viewer too: every outline goes through
   `TreeSitterSource::symbols`.

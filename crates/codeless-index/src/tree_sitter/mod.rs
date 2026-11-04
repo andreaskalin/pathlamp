@@ -185,9 +185,9 @@ fn outside_the_vocabulary(config: &TagsConfiguration) -> Option<String> {
     })
 }
 
-/// The symbols of `text` by `config`, in source order, the parser
-/// given `parsed`, `text` or a text of its length and lines; `None`
-/// where the parser cannot be given the grammar.
+/// The symbols of `text` by `config`, in source order; `None` where
+/// the parser cannot be given the grammar. The parser reads `parsed`,
+/// which is `text` or a text with the same byte offsets.
 fn tags(config: &TagsConfiguration, text: &str, parsed: &str) -> Option<Vec<Found>> {
     let mut context = TagsContext::new();
     let (tags, _) = context
