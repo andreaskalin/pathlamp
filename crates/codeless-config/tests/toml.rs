@@ -212,6 +212,25 @@ fn the_commands_table_is_not_options_whatever_it_holds() {
 }
 
 #[test]
+fn the_open_with_table_is_not_options_whatever_it_holds() {
+    let mut options = Options::builtin();
+    let issues = options.apply_toml(
+        "view.wrap = false\n[open_with.pdf]\nrun = \"zathura\"\nmode = \"async\"\n\
+         [open_with.PDF]\nx = 1\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
+    assert_eq!(issues, []);
+    assert_eq!(options.get("view.wrap").unwrap(), &json!(false));
+    let issues = options.apply_toml(
+        "[tui.open_with]\nx = 1\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
+    assert_eq!(issues.len(), 1, "only the top-level table: {issues:?}");
+}
+
+#[test]
 fn a_hook_table_under_hooks_is_not_options_and_a_plain_value_there_is() {
     let mut options = Options::builtin();
     let issues = options.apply_toml(

@@ -12,6 +12,7 @@ mod declare;
 mod duration;
 pub mod editors;
 pub mod hooks;
+pub mod open_with;
 pub mod output;
 
 pub use declare::{

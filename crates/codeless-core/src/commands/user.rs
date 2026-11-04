@@ -24,7 +24,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::fs::home_dir;
-use super::{Register, editor, refresh_discovery, user_context, user_output};
+use super::{Register, editor, open_with, refresh_discovery, user_context, user_output};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::jobs::{FollowUp, Handle, Jobs, number};
 
@@ -70,7 +70,10 @@ impl Handoff {
 /// The commands codeless ships in the `user` namespace, each with the
 /// function that registers it. A declaration of the same name replaces
 /// one, for as long as it is declared.
-const SHIPPED: &[(&str, Register)] = &[("user.open_editor", editor::register)];
+const SHIPPED: &[(&str, Register)] = &[
+    ("user.open_editor", editor::register),
+    ("user.open_with", open_with::register),
+];
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(UserCommands::default())?;
@@ -251,6 +254,23 @@ pub(super) fn run_composed(
         stdin,
         stdout: Stdout::Ignore,
         timeout: None,
+    };
+    run(registry, &composed, command, |_, follow| follow)
+}
+
+/// Runs the program `argv[0]` with the arguments `argv[1..]`, each passed
+/// as it is, with the mode, input, output handling and timeout of `rule`,
+/// as a job of `command`: a call a command composes that a declaration
+/// still governs, such as an open-with rule.
+pub(super) fn run_rule(
+    registry: &mut Registry,
+    argv: Vec<String>,
+    rule: &Declaration,
+    command: &str,
+) -> Result<Handle, Error> {
+    let composed = Run {
+        argv,
+        ..Run::of(rule)
     };
     run(registry, &composed, command, |_, follow| follow)
 }

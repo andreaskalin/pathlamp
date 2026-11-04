@@ -1296,11 +1296,13 @@ replaces one of the same name in an earlier layer (base, profiles, user
 file). `config.reload` replaces the whole set: a command removed from
 the file is gone (-32601), and a key binding may name a command added.
 
-codeless ships a command in this namespace too, `user.open_editor`
-([The editor](#the-editor)). A declaration named `open_editor`
-replaces the command codeless ships under that name: it is then your program, with no
-parameters and its own mode, as any user command. Once the declaration
-is gone from the file, `config.reload` brings the shipped command back.
+codeless ships two commands in this namespace too, `user.open_editor`
+([The editor](#the-editor)) and `user.open_with` ([Opening a file with
+another program](#opening-a-file-with-another-program)). A declaration
+named `open_editor` or `open_with` replaces the command codeless ships
+under that name: it is then your program, with no parameters and its
+own mode, as any user command. Once the declaration is gone from the
+file, `config.reload` brings the shipped command back.
 
 ## Hooks
 
@@ -1484,6 +1486,75 @@ The shipped table:
 | `notepad` | `{file}` | — | no |
 | any other | `+{line}` `{file}` | — | — |
 <!-- /editors -->
+
+## Opening a file with another program
+
+`user.open_with` opens a file in the program that suits it, for the
+files codeless cannot show: images, PDFs, anything a viewer of its own
+reads better. Its parameter `path` is resolved as `nav.goto` resolves
+one; without it, the command opens the current document's file (1001
+`doc.no_current` with none open, 1003 `doc.not_a_file` for a directory,
+a list of results, the help or standard input). A path that does not
+exist is 1001 (`fs.not_found`) and one that cannot be read 1003
+(`fs.unreadable`); nothing starts in either case. A directory is
+passed on, for a file manager to show. No key is bound to it; bind one
+in `[keys.document]`, or run it with `codeless ctl user.open_with
+path=FILE`.
+
+The program is the rule for the file's extension, else the platform's
+opener. A rule is a table `[open_with.<ext>]`, named by the extension in
+lower case and without the dot; the file `Paper.PDF` is looked up as
+`pdf`. The extension is the last one (`a.tar.gz` is `gz`), and a dotfile
+such as `.bashrc` has none and goes to the opener. A rule has the five
+fields of a `[commands.<name>]` table ([User commands](#user-commands)):
+
+```toml
+[open_with.pdf]
+run = "zathura"
+
+[open_with.png]
+run = "feh --scale-down"
+
+[open_with.html]
+run  = "open -W"          # macOS; `xdg-open` on Linux returns at once
+mode = "foreground"
+```
+
+`run` is required. `mode` is `async` unless the rule says otherwise, so
+that a viewer with a window does not hold codeless's terminal; a
+program that wants the terminal, or that has to be waited for, is
+`foreground`, as for a user command. `stdin`, `stdout` and `timeout`
+work as they do there; the file is the program's last argument, never
+its input, and the input is closed unless the rule says otherwise. The
+file is one argument, as it is, never split or quoted. A key that is
+not lower-case letters and digits (`[open_with.PDF]`,
+`[open_with.".pdf"]`), a rule without `run` and a field that is not
+valid are reported with their file and line (`config.sources` shows
+them) and the rule is not used; the other rules of the file still are.
+A rule in a later layer (base, profiles, user file) replaces one for
+the same extension in an earlier layer, and `config.reload` reads them
+all again.
+
+A file without an extension, or with one no rule names, goes to the
+platform's opener, with the file as its last argument:
+
+| Platform | Opener |
+|---|---|
+| Linux and other Unixes | `xdg-open` |
+| macOS | `open` |
+| Windows | `cmd /c start ""` |
+
+The opener runs `async`, with its input closed and its output ignored.
+`xdg-open` returns at once, before the viewer has shown the file, and
+says so by its exit status when there is no application (3): a nonzero
+exit of the opener, as of a rule's program, is not an error of the
+command but shows in the status line as `user.open_with: exit <n>`. No
+file is refused for its kind: a markdown file with a rule for `md` goes
+to that program. A program that is not there is 1004
+(`user.program_missing`).
+
+A declaration `[commands.open_with]` replaces the command altogether
+([User commands](#user-commands)).
 
 ## Inspecting
 

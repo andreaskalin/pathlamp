@@ -198,3 +198,21 @@ refinement above.
   `docs/command-signatures.md` as the milestone's "Contract edits"
   list says; the subagent does not.
 * **Model:** sonnet.
+
+## As built
+
+* `codeless_ext::open_with::parse` (`crates/codeless-ext/src/open_with.rs`)
+  is `declare::parse_table` over `[open_with.<ext>]`, the key checked to
+  be lower-case ASCII letters and digits. `codeless_config::file` skips
+  the table whole.
+* `codeless_platform::spawn::opener()` / `opener_for(os)` name the
+  platform's opener.
+* `user.open_with` is `commands/open_with.rs`: the `OpenWith` slot,
+  `apply` and `reload` (after hooks in `session.rs` and
+  `config.reload`), one row in `user.rs`'s `SHIPPED`. A rule runs through
+  a new `user::run_rule` (argv given, the rule's mode, stdin, stdout and
+  timeout kept), because `run_composed` fixes `stdout = ignore` and no
+  timeout; the opener runs through `run_composed`, `async`.
+* The binary tests (`crates/codeless/tests/open_with.rs`) have no red
+  commit: the layer below already did what they check, so they passed
+  when written (the layers below were driven red).
