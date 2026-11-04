@@ -9,7 +9,9 @@
 //! * A block with spans lays them out like a paragraph, except a
 //!   `line` block of `token` spans (a source document's), which is laid
 //!   out as its source text, and a `line` block of `text` spans
-//!   (coloured input's, P58), which [`line_spans`] lays out.
+//!   (coloured input's, P58), which [`line_spans`] lays out. A `line`
+//!   block is wrapped hard at the width unless the layout's
+//!   `wrap_lines` is off.
 //! * Any other block (`html`, `rule`, `line`) lays out its source text,
 //!   one line per source line, delimiters included, with class
 //!   `html.block` or `text`.
@@ -33,7 +35,9 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             }
         }
     } else if is_text_line(block) {
+        b.set_hard_wrap(b.wraps_lines());
         line_spans(b, text, block);
+        b.set_hard_wrap(false);
     } else if !block.spans.is_empty() && !is_token_line(block) {
         paragraph::lay_out(b, text, block);
     } else {
@@ -41,7 +45,9 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             BlockKind::Html => "html.block",
             _ => "text",
         };
+        b.set_hard_wrap(block.kind == BlockKind::Line && b.wraps_lines());
         source_lines(b, text, block, class);
+        b.set_hard_wrap(false);
     }
 }
 
@@ -53,8 +59,8 @@ pub(crate) fn is_token_line(block: &Block) -> bool {
 
 /// A `line` block of spans over the visible stretches of its line, as
 /// coloured input has (P58): one line of the spans' text in order, as a
-/// `text` line of that text is laid out (class `text`, not wrapped, tabs
-/// and whitespace as they are), each grapheme in its span's style. What
+/// `text` line of that text is laid out (class `text`, tabs and whitespace
+/// as they are; wrapped hard at the width when the layout wraps lines), each grapheme in its span's style. What
 /// lies between the spans (the escape sequences) is not shown, and so
 /// maps to the text after it, as markup delimiters do.
 fn line_spans(b: &mut Builder<'_>, text: &str, block: &Block) {

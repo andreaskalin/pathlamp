@@ -207,3 +207,42 @@ pub(crate) fn wrap_items(
     w.lines.push(w.cur);
     w.lines
 }
+
+/// Split the units of a logical line into rows of at most the room each
+/// has, hard, at unit boundaries, as a code block's line is wrapped:
+/// whitespace is kept, and nothing is dropped. A unit that does not fit
+/// the row it would join starts the next; the first unit of a row is
+/// placed even when wider than the room, with the cells it has alone (a
+/// tab is expanded again to them).
+/// Always returns at least one row, empty for no units.
+pub(crate) fn hard_wrap_items(
+    items: Vec<Item>,
+    width: usize,
+    first_prefix: usize,
+    next_prefix: usize,
+) -> Vec<Vec<Item>> {
+    let room = [
+        width.saturating_sub(first_prefix).max(1),
+        width.saturating_sub(next_prefix).max(1),
+    ];
+    let mut rows: Vec<Vec<Item>> = vec![Vec::new()];
+    let mut used = 0;
+    for mut item in items {
+        let limit = room[usize::from(rows.len() > 1)];
+        if !rows.last().is_some_and(Vec::is_empty) && item.width > 0 && used + item.width > limit {
+            rows.push(Vec::new());
+            used = 0;
+        }
+        if rows.last().is_some_and(Vec::is_empty) {
+            // A tab that starts a row is as wide as it is alone there,
+            // and its spaces say so.
+            if item.width != item.alone && item.text.chars().all(|c| c == ' ') {
+                item.text = " ".repeat(item.alone);
+            }
+            item.width = item.alone;
+        }
+        used += item.width;
+        rows.last_mut().expect("there is a row").push(item);
+    }
+    rows
+}

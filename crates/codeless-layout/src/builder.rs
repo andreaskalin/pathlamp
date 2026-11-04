@@ -42,7 +42,7 @@
 //! from the start of the text, after the prefix.
 
 use crate::map::{Unit, push_unit};
-use crate::wrap::{Item, wrap_items};
+use crate::wrap::{Item, hard_wrap_items, wrap_items};
 use crate::{BlockId, CodeLayout, Glyphs, LayoutOptions, Line, Run, TableLayout};
 use codeless_model::SpanStyle;
 use codeless_text::{Range, TextStore, graphemes, next_tab_stop, sanitise, width_of};
@@ -135,6 +135,9 @@ pub(crate) struct Builder<'a> {
     options: LayoutOptions,
     width: usize,
     wrapping: Option<Wrapping>,
+    /// Whether a logical line with no wrapping set is broken hard at
+    /// the layout width (see [`Builder::set_hard_wrap`]).
+    hard_wrap: bool,
     glyphs: Glyphs,
     /// Prefixes of the enclosing containers, outermost first.
     context: Vec<Prefix>,
@@ -164,6 +167,7 @@ impl<'a> Builder<'a> {
             options,
             width,
             wrapping: None,
+            hard_wrap: false,
             glyphs: Glyphs::Unicode,
             context: Vec::new(),
             lead: Vec::new(),
@@ -193,6 +197,12 @@ impl<'a> Builder<'a> {
     /// The mode the options give the block `id`, if any.
     pub fn block_mode(&self, id: &str) -> Option<crate::BlockMode> {
         self.options.block_modes.get(id).copied()
+    }
+
+    /// Whether the lines of a source or text document are wrapped
+    /// ([`crate::LayoutOptions::wrap_lines`]).
+    pub fn wraps_lines(&self) -> bool {
+        self.options.wrap_lines
     }
 
     /// Whether a soft break is laid out as a space
@@ -304,6 +314,14 @@ impl<'a> Builder<'a> {
         self.wrapping = None;
     }
 
+    /// Break the lines that follow hard at the layout width, at unit
+    /// boundaries and keeping whitespace, as a code block's lines are
+    /// (a source or text document's lines), while no wrapping is set.
+    pub fn set_hard_wrap(&mut self, on: bool) {
+        debug_assert!(self.open.is_none(), "a line is open");
+        self.hard_wrap = on;
+    }
+
     /// Start a line of `block` whose source starts at `start`.
     pub fn begin(&mut self, block: &str, start: usize) {
         self.begin_line(block, start, true);
@@ -324,8 +342,10 @@ impl<'a> Builder<'a> {
     /// End the open line; its source ends at `end`.
     pub fn end(&mut self, end: usize) {
         let open = self.open.take().expect("a line is open");
+        let hard = self.wrapping.is_none() && self.hard_wrap;
         let (width, first, next) = match &self.wrapping {
             Some(w) => (self.width, w.first.clone(), w.next.clone()),
+            None if hard => (self.width, Vec::new(), Vec::new()),
             None => (usize::MAX, Vec::new(), Vec::new()),
         };
         let first = if open.first { first } else { next.clone() };
@@ -336,7 +356,11 @@ impl<'a> Builder<'a> {
         let first = with(self.context_prefixes(true), first);
         let next = with(self.context_prefixes(false), next);
         let widths = (self.prefix_width(&first), self.prefix_width(&next));
-        let wrapped = wrap_items(open.items, width, widths.0, widths.1);
+        let wrapped = if hard {
+            hard_wrap_items(open.items, width, widths.0, widths.1)
+        } else {
+            wrap_items(open.items, width, widths.0, widths.1)
+        };
         let starts: Vec<usize> = wrapped
             .iter()
             .enumerate()
