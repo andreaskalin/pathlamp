@@ -76,6 +76,7 @@ backlog items):
 * [x] [Tree-sitter by default](milestone-2-packaging/tree-sitter-default.md) — 3 pts (Andreas, 2026-10-31; P81)
 * [x] [The tree-sitter test that crashes](milestone-2-packaging/tree-sitter-segfault.md) — 3 pts (found 2026-11-03)
 * [ ] [The flaky reload-window test](milestone-2-packaging/reload-window-flaky.md) — 1 pt (found 2026-11-03)
+* [ ] [The Windows opener runs what a file name says](milestone-2-packaging/windows-opener.md) — 3 pts (found 2026-11-04; P83)
 
 Packaging (the rename first, before anything is published; ⚠️ the
 name waits for Andreas):
@@ -96,4 +97,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 69 pts (61 before the release-builds split of 2026-11-01; 65 before tree-sitter-segfault and reload-window-flaky)
+Total: 72 pts (69 before windows-opener; 61 before the release-builds split of 2026-11-01; 65 before tree-sitter-segfault and reload-window-flaky)

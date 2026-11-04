@@ -9,11 +9,13 @@
 //! `[commands.open_editor]` replaces it.
 
 use std::ffi::OsString;
+use std::time::SystemTime;
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_ext::{Mode, choose};
 use schemars::JsonSchema;
 use serde::Deserialize;
+use serde_json::json;
 
 use super::open::Open;
 use super::user::run_composed;
@@ -100,7 +102,22 @@ fn open_editor(ctx: &mut Context<'_, EditorEnv>) -> Result<Handle, Error> {
         )
     })?;
     let argv = config.editors.argv(&words, &file, line, col);
-    run_composed(registry, argv, Mode::Foreground, None, NAME)
+    let before = stamp(&file);
+    let handle = run_composed(registry, argv, Mode::Foreground, None, NAME)?;
+    // The editor has exited. A file that changed is shown again, at the
+    // same place; one that is gone stays shown as it was.
+    let after = stamp(&file);
+    if after.is_some() && after != before {
+        let _ = registry.dispatch("doc.reload", json!({"path": file}));
+    }
+    Ok(handle)
+}
+
+/// What the file looks like to `stat`: its length and modification
+/// time, or `None` when it cannot be read.
+fn stamp(file: &str) -> Option<(u64, Option<SystemTime>)> {
+    let metadata = std::fs::metadata(file).ok()?;
+    Some((metadata.len(), metadata.modified().ok()))
 }
 
 /// The current document's path, line and column (1-based), when it is

@@ -1410,7 +1410,26 @@ command = "hx"
 
 A GUI editor returns at once unless it is told to wait for the file to
 be closed: put its wait flag in the variable or the option yourself
-(`EDITOR="code --wait"`, `subl -w`). codeless never adds it.
+(`EDITOR="code --wait"`, `subl -w`). codeless never adds it. Without
+it the editor returns at once, before you have saved anything, so
+nothing is reloaded then: in a viewer the file watcher reloads the
+later save (see "Files that change"), and under `codeless run`, which
+has no loop and watches nothing, nothing does.
+
+When the editor returns, codeless looks at the file's length and
+modification time, and if either differs from what it was before the
+editor started, reloads the document as a `doc.reload` does: one
+revision higher, `doc.reloaded` published, and your reading position
+found again by the stages described under "Files that change"
+(`exact`, `text`, `heading` or `line`), so you are back at the same
+place in the new text, or the nearest earlier one. In a viewer the
+status line says `reloaded`, as for any reload. This happens also when
+the editor exits with an error, since you may have saved before
+quitting, and `user.finished` still carries the exit status. A file
+you did not change is not reloaded, and a file that is gone stays
+shown as it was. A rewrite that keeps the length and falls within the
+filesystem's modification-time resolution goes unnoticed by this
+check; in a viewer the watcher catches it.
 
 codeless adds the file and the position after your words, in the form
 the editor understands, taken from a table of editors: the first word's
