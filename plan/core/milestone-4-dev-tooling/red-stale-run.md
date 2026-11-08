@@ -10,7 +10,7 @@ hand before every rerun.
 * `cargo xtask red` checks each red commit in a git worktree at
   `target/xtask-red`. A run that is killed leaves the directory and
   the worktree entry, and the next run refuses to start until `rm -rf
-  target/xtask-red && git worktree prune` (HANDOFF, 2026-10-06; it
+  target/xtask-red && git worktree prune` (`plan/journal.md`, 2026-10-06; it
   happened to Andreas on the core 4 demo and is worked around in
   every session).
 * The run writes its process id beside the worktree (a pid file under

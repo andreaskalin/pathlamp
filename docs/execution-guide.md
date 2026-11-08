@@ -26,9 +26,11 @@ method around it.
 
 **Before a milestone starts, its stories are adjusted against the
 code.** A strong model (today Fable) reads each story beside the code
-as it now is and adds an "Adjusted" section: what already exists, what
-is stale, corrected criteria, the files each story touches, and
-whether it needs split roles. It splits any story over 8 points, notes
+as it now is and adds an "Adjusted" section to each story file: what
+already exists, what is stale, corrected criteria, the files the story
+touches, and whether it needs split roles. What applies to the whole
+milestone goes to the milestone's `notes.md`, beside its story files,
+never into the milestone file, which stays a short index. It splits any story over 8 points, notes
 stories that can run in parallel, and writes down product or contract
 questions with a recommended default, without deciding them. Nothing
 is dispatched until the orchestrator has read the result and Andreas
@@ -37,7 +39,8 @@ has answered the open questions that block it.
 ## Story workflow
 
 1. **Context pack.** The orchestrator assembles what the subagent gets:
-   the story file + the milestone's goal section + the track README +
+   the story file + the milestone's goal section and, while the
+   milestone is open, its `notes.md` + the track README +
    the contract sections the story touches (`docs/architecture.md`,
    `docs/command-api.md`, `docs/command-signatures.md`) + the research
    file the story cites, if any.
@@ -78,7 +81,8 @@ Milestone end: run `cargo mutants` on the milestone's changed files
 and read the surviving mutants (a survivor in new code is a missing
 test, fixed before the tick); run the demo from the milestone header
 (scripted as a snapshot or PTY test where possible), show Andreas,
-tick the milestone in the track README.
+tick the milestone in the track README. Mutants and demo results go to
+the milestone's `notes.md`.
 
 Split roles: a story that touches sanitising, layout's source mapping
 or the main loop is done by two agents. The first writes only the

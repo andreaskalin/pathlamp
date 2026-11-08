@@ -200,7 +200,7 @@ Andreas's hands-on time: about 45 minutes, plus the waiting in step 4.
 ### For Andreas
 
 * 0.1.0 as the first published version, of `main` as it is when the
-  previous story merges (HANDOFF left open whether the first publish
+  previous story merges (the handoff, now `plan/journal.md`, left open whether the first publish
   waits for phase 4). The number is spent once published.
 * The first publish from his machine with a one-week token, not from
   CI with a token in a variable.

@@ -21,6 +21,14 @@ through one command API. See `plan/README.md` for the project plan and
 * `docs/` holds stable documentation: it stays true and readable if
   `plan/` is removed.
 * `plan/` holds planning and the execution of plans.
+* `HANDOFF.md` is the current state only, for the next session: it
+  is rewritten at the end of every session and stays under 120 lines.
+  What a session did goes to `plan/journal.md`, one dated entry,
+  newest first.
+* The plan's READMEs and milestone files are indexes, small enough to
+  read whole: milestones and stories with just enough context. Working
+  notes (adjustment reports, review findings, demo results) go to the
+  milestone's `notes.md`, beside its story files.
 * `untracked/` holds temporary working files. It is not in git, so a
   clone or a worktree does not have it.
 

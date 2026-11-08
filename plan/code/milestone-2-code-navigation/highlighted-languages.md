@@ -15,7 +15,7 @@ them at all.
   tokens by hand. `codeless_source::detect_language`
   (`crates/codeless-source/src/detect.rs`) names about sixty. A
   detected language the highlighter has no id for is not coloured
-  (`HANDOFF.md`: `lua`, `php`, …), and would have no scopes for the
+  (`plan/journal.md`: `lua`, `php`, …), and would have no scopes for the
   outline. This story closes the gap without listing languages twice.
 * `resolve_language` resolves a name it does not have in its alias
   table by asking the syntax set: the name itself, then each extension

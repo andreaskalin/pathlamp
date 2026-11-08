@@ -14,7 +14,7 @@ viewer which profile is active and get `vi` on a fresh install.
 
 ## Design notes (apply to all stories)
 
-* Themes are foreground-only (`HANDOFF.md`, decisions during
+* Themes are foreground-only (`plan/journal.md`, decisions during
   implementation), so alternate row shading with a background colour
   is not available without changing that.
 * Skim these stories before starting: they were written two phases

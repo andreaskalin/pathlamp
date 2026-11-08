@@ -34,6 +34,11 @@ of tui 5's demo).
 * Not a vi clone: no operators, no counts beyond the motions' own, no
   marks. The document context loses no key.
 
+## Notes
+
+Adjustment reports, review findings and milestone-end results are in
+[notes](milestone-11-cursor-mode/notes.md).
+
 ## Stories
 
 In order; each needs the one before it.
@@ -55,10 +60,3 @@ From the milestone demo (2026-10-13, P53), the one thing it found:
 * [x] [Every blank row is a row](milestone-11-cursor-mode/blank-rows.md) — 3 pts
 
 Total: 31 pts
-
-## Demo (2026-10-17)
-
-Run by Andreas on kitty → et → zellij: `v w v e e e y` copied three
-words; `V j j y` copied the lines (with their source line breaks);
-`f`, `/` in the mode, `w` after leaving it, and the emacs profile
-with `space`. Milestone ticked.

@@ -141,7 +141,7 @@ at the same time, is also free, in case a later story publishes it.
   `[workspace.package]`, every crate says `version.workspace = true`,
   and the twenty `=0.1.0` requirements agree with it. The check below
   fails if any requirement differs from the workspace version.
-* 0.1.0 is phases 1 to 3 as built (HANDOFF: "0.1 (phases 1 to 3) is
+* 0.1.0 is phases 1 to 3 as built (`plan/journal.md`: "0.1 (phases 1 to 3) is
   built"). Before 1.0 any release may break anything, including the
   command API's `api_version`, which `docs/command-api.md` already
   binds to semantic versioning from 1.0. Neither crate descriptions
@@ -186,7 +186,7 @@ one line. That is the whole promise: none.
 * The publish itself, trusted publishing and the runbook: the next
   story, [Publishing 0.1.0](crate-publish.md).
 * A changelog check (the old story's criterion). The repository has no
-  changelog; `HANDOFF.md` carries the version narrative. Nothing gives
+  changelog; `plan/journal.md` carries the version narrative. Nothing gives
   the criterion meaning, so it is dropped rather than inventing a file
   for it.
 * Binaries and packages: the other stories of this milestone.

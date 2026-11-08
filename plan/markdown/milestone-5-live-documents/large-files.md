@@ -65,7 +65,7 @@ original ones.
   one-line file costs more than the 70 000-line one. The view then
   doubles it: `DocView::lay_out` lays out twice when line numbers are
   on (once to count the gutter, once at the narrower width). Search
-  scans the whole document too (HANDOFF, wrinkles), a matter for
+  scans the whole document too (`plan/journal.md`, wrinkles), a matter for
   search.
 * **What the story got wrong.** A lazy line index, a paged text store
   and bounded memory for a 1 GB file are a change to the document

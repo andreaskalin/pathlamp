@@ -10,64 +10,27 @@ open decisions are in [`docs/feasibility.md`](../docs/feasibility.md)
 and [`docs/decisions.md`](../docs/decisions.md). The evidence is in
 [`docs/research/`](../docs/research/).
 
-## Process
+## Rules for these files
 
-* Work order: **demo → MVP → further functionality**. Every milestone
-  ends in something demonstrable.
-* **Build inside-out.** Pure library first, then the **command** that
-  exposes it, then the command line, then the key binding and the
-  widget. A feature is tested as a command before it has a user
-  interface.
-* **No embedded scripting language.** Every feature is a named command
-  with JSON parameters and results
-  ([`docs/command-api.md`](../docs/command-api.md)). Scripts are
-  external programs in any language. Tests use the same interface.
-* **TDD, Detroit school** (classicist): write a failing test, make it
-  pass, refactor. Mock only at true system boundaries.
-* Project language is **English** (code, docs, commits, plan, UI
-  texts).
-* Stories follow the format in
-  `plan/{track}/milestone-{n}-{name}/{story}.md`: three-line user story
-  ("As a … / I want … / so that …"), a refinement section, acceptance
-  criteria, and execution notes (crates, commands, dependencies, model).
-* Story points use the Fibonacci scale (1, 2, 3, 5, 8). Points are
-  relative effort, not hours. A story larger than 8 must be split.
-* Definition of Done lives in `CLAUDE.md` at the repo root. The working
-  method is in
-  [`docs/execution-guide.md`](../docs/execution-guide.md).
-* This `plan/` tree is the **only home for product planning** (tracks,
-  milestones, stories). Implementation plans that tooling may generate
-  during execution are disposable per-story how-documents and never
-  carry product decisions.
-* Tick the checkbox for a story in its milestone file when it meets the
-  Definition of Done; tick a milestone in its track README when all its
-  stories are done and the milestone demo has been shown.
-
-## Architecture snapshot
-
-Full text: [`docs/architecture.md`](../docs/architecture.md).
-
-* One Rust binary. One process: the main thread owns all state and runs
-  the command dispatcher; input, socket, signals, file watching and
-  workers are threads feeding one channel.
-* The core exposes a **semantic document model** (blocks, spans, links,
-  each with a source range and a stable id). Each client lays out for
-  its own surface. The core never assumes rows and columns.
-* A directory listing and a search result list are documents, so
-  history, marks, search and selection work in them.
-* **Read-only, always.** Editing is a handoff to an external program.
-* Terminal capabilities are progressive enhancements with fallbacks.
-  Primary acceptance target: **kitty → Eternal Terminal → zellij →
-  bash**.
-* Default key bindings use only keys that survive a multiplexer.
-* Code intelligence in tiers: none → the files themselves (the
-  highlighter's scopes by rule files; tree-sitter grammars where the
-  binary has them) → an index found in the project → a language
-  server found on the path.
-* Stack: Rust (edition 2024), ratatui + crossterm, comrak, syntect +
-  two-face, ripgrep's library crates, serde. No C dependencies in the
-  default build; tree-sitter's generated C behind a cargo feature, on
-  in release binaries. Licence MIT.
+* `plan/README.md`, each track's README and each milestone file are
+  indexes: small enough to read whole, with just enough context to
+  know what each milestone and story is. Working notes (adjustment
+  reports, review findings, demo results) go to the milestone's
+  `notes.md`, beside its story files; what a session did goes to
+  [journal.md](journal.md).
+* A story file is `plan/{track}/milestone-{n}-{name}/{story}.md`: a
+  three-line user story ("As a … / I want … / so that …"), refinement,
+  acceptance criteria, and execution notes (crates, commands,
+  dependencies, model).
+* Points use the Fibonacci scale (1, 2, 3, 5, 8); a story larger than
+  8 is split.
+* Tick a story in its milestone file when it meets the Definition of
+  Done (`CLAUDE.md`); tick a milestone in its track README when all its
+  stories are done and its demo has been shown. The working method is
+  in [`docs/execution-guide.md`](../docs/execution-guide.md), the
+  design in [`docs/architecture.md`](../docs/architecture.md).
+* `python3 plan/check.py .` checks links and totals;
+  `python3 plan/status.py` prints progress.
 
 ## Phases
 
@@ -156,63 +119,9 @@ All tracks are fully broken out to story files.
 * [**Release**](release/README.md) — pager integration, packaging,
   documentation. 3 milestones, 116 pts.
 
-Recommended execution order: by phase, as in the table above. Within
-phase 1 start with core milestones 0 and 1; then markdown 1 and 2,
-terminal 1 and keys 1 can run in parallel, since they touch different
-crates; terminal UI 1 closes the phase. Review the plan after phase 1:
-it is the first real measurement of how much a point costs, and of
-whether the look and feel is right.
+## Wishes
 
-## Where each wish went
-
-The owner's wishes from `prompt.md` and the conversation of
-2026-09-27, and where the plan answers them.
-
-| Wish | Where |
-|---|---|
-| Keyboard first, mouse supported | tui 1–5, term 4 |
-| Search: plain, case, word or part, regex | search 1 |
-| Search in current document | search 1, tui 4 |
-| Search in subtree, by file type, all text files, visited files | search 2, tui 7 |
-| Directory and contents views, consistent | tui 3 |
-| Navigation history with position in file or directory, back and forth | nav 1, tui 2 |
-| Breadcrumbs, can be hidden | nav 3, tui 2 |
-| Navigation history view | tui 2 |
-| Navigate links by keyboard, more than nine | tui 2 |
-| Navigate links by mouse | tui 5 |
-| Symbols in code files | code 2, 3, 4, 5 |
-| Symbols and file names in markdown and code comments | nav 4, code 2 |
-| Move by line, paragraph, half screen, screen, percent, top and bottom | tui 1 |
-| Incremental search | search 1, tui 4 |
-| Markdown presented as in markless | markdown 2 |
-| Syntax highlighting | markdown 4, code 1 |
-| Sane tabs, `.editorconfig` | core 1, code 1 |
-| Open and close side panes | tui 3 |
-| Indicate the current line | tui 1 |
-| Key bindings: vi, then emacs, then stacked profiles | keys 1–3 |
-| kitty, ssh, mosh, Eternal Terminal, tmux, zellij | term 1–5 |
-| Modern and old terminals (xterm, vt100) | term 2, term 5 |
-| Not limited to Linux | term 5, release 2 |
-| Suspend with Ctrl-Z | term 1 |
-| Tables adjust instead of being cut off | markdown 3, tui 6 |
-| Landing on the directory just left when going up | nav 3, tui 3 |
-| Copy text with the mouse and with the keyboard | term 3, tui 5 |
-| Navigation closer to a file manager | nav 3, nav 5, tui 3 |
-| Search in the contents and directory panes | nav 3, tui 3 |
-| Completion as in bash and emacs | tui 4 |
-| `{` and `}` jump a paragraph | tui 1 |
-| Scriptable on all levels, from external languages | core 1–2, ext 1, ext 5 |
-| Tests at the script level before the user interface | execution guide, every story |
-| Strict respect for licences | core 0, release 3 |
-| One thing well; clean module interfaces | architecture, hard rules in `CLAUDE.md` |
-| Read-only to start; editing through external programs or plugins | ext 2, ext 5 |
-| Web interface add-on | web 1 |
-| Integration with the web shell | web 2 |
-| Language servers | code 4 |
-| codegraph and ctags | code 3 |
-| Git annotate | git 1 |
-| Send a selection with an instruction to a terminal running an agent | ext 3 |
-| Markdown editor; debugger | [backlog](backlog.md) |
+Where each of the owner's wishes from the start went: [wishes.md](wishes.md).
 
 ## Backlog
 

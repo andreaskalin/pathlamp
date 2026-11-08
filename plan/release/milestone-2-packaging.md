@@ -94,7 +94,7 @@ name waits for Andreas):
 The crate stories come first: they depend on nothing else in the
 milestone, the source-based AUR package builds from the published
 crate, and Andreas wants `cargo install codeless` before the rest
-(HANDOFF, 2026-10-12). The old single story "Publishing the crate"
+(`plan/journal.md`, 2026-10-12). The old single story "Publishing the crate"
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 

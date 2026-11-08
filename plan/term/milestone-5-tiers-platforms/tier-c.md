@@ -92,7 +92,7 @@ so that I can read a file on a machine where nothing better than
     one of the 16 named colours as `38;5;N`; `sgr.rs::foreground`
     writes `30`–`37` / `90`–`97` for `codeless render`. The Linux
     console takes `38;5;N` (and maps it to 16), a 16-colour terminal
-    of the `ansi` class may not; the HANDOFF noted it for this
+    of the `ansi` class may not; the journal (`plan/journal.md`) noted it for this
     milestone. The story makes `sgr.rs`'s parameter builder
     `pub(crate)` and has `frame.rs` write one `ESC [ params m` per run
     through it, so the TUI and the renderer write the same SGR and
