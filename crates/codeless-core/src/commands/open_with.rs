@@ -54,6 +54,16 @@ impl Opener {
     pub fn install(&mut self, words: Vec<String>) {
         self.0 = words;
     }
+
+    /// Makes `open` the shell's open, which opens a file where the
+    /// platform has no opener program (Windows).
+    pub fn install_shell(
+        &mut self,
+        open: impl Fn(&Path) -> Result<(), String> + Send + Sync + 'static,
+    ) {
+        drop(open);
+        self.0 = Vec::new();
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -200,4 +210,98 @@ fn unreadable(path: &str, e: &io::Error) -> Error {
         Error::not_permitted("fs.unreadable", message)
     };
     error.with_data("path", path.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::Session;
+
+    /// A fixture file in a private directory, removed on drop.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Scratch {
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let dir = std::env::temp_dir().join(format!(
+                "codeless-shell-open-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(name), "text\n").unwrap();
+            Scratch(dir.join(name))
+        }
+
+        fn file(&self) -> String {
+            self.0.display().to_string()
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            if let Some(dir) = self.0.parent() {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+        }
+    }
+
+    /// A session whose opener is the shell's open `open`, and no program.
+    fn session_opening_with(
+        open: impl Fn(&Path) -> Result<(), String> + Send + Sync + 'static,
+    ) -> Session {
+        let mut session = Session::new();
+        session
+            .state_mut::<Opener>()
+            .expect("the opener slot")
+            .install_shell(open);
+        session
+    }
+
+    /// `user.open_with path=<file>` and its job's outcome.
+    fn opened(session: &mut Session, file: &str) -> Result<Value, Error> {
+        let handle = session.dispatch(NAME, json!({ "path": file }))?;
+        let job = handle["job"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{handle}"))
+            .to_owned();
+        session.wait_job(&job, Some(Duration::from_secs(20)))
+    }
+
+    #[test]
+    fn the_shell_s_open_that_succeeds_is_exit_0_and_gets_the_path_as_it_is() {
+        let scratch = Scratch::new("a&calc.txt");
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = Arc::clone(&seen);
+        let mut session = session_opening_with(move |path| {
+            record.lock().unwrap().push(path.to_path_buf());
+            Ok(())
+        });
+        let result = opened(&mut session, &scratch.file()).unwrap();
+        assert_eq!(
+            result,
+            json!({"exit": 0, "stdout": "", "stderr": "", "truncated": false})
+        );
+        assert_eq!(*seen.lock().unwrap(), [scratch.0.clone()]);
+    }
+
+    #[test]
+    fn the_shell_s_open_that_fails_is_a_nonzero_exit_with_the_reason_in_stderr() {
+        let scratch = Scratch::new("a.unknown");
+        let reason = "no program is associated with this file (ShellExecuteW returned 31)";
+        let mut session = session_opening_with(move |_| Err(reason.to_owned()));
+        let result = opened(&mut session, &scratch.file()).unwrap();
+        assert_eq!(
+            result,
+            json!({"exit": 1, "stdout": "", "stderr": reason, "truncated": false})
+        );
+    }
 }
