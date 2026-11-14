@@ -236,6 +236,7 @@ fn three_rewrites_within_the_window_fire_one_event_and_a_later_one_another() {
     let events = Events::subscribe(&runtime);
     for n in 1..=3 {
         fs::write(&path, format!("# A\n\nwrite {n}\n")).unwrap();
+        std::thread::sleep(Duration::from_millis(250));
     }
     let data = events.next("the three rewrites");
     assert_eq!(data["revision"].as_u64().unwrap(), before + 1);
