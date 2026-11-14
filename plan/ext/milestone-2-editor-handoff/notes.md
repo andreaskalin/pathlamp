@@ -399,3 +399,44 @@ Not a subagent's. The exact changes the decisions imply:
   knows the shape when reviewing.
 * `plan/ext/README.md`: milestone 2's points 12 → 13 (plan, not
   contract; outside this adjustment's files).
+
+## Demo, 2026-11-14 (Andreas)
+
+Passed, on his desktop (zellij, the release binary from `main`), with
+`EDITOR=vim`: after `ctl nav.goto path=README.md line=20`,
+`ctl user.open_editor` opened vim at line 20, column 1; a line added
+above and `:wq` reloaded the view at the same text; `git checkout
+README.md` showed at once. A first try opened vim at line 1, because
+the viewer had been restarted (to set `EDITOR`) and the `nav.goto` not
+repeated. Found on the way, each a release 2 story: without `$EDITOR`
+Ubuntu got `editor.none` (editor-fallback, P84); the status line said
+`19/43` after `nav.goto line=20`, the row holding the end of line 19
+and the start of 20 (cursor-line-of-row). `ctl user.open_editor`
+answers only when the editor exits, as P69 designs, with
+`"state":"running"` although the job is done (wording, to fix with
+editor-fallback's docs). The milestone is ticked when its mutants have
+run.
+
+## Mutants, 2026-11-14
+
+Run on `main` at efe20eb, `-j 2`, an empty `XDG_CONFIG_HOME`. The
+stories were committed straight onto `main`, so the milestone's code
+was found by commit message (`ext/m2`, 23 commits touching `crates/`)
+and turned into a net diff of the lines still in `main` that came from
+those commits (`git blame` at HEAD); a concatenation of the commits'
+patches does not apply.
+
+| crate | found | caught | missed | unviable |
+|---|---|---|---|---|
+| codeless-ext | 50 | 39 | 8 | 3 |
+| codeless-core (`--features tree-sitter`) | 69 | 51 | 3 | 15 |
+| codeless-config | 6 | 5 | 0 | 1 |
+| codeless-platform | 6 | 6 | 0 | 0 |
+
+All 11 survivors are missing tests, none equivalent: `editors.rs`'s
+`EditorTable::editors` accessor and the `named` guards of `row` (an
+args-only override row with `names`, `wait` or `verified`, and those
+fields of the wrong type); `config_files.rs`'s `load_editors` swallowing
+a read error other than not-found; `open_with.rs`'s
+`resolved.is_absolute() || typed == "-"` in `target`. Story
+ext-2-mutants adds them; the milestone is ticked after it.

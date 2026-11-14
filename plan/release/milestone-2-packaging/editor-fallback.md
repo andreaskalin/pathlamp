@@ -1,0 +1,49 @@
+# The editor without `$EDITOR`
+
+As a reader on a stock Ubuntu or Debian
+I want the editor key to open an editor without my setting `$EDITOR`
+so that the handoff works with zero configuration, as git's does.
+
+## Refinement
+
+* **Found 2026-11-14** by Andreas in ext 2's demo: `user.open_editor`
+  answered `editor.none`, because Ubuntu sets neither `$VISUAL` nor
+  `$EDITOR`; it chooses the editor with the `editor` alternative
+  (`/usr/bin/editor`, `update-alternatives`).
+* **Decided by Andreas, 2026-11-14 (P84).** After `$VISUAL`, `$EDITOR`
+  and the option `editor.command`, the platform's default editor:
+  `editor` when it is on `PATH`, else `vi`; on Windows `notepad`.
+  `editor.none` (1004) only when none of them is found on `PATH`, and
+  its message names what was tried. The default's name is
+  `codeless-platform`'s to know (hard rule: the one crate that knows
+  the operating system), as the opener's is (P55).
+* **The editor table.** `editor` is a symlink to whichever editor the
+  alternative names, so its line form is unknown: it gets the `+LINE`
+  fallback (P54), which nano, vim and the other Debian alternatives
+  accept. `vi` and `notepad` have rows already.
+* **Contract**: the orchestrator changes the `user.open_editor` row in
+  `docs/command-signatures.md` and the resolution list in
+  `docs/configuration.md` when the story merges.
+* **Split roles:** none. **Points:** 2. **Model:** sonnet.
+
+## Acceptance criteria
+
+- [ ] With none of `$VISUAL`, `$EDITOR`, `editor.command` set and an
+      `editor` on `PATH`, `user.open_editor` runs `editor +LINE FILE`;
+      without `editor` but with `vi`, it runs `vi` in vi's form
+      (command tests with a fake `PATH`; no real editor starts).
+- [ ] With none found, 1004 `editor.none`, the message naming
+      `VISUAL`, `EDITOR`, `editor.command`, `editor` and `vi`.
+- [ ] The platform's default list is a pure function of the OS, tested
+      for each.
+- [ ] `user.open_editor`'s description says that the editor has exited
+      when the command answers and the job is `done` at once
+      (`job.status`), though the handle says `running` as every handle
+      does (found in the same demo; the reference is generated).
+
+## Execution notes
+
+* **Crates:** codeless-platform (the default list), codeless-core
+  (`commands/editor.rs`).
+* **Depends on:** none.
+* **Model:** sonnet.

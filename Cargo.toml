@@ -84,6 +84,10 @@ tree-sitter-typescript = "0.23"
 unicode-segmentation = "1"
 unicode-width = "0.2"
 vt100 = "0.16"
+# Windows only, in codeless-platform: the shell's `open` (`ShellExecuteW`)
+# for `spawn::shell_open`, and COM initialised for it. Already in the
+# tree through crossterm; the same version, so there is no second copy.
+windows-sys = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 codeless-text = { path = "crates/codeless-text", version = "=0.1.0" }
 codeless-model = { path = "crates/codeless-model", version = "=0.1.0" }
 codeless-command = { path = "crates/codeless-command", version = "=0.1.0" }

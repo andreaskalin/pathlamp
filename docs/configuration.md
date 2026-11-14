@@ -1563,7 +1563,7 @@ platform's opener, with the file as its last argument:
 |---|---|
 | Linux and other Unixes | `xdg-open` |
 | macOS | `open` |
-| Windows | `cmd /c start ""` |
+| Windows | the shell's `open` (`ShellExecuteW`): no program is started by codeless and no command line is built, so nothing in a file name can run as a command; a failure is `exit` 1 with the reason in `stderr` |
 
 The opener runs `async`, with its input closed and its output ignored.
 `xdg-open` returns at once, before the viewer has shown the file, and
