@@ -399,3 +399,20 @@ Not a subagent's. The exact changes the decisions imply:
   knows the shape when reviewing.
 * `plan/ext/README.md`: milestone 2's points 12 → 13 (plan, not
   contract; outside this adjustment's files).
+
+## Demo, 2026-11-14 (Andreas)
+
+Passed, on his desktop (zellij, the release binary from `main`), with
+`EDITOR=vim`: after `ctl nav.goto path=README.md line=20`,
+`ctl user.open_editor` opened vim at line 20, column 1; a line added
+above and `:wq` reloaded the view at the same text; `git checkout
+README.md` showed at once. A first try opened vim at line 1, because
+the viewer had been restarted (to set `EDITOR`) and the `nav.goto` not
+repeated. Found on the way, each a release 2 story: without `$EDITOR`
+Ubuntu got `editor.none` (editor-fallback, P84); the status line said
+`19/43` after `nav.goto line=20`, the row holding the end of line 19
+and the start of 20 (cursor-line-of-row). `ctl user.open_editor`
+answers only when the editor exits, as P69 designs, with
+`"state":"running"` although the job is done (wording, to fix with
+editor-fallback's docs). The milestone is ticked when its mutants have
+run.
