@@ -8,6 +8,12 @@
 //! says otherwise; the opener runs `async`, its input closed and its
 //! output ignored.
 //!
+//! On Windows the opener is no program but the shell's `open`
+//! (`codeless_platform::spawn::shell_open`), so that no path reaches
+//! `cmd.exe`. It is called on the job's worker, and the job's result is
+//! made from what it returns, shaped as a program's: `exit` 0 when the
+//! shell opened the file, else 1 with the reason in `stderr`.
+//!
 //! Shipped in the `user` namespace (`user::SHIPPED`): a declaration
 //! `[commands.open_with]` replaces it.
 
@@ -15,19 +21,21 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_ext::open_with::parse;
 use codeless_ext::{Declaration, Mode};
-use codeless_platform::spawn::opener;
+use codeless_platform::spawn::{Captured, Finished, opener, shell_open};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::fs::{fallback_root, resolve_path};
 use super::open::Open;
 use super::user::{declared_by, run_composed, run_rule};
+use super::user_output;
 use crate::config_files::ConfigLoad;
-use crate::jobs::Handle;
+use crate::jobs::{Handle, Jobs};
 use crate::watch::has_file;
 
 const NAME: &str = "user.open_with";
@@ -39,20 +47,46 @@ pub(crate) struct OpenWith {
 }
 
 /// The slot for the platform's opener, read at each call: by default
-/// `codeless_platform::spawn::opener()`. A test replaces it, so that no
-/// test starts the real one.
-pub struct Opener(Vec<String>);
+/// `codeless_platform::spawn::opener()`, or where the platform has no
+/// opener program (Windows), `codeless_platform::spawn::shell_open`. A
+/// test replaces it, so that no test starts the real one.
+pub struct Opener(Way);
+
+/// How a file with no rule is opened.
+#[derive(Clone)]
+enum Way {
+    /// By this program and its fixed arguments, the file added last.
+    Program(Vec<String>),
+    /// By the shell's open: the error is the reason it did not open it.
+    Shell(ShellOpen),
+}
+
+type ShellOpen = Arc<dyn Fn(&Path) -> Result<(), String> + Send + Sync>;
 
 impl Default for Opener {
     fn default() -> Self {
-        Opener(opener())
+        let words = opener();
+        Opener(if words.is_empty() {
+            Way::Shell(Arc::new(shell_open))
+        } else {
+            Way::Program(words)
+        })
     }
 }
 
 impl Opener {
     /// Makes `words` (a program and its fixed arguments) the opener.
     pub fn install(&mut self, words: Vec<String>) {
-        self.0 = words;
+        self.0 = Way::Program(words);
+    }
+
+    /// Makes `open` the shell's open, which opens a file where the
+    /// platform has no opener program (Windows).
+    pub fn install_shell(
+        &mut self,
+        open: impl Fn(&Path) -> Result<(), String> + Send + Sync + 'static,
+    ) {
+        self.0 = Way::Shell(Arc::new(open));
     }
 }
 
@@ -80,9 +114,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Opens the file `path` (default the current document's file) in \
              the program that suits it: the `[open_with.<ext>]` rule for its \
              extension (lower case, without the dot), else the platform's \
-             opener (`xdg-open`, `open`, `cmd /c start \"\"`), with the path \
-             as the last argument. Runs `async` unless the rule says \
-             otherwise. Returns a job handle; the job's result is `exit`, \
+             opener (`xdg-open`, `open`), with the path as the last argument; \
+             on Windows the shell's `open` (`ShellExecuteW`), whose failure \
+             is exit 1 with the reason in `stderr`. Runs `async` unless the \
+             rule says otherwise. Returns a job handle; the job's result is `exit`, \
              `stdout`, `stderr` and `truncated`, and a nonzero exit is not \
              an error. Error 1001 `fs.not_found`, 1003 `fs.unreadable`; \
              without a path 1001 `doc.no_current` or 1003 `doc.not_a_file`; \
@@ -141,13 +176,56 @@ fn open_with(ctx: &mut Context<'_, OpenWith>, params: Params) -> Result<Handle, 
             run_rule(registry, argv, &rule, NAME)
         }
         None => {
-            let mut argv = registry
+            let way = registry
                 .state::<Opener>()
-                .map_or_else(opener, |slot| slot.0.clone());
-            argv.push(path);
-            run_composed(registry, argv, Mode::Async, None, NAME)
+                .map_or_else(|| Opener::default().0, |slot| slot.0.clone());
+            match way {
+                Way::Program(mut argv) => {
+                    argv.push(path);
+                    run_composed(registry, argv, Mode::Async, None, NAME)
+                }
+                Way::Shell(open) => shell(registry, open, path),
+            }
         }
     }
+}
+
+/// Opens `path` with the shell's `open` on a job's worker; the job's
+/// result is [`shell_result`]'s.
+fn shell(registry: &mut Registry, open: ShellOpen, path: String) -> Result<Handle, Error> {
+    let jobs = registry
+        .state_mut::<Jobs>()
+        .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
+    Ok(jobs.spawn(
+        NAME,
+        Box::new(move |_| Ok(shell_result(open(Path::new(&path))))),
+    ))
+}
+
+/// The result of the shell's `open`, shaped as an `async` program's
+/// whose output is ignored: `exit` 0, or 1 with the reason in `stderr`.
+fn shell_result(opened: Result<(), String>) -> serde_json::Value {
+    let (code, stderr) = match opened {
+        Ok(()) => (0, Vec::new()),
+        Err(reason) => (1, reason.into_bytes()),
+    };
+    let (output, _) = user_output::prepare(&Declaration {
+        name: String::new(),
+        run: String::new(),
+        mode: Mode::Async,
+        stdin: None,
+        stdout: codeless_ext::Stdout::Ignore,
+        timeout: None,
+    });
+    output.result(Finished {
+        code: Some(code),
+        signal: None,
+        stdout: Captured::default(),
+        stderr: Captured {
+            bytes: stderr,
+            truncated: false,
+        },
+    })
 }
 
 /// The file to open: `typed` resolved as `nav.goto` resolves one, else
@@ -200,4 +278,98 @@ fn unreadable(path: &str, e: &io::Error) -> Error {
         Error::not_permitted("fs.unreadable", message)
     };
     error.with_data("path", path.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::Session;
+
+    /// A fixture file in a private directory, removed on drop.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Scratch {
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let dir = std::env::temp_dir().join(format!(
+                "codeless-shell-open-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(name), "text\n").unwrap();
+            Scratch(dir.join(name))
+        }
+
+        fn file(&self) -> String {
+            self.0.display().to_string()
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            if let Some(dir) = self.0.parent() {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+        }
+    }
+
+    /// A session whose opener is the shell's open `open`, and no program.
+    fn session_opening_with(
+        open: impl Fn(&Path) -> Result<(), String> + Send + Sync + 'static,
+    ) -> Session {
+        let mut session = Session::new();
+        session
+            .state_mut::<Opener>()
+            .expect("the opener slot")
+            .install_shell(open);
+        session
+    }
+
+    /// `user.open_with path=<file>` and its job's outcome.
+    fn opened(session: &mut Session, file: &str) -> Result<Value, Error> {
+        let handle = session.dispatch(NAME, json!({ "path": file }))?;
+        let job = handle["job"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{handle}"))
+            .to_owned();
+        session.wait_job(&job, Some(Duration::from_secs(20)))
+    }
+
+    #[test]
+    fn the_shell_s_open_that_succeeds_is_exit_0_and_gets_the_path_as_it_is() {
+        let scratch = Scratch::new("a&calc.txt");
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = Arc::clone(&seen);
+        let mut session = session_opening_with(move |path| {
+            record.lock().unwrap().push(path.to_path_buf());
+            Ok(())
+        });
+        let result = opened(&mut session, &scratch.file()).unwrap();
+        assert_eq!(
+            result,
+            json!({"exit": 0, "stdout": "", "stderr": "", "truncated": false})
+        );
+        assert_eq!(*seen.lock().unwrap(), std::slice::from_ref(&scratch.0));
+    }
+
+    #[test]
+    fn the_shell_s_open_that_fails_is_a_nonzero_exit_with_the_reason_in_stderr() {
+        let scratch = Scratch::new("a.unknown");
+        let reason = "no program is associated with this file (ShellExecuteW returned 31)";
+        let mut session = session_opening_with(move |_| Err(reason.to_owned()));
+        let result = opened(&mut session, &scratch.file()).unwrap();
+        assert_eq!(
+            result,
+            json!({"exit": 1, "stdout": "", "stderr": reason, "truncated": false})
+        );
+    }
 }
