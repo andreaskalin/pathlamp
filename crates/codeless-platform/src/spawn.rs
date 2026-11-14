@@ -104,6 +104,18 @@ pub fn opener_for(os: crate::clipboard::Os) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
+/// The result of `ShellExecuteW` returning `returned`.
+pub fn shell_execute_result(returned: isize) -> Result<(), String> {
+    let _ = returned;
+    todo!()
+}
+
+/// Opens `path` with the shell's `open`.
+pub fn shell_open(path: &Path) -> Result<(), String> {
+    let _ = path;
+    todo!()
+}
+
 /// What a program run with [`run`] reads on its standard input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
