@@ -76,3 +76,54 @@ so that a file name in a repository I cloned can never run a command.
 * **Commands:** changes user.open_with's opener on Windows.
 * **Depends on:** ext 2 open-with (merged).
 * **Model:** opus.
+
+## As built
+
+* **Platform.** `codeless_platform::spawn::opener_for(Os::Windows)` is
+  empty: Windows has no opener program, and `cmd` is named nowhere.
+  `spawn::shell_open(path)` opens a file there: on Windows
+  `ShellExecuteW(null, "open", path, null, null, SW_SHOWNORMAL)` with
+  the path as NUL-terminated UTF-16 (a path holding a NUL is refused
+  before the call), COM initialised on the calling thread first
+  (`CoInitializeEx`, apartment-threaded, OLE1 DDE off; uninitialised
+  after when it succeeded), as the function's documentation asks for
+  shell extensions. Elsewhere it returns an error and is never reached.
+  The `cfg(windows)` code is a private module of `spawn.rs`.
+* **The result, a pure function.** `spawn::shell_execute_result(isize)`
+  is `Ok(())` above 32, else `Err("<reason> (ShellExecuteW returned
+  <n>)")`: 0 out of memory or resources, 2 file not found, 3 path not
+  found, 5 access denied, 8 not enough memory, 11 not a valid program,
+  26 sharing violation, 27 association incomplete or invalid, 28 DDE
+  time-out ("did not answer in time"), 29 DDE failed, 30 DDE busy, 31
+  "no program is associated with this file", 32 DLL not found; any
+  other value up to 32 (also negative) "the shell could not open the
+  file". Tested in `crates/codeless-platform/tests/spawn_opener.rs` on
+  every platform.
+* **Core.** The `Opener` slot holds a program (`install(words)`) or a
+  shell's open (`install_shell(fn)`); the default is the platform's
+  opener, or `shell_open` when that is empty. The shell's open is
+  called on the job's worker (`Jobs::spawn`), so a slow shell never
+  holds up the main loop, and the job finishes when it returns. Its
+  result is built by the same `user_output` interpreter as an `async`
+  program's with ignored output: `{"exit": 0, "stdout": "", "stderr":
+  "", "truncated": false}`, or `exit` 1 with the reason in `stderr`.
+  Unit tests in `commands/open_with.rs` replace the shell's open with a
+  fake on every platform (a file named `a&calc.txt` reaches it as it
+  is). The `user.open_with` contract is unchanged apart from the
+  opener list in its description (`docs/commands.md` regenerated).
+* **Dependency.** `windows-sys` 0.61 (the version crossterm already
+  brings, so no second copy), Windows-only, in codeless-platform,
+  features `Win32_System_Com`, `Win32_UI_Shell`,
+  `Win32_UI_WindowsAndMessaging`; declared in the workspace's
+  dependencies. `THIRD-PARTY.md` already listed `windows-sys 0.61.2`
+  (MIT OR Apache-2.0) as a transitive dependency; its table does not
+  mark direct ones, so it is unchanged.
+* **Windows check.** `rustup target add x86_64-pc-windows-gnu` worked
+  (no sudo). `cargo check --target x86_64-pc-windows-gnu -p
+  codeless-platform -p codeless-core` and `cargo clippy --target
+  x86_64-pc-windows-gnu -p codeless-platform --all-targets -- -D
+  warnings` pass; so does `cargo check --target x86_64-pc-windows-gnu
+  --workspace --no-default-features`. The whole workspace with default
+  features does not build here: the tree-sitter grammars' build
+  scripts need a C cross-compiler (`x86_64-w64-mingw32-gcc`), which
+  this machine lacks.
