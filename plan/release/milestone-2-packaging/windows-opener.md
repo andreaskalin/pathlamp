@@ -57,14 +57,14 @@ so that a file name in a repository I cloned can never run a command.
 
 ## Acceptance criteria
 
-- [ ] On Windows no path reaches `cmd.exe`: the opener calls
+- [x] On Windows no path reaches `cmd.exe`: the opener calls
       `ShellExecuteW`; `opener_for` no longer names `cmd`.
-- [ ] The job's result for the Windows opener is `exit` 0 for a
+- [x] The job's result for the Windows opener is `exit` 0 for a
       return value above 32 and nonzero with the reason in `stderr`
       otherwise; tested as a pure function on every platform.
-- [ ] Linux and macOS behave as before (the binary test of
+- [x] Linux and macOS behave as before (the binary test of
       `crates/codeless/tests/open_with.rs` passes unchanged).
-- [ ] `cargo check --target x86_64-pc-windows-gnu` passes, or the
+- [x] `cargo check --target x86_64-pc-windows-gnu` passes, or the
       story says why the target could not be added.
 - [ ] ⚠️ Andreas, on Windows: `user.open_with path=a&calc.txt` opens
       the file and starts no calculator.
@@ -127,3 +127,13 @@ so that a file name in a repository I cloned can never run a command.
   features does not build here: the tree-sitter grammars' build
   scripts need a C cross-compiler (`x86_64-w64-mingw32-gcc`), which
   this machine lacks.
+
+**Verified by the orchestrator, 2026-11-14:** `cargo xtask ci` (with
+an empty `XDG_CONFIG_HOME`, see tests-read-user-config), red 2 of 2,
+contract rows changed (`docs/command-signatures.md`,
+`docs/architecture.md`, `docs/configuration.md`). Merged with the last
+criterion open: it waits for Andreas on Windows. Found on the way, not
+this story's: `cargo clippy --target x86_64-pc-windows-gnu -p
+codeless-core` fails on `drop(ignored)` in `commands/user.rs`
+(`clippy::drop_non_drop`: `Interrupts` has no `Drop` on Windows); it
+fails the same on `main` and is for term 5's Windows stories.
