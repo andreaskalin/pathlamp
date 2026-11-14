@@ -1,0 +1,18 @@
+# A hostile home: what a reader's own configuration can look like.
+# `cargo xtask ci`, `red` and `stress` run the tests with HOME and
+# XDG_CONFIG_HOME pointing here. A test that passes only because the
+# reader has no configuration fails with it.
+
+keys.profile = "emacs"
+view.wrap = false
+view.line_numbers = true
+
+[keys.document]
+"x" = "view.scroll unit=line count=7"
+
+[commands.hostile_word_count]
+run     = "wc -w"
+mode    = "filter"
+stdin   = "document"
+stdout  = "status"
+timeout = "2s"
