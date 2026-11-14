@@ -21,7 +21,7 @@ Updated 2026-11-14.
   agent (GNOME's) asks for the passphrase in a desktop dialog that a
   Claude Code session or an `et` login cannot reach: `ssh-add` the key
   in a terminal first, or push with `SSH_AUTH_SOCK= git push`.
-* v0.1 is complete. v0.2 (phase 4) has 17 open stories, 12 of them in
+* v0.1 is complete. v0.2 (phase 4) has 16 open stories, 11 of them in
   release 2; v0.3 (phase 5) has 23 more.
 * ext 1 is demoed and ticked. ext 2 and markdown 5 are demoed (passed,
   2026-11-14); each is ticked when its mutants are done (below).
