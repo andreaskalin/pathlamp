@@ -1,5 +1,7 @@
 //! `codeless run`, as a black box: exit status, stdout and stderr.
 
+mod common;
+
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -11,7 +13,7 @@ fn repo_root() -> &'static Path {
 }
 
 fn run_with_stdin(args: &[&str], stdin: &str) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let mut child = common::codeless()
         .arg("run")
         .args(args)
         .current_dir(repo_root())
@@ -319,10 +321,7 @@ fn batch_answers_every_line_and_skips_blank_ones() {
 
 #[test]
 fn help_documents_the_raw_rules() {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
-        .args(["run", "--help"])
-        .output()
-        .unwrap();
+    let output = common::codeless().args(["run", "--help"]).output().unwrap();
     assert_eq!(output.status.code(), Some(0));
     let help = String::from_utf8(output.stdout).unwrap();
     assert!(help.contains("one per line"), "{help}");
@@ -886,7 +885,7 @@ mod config_files {
     /// `codeless [PRE...] run ARGS` with HOME and XDG_CONFIG_HOME inside
     /// `dir`, so that the user's real configuration is never read.
     fn run_in(dir: &Path, pre: &[&str], env: &[(&str, &str)], args: &[&str]) -> Output {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .args(pre)
             .arg("run")

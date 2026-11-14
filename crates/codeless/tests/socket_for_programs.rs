@@ -6,10 +6,12 @@
 //! of the wrong value, so a program that sees them did not get the
 //! session's own, and with no socket neither may be seen.
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -84,7 +86,7 @@ impl Rig {
     }
 
     fn ctl(&self, session: &str, args: &[&str]) -> std::process::Output {
-        Command::new(codeless())
+        common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.0)
@@ -162,7 +164,7 @@ struct Headless(Child);
 impl Headless {
     fn start(rig: &Rig, session: &str) -> Headless {
         let policy = format!("clipboard=command:{}", rig.spy().display());
-        let mut command = Command::new(codeless());
+        let mut command = common::command(codeless());
         command.args([
             "serve",
             "--headless",
@@ -213,7 +215,7 @@ fn the_clipboard_program_gets_the_sessions_socket_and_name() {
 fn the_clipboard_program_gets_neither_with_no_socket_not_even_those_codeless_inherited() {
     let rig = Rig::new();
     let policy = format!("clipboard=command:{}", rig.spy().display());
-    let output = Command::new(codeless())
+    let output = common::command(codeless())
         .args(["run", "--set", &policy, "clip.copy", "text=hello"])
         .envs(OUTER)
         .output()

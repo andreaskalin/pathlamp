@@ -3,9 +3,12 @@
 //! it did with `codeless ctl`.
 #![allow(dead_code)]
 
+#[path = "../common/mod.rs"]
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -43,7 +46,7 @@ impl Scratch {
     }
 
     pub fn ctl(&self, session: &str, args: &[&str]) -> Output {
-        Command::new(codeless())
+        common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.0)

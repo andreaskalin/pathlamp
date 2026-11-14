@@ -1,8 +1,10 @@
 //! `codeless render` in colour: the global `--color` flag (decision
 //! P41), `NO_COLOR`, and highlighted code, as a black box.
 
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::time::Duration;
 
 use codeless_ptytest::{Harness, Options, Size};
@@ -14,7 +16,7 @@ fn repo_root() -> &'static Path {
 /// `codeless ARGS` in the repository, with no configuration and no
 /// terminal variables beyond `env`.
 fn codeless(env: &[(&str, &str)], args: &[&str]) -> Output {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(args)
         .current_dir(repo_root())
         .env_clear()
@@ -322,7 +324,7 @@ const GIT_DIFF: &[u8] = include_bytes!("../../../fixtures/ansi/git-diff.txt");
 fn codeless_piped(env: &[(&str, &str)], args: &[&str], stdin: &[u8]) -> Output {
     use std::io::Write;
     use std::process::Stdio;
-    let mut child = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let mut child = common::codeless()
         .args(args)
         .current_dir(repo_root())
         .env_clear()

@@ -1,11 +1,13 @@
 //! The manual pages and shell completions, as black boxes: the hidden
 //! `--generate KIND` output, loaded by the real `bash`, `zsh` and `man`.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 fn codeless(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_codeless"))
+    common::codeless()
         .args(args)
         .env_remove("CODELESS")
         .stdin(Stdio::null())

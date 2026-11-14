@@ -2,6 +2,8 @@
 //! `codeless serve --headless` children, each in a private runtime
 //! directory.
 
+mod common;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -51,7 +53,7 @@ impl RuntimeDir {
     /// `codeless ARGS` with this runtime directory and no
     /// `CODELESS_SOCKET`.
     fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.0)
@@ -313,7 +315,7 @@ fn session_list_with_nothing_running_is_an_empty_list() {
 
 #[test]
 fn session_list_under_codeless_run_is_1004() {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(["run", "session.list"])
         .output()
         .unwrap();

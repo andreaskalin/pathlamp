@@ -4,9 +4,11 @@
 //! file); where there is no terminal the renderings come one after the
 //! other, like `cat`.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -68,7 +70,7 @@ impl Scratch {
     fn ctl(&self, session: &str, command: &str, params: &[&str]) -> Value {
         let give_up = Instant::now() + TIMEOUT;
         loop {
-            let output = Command::new(codeless())
+            let output = common::command(codeless())
                 .args(["ctl", "--session", session, command])
                 .args(params)
                 .env("XDG_RUNTIME_DIR", &self.0)
@@ -121,7 +123,7 @@ fn quit(harness: &Harness) {
 }
 
 fn piped(args: &[&str]) -> Output {
-    Command::new(codeless()).args(args).output().unwrap()
+    common::command(codeless()).args(args).output().unwrap()
 }
 
 #[test]

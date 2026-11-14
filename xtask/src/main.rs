@@ -256,7 +256,7 @@ fn cargo_command(options: &Options, args: &[&str], takes_target: bool) -> Comman
     let mut command = Command::new(cargo_program());
     command.current_dir(&options.root);
     if args.first() == Some(&"test") {
-        hostile_home::apply(&mut command, &options.root);
+        hostile_home::apply(&mut command);
     }
     let split = args.iter().position(|a| *a == "--").unwrap_or(args.len());
     command.args(&args[..split]);
@@ -330,7 +330,7 @@ fn stress(options: &Options) -> Result<(), String> {
     let test = stress_test_args(options);
     let mut build = Command::new(cargo_program());
     build.current_dir(&options.root).args(&test).arg("--no-run");
-    hostile_home::apply(&mut build, &options.root);
+    hostile_home::apply(&mut build);
     if !succeeded(&mut build) {
         return Err("stress".into());
     }
@@ -349,7 +349,7 @@ fn stress(options: &Options) -> Result<(), String> {
             Command::new(cargo_program())
         };
         command.current_dir(&options.root).args(&test);
-        hostile_home::apply(&mut command, &options.root);
+        hostile_home::apply(&mut command);
         if succeeded(&mut command) {
             passed += 1;
         }

@@ -3,6 +3,8 @@
 //! headless, a pipe the test holds, every wait bounded, every child
 //! killed and reaped on drop.
 
+mod common;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -34,7 +36,7 @@ impl Rig {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", self.runtime())

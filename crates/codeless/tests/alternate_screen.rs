@@ -4,6 +4,8 @@
 //! default and a terminal without an alternate screen are checked too.
 //! On the real binary in a PTY.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -238,7 +240,7 @@ fn ctrl_z_with_dash_x_gives_the_terminal_back_in_place_and_fg_redraws_in_place()
 fn run(name: &str, args: &[&str]) -> String {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("alternate-screen-{name}"));
     fs::create_dir_all(&home).unwrap();
-    let output = std::process::Command::new(codeless())
+    let output = common::command(codeless())
         .args(args)
         .env("HOME", &home)
         .env("XDG_CONFIG_HOME", home.join("xdg"))

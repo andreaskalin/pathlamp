@@ -4,9 +4,11 @@
 //! session and under `codeless run` there is no terminal, and the copy
 //! is 1006 `term.no_terminal`.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -48,7 +50,7 @@ impl Scratch {
     }
 
     fn ctl(&self, session: &str, args: &[&str]) -> Output {
-        Command::new(codeless())
+        common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.0)
@@ -80,7 +82,7 @@ struct Headless(Child);
 
 impl Headless {
     fn start(scratch: &Scratch, session: &str) -> Headless {
-        let child = Command::new(codeless())
+        let child = common::command(codeless())
             .args([
                 "serve",
                 "--headless",
@@ -231,7 +233,7 @@ fn ctl_clip_copy_against_a_headless_session_is_1006_and_the_cap_is_still_1003() 
 
 #[test]
 fn run_clip_copy_with_no_terminal_is_1006_and_writes_no_escape() {
-    let output = Command::new(codeless())
+    let output = common::command(codeless())
         .args(["run", "--set", "clipboard=osc52", "clip.copy", "text=hello"])
         .output()
         .unwrap();

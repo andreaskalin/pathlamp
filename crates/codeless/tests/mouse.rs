@@ -4,9 +4,11 @@
 //! keep them off, and `codeless ctl term.mouse` reports and changes
 //! them. Verified on the bytes codeless writes.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -51,7 +53,7 @@ impl Scratch {
     /// `codeless ctl --session NAME ARGS…` against this runtime
     /// directory.
     fn ctl(&self, session: &str, args: &[&str]) -> Output {
-        Command::new(codeless())
+        common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.0)

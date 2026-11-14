@@ -4,6 +4,8 @@
 //! drops it). Decisions the tests pin are listed in
 //! `codeless-term/tests/hyperlink.rs`.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15,7 +17,7 @@ fn repo_root() -> &'static Path {
 /// `codeless ARGS` with no configuration and no terminal variables
 /// beyond `env`; its standard output.
 fn codeless(env: &[(&str, &str)], args: &[&str]) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(args)
         .current_dir(repo_root())
         .env_clear()
@@ -329,7 +331,7 @@ fn link_targets_in_the_parsed_document_are_unchanged() {
         "targets.md",
         "[a](notes/b.md) [b](<d \u{e9}/f g.md>) <https://e.com/x> [c](#top) [d](mailto:m@e.com)\n",
     );
-    let out = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let out = common::codeless()
         .args([
             "run",
             "doc.parse",

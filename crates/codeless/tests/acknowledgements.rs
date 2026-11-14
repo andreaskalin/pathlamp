@@ -1,10 +1,12 @@
 //! `codeless --acknowledgements`, as a black box: what the binary
 //! prints about the licences of everything it bundles.
 
-use std::process::{Command, Output, Stdio};
+mod common;
+
+use std::process::{Output, Stdio};
 
 fn run(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_codeless"))
+    common::codeless()
         .args(args)
         .env_remove("CODELESS")
         .stdin(Stdio::null())

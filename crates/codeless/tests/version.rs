@@ -1,9 +1,11 @@
 //! `codeless --version` and `-V`, as a black box: stdout, exit status and help.
 
-use std::process::{Command, Output};
+mod common;
+
+use std::process::Output;
 
 fn run(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_codeless"))
+    common::codeless()
         .args(args)
         .env_remove("CODELESS")
         .output()

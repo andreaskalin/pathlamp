@@ -3,6 +3,8 @@
 //! `external_policy.rs`; the first test proves they would notice a spawn,
 //! so that "nothing was started" there is not vacuous.
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -68,7 +70,7 @@ impl Rig {
     }
 
     fn ctl(&self, args: &[&str]) -> Output {
-        Command::new(codeless())
+        common::command(codeless())
             .args(["ctl", "--session", "pin"])
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.0)
@@ -149,7 +151,7 @@ fn nav_follow_on_an_external_url_reports_it_and_copies_and_spawns_nothing() {
     let doc = rig.0.join("d.md");
     fs::write(&doc, "[x](https://example.org/a)\n").unwrap();
     let policy = format!("clipboard=command:{} {}", sink.display(), clip.display());
-    let server = Command::new(codeless())
+    let server = common::command(codeless())
         .args([
             "serve",
             "--headless",

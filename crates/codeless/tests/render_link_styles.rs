@@ -1,8 +1,9 @@
 //! `codeless render --color always`: a link's text is drawn as a link
 //! whatever is inside it, and a link inside emphasis keeps the emphasis.
 
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn repo_root() -> &'static Path {
@@ -23,7 +24,7 @@ fn fixture(content: &str) -> PathBuf {
 }
 
 fn render(content: &str) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(["render", "--color", "always"])
         .arg(fixture(content))
         .current_dir(repo_root())

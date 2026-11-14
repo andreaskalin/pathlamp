@@ -4,10 +4,12 @@
 //! policy whose program writes its standard input to a file. Every wait
 //! has a timeout.
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -45,7 +47,7 @@ impl Scratch {
     }
 
     fn ctl(&self, session: &str, method: &str, params: &Value) -> Output {
-        Command::new(codeless())
+        common::command(codeless())
             .args(["ctl", "--session", session, method, "--json"])
             .arg(params.to_string())
             .env("XDG_RUNTIME_DIR", &self.0)

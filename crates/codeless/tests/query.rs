@@ -2,10 +2,11 @@
 //! standing in for the terminal that answers (or does not), and
 //! `term.caps` read over the viewer's control socket.
 
+mod common;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -160,7 +161,7 @@ impl Client {
 /// `term.caps` from `codeless run`, in the environment the harness
 /// gives its child: the capabilities from the environment alone.
 fn caps_from_the_environment() -> Value {
-    let output = Command::new(codeless())
+    let output = common::command(codeless())
         .args(["run", "term.caps"])
         .env_clear()
         .envs([

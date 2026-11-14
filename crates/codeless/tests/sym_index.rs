@@ -3,6 +3,8 @@
 //! its socket. Each test has a project, a cache directory and a home
 //! directory of its own.
 
+mod common;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -51,7 +53,7 @@ impl Sandbox {
     /// `codeless ARGS` in the project, with the sandbox's cache, home
     /// and runtime directories.
     fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .args(args)
             .current_dir(self.root())

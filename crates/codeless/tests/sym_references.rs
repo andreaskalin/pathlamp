@@ -1,9 +1,11 @@
 //! `sym.references` under `codeless run`, as a black box: a process
 //! that shares only the cache an earlier `sym.index` left.
 
+mod common;
+
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::Value;
@@ -36,7 +38,7 @@ impl Sandbox {
     }
 
     fn run(&self, args: &[&str]) -> Value {
-        let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+        let output = common::codeless()
             .arg("run")
             .args(args)
             .current_dir(self.root())

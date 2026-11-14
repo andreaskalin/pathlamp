@@ -2,8 +2,9 @@
 //! reaches the view command, which needs a client, and `codeless FILE`
 //! on a terminal moves on `space`, `G` and `g g`.
 
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use codeless_ptytest::{Harness, Options, Size};
@@ -25,7 +26,7 @@ fn fixture(name: &str) -> PathBuf {
 
 #[test]
 fn keys_feed_g_g_under_codeless_run_dispatches_the_bound_view_command() {
-    let output = Command::new(codeless())
+    let output = common::command(codeless())
         .args(["run", "keys.feed", "keys=g g"])
         .output()
         .unwrap();

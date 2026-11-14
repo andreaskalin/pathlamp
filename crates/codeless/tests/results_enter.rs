@@ -4,6 +4,8 @@
 //! `search.tree` are `crates/a/main.rs` (line 1), its match (line 2),
 //! `crates/b/main.rs` (line 3) and its match (line 4).
 
+mod common;
+
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -50,7 +52,7 @@ impl Sandbox {
 
     /// `codeless ARGS` in the project.
     fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .args(args)
             .current_dir(self.root())

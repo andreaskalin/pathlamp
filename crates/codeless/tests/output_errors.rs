@@ -1,12 +1,14 @@
 //! How the binary's exit status follows its output: a reader that closed
 //! early (`| head`) is a normal end, any other write error is a failure.
 
+mod common;
+
 use std::fs::OpenOptions;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 fn render() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+    let mut command = common::codeless();
     command.arg("render").arg(
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../fixtures/markdown/blocks.md")

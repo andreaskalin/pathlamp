@@ -5,10 +5,12 @@
 
 #![cfg(unix)]
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::time::Duration;
 
 use codeless_ptytest::{Harness, Modes, Options, Size};
@@ -241,7 +243,7 @@ fn the_linux_console_gets_the_heading_colour_as_a_16_colour_parameter_as_render_
     );
 
     let home = dir("render-home");
-    let output: Output = Command::new(codeless())
+    let output: Output = common::command(codeless())
         .args(["render", "--color=16"])
         .arg(&file)
         .env_clear()
@@ -321,7 +323,7 @@ fn the_same_keys_leave_the_cursor_on_the_same_line_on_a_vt100_and_an_xterm() {
 #[test]
 fn term_caps_says_no_osc_52_and_no_osc_8_from_the_environment() {
     for term in ["vt100", "linux", "dumb"] {
-        let output = Command::new(codeless())
+        let output = common::command(codeless())
             .arg("caps")
             .env_clear()
             .env("TERM", term)
@@ -364,7 +366,7 @@ impl Scratch {
     /// `codeless ctl ARGS` against `session`: its status and the JSON on
     /// standard output (success) or standard error (an error).
     fn ctl(&self, session: &str, args: &[&str]) -> (Option<i32>, Value) {
-        let output = Command::new(codeless())
+        let output = common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.root)

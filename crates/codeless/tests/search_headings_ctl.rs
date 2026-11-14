@@ -1,8 +1,10 @@
 //! `search.headings` as a black box: `codeless ctl doc.open`, then
 //! `codeless ctl search.headings`, against a headless server.
 
+mod common;
+
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -21,7 +23,7 @@ impl Drop for Server {
 }
 
 fn ctl(runtime: &PathBuf, args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_codeless"))
+    common::codeless()
         .args(["ctl", "--session", "sh"])
         .args(args)
         .env("XDG_RUNTIME_DIR", runtime)
@@ -36,7 +38,7 @@ fn ctl_opens_a_document_and_lists_its_ranked_headings() {
     std::fs::create_dir_all(&runtime).unwrap();
     let doc = runtime.join("doc.md");
     std::fs::write(&doc, "# Top\n\n## Refinement\n\n## Acceptance criteria\n").unwrap();
-    let child = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let child = common::codeless()
         .args(["serve", "--headless", "--session", "sh", "--size", "100x30"])
         .env("XDG_RUNTIME_DIR", &runtime)
         .stdin(Stdio::null())

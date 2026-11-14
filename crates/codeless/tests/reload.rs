@@ -3,6 +3,8 @@
 //! watching for `doc.reloaded`. Timeouts are generous; the settle
 //! window only bounds what must not happen.
 
+mod common;
+
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -64,7 +66,7 @@ impl RuntimeDir {
     }
 
     fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.runtime)

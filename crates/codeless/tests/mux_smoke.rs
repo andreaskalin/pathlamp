@@ -16,6 +16,8 @@
 //! the tests is sitting in (`TMUX`, `ZELLIJ`, `ZELLIJ_SESSION_NAME`) is
 //! never seen, attached to or killed.
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -159,7 +161,7 @@ impl Scratch {
     /// `codeless ctl` against the viewer in the pane; its result on success.
     fn ctl(&self, args: &[&str]) -> String {
         let output = bounded(
-            Command::new(codeless())
+            common::command(codeless())
                 .args(["ctl", "--session", SESSION])
                 .args(args)
                 .env_clear()
@@ -174,7 +176,7 @@ impl Scratch {
     fn wait_for_socket(&self) {
         poll("the viewer's control socket", || {
             let output = bounded(
-                Command::new(codeless())
+                common::command(codeless())
                     .args(["ctl", "--session", SESSION, "session.info"])
                     .env_clear()
                     .env("XDG_RUNTIME_DIR", self.path("run"))

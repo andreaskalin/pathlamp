@@ -1,9 +1,11 @@
 //! A document from standard input: `-`, and no FILE with stdin not a
 //! terminal; and the refusal of a device, as a black box.
 
+mod common;
+
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 use serde_json::Value;
 
@@ -12,7 +14,7 @@ fn repo_root() -> &'static Path {
 }
 
 fn codeless_with_stdin(args: &[&str], stdin: &str) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let mut child = common::codeless()
         .args(args)
         .current_dir(repo_root())
         .env("XDG_CONFIG_HOME", repo_root().join("target/no-config"))

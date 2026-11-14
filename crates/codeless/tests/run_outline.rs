@@ -2,7 +2,7 @@
 //! file, as a black box: the Rust fixture's definitions, as headings and
 //! as symbols.
 
-use std::process::Command;
+mod common;
 
 use serde_json::Value;
 
@@ -21,7 +21,7 @@ fn fixture() -> (String, String) {
 
 /// `codeless run <method> path=<path>`: its result.
 fn run(method: &str, path: &str) -> Value {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .arg("run")
         .arg(method)
         .arg(format!("path={path}"))

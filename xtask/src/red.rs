@@ -242,7 +242,7 @@ fn check(root: &Path, sha: &str) -> Verdict {
             .current_dir(&worktree.path)
             .env("CARGO_TARGET_DIR", &target)
             .args(args);
-        crate::hostile_home::apply(&mut command, root);
+        crate::hostile_home::apply(&mut command);
         command.output().ok()
     };
     match cargo(&["test", "--workspace", "--no-run"]) {

@@ -6,10 +6,12 @@
 
 #![cfg(unix)]
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -53,7 +55,7 @@ impl Scratch {
     }
 
     fn ctl(&self, session: &str, args: &[&str]) -> Output {
-        Command::new(codeless())
+        common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.root)
@@ -118,7 +120,7 @@ struct Headless(Child);
 
 impl Headless {
     fn start(scratch: &Scratch, session: &str, env: &[(&str, &str)], set: &[&str]) -> Headless {
-        let mut command = Command::new(codeless());
+        let mut command = common::command(codeless());
         command.args([
             "serve",
             "--headless",
@@ -258,7 +260,7 @@ fn no_backend_found_is_1004_and_the_message_says_what_was_looked_for() {
 fn a_program_in_a_relative_path_entry_is_never_run() {
     let scratch = Scratch::new();
     scratch.fake("xclip", "");
-    let mut server = Command::new(codeless());
+    let mut server = common::command(codeless());
     server
         .args([
             "serve",
@@ -387,7 +389,7 @@ fn auto_with_no_backend_does_not_fall_back_to_osc_52_and_says_so() {
 fn run_reaches_the_native_backend_too() {
     let scratch = Scratch::new();
     scratch.fake("xclip", "");
-    let output = Command::new(codeless())
+    let output = common::command(codeless())
         .args([
             "run",
             "--set",

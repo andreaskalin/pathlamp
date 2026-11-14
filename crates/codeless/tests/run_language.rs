@@ -2,15 +2,16 @@
 //! `codeless render --color always` colours a language beyond the first
 //! eighteen, as a black box.
 
+mod common;
+
 use std::path::Path;
-use std::process::Command;
 
 fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
 fn codeless(args: &[&str]) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(args)
         .current_dir(repo_root())
         .env_clear()

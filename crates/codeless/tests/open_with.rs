@@ -6,6 +6,8 @@
 
 #![cfg(unix)]
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -95,7 +97,7 @@ impl Scratch {
     /// `codeless ARGS` with this configuration and runtime directory,
     /// and `bin` first on `PATH`.
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(codeless());
+        let mut command = common::command(codeless());
         command
             .arg("--config")
             .arg(self.path("config.toml"))
