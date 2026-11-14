@@ -12,6 +12,30 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-11-14 (Saturday).** Andreas pushed `main` (his desktop's
+GNOME SSH agent cannot ask for a passphrase from a Claude Code session;
+`ssh-add` first). Merged, each verified by the orchestrator (ci, red):
+release 2 **reload-window-flaky** (the test was wrong: writes further
+apart than the 100 ms window rightly make more than one event; the
+test now asserts growing revisions ending on the last text; 50 runs
+pinned to one CPU), **windows-opener** (P83: the shell's `open`,
+`ShellExecuteW`, through `windows-sys`; no command line; the job's
+result from the return value; the last criterion waits for Andreas on
+Windows) and **tests-read-user-config** (found when Andreas's new
+`~/.config/codeless/config.toml` failed a test: `ci`, `red` and
+`stress` now run the tests in a hostile home, and every binary test
+starts codeless through one isolating helper). Andreas demoed ext 1
+(passed, ticked), ext 2 (passed after a retry: the first try had a
+restarted viewer) and markdown 5 (passed). The demos found five
+release 2 stories, diagnosed by an opus agent: reanchor-snippet-line,
+scroll-skips-rows, cursor-line-of-row, editor-fallback (P84: fall back
+to `editor`, then `vi`, as git does) and, from windows-opener's
+review, windows-open-executables (P85: Windows' `open` runs `.js`,
+`.bat`, `.lnk`…; refuse them unless a rule names the type; "security
+is important"). ext 2's mutants: 131 found, 11 survivors, all missing
+tests (story ext-2-mutants). markdown 5's mutants (about 880) were
+prepared but not run, so as not to run into the night.
+
 **2026-11-08 (Sunday).** Andreas: a handoff too long to read does not
 do its job, and the plan's READMEs and milestone files should be
 indexes, small enough to read. `HANDOFF.md` (1800 lines) became a
