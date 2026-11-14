@@ -86,7 +86,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 
 | Crate | Responsibility | May depend on |
 |---|---|---|
-| `codeless-platform` | Everything that differs between operating systems: signals, the controlling terminal, clipboard programs, the local IPC endpoint (Unix socket or named pipe), runtime and state directories, the program that opens a file (`xdg-open`, `open`, `start`) | — |
+| `codeless-platform` | Everything that differs between operating systems: signals, the controlling terminal, clipboard programs, the local IPC endpoint (Unix socket or named pipe), runtime and state directories, opening a file in its program (`xdg-open`, `open`; on Windows the shell's `open`, `ShellExecuteW`, with no command line) | — |
 | `codeless-text` | Text store: lossy UTF-8, line index, offset ↔ line/col, graphemes, display width, tab expansion, control-character sanitising | — |
 | `codeless-model` | Document model types: blocks, spans, links, anchors, token classes. Serialisable. No I/O. | text |
 | `codeless-markdown` | Markdown → model | model |
