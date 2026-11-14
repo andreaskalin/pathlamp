@@ -40,12 +40,12 @@ fail.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask ci` runs the tests against a hostile home, and
+- [x] `cargo xtask ci` runs the tests against a hostile home, and
       failed before the fix (`red:` commit).
-- [ ] Every test that starts the binary gets an isolated environment
+- [x] Every test that starts the binary gets an isolated environment
       through one helper; none reads the real `HOME`'s configuration,
       state or cache.
-- [ ] `cargo xtask ci` passes with a `~/.config/codeless/config.toml`
+- [x] `cargo xtask ci` passes with a `~/.config/codeless/config.toml`
       that declares a user command, and with none.
 
 ## Execution notes
