@@ -36,6 +36,10 @@ so that the handoff works with zero configuration, as git's does.
       `VISUAL`, `EDITOR`, `editor.command`, `editor` and `vi`.
 - [ ] The platform's default list is a pure function of the OS, tested
       for each.
+- [ ] `user.open_editor`'s description says that the editor has exited
+      when the command answers and the job is `done` at once
+      (`job.status`), though the handle says `running` as every handle
+      does (found in the same demo; the reference is generated).
 
 ## Execution notes
 
