@@ -1522,7 +1522,7 @@ Result: object {job, state}
 
 Layer: session · Stability: unstable
 
-Opens the file `path` (default the current document's file) in the program that suits it: the `[open_with.<ext>]` rule for its extension (lower case, without the dot), else the platform's opener (`xdg-open`, `open`, `cmd /c start ""`), with the path as the last argument. Runs `async` unless the rule says otherwise. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated`, and a nonzero exit is not an error. Error 1001 `fs.not_found`, 1003 `fs.unreadable`; without a path 1001 `doc.no_current` or 1003 `doc.not_a_file`; 1004 `user.program_missing` for a program that is not there.
+Opens the file `path` (default the current document's file) in the program that suits it: the `[open_with.<ext>]` rule for its extension (lower case, without the dot), else the platform's opener (`xdg-open`, `open`), with the path as the last argument; on Windows the shell's `open` (`ShellExecuteW`), whose failure is exit 1 with the reason in `stderr`. Runs `async` unless the rule says otherwise. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated`, and a nonzero exit is not an error. Error 1001 `fs.not_found`, 1003 `fs.unreadable`; without a path 1001 `doc.no_current` or 1003 `doc.not_a_file`; 1004 `user.program_missing` for a program that is not there.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
