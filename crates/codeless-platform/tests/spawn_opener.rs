@@ -43,14 +43,26 @@ fn a_return_value_of_32_or_less_names_the_reason_and_the_value() {
         (3, "the path was not found"),
         (5, "access to the file was denied"),
         (8, "there is not enough memory to open the file"),
-        (11, "the program associated with this file is not a valid program"),
-        (26, "the file is in use by another program (a sharing violation)"),
+        (
+            11,
+            "the program associated with this file is not a valid program",
+        ),
+        (
+            26,
+            "the file is in use by another program (a sharing violation)",
+        ),
         (
             27,
             "the program association of this file is incomplete or invalid",
         ),
-        (28, "the program associated with this file did not answer in time"),
-        (29, "the program associated with this file failed to open it"),
+        (
+            28,
+            "the program associated with this file did not answer in time",
+        ),
+        (
+            29,
+            "the program associated with this file failed to open it",
+        ),
         (30, "the program associated with this file is busy"),
         (31, "no program is associated with this file"),
         (32, "a library the associated program needs was not found"),

@@ -1,5 +1,7 @@
 //! Starting a program the reader configured: without waiting for it
-//! ([`start`]), or owning its standard streams ([`run`]).
+//! ([`start`]), or owning its standard streams ([`run`]); and opening a
+//! file in the program the system associates with it ([`opener`], or on
+//! Windows [`shell_open`]).
 
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -84,36 +86,124 @@ pub fn start(argv: &[String], env: &[(OsString, Option<OsString>)]) -> Result<()
 
 /// The program that opens a file in whatever the operating system
 /// associates with it, and its fixed arguments; the file is added as
-/// the last argument.
+/// the last argument. Empty on Windows, where [`shell_open`] does.
 pub fn opener() -> Vec<String> {
     opener_for(crate::clipboard::current_os())
 }
 
 /// [`opener`] on `os`.
 ///
-/// On Windows `start` is a `cmd.exe` builtin, and codeless runs programs
-/// without a shell; the empty word is `start`'s window title, so the
-/// file is not taken for one.
+/// On Windows there is none: [`shell_open`] opens the file, so that no
+/// path ever reaches `cmd.exe`, which would parse it again and run what
+/// follows a `&` as a command of its own.
 pub fn opener_for(os: crate::clipboard::Os) -> Vec<String> {
     use crate::clipboard::Os;
     let words: &[&str] = match os {
         Os::Unix => &["xdg-open"],
         Os::MacOs => &["open"],
-        Os::Windows => &["cmd", "/c", "start", ""],
+        Os::Windows => &[],
     };
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
-/// The result of `ShellExecuteW` returning `returned`.
+/// What `ShellExecuteW` returning `returned` means: success for a
+/// value above 32, else the reason in plain words, with the value.
 pub fn shell_execute_result(returned: isize) -> Result<(), String> {
-    let _ = returned;
-    todo!()
+    if returned > 32 {
+        return Ok(());
+    }
+    // The documented return values of `ShellExecuteW`: the `SE_ERR_*`
+    // codes and the `ERROR_*` codes it shares with them.
+    let reason = match returned {
+        0 => "the system is out of memory or resources",
+        2 => "the file was not found",
+        3 => "the path was not found",
+        5 => "access to the file was denied",
+        8 => "there is not enough memory to open the file",
+        11 => "the program associated with this file is not a valid program",
+        26 => "the file is in use by another program (a sharing violation)",
+        27 => "the program association of this file is incomplete or invalid",
+        28 => "the program associated with this file did not answer in time",
+        29 => "the program associated with this file failed to open it",
+        30 => "the program associated with this file is busy",
+        31 => "no program is associated with this file",
+        32 => "a library the associated program needs was not found",
+        _ => "the shell could not open the file",
+    };
+    Err(format!("{reason} (ShellExecuteW returned {returned})"))
 }
 
-/// Opens `path` with the shell's `open`.
+/// Opens `path` in the program Windows associates with it: the shell's
+/// `open` (`ShellExecuteW`), which starts that program itself. No
+/// command line is built and no shell parses one, so nothing in the
+/// path can run as a command. Returns once the shell has handed the
+/// file on; the error is [`shell_execute_result`]'s reason. Elsewhere
+/// there is no shell's open: an [`opener`] program opens a file.
 pub fn shell_open(path: &Path) -> Result<(), String> {
-    let _ = path;
-    todo!()
+    #[cfg(windows)]
+    {
+        windows::shell_open(path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err("the shell's open (ShellExecuteW) exists on Windows only".to_owned())
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+
+    use windows_sys::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+    };
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    /// UTF-16 ending in a NUL; `None` when `text` holds a NUL itself.
+    fn wide(text: &std::ffi::OsStr) -> Option<Vec<u16>> {
+        let mut wide: Vec<u16> = text.encode_wide().collect();
+        if wide.contains(&0) {
+            return None;
+        }
+        wide.push(0);
+        Some(wide)
+    }
+
+    pub(super) fn shell_open(path: &Path) -> Result<(), String> {
+        let file = wide(path.as_os_str()).ok_or("the path holds a NUL character")?;
+        let verb = wide("open".as_ref()).expect("no NUL in `open`");
+        // The shell may hand the file to an extension that COM
+        // activates: COM is initialised on this thread first, as
+        // `ShellExecuteW`'s documentation asks. A thread that has it in
+        // another mode already is left as it is.
+        // SAFETY: the reserved argument is null, as required.
+        let initialised = unsafe {
+            CoInitializeEx(
+                std::ptr::null(),
+                (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+            )
+        } >= 0;
+        // SAFETY: `verb` and `file` are NUL-terminated UTF-16 that
+        // outlive the call; no window, parameters or directory.
+        let returned = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                verb.as_ptr(),
+                file.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        } as isize;
+        if initialised {
+            // SAFETY: balances the successful `CoInitializeEx` above.
+            unsafe { CoUninitialize() };
+        }
+        super::shell_execute_result(returned)
+    }
 }
 
 /// What a program run with [`run`] reads on its standard input.
