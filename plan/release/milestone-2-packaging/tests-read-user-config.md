@@ -56,3 +56,21 @@ fail.
 * **Depends on:** none. Touches many test files: run it alone, or
   merge `main` into it last.
 * **Model:** sonnet.
+
+## As built
+
+* **Hostile home**: `xtask/src/hostile_home.rs`, used by `cargo test`
+  in `ci`/`test`, by `stress` and by `red`. It copies
+  `fixtures/hostile-home` (a config with a user command, the emacs key
+  profile, a key binding, `view.wrap = false`) to a fresh temporary
+  directory and sets `HOME` and `XDG_CONFIG_HOME` to it, the state and
+  cache directories to empty ones, and removes `CODELESS_CONFIG` and
+  `CODELESS`. `CARGO_HOME`, `RUSTUP_HOME` and `XDG_DATA_HOME` keep their
+  real values (cargo, rustup and the container tests need them).
+* **Red commit** failed 6 tests: the `keys_*` tests, `help_open_with_*`
+  and `discover_lists_every_command_and_doc_parse_requires_path`.
+* **Helper**: `crates/codeless/tests/common/mod.rs`: `codeless()` and
+  `command(program)` give a `Command` with a fresh `HOME` and the
+  `XDG_*_HOME`, `CODELESS*`, `VISUAL` and `EDITOR` variables removed;
+  a test sets what it wants afterwards. The PTY harness
+  (`codeless-ptytest`) already clears the environment and was left as is.
