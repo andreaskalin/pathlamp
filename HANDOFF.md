@@ -16,9 +16,10 @@ Updated 2026-11-08.
 * Nothing runs. `main` is clean. The worktrees `stress-main` and
   `verify-main` in `../codeless-wt/` are for checks; no story branch
   is open.
-* `main` is 84 commits ahead of `origin/main` (GitLab,
-  `andreas.kalin/codeless`). Only Andreas pushes: his key has a
-  passphrase.
+* `main` was pushed to `origin/main` (GitLab,
+  `andreas.kalin/codeless`) on 2026-11-14. Only Andreas pushes: his
+  key has a passphrase, and the GNOME agent cannot ask for it from a
+  Claude Code session (`ssh-add` the key in a terminal first).
 * v0.1 is complete. v0.2 (phase 4) has 11 open stories; v0.3 (phase 5)
   has 23 more. The last work, on 2026-11-04, merged release 2
   tree-sitter-segfault and wrap-long-lines, and ext 2's last two
@@ -65,7 +66,6 @@ Each with where it lives. None blocks items 1–4 above.
 * **Checks on his own setup**, when ext 3 and ext 4 start: how Claude
   Code takes a bracketed paste and a trailing Enter, kitty remote
   control, zellij passing paste markers, Claude Code's hook payload.
-* **Push** `main`.
 
 ## How to verify on this machine
 
