@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The fixture directory of the workspace this xtask was built from: the
 /// scratch workspaces the xtask tests run it on do not have one.
@@ -62,8 +63,12 @@ pub fn apply(command: &mut Command) {
     {
         command.env("XDG_DATA_HOME", Path::new(&real).join(".local/share"));
     }
-    let scratch =
-        std::env::temp_dir().join(format!("codeless-hostile-home-{}", std::process::id()));
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let scratch = std::env::temp_dir().join(format!(
+        "codeless-hostile-home-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     let _ = std::fs::remove_dir_all(&scratch);
     copy(&home(), &scratch.join("home"));
     for (name, path) in vars(&scratch) {
