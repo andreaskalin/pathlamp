@@ -2,10 +2,12 @@
 //! environment `auto` reads set by each test, never inherited. `clip.policy`
 //! reports and sets the policy; `clip.copy` uses exactly one mechanism.
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -55,7 +57,7 @@ impl Scratch {
     }
 
     fn ctl(&self, session: &str, args: &[&str]) -> Output {
-        Command::new(codeless())
+        common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.0)
@@ -95,7 +97,7 @@ struct Headless(Child);
 
 impl Headless {
     fn start(scratch: &Scratch, session: &str, env: &[(&str, &str)], set: &[&str]) -> Headless {
-        let mut command = Command::new(codeless());
+        let mut command = common::command(codeless());
         command.args([
             "serve",
             "--headless",
@@ -342,7 +344,7 @@ fn the_option_is_set_with_the_set_flag_and_listed_by_config() {
 
 #[test]
 fn run_reports_the_policy_too() {
-    let output = Command::new(codeless())
+    let output = common::command(codeless())
         .args(["run", "--set", "clipboard=off", "clip.policy"])
         .env_remove("CODELESS")
         .output()

@@ -2,9 +2,11 @@
 //! user's real configuration is never read: HOME and XDG_CONFIG_HOME
 //! point into a scratch directory.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 use serde_json::Value;
 
@@ -16,7 +18,7 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 fn codeless(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_codeless"))
+    common::codeless()
         .args(args)
         .env("HOME", dir)
         .env("XDG_CONFIG_HOME", dir.join("xdg"))
@@ -31,7 +33,7 @@ fn codeless(dir: &Path, args: &[&str]) -> Output {
 fn profile_of(dir: &Path, pre: &[&str]) -> (String, Value) {
     let mut args = pre.to_vec();
     args.extend(["run", "--batch"]);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let mut child = common::codeless()
         .args(&args)
         .env("HOME", dir)
         .env("XDG_CONFIG_HOME", dir.join("xdg"))

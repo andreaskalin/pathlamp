@@ -1,6 +1,8 @@
 //! `codeless serve --headless`, as a black box: the real binary with
 //! its socket in a private runtime directory, spoken to by a raw client.
 
+mod common;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -107,7 +109,7 @@ impl Drop for Server {
 }
 
 fn command(runtime: &RuntimeDir, args: &[&str]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+    let mut command = common::codeless();
     command
         .arg("serve")
         .args(args)
@@ -317,7 +319,7 @@ fn view_render_shows_the_document_after_doc_open() {
 
 #[test]
 fn view_resize_under_codeless_run_is_1006() {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(["run", "view.resize", "width=80", "height=24"])
         .output()
         .unwrap();
@@ -423,7 +425,7 @@ fn a_stalled_subscriber_does_not_make_the_server_queue_events_past_the_bound() {
 
 /// `codeless ctl ARGS` against this runtime directory.
 fn ctl(runtime: &RuntimeDir, args: &[&str]) -> Value {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .arg("ctl")
         .args(args)
         .env("XDG_RUNTIME_DIR", &runtime.0)

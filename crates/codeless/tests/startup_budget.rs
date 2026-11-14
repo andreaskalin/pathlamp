@@ -24,10 +24,12 @@
 #[path = "../../../xtask/src/fixtures/ordinary.rs"]
 mod ordinary;
 
+mod common;
+
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, mpsc};
 use std::thread;
@@ -338,7 +340,7 @@ const RENDER_LIMIT: Duration = Duration::from_secs(10);
 /// is checked to be in colour.
 fn render_colored(fixture: &Fixture) -> (Duration, bool) {
     let started = Instant::now();
-    let mut child = Command::new(codeless())
+    let mut child = common::command(codeless())
         .args(["render", "--color=always", "--width", "80", fixture.path()])
         .env_clear()
         .env("HOME", &fixture.dir)

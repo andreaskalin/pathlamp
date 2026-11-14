@@ -2,11 +2,13 @@
 //! real binary in a PTY, its socket in a private runtime directory,
 //! spoken to by a raw client.
 
+mod common;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -235,7 +237,7 @@ fn ctl_against_a_no_socket_viewer_exits_3() {
         "--no-socket",
         &fixture("fixtures/markdown/blocks.md"),
     );
-    let output = Command::new(codeless())
+    let output = common::command(codeless())
         .args(["ctl", "--session", "n", "rpc.ping"])
         .env("XDG_RUNTIME_DIR", &runtime.0)
         .output()
@@ -301,7 +303,7 @@ fn a_session_name_in_use_fails_before_the_terminal_is_entered() {
 #[test]
 fn output_that_is_not_a_terminal_opens_no_socket() {
     let runtime = RuntimeDir::new();
-    let output = Command::new(codeless())
+    let output = common::command(codeless())
         .args(["--session", "p"])
         .arg(fixture("fixtures/markdown/blocks.md"))
         .env("XDG_RUNTIME_DIR", &runtime.0)

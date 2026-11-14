@@ -25,10 +25,12 @@
 //!   line; nothing is spawned and nothing is copied.
 //! * `ask` answered yes does what `copy` does, never the command.
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -137,7 +139,7 @@ impl Rig {
     }
 
     fn ctl(&self, session: &str, args: &[&str]) -> Output {
-        Command::new(codeless())
+        common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.0)

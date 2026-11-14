@@ -5,9 +5,11 @@
 //! The viewer forms still work. The user's real configuration is never read:
 //! HOME and XDG_CONFIG_HOME point into a scratch directory.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -25,7 +27,7 @@ fn scratch(name: &str) -> PathBuf {
 /// run that is still going after a while is killed and fails the test, so
 /// a viewer-only option that is wrongly accepted cannot hang the suite.
 fn codeless(dir: &Path, args: &[&str]) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let mut child = common::codeless()
         .args(args)
         .current_dir(dir)
         .env("HOME", dir)

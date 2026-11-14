@@ -3,9 +3,11 @@
 //! on that line (`view.info`, asked through `codeless ctl`), and where
 //! there is no terminal the position is accepted and ignored.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -81,7 +83,7 @@ impl Scratch {
     fn info(&self, session: &str) -> Value {
         let give_up = Instant::now() + TIMEOUT;
         loop {
-            let output = Command::new(codeless())
+            let output = common::command(codeless())
                 .args(["ctl", "--session", session, "view.info"])
                 .env("XDG_RUNTIME_DIR", &self.0)
                 .output()
@@ -111,7 +113,7 @@ fn quit(harness: &Harness) {
 }
 
 fn piped(args: &[&str]) -> Output {
-    Command::new(codeless()).args(args).output().unwrap()
+    common::command(codeless()).args(args).output().unwrap()
 }
 
 #[test]

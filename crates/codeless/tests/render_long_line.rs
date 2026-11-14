@@ -2,8 +2,9 @@
 //! than `source.long_line_threshold`: the line is plain text, the other
 //! lines are coloured, as a black box.
 
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -13,7 +14,7 @@ fn repo_root() -> &'static Path {
 /// and no configuration, under `--set source.long_line_threshold=N` when
 /// a threshold is given; its standard output.
 fn render(file: &Path, threshold: Option<u64>) -> String {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+    let mut command = common::codeless();
     if let Some(n) = threshold {
         command
             .arg("--set")

@@ -5,6 +5,8 @@
 
 #![cfg(unix)]
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -68,7 +70,7 @@ impl Scratch {
     /// `codeless ARGS` in the working directory `work`, with this
     /// runtime directory and a `PATH` of the system's own programs.
     fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", self.path("run"))

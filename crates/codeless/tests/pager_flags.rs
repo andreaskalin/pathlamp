@@ -3,6 +3,8 @@
 //! The user's real configuration is never read: HOME and
 //! XDG_CONFIG_HOME point into a scratch directory.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -21,7 +23,7 @@ fn scratch(name: &str) -> PathBuf {
 
 /// `codeless ARGS`, in `dir`, with `env` over a clean environment.
 fn codeless(dir: &Path, env: &[(&str, &str)], args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_codeless"))
+    common::codeless()
         .args(args)
         .env("HOME", dir)
         .env("XDG_CONFIG_HOME", dir.join("xdg"))
@@ -483,7 +485,7 @@ fn coloured_input_parses_to_styled_lines_with_no_token_classes() {
     for flags in [&[][..], &["-R"]] {
         let mut args = flags.to_vec();
         args.extend(["run", "doc.parse", "path=-"]);
-        let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+        let output = common::codeless()
             .args(&args)
             .env("HOME", &dir)
             .env("XDG_CONFIG_HOME", dir.join("xdg"))

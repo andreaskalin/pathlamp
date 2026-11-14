@@ -10,10 +10,12 @@
 
 #![cfg(unix)]
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -76,7 +78,7 @@ impl Scratch {
 
     fn ctl(&self, session: &str, args: &[&str]) -> Output {
         let _fork = FORK.lock().unwrap_or_else(|e| e.into_inner());
-        Command::new(codeless())
+        common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.root)
@@ -134,7 +136,7 @@ struct Headless(Child);
 
 impl Headless {
     fn start(scratch: &Scratch, session: &str, env: &[(&str, &str)], set: &[&str]) -> Headless {
-        let mut command = Command::new(codeless());
+        let mut command = common::command(codeless());
         command.args([
             "serve",
             "--headless",
@@ -312,7 +314,7 @@ fn headless_with_no_program_fails_as_osc_52_does_with_the_native_failure_in_data
 fn run_has_no_terminal_either_so_the_program_alone_carries_the_copy() {
     let scratch = Scratch::new();
     scratch.fake("xclip");
-    let mut command = Command::new(codeless());
+    let mut command = common::command(codeless());
     command
         .args([
             "run",

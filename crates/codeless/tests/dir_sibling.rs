@@ -1,6 +1,8 @@
 //! `dir.sibling` over `codeless ctl`, as a black box: the real binary
 //! against a real `codeless serve --headless`.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -49,7 +51,7 @@ impl RuntimeDir {
     /// `codeless ARGS` with this runtime directory and no
     /// `CODELESS_SOCKET`.
     fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.0)

@@ -3,6 +3,8 @@
 //! test-only, registered through `Session::with_extensions` and never
 //! shipped (P19). Also that the shipped binary has no such job.
 
+mod common;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -121,7 +123,7 @@ impl Served {
     }
 
     fn ctl(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .arg("ctl")
             .args(args)
@@ -229,7 +231,7 @@ fn ctl_wait_leaves_a_result_that_is_no_handle_alone() {
 
 #[test]
 fn the_shipped_binary_has_the_job_commands_and_no_test_job() {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(["run", "rpc.discover"])
         .output()
         .unwrap();
@@ -244,7 +246,7 @@ fn the_shipped_binary_has_the_job_commands_and_no_test_job() {
         assert!(names.iter().any(|n| n == name), "{name}");
     }
     assert!(!names.iter().any(|n| n.starts_with("test.")), "{names:?}");
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(["run", "test.gated", "gate=x", "--wait"])
         .output()
         .unwrap();
@@ -254,13 +256,13 @@ fn the_shipped_binary_has_the_job_commands_and_no_test_job() {
 
 #[test]
 fn run_job_list_is_empty_and_wait_conflicts_with_batch() {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(["run", "job.list", "--wait"])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(json_of(&output.stdout), json!({"jobs": []}));
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(["run", "--batch", "--wait"])
         .stdin(Stdio::null())
         .output()

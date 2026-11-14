@@ -3,6 +3,8 @@
 //! ends complete. The real binary, in a private home and runtime
 //! directory.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -28,7 +30,7 @@ impl Home {
     }
 
     fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .args(args)
             .env("HOME", &self.0)

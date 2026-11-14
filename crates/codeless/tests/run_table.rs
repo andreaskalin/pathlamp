@@ -1,6 +1,6 @@
 //! `codeless run doc.parse` on delimited files, as a black box.
 
-use std::process::Command;
+mod common;
 
 use serde_json::Value;
 
@@ -10,7 +10,7 @@ fn parse(name: &str, text: &str) -> Value {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .arg("run")
         .arg("doc.parse")
         .arg(format!("path={}", path.display()))

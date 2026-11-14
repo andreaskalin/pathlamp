@@ -1,6 +1,8 @@
 //! `codeless render` and `codeless FILE`, as a black box: exit status,
 //! stdout and stderr, and snapshots of every milestone-2 fixture.
 
+mod common;
+
 use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Duration;
@@ -13,7 +15,7 @@ fn repo_root() -> &'static Path {
 }
 
 fn codeless(args: &[&str]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+    let mut command = common::codeless();
     command
         .args(args)
         .current_dir(repo_root())
@@ -336,7 +338,7 @@ mod join_lines {
     }
 
     fn render_in(dir: &Path, args: &[&str]) -> Vec<String> {
-        let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+        let output = common::codeless()
             .args(args)
             .arg(dir.join("p.md"))
             .env("HOME", dir)

@@ -4,6 +4,8 @@
 //! `fixtures/editorconfig`, whose trees have `root = true` at their
 //! top, and on scratch trees that have it too.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -14,7 +16,7 @@ fn repo_root() -> &'static Path {
 /// `codeless ARGS` in the repository root with no configuration and a
 /// bare environment.
 fn codeless(args: &[&str]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+    let mut command = common::codeless();
     command
         .args(args)
         .current_dir(repo_root())

@@ -2,8 +2,9 @@
 //! its language are coloured by the same highlighting as a markdown
 //! code block's, and `--color never` is the plain text, as a black box.
 
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -12,7 +13,7 @@ fn repo_root() -> &'static Path {
 /// `codeless render --no-query FILE --color WHEN` with 16 colours, no
 /// configuration, and its standard output.
 fn render(file: &Path, color: &str) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(["render", "--no-query", "--width", "80", "--color", color])
         .arg(file)
         .current_dir(repo_root())

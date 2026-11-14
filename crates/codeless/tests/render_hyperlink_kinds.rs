@@ -3,8 +3,9 @@
 //! from the document's directory (a search hit is `path:line`, a
 //! directory entry a path of its own), so its links stay plain text.
 
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -18,7 +19,7 @@ fn directory() -> PathBuf {
 }
 
 fn render(path: &Path) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(["render", path.to_str().unwrap(), "--color=always"])
         .current_dir(repo_root())
         .env_clear()

@@ -5,6 +5,8 @@
 
 #![cfg(unix)]
 
+mod common;
+
 use std::fmt::Write as _;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -122,7 +124,7 @@ impl Scratch {
 
     /// `codeless ARGS` with this configuration and runtime directory.
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(codeless());
+        let mut command = common::command(codeless());
         command
             .arg("--config")
             .arg(self.config())

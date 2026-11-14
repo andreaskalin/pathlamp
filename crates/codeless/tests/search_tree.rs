@@ -3,6 +3,8 @@
 //! throwaway project whose `crates/` holds two files with `fn main` and
 //! one without.
 
+mod common;
+
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -49,7 +51,7 @@ impl Sandbox {
 
     /// `codeless ARGS` in the project.
     fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .args(args)
             .current_dir(self.root())

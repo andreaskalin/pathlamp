@@ -5,10 +5,12 @@
 //! The binary crate's tests are not packaged, so reading outside the
 //! crate is fine.
 
+mod common;
+
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde_json::Value;
 
@@ -76,7 +78,7 @@ fn scratch(name: &str) -> PathBuf {
 /// with the default (vi) profile and an empty configuration.
 fn effective(context: &str) -> HashSet<(String, String)> {
     let dir = scratch(context);
-    let output = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let output = common::codeless()
         .args(["run", "keys.effective", &format!("context={context}")])
         .current_dir(repo_root())
         .env("HOME", &dir)

@@ -3,8 +3,9 @@
 //! behind a resize (an et reconnect replaying keystrokes) is ordinary
 //! input.
 
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -45,7 +46,7 @@ fn document() -> PathBuf {
 /// The rows `codeless render` gives `file` at `size`, padded with blank
 /// rows to the document's height: the screen's, less the breadcrumbs bar and the status line.
 fn expected(file: &Path, size: Size) -> Vec<String> {
-    let output = Command::new(codeless())
+    let output = common::command(codeless())
         .args(["render", "--width", &size.cols.to_string()])
         .arg(file)
         .output()

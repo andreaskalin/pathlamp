@@ -3,9 +3,11 @@
 //! project, or a home with no state directory, does not; and the
 //! earlier search can be recalled by the later process.
 
+mod common;
+
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::Value;
@@ -33,7 +35,7 @@ impl Sandbox {
     /// `codeless run ARGS` in `project`, whose state lies in `state`
     /// when it is given; a job is waited for.
     fn run(&self, project: &str, state: Option<&str>, args: &[&str]) -> Value {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .arg("run")
             .args(args)

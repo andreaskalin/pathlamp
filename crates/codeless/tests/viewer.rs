@@ -4,8 +4,9 @@
 //! job-control shell and redraws on `fg`, and never lets a file's escape
 //! sequences reach the terminal.
 
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use codeless_ptytest::{Harness, Modes, Options, Screen, Size};
@@ -53,7 +54,7 @@ const UNSEEN: [char; 4] = ['\u{fffd}', '\u{200b}', '\u{2060}', '\u{feff}'];
 /// rows of `codeless render` at its width, without [`UNSEEN`]
 /// characters, the rest blank.
 fn expected_screen(file: &Path) -> Vec<String> {
-    let output = Command::new(codeless())
+    let output = common::command(codeless())
         .args(["render", "--width", "80"])
         .arg(file)
         .output()
@@ -218,7 +219,7 @@ fn ctrl_z_under_a_job_control_shell_suspends_and_fg_redraws() {
 #[test]
 fn view_commands_under_codeless_run_have_no_client() {
     for command in ["view.render", "view.info", "view.redraw"] {
-        let output = Command::new(codeless())
+        let output = common::command(codeless())
             .args(["run", command])
             .output()
             .unwrap();

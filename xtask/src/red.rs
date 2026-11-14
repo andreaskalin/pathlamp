@@ -237,12 +237,13 @@ fn check(root: &Path, sha: &str) -> Verdict {
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| root.join("target"), |dir| root.join(dir));
     let cargo = |args: &[&str]| -> Option<Output> {
-        Command::new(crate::cargo_program())
+        let mut command = Command::new(crate::cargo_program());
+        command
             .current_dir(&worktree.path)
             .env("CARGO_TARGET_DIR", &target)
-            .args(args)
-            .output()
-            .ok()
+            .args(args);
+        crate::hostile_home::apply(&mut command);
+        command.output().ok()
     };
     match cargo(&["test", "--workspace", "--no-run"]) {
         Some(out) if out.status.success() => {}

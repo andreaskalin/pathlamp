@@ -6,6 +6,8 @@
 //! happen. Everything that could block is bounded, and every child is
 //! killed and reaped on drop.
 
+mod common;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -71,7 +73,7 @@ impl RuntimeDir {
     }
 
     fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codeless"));
+        let mut command = common::codeless();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.runtime)
@@ -484,7 +486,7 @@ fn under_codeless_run_doc_parse_of_dash_still_reads_to_the_end_of_the_stream() {
         }))
         .collect();
     assert!(input.len() > 200 * 1024);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let mut child = common::codeless()
         .args(["run", "doc.parse", "path=-"])
         .current_dir(repo_root())
         .stdin(Stdio::piped())

@@ -1,12 +1,14 @@
 //! `term.caps` and `codeless caps`, as black boxes with a controlled
 //! environment.
 
-use std::process::{Command, Output};
+mod common;
+
+use std::process::Output;
 
 use serde_json::Value;
 
 fn codeless(env: &[(&str, &str)], args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_codeless"))
+    common::codeless()
         .args(args)
         .env_clear()
         .envs(env.iter().copied())
@@ -69,7 +71,7 @@ fn term_caps_is_in_the_result_schema_of_discovery() {
 fn term_caps_works_in_a_batch() {
     use std::io::Write;
     use std::process::Stdio;
-    let mut child = Command::new(env!("CARGO_BIN_EXE_codeless"))
+    let mut child = common::codeless()
         .args(["run", "--batch"])
         .env_clear()
         .env("TERM", "linux")

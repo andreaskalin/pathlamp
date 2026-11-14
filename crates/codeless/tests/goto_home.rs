@@ -1,9 +1,11 @@
 //! `nav.goto path=~/…` as a black box: `HOME` is set on the `codeless
 //! run` child, since a test cannot change its own environment safely.
 
+mod common;
+
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde_json::Value;
 
@@ -22,7 +24,7 @@ impl Sandbox {
     }
 
     fn run(&self, path: &str) -> std::process::Output {
-        Command::new(env!("CARGO_BIN_EXE_codeless"))
+        common::codeless()
             .args(["run", "nav.goto", path])
             .current_dir(self.0.join("work"))
             .env("HOME", self.0.join("home"))
