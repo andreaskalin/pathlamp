@@ -230,19 +230,40 @@ fn rewriting_an_open_file_fires_doc_reloaded_with_the_path_and_the_next_revision
 }
 
 #[test]
-fn three_rewrites_within_the_window_fire_one_event_and_a_later_one_another() {
+fn rewrites_fire_events_with_growing_revisions_that_end_on_the_last_text() {
+    // How many events three quick rewrites make depends on how far apart
+    // the writes land (one if all are inside the 100 ms window, up to
+    // three on a loaded machine), so the test asserts what holds either
+    // way: revisions grow by one per event, there are one to three, and
+    // the last one is the document as the last write left it.
     let (runtime, _server, path) = served("# A\n");
     let before = revision(&runtime, &path);
     let events = Events::subscribe(&runtime);
     for n in 1..=3 {
-        fs::write(&path, format!("# A\n\nwrite {n}\n")).unwrap();
+        let paragraphs = "\nparagraph\n".repeat(n);
+        fs::write(&path, format!("# A\n{paragraphs}")).unwrap();
     }
-    let data = events.next("the three rewrites");
-    assert_eq!(data["revision"].as_u64().unwrap(), before + 1);
-    events.quiet("three rewrites made more than one event");
+    let mut revisions = vec![
+        events.next("the first reload")["revision"]
+            .as_u64()
+            .unwrap(),
+    ];
+    until("the document to show the last write", || {
+        let info = runtime.result(&["doc.info", &format!("path={path}")]);
+        (info["blocks"] == 4).then_some(())
+    });
+    // The events of the writes still to come are already on their way.
+    while let Ok(event) = events.lines.recv_timeout(SETTLE) {
+        revisions.push(event["params"]["data"]["revision"].as_u64().unwrap());
+    }
+    assert!((1..=3).contains(&revisions.len()), "{revisions:?}");
+    let expected: Vec<u64> = (before + 1..=before + revisions.len() as u64).collect();
+    assert_eq!(revisions, expected);
+    assert_eq!(revision(&runtime, &path), *revisions.last().unwrap());
+    let last = *revisions.last().unwrap();
     fs::write(&path, "# A\n\nlater\n").unwrap();
     let data = events.next("the rewrite after the window");
-    assert_eq!(data["revision"].as_u64().unwrap(), before + 2);
+    assert_eq!(data["revision"].as_u64().unwrap(), last + 1);
     events.quiet("the later rewrite made more than one event");
 }
 

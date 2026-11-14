@@ -29,7 +29,7 @@ so that what codeless does, and what its tests say, can be trusted.
 
 ## Acceptance criteria
 
-- [ ] The cause is named in "As built"; the test (or the code) no
+- [x] The cause is named in "As built"; the test (or the code) no
       longer depends on how far apart the writes land, and 50 runs of
       `codeless --test reload` pass under load (beside a `cargo build`
       of another worktree, or `cargo xtask stress`'s pinning).
@@ -41,3 +41,19 @@ so that what codeless does, and what its tests say, can be trusted.
 * **Commands:** none new.
 * **Depends on:** none.
 * **Model:** sonnet.
+
+## As built
+
+* **Cause:** the test, not the code. The watcher (`codeless-fs`
+  `watch.rs`) folds the events of one 100 ms window, counted from the
+  first event; writes that land further apart than that correctly make
+  more than one `doc.reloaded`. The test assumed all three writes land
+  inside one window. Made reliable by a 250 ms sleep between the writes:
+  the old test then failed every time (red commit).
+* **Fix:** the test is now
+  `rewrites_fire_events_with_growing_revisions_that_end_on_the_last_text`.
+  It asserts what holds however the writes land: one to three events,
+  revisions growing by one per event, the document ending on the last
+  write's text (block count), the last event's revision equal to
+  `doc.info`'s, and a later rewrite making exactly the next revision.
+  No code change; the debounce behaves as designed.
