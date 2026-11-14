@@ -29,7 +29,7 @@ so that what codeless does, and what its tests say, can be trusted.
 
 ## Acceptance criteria
 
-- [ ] The cause is named in "As built"; the test (or the code) no
+- [x] The cause is named in "As built"; the test (or the code) no
       longer depends on how far apart the writes land, and 50 runs of
       `codeless --test reload` pass under load (beside a `cargo build`
       of another worktree, or `cargo xtask stress`'s pinning).

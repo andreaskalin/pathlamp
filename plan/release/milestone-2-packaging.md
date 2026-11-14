@@ -75,7 +75,7 @@ backlog items):
 * [x] [The flaky pause test](milestone-2-packaging/pause-test-flaky.md) — 1 pt (found 2026-10-31)
 * [x] [Tree-sitter by default](milestone-2-packaging/tree-sitter-default.md) — 3 pts (Andreas, 2026-10-31; P81)
 * [x] [The tree-sitter test that crashes](milestone-2-packaging/tree-sitter-segfault.md) — 3 pts (found 2026-11-03)
-* [ ] [The flaky reload-window test](milestone-2-packaging/reload-window-flaky.md) — 1 pt (found 2026-11-03)
+* [x] [The flaky reload-window test](milestone-2-packaging/reload-window-flaky.md) — 1 pt (found 2026-11-03)
 * [ ] [The Windows opener runs what a file name says](milestone-2-packaging/windows-opener.md) — 3 pts (found 2026-11-04; P83)
 * [ ] [The tests read the reader's own configuration](milestone-2-packaging/tests-read-user-config.md) — 3 pts (found 2026-11-14)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)
