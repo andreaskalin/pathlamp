@@ -186,3 +186,13 @@ Each story carries its own section. What applies to the milestone:
   opus for user-commands, foreground-mode, output-handling and hooks
   (was sonnet); sonnet for filter-mode, context-passing and
   status-line.
+
+## Demo, 2026-11-14 (Andreas)
+
+Passed. Andreas ran the demo as written on his desktop (zellij, the
+release binary from `main`, his own `~/.config/codeless/config.toml`
+holding the demo's `[commands.word_count]`): `codeless ctl user.word_count`
+answered with a job handle and the status line showed `183 words`,
+which is what `wc -w README.md` printed. Side find: that configuration
+made a binary test fail, because the tests read the reader's own
+configuration; release 2 story tests-read-user-config fixes that.
