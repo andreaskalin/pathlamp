@@ -8,6 +8,7 @@ pub mod editor;
 pub mod fs;
 pub mod host;
 pub mod ipc;
+pub mod private;
 pub mod signals;
 pub mod spawn;
 pub mod tty;

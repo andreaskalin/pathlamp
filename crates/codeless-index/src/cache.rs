@@ -8,12 +8,12 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::{self, BufWriter, Write};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use codeless_model::{Location, Symbol, SymbolKind, SymbolRole};
+use codeless_platform::private;
 use codeless_text::{Pos, Range};
 use serde::{Deserialize, Serialize};
 
@@ -114,17 +114,10 @@ pub fn save(cache: &Path, root: &Path, source: &str, index: &Index) -> io::Resul
             .collect(),
     };
     let file = file(cache, root);
-    fs::create_dir_all(cache.join("index"))?;
-    // A name no other write has: two jobs of one process may write
-    // the cache of one root at once.
-    static WRITES: AtomicU64 = AtomicU64::new(0);
-    let write_number = WRITES.fetch_add(1, Ordering::Relaxed);
-    let beside = file.with_extension(format!("{}.{write_number}.tmp", std::process::id()));
-    let written = write(&beside, &stored).and_then(|()| fs::rename(&beside, &file));
-    if written.is_err() {
-        let _ = fs::remove_file(&beside);
-    }
-    written
+    private::private_dir_all(cache)?;
+    private::private_dir_all(&cache.join("index"))?;
+    let bytes = serde_json::to_vec(&stored).map_err(io::Error::other)?;
+    private::write_private_atomic(&file, &bytes)
 }
 
 fn stored_file(entry: &FileEntry) -> StoredFile<'_> {
@@ -145,10 +138,4 @@ fn stored_file(entry: &FileEntry) -> StoredFile<'_> {
             })
             .collect(),
     }
-}
-
-fn write(path: &Path, stored: &Stored) -> io::Result<()> {
-    let mut out = BufWriter::new(File::create(path)?);
-    serde_json::to_writer(&mut out, stored)?;
-    out.flush()
 }

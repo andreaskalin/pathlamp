@@ -324,6 +324,7 @@ version = "0.1.0"
 dependencies = [
  "codeless-highlight",
  "codeless-model",
+ "codeless-platform",
  "codeless-text",
  "proptest",
  "serde",
@@ -433,6 +434,7 @@ name = "codeless-search"
 version = "0.1.0"
 dependencies = [
  "codeless-fs",
+ "codeless-platform",
  "codeless-text",
  "proptest",
  "regex",

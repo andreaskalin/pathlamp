@@ -365,3 +365,19 @@ fn a_file_changed_before_1970_has_a_negative_stamp() {
         }
     );
 }
+
+#[test]
+fn the_cache_directories_and_the_file_are_private_to_the_reader() {
+    let scratch = Scratch::new();
+    cache::save(&scratch.cache(), root(), SOURCE, &sample()).unwrap();
+    for path in [
+        scratch.cache(),
+        scratch.cache().join("index"),
+        cache::file(&scratch.cache(), root()),
+    ] {
+        assert!(
+            codeless_platform::private::is_private(&path).unwrap(),
+            "{path:?}"
+        );
+    }
+}
