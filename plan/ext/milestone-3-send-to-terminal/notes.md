@@ -5,6 +5,294 @@ reports against the code, review findings and milestone-end results,
 moved here on 2026-11-08 so that the milestone file stays an index.
 Each story file carries its own adjustments.
 
+## Re-checked 2026-11-15 (against the code, before the first dispatch)
+
+Each story carries a section of this date, with corrected criteria.
+Andreas's decisions of 2026-10-31 (P82 in `docs/decisions.md`) stand:
+the adapters are built in, the command prompt is the chooser, a
+recipe is configuration. Where this section and the one of
+2026-10-28 below differ, this one holds; so do the story files over
+the design notes in the milestone file, which still speak of shipped
+scripts and of `write-chars`.
+
+* **What moved under the milestone since 2026-10-28.**
+  * ext 1 and ext 2 merged. The entry point the adapters were to
+    run with, `run_composed` in
+    `crates/codeless-core/src/commands/user.rs`, was built for the
+    editor: one program, its input a `codeless_ext::Stdin`
+    (selection, document or none), no timeout. An adapter needs
+    bytes it was given, a timeout and two or three programs in
+    order, so send-adapters adds `run_calls` beside it.
+    `Jobs::after` does not chain programs.
+  * ext 2 made the shipped `user.*` commands a list (`SHIPPED`)
+    that a declaration can replace; the five new commands join it.
+  * The registry (`crates/codeless-command/src/registry.rs`) takes
+    every command's parameter schema from a Rust type. The chooser
+    of 2026-10-31 (question 2) needs a schema that enumerates what
+    the configuration names, so send-ui adds one registry function
+    that replaces a registered command's schema.
+  * Today's release 2 fix made `codeless_term::sgr::printable_run`
+    the one step that prepares a run for codeless's own terminal.
+    It is not the step for a send (it is private to `codeless-term`
+    and replaces line feeds too). The step for a send is
+    `codeless_text::sanitise`, the one `doc.text` and `sel.get`
+    already use, applied once more where the text leaves: a new
+    type `Body` in `codeless-ext`.
+  * The selection and the column cursor merged: a selection is
+    `sel.start`'s or `sel.set`'s, `sel.get` returns the source range
+    sanitised, and the tests set one with `sel.set` over `codeless
+    ctl`. Nothing in the stories depended on the old shape.
+  * Markdown 5 and the private state files are not involved: a send
+    keeps nothing on disk, and the last used target and template
+    live in a slot of the session.
+  * Found by reading the tools on this machine, changed by nobody:
+    zellij 0.45.1 has `zellij action paste`; `kitten @ send-text`
+    (kitty 0.32.2) does not mark a paste unless `--bracketed-paste`
+    is given, and without a socket talks to its controlling
+    terminal; tmux is 3.7c here, while `cargo xtask mux-smoke` pins
+    3.5a; `mux_smoke.rs` already runs a private zellij as well as a
+    private tmux; wezterm is not installed.
+* **Security: what the stories said, and what is added.** The
+  stories of 2026-10-28 said that the body is never split, goes on
+  the tool's input or as one argument after `--`, and that the
+  target comes from configuration only. That holds, and there is no
+  configuration layer from the project being read
+  (`config_files.rs`: base, profiles, the user file). What they did
+  not say:
+  * *Control characters.* They sent the body "byte for byte". From
+    `user.send` that is a sanitised selection, where an ESC is
+    already `^[`. But `user.send_<tool> text=` takes any string over
+    the socket, and a template's text and a file's name are put
+    into the body after `sel.get`. Now every body is made by
+    `Body::new`, which leaves tab and line feed as the only control
+    characters; an ESC, and so the end marker of a bracketed paste,
+    cannot be in one. Property-tested (send-adapters, criteria 1
+    and 2; send-ui, criterion 7).
+  * *The kitty call had no paste mode at all* and would have typed
+    each line break as an Enter. Corrected to `--bracketed-paste
+    enable` (send-adapters-kitty-wezterm).
+  * *A line break is an Enter where there is no paste mode.* Not
+    solvable from here; question 6.
+  * *Placeholders in the selection.* A selection that holds `{path}`
+    must stay as it is: one pass (prompt-templates, criterion 4).
+  * *Invisible text.* Question 7.
+  * *The target as an option.* A target that starts with `-` is a
+    configuration issue (send-adapters, criterion 9).
+  * *kitty's request on codeless's own terminal.* Question 5.
+  * *The size.* A body over 65536 bytes is refused for every tool
+    (an argument's limit on Linux is 131072 bytes, and zellij takes
+    the text as an argument).
+  * *What the reader is told.* The documentation says what a send
+    is before it shows the recipe (agent-recipe).
+  Not this milestone's, found on the way: `codeless_text::sanitise`
+  passes the Unicode tag characters (U+E0000 to U+E007F), which
+  carry text a person does not see and a language model reads.
+  Whether the viewer shows them was not checked here; it is a
+  question for release 2 if it does not.
+* **Points: 18 (13 before 2026-11-15).** send-adapters 6 (5),
+  send-adapters-kitty-wezterm 3 (new), prompt-templates 3, send-ui
+  4 (3), agent-recipe 2.
+* **The split.** send-adapters came to 9 with the runner, the body,
+  four tools and two tests on real multiplexers. It is now the base
+  with zellij and tmux, the two that are tested against the real
+  tool here (6), and
+  [kitty and wezterm](send-adapters-kitty-wezterm.md) (3), which
+  wait for nothing the demo needs. No story is over 8.
+* **Dispatch order**, at most two at a time:
+  1. **send-adapters, the tests** (opus) beside **prompt-templates**
+     (sonnet). File sets: the tests and stubs of
+     `crates/codeless-ext/src/send.rs`,
+     `crates/codeless-core/src/commands/send.rs` and
+     `commands/user.rs` (`run_calls`), tests under
+     `crates/codeless-ext/tests/`, `crates/codeless-core/tests/` and
+     `crates/codeless/tests/` (`mux_smoke.rs` among them); and
+     `crates/codeless-ext/src/templates.rs` (new), tests under
+     `crates/codeless-ext/tests/`, `docs/configuration.md`. Shared:
+     one line each in `crates/codeless-ext/src/lib.rs`.
+  2. **send-adapters, the implementation** (sonnet), after the
+     orchestrator has seen its tests red. File set:
+     `crates/codeless-ext/src/send.rs`, `src/lib.rs`, `Cargo.toml`,
+     `crates/codeless-config/src/file.rs`,
+     `crates/codeless-core/src/commands/send.rs`, `commands/mod.rs`,
+     `commands/user.rs`, `commands/config.rs`,
+     `docs/configuration.md`, `docs/research/external-scripting.md`.
+     prompt-templates may still be running beside it; the section
+     "Sending to a terminal" is opened by whichever merges first.
+  3. **send-ui** (sonnet), after both have merged. File set:
+     `commands/send.rs`, `commands/user.rs`,
+     `crates/codeless-command/src/registry.rs`, tests,
+     `docs/configuration.md`. Alone: it shares `commands/send.rs`
+     and `SHIPPED` with the story after it.
+  4. **send-adapters-kitty-wezterm** (sonnet) beside
+     **agent-recipe** (sonnet), after send-ui has merged. File
+     sets: `crates/codeless-ext/src/send.rs`, `commands/send.rs`,
+     `commands/user.rs`, tests, the kitty and wezterm paragraphs of
+     "Sending to a terminal"; and the section "Sending to Claude
+     Code" of `docs/configuration.md`,
+     `docs/research/external-scripting.md`, one test under
+     `crates/codeless/tests/`. Shared: `docs/configuration.md`, in
+     different sections.
+  The demo needs 1 to 3 and agent-recipe; kitty and wezterm are not
+  on its path.
+* **Split roles:** send-adapters only (its section says why and
+  which tests the first agent writes). The others add no way for
+  text to leave except through `Body`, and none edits `runtime.rs`
+  or `session.rs`; the orchestrator reviews each diff for a second
+  way out.
+* **Tests and this machine.** Everything in `cargo xtask ci` runs
+  against stubs. The two tests on real multiplexers are ignored and
+  run by `cargo xtask mux-smoke --any-version` (tmux here is 3.7c,
+  the pin 3.5a); each uses a private server, so no session Andreas
+  is sitting in is touched.
+* **Contract rows the orchestrator writes.**
+  * Before send-adapters is dispatched:
+    * `docs/architecture.md`, the crate table: the row of
+      `codeless-ext` becomes "User commands as external programs,
+      hooks, the editor table, the open-with rules, and the calls
+      and templates of a send", depending on `command, text`.
+    * `docs/command-api.md`, Names: the shipped `user.*` commands
+      gain `user.send_zellij` and `user.send_tmux`.
+    * `docs/command-signatures.md`, layer 2, one row for each of
+      `user.send_zellij` and `user.send_tmux`: parameter `text`.
+      Result a job handle; the job's result is a user command's
+      (`exit`, `stdout`, `stderr`, `truncated`), that of the first
+      of the tool's calls that exited nonzero, else of the last.
+      The text is made safe first: every control character but tab
+      and line feed is replaced as `doc.text` replaces it, CR LF
+      becomes a line feed, and the characters U+E0000 to U+E007F
+      become U+FFFD. It is sent as a bracketed paste to the target
+      of `[send.zellij]` (`pane_id`) or `[send.tmux]` (`pane`), by
+      `zellij action paste`, or by `tmux load-buffer` and
+      `paste-buffer -p`; with `submit = true` in the table an Enter
+      follows as a call of its own. Ten seconds for the whole send.
+      1002 `send.empty`; 1003 `send.too_long` (over 65536 bytes);
+      1004 `send.no_target`; 1004 `user.program_missing`; 1005
+      `user.timeout`. A declaration of the same name replaces it.
+      Source: ext 3, send-adapters.
+  * Before send-ui, in `docs/command-api.md` (Names gain
+    `user.send`) and `docs/command-signatures.md`, layer 2:
+    * A row `user.send`: parameters `target?` (a configured tool;
+      left out: the last used in the session, else the only one
+      configured), `template?` (left out: the last used, else
+      `refactor`), `dry?`. Result a job handle with `target`,
+      `template`, `lines`, `bytes` and `warnings[]` (placeholders
+      the template names and codeless does not know); with
+      `dry=true` no job, and `text`, the body as it would be sent,
+      and nothing is remembered. It renders the template with the
+      selection (`sel.get`), the document's path relative to the
+      project root, the selection's first line and the document's
+      language, and sends the result with `user.send_<target>`,
+      whose errors pass through. 1002 `sel.none`, 1006 without a
+      client; 1001 `send.unknown_target`, `send.unknown_template`;
+      1004 `send.no_target` when several are configured and none
+      was used, `data.targets` naming them. The schema enumerates
+      the configured targets and templates. A declaration named
+      `send` replaces it. Source: ext 3, send-ui.
+  * Before send-adapters-kitty-wezterm, the same two files: Names
+    gain `user.send_kitty` and `user.send_wezterm`, and a row for
+    each as for the two above, with `[send.kitty]` (`match`, `to?`)
+    by `kitten @ send-text --bracketed-paste enable --stdin`, and
+    `[send.wezterm]` (`pane_id`) by `wezterm cli send-text`; kitty
+    also 1004 `send.kitty_no_socket` with neither `to` nor
+    `KITTY_LISTEN_ON`. Source: ext 3, send-adapters-kitty-wezterm.
+  * No row for prompt-templates or agent-recipe. The `[send]` table
+    and the section "Sending to a terminal" are
+    `docs/configuration.md` matter, written by the stories.
+  * Not a contract file, but the orchestrator's to know before
+    send-ui: `Registry::set_params_schema`, a new public function
+    of `codeless-command`.
+* **New questions for Andreas** (recommended defaults in brackets;
+  numbered on from the three of 2026-10-28):
+  (4) *zellij's own paste.* On 2026-10-28 the zellij adapter was to
+  write the two markers of a bracketed paste itself, as bytes,
+  around `zellij action write-chars`, because that was the only
+  call known. zellij 0.45.1 has `zellij action paste`, which does
+  the whole thing. Proposal: use it, one call instead of three, and
+  codeless writes no escape sequence into another pane; a zellij
+  too old to have it fails with zellij's own message in the job's
+  result, and the documentation names the call [use `action
+  paste`]. Blocks send-adapters.
+  (5) *kitty only over a socket.* Without an address, `kitten @`
+  talks to the terminal it runs in: it would write its request onto
+  the screen codeless is drawing and wait for kitty's answer on the
+  keyboard input codeless is reading. Proposal: the kitty adapter
+  needs `to = "unix:…"` in `[send.kitty]` or `KITTY_LISTEN_ON` in
+  the environment, and refuses otherwise (1004
+  `send.kitty_no_socket`); the documentation shows `listen_on` in
+  `kitty.conf`. The cost: no sending to kitty across ssh, where
+  there is no socket to reach; inside zellij or tmux that route
+  does not work anyway [socket only]. Blocks
+  send-adapters-kitty-wezterm.
+  (6) *A target that does not take a paste.* A bracketed paste is
+  plain text to a program that has turned the mode on: Claude
+  Code's prompt, a current bash, zsh or fish. In a program that
+  has not (an old shell, `sh`, some REPLs) each line break is an
+  Enter, so each line of the selection is run there, and the text
+  may come from a file the reader does not trust. codeless cannot
+  see the target's mode: tmux marks the paste only if the program
+  asked, kitty can be told to mark it always, and what zellij and
+  wezterm do is in their hands. Proposal: send, marked always where
+  the tool lets codeless say so (kitty `--bracketed-paste enable`),
+  with no option to turn it off; the documentation warns in plain
+  words, before the recipe, that the target must be a program that
+  takes a paste; send-adapters' test on real tmux and zellij also
+  shows a pane without the mode, and the documentation says what
+  was seen there. Not proposed: refusing a selection of more than
+  one line, which would make the feature useless for code [send,
+  and say so]. Blocks send-adapters and
+  send-adapters-kitty-wezterm.
+  (7) *What is sent is not always what is seen.* Three things. In a
+  rendered markdown document the selection is the source, and holds
+  what the rendering hides: an HTML comment, a link's target. The
+  Unicode tag characters (U+E0000 to U+E007F) are invisible on most
+  terminals, and a language model reads them as letters: a known
+  way to hide an instruction to an agent in a file. And an agent
+  that gets a long paste may show a placeholder for it, so looking
+  at the agent's prompt before pressing Enter shows nothing.
+  Proposal: (a) the tag characters become U+FFFD in every body
+  (three flag emoji, England, Scotland and Wales, lose their
+  shape in a send); (b) `user.send dry=true` returns the exact
+  text and sends nothing, and every result says how many lines and
+  bytes went; (c) the documentation says that the source is sent;
+  (d) a preview of the body inside the viewer is not built now, and
+  is judged at the demo [all four]. Blocks send-adapters (a) and
+  send-ui (b).
+  The limit of 65536 bytes, the unique name of the tmux buffer and
+  `Registry::set_params_schema` are design, listed above for the
+  orchestrator, and no questions.
+* **⚠️ Human dependencies (checks, not questions).**
+  * *Claude Code's bracketed paste and the trailing Enter*
+    (Andreas, on his zellij and Claude Code). Blocks the merge of
+    agent-recipe, not its dispatch, and nothing else. What to look
+    at is listed in agent-recipe's section of this date: a paste of
+    three lines arrives as one input and is not submitted; a
+    separate Enter submits it; an Enter that follows the paste
+    within milliseconds (`submit = true`) is neither lost nor taken
+    into the paste; what a long paste looks like in the prompt. If
+    the quick Enter is lost, that is a bug story for send-adapters.
+  * *kitty remote control* (Andreas, on a kitty he sits at). Blocks
+    the merge of send-adapters-kitty-wezterm, not its dispatch. To
+    look at: with `allow_remote_control socket-only` and
+    `listen_on unix:/tmp/kitty` in `kitty.conf`, that
+    `KITTY_LISTEN_ON` is set in a window's shell; that `printf
+    'one\ntwo' | kitten @ send-text --match id:N --bracketed-paste
+    enable --stdin` puts two lines into the other window's prompt
+    without running them; and what `--match` does with a title that
+    two windows share. In his usual setup codeless runs on a remote
+    host, where the local kitty's socket is not reachable: the
+    kitty adapter is for codeless run locally.
+  * *zellij `action paste` on the host he uses* (Andreas: `zellij
+    --version` and `zellij action paste --help` there). The suite
+    shows what the call does on 0.45.1. Blocks the demo only: an
+    older zellij there is upgraded, or question 4 is answered
+    otherwise before send-adapters is dispatched. This replaces the
+    check of 2026-10-28 (the markers through `zellij action
+    write`), which the suite now does.
+  * *wezterm* (nobody has one at hand). The adapter is written from
+    wezterm's documentation and tested against a stub. Blocks
+    nothing; the documentation says it is untried until someone
+    has tried it.
+
 ## Adjusted (2026-10-28, against the code)
 
 Each story carries its own section. What applies to the milestone:

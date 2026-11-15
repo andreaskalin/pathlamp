@@ -116,43 +116,218 @@ without codeless reimplementing a terminal, ssh client or multiplexer.
 * **Points:** 5 (unchanged).
 * **Model:** sonnet.
 
+## Adjusted (2026-11-15, against the code)
+
+Where this section and the one of 2026-10-28 differ, this one holds.
+The story is now the base and the two multiplexers (zellij, tmux);
+kitty and wezterm are
+[their own story](send-adapters-kitty-wezterm.md), split off because
+the whole came to 9 points.
+
+* **Stale.**
+  * "The composed-declaration entry point … stdin the body's bytes …
+    a timeout of 10 s": ext 2 built `run_composed`
+    (`crates/codeless-core/src/commands/user.rs`) for the editor. It
+    takes `stdin: Option<codeless_ext::Stdin>` (selection, document
+    or none, fetched by `user_context::prepare`), has no timeout and
+    starts one program. Bytes are one level down
+    (`codeless_platform::spawn::Input::Bytes`). An adapter needs
+    bytes it was given, a timeout and two or three programs in
+    order, so the story adds a third entry point beside
+    `run_composed` and `run_rule`: `run_calls` (below).
+    `Jobs::after` does not chain programs: its follow-up runs on the
+    main thread and only shapes the job's result.
+  * The zellij calls. zellij 0.45.1 (on this machine, and the
+    version `cargo xtask mux-smoke` pins) has `zellij action paste
+    [--pane-id ID] <CHARS>`, "paste text to the terminal (using
+    bracketed paste mode)". One call replaces the three of
+    2026-10-28 (the markers written as bytes around `write-chars`),
+    and codeless then writes no escape sequence of its own into
+    another pane (milestone question 4).
+  * "The body … byte for byte": only for a body that is already
+    clean. The body is made safe here, whoever gave it (below).
+  * "⚠️ 3, checked by Andreas on his zellij": `mux_smoke.rs` already
+    runs a private zellij (`ZELLIJ_SOCKET_DIR` in the scratch
+    directory) beside the private tmux, so what `action paste` puts
+    into a pane is an ignored test here, not a human check. What is
+    left for Andreas is the version of zellij on the host he uses.
+  * `-b codeless`: one buffer name for every send, so two sends at
+    once would paste each other's text. The name is unique to the
+    send.
+  * tmux on this machine is 3.7c (a snap); `mux-smoke` pins 3.5a, so
+    the orchestrator runs it with `--any-version` here. 3.7c lists
+    `load-buffer [-b buffer-name] [-t target-client] path` and
+    `paste-buffer [-dprS] [-s separator] [-b buffer-name] [-t
+    target-pane]`. Without `-r`, `paste-buffer` turns each line feed
+    into a carriage return, as a terminal's own paste does; the
+    adapter leaves that as it is, and the real-tmux test asserts
+    what arrives.
+* **New since then.**
+  * The shipped `user.*` commands are a list (`SHIPPED` in
+    `commands/user.rs`) that a declaration of the same name
+    replaces; `user.send_zellij` and `user.send_tmux` join it.
+  * `declared_by` reads tables of declarations (`run`, `mode`, …).
+    `[send.<tool>]` is not one, so `codeless-ext/src/send.rs` has
+    its own parser and returns its issues with their lines, which
+    core adds to `ConfigLoad::issues` as `commands/open_with.rs`
+    does. `[send]` becomes a reserved table in
+    `crates/codeless-config/src/file.rs` as `open_with` did.
+  * Configuration has no layer from the project being read: base,
+    profiles and the user file only (`config_files.rs`); `CODELESS`
+    and `--set` set options, not tables. So a target can only come
+    from the reader's own files. The story keeps it so.
+  * Every test that starts codeless has one isolated environment
+    (`crates/codeless/tests/common`, `Scratch`): `scratch.program`
+    makes a stub on its `PATH`, `scratch.run_job` runs a command and
+    waits for its job.
+* **Security: the body is a paste into another program's input.**
+  Split out here because it is the point of the story.
+  * *What reaches an adapter.* From `user.send` the selection as
+    `sel.get` returns it, which is `codeless_text::sanitise`d: ESC
+    is already the two characters `^[`, a lone carriage return
+    `^M`; tab, line feed and CR LF pass. But `user.send_<tool>
+    text=` is a command of its own, callable over the socket with
+    any string, and a template's text is configuration. So the
+    adapter does not trust its input: one type, `Body`, in
+    `codeless-ext/src/send.rs`, is the only thing a call can carry
+    as the text, and the only way to make one is `Body::new(text)`:
+    `codeless_text::sanitise` (the one sanitising function; it is
+    idempotent, so a selection is unchanged), then CR LF to a line
+    feed, then the Unicode tag characters U+E0000 to U+E007F to
+    U+FFFD (milestone question 7). What is left of the control
+    characters is tab and line feed. An ESC, and so the end marker
+    of a bracketed paste (`ESC [ 2 0 1 ~`), cannot be in a body.
+    `codeless-ext` gains the dependency on `codeless-text` for this
+    (a row of the crate table, the orchestrator's).
+  * *A line break is an Enter where there is no paste mode.* A
+    bracketed paste is text only to a program that has turned the
+    mode on. In one that has not, each line of the selection is run.
+    tmux's `-p` marks the paste only when the pane's program asked
+    for it, and codeless cannot ask a pane for its mode through
+    these tools. The story does not solve this; the documentation
+    says it plainly (milestone question 6).
+  * *One argument, after `--`.* zellij takes the text on its command
+    line. It is one argument after `--`, so a body that starts with
+    `-` is text; no shell is involved (`spawn::run`). An argument
+    has a limit (131072 bytes on Linux), so a body over 65536 bytes
+    is refused for every tool, before anything starts, with one
+    limit to explain.
+  * *The target.* From the reader's configuration only. A value that
+    starts with `-` would be read by the tool as an option: a
+    configuration issue, and the tool has no target then. zellij's
+    `pane_id` is `terminal_N`, `plugin_N` or `N`.
+  * *Nothing left behind.* The tmux buffer holds the selection in
+    the tmux server. `paste-buffer -d` deletes it; when the paste
+    fails, `delete-buffer` is called for it.
+* **The runner, `run_calls`** (`commands/user.rs`): given the calls
+  of one send (each an argv and an input: a `Body`, the submit's
+  carriage return, or nothing) and the job's command. The program
+  is found on the main thread, so a tool that is not there is 1004
+  `user.program_missing` at once; the environment is
+  `user_context::prepare`'s (the context variables, over the
+  inherited one, so `ZELLIJ_SESSION_NAME` and `TMUX` reach the
+  tool); the first call starts on the main thread and the rest on
+  the job's worker, each waited for in `start`'s slices, the loop
+  shared with it. A call that exits nonzero ends the send: the
+  job's result is that call's (`exit`, `stdout`, `stderr`,
+  `truncated`), and the calls after it are not started, except a
+  call marked as cleanup. Ten seconds for the whole send, then the
+  running program is killed with its group: 1005 `user.timeout`;
+  `job.cancel` does the same. Nothing here touches `runtime.rs` or
+  `session.rs`.
+* **Files touched:** `crates/codeless-ext/src/send.rs` (new: the
+  table, `Body`, `Tool`, the calls), `src/lib.rs`, `Cargo.toml`
+  (`codeless-text`); `crates/codeless-config/src/file.rs` (the
+  reserved table); `crates/codeless-core/src/commands/send.rs`
+  (new), `commands/mod.rs`, `commands/user.rs` (`run_calls`,
+  `SHIPPED`), `commands/config.rs` (reload); tests under
+  `crates/codeless-ext/tests/`, `crates/codeless-core/tests/`,
+  `crates/codeless/tests/` (stubs through `Scratch`, and the two
+  ignored tests in `mux_smoke.rs`); `docs/configuration.md` (opens
+  "Sending to a terminal": the table, zellij and tmux, how a pane
+  is named, what submit does, and the warning about a target
+  without paste mode); `docs/research/external-scripting.md`
+  (section 2: the tmux flags confirmed, zellij's `paste`).
+* **Split roles: yes** (none before). The story decides which bytes
+  of a file reach another program's input, which is sanitising in
+  the guide's sense. The first agent writes the failing tests and
+  the stubs the code needs to compile: the properties of `Body` and
+  of the calls, the stub tests of the first nine criteria, and the
+  two ignored tests. The orchestrator checks them red (`cargo xtask
+  red`, and `cargo xtask mux-smoke --any-version` for the ignored
+  two). The second agent implements without editing them.
+* **Points 5 → 6**: zellij is one call now and kitty and wezterm
+  left (-2); `run_calls`, `Body` with its properties, the limit, the
+  target's shape, the cleanup and the real-zellij test came (+3).
+* **Model:** opus for the tests, sonnet for the implementation
+  (sonnet for both before).
+
 ## Acceptance criteria
 
+- [ ] Property test: for any string, `Body::new` gives a text with
+      no control character but tab and line feed (no other C0, no
+      DEL, no C1), none of the nine bidi embedding, override and
+      isolate characters and no character of U+E0000 to U+E007F; so
+      it never holds ESC or the end marker of a bracketed paste.
+      Making a body of a body's text changes nothing. A text of
+      letters, digits, spaces, tabs and line feeds is unchanged.
+      `"a\u{1b}[201~\r\nb\rc"` becomes `a^[[201~`, a line feed,
+      `b^Mc`.
+- [ ] Property test: for any body and any target that the table
+      accepts, the calls of each tool carry the body exactly once
+      and whole (one argument directly after `--`, or one call's
+      input), the target as exactly one argument directly after its
+      flag, and otherwise only the tool's fixed words.
 - [ ] With `[send.zellij] pane_id = "terminal_3"`, `codeless ctl
-      user.send_zellij text="hi there"` against a stub `zellij` makes
-      three calls in order: `action write --pane-id terminal_3 27 91
-      50 48 48 126`, `action write-chars --pane-id terminal_3 -- hi
-      there` (the body one argument, after `--`, so a body that
-      starts with `-` is text), `action write --pane-id terminal_3 27
-      91 50 48 49 126`; and nothing more.
-- [ ] With `[send.kitty] match = "title:^claude"`, the stub `kitten`
-      is called as `@ send-text --match title:^claude --stdin` with
-      the body on its stdin, byte for byte.
+      user.send_zellij text="-hi there"` against a stub `zellij`
+      makes one call, `action paste --pane-id terminal_3 -- -hi
+      there` (the body one argument), with nothing on its input,
+      and nothing more.
 - [ ] With `[send.tmux] pane = "%3"`, the stub `tmux` sees
-      `load-buffer -b codeless -` with the body on stdin, then
-      `paste-buffer -p -d -b codeless -t %3`; and an ignored test
-      against a real tmux server shows the body between the paste
-      markers in a pane that has bracketed paste on, which confirms
-      the flags the research marked unverified.
-- [ ] With `[send.wezterm] pane_id = 7`, the stub `wezterm` is called
-      as `cli send-text --pane-id 7` with the body on stdin.
-- [ ] With `submit = false` (the default) no call follows the body,
-      for all four; with `submit = true` one does, carrying `\r` (or
-      `Enter`, or the byte 13) in the tool's form, for all four.
-- [ ] A tool with no `[send.<tool>]` section, or one without its
-      target field, reports error 1004 `send.no_target` and starts
-      nothing; a tool that is not on `PATH` reports ext 1's 1004
-      `user.program_missing`.
+      `load-buffer -b NAME -` with the body on its input, then
+      `paste-buffer -p -d -b NAME -t %3`, `NAME` starting with
+      `codeless-` and differing between two sends; when the stub
+      fails the paste, it also sees `delete-buffer -b NAME`.
+- [ ] Ignored tests (`cargo xtask mux-smoke`), each against a
+      private server and a pane that turns bracketed paste on and
+      runs `cat -v`: after `user.send_tmux`, and after
+      `user.send_zellij`, the pane shows the body's lines between
+      `^[[200~` and `^[[201~`. A second pane that never turned the
+      mode on shows what the tool does there, and the documentation
+      says what was seen. This confirms the tmux flags the research
+      marked unverified.
+- [ ] With `submit = false` (the default) no call follows the body;
+      with `submit = true` one does: `zellij action write --pane-id
+      ID 13`, `tmux send-keys -t PANE Enter`.
+- [ ] A tool with no `[send.<tool>]` table, or one without its
+      target, is 1004 `send.no_target` and starts nothing. An empty
+      `text` is 1002 `send.empty`. A body over 65536 bytes is 1003
+      `send.too_long`, its `data` the size and the limit. A tool
+      that is not on `PATH` is 1004 `user.program_missing`. Nothing
+      is started in any of these.
+- [ ] A first call that exits 1 ends the send: the job's result has
+      `exit` 1 and the stub's `stderr`, and the later calls did not
+      run. A stub that sleeps is killed after the send's timeout
+      and the job fails with 1005 `user.timeout`; `job.cancel` ends
+      it too.
 - [ ] A target changed in the user file takes effect after
-      `config.reload`; a `[send.zellij]` with `submit = "later"` is a
-      configuration issue naming the file and the line.
+      `config.reload`. `submit = "later"`, a key the tool's table
+      does not have, a `pane` or `pane_id` that starts with `-` and
+      a zellij `pane_id` that is not `terminal_N`, `plugin_N` or `N`
+      are each a configuration issue with the file and the line, and
+      the last two leave the tool without a target.
+      `[send.templates.*]` is skipped without an issue.
+- [ ] A declaration `[commands.send_zellij]` replaces the shipped
+      command, and removing it and reloading brings the shipped one
+      back.
 
 ## Execution notes
 
-* **Crates:** codeless-ext, codeless-config (the reserved table),
+* **Crates:** codeless-ext (and its new dependency on
+  codeless-text), codeless-config (the reserved table),
   codeless-core.
-* **Commands:** adds user.send_kitty, user.send_zellij, user.send_tmux,
-  user.send_wezterm.
-* **Depends on:** ext/milestone-1 (user-commands); ext/milestone-2's
-  open-in-editor (the composed entry point).
-* **Model:** sonnet.
+* **Commands:** adds user.send_zellij, user.send_tmux.
+* **Depends on:** ext/milestone-1 and ext/milestone-2 (merged);
+  milestone questions 4, 6 and 7; the orchestrator's contract rows
+  (notes, "Re-checked 2026-11-15").
+* **Model:** opus for the tests, sonnet for the implementation.
