@@ -12,6 +12,7 @@ exclude = ["/tests", "/proptest-regressions"]
 
 [dependencies]
 codeless-fs.workspace = true
+codeless-platform.workspace = true
 codeless-text.workspace = true
 regex.workspace = true
 regex-syntax.workspace = true

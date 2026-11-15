@@ -210,6 +210,19 @@ mod tests {
     }
 
     #[test]
+    fn the_directories_and_the_file_are_private_to_the_reader() {
+        let dir = scratch("private").join("state");
+        save(&dir, "key", &[entry("a", 1)]).unwrap();
+        for path in [dir.clone(), dir.join("search-history"), file(&dir, "key")] {
+            assert!(
+                codeless_platform::private::is_private(&path).unwrap(),
+                "{path:?}"
+            );
+        }
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
+
+    #[test]
     fn saving_leaves_only_the_file() {
         let dir = scratch("atomic");
         save(&dir, "key", &[entry("a", 1)]).unwrap();

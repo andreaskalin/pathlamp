@@ -49,3 +49,28 @@ pub(crate) fn write<T: Serialize>(dir: &Path, kind: &str, key: &str, value: &T) 
 fn file(dir: &Path, kind: &str, key: &str) -> PathBuf {
     dir.join(kind).join(format!("{key}.json"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_directories_and_the_file_are_private_to_the_reader() {
+        let root =
+            std::env::temp_dir().join(format!("codeless-state-private-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let dir = root.join("state");
+        write(&dir, "bookmarks", "key", &vec!["a"]).unwrap();
+        for path in [
+            dir.clone(),
+            dir.join("bookmarks"),
+            file(&dir, "bookmarks", "key"),
+        ] {
+            assert!(
+                codeless_platform::private::is_private(&path).unwrap(),
+                "{path:?}"
+            );
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+}
