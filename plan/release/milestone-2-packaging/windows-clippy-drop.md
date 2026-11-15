@@ -36,11 +36,12 @@ so that the Windows stories start from a clean lint.
   (`let handed = { let _ignored = …; match … };`), so the hold ends at
   the same point as before: after the handover or `held()`, before the
   `Handoff` slot is read. No `drop`, `allow` or `cfg`.
-* Windows clippy for codeless-core's lib no longer reports `user.rs`.
-  The criterion is **not fully met**: `--all-targets` still fails on
-  four errors in `crates/codeless-core/tests/sym_providers.rs` (lines
-  260 and 336: `unused_mut` and `useless_vec`, Windows-only because the
-  code that pushes to the vecs is `cfg(unix)`). Left for a separate
-  story; this one touched `user.rs` only.
+* `tests/sym_providers.rs` (added to the story's scope): the two tests
+  that pushed unix-only hints (symlink, escape-byte file names) now
+  build them in a `#[cfg(unix)]` block that returns a `Vec` (an empty
+  one on other platforms), so `bad` is an array and nothing is `mut`
+  without a push. The hints reach the provider in the same order; the
+  unix behaviour is unchanged.
+* Windows clippy for codeless-core `--all-targets` passes.
 * Linux clippy, `cargo fmt --check` and both `user_foreground` test
   files (codeless-core, codeless: 8 passed each) pass unchanged.
