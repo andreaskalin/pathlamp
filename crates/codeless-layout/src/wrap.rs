@@ -235,14 +235,18 @@ pub(crate) fn hard_wrap_items(
     let mut used = 0;
     for mut item in items {
         let limit = |rows: &[Vec<Item>]| room[usize::from(rows.len() > 1)];
-        if !rows.last().is_some_and(Vec::is_empty)
-            && item.width > 0
-            && used + item.width > limit(&rows)
-        {
+        // A row that holds only zero-width units (combining marks) has
+        // no visible width: it counts as empty when deciding whether a
+        // unit that does not fit starts a new row. Otherwise a tab wider
+        // than a row would leave such a row almost empty and start on the
+        // next one. The unit then starts on this row, as on an empty one.
+        let overflows = item.width > 0 && used + item.width > limit(&rows);
+        let starts_row = rows.last().is_some_and(Vec::is_empty) || (overflows && used == 0);
+        if !starts_row && overflows {
             rows.push(Vec::new());
             used = 0;
         }
-        if !rows.last().is_some_and(Vec::is_empty) {
+        if !starts_row && !rows.last().is_some_and(Vec::is_empty) {
             used += item.width;
             rows.last_mut().expect("there is a row").push(item);
             continue;

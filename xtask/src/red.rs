@@ -8,6 +8,10 @@
 //! writes its process id to `target/xtask-red.pid`. A hard kill leaves
 //! both behind; the next run reads the pid, clears the leftovers of a
 //! process that is gone, and refuses only while that process runs.
+//!
+//! When a red commit's tests fail, what the run printed and any
+//! `proptest-regressions` files it wrote are copied to
+//! `target/xtask-red-evidence/<short sha>/` before the worktree goes.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Output};
@@ -261,12 +265,56 @@ fn check(root: &Path, sha: &str) -> Verdict {
     if out.status.success() {
         return Verdict::Bad("the tests pass, so this is not a red step".into());
     }
-    let failed = failed_tests(&String::from_utf8_lossy(&out.stdout));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let failed = failed_tests(&stdout);
     if failed.is_empty() {
-        Verdict::Bad("cargo test failed but no test is reported as failed".into())
-    } else {
-        Verdict::Red(failed)
+        return Verdict::Bad("cargo test failed but no test is reported as failed".into());
     }
+    match keep_evidence(root, &worktree.path, sha, &stdout, &out.stderr) {
+        Ok(dir) => println!(
+            "xtask: red: {sha}: output and regression files kept in {}",
+            dir.display()
+        ),
+        Err(why) => println!("xtask: red: {sha}: could not keep the output: {why}"),
+    }
+    Verdict::Red(failed)
+}
+
+/// Copies what the failing run printed, and the `proptest-regressions`
+/// files it wrote or changed, to `target/xtask-red-evidence/<sha>/`,
+/// before the worktree is removed.
+fn keep_evidence(
+    root: &Path,
+    worktree: &Path,
+    sha: &str,
+    stdout: &str,
+    stderr: &[u8],
+) -> Result<PathBuf, String> {
+    let dir = root.join("target").join("xtask-red-evidence").join(sha);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let output = format!(
+        "{stdout}\n--- stderr ---\n{}",
+        String::from_utf8_lossy(stderr)
+    );
+    std::fs::write(dir.join("output.txt"), output).map_err(|e| e.to_string())?;
+    let status = Command::new("git")
+        .current_dir(worktree)
+        .args(["status", "--porcelain", "--untracked-files=all"])
+        .output()
+        .map_err(|e| format!("cannot run git: {e}"))?;
+    for line in String::from_utf8_lossy(&status.stdout).lines() {
+        let Some(file) = line.get(3..) else { continue };
+        if !file.contains("proptest-regressions/") {
+            continue;
+        }
+        let to = dir.join(file);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        std::fs::copy(worktree.join(file), &to).map_err(|e| format!("{file}: {e}"))?;
+    }
+    Ok(dir)
 }
 
 /// Names from the `test <name> ... FAILED` lines of libtest output.

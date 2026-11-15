@@ -472,6 +472,42 @@ impl DocView {
         self.settle(rows);
     }
 
+    /// [`Self::show_line`] with the cursor on the layout line that holds
+    /// source `offset` of line `line`, not the first that starts at or
+    /// after the line, when there is an offset. Added after the freeze,
+    /// as the window view has it: the oracle is the reference for
+    /// windowing, not for where a jump lands on a wrapped line.
+    pub(crate) fn show_place(
+        &mut self,
+        line: usize,
+        offset: Option<usize>,
+        top_line: Option<usize>,
+        rows: usize,
+    ) {
+        let Some(offset) = offset else {
+            return self.show_line(line, top_line, rows);
+        };
+        let held = self
+            .layout
+            .lines
+            .iter()
+            .rposition(|l| l.source.start.offset <= offset && l.source.start.line <= line)
+            .filter(|&index| self.layout.lines[index].source.end.line >= line);
+        let Some(index) = held else {
+            return self.show_line(line, top_line, rows);
+        };
+        let first_from = |line: usize| {
+            self.layout
+                .lines
+                .iter()
+                .position(|l| l.source.start.line >= line)
+                .unwrap_or(0)
+        };
+        self.top = top_line.map_or(index, first_from);
+        self.cursor = index;
+        self.settle(rows);
+    }
+
     /// Where the reader is, as `nav.update` takes it; `None` without a
     /// document. With the column cursor on, the character it stands on
     /// is part of it.
@@ -1062,6 +1098,7 @@ pub fn follow(session: &mut Session) {
     let document = session.current_document().map(std::borrow::Cow::into_owned);
     let location = session.current_location();
     let line = location.map_or(1, |l| l.pos.line);
+    let offset = location.map(|l| l.pos.offset);
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
     let hscroll = location
         .and_then(|l| l.view.as_ref())
@@ -1112,7 +1149,7 @@ pub fn follow(session: &mut Session) {
     view.relayout();
     if let Ok(rows) = view.active_rows() {
         view.active_mut().hscroll = hscroll;
-        view.active_mut().show_line(line, top_line, rows);
+        view.active_mut().show_place(line, offset, top_line, rows);
         if let Some(kept) = kept {
             view.active_mut().land(kept, at, top_line.is_some(), rows);
         }

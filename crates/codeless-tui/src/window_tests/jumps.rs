@@ -133,3 +133,35 @@ fn after_g_view_info_top_counts_the_whole_layout() {
     assert_eq!(info["percent"], json!(100), "{info}");
     assert_shown(&mut view, LINES, "G");
 }
+
+/// `mark.jump` back to a place on the second row of a wrapped line, with
+/// the column cursor on, puts `view.cursor` where the view that lays out
+/// the whole document puts it (the oracle).
+#[test]
+fn mark_jump_to_a_wrapped_lines_second_row_leaves_the_cursor_index_as_before() {
+    use super::property::{oracle_dispatch, oracle_viewing};
+    let mut text = "\n".repeat(517);
+    text.push_str("L518x lorem ipsum dol\n");
+    text.push_str(&"\n".repeat(200));
+    let path = super::temp_file("mark-wrapped.txt", &text);
+    let size = super::Size {
+        width: 20,
+        height: 8,
+    };
+    let (mut view, _) = viewing(&path, size, false);
+    let mut whole = oracle_viewing(&path, size);
+    for (method, params) in [
+        ("view.column", json!({"enabled": true})),
+        ("view.cursor", json!({"line": 518, "col": 21})),
+        ("mark.set", json!({"name": "a"})),
+        ("view.scroll", json!({"unit": "line", "count": 3})),
+        ("mark.jump", json!({"name": "a"})),
+    ] {
+        ok(&mut view, method, params.clone());
+        oracle_dispatch(&mut whole, method, params).unwrap();
+    }
+    assert_eq!(
+        ok(&mut view, "view.cursor", json!({})),
+        oracle_dispatch(&mut whole, "view.cursor", json!({})).unwrap(),
+    );
+}
