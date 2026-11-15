@@ -67,7 +67,12 @@ From code 2's demo (2026-10-17):
 
 * [x] [Back lands on the row that holds the place](milestone-5-live-documents/back-to-the-row.md) — 2 pts
 
-Total: 52 pts
+Milestone-end mutants (2026-11-15):
+
+* [ ] [markdown 5's surviving mutants, in the libraries](milestone-5-live-documents/m5-mutants-libs.md) — 2 pts
+* [ ] [markdown 5's surviving mutants, in the core](milestone-5-live-documents/m5-mutants-core.md) — 2 pts
+
+Total: 56 pts (52 before the mutants stories)
 
 Parallel work (separate worktrees, disjoint files): wave 1 is reload,
 stdin-input and large-files (reload and stdin-input both touch
