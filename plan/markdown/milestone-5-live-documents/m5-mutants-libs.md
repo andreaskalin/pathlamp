@@ -50,7 +50,7 @@ so that the live-documents code is pinned.
 
 ## Acceptance criteria
 
-- [ ] A test for each survivor, or a stated reason why it is
+- [x] A test for each survivor, or a stated reason why it is
       equivalent; a scoped `cargo mutants` run catches the rest.
 
 ## Execution notes
