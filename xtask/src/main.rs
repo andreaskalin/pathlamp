@@ -576,7 +576,10 @@ mod tests {
         parse_options(std::iter::empty()).unwrap()
     }
 
+    /// The arguments of `command`. The tests only read them, so the
+    /// hostile homes `cargo_command` made for it are removed here.
     fn args(command: &Command) -> Vec<String> {
+        crate::hostile_home::finish();
         command
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())

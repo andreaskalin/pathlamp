@@ -122,9 +122,6 @@ pub fn apply(command: &mut Command) {
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     let _ = std::fs::remove_dir_all(&scratch);
-    MADE.lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push(scratch.clone());
     copy(&home(), &scratch.join("home"));
     for (name, path) in vars(&scratch) {
         if name.contains("STATE") || name.contains("CACHE") {
@@ -132,6 +129,9 @@ pub fn apply(command: &mut Command) {
         }
         command.env(name, path);
     }
+    // Recorded once it is whole, so that a `finish` on another thread
+    // never removes it half-made, to see it filled again afterwards.
+    MADE.lock().unwrap_or_else(|e| e.into_inner()).push(scratch);
     command.env_remove("CODELESS_CONFIG").env_remove("CODELESS");
 }
 
@@ -172,6 +172,7 @@ mod tests {
         }
         assert_eq!(set("CODELESS_CONFIG"), Some(None));
         assert_eq!(set("CODELESS"), Some(None));
+        finish();
     }
 
     fn scratch(name: &str) -> PathBuf {
