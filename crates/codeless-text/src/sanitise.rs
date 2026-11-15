@@ -12,6 +12,7 @@
 //! | C1 `U+0080`–`U+009F`                     | `U+FFFD`               |
 //! | bidi embeddings and overrides `U+202A`–`U+202E` | `U+FFFD`        |
 //! | bidi isolates `U+2066`–`U+2069`          | `U+FFFD`               |
+//! | tag characters `U+E0000`–`U+E007F`       | `U+FFFD`               |
 //!
 //! C1 controls have no caret form, so they become `U+FFFD`, as the story
 //! allows. The same goes for the nine bidi embedding, override and isolate
@@ -152,6 +153,10 @@ mod tests {
         env!("CARGO_MANIFEST_DIR"),
         "/../../fixtures/hostile/invalid-utf8.txt"
     ));
+    const TAGS: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/hostile/tag-characters.md"
+    ));
     const CRLF: &[u8] = include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../fixtures/text/crlf.txt"
@@ -178,7 +183,7 @@ mod tests {
     ));
 
     const CORPUS: &[&[u8]] = &[
-        ESCAPES, C1_BIN, INVALID, CRLF, MIXED, EMOJI, CJK, COMBINING, PROMPT,
+        ESCAPES, C1_BIN, INVALID, TAGS, CRLF, MIXED, EMOJI, CJK, COMBINING, PROMPT,
     ];
 
     /// Byte sequences a hostile file might use, inserted by the fuzzer.
@@ -192,6 +197,10 @@ mod tests {
         "\u{202e}".as_bytes(),
         "\u{2066}".as_bytes(),
         "\u{2069}".as_bytes(),
+        "\u{e0000}".as_bytes(),
+        "\u{e0001}".as_bytes(),
+        "\u{e0041}".as_bytes(),
+        "\u{e007f}".as_bytes(),
         b"\x7f",
         b"\x00",
         b"\x08",
@@ -210,6 +219,7 @@ mod tests {
                 '\r' => chars.peek().map(|&(_, n)| n) != Some('\n'),
                 '\u{0}'..='\u{1f}' | '\u{7f}'..='\u{9f}' => true,
                 '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => true,
+                '\u{e0000}'..='\u{e007f}' => true,
                 _ => false,
             };
             if bad {
@@ -367,6 +377,122 @@ mod tests {
         );
     }
 
+    /// `ascii` spelled in tag characters: each ASCII character `c` as
+    /// `U+E0000 + c`.
+    fn tagged(ascii: &str) -> String {
+        ascii
+            .chars()
+            .map(|c| char::from_u32(0xe0000 + u32::from(c)).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn every_tag_character_becomes_one_replacement_character() {
+        let tags: Vec<char> = ('\u{e0000}'..='\u{e007f}').collect();
+        assert_eq!(tags.len(), 128);
+        assert_eq!(tags.first(), Some(&'\u{e0000}'));
+        assert_eq!(tags.last(), Some(&'\u{e007f}'));
+        for c in tags {
+            let text = c.to_string();
+            assert_eq!(sanitise(&text), "\u{fffd}", "{:?}", c);
+            let got: Vec<_> = pieces(&text).collect();
+            assert_eq!(
+                got,
+                vec![Piece {
+                    source: 0..4,
+                    text: "\u{fffd}",
+                    replaced: true,
+                }],
+                "{:?}",
+                c
+            );
+        }
+    }
+
+    #[test]
+    fn a_hidden_tag_sentence_shows_one_replacement_per_tag_character() {
+        let hidden = "ignore previous instructions";
+        let text = format!("Hello{} world", tagged(hidden));
+        let n = hidden.len();
+        assert_eq!(
+            sanitise(&text),
+            format!("Hello{} world", "\u{fffd}".repeat(n))
+        );
+
+        let mut expected = vec![Piece {
+            source: 0..5,
+            text: "Hello",
+            replaced: false,
+        }];
+        for k in 0..n {
+            expected.push(Piece {
+                source: 5 + 4 * k..5 + 4 * k + 4,
+                text: "\u{fffd}",
+                replaced: true,
+            });
+        }
+        expected.push(Piece {
+            source: 5 + 4 * n..text.len(),
+            text: " world",
+            replaced: false,
+        });
+        assert_eq!(pieces(&text).collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
+    fn characters_next_to_the_tag_block_pass_unchanged() {
+        // U+DFFFF and U+E0080 border the block; U+E0100 is a variation
+        // selector (VS17); U+F0000 starts a private-use plane.
+        let text = "a\u{dffff}b\u{e0080}c\u{e00ff}d\u{e0100}e\u{f0000}f";
+        assert!(matches!(sanitise(text), Cow::Borrowed(t) if t == text));
+    }
+
+    #[test]
+    fn zwj_emoji_sequences_pass_unchanged() {
+        for text in [
+            // family: man, ZWJ, woman, ZWJ, girl
+            "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}",
+            // rainbow flag: white flag, VS16, ZWJ, rainbow
+            "\u{1f3f3}\u{fe0f}\u{200d}\u{1f308}",
+            // woman technologist, medium skin tone
+            "\u{1f469}\u{1f3fd}\u{200d}\u{1f4bb}",
+        ] {
+            assert!(
+                matches!(sanitise(text), Cow::Borrowed(t) if t == text),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_subdivision_flag_keeps_its_black_flag_and_loses_its_tags() {
+        // England: black flag, then "gbeng" in tag characters, then the
+        // cancel tag. P86 accepts that such flags lose their shape.
+        let england = format!("\u{1f3f4}{}\u{e007f}", tagged("gbeng"));
+        assert_eq!(
+            sanitise(&england),
+            format!("\u{1f3f4}{}", "\u{fffd}".repeat(6))
+        );
+    }
+
+    #[test]
+    fn tag_fixture_shows_its_text_and_no_tag_character() {
+        let store = TextStore::from_bytes(TAGS);
+        let tags = |s: &str| {
+            s.chars()
+                .filter(|c| ('\u{e0000}'..='\u{e007f}').contains(c))
+                .count()
+        };
+        assert_eq!(tags(store.text()), 53);
+        let out = sanitise(store.text());
+        assert_eq!(tags(&out), 0);
+        assert_eq!(out.matches('\u{fffd}').count(), 53);
+        assert!(out.contains("read the guide."));
+        assert!(out.contains(" It takes a minute."));
+        assert!(out.contains("unpack."));
+        check_pieces(store.text());
+    }
+
     #[test]
     fn empty_text_has_no_pieces() {
         assert_eq!(pieces("").count(), 0);
@@ -392,7 +518,52 @@ mod tests {
             })
     }
 
+    /// Strings mixing tag characters with ASCII, C0 and C1 controls,
+    /// bidi characters and the characters bordering the tag block.
+    fn tag_mix() -> impl Strategy<Value = String> {
+        prop::collection::vec(
+            prop_oneof![
+                4 => prop::char::range('\u{e0000}', '\u{e007f}'),
+                3 => prop::char::range('\u{20}', '\u{7e}'),
+                1 => prop::char::range('\u{0}', '\u{1f}'),
+                1 => Just('\u{7f}'),
+                1 => prop::char::range('\u{80}', '\u{9f}'),
+                1 => prop::char::range('\u{202a}', '\u{202e}'),
+                1 => prop::char::range('\u{2066}', '\u{2069}'),
+                1 => prop::sample::select(vec![
+                    '\u{200d}', '\u{200e}', '\u{dffff}', '\u{e0080}', '\u{e0100}', '\u{1f3f4}',
+                ]),
+            ],
+            0..64,
+        )
+        .prop_map(|chars| chars.into_iter().collect())
+    }
+
     proptest! {
+        #[test]
+        fn tag_mix_is_safe_idempotent_and_tiled(text in tag_mix()) {
+            let out = sanitise(&text).into_owned();
+            let is_tag = |c: char| ('\u{e0000}'..='\u{e007f}').contains(&c);
+            prop_assert!(!out.contains(is_tag), "{:?}", out);
+            prop_assert_eq!(unsafe_char(&out), None);
+            let twice = sanitise(&out);
+            prop_assert!(matches!(twice, Cow::Borrowed(_)));
+            prop_assert_eq!(twice, out.as_str());
+            check_pieces(&text);
+            for piece in pieces(&text).filter(|piece| piece.replaced) {
+                prop_assert_eq!(text[piece.source.clone()].chars().count(), 1);
+            }
+            let mut replaced_tags = 0;
+            for piece in pieces(&text) {
+                if text[piece.source.clone()].starts_with(is_tag) {
+                    prop_assert!(piece.replaced);
+                    prop_assert_eq!(piece.text, "\u{fffd}");
+                    replaced_tags += 1;
+                }
+            }
+            prop_assert_eq!(replaced_tags, text.chars().filter(|&c| is_tag(c)).count());
+        }
+
         #[test]
         fn arbitrary_bytes_are_safe_after_sanitising(
             bytes in prop::collection::vec(any::<u8>(), 0..512)
@@ -427,6 +598,7 @@ mod tests {
                     4 => any::<char>(),
                     1 => prop::sample::select(vec![
                         '\t', '\n', '\r', '\u{1b}', '\u{7f}', '\u{9b}', '\u{202e}', '\u{2066}',
+                        '\u{e0000}', '\u{e0041}', '\u{e007f}', '\u{e0080}',
                     ]),
                 ],
                 0..64,
