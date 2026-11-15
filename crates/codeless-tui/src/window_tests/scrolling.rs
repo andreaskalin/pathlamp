@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use serde_json::json;
 
-use super::{EventLoop, LINES, Runs, SIZE, large, viewing, window_bound};
+use super::{EventLoop, LINES, Runs, SIZE, cursor_line, large, viewing, window_bound};
 use crate::front_end::Viewing;
 
 /// The blocks laid out per line scrolled over, on top of the first
@@ -99,12 +99,19 @@ fn scroll_down_and_back(unit: &str) {
     ledger.check(&mut view, &runs, "the first frame");
     let rows = usize::from(SIZE.height) - 2;
     let mut top = top_line(&mut view);
+    let mut cursor = cursor_line(&mut view);
     for (direction, count, end) in [("down", 1, LINES - rows + 1), ("up", -1, 1)] {
         loop {
             scroll(&mut view, unit, count);
             let now = top_line(&mut view);
+            // A step that only walks the cursor to the margin does not
+            // scroll; the end is a step that moves neither.
             if now == top {
-                break;
+                let at = cursor_line(&mut view);
+                if at == cursor {
+                    break;
+                }
+                cursor = at;
             }
             ledger.scrolled += now.abs_diff(top);
             top = now;

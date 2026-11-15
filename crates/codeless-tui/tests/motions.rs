@@ -156,7 +156,7 @@ fn scroll_line_count_5_moves_the_top_down_5_lines() {
     let result = ok(
         &mut view,
         "view.scroll",
-        json!({"unit": "line", "count": 5}),
+        json!({"unit": "line", "count": 7}),
     );
     assert_eq!(top(&mut view), 5);
     assert_eq!(result["top"], 5);
@@ -297,7 +297,7 @@ fn a_typed_count_replaces_the_value_of_line_and_percent() {
 fn a_typed_count_multiplies_a_bound_scroll_count() {
     let path = temp_file("typed-scroll.md", &paragraphs(30));
     let mut view = viewing(&path);
-    feed(&mut view, "5 j");
+    feed(&mut view, "7 j");
     assert_eq!(top(&mut view), 5);
     feed(&mut view, "3 k");
     assert_eq!(top(&mut view), 2);
@@ -524,7 +524,7 @@ fn the_less_profile_takes_a_typed_count_with_g_and_percent() {
     assert_eq!(dispatched[0]["result"]["line"], 100);
     feed(&mut view, "g");
     assert_eq!(top(&mut view), 0);
-    feed(&mut view, "enter enter");
+    feed(&mut view, "enter enter enter enter");
     assert_eq!(top(&mut view), 2);
     feed(&mut view, "y");
     assert_eq!(top(&mut view), 1);

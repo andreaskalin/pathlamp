@@ -75,12 +75,13 @@ fn written(harness: &Harness) -> String {
     String::from_utf8_lossy(&harness.output()).into_owned()
 }
 
-/// `j`, then `q`: the frame after `j` must still be on the main screen
+/// `jjj`, then `q`: the frame after them must still be on the main screen
 /// after the exit, without its last row (the status line, erased), with
 /// the cursor at the start of the last row (where the shell's [`MARK`]
 /// lands), no `1049` mode written, the modes restored and status 0.
 fn assert_in_place(harness: &Harness) {
-    harness.send_keys("j").unwrap();
+    // The first two rows walk the cursor to the scroll margin.
+    harness.send_keys("jjj").unwrap();
     let last_frame = harness
         .wait_for(|s| s.contains("row-002") && !s.contains("row-001"), TIMEOUT)
         .unwrap();

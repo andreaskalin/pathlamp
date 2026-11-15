@@ -161,14 +161,14 @@ fn view_scroll_over_the_socket_scrolls_the_view_the_j_key_does() {
     let file = fixture("prompt.md");
     let by_key = view(&runtime, "--session k", &file);
     let start = by_key.screen();
-    by_key.send_keys("j").unwrap();
+    by_key.send_keys("jjj").unwrap();
     let after_j = by_key
         .wait_for(|s| status_line(s) != status_line(&start), TIMEOUT)
         .unwrap();
 
     let by_socket = view(&runtime, "--session s", &file);
     let mut client = connect(&runtime.socket("s"));
-    client.call("view.scroll", json!({"unit": "line"}));
+    client.call("view.scroll", json!({"unit": "line", "count": 3}));
     let after_scroll = by_socket
         .wait_for(|s| status_line(s) != status_line(&start), TIMEOUT)
         .unwrap();

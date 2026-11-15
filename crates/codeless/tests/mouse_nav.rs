@@ -48,16 +48,15 @@ fn wheel_ticks_written_to_the_terminal_scroll_as_j_does() {
     let scratch = Scratch::new();
     let harness = scratch.view("n3", "long.txt");
     assert_eq!(scratch.cursor("n3"), 1);
-    // A tick is `j`: the view scrolls a line and the cursor keeps its
-    // margin from the edge, so it goes 1, 4, 6 and back to 5.
+    // A tick is `j`: the cursor walks to its margin from the edge, and
+    // then the view scrolls a line a tick, so it goes 1, 2, 3, 4, 5 and
+    // back to 4.
 
-    wheel(&harness, true, 10, 10);
-    scratch.until(|| scratch.cursor("n3") == 4);
-    for _ in 0..2 {
+    for line in 2..=5 {
         wheel(&harness, true, 10, 10);
+        scratch.until(|| scratch.cursor("n3") == line);
     }
-    scratch.until(|| scratch.cursor("n3") == 6);
     wheel(&harness, false, 10, 10);
-    scratch.until(|| scratch.cursor("n3") == 5);
+    scratch.until(|| scratch.cursor("n3") == 4);
     quit(&harness);
 }

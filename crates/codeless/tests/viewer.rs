@@ -249,7 +249,7 @@ fn the_status_line_shows_the_position_and_j_and_g_update_it() {
         .unwrap();
     assert!(status_line(&screen).contains("prompt.md"), "{screen}");
 
-    harness.send_keys("j").unwrap();
+    harness.send_keys("jjj").unwrap();
     let screen = harness
         .wait_for(|s| !status_line(s).ends_with(&first), TIMEOUT)
         .unwrap();

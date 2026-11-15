@@ -273,12 +273,20 @@ fn scrolling_up_from_the_end_walks_the_cursor_to_the_margin_first() {
     let end = top(&mut view);
     let index = |v: &mut EventLoop| ok(v, "view.cursor", json!({}))["index"].as_u64().unwrap();
     assert_eq!(index(&mut view), 58);
-    // The last row is end + 8; the margin allows end + 6.
-    for expected in [57, 56, 55, 54, 53, 52] {
-        ok(&mut view, "view.scroll", json!({"unit": "line", "count": -1}));
+    // The last row is end + 8; the margin allows end + 6, which is 56.
+    for expected in [57, 56] {
+        ok(
+            &mut view,
+            "view.scroll",
+            json!({"unit": "line", "count": -1}),
+        );
         assert_eq!((top(&mut view), index(&mut view)), (end, expected));
     }
-    ok(&mut view, "view.scroll", json!({"unit": "line", "count": -1}));
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"unit": "line", "count": -1}),
+    );
     assert_eq!((top(&mut view), index(&mut view)), (end - 1, end - 1 + 6));
 }
 

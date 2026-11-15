@@ -425,6 +425,11 @@ fn a_wheel_tick_over_a_directory_listing_in_the_document_area_scrolls_it_as_j_do
     let mut view = listing();
     let mut keyed = listing();
     assert_eq!(focus(&mut view), "document");
+    // The first two ticks walk the cursor to the scroll margin.
+    for _ in 0..2 {
+        wheel(&mut view, true, 10, 6);
+        key(&mut keyed, "j");
+    }
     let before = (top(&mut view), cursor(&mut view));
 
     wheel(&mut view, true, 10, 6);

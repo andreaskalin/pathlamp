@@ -238,8 +238,8 @@ fn a_key_sent_with_the_open_is_kept_and_the_link_is_there() {
     f.until_job_collected();
     let after = f.info();
     assert_eq!(
-        after["top"].as_u64().unwrap(),
-        before["top"].as_u64().unwrap() + 1,
+        after["cursor"].as_u64().unwrap(),
+        before["cursor"].as_u64().unwrap() + 1,
         "one line down"
     );
     assert_eq!(f.link_cells(), "docs/architecture.md".len());

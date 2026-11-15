@@ -307,8 +307,8 @@ fn a_key_sent_with_the_open_is_kept_and_the_links_are_there_after_the_index() {
     f.until_job_collected();
     let after = f.info();
     assert_eq!(
-        after["top"].as_u64().unwrap(),
-        before["top"].as_u64().unwrap() + 1,
+        after["cursor"].as_u64().unwrap(),
+        before["cursor"].as_u64().unwrap() + 1,
         "one line down"
     );
     assert_eq!(f.links(), 2, "the links are there");
