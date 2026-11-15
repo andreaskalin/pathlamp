@@ -57,3 +57,29 @@ pinned.
 * **Crates:** codeless-core (`stream.rs`, `commands/doc.rs` tests),
   perhaps codeless (binary tests).
 * **Depends on:** none. Can run beside m5-mutants-libs.
+
+## As built
+
+* **Rerun first.** The 33 mutants of `stream.rs` and `doc.rs` that
+  concern streaming and parser choice, run with
+  `--test-package codeless-core --test-package codeless`: 25 caught,
+  6 unviable, 2 missed. All 16 survivors in `stream.rs` and the three
+  in `stream_document`, `stream_parse` and `parse_as`'s Markdown and
+  Source arms were caught by the binary's standard-input tests
+  (`crates/codeless/tests/stdin_*.rs`), as the story guessed. Two
+  survived:
+  * `doc.rs:1148` `has_sgr(text.text())` guard in `parse_as` with
+    `true` (not in the first list). A text stream parsed as coloured
+    even when plain gave a document whose lines carry spans. New unit
+    test `parse_as_text_is_coloured_only_when_the_text_has_sgr`:
+    plain text has no spans, text with SGR has styled spans.
+  * `doc.rs:347` `has_no_outline(document.kind)` guard with `true` in
+    `register` (`doc.outline`): **equivalent.** The arm is reached only
+    for a document `asked` parsed from a path, after the Markdown arm
+    and after Source went to `Asked::Source`. `parse` of a path gives
+    only Markdown, Source, Table or Text (a directory is an error;
+    Results, Directory and Help are made by other commands, never by
+    parsing a path), and `has_no_outline` is true for exactly Text and
+    Table. So the guard is true whenever it is reached.
+* No bug found, so no `red:` commit (the orchestrator uses
+  `--allow-none`).
