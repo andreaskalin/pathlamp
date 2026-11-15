@@ -416,3 +416,84 @@ fn the_stages_are_named_exact_text_heading_line() {
     assert_eq!(Stage::Heading.name(), "heading");
     assert_eq!(Stage::Line.name(), "line");
 }
+
+// Stage 2 counts whole lines only.
+
+fn numbered(prefix: &str, count: usize) -> String {
+    (1..=count).map(|n| format!("{prefix} {n}\n\n")).collect()
+}
+
+#[test]
+fn a_line_that_is_a_prefix_of_other_lines_is_still_found_at_the_top_of_a_rewrite() {
+    let old = format!("{}tail\n", numbered("inserted", 40));
+    let new = format!("{}{old}", numbered("inserted line", 40));
+    let (found, stage) = moved(&old, &new, 0);
+    assert_eq!(found, new.find("inserted 1\n").unwrap());
+    assert_eq!(stage, Stage::Snippet);
+}
+
+#[test]
+fn a_snippet_inside_a_longer_line_is_not_an_occurrence() {
+    let old = "# Intro\n\nalpha\n\nbeta\n";
+    let new = "# Intro\n\nxalphax\nthe alpha is here\nalpha beta\n\nbeta\n";
+    let offset = old.find("alpha").unwrap();
+    let (_, stage) = moved(old, new, offset);
+    assert_ne!(stage, Stage::Snippet);
+}
+
+#[test]
+fn a_whole_line_counts_through_indentation_and_trailing_whitespace() {
+    let old = "# Intro\n\nthe place\n\nmore\n";
+    let new = "# Intro\n\nthe place here\n\n   the place \r\n\nmore\n";
+    let offset = old.find("the place").unwrap();
+    let (found, stage) = moved(old, new, offset);
+    assert_eq!(stage, Stage::Snippet);
+    assert_eq!(found, new.find("the place \r").unwrap());
+}
+
+#[test]
+fn a_long_line_cut_by_the_snippet_limit_is_found_by_its_start() {
+    let long = "w".repeat(200);
+    let old = format!("{long}\n\nB\n");
+    let new = format!("one\ntwo\n{long}\n\nB\n");
+    let (found, stage) = moved(&old, &new, 5);
+    assert_eq!((found, stage), (new.find(&long).unwrap() + 5, Stage::Snippet));
+}
+
+#[test]
+fn two_whole_line_occurrences_are_still_not_guessed_between() {
+    let old = "# Intro\n\nsame\n";
+    let new = "# Intro\n\nsame\n\nsame\n";
+    let (found, stage) = moved(old, new, old.find("same").unwrap());
+    assert_eq!((found, stage), (0, Stage::Heading));
+}
+
+proptest! {
+    /// Lines that extend the snippet on either side never count: the
+    /// one whole line is found, wherever the extended ones lie.
+    #[test]
+    fn lines_that_only_contain_the_snippet_are_not_occurrences(
+        before in prop::collection::vec("[a-c]{1,5}", 0..4),
+        after in prop::collection::vec("[a-c]{1,5}", 0..4),
+        at in 0usize..4,
+    ) {
+        let old = "pre\n\nQ line\n\npost\n".to_owned();
+        let mut lines: Vec<String> = Vec::new();
+        for (i, extra) in before.iter().enumerate() {
+            lines.push(format!("{extra}Q line"));
+            lines.push(format!("Q line{extra}"));
+            lines.push(format!("x{i} Q line y"));
+        }
+        for extra in &after {
+            lines.push(format!("Q line {extra}"));
+        }
+        let whole = at.min(lines.len());
+        lines.insert(whole, "Q line".to_owned());
+        let new = format!("top\n{}", lines.iter().map(|l| format!("{l}\n")).collect::<String>());
+        let offset = old.find("Q line").unwrap();
+        let (found, stage) = moved(&old, &new, offset);
+        prop_assert_eq!(stage, Stage::Snippet);
+        prop_assert_eq!(&new[found..found + 6], "Q line");
+        prop_assert!(new[..found].ends_with('\n') && new[found..].starts_with("Q line\n"));
+    }
+}

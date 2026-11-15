@@ -330,3 +330,26 @@ fn a_deleted_file_is_1001_not_found_and_stays_open_until_it_is_created_again() {
     assert_eq!(data["path"], path.as_str());
     assert_eq!(data["revision"].as_u64().unwrap(), before + 1);
 }
+
+#[test]
+fn a_place_at_the_top_stays_on_its_line_when_paragraphs_are_inserted_above() {
+    let numbered = |prefix: &str| -> String {
+        (1..=40)
+            .map(|n| format!("{prefix} {n}\n\n"))
+            .collect::<String>()
+    };
+    let old = format!("{}tail\n", numbered("inserted"));
+    let (runtime, _server, path) = served(&old);
+    runtime.result(&["nav.update", "line=1", "top_line=1"]);
+    let new = format!("{}{old}", numbered("inserted line"));
+    fs::write(&path, &new).unwrap();
+    let wanted = new.lines().position(|l| l == "inserted 1").unwrap() as u64 + 1;
+    until("the place to follow the rewrite", || {
+        runtime.result(&["doc.reload", &format!("path={path}")]);
+        let info = runtime.result(&["session.info"]);
+        let location = &info["location"];
+        (location["pos"]["line"].as_u64() == Some(wanted)).then(|| {
+            assert_eq!(location["view"]["top_line"].as_u64(), Some(wanted), "{info}");
+        })
+    });
+}
