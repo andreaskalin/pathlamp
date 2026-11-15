@@ -29,3 +29,19 @@ so that the Windows stories start from a clean lint.
 
 * **Crates:** codeless-core (`commands/user.rs`).
 * `cargo xtask red --allow-none`.
+
+## As built
+
+* `commands/user.rs`: the ignored interrupts live in a block
+  (`let handed = { let _ignored = …; match … };`), so the hold ends at
+  the same point as before: after the handover or `held()`, before the
+  `Handoff` slot is read. No `drop`, `allow` or `cfg`.
+* `tests/sym_providers.rs` (added to the story's scope): the two tests
+  that pushed unix-only hints (symlink, escape-byte file names) now
+  build them in a `#[cfg(unix)]` block that returns a `Vec` (an empty
+  one on other platforms), so `bad` is an array and nothing is `mut`
+  without a push. The hints reach the provider in the same order; the
+  unix behaviour is unchanged.
+* Windows clippy for codeless-core `--all-targets` passes.
+* Linux clippy, `cargo fmt --check` and both `user_foreground` test
+  files (codeless-core, codeless: 8 passed each) pass unchanged.
