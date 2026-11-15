@@ -29,14 +29,14 @@ so that an agent rewriting the file does not throw me to its start.
 
 ## Acceptance criteria
 
-- [ ] In `crates/codeless-nav/tests/anchor.rs`: old text the lines
+- [x] In `crates/codeless-nav/tests/anchor.rs`: old text the lines
       `inserted 1`..`inserted 40` plus a tail; new text 40 paragraphs
       `inserted line N` plus the old text; re-anchoring offset 0
       returns the offset of the line `inserted 1` in the new text, by
       the snippet stage.
-- [ ] A snippet that is part of a longer line no longer counts as an
+- [x] A snippet that is part of a longer line no longer counts as an
       occurrence (unit and property test).
-- [ ] End to end (the reload-in-the-viewer test): the same rewrite with
+- [x] End to end (the reload-in-the-viewer test): the same rewrite with
       the view at the top keeps the top row on `inserted 1 …`.
 
 ## Execution notes
