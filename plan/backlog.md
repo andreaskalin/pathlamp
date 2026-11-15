@@ -314,3 +314,10 @@ From an external review (Codex, 2026-10-06).
   prompt line (`in:`, `type:`) were dropped: a literal search for them
   would break. Release 2 search-reading-place adds the ignored folder
   being read. Reopen only if these prove too blunt.
+* **User commands that run codeless's own commands.** Andreas
+  (2026-11-15, not now): a `[commands.<name>]` entry can only run an
+  external program; it might also name codeless commands with preset
+  parameters (an alias, or a short sequence), so that a search scope or
+  a common view setting is one short command on the `:` line as well as
+  a key. Today a key binding does that for one command, and release 2
+  project-prompt-presets covers the project search.
