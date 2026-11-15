@@ -71,11 +71,10 @@ fn a_boundary_commit_is_marked_and_the_others_are_not() {
     assert_eq!(kinds[0], (1, CommitKind::Boundary));
     assert_eq!(ranges[0].commit, FIRST);
     assert_eq!(ranges[0].author, "Alice");
-    assert!(
-        ranges[1..]
-            .iter()
-            .all(|r| r.kind != CommitKind::Boundary)
-    );
+    // The same commit's later block is a boundary too, by commit id.
+    for r in &ranges {
+        assert_eq!(r.kind == CommitKind::Boundary, r.commit == FIRST);
+    }
 }
 
 #[test]
