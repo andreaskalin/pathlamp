@@ -863,7 +863,8 @@ reload. There is no option for the window. The reload is a
 with the `path`, the new `revision` and the `stage`. The reading position, the
 history and the marks in the file keep their place: each is found
 again by its offset when the text around it is unchanged, else by the
-text of its line when that occurs once in the new file, else by its
+text of its line when that line occurs once, as a whole line, in the
+new file, else by its
 markdown heading, else by its line number (the last line when the
 file got shorter). The stage says which of the four found the current
 reading position: `exact`, `text`, `heading` or `line`. It is in the
