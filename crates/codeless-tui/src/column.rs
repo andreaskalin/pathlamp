@@ -73,7 +73,7 @@ pub(crate) struct Place {
     /// the source line when the cursor line draws nothing.
     pub(crate) offset: usize,
     /// Whether the cursor is on a unit, which is drawn.
-    drawn: bool,
+    pub(crate) drawn: bool,
 }
 
 /// The places of line `index` of `layout`, in column order: the units a

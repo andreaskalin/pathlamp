@@ -1611,7 +1611,7 @@ Result: object {offset}
 
 Layer: view · Stability: unstable
 
-Returns the attached client's view: its size, the top line (counted from 0), the horizontal scroll (`hscroll`, in columns), the cursor's source line (from 1; null while no document is open), the cursor's position in percent (what `view.goto target=percent` goes back to), the rows and columns the document is shown in (`document`: less the breadcrumbs bar, the status line and the open panes), and the open panes (`panes`, as `pane.list` reports them). Error 1006 (view.no_client) when no client is attached.
+Returns the attached client's view: its size, the top line (counted from 0), the horizontal scroll (`hscroll`, in columns), the cursor's source line (from 1; null while no document is open; the line the cursor was placed at while it lies inside the cursor's row, else the first line the row shows), the cursor's position in percent (what `view.goto target=percent` goes back to), the rows and columns the document is shown in (`document`: less the breadcrumbs bar, the status line and the open panes), and the open panes (`panes`, as `pane.list` reports them). Error 1006 (view.no_client) when no client is attached.
 
 No parameters.
 

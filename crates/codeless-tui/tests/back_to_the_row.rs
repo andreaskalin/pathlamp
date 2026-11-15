@@ -1,7 +1,7 @@
 //! `nav.back` lands on the row that holds the place: a location in the
 //! second source line of a paragraph that is drawn as one joined row
 //! puts the cursor on that row (the row of the paragraph's first source
-//! line), not on the row after it.
+//! line), not on the row after it, and reports the line the place is on.
 
 mod mouse_common;
 
@@ -50,7 +50,7 @@ fn line_of(value: &Value) -> u64 {
 }
 
 #[test]
-fn back_after_goto_shows_the_row_of_the_first_line_of_a_joined_paragraph() {
+fn back_after_goto_shows_the_row_and_line_of_the_place_in_a_joined_paragraph() {
     let (mut view, path) = viewing(JOINED, 60, 12);
     let other = file("other.md", "# Other\n\nbody of other\n");
     // Column cursor on `e` of `epsilon`, a character of source line 4.
@@ -66,10 +66,10 @@ fn back_after_goto_shows_the_row_of_the_first_line_of_a_joined_paragraph() {
     ok(&mut view, "nav.back", json!({}));
     let back = cursor(&mut view);
     assert_eq!(
-        line_of(&back),
-        3,
-        "the row of the first source line, which holds offset {recorded}: {back}"
+        back["index"], placed["index"],
+        "the row that holds offset {recorded}: {back}"
     );
+    assert_eq!(line_of(&back), 4, "the line the offset is on: {back}");
     let row = JOINED.find("alpha").unwrap()..JOINED.find("zeta").unwrap() + "zeta".len();
     assert!(row.contains(&recorded), "the row's source range");
     assert_eq!(
@@ -79,11 +79,11 @@ fn back_after_goto_shows_the_row_of_the_first_line_of_a_joined_paragraph() {
 }
 
 #[test]
-fn h_after_goto_shows_the_row_of_the_first_line_of_a_joined_paragraph() {
+fn h_after_goto_shows_the_row_and_line_of_the_place_in_a_joined_paragraph() {
     let (mut view, _) = viewing(JOINED, 60, 12);
     let other = file("other.md", "# Other\n\nbody of other\n");
     ok(&mut view, "view.column", json!({"enabled": true}));
-    ok(&mut view, "view.cursor", json!({"line": 4, "col": 7}));
+    let placed = ok(&mut view, "view.cursor", json!({"line": 4, "col": 7}));
     ok(
         &mut view,
         "nav.goto",
@@ -91,7 +91,8 @@ fn h_after_goto_shows_the_row_of_the_first_line_of_a_joined_paragraph() {
     );
     send(&mut view, &["H"]);
     let back = cursor(&mut view);
-    assert_eq!(line_of(&back), 3, "{back}");
+    assert_eq!(back["index"], placed["index"], "{back}");
+    assert_eq!(line_of(&back), 4, "{back}");
 }
 
 fn send(view: &mut EventLoop, keys: &[&str]) {
@@ -162,7 +163,7 @@ fn indexed_project() -> EventLoop {
 }
 
 #[test]
-fn back_from_a_definition_shows_the_row_of_the_first_line_of_a_joined_paragraph() {
+fn back_from_a_definition_shows_the_row_and_line_of_the_place_in_a_joined_paragraph() {
     let mut view = indexed_project();
     // `f` of `frobnicate`, a character of source line 4.
     ok(&mut view, "view.column", json!({"enabled": true}));
@@ -183,7 +184,8 @@ fn back_from_a_definition_shows_the_row_of_the_first_line_of_a_joined_paragraph(
         "{here}"
     );
     let back = cursor(&mut view);
-    assert_eq!(line_of(&back), 3, "{back}");
+    assert_eq!(back["index"], placed["index"], "{back}");
+    assert_eq!(line_of(&back), 4, "{back}");
 }
 
 /// A document of paragraphs: plain ones of one line, joined ones of two
@@ -227,8 +229,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
     /// Following a location puts the cursor on the row whose source
-    /// range contains the offset: the row of the paragraph's first
-    /// source line.
+    /// range contains the offset, and reports the offset's line.
     #[test]
     fn following_a_location_lands_on_the_row_that_holds_it(
         paras in paragraphs(),
@@ -252,6 +253,8 @@ proptest! {
         ok(&mut view, "nav.goto", json!({"path": other.to_str().unwrap()}));
         ok(&mut view, "nav.back", json!({}));
         let got = cursor(&mut view);
-        prop_assert_eq!(line_of(&got) as usize, *first, "offset {} in {:?}: {}", offset, text, got);
+        prop_assert_eq!(got["index"].clone(), placed["index"].clone(), "offset {} in {:?}: {}", offset, text, got);
+        prop_assert_eq!(line_of(&got) as usize, line, "offset {} in {:?}: {}", offset, text, got);
+        prop_assert!(line >= *first);
     }
 }
