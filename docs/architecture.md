@@ -96,7 +96,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `codeless-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables | model, text |
 | `codeless-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | — |
 | `codeless-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs, text |
-| `codeless-search` | In-document matching, project search, fuzzy matching | text, fs |
+| `codeless-search` | In-document matching, project search, fuzzy matching | text, fs, platform (to write its history privately) |
 | `codeless-command` | Command registry, dispatcher, parameter schemas, errors, event bus | — |
 | `codeless-config` | Options registry, TOML loading, profile layering | command |
 | `codeless-keymap` | Key notation, sequences, contexts, layered resolution | — |
@@ -112,7 +112,7 @@ Later tracks add four crates without changing the ones above:
 
 | Crate | Responsibility | May depend on |
 |---|---|---|
-| `codeless-index` | The symbol index and its cache; the symbol source interface (the scope tier through `codeless-highlight`; tree-sitter grammars and queries behind the cargo feature `tree-sitter`); ranking; the provider interface; readers for external indexes | model, text, fs, highlight |
+| `codeless-index` | The symbol index and its cache; the symbol source interface (the scope tier through `codeless-highlight`; tree-sitter grammars and queries behind the cargo feature `tree-sitter`); ranking; the provider interface; readers for external indexes | model, text, fs, highlight, platform (to write its cache privately) |
 | `codeless-lsp` | The language server client, as one more symbol provider | index |
 | `codeless-git` | Parsing git's output into `blame` and `diff` documents, and the argument list of each git call as data. Pure: it starts no program; `codeless-core` runs git through `codeless-platform`'s spawn (P82) | model, text |
 | `codeless-web` | The web client: a separate program that talks to a session over the socket | rpc |
