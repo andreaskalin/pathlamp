@@ -223,6 +223,9 @@ Each story carries its own section. What applies to the milestone:
 
 ## Re-checked 2026-11-15 (against the code, before the first dispatch)
 
+* **Decided by Andreas on 2026-11-15: every question of this re-check as
+  recommended (P86 in `docs/decisions.md`).**
+
 Each story has an "Adjusted (2026-11-15)" section. Andreas's decisions
 of 2026-10-31 (questions 1 to 12, P82) stand. What applies to the
 milestone:

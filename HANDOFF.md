@@ -32,36 +32,18 @@ Updated 2026-11-15, evening.
 
 ## Next (no answer from Andreas needed)
 
-Nothing. With answers: git 1 commit-show, code 3 later-answers and
-tags-provider, ext 3 send-adapters, ext 4 tree-watcher, and release 2
-tree-search-file-size and hidden-tag-characters. Each milestone's
-`notes.md`, "Re-checked 2026-11-15", has the order, the file sets, the
-split roles and the contract rows to write before which story.
+Answered 2026-11-15 (P86), so ready to dispatch, two at a time:
+release 2 tree-search-file-size and hidden-tag-characters (split);
+git 1 commit-show (split), then blame-view; code 3 later-answers
+beside tags-provider; ext 3 send-adapters (split); ext 4 tree-watcher.
+Each milestone's `notes.md`, "Re-checked 2026-11-15", has the order,
+the file sets, the split roles and the contract rows to write first.
 
 ## Waiting on Andreas
 
-Questions, each with a recommended default in the file named; "take
-the defaults" answers all of them:
-
-* **code 3, 13-16** (`plan/code/milestone-3-external-indexes/notes.md`):
-  13 a name tier 1 lacks while codegraph runs (keep 1001, `job` in its
-  data); 14 `DO_NOT_TRACK=1` for codegraph; 15 no codegraph on
-  Windows yet; 16 an unsorted `tags` file over 8 MiB gives no answer.
-* **git 1, 7-8** (`plan/git/milestone-1-blame/notes.md`): 7 git runs
-  programs a repository's own config names (git only when asked;
-  `--no-ext-diff`, `--no-textconv`, `--no-show-signature`,
-  `core.fsmonitor=false`); 8 64 MiB per git stream.
-* **ext 3, 4-7** (`plan/ext/milestone-3-send-to-terminal/notes.md`):
-  4 `zellij action paste`; 5 kitty only over a socket; 6 send to a
-  target without bracketed paste anyway, warned in the docs; 7 tag
-  characters U+FFFD in a send, `user.send dry=true`.
-* **ext 4, 6-9** (`plan/ext/milestone-4-agent-follow/notes.md`): 6 a
-  partly watchable tree goes on (`unwatched`); 7 no tree watching on
-  macOS yet; 8 the mouse pauses following; 9 no on-screen sign yet.
-* **Release 2**: tree-search-file-size (skip files over 64 MiB,
-  counted, option `search.max_file_size`); hidden-tag-characters
-  (U+FFFD, the England/Scotland/Wales flags lose their shape, or a
-  marker naming the hidden text).
+The re-check questions of code 3, git 1, ext 3 and ext 4, tree
+search's limit and the hidden tag characters were answered on
+2026-11-15 (P86). Still open:
 
 Checks and other answers:
 
@@ -116,4 +98,4 @@ Checks and other answers:
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   each milestone's `notes.md`. Decisions: `docs/decisions.md` (next
-  P86). History: `plan/journal.md`. Method: `docs/execution-guide.md`.
+  P87). History: `plan/journal.md`. Method: `docs/execution-guide.md`.

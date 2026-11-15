@@ -13,8 +13,7 @@ so that a file cannot carry instructions an agent reads and I do not.
   character, and language models read them ("ASCII smuggling"). A
   README can thus hold a sentence the reader never sees and an agent
   reading the same file does.
-* **⚠️ Decision for Andreas (sanitising behaviour).** Recommended
-  default: a tag character becomes `U+FFFD`, as C1 controls and the
+* **Decided by Andreas, 2026-11-15 (P86): as recommended.** a tag character becomes `U+FFFD`, as C1 controls and the
   bidi overrides do. The cost: the three subdivision flags (England,
   Scotland, Wales) are built from tag characters and lose their shape,
   showing a black flag and replacement characters. Alternative: show
@@ -38,4 +37,4 @@ so that a file cannot carry instructions an agent reads and I do not.
 ## Execution notes
 
 * **Crates:** codeless-text (`sanitise.rs`), fixtures.
-* **Depends on:** Andreas's answer.
+* **Depends on:** none.

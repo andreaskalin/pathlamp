@@ -7,6 +7,9 @@ Each story file carries its own adjustments.
 
 ## Re-checked 2026-11-15 (against the code, before the first dispatch)
 
+* **Decided by Andreas on 2026-11-15: every question of this re-check as
+  recommended (P86 in `docs/decisions.md`).**
+
 Each story carries a section of this date, with corrected criteria.
 Andreas's decisions of 2026-10-31 (P82 in `docs/decisions.md`) stand:
 the adapters are built in, the command prompt is the chooser, a
