@@ -90,25 +90,38 @@ pub fn matching_lines(text: &TextStore, query: &Query) -> Result<Vec<MatchedLine
 pub struct Matcher {
     /// `None` for an empty pattern.
     regex: Option<regex::Regex>,
+    /// No match can span a line break; see [`Matcher::is_line_bound`].
+    line_bound: bool,
 }
 
 impl Matcher {
     /// Compiles `query`; an empty pattern compiles to a matcher that
     /// matches nothing.
     pub fn new(query: &Query) -> Result<Matcher, PatternError> {
-        let regex = if query.pattern.is_empty() {
-            None
-        } else {
-            Some(compile(query)?)
-        };
-        Ok(Matcher { regex })
+        if query.pattern.is_empty() {
+            return Ok(Matcher {
+                regex: None,
+                line_bound: true,
+            });
+        }
+        let (regex, line_bound) = compile(query)?;
+        Ok(Matcher {
+            regex: Some(regex),
+            line_bound,
+        })
     }
 
-    /// Whether every match lies within one line, so that the lines of
-    /// a text can be matched one at a time with the same results. A
-    /// stub.
+    /// Whether the lines of a text can be matched one at a time, each
+    /// with its terminator, with the results of matching the whole
+    /// text. That holds when the compiled pattern cannot match a line
+    /// feed (a literal, or a class such as `\s` or `[^a]`, that holds
+    /// one) and has no assertion about the start or end of the whole
+    /// text (`\A`, `\z`, or `^` and `$` with multi-line mode turned
+    /// off). This is read from the parsed pattern, not guessed from its
+    /// text. A match across a lone CR, a line break to
+    /// [`TextStore`], is not found by matching line by line.
     pub fn is_line_bound(&self) -> bool {
-        true
+        self.line_bound
     }
 
     /// What [`find`] gives for this matcher's query.
@@ -152,7 +165,7 @@ impl Matcher {
     }
 }
 
-fn compile(query: &Query) -> Result<regex::Regex, PatternError> {
+fn compile(query: &Query) -> Result<(regex::Regex, bool), PatternError> {
     let body = match query.mode {
         Mode::Plain => regex::escape(&query.pattern),
         Mode::Regex => {
@@ -167,14 +180,42 @@ fn compile(query: &Query) -> Result<regex::Regex, PatternError> {
     } else {
         body
     };
-    regex::RegexBuilder::new(&body)
-        .case_insensitive(is_insensitive(query))
+    let insensitive = is_insensitive(query);
+    let regex = regex::RegexBuilder::new(&body)
+        .case_insensitive(insensitive)
         .multi_line(true)
         .build()
         .map_err(|e| PatternError {
             offset: 0,
             message: e.to_string(),
-        })
+        })?;
+    let line_bound = regex_syntax::ParserBuilder::new()
+        .case_insensitive(insensitive)
+        .multi_line(true)
+        .build()
+        .parse(&body)
+        .is_ok_and(|hir| stays_in_line(&hir));
+    Ok((regex, line_bound))
+}
+
+/// Whether no match of `hir` can hold a line feed, and it asserts
+/// nothing about the start or end of the whole text.
+fn stays_in_line(hir: &regex_syntax::hir::Hir) -> bool {
+    use regex_syntax::hir::{Class, HirKind, Look};
+    match hir.kind() {
+        HirKind::Empty => true,
+        HirKind::Literal(literal) => !literal.0.contains(&b'\n'),
+        HirKind::Class(Class::Unicode(class)) => {
+            !class.iter().any(|r| r.start() <= '\n' && '\n' <= r.end())
+        }
+        HirKind::Class(Class::Bytes(class)) => {
+            !class.iter().any(|r| r.start() <= b'\n' && b'\n' <= r.end())
+        }
+        HirKind::Look(look) => !matches!(look, Look::Start | Look::End),
+        HirKind::Repetition(repetition) => stays_in_line(&repetition.sub),
+        HirKind::Capture(capture) => stays_in_line(&capture.sub),
+        HirKind::Concat(subs) | HirKind::Alternation(subs) => subs.iter().all(stays_in_line),
+    }
 }
 
 fn syntax_error(e: &regex_syntax::Error) -> PatternError {

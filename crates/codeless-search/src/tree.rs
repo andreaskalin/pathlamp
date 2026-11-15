@@ -2,9 +2,12 @@
 //! The files are those [`codeless_fs::walk_typed_while`] lists (text files,
 //! by the ignore rules), read one at a time and matched with a
 //! [`Matcher`]; what matched goes to the caller as each file is done,
-//! so nothing is buffered beyond one file. A search stops at the first
-//! matching line beyond its cap. This module does I/O: it reads the
-//! files it walks.
+//! so nothing is buffered beyond one file. A file is matched line by
+//! line, so that memory stays at one line whatever its size; only a
+//! pattern that can match a newline reads a file whole. A file over
+//! the size limit is counted and not opened. A search stops at the
+//! first matching line beyond its cap. This module does I/O: it reads
+//! the files it walks.
 
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
@@ -85,7 +88,8 @@ pub fn search_list(
     )
 }
 
-/// Splits a reader into lines, one at a time: a stub.
+/// Splits a reader into lines, one at a time, as [`TextStore`] splits
+/// a text: at `\n`, `\r\n` and a lone `\r`. It holds one line.
 struct LineReader<R: BufRead> {
     reader: R,
     line: Vec<u8>,
@@ -101,28 +105,101 @@ impl<R: BufRead> LineReader<R> {
 
     /// The next line with its terminator, `None` at the end.
     fn next_line(&mut self) -> io::Result<Option<&[u8]>> {
-        let _ = &mut self.reader;
-        Ok(None)
+        self.line.clear();
+        loop {
+            let buf = self.reader.fill_buf()?;
+            if buf.is_empty() {
+                break;
+            }
+            if self.line.last() == Some(&b'\r') {
+                // A CR ends the line, with a LF that follows it.
+                if buf[0] == b'\n' {
+                    self.line.push(b'\n');
+                    self.reader.consume(1);
+                }
+                break;
+            }
+            match buf.iter().position(|&b| b == b'\n' || b == b'\r') {
+                Some(i) => {
+                    let lf = buf[i] == b'\n';
+                    self.line.extend_from_slice(&buf[..=i]);
+                    self.reader.consume(i + 1);
+                    if lf {
+                        break;
+                    }
+                }
+                None => {
+                    let n = buf.len();
+                    self.line.extend_from_slice(buf);
+                    self.reader.consume(n);
+                }
+            }
+        }
+        Ok((!self.line.is_empty()).then_some(&self.line[..]))
     }
 
     /// The bytes the line buffer has room for.
+    #[cfg(test)]
     fn capacity(&self) -> usize {
         self.line.capacity()
     }
 }
 
-/// Matches `reader`'s lines: a stub. Gives the matching lines, at most
-/// `room`, and whether there were more.
+/// Matches the lines of `reader` one at a time, with the line numbers,
+/// offsets and columns they have in the whole text. Gives the matching
+/// lines, at most `room`, and whether there were more: the reading
+/// stops at the first one beyond. For a matcher that
+/// [`is_line_bound`](Matcher::is_line_bound).
 fn stream_lines(
     reader: impl BufRead,
     matcher: &Matcher,
     room: usize,
 ) -> io::Result<(Vec<MatchedLine>, bool)> {
-    let _ = (reader, matcher, room);
-    Ok((Vec::new(), false))
+    let mut source = LineReader::new(reader);
+    let mut found = Vec::new();
+    let (mut before, mut offset) = (0, 0);
+    while let Some(bytes) = source.next_line()? {
+        let store = TextStore::from_bytes(bytes);
+        for mut line in matcher.lines(&store) {
+            line.line += before;
+            for range in &mut line.ranges {
+                for pos in [&mut range.start, &mut range.end] {
+                    pos.line += before;
+                    pos.offset += offset;
+                }
+            }
+            found.push(line);
+        }
+        if found.len() > room {
+            found.truncate(room);
+            return Ok((found, true));
+        }
+        before += 1;
+        offset += store.text().len();
+    }
+    Ok((found, false))
 }
 
-/// Reads and matches each of `files`, up to `limits.cap` matching lines.
+/// The lines of the file at `path` that `matcher` matches in, at most
+/// `room`, and whether there were more: line by line when it can, the
+/// whole file when a match may span lines.
+fn match_file(path: &Path, matcher: &Matcher, room: usize) -> io::Result<(Vec<MatchedLine>, bool)> {
+    if matcher.is_line_bound() {
+        return stream_lines(
+            io::BufReader::new(std::fs::File::open(path)?),
+            matcher,
+            room,
+        );
+    }
+    let bytes = std::fs::read(path)?;
+    let mut lines = matcher.lines(&TextStore::from_bytes(&bytes));
+    let beyond = lines.len() > room;
+    lines.truncate(room);
+    Ok((lines, beyond))
+}
+
+/// Reads and matches each of `files`, up to `limits.cap` matching lines;
+/// a file over `limits.max_file_size` is counted and not opened.
 fn read_and_match(
     files: impl Iterator<Item = PathBuf>,
     matcher: &Matcher,
@@ -130,18 +207,20 @@ fn read_and_match(
     mut found: impl FnMut(&Path, Vec<MatchedLine>),
 ) -> Searched {
     let mut searched = Searched::default();
-    let _ = limits.max_file_size;
     let mut room = limits.cap;
     for path in files {
-        let Ok(bytes) = std::fs::read(&path) else {
+        let Ok(metadata) = std::fs::metadata(&path) else {
+            continue;
+        };
+        if limits.max_file_size != 0 && metadata.len() > limits.max_file_size {
+            searched.skipped_large += 1;
+            continue;
+        }
+        let Ok((lines, beyond)) = match_file(&path, matcher, room) else {
             continue;
         };
         searched.files += 1;
-        let mut lines = matcher.lines(&TextStore::from_bytes(&bytes));
-        if lines.len() > room {
-            lines.truncate(room);
-            searched.capped = true;
-        }
+        searched.capped = beyond;
         room -= lines.len();
         if !lines.is_empty() {
             found(&path, lines);
