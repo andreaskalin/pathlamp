@@ -47,3 +47,20 @@ so that the handoff works with zero configuration, as git's does.
   (`commands/editor.rs`).
 * **Depends on:** none.
 * **Model:** sonnet.
+
+## As built
+
+* `codeless-platform/src/editor.rs`: `default_editors_for(os)` (pure:
+  Windows `["notepad"]`, else `["editor", "vi"]`) and `default_editors()`
+  for the current OS.
+* `user.open_editor` looks `PATH` up through the same `EditorEnv` slot as
+  `VISUAL` and `EDITOR` (so tests give a fake `PATH`), finds the first
+  default with `clipboard::find_on_path`, and runs it by the absolute path
+  found. `editor.none` (1004) names `VISUAL`, `EDITOR`, `editor.command`
+  and the defaults tried.
+* The description's claim: the editor has exited when the command answers.
+  `job.status` does NOT say `done` at once: the job is finished by a worker
+  thread, so the first `job.status` can still say `running`. The
+  description therefore says `job.wait` returns at once and `job.status`
+  says `done` as soon as the job has been collected.
+* `editors.rs` and its table are unchanged (`editor` uses the `+LINE` row).
