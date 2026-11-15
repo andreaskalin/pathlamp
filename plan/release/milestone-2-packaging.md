@@ -85,7 +85,7 @@ backlog items):
 * [ ] [The Windows opener runs what a file's type says](milestone-2-packaging/windows-open-executables.md) — 2 pts (found 2026-11-14; P85)
 * [x] [Property tests that fail once in a red run](milestone-2-packaging/window-property-flaky.md) — 3 pts (found 2026-11-15)
 * [x] [What codeless keeps is private to the reader](milestone-2-packaging/private-state-files.md) — 2 pts (found 2026-11-15, security review)
-* [ ] [A huge file does not exhaust memory in a tree search](milestone-2-packaging/tree-search-file-size.md) — 3 pts (found 2026-11-15, security review; P86: stream, skip over 8 MiB)
+* [x] [A huge file does not exhaust memory in a tree search](milestone-2-packaging/tree-search-file-size.md) — 3 pts (found 2026-11-15, security review; P86: stream, skip over 8 MiB)
 * [x] [One copy of the run sanitising and of the listing error](milestone-2-packaging/share-duplicates.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [The flaky xtask docs test](milestone-2-packaging/docs-test-busy.md) — 1 pt (found 2026-11-15)
 * [ ] [Text a reader cannot see is shown](milestone-2-packaging/hidden-tag-characters.md) — 1 pt (found 2026-11-15, ext 3 re-check; P86)

@@ -31,17 +31,17 @@ cannot stall or kill the viewer.
 
 ## Acceptance criteria
 
-- [ ] A file is matched line by line: memory does not grow with a
+- [x] A file is matched line by line: memory does not grow with a
       file's size (a test of the reader with a long file and a
       counting allocator or a bounded buffer), and the matches are
       those of today for every line-bound pattern (property test).
-- [ ] A file over the limit is not read (a sparse file far larger than
+- [x] A file over the limit is not read (a sparse file far larger than
       the limit, and a low limit set by the option); the result counts
       it as skipped and the results document says so.
-- [ ] A pattern that can match a newline still finds a match across
+- [x] A pattern that can match a newline still finds a match across
       lines, in a file under the limit.
-- [ ] The matching of one file stops at the remaining result budget.
-- [ ] `search.max_file_size = 0` searches every file, as now.
+- [x] The matching of one file stops at the remaining result budget.
+- [x] `search.max_file_size = 0` searches every file, as now.
 
 ## Execution notes
 
