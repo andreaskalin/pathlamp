@@ -10,6 +10,7 @@
 //! `cargo xtask mux-smoke` runs codeless through real tmux and zellij
 //! sessions; it is not part of `ci`, which passes without either.
 
+mod busy;
 mod container;
 mod docs;
 mod fixtures;

@@ -41,3 +41,14 @@ so that what codeless does, and what its tests say, can be trusted.
 
 * **Crates:** xtask (`docs.rs`, and any other script-running test).
 * **Depends on:** none.
+
+## As built
+
+* `xtask/src/busy.rs`: `retry_busy(start)` tries again up to 20 times,
+  5 ms apart, while the start fails with `ExecutableFileBusy` (same
+  numbers as `spawn::run`); other results return at once.
+* `xtask/src/docs.rs`: both places that run the binary (`Isolation::run`
+  and `generate_from_parser`) go through it.
+* The other xtask code that starts a process runs `bash SCRIPT` or a
+  system program, never a script written a moment before, so it needs
+  no retry.
