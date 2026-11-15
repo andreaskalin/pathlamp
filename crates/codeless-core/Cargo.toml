@@ -21,6 +21,7 @@ codeless-layout.workspace = true
 codeless-markdown.workspace = true
 codeless-model.workspace = true
 codeless-fs.workspace = true
+codeless-git.workspace = true
 codeless-nav.workspace = true
 codeless-platform.workspace = true
 codeless-search.workspace = true
