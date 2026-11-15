@@ -99,20 +99,65 @@ function by seeing where it is actually used from.
   module with its own tests, not a by-product of the providers.
 * **Model:** sonnet.
 
+## Adjusted (2026-11-15)
+
+Re-checked against the code after code 5, and against codegraph
+1.6.2. The 2026-10-28 section holds except:
+
+* **Stale.**
+  * Every "if question 1 gives the subcommand" is settled: it does.
+    `codegraph callers <symbol> --json --path <root> --limit 200`
+    (and `callees`; the default limit is 20). The shape is in the
+    milestone's notes (2026-10-31); seen today as well: the top
+    level has `callers`, the union over all definitions of the
+    name, cut at the limit, with `total` and `truncated`. A caller
+    has `name`, `kind`, `filePath`, `startLine` and no `updatedAt`.
+    `startLine` is the line of `fn`, not of an attribute above it,
+    so `locate` finds the name there. An edge's `line` is where the
+    call's expression starts, which need not hold the name
+    (`session` on one line, `.dispatch(` on the next): entries are
+    the caller's definition, as question 10 decided. A symbol not
+    found prints text and exits 0.
+  * This story owns that parsing: `parse_calls` and the argv in
+    `crates/codeless-index/src/codegraph.rs`, and the provider's
+    answers to `Callers` and `Callees`
+    (`commands/providers/codegraph.rs`). codegraph-provider leaves
+    them `None`.
+  * A cut-off answer says so: the last line of the results document
+    counts the rest from `total`, as `not listed: N more` does.
+  * Extents are there: the tree-sitter source sets `Symbol.extent`,
+    and its `@reference.call` is a `reference` of kind `function`.
+    The feature is on by default in the binary (P81) and off in
+    `codeless-core` alone, so the Python case is under
+    `#[cfg(feature = "tree-sitter")]`, as in
+    `crates/codeless-core/tests/sym_outline.rs`, and the scope tier's
+    case uses a `.jl` fixture in every build (Julia has no grammar),
+    not "feature off".
+  * The caller's name in a line (`in bump:`) goes through `flat`.
+* **Files touched now:** `crates/codeless-index/src/lib.rs`,
+  `calls.rs` (new), `codegraph.rs`, `tests/calls.rs` (new),
+  `tests/codegraph.rs`; `crates/codeless-core/src/commands/sym.rs`,
+  `commands/providers/mod.rs`, `providers/codegraph.rs`,
+  `tests/sym_calls.rs` (new); `crates/codeless/tests/sym_calls.rs`
+  (new); `docs/configuration.md`. The rows are the orchestrator's.
+* **Criteria:** the first two are corrected.
+* **Split roles:** none.
+* **Points 4 → 5:** the codegraph parsing is here. **Model:** sonnet.
+
 ## Acceptance criteria
 
 - [ ] With a `.codegraph/` fixture and a stub whose `callers --json`
-      names two functions (only if question 1 gives the subcommand),
-      `codeless ctl sym.callers name=dispatch --wait` prints a result
-      whose `results` document has those two entries, located,
-      `source: "codegraph"`.
+      names two functions, `codeless ctl sym.callers name=dispatch
+      --wait` prints a result whose `results` document has those two
+      entries, located, `source: "codegraph"`; a stub answer with
+      `truncated` and a `total` of five adds the line `not listed: 3
+      more`; the stub's "not found" text is no answer.
 - [ ] With no tier 2 index and the feature `tree-sitter`,
       `sym.callers name=bump` on a Python fixture (a method `bump`
       called from a module function and from another method) returns
       the two call sites, each naming its enclosing definition, from
-      extents; the same fixture read by the scope tier alone (feature
-      off, or a `.jl` fixture) returns zero entries and `source` says
-      so.
+      extents; a `.jl` fixture of the same shape, read by the scope
+      tier in every build, returns zero entries and `source` says so.
 - [ ] `sym.callees name=run` on the same fixture returns the call
       sites inside `run`'s extent, not the functions that call `run`
       (the two commands are not symmetric on the same data).

@@ -118,6 +118,68 @@ understand its database.
   `find_program`, the kind table and the stub scripts).
 * **Model:** sonnet.
 
+## Adjusted (2026-11-15)
+
+Re-checked against the code after ext 1, and against the installed
+codegraph, which is 1.6.2 (`codegraph --version`; 0.7.4 on
+2026-10-28). The 2026-10-28 section holds except:
+
+* **Stale.**
+  * The command line has `callers`, `callees`, `impact`, `node` and
+    `explore` now. Their parsing is call-hierarchy's, which has the
+    commands to test it through; until then this provider answers
+    `None` to `Callers` and `Callees`.
+  * `query --json`, run on this repository today: the same array of
+    `{node, score}`, each node also with `isExported`, `isAsync`,
+    `isStatic`, `isAbstract`, `returnType`. A cut-off list adds a
+    line on stderr (`Results truncated at N`), no match is `[]`,
+    and a project with no index prints `✗ CodeGraph not initialized
+    in <path>` on stdout; all three exit 0, so only the parse says
+    whether there is an answer. `--limit 200` on `dispatch` gave
+    183 nodes, 56 of that exact name, exact names first.
+  * Timing: 0.15 to 0.25 s wall for `status` and `query` today
+    (1.6.2, a database of 82 MB, the machine busy), not 0.07 s. The
+    conclusion stands: per query, as a job, 5 s timeout.
+  * Kinds in this repository's index now: also `class`, `constant`,
+    `interface`, `namespace` (in the table already) and `field`,
+    `property` (new: both → `variable`).
+  * Running the program: `spawn::run(RunSpec)` and
+    `spawn::resolve(program, home, path)` exist
+    (`crates/codeless-platform/src/spawn.rs`, ext 1). There is no
+    `find_program` to write and question 12's fallback is moot:
+    **`codeless-platform` is not touched.** `resolve` with no home
+    finds a bare name in the absolute directories of `PATH` only.
+    The `RunSpec`: stdin `Closed`, both streams `Capture`, `limit`
+    1 MiB, `own_group: true`, and an environment without the user
+    commands' context (no `CODELESS_SOCKET`), plus what question 14
+    decides.
+  * The wait in slices, with the kill on cancel and on the timeout,
+    is `start` in `crates/codeless-core/src/commands/user.rs`. Share
+    that loop (a small function both call) instead of a second copy.
+  * The stub pattern is `crates/codeless-core/tests/user_commands.rs`
+    (`#![cfg(unix)]`, `program(name, body)` writing a `#!/bin/sh`
+    file), not `clip_policy.rs`.
+  * `updatedAt` is not kept here: `Hint` has no field for it until
+    staleness adds `indexed_at`.
+  * "`.codegraph/` is never written": by codeless. codegraph itself
+    keeps a write-ahead log there and, under an agent, a daemon
+    (`daemon.pid`, `daemon.sock`, `daemon.log`). The documentation
+    says that codeless writes nothing there and starts no scan. See
+    the ⚠️ in the milestone's notes.
+  * On Windows npm installs `codegraph.cmd`, which `resolve` does not
+    find (no `PATHEXT`): question 15.
+* **Files touched now:** `crates/codeless-index/src/lib.rs`,
+  `codegraph.rs` (new), `tests/codegraph.rs` (new);
+  `crates/codeless-core/src/commands/providers/codegraph.rs` (new),
+  `providers/mod.rs` (one line), `commands/user.rs` (the shared
+  wait), `tests/sym_codegraph.rs` (new);
+  `crates/codeless/tests/sym_definition.rs`; `docs/configuration.md`.
+* **Criteria:** the first, fourth and sixth are corrected.
+* **Split roles:** none; the orchestrator's review and
+  `cargo xtask stress` as on 2026-10-28.
+* **Points 5 → 4:** nothing to add to the platform; the callers'
+  parsing is call-hierarchy's. **Model:** sonnet.
+
 ## Acceptance criteria
 
 - [ ] A fixture project with a `.codegraph/` directory and a stub
@@ -125,8 +187,10 @@ understand its database.
       output answers `sym.definition name=<fixture name>` with that
       output's nodes located in their files, `source: "codegraph"`,
       the stub having been called with `query`, the name, `--json`,
-      `--path` and the root, and nothing else; a `name` that is not an
-      identifier never reaches the stub.
+      `--path`, the root, `--limit` and `200`, and nothing else, with
+      no `CODELESS_SOCKET` in its environment (and what question 14
+      decides); a `name` that is not an identifier never reaches the
+      stub.
 - [ ] A project with `.codegraph/` present but no `codegraph` on
       `$PATH` answers from tier 1 with no error and no child process;
       a project with no `.codegraph/` directory the same, whatever is
@@ -137,22 +201,25 @@ understand its database.
       published; under `codeless run` the answer is complete at once.
 - [ ] A timing test runs the stub twenty times and prints the mean
       and the spread of one invocation; "As built" records it and the
-      real binary's figure on this repository (0.07 s on 2026-10-28).
+      real binary's figure on this repository (0.07 s on 2026-10-28
+      with 0.7.4; 0.15 to 0.25 s on 2026-11-15 with 1.6.2).
 - [ ] Output that is not JSON, JSON of another shape, a non-zero exit,
       and a stub that sleeps past the timeout each leave the tier 1
       answer in place without a panic or an error to the reader, the
       reason readable in `job.status`; the timed-out child is killed
       (no process of the stub remains).
 - [ ] The kind table maps every kind seen on this repository's index
-      (`enum`, `enum_member`, `function`, `method`, `struct`, `trait`,
-      `type_alias`, `variable`) to the vocabulary and drops `file` and
+      (`class`, `constant`, `enum`, `enum_member`, `field`,
+      `function`, `interface`, `method`, `namespace`, `property`,
+      `struct`, `trait`, `type_alias`, `variable`) to the vocabulary
+      and drops `file` and
       `import`; a kind not in the table is dropped, not passed
       through.
 
 ## Execution notes
 
-* **Crates:** codeless-index (`codegraph.rs`), codeless-platform
-  (`find_program`), codeless-core (`commands/providers.rs`).
+* **Crates:** codeless-index (`codegraph.rs`), codeless-core
+  (`commands/providers/codegraph.rs`, `commands/user.rs`).
 * **Commands:** none (registers as a provider behind existing `sym.*`
   commands; `sym.callers`/`sym.callees` are exposed by
   `call-hierarchy`, if question 1 gives them a source).

@@ -88,6 +88,35 @@ definitions for free, with no new tool required.
   the pattern addresses and the prefix search added).
 * **Model:** sonnet.
 
+## Adjusted (2026-11-15)
+
+Re-checked against the code. The 2026-10-28 section holds except:
+
+* **Stale.**
+  * The registration is a file of its own,
+    `crates/codeless-core/src/commands/providers/tags.rs`, and one
+    line in `providers/mod.rs` (provider-interface, 2026-11-15), so
+    this story does not meet later-answers in a file.
+  * The refinement's `sym.outline` is no provider's: an outline is
+    of one file, from the symbol source. Untouched.
+  * "By one pass when unsorted" runs in the calling thread, which in
+    a session is the main loop: a large unsorted or case-folded
+    `tags` would hold it for longer than a frame. A size limit for
+    the one pass is question 16 of the milestone's notes. The binary
+    search needs none.
+  * A line of a tags file can be any length: the reader skips a line
+    longer than one block (64 KiB) instead of growing a buffer.
+  * `docs/configuration.md` has "Going to a definition" and "Finding
+    references" now; "Tags files" goes after them.
+* **Files touched now:** `crates/codeless-index/src/lib.rs`,
+  `tags.rs` (new), `tests/tags.rs` (new);
+  `crates/codeless-core/src/commands/providers/tags.rs` (new),
+  `providers/mod.rs` (one line), `tests/sym_tags.rs` (new);
+  `crates/codeless/tests/sym_definition.rs`;
+  `docs/configuration.md`.
+* **Criteria:** the third and the fifth are extended.
+* **Split roles:** none. **Points:** 4. **Model:** sonnet.
+
 ## Acceptance criteria
 
 - [ ] A fixture project with a sorted `tags` file of ten entries
@@ -101,15 +130,17 @@ definitions for free, with no new tool required.
       file, merged with the index's by the milestone's rule, `limit`
       kept.
 - [ ] An unsorted fixture (`!_TAG_FILE_SORTED 0`) gives the same
-      answers by one pass; a file with no header is read as unsorted.
+      answers by one pass; a file with no header is read as unsorted;
+      an unsorted file over the limit of question 16 gives no answer
+      and no error.
 - [ ] With no `tags` file in the root, `sym.definition` answers from
       tier 1 with no error, and `sym.references` never names `tags`
       in `source`, tags file or not.
 - [ ] Property test: binary-searching a generated sorted tags file of
       any size for any of its names finds every entry of that name,
       and for any name not in the file reports none, never a false
-      positive; a tags file whose lines are arbitrary bytes never
-      panics the reader.
+      positive; a tags file whose lines are arbitrary bytes, a line
+      longer than a block among them, never panics the reader.
 
 ## Execution notes
 

@@ -220,3 +220,131 @@ Each story carries its own section. What applies to the milestone:
   by-product); staleness 3 unchanged. Models: opus for
   provider-interface and later-answers (the seam every later tier
   uses; jobs and the viewer's re-ask), sonnet for the rest.
+
+## Re-checked 2026-11-15 (against the code, before the first dispatch)
+
+Each story has an "Adjusted (2026-11-15)" section. Andreas's decisions
+of 2026-10-31 (questions 1 to 12, P82) stand. What applies to the
+milestone:
+
+* **What changed under the plan since 2026-10-28.** ext 1 brought
+  `spawn::run`, `spawn::resolve` and job follow-ups (`Jobs::after`:
+  run on the main thread with the registry, and what it returns is
+  the job's result); code 5 brought extents, the source name per
+  indexed file and tree-sitter on by default (P81). `commands/sym.rs`
+  has the shape the plan describes; nothing of the provider interface
+  exists yet, and the three results still have no `source`.
+  codegraph is 1.6.2 here (checked today: `query`, `callers`,
+  `callees`, `status` with `--json`; 0.15 to 0.25 s a run).
+* **Dispatch order**, two at a time at most:
+  1. **provider-interface** (opus, 5), alone. `codeless-index`:
+     `lib.rs`, `provider.rs`; core: `commands/sym.rs`,
+     `commands/providers/mod.rs`, `commands/mod.rs`, `session.rs`.
+     Everything else waits for it.
+  2. **later-answers** (opus, 5) beside **tags-provider** (sonnet,
+     4). later-answers: core `commands/sym.rs`,
+     `commands/providers/mod.rs`; `crates/codeless-tui/src/indexing.rs`;
+     `crates/codeless/tests/ctl.rs`. tags-provider: `codeless-index`
+     `tags.rs`, `lib.rs`; core `commands/providers/tags.rs`;
+     `docs/configuration.md`. They meet in one line of
+     `providers/mod.rs` only.
+  3. **codegraph-provider** (sonnet, 4), after later-answers; it may
+     start while tags-provider still runs (they meet in one line each
+     of `codeless-index`'s `lib.rs` and `providers/mod.rs`, and in
+     `docs/configuration.md`). `codeless-index` `codegraph.rs`; core
+     `commands/providers/codegraph.rs`, `commands/user.rs` (the
+     shared wait). No file of `codeless-platform`.
+  4. **call-hierarchy** (sonnet, 5), alone: `codeless-index`
+     `calls.rs`, `codegraph.rs`; core `commands/sym.rs`,
+     `commands/providers/codegraph.rs`.
+  5. **staleness** (sonnet, 3), last: it edits `provider.rs`,
+     `tags.rs`, `codegraph.rs`, `locate`, `entries` and `Symbol`,
+     which every earlier story has open. Not beside call-hierarchy
+     (`codegraph.rs`, `providers/codegraph.rs`, `sym.rs`).
+* **Before wave 1, the orchestrator's contract edits** (decided, P82):
+  `source` on five results (question 3), a result that is also a job
+  handle, with `failed` beside it when the provider failed (question
+  2), the `sym.callers` and `sym.callees` rows; `stale?` on `Symbol`
+  (question 4) before staleness.
+* **Points:** no story is over 8, none is split. Proposed 24 → 26:
+  later-answers 3 → 5, codegraph-provider 5 → 4, call-hierarchy
+  4 → 5. The milestone file, the track README and the plan's totals
+  still say 24 and 153: the orchestrator's to change.
+* **Split roles:** none by the guide's triggers. Three things for the
+  orchestrator itself: read the red test of provider-interface's
+  last criterion (text from an external index never reaches a result
+  raw); `cargo xtask stress` before merging later-answers and
+  codegraph-provider; the security review of codegraph-provider's
+  diff (argv fixed, the name an identifier, `PATH` only, the caps,
+  the timeout and the kill, the child's environment).
+* **New questions for Andreas** (numbered on from the twelve of
+  2026-10-28; recommended defaults in brackets):
+  (13) **A name tier 1 does not have, while codegraph is still
+  running.** Today `sym.definition` with no candidate is error 1001
+  `sym.not_found`, with `complete: false` in its data while the
+  index is not built, and the viewer asks again by itself when the
+  index is. Question 2 put the job's handle in a *result*; an error
+  has no result. Options: (a) the error stays, with `job` beside
+  `complete` in its data; the viewer asks again when that job
+  finishes; `codeless ctl sym.definition --wait` prints the error at
+  once, as it does today before the index is built, and `codeless
+  run` is not affected (there the provider answers in the calling
+  thread); (b) no candidates while a job runs is a result with an
+  empty `candidates` and the job's handle, so `--wait` waits, at the
+  price of a result that means "nothing yet" and a new message in
+  the viewer. `sym.references`, `sym.callers` and `sym.callees`
+  always return a document and are not affected [(a); blocks
+  later-answers; the `sym.definition` row of
+  `docs/command-signatures.md`].
+  (14) **codegraph's telemetry.** 1.6.2 sends anonymous usage data
+  unless it is switched off (`codegraph telemetry off`, or
+  `DO_NOT_TRACK=1` in its environment). Andreas switched it off on
+  his machine; another reader may not have. Should codeless set
+  `DO_NOT_TRACK=1` for the `codegraph` it starts, so that reading a
+  file in codeless never causes a network call the reader did not
+  ask for? [yes; one line in codegraph-provider and a sentence in
+  `docs/configuration.md`; blocks codegraph-provider].
+  (15) **codegraph on Windows.** npm installs it there as
+  `codegraph.cmd`. `spawn::resolve` finds exact file names only, and
+  starting a `.cmd` goes through `cmd`, which P83 and P85 moved away
+  from. Default: no codegraph provider on Windows in this milestone
+  (the program is not found, tier 1 answers), said in
+  `docs/configuration.md`, with a backlog entry [yes; blocks
+  nothing; codegraph-provider writes the sentence].
+  (16) **A large unsorted `tags` file.** A sorted file is searched
+  with a few dozen small reads. An unsorted or case-folded one has
+  to be read whole, in the calling thread, which in the viewer is
+  the main loop. Default: an unsorted file over 8 MiB gives no
+  answer (tier 1 stays), said in `docs/configuration.md`; Universal
+  Ctags and Exuberant Ctags write sorted files unless told not to
+  [yes; blocks tags-provider].
+* **⚠️ Human dependencies** (checks on real tools, not questions):
+  * **The codegraph daemon and inotify (2026-10-27).** codegraph
+    servers of other sessions exhausted the inotify watches
+    (524 288) more than once and failed the four file-watch test
+    targets. Today a daemon runs for this repository
+    (`.codegraph/daemon.pid`, started 07:51 by an agent's MCP
+    server; `codegraph daemons` lists them). Before a stress or
+    `ci` run of this milestone, check that the watches are free.
+  * **Does the plain command line start a daemon or a scan?** Not
+    checkable here while one runs. In a project with `.codegraph/`
+    and no daemon: run `codegraph query x --json` and `codegraph
+    status --json`, then see that no `daemon.pid` appeared and
+    `lastIndexed` did not move. If it does start one,
+    codegraph-provider needs a way to switch the provider off, and
+    that is a question then. Needed before codegraph-provider is
+    merged, not before it is dispatched.
+  * **The installed codegraph is 1.6.2** (`codegraph --version`),
+    telemetry off (Andreas, 2026-10-31). Question 1's ⚠️ is closed.
+    `codegraph status --json` here: `initialized: true`,
+    `lastIndexed`, 798 files, 20 716 nodes, no pending changes,
+    `index.state: "complete"`.
+  * **No real `tags` file can be made on this machine:** `ctags` is
+    GNU Emacs's (`ctags (GNU Emacs 29.3)`). tags-provider is tested
+    on fixtures written by hand to the format; a file from a real
+    Universal Ctags, on another machine, is worth one look before
+    the milestone's demo.
+  * **The demo** (`codeless ctl sym.callers name=dispatch --wait`)
+    on this repository: `dispatch` has 56 definitions and 662
+    callers in codegraph's index, so the list is the first 200 and
+    a line counting the rest.
