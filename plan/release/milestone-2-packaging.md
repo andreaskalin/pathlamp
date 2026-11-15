@@ -88,7 +88,7 @@ backlog items):
 * [x] [A huge file does not exhaust memory in a tree search](milestone-2-packaging/tree-search-file-size.md) — 3 pts (found 2026-11-15, security review; P86: stream, skip over 8 MiB)
 * [x] [One copy of the run sanitising and of the listing error](milestone-2-packaging/share-duplicates.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [The flaky xtask docs test](milestone-2-packaging/docs-test-busy.md) — 1 pt (found 2026-11-15)
-* [ ] [Text a reader cannot see is shown](milestone-2-packaging/hidden-tag-characters.md) — 1 pt (found 2026-11-15, ext 3 re-check; P86)
+* [x] [Text a reader cannot see is shown](milestone-2-packaging/hidden-tag-characters.md) — 1 pt (found 2026-11-15, ext 3 re-check; P86)
 * [x] [The tests' homes do not pile up](milestone-2-packaging/test-homes-removed.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [clippy for Windows passes](milestone-2-packaging/windows-clippy-drop.md) — 1 pt (cleanup, 2026-11-15)
 * [ ] [A project search covers the ignored folder I am reading in](milestone-2-packaging/search-reading-place.md) — 2 pts (Andreas, 2026-11-15)

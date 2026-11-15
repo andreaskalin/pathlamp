@@ -61,7 +61,15 @@ a pure crate, a contract change in `CLAUDE.md` too) and
 agent-hook-recipe (ext 4) is verified and waits for Andreas's check of
 Claude Code's hook payload. A `git commit -a` of the orchestrator's
 swept two agents' plan files into its own commits; commits use
-explicit paths since.
+explicit paths since. In the evening Andreas answered the re-checks'
+questions (P86, all as recommended but tree search, which now streams
+and skips files over 8 MiB for response time), and **tree-search-file-size**
+and **hidden-tag-characters** (split roles) were done. A chat about his
+grep habits (`--include`, `--exclude-dir`) gave search-reading-place and
+project-prompt-presets; `.ignore` and `scope=types` cover the rest. A
+merge after a partial check broke `main` for 15 minutes (the scripting
+guide's copy of an expected output); after a fix on a branch the full
+ci runs again before the merge.
 
 **2026-11-14 (Saturday).** Andreas pushed `main` (his desktop's
 GNOME SSH agent cannot ask for a passphrase from a Claude Code session;

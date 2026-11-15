@@ -19,7 +19,7 @@ Updated 2026-11-15, evening.
   hook payload (below); merge `main` into it before merging. The
   worktrees `stress-main` and `verify-main` are for checks.
 * `main` is ahead of `origin/main` (GitLab) by the commits since
-  `4fef9369`. Only Andreas pushes (`ssh-add` first, or
+  `36a4c19e` (pushed 2026-11-15). Only Andreas pushes (`ssh-add` first, or
   `SSH_AUTH_SOCK= git push`).
 * v0.1 is complete; phase 4 has 10 of 13 milestones (ext 2 and
   markdown 5 ticked 2026-11-15). Every open phase 4 story waits for
@@ -33,8 +33,8 @@ Updated 2026-11-15, evening.
 ## Next (no answer from Andreas needed)
 
 Answered 2026-11-15 (P86), so ready to dispatch, two at a time:
-release 2 tree-search-file-size and hidden-tag-characters (split);
-git 1 commit-show (split), then blame-view; code 3 later-answers
+release 2 search-reading-place, then project-prompt-presets (both
+from Andreas's search habits, 2026-11-15); git 1 commit-show (split), then blame-view; code 3 later-answers
 beside tags-provider; ext 3 send-adapters (split); ext 4 tree-watcher.
 Each milestone's `notes.md`, "Re-checked 2026-11-15", has the order,
 the file sets, the split roles and the contract rows to write first.
@@ -69,6 +69,10 @@ Checks and other answers:
 
 ## Known, not yet a story
 
+* Tag characters: the JSON writer (`wire.rs` `encode`) and
+  codeless-tui's own unsafe-character lists (`yank.rs`, `status.rs`,
+  `external.rs`) do not treat them as `sanitise` now does
+  (hidden-tag-characters' "As built").
 * macOS, unconfirmed: notify's kqueue may miss an in-place write to an
   open file (ext 4's re-check, from reading notify 8.2.1's source).
 

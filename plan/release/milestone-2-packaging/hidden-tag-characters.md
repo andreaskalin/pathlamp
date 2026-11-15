@@ -28,13 +28,22 @@ so that a file cannot carry instructions an agent reads and I do not.
 
 ## Acceptance criteria
 
-- [ ] Every tag character is replaced as decided; sanitising stays
+- [x] Every tag character is replaced as decided; sanitising stays
       idempotent and the source mapping (`pieces`) keeps one
       replacement per character (property test).
-- [ ] The module's table in `sanitise.rs` lists them, and the hostile
+- [x] The module's table in `sanitise.rs` lists them, and the hostile
       fixtures gain a file with hidden tag text.
 
 ## Execution notes
 
 * **Crates:** codeless-text (`sanitise.rs`), fixtures.
 * **Depends on:** none.
+
+**Verified by the orchestrator, 2026-11-15:** split roles kept (the
+implementation changed only `replacement()` in `sanitise.rs`); red 2 of
+2; ci. Left for later, found by the test agent: `doc.parse` returns a
+file's text raw in JSON on purpose, and the JSON writer (`wire.rs`
+`encode`) escapes C1 and bidi characters but not tag characters; and
+codeless-tui keeps its own lists of unsafe characters (`yank.rs`,
+`status.rs`, `external.rs`) without them.
+
