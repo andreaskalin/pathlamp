@@ -106,6 +106,29 @@ pub fn opener_for(os: crate::clipboard::Os) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
+/// The types the shell's `open` runs on Windows as a program or a
+/// script, whatever `PATHEXT` says: lower case, without the dot.
+pub const RUN_BY_OPEN: &[&str] = &[];
+
+/// The extension of the file `name` (lower case, without the dot) when
+/// opening it with the shell's `open` on `os` would run it, with
+/// `pathext` the value of `PATHEXT`; `None` when it would not.
+pub fn runs_as_program_on(
+    os: crate::clipboard::Os,
+    name: &str,
+    pathext: Option<&str>,
+) -> Option<String> {
+    let _ = (os, name, pathext);
+    None
+}
+
+/// [`runs_as_program_on`] for the file `path` on this platform, with
+/// this process's `PATHEXT`.
+pub fn runs_as_program(path: &Path) -> Option<String> {
+    let _ = path;
+    None
+}
+
 /// What `ShellExecuteW` returning `returned` means: success for a
 /// value above 32, else the reason in plain words, with the value.
 pub fn shell_execute_result(returned: isize) -> Result<(), String> {

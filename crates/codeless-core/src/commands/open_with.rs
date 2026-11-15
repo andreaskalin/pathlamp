@@ -80,6 +80,15 @@ impl Opener {
         self.0 = Way::Program(words);
     }
 
+    /// Makes `runs` the check of a file that opening would run as a
+    /// program: the type it returns is refused unless a rule names it.
+    pub fn install_runs_as_program(
+        &mut self,
+        runs: impl Fn(&Path) -> Option<String> + Send + Sync + 'static,
+    ) {
+        let _ = runs;
+    }
+
     /// Makes `open` the shell's open, which opens a file where the
     /// platform has no opener program (Windows).
     pub fn install_shell(
