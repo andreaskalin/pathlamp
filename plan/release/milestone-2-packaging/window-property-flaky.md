@@ -44,7 +44,7 @@ so that what codeless does, and what its tests say, can be trusted.
 * If source_wrap's case is real, the fix touches layout's source
   mapping: split roles (one agent writes the failing test, a second
   fixes it).
-* **Split roles:** none. **Points:** 3. **Model:** sonnet.
+* **Split roles:** only for a fix in the source mapping (above). **Points:** 3. **Model:** sonnet.
 
 ## Acceptance criteria
 
