@@ -428,15 +428,16 @@ fn foreground(registry: &mut Registry, run: &Run, command: &str) -> Result<Handl
     // Ignored before the terminal is given away, so that no Ctrl-C finds
     // codeless in cooked mode unprotected; where signals do not exist
     // there is nothing to ignore.
-    let ignored = signals::ignore_interrupts().ok();
-    let handed = match handover.as_mut() {
-        Some(handover) => handover(&mut held),
-        None => {
-            held();
-            Ok(())
+    let handed = {
+        let _ignored = signals::ignore_interrupts().ok();
+        match handover.as_mut() {
+            Some(handover) => handover(&mut held),
+            None => {
+                held();
+                Ok(())
+            }
         }
     };
-    drop(ignored);
     if let Some(slot) = registry.state_mut::<Handoff>()
         && slot.0.is_none()
     {
