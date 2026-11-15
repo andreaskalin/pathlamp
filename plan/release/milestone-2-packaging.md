@@ -84,6 +84,9 @@ backlog items):
 * [x] [The editor without `$EDITOR`](milestone-2-packaging/editor-fallback.md) — 2 pts (found 2026-11-14, ext 2 demo; P84)
 * [ ] [The Windows opener runs what a file's type says](milestone-2-packaging/windows-open-executables.md) — 2 pts (found 2026-11-14; P85)
 * [ ] [Property tests that fail once in a red run](milestone-2-packaging/window-property-flaky.md) — 3 pts (found 2026-11-15)
+* [ ] [What codeless keeps is private to the reader](milestone-2-packaging/private-state-files.md) — 2 pts (found 2026-11-15, security review)
+* [ ] [A huge file does not exhaust memory in a tree search](milestone-2-packaging/tree-search-file-size.md) — 2 pts (found 2026-11-15, security review; ⚠️ the limit is Andreas's)
+* [ ] [One copy of the run sanitising and of the listing error](milestone-2-packaging/share-duplicates.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)
 
 Packaging (the rename first, before anything is published; ⚠️ the
@@ -105,4 +108,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 80 pts (77 before window-property-flaky; 72 before wrap-long-lines; 69 before windows-opener; 61 before the release-builds split of 2026-11-01; 65 before tree-sitter-segfault and reload-window-flaky)
+Total: 85 pts (80 before the 2026-11-15 review stories; 77 before window-property-flaky; 72 before wrap-long-lines; 69 before windows-opener; 61 before the release-builds split of 2026-11-01; 65 before tree-sitter-segfault and reload-window-flaky)
