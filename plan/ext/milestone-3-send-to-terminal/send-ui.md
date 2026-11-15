@@ -190,3 +190,8 @@ Where this section and the one of 2026-10-28 differ, this one holds.
 * **Depends on:** send-adapters, prompt-templates (both merged);
   milestone question 7; the orchestrator's contract row.
 * **Model:** sonnet.
+
+**From prompt-templates (orchestrator, 2026-11-15):** the documentation
+of templates was held back until a command uses them; this story
+writes it, from the text at the end of `prompt-templates.md`.
+

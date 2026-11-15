@@ -14,6 +14,7 @@ pub mod editors;
 pub mod hooks;
 pub mod open_with;
 pub mod output;
+pub mod templates;
 
 pub use declare::{
     COMMANDS_TABLE, Declaration, Declarations, Issue, Mode, NAMESPACE, Stdin, Stdout, merge, parse,
