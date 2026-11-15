@@ -181,7 +181,7 @@ Document
 ```
 
 - **Document kinds**: `markdown`, `source`, `text`, `table`,
-  `directory`, `results`, `help` (generated, markdown blocks; P43). Later: `blame`, `diff`. A `table` document
+  `directory`, `results`, `help` (generated, markdown blocks; P43), `blame` (a file with its blame gutter, one `line` block a line; git 1). Later: `diff`. A `table` document
   is a delimited file (CSV, TSV): one table block. A directory listing and a search
   result list are documents, so history, marks, search and selection
   work in them without special cases.
