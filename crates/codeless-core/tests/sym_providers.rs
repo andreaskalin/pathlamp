@@ -246,3 +246,60 @@ fn a_prefix_search_asks_the_providers_too() {
     assert_eq!(places(&root, &search["symbols"]), ["notes.txt:1:1"]);
     assert_eq!(search["source"], "double");
 }
+
+#[test]
+fn a_hint_whose_line_lacks_the_name_or_that_leads_out_of_the_project_is_dropped() {
+    let scratch = Scratch::new("prov-untrusted");
+    let other = scratch.other_root();
+    write(&other, "x.rs", "fn dispatch() {}\n");
+    let outside = other.join("x.rs").to_string_lossy().into_owned();
+    let root = scratch.root();
+    write(&root, "lib/part.rs", "fn dispatcher() {}\n");
+    let mut bad = vec![
+        // The line has another name, or none.
+        hints("src/main.rs", 2, "dispatch"),
+        hints("src/main.rs", 99, "dispatch"),
+        hints("src/main.rs", 0, "dispatch"),
+        // The name is only part of a longer one.
+        hints("lib/part.rs", 1, "dispatch"),
+        // A file outside the project, by `..` and by its own path.
+        hints("../other/x.rs", 1, "dispatch"),
+        hints(&outside, 1, "dispatch"),
+        // No such file.
+        hints("src/gone.rs", 1, "dispatch"),
+    ];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, root.join("link.rs")).unwrap();
+        bad.push(hints("link.rs", 1, "dispatch"));
+    }
+    let (root, mut session) = indexed(
+        &scratch,
+        vec![double(
+            "double",
+            [bad.concat(), hints("notes.txt", 1, "dispatch")].concat(),
+        )],
+    );
+    let definition = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(places(&root, &definition["candidates"]), ["notes.txt:1:1"]);
+    assert_eq!(definition["source"], "double");
+    let references = call(&mut session, "sym.references", json!({"name": "dispatch"}));
+    assert_eq!(
+        lines(&references["document"]),
+        ["notes.txt:1: dispatch is defined twice"]
+    );
+}
+
+#[test]
+fn a_provider_whose_every_hint_is_dropped_leaves_tier_one() {
+    let scratch = Scratch::new("prov-all-dropped");
+    let (root, mut session) = indexed(
+        &scratch,
+        vec![double("double", hints("src/main.rs", 2, "dispatch"))],
+    );
+    let definition = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    let mut found = places(&root, &definition["candidates"]);
+    found.sort();
+    assert_eq!(found, ["src/main.rs:1:4", "tools/run.py:1:5"]);
+    assert_eq!(definition["source"], tier_one());
+}
