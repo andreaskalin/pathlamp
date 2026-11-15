@@ -103,8 +103,6 @@ Updated 2026-11-15.
 
 ## Known, not yet a story
 
-* The tests' isolated homes (`codeless-*-home-*` in the temp
-  directory) are never removed; small, but they pile up.
 
 ## How to verify on this machine
 

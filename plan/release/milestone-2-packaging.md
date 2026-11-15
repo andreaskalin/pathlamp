@@ -89,7 +89,7 @@ backlog items):
 * [x] [One copy of the run sanitising and of the listing error](milestone-2-packaging/share-duplicates.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [The flaky xtask docs test](milestone-2-packaging/docs-test-busy.md) — 1 pt (found 2026-11-15)
 * [ ] [Text a reader cannot see is shown](milestone-2-packaging/hidden-tag-characters.md) — 1 pt (found 2026-11-15, ext 3 re-check; ⚠️ Andreas decides)
-* [ ] [The tests' homes do not pile up](milestone-2-packaging/test-homes-removed.md) — 1 pt (cleanup, 2026-11-15)
+* [x] [The tests' homes do not pile up](milestone-2-packaging/test-homes-removed.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [clippy for Windows passes](milestone-2-packaging/windows-clippy-drop.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)
 

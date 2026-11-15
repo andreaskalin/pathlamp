@@ -23,11 +23,11 @@ so that the temp directory does not fill with thousands of them.
 
 ## Acceptance criteria
 
-- [ ] A `codeless-test-home-*` or `codeless-hostile-home-*` directory
+- [x] A `codeless-test-home-*` or `codeless-hostile-home-*` directory
       older than a day is removed by the next test process or xtask
       run; a fresh one (another process's, still running) is not
       (unit tests with a set modification time).
-- [ ] After `cargo xtask ci`, no `codeless-hostile-home-*` of that run
+- [x] After `cargo xtask ci`, no `codeless-hostile-home-*` of that run
       is left.
 
 ## Execution notes
@@ -50,3 +50,11 @@ so that the temp directory does not fill with thousands of them.
   removes the homes the process made. `main` calls `finish()` after every
   task (`ci`, `stress` and the rest) and after `red`.
 * Not run: `cargo xtask ci`, left to the orchestrator.
+
+**Verified by the orchestrator, 2026-11-15:** a full `cargo xtask ci`
+left none of its hostile homes. Two leaks the story's own tests missed
+were fixed on the branch: xtask's unit tests that only read a
+command's arguments now remove the homes `apply` made for it, and
+`apply` records a home only once it is whole (a `finish` on another
+thread had removed one half-made, which was then filled again).
+
