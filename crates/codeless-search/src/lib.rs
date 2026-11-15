@@ -104,6 +104,13 @@ impl Matcher {
         Ok(Matcher { regex })
     }
 
+    /// Whether every match lies within one line, so that the lines of
+    /// a text can be matched one at a time with the same results. A
+    /// stub.
+    pub fn is_line_bound(&self) -> bool {
+        true
+    }
+
     /// What [`find`] gives for this matcher's query.
     pub fn find(&self, text: &TextStore) -> Vec<Range> {
         let Some(regex) = &self.regex else {
@@ -272,6 +279,45 @@ mod tests {
             ..Query::default()
         };
         assert!(matching_lines(&store("a\n"), &bad).is_err());
+    }
+
+    fn matcher(pattern: &str, mode: Mode) -> Matcher {
+        Matcher::new(&Query {
+            pattern: pattern.into(),
+            mode,
+            ..Query::default()
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn patterns_that_stay_within_a_line_are_line_bound() {
+        for pattern in ["foo", "a.b", "^a$", r"ab", "[ab]+", r"\S+", "a|b", ""] {
+            assert!(matcher(pattern, Mode::Regex).is_line_bound(), "{pattern}");
+        }
+        assert!(matcher("a.b", Mode::Plain).is_line_bound());
+    }
+
+    #[test]
+    fn patterns_that_can_match_a_newline_are_not_line_bound() {
+        for pattern in [
+            r"a
+b", r"a\sb", r"[^a]", r"(?s)a.b", r"a[
+ ]", r"
+", r"(a|
+)b", r"\s*x", r"a\z", r"\Aa",
+            r"(?-m)^a", r"\W",
+        ] {
+            assert!(!matcher(pattern, Mode::Regex).is_line_bound(), "{pattern}");
+        }
+        assert!(
+            !matcher(
+                "a
+b",
+                Mode::Plain
+            )
+            .is_line_bound()
+        );
     }
 
     proptest! {

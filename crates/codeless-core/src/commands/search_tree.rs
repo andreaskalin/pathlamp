@@ -480,13 +480,19 @@ fn walk(worker: &Worker, files: &Files, base: &Path, matcher: &Matcher, cap: usi
             *options,
             types.as_ref(),
             matcher,
-            cap,
+            tree::Limits::new(cap, 0),
             keep_going,
             |path, lines| progress.borrow_mut().file(relative(base, path), &lines),
         ),
-        Files::List(paths) => tree::search_list(paths, matcher, cap, keep_going, |path, lines| {
-            progress.borrow_mut().file(relative(base, path), &lines);
-        }),
+        Files::List(paths) => tree::search_list(
+            paths,
+            matcher,
+            tree::Limits::new(cap, 0),
+            keep_going,
+            |path, lines| {
+                progress.borrow_mut().file(relative(base, path), &lines);
+            },
+        ),
     };
     let mut progress = progress.into_inner();
     progress.report();
