@@ -86,7 +86,7 @@ backlog items):
 * [x] [Property tests that fail once in a red run](milestone-2-packaging/window-property-flaky.md) — 3 pts (found 2026-11-15)
 * [ ] [What codeless keeps is private to the reader](milestone-2-packaging/private-state-files.md) — 2 pts (found 2026-11-15, security review)
 * [ ] [A huge file does not exhaust memory in a tree search](milestone-2-packaging/tree-search-file-size.md) — 2 pts (found 2026-11-15, security review; ⚠️ the limit is Andreas's)
-* [ ] [One copy of the run sanitising and of the listing error](milestone-2-packaging/share-duplicates.md) — 1 pt (cleanup, 2026-11-15)
+* [x] [One copy of the run sanitising and of the listing error](milestone-2-packaging/share-duplicates.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)
 
 Packaging (the rename first, before anything is published; ⚠️ the

@@ -27,10 +27,10 @@ so that a fix to sanitising, or to an error code, cannot miss a copy.
 
 ## Acceptance criteria
 
-- [ ] The control-character replacement and the tilde decoration
+- [x] The control-character replacement and the tilde decoration
       exist once in codeless-term; both renderers call it; no test
       file changes and every test passes.
-- [ ] `list_error` exists once.
+- [x] `list_error` exists once.
 
 ## Execution notes
 
