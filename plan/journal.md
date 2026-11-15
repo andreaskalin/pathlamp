@@ -37,6 +37,31 @@ deletes its worktree and with it the cases. New story
 window-property-flaky (3 pts): keep the cases first, then find the
 cause. The first briefs left out the shared rules (a placeholder was
 never filled in); the agents were sent them at once.
+Then, with Andreas away for the day: markdown 5's mutants ran (about
+880, 47 survivors; tests for 15, 13 equivalent, the rest already
+caught by the binary's standard-input tests) and **markdown 5** is
+ticked; **window-property-flaky** found two real bugs, not flakes (the
+window tests' frozen oracle was stale; layout left an almost empty row
+before a tab wider than the row, fixed with split roles), and `xtask
+red` now keeps its evidence. Two Codex reviews Andreas asked for were
+checked against the code: **private-state-files** (state and cache
+0700/0600, exclusive temporary files; the crate table lets search and
+index use platform) and **share-duplicates** (the run sanitising in
+one place) were done, tree-search-file-size waits for his limit, and a
+shared search parameter type was declined. **docs-test-busy**,
+**windows-clippy-drop** and **test-homes-removed** (two leaks found
+by measuring, fixed on the branch) were done. Fable re-checked code 3,
+git 1, ext 3 and ext 4 against the code: new questions for each, two
+security criteria added to ext 3 (one sanitising `Body` for every
+send; kitty's bracketed paste), and hidden-tag-characters filed.
+Phase 5 began: **provider-interface** (code 3; the orchestrator read
+its security test), **git-crate** and **blame-parser** (git 1; git is
+a pure crate, a contract change in `CLAUDE.md` too) and
+**prompt-templates** (ext 3; its documentation waits for send-ui).
+agent-hook-recipe (ext 4) is verified and waits for Andreas's check of
+Claude Code's hook payload. A `git commit -a` of the orchestrator's
+swept two agents' plan files into its own commits; commits use
+explicit paths since.
 
 **2026-11-14 (Saturday).** Andreas pushed `main` (his desktop's
 GNOME SSH agent cannot ask for a passphrase from a Claude Code session;
