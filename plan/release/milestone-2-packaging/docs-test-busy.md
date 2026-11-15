@@ -32,9 +32,9 @@ so that what codeless does, and what its tests say, can be trusted.
 
 ## Acceptance criteria
 
-- [ ] xtask retries a spawn that fails with `ExecutableFileBusy`
+- [x] xtask retries a spawn that fails with `ExecutableFileBusy`
       (unit test of the helper); the docs generation uses it.
-- [ ] 30 runs of `cargo test -p xtask --bin xtask` pass beside a
+- [x] 30 runs of `cargo test -p xtask --bin xtask` pass beside a
       `cargo build` of another worktree.
 
 ## Execution notes
