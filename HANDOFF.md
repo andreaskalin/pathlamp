@@ -27,7 +27,7 @@ Updated 2026-11-15.
   criterion Andreas checks on Windows.
 * ext 2 is ticked (its mutants caught). markdown 5 is demoed and
   waits for its mutants (below; the run started 2026-11-15 in
-  `verify-main`, files in `untracked/mutants-2026-11-15/`).
+  the `verify-main` worktree).
 
 ## Next, in order (no answer from Andreas needed)
 
