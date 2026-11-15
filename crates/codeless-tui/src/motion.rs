@@ -241,6 +241,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let margin = view.effective_margin(height);
             let view = view.active_mut();
             let (old_top, old_cursor) = (view.global_top(), view.global_cursor());
+            let (old_cursor, delta) = if matches!(p.unit, Unit::Line) {
+                let lines = view.lines_upto(old_top.saturating_add(height));
+                walked_to_margin(old_top, old_cursor, delta, lines, height, margin)
+            } else {
+                (old_cursor, delta)
+            };
             let reach = usize::try_from(delta.max(0)).unwrap_or(usize::MAX);
             let total = view.lines_upto(old_top.saturating_add(reach).saturating_add(height));
             let top = scrolled(old_top, delta, total, height);
@@ -420,6 +426,42 @@ fn go_to_line(view: &mut DocView, line: usize, height: usize) {
         .lines_upto(target.saturating_add(height))
         .saturating_sub(height);
     view.place(target.min(last_top), target);
+}
+
+/// A line scroll walks the cursor to the scroll margin before the view
+/// scrolls: the cursor at `cursor`, above `top + margin` for a step
+/// down, or below the last row less the margin for a step up, moves by
+/// up to `delta` rows as far as the margin, and what is left of `delta`
+/// is the scroll. Without it the scroll would push the cursor into the
+/// margin and skip rows. Answers the new cursor and the rest of `delta`.
+/// `lines` is the document's layout lines, or any count above
+/// `top + rows`.
+fn walked_to_margin(
+    top: usize,
+    cursor: usize,
+    delta: i128,
+    lines: usize,
+    rows: usize,
+    margin: usize,
+) -> (usize, i128) {
+    let to = |line: usize| i128::try_from(line).expect("a line fits");
+    let last_row = (top + rows.max(1) - 1).min(lines.saturating_sub(1));
+    let target = if delta > 0 {
+        (top + margin).min(last_row)
+    } else {
+        last_row.saturating_sub(margin)
+    };
+    let gap = to(target) - to(cursor);
+    if delta == 0 || gap.signum() != delta.signum() {
+        return (cursor, delta);
+    }
+    let step = if delta > 0 {
+        gap.min(delta)
+    } else {
+        gap.max(delta)
+    };
+    let cursor = usize::try_from(to(cursor) + step).expect("between two lines");
+    (cursor, delta - step)
 }
 
 /// The cursor line `cursor` put inside the scroll margin of the viewport
