@@ -90,7 +90,7 @@ All tracks are fully broken out to story files.
   6 milestones (0–5), 111 pts.
 * [**Markdown**](markdown/README.md) — markdown to model, the layout
   engine, tables that reflow, highlighting, themes, live documents.
-  5 milestones, 147 pts.
+  5 milestones, 151 pts.
 * [**Navigation**](nav/README.md) — history with positions, marks,
   links, directories with cursor memory, file names in prose,
   file-manager conveniences. 5 milestones, 98 pts.
