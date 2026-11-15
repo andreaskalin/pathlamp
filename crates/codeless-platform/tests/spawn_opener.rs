@@ -2,7 +2,9 @@
 //! Windows the shell's `open` that takes its place.
 
 use codeless_platform::clipboard::{Os, current_os};
-use codeless_platform::spawn::{opener, opener_for, shell_execute_result};
+use codeless_platform::spawn::{
+    RUN_BY_OPEN, opener, opener_for, runs_as_program, runs_as_program_on, shell_execute_result,
+};
 
 fn words(words: &[&str]) -> Vec<String> {
     words.iter().map(|w| (*w).to_owned()).collect()
@@ -84,5 +86,156 @@ fn an_undocumented_return_value_of_32_or_less_is_still_a_failure() {
                 "the shell could not open the file (ShellExecuteW returned {returned})"
             )),
         );
+    }
+}
+
+// The types the shell's `open` runs (P85).
+
+/// `PATHEXT` as Windows sets it out of the box.
+const PATHEXT: &str = ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC";
+
+/// The types the story names, which are refused whatever `PATHEXT` says.
+const NAMED: &[&str] = &[
+    "exe",
+    "com",
+    "bat",
+    "cmd",
+    "ps1",
+    "js",
+    "jse",
+    "vbs",
+    "vbe",
+    "wsf",
+    "wsh",
+    "hta",
+    "msi",
+    "msc",
+    "cpl",
+    "scr",
+    "lnk",
+    "url",
+    "scf",
+    "pif",
+    "reg",
+    "application",
+    "appref-ms",
+];
+
+fn windows(name: &str, pathext: Option<&str>) -> Option<String> {
+    runs_as_program_on(Os::Windows, name, pathext)
+}
+
+#[test]
+fn every_named_type_runs_on_windows_whatever_pathext_says() {
+    for ext in NAMED {
+        assert!(RUN_BY_OPEN.contains(ext), "`.{ext}` is in the fixed list");
+        for pathext in [Some(PATHEXT), Some(""), None] {
+            assert_eq!(
+                windows(&format!("build.{ext}"), pathext),
+                Some((*ext).to_owned()),
+                "`.{ext}` with PATHEXT {pathext:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_fixed_list_is_lower_case_without_dots() {
+    for ext in RUN_BY_OPEN {
+        assert_eq!(*ext, ext.to_lowercase());
+        assert!(!ext.starts_with('.') && !ext.is_empty(), "{ext:?}");
+    }
+}
+
+#[test]
+fn case_does_not_matter_and_the_extension_comes_back_lower_case() {
+    for name in ["build.JS", "build.Js", "SETUP.EXE", "run.Bat"] {
+        let ext = name.rsplit('.').next().unwrap().to_lowercase();
+        assert_eq!(windows(name, Some(PATHEXT)), Some(ext), "{name}");
+    }
+    assert_eq!(
+        windows("tool.PYW", Some(".com;.exe;.pyw")),
+        Some("pyw".to_owned())
+    );
+}
+
+#[test]
+fn an_extra_pathext_entry_runs_and_a_missing_one_is_still_in_the_fixed_list() {
+    let pathext = ".COM;.EXE;.PY;;  .Rb ;.PL";
+    assert_eq!(windows("script.py", Some(pathext)), Some("py".to_owned()));
+    assert_eq!(windows("script.rb", Some(pathext)), Some("rb".to_owned()));
+    assert_eq!(windows("script.pl", Some(pathext)), Some("pl".to_owned()));
+    // `.js` is not in this PATHEXT, but Windows Script Host runs it.
+    assert_eq!(windows("build.js", Some(pathext)), Some("js".to_owned()));
+    // Without the extra entry the type is a document.
+    assert_eq!(windows("script.py", Some(PATHEXT)), None);
+    // An empty entry names no type: a file with no extension opens.
+    assert_eq!(windows("Makefile", Some(pathext)), None);
+}
+
+#[test]
+fn a_document_type_or_no_extension_opens_on_windows() {
+    for name in [
+        "README.md",
+        "photo.png",
+        "paper.pdf",
+        "main.rs",
+        "Makefile",
+        ".gitignore",
+        "",
+        "js",
+        "exe",
+        "build.json",
+        "notes.txt",
+    ] {
+        assert_eq!(windows(name, Some(PATHEXT)), None, "{name:?}");
+    }
+}
+
+#[test]
+fn a_name_windows_shortens_to_a_program_type_runs() {
+    // Windows drops trailing dots and spaces from a name, and what
+    // follows a `:` names a stream of the file, not its type.
+    for name in [
+        "build.js.",
+        "build.js ",
+        "build.js. .",
+        "build.js::$DATA",
+        "build.js:x",
+        ".js",
+    ] {
+        assert_eq!(
+            windows(name, Some(PATHEXT)),
+            Some("js".to_owned()),
+            "{name:?}"
+        );
+    }
+}
+
+#[test]
+fn nothing_runs_as_a_program_on_linux_or_macos() {
+    for os in [Os::Unix, Os::MacOs] {
+        for ext in NAMED.iter().chain(&["py", "JS", "EXE"]) {
+            let name = format!("build.{ext}");
+            assert_eq!(
+                runs_as_program_on(os, &name, Some(".PY;.EXE")),
+                None,
+                "{name} on {os:?}"
+            );
+            assert_eq!(
+                runs_as_program_on(os, &name, None),
+                None,
+                "{name} on {os:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn this_build_decides_for_its_own_platform() {
+    let path = std::path::Path::new("dir/build.js");
+    match current_os() {
+        Os::Windows => assert_eq!(runs_as_program(path), Some("js".to_owned())),
+        Os::Unix | Os::MacOs => assert_eq!(runs_as_program(path), None),
     }
 }

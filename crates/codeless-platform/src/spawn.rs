@@ -106,6 +106,84 @@ pub fn opener_for(os: crate::clipboard::Os) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
+/// The types the shell's `open` runs on Windows as a program or a
+/// script, whatever `PATHEXT` says: lower case, without the dot.
+/// Programs and installers, Windows Script Host's scripts (run with the
+/// reader's rights), PowerShell, HTML applications, control panel and
+/// console files, screen savers, shortcuts, registry files and
+/// ClickOnce applications (P85).
+pub const RUN_BY_OPEN: &[&str] = &[
+    "exe",
+    "com",
+    "bat",
+    "cmd",
+    "ps1",
+    "js",
+    "jse",
+    "vbs",
+    "vbe",
+    "ws",
+    "wsf",
+    "wsh",
+    "hta",
+    "msi",
+    "msp",
+    "msc",
+    "cpl",
+    "scr",
+    "jar",
+    "lnk",
+    "url",
+    "scf",
+    "pif",
+    "reg",
+    "application",
+    "appref-ms",
+    "settingcontent-ms",
+];
+
+/// The extension of the file `name` (lower case, without the dot) when
+/// opening it with the shell's `open` on `os` would run it, with
+/// `pathext` the value of `PATHEXT`; `None` when it would not.
+///
+/// Only Windows runs a file it is asked to open. There, the type is the
+/// name's last extension as Windows sees it: trailing dots and spaces
+/// dropped, and what follows a `:` (a stream of the file) ignored, so
+/// that `build.js.` or `build.js::$DATA` is `.js`. It runs when it is in
+/// [`RUN_BY_OPEN`] or in `pathext`, compared without regard to case. A
+/// name with no extension never runs.
+pub fn runs_as_program_on(
+    os: crate::clipboard::Os,
+    name: &str,
+    pathext: Option<&str>,
+) -> Option<String> {
+    if os != crate::clipboard::Os::Windows {
+        return None;
+    }
+    let name = name.split(':').next().unwrap_or_default();
+    let name = name.trim_end_matches(['.', ' ']);
+    let (_, ext) = name.rsplit_once('.')?;
+    let ext = ext.to_lowercase();
+    if ext.is_empty() {
+        return None;
+    }
+    let in_pathext = pathext.unwrap_or_default().split(';').any(|entry| {
+        let entry = entry.trim();
+        entry.strip_prefix('.').unwrap_or(entry).to_lowercase() == ext
+    });
+    (in_pathext || RUN_BY_OPEN.contains(&ext.as_str())).then_some(ext)
+}
+
+/// [`runs_as_program_on`] for the file `path` on this platform, with
+/// this process's `PATHEXT`.
+pub fn runs_as_program(path: &Path) -> Option<String> {
+    let os = crate::clipboard::current_os();
+    let name = path.file_name()?.to_string_lossy();
+    let pathext = std::env::var_os("PATHEXT");
+    let pathext = pathext.as_ref().map(|value| value.to_string_lossy());
+    runs_as_program_on(os, &name, pathext.as_deref())
+}
+
 /// What `ShellExecuteW` returning `returned` means: success for a
 /// value above 32, else the reason in plain words, with the value.
 pub fn shell_execute_result(returned: isize) -> Result<(), String> {

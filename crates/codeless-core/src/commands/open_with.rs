@@ -13,6 +13,10 @@
 //! `cmd.exe`. It is called on the job's worker, and the job's result is
 //! made from what it returns, shaped as a program's: `exit` 0 when the
 //! shell opened the file, else 1 with the reason in `stderr`.
+//! Windows' `open` runs a file whose type is a program or a script, so
+//! a file of such a type (`codeless_platform::spawn::runs_as_program`)
+//! with no rule for its extension is refused before anything starts:
+//! 1003 `open_with.executable` (P85).
 //!
 //! Shipped in the `user` namespace (`user::SHIPPED`): a declaration
 //! `[commands.open_with]` replaces it.
@@ -26,7 +30,7 @@ use std::sync::Arc;
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_ext::open_with::parse;
 use codeless_ext::{Declaration, Mode};
-use codeless_platform::spawn::{Captured, Finished, opener, shell_open};
+use codeless_platform::spawn::{Captured, Finished, opener, runs_as_program, shell_open};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -48,9 +52,15 @@ pub(crate) struct OpenWith {
 
 /// The slot for the platform's opener, read at each call: by default
 /// `codeless_platform::spawn::opener()`, or where the platform has no
-/// opener program (Windows), `codeless_platform::spawn::shell_open`. A
-/// test replaces it, so that no test starts the real one.
-pub struct Opener(Way);
+/// opener program (Windows), `codeless_platform::spawn::shell_open`;
+/// and its check of a file that opening would run as a program, by
+/// default `codeless_platform::spawn::runs_as_program`. A test replaces
+/// them, so that no test starts the real opener, and a test on any
+/// platform can decide as Windows does.
+pub struct Opener {
+    way: Way,
+    runs: RunsAsProgram,
+}
 
 /// How a file with no rule is opened.
 #[derive(Clone)]
@@ -63,21 +73,37 @@ enum Way {
 
 type ShellOpen = Arc<dyn Fn(&Path) -> Result<(), String> + Send + Sync>;
 
+/// The type (lower case, without the dot) of a file that opening would
+/// run as a program, or `None`.
+type RunsAsProgram = Arc<dyn Fn(&Path) -> Option<String> + Send + Sync>;
+
 impl Default for Opener {
     fn default() -> Self {
         let words = opener();
-        Opener(if words.is_empty() {
-            Way::Shell(Arc::new(shell_open))
-        } else {
-            Way::Program(words)
-        })
+        Opener {
+            way: if words.is_empty() {
+                Way::Shell(Arc::new(shell_open))
+            } else {
+                Way::Program(words)
+            },
+            runs: Arc::new(runs_as_program),
+        }
     }
 }
 
 impl Opener {
     /// Makes `words` (a program and its fixed arguments) the opener.
     pub fn install(&mut self, words: Vec<String>) {
-        self.0 = Way::Program(words);
+        self.way = Way::Program(words);
+    }
+
+    /// Makes `runs` the check of a file that opening would run as a
+    /// program: the type it returns is refused unless a rule names it.
+    pub fn install_runs_as_program(
+        &mut self,
+        runs: impl Fn(&Path) -> Option<String> + Send + Sync + 'static,
+    ) {
+        self.runs = Arc::new(runs);
     }
 
     /// Makes `open` the shell's open, which opens a file where the
@@ -86,7 +112,7 @@ impl Opener {
         &mut self,
         open: impl Fn(&Path) -> Result<(), String> + Send + Sync + 'static,
     ) {
-        self.0 = Way::Shell(Arc::new(open));
+        self.way = Way::Shell(Arc::new(open));
     }
 }
 
@@ -116,12 +142,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              extension (lower case, without the dot), else the platform's \
              opener (`xdg-open`, `open`), with the path as the last argument; \
              on Windows the shell's `open` (`ShellExecuteW`), whose failure \
-             is exit 1 with the reason in `stderr`. Runs `async` unless the \
-             rule says otherwise. Returns a job handle; the job's result is `exit`, \
+             is exit 1 with the reason in `stderr`. On Windows a file of a \
+             type it runs as a program (in `PATHEXT`, or a script or \
+             shortcut type) is not opened without a rule for its \
+             extension. Runs `async` unless the rule says otherwise. Returns a job handle; the job's result is `exit`, \
              `stdout`, `stderr` and `truncated`, and a nonzero exit is not \
              an error. Error 1001 `fs.not_found`, 1003 `fs.unreadable`; \
              without a path 1001 `doc.no_current` or 1003 `doc.not_a_file`; \
-             1004 `user.program_missing` for a program that is not there.",
+             1003 `open_with.executable` for a type Windows runs with no \
+             rule for it; 1004 `user.program_missing` for a program that \
+             is not there.",
         ),
         |ctx: &mut Context<'_, OpenWith>, params: Params| open_with(ctx, params),
     )
@@ -176,9 +206,16 @@ fn open_with(ctx: &mut Context<'_, OpenWith>, params: Params) -> Result<Handle, 
             run_rule(registry, argv, &rule, NAME)
         }
         None => {
-            let way = registry
-                .state::<Opener>()
-                .map_or_else(|| Opener::default().0, |slot| slot.0.clone());
+            let (way, runs) = registry.state::<Opener>().map_or_else(
+                || {
+                    let slot = Opener::default();
+                    (slot.way, slot.runs)
+                },
+                |slot| (slot.way.clone(), Arc::clone(&slot.runs)),
+            );
+            if let Some(ext) = runs(Path::new(&path)) {
+                return Err(runs_as_program_error(&path, &ext));
+            }
             match way {
                 Way::Program(mut argv) => {
                     argv.push(path);
@@ -188,6 +225,19 @@ fn open_with(ctx: &mut Context<'_, OpenWith>, params: Params) -> Result<Handle, 
             }
         }
     }
+}
+
+/// 1003 `open_with.executable`: the file `path` is of the type `ext`,
+/// which opening would run as a program, and no rule names the type.
+fn runs_as_program_error(path: &str, ext: &str) -> Error {
+    Error::not_permitted(
+        "open_with.executable",
+        format!(
+            "`.{ext}` files run as programs on Windows; add an `[open_with.{ext}]` rule \
+             to open them in a program of your choice"
+        ),
+    )
+    .with_data("path", path.into())
 }
 
 /// Opens `path` with the shell's `open` on a job's worker; the job's
