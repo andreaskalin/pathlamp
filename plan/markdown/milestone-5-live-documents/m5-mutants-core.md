@@ -48,7 +48,7 @@ pinned.
 
 ## Acceptance criteria
 
-- [ ] A test for each survivor that the rerun with the binary's tests
+- [x] A test for each survivor that the rerun with the binary's tests
       still leaves, or a stated reason why it is equivalent; a scoped
       `cargo mutants` run catches the rest.
 

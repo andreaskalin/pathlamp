@@ -70,7 +70,7 @@ From code 2's demo (2026-10-17):
 Milestone-end mutants (2026-11-15):
 
 * [x] [markdown 5's surviving mutants, in the libraries](milestone-5-live-documents/m5-mutants-libs.md) — 2 pts
-* [ ] [markdown 5's surviving mutants, in the core](milestone-5-live-documents/m5-mutants-core.md) — 2 pts
+* [x] [markdown 5's surviving mutants, in the core](milestone-5-live-documents/m5-mutants-core.md) — 2 pts
 
 Total: 56 pts (52 before the mutants stories)
 

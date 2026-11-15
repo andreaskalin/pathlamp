@@ -47,3 +47,9 @@ standard-input tests, which a `--package codeless-core` run does not
 run: that story reruns them with those tests first). A timeout counts
 as caught (an endless loop). The milestone is ticked after both.
 
+After the two stories (2026-11-15): of the 26 library survivors 14 are
+caught by new tests and 12 are equivalent (reasons in m5-mutants-libs'
+"As built"); of the 21 core survivors 20 are caught by the binary's
+standard-input tests once those run, one is equivalent, and one new
+test catches a mutant the first run had not listed. The milestone is
+ticked.

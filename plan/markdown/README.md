@@ -124,7 +124,7 @@ Design stances:
   Demo: `codeless render --color=always` piped through `less -R`,
   and the same file with `NO_COLOR=1`.
 
-* [ ] **Milestone 5 — Live documents** ([milestone-5-live-documents.md](milestone-5-live-documents.md)) — 56 pts
+* [x] **Milestone 5 — Live documents** ([milestone-5-live-documents.md](milestone-5-live-documents.md)) — 56 pts
   Documents that reload on change and keep the reader's place,
   documents from a pipe, large files that open without being read in
   full, and ANSI-coloured input sanitised and parsed into styles.
