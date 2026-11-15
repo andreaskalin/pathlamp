@@ -34,15 +34,15 @@ so that opening `build.js` from a repository I cloned never runs it.
 
 ## Acceptance criteria
 
-- [ ] On Windows, with no rule, a file whose extension is in `PATHEXT`
+- [x] On Windows, with no rule, a file whose extension is in `PATHEXT`
       or the fixed list is refused with the error above; nothing is
       opened (command test, the shell's open replaced by a fake that
       fails the test if called).
-- [ ] A rule for the extension opens it as the rule says.
-- [ ] The check is a pure function tested for every listed type, case
+- [x] A rule for the extension opens it as the rule says.
+- [x] The check is a pure function tested for every listed type, case
       variants, a `PATHEXT` with extra and missing entries, no
       extension, and Linux/macOS (never refused).
-- [ ] `cargo check --target x86_64-pc-windows-gnu` for the changed
+- [x] `cargo check --target x86_64-pc-windows-gnu` for the changed
       crates passes.
 - [ ] ⚠️ Andreas, on Windows: `user.open_with path=build.js` is refused;
       with an `[open_with.js]` rule naming his editor, it opens there.
@@ -53,3 +53,37 @@ so that opening `build.js` from a repository I cloned never runs it.
   (`commands/open_with.rs`).
 * **Depends on:** windows-opener (merged).
 * **Model:** opus.
+
+## As built
+
+* **Platform.** `codeless_platform::spawn::runs_as_program_on(os,
+  name, pathext)` is the pure check: on Windows only, the file name's
+  last extension as Windows sees the name (trailing dots and spaces
+  dropped, a `:stream` suffix ignored, so `build.js.` and
+  `build.js::$DATA` are `.js`; `.js` alone is `.js`), compared without
+  regard to case with `PATHEXT`'s entries (trimmed, dot optional, empty
+  ones ignored) and the fixed list `spawn::RUN_BY_OPEN`. It returns the
+  extension, lower case, or `None`; a name with no extension is `None`.
+  `spawn::runs_as_program(path)` applies it on this platform with this
+  process's `PATHEXT`. No `cfg` was needed: the OS is a parameter.
+* **The fixed list** is the story's, plus four more the shell's `open`
+  also runs: `.ws` (Windows Script Host), `.msp` (Windows Installer
+  patch), `.jar` (where Java is installed), `.settingcontent-ms` (a
+  known code-running shortcut type). A rule opens any of them.
+* **Core.** The `Opener` slot also holds the check (default
+  `runs_as_program`); `Opener::install_runs_as_program(fn)` replaces
+  it, so command tests decide as Windows does on any platform. With no
+  rule for the extension (looked up as before), a file the check
+  names fails with 1003 `open_with.executable`, the message "`.js`
+  files run as programs on Windows; add an `[open_with.js]` rule to
+  open them in a program of your choice", and `path` in the error's
+  data; no job is started. The check applies whatever the opener is.
+* **Tests.** The pure check in
+  `crates/codeless-platform/tests/spawn_opener.rs`; the command in
+  `crates/codeless-core/tests/open_with.rs` (refused with the shell's
+  open a recording fake that must stay uncalled; a `[open_with.js]`
+  rule runs; `Makefile` and `.md` open; off Windows `build.js` opens).
+* **Description.** `user.open_with`'s description names the refusal
+  and the error; `docs/commands.md` regenerated.
+* **Windows check.** `cargo check --target x86_64-pc-windows-gnu -p
+  codeless-platform -p codeless-core` passes.

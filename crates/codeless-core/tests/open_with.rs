@@ -16,6 +16,8 @@ use std::time::Duration;
 
 use codeless_core::config_files::{ConfigSpec, load};
 use codeless_core::{Handoff, Opener, Session};
+use codeless_platform::clipboard::Os;
+use codeless_platform::spawn::runs_as_program_on;
 use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -115,6 +117,22 @@ impl Drop for Config {
     }
 }
 
+/// Makes `session` decide as Windows does which files run as programs,
+/// with `PATHEXT` as Windows sets it out of the box.
+fn as_on_windows(session: &mut Session) {
+    session
+        .state_mut::<Opener>()
+        .expect("the opener slot")
+        .install_runs_as_program(|path| {
+            let name = path.file_name()?.to_string_lossy();
+            runs_as_program_on(
+                Os::Windows,
+                &name,
+                Some(".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC"),
+            )
+        });
+}
+
 /// Runs `user.open_with` with `params` and waits for its job's outcome.
 fn open_with(session: &mut Session, params: Value) -> Result<Value, codeless_core::command::Error> {
     let handle = session.dispatch("user.open_with", params)?;
@@ -191,6 +209,90 @@ fn two_rules_are_independent_and_a_changed_rule_leaves_the_other_s_invocation_al
         config.captured("other").unwrap(),
         ["--two".to_owned(), a_png]
     );
+}
+
+// The types Windows runs (P85).
+
+#[test]
+fn on_windows_a_program_type_with_no_rule_is_refused_and_nothing_opens() {
+    let config = Config::new("refused");
+    let mut session = config.session("");
+    let called = Arc::new(Mutex::new(Vec::new()));
+    let record = Arc::clone(&called);
+    session
+        .state_mut::<Opener>()
+        .expect("the opener slot")
+        .install_shell(move |path| {
+            record.lock().unwrap().push(path.to_path_buf());
+            Ok(())
+        });
+    as_on_windows(&mut session);
+    for (name, ext) in [
+        ("build.js", "js"),
+        ("SETUP.EXE", "exe"),
+        ("run.Ps1", "ps1"),
+        ("a.lnk", "lnk"),
+    ] {
+        let file = config.file(name);
+        let error = session
+            .dispatch("user.open_with", json!({"path": file}))
+            .unwrap_err();
+        assert_eq!(error.code(), 1003, "{error:?}");
+        assert_eq!(error.kind(), "open_with.executable");
+        assert_eq!(
+            error.message(),
+            format!(
+                "`.{ext}` files run as programs on Windows; add an `[open_with.{ext}]` \
+                 rule to open them in a program of your choice"
+            )
+        );
+    }
+    assert_eq!(*called.lock().unwrap(), Vec::<PathBuf>::new());
+    assert_eq!(config.captured("opener"), None);
+}
+
+#[test]
+fn on_windows_a_rule_for_a_program_type_opens_it_as_the_rule_says() {
+    let config = Config::new("ruled");
+    let stub = config.stub("editor", 0, "");
+    let mut session = config.session(&format!("[open_with.js]\nrun = \"{stub} --read\"\n"));
+    assert_eq!(session.config_issues(), []);
+    as_on_windows(&mut session);
+    for name in ["build.js", "SHOUT.JS"] {
+        let file = config.file(name);
+        let result = open_with(&mut session, json!({"path": file})).unwrap();
+        assert_eq!(
+            result,
+            json!({"exit": 0, "stdout": "", "stderr": "", "truncated": false})
+        );
+        assert_eq!(
+            config.captured("editor").unwrap(),
+            ["--read".to_owned(), file]
+        );
+        fs::remove_file(config.path("editor.args")).unwrap();
+    }
+    assert_eq!(config.captured("opener"), None);
+}
+
+#[test]
+fn on_windows_a_document_type_or_a_file_with_no_extension_opens_as_before() {
+    let config = Config::new("documents");
+    let mut session = config.session("");
+    as_on_windows(&mut session);
+    for name in ["Makefile", "notes.md"] {
+        let file = config.file(name);
+        open_with(&mut session, json!({"path": file})).unwrap();
+        assert_eq!(config.captured("opener").unwrap(), [file]);
+    }
+}
+
+#[test]
+fn off_windows_a_program_type_opens_as_before() {
+    let config = Config::new("unix");
+    let mut session = config.session("");
+    let file = config.file("build.js");
+    open_with(&mut session, json!({"path": file})).unwrap();
+    assert_eq!(config.captured("opener").unwrap(), [file]);
 }
 
 // The errors.
