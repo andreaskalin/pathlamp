@@ -496,6 +496,11 @@ fn a_failing_goto_leaves_exit_status_0() {
     // passes, and `nav.goto` fails.
     let file = scratch.write("blob.bin", "text");
     fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::File::open(&file).is_ok() {
+        // Running as a user the mode does not bind (root in CI's
+        // container): nothing to test.
+        return;
+    }
     let _server = Server::start(&scratch);
     let payload = json!({"tool_name": "Write", "tool_input": {"file_path": file.to_str().unwrap(), "content": "x"}});
     assert_exit_0(&scratch.run_real(&payload));
