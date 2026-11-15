@@ -67,6 +67,13 @@ Updated 2026-11-15.
 * **Tree search's file-size limit** (release 2 tree-search-file-size,
   from the 2026-11-15 security review): recommended, skip files over
   64 MiB, count them in the result, option `search.max_file_size`.
+* **code 3's questions 13-16** (`plan/code/milestone-3-external-indexes/notes.md`,
+  "Re-checked 2026-11-15", each with a default): 13, a name tier 1
+  lacks while codegraph runs (keep error 1001, `job` in its data;
+  blocks later-answers); 14, `DO_NOT_TRACK=1` for codegraph (yes;
+  blocks codegraph-provider); 15, no codegraph on Windows for now;
+  16, an unsorted `tags` file over 8 MiB gives no answer (blocks
+  tags-provider). provider-interface needs none of them.
 * **Small open choices**: vi/emacs keys for marks and bookmarks; the
   file finder offering several matches (backlog).
 * **Checks on his own setup**, when ext 3 and ext 4 start: Claude
