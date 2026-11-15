@@ -1274,6 +1274,30 @@ mod tests {
         assert!(!sniff_markdown(&text));
     }
 
+    /// A stream's kind is found once, on its first text; later text is
+    /// parsed as that kind. Plain text stays plain (no spans), and only
+    /// text with SGR is parsed as coloured.
+    #[test]
+    fn parse_as_text_is_coloured_only_when_the_text_has_sgr() {
+        let plain = parse_as(
+            DocumentKind::Text,
+            "-",
+            TextStore::from_bytes(b"a\nb\n"),
+            1000,
+        );
+        assert_eq!(plain.kind, DocumentKind::Text);
+        assert!(plain.blocks.iter().all(|b| b.spans.is_empty()));
+
+        let coloured = parse_as(
+            DocumentKind::Text,
+            "-",
+            TextStore::from_bytes(b"\x1b[31mred\x1b[0m\n"),
+            1000,
+        );
+        assert_eq!(coloured.kind, DocumentKind::Text);
+        assert!(coloured.blocks[0].spans.iter().any(|s| s.style.is_some()));
+    }
+
     fn definition(name: &str) -> crate::symbols::Definition {
         crate::symbols::Definition {
             name: name.to_owned(),
