@@ -1569,10 +1569,26 @@ The opener runs `async`, with its input closed and its output ignored.
 `xdg-open` returns at once, before the viewer has shown the file, and
 says so by its exit status when there is no application (3): a nonzero
 exit of the opener, as of a rule's program, is not an error of the
-command but shows in the status line as `user.open_with: exit <n>`. No
-file is refused for its kind: a markdown file with a rule for `md` goes
-to that program. A program that is not there is 1004
-(`user.program_missing`).
+command but shows in the status line as `user.open_with: exit <n>`. A
+markdown file with a rule for `md` goes to that program. A program that
+is not there is 1004 (`user.program_missing`).
+
+On Windows the shell's `open` runs a file whose type is a program or a
+script: `.exe`, `.bat`, `.cmd`, `.ps1`, `.js` and `.vbs` (Windows
+Script Host, with the reader's rights), `.hta`, `.msi`, `.jar`, `.lnk`,
+`.url`, `.reg` and others, and every type in `PATHEXT`. Such a file is
+opened only when an `[open_with.<ext>]` rule names its type; otherwise
+`user.open_with` fails with 1003 (`open_with.executable`) and starts
+nothing. The type is compared without regard to case, and is the one
+Windows sees (`build.js.` is a `.js` file). To read `build.js` in an
+editor, add a rule:
+
+```toml
+[open_with.js]
+run = "notepad"
+```
+
+On Linux and macOS no file is refused for its type.
 
 A declaration `[commands.open_with]` replaces the command altogether
 ([User commands](#user-commands)).
