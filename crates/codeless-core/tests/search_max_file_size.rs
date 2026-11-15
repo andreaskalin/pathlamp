@@ -187,8 +187,9 @@ fn a_pattern_that_matches_a_newline_finds_its_match_across_lines() {
 #[test]
 fn both_notices_end_a_capped_search_that_skipped_files() {
     let tree = Tree::new();
-    fs::write(tree.0.join("a.rs"), "needle\nneedle\nneedle\n").unwrap();
-    tree.file("big.rs", MIB + MIB / 2);
+    // The big file comes first in walk order, so it is met before the cap.
+    tree.file("a.rs", MIB + MIB / 2);
+    fs::write(tree.0.join("b.rs"), "needle\nneedle\nneedle\n").unwrap();
     let mut session = Session::new();
     set(&mut session, MIB as u64);
     call(

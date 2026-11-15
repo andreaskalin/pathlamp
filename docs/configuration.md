@@ -1113,6 +1113,24 @@ search.result_cap = 20000
 The cap is read when a search starts; a search already running keeps
 its own.
 
+A file is matched line by line, so the memory a search holds does not
+grow with the size of a file; only a pattern that can match a newline
+(a literal line break, `\s`, `[^a]`, `(?s).`) reads a file whole. To
+keep a search quick, a file larger than `search.max_file_size` (bytes,
+default 8 MiB; `0` for no limit) is not opened. The result counts these
+files as `skipped_large`, and the results document ends with a line
+such as `3 files over 8 MiB not searched`:
+
+```toml
+search.max_file_size = 33554432
+```
+
+Like the cap, the limit is read when a search starts. A file is
+counted when its size, from the file system, is above the limit,
+before anything of it is read. One difference from matching a whole
+text: a match across a lone CR (an old Mac line break) is not found by
+a pattern that cannot match a line feed.
+
 ## Previews
 
 `dir.preview` shows the start of the entry under the cursor of a

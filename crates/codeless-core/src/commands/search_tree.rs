@@ -123,6 +123,9 @@ struct Searched {
     /// More lines match than `search.result_cap`: the search stopped at
     /// the first beyond it, and `matches` is the cap.
     capped: bool,
+    /// How many files were over `search.max_file_size` and not
+    /// searched.
+    skipped_large: usize,
 }
 
 /// A matching line, as `search.progressed` reports it.
@@ -157,6 +160,8 @@ struct Growth {
     job: Option<u64>,
     /// The search's `search.result_cap`.
     cap: usize,
+    /// The search's `search.max_file_size`.
+    max_file_size: u64,
     /// What the paths of the batches are relative to.
     base: PathBuf,
     /// The lines of the document, without the notice.
@@ -165,18 +170,22 @@ struct Growth {
     file: Option<String>,
     /// The search finished `capped`.
     capped: bool,
+    /// How many files the search did not read for their size.
+    skipped_large: usize,
 }
 
 impl Growth {
-    fn new(base: PathBuf, cap: usize) -> Self {
+    fn new(base: PathBuf, cap: usize, max_file_size: u64) -> Self {
         Growth {
             queue: Queue::default(),
             job: None,
             cap,
+            max_file_size,
             base,
             entries: Vec::new(),
             file: None,
             capped: false,
+            skipped_large: 0,
         }
     }
 
@@ -208,21 +217,40 @@ impl Growth {
         }
     }
 
-    /// The document of what has been taken, with the notice last when
-    /// the cap was reached.
+    /// The document of what has been taken, with the notices last: when
+    /// the cap was reached, and when files were over the size limit.
     fn document(&mut self) -> codeless_model::Document {
+        let kept = self.entries.len();
         if self.capped {
             self.entries.push(Entry {
                 text: format!("not listed: more than {} matches", self.cap),
                 target: None,
             });
         }
-        let document = results_document(DOCUMENT.to_owned(), &self.entries);
-        if self.capped {
-            self.entries.pop();
+        if self.skipped_large > 0 {
+            self.entries.push(Entry {
+                text: skipped_notice(self.skipped_large, self.max_file_size),
+                target: None,
+            });
         }
+        let document = results_document(DOCUMENT.to_owned(), &self.entries);
+        self.entries.truncate(kept);
         document
     }
+}
+
+/// The notice line for `count` files over `limit` bytes: `3 files over
+/// 8 MiB not searched`; a limit that is no whole number of MiB is given
+/// in bytes.
+fn skipped_notice(count: usize, limit: u64) -> String {
+    const MIB: u64 = 1 << 20;
+    let files = if count == 1 { "file" } else { "files" };
+    let limit = if limit.is_multiple_of(MIB) {
+        format!("{} MiB", limit / MIB)
+    } else {
+        format!("{limit} bytes")
+    };
+    format!("{count} {files} over {limit} not searched")
 }
 
 /// The growth of the document of the last search, if there has been one.
@@ -254,9 +282,15 @@ pub(crate) fn grow(registry: &mut Registry) {
     let mut changed = !queued.is_empty();
     if let Some(status) = finished {
         growth.job = None;
-        if status.result.is_some_and(|result| result["capped"] == true) {
-            growth.capped = true;
-            changed = true;
+        if let Some(result) = &status.result {
+            let skipped = result["skipped_large"]
+                .as_u64()
+                .map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
+            if result["capped"] == true || skipped > 0 {
+                growth.capped = result["capped"] == true;
+                growth.skipped_large = skipped;
+                changed = true;
+            }
         }
     }
     let document = changed.then(|| growth.document());
@@ -461,7 +495,13 @@ enum Files {
 
 /// Searches `files` with `matcher` on the worker, up to `cap` matching
 /// lines.
-fn walk(worker: &Worker, files: &Files, base: &Path, matcher: &Matcher, cap: usize) -> Searched {
+fn walk(
+    worker: &Worker,
+    files: &Files,
+    base: &Path,
+    matcher: &Matcher,
+    limits: tree::Limits,
+) -> Searched {
     let progress = RefCell::new(Progress::new(
         |progress| worker.progress(progress),
         Instant::now,
@@ -480,19 +520,15 @@ fn walk(worker: &Worker, files: &Files, base: &Path, matcher: &Matcher, cap: usi
             *options,
             types.as_ref(),
             matcher,
-            tree::Limits::new(cap, 0),
+            limits,
             keep_going,
             |path, lines| progress.borrow_mut().file(relative(base, path), &lines),
         ),
-        Files::List(paths) => tree::search_list(
-            paths,
-            matcher,
-            tree::Limits::new(cap, 0),
-            keep_going,
-            |path, lines| {
+        Files::List(paths) => {
+            tree::search_list(paths, matcher, limits, keep_going, |path, lines| {
                 progress.borrow_mut().file(relative(base, path), &lines);
-            },
-        ),
+            })
+        }
     };
     let mut progress = progress.into_inner();
     progress.report();
@@ -502,6 +538,7 @@ fn walk(worker: &Worker, files: &Files, base: &Path, matcher: &Matcher, cap: usi
         matches: progress.matches,
         searched: searched.files,
         capped: searched.capped,
+        skipped_large: searched.skipped_large,
     }
 }
 
@@ -617,13 +654,19 @@ fn start(context: &mut Context<'_, Open>, p: TreeParams) -> Result<Handle, Error
         .map_or(codeless_config::DEFAULT_RESULT_CAP as usize, |config| {
             config.result_cap()
         });
-    let growth = Growth::new(base.clone(), cap);
+    let max_file_size = context
+        .other_state::<ConfigLoad>()
+        .map_or(codeless_config::DEFAULT_MAX_FILE_SIZE, |config| {
+            config.max_file_size()
+        });
+    let growth = Growth::new(base.clone(), cap, max_file_size);
+    let limits = tree::Limits::new(cap, max_file_size);
     let queue = Arc::clone(&growth.queue);
     let handle = jobs(context).spawn_collecting(
         "search.tree",
         Box::new(move |worker: &Worker| {
             Ok(
-                serde_json::to_value(walk(worker, &files, &base, &matcher, cap))
+                serde_json::to_value(walk(worker, &files, &base, &matcher, limits))
                     .expect("a result serialises"),
             )
         }),
@@ -716,7 +759,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              order, each its `path` and how many lines `matches`, the \
              number of matching lines `matches`, how many files were \
              `searched`, and whether the search was `capped`, when \
-             `matches` is the cap. Paths are relative to the project root of `path`. \
+             `matches` is the cap, and how many files were over \
+             `search.max_file_size` (default 8 MiB, `0` for no limit) and \
+             not searched, `skipped_large`, which a last line of the \
+             results document names (`3 files over 8 MiB not searched`). \
+             Each file is matched line by line; a pattern that can match a \
+             newline reads the file whole. Paths are relative to the project root of `path`. \
              No match is a result with no files, not an error. A pattern \
              that does not compile is -32602 `search.invalid_pattern` and \
              starts nothing; a `path` that does not exist is 1001 \
