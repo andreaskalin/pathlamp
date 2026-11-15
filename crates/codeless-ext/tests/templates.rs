@@ -17,7 +17,11 @@ fn fill() -> Fill {
 fn the_shipped_refactor_template_fills_selection_path_and_line() {
     let templates = Templates::shipped();
     let out = render(templates.get("refactor").unwrap(), &fill());
-    assert!(out.text.contains("fn main() {\u{1b}[31m\t}"), "{:?}", out.text);
+    assert!(
+        out.text.contains("fn main() {\u{1b}[31m\t}"),
+        "{:?}",
+        out.text
+    );
     assert!(out.text.contains("src/main.rs"));
     assert!(out.text.contains("42"));
     assert!(!out.text.contains("{selection}"));
@@ -70,7 +74,10 @@ fn values_are_passed_through_unsanitised() {
         ..fill()
     };
     let out = render("{selection}\n{path}", &f);
-    assert_eq!(out.text, "a\u{1b}]52;c;x\u{7}b\r\n\u{0}\ndir/\u{1b}[2Jname\n");
+    assert_eq!(
+        out.text,
+        "a\u{1b}]52;c;x\u{7}b\r\n\u{0}\ndir/\u{1b}[2Jname\n"
+    );
 }
 
 #[test]
