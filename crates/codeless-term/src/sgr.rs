@@ -55,17 +55,24 @@ fn push_run(out: &mut String, text: &str, style: &Style, uri: Option<&str>, caps
     if !parameters.is_empty() {
         out.push_str(&format!("\x1b[{}m", parameters.join(";")));
     }
+    let text = printable_run(text, degraded.decoration);
+    out.push_str(&hyperlink::enclose(&text, uri, caps));
+    if !parameters.is_empty() {
+        out.push_str("\x1b[0m");
+    }
+}
+
+/// `text` as it is written to the terminal: every control character
+/// is replaced by U+FFFD, the last sanitising step, and the tilde
+/// decoration is added. Both renderers print runs through it.
+pub(crate) fn printable_run(text: &str, decoration: Decoration) -> String {
     let text: String = text
         .chars()
         .map(|c| if c.is_control() { '\u{fffd}' } else { c })
         .collect();
-    let text = match degraded.decoration {
+    match decoration {
         Decoration::None => text,
         Decoration::Tilde => format!("~{text}~"),
-    };
-    out.push_str(&hyperlink::enclose(&text, uri, caps));
-    if !parameters.is_empty() {
-        out.push_str("\x1b[0m");
     }
 }
 

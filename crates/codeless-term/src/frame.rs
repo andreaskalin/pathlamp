@@ -41,7 +41,7 @@ use crossterm::queue;
 use crossterm::style::{Attribute, Print, SetAttribute};
 use crossterm::terminal::{BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate};
 
-use crate::{Caps, Decoration, degrade, hyperlink, lifecycle, query, sgr};
+use crate::{Caps, degrade, hyperlink, lifecycle, query, sgr};
 
 /// A frame being drawn; see the module documentation.
 pub struct Frame<'w> {
@@ -98,14 +98,7 @@ impl Frame<'_> {
         let degraded = degrade(style, self.caps);
         queue!(&mut self.out, MoveTo(x, y), SetAttribute(Attribute::Reset))?;
         set_style(&mut *self.out, &degraded.style)?;
-        let text: String = text
-            .chars()
-            .map(|c| if c.is_control() { '\u{fffd}' } else { c })
-            .collect();
-        let text = match degraded.decoration {
-            Decoration::None => text,
-            Decoration::Tilde => format!("~{text}~"),
-        };
+        let text = sgr::printable_run(text, degraded.decoration);
         queue!(
             &mut self.out,
             Print(hyperlink::enclose(&text, uri, self.caps))
