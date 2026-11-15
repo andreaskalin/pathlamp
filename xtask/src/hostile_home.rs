@@ -9,6 +9,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, Once};
+use std::time::{Duration, SystemTime};
 
 /// The fixture directory of the workspace this xtask was built from: the
 /// scratch workspaces the xtask tests run it on do not have one.
@@ -46,6 +48,54 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+const PREFIX: &str = "codeless-hostile-home-";
+
+/// How old a directory must be before the sweep removes it. No run lasts
+/// a day, so an older one is never another process's, still running.
+const STALE: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// The directories this process made, for [`finish`].
+static MADE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// Removes the directories in `base` named `codeless-hostile-home-` and
+/// then digits and dashes that were last modified more than a day before
+/// `now`. Only real directories go (never a symlink); errors are ignored,
+/// since another process may sweep the same one.
+fn sweep(base: &Path, now: SystemTime) {
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(rest) = name.to_str().and_then(|n| n.strip_prefix(PREFIX)) else {
+            continue;
+        };
+        if rest.is_empty() || !rest.chars().all(|c| c.is_ascii_digit() || c == '-') {
+            continue;
+        }
+        let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
+            continue;
+        };
+        let stale = meta
+            .modified()
+            .ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age > STALE);
+        if meta.is_dir() && stale {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Removes the hostile homes this process made. Called when the run
+/// they were made for has finished.
+pub fn finish() {
+    let made = std::mem::take(&mut *MADE.lock().unwrap_or_else(|e| e.into_inner()));
+    for dir in made {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
 /// Runs `command` in the hostile home. The
 /// scratch directories are made fresh for each call.
 pub fn apply(command: &mut Command) {
@@ -63,6 +113,8 @@ pub fn apply(command: &mut Command) {
     {
         command.env("XDG_DATA_HOME", Path::new(&real).join(".local/share"));
     }
+    static SWEPT: Once = Once::new();
+    SWEPT.call_once(|| sweep(&std::env::temp_dir(), SystemTime::now()));
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let scratch = std::env::temp_dir().join(format!(
         "codeless-hostile-home-{}-{}",
@@ -77,12 +129,19 @@ pub fn apply(command: &mut Command) {
         }
         command.env(name, path);
     }
+    // Recorded once it is whole, so that a `finish` on another thread
+    // never removes it half-made, to see it filled again afterwards.
+    MADE.lock().unwrap_or_else(|e| e.into_inner()).push(scratch);
     command.env_remove("CODELESS_CONFIG").env_remove("CODELESS");
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `finish` removes every home of the process, so the tests that
+    /// make one take turns.
+    static TURN: Mutex<()> = Mutex::new(());
 
     #[test]
     fn the_hostile_configuration_declares_a_command_a_key_profile_and_options() {
@@ -94,6 +153,7 @@ mod tests {
 
     #[test]
     fn the_command_gets_home_and_the_xdg_directories_and_no_codeless_variables() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let mut command = Command::new("true");
         apply(&mut command);
         let set = |name: &str| {
@@ -112,5 +172,60 @@ mod tests {
         }
         assert_eq!(set("CODELESS_CONFIG"), Some(None));
         assert_eq!(set("CODELESS"), Some(None));
+        finish();
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "codeless-xtask-sweep-{}-{name}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn make(base: &Path, name: &str, age: Duration) -> PathBuf {
+        let dir = base.join(name);
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        std::fs::File::open(&dir)
+            .unwrap()
+            .set_modified(SystemTime::now() - age)
+            .unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_hostile_home_older_than_a_day_is_swept_and_a_fresh_one_is_not() {
+        let base = scratch("old-fresh");
+        let day = Duration::from_secs(24 * 60 * 60);
+        let old = make(&base, "codeless-hostile-home-111-0", day * 2);
+        let fresh = make(
+            &base,
+            "codeless-hostile-home-222-0",
+            Duration::from_secs(60),
+        );
+        let other = make(&base, "codeless-hostile-homes-333", day * 2);
+        sweep(&base, SystemTime::now());
+        assert!(!old.exists());
+        assert!(fresh.exists());
+        assert!(other.exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn finish_removes_the_homes_this_process_made() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let mut command = Command::new("true");
+        apply(&mut command);
+        let home = command
+            .get_envs()
+            .find(|(n, _)| *n == "XDG_STATE_HOME")
+            .and_then(|(_, v)| v.map(PathBuf::from))
+            .unwrap();
+        let scratch = home.parent().unwrap().to_path_buf();
+        assert!(scratch.exists());
+        finish();
+        assert!(!scratch.exists());
     }
 }

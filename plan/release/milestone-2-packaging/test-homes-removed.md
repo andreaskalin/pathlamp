@@ -35,3 +35,18 @@ so that the temp directory does not fill with thousands of them.
 * **Crates:** codeless (`tests/common/mod.rs`), xtask
   (`hostile_home.rs`).
 * `cargo xtask red --allow-none` unless a test can be red first.
+
+## As built
+
+* `crates/codeless/tests/common/mod.rs`: `sweep(base, prefix, now)` (std
+  only) removes real directories named `<prefix><digits and dashes>` last
+  modified more than a day before `now`; symlinks, files and other names
+  stay. The first `fresh_home()` in a process calls it once (`Once`) on
+  the temp directory. Tested in `tests/test_homes_sweep.rs` (set
+  modification times via `File::set_modified`), not in `common`, which
+  every test binary includes.
+* `xtask/src/hostile_home.rs`: the same sweep for `codeless-hostile-home-`
+  (once per xtask process, on the first `apply`), and `finish()`, which
+  removes the homes the process made. `main` calls `finish()` after every
+  task (`ci`, `stress` and the rest) and after `red`.
+* Not run: `cargo xtask ci`, left to the orchestrator.
