@@ -88,6 +88,43 @@ loop's latest edit.
 * **Points:** 3, unchanged.
 * **Model:** sonnet.
 
+## Adjusted (2026-11-15)
+
+Re-checked against the code, and against codegraph 1.6.2. The
+2026-10-28 section holds except:
+
+* **Stale.**
+  * "`status --json` has no index time": 1.6.2's has `lastIndexed`
+    (`"2026-11-15T08:06:18.012Z"`, UTC), beside `pendingChanges` and
+    `index.state`, `index.pendingRefs`, `index.reindexRecommended`.
+    So the refinement's first choice is back for a hint with no time
+    of its own, which is every `callers` and `callees` entry (they
+    carry no `updatedAt`): `codegraph status --json <root>` (the path
+    is positional there, there is no `--path`) runs in the same job
+    after such an answer, and `lastIndexed` is its hints'
+    `indexed_at`. It is read by a small pure function in
+    `codegraph.rs`; the workspace has no date crate and gets none.
+  * "The database file's modification time is the fallback": dropped.
+    The database is in write-ahead mode and codegraph's daemon
+    touches the files between scans (today the database file was 86 s
+    newer than `lastIndexed`). When `status` gives no time the hint
+    has no `indexed_at` and the candidate no `stale` field: unknown is
+    not said to be stale.
+  * A node's `updatedAt` is when the scan wrote it, not when its file
+    changed; used as it is.
+  * `locate` is in `commands/providers/mod.rs`.
+* **Files touched now:** `crates/codeless-model/src/lib.rs`;
+  `crates/codeless-index/src/provider.rs`, `tags.rs`, `codegraph.rs`
+  (`indexed_at`; `parse_status` and the date), `tests/tags.rs`,
+  `tests/codegraph.rs`; `crates/codeless-core/src/commands/sym.rs`
+  (`entries`), `commands/providers/mod.rs` (`locate`),
+  `providers/codegraph.rs` (the `status` run), `tests/sym_stale.rs`
+  (new); `crates/codeless/tests/sym_definition.rs`;
+  `docs/configuration.md`. `docs/architecture.md` and the rows are
+  the orchestrator's (question 4).
+* **Criteria:** the third is corrected.
+* **Split roles:** none. **Points:** 3. **Model:** sonnet.
+
 ## Acceptance criteria
 
 - [ ] A fixture `tags` file older than a fixture source file it
@@ -100,9 +137,10 @@ loop's latest edit.
 - [ ] A `.codegraph/` fixture with a stub whose `query --json` nodes
       carry an `updatedAt` earlier than the source file's modification
       time produces `stale: true` on the `sym.definition` candidates
-      drawn from that provider (and on `sym.callers` entries, if
-      question 1 gives the subcommand); a node without `updatedAt`
-      uses the database file's modification time.
+      drawn from that provider; a `sym.callers` entry, which has no
+      `updatedAt`, is stale by the stub's `status --json`
+      `lastIndexed`, and has no `stale` field when the stub's
+      `status` fails.
 - [ ] A stale tier 2 result still replaces a fresh tier 1 result for
       the same name: the merge ignores `stale` (a regression test on
       provider-interface's rule).

@@ -114,7 +114,7 @@ Later tracks add four crates without changing the ones above:
 |---|---|---|
 | `codeless-index` | The symbol index and its cache; the symbol source interface (the scope tier through `codeless-highlight`; tree-sitter grammars and queries behind the cargo feature `tree-sitter`); ranking; the provider interface; readers for external indexes | model, text, fs, highlight |
 | `codeless-lsp` | The language server client, as one more symbol provider | index |
-| `codeless-git` | Running `git` and parsing its output into `blame` and `diff` documents | model, text |
+| `codeless-git` | Parsing git's output into `blame` and `diff` documents, and the argument list of each git call as data. Pure: it starts no program; `codeless-core` runs git through `codeless-platform`'s spawn (P82) | model, text |
 | `codeless-web` | The web client: a separate program that talks to a session over the socket | rpc |
 
 `codeless-core` gains a dependency on index, lsp and git. It never
@@ -139,7 +139,7 @@ Rules:
   hands to the other. Domain crates exchange plain data: paths, text,
   ranges.
 - **Pure crates do no I/O**: text, model, markdown, source, highlight,
-  theme, layout, keymap. They take data and return data.
+  theme, layout, keymap, git. They take data and return data.
 - **Only `codeless-term` writes escape sequences.**
 - **Only `codeless-platform` contains `cfg(unix)` / `cfg(windows)`.**
   It is a separate crate so that `codeless ctl`, which needs the IPC

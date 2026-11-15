@@ -225,3 +225,134 @@ Each story carries its own section. What applies to the milestone:
   5 and blame-view 5 unchanged. Models: haiku for git-crate, sonnet
   for blame-parser and blame-view, opus for commit-show (the
   subprocess pattern and its safety).
+
+## Re-checked 2026-11-15 (against the code, before the first dispatch)
+
+Each story file has an "Adjusted (2026-11-15)" block. The 2026-10-28
+adjustment and the decisions of 2026-10-31 (P82) stand; this section
+holds only what changed since.
+
+* **What changed under the milestone.** Ext 1 and ext 2 are merged:
+  `codeless_platform::spawn::run`, `resolve`, `wait_timeout` and
+  `kill_group` exist, the capture limit is a field of `RunSpec`
+  (`limit`), and a job can have a follow-up that runs with the
+  registry (`Jobs::after`). `doc.opened` is published for every
+  document that enters the open set and hooks run on it; visited
+  files are kept; the editor and `user.open_with` take the current
+  document's file. Layout wraps long `line` blocks hard. The tests run
+  in a hostile home under `cargo xtask ci`, `red` and `stress`.
+* **Three things the 2026-10-28 adjustment had wrong.**
+  1. *"`when_done` puts the document into the session."* A
+     `when_done` hook gets no registry. The follow-up of `Jobs::after`
+     does; commit-show builds the one runner (`commands/git.rs`) that
+     both commands use.
+  2. *"The blame document's shape is visible today."* Layout
+     (`codeless-layout/src/fallback.rs::line_spans`) draws every span
+     of such a line in the class `text` and shows only the spans'
+     text. The shape Andreas chose (question 3) stays; it costs one
+     change in layout, in blame-view, and the spans must cover the
+     whole line, in blame-parser.
+  3. *"`codeless render` of the document."* `codeless render` opens
+     files only. The criteria now use `codeless_layout::render_plain`
+     on the session's document, the tokens the highlighting job
+     publishes, and `view.render` on the virtual client.
+* **A `text` document that is not a file.** `git.show`'s document
+  (kind `text`, path `git:show:<id>`, question 6) is taken for a file
+  on disk by `Open::insert` (so `doc.opened` and the reader's hooks),
+  `Open::note_visit` (the visited list), `user_context::is_file` and
+  everything behind `watch::has_file`. commit-show makes them one
+  question with one answer. No contract changes; the alternative, a
+  document kind of its own for a commit, would be one and is not
+  proposed.
+* **Contract edits for the orchestrator, before git-crate is
+  dispatched** (P82 says the orchestrator makes them when the
+  milestone starts):
+  * `docs/architecture.md`, the crate table: the `codeless-git` row
+    becomes `| codeless-git | Parsing git's output into blame and
+    diff documents, and the argument list of each git call as data.
+    Pure: it starts no program; codeless-core runs git through
+    codeless-platform's spawn (P82) | model, text |`, each crate name
+    and document kind in backticks as in the other rows. "May depend
+    on" is unchanged. `codeless-core` already may depend on git (the
+    sentence under the table) and on platform.
+  * The same file's rule "Pure crates do no I/O: text, model,
+    markdown, source, highlight, theme, layout, keymap" gains `git`,
+    and so does the same rule in `CLAUDE.md`.
+  * `docs/command-signatures.md`: `git.blame` gives "a job; its
+    result the info of the `blame` document, as `doc.open` gives it",
+    and `git.show` "a job; its result the info of the `text` document
+    and `parents`" (with `truncated` if question 8 is taken).
+    `git.status` and `git.diff` are git 2's.
+  * When blame-parser merges: `blame` leaves "Later" in the document
+    kinds line of `docs/architecture.md`. When blame-view merges: the
+    `blame.*` classes in the class vocabulary.
+* **Dispatch order** (at most two building worktrees on this
+  machine):
+  1. **git-crate** alone (haiku, 1 pt). It now also creates the four
+     empty modules of `codeless-git`, so that wave 2 does not edit
+     `lib.rs` twice. Files: `Cargo.toml`, `Cargo.lock`,
+     `crates/codeless-git/` (all of it), `crates/codeless-core/Cargo.toml`,
+     `commands/mod.rs`, `commands/git.rs`.
+  2. **blame-parser** (sonnet, 5 pts, one agent) and **commit-show**
+     (opus, 5 pts, split roles) in parallel. blame-parser:
+     `codeless-git/src/blame.rs`, `date.rs`, the crate's tests,
+     `codeless-model/src/lib.rs`. commit-show: `codeless-git/src/call.rs`,
+     `show.rs`; core's `commands/git.rs`, `git_show.rs`, `mod.rs`,
+     `open.rs`, `user_context.rs`, `watch.rs`; `tests/git_support/`,
+     `tests/git_show.rs`; `crates/codeless/tests/git_show.rs`. The
+     only file both change is the generated `docs/commands.md`: after
+     the second merge, run `cargo xtask docs` instead of merging it by
+     hand.
+  3. **blame-view** (6 pts, split roles: opus writes the tests, sonnet
+     implements), after both have merged; it uses blame-parser's
+     builder and commit-show's runner and fixture helper. Files: see
+     the story; it touches `open.rs` and `watch.rs` again, which is
+     why it is not started beside commit-show.
+* **Split roles:** commit-show and blame-view, as before; blame-view
+  now on two triggers (git's output is drawn, and layout is edited).
+  No story touches the main loop: git runs on a job's worker thread,
+  and the follow-up is the session's existing mechanism.
+* **Points 15 → 17:** commit-show 4 → 5, blame-view 5 → 6. No story
+  is over 8; nothing is split. The totals in the milestone file, the
+  track README and `plan/README.md` are the orchestrator's to change.
+* **New questions for Andreas** (after question 6; recommended
+  defaults in brackets):
+  7. **Git runs programs a repository's own configuration names.** A
+     `.git/config` is not the reader's when the directory came from an
+     archive or another person: it can name an external diff, a
+     `textconv` driver, a signature program, a file-system monitor and
+     content filters, and git runs them. Git's own guard
+     (`safe.directory`) only refuses a repository owned by another
+     user. Recommended [yes]: in this milestone git runs only when the
+     reader asks for it (`git.blame`, `git.show`), never on opening a
+     file, which is the trust of typing `git blame` oneself; the calls
+     switch off what a flag can (`--no-ext-diff`, `--no-textconv`,
+     `--no-show-signature`, `-c core.fsmonitor=false`, no pager); what
+     is left (a `filter` driver, which blame of a file with
+     uncommitted changes runs) is said in the "Git" section of
+     `docs/configuration.md`. The alternative, blaming committed
+     content only (`git blame HEAD`), runs no filter and loses the
+     `Not Committed Yet` lines. Blocks commit-show (the runner's
+     arguments) and blame-view (the call, the documentation). git 2's
+     change marks in the ordinary file view would run git without
+     being asked: that is for git 2's adjustment to settle, not here.
+  8. **A limit on what is read from git.** The 2026-10-28 note says
+     "no cap" for git; a commit that adds a large generated file has a
+     diff of the same size, held in memory twice. Recommended [yes]:
+     64 MiB a stream, the size proposed for tree search's files
+     (release 2, tree-search-file-size); a `git.show` over it shows
+     what was read and its result says `truncated: true`; a
+     `git.blame` over it (not reachable with real files: the
+     incremental output is a few hundred bytes a commit) fails with
+     1003 `git.too_large`. Touches the signatures table (`truncated`).
+     Blocks commit-show.
+  Neither stops git-crate or blame-parser.
+* **⚠️ Human dependencies:** none in this milestone. The milestone
+  header has no ⚠️, and the checks on real tools that P82 left open
+  belong to ext 3 and ext 4.
+* **Known and not this milestone's.** `spawn::resolve("git", …)` looks
+  for a file named `git`, so on Windows, where it is `git.exe`, both
+  commands answer 1004 `git.unavailable` until term 5's Windows
+  stories teach `resolve` the executable extensions. The tests need
+  the `git` program (2.24 or later for `--end-of-options`); the flags
+  above were tried against git 2.43.

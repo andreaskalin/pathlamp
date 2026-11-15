@@ -62,10 +62,10 @@ Adjustment reports, review findings and milestone-end results are in
 ## Stories
 
 * [ ] [Symbol providers](milestone-3-external-indexes/provider-interface.md) — 5 pts
-* [ ] [Answers that arrive later](milestone-3-external-indexes/later-answers.md) — 3 pts
+* [ ] [Answers that arrive later](milestone-3-external-indexes/later-answers.md) — 5 pts (3 before 2026-11-15)
 * [ ] [Reading tags files](milestone-3-external-indexes/tags-provider.md) — 4 pts
-* [ ] [Using codegraph](milestone-3-external-indexes/codegraph-provider.md) — 5 pts
-* [ ] [Callers and callees](milestone-3-external-indexes/call-hierarchy.md) — 4 pts
+* [ ] [Using codegraph](milestone-3-external-indexes/codegraph-provider.md) — 4 pts (5 before 2026-11-15)
+* [ ] [Callers and callees](milestone-3-external-indexes/call-hierarchy.md) — 5 pts (4 before 2026-11-15)
 * [ ] [Stale indexes](milestone-3-external-indexes/staleness.md) — 3 pts
 
-Total: 24 pts
+Total: 26 pts (24 before the re-check of 2026-11-15)

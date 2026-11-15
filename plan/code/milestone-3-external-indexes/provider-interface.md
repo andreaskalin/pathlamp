@@ -115,6 +115,50 @@ which source actually answered.
   hints, `locate`, `source` and the per-root slot came in.
 * **Model:** opus.
 
+## Adjusted (2026-11-15)
+
+Re-checked against the code after code 5 and phase 4. The 2026-10-28
+section holds except:
+
+* **Stale.**
+  * "Depends on code 5 tree-sitter-symbols" is met. The source name
+    per candidate exists: `SourceName` (`scopes`, `tree-sitter`,
+    `as_str`; `crates/codeless-index/src/sources.rs`),
+    `FileEntry.source` for an indexed file, and
+    `symbol_source(document, &sources)`
+    (`crates/codeless-core/src/highlight.rs`) for an open document.
+    `symbols_named` returns bare `Symbol`s, so it has to hand back
+    the source name of each candidate's file as well. A tier 2
+    provider's name is its `name()`; `SourceName` gets no new
+    variant (it is the chooser's and the cache's, version 2).
+  * `SearchResult`, `DefinitionResult` and `ReferencesResult` still
+    have no `source`; only `sym.outline` and `sym.rules` name one.
+  * `commands/providers.rs` becomes a directory,
+    `commands/providers/mod.rs` (the slot, the lookup per root,
+    `locate`), so that tags-provider and codegraph-provider each add
+    one file and one line and can be built side by side.
+  * A test registers a double as `Session::set_symbol_source`
+    (`session.rs`) sets a source: a public
+    `Session::add_symbol_provider(Arc<dyn Provider>)`. The tui's and
+    the binary's tests of later stories need it too, so it is not a
+    `Register` trick.
+  * What a hint says is not trusted: its name reaches a result only
+    after `locate` found it on the line of the file, and a results
+    line only through `flat`, as tier 1's names do (new criterion).
+* **Files touched now:** `crates/codeless-index/src/lib.rs`,
+  `provider.rs` (new), `tests/provider.rs` (new);
+  `crates/codeless-core/src/commands/sym.rs`,
+  `commands/providers/mod.rs` (new), `commands/mod.rs`, `session.rs`,
+  `tests/sym_providers.rs` (new), `tests/sym_definition.rs`,
+  `tests/sym_references.rs`; `crates/codeless/tests/sym_definition.rs`
+  and `sym_references.rs` where they compare a whole result. The
+  rows of `docs/command-signatures.md` are the orchestrator's.
+* **Criteria:** one added (the last).
+* **Split roles:** none. The new criterion is at the edge of
+  sanitising without editing it: the orchestrator reads its red
+  test before the implementation is merged.
+* **Points:** 5. **Model:** opus.
+
 ## Acceptance criteria
 
 - [ ] A test double provider at tier 2, with candidates differing
@@ -138,6 +182,10 @@ which source actually answered.
       highest tier with a non-empty answer, its candidates are the
       union of that tier's answers without duplicates, and an empty
       answer at any tier changes nothing.
+- [ ] A double whose hint carries an escape sequence or a bidi
+      control in its name or its path adds no candidate and no
+      results line with those bytes: the name is not on the line, or
+      it is returned as `flat` makes it.
 
 ## Execution notes
 

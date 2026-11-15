@@ -82,6 +82,61 @@ and still get its answer in the same list without asking twice.
 * **Points:** 3.
 * **Model:** opus.
 
+## Adjusted (2026-11-15)
+
+Re-checked against the code after ext 1 (job follow-ups) and code 5.
+The 2026-10-28 section holds except:
+
+* **Stale.**
+  * "Its completion hook (`Jobs::when_done`) merges and publishes":
+    a `Done` hook gets no registry and cannot change the job's
+    result. Since ext 1 there is `Jobs::after(number, FollowUp)`
+    (`crates/codeless-core/src/jobs/mod.rs`): the follow-up runs on
+    the main thread with the registry and the worker's result, and
+    what it returns is the result the job finishes with; it is
+    dropped for a cancelled job and not run for a failed one. So:
+    the worker returns the provider's hints, the follow-up merges,
+    locates, builds the command's result, publishes `sym.upgraded`
+    and returns that result. `job.wait` and `--wait` (`handle_job`
+    in `crates/codeless/src/ctl.rs` and `main.rs`) need no change.
+  * The follow-up needs the command's answer without the jump:
+    `definition_of` and `references` in `commands/sym.rs` are split
+    into computing the result and applying it (the jump, the
+    results document made current). No behaviour changes.
+  * The re-ask must not start a second program. The slot keeps the
+    finished answer of the last tier 2 job per root; the same query
+    asked again takes it, once, and starts nothing; any other query
+    for the root drops it.
+  * A provider that fails ends its job `done`, not `error`: the tui
+    shows a failed job's message
+    (`crates/codeless-tui/src/indexing.rs`), and the story wants no
+    error to the reader. The job's result is the answer as it
+    stands with `failed: "<reason>"` beside it.
+  * Two jobs can run for one answer: `sym.index` (the first call
+    for a root) and the tier 2 job. The result's `job` names the
+    tier 2 job; `complete` is false while either runs; the tui
+    asks again after each. `awaited_job` (`indexing.rs`) finds the
+    index job from `job.list` today and keeps doing so.
+  * `noted_answer` and `say` in `indexing.rs` know only
+    `sym.definition` and `sym.references`, and say `indexed: N …`;
+    for a tier 2 job the message names the `source` of the new
+    result.
+  * Nothing at tier 1 while the tier 2 job runs: question 13 of the
+    milestone's notes.
+* **Files touched now:** `crates/codeless-core/src/commands/sym.rs`,
+  `commands/providers/mod.rs`, `tests/sym_later.rs` (new);
+  `crates/codeless-tui/src/indexing.rs`, `tests/reask_later.rs`
+  (new, beside `reask_after_indexing.rs` and `reask_not_found.rs`);
+  `crates/codeless/tests/ctl.rs`. `jobs/mod.rs`, `runtime.rs` and
+  the tui's event loop are not edited: if one must be, stop and
+  report.
+* **Criteria:** the first and third are reworded, one is added.
+* **Split roles:** none by the triggers (the main loop's code is not
+  touched; a follow-up is the mechanism user commands already use).
+  `cargo xtask stress` before merging.
+* **Points 3 → 5:** the split of answer and jump, the kept answer
+  and the two-job rule are new. **Model:** opus.
+
 ## Acceptance criteria
 
 - [ ] A test double provider at tier 2 that answers `Later` and
@@ -91,12 +146,19 @@ and still get its answer in the same list without asking twice.
       it returns the full result with the double's candidates and
       `source` naming the double; `sym.upgraded` was published once
       with `command: "sym.definition"`, the query and that result.
+      Asking the same query again gives that answer and the double
+      is not asked a second time.
 - [ ] Under `codeless run` (no loop) the same double answers in the
       calling thread: the result is complete, has no `job`, and
       names the double in `source`.
 - [ ] A double whose job fails (an error result, or a timeout) leaves
       the tier 1 answer as it is: no `sym.upgraded`, no error to the
-      reader, and the reason in `job.status`'s result.
+      reader, the job `done`, and the reason as `failed` in
+      `job.status`'s result.
+- [ ] With no index of the root and a double that answers later, the
+      first `sym.definition` starts both jobs, names the double's in
+      `job`, and is `complete: false` until both have finished; a
+      name tier 1 does not have is answered as question 13 decides.
 - [ ] On the virtual client, `g d` on a name the double answers later
       for shows tier 1's list, then, when the job finishes, the
       replaced list and a status message naming the double and the
