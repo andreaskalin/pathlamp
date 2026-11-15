@@ -240,3 +240,24 @@ fn passing_and_failing_runs_leave_no_worktree_and_no_pid_file() {
     assert!(repo.red(&["HEAD~2..HEAD~1"]).status.success());
     leaves_nothing(&repo, &before);
 }
+
+const FAILING_WITH_EVIDENCE: &str = "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\n#[test]\nfn leaves_its_case_behind() {\n    std::fs::create_dir_all(\"proptest-regressions\").unwrap();\n    std::fs::write(\"proptest-regressions/lib.txt\", \"cc 1234 # shrinks to x = 7\\n\").unwrap();\n    panic!(\"minimal failing input: x = 7\");\n}\n";
+
+#[test]
+fn a_failing_tests_output_and_regression_files_are_kept_and_named() {
+    let repo = Repo::new();
+    let hash = repo.commit("red: leaves a case", FAILING_WITH_EVIDENCE);
+    let out = repo.red(&["HEAD~1..HEAD"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let kept = repo.0.join("target/xtask-red-evidence").join(&hash);
+    assert!(
+        text(&out).contains(kept.to_str().unwrap()),
+        "{}",
+        text(&out)
+    );
+    let output = fs::read_to_string(kept.join("output.txt")).unwrap();
+    assert!(output.contains("minimal failing input: x = 7"), "{output}");
+    let case = fs::read_to_string(kept.join("proptest-regressions/lib.txt")).unwrap();
+    assert!(case.contains("shrinks to x = 7"), "{case}");
+    assert!(!repo.0.join("target/xtask-red").exists());
+}
