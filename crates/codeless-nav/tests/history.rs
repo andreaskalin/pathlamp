@@ -294,3 +294,18 @@ fn jump_to_an_index_out_of_range_changes_nothing() {
     assert_eq!(places(&history), [("/a".into(), 1), ("/b".into(), 2)]);
     assert_eq!(HistoryStack::new().jump_to(None, 0), None);
 }
+
+#[test]
+fn map_path_remaps_the_entries_of_that_document_and_keeps_the_index() {
+    let mut history = HistoryStack::new();
+    history.seed(at("/x", 1));
+    history.push(Some(at("/x", 2)), at("/y", 3));
+    history.push(Some(at("/y", 4)), at("/x", 5));
+    let index = history.index();
+    history.map_path("/x", |l| at(&l.path, l.pos.line + 100));
+    assert_eq!(
+        places(&history),
+        [("/x".into(), 102), ("/y".into(), 4), ("/x".into(), 105)]
+    );
+    assert_eq!(history.index(), index);
+}
