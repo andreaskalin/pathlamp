@@ -266,8 +266,8 @@ The namespaces `sym`, `lsp` and `git` arrive in phases 5 and 6.
 | `lsp.servers` | — | the server table, and which were found | code 4, server-table |
 | `lsp.status` | — | servers running, and their indexing state | code 4, progress-and-upgrade |
 | `lsp.hover` | `path?`, `line`, `col` | a small markdown document | code 4, lsp-hover |
-| `git.blame` | `path?` | a job; then a `blame` document | git 1, blame-view |
-| `git.show` | `id` | a document | git 1, commit-show |
+| `git.blame` | `path?` | a job; its result the info of the `blame` document, as `doc.open` gives it | git 1, blame-view |
+| `git.show` | `id` | a job; its result the info of the `text` document (`git:show:<id>`) and `parents` | git 1, commit-show |
 | `git.status` | — | a `results` document of changed files | git 2, changed-files |
 | `git.diff` | `path?` | a `diff` document | git 2, diff-document |
 

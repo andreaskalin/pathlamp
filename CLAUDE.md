@@ -80,7 +80,7 @@ shortcut (see `docs/execution-guide.md`).
 * **Only `codeless-tui` depends on ratatui**, and only `codeless-tui`
   and `codeless-term` on crossterm.
 * **Pure crates do no I/O**: text, model, markdown, source, highlight,
-  theme, layout, keymap.
+  theme, layout, keymap, git.
 * **No C dependencies** in the build without default features
   (`--no-default-features`). The default build has the `tree-sitter`
   feature, whose grammars are generated C (D7, P81).
