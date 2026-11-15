@@ -132,6 +132,15 @@ impl ConfigLoad {
             })
     }
 
+    /// The value of `search.max_file_size`, in bytes; 0 for no limit.
+    pub(crate) fn max_file_size(&self) -> u64 {
+        self.options
+            .get("search.max_file_size")
+            .ok()
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(codeless_config::DEFAULT_MAX_FILE_SIZE)
+    }
+
     /// The value of `hooks.rate_limit`: runs of one hook a second.
     pub(crate) fn hook_rate_limit(&self) -> u64 {
         self.options

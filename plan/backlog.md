@@ -301,3 +301,16 @@ From an external review (Codex, 2026-10-06).
   has them; today `,` `.` and shift-left/right scroll sideways in
   every profile. Andreas (2026-11-04): not now; only if someone else
   asks for it.
+* **Include and exclude globs for a tree search.** Andreas
+  (2026-11-15): his grep habit is `--include=*.cs --include=*.sql
+  --exclude-dir=bin --exclude-dir=obj --exclude-dir=.worktrees`, and in
+  one project `--exclude-dir=deploy2`. Covered without new code:
+  `scope=types types=cs,sql` for the includes; `.gitignore`, or a
+  `.ignore` file kept out of git with `.git/info/exclude`, for the
+  excludes; a PR's worktree is searched by opening codeless in it; an
+  ignored folder by `search.tree path=… ignore=false`, and by a key
+  bound to a preset project prompt (release 2 project-prompt-presets).
+  Filter words in the
+  prompt line (`in:`, `type:`) were dropped: a literal search for them
+  would break. Release 2 search-reading-place adds the ignored folder
+  being read. Reopen only if these prove too blunt.
