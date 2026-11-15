@@ -8,12 +8,15 @@
 //! * An [`Index`] holds what the sources found, by file and by name.
 //! * The [`cache`] keeps an index on disk between processes, one JSON
 //!   file per root, safe to delete at any time.
+//! * A [`Provider`] is a source of symbols beside the files, such as an
+//!   external index, ranked by [`Tier`]; [`merge`] joins the answers.
 //!
 //! The crate reads no environment: the cache directory is an argument.
 //! Walking the tree and reading its files is the caller's.
 
 pub mod cache;
 mod index;
+mod provider;
 mod rank;
 mod source;
 mod sources;
@@ -21,6 +24,9 @@ mod sources;
 mod tree_sitter;
 
 pub use index::{FileEntry, Index, Match, Stamp};
+pub use provider::{
+    Answer, Answered, Candidate, Hint, Merged, Provider, Query, Tier, merge, source_names,
+};
 pub use rank::rank;
 pub use source::{Found, ScopeSource, SymbolSource, SymbolSpan, located};
 pub use sources::{QueryInfo, QueryIssue, READS_QUERIES, SourceName, Sources, UserQuery};
