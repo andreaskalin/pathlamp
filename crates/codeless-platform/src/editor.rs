@@ -9,6 +9,9 @@ pub fn default_editors() -> Vec<&'static str> {
 }
 
 /// [`default_editors`] on `os`.
-pub fn default_editors_for(_os: Os) -> Vec<&'static str> {
-    Vec::new()
+pub fn default_editors_for(os: Os) -> Vec<&'static str> {
+    match os {
+        Os::Windows => vec!["notepad"],
+        Os::Unix | Os::MacOs => vec!["editor", "vi"],
+    }
 }
