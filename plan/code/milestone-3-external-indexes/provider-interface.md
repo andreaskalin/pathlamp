@@ -161,28 +161,28 @@ section holds except:
 
 ## Acceptance criteria
 
-- [ ] A test double provider at tier 2, with candidates differing
+- [x] A test double provider at tier 2, with candidates differing
       from tier 1's, causes `sym.definition name=<n>` to return the
       tier 2 candidates for the name, located and checked in their
       files, with `source` naming the double; a double whose answer
       is empty leaves tier 1's candidates in place (question 5).
-- [ ] Two tier 2 test doubles with overlapping candidates (same file,
+- [x] Two tier 2 test doubles with overlapping candidates (same file,
       line and name from both) produce one merged entry, not a
       duplicate, and `source` names both, sorted and joined with `+`.
-- [ ] Registering no tier 2 or tier 3 provider leaves
+- [x] Registering no tier 2 or tier 3 provider leaves
       `sym.definition`, `sym.references` and `sym.search` behaving
       exactly as milestone 2 left them (every existing test passes;
       the only new field is `source`, `scopes` or `tree-sitter` or
       both).
-- [ ] A hint whose line in the file does not hold the name is not a
+- [x] A hint whose line in the file does not hold the name is not a
       candidate; a hint whose path leads outside the project root
       (`..`, a symbolic link) is not read.
-- [ ] Property test (in `codeless-index`): for any set of answers
+- [x] Property test (in `codeless-index`): for any set of answers
       with tiers and any query, the merged answer's tier is the
       highest tier with a non-empty answer, its candidates are the
       union of that tier's answers without duplicates, and an empty
       answer at any tier changes nothing.
-- [ ] A double whose hint carries an escape sequence or a bidi
+- [x] A double whose hint carries an escape sequence or a bidi
       control in its name or its path adds no candidate and no
       results line with those bytes: the name is not on the line, or
       it is returned as `flat` makes it.
