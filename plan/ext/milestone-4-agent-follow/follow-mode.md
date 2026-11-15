@@ -82,30 +82,96 @@ keyboard.
   change-feed's; the key pause is three lines.
 * **Model:** sonnet.
 
+## Adjusted (2026-11-15, against the code)
+
+Supersedes the 2026-10-28 section where the two differ.
+
+* **Stale.**
+  * "A `Follow` slot subscribed to `user.changed`
+    (`Bus::subscribe_in_process`)": that queue has no bound and is
+    for a consumer that always drains. Follow mode takes the changes
+    the feed's drain has just published instead: change-feed's one
+    drain function in `commands` returns them, and follow mode acts
+    on them there. So `session.rs` is not edited by this story.
+  * "`Session::feed_key` pauses, and `keys.feed` goes the same way":
+    `keys.feed` does not go through `Session::feed_key`; its handler
+    resolves and runs keys itself in `commands/keys.rs`. The pause
+    goes into both places of that file, `commands::feed_key` (which
+    `Session::feed_key` calls for every key the viewer reads) and
+    the `keys.feed` handler, before the key is resolved, through one
+    function of `follow.rs`. A key that elapses by timeout types
+    nothing and does not pause.
+  * "On each `user.changed` event, `nav.goto`": the milestone's
+    design note says that the latest wins. A drain that published
+    several changes (a branch switch is hundreds) gives one jump, to
+    the last that is not `removed`; a file that was removed is never
+    jumped to. A jump that fails (an unreadable file) is skipped,
+    and following goes on.
+  * "The first jump of a followed file lands on line 1, the next on
+    the changed line": still so, but not by the order of events.
+    The feed publishes a change to an open document after its
+    reload, with the reload's `line` (change-feed's section of this
+    date), so the jump is made in the new text and no re-anchoring
+    moves it afterwards.
+  * `user.follow` joins `SHIPPED` in `commands/user.rs`, as
+    `user.changes` does.
+* **New since then.**
+  * `state` may be left out: the command then only reports
+    `following` and `paused`. It is how a reader, a test or a status
+    line asks.
+  * The mouse. A click or a wheel tick reaches the session as
+    commands the front end dispatches
+    (`crates/codeless-tui/src/mouse.rs`), not as a key, so it does
+    not pause as the 2026-10-31 decision is written. Question 8 in
+    the notes; if the answer is yes this story also touches that
+    file and one test beside it, and is 5 points.
+* **Files touched:** `crates/codeless-core/src/commands/follow.rs`
+  (new), `commands/mod.rs` (the drain function, the registration),
+  `commands/user.rs` (`SHIPPED`), `commands/keys.rs` (the pause),
+  tests under `crates/codeless-core/tests/` (through change-feed's
+  seam, no real watcher) and one black box under
+  `crates/codeless/tests/`, `docs/configuration.md` (the follow
+  paragraph of "Following an agent").
+* **Split roles:** none. `runtime.rs` and `session.rs` are not
+  edited; the orchestrator reads the diff of `commands/keys.rs`,
+  which every key passes.
+* **Points:** 4, unchanged.
+* **Model:** sonnet.
+
 ## Acceptance criteria
+
+Corrected 2026-11-15.
 
 - [ ] `codeless ctl user.follow state=start` (with no feed running
       before) followed by a fixture file change moves the session's
       current location to that file at line 1 (`nav.history` shows a
-      new entry); a second change to the same file, now open, moves
-      it to the changed line.
+      new entry); a second change to the same file, now open, a line
+      inserted above its third line, moves it to line 3 of the new
+      text.
+- [ ] Three files changed in one batch give one new history entry,
+      at the last of them; a batch whose last change is `removed`
+      goes to the last that is not, and a batch of only removed
+      files moves nothing.
 - [ ] After `user.follow state=pause`, a subsequent fixture file change
       is recorded by `user.changes` but does not move the current
       location; `user.follow state=resume` resumes on the next change.
-- [ ] A key fed with `keys.feed` while following pauses it (the
-      result of `user.follow` reports `paused: true`), and a change
-      after it does not move the location; `codeless ctl nav.history`
-      does not pause.
+- [ ] A key fed with `keys.feed` while following pauses it
+      (`user.follow` with no `state` reports `paused: true`), and so
+      does a key given to `Session::feed_key`; a change after it
+      does not move the location; `codeless ctl nav.history` does
+      not pause.
 - [ ] `nav.back` after two followed jumps returns to the location
       before follow mode started, then `nav.forward` to the first
       jump (ordinary history entries, not a special mode).
 - [ ] `user.follow state=stop` followed by a fixture change leaves the
       location unchanged, while `user.changes` still lists the change;
       `pause` without `start` is 1002 `follow.not_following`.
+- [ ] A change to a file that cannot be opened leaves the location
+      where it was, and the next change is followed.
 
 ## Execution notes
 
 * **Crates:** codeless-core.
 * **Commands:** adds user.follow.
-* **Depends on:** change-feed; ext/milestone-1's hooks (the drain).
+* **Depends on:** change-feed (merged first).
 * **Model:** sonnet.

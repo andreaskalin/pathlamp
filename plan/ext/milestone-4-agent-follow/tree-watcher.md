@@ -58,23 +58,133 @@ so that the change feed has something to show without polling.
 * **Points:** 3.
 * **Model:** sonnet.
 
+## Adjusted (2026-11-15, against the code)
+
+Supersedes the 2026-10-28 section where the two differ.
+
+* **Stale.**
+  * "`Watcher::watch_tree(root)` on the existing type." Since release
+    2's watch-failure fix (2026-10-31) core holds the file watcher
+    behind the `FileWatcher` trait and a `WatcherFactory`
+    (`crates/codeless-core/src/watch.rs`: started on the first file,
+    started again after a failure, a reason kept per file), and
+    `Watcher` keeps its `notify` handle outside its thread, so the
+    thread cannot add a watch for a directory that appears. The tree
+    mode is a type of its own, `TreeWatcher`, in the same crate on the
+    same backend, in a new file; `watch.rs` only makes `into_io` and
+    `locked` `pub(crate)`. The file watcher, which reload depends on,
+    is not changed. The cost is one more inotify instance while a
+    tree is watched (this machine allows 1024).
+  * "Reports carry the last kind seen." `fs::write` of a new file is
+    a create and a modify in one window, so the first criterion
+    (`created`) and that rule contradict each other, and the kinds
+    `notify` reports differ per backend. The kind comes from what the
+    watcher knows instead: it keeps the names it listed in each
+    watched directory, and at the end of a window a path is `created`
+    when it was not known and is there, `modified` when known and
+    there, `removed` when known and gone, and nothing when it came
+    and went. A save by rename over the file is `modified`.
+  * "A change to `.gitignore` is reported as any file's." It is a
+    hidden file, and the walk's defaults leave hidden files out
+    (`WalkOptions::default()`), so it is not reported. The rules for
+    files are asked again in every window (below); those for
+    directories are read when the watch starts.
+  * "The ignore matcher is a `GitignoreBuilder`." One builder has one
+    root, so nested `.gitignore` files anchor wrongly. Whether a file
+    is excluded is asked of the walk itself: the thread lists the
+    file's directory at depth one with the walk's own filters (the
+    `ignore` crate reads the parents' rule files), and never builds a
+    matcher by hand. A differential test against `walk` holds it.
+* **New since then.**
+  * *Starting may not block.* `user.changes state=start` is a
+    command, and no command may hold the main loop for more than a
+    frame (`CLAUDE.md`, hard rules); a walk of a large tree with one
+    watch per directory does. `TreeWatcher::new` watches the root
+    itself and returns; the thread walks the rest. An error from
+    `new` is the root's (not a directory, the watch limit). A
+    directory that cannot be watched during the walk ends the walk,
+    leaves what is watched running, and is said by `unwatched()`
+    (question 6 in the notes).
+  * *A directory that appears is scanned.* `mkdir -p a/x/y` followed
+    at once by a write creates `y` and the file before `a/x` is
+    watched. When a directory's creation is reported the thread
+    watches it, walks it (the same filters) and reports the files
+    already in it as `created`.
+  * *kqueue cannot do this.* On macOS the build uses `notify`'s
+    kqueue backend (`macos_kqueue`, no C). Read in notify 8.2.1
+    (`kqueue.rs`): a watch on a directory reports only that the
+    directory was written, never a write to a file already in it,
+    and names as created the first entry it does not watch. A tree
+    watch there needs one descriptor per file. `TreeWatcher::new`
+    refuses on that backend (`notify::RecommendedWatcher::kind()`,
+    read at run time, so no `cfg`), with an error that says so
+    (question 7 in the notes).
+* **The API, fixed here so that change-feed can be written beside it**
+  (re-exported from `codeless_fs`):
+
+  ```rust
+  pub enum ChangeKind { Created, Modified, Removed }
+  pub struct Change { pub path: PathBuf, pub kind: ChangeKind }
+  impl TreeWatcher {
+      /// Watches `root` and returns; the rest of the tree is walked
+      /// on the watcher's thread. `on_change` is called from that
+      /// thread, once per `DEBOUNCE` window, files only.
+      pub fn new(root: &Path, on_change: impl Fn(Vec<Change>) + Send + 'static)
+          -> io::Result<TreeWatcher>;
+      pub fn watched_directories(&self) -> usize;
+      /// True until the first walk has ended.
+      pub fn is_scanning(&self) -> bool;
+      /// Why part of the tree is not watched, if so.
+      pub fn unwatched(&self) -> Option<String>;
+  }
+  ```
+
+  Dropping it ends the watch; there is no `unwatch_tree`.
+* **Files touched:** `crates/codeless-fs/src/tree_watch.rs` (new),
+  `crates/codeless-fs/src/lib.rs` (the re-export),
+  `crates/codeless-fs/src/watch.rs` (two visibilities only),
+  `crates/codeless-fs/tests/tree_watch.rs` (new). No new crate.
+* **Tests.** One `TreeWatcher` per test and trees of a few
+  directories, as before. The kind rule and the kqueue refusal are
+  pure functions with unit tests in the module, as `into_io` has.
+  The existing `coalesce` property test covers the window; this
+  story names no new property test.
+* **Split roles:** none: a library in `codeless-fs`, no sanitising
+  and no loop.
+* **Points 3 → 5**: the walk off the caller's thread, the scan of a
+  new directory, the kinds from state and the differential test came
+  in.
+* **Model:** opus (sonnet before): two threads, a race the tests must
+  provoke, and three backends.
+
 ## Acceptance criteria
 
-- [ ] `watch_tree` on a fixture tree with `a/`, `a/b/` and `target/`
-      (ignored by a `.gitignore`) reports a file written under `a/b/`
-      as `created` and one rewritten there as `modified`, with
-      `watched_directories()` counting `a` and `a/b` but not
-      `target`.
-- [ ] A file written under `target/` is never reported, and a file
-      matched by a `.gitignore` pattern in a watched directory is
-      never reported.
-- [ ] A directory created under `a/` after the watch started is
-      watched: a file written in it afterwards is reported.
-- [ ] A file removed is reported as `removed`; ten writes to one file
-      within a window are one report, `modified`.
-- [ ] Property test: the kind-aware `coalesce` keeps one entry per
-      path per window, with the last kind seen, in order of first
-      event.
+Corrected 2026-11-15.
+
+- [ ] `TreeWatcher::new` on a fixture tree with `a/`, `a/b/` and
+      `target/` (ignored by a `.gitignore`): once `is_scanning()` is
+      false, `watched_directories()` counts the root, `a` and `a/b`
+      but not `target`; a file written under `a/b/` is reported
+      `created`, the same file rewritten `modified`, and deleted
+      `removed`.
+- [ ] Never reported: a file under `target/`; a file matched by a
+      `.gitignore` pattern in a watched directory, when it is
+      written, rewritten and removed; a hidden file; a directory.
+- [ ] `a/x/y/` created with `create_dir_all` and a file written into
+      it at once: the file is reported `created`, and a second file
+      written there later is reported too.
+- [ ] Ten writes to one file within a window are one report,
+      `modified`; a file created and removed within one window is no
+      report; a save by rename over a known file is `modified`.
+- [ ] Differential: in a fixture tree with a nested `.gitignore`, a
+      negated pattern, an `.ignore` file and hidden files, the files
+      whose write is reported are exactly those
+      `walk(root, WalkOptions::default())` lists.
+- [ ] `new` on a path that is not a directory is an error. A
+      directory watch that fails during the walk leaves the watcher
+      running and `unwatched()` gives the reason (a unit test with a
+      watch that fails). The kqueue backend is refused with an error
+      that names it (a unit test of the function that decides).
 
 ## Execution notes
 
@@ -82,4 +192,4 @@ so that the change feed has something to show without polling.
 * **Commands:** none (library-level; `user.changes` in the next
   story).
 * **Depends on:** none.
-* **Model:** sonnet.
+* **Model:** opus.

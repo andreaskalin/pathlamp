@@ -62,12 +62,60 @@ filesystem watcher.
 * **Points 3 → 2**: a script, a section and two tests.
 * **Model:** sonnet.
 
+## Adjusted (2026-11-15, against the code)
+
+Supersedes the 2026-10-28 section where the two differ.
+
+* **Still so.** `nav.goto` and the way `codeless ctl` finds the
+  session are as they were. `scripts/recipes/` does not exist yet;
+  `scripts/` holds one script. `cargo xtask scripts` runs only
+  `examples/scripts/*.sh`, so the recipe is not picked up by it and
+  needs no `.expected` file.
+* **Stale.**
+  * "`codeless ctl nav.goto path=<file> line=<line>`, one parameter
+    value each": a `KEY=VALUE` value is read by `parse_command_args`,
+    and a file named `12` or `true`, or one with `=` in its name,
+    should not depend on how. The script builds the parameter object
+    with `jq` (`jq -n --arg path … --argjson line …`) and runs
+    `codeless ctl nav.goto --json "$params"`. Nothing from the
+    payload is ever a word the shell splits or a `KEY=VALUE`.
+  * "A test under `crates/codeless/tests/`": it needs `jq` and `sh`.
+    The check jobs of `.gitlab-ci.yml` (`linux-glibc`, `linux-musl`,
+    `linux-no-tree-sitter`) run on `rust:1`, which has no `jq`; only
+    the publish job installs it. The story adds the install line to
+    the three jobs, and the test fails with a message that names
+    `jq` when it is missing; it does not skip. The test is for unix,
+    as `crates/codeless/tests/hooks.rs` is.
+  * "The line: the first line of `new_string` in the file": kept as
+    the fallback. If the payload has the place itself
+    (`tool_response.structuredPatch[0].newStart`, part of the ⚠️
+    check), the script uses it first. For `Write` (`tool_input.content`,
+    no `new_string`) the line is 1.
+* **New since then.** `docs/configuration.md` has no section for this
+  milestone yet. This story, first to merge, opens "Following an
+  agent" with the recipe; change-feed and follow-mode add to it.
+* **Files touched:** `scripts/recipes/follow-claude-code.sh` (new),
+  `docs/configuration.md` (the new section), `.gitlab-ci.yml` (`jq`
+  in three jobs), `crates/codeless/tests/follow_recipe.rs` (new).
+* **⚠️ Blocks the merge, not the dispatch:** Andreas runs the recipe
+  on his Claude Code, and the documentation says what the payload
+  held (the notes list what to look at).
+* **Split roles:** none.
+* **Points:** 2, unchanged.
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
+Corrected 2026-11-15.
+
 - [ ] The recipe script, given a fixture payload naming a file and a
-      new text on stdin, runs `codeless ctl nav.goto` with that path
-      and the line where the text starts, as one parameter value
-      each (a stub `codeless` on `PATH` captures the arguments).
+      new text on stdin, runs `codeless ctl nav.goto --json` with one
+      JSON object holding that path and the line where the text
+      starts (a stub `codeless` on `PATH` captures the arguments); a
+      payload that carries the patch's start line gives that line.
+- [ ] A path with a space, a quote, an `=` and a `$`, and a file
+      named `12`, arrive in the object unchanged, and nothing in the
+      payload is run.
 - [ ] Against a running `codeless serve --headless` session, the
       script moves the session's current location to the given file
       and line (`nav.history` shows the new entry), exercised through
@@ -75,15 +123,17 @@ filesystem watcher.
 - [ ] A payload without a file path, or naming a file that does not
       exist, makes the script exit 0 with no call; a `nav.goto` that
       fails (a binary file, 1003 `fs.binary_file`) leaves the script's
-      exit status 0 too, so the agent is never blocked by the viewer.
+      exit status 0 too, and so does a machine without `jq` or with
+      no session running, so the agent is never blocked by the
+      viewer.
 - [ ] The recipe works with no `user.follow`/`user.changes` state
       active, proving it needs neither of the other stories at
       runtime.
 
 ## Execution notes
 
-* **Crates:** none (a script under `scripts/recipes/`, documentation
-  and a test).
+* **Crates:** none (a script under `scripts/recipes/`, documentation,
+  a CI line and a test).
 * **Commands:** none (uses nav.goto, already in the catalogue).
 * **Depends on:** none within this milestone; usable independently of
   change-feed and follow-mode.
