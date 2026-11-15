@@ -11,7 +11,8 @@ use std::time::{Duration, SystemTime};
 const DAY: u64 = 24 * 60 * 60;
 
 fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-sweep-test-{}-{name}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("codeless-sweep-test-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -30,7 +31,11 @@ fn make(base: &Path, name: &str, age: Duration) -> std::path::PathBuf {
 #[test]
 fn an_old_home_is_removed_and_a_fresh_one_is_not() {
     let base = scratch("old-fresh");
-    let old = make(&base, "codeless-test-home-111", Duration::from_secs(2 * DAY));
+    let old = make(
+        &base,
+        "codeless-test-home-111",
+        Duration::from_secs(2 * DAY),
+    );
     let fresh = make(&base, "codeless-test-home-222", Duration::from_secs(60));
     common::sweep(&base, "codeless-test-home-", SystemTime::now());
     assert!(!old.exists());
@@ -41,8 +46,16 @@ fn an_old_home_is_removed_and_a_fresh_one_is_not() {
 #[test]
 fn the_hostile_home_prefix_sweeps_the_same_way() {
     let base = scratch("hostile");
-    let old = make(&base, "codeless-hostile-home-111-3", Duration::from_secs(2 * DAY));
-    let fresh = make(&base, "codeless-hostile-home-222-0", Duration::from_secs(60));
+    let old = make(
+        &base,
+        "codeless-hostile-home-111-3",
+        Duration::from_secs(2 * DAY),
+    );
+    let fresh = make(
+        &base,
+        "codeless-hostile-home-222-0",
+        Duration::from_secs(60),
+    );
     common::sweep(&base, "codeless-hostile-home-", SystemTime::now());
     assert!(!old.exists());
     assert!(fresh.exists());
@@ -52,8 +65,16 @@ fn the_hostile_home_prefix_sweeps_the_same_way() {
 #[test]
 fn only_real_directories_of_the_pattern_are_removed() {
     let base = scratch("pattern");
-    let other = make(&base, "codeless-test-homes-111", Duration::from_secs(2 * DAY));
-    let named = make(&base, "codeless-test-home-notes", Duration::from_secs(2 * DAY));
+    let other = make(
+        &base,
+        "codeless-test-homes-111",
+        Duration::from_secs(2 * DAY),
+    );
+    let named = make(
+        &base,
+        "codeless-test-home-notes",
+        Duration::from_secs(2 * DAY),
+    );
     let bare = make(&base, "codeless-test-home-", Duration::from_secs(2 * DAY));
     let file = base.join("codeless-test-home-333");
     File::create(&file)
