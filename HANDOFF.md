@@ -80,6 +80,12 @@ Updated 2026-11-15.
   `--no-textconv`, `--no-show-signature`, `core.fsmonitor=false`;
   blocks commit-show, blame-view); 8, 64 MiB per git stream (blocks
   commit-show). git-crate and blame-parser need neither.
+* **ext 4's questions 6-9** (`plan/ext/milestone-4-agent-follow/notes.md`,
+  "Re-checked 2026-11-15"): 6, a tree only partly watchable (go on,
+  say why in `unwatched`); 7, no tree watching on macOS for now
+  (1004, point to the hook recipe); 8, the mouse pauses following
+  (yes); 9, no on-screen sign of following yet. ⚠️ Check Claude
+  Code's `PostToolUse` payload before agent-hook-recipe merges.
 * **Small open choices**: vi/emacs keys for marks and bookmarks; the
   file finder offering several matches (backlog).
 * **Checks on his own setup**, when ext 3 and ext 4 start: Claude
