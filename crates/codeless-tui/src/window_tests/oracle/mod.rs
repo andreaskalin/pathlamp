@@ -2,10 +2,16 @@
 //! frozen copy of this crate's source as of `main` at 9c7dfb0, before
 //! the view laid out only a window of blocks.** Every `crate::` path is
 //! rewritten to `crate::window_tests::oracle::`, and the in-source unit
-//! tests are left out, and `cargo fmt` has reflowed the longer paths;
-//! nothing else is changed. It lays out the whole
-//! document, and is what the windowed view must answer like. Do not
-//! change it to make a test pass.
+//! tests are left out, and `cargo fmt` has reflowed the longer paths.
+//! It lays out the whole document, and is what the windowed view must
+//! answer like. Do not change it to make a test pass.
+//!
+//! It is the reference for windowing, not for what a command means, so
+//! a change of meaning made in the view after the freeze is made here
+//! too, and only those (each in its own commit): a line scroll walks
+//! the cursor to the margin first (`view.rs`, release 2
+//! scroll-skips-rows), and a jump lands on the row that holds the place
+//! (`show_place`, release 2 window-property-flaky).
 //!
 //! The terminal front-end: the view commands, and the clients that show
 //! the view as front ends of the core's main loop.
