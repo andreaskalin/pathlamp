@@ -77,3 +77,27 @@ parallel worktrees without both creating the same files.
 * **Depends on:** nothing (ext 1's user-commands is merged); the
   orchestrator's contract edits come first.
 * **Model:** haiku.
+
+## As built (2026-11-15)
+
+* **Files:** `Cargo.toml` (member and workspace dependency),
+  `Cargo.lock`, `crates/codeless-git/` (`Cargo.toml`, `src/lib.rs`,
+  and the four empty modules `blame.rs`, `date.rs`, `call.rs`,
+  `show.rs`, each with its one-line doc comment),
+  `crates/codeless-core/Cargo.toml`,
+  `crates/codeless-core/src/commands/mod.rs` (`git` between `fs` and
+  `help`, in both the module list and `NAMESPACES`),
+  `crates/codeless-core/src/commands/git.rs` (`register` registers
+  nothing), `crates/codeless-core/tests/git.rs` (new).
+* **Tests:** two. `register_all_succeeds_with_the_git_module` and
+  `discovery_lists_no_git_command_yet`. Both pass on the base commit as
+  well, since they pin scaffolding, so there is no `red:` commit. The
+  red check runs with `--allow-none`.
+* **Dependencies:** `cargo tree -p codeless-git` shows `codeless-model`
+  and `codeless-text` as the only normal dependencies; `proptest` is a
+  dev-dependency, as in the other pure crates.
+* **Checks:** `cargo test -p codeless-git -p codeless-core` (all
+  binaries pass), `cargo fmt --check`, `cargo clippy --all-targets -- -D
+  warnings` (no warnings), `cargo deny check` (ok), `cargo build
+  --no-default-features` (ok). No new external dependency, so
+  `THIRD-PARTY.md` is unchanged. `cargo xtask ci` was not run here.

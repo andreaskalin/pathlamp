@@ -269,6 +269,7 @@ dependencies = [
  "codeless-config",
  "codeless-ext",
  "codeless-fs",
+ "codeless-git",
  "codeless-highlight",
  "codeless-index",
  "codeless-keymap",
@@ -304,6 +305,15 @@ dependencies = [
  "ec4rs",
  "ignore",
  "notify",
+ "proptest",
+]
+
+[[package]]
+name = "codeless-git"
+version = "0.1.0"
+dependencies = [
+ "codeless-model",
+ "codeless-text",
  "proptest",
 ]
 
