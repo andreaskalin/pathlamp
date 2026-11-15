@@ -292,6 +292,12 @@ pub(crate) struct DocView {
     /// The column cursor, while it is on: the source offset it was last
     /// placed at ([`crate::column`]).
     pub(crate) column: Option<usize>,
+    /// The source offset the cursor was placed at (a goto, a search
+    /// match) and the global layout line it was placed on: the line of
+    /// that offset is the cursor's while it lies inside that row, which
+    /// shows more than one source line when lines are joined. A motion
+    /// that moves the row drops it.
+    pub(crate) placed: Option<(usize, usize)>,
     /// The path the document was opened with, for the status line.
     pub(crate) path: Option<String>,
     /// The candidate URI of each of the document's links that has one,
@@ -462,6 +468,7 @@ impl DocView {
         self.top = 0;
         self.hscroll = 0;
         self.cursor = 0;
+        self.placed = None;
     }
 
     /// The id of the session's document shown, if any.
@@ -502,6 +509,7 @@ impl DocView {
         self.top = 0;
         self.hscroll = 0;
         self.cursor = 0;
+        self.placed = None;
     }
 
     /// The columns between tab stops the document is laid out with: its
@@ -645,6 +653,7 @@ impl DocView {
             self.hscroll = self.hscroll.min(self.max_hscroll());
         }
         self.settle_at(top, index, rows);
+        self.placed = Some((self.global_cursor(), offset));
     }
 
     /// Where the reader is, as `nav.update` takes it; `None` without a
@@ -682,10 +691,17 @@ impl DocView {
     /// The source line, from 1, that the cursor's layout line starts on;
     /// `None` while there is no document.
     pub(crate) fn cursor_source_line(&self) -> Option<usize> {
-        self.layout
-            .lines
-            .get(self.cursor)
-            .map(|line| line.source.start.line)
+        let row = self.layout.lines.get(self.cursor)?;
+        let first = row.source.start.line;
+        if let Some(place) = self.column_place().filter(|place| place.drawn) {
+            return Some(place.line.clamp(first, row.source.end.line.max(first)));
+        }
+        let held = self.placed.filter(|&(global, offset)| {
+            global == self.global_cursor()
+                && (row.source.start.offset..=row.source.end.offset).contains(&offset)
+        });
+        let line = held.and_then(|(_, offset)| Some(self.text.as_ref()?.line_col(offset).0));
+        Some(line.map_or(first, |line| line.max(first)))
     }
 
     /// The cursor's position in the document in percent: what
@@ -1717,8 +1733,10 @@ struct InfoResult {
     /// How many columns the over-wide lines are scrolled to the left;
     /// see `view.hscroll`.
     hscroll: usize,
-    /// The cursor line, the source line from 1 that the current layout
-    /// line starts on; 1 in an open document with no lines, and null
+    /// The cursor line, the source line from 1: the one the cursor was
+    /// placed at while it lies inside the current layout line (a goto,
+    /// a search match, the column cursor's character), else the one the
+    /// layout line starts on; 1 in an open document with no lines, and null
     /// while no document is open.
     cursor: Option<usize>,
     /// The cursor's position in percent of the document, as
@@ -1775,7 +1793,8 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Returns the attached client's view: its size, the top line \
              (counted from 0), the horizontal scroll (`hscroll`, in columns), the cursor's source line (from 1; null \
-             while no document is open), the cursor's position in percent \
+             while no document is open; the line the cursor was placed at while it lies inside the cursor's row, \
+             else the first line the row shows), the cursor's position in percent \
              (what `view.goto target=percent` goes back to), the rows and \
              columns the document is shown in (`document`: less the breadcrumbs \
              bar, the status line and the open panes), and the open panes (`panes`, as \

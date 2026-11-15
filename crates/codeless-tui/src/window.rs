@@ -252,6 +252,9 @@ impl DocView {
     /// Slides the window to show global lines `top` and `cursor`, and puts
     /// the top and the cursor on them.
     pub(crate) fn place(&mut self, top: usize, cursor: usize) {
+        if cursor != self.global_cursor() {
+            self.placed = None;
+        }
         self.slide(top, cursor, false);
         self.top = top.saturating_sub(self.base);
         self.cursor = cursor.saturating_sub(self.base);

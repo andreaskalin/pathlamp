@@ -80,7 +80,7 @@ backlog items):
 * [x] [The tests read the reader's own configuration](milestone-2-packaging/tests-read-user-config.md) — 3 pts (found 2026-11-14)
 * [x] [A place at the top of a rewritten file is lost](milestone-2-packaging/reanchor-snippet-line.md) — 2 pts (found 2026-11-14, markdown 5 demo)
 * [x] [Down from the first row skips two rows](milestone-2-packaging/scroll-skips-rows.md) — 2 pts (found 2026-11-14, markdown 5 demo)
-* [ ] [The status line names the line the reader went to](milestone-2-packaging/cursor-line-of-row.md) — 2 pts (found 2026-11-14, ext 2 demo)
+* [x] [The status line names the line the reader went to](milestone-2-packaging/cursor-line-of-row.md) — 2 pts (found 2026-11-14, ext 2 demo)
 * [x] [The editor without `$EDITOR`](milestone-2-packaging/editor-fallback.md) — 2 pts (found 2026-11-14, ext 2 demo; P84)
 * [ ] [The Windows opener runs what a file's type says](milestone-2-packaging/windows-open-executables.md) — 2 pts (found 2026-11-14; P85)
 * [ ] [Property tests that fail once in a red run](milestone-2-packaging/window-property-flaky.md) — 3 pts (found 2026-11-15)
