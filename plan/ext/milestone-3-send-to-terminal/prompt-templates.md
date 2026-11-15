@@ -121,27 +121,27 @@ Little has moved under this story; where this section and the one of
 
 ## Acceptance criteria
 
-- [ ] Rendering the shipped `refactor` template against fixture
+- [x] Rendering the shipped `refactor` template against fixture
       values produces a text with `{selection}`, `{path}` and
       `{line}` all substituted for the fixture's concrete values,
       the selection's text byte for byte, control characters
       included.
-- [ ] An unknown placeholder (`{bogus}`) is left in the rendered text
+- [x] An unknown placeholder (`{bogus}`) is left in the rendered text
       unchanged and is listed in the result's `unknown`; the render
       is not an error.
-- [ ] `{language}` substitutes the document's `language` as the model
+- [x] `{language}` substitutes the document's `language` as the model
       has it (`rust` for a `.rs` file); a document with none renders
       it empty.
-- [ ] One pass: a selection whose text is `{path} {bogus}` renders
+- [x] One pass: a selection whose text is `{path} {bogus}` renders
       with those characters as they are, `unknown` stays empty, and
       a path named `{selection}` is not replaced by the selection.
-- [ ] With no `[send.templates.*]` configured, `refactor`, `explain`
+- [x] With no `[send.templates.*]` configured, `refactor`, `explain`
       and `fix` exist and render; a `[send.templates.refactor]` in
       the user file replaces the shipped text, and a new name adds a
       template. A template without `text`, or with a `text` that is
       not a string, is an issue with its line, and the shipped or
       lower text stays.
-- [ ] Property test: rendering never panics for any template text and
+- [x] Property test: rendering never panics for any template text and
       any values, every substituted value occurs literally in the
       output, and for a template with no placeholder the output is
       the template.
