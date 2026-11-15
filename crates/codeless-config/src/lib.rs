@@ -161,6 +161,9 @@ pub const DEFAULT_PREVIEW_BLOCKS: u64 = 64;
 /// The default of `search.history_size`.
 pub const DEFAULT_HISTORY_SIZE: u32 = 200;
 
+/// The default of `search.max_file_size`, in bytes: 8 MiB.
+pub const DEFAULT_MAX_FILE_SIZE: u64 = 8 * 1024 * 1024;
+
 /// The default of `search.result_cap`.
 pub const DEFAULT_RESULT_CAP: u64 = 5_000;
 
@@ -297,6 +300,16 @@ impl Options {
              finds, at least 1: it stops at the first one beyond, its \
              result says `capped`, and its results document ends with a \
              line that says so. Read when a search starts.",
+        );
+        options.register(
+            "search.max_file_size",
+            DEFAULT_MAX_FILE_SIZE,
+            "The largest file, in bytes, that a project search \
+             (`search.tree`) reads; `0` for no limit. A larger file is not \
+             searched: the result counts it as `skipped_large` and the \
+             results document says how many. The limit keeps a search \
+             quick; a file is matched line by line whatever its size. Read \
+             when a search starts.",
         );
         options.register(
             "hooks.rate_limit",
