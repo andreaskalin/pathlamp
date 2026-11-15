@@ -308,8 +308,9 @@ From an external review (Codex, 2026-10-06).
   `scope=types types=cs,sql` for the includes; `.gitignore`, or a
   `.ignore` file kept out of git with `.git/info/exclude`, for the
   excludes; a PR's worktree is searched by opening codeless in it; an
-  ignored folder by `search.tree path=… ignore=false`, bound as a user
-  command (documented in `docs/configuration.md`). Filter words in the
+  ignored folder by `search.tree path=… ignore=false`, and by a key
+  bound to a preset project prompt (release 2 project-prompt-presets).
+  Filter words in the
   prompt line (`in:`, `type:`) were dropped: a literal search for them
   would break. Release 2 search-reading-place adds the ignored folder
   being read. Reopen only if these prove too blunt.
