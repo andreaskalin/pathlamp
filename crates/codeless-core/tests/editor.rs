@@ -265,7 +265,7 @@ fn with_nothing_set_it_is_1004_editor_none_and_nothing_starts() {
     let error = session.dispatch("user.open_editor", json!({})).unwrap_err();
     assert_eq!(error.code(), 1004, "{error:?}");
     assert_eq!(error.kind(), "editor.none");
-    for name in ["VISUAL", "EDITOR", "editor.command"] {
+    for name in ["VISUAL", "EDITOR", "editor.command", "editor", "vi"] {
         assert!(error.message().contains(name), "{}", error.message());
     }
     assert_eq!(config.captured("editor"), None);
@@ -291,6 +291,83 @@ fn with_no_document_it_is_1001_and_with_a_directory_1003_and_nothing_starts() {
     assert_eq!(error.code(), 1003, "{error:?}");
     assert_eq!(error.kind(), "doc.not_a_file");
     assert_eq!(config.captured("editor"), None);
+}
+
+// The platform's default editor, found on `PATH` (looked up through the
+// same slot, so a test gives it a fake one).
+
+#[test]
+fn with_nothing_set_an_editor_on_path_runs_with_plus_line() {
+    let config = Config::new("fallback-editor");
+    config.stub("editor", 0);
+    config.stub("vi", 0);
+    let path = config.path("bin").display().to_string();
+    let mut session = config.session_at_42_7("", &variables(&[("PATH", &path)]));
+    assert_eq!(open_editor(&mut session).unwrap()["exit"], 0);
+    assert_eq!(
+        config.captured("editor").unwrap(),
+        ["+42".to_owned(), config.document()]
+    );
+    assert_eq!(config.captured("vi"), None);
+}
+
+#[test]
+fn without_editor_but_with_vi_it_runs_vi_in_vi_s_form() {
+    let config = Config::new("fallback-vi");
+    config.stub("vi", 0);
+    let path = config.path("bin").display().to_string();
+    let mut session = config.session_at_42_7("", &variables(&[("PATH", &path)]));
+    assert_eq!(open_editor(&mut session).unwrap()["exit"], 0);
+    assert_eq!(
+        config.captured("vi").unwrap(),
+        ["+call cursor(42,7)".to_owned(), config.document()]
+    );
+}
+
+#[test]
+fn a_named_editor_wins_over_the_default_and_none_on_path_is_editor_none() {
+    let config = Config::new("fallback-order");
+    config.stub("editor", 0);
+    let hx = config.stub("hx", 0);
+    let path = config.path("bin").display().to_string();
+    let mut session = config.session_at_42_7("", &variables(&[("PATH", &path), ("EDITOR", &hx)]));
+    open_editor(&mut session).unwrap();
+    assert!(config.captured("hx").is_some());
+    assert_eq!(config.captured("editor"), None);
+
+    let empty = config.path("folder").display().to_string();
+    let mut session = config.session_at_42_7("", &variables(&[("PATH", &empty)]));
+    let error = session.dispatch("user.open_editor", json!({})).unwrap_err();
+    assert_eq!(error.kind(), "editor.none", "{error:?}");
+}
+
+#[test]
+fn the_description_says_the_editor_has_exited_and_the_job_is_settled() {
+    let config = Config::new("describe");
+    let stub = config.stub("editor", 0);
+    let mut session = config.session_at_42_7("", &variables(&[("EDITOR", &stub)]));
+    let entries = discovered(&mut session, "user.open_editor");
+    let description = entries[0]["description"].as_str().unwrap();
+    for words in ["has exited", "`job.wait`", "`running`"] {
+        assert!(description.contains(words), "{words}: {description}");
+    }
+    // What it states: the editor has run when the call answers, the
+    // handle says `running`, and the job is done once its worker has
+    // posted the outcome that is already settled.
+    let handle = session.dispatch("user.open_editor", json!({})).unwrap();
+    assert!(config.captured("editor").is_some());
+    assert_eq!(handle["state"], "running", "{handle}");
+    let result = session
+        .wait_job(
+            handle["job"].as_str().unwrap(),
+            Some(Duration::from_secs(1)),
+        )
+        .unwrap();
+    assert_eq!(result["exit"], 0);
+    let status = session
+        .dispatch("job.status", json!({"job": handle["job"]}))
+        .unwrap();
+    assert_eq!(status["state"], "done", "{status}");
 }
 
 // The user's table.

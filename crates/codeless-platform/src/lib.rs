@@ -4,6 +4,7 @@
 
 pub mod clipboard;
 pub mod dirs;
+pub mod editor;
 pub mod fs;
 pub mod host;
 pub mod ipc;
