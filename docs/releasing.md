@@ -24,10 +24,10 @@ new crate every 10 minutes. Updates of existing crates: a burst of 30,
 then one per minute. The error names the time of the next allowed
 publish.
 
-* The first publish has twenty-one new crates: five at once, then sixteen
-  at ten-minute intervals, about two and three-quarter hours, nearly all
+* The first publish has twenty-two new crates: five at once, then seventeen
+  at ten-minute intervals, nearly three hours, nearly all
   waiting. Use the loop below, crate by crate.
-* Later releases are updates. Twenty-one fit in one burst, and CI runs one
+* Later releases are updates. Twenty-two fit in one burst, and CI runs one
   `cargo publish --workspace`.
 
 ## Crate order
@@ -55,6 +55,7 @@ codeless-theme
 codeless-index
 codeless-layout
 codeless-nav
+codeless-git
 codeless-term
 codeless-core
 codeless-rpc
@@ -70,12 +71,12 @@ codeless
 
 On `main`, clean tree: `cargo xtask ci`, `cargo xtask publish-check`
 and `scripts/install-smoke.sh --path crates/codeless` pass; the
-workspace version and the twenty-one `=<version>` requirements agree (the
+workspace version and the twenty-two `=<version>` requirements agree (the
 metadata check of `publish-check` proves it). You see: all green and
 `git status` empty.
 
 `publish-check` is the rehearsal. It runs `cargo publish --dry-run
---workspace`, which packages and builds all twenty-one crates against each
+--workspace`, which packages and builds all twenty-two crates against each
 other. A dry run of one crate alone (`cargo publish --dry-run -p
 codeless-core`) fails before the first publish, with "no matching
 package named `codeless-command` found", because its dependencies are
@@ -104,7 +105,7 @@ cannot do it.
    publish`, expiry one week.
 2. Scopes: `publish-new` and `publish-update`, nothing else.
 3. Crates: if the field accepts a pattern, `codeless*`; otherwise the
-   twenty-one names above.
+   twenty-two names above.
 4. Copy the token once; the page does not show it again. Run `cargo
    login` and paste it. You see: "Login token for `crates-io` saved".
 
@@ -168,7 +169,7 @@ and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 
 1. Revoke the token at https://crates.io/settings/tokens and run `cargo
    logout`.
-2. For each of the twenty-one crates: its Settings page on crates.io,
+2. For each of the twenty-two crates: its Settings page on crates.io,
    Trusted Publishing, Add, GitLab, with exactly these four fields:
 
    | Field | Value |
@@ -178,7 +179,7 @@ and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
    | Workflow filepath | `.gitlab-ci.yml` |
    | Environment | `release` |
 
-   Twenty-one identical forms. Trusted publishing is GitLab.com only and
+   Twenty-two identical forms. Trusted publishing is GitLab.com only and
    in public beta.
 3. In the GitLab project settings: protect the tags `v*` so that only
    the maintainer can push them, and protect the environment `release`.
@@ -200,14 +201,14 @@ version, for instance as `v0.1.0-rehearsal`. `cargo publish
 that the token exchange succeeded.
 
 ⚠️ After a tag pipeline has exchanged a token, switch on "Trusted
-Publishing Only" on each of the twenty-one crates, so that token publishing
+Publishing Only" on each of the twenty-two crates, so that token publishing
 is disabled.
 
 ### 8. Next release
 
-Automated: bump the workspace version and the twenty-one `=<version>`
+Automated: bump the workspace version and the twenty-two `=<version>`
 requirements, run `cargo xtask docs` (the manual pages carry the
-version; see below) and commit what it changes, merge. ⚠️ Push the tag. CI publishes. You see: twenty-one
+version; see below) and commit what it changes, merge. ⚠️ Push the tag. CI publishes. You see: twenty-two
 `Published` lines in one job.
 
 ## Manual pages and shell completions
@@ -233,7 +234,7 @@ in `--help`.
 ## Fallback: a token in CI
 
 If trusted publishing does not work for this project, use a crates.io
-token scoped to `publish-update` and the twenty-one crate names, with an
+token scoped to `publish-update` and the twenty-two crate names, with an
 expiry, stored as a masked and protected GitLab CI variable named
 `CARGO_REGISTRY_TOKEN` (Settings, CI/CD, Variables; never in the
 repository). The `publish` job is the same without the token exchange.
