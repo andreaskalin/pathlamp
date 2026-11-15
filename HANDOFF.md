@@ -9,7 +9,7 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars come from `python3 plan/status.py`, never from
 here.
 
-Updated 2026-11-14.
+Updated 2026-11-15.
 
 ## Now
 
@@ -21,47 +21,39 @@ Updated 2026-11-14.
   agent (GNOME's) asks for the passphrase in a desktop dialog that a
   Claude Code session or an `et` login cannot reach: `ssh-add` the key
   in a terminal first, or push with `SSH_AUTH_SOCK= git push`.
-* v0.1 is complete. v0.2 (phase 4) has 16 open stories, 11 of them in
-  release 2; v0.3 (phase 5) has 23 more.
-* ext 1 is demoed and ticked. ext 2 and markdown 5 are demoed (passed,
-  2026-11-14); each is ticked when its mutants are done (below).
-* Andreas has a `~/.config/codeless/config.toml` now (the ext 1 demo's
-  `word_count`). The tests no longer read it (tests-read-user-config).
+* v0.1 is complete. The six bug stories from the 2026-11-14 demos are
+  merged (`plan/journal.md`, 2026-11-15). windows-opener and
+  windows-open-executables are merged but unticked: each has one
+  criterion Andreas checks on Windows.
+* ext 2 is ticked (its mutants caught). markdown 5 is demoed and
+  waits for its mutants (below; the run started 2026-11-15 in
+  `verify-main`, files in `untracked/mutants-2026-11-15/`).
 
 ## Next, in order (no answer from Andreas needed)
 
-1. Release 2 bug stories from the 2026-11-14 demos, in parallel where
-   the files allow (all sonnet unless named):
-   * **ext-2-mutants** (1 pt, ext 2's folder): tests for the 11
-     surviving mutants; then tick ext 2.
-   * **reanchor-snippet-line** (2): the snippet stage of re-anchoring
-     counts substrings, so a reader at the top of a rewritten file is
-     thrown to its start.
-   * **scroll-skips-rows** (2): Down from the first row skips two rows
-     (the scroll margin); mirrored at the end.
-   * **cursor-line-of-row** (2): `nav.goto line=20` shows 19 when the
-     row holds the end of 19 and the start of 20. After
-     scroll-skips-rows if both touch `motion.rs`.
-   * **editor-fallback** (2, P84): `editor`, then `vi` (`notepad` on
-     Windows) when no editor is set; plus the wording of the finished
-     job. Contract rows on merge.
-   * **windows-open-executables** (2, opus, P85): refuse types Windows
-     would run (`PATHEXT`, `.js`, `.vbs`, `.lnk`, …) unless a rule
-     names them. Contract rows on merge.
-2. markdown 5's milestone-end `cargo mutants`: about 880 mutants
+1. markdown 5's milestone-end `cargo mutants`: about 880 mutants
    (codeless-tui 342, codeless-source 153, codeless-layout 144, …), a
    full daytime run, crate by crate. The stories were committed
    straight onto `main`, so the code is found by commit message and
    turned into a net diff of the lines still in `main` (`git blame` at
    HEAD), as ext 2's notes describe. Then tick markdown 5.
+2. Release 2 **window-property-flaky** (3 pts, sonnet): two property
+   tests (codeless-tui's window property, codeless-layout's
+   `source_wrap`) each failed once in an `xtask red` run, and the case
+   was deleted with red's worktree. First make `xtask red` keep the
+   output and regression files; split roles if layout's source
+   mapping needs a fix.
 3. Phase 5: code 3, ext 3, ext 4, git 1, git 2. Adjust each against
    the code before its first dispatch.
 
 ## Waiting on Andreas
 
-* **Windows checks** (when he is at a Windows machine): release 2
+* **Windows checks** (a VM on his laptop, 2026-11-15): release 2
   windows-opener's last criterion (`user.open_with path=a&calc.txt`
-  opens the file, no calculator); later windows-open-executables'.
+  opens the file, no calculator) and windows-open-executables'
+  (`path=build.js` refused with 1003 `open_with.executable`; opened
+  with an `[open_with.js]` rule). Build: VS Build Tools (C++
+  workload), rustup, `cargo build --release`.
 * **The project's name.** Shortlist: pathlamp, linewalk,
   filelantern/textlantern. Blocks release 2's rename story, and with
   it publishing, release builds, the pipeline and packages.

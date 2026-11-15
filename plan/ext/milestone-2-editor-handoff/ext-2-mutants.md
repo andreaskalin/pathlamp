@@ -30,7 +30,7 @@ so that the editor table and the opener's path handling are pinned.
 
 ## Acceptance criteria
 
-- [ ] A test for each survivor; `cargo mutants --in-diff` over the 11
+- [x] A test for each survivor; `cargo mutants --in-diff` over the 11
       lines catches all of them.
 
 ## Execution notes

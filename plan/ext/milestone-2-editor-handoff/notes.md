@@ -440,3 +440,10 @@ fields of the wrong type); `config_files.rs`'s `load_editors` swallowing
 a read error other than not-found; `open_with.rs`'s
 `resolved.is_absolute() || typed == "-"` in `target`. Story
 ext-2-mutants adds them; the milestone is ticked after it.
+
+Rerun after story ext-2-mutants (2026-11-15), scoped to the
+survivors' functions: codeless-ext `editors.rs` (`EditorTable::editors`,
+`row`) 18 mutants, 16 caught, 2 unviable; codeless-core
+(`--features tree-sitter`) `config_files.rs` `load_editors` and
+`open_with.rs` `target` 9 mutants, 9 caught. None missed; the
+milestone is ticked.

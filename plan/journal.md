@@ -12,6 +12,32 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-11-15 (Sunday).** The six release 2 bug stories from the
+2026-11-14 demos, two building at a time, each verified by the
+orchestrator (ci, red) and merged: **windows-open-executables** (P85,
+opus: a pure check of extension, `PATHEXT` and OS in codeless-platform;
+1003 `open_with.executable`; the agent added `.jar`, `.ws`, `.msp` and
+`.settingcontent-ms` to the story's list, kept for security; the
+Windows check waits for Andreas), **scroll-skips-rows** (a line step
+walks the cursor to the margin before the view scrolls; about 30 tests
+that expected the first `j` to scroll now step further, and the window
+tests' frozen oracle got the same rule), **editor-fallback** (P84:
+`editor`, then `vi`, `notepad` on Windows; criterion 4's premise was
+wrong, as `job.status` can say `running` until the job is collected,
+so the description says what holds), **reanchor-snippet-line** (the
+snippet stage counts whole lines, a cut snippet a line prefix; two
+occurrences are still not guessed between), **cursor-line-of-row**
+(the view keeps the row and offset the cursor was placed at and
+reports that offset's line while it is in the row) and
+**ext-2-mutants** (tests only; the 11 survivors caught in a scoped
+`cargo mutants` run). Contract rows written for the two P-decisions.
+Two red runs each failed an unrelated property test once (the window
+property in codeless-tui, and layout's `source_wrap`); `xtask red`
+deletes its worktree and with it the cases. New story
+window-property-flaky (3 pts): keep the cases first, then find the
+cause. The first briefs left out the shared rules (a placeholder was
+never filled in); the agents were sent them at once.
+
 **2026-11-14 (Saturday).** Andreas pushed `main` (his desktop's
 GNOME SSH agent cannot ask for a passphrase from a Claude Code session;
 `ssh-add` first). Merged, each verified by the orchestrator (ci, red):
