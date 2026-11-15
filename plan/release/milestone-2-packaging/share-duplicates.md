@@ -37,3 +37,15 @@ so that a fix to sanitising, or to an error code, cannot miss a copy.
 * **Crates:** codeless-term (`sgr.rs`, `frame.rs`), codeless-core
   (`commands/dir.rs`, `commands/preview.rs`).
 * `cargo xtask red --allow-none`.
+
+## As built
+
+* `codeless-term`: `sgr::printable_run(text, decoration)`
+  (`pub(crate)`, in `sgr.rs`) replaces control characters with U+FFFD
+  and adds `~…~` for `Decoration::Tilde`. `sgr::push_run` and
+  `Frame::put_run` in `frame.rs` both call it. `frame.rs` no longer
+  imports `Decoration`.
+* `codeless-core`: `list_error` is `pub(super)` in `commands/dir.rs`;
+  `commands/preview.rs` imports it, and its copy and its `std::io`
+  import are gone.
+* No test file or test module changed; the existing tests pass.
