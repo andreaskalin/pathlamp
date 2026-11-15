@@ -41,16 +41,16 @@ so that what I searched for and where I have been does not leak.
 
 ## Acceptance criteria
 
-- [ ] On Unix, the state and cache directories and their
+- [x] On Unix, the state and cache directories and their
       subdirectories are 0700 and every file codeless writes there is
       0600, also when the directory existed with 0755 and the file
       with 0644 (tests in a temporary directory, umask 022).
-- [ ] A symlink at a temporary name is not followed: the write fails
+- [x] A symlink at a temporary name is not followed: the write fails
       or picks another name, and the symlink's target is unchanged.
-- [ ] The three writers use the one helper; no other place in the
+- [x] The three writers use the one helper; no other place in the
       workspace writes into the state or cache directory without it
       (a grep in the story's "As built").
-- [ ] `cargo check --target x86_64-pc-windows-gnu` passes for the
+- [x] `cargo check --target x86_64-pc-windows-gnu` passes for the
       changed crates.
 
 ## Execution notes
