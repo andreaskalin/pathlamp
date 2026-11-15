@@ -87,9 +87,8 @@ Checks and other answers:
 
 ## Known, not yet a story
 
-* Possibly on macOS: notify's kqueue backend may miss an in-place
-  write to an open file (reload watches the parent directory); found
-  by reading notify 8.2.1 in ext 4's re-check, unconfirmed.
+* macOS, unconfirmed: notify's kqueue may miss an in-place write to an
+  open file (ext 4's re-check, from reading notify 8.2.1's source).
 
 ## How to verify on this machine
 
