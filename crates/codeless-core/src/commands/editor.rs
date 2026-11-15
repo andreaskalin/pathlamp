@@ -138,7 +138,7 @@ fn default_editor(path: Option<&str>) -> Result<Vec<String>, Error> {
             "editor.none",
             format!(
                 "no editor: set `VISUAL` or `EDITOR`, or the option \
-                 `editor.command`; none of {tried} is on `PATH` either"
+                 `editor.command`; there is no {tried} on `PATH` either"
             ),
         )
     })
