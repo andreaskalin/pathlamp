@@ -34,15 +34,15 @@ so that opening `build.js` from a repository I cloned never runs it.
 
 ## Acceptance criteria
 
-- [ ] On Windows, with no rule, a file whose extension is in `PATHEXT`
+- [x] On Windows, with no rule, a file whose extension is in `PATHEXT`
       or the fixed list is refused with the error above; nothing is
       opened (command test, the shell's open replaced by a fake that
       fails the test if called).
-- [ ] A rule for the extension opens it as the rule says.
-- [ ] The check is a pure function tested for every listed type, case
+- [x] A rule for the extension opens it as the rule says.
+- [x] The check is a pure function tested for every listed type, case
       variants, a `PATHEXT` with extra and missing entries, no
       extension, and Linux/macOS (never refused).
-- [ ] `cargo check --target x86_64-pc-windows-gnu` for the changed
+- [x] `cargo check --target x86_64-pc-windows-gnu` for the changed
       crates passes.
 - [ ] ⚠️ Andreas, on Windows: `user.open_with path=build.js` is refused;
       with an `[open_with.js]` rule naming his editor, it opens there.
