@@ -489,11 +489,13 @@ fn against_a_running_session_the_location_moves_to_the_file_and_line() {
 }
 
 #[test]
-fn a_failing_goto_a_binary_file_leaves_exit_status_0() {
+fn a_failing_goto_leaves_exit_status_0() {
     require_jq();
     let scratch = Scratch::new();
-    let file = scratch.path("work").join("blob.bin");
-    fs::write(&file, [0u8, 1, 2, 0, 255, 254, 0, 0]).unwrap();
+    // A file that exists but cannot be read: the script's own test
+    // passes, and `nav.goto` fails.
+    let file = scratch.write("blob.bin", "text");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
     let _server = Server::start(&scratch);
     let payload = json!({"tool_name": "Write", "tool_input": {"file_path": file.to_str().unwrap(), "content": "x"}});
     assert_exit_0(&scratch.run_real(&payload));
@@ -510,4 +512,17 @@ fn with_no_session_running_the_script_exits_0() {
     let scratch = Scratch::new();
     let file = scratch.write("f.txt", FILE_TEXT);
     assert_exit_0(&scratch.run_real(&edit(&file, "two")));
+}
+
+#[test]
+fn the_documentation_shows_the_script_in_full() {
+    let script = fs::read_to_string(script()).unwrap();
+    let docs = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/configuration.md"),
+    )
+    .unwrap();
+    assert!(
+        docs.contains(&format!("```sh\n{script}```")),
+        "docs/configuration.md, \"Following an agent\", must hold the script as it is"
+    );
 }

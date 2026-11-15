@@ -28,6 +28,7 @@ linux-glibc:
   stage: check
   script:
     - rustup toolchain install
+    - apt-get update -qq && apt-get install -y -qq jq
     - cargo install --locked cargo-deny
     - cargo xtask ci
 
@@ -38,7 +39,7 @@ linux-musl:
   stage: check
   script:
     - rustup toolchain install
-    - apt-get update -qq && apt-get install -y -qq musl-tools
+    - apt-get update -qq && apt-get install -y -qq musl-tools jq
     - cargo install --locked cargo-deny
     - cargo xtask ci --target x86_64-unknown-linux-musl
 
@@ -48,6 +49,7 @@ linux-no-tree-sitter:
   stage: check
   script:
     - rustup toolchain install
+    - apt-get update -qq && apt-get install -y -qq jq
     - cargo install --locked cargo-deny
     - cargo xtask ci --no-default-features
 
