@@ -40,6 +40,14 @@ configuration profiles, files of options; the key profile is another
 thing, the option `keys.profile` (see Key bindings), and `--profile
 emacs` does not choose the emacs keys.
 
+What codeless keeps between sessions (the search history, bookmarks,
+visited files) and the symbol index's cache are private to you: on
+Unix the state and cache directories and their subdirectories are
+mode 0700 and the files codeless writes there 0600, and a directory or
+file left with wider permissions is tightened the next time codeless
+writes to it. On Windows the files inherit the permissions of your
+user profile.
+
 ## Key bindings
 
 The key profile is the option `keys.profile`: `vi` (the default),
