@@ -1,0 +1,31 @@
+# clippy for Windows passes
+
+As a maintainer
+I want `cargo clippy --target x86_64-pc-windows-gnu` to pass
+so that the Windows stories start from a clean lint.
+
+## Refinement
+
+* **Known since 2026-11-14** (`HANDOFF.md`, "Known, not yet a story");
+  a cleanup, no behaviour change. `crates/codeless-core/src/commands/user.rs`
+  holds the ignored interrupts as `let ignored =
+  signals::ignore_interrupts().ok();` and ends the hold with
+  `drop(ignored);`. On Windows `codeless_platform::signals::Interrupts`
+  has no `Drop`, so clippy's `drop_non_drop` fails there.
+* Fix: hold it in a block whose end ends the hold (`let handed = { let
+  _ignored = …; match … };`), the same order of events on every
+  platform; no `cfg` outside codeless-platform; no `allow`.
+* **Split roles:** none (no change in when the hold ends; the
+  foreground tests guard it). **Points:** 1. **Model:** sonnet.
+
+## Acceptance criteria
+
+- [ ] `cargo clippy --target x86_64-pc-windows-gnu -p codeless-core
+      --all-targets -- -D warnings` passes, and the Linux clippy too.
+- [ ] The interrupts are ignored exactly while the program runs, as
+      before (the existing foreground and signal tests pass unchanged).
+
+## Execution notes
+
+* **Crates:** codeless-core (`commands/user.rs`).
+* `cargo xtask red --allow-none`.

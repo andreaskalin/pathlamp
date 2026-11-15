@@ -89,6 +89,8 @@ backlog items):
 * [x] [One copy of the run sanitising and of the listing error](milestone-2-packaging/share-duplicates.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [The flaky xtask docs test](milestone-2-packaging/docs-test-busy.md) — 1 pt (found 2026-11-15)
 * [ ] [Text a reader cannot see is shown](milestone-2-packaging/hidden-tag-characters.md) — 1 pt (found 2026-11-15, ext 3 re-check; ⚠️ Andreas decides)
+* [ ] [The tests' homes do not pile up](milestone-2-packaging/test-homes-removed.md) — 1 pt (cleanup, 2026-11-15)
+* [ ] [clippy for Windows passes](milestone-2-packaging/windows-clippy-drop.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)
 
 Packaging (the rename first, before anything is published; ⚠️ the
@@ -110,4 +112,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 87 pts (86 before hidden-tag-characters; 85 before docs-test-busy; 80 before the 2026-11-15 review stories; 77 before window-property-flaky; 72 before wrap-long-lines; 69 before windows-opener; 61 before the release-builds split of 2026-11-01; 65 before tree-sitter-segfault and reload-window-flaky)
+Total: 89 pts (87 before the two cleanups of 2026-11-15; 86 before hidden-tag-characters; 85 before docs-test-busy; 80 before the 2026-11-15 review stories; 77 before window-property-flaky; 72 before wrap-long-lines; 69 before windows-opener; 61 before the release-builds split of 2026-11-01; 65 before tree-sitter-segfault and reload-window-flaky)

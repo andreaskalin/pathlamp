@@ -1,0 +1,37 @@
+# The tests' homes do not pile up
+
+As a maintainer
+I want the temporary homes the tests make to be removed
+so that the temp directory does not fill with thousands of them.
+
+## Refinement
+
+* **Known since 2026-11-14** (`HANDOFF.md`, "Known, not yet a story");
+  a cleanup, no behaviour change. On 2026-11-15 the temp directory held
+  2 401 `codeless-test-home-<pid>` directories.
+* `crates/codeless/tests/common/mod.rs` `fresh_home()` makes
+  `<temp>/codeless-test-home-<pid>/<n>` per call; nothing removes them.
+  A test binary has no teardown, so: the first call in a process sweeps
+  the `codeless-test-home-*` directories last modified more than a day
+  ago (no pid check: portable, and no test run lasts a day). Errors are
+  ignored (another process may sweep the same one).
+* `xtask/src/hostile_home.rs` makes `<temp>/codeless-hostile-home-<pid>-<n>`
+  for each run of `ci`, `red` and `stress`: xtask removes its own
+  directory when the run it made it for has finished, and sweeps old
+  ones the same way.
+* **Split roles:** none. **Points:** 1. **Model:** sonnet.
+
+## Acceptance criteria
+
+- [ ] A `codeless-test-home-*` or `codeless-hostile-home-*` directory
+      older than a day is removed by the next test process or xtask
+      run; a fresh one (another process's, still running) is not
+      (unit tests with a set modification time).
+- [ ] After `cargo xtask ci`, no `codeless-hostile-home-*` of that run
+      is left.
+
+## Execution notes
+
+* **Crates:** codeless (`tests/common/mod.rs`), xtask
+  (`hostile_home.rs`).
+* `cargo xtask red --allow-none` unless a test can be red first.
