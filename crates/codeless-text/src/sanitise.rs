@@ -130,7 +130,10 @@ fn replacement(c: char, next: Option<char>) -> Option<&'static str> {
         '\r' if next == Some('\n') => None,
         '\u{0}'..='\u{1f}' => Some(CARETS[c as usize]),
         '\u{7f}' => Some("^?"),
-        '\u{80}'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => Some("\u{fffd}"),
+        '\u{80}'..='\u{9f}'
+        | '\u{202a}'..='\u{202e}'
+        | '\u{2066}'..='\u{2069}'
+        | '\u{e0000}'..='\u{e007f}' => Some("\u{fffd}"),
         _ => None,
     }
 }
