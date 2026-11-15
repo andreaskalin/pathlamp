@@ -71,6 +71,12 @@ fn three_call_sites_in_two_files_are_a_list_the_second_entry_of_which_opens_its_
     let result = references(&mut session, json!({"name": "dispatch"}));
     assert_eq!(result["name"], "dispatch");
     assert_eq!(result["complete"], true);
+    let tier_one = if cfg!(feature = "tree-sitter") {
+        "tree-sitter"
+    } else {
+        "scopes"
+    };
+    assert_eq!(result["source"], tier_one);
     assert_eq!(result["document"]["kind"], "results");
     let main = scratch.path("src/main.rs");
     let util = scratch.path("src/util.rs");

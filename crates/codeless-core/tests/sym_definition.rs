@@ -21,6 +21,15 @@ fn definitions_project(scratch: &Scratch) -> std::path::PathBuf {
     root
 }
 
+/// The word tier 1 gives in `source` for the fixture's Rust and Python.
+fn tier_one() -> &'static str {
+    if cfg!(feature = "tree-sitter") {
+        "tree-sitter"
+    } else {
+        "scopes"
+    }
+}
+
 fn open(session: &mut Session, path: &str) {
     call(session, "doc.open", json!({ "path": path }));
 }
@@ -82,6 +91,7 @@ fn a_name_with_one_definition_is_followed_at_once_and_back_returns() {
     let result = definition(&mut session, json!({"name": "unique_fn"}));
     assert_eq!(result["name"], "unique_fn");
     assert_eq!(result["followed"], true);
+    assert_eq!(result["source"], tier_one());
     assert_eq!(candidate_paths(&root, &result), ["lib/unique.rs"]);
     assert_eq!(result["candidates"][0]["location"]["pos"]["line"], 3);
     assert_eq!(here(&mut session), (scratch.path("lib/unique.rs"), 3));
@@ -230,6 +240,8 @@ fn with_no_index_it_answers_from_the_open_document_and_starts_the_index_job() {
     let result = definition(&mut session, json!({"name": "dispatch"}));
     assert_eq!(result["complete"], false);
     assert_eq!(candidate_paths(&root, &result), ["src/main.rs"]);
+    // The open document's own source names it.
+    assert_eq!(result["source"], tier_one());
     source.until_asked();
     let jobs = index_jobs(&mut session);
     assert_eq!(jobs.len(), 1, "{jobs:?}");

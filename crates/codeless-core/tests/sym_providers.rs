@@ -1,0 +1,248 @@
+//! Symbol providers beside the files themselves: a higher tier's
+//! candidates replace tier 1's, peers of one tier are joined, and
+//! `source` names whoever answered (P82). The providers here are test
+//! doubles that answer at once; no external program is started.
+
+mod sym_support;
+
+use std::path::Path;
+use std::sync::Arc;
+
+use codeless_core::Session;
+use codeless_index::{Answer, Hint, Provider, Query, Tier};
+use codeless_model::{SymbolKind, SymbolRole};
+use serde_json::{Value, json};
+
+use sym_support::{Scratch, call, index_root, project, write};
+
+/// A provider that gives the same answer to every query; the session
+/// keeps what the query asks for.
+struct Double {
+    name: &'static str,
+    tier: Tier,
+    answer: Answer,
+}
+
+impl Provider for Double {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+
+    fn tier(&self) -> Tier {
+        self.tier
+    }
+
+    fn answer(&self, _query: &Query) -> Answer {
+        self.answer.clone()
+    }
+}
+
+/// A tier 2 double called `name` that finds `hints`.
+fn double(name: &'static str, hints: Vec<Hint>) -> Arc<dyn Provider> {
+    Arc::new(Double {
+        name,
+        tier: Tier::External,
+        answer: Answer::Found(hints),
+    })
+}
+
+/// A definition and a use of `name` at `line` of `path`.
+fn hints(path: &str, line: usize, name: &str) -> Vec<Hint> {
+    [SymbolRole::Definition, SymbolRole::Reference]
+        .into_iter()
+        .map(|role| Hint {
+            path: path.to_owned(),
+            line,
+            col: None,
+            name: name.to_owned(),
+            kind: SymbolKind::Function,
+            role,
+        })
+        .collect()
+}
+
+/// The word tier 1 gives in `source` for the fixture's Rust and Python.
+fn tier_one() -> &'static str {
+    if cfg!(feature = "tree-sitter") {
+        "tree-sitter"
+    } else {
+        "scopes"
+    }
+}
+
+/// The fixture project, indexed, in a session with `providers`.
+fn indexed(scratch: &Scratch, providers: Vec<Arc<dyn Provider>>) -> (std::path::PathBuf, Session) {
+    let root = project(scratch);
+    let mut session = scratch.session();
+    for provider in providers {
+        session.add_symbol_provider(provider);
+    }
+    index_root(&mut session, &root);
+    (root, session)
+}
+
+/// Each candidate as `file:line:col`, the file relative to `root`.
+fn places(root: &Path, symbols: &Value) -> Vec<String> {
+    symbols
+        .as_array()
+        .unwrap_or_else(|| panic!("{symbols}"))
+        .iter()
+        .map(|symbol| {
+            let at = &symbol["location"];
+            let path = Path::new(at["path"].as_str().unwrap());
+            format!(
+                "{}:{}:{}",
+                path.strip_prefix(root)
+                    .unwrap_or_else(|_| panic!("{} is outside the root", path.display()))
+                    .display(),
+                at["pos"]["line"],
+                at["pos"]["col"]
+            )
+        })
+        .collect()
+}
+
+/// The text lines of a `results` document.
+fn lines(document: &Value) -> Vec<String> {
+    document["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{document}"))
+        .split('\n')
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_tier_two_answer_replaces_tier_one_located_in_its_file() {
+    let scratch = Scratch::new("prov-replace");
+    let (root, mut session) = indexed(
+        &scratch,
+        vec![double("double", hints("notes.txt", 1, "dispatch"))],
+    );
+
+    let definition = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(places(&root, &definition["candidates"]), ["notes.txt:1:1"]);
+    assert_eq!(definition["candidates"][0]["location"]["pos"]["offset"], 0);
+    assert_eq!(definition["source"], "double", "{definition}");
+    assert_eq!(definition["followed"], true);
+
+    let search = call(&mut session, "sym.search", json!({"name": "dispatch"}));
+    assert_eq!(places(&root, &search["symbols"]), ["notes.txt:1:1"]);
+    assert_eq!(search["source"], "double", "{search}");
+
+    let references = call(&mut session, "sym.references", json!({"name": "dispatch"}));
+    assert_eq!(references["source"], "double", "{references}");
+    assert_eq!(
+        lines(&references["document"]),
+        ["notes.txt:1: dispatch is defined twice"]
+    );
+}
+
+#[test]
+fn a_hint_with_a_column_is_located_at_the_name_from_there() {
+    let scratch = Scratch::new("prov-col");
+    let root = project(&scratch);
+    write(&root, "twice.txt", "dispatch, then dispatch\n");
+    let mut session = scratch.session();
+    let mut hint = hints("twice.txt", 1, "dispatch");
+    hint.iter_mut().for_each(|hint| hint.col = Some(5));
+    session.add_symbol_provider(double("double", hint));
+    index_root(&mut session, &root);
+    let definition = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(places(&root, &definition["candidates"]), ["twice.txt:1:16"]);
+}
+
+#[test]
+fn an_empty_tier_two_answer_leaves_tier_one_in_place() {
+    let scratch = Scratch::new("prov-empty");
+    let (root, mut session) = indexed(
+        &scratch,
+        vec![
+            double("empty", Vec::new()),
+            Arc::new(Double {
+                name: "cannot",
+                tier: Tier::External,
+                answer: Answer::None,
+            }),
+            // Hints of another name are no answer to this one.
+            double("other", hints("notes.txt", 1, "twice")),
+        ],
+    );
+    let definition = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    let mut found = places(&root, &definition["candidates"]);
+    found.sort();
+    assert_eq!(found, ["src/main.rs:1:4", "tools/run.py:1:5"]);
+    assert_eq!(definition["source"], tier_one(), "{definition}");
+
+    let references = call(&mut session, "sym.references", json!({"name": "dispatch"}));
+    assert_eq!(references["source"], tier_one(), "{references}");
+    let search = call(&mut session, "sym.search", json!({"name": "dispatch"}));
+    assert_eq!(search["source"], tier_one(), "{search}");
+}
+
+#[test]
+fn two_peers_with_one_candidate_in_common_give_it_once_and_name_both() {
+    let scratch = Scratch::new("prov-peers");
+    let root = scratch.root();
+    let notes = root.join("notes.txt").to_string_lossy().into_owned();
+    let (root, mut session) = indexed(
+        &scratch,
+        vec![
+            // Registered out of order, and one names the file by its
+            // absolute path: still the same candidate.
+            double(
+                "beta",
+                [
+                    hints(&notes, 1, "dispatch"),
+                    hints("tools/run.py", 1, "dispatch"),
+                ]
+                .concat(),
+            ),
+            double("alpha", hints("notes.txt", 1, "dispatch")),
+        ],
+    );
+    let definition = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    let mut found = places(&root, &definition["candidates"]);
+    found.sort();
+    assert_eq!(found, ["notes.txt:1:1", "tools/run.py:1:5"]);
+    assert_eq!(definition["source"], "alpha+beta", "{definition}");
+
+    let references = call(&mut session, "sym.references", json!({"name": "dispatch"}));
+    assert_eq!(lines(&references["document"]).len(), 2, "{references}");
+    assert_eq!(references["source"], "alpha+beta");
+}
+
+#[test]
+fn with_no_provider_the_source_is_tier_one_and_nothing_found_is_none() {
+    let scratch = Scratch::new("prov-none");
+    let (root, mut session) = indexed(&scratch, Vec::new());
+    let search = call(&mut session, "sym.search", json!({"name": "dispatch"}));
+    assert_eq!(
+        places(&root, &search["symbols"]),
+        ["src/main.rs:1:4", "tools/run.py:1:5"]
+    );
+    assert_eq!(search["source"], tier_one());
+    let nothing = call(&mut session, "sym.search", json!({"name": "absent"}));
+    assert_eq!(
+        nothing,
+        json!({"symbols": [], "complete": true, "source": "none"})
+    );
+    let references = call(&mut session, "sym.references", json!({"name": "absent"}));
+    assert_eq!(references["source"], "none");
+}
+
+#[test]
+fn a_prefix_search_asks_the_providers_too() {
+    let scratch = Scratch::new("prov-prefix");
+    let (root, mut session) = indexed(
+        &scratch,
+        vec![double("double", hints("notes.txt", 1, "dispatch"))],
+    );
+    let search = call(
+        &mut session,
+        "sym.search",
+        json!({"name": "dis", "match": "prefix"}),
+    );
+    assert_eq!(places(&root, &search["symbols"]), ["notes.txt:1:1"]);
+    assert_eq!(search["source"], "double");
+}
