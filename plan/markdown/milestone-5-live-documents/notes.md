@@ -17,3 +17,33 @@ input, `^[` without SGR); a 200 000-line text file opened at once,
 stories merged. **The milestone is ticked when its mutants have run**
 (P40): the run of 2026-10-17 could not start, its baseline crashed
 (release 2, test-crashes).
+
+## Mutants, 2026-11-15
+
+Run on `main` at 4fef9369 in the `verify-main` worktree, `-j 2`, one
+crate at a time, an empty `XDG_CONFIG_HOME`, `--features tree-sitter`
+for codeless and codeless-core. The stories were committed straight
+onto `main`, so the code was found by commit message (100 commits) and
+turned into a net diff of the lines still in `main` from those commits
+(`git blame` at HEAD), as for ext 2. About 2 h 55 min in all.
+
+| crate | found | caught | missed | unviable | timeouts |
+|---|---|---|---|---|---|
+| codeless-text | 14 | 13 | 1 | 0 | 0 |
+| codeless-model | 6 | 3 | 3 | 0 | 0 |
+| codeless-platform | 6 | 5 | 1 | 0 | 0 |
+| codeless-nav | 81 | 64 | 8 | 7 | 2 |
+| codeless-fs | 33 | 27 | 0 | 6 | 0 |
+| codeless-source | 153 | 103 | 8 | 2 | 40 |
+| codeless-layout | 144 | 125 | 5 | 14 | 0 |
+| codeless-core | 86 | 40 | 21 | 25 | 0 |
+| codeless | 18 | 16 | 0 | 2 | 0 |
+| codeless-tui | 342 | 294 | 0 | 38 | 10 |
+
+47 survivors, in two stories: m5-mutants-libs (26, among them seven in
+`ansi.rs`, where coloured input is made safe) and m5-mutants-core (21,
+16 of them in `stream.rs`, most likely covered by the binary's
+standard-input tests, which a `--package codeless-core` run does not
+run: that story reruns them with those tests first). A timeout counts
+as caught (an endless loop). The milestone is ticked after both.
+
