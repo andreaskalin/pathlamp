@@ -51,7 +51,9 @@ fn zones_as_git_prints_them() {
 
 #[test]
 fn zones_that_git_does_not_print_are_none() {
-    for bad in ["", "0100", "+100", "+01000", "+01:00", "+0160", "+ab00", "Z"] {
+    for bad in [
+        "", "0100", "+100", "+01000", "+01:00", "+0160", "+ab00", "Z",
+    ] {
         assert_eq!(parse_zone(bad), None, "{bad:?}");
     }
 }

@@ -1,8 +1,10 @@
 //! Parsing `git blame --incremental` output into a `blame` document.
 
-use crate::date::parse_zone;
-use codeless_model::Document;
-use codeless_text::TextStore;
+use crate::date::{format_date, parse_zone};
+use codeless_model::{Block, BlockKind, Document, DocumentKind, INITIAL_REVISION, Span, SpanKind};
+use codeless_text::{
+    Range, TextStore, WidthOptions, grapheme_width, graphemes, sanitise, width_of,
+};
 use std::collections::HashMap;
 use std::fmt;
 
@@ -52,7 +54,11 @@ pub struct ParseError {
 
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "blame output line {}: {}: {:?}", self.line, self.message, self.text)
+        write!(
+            f,
+            "blame output line {}: {}: {:?}",
+            self.line, self.message, self.text
+        )
     }
 }
 
@@ -73,7 +79,7 @@ struct Meta {
 
 /// A block's header, and whether its `filename` line (the last of a
 /// block) has come.
-struct Block {
+struct Header {
     line: usize,
     text: String,
     commit: String,
@@ -91,7 +97,7 @@ fn is_hex_id(word: &str) -> bool {
 pub fn parse_incremental(output: &[u8]) -> Result<Vec<BlameRange>, ParseError> {
     let text = String::from_utf8_lossy(output);
     let mut metas: HashMap<String, Meta> = HashMap::new();
-    let mut blocks: Vec<Block> = Vec::new();
+    let mut blocks: Vec<Header> = Vec::new();
     let mut last = (0, "");
     for (i, line) in text.lines().enumerate() {
         let number = i + 1;
@@ -106,13 +112,15 @@ pub fn parse_incremental(output: &[u8]) -> Result<Vec<BlameRange>, ParseError> {
             let fields: Vec<&str> = value.split(' ').collect();
             let numbers: Vec<usize> = fields.iter().filter_map(|f| f.parse().ok()).collect();
             if fields.len() != 3 || numbers.len() != 3 {
-                return Err(error("a header is <id> <source line> <result line> <lines>"));
+                return Err(error(
+                    "a header is <id> <source line> <result line> <lines>",
+                ));
             }
             if blocks.last().is_some_and(|b| !b.done) {
                 return Err(error("a block ends with its filename line"));
             }
             metas.entry(key.to_string()).or_default();
-            blocks.push(Block {
+            blocks.push(Header {
                 line: number,
                 text: line.to_string(),
                 commit: key.to_string(),
@@ -125,23 +133,31 @@ pub fn parse_incremental(output: &[u8]) -> Result<Vec<BlameRange>, ParseError> {
         let Some(block) = blocks.last_mut().filter(|b| !b.done) else {
             return Err(error("expected a header line"));
         };
-        let meta = metas.get_mut(&block.commit).expect("inserted with the header");
+        let meta = metas
+            .get_mut(&block.commit)
+            .expect("inserted with the header");
         match key {
             "author" => meta.author = Some(value.to_string()),
             "author-mail" => meta.author_mail = value.to_string(),
             "author-time" => {
-                meta.author_time = value.parse().map_err(|_| error("not a number of seconds"))?;
+                meta.author_time = value
+                    .parse()
+                    .map_err(|_| error("not a number of seconds"))?;
             }
             "author-tz" => {
-                meta.author_zone = parse_zone(value).ok_or_else(|| error("not a zone like +0100"))?;
+                meta.author_zone =
+                    parse_zone(value).ok_or_else(|| error("not a zone like +0100"))?;
             }
             "committer-time" => {
-                meta.committer_time =
-                    value.parse().map_err(|_| error("not a number of seconds"))?;
+                meta.committer_time = value
+                    .parse()
+                    .map_err(|_| error("not a number of seconds"))?;
             }
             "summary" => meta.summary = value.to_string(),
             "previous" => {
-                let (id, path) = value.split_once(' ').ok_or_else(|| error("expected <id> <path>"))?;
+                let (id, path) = value
+                    .split_once(' ')
+                    .ok_or_else(|| error("expected <id> <path>"))?;
                 meta.previous = Some((id.to_string(), path.to_string()));
             }
             "boundary" => meta.boundary = true,
@@ -191,8 +207,126 @@ pub fn parse_incremental(output: &[u8]) -> Result<Vec<BlameRange>, ParseError> {
     Ok(ranges)
 }
 
+/// The widest the author column gets, in cells.
+const AUTHOR_CELLS: usize = 20;
+
+/// The author as the column shows it: sanitised, and cut to at most
+/// `AUTHOR_CELLS` cells without splitting a grapheme.
+fn author_cell(author: &str) -> String {
+    let author = sanitise(author);
+    let options = WidthOptions::default();
+    let mut out = String::new();
+    let mut used = 0;
+    for g in graphemes(&author) {
+        let w = grapheme_width(g, options);
+        if used + w > AUTHOR_CELLS {
+            break;
+        }
+        used += w;
+        out.push_str(g);
+    }
+    out
+}
+
 /// The `blame` document of `file_text` annotated with `ranges`: one
 /// `line` block per line, whose text is `<id> <author> <date> │ <line>`.
-pub fn blame_document(_path: &str, _file_text: &TextStore, _ranges: &[BlameRange]) -> Document {
-    todo!()
+///
+/// The spans of a line cover it, all of kind `text`: the gutter's
+/// `blame.id`, `blame.author` and `blame.date` (each with the space
+/// after it), the `rule` separator, and the line itself last, empty on
+/// an empty line. The author column is as wide as the widest author
+/// shown, at most 20 cells. A line no range covers has a blank gutter;
+/// a range past the last line is dropped.
+pub fn blame_document(path: &str, file_text: &TextStore, ranges: &[BlameRange]) -> Document {
+    let lines = if file_text.text().is_empty() {
+        0
+    } else {
+        file_text.line_count()
+    };
+    let mut owner: Vec<Option<usize>> = vec![None; lines];
+    for (i, range) in ranges.iter().enumerate() {
+        let first = range.start_line.max(1);
+        let end = range
+            .start_line
+            .saturating_add(range.line_count)
+            .min(lines + 1);
+        for line in first..end {
+            owner[line - 1].get_or_insert(i);
+        }
+    }
+    let options = WidthOptions::default();
+    let cells: Vec<String> = ranges.iter().map(|r| author_cell(&r.author)).collect();
+    let width = owner
+        .iter()
+        .flatten()
+        .map(|&i| width_of(&cells[i], options))
+        .max()
+        .unwrap_or(0);
+
+    let mut text = String::new();
+    // Per line: the classed pieces of the gutter, then the line.
+    let mut pieces: Vec<Vec<(Option<&'static str>, usize, usize)>> = Vec::with_capacity(lines);
+    for (n, owner) in owner.iter().enumerate() {
+        let mut line = Vec::new();
+        let mut push = |text: &mut String, class, piece: &str| {
+            let start = text.len();
+            text.push_str(piece);
+            line.push((class, start, text.len()));
+        };
+        let (id, author, date) = match owner {
+            Some(i) => {
+                let i = *i;
+                let r = &ranges[i];
+                let id: String = if r.kind == CommitKind::Uncommitted {
+                    "0".repeat(8)
+                } else {
+                    r.commit.chars().take(8).collect()
+                };
+                let pad = width - width_of(&cells[i], options);
+                (
+                    format!("{id:<8}"),
+                    format!("{}{}", cells[i], " ".repeat(pad)),
+                    format_date(r.author_time, r.author_zone),
+                )
+            }
+            None => (" ".repeat(8), " ".repeat(width), " ".repeat(10)),
+        };
+        push(&mut text, Some("blame.id"), &format!("{id} "));
+        push(&mut text, Some("blame.author"), &format!("{author} "));
+        push(&mut text, Some("blame.date"), &format!("{date} "));
+        push(&mut text, Some("rule"), "│ ");
+        push(&mut text, None, file_text.line_text(n + 1).unwrap_or(""));
+        text.push('\n');
+        pieces.push(line);
+    }
+
+    let store = TextStore::from_bytes(text.as_bytes());
+    let pos = |offset| store.offset_to_pos(offset).expect("a character boundary");
+    let blocks = pieces
+        .iter()
+        .map(|line| {
+            let range = |start, end| Range {
+                start: pos(start),
+                end: pos(end),
+            };
+            let mut block = Block::new(
+                BlockKind::Line,
+                range(line[0].1, line.last().expect("five pieces").2),
+            );
+            for &(class, start, end) in line {
+                let mut span = Span::new(SpanKind::Text, range(start, end), &text[start..end]);
+                span.class = class.map(str::to_string);
+                block.spans.push(span);
+            }
+            block
+        })
+        .collect();
+    Document::new(
+        format!("git:blame:{path}"),
+        DocumentKind::Blame,
+        path,
+        INITIAL_REVISION,
+        store,
+        blocks,
+    )
 }

@@ -48,7 +48,11 @@ fn range(commit: &str, start: usize, count: usize, author: &str) -> BlameRange {
 /// The spans of every line cover it from its first byte to its last,
 /// all of kind text, the code span last and equal to the file's line.
 fn assert_covers(doc: &Document, file: &TextStore) {
-    let lines = if file.text().is_empty() { 0 } else { file.line_count() };
+    let lines = if file.text().is_empty() {
+        0
+    } else {
+        file.line_count()
+    };
     assert_eq!(doc.blocks.len(), lines);
     for (i, block) in doc.blocks.iter().enumerate() {
         assert_eq!(block.kind, BlockKind::Line);

@@ -185,3 +185,28 @@ The 2026-10-28 adjustment holds except for the following, all in
 * **Commands:** none.
 * **Depends on:** git-crate.
 * **Model:** sonnet.
+
+## As built
+
+* `date.rs`: `parse_zone` (`±HHMM` to minutes east), `civil_date`
+  (Hinnant's `civil_from_days`), `format_date`.
+* `blame.rs`: `parse_incremental(&[u8]) -> Result<Vec<BlameRange>,
+  ParseError>`, sorted by first line. `BlameRange` holds the commit
+  id, `CommitKind` (`Normal`, `Boundary`, `Uncommitted`), the range,
+  the author, mail, author time and zone (minutes), committer time,
+  summary and `previous`. Metadata is kept per commit id, so a block
+  that is only a header and `filename` gets it. The boundary mark is
+  also per commit, so a boundary commit's later blocks are boundary.
+  `ParseError` has the 1-based input line, its text and a message; a
+  block's end is its `filename` line, and input that ends before it
+  errors on the last line.
+* `blame_document(path, &TextStore, &[BlameRange]) -> Document`: kind
+  `blame`, id `git:blame:<path>`, five `text` spans a line (`blame.id`,
+  `blame.author`, `blame.date`, `rule`, code). The id is 8 characters
+  (`00000000` for an uncommitted line); the author column is sanitised
+  and cut/padded by display width, at most 20 cells; the first range
+  that covers a line wins; an empty file has no lines (no blocks).
+* `DocumentKind::Blame` added. `cargo xtask docs` changed no file:
+  the generated reference does not list document kinds.
+* Fixtures in `crates/codeless-git/tests/fixtures/` are git 2.43's own
+  output (see the header of `tests/parse.rs`).

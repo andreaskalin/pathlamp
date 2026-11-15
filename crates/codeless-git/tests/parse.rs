@@ -92,7 +92,13 @@ fn the_all_zero_id_is_uncommitted() {
             .count(),
         1
     );
-    assert!(ranges.iter().filter(|r| r.kind == CommitKind::Normal).count() >= 3);
+    assert!(
+        ranges
+            .iter()
+            .filter(|r| r.kind == CommitKind::Normal)
+            .count()
+            >= 3
+    );
 }
 
 #[test]
@@ -100,7 +106,10 @@ fn the_ranges_are_sorted_and_cover_every_line_once() {
     // git printed the blocks in the order it found the commits.
     let text = String::from_utf8_lossy(MIXED);
     let first_header = text.lines().next().unwrap();
-    assert!(first_header.ends_with(" 7 7 1"), "not in line order as captured");
+    assert!(
+        first_header.ends_with(" 7 7 1"),
+        "not in line order as captured"
+    );
     let ranges = mixed();
     let mut next = 1;
     for r in &ranges {
@@ -129,7 +138,10 @@ fn a_header_with_a_missing_field_names_its_line() {
 fn a_header_with_a_field_that_is_not_a_number_is_an_error() {
     let text = format!("{FIRST} x 1 1\nfilename g.txt\n");
     let err = parse_incremental(text.as_bytes()).unwrap_err();
-    assert_eq!((err.line, err.text.as_str()), (1, format!("{FIRST} x 1 1").as_str()));
+    assert_eq!(
+        (err.line, err.text.as_str()),
+        (1, format!("{FIRST} x 1 1").as_str())
+    );
 }
 
 #[test]
@@ -169,8 +181,18 @@ fn a_bad_time_or_zone_is_an_error() {
         )
     };
     assert!(parse_incremental(block("1", "+0000").as_bytes()).is_ok());
-    assert_eq!(parse_incremental(block("soon", "+0000").as_bytes()).unwrap_err().line, 4);
-    assert_eq!(parse_incremental(block("1", "CET").as_bytes()).unwrap_err().line, 5);
+    assert_eq!(
+        parse_incremental(block("soon", "+0000").as_bytes())
+            .unwrap_err()
+            .line,
+        4
+    );
+    assert_eq!(
+        parse_incremental(block("1", "CET").as_bytes())
+            .unwrap_err()
+            .line,
+        5
+    );
 }
 
 fn sha(i: usize) -> String {
