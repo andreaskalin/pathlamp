@@ -32,20 +32,11 @@ Updated 2026-11-15, evening.
 
 ## Next (no answer from Andreas needed)
 
-Nothing is left that needs no answer. With answers, in order:
-
-1. git 1: commit-show (opus, split roles), then blame-view (split).
-2. code 3: later-answers (opus) beside tags-provider (sonnet), then
-   codegraph-provider (`cargo xtask stress` before merging it and
-   later-answers), call-hierarchy, staleness.
-3. ext 3: send-adapters (split: opus tests, sonnet code) beside
-   nothing, then send-ui, then kitty-wezterm beside agent-recipe.
-4. ext 4: tree-watcher (opus), then change-feed (split), follow-mode.
-5. release 2: tree-search-file-size, hidden-tag-characters (split).
-
-Each milestone's `notes.md`, "Re-checked 2026-11-15", has the order,
-the file sets, and the contract rows the orchestrator writes before
-which story.
+Nothing. With answers: git 1 commit-show, code 3 later-answers and
+tags-provider, ext 3 send-adapters, ext 4 tree-watcher, and release 2
+tree-search-file-size and hidden-tag-characters. Each milestone's
+`notes.md`, "Re-checked 2026-11-15", has the order, the file sets, the
+split roles and the contract rows to write before which story.
 
 ## Waiting on Andreas
 
@@ -89,12 +80,10 @@ Checks and other answers:
 * **How macOS and Windows are tested** (P71 (1), D3): term 5.
 * **Accounts**: crates.io (the private GitHub account, never
   `andreaskalin-rs`), the AUR, a Homebrew tap.
-* **Checks on his setup** for ext 3: Claude Code's bracketed paste and
-  trailing Enter, kitty remote control, `zellij action paste` on his
-  host.
+* **ext 3 checks on his setup**: Claude Code's paste and trailing
+  Enter, kitty remote control, `zellij action paste`.
 * **Small choices**: vi/emacs keys for marks and bookmarks; the file
-  finder offering several matches (backlog).
-* **Push** `main`.
+  finder offering several matches (backlog). **Push** `main`.
 
 ## Known, not yet a story
 
@@ -112,26 +101,20 @@ Checks and other answers:
 * `cargo xtask ci`, `red` and `stress` run the tests in a hostile home
   and remove it after; a binary test starts codeless through
   `crates/codeless/tests/common` (`codeless()`), never a bare `Command`.
-* A failing `xtask red` keeps the run's output and proptest cases in
-  `target/xtask-red-evidence/<sha>/`.
-* inotify watches held elsewhere time file-watch tests out (a
-  codegraph daemon runs for this repository). Merge `main` into a
-  story branch, never rebase. A changed command runs `xtask docs`.
-* Commit with explicit paths, never `git commit -a`: agents commit
-  plan files to `main` at the same time.
-* Stop an agent before checking its worktree; kill by PID only.
-* No test starts a real external program (opener, editor).
-* cargo-mutants: `-j 2`, `CARGO_PROFILE_DEV_DEBUG=0`, one crate a run;
-  `--features tree-sitter` only for codeless and codeless-core; a
-  library's mutants also run with `--test-package codeless` when the
-  binary's tests cover it.
-* No stress, soak or mutants runs overnight.
+* A failing `xtask red` keeps its output and proptest cases in
+  `target/xtask-red-evidence/<sha>/`. inotify watches held elsewhere
+  (a codegraph daemon runs here) time file-watch tests out.
+* Merge `main` into a story branch, never rebase; a changed command
+  runs `xtask docs`. Commit with explicit paths, never `git commit
+  -a`: agents commit plan files to `main` too.
+* Stop an agent before checking its worktree; kill by PID only. No
+  test starts a real external program (opener, editor).
+* cargo-mutants: `-j 2`, `CARGO_PROFILE_DEV_DEBUG=0`, one crate a run,
+  `--test-package codeless` where the binary's tests cover a library.
+  No stress, soak or mutants runs overnight.
 
 ## Where to find more
 
-* Plan and progress: `plan/README.md`, the track READMEs,
-  `python3 plan/status.py`; a milestone's adjustments, re-checks,
-  mutants and demos are in its `notes.md`.
-* Decisions: `docs/decisions.md` (D1–D9, P1–P85; the next is P86).
-* What happened, and why: `plan/journal.md`.
-* Working method: `docs/execution-guide.md`; rules: `CLAUDE.md`.
+* Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
+  each milestone's `notes.md`. Decisions: `docs/decisions.md` (next
+  P86). History: `plan/journal.md`. Method: `docs/execution-guide.md`.
