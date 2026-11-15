@@ -29,3 +29,18 @@ so that the Windows stories start from a clean lint.
 
 * **Crates:** codeless-core (`commands/user.rs`).
 * `cargo xtask red --allow-none`.
+
+## As built
+
+* `commands/user.rs`: the ignored interrupts live in a block
+  (`let handed = { let _ignored = …; match … };`), so the hold ends at
+  the same point as before: after the handover or `held()`, before the
+  `Handoff` slot is read. No `drop`, `allow` or `cfg`.
+* Windows clippy for codeless-core's lib no longer reports `user.rs`.
+  The criterion is **not fully met**: `--all-targets` still fails on
+  four errors in `crates/codeless-core/tests/sym_providers.rs` (lines
+  260 and 336: `unused_mut` and `useless_vec`, Windows-only because the
+  code that pushes to the vecs is `cfg(unix)`). Left for a separate
+  story; this one touched `user.rs` only.
+* Linux clippy, `cargo fmt --check` and both `user_foreground` test
+  files (codeless-core, codeless: 8 passed each) pass unchanged.
