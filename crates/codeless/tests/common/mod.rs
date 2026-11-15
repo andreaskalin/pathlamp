@@ -56,3 +56,6 @@ pub fn command(program: impl AsRef<Path>) -> Command {
     isolate(&mut command);
     command
 }
+
+/// Stub.
+pub fn sweep(_base: &Path, _prefix: &str, _now: std::time::SystemTime) {}
