@@ -37,3 +37,23 @@ so that I never skip text near the start or end of a document.
 * **Crates:** codeless-tui (`motion.rs`).
 * **Depends on:** none.
 * **Model:** sonnet.
+
+## As built
+
+* `view.scroll unit=line` now calls `walked_to_margin` (`motion.rs`)
+  before it scrolls. Down: a cursor above `top + margin` moves down by
+  up to `delta` rows, as far as `top + margin`. Up: a cursor below
+  `last row - margin` moves up by up to `|delta|` rows, as far as that.
+  The view scrolls by what is left of `delta`. `half_page` and `page`
+  are unchanged: the story's rule is about one-row steps skipping rows,
+  and a page already moves the cursor by a page.
+* A count above 1 follows the same rule (`view.scroll unit=line
+  count=7` from the top moves the cursor 2 rows and the view 5).
+* The window tests' frozen oracle (`window_tests/oracle/motion.rs`) got
+  the same rule in its own commit, so the windowed view and the oracle
+  still agree; the properties are untouched.
+* Tests that pressed `j` (or a wheel tick) once from the top and
+  expected the view to scroll now press it three times, or use a count
+  that is 2 higher (the default margin). The `scrolling.rs` window test
+  ends a direction on a step that moves neither the top nor the cursor.
+* Property: `crates/codeless-tui/tests/scroll_visits_rows.rs`.

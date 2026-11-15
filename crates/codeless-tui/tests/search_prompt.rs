@@ -487,6 +487,9 @@ fn the_prompt_keeps_the_keys_when_the_focus_changes_under_it() {
     key(&mut view, "esc");
     assert!(!last_row(&mut view).starts_with('&'));
     // The keys are the document's again.
+    // The first two steps down walk the cursor to the scroll margin.
+    key(&mut view, "down");
+    key(&mut view, "down");
     let before = top(&mut view);
     key(&mut view, "down");
     assert_ne!(top(&mut view), before);

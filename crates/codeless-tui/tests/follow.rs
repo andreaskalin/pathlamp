@@ -98,7 +98,7 @@ fn opening_an_open_path_shows_it_again_at_the_top() {
     call(
         &mut event_loop,
         "view.scroll",
-        json!({ "unit": "line", "count": 5 }),
+        json!({ "unit": "line", "count": 7 }),
     )
     .unwrap();
     assert_eq!(first_row(&mut event_loop), "a6");
@@ -108,7 +108,7 @@ fn opening_an_open_path_shows_it_again_at_the_top() {
     call(
         &mut event_loop,
         "view.scroll",
-        json!({ "unit": "line", "count": 5 }),
+        json!({ "unit": "line", "count": 7 }),
     )
     .unwrap();
     call(&mut event_loop, "doc.open", json!({ "path": a })).unwrap();
@@ -123,7 +123,7 @@ fn a_command_that_keeps_the_generation_keeps_the_top() {
     call(
         &mut event_loop,
         "view.scroll",
-        json!({ "unit": "line", "count": 3 }),
+        json!({ "unit": "line", "count": 5 }),
     )
     .unwrap();
     call(&mut event_loop, "rpc.ping", json!({})).unwrap();
@@ -170,7 +170,7 @@ fn the_view_shows_the_sessions_document_not_the_file() {
     call(
         &mut event_loop,
         "view.scroll",
-        json!({ "unit": "line", "count": 2 }),
+        json!({ "unit": "line", "count": 4 }),
     )
     .unwrap();
     assert_eq!(first_row(&mut event_loop), "a3");

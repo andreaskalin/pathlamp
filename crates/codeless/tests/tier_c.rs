@@ -183,7 +183,7 @@ fn a_vt100_gets_no_colour_osc_mouse_alternate_screen_or_bracketed_paste_and_keys
     );
     let harness = Harness::spawn("/bin/sh", &["-c", &script], SIZE, options("vt100")).unwrap();
     harness.wait_for(|s| s.contains("Title"), TIMEOUT).unwrap();
-    harness.send_keys("j").unwrap();
+    harness.send_keys("jjj").unwrap();
     // One row scrolled: the heading has left the top.
     harness
         .wait_for(|s| s.rows()[2] == "See the page.", TIMEOUT)
@@ -304,9 +304,10 @@ fn the_same_keys_leave_the_cursor_on_the_same_line_on_a_vt100_and_an_xterm() {
             let scratch = Scratch::new(&format!("keys-{term}"));
             let harness = scratch.view(term, "k1", "--no-query", &file, "row-001");
             harness.send_keys("jjjjjjjjjjkkk5j").unwrap();
-            // Each `j` and `k` scrolls one row: row 13 is at the top.
+            // The first two `j` walk the cursor to the scroll margin, the
+            // rest and each `k` scroll one row: row 11 is at the top.
             harness
-                .wait_for(|s| s.rows()[1] == "row-013", TIMEOUT)
+                .wait_for(|s| s.rows()[1] == "row-011", TIMEOUT)
                 .unwrap();
             let (status, cursor) = scratch.ctl("k1", &["view.cursor"]);
             assert_eq!(status, Some(0), "{term}: {cursor}");

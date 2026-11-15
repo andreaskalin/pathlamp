@@ -247,15 +247,47 @@ fn scrolling_keeps_the_cursor_on_its_screen_row() {
 }
 
 #[test]
-fn scrolling_down_from_the_start_pushes_the_cursor_into_the_margin() {
+fn scrolling_down_from_the_start_walks_the_cursor_to_the_margin_first() {
     let mut view = viewing(&paragraphs(30));
-    assert_eq!(top(&mut view), 0);
+    let index = |v: &mut EventLoop| ok(v, "view.cursor", json!({}))["index"].as_u64().unwrap();
+    for expected in [1, 2] {
+        ok(&mut view, "view.scroll", json!({"unit": "line"}));
+        assert_eq!((top(&mut view), index(&mut view)), (0, expected));
+    }
     ok(&mut view, "view.scroll", json!({"unit": "line"}));
-    assert_eq!(top(&mut view), 1);
-    let index = ok(&mut view, "view.cursor", json!({}))["index"]
-        .as_u64()
-        .unwrap();
-    assert_eq!(index, 3, "row 2 of the viewport, the default margin");
+    assert_eq!(
+        (top(&mut view), index(&mut view)),
+        (1, 3),
+        "the view scrolls only on the step after"
+    );
+}
+
+#[test]
+fn scrolling_up_from_the_end_walks_the_cursor_to_the_margin_first() {
+    let mut view = viewing(&paragraphs(30));
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"unit": "line", "count": 100_000}),
+    );
+    let end = top(&mut view);
+    let index = |v: &mut EventLoop| ok(v, "view.cursor", json!({}))["index"].as_u64().unwrap();
+    assert_eq!(index(&mut view), 58);
+    // The last row is end + 8; the margin allows end + 6, which is 56.
+    for expected in [57, 56] {
+        ok(
+            &mut view,
+            "view.scroll",
+            json!({"unit": "line", "count": -1}),
+        );
+        assert_eq!((top(&mut view), index(&mut view)), (end, expected));
+    }
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"unit": "line", "count": -1}),
+    );
+    assert_eq!((top(&mut view), index(&mut view)), (end - 1, end - 1 + 6));
 }
 
 #[test]

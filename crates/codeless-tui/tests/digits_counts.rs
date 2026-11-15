@@ -73,7 +73,8 @@ fn top(view: &mut EventLoop) -> u64 {
 #[test]
 fn counts_in_the_document_are_still_counts() {
     let mut view = viewing();
-    feed(&mut view, "5 j");
+    // The first two lines walk the cursor to the scroll margin.
+    feed(&mut view, "7 j");
     assert_eq!(top(&mut view), 5);
     feed(&mut view, "k");
     feed(&mut view, "k");
@@ -88,7 +89,8 @@ fn counts_in_the_document_are_still_counts() {
 #[test]
 fn zero_alone_is_not_a_count_and_a_count_before_a_key_without_one_is_dropped() {
     let mut view = viewing();
-    feed(&mut view, "5 j");
+    // The first two lines walk the cursor to the scroll margin.
+    feed(&mut view, "7 j");
     assert_eq!(top(&mut view), 5);
     feed(&mut view, "0");
     assert_eq!(

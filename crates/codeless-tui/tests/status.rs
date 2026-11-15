@@ -164,15 +164,15 @@ fn the_first_line_is_0_percent_and_the_last_100() {
 fn typed_keys_are_pending_in_the_status_line_until_the_motion_completes() {
     let mut view = viewing(&paragraphs(30), 40, 10);
     let idle = status(&mut view);
-    feed(&mut view, "2");
+    feed(&mut view, "4");
     let pending = status(&mut view);
-    assert!(pending.starts_with(" story.md  2"), "{pending:?}");
+    assert!(pending.starts_with(" story.md  4"), "{pending:?}");
     feed(&mut view, "j");
     let after = status(&mut view);
     assert_eq!(ok(&mut view, "view.info", json!({}))["top"], 2);
     assert_eq!(after.len(), idle.len(), "{after:?} against {idle:?}");
     assert!(after.starts_with(" story.md "), "{after:?}");
-    assert!(!after.starts_with(" story.md  2"), "{after:?}");
+    assert!(!after.starts_with(" story.md  4"), "{after:?}");
 }
 
 #[test]

@@ -191,14 +191,19 @@ fn a_wheel_tick_moves_the_top_line_by_the_one_line_j_moves_it() {
     let mut keyed = viewing_path(&path, size, true);
     assert_eq!((top(&mut view), cursor(&mut view)), (0, 1));
 
+    // The first two ticks walk the cursor to the scroll margin.
+    for _ in 0..2 {
+        wheel(&mut view, true, 5, 5);
+        key(&mut keyed, "j");
+    }
+    assert_eq!((top(&mut view), cursor(&mut view)), (0, 3));
     for ticks in 1..=3 {
         wheel(&mut view, true, 5, 5);
         key(&mut keyed, "j");
         assert_eq!(top(&mut view), ticks, "one line a tick");
         assert_eq!(state(&mut view), state(&mut keyed));
     }
-    // The cursor rode along, and the first tick brought it inside the
-    // scroll margin of two lines: `j` does that.
+    // The cursor rode along on its row inside the scroll margin.
     assert_eq!(cursor(&mut view), 6);
 
     wheel(&mut view, false, 5, 5);
@@ -235,6 +240,10 @@ fn the_wheel_does_nothing_while_the_prompt_is_open_and_scrolls_once_it_is_closed
     wheel(&mut view, false, 5, 5);
     assert_eq!(state(&mut view), open);
     key(&mut view, "esc");
+    // The first two ticks walk the cursor to the scroll margin.
+    wheel(&mut view, true, 5, 5);
+    wheel(&mut view, true, 5, 5);
+    assert_eq!(top(&mut view), 0);
     wheel(&mut view, true, 5, 5);
     assert_eq!(top(&mut view), 1, "with nothing open it scrolls");
 }
@@ -250,6 +259,11 @@ fn a_wheel_tick_over_the_document_beside_an_unfocused_pane_is_j_and_keeps_the_fo
     };
     let mut view = beside(&root);
     let mut keyed = beside(&root);
+    // The first two ticks walk the cursor to the scroll margin.
+    for _ in 0..2 {
+        wheel(&mut view, true, 50, 6);
+        key(&mut keyed, "j");
+    }
     let before = top(&mut view);
 
     wheel(&mut view, true, 50, 6);

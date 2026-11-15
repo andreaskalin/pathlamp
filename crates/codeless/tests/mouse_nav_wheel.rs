@@ -24,6 +24,14 @@ fn wheel_ticks_written_to_the_terminal_scroll_a_line_each_as_j_and_k_do() {
     let keyed = scratch.view("w2", "long.txt");
     assert_eq!(view_of(&scratch, "w1"), (0, 1));
 
+    // The first two ticks walk the cursor to the scroll margin.
+    for _ in 0..2 {
+        wheel(&wheeled, true, 10, 10);
+        keyed.send_keys("j").unwrap();
+    }
+    scratch.until(|| view_of(&scratch, "w1") == (0, 3));
+    scratch.until(|| view_of(&scratch, "w2") == (0, 3));
+
     wheel(&wheeled, true, 10, 10);
     scratch.until(|| view_of(&scratch, "w1").0 == 1);
     keyed.send_keys("j").unwrap();

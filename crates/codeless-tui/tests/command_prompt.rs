@@ -295,6 +295,9 @@ fn esc_closes_the_prompt_without_running_anything() {
     assert_eq!(ok(&mut view, "doc.info", json!({})), before);
     assert!(!last_row(&mut view).starts_with(':'));
     // Keys are the document's again.
+    // The first two steps down walk the cursor to the scroll margin.
+    key(&mut view, "down");
+    key(&mut view, "down");
     let top = ok(&mut view, "view.info", json!({}))["top"].clone();
     key(&mut view, "down");
     assert_ne!(ok(&mut view, "view.info", json!({}))["top"], top);

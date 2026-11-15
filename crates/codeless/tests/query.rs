@@ -257,7 +257,8 @@ fn a_reply_after_the_deadline_is_discarded_and_never_a_key() {
     wait_for_batch(&harness);
     client.caps_when("timed_out");
     // Away from the top, so that a `k` typed by a reply would show.
-    harness.send_keys("jjjjj").unwrap();
+    // (the first two lines only walk the cursor to the scroll margin)
+    harness.send_keys("jjjjjjj").unwrap();
     let start = until("five lines down", || {
         let info = client.call("view.info");
         (info["top"] == 5).then_some(info)
@@ -490,7 +491,7 @@ fn a_background_reply_after_the_deadline_changes_nothing() {
     wait_for_batch(&harness);
     client.caps_when("timed_out");
     harness.send_raw(LIGHT_BACKGROUND).unwrap();
-    harness.send_keys("j").unwrap();
+    harness.send_keys("jjj").unwrap();
     until("the j key", || {
         (client.call("view.info")["top"] == 1).then_some(())
     });

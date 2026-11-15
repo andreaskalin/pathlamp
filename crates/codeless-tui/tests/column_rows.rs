@@ -258,8 +258,11 @@ fn outside_the_mode_j_and_k_are_the_pager_s_scroll() {
     for name in ["vi", "emacs", "less"] {
         let mut view = selecting(&text, "long.txt", 30, 10);
         ok(&mut view, "keys.profile", json!({ "name": name }));
-        key(&mut view, "j");
-        key(&mut view, "j");
+        // The first two steps walk the cursor to the margin; the view
+        // scrolls on the two after.
+        for _ in 0..4 {
+            key(&mut view, "j");
+        }
         assert_eq!(top(&mut view), 2, "{name}");
         key(&mut view, "k");
         assert_eq!(top(&mut view), 1, "{name}");
