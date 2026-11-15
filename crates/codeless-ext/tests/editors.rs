@@ -196,6 +196,62 @@ fn a_field_of_the_wrong_kind_is_an_issue_with_its_line() {
     assert_eq!(table, EditorTable::shipped());
 }
 
+#[test]
+fn the_table_gives_its_rows_in_order() {
+    let table = EditorTable::shipped();
+    let rows = table.editors();
+    assert!(!rows.is_empty());
+    assert!(rows.iter().any(|row| row.names.iter().any(|n| n == "vim")));
+    assert!(rows.iter().all(|row| !row.names.is_empty()));
+    let mut changed = EditorTable::shipped();
+    changed
+        .replace("[[editor]]\nnames = [\"ne\"]\nargs = [\"{file}\"]\n")
+        .unwrap();
+    let names = changed.editors().last().unwrap().names.clone();
+    assert_eq!(names, ["ne"]);
+    assert_eq!(changed.editors().len(), rows.len() + 1);
+}
+
+fn refused(text: &str) -> Issue {
+    let mut table = EditorTable::shipped();
+    let issue = table.replace(text).unwrap_err();
+    assert_eq!(table, EditorTable::shipped());
+    issue
+}
+
+#[test]
+fn a_fallback_with_names_wait_or_verified_is_refused_as_an_unknown_field() {
+    for field in ["names = [\"vim\"]", "wait = \"-w\"", "verified = true"] {
+        let issue = refused(&format!("[fallback]\nargs = [\"{{file}}\"]\n{field}\n"));
+        assert_eq!(issue.line, 3, "{field}: {issue:?}");
+        assert!(issue.message.contains("no field"), "{field}: {issue:?}");
+    }
+}
+
+#[test]
+fn a_wait_or_verified_of_the_wrong_kind_is_named_as_such() {
+    let issue = refused("[[editor]]\nnames = [\"ne\"]\nargs = [\"{file}\"]\nwait = 1\n");
+    assert_eq!(issue.line, 4, "{issue:?}");
+    assert!(issue.message.contains("must be a string"), "{issue:?}");
+    let issue = refused("[[editor]]\nnames = [\"ne\"]\nargs = [\"{file}\"]\nverified = \"yes\"\n");
+    assert_eq!(issue.line, 4, "{issue:?}");
+    assert!(issue.message.contains("true or false"), "{issue:?}");
+}
+
+#[test]
+fn a_named_row_takes_names_wait_and_verified() {
+    let mut table = EditorTable::shipped();
+    table
+        .replace(
+            "[[editor]]\nnames = [\"ne\"]\nargs = [\"{file}\"]\nwait = \"-w\"\nverified = false\n",
+        )
+        .unwrap();
+    let row = table.editors().last().unwrap();
+    assert_eq!(row.names, ["ne"]);
+    assert_eq!(row.wait.as_deref(), Some("-w"));
+    assert!(!row.verified);
+}
+
 // The choice.
 
 #[test]

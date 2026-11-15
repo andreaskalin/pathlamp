@@ -483,3 +483,34 @@ fn the_shipped_command_is_listed_once_under_user() {
     session.dispatch("config.reload", json!({})).unwrap();
     assert_eq!(discovered(&mut session, "user.open_editor").len(), 1);
 }
+
+#[test]
+fn an_editors_file_that_cannot_be_read_is_an_issue_without_a_line_and_the_shipped_table_stays() {
+    let config = Config::new("unreadable");
+    let table = config.path("editors.toml");
+    // A directory in the file's place: it exists, and reading it fails
+    // with something other than "not found".
+    fs::create_dir(&table).unwrap();
+    let session = config.session("", &variables(&[]));
+    let issue = session
+        .config_issues()
+        .iter()
+        .find(|issue| issue.file == table)
+        .unwrap_or_else(|| panic!("{:?}", session.config_issues()));
+    assert_eq!(issue.line, None, "{issue:?}");
+    assert!(!issue.message.is_empty(), "{issue:?}");
+}
+
+#[test]
+fn no_editors_file_is_no_issue() {
+    let config = Config::new("absent-table");
+    let session = config.session("", &variables(&[]));
+    assert!(
+        session
+            .config_issues()
+            .iter()
+            .all(|issue| issue.file != config.path("editors.toml")),
+        "{:?}",
+        session.config_issues()
+    );
+}

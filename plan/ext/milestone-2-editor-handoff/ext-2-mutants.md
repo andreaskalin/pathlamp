@@ -39,3 +39,22 @@ so that the editor table and the opener's path handling are pinned.
   (`config_files.rs`, `commands/open_with.rs` tests).
 * **Depends on:** windows-opener (merged; `open_with.rs` changed).
 * **Model:** sonnet.
+
+## As built
+
+Tests only; no bug found, so no `red:` commit (the tests pin existing
+behaviour and pass at once; `cargo xtask red` needs `--allow-none`).
+
+* `crates/codeless-ext/tests/editors.rs`: the table's rows through
+  `editors()`; a `[fallback]` with `names`, `wait` or `verified` refused
+  as an unknown field; a `wait` or `verified` of the wrong type named as
+  such; a named row taking all three.
+* `crates/codeless-core/tests/editor.rs`: an `editors.toml` that is a
+  directory is an issue without a line; no file is no issue.
+* `crates/codeless-core/tests/open_with.rs`: a typed relative path that
+  is not there is named absolute, and a typed `-` stays `-`.
+
+Proof, scoped `cargo mutants -j 2`: codeless-ext `editors.rs`
+(`EditorTable::editors|row`) 18 mutants: 16 caught, 2 unviable, 0
+missed. codeless-core `config_files.rs` and `open_with.rs`
+(`load_editors|target`, `--features tree-sitter`) 9 mutants: 9 caught.

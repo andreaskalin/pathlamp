@@ -564,3 +564,27 @@ fn a_file_with_no_rule_goes_to_the_opener_in_the_slot_with_the_path_as_its_last_
     assert_eq!(result["exit"], 0, "{result}");
     assert_eq!(config.captured("opener").unwrap(), [file]);
 }
+
+#[test]
+fn a_typed_path_that_is_not_there_is_named_absolute_and_a_typed_dash_stays_a_dash() {
+    let config = Config::new("typed");
+    let mut session = config.session("");
+    let name = format!("absent-{}.pdf", std::process::id());
+    let error = session
+        .dispatch("user.open_with", json!({"path": name}))
+        .unwrap_err();
+    assert_eq!(error.kind(), "fs.not_found", "{error:?}");
+    let named = error
+        .data("path")
+        .and_then(Value::as_str)
+        .unwrap()
+        .to_owned();
+    assert!(std::path::Path::new(&named).is_absolute(), "{named}");
+    assert!(named.ends_with(&name), "{named}");
+
+    // `-` is standard input, not a file in the root: it is not joined.
+    let error = session
+        .dispatch("user.open_with", json!({"path": "-"}))
+        .unwrap_err();
+    assert_eq!(error.data("path"), Some(&json!("-")), "{error:?}");
+}
