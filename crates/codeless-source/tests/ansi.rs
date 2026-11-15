@@ -779,3 +779,109 @@ fn an_esc_inside_a_sequence_starts_a_new_one() {
         ]
     );
 }
+
+// Hostile input: what a control string or a final byte swallows, and
+// what it must leave.
+
+const HOSTILE: &[u8] = include_bytes!("../../../fixtures/hostile/escape-sequences.txt");
+
+#[test]
+fn an_osc_string_ended_by_bel_or_by_st_is_swallowed_whole() {
+    for (bytes, shown) in [
+        (&b"a\x1b]0;pwned title\x07b"[..], "ab"),
+        (b"a\x1b]52;c;cHduZWQ=\x07 after", "a after"),
+        (
+            b"a\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\ after",
+            "alink after",
+        ),
+        (b"a\x1b]0;pwned title\x1b\\b", "ab"),
+        (b"a\x1b]0;\x1b\\b", "ab"),
+    ] {
+        let d = doc(bytes);
+        check_structure(&d);
+        assert_eq!(visible(&d), [shown], "{bytes:?}");
+    }
+}
+
+#[test]
+fn an_osc_string_ended_by_bel_hides_nothing_after_the_bel() {
+    let d = doc(b"\x1b[31mred\x1b]0;t\x07still red\x1b[0m plain");
+    assert_eq!(
+        line(&d, 1),
+        [
+            s("red", Look::fg("red")),
+            s("still red", Look::fg("red")),
+            s(" plain", Look::plain()),
+        ]
+    );
+}
+
+#[test]
+fn bel_does_not_end_a_dcs_sos_pm_or_apc_string() {
+    // Only an OSC ends at BEL; the other control strings need ST, so a
+    // BEL inside one is payload and hides with it.
+    for lead in ['P', 'X', '^', '_'] {
+        let bytes = format!("a\x1b{lead}payload\x07more payload\x1b\\b");
+        let d = doc(bytes.as_bytes());
+        check_structure(&d);
+        assert_eq!(visible(&d), ["ab"], "ESC {lead}");
+    }
+}
+
+#[test]
+fn the_final_byte_of_an_escape_with_intermediates_is_swallowed() {
+    // `ESC ( B` designates a character set, `ESC # 8` fills the screen
+    // with E, `ESC % G` selects UTF-8: the byte after the intermediate
+    // is part of the sequence, not text.
+    for (bytes, shown) in [
+        (&b"a\x1b(Bb"[..], "ab"),
+        (b"a\x1b)0b", "ab"),
+        (b"a\x1b#8b", "ab"),
+        (b"a\x1b%Gb", "ab"),
+        (b"a\x1b(\x1b)0b", "ab"),
+        (b"a\x1b(~b", "ab"),
+    ] {
+        let d = doc(bytes);
+        check_structure(&d);
+        assert_eq!(visible(&d), [shown], "{bytes:?}");
+    }
+}
+
+#[test]
+fn an_escape_with_intermediates_and_no_final_byte_leaves_what_follows() {
+    assert_eq!(
+        coloured_line(b"a\x1b(\x07b"),
+        "a\x07b",
+        "a byte that is no final byte is text again"
+    );
+    assert_eq!(coloured_line(b"a\x1b("), "a");
+}
+
+fn coloured_line(bytes: &[u8]) -> String {
+    visible(&doc(bytes)).remove(0)
+}
+
+#[test]
+fn has_sgr_sees_through_other_sequences_to_a_later_one() {
+    assert!(has_sgr("\x1b]0;title\x07\x1b(B\x1b[2J\x1b[31mred"));
+    assert!(has_sgr("\x1b]0;title\x1b\\\x1b[1m"));
+    assert!(!has_sgr("\x1b]0;title\x07\x1b(B\x1b[2J\x1b[?25l"));
+}
+
+#[test]
+fn the_hostile_fixture_shows_its_text_and_none_of_its_payloads() {
+    let d = doc(HOSTILE);
+    check_structure(&d);
+    let shown = visible(&d).join("\n");
+    for payload in ["pwned", "cHduZW", "example.com", "Pq#0"] {
+        assert!(!shown.contains(payload), "{payload} reached the text");
+    }
+    for after in [
+        "OSC 0 title:  after",
+        "OSC 52 clipboard:  after",
+        "DCS:  after",
+    ] {
+        assert!(shown.contains(after), "{after:?} lost from {shown:?}");
+    }
+    assert!(shown.contains("link text after"));
+}

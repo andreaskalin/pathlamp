@@ -58,3 +58,66 @@ so that the live-documents code is pinned.
 * **Crates:** codeless-text, codeless-model, codeless-platform,
   codeless-nav, codeless-source, codeless-layout (tests).
 * **Depends on:** none. Can run beside m5-mutants-core.
+
+## As built
+
+Tests only; no bug found, so no `red:` commits (`cargo xtask red`
+needs `--allow-none`). The line numbers of the survivors were still
+those of the code (`by_snippet` was not replaced).
+
+Tests added:
+
+* `codeless-model/tests/span_style.rs`: `is_plain` is true for the
+  default style and false when any one of the eight fields is set.
+* `codeless-nav/tests/marks.rs`, `history.rs`: `map_path` remaps the
+  marks (local, global and `'`) or entries of that document and no
+  other, and the history index stays.
+* `codeless-source/tests/ansi.rs`: an OSC string ended by BEL or by ST
+  is swallowed whole and the text after it survives; BEL does not end a
+  DCS, SOS, PM or APC string; the final byte of `ESC ( B`, `ESC # 8`,
+  `ESC % G` is swallowed, a non-final byte after the intermediate is
+  text again; `has_sgr` sees a later SGR through other sequences; the
+  hostile fixture `fixtures/hostile/escape-sequences.txt` shows its
+  text and none of its OSC, DCS or link payloads.
+* `codeless-layout/tests/line_spans.rs`: each run carries the style of
+  its span (two styles, one repeated, one none).
+
+Proof, scoped `cargo mutants -j 2`, one run per crate (outputs in
+`codeless-wt/m5l-<crate>`):
+
+| crate | caught | missed | unviable | timeouts |
+|---|---|---|---|---|
+| codeless-model (`is_plain`) | 4 | 0 | 0 | 0 |
+| codeless-text (`complete_prefix_len`) | 13 | 1 | 0 | 0 |
+| codeless-platform (`fs.rs`) | 5 | 1 | 0 | 0 |
+| codeless-nav (`map_path`, `exact`, `by_snippet`) | 39 | 4 | 0 | 0 |
+| codeless-source (`ansi.rs`) | 89 | 4 | 0 | 36 (count as caught) |
+| codeless-layout (`Styles::*`, `plain_line`) | 12 | 2 | 0 | 0 |
+
+Remaining misses, all equivalent (none can change behaviour):
+
+* text `store.rs:197` `<` to `<=`: an invalid tail of the input is
+  either one byte (lead byte wanted at least 2) or a proper prefix of a
+  longer sequence, so its length never equals what its lead byte wants.
+* platform `fs.rs:29` `is_device -> true`: this is the `cfg(windows)`
+  body, not compiled on Linux. The unix test for a directory and a file
+  covers the public function; Windows CI runs the same test.
+* nav `anchor.rs:158` `||` to `&&` in `exact`: the offset is floored to
+  a character boundary of the old text, and equal bytes around it make
+  it a boundary of the new text; past the end both forms return false.
+* nav `anchor.rs:189`, `194`, `204` `<`/`>` to `<=`/`>=` in
+  `by_snippet`: at `offset == start` or `offset == end` the empty
+  `between` text gives the same result as the other branch; the fallback
+  at 204 is not reached at `start`.
+* source `ansi.rs:66` `||` to `&&` in `has_sgr`: a sequence never
+  crosses a line end (a CSI stops at it, a string stops at the next ESC
+  and an SGR starts with ESC), so splitting on line ends changes nothing.
+* source `ansi.rs:207` guard `false` and `+` to `*` in `string`: the
+  ESC then ends the string where it is and `sequence` swallows `ESC \`
+  as a two-byte sequence, the same end.
+* source `ansi.rs:241` `<` to `<=` in `apply`: `code(i)` is `None` at
+  `i == len`, matched by `_ => {}`.
+* layout `heights.rs:149`, `153` (`plain_line` `-> None`, `||` to `&&`):
+  the fast path for a plain ASCII line gives the same `BlockHeight` as
+  `build_block` plus `summarise` (the heights property tests hold it to
+  that), so only speed differs.

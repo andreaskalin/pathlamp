@@ -3,7 +3,7 @@
 //! with `fg` and `bg` in the theme's colour text form; serialised only
 //! when set.
 
-use codeless_model::{Span, SpanKind};
+use codeless_model::{Span, SpanKind, SpanStyle};
 use codeless_text::{PosSpec, Range, TextStore};
 use serde_json::{Map, Value, json};
 
@@ -79,4 +79,28 @@ fn the_span_schema_names_the_style() {
         !required.contains(&json!("style")),
         "style is optional: {required:?}"
     );
+}
+
+#[test]
+fn a_style_that_sets_nothing_is_plain() {
+    assert!(SpanStyle::default().is_plain());
+}
+
+#[test]
+fn a_style_that_sets_anything_is_not_plain() {
+    let each: [fn(&mut SpanStyle); 8] = [
+        |s| s.fg = Some("red".into()),
+        |s| s.bg = Some("indexed:4".into()),
+        |s| s.bold = true,
+        |s| s.dim = true,
+        |s| s.italic = true,
+        |s| s.underline = true,
+        |s| s.strike = true,
+        |s| s.reverse = true,
+    ];
+    for (i, set) in each.iter().enumerate() {
+        let mut style = SpanStyle::default();
+        set(&mut style);
+        assert!(!style.is_plain(), "setting field {i} leaves a plain style");
+    }
 }
