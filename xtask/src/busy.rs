@@ -15,7 +15,16 @@ const PAUSE: Duration = Duration::from_millis(5);
 /// `start()`, tried again while it fails with `ExecutableFileBusy`, up
 /// to `RETRIES` more times; any other result is returned as it is.
 pub fn retry_busy<T>(mut start: impl FnMut() -> io::Result<T>) -> io::Result<T> {
-    start()
+    let mut tries = 0;
+    loop {
+        match start() {
+            Err(error) if error.kind() == io::ErrorKind::ExecutableFileBusy && tries < RETRIES => {
+                tries += 1;
+                std::thread::sleep(PAUSE);
+            }
+            other => return other,
+        }
+    }
 }
 
 #[cfg(test)]

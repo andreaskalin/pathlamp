@@ -260,17 +260,19 @@ impl Isolation {
     /// `codeless run ARGS`, parsed as JSON, with no configuration of the
     /// developer's and no running session.
     fn run(&self, bin: &Path, args: &[&str]) -> Result<Value, String> {
-        let out = Command::new(bin)
-            .arg("--config")
-            .arg(&self.config)
-            .arg("run")
-            .args(args)
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
-            .current_dir(&self.dir)
-            .output()
-            .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+        let out = crate::busy::retry_busy(|| {
+            Command::new(bin)
+                .arg("--config")
+                .arg(&self.config)
+                .arg("run")
+                .args(args)
+                .env_remove("CODELESS")
+                .env_remove("CODELESS_CONFIG")
+                .env_remove("CODELESS_SOCKET")
+                .current_dir(&self.dir)
+                .output()
+        })
+        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
         if !out.status.success() {
             return Err(format!(
                 "codeless run {} failed: {}",
@@ -306,12 +308,14 @@ fn generated_path(kind: &str) -> Option<PathBuf> {
 /// `--generate list`, each printed by `--generate KIND`.
 fn generate_from_parser(bin: &Path) -> Result<Vec<Generated>, String> {
     let print = |kind: &str| -> Result<String, String> {
-        let out = Command::new(bin)
-            .args(["--generate", kind])
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_CONFIG")
-            .output()
-            .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+        let out = crate::busy::retry_busy(|| {
+            Command::new(bin)
+                .args(["--generate", kind])
+                .env_remove("CODELESS")
+                .env_remove("CODELESS_CONFIG")
+                .output()
+        })
+        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
         if !out.status.success() {
             return Err(format!(
                 "codeless --generate {kind} failed: {}",
