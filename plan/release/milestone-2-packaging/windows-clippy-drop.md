@@ -20,9 +20,9 @@ so that the Windows stories start from a clean lint.
 
 ## Acceptance criteria
 
-- [ ] `cargo clippy --target x86_64-pc-windows-gnu -p codeless-core
+- [x] `cargo clippy --target x86_64-pc-windows-gnu -p codeless-core
       --all-targets -- -D warnings` passes, and the Linux clippy too.
-- [ ] The interrupts are ignored exactly while the program runs, as
+- [x] The interrupts are ignored exactly while the program runs, as
       before (the existing foreground and signal tests pass unchanged).
 
 ## Execution notes

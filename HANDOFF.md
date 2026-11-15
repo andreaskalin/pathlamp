@@ -103,9 +103,6 @@ Updated 2026-11-15.
 
 ## Known, not yet a story
 
-* `cargo clippy --target x86_64-pc-windows-gnu -p codeless-core`
-  fails on `drop(ignored)` in `commands/user.rs`
-  (`clippy::drop_non_drop`): for term 5's Windows stories.
 * The tests' isolated homes (`codeless-*-home-*` in the temp
   directory) are never removed; small, but they pile up.
 
