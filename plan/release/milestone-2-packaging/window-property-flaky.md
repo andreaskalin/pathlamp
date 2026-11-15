@@ -48,10 +48,10 @@ so that what codeless does, and what its tests say, can be trusted.
 
 ## Acceptance criteria
 
-- [ ] `xtask red` keeps a failing test's output and regression files.
-- [ ] For both properties, the cause is named in "As built"; a failing
+- [x] `xtask red` keeps a failing test's output and regression files.
+- [x] For both properties, the cause is named in "As built"; a failing
       case, if one was found, is kept as a regression case and passes.
-- [ ] Each property passes 20 runs in a row under load (beside a
+- [x] Each property passes 20 runs in a row under load (beside a
       `cargo build` of another worktree).
 
 ## Execution notes
