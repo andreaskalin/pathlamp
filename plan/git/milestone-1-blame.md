@@ -53,7 +53,7 @@ Adjustment reports, review findings and milestone-end results are in
 
 ## Stories
 
-* [ ] [The git crate](milestone-1-blame/git-crate.md) — 1 pt
+* [x] [The git crate](milestone-1-blame/git-crate.md) — 1 pt
 * [ ] [Parsing incremental blame](milestone-1-blame/blame-parser.md) — 5 pts
 * [ ] [Blame view](milestone-1-blame/blame-view.md) — 6 pts (5 before 2026-11-15)
 * [ ] [Showing a commit](milestone-1-blame/commit-show.md) — 5 pts (4 before 2026-11-15)

@@ -61,12 +61,12 @@ parallel worktrees without both creating the same files.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask ci` passes with the crate in the workspace,
+- [x] `cargo xtask ci` passes with the crate in the workspace,
       `cargo deny check` included.
-- [ ] `rpc.discover` lists no `git.*` command yet, and the `git`
+- [x] `rpc.discover` lists no `git.*` command yet, and the `git`
       module is registered (a test that `register_all` succeeds with
       it covers that).
-- [ ] `codeless-git` depends on `codeless-model` and `codeless-text`
+- [x] `codeless-git` depends on `codeless-model` and `codeless-text`
       only (`proptest` for its tests), and its four modules exist,
       empty (added 2026-11-15).
 
