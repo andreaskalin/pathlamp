@@ -161,28 +161,28 @@ section holds except:
 
 ## Acceptance criteria
 
-- [ ] A test double provider at tier 2, with candidates differing
+- [x] A test double provider at tier 2, with candidates differing
       from tier 1's, causes `sym.definition name=<n>` to return the
       tier 2 candidates for the name, located and checked in their
       files, with `source` naming the double; a double whose answer
       is empty leaves tier 1's candidates in place (question 5).
-- [ ] Two tier 2 test doubles with overlapping candidates (same file,
+- [x] Two tier 2 test doubles with overlapping candidates (same file,
       line and name from both) produce one merged entry, not a
       duplicate, and `source` names both, sorted and joined with `+`.
-- [ ] Registering no tier 2 or tier 3 provider leaves
+- [x] Registering no tier 2 or tier 3 provider leaves
       `sym.definition`, `sym.references` and `sym.search` behaving
       exactly as milestone 2 left them (every existing test passes;
       the only new field is `source`, `scopes` or `tree-sitter` or
       both).
-- [ ] A hint whose line in the file does not hold the name is not a
+- [x] A hint whose line in the file does not hold the name is not a
       candidate; a hint whose path leads outside the project root
       (`..`, a symbolic link) is not read.
-- [ ] Property test (in `codeless-index`): for any set of answers
+- [x] Property test (in `codeless-index`): for any set of answers
       with tiers and any query, the merged answer's tier is the
       highest tier with a non-empty answer, its candidates are the
       union of that tier's answers without duplicates, and an empty
       answer at any tier changes nothing.
-- [ ] A double whose hint carries an escape sequence or a bidi
+- [x] A double whose hint carries an escape sequence or a bidi
       control in its name or its path adds no candidate and no
       results line with those bytes: the name is not on the line, or
       it is returned as `flat` makes it.
@@ -196,3 +196,47 @@ section holds except:
 * **Depends on:** code/milestone-5 tree-sitter-symbols (the source
   name per indexed file).
 * **Model:** opus.
+
+## As built (2026-11-15)
+
+* **`codeless-index`, `provider.rs`:** `Tier` (`None` < `Files` <
+  `External` < `Server`), `Query`, `Hint`, `Answer` (`None`,
+  `Found`, `Later`), the `Provider` trait as the adjustment gives it,
+  and a pure, generic `merge(answers: Vec<Answered<T>>, key)`: the
+  highest tier with a non-empty answer wins, its peers are joined,
+  equal keys collapse into one `Candidate` that lists every source
+  that had it, sorted. `source_names` sorts, deduplicates and joins
+  with `+`. The property tests are in `tests/provider.rs`.
+* **Core, `commands/providers/mod.rs`:** the `Providers` slot (only
+  providers added with `Session::add_symbol_provider`, asked for every
+  project; the per-root lookup of a `tags` file or `.codegraph/` is the
+  later stories' one line each), `Texts` (each file of the project
+  read once, shared by `locate` and `checked`; `read_under` moved
+  here), and `locate`.
+* **The seam** is inside `symbols_named`: tier 1 is grouped by the
+  source name of each candidate's file (`FileEntry.source` for the
+  index, the chooser's `which` for an open document), each provider's
+  hints are filtered by role and name, located, and everything is
+  merged before `rank`. Candidates are keyed by path, byte offset and
+  name after locating, so two hints of one place collapse even when
+  one names the file relatively and the other absolutely; two tier 1
+  uses on one line stay two.
+* **Choices the story left open:**
+  * Hints are located *before* the merge, so a provider whose hints
+    all fail to locate counts as an empty answer and tier 1 stays.
+  * `locate` takes a hint's column as "the name starts at or after
+    it" (codegraph gives the node's start), else the first place on
+    the line; the name must stand alone, not inside a longer
+    identifier.
+  * A hint whose name or path (given or canonical) holds anything
+    `flat` would replace is dropped outright, even where the file
+    holds those bytes.
+  * At most `min(limit, 200)` hints per provider are located, so a
+    provider cannot make one command read more files than tier 1's
+    check does. They are taken in the provider's order, before
+    ranking.
+  * `source` of an empty result is `none`, as in `sym.outline`.
+  * `Session::with_config` fills nothing yet: no real provider exists.
+* **Outside the expected files:** the whole-result comparisons of an
+  empty `sym.search` in `crates/codeless-core/tests/sym_index.rs` and
+  `crates/codeless/tests/sym_index.rs` gained `"source": "none"`.

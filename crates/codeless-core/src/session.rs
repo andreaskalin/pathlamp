@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use codeless_command::{Error, Registry};
-use codeless_index::SymbolSource;
+use codeless_index::{Provider, SymbolSource};
 use serde_json::Value;
 
 use codeless_keymap::Key;
@@ -15,7 +15,7 @@ use codeless_keymap::Key;
 use codeless_model::{Document, DocumentKind, Location};
 
 use crate::commands::{
-    self, Closed, KeyFeed, Open, Previews, Ran, Register, SocketInfo, SocketSlot,
+    self, Closed, KeyFeed, Open, Previews, Providers, Ran, Register, SocketInfo, SocketSlot,
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight;
@@ -394,6 +394,16 @@ impl Session {
     #[doc(hidden)]
     pub fn set_symbol_source(&mut self, source: Arc<dyn SymbolSource>) {
         self.indexing().set_source(source);
+    }
+
+    /// Adds a symbol provider that every `sym.*` command asks beside
+    /// the files themselves, for every project: a test's double, or an
+    /// embedder's own index. Not a command.
+    pub fn add_symbol_provider(&mut self, provider: Arc<dyn Provider>) {
+        self.registry
+            .state_mut::<Providers>()
+            .expect("the providers slot is inserted at registration")
+            .add(provider);
     }
 
     fn indexing(&mut self) -> &mut Indexing {

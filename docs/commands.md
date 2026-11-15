@@ -1337,7 +1337,7 @@ Result: object {sessions}
 
 Layer: session · Stability: unstable
 
-Goes to the definition of a name: `name`, or the identifier at a position (`line` and `col` in the file `path`, default the current document), or with no parameters the identifier at the session cursor, which a client reports with `nav.update`. An identifier is the longest run of letters, digits and `_` around the position; none there is 1002 `sym.no_identifier`. The `candidates` are the definitions `sym.search` finds for the name in the project of the position's file, else of the current document, ranked: those in that file, then those in its directory, then the rest, each by path, then position. One candidate is jumped to as `nav.goto` jumps, and `followed` is true. Several become the current document, a jump: a `results` document `results:sym.definition:<name>` with one line per candidate, its path, line and text, each a link `nav.follow` opens; `followed` is false. With no document open, as under `codeless run`, nothing is opened and the result is the answer. `complete` is false while the project is not indexed: the first call in a served session with no index of it starts `sym.index`, unless that is running, and answers from the open documents; `sym.finished` is the signal to ask again. Under `codeless run` the cache of an earlier `sym.index` answers and nothing is started. The files of the first 200 candidates are read, for their lines and to check what the index says: a candidate outside the project, with symbolic links followed, or in a file that cannot be read, or at a position the file does not have, is left out. Beyond 200 the candidates are not returned, and the last line of the `results` document counts them. Control and bidi characters in the name are replaced wherever it is returned. No definition is 1001 `sym.not_found`, with `complete` in its data.
+Goes to the definition of a name: `name`, or the identifier at a position (`line` and `col` in the file `path`, default the current document), or with no parameters the identifier at the session cursor, which a client reports with `nav.update`. An identifier is the longest run of letters, digits and `_` around the position; none there is 1002 `sym.no_identifier`. The `candidates` are the definitions `sym.search` finds for the name in the project of the position's file, else of the current document, ranked: those in that file, then those in its directory, then the rest, each by path, then position. One candidate is jumped to as `nav.goto` jumps, and `followed` is true. Several become the current document, a jump: a `results` document `results:sym.definition:<name>` with one line per candidate, its path, line and text, each a link `nav.follow` opens; `followed` is false. With no document open, as under `codeless run`, nothing is opened and the result is the answer. `complete` is false while the project is not indexed: the first call in a served session with no index of it starts `sym.index`, unless that is running, and answers from the open documents; `sym.finished` is the signal to ask again. Under `codeless run` the cache of an earlier `sym.index` answers and nothing is started. The files of the first 200 candidates are read, for their lines and to check what the index says: a candidate outside the project, with symbolic links followed, or in a file that cannot be read, or at a position the file does not have, is left out. Beyond 200 the candidates are not returned, and the last line of the `results` document counts them. Control and bidi characters in the name are replaced wherever it is returned. No definition is 1001 `sym.not_found`, with `complete` in its data. `source` names the sources of the candidates, as for `sym.search`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1346,7 +1346,7 @@ Goes to the definition of a name: `name`, or the identifier at a position (`line
 | `name` | no | string | - | The name. Omitted: the identifier at the position. |
 | `path` | no | string | - | The file of the position. Omitted: the current document. |
 
-Result: object {candidates, complete, followed, name}
+Result: object {candidates, complete, followed, name, source}
 
 ### `sym.index`
 
@@ -1377,7 +1377,7 @@ Result: object {complete, source, symbols}
 
 Layer: session · Stability: unstable
 
-Lists the uses of a name: `name`, or the identifier at a position (`line` and `col` in the file `path`, default the current document), or with no parameters the identifier at the session cursor, found as `sym.definition` finds it; none there is 1002 `sym.no_identifier`. A use is a `reference` symbol the symbol source extracts (a tree-sitter grammar, or the scope rules), matched by name alone, with no scope or type checking, so a common name lists the uses of unrelated definitions that share it. A definition is not a use. The `document` is a `results` document `results:sym.references:<name>`: one line per use, its path, line and text, each a link `nav.follow` opens, ranked as `sym.definition` ranks, with two uses on one line two entries. It becomes the current document, a jump, also when there is one use; with no document open, as under `codeless run`, nothing is opened and the result is the answer. No use is a document with the one line `no references to <name>` and no link, not an error. `complete` is false while the project is not indexed: the first call in a served session with no index of it starts `sym.index`, unless that is running, and answers from the open documents, with a last line `(indexing: there may be more references)`; `sym.finished` is the signal to ask again. Under `codeless run` the cache of an earlier `sym.index` answers and nothing is started. What the index says is checked as for `sym.definition`, and the first 200 uses are listed, the last line counting the rest.
+Lists the uses of a name: `name`, or the identifier at a position (`line` and `col` in the file `path`, default the current document), or with no parameters the identifier at the session cursor, found as `sym.definition` finds it; none there is 1002 `sym.no_identifier`. A use is a `reference` symbol the symbol source extracts (a tree-sitter grammar, or the scope rules), matched by name alone, with no scope or type checking, so a common name lists the uses of unrelated definitions that share it. A definition is not a use. The `document` is a `results` document `results:sym.references:<name>`: one line per use, its path, line and text, each a link `nav.follow` opens, ranked as `sym.definition` ranks, with two uses on one line two entries. It becomes the current document, a jump, also when there is one use; with no document open, as under `codeless run`, nothing is opened and the result is the answer. No use is a document with the one line `no references to <name>` and no link, not an error. `complete` is false while the project is not indexed: the first call in a served session with no index of it starts `sym.index`, unless that is running, and answers from the open documents, with a last line `(indexing: there may be more references)`; `sym.finished` is the signal to ask again. Under `codeless run` the cache of an earlier `sym.index` answers and nothing is started. What the index says is checked as for `sym.definition`, and the first 200 uses are listed, the last line counting the rest. `source` names the sources of the uses listed, as for `sym.search`; `none` for no use.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1386,7 +1386,7 @@ Lists the uses of a name: `name`, or the identifier at a position (`line` and `c
 | `name` | no | string | - | The name. Omitted: the identifier at the position. |
 | `path` | no | string | - | The file of the position. Omitted: the current document. |
 
-Result: object {complete, document, name}
+Result: object {complete, document, name, source}
 
 ### `sym.rules`
 
@@ -1404,7 +1404,7 @@ Result: object {grammar, language, query, query_source, rules, source}
 
 Layer: primitive · Stability: unstable
 
-Returns the definitions called `name`, or with `match=prefix` those whose name starts with it, `limit` at most, by name, then path, then position: from the session's index, and from the open documents whose symbols have been extracted, so a file just opened is found before anything is indexed. The project searched is that of the current document, else of the working directory: `complete` is false while `sym.index` runs or has not run for its root, and an index of another root is not searched. Under `codeless run`, where it has not run in the process, the answer comes from the cache of the project root of the current document, else of the working directory, when an earlier `sym.index` left one; a served session reads the cache only in its `sym.index` job. Nothing matching is an empty list.
+Returns the definitions called `name`, or with `match=prefix` those whose name starts with it, `limit` at most, by name, then path, then position: from the session's index, and from the open documents whose symbols have been extracted, so a file just opened is found before anything is indexed. The project searched is that of the current document, else of the working directory: `complete` is false while `sym.index` runs or has not run for its root, and an index of another root is not searched. Under `codeless run`, where it has not run in the process, the answer comes from the cache of the project root of the current document, else of the working directory, when an earlier `sym.index` left one; a served session reads the cache only in its `sym.index` job. Nothing matching is an empty list. A provider beside the files (an external index) is asked too: its hints count only where the name is on the line of a file in the project, and a higher tier's definitions replace the files' own, an empty answer leaving them. `source` names the sources of the definitions returned, sorted and joined with `+` (`scopes`, `tree-sitter`, a provider's name), `none` for no definition.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1412,7 +1412,7 @@ Returns the definitions called `name`, or with `match=prefix` those whose name s
 | `match` | no | one of `exact`, `prefix` | - | `exact` or `prefix`. |
 | `name` | yes | string | - | The name to find, or with `match=prefix` its start. |
 
-Result: object {complete, symbols}
+Result: object {complete, source, symbols}
 
 ## term
 
