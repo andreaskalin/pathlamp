@@ -100,7 +100,9 @@ fn main() -> ExitCode {
         return fixtures::run_gen_large(args);
     }
     if task == "red" {
-        return red::run(args);
+        let code = red::run(args);
+        hostile_home::finish();
+        return code;
     }
     if task == "publish-check" {
         return publish::run(args);
@@ -125,6 +127,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    hostile_home::finish();
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(failed) => {

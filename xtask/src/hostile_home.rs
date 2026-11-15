@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, Once};
 use std::time::{Duration, SystemTime};
 
 /// The fixture directory of the workspace this xtask was built from: the
@@ -47,11 +48,53 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-/// Stub.
-fn sweep(_base: &Path, _now: SystemTime) {}
+const PREFIX: &str = "codeless-hostile-home-";
 
-/// Stub.
-pub fn finish() {}
+/// How old a directory must be before the sweep removes it. No run lasts
+/// a day, so an older one is never another process's, still running.
+const STALE: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// The directories this process made, for [`finish`].
+static MADE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// Removes the directories in `base` named `codeless-hostile-home-` and
+/// then digits and dashes that were last modified more than a day before
+/// `now`. Only real directories go (never a symlink); errors are ignored,
+/// since another process may sweep the same one.
+fn sweep(base: &Path, now: SystemTime) {
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(rest) = name.to_str().and_then(|n| n.strip_prefix(PREFIX)) else {
+            continue;
+        };
+        if rest.is_empty() || !rest.chars().all(|c| c.is_ascii_digit() || c == '-') {
+            continue;
+        }
+        let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
+            continue;
+        };
+        let stale = meta
+            .modified()
+            .ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age > STALE);
+        if meta.is_dir() && stale {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Removes the hostile homes this process made. Called when the run
+/// they were made for has finished.
+pub fn finish() {
+    let made = std::mem::take(&mut *MADE.lock().unwrap_or_else(|e| e.into_inner()));
+    for dir in made {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
 
 /// Runs `command` in the hostile home. The
 /// scratch directories are made fresh for each call.
@@ -70,6 +113,8 @@ pub fn apply(command: &mut Command) {
     {
         command.env("XDG_DATA_HOME", Path::new(&real).join(".local/share"));
     }
+    static SWEPT: Once = Once::new();
+    SWEPT.call_once(|| sweep(&std::env::temp_dir(), SystemTime::now()));
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let scratch = std::env::temp_dir().join(format!(
         "codeless-hostile-home-{}-{}",
@@ -77,6 +122,9 @@ pub fn apply(command: &mut Command) {
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     let _ = std::fs::remove_dir_all(&scratch);
+    MADE.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(scratch.clone());
     copy(&home(), &scratch.join("home"));
     for (name, path) in vars(&scratch) {
         if name.contains("STATE") || name.contains("CACHE") {
@@ -91,6 +139,10 @@ pub fn apply(command: &mut Command) {
 mod tests {
     use super::*;
 
+    /// `finish` removes every home of the process, so the tests that
+    /// make one take turns.
+    static TURN: Mutex<()> = Mutex::new(());
+
     #[test]
     fn the_hostile_configuration_declares_a_command_a_key_profile_and_options() {
         let config = std::fs::read_to_string(home().join(".config/codeless/config.toml")).unwrap();
@@ -101,6 +153,7 @@ mod tests {
 
     #[test]
     fn the_command_gets_home_and_the_xdg_directories_and_no_codeless_variables() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let mut command = Command::new("true");
         apply(&mut command);
         let set = |name: &str| {
@@ -161,6 +214,7 @@ mod tests {
 
     #[test]
     fn finish_removes_the_homes_this_process_made() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let mut command = Command::new("true");
         apply(&mut command);
         let home = command
