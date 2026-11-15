@@ -3,8 +3,8 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
+use codeless_platform::private;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -29,21 +29,13 @@ pub(crate) fn read<T: DeserializeOwned + Default>(dir: &Path, kind: &str, key: &
 /// whole or absent at every moment, since it is written beside itself,
 /// under a name of this write's own, and renamed.
 pub(crate) fn write<T: Serialize>(dir: &Path, kind: &str, key: &str, value: &T) -> io::Result<()> {
-    static WRITES: AtomicU64 = AtomicU64::new(0);
     let file = file(dir, kind, key);
+    private::private_dir_all(dir)?;
     if let Some(parent) = file.parent() {
-        fs::create_dir_all(parent)?;
+        private::private_dir_all(parent)?;
     }
-    let number = WRITES.fetch_add(1, Ordering::Relaxed);
-    let beside = file.with_extension(format!("{}.{number}.tmp", std::process::id()));
-    let written = serde_json::to_vec(value)
-        .map_err(io::Error::other)
-        .and_then(|bytes| fs::write(&beside, bytes))
-        .and_then(|()| fs::rename(&beside, &file));
-    if written.is_err() {
-        let _ = fs::remove_file(&beside);
-    }
-    written
+    let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
+    private::write_private_atomic(&file, &bytes)
 }
 
 fn file(dir: &Path, kind: &str, key: &str) -> PathBuf {

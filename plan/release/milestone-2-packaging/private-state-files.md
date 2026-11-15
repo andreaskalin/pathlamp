@@ -61,3 +61,26 @@ so that what I searched for and where I have been does not leak.
 * **Contract:** `docs/configuration.md` says where state is kept; the
   orchestrator adds that it is private (0700/0600) on merge.
 * **Depends on:** none.
+
+## As built
+
+* `codeless_platform::private`: `private_dir_all(dir)` (creates with
+  0700; tightens `dir` and the directories it made, never an older
+  ancestor such as the home directory), `write_private_atomic(path,
+  bytes)` (temporary file beside `path`, named with pid, counter and
+  nanoseconds, `create_new` with 0600, written through the handle,
+  renamed; up to 8 retries on a name collision; removed on failure) and
+  `is_private(path)` (no group/other bits; always true on Windows) so
+  tests in other crates need no cfg. No new dependency.
+* The three writers (`history.rs` `save`, `state.rs` `write`,
+  `cache.rs` `save`) call `private_dir_all` for the state or cache
+  directory and for the subdirectory, then `write_private_atomic`.
+  `codeless-search` and `codeless-index` gained `codeless-platform`
+  (crate table updated in 19a03a60).
+* Grep for other writers (`fs::write`, `File::create`, `create_dir_all`
+  in non-test code, and uses of `state_dir`/`cache_dir`): none besides
+  these three; every other hit is test code. The runtime directory
+  already used `dirs.rs` `create_private`.
+* Writer tests check `is_private` on a fresh write; tightening of
+  existing wide modes and the symlink case are tested in the platform
+  crate, where mode bits may be set.
