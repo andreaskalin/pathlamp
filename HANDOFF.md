@@ -86,6 +86,14 @@ Updated 2026-11-15.
   (1004, point to the hook recipe); 8, the mouse pauses following
   (yes); 9, no on-screen sign of following yet. ⚠️ Check Claude
   Code's `PostToolUse` payload before agent-hook-recipe merges.
+* **ext 3's questions 4-7** (`plan/ext/milestone-3-send-to-terminal/notes.md`,
+  "Re-checked 2026-11-15"): 4, use `zellij action paste`; 5, kitty only
+  over a socket; 6, send to a target without bracketed paste anyway,
+  with a warning in the docs; 7, tag characters become U+FFFD in a
+  send, `user.send dry=true`, docs say the source is sent.
+* **Hidden tag characters in the viewer** (release 2
+  hidden-tag-characters): U+FFFD (England/Scotland/Wales flags lose
+  their shape) or a visible marker naming the hidden text.
 * **Small open choices**: vi/emacs keys for marks and bookmarks; the
   file finder offering several matches (backlog).
 * **Checks on his own setup**, when ext 3 and ext 4 start: Claude
