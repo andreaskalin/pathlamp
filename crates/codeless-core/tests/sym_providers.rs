@@ -303,3 +303,80 @@ fn a_provider_whose_every_hint_is_dropped_leaves_tier_one() {
     assert_eq!(found, ["src/main.rs:1:4", "tools/run.py:1:5"]);
     assert_eq!(definition["source"], tier_one());
 }
+
+/// Every string in `value` that holds an escape, a bell or a bidi
+/// control, the bytes a hint below carries.
+fn raw(value: &Value) -> Vec<String> {
+    match value {
+        Value::String(text) if text.contains(['\u{1b}', '\u{7}', '\u{202e}']) => {
+            vec![text.clone()]
+        }
+        Value::Array(items) => items.iter().flat_map(raw).collect(),
+        Value::Object(fields) => fields.values().flat_map(raw).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Text from an external index never reaches a result raw: a hint's
+/// name is a candidate only once it is found on its line, and a name
+/// or a path with an escape sequence or a bidi control is none, even
+/// where the file really holds those bytes. Only the one clean hint
+/// is a candidate, and every results line comes through `flat`.
+#[test]
+fn a_hint_with_an_escape_or_a_bidi_control_in_its_name_or_path_adds_nothing_raw() {
+    let scratch = Scratch::new("prov-raw");
+    let root = scratch.root();
+    write(
+        &root,
+        "evil.txt",
+        "let dis\u{1b}]8;;x\u{7}patch = dis\u{202e}patch;\n",
+    );
+    let mut bad = vec![
+        // On the line of the file, byte for byte.
+        hints("evil.txt", 1, "dis\u{1b}]8;;x\u{7}patch"),
+        hints("evil.txt", 1, "dis\u{202e}patch"),
+        // Not on the line.
+        hints("src/main.rs", 1, "\u{1b}[2Jdispatch"),
+        hints("src/main.rs", 1, "dispatch\u{202e}"),
+        // No such file.
+        hints("src/\u{1b}[2Jmain.rs", 1, "dispatch"),
+        hints("src/\u{202e}main.rs", 1, "dispatch"),
+    ];
+    // Files whose names hold the bytes, with the name on their line.
+    #[cfg(unix)]
+    {
+        write(&root, "notes\u{1b}[2J.txt", "dispatch\n");
+        write(&root, "bidi\u{202e}.txt", "dispatch\n");
+        bad.push(hints("notes\u{1b}[2J.txt", 1, "dispatch"));
+        bad.push(hints("bidi\u{202e}.txt", 1, "dispatch"));
+    }
+    let (root, mut session) = indexed(
+        &scratch,
+        vec![double(
+            "double",
+            [bad.concat(), hints("notes.txt", 1, "dispatch")].concat(),
+        )],
+    );
+
+    let search = call(
+        &mut session,
+        "sym.search",
+        json!({"name": "dis", "match": "prefix"}),
+    );
+    assert_eq!(raw(&search), [] as [String; 0]);
+    assert_eq!(places(&root, &search["symbols"]), ["notes.txt:1:1"]);
+    assert_eq!(search["source"], "double");
+
+    let definition = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(raw(&definition), [] as [String; 0]);
+    assert_eq!(places(&root, &definition["candidates"]), ["notes.txt:1:1"]);
+
+    let references = call(&mut session, "sym.references", json!({"name": "dispatch"}));
+    assert_eq!(raw(&references), [] as [String; 0]);
+    assert_eq!(
+        lines(&references["document"]),
+        ["notes.txt:1: dispatch is defined twice"]
+    );
+    let shown = call(&mut session, "doc.text", json!({}));
+    assert_eq!(raw(&shown), [] as [String; 0]);
+}
