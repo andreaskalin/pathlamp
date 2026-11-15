@@ -26,10 +26,10 @@ so that I never skip text near the start or end of a document.
 
 ## Acceptance criteria
 
-- [ ] From `top=0, cursor=0`, each `view.scroll unit=line count=1`
+- [x] From `top=0, cursor=0`, each `view.scroll unit=line count=1`
       moves the cursor one layout row (0 → 1 → 2) with `top` 0; the
       view scrolls only on the step after. Mirrored at the end.
-- [ ] Property: stepping one line at a time from one end of a document
+- [x] Property: stepping one line at a time from one end of a document
       to the other visits every layout row, in both directions.
 
 ## Execution notes
