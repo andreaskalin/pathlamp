@@ -149,7 +149,7 @@ fn image_refusal(path: &str, width: Option<u32>, height: Option<u32>) -> Error {
     error
 }
 
-fn list_error(path: &str, e: &io::Error) -> Error {
+pub(super) fn list_error(path: &str, e: &io::Error) -> Error {
     let message = format!("cannot list `{path}`: {e}");
     let error = if e.kind() == io::ErrorKind::NotFound {
         Error::not_found("dir.not_found", message)
