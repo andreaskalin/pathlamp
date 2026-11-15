@@ -188,6 +188,28 @@ fn hostile_fixtures_never_reach_the_terminal_raw() {
     }
 }
 
+#[test]
+fn hidden_tag_characters_never_reach_the_terminal() {
+    // The fixture spells a sentence in Unicode tag characters
+    // (U+E0000–U+E007F), which most terminals draw as nothing; each one
+    // shows as U+FFFD (P86).
+    let path_arg = "path=fixtures/hostile/tag-characters.md";
+    let is_tag = |c: char| ('\u{e0000}'..='\u{e007f}').contains(&c);
+    for args in [
+        ["doc.text", path_arg, "--raw"].as_slice(),
+        &["doc.text", path_arg],
+    ] {
+        let output = run(args);
+        assert_eq!(output.status.code(), Some(0), "{args:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(!stdout.contains(is_tag), "{args:?}: {stdout:?}");
+        assert!(!stderr.contains(is_tag), "{args:?}: {stderr:?}");
+        assert!(stdout.contains("read the guide."), "{args:?}: {stdout:?}");
+        assert_eq!(stdout.matches('\u{fffd}').count(), 53, "{args:?}");
+    }
+}
+
 // Further behaviour.
 
 #[test]
