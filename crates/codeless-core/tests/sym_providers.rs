@@ -257,7 +257,7 @@ fn a_hint_whose_line_lacks_the_name_or_that_leads_out_of_the_project_is_dropped(
     let outside = other.join("x.rs").to_string_lossy().into_owned();
     let root = scratch.root();
     write(&root, "lib/part.rs", "fn dispatcher() {}\n");
-    let mut bad = vec![
+    let bad = [
         // The line has another name, or none.
         hints("src/main.rs", 2, "dispatch"),
         hints("src/main.rs", 99, "dispatch"),
@@ -270,16 +270,27 @@ fn a_hint_whose_line_lacks_the_name_or_that_leads_out_of_the_project_is_dropped(
         // No such file.
         hints("src/gone.rs", 1, "dispatch"),
     ];
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(&outside, root.join("link.rs")).unwrap();
-        bad.push(hints("link.rs", 1, "dispatch"));
-    }
+    let linked: Vec<Vec<Hint>> = {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&outside, root.join("link.rs")).unwrap();
+            vec![hints("link.rs", 1, "dispatch")]
+        }
+        #[cfg(not(unix))]
+        {
+            Vec::new()
+        }
+    };
     let (root, mut session) = indexed(
         &scratch,
         vec![double(
             "double",
-            [bad.concat(), hints("notes.txt", 1, "dispatch")].concat(),
+            [
+                bad.concat(),
+                linked.concat(),
+                hints("notes.txt", 1, "dispatch"),
+            ]
+            .concat(),
         )],
     );
     let definition = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
@@ -333,7 +344,7 @@ fn a_hint_with_an_escape_or_a_bidi_control_in_its_name_or_path_adds_nothing_raw(
         "evil.txt",
         "let dis\u{1b}]8;;x\u{7}patch = dis\u{202e}patch;\n",
     );
-    let mut bad = vec![
+    let bad = [
         // On the line of the file, byte for byte.
         hints("evil.txt", 1, "dis\u{1b}]8;;x\u{7}patch"),
         hints("evil.txt", 1, "dis\u{202e}patch"),
@@ -345,18 +356,31 @@ fn a_hint_with_an_escape_or_a_bidi_control_in_its_name_or_path_adds_nothing_raw(
         hints("src/\u{202e}main.rs", 1, "dispatch"),
     ];
     // Files whose names hold the bytes, with the name on their line.
-    #[cfg(unix)]
-    {
-        write(&root, "notes\u{1b}[2J.txt", "dispatch\n");
-        write(&root, "bidi\u{202e}.txt", "dispatch\n");
-        bad.push(hints("notes\u{1b}[2J.txt", 1, "dispatch"));
-        bad.push(hints("bidi\u{202e}.txt", 1, "dispatch"));
-    }
+    let named: Vec<Vec<Hint>> = {
+        #[cfg(unix)]
+        {
+            write(&root, "notes\u{1b}[2J.txt", "dispatch\n");
+            write(&root, "bidi\u{202e}.txt", "dispatch\n");
+            vec![
+                hints("notes\u{1b}[2J.txt", 1, "dispatch"),
+                hints("bidi\u{202e}.txt", 1, "dispatch"),
+            ]
+        }
+        #[cfg(not(unix))]
+        {
+            Vec::new()
+        }
+    };
     let (root, mut session) = indexed(
         &scratch,
         vec![double(
             "double",
-            [bad.concat(), hints("notes.txt", 1, "dispatch")].concat(),
+            [
+                bad.concat(),
+                named.concat(),
+                hints("notes.txt", 1, "dispatch"),
+            ]
+            .concat(),
         )],
     );
 
