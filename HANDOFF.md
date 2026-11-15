@@ -74,6 +74,12 @@ Updated 2026-11-15.
   blocks codegraph-provider); 15, no codegraph on Windows for now;
   16, an unsorted `tags` file over 8 MiB gives no answer (blocks
   tags-provider). provider-interface needs none of them.
+* **git 1's questions 7-8** (`plan/git/milestone-1-blame/notes.md`,
+  "Re-checked 2026-11-15"): 7, git runs programs a repository's own
+  config names (default: git only when asked; `--no-ext-diff`,
+  `--no-textconv`, `--no-show-signature`, `core.fsmonitor=false`;
+  blocks commit-show, blame-view); 8, 64 MiB per git stream (blocks
+  commit-show). git-crate and blame-parser need neither.
 * **Small open choices**: vi/emacs keys for marks and bookmarks; the
   file finder offering several matches (backlog).
 * **Checks on his own setup**, when ext 3 and ext 4 start: Claude
