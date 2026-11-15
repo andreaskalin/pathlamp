@@ -42,6 +42,9 @@ pub enum DocumentKind {
     Results,
     /// The generated help (`help.open`): markdown blocks.
     Help,
+    /// `git blame` of a file (`git.blame`): one `line` block per file
+    /// line, with the blame gutter in front of the line's text.
+    Blame,
 }
 
 /// A parsed file: its text and a tree of blocks over that text.
