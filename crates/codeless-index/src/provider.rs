@@ -9,7 +9,7 @@
 //! candidate, and then [`merge`]s every answer by tier: the highest
 //! tier with a non-empty answer wins, its peers joined (P82).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::hash::Hash;
 
 use codeless_model::{SymbolKind, SymbolRole};
@@ -109,16 +109,38 @@ pub struct Merged<T> {
 /// the same `key` one. An empty answer changes nothing: a lower tier's
 /// candidates stay unless a higher tier has some (P82, question 5).
 pub fn merge<T, K: Eq + Hash>(answers: Vec<Answered<T>>, key: impl Fn(&T) -> K) -> Merged<T> {
-    let _ = (answers, key, HashMap::<(), ()>::new());
-    Merged {
-        tier: Tier::None,
-        candidates: Vec::new(),
+    let tier = answers
+        .iter()
+        .filter(|answer| !answer.candidates.is_empty())
+        .map(|answer| answer.tier)
+        .max()
+        .unwrap_or(Tier::None);
+    let mut candidates: Vec<Candidate<T>> = Vec::new();
+    let mut seen: HashMap<K, usize> = HashMap::new();
+    for answer in answers.into_iter().filter(|answer| answer.tier == tier) {
+        for item in answer.candidates {
+            let at = *seen.entry(key(&item)).or_insert_with(|| {
+                candidates.push(Candidate {
+                    item,
+                    sources: Vec::new(),
+                });
+                candidates.len() - 1
+            });
+            let sources = &mut candidates[at].sources;
+            if let Err(place) = sources.binary_search(&answer.source) {
+                sources.insert(place, answer.source);
+            }
+        }
     }
+    Merged { tier, candidates }
 }
 
 /// What a result gives in `source` for `sources`: the names sorted,
 /// each once, joined with `+`; `none` for no source.
 pub fn source_names<'a>(sources: impl IntoIterator<Item = &'a str>) -> String {
-    let _ = sources.into_iter();
-    String::new()
+    let names: BTreeSet<&str> = sources.into_iter().collect();
+    if names.is_empty() {
+        return "none".to_owned();
+    }
+    names.into_iter().collect::<Vec<_>>().join("+")
 }

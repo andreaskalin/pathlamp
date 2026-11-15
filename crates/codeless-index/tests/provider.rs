@@ -42,7 +42,11 @@ fn any_hint() -> impl Strategy<Value = Hint> {
 }
 
 fn any_answer() -> impl Strategy<Value = Answered<Hint>> {
-    (0..4_usize, 0..4_usize, prop::collection::vec(any_hint(), 0..5))
+    (
+        0..4_usize,
+        0..4_usize,
+        prop::collection::vec(any_hint(), 0..5),
+    )
         .prop_map(|(tier, source, hints)| answered(TIERS[tier], SOURCES[source], hints))
 }
 
@@ -114,7 +118,10 @@ fn the_source_is_the_names_sorted_once_and_joined() {
         source_names(["tags", "codegraph", "tags"]),
         "codegraph+tags"
     );
-    assert_eq!(source_names(["tree-sitter", "scopes"]), "scopes+tree-sitter");
+    assert_eq!(
+        source_names(["tree-sitter", "scopes"]),
+        "scopes+tree-sitter"
+    );
     assert_eq!(source_names(["scopes"]), "scopes");
     assert_eq!(source_names([]), "none");
 }
