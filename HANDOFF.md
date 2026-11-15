@@ -64,6 +64,9 @@ Updated 2026-11-15.
   windows-pipe stories.
 * **Accounts** for crates.io (the private GitHub account, never
   `andreaskalin-rs`), the AUR and a Homebrew tap: release 2.
+* **Tree search's file-size limit** (release 2 tree-search-file-size,
+  from the 2026-11-15 security review): recommended, skip files over
+  64 MiB, count them in the result, option `search.max_file_size`.
 * **Small open choices**: vi/emacs keys for marks and bookmarks; the
   file finder offering several matches (backlog).
 * **Checks on his own setup**, when ext 3 and ext 4 start: Claude
