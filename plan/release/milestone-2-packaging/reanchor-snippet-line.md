@@ -44,3 +44,28 @@ so that an agent rewriting the file does not throw me to its start.
 * **Crates:** codeless-nav (`anchor.rs`), codeless (a reload test).
 * **Depends on:** none.
 * **Model:** sonnet.
+
+## As built
+
+* `anchor.rs` stage 2 (`by_snippet`) finds occurrences with a new
+  `occurrences`: a line of the new text counts when, after its leading
+  whitespace, it starts with the snippet and only whitespace (also
+  `\r`) follows. `snippet_at` now also says whether the snippet was cut
+  at `SNIPPET_MAX`; a cut snippet cannot be a whole line, so it counts
+  where it starts a trimmed line. A long unique line still re-anchors
+  by snippet. The offset arithmetic after the match is unchanged.
+* **Still ambiguous: not guessed.** Two or more whole-line occurrences
+  fall through to the heading stage, as before; the nearest-occurrence
+  option was not taken. The module docs and `re-anchor.md` (the rule
+  and its stage 2 text) say whole line.
+* Tests: five unit tests and the property
+  `lines_that_only_contain_the_snippet_are_not_occurrences` in
+  `crates/codeless-nav/tests/anchor.rs`; the binary test
+  `a_place_at_the_top_stays_on_its_line_when_paragraphs_are_inserted_above`
+  in `crates/codeless/tests/reload.rs` (through `doc.reload` and
+  `session.info`: the cursor line and `view.top_line` land on the
+  `inserted 1` line).
+* `docs/configuration.md` (line 866, "Files that change"): "by the text
+  of its line when that occurs once in the new file" is still true;
+  no change needed. Optional precision: "when that line occurs once
+  as a whole line in the new file".

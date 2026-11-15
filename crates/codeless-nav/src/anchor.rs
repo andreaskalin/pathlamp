@@ -6,8 +6,11 @@
 //! 1. **Exact**: the offset itself, when the [`CONTEXT`] bytes before
 //!    and after it are the same in both texts.
 //! 2. **Snippet**: the anchor's [snippet](Anchor::snippet), when it
-//!    occurs exactly once in the new text. Two or more occurrences are
-//!    not guessed between.
+//!    occurs exactly once in the new text as a whole line (from the line
+//!    start, after its leading whitespace, to its end, without trailing
+//!    whitespace). A snippet cut from a longer line counts where it
+//!    starts a line. A snippet inside a longer line is not an
+//!    occurrence, and two or more occurrences are not guessed between.
 //! 3. **Heading**: the start of the heading with the anchor's slug, when
 //!    the new text still has one.
 //! 4. **Line**: the start of the old line number, or of the last line
@@ -69,7 +72,7 @@ pub fn anchor_of(old: &TextStore, headings: &[Heading], offset: usize) -> Anchor
             .last()
             .map(|h| h.slug.clone()),
         snippet: snippet_at(old, offset)
-            .map(|(_, s)| s.to_owned())
+            .map(|(_, s, _)| s.to_owned())
             .unwrap_or_default(),
     }
 }
@@ -165,7 +168,8 @@ fn after(text: &[u8], offset: usize) -> &[u8] {
     &text[offset..(offset + CONTEXT).min(text.len())]
 }
 
-/// Stage 2: the snippet occurs exactly once in `new`. The offset keeps
+/// Stage 2: the snippet occurs exactly once in `new` as a whole line
+/// (see [`occurrences`]). The offset keeps
 /// its distance from the start of the snippet as long as the old text
 /// between the two is found beside the occurrence too (the line's
 /// leading whitespace, or the empty lines below the snippet's line);
@@ -174,12 +178,12 @@ fn by_snippet(old: &TextStore, new: &str, snippet: &str, offset: usize) -> Optio
     if snippet.is_empty() {
         return None;
     }
-    let mut occurrences = new.match_indices(snippet).map(|(i, _)| i);
-    let found = occurrences.next()?;
-    if occurrences.next().is_some() {
+    let (start, _, cut) = snippet_at(old, offset)?;
+    let mut found_at = occurrences(new, snippet, cut);
+    let found = found_at.next()?;
+    if found_at.next().is_some() {
         return None;
     }
-    let (start, _) = snippet_at(old, offset)?;
     let end = start + snippet.len();
     let text = old.text();
     let landed = if offset < start {
@@ -205,9 +209,26 @@ fn by_snippet(old: &TextStore, new: &str, snippet: &str, offset: usize) -> Optio
     }))
 }
 
-/// The snippet of `offset` and the offset it starts at in `old`; `None`
-/// when no line at or above has text.
-fn snippet_at(old: &TextStore, offset: usize) -> Option<(usize, &str)> {
+/// The offsets in `text` where `snippet` is a whole trimmed line: it
+/// starts the line after its leading whitespace and nothing but
+/// whitespace follows it. A `cut` snippet (cut from a longer line)
+/// cannot be a whole line, so there it only has to start the trimmed
+/// line.
+fn occurrences<'a>(text: &'a str, snippet: &'a str, cut: bool) -> impl Iterator<Item = usize> + 'a {
+    let mut line_start = 0;
+    text.split_inclusive('\n').filter_map(move |line| {
+        let start = line_start;
+        line_start += line.len();
+        let trimmed = line.trim_start();
+        let rest = trimmed.strip_prefix(snippet)?;
+        (cut || rest.trim_end().is_empty()).then(|| start + line.len() - trimmed.len())
+    })
+}
+
+/// The snippet of `offset`, the offset it starts at in `old` and whether
+/// it was cut from a longer line; `None` when no line at or above has
+/// text.
+fn snippet_at(old: &TextStore, offset: usize) -> Option<(usize, &str, bool)> {
     let mut line = pos_at(old, offset).line;
     loop {
         let start = line_start(old, line);
@@ -217,7 +238,7 @@ fn snippet_at(old: &TextStore, offset: usize) -> Option<(usize, &str)> {
         let trimmed = trimmed.trim_end();
         if !trimmed.is_empty() {
             let cut = floor_boundary(trimmed, SNIPPET_MAX);
-            return Some((start + lead, trimmed[..cut].trim_end()));
+            return Some((start + lead, trimmed[..cut].trim_end(), cut < trimmed.len()));
         }
         if line == 1 {
             return None;

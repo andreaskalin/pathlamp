@@ -349,7 +349,11 @@ fn a_place_at_the_top_stays_on_its_line_when_paragraphs_are_inserted_above() {
         let info = runtime.result(&["session.info"]);
         let location = &info["location"];
         (location["pos"]["line"].as_u64() == Some(wanted)).then(|| {
-            assert_eq!(location["view"]["top_line"].as_u64(), Some(wanted), "{info}");
+            assert_eq!(
+                location["view"]["top_line"].as_u64(),
+                Some(wanted),
+                "{info}"
+            );
         })
     });
 }

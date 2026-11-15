@@ -457,7 +457,10 @@ fn a_long_line_cut_by_the_snippet_limit_is_found_by_its_start() {
     let old = format!("{long}\n\nB\n");
     let new = format!("one\ntwo\n{long}\n\nB\n");
     let (found, stage) = moved(&old, &new, 5);
-    assert_eq!((found, stage), (new.find(&long).unwrap() + 5, Stage::Snippet));
+    assert_eq!(
+        (found, stage),
+        (new.find(&long).unwrap() + 5, Stage::Snippet)
+    );
 }
 
 #[test]

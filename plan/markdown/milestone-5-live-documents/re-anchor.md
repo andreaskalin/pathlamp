@@ -23,9 +23,13 @@ top.
   the old offset still matches the new revision at the same offset,
   checked before falling back to snippet search.
 * Stage 2 (snippet search) looks for the anchor's stored text
-  snippet in the new revision. An ambiguous match — the snippet
-  appears more than once — falls through to stage 3 rather than
-  guessing which occurrence is right.
+  snippet in the new revision. An occurrence is a whole line: the
+  snippet from a line start, after leading whitespace, to the line
+  end (a snippet cut from a longer line counts where it starts the
+  trimmed line), so `inserted 1` is not found inside `inserted 10`.
+  An ambiguous match — the snippet is a whole line more than once —
+  falls through to stage 3 rather than guessing which occurrence is
+  right.
 * The function lives in `codeless-nav`, beside `Location`, and works
   on the model only: text, source ranges and heading slugs. It is
   therefore the same for markdown, source files and any later kind of
@@ -80,7 +84,8 @@ Checked against `main` at `96a4297`, with reload adjusted the same day.
      with the four stages in order: (1) *exact*: `offset <= new.len()`
      and the 64 bytes before and after `offset` (less at the ends,
      on character boundaries) are equal in both texts; (2) *snippet*:
-     the snippet occurs exactly once in `new`; the new offset is that
+     the snippet occurs exactly once in `new` as a whole trimmed line
+     (a cut snippet: as the start of one); the new offset is that
      occurrence plus the offset's distance into the old snippet
      (clamped to the snippet); two or more occurrences, or none, fall
      through; (3) *heading*: the anchor's slug is in `new_headings`;
