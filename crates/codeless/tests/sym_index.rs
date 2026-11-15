@@ -199,7 +199,7 @@ fn run_sym_search_in_another_process_answers_from_the_cache() {
     );
     assert_eq!(
         sandbox.run(&["sym.search", "name=zzz"]),
-        json!({"symbols": [], "complete": true})
+        json!({"symbols": [], "complete": true, "source": "none"})
     );
 }
 
@@ -208,7 +208,7 @@ fn run_sym_search_with_no_cache_finds_nothing_and_says_incomplete() {
     let sandbox = project();
     assert_eq!(
         sandbox.run(&["sym.search", "name=dispatch"]),
-        json!({"symbols": [], "complete": false})
+        json!({"symbols": [], "complete": false, "source": "none"})
     );
     assert_eq!(sandbox.cache_files("xdg-cache").len(), 0);
 }
@@ -375,7 +375,7 @@ fn a_headless_session_leaves_the_cache_to_the_job_and_then_takes_every_file_from
     let mut caller = server.connect();
     assert_eq!(
         caller.result("sym.search", json!({"name": "dispatch"})),
-        json!({"symbols": [], "complete": false}),
+        json!({"symbols": [], "complete": false, "source": "none"}),
         "the session's loop does not read the cache"
     );
     let indexed =

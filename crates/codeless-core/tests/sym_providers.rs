@@ -104,7 +104,7 @@ fn places(root: &Path, symbols: &Value) -> Vec<String> {
 
 /// The text lines of a `results` document.
 fn lines(document: &Value) -> Vec<String> {
-    document["text"]
+    document["text"]["text"]
         .as_str()
         .unwrap_or_else(|| panic!("{document}"))
         .split('\n')
@@ -168,6 +168,10 @@ fn an_empty_tier_two_answer_leaves_tier_one_in_place() {
             double("other", hints("notes.txt", 1, "twice")),
         ],
     );
+    // Asked first: the lists below become the current document, and
+    // a search asks the project of the current document.
+    let search = call(&mut session, "sym.search", json!({"name": "dispatch"}));
+    assert_eq!(search["source"], tier_one(), "{search}");
     let definition = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
     let mut found = places(&root, &definition["candidates"]);
     found.sort();
@@ -176,8 +180,6 @@ fn an_empty_tier_two_answer_leaves_tier_one_in_place() {
 
     let references = call(&mut session, "sym.references", json!({"name": "dispatch"}));
     assert_eq!(references["source"], tier_one(), "{references}");
-    let search = call(&mut session, "sym.search", json!({"name": "dispatch"}));
-    assert_eq!(search["source"], tier_one(), "{search}");
 }
 
 #[test]

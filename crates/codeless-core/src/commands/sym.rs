@@ -16,15 +16,24 @@
 //! leaves this module only as [`flat`] makes it. Checking reads files
 //! on the main thread: those of the first [`READ_AT_MOST`] candidates
 //! and no more.
+//!
+//! **Tiers.** The files themselves are tier 1: the open documents and
+//! the index. Every [`Provider`](codeless_index::Provider) the session
+//! has is asked beside them, its hints [`locate`]d in their files, and
+//! the answers [`merge`]d: a higher tier's candidates replace a lower
+//! tier's, an empty answer leaves them (P82). Everything after the
+//! merge is the same for every tier. `source` names the sources whose
+//! candidates are in a result.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_highlight::resolve_language;
-use codeless_index::{Match, rank};
+use codeless_index::{
+    Answered, Match, Query, SourceName, SymbolSource, Tier, merge, rank, source_names,
+};
 use codeless_model::{Document, DocumentKind, Symbol, SymbolRole};
-use codeless_text::TextStore;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +41,7 @@ use super::doc::{current, load, long_line_threshold, parse, read, resolve_lenien
 use super::fs::{default_root, project_root, resolve_target};
 use super::nav::{START, position};
 use super::open::Open;
+use super::providers::{Providers, Texts, locate};
 use super::search::{Entry, flat, results_document};
 use crate::highlight::{Highlights, symbol_source};
 use crate::index::Indexing;
@@ -232,6 +242,9 @@ struct SearchResult {
     /// the project searched: the open documents, and an older index
     /// of that root if there is one, were searched.
     complete: bool,
+    /// The sources of the definitions, sorted and joined with `+`;
+    /// `none` for no definition.
+    source: String,
 }
 
 /// The root `sym.index` indexes, canonical: `path`, which must be a
@@ -307,17 +320,49 @@ fn start_index(context: &mut Context<'_, Open>, root: PathBuf, rebuild: bool) ->
 struct Found {
     /// In no order.
     symbols: Vec<Symbol>,
+    /// The sources of each.
+    origins: Origins,
+    /// The texts read to locate a provider's hints, for checking.
+    texts: Texts,
     /// The index of the root was asked and no `sym.index` job runs.
     complete: bool,
     /// The session has an index of the root.
     indexed: bool,
 }
 
+/// The sources that had each candidate, by its file, offset and name.
+#[derive(Default)]
+struct Origins(HashMap<(String, usize, String), Vec<&'static str>>);
+
+impl Origins {
+    /// What a result gives in `source` for `symbols`.
+    fn source<'a>(&self, symbols: impl IntoIterator<Item = &'a Symbol>) -> String {
+        source_names(
+            symbols
+                .into_iter()
+                .filter_map(|symbol| self.0.get(&key(symbol)))
+                .flatten()
+                .copied(),
+        )
+    }
+}
+
+/// What makes two candidates one.
+fn key(symbol: &Symbol) -> (String, usize, String) {
+    (
+        symbol.location.path.clone(),
+        symbol.location.pos.offset,
+        symbol.name.clone(),
+    )
+}
+
 /// The symbols of `role` called `name`, as `matching` compares names,
-/// in the project at the canonical `root`: those of the open documents
-/// whose highlighting jobs have extracted them, and at most `limit` of
-/// those the index has for every other file. An index of another root
-/// is not searched, and the answer is then not complete.
+/// in the project at the canonical `root`. Tier 1 is those of the open
+/// documents whose highlighting jobs have extracted them, and at most
+/// `limit` of those the index has for every other file; an index of
+/// another root is not searched, and the answer is then not complete.
+/// Every provider is asked too, at most `limit` of its hints located,
+/// and the answers merged by tier.
 fn symbols_named(
     context: &mut Context<'_, Open>,
     root: &Path,
@@ -326,29 +371,37 @@ fn symbols_named(
     matching: Matching,
     limit: usize,
 ) -> Found {
-    let wanted = |symbol: &Symbol| {
-        symbol.role == role
+    let wanted = |found: &str, found_role: SymbolRole| {
+        found_role == role
             && match matching {
-                Matching::Exact => symbol.name == name,
-                Matching::Prefix => symbol.name.starts_with(name),
+                Matching::Exact => found == name,
+                Matching::Prefix => found.starts_with(name),
             }
     };
-    let documents: Vec<(String, u64)> = context
+    let sources = highlights(context).sources();
+    let documents: Vec<(String, u64, Option<SourceName>)> = context
         .state_mut()
         .documents()
         .iter()
         .filter(|document| document.kind == DocumentKind::Source)
-        .map(|document| (document.path.clone(), document.revision))
+        .map(|document| {
+            let source = document
+                .language
+                .as_deref()
+                .and_then(|language| sources.which(language));
+            (document.path.clone(), document.revision, source)
+        })
         .collect();
     // An open document answers for itself once its symbols are
     // extracted: they are those of the text the reader sees.
     let extracted = highlights(context);
     let mut opened = HashSet::new();
-    let mut found = Vec::new();
-    for (path, revision) in &documents {
-        if let Some(symbols) = extracted.symbols_where(path, *revision, wanted) {
+    let mut tier_one: Vec<(Option<SourceName>, Symbol)> = Vec::new();
+    for (path, revision, source) in &documents {
+        let symbols = extracted.symbols_where(path, *revision, |s| wanted(&s.name, s.role));
+        if let Some(symbols) = symbols {
             opened.insert(path.as_str());
-            found.extend(symbols);
+            tier_one.extend(symbols.into_iter().map(|symbol| (*source, symbol)));
         }
     }
 
@@ -364,17 +417,69 @@ fn symbols_named(
             Matching::Exact => Match::Exact,
             Matching::Prefix => Match::Prefix,
         };
-        found.extend(
+        tier_one.extend(
             index
                 .lookup(name, role, matching)
                 .filter(|symbol| !opened.contains(symbol.location.path.as_str()))
                 .take(limit)
-                .cloned(),
+                .map(|symbol| {
+                    let file = index.file(&symbol.location.path);
+                    (file.and_then(|file| file.source), symbol.clone())
+                }),
         );
     }
     let running = job.is_some_and(|job| jobs(context).table().state(job) == Some(State::Running));
+
+    let mut answers: Vec<Answered<Symbol>> = Vec::new();
+    for (source, symbol) in tier_one {
+        let source = source.map_or("none", SourceName::as_str);
+        match answers.iter_mut().find(|answer| answer.source == source) {
+            Some(answer) => answer.candidates.push(symbol),
+            None => answers.push(Answered {
+                tier: Tier::Files,
+                source,
+                candidates: vec![symbol],
+            }),
+        }
+    }
+    let query = match (matching, role) {
+        (Matching::Prefix, _) => Query::Search {
+            prefix: name.to_owned(),
+            limit,
+        },
+        (Matching::Exact, SymbolRole::Definition) => Query::Definitions(name.to_owned()),
+        (Matching::Exact, SymbolRole::Reference) => Query::References(name.to_owned()),
+    };
+    let asked = providers(context).ask(&query);
+    let mut texts = Texts::new(root);
+    let open = context.state_mut();
+    for (provider, hints) in asked {
+        let hints = hints
+            .into_iter()
+            .filter(|hint| wanted(&hint.name, hint.role))
+            .take(limit.min(READ_AT_MOST))
+            .collect();
+        answers.push(Answered {
+            tier: provider.tier(),
+            source: provider.name(),
+            candidates: locate(open, &mut texts, hints),
+        });
+    }
+
+    let merged = merge(answers, key);
+    let mut origins = Origins::default();
+    let symbols = merged
+        .candidates
+        .into_iter()
+        .map(|candidate| {
+            origins.0.insert(key(&candidate.item), candidate.sources);
+            candidate.item
+        })
+        .collect();
     Found {
-        symbols: found,
+        symbols,
+        origins,
+        texts,
         complete: index.is_some() && !running,
         indexed: index.is_some(),
     }
@@ -403,6 +508,7 @@ fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
     SearchResult {
         symbols: found.symbols.iter().map(Definition::of).collect(),
         complete: found.complete,
+        source: found.origins.source(&found.symbols),
     }
 }
 
@@ -508,6 +614,8 @@ pub(super) struct DefinitionResult {
     /// False while `sym.index` runs or has not run for the project:
     /// the open documents were asked, and there may be more.
     complete: bool,
+    /// The sources of the candidates, sorted and joined with `+`.
+    source: String,
 }
 
 /// How many candidates `sym.definition` checks against their files.
@@ -520,22 +628,16 @@ struct Checked {
 }
 
 /// The `candidates` whose position is one of their file, in the order
-/// given, each with the text of its line. An open document is its own
-/// text; any other file must be under `root` and is read here, once.
-/// A candidate that fails any of it is left out: the index may be a
-/// cache someone wrote by hand.
-fn checked(open: &Open, root: &Path, candidates: Vec<Symbol>) -> Vec<Checked> {
-    let mut texts: HashMap<String, Option<TextStore>> = HashMap::new();
+/// given, each with the text of its line, as `texts` has the files:
+/// an open document is its own text, any other file must be under the
+/// project root. A candidate that fails any of it is left out: the
+/// index may be a cache someone wrote by hand.
+fn checked(open: &Open, texts: &mut Texts, candidates: Vec<Symbol>) -> Vec<Checked> {
     let mut kept = Vec::new();
     for symbol in candidates {
         let at = &symbol.location;
-        let text = texts.entry(at.path.clone()).or_insert_with(|| {
-            open.get(&at.path)
-                .map(|document| document.text.clone())
-                .or_else(|| read_under(root, Path::new(&at.path)))
-        });
-        let line = text
-            .as_ref()
+        let line = texts
+            .get(open, &at.path)
             .filter(|text| text.offset_to_pos(at.pos.offset) == Ok(at.pos))
             .and_then(|text| text.line_text(at.pos.line));
         if let Some(line) = line {
@@ -544,20 +646,6 @@ fn checked(open: &Open, root: &Path, candidates: Vec<Symbol>) -> Vec<Checked> {
         }
     }
     kept
-}
-
-/// The text of the file at `path`, decoded as the index decodes it,
-/// when the file is under the canonical `root` with every symbolic
-/// link and `..` on the way followed: a link out of the project is
-/// not read. `None` for any other path, for what is no regular file
-/// and for a file that cannot be read.
-fn read_under(root: &Path, path: &Path) -> Option<TextStore> {
-    let file = std::fs::canonicalize(path).ok()?;
-    if !file.starts_with(root) || !file.metadata().ok()?.is_file() {
-        return None;
-    }
-    let bytes = std::fs::read(file).ok()?;
-    Some(TextStore::from_bytes(&bytes))
 }
 
 /// Has the project at the canonical `root` indexed, as `sym.index`
@@ -648,23 +736,30 @@ fn definition_of(
     if !found.indexed {
         ensure_index(context, &root);
     }
-    let mut candidates = found.symbols;
+    let Found {
+        symbols: mut candidates,
+        origins,
+        mut texts,
+        complete,
+        ..
+    } = found;
     rank(&mut candidates, from.as_deref());
     let unread = candidates.len().saturating_sub(READ_AT_MOST);
     candidates.truncate(READ_AT_MOST);
     let threshold = long_line_threshold(context);
     let open = context.state_mut();
-    let checked = checked(open, &root, candidates);
+    let checked = checked(open, &mut texts, candidates);
+    let source = origins.source(checked.iter().map(|candidate| &candidate.symbol));
     let name = flat(&name);
     if checked.is_empty() {
-        let message = if found.complete {
+        let message = if complete {
             format!("no definition of `{name}`")
         } else {
             format!("no definition of `{name}` yet: the project is not indexed")
         };
         return Err(Error::not_found("sym.not_found", message)
             .with_data("name", name.into())
-            .with_data("complete", found.complete.into()));
+            .with_data("complete", complete.into()));
     }
     // With no document there is nowhere to jump from: the result is
     // the answer.
@@ -692,7 +787,8 @@ fn definition_of(
             .collect(),
         name,
         followed,
-        complete: found.complete,
+        complete,
+        source,
     })
 }
 
@@ -733,6 +829,9 @@ struct ReferencesResult {
     /// False while `sym.index` runs or has not run for the project:
     /// the open documents were asked, and there may be more.
     complete: bool,
+    /// The sources of the references, sorted and joined with `+`;
+    /// `none` for no reference.
+    source: String,
     /// The `results` document: one `line` block per reference, each
     /// with a link to its position.
     document: Document,
@@ -753,11 +852,17 @@ fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Referen
     if !found.indexed {
         ensure_index(context, &root);
     }
-    let mut candidates = found.symbols;
+    let Found {
+        symbols: mut candidates,
+        origins,
+        mut texts,
+        ..
+    } = found;
     rank(&mut candidates, from.as_deref());
     let unread = candidates.len().saturating_sub(READ_AT_MOST);
     candidates.truncate(READ_AT_MOST);
-    let checked = checked(context.state_mut(), &root, candidates);
+    let checked = checked(context.state_mut(), &mut texts, candidates);
+    let source = origins.source(checked.iter().map(|candidate| &candidate.symbol));
     let name = flat(&name);
     let entries = if checked.is_empty() {
         let notice = if found.complete {
@@ -781,6 +886,7 @@ fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Referen
     Ok(ReferencesResult {
         name,
         complete: found.complete,
+        source,
         document,
     })
 }
@@ -791,6 +897,12 @@ fn indexing<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Indexing {
         .expect("the indexing slot is inserted at registration")
 }
 
+fn providers<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Providers {
+    context
+        .other_state::<Providers>()
+        .expect("the providers slot is inserted at registration")
+}
+
 fn jobs<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Jobs {
     context
         .other_state::<Jobs>()
@@ -799,6 +911,7 @@ fn jobs<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Jobs {
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Indexing::default())?;
+    registry.insert_state(Providers::default())?;
     registry.register_with_context(
         CommandSpec::new(
             "sym.index",
@@ -842,7 +955,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              answer comes from the cache of the project root of the current \
              document, else of the working directory, when an earlier \
              `sym.index` left one; a served session reads the cache only in \
-             its `sym.index` job. Nothing matching is an empty list.",
+             its `sym.index` job. Nothing matching is an empty list. \
+             A provider beside the files (an external index) is asked \
+             too: its hints count only where the name is on the line of a \
+             file in the project, and a higher tier's definitions replace \
+             the files' own, an empty answer leaving them. `source` names \
+             the sources of the definitions returned, sorted and joined \
+             with `+` (`scopes`, `tree-sitter`, a provider's name), `none` \
+             for no definition.",
         ),
         |context: &mut Context<'_, Open>, p: SearchParams| Ok::<_, Error>(search(context, &p)),
     )?;
@@ -881,7 +1001,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the last line of the `results` document counts them. \
              Control and bidi characters in the name are replaced \
              wherever it is returned. No definition is 1001 \
-             `sym.not_found`, with `complete` in its data.",
+             `sym.not_found`, with `complete` in its data. `source` names \
+             the sources of the candidates, as for `sym.search`.",
         ),
         |context: &mut Context<'_, Open>, p: NameParams| definition(context, &p),
     )?;
@@ -915,7 +1036,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the signal to ask again. Under `codeless run` the cache of an \
              earlier `sym.index` answers and nothing is started. What the \
              index says is checked as for `sym.definition`, and the first \
-             200 uses are listed, the last line counting the rest.",
+             200 uses are listed, the last line counting the rest. \
+             `source` names the sources of the uses listed, as for \
+             `sym.search`; `none` for no use.",
         ),
         |context: &mut Context<'_, Open>, p: NameParams| references(context, &p),
     )?;

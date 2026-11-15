@@ -15,7 +15,7 @@ use codeless_keymap::Key;
 use codeless_model::{Document, DocumentKind, Location};
 
 use crate::commands::{
-    self, Closed, KeyFeed, Open, Previews, Ran, Register, SocketInfo, SocketSlot,
+    self, Closed, KeyFeed, Open, Previews, Providers, Ran, Register, SocketInfo, SocketSlot,
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight;
@@ -400,7 +400,10 @@ impl Session {
     /// the files themselves, for every project: a test's double, or an
     /// embedder's own index. Not a command.
     pub fn add_symbol_provider(&mut self, provider: Arc<dyn Provider>) {
-        let _ = provider;
+        self.registry
+            .state_mut::<Providers>()
+            .expect("the providers slot is inserted at registration")
+            .add(provider);
     }
 
     fn indexing(&mut self) -> &mut Indexing {

@@ -137,7 +137,10 @@ fn a_prefix_search_finds_every_definition_that_starts_with_the_name() {
         ]
     );
     let exact = search(&mut session, json!({"name": "dis", "match": "exact"}));
-    assert_eq!(exact, json!({"symbols": [], "complete": true}));
+    assert_eq!(
+        exact,
+        json!({"symbols": [], "complete": true, "source": "none"})
+    );
 }
 
 #[test]
@@ -148,7 +151,7 @@ fn a_name_nothing_defines_is_an_empty_list_and_no_error() {
     index_root(&mut session, &root);
     assert_eq!(
         search(&mut session, json!({"name": "zzz"})),
-        json!({"symbols": [], "complete": true})
+        json!({"symbols": [], "complete": true, "source": "none"})
     );
     assert_eq!(
         search(&mut session, json!({"name": "handle"}))["symbols"]
@@ -224,7 +227,10 @@ fn sym_index_returns_a_job_handle_at_once_and_the_job_runs_until_its_files_are_r
     assert_eq!(status["command"], "sym.index");
 
     let during = search(&mut session, json!({"name": "dispatch"}));
-    assert_eq!(during, json!({"symbols": [], "complete": false}));
+    assert_eq!(
+        during,
+        json!({"symbols": [], "complete": false, "source": "none"})
+    );
 
     source.release();
     let result = session.wait_job("j1", None).unwrap();
@@ -344,7 +350,7 @@ fn a_cancelled_index_stops_between_files_writes_no_cache_and_installs_nothing() 
     );
     assert_eq!(
         search(&mut session, json!({"name": "dispatch"})),
-        json!({"symbols": [], "complete": false})
+        json!({"symbols": [], "complete": false, "source": "none"})
     );
 }
 
@@ -538,7 +544,7 @@ fn a_file_left_out_is_not_in_the_sessions_index_and_is_read_when_it_can_be() {
     index_root(&mut session, &root);
     assert_eq!(
         search(&mut session, json!({"name": "zz"})),
-        json!({"symbols": [], "complete": true})
+        json!({"symbols": [], "complete": true, "source": "none"})
     );
     // Readable again: the session's own index has nothing to take it
     // from, so it is read.
@@ -618,7 +624,7 @@ fn with_no_index_an_open_files_definitions_are_found_and_the_answer_is_incomplet
     let before = search(&mut session, json!({"name": "dispatch"}));
     assert_eq!(
         before,
-        json!({"symbols": [], "complete": false}),
+        json!({"symbols": [], "complete": false, "source": "none"}),
         "nothing until the document's symbols are extracted"
     );
     let handle = session.highlight(None, None).unwrap();
@@ -709,7 +715,7 @@ fn a_session_with_a_main_loop_never_reads_the_cache_to_answer_a_search() {
     );
     assert_eq!(
         search(&mut session, json!({"name": "dispatch"})),
-        json!({"symbols": [], "complete": false})
+        json!({"symbols": [], "complete": false, "source": "none"})
     );
     assert_eq!(
         index(&mut session, json!({}))["cached"],
@@ -752,7 +758,7 @@ fn a_path_names_the_directory_to_index_and_a_second_root_replaces_the_first() {
     // session's index is no longer of.
     assert_eq!(
         search(&mut session, json!({"name": "dispatch"})),
-        json!({"symbols": [], "complete": false})
+        json!({"symbols": [], "complete": false, "source": "none"})
     );
 }
 
@@ -779,7 +785,7 @@ fn an_index_of_another_root_than_the_current_documents_is_not_searched() {
     call(&mut session, "doc.open", json!({ "path": lib }));
     assert_eq!(
         search(&mut session, json!({"name": "dispatch"})),
-        json!({"symbols": [], "complete": false}),
+        json!({"symbols": [], "complete": false, "source": "none"}),
         "the index is of the first project, the document of the second"
     );
     let handle = session.highlight(None, None).unwrap();
@@ -828,7 +834,7 @@ fn indexing_the_second_project_makes_its_search_complete_and_the_firsts_not() {
     );
     assert_eq!(
         search(&mut session, json!({"name": "dispatch"})),
-        json!({"symbols": [], "complete": false})
+        json!({"symbols": [], "complete": false, "source": "none"})
     );
 }
 
@@ -1009,7 +1015,7 @@ fn run_sym_search_reads_the_cache_of_the_threshold_in_effect_only() {
     set_threshold(&mut session, 100);
     assert_eq!(
         search(&mut session, json!({"name": "before"})),
-        json!({"symbols": [], "complete": false}),
+        json!({"symbols": [], "complete": false, "source": "none"}),
         "a cache of another threshold is no cache"
     );
     let mut same = scratch.session();
