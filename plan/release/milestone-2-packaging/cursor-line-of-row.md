@@ -22,9 +22,9 @@ so that the number I see is the number I asked for.
 
 ## Acceptance criteria
 
-- [ ] On README.md, `nav.goto line=20` then `view.info` reports
+- [x] On README.md, `nav.goto line=20` then `view.info` reports
       `cursor` 20 and the status line shows `20/…`.
-- [ ] A row reached by scrolling reports its first line, as now.
+- [x] A row reached by scrolling reports its first line, as now.
 
 ## Execution notes
 
