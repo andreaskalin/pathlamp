@@ -1609,56 +1609,6 @@ On Linux and macOS no file is refused for its type.
 A declaration `[commands.open_with]` replaces the command altogether
 ([User commands](#user-commands)).
 
-## Sending to a terminal
-
-### Instruction templates
-
-A template is a named text with the selection, the file and the
-language filled in. Three ship with codeless, so sending works with no
-configuration:
-
-| Name | Text |
-| --- | --- |
-| `refactor` | `Refactor this code:\n\n{selection}\n\n{path}:{line}` |
-| `explain` | `Explain what this code does:\n\n{selection}\n\n{path}:{line}` |
-| `fix` | `Find and fix the bug in this code:\n\n{selection}\n\n{path}:{line}` |
-
-Declare or replace a template by name in any configuration file:
-
-```toml
-[send.templates.refactor]
-text = "Refactor this method:\n\n{selection}\n\n{path}:{line}"
-
-[send.templates.review]
-text = "Review this {language} code:\n\n{selection}"
-```
-
-A name that ships replaces the shipped text; a new name adds a
-template. A later file replaces an earlier one. A table without `text`,
-or with a `text` that is not a string, is reported with its line and
-leaves the shipped or earlier text as it was.
-
-The placeholders are:
-
-| Placeholder | Filled with |
-| --- | --- |
-| `{selection}` | the selected text, exactly as the file has it |
-| `{path}` | the file's path, relative to the project root when the file is under it |
-| `{line}` | the first line of the selection |
-| `{language}` | the document's language (`rust` for a `.rs` file), empty when it has none |
-
-The template's text is read once, left to right. What is put in is never
-read again: a selection that contains `{path}`, or a file named
-`{selection}`, shows up as those characters. A name in braces that is
-not a placeholder (`{bogus}`) stays in the text as written and is
-reported as a warning; it does not stop the sending. Braces around
-anything else are plain text.
-
-A template cannot make the selection harmless to an agent. The file's
-text is sent as part of an instruction, and an agent may act on what it
-says; read what you send. Filling a template does not clean the text:
-making it safe for a terminal is done once, when it is sent.
-
 ## Inspecting
 
 ```bash
