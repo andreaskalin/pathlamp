@@ -10,7 +10,7 @@
 //! visible stretch), so this is the layout alone.
 
 use codeless_layout::{Cell, Glyphs, Layout, LayoutOptions, Line, heights, layout, line_width};
-use codeless_model::{Document, Span, SpanKind};
+use codeless_model::{Document, Span, SpanKind, SpanStyle};
 use codeless_text::{Range, TextStore, graphemes};
 use proptest::prelude::*;
 
@@ -316,4 +316,53 @@ proptest! {
             prop_assert_eq!(height.widest, widest, "{}", block.id);
         }
     }
+}
+
+fn style(fg: &str, bold: bool) -> SpanStyle {
+    SpanStyle {
+        fg: Some(fg.to_owned()),
+        bold,
+        ..SpanStyle::default()
+    }
+}
+
+#[test]
+fn each_run_carries_the_style_of_its_span() {
+    // Red, green, red again, then a span with no style: the styles are
+    // stored once each and every run gets back its own.
+    let lines = vec![vec![
+        hidden("\x1b[31m"),
+        shown("r1"),
+        hidden("\x1b[32m"),
+        shown("g"),
+        hidden("\x1b[31m"),
+        shown("r2"),
+        hidden("\x1b[0m"),
+        shown("p"),
+    ]];
+    let (mut document, _) = coloured(&lines);
+    let styles = [
+        Some(style("red", false)),
+        Some(style("green", true)),
+        Some(style("red", false)),
+        None,
+    ];
+    for (span, style) in document.blocks[0].spans.iter_mut().zip(&styles) {
+        span.style = style.clone();
+    }
+    let l = lay(&document, 80);
+    let seen: Vec<(String, Option<SpanStyle>)> = l.lines[0]
+        .runs
+        .iter()
+        .map(|r| (r.text.clone(), r.style.as_deref().cloned()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("r1".to_owned(), styles[0].clone()),
+            ("g".to_owned(), styles[1].clone()),
+            ("r2".to_owned(), styles[2].clone()),
+            ("p".to_owned(), None),
+        ]
+    );
 }
