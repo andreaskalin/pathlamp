@@ -301,3 +301,12 @@ From an external review (Codex, 2026-10-06).
   has them; today `,` `.` and shift-left/right scroll sideways in
   every profile. Andreas (2026-11-04): not now; only if someone else
   asks for it.
+* **Include and exclude globs for a tree search.** Andreas
+  (2026-11-15): his grep habit is `--include=*.cs --include=*.sql
+  --exclude-dir=bin --exclude-dir=obj --exclude-dir=.worktrees`, and in
+  one project `--exclude-dir=deploy2` (a build directory of copied
+  code). `scope=types types=cs,sql` covers the includes, and a `.ignore`
+  file (kept out of git with `.git/info/exclude`) covers the excludes,
+  which is enough for now. If not: `include=` and `exclude=` glob lists
+  on `search.tree` (gitignore syntax), and an option `search.exclude`
+  in the user's configuration applied to every tree search.
