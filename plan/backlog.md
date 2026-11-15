@@ -304,9 +304,12 @@ From an external review (Codex, 2026-10-06).
 * **Include and exclude globs for a tree search.** Andreas
   (2026-11-15): his grep habit is `--include=*.cs --include=*.sql
   --exclude-dir=bin --exclude-dir=obj --exclude-dir=.worktrees`, and in
-  one project `--exclude-dir=deploy2` (a build directory of copied
-  code). `scope=types types=cs,sql` covers the includes, and a `.ignore`
-  file (kept out of git with `.git/info/exclude`) covers the excludes,
-  which is enough for now. If not: `include=` and `exclude=` glob lists
-  on `search.tree` (gitignore syntax), and an option `search.exclude`
-  in the user's configuration applied to every tree search.
+  one project `--exclude-dir=deploy2`. Covered without new code:
+  `scope=types types=cs,sql` for the includes; `.gitignore`, or a
+  `.ignore` file kept out of git with `.git/info/exclude`, for the
+  excludes; a PR's worktree is searched by opening codeless in it; an
+  ignored folder by `search.tree path=… ignore=false`, bound as a user
+  command (documented in `docs/configuration.md`). Filter words in the
+  prompt line (`in:`, `type:`) were dropped: a literal search for them
+  would break. Release 2 search-reading-place adds the ignored folder
+  being read. Reopen only if these prove too blunt.
