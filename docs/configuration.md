@@ -1407,18 +1407,25 @@ shows `user.open_editor: exit <n>` in the status line. No key is bound
 to it; bind one in `[keys.document]`, or run it with `codeless ctl
 user.open_editor`.
 
-The editor is the first of these that is set, each read when the
-command runs:
+The editor is the first of these that is set or found, each read
+when the command runs:
 
 1. `VISUAL`,
 2. `EDITOR`,
-3. the option `editor.command`.
+3. the option `editor.command`,
+4. the platform's default editor on `PATH`: `editor`, else `vi`; on
+   Windows `notepad`.
+
+The default is what git falls back on too. On Debian and Ubuntu,
+`editor` is the editor the system's `editor` alternative names
+(`update-alternatives --config editor`), and it is given the line in
+the `+LINE` form, which nano, vim and the other alternatives accept.
 
 A value that is empty, only whitespace or not UTF-8 counts as unset.
 Each is the program and its fixed arguments, split on whitespace, with
 no shell, and the program is found as a user command's `run` is (`~/`,
-an absolute path, else `PATH`). With none set the command is error
-1004 (`editor.none`) and nothing starts. The document must be a file on
+an absolute path, else `PATH`). With none set and no default on `PATH`, the command is error 1004
+(`editor.none`), its message naming what was tried, and nothing starts. The document must be a file on
 disk: with none open it is 1001 (`doc.no_current`), and for a
 directory, a list of results, the help or standard input 1003
 (`doc.not_a_file`). An editor that is not there is 1004

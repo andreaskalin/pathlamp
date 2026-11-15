@@ -1,4 +1,4 @@
-# The flaky window property test
+# Property tests that fail once in a red run
 
 As a maintainer
 I want this bug fixed before 0.3
@@ -27,22 +27,38 @@ so that what codeless does, and what its tests say, can be trusted.
   never fails in, say, 50 000 cases, check timing instead (the test
   writes a temporary file, and `super::copied()` touches the
   clipboard slot).
-* Optional, if it is small: `xtask red` keeps a failing test's output
-  (or the regression files) when a test outside the expected set
-  fails, so that the next flake leaves its case behind.
-* **Split roles:** none. **Points:** 2. **Model:** sonnet.
+* **A second one, the same day.** `cargo xtask red` over
+  editor-fallback's red commit (`17bc994`, codeless-platform and
+  codeless-core only) also failed
+  `crates/codeless-layout/tests/source_wrap.rs`
+  `every_byte_of_a_wrapped_line_is_on_exactly_one_row_and_the_map_round_trips`:
+  layout's source mapping, so a real case there is a bug in a hard-rule
+  area. Its case is lost the same way. Both runs had another worktree
+  building beside them. proptest seeds each run afresh, so a rare real
+  case shows up now and then; a timing cause is less likely for a pure
+  layout test.
+* `xtask red` keeps what a failing test printed, and the
+  `proptest-regressions` files its run wrote, before it removes its
+  worktree (copied under `target/`, and named in its output), so that
+  the next such failure leaves its case behind. This part comes first.
+* If source_wrap's case is real, the fix touches layout's source
+  mapping: split roles (one agent writes the failing test, a second
+  fixes it).
+* **Split roles:** only for a fix in the source mapping (above). **Points:** 3. **Model:** sonnet.
 
 ## Acceptance criteria
 
-- [ ] The cause is named in "As built"; a failing case, if one was
-      found, is kept as a regression case and passes.
-- [ ] The property passes 20 runs in a row under load (beside a
+- [ ] `xtask red` keeps a failing test's output and regression files.
+- [ ] For both properties, the cause is named in "As built"; a failing
+      case, if one was found, is kept as a regression case and passes.
+- [ ] Each property passes 20 runs in a row under load (beside a
       `cargo build` of another worktree).
 
 ## Execution notes
 
-* **Crates:** codeless-tui (`window_tests/property.rs`, perhaps the
-  view), perhaps xtask (`red.rs`).
+* **Crates:** xtask (`red.rs`), codeless-tui (`window_tests/property.rs`,
+  perhaps the view), codeless-layout (`tests/source_wrap.rs`, perhaps
+  the source mapping).
 * **Depends on:** scroll-skips-rows and cursor-line-of-row (both
   change the view this property checks).
 * **Model:** sonnet.

@@ -1,6 +1,7 @@
 //! `user.open_editor`: the current document in the reader's editor, at
 //! the current line and column. The editor is `$VISUAL`, else
-//! `$EDITOR`, else the option `editor.command`; the arguments that
+//! `$EDITOR`, else the option `editor.command`, else the platform's
+//! default found on `PATH` (P84); the arguments that
 //! position it come from the editor table (`codeless_ext::editors`,
 //! the user's `editors.toml` over the shipped one); and it runs as a
 //! `foreground` user command does, through [`run_composed`].
@@ -8,11 +9,13 @@
 //! Shipped in the `user` namespace (`user::SHIPPED`): a declaration
 //! `[commands.open_editor]` replaces it.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::time::SystemTime;
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_ext::{Mode, choose};
+use codeless_platform::clipboard::find_on_path;
+use codeless_platform::editor::default_editors;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::json;
@@ -68,11 +71,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Opens the current document in the reader's editor at the current \
              line and column, and gives it the terminal until it exits. The \
              editor is `$VISUAL`, else `$EDITOR`, else the option \
-             `editor.command`; the position is added in that editor's form \
-             (`<config>/editors.toml` over the shipped table). Returns a job \
-             handle whose job has finished: `exit`, empty `stdout` and \
-             `stderr`, `truncated`. Error 1004 `editor.none` when none of the \
-             three is set; 1001 `doc.no_current`; 1003 `doc.not_a_file`; 1004 \
+             `editor.command`, else the platform's default found on `PATH`: \
+             `editor`, else `vi` (`notepad` on Windows); the position is added \
+             in that editor's form (`<config>/editors.toml` over the shipped \
+             table). The editor has exited when the command answers: the \
+             handle says `running`, as every handle does, but the job's \
+             result is settled (`exit`, empty `stdout` and `stderr`, \
+             `truncated`), `job.wait` returns it at once and `job.status` \
+             says `done` as soon as the job has been collected. Error 1004 \
+             `editor.none` when none of these is found; 1001 `doc.no_current`; 1003 `doc.not_a_file`; 1004 \
              `user.program_missing` for an editor that is not there.",
         ),
         |ctx: &mut Context<'_, EditorEnv>, _: NoParams| open_editor(ctx),
@@ -80,9 +87,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 fn open_editor(ctx: &mut Context<'_, EditorEnv>) -> Result<Handle, Error> {
-    let (visual, editor) = {
+    let (visual, editor, path) = {
         let env = ctx.state_mut();
-        (env.get("VISUAL"), env.get("EDITOR"))
+        (env.get("VISUAL"), env.get("EDITOR"), env.get("PATH"))
     };
     let registry = ctx.registry_mut();
     let (file, line, col) = position(registry)?;
@@ -95,12 +102,10 @@ fn open_editor(ctx: &mut Context<'_, EditorEnv>) -> Result<Handle, Error> {
         .ok()
         .and_then(|value| value.as_str().map(str::to_owned))
         .unwrap_or_default();
-    let words = choose(visual.as_deref(), editor.as_deref(), &configured).ok_or_else(|| {
-        Error::unavailable(
-            "editor.none",
-            "no editor: set `VISUAL` or `EDITOR`, or the option `editor.command`",
-        )
-    })?;
+    let words = match choose(visual.as_deref(), editor.as_deref(), &configured) {
+        Some(words) => words,
+        None => default_editor(path.as_deref())?,
+    };
     let argv = config.editors.argv(&words, &file, line, col);
     let before = stamp(&file);
     let handle = run_composed(registry, argv, Mode::Foreground, None, NAME)?;
@@ -111,6 +116,32 @@ fn open_editor(ctx: &mut Context<'_, EditorEnv>) -> Result<Handle, Error> {
         let _ = registry.dispatch("doc.reload", json!({"path": file}));
     }
     Ok(handle)
+}
+
+/// The platform's default editor found in `path`, as the absolute path
+/// it was found at; error 1004 `editor.none` naming what was tried when
+/// there is none.
+fn default_editor(path: Option<&str>) -> Result<Vec<String>, Error> {
+    let defaults = default_editors();
+    let found = path.and_then(|path| {
+        defaults.iter().find_map(|name| {
+            find_on_path(name, OsStr::new(path)).map(|found| found.display().to_string())
+        })
+    });
+    found.map(|program| vec![program]).ok_or_else(|| {
+        let tried = defaults
+            .iter()
+            .map(|name| format!("`{name}`"))
+            .collect::<Vec<_>>()
+            .join(" or ");
+        Error::unavailable(
+            "editor.none",
+            format!(
+                "no editor: set `VISUAL` or `EDITOR`, or the option \
+                 `editor.command`; there is no {tried} on `PATH` either"
+            ),
+        )
+    })
 }
 
 /// What the file looks like to `stat`: its length and modification

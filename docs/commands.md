@@ -1512,7 +1512,7 @@ Result: object
 
 Layer: session · Stability: unstable
 
-Opens the current document in the reader's editor at the current line and column, and gives it the terminal until it exits. The editor is `$VISUAL`, else `$EDITOR`, else the option `editor.command`; the position is added in that editor's form (`<config>/editors.toml` over the shipped table). Returns a job handle whose job has finished: `exit`, empty `stdout` and `stderr`, `truncated`. Error 1004 `editor.none` when none of the three is set; 1001 `doc.no_current`; 1003 `doc.not_a_file`; 1004 `user.program_missing` for an editor that is not there.
+Opens the current document in the reader's editor at the current line and column, and gives it the terminal until it exits. The editor is `$VISUAL`, else `$EDITOR`, else the option `editor.command`, else the platform's default found on `PATH`: `editor`, else `vi` (`notepad` on Windows); the position is added in that editor's form (`<config>/editors.toml` over the shipped table). The editor has exited when the command answers: the handle says `running`, as every handle does, but the job's result is settled (`exit`, empty `stdout` and `stderr`, `truncated`), `job.wait` returns it at once and `job.status` says `done` as soon as the job has been collected. Error 1004 `editor.none` when none of these is found; 1001 `doc.no_current`; 1003 `doc.not_a_file`; 1004 `user.program_missing` for an editor that is not there.
 
 No parameters.
 
