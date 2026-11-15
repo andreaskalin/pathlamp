@@ -314,8 +314,9 @@ From an external review (Codex, 2026-10-06).
   prompt line (`in:`, `type:`) were dropped: a literal search for them
   would break. Release 2 search-reading-place adds the ignored folder
   being read. Reopen only if these prove too blunt.
-* **User commands that run codeless's own commands.** Andreas
-  (2026-11-15, not now): a `[commands.<name>]` entry can only run an
+* **User commands that run codeless's own commands.** Claude's idea
+  (2026-11-15): it first offered this as working today, which it is
+  not; Andreas: "might be nice, but not now". A `[commands.<name>]` entry can only run an
   external program; it might also name codeless commands with preset
   parameters (an alias, or a short sequence), so that a search scope or
   a common view setting is one short command on the `:` line as well as
