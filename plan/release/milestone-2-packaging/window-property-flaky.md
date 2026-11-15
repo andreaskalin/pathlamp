@@ -109,3 +109,9 @@ so that what codeless does, and what its tests say, can be trusted.
   tab's unsplit width. Not decided here. The case is saved in
   `crates/codeless-layout/tests/source_wrap.proptest-regressions` as a
   `red:` commit. Not run 20 times: it fails until that is settled.
+* **A row of only zero-width marks counts as empty when hard-wrapping.**
+  `hard_wrap_items` (`crates/codeless-layout/src/wrap.rs`) no longer
+  starts a new row before a unit that does not fit when the row holds
+  only zero-width units; a unit wider than the row (a tab) is split
+  starting on that row, as on an empty one. Regression case in
+  `crates/codeless-layout/tests/source_wrap.proptest-regressions`.
