@@ -3,7 +3,6 @@
 //! loop after a short, cancellable delay.
 
 use std::collections::HashMap;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -14,6 +13,7 @@ use codeless_model::{Document, DocumentKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::dir::list_error;
 use super::doc::{long_line_threshold, parse_text, read_prefix};
 use super::open::Open;
 use crate::config_files::ConfigLoad;
@@ -291,14 +291,4 @@ fn listing(entry: &Entry, path: &str, blocks: usize) -> Result<(Document, bool),
         .map(codeless_nav::TreeNode::new)
         .collect();
     Ok((codeless_nav::tree_document(path, &nodes), more))
-}
-
-fn list_error(path: &str, e: &io::Error) -> Error {
-    let message = format!("cannot list `{path}`: {e}");
-    let error = if e.kind() == io::ErrorKind::NotFound {
-        Error::not_found("dir.not_found", message)
-    } else {
-        Error::not_permitted("dir.unreadable", message)
-    };
-    error.with_data("path", path.into())
 }
