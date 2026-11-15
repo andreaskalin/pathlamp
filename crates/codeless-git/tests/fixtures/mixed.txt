@@ -1,0 +1,7 @@
+one
+TWO
+
+four
+five
+SIX
+local

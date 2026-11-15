@@ -1,0 +1,53 @@
+0000000000000000000000000000000000000000 7 7 1
+author Not Committed Yet
+author-mail <not.committed.yet>
+author-time 1794745054
+author-tz +0100
+committer Not Committed Yet
+committer-mail <not.committed.yet>
+committer-time 1794745054
+committer-tz +0100
+summary Version of f.txt from f.txt
+previous 5d5cae9e72409df246139c23bcf661c1e64d7d28 f.txt
+filename f.txt
+5d5cae9e72409df246139c23bcf661c1e64d7d28 2 2 1
+author 山田太郎
+author-mail <a@example.com>
+author-time 1672498799
+author-tz +0900
+committer 山田太郎
+committer-mail <a@example.com>
+committer-time 1672498799
+committer-tz +0900
+summary third
+previous 5e9cad8ddb5aabc2edb3763a1a3ce6df1977a71f f.txt
+filename f.txt
+5d5cae9e72409df246139c23bcf661c1e64d7d28 6 6 1
+previous 5e9cad8ddb5aabc2edb3763a1a3ce6df1977a71f f.txt
+filename f.txt
+5e9cad8ddb5aabc2edb3763a1a3ce6df1977a71f 5 5 1
+author Esc
+author-mail <a@example.com>
+author-time 1623073150
+author-tz -0530
+committer Esc
+committer-mail <a@example.com>
+committer-time 1623073150
+committer-tz -0530
+summary second
+previous bac7015669a19e29bb5642500916bb5e14c75111 f.txt
+filename f.txt
+bac7015669a19e29bb5642500916bb5e14c75111 1 1 1
+author Alice
+author-mail <a@example.com>
+author-time 1577930645
+author-tz +0100
+committer Alice
+committer-mail <a@example.com>
+committer-time 1577930645
+committer-tz +0100
+summary first
+boundary
+filename f.txt
+bac7015669a19e29bb5642500916bb5e14c75111 3 3 2
+filename f.txt
