@@ -89,6 +89,56 @@ subprocess.
   take what the shape question removed from blame-view.
 * **Model:** sonnet.
 
+## Adjusted (2026-11-15, re-checked against the code)
+
+The 2026-10-28 adjustment holds except for the following, all in
+`blame_document`.
+
+* **The spans must cover the whole line.** A `line` block whose spans
+  are all of kind `text` is laid out by
+  `crates/codeless-layout/src/fallback.rs::line_spans`, which shows
+  the spans' text only: what lies between two spans is not drawn. So
+  the padding and the separating spaces belong to a span (the gutter
+  spans end with their space, or the spaces are spans without a
+  class), every span is `SpanKind::Text` (a line of mixed kinds is
+  laid out as a paragraph and wrapped softly), and the code span is
+  the last one, present and empty on an empty line.
+* **The author column is measured as it is drawn.** Layout shows a raw
+  ESC as `^[`, two cells, and a CJK name takes two cells a character,
+  so a column padded by graphemes does not line up. `blame_document`
+  sanitises the author (`codeless_text::sanitise`) and pads and cuts
+  it by display width (`codeless_text::width_of`), at most 20 cells.
+  Checked with git 2.43: git keeps a raw ESC inside an author name.
+  Layout still sanitises every run; this is for the column, and so
+  that the gutter's text never holds a control character.
+* **Ranges and text come from two reads.** Git blames the file on
+  disk, and the text is read separately (blame-view), so they can
+  disagree. `blame_document` does not panic: a line no range covers
+  gets a blank gutter of the same width, and a range past the last
+  line is dropped.
+* **`DocumentKind::Blame` changes the generated reference.** The kind
+  is in the schema `rpc.discover` gives, so `cargo xtask docs` is run
+  and `docs/commands.md` (generated) changes. commit-show changes the
+  same file in parallel: after the second merge the orchestrator runs
+  `cargo xtask docs` again instead of merging the file by hand. No
+  `match` on the kind is exhaustive today, so nothing else needs the
+  variant to compile.
+* **Fixtures are git's own output.** Git 2.43 prints the uncommitted
+  block with `summary Version of <file> from <file>` and a `previous`
+  line, and the boundary marker as a bare `boundary` line; the
+  fixtures are captured from a real run, not written from the
+  grammar.
+* **Files touched now:** `crates/codeless-git/src/blame.rs`, `date.rs`
+  (git-crate made them; `lib.rs` is not edited),
+  `crates/codeless-git/tests/`, `crates/codeless-model/src/lib.rs`
+  (the variant), `docs/commands.md` (generated).
+* **Acceptance criteria:** the `blame_document` criterion is restated
+  and two are added (the column, and ranges that do not fit the text).
+* **Split roles:** none. The crate is pure and nothing it does reaches
+  a terminal without layout; the end-to-end sanitising test is
+  blame-view's, written first by its test agent.
+* **Points 5**, unchanged. **Model:** sonnet.
+
 ## Acceptance criteria
 
 - [ ] Parsing a fixture with two commits, one of them repeated,
@@ -111,7 +161,19 @@ subprocess.
       `<id> <author> <date> │ <line>`, the author column padded to the
       widest author, the gutter spans classed `blame.id`,
       `blame.author`, `blame.date` and `rule`, and the code span's
-      range covering exactly the file's line.
+      range covering exactly the file's line. Every span is of kind
+      `text`, the spans of a line cover it from its first byte to its
+      last with no gap, and an empty line has an empty code span
+      (restated 2026-11-15).
+- [ ] An author name with a raw ESC byte is in the document's text in
+      its caret form, and with it and a CJK author in one fixture the
+      `│` of every line is at the same display column
+      (`codeless_text::width_of`); an author wider than 20 cells is
+      cut to 20 (added 2026-11-15).
+- [ ] `blame_document` with ranges that cover fewer lines than the
+      text has gives those lines a blank gutter of the same width, and
+      with a range past the last line drops it; neither panics (added
+      2026-11-15).
 - [ ] Property test: the civil date of any epoch second and zone
       offset agrees with a reference computation (round trip through
       days-from-civil), and `1970-01-01` and `2038-01-19` come out

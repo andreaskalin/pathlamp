@@ -122,11 +122,96 @@ viewer.
   highlighting branch, the kind lists and the theme classes.
 * **Model:** sonnet.
 
+## Adjusted (2026-11-15, re-checked against the code)
+
+* **Stale: layout does not draw the classes.** The 2026-10-28 note
+  said the document's shape is "visible today". It is not:
+  `crates/codeless-layout/src/fallback.rs::line_spans`, which lays out
+  a `line` block of `text` spans, pushes every grapheme with the class
+  `text` and only the span's `style` (coloured input, P58). A span's
+  `class` is dropped, so `blame.id`, `blame.author`, `blame.date` and
+  `rule` would all be drawn as plain text. This story makes
+  `line_spans` use the span's class, `text` when it has none. Only the
+  run's class changes; the position map does not, and a layout test
+  says so (the same map with and without classes).
+* **Stale: `when_done`.** As in commit-show: the document enters the
+  session in a `Jobs::after` follow-up, through the runner's `start`
+  that commit-show builds. The job's result is the document's info
+  (`DocInfo::of`), not the document: a result is copied into
+  `job.status` and every `finished` event and stays small.
+* **Stale: `codeless render` of the blame document.** `codeless
+  render` opens a file; it cannot show a derived document, and
+  `crates/codeless/src/render.rs` is not touched. The highlighting
+  criterion is restated on the tokens the job publishes. The tui needs
+  no change for colour: `tokens::paint` colours cells through the
+  position map, whatever the run's class.
+* **The file's text is read by the worker.** Git blames the file on
+  disk. The open document may be an older revision of it, so the
+  worker reads the file itself (`commands/doc.rs::read`) just before
+  git runs, not `Open::get`'s text; blame-parser's builder tolerates
+  what still differs.
+* **The highlighting branch, as the code is now.** `Unit` has
+  `guarded`: the `Blame` branch of `core/src/highlight.rs::units` sets
+  it for a code span longer than the threshold, as the fence branch
+  does. `symbol_source` and the `scopes` flag of `run` test for
+  `Source` already and need no edit.
+* **The kind lists, as they are now.** `Blame` joins the generated
+  kinds in `watch.rs::has_file`, `commands/open.rs::insert` (no
+  `doc.opened`, so no hook runs on it), `commands/search_tree.rs::visited`,
+  `commands/dir.rs` (about line 730) and
+  `commands/doc.rs::markdown_of` and `has_no_outline` (no outline and
+  no links parsed out of the annotated text). `Open::note_visit` and
+  `user_context::is_file` list the file kinds and need nothing.
+* **The call.** `git -C <the file's directory> blame --incremental
+  --no-textconv [--ignore-revs-file=<absolute path>] -- <file name>`,
+  with the runner's `-c core.fsmonitor=false` (question 7 of the
+  milestone's notes). The ignore file is named by its absolute path,
+  since `-C` is the file's directory and not the root. A reader whose
+  own `blame.ignoreRevsFile` names a file the repository does not have
+  gets git's failure (1000 `git.failed` with git's message), as from
+  `git blame` itself.
+* **The tui.** One line in `crates/codeless-tui/src/view.rs` (about
+  163). `src/window_tests/oracle/view.rs` is the frozen copy the
+  window's property test compares with and is not edited.
+* **Where the tests live.** The ESC criterion is two tests:
+  `codeless_layout::render_plain` on the session's document (core) and
+  `view.render` on the virtual client
+  (`crates/codeless-tui/tests/`). The empty `PATH` test is a binary
+  test (`crates/codeless/tests/git_blame.rs`), since a test inside the
+  process cannot change `PATH`. The fixture helper is commit-show's.
+* **Known limit, not fixed here.** A tab in the code expands from the
+  gutter's end column, so tab stops differ from the file's unless the
+  gutter's width is a multiple of the tab width. Left as it is; a
+  backlog item if it disturbs.
+* **Files touched now:** `crates/codeless-git/src/blame.rs` (the
+  call), `crates/codeless-layout/src/fallback.rs` and a test in
+  `crates/codeless-layout/tests/`,
+  `crates/codeless-core/src/commands/git.rs` (registration),
+  `commands/git_blame.rs` (new), `commands/mod.rs` (one `mod` line),
+  `src/highlight.rs`, `src/watch.rs`, `commands/open.rs`,
+  `commands/doc.rs`, `commands/search_tree.rs`, `commands/dir.rs`,
+  `crates/codeless-tui/src/view.rs`,
+  `crates/codeless-theme/src/classes.rs`, `themes/dark.toml`,
+  `themes/light.toml`, `crates/codeless-core/tests/git_blame.rs`,
+  `crates/codeless-tui/tests/git_blame.rs`,
+  `crates/codeless/tests/git_blame.rs` (new), `docs/commands.md`
+  (generated), `docs/configuration.md` (the "Git" section, with what
+  question 7 decides).
+* **Acceptance criteria:** the first, third and last are restated and
+  one is added (the classes are drawn).
+* **Split roles:** yes, on two triggers now: git's output is drawn
+  (sanitising), and layout is edited. The test agent writes the red
+  tests, the layout test included.
+* **Points 5 → 6:** the layout change and its test.
+* **Model:** opus for the test agent (layout and sanitising), sonnet
+  for the implementation.
+
 ## Acceptance criteria
 
-- [ ] `codeless run git.blame path=<fixture-file> --wait` returns a
-      document of kind `blame` whose block count equals the fixture
-      file's line count, and `doc.list` then has it current under the
+- [ ] `codeless run git.blame path=<fixture-file> --wait` returns
+      the info of a document of kind `blame` whose `blocks` equals the
+      fixture file's line count (restated 2026-11-15: the info, not
+      the document), and `doc.list` then has it current under the
       id `git:blame:<absolute path>`; without `path` it blames the
       current document, and with none open returns 1001
       `doc.no_current`.
@@ -134,9 +219,16 @@ viewer.
       `YYYY-MM-DD` date of the fixture commit that last changed it,
       and a line edited in the working tree but not committed shows
       `00000000 Not Committed Yet`.
-- [ ] `codeless render` of the blame document shows the code part of
-      a `.rs` fixture with the same token classes as the file viewed
-      as a source document, and no token on the gutter.
+- [ ] The tokens `Session::highlight` publishes for the blame
+      document of a `.rs` fixture are those of the file opened as a
+      source document, each moved to its line's code span, and none
+      overlaps a gutter span (restated 2026-11-15: `codeless render`
+      opens files only).
+- [ ] The layout of a blame line has its gutter runs in the classes
+      `blame.id`, `blame.author`, `blame.date` and `rule` and its code
+      in `text`, with the same position map as the same line without
+      classes; a `line` block of coloured input (P58) is laid out as
+      before (added 2026-11-15).
 - [ ] `blame_call` adds `--ignore-revs-file=.git-blame-ignore-revs`
       exactly when the file exists at the repository root; a fixture
       whose reformatting commit is listed there blames its lines to
@@ -148,12 +240,15 @@ viewer.
       untracked file inside a repository is 1001 `git.not_tracked`.
 - [ ] `job.cancel` on a running `git.blame` ends it `cancelled` and
       opens no document; `view.render` of a blame document whose
-      author name contains a raw ESC byte shows `^[`, never the byte.
+      author name contains a raw ESC byte shows `^[`, never the byte,
+      and so does `codeless_layout::render_plain` of it; no
+      `doc.opened` is published for a blame document (restated
+      2026-11-15).
 
 ## Execution notes
 
-* **Crates:** codeless-git, codeless-core, codeless-tui (one line),
-  codeless-theme.
+* **Crates:** codeless-git, codeless-core, codeless-layout (one
+  function), codeless-tui (one line), codeless-theme.
 * **Commands:** `git.blame` (new).
 * **Depends on:** blame-parser, commit-show (the runner).
 * **Model:** sonnet.

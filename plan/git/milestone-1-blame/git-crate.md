@@ -35,6 +35,30 @@ parallel worktrees without both creating the same files.
 * **Split roles:** none.
 * **Points:** 1. **Model:** haiku.
 
+## Adjusted (2026-11-15, re-checked against the code)
+
+* **Stale.** "Depends on ext 1's user-commands merged": it has
+  merged. `crates/codeless-platform/src/spawn.rs` has `run`,
+  `resolve`, `Running::wait_timeout` and `kill_group`; nothing is
+  waited for.
+* **New: the module files too.** Wave 2's two stories would both add
+  `mod` lines to `crates/codeless-git/src/lib.rs`. This story creates
+  the four modules empty, each with its one-line doc comment, and
+  declares them: `blame` and `date` (blame-parser fills them), `call`
+  and `show` (commit-show fills them). After it, no wave 2 story
+  edits `lib.rs`.
+* **Before the dispatch, the orchestrator edits the contracts** (the
+  exact rows are in the milestone's notes, "Re-checked 2026-11-15"):
+  the crate table's `codeless-git` row and the list of pure crates.
+  The story then has a rule to keep: `codeless-git` is pure.
+* **Files touched now:** `Cargo.toml`, `Cargo.lock`,
+  `crates/codeless-git/Cargo.toml`, `crates/codeless-git/src/lib.rs`,
+  `blame.rs`, `date.rs`, `call.rs`, `show.rs` (new, empty),
+  `crates/codeless-core/Cargo.toml`,
+  `crates/codeless-core/src/commands/mod.rs`, `commands/git.rs` (new).
+* **Acceptance criteria:** one added (the crate's dependencies).
+* **Split roles:** none. **Points:** 1. **Model:** haiku.
+
 ## Acceptance criteria
 
 - [ ] `cargo xtask ci` passes with the crate in the workspace,
@@ -42,11 +66,14 @@ parallel worktrees without both creating the same files.
 - [ ] `rpc.discover` lists no `git.*` command yet, and the `git`
       module is registered (a test that `register_all` succeeds with
       it covers that).
+- [ ] `codeless-git` depends on `codeless-model` and `codeless-text`
+      only (`proptest` for its tests), and its four modules exist,
+      empty (added 2026-11-15).
 
 ## Execution notes
 
 * **Crates:** codeless-git (new), codeless-core.
 * **Commands:** none.
-* **Depends on:** ext 1's user-commands merged (for `spawn::run`,
-  which wave 2 needs; this story itself needs nothing).
+* **Depends on:** nothing (ext 1's user-commands is merged); the
+  orchestrator's contract edits come first.
 * **Model:** haiku.
