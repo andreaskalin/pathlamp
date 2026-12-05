@@ -1148,8 +1148,9 @@ The first searches the folder `untracked/` although the ignore rules
 leave it out; the second only the `sql` files. The prompt line says
 what is in force, for example `project (untracked, ignore off): `, so
 you see why the results differ from those of `g /`. A relative `path`
-is taken from the directory codeless was started in. The options are
-refused for any other `kind` (error 1002, naming them).
+is taken from the project root of the current document (`fs.root`),
+wherever codeless was started; an absolute one is used as it is. The
+options are refused for any other `kind` (error 1002, naming them).
 
 A tip for the folder of your own notes: put it in a `.ignore` file at
 the root of the project, and keep that file out of git with a line

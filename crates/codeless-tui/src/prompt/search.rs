@@ -121,6 +121,7 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
             PromptKind::Find => ctx.dispatch("pane.find", json!({ "text": line, "name": pane })),
             PromptKind::Project => {
                 let mut params = ctx.state_mut().preset.clone();
+                resolve_path(ctx, &mut params);
                 params.insert("pattern".to_owned(), json!(line));
                 ctx.dispatch("search.tree", Value::Object(params))
             }
@@ -143,6 +144,25 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
     ctx.state_mut().origin = None;
     close(ctx);
     Ok(Accepted { job })
+}
+
+/// Makes a relative preset `path` one under the project root of the
+/// current document (`fs.root`), not under the working directory; an
+/// absolute one stays as it is.
+fn resolve_path(ctx: &mut Context<'_, PromptState>, params: &mut serde_json::Map<String, Value>) {
+    let Some(path) = params.get("path").and_then(Value::as_str) else {
+        return;
+    };
+    if std::path::Path::new(path).is_absolute() {
+        return;
+    }
+    let Ok(answer) = ctx.dispatch("fs.root", json!({})) else {
+        return;
+    };
+    if let Some(root) = answer["root"].as_str() {
+        let joined = std::path::Path::new(root).join(path);
+        params.insert("path".to_owned(), json!(joined.to_string_lossy()));
+    }
 }
 
 /// `prompt.abort` of one of these prompts.

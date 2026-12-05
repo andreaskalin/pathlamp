@@ -400,7 +400,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              document without any), the heading the reading position is \
              under selected first, and `prompt.accept` goes to the \
              selected heading's line (`nav.goto`, a jump). `direction` \
-             is for `search` only (error 1005 otherwise).",
+             is for `search` only (error -32602, invalid params, otherwise).",
         ),
         |ctx: &mut Context<'_, PromptState>, p: OpenParams| {
             let kind = match p.kind {
