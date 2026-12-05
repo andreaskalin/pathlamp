@@ -308,7 +308,11 @@ fn a_hunk_far_down_adds_its_context_to_its_start() {
     require_jq();
     let scratch = Scratch::new();
     let file = scratch.write("a.txt", ALPHABET_TEXT);
-    let payload = real_edit(&file, 10, &[" a", " b", " c", "+inserted", " d", " e", " f"]);
+    let payload = real_edit(
+        &file,
+        10,
+        &[" a", " b", " c", "+inserted", " d", " e", " f"],
+    );
     assert_goes_to(&scratch, &file, &payload, 13);
 }
 
