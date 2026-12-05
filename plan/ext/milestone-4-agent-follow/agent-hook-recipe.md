@@ -172,6 +172,10 @@ Corrected 2026-11-15.
   a file that exists but is unreadable (`doc.unreadable`, 1003). The
   "no `user.follow`/`user.changes` state" criterion holds trivially:
   the script calls only `nav.goto`, and every test runs with neither.
-* **The ⚠️ check is still Andreas's**: the section names the fields the
-  script reads. `structuredPatch[0].newStart` may point at context
-  lines before the edit if Claude Code's hunk includes them.
+* **Payloads checked against real Claude Code 2.1.337 on 2026-12-05.**
+  `structuredPatch[0].newStart` is the start of the hunk, which
+  includes up to three leading context lines, so the first version
+  landed up to 3 lines above the edit. The script now goes to
+  `newStart` plus the leading `lines` entries that start with a space
+  (a missing or non-string `lines` gives `newStart`). A `Write` that
+  creates a file has `structuredPatch: []`, so it goes to line 1.

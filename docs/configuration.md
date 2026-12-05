@@ -1680,7 +1680,20 @@ esac
 
 # The line, first from the patch the agent reports, else from where the
 # new text starts in the file, else line 1 (a Write has no new_string).
-line=$(field '[.tool_response.structuredPatch[0].newStart? | select(type == "number" and . >= 1 and . == floor)][0] // empty | tostring') || line=x
+# newStart is where the hunk starts, and a hunk begins with up to three
+# lines of context, so the edit is below the leading lines that start
+# with a space. Without a list of lines, it is newStart itself.
+line=$(field '.tool_response.structuredPatch[0] as $h
+    | [$h.newStart? | select(type == "number" and . >= 1 and . == floor)][0] as $start
+    | if $start == null then empty else
+        ($h.lines? | if type == "array" and all(.[]; type == "string") then . else [] end
+            | reduce .[] as $l ({n: 0, done: false};
+                if .done then .
+                elif ($l | startswith(" ")) then .n += 1
+                else .done = true end)
+            | .n) as $context
+        | $start + $context | tostring
+      end') || line=x
 line=${line%x}
 case $line in
 '' | *[!0-9]*) line= ;;
@@ -1738,9 +1751,10 @@ add `--session NAME` to the `codeless ctl` line in your copy). See the
 
 * `tool_input.file_path`: the file. Without it, or when the file does
   not exist, the script does nothing.
-* `tool_response.structuredPatch[0].newStart`: the line, when it is a
-  positive integer. A patch's first line can be a few lines of context
-  before the edit.
+* `tool_response.structuredPatch[0].newStart`: where the hunk starts,
+  when it is a positive integer. The hunk begins with up to three lines
+  of context, so the script adds the number of leading `lines` that
+  start with a space, and goes to the first changed line.
 * else `tool_input.new_string` (an `Edit`): the line where its first
   line is first found in the file.
 * else line 1 (a `Write`, whose text is `tool_input.content`, or a text
