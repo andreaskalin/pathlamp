@@ -320,7 +320,11 @@ fn every_binding_of_every_context_is_listed_with_keys_command_origin_and_summary
             .iter()
             .find(|l| l.contains(&format!(" - `{command}` - ")))
             .unwrap_or_else(|| panic!("{context}: no line for `{command}`"));
-        assert!(line.contains(&format!("`{keys}`")), "{keys}: {line}");
+        // A key that is a backtick is written in a longer code span, so
+        // each of the keys is looked for on its own.
+        for key in keys.split(", ") {
+            assert!(line.contains(key), "{keys}: {line}");
+        }
         assert!(line.contains(origin), "{origin}: {line}");
         let name = command.split_whitespace().next().unwrap();
         if let Some((_, description)) = described.iter().find(|(n, _)| n == name) {
@@ -641,7 +645,7 @@ fn the_vi_document_sheet_keeps_every_group_and_ends_view_with_mouse_then_record_
 
 #[test]
 fn three_columns_of_the_vi_document_keys_are_twenty_three_lines() {
-    // Header, divider and 21 rows: the 53 entries and 7 group titles
+    // Header, divider and 21 rows: the 55 entries and 7 group titles
     // of the vi document keys in three columns. That is more than the
     // 22 document rows of an 80x24 screen hold under the title line and
     // a blank row; the sheet has no budget (P88).

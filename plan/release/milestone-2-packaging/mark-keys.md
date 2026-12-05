@@ -48,3 +48,14 @@ so that I do not have to type `mark.set name=a` at the `:` prompt.
 * **Files:** `crates/codeless-keymap/profiles/vi.toml`, `emacs.toml`,
   their tests, `docs/user-guide.md`.
 * **Depends on:** nothing open.
+
+## As built
+
+* `vi.toml` and `emacs.toml` (`document`) bind `m <char>`, `' <char>`
+  (and `` ` <char> `` in vi) and, in emacs, `ctrl-x r space <char>` and
+  `ctrl-x r j <char>`. The keymap already expressed `space` inside a
+  sequence; no grammar change.
+* Tests: `crates/codeless-core/tests/mark_keys.rs` (set, move, jump
+  through `keys.feed`, per profile).
+* User guide: a marks key table (vi); the backtick is in prose, since
+  the guide test's `code()` cannot read a cell holding a backtick.

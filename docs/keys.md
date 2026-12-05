@@ -12,6 +12,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `#` | `config.toggle name=view.line_numbers` | profile:vi |
 | `%` | `view.goto target=percent` | profile:vi |
+| `' <char>`, `` <char>` | `mark.jump name={char}` | profile:vi |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-` | `pane.toggle name=dir` | profile:vi |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -56,6 +57,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `g y` | `sel.yank target=location` | profile:vi |
 | `home` | `view.goto target=top` | base |
 | `k`, `up` | `view.scroll unit=line count=-1` | profile:vi, base |
+| `m <char>` | `mark.set name={char}` | profile:vi |
 | `n` | `search.next` | profile:vi |
 | `t` | `pane.toggle name=toc` | profile:vi |
 | `tab` | `view.goto target=link direction=next` | profile:vi |
@@ -70,6 +72,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `#` | `config.toggle name=view.line_numbers` | profile:vi |
 | `%` | `view.goto target=percent` | profile:vi |
+| `' <char>`, `` <char>` | `mark.jump name={char}` | profile:vi |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-` | `pane.toggle name=dir` | profile:vi |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -114,6 +117,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `h`, `left` | `toc.collapse` | profile:vi |
 | `home` | `view.goto target=top` | base |
 | `l`, `right` | `toc.expand` | profile:vi |
+| `m <char>` | `mark.set name={char}` | profile:vi |
 | `n` | `search.next` | profile:vi |
 | `t` | `pane.toggle name=toc` | profile:vi |
 | `tab` | `view.goto target=link direction=next` | profile:vi |
@@ -129,6 +133,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `#` | `config.toggle name=view.line_numbers` | profile:vi |
 | `%` | `view.goto target=percent` | profile:vi |
+| `' <char>`, `` <char>` | `mark.jump name={char}` | profile:vi |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-` | `pane.toggle name=dir` | profile:vi |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -174,6 +179,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `g y` | `sel.yank target=location` | profile:vi |
 | `home` | `view.goto target=top` | base |
 | `k`, `up` | `view.scroll unit=line count=-1` | profile:vi, base |
+| `m <char>` | `mark.set name={char}` | profile:vi |
 | `n` | `search.next` | profile:vi |
 | `t` | `pane.toggle name=toc` | profile:vi |
 | `tab` | `view.goto target=link direction=next` | profile:vi |
@@ -188,6 +194,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `#` | `config.toggle name=view.line_numbers` | profile:vi |
 | `%` | `view.goto target=percent` | profile:vi |
+| `' <char>`, `` <char>` | `mark.jump name={char}` | profile:vi |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-` | `pane.toggle name=dir` | profile:vi |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -232,6 +239,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `g y` | `sel.yank target=location` | profile:vi |
 | `home` | `pane.move index=0` | profile:vi |
 | `k`, `up` | `pane.move direction=prev` | profile:vi |
+| `m <char>` | `mark.set name={char}` | profile:vi |
 | `n` | `search.next` | profile:vi |
 | `t` | `pane.toggle name=toc` | profile:vi |
 | `tab` | `view.goto target=link direction=next` | profile:vi |
@@ -310,6 +318,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `#` | `config.toggle name=view.line_numbers` | profile:vi |
 | `%` | `view.goto target=percent` | profile:vi |
+| `' <char>`, `` <char>` | `mark.jump name={char}` | profile:vi |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-` | `pane.toggle name=dir` | profile:vi |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -354,6 +363,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `g y` | `sel.yank target=location` | profile:vi |
 | `home` | `view.goto target=top` | base |
 | `k`, `up` | `view.scroll unit=line count=-1` | profile:vi, base |
+| `m <char>` | `mark.set name={char}` | profile:vi |
 | `n` | `search.next` | profile:vi |
 | `t` | `pane.toggle name=toc` | profile:vi |
 | `tab` | `view.goto target=link direction=next` | profile:vi |
@@ -369,6 +379,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `#` | `config.toggle name=view.line_numbers` | profile:vi |
 | `%` | `view.goto target=percent` | profile:vi |
+| `' <char>`, `` <char>` | `mark.jump name={char}` | profile:vi |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-` | `pane.toggle name=dir` | profile:vi |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -412,6 +423,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `g y` | `sel.yank target=location` | profile:vi |
 | `home` | `view.goto target=top` | base |
 | `k`, `up` | `view.scroll unit=line count=-1` | profile:vi, base |
+| `m <char>` | `mark.set name={char}` | profile:vi |
 | `n` | `search.next` | profile:vi |
 | `t` | `pane.toggle name=toc` | profile:vi |
 | `tab` | `view.goto target=link direction=next` | profile:vi |
@@ -427,6 +439,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `#` | `config.toggle name=view.line_numbers` | profile:vi |
 | `$` | `view.goto target=line_end` | profile:vi |
 | `%` | `view.goto target=percent` | profile:vi |
+| `' <char>`, `` <char>` | `mark.jump name={char}` | profile:vi |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-` | `pane.toggle name=dir` | profile:vi |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -476,6 +489,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `home` | `view.goto target=top` | base |
 | `k`, `up` | `view.goto target=row direction=prev` | profile:vi |
 | `l` | `view.goto target=char direction=next` | profile:vi |
+| `m <char>` | `mark.set name={char}` | profile:vi |
 | `n` | `search.next` | profile:vi |
 | `shift-tab` | `view.goto target=link direction=prev` | profile:vi |
 | `space`, `v` | `sel.start mode=char` | profile:vi |
@@ -494,6 +508,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `#` | `config.toggle name=view.line_numbers` | profile:emacs |
 | `%` | `view.goto target=percent` | profile:emacs |
+| `' <char>`, `ctrl-x r j <char>` | `mark.jump name={char}` | profile:emacs |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-`, `ctrl-x d` | `pane.toggle name=dir` | profile:emacs |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -527,6 +542,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `u` | `view.scroll unit=half_page count=-1` | profile:emacs |
 | `ctrl-v`, `pgdn`, `space` | `view.scroll unit=page` | profile:emacs, base |
 | `ctrl-x o`, `w` | `pane.focus direction=next` | profile:emacs |
+| `ctrl-x r space <char>`, `m <char>` | `mark.set name={char}` | profile:emacs |
 | `ctrl-z` | `term.suspend` | profile:emacs |
 | `enter` | `view.follow` | profile:emacs |
 | `esc` | `search.clear` | profile:emacs |
@@ -551,6 +567,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `#` | `config.toggle name=view.line_numbers` | profile:emacs |
 | `%` | `view.goto target=percent` | profile:emacs |
+| `' <char>`, `ctrl-x r j <char>` | `mark.jump name={char}` | profile:emacs |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-`, `ctrl-x d` | `pane.toggle name=dir` | profile:emacs |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -584,6 +601,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `u` | `view.scroll unit=half_page count=-1` | profile:emacs |
 | `ctrl-v`, `pgdn`, `space` | `view.scroll unit=page` | profile:emacs, base |
 | `ctrl-x o`, `w` | `pane.focus direction=next` | profile:emacs |
+| `ctrl-x r space <char>`, `m <char>` | `mark.set name={char}` | profile:emacs |
 | `ctrl-z` | `term.suspend` | profile:emacs |
 | `enter`, `esc` | `pane.focus name=document` | profile:emacs |
 | `f` | `prompt.open kind=filter` | profile:emacs |
@@ -609,6 +627,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `#` | `config.toggle name=view.line_numbers` | profile:emacs |
 | `%` | `view.goto target=percent` | profile:emacs |
+| `' <char>`, `ctrl-x r j <char>` | `mark.jump name={char}` | profile:emacs |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-`, `ctrl-x d` | `pane.toggle name=dir` | profile:emacs |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -643,6 +662,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `u` | `view.scroll unit=half_page count=-1` | profile:emacs |
 | `ctrl-v`, `pgdn`, `space` | `view.scroll unit=page` | profile:emacs, base |
 | `ctrl-x o`, `w` | `pane.focus direction=next` | profile:emacs |
+| `ctrl-x r space <char>`, `m <char>` | `mark.set name={char}` | profile:emacs |
 | `ctrl-z` | `term.suspend` | profile:emacs |
 | `enter`, `l`, `right` | `dir.enter` | profile:emacs |
 | `esc` | `pane.focus name=document` | profile:emacs |
@@ -667,6 +687,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `#` | `config.toggle name=view.line_numbers` | profile:emacs |
 | `%` | `view.goto target=percent` | profile:emacs |
+| `' <char>`, `ctrl-x r j <char>` | `mark.jump name={char}` | profile:emacs |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-`, `ctrl-x d` | `pane.toggle name=dir` | profile:emacs |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -700,6 +721,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `u` | `view.scroll unit=half_page count=-1` | profile:emacs |
 | `ctrl-v`, `pgdn`, `space` | `view.scroll unit=page` | profile:emacs, base |
 | `ctrl-x o`, `w` | `pane.focus direction=next` | profile:emacs |
+| `ctrl-x r space <char>`, `m <char>` | `mark.set name={char}` | profile:emacs |
 | `ctrl-z` | `term.suspend` | profile:emacs |
 | `down`, `j` | `pane.move direction=next` | profile:emacs |
 | `end` | `pane.move index=-1` | profile:emacs |
@@ -793,6 +815,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `#` | `config.toggle name=view.line_numbers` | profile:emacs |
 | `%` | `view.goto target=percent` | profile:emacs |
+| `' <char>`, `ctrl-x r j <char>` | `mark.jump name={char}` | profile:emacs |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-`, `ctrl-x d` | `pane.toggle name=dir` | profile:emacs |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -827,6 +850,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `u` | `view.scroll unit=half_page count=-1` | profile:emacs |
 | `ctrl-v`, `pgdn`, `space` | `view.scroll unit=page` | profile:emacs, base |
 | `ctrl-x o`, `w` | `pane.focus direction=next` | profile:emacs |
+| `ctrl-x r space <char>`, `m <char>` | `mark.set name={char}` | profile:emacs |
 | `ctrl-z` | `term.suspend` | profile:emacs |
 | `enter` | `view.follow` | profile:emacs |
 | `esc` | `sel.clear` | profile:emacs |
@@ -851,6 +875,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `#` | `config.toggle name=view.line_numbers` | profile:emacs |
 | `%` | `view.goto target=percent` | profile:emacs |
+| `' <char>`, `ctrl-x r j <char>` | `mark.jump name={char}` | profile:emacs |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-`, `ctrl-x d` | `pane.toggle name=dir` | profile:emacs |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -884,6 +909,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `u` | `view.scroll unit=half_page count=-1` | profile:emacs |
 | `ctrl-v`, `pgdn`, `space` | `view.scroll unit=page` | profile:emacs, base |
 | `ctrl-x o`, `w` | `pane.focus direction=next` | profile:emacs |
+| `ctrl-x r space <char>`, `m <char>` | `mark.set name={char}` | profile:emacs |
 | `ctrl-z` | `term.suspend` | profile:emacs |
 | `enter` | `view.follow` | profile:emacs |
 | `esc` | `search.clear` | profile:emacs |
@@ -907,6 +933,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `#` | `config.toggle name=view.line_numbers` | profile:emacs |
 | `$`, `ctrl-e` | `view.goto target=line_end` | profile:emacs |
 | `%` | `view.goto target=percent` | profile:emacs |
+| `' <char>`, `ctrl-x r j <char>` | `mark.jump name={char}` | profile:emacs |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `-`, `ctrl-x d` | `pane.toggle name=dir` | profile:emacs |
 | `.`, `shift-right` | `view.hscroll count=8` | base |
@@ -947,6 +974,7 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `u` | `view.scroll unit=half_page count=-1` | profile:emacs |
 | `ctrl-v`, `pgdn` | `view.scroll unit=page` | profile:emacs, base |
 | `ctrl-x o` | `pane.focus direction=next` | profile:emacs |
+| `ctrl-x r space <char>`, `m <char>` | `mark.set name={char}` | profile:emacs |
 | `ctrl-z` | `term.suspend` | profile:emacs |
 | `e` | `view.goto target=word_end direction=next` | profile:emacs |
 | `esc`, `q` | `view.column enabled=false` | profile:emacs |

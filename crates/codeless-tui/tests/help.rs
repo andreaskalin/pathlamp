@@ -615,13 +615,22 @@ fn entries_on_screen(view: &mut EventLoop) -> Vec<(String, String)> {
             if pair[0].is_empty() && text.is_empty() {
                 continue;
             }
+            let continues = |entry: usize, out: &[(String, String)]| {
+                let (key, above) = &out[entry];
+                if key.is_empty() {
+                    let joined = format!("{above} {text}");
+                    GROUPS.iter().any(|group| group.starts_with(&joined))
+                } else {
+                    !GROUPS.iter().any(|group| group.starts_with(text))
+                }
+            };
             match last[column] {
-                Some(entry) if pair[0].is_empty() && !GROUPS.contains(&text) => {
+                Some(entry) if pair[0].is_empty() && continues(entry, &out) => {
                     out[entry].1.push(' ');
                     out[entry].1.push_str(text);
                 }
                 _ => {
-                    last[column] = (!pair[0].is_empty()).then_some(out.len());
+                    last[column] = Some(out.len());
                     out.push((pair[0].to_owned(), text.to_owned()));
                 }
             }
@@ -645,16 +654,17 @@ fn below_the_screen<'a>(
         .collect()
 }
 
-/// The vi sheet has 53 entries (P74), more than 80x24 holds: the
-/// Session group is wholly below the first screen with `{`, `f`, `H`
-/// and `L`, eight entries in all (P56: 80x24 does not constrain it).
+/// The vi sheet has 55 entries, more than 80x24 holds: the
+/// Session group is wholly below the first screen with `[ [`, `}`, `{`,
+/// `g d`, `g r`, `f`, `H`, `L`, the marks keys, `M` and `x`, sixteen
+/// entries in all (P56: 80x24 does not constrain it).
 #[test]
-fn at_80x24_in_the_vi_profile_six_groups_and_all_but_eight_entries_are_on_the_first_screen() {
+fn at_80x24_in_the_vi_profile_six_groups_and_all_but_sixteen_entries_are_on_the_first_screen() {
     let mut view = viewing_sized(80, 24);
     key(&mut view, "f1");
     let (entries, pairs) = sheet(&mut view);
     assert_eq!(pairs, 3);
-    assert_eq!(entries.len(), 53 + 7);
+    assert_eq!(entries.len(), 55 + 7);
     assert_eq!(ok(&mut view, "view.info", json!({}))["top"], 0);
     let shown = rows(&mut view);
     assert_eq!(shown[0], TITLE, "{shown:#?}");
@@ -671,17 +681,21 @@ fn at_80x24_in_the_vi_profile_six_groups_and_all_but_eight_entries_are_on_the_fi
     );
     assert_eq!(
         below_the_screen(&entries, &screen),
-        ["{", "f", "H", "L", ":", "ctrl-z", "q", "f1"],
+        [
+            "[ [", "}", "{", "g d", "g r", "f", "H", "L", "m <char>", "' <char>", "M", "x", ":",
+            "ctrl-z", "q", "f1"
+        ],
         "{shown:#?}"
     );
     assert!(screen.contains(&("j".to_owned(), "line down".to_owned())));
     assert!(screen.contains(&("t".to_owned(), "table of contents".to_owned())));
 }
 
-/// At 80x26 every group is on the first screen and four entries, `L`,
-/// `ctrl-z`, `q` and `f1`, are below it.
+/// At 80x26 six groups are on the first screen, and the Session group
+/// and nine entries of the others (`}`, `{`, `g r`, `f`, `H`, `L`, the two
+/// marks keys and `x`) are below it.
 #[test]
-fn at_80x26_in_the_vi_profile_every_group_and_all_but_four_entries_are_on_the_first_screen() {
+fn at_80x26_in_the_vi_profile_six_groups_and_all_but_thirteen_entries_are_on_the_first_screen() {
     let mut view = viewing_sized(80, 26);
     key(&mut view, "f1");
     let (entries, pairs) = sheet(&mut view);
@@ -689,15 +703,17 @@ fn at_80x26_in_the_vi_profile_every_group_and_all_but_four_entries_are_on_the_fi
     assert_eq!(ok(&mut view, "view.info", json!({}))["top"], 0);
     let shown = rows(&mut view);
     let screen = entries_on_screen(&mut view);
-    for group in GROUPS {
+    for group in &GROUPS[..6] {
         assert!(
-            screen.contains(&(String::new(), group.to_owned())),
+            screen.contains(&(String::new(), (*group).to_owned())),
             "{group}: {shown:#?}"
         );
     }
     assert_eq!(
         below_the_screen(&entries, &screen),
-        ["L", "ctrl-z", "q", "f1"],
+        [
+            "}", "{", "g r", "f", "H", "L", "m <char>", "' <char>", "x", ":", "ctrl-z", "q", "f1"
+        ],
         "{shown:#?}"
     );
 }
@@ -1057,31 +1073,31 @@ fn leaving_the_dir_pane_with_esc_and_opening_help_is_what_help_from_the_pane_doe
 }
 
 /// The document area of the vi sheet at 80x24: a link changes the style
-/// of its text, not its width. With 53 entries (P74) the Session group
-/// and the last entries of the first two columns are below the screen.
+/// of its text, not its width. With 55 entries the Session group
+/// and the last entries of the columns are below the screen.
 const VI_SHEET_AT_80X24: [&str; 22] = [
     "Keys: document, vi · q, f1 or g ?: back · space: all keys",
     "",
-    "       │ Move             │       │ Search          │        │ Panes",
-    "───────┼──────────────────┼───────┼─────────────────┼────────┼──────────────────",
-    " j     │ line down        │ /     │ search forward  │ t      │ table of",
-    "       │                  │       │                 │        │ contents",
-    " k     │ line up          │ ?     │ search backward │ -      │ directory pane",
-    " space │ page down        │ n     │ next match      │ g h    │ history",
-    " b     │ page up          │ N     │ previous match  │ T      │ show contents",
-    " d     │ half page down   │ esc   │ clear search    │ w      │ next pane",
-    " u     │ half page up     │ g /   │ search project  │        │ Select",
-    " .     │ scroll right     │ g f   │ find file       │ v      │ cursor mode",
-    " ,     │ scroll left      │ g t   │ find heading    │ V      │ select lines",
-    " home  │ top              │ g n   │ next result     │ Y      │ copy line",
-    " end   │ bottom           │ g p   │ previous result │ g y    │ copy location",
-    " G     │ go to line       │       │ Links & history │        │ View",
-    " g g   │ first line       │ tab   │ next link       │ W      │ toggle wrap",
-    " %     │ go to percent    │ F     │ previous link   │ r      │ redraw",
-    " ] ]   │ next heading     │ enter │ follow link     │ #      │ line numbers",
-    " [ [   │ previous heading │ g d   │ go to           │ M      │ mouse on/off",
-    "       │                  │       │ definition      │        │",
-    " }     │ next block       │ g r   │ references      │ x      │ record view",
+    "       │ Move            │          │ Search         │        │ Panes",
+    "───────┼─────────────────┼──────────┼────────────────┼────────┼─────────────────",
+    " j     │ line down       │ /        │ search forward │ t      │ table of",
+    "       │                 │          │                │        │ contents",
+    " k     │ line up         │ ?        │ search         │ -      │ directory pane",
+    "       │                 │          │ backward       │        │",
+    " space │ page down       │ n        │ next match     │ g h    │ history",
+    " b     │ page up         │ N        │ previous match │ T      │ show contents",
+    " d     │ half page down  │ esc      │ clear search   │ w      │ next pane",
+    " u     │ half page up    │ g /      │ search project │        │ Select",
+    " .     │ scroll right    │ g f      │ find file      │ v      │ cursor mode",
+    " ,     │ scroll left     │ g t      │ find heading   │ V      │ select lines",
+    " home  │ top             │ g n      │ next result    │ Y      │ copy line",
+    " end   │ bottom          │ g p      │ previous       │ g y    │ copy location",
+    "       │                 │          │ result         │        │",
+    " G     │ go to line      │          │ Links &        │        │ View",
+    "       │                 │          │ history        │        │",
+    " g g   │ first line      │ tab      │ next link      │ W      │ toggle wrap",
+    " %     │ go to percent   │ F        │ previous link  │ r      │ redraw",
+    " ] ]   │ next heading    │ enter    │ follow link    │ #      │ line numbers",
 ];
 
 #[test]
