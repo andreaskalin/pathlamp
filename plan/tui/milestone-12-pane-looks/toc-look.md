@@ -32,3 +32,17 @@ so that I can see at a glance what folds and which level is which.
 
 * **Files:** `crates/codeless-tui/src/pane_rows.rs`, `toc.rs`, tests.
 * **Depends on:** pane-rows.
+
+## As built
+
+* `pane_rows.rs`: the Unicode fold glyphs are `▼ `/`▶ `; `Look` has a
+  new `ellipsis` field. When it is set and a row's text is cut at the
+  room's edge, `mark_cut` ends the text in `…` (Unicode and Basic) or
+  `...` (Ascii), in the style of the run that was cut; a wide character
+  it would split is blanked. The toc sets it; the history pane does not
+  (its `Look` has `ellipsis: false`).
+* `toc.rs`: an entry's run is in `heading.<level>` as the theme
+  resolves it (the class falls back to `heading`, then `text`); the
+  cursor row's overlay is applied over it by `pane_rows::draw`.
+* The oracle copy of the toc in `window_tests/oracle/toc.rs` is frozen
+  and keeps `▾`/`▸`.

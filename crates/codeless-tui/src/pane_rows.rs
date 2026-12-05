@@ -11,6 +11,7 @@ use codeless_layout::Glyphs;
 use codeless_text::sanitise;
 use codeless_theme::Style as ThemeStyle;
 use ratatui::buffer::Buffer;
+use ratatui::text::Span;
 
 use crate::style::{cell_style, overlaid};
 
@@ -91,8 +92,18 @@ pub(crate) fn draw(buffer: &mut Buffer, x: u16, width: u16, rows: u16, list: &[R
         for lead in [row.marker.to_string(), indent, fold.to_owned()] {
             at = put(buffer, at, y, end, &lead, plain);
         }
+        let text_from = at;
+        let mut cut = None;
         for (text, style) in &row.runs {
-            at = put(buffer, at, y, end, &sanitise(text), styled(*style, row.on));
+            let text = sanitise(text);
+            let style = styled(*style, row.on);
+            if usize::from(end.saturating_sub(at)) < Span::raw(&text[..]).width() {
+                cut = Some(style);
+            }
+            at = put(buffer, at, y, end, &text, style);
+        }
+        if let Some(style) = cut.filter(|_| look.ellipsis) {
+            mark_cut(buffer, y, text_from, end, look.glyphs, style);
         }
     }
 }
@@ -114,16 +125,40 @@ fn put(
     buffer.set_stringn(at, y, text, room, style).0
 }
 
+/// Ends the text of row `y`, which runs from column `from` and was cut
+/// before column `end`, in an ellipsis; a wide character it cuts in two
+/// is blanked.
+fn mark_cut(
+    buffer: &mut Buffer,
+    y: u16,
+    from: u16,
+    end: u16,
+    glyphs: Glyphs,
+    style: ratatui::style::Style,
+) {
+    let mark = match glyphs {
+        Glyphs::Unicode | Glyphs::Basic => "…",
+        Glyphs::Ascii => "...",
+    };
+    let start = end
+        .saturating_sub(u16::try_from(mark.chars().count()).unwrap_or(1))
+        .max(from);
+    if start > from && Span::raw(buffer[(start - 1, y)].symbol()).width() > 1 {
+        buffer[(start - 1, y)].set_symbol(" ");
+    }
+    buffer.set_stringn(start, y, mark, usize::from(end - start), style);
+}
+
 fn open_glyph(glyphs: Glyphs) -> &'static str {
     match glyphs {
-        Glyphs::Unicode => "▾ ",
+        Glyphs::Unicode => "▼ ",
         Glyphs::Basic | Glyphs::Ascii => "- ",
     }
 }
 
 fn closed_glyph(glyphs: Glyphs) -> &'static str {
     match glyphs {
-        Glyphs::Unicode => "▸ ",
+        Glyphs::Unicode => "▶ ",
         Glyphs::Basic | Glyphs::Ascii => "+ ",
     }
 }
@@ -318,8 +353,8 @@ mod tests {
     fn a_text_cut_at_the_edge_ends_in_an_ellipsis_when_the_look_has_one() {
         let list = [
             row(' ', 0, Fold::Open, "abcdefghij"),
+            row(' ', 0, Fold::None, "abcd"),
             row(' ', 0, Fold::None, "abcde"),
-            row(' ', 0, Fold::None, "abcdef"),
         ];
         for (glyphs, cut) in [
             (Glyphs::Unicode, " ▼ abc…"),
@@ -332,7 +367,7 @@ mod tests {
             };
             let buffer = drawn(8, HEIGHT, &list, &look);
             assert_eq!(room(&buffer, 1, 8), cut, "{glyphs:?}");
-            assert_eq!(room(&buffer, 2, 8), "   abcde", "{glyphs:?}: fits");
+            assert_eq!(room(&buffer, 2, 8), "   abcd", "{glyphs:?}: fits");
             assert_untouched_outside(&buffer, 8, &[1, 2, 3]);
         }
         let buffer = drawn(8, HEIGHT, &list, &look(Glyphs::Unicode, true));

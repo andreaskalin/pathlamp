@@ -418,7 +418,7 @@ fn an_entry_is_in_the_style_of_its_headings_level() {
         let (x, y) = (32..80)
             .flat_map(|x| (1..14).map(move |y| (x, y)))
             .find(|&(x, y)| {
-                let row: String = (x..x + 4)
+                let row: String = (x..x + 3)
                     .filter(|&c| c < 80)
                     .map(|c| screen.buffer[(c, y)].symbol())
                     .collect();

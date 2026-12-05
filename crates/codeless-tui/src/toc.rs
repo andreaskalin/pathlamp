@@ -388,7 +388,10 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
                 } else {
                     Fold::Open
                 },
-                runs: vec![(entry.text.clone(), plain)],
+                runs: vec![(
+                    entry.text.clone(),
+                    view.theme.resolve(&format!("heading.{}", entry.level)),
+                )],
                 on,
             }
         })
@@ -398,7 +401,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
         folds: true,
         plain,
         overlay: view.theme.resolve("cursor.line"),
-        ellipsis: false,
+        ellipsis: true,
     };
     pane_rows::draw(buffer, x, width, rows, &list, &look);
 }
