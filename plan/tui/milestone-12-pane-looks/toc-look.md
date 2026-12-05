@@ -22,11 +22,11 @@ so that I can see at a glance what folds and which level is which.
 
 ## Acceptance criteria
 
-- [ ] `view.render` of the toc in the Unicode tier shows `▼`/`▶`; in
+- [x] `view.render` of the toc in the Unicode tier shows `▼`/`▶`; in
       Ascii `-`/`+`.
-- [ ] A level-2 entry has the foreground of `heading.2` in the
+- [x] A level-2 entry has the foreground of `heading.2` in the
       rendered cells (a theme with distinct heading colours).
-- [ ] A heading longer than the pane ends in `…` at its last column.
+- [x] A heading longer than the pane ends in `…` at its last column.
 
 ## Execution notes
 
