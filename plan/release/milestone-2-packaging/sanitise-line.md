@@ -40,13 +40,16 @@ everywhere.
 
 ## Acceptance criteria
 
-- [ ] A file name, a search result line, a status message and a help
+- [x] A file name, a search result line, a status message and a help
       key holding ESC, U+202E and U+E0041 show as `sanitise_line`
       shows them, each through the command or render that shows it.
-- [ ] `wire::encode` of a string holding U+E0041 writes `1`'s
+- [x] `wire::encode` of a string holding U+E0041 writes `1`'s
       escape, never the raw character.
-- [ ] No hand-written list of unsafe characters is left outside
+- [x] No hand-written list of unsafe characters is left outside
       `codeless-text` and `codeless-term` (a grep in the review).
+      Checked 2026-12-05: none, except the frozen oracle (on purpose)
+      and the clipboard's own rule in `yank.rs`, which is
+      yank-tag-characters.
 
 ## Execution notes
 
