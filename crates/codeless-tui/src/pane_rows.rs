@@ -7,13 +7,12 @@
 //! row's runs, sanitised, each in its own style. The cursor's row has
 //! the `cursor.line` overlay over the whole row.
 
-// A stub: the toc and the history pane draw through it once it is
-// written.
-#![allow(dead_code)]
-
 use codeless_layout::Glyphs;
+use codeless_text::sanitise;
 use codeless_theme::Style as ThemeStyle;
 use ratatui::buffer::Buffer;
+
+use crate::style::{cell_style, overlaid};
 
 /// What a row shows in the fold column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,8 +62,67 @@ pub(crate) struct Look {
 /// and nothing of it is written past the room. Rows of the buffer
 /// below the list are left as they are.
 pub(crate) fn draw(buffer: &mut Buffer, x: u16, width: u16, rows: u16, list: &[Row], look: &Look) {
-    let _ = (buffer, x, width, rows, list, look);
-    todo!("pane-rows: draw a pane's rows")
+    let room = width.saturating_sub(1);
+    if room == 0 || rows < 2 {
+        return;
+    }
+    let end = x.saturating_add(room);
+    let styled = |style: ThemeStyle, on: bool| {
+        cell_style(&if on {
+            overlaid(style, &look.overlay)
+        } else {
+            style
+        })
+    };
+    for (y, row) in (1..rows).zip(list) {
+        let plain = styled(look.plain, row.on);
+        buffer.set_string(x, y, " ".repeat(usize::from(room)), plain);
+        let indent = " ".repeat(2 * row.depth);
+        let fold = match (look.folds, row.fold) {
+            (false, _) => "",
+            (true, Fold::None) => "  ",
+            (true, Fold::Open) => open_glyph(look.glyphs),
+            (true, Fold::Closed) => closed_glyph(look.glyphs),
+        };
+        let mut at = x;
+        for lead in [row.marker.to_string(), indent, fold.to_owned()] {
+            at = put(buffer, at, y, end, &lead, plain);
+        }
+        for (text, style) in &row.runs {
+            at = put(buffer, at, y, end, &sanitise(text), styled(*style, row.on));
+        }
+    }
+}
+
+/// Writes `text` from column `at` on row `y`, clipped before column
+/// `end`; returns the column after it.
+fn put(
+    buffer: &mut Buffer,
+    at: u16,
+    y: u16,
+    end: u16,
+    text: &str,
+    style: ratatui::style::Style,
+) -> u16 {
+    let room = usize::from(end.saturating_sub(at));
+    if room == 0 {
+        return at;
+    }
+    buffer.set_stringn(at, y, text, room, style).0
+}
+
+fn open_glyph(glyphs: Glyphs) -> &'static str {
+    match glyphs {
+        Glyphs::Unicode => "▾ ",
+        Glyphs::Basic | Glyphs::Ascii => "- ",
+    }
+}
+
+fn closed_glyph(glyphs: Glyphs) -> &'static str {
+    match glyphs {
+        Glyphs::Unicode => "▸ ",
+        Glyphs::Basic | Glyphs::Ascii => "+ ",
+    }
 }
 
 #[cfg(test)]

@@ -510,6 +510,7 @@ dependencies = [
  "codeless-nav",
  "codeless-platform",
  "codeless-term",
+ "codeless-text",
  "codeless-theme",
  "crossterm",
  "insta",

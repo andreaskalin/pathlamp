@@ -33,13 +33,12 @@ use std::sync::mpsc::Receiver;
 use codeless_core::Session;
 use codeless_core::command::Event as Published;
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use codeless_layout::Glyphs;
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::style::{cell_style, overlaid};
+use crate::pane_rows::{self, Fold, Look, Row};
 use crate::view::ViewState;
 
 /// One heading of the outline.
@@ -371,34 +370,36 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
         selected,
         first,
     } = listed(view, body);
-    let (open, closed) = match view.glyphs {
-        Glyphs::Unicode => ("▾ ", "▸ "),
-        Glyphs::Basic | Glyphs::Ascii => ("- ", "+ "),
-    };
     let plain = view.theme.resolve("text");
-    let overlay = view.theme.resolve("cursor.line");
-    for (row, &index) in (1..rows).zip(visible.iter().skip(first)) {
-        let entry = &toc.entries[index];
-        let on = selected == Some(index);
-        let style = if on { overlaid(plain, &overlay) } else { plain };
-        let style = cell_style(&style);
-        let fold = if !toc.has_children(index) {
-            "  "
-        } else if toc.is_collapsed(entry) {
-            closed
-        } else {
-            open
-        };
-        let indent = " ".repeat(2 * usize::from(entry.level.saturating_sub(1)));
-        let text: String = entry
-            .text
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .collect();
-        let line = format!("{}{indent}{fold}{text}", if on { '>' } else { ' ' });
-        buffer.set_string(x, row, " ".repeat(room), style);
-        buffer.set_stringn(x, row, line, room, style);
-    }
+    let list: Vec<Row> = visible
+        .iter()
+        .skip(first)
+        .take(body)
+        .map(|&index| {
+            let entry = &toc.entries[index];
+            let on = selected == Some(index);
+            Row {
+                marker: if on { '>' } else { ' ' },
+                depth: usize::from(entry.level.saturating_sub(1)),
+                fold: if !toc.has_children(index) {
+                    Fold::None
+                } else if toc.is_collapsed(entry) {
+                    Fold::Closed
+                } else {
+                    Fold::Open
+                },
+                runs: vec![(entry.text.clone(), plain)],
+                on,
+            }
+        })
+        .collect();
+    let look = Look {
+        glyphs: view.glyphs,
+        folds: true,
+        plain,
+        overlay: view.theme.resolve("cursor.line"),
+    };
+    pane_rows::draw(buffer, x, width, rows, &list, &look);
 }
 
 #[cfg(test)]
