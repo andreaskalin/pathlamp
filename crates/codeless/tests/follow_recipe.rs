@@ -244,6 +244,132 @@ fn write_goes_to_line_1() {
     );
 }
 
+const ALPHABET_TEXT: &str = "alpha\nbeta\nGAMMA\nDELTA\n";
+
+/// An Edit payload shaped like the ones Claude Code 2.1.337 sends: the
+/// patch has one hunk, and `newStart` is the start of the hunk, which
+/// includes the context lines before the change.
+fn real_edit(path: &Path, new_start: u64, lines: &[&str]) -> Value {
+    json!({
+        "cwd": "/x/proj",
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Edit",
+        "tool_input": {
+            "file_path": path.to_str().unwrap(),
+            "old_string": "gamma",
+            "new_string": "no such text in the file",
+            "replace_all": false,
+        },
+        "tool_response": {
+            "filePath": path.to_str().unwrap(),
+            "structuredPatch": [{
+                "oldStart": new_start,
+                "oldLines": lines.len(),
+                "newStart": new_start,
+                "newLines": lines.len(),
+                "lines": lines,
+            }],
+            "userModified": false,
+            "replaceAll": false,
+        },
+        "tool_use_id": "T",
+        "permission_mode": "auto",
+    })
+}
+
+fn assert_goes_to(scratch: &Scratch, file: &Path, payload: &Value, line: u64) {
+    assert_exit_0(&scratch.run_fake(payload));
+    assert_eq!(
+        scratch.one_goto(),
+        json!({"path": file.to_str().unwrap(), "line": line})
+    );
+}
+
+#[test]
+fn a_hunk_with_leading_context_goes_to_the_first_changed_line() {
+    require_jq();
+    let scratch = Scratch::new();
+    let file = scratch.write("a.txt", ALPHABET_TEXT);
+    let payload = real_edit(&file, 1, &[" alpha", " beta", "-gamma", "+GAMMA", " delta"]);
+    assert_goes_to(&scratch, &file, &payload, 3);
+}
+
+#[test]
+fn a_change_on_the_last_line_goes_past_all_the_context() {
+    require_jq();
+    let scratch = Scratch::new();
+    let file = scratch.write("a.txt", ALPHABET_TEXT);
+    let payload = real_edit(&file, 1, &[" alpha", " beta", " GAMMA", "-delta", "+DELTA"]);
+    assert_goes_to(&scratch, &file, &payload, 4);
+}
+
+#[test]
+fn a_hunk_far_down_adds_its_context_to_its_start() {
+    require_jq();
+    let scratch = Scratch::new();
+    let file = scratch.write("a.txt", ALPHABET_TEXT);
+    let payload = real_edit(&file, 10, &[" a", " b", " c", "+inserted", " d", " e", " f"]);
+    assert_goes_to(&scratch, &file, &payload, 13);
+}
+
+#[test]
+fn a_hunk_with_no_leading_context_goes_to_its_start() {
+    require_jq();
+    let scratch = Scratch::new();
+    let file = scratch.write("a.txt", ALPHABET_TEXT);
+    let payload = real_edit(&file, 1, &["-alpha", "+ALPHA", " beta", " GAMMA", " delta"]);
+    assert_goes_to(&scratch, &file, &payload, 1);
+}
+
+#[test]
+fn a_hunk_that_starts_with_an_addition_goes_to_its_start() {
+    require_jq();
+    let scratch = Scratch::new();
+    let file = scratch.write("a.txt", ALPHABET_TEXT);
+    let payload = real_edit(&file, 7, &["+added", " x", " y", " z"]);
+    assert_goes_to(&scratch, &file, &payload, 7);
+}
+
+#[test]
+fn patch_lines_that_are_not_strings_fall_back_to_the_start() {
+    require_jq();
+    let scratch = Scratch::new();
+    let file = scratch.write("a.txt", ALPHABET_TEXT);
+    let mut payload = real_edit(&file, 6, &[]);
+    payload["tool_response"]["structuredPatch"][0]["lines"] = json!([1, null, "-x"]);
+    assert_goes_to(&scratch, &file, &payload, 6);
+}
+
+#[test]
+fn patch_lines_that_are_no_array_fall_back_to_the_start() {
+    require_jq();
+    let scratch = Scratch::new();
+    let file = scratch.write("a.txt", ALPHABET_TEXT);
+    let mut payload = real_edit(&file, 6, &[]);
+    payload["tool_response"]["structuredPatch"][0]["lines"] = json!("not an array");
+    assert_goes_to(&scratch, &file, &payload, 6);
+}
+
+#[test]
+fn a_write_that_creates_a_file_has_an_empty_patch_and_goes_to_line_1() {
+    require_jq();
+    let scratch = Scratch::new();
+    let file = scratch.write("b.txt", "one\ntwo\n");
+    let payload = json!({
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Write",
+        "tool_input": {"file_path": file.to_str().unwrap(), "content": "one\ntwo\n"},
+        "tool_response": {
+            "type": "create",
+            "filePath": file.to_str().unwrap(),
+            "content": "one\ntwo\n",
+            "structuredPatch": [],
+            "userModified": false,
+        },
+    });
+    assert_goes_to(&scratch, &file, &payload, 1);
+}
+
 #[test]
 fn hostile_paths_arrive_unchanged_and_nothing_runs() {
     require_jq();
