@@ -38,6 +38,6 @@ Adjustment reports, review findings and milestone-end results are in
 * [ ] [Tree watcher](milestone-4-agent-follow/tree-watcher.md) — 5 pts (3 before 2026-11-15)
 * [ ] [Change feed](milestone-4-agent-follow/change-feed.md) — 6 pts (4 before 2026-11-15)
 * [ ] [Follow mode](milestone-4-agent-follow/follow-mode.md) — 4 pts
-* [ ] [Recipe: an agent hook that drives codeless](milestone-4-agent-follow/agent-hook-recipe.md) — 2 pts
+* [x] [Recipe: an agent hook that drives codeless](milestone-4-agent-follow/agent-hook-recipe.md) — 2 pts
 
 Total: 17 pts (13 before 2026-11-15)

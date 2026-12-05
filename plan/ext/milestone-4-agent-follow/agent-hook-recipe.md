@@ -108,25 +108,25 @@ Supersedes the 2026-10-28 section where the two differ.
 
 Corrected 2026-11-15.
 
-- [ ] The recipe script, given a fixture payload naming a file and a
+- [x] The recipe script, given a fixture payload naming a file and a
       new text on stdin, runs `codeless ctl nav.goto --json` with one
       JSON object holding that path and the line where the text
       starts (a stub `codeless` on `PATH` captures the arguments); a
       payload that carries the patch's start line gives that line.
-- [ ] A path with a space, a quote, an `=` and a `$`, and a file
+- [x] A path with a space, a quote, an `=` and a `$`, and a file
       named `12`, arrive in the object unchanged, and nothing in the
       payload is run.
-- [ ] Against a running `codeless serve --headless` session, the
+- [x] Against a running `codeless serve --headless` session, the
       script moves the session's current location to the given file
       and line (`nav.history` shows the new entry), exercised through
       `codeless ctl`.
-- [ ] A payload without a file path, or naming a file that does not
+- [x] A payload without a file path, or naming a file that does not
       exist, makes the script exit 0 with no call; a `nav.goto` that
       fails (a binary file, 1003 `fs.binary_file`) leaves the script's
       exit status 0 too, and so does a machine without `jq` or with
       no session running, so the agent is never blocked by the
       viewer.
-- [ ] The recipe works with no `user.follow`/`user.changes` state
+- [x] The recipe works with no `user.follow`/`user.changes` state
       active, proving it needs neither of the other stories at
       runtime.
 
