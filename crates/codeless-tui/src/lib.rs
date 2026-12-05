@@ -31,6 +31,7 @@
 //! * `status`: the status line, the last row of the screen.
 //! * [`pane`]: side panes, `pane.toggle` and the other `pane.*` commands.
 //! * `pane_filter`: `pane.filter` and `pane.find` on a pane's own list.
+//! * `pane_rows`: how the toc and the history pane draw their rows.
 //! * `toc`: the table of contents pane, `toc.collapse` and `toc.expand`.
 //! * `tokens`: the colours of code, from the highlighting job's token spans.
 //! * `dir_pane`: the directory pane, where the current directory is
@@ -71,6 +72,7 @@ mod motion;
 pub mod mouse;
 pub mod pane;
 mod pane_filter;
+mod pane_rows;
 pub mod prompt;
 mod record;
 mod redraw;
