@@ -8,6 +8,23 @@ pub struct GitCall {
 }
 
 /// The call that shows the commit, or any object, `id`.
-pub fn show_call(_id: &str) -> GitCall {
-    todo!("commit-show")
+///
+/// `--format=raw` keeps the parents in the header; the `--no-*`
+/// options switch off what the reader's configuration could make git
+/// run or print instead; `--end-of-options` keeps an id from being read
+/// as an option.
+pub fn show_call(id: &str) -> GitCall {
+    let args = [
+        "show",
+        "--format=raw",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-show-signature",
+        "--end-of-options",
+        id,
+    ];
+    GitCall {
+        args: args.into_iter().map(str::to_owned).collect(),
+    }
 }
