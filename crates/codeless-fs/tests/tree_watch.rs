@@ -2,12 +2,13 @@
 //! test and a few directories each (the machine's inotify limits are
 //! shared with other programs).
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-use codeless_fs::{Change, ChangeKind, TreeWatcher};
+use codeless_fs::{Change, ChangeKind, TreeWatcher, WalkOptions, walk};
 
 /// How long a test waits for a report or for the first walk to end.
 const WAIT: Duration = Duration::from_secs(10);
@@ -113,7 +114,10 @@ fn change(path: &Path, kind: ChangeKind) -> Change {
 }
 
 fn about<'a>(changes: &'a [Change], path: &Path) -> Vec<&'a Change> {
-    changes.iter().filter(|change| change.path == path).collect()
+    changes
+        .iter()
+        .filter(|change| change.path == path)
+        .collect()
 }
 
 #[test]
@@ -212,4 +216,66 @@ fn a_save_by_rename_over_a_known_file_is_modified() {
     let seen = tree.sentinel("sentinel.md");
     assert_eq!(about(&seen, &file), [&change(&file, ChangeKind::Modified)]);
     assert_eq!(about(&seen, &temporary), Vec::<&Change>::new());
+}
+
+#[test]
+fn the_files_whose_write_is_reported_are_those_a_walk_lists() {
+    let files = [
+        "a.md",
+        "x.tmp.md",
+        "keep.tmp.md",
+        "scratch.md",
+        "sub/b.md",
+        "sub/local.md",
+        "sub/scratch.md",
+        "sub/deep/local.md",
+        "sub/deep/c.md",
+        "build/out.md",
+        ".hidden.md",
+        ".hidden/x.md",
+        "sub/.hidden.md",
+    ];
+    let tree = Fixture::new("differential", |root| {
+        write(root, ".gitignore", "*.tmp.md\n!keep.tmp.md\nbuild/\n");
+        write(root, ".ignore", "scratch.md\n");
+        write(root, "sub/.gitignore", "local.md\n");
+        write(root, "sub/deep/.gitignore", "!local.md\n");
+        for file in files {
+            write(root, file, "0\n");
+        }
+        fs::write(root.join("sub/binary"), b"\0\x01\x02").unwrap();
+    });
+
+    for file in files {
+        tree.write(file, "1\n");
+    }
+    fs::write(tree.path("sub/binary"), b"\0\x03\x04").unwrap();
+    let expected: HashSet<PathBuf> = walk(&tree.root, WalkOptions::default())
+        .into_iter()
+        .collect();
+    let sentinel = tree.path("zz-sentinel.md");
+    let reported: HashSet<PathBuf> = tree
+        .sentinel("zz-sentinel.md")
+        .into_iter()
+        .map(|change| change.path)
+        .filter(|path| *path != sentinel)
+        .collect();
+    assert_eq!(reported, expected);
+    assert!(expected.contains(&tree.path("keep.tmp.md")));
+    assert!(expected.contains(&tree.path("sub/deep/local.md")));
+}
+
+#[test]
+fn a_path_that_is_not_a_directory_is_refused() {
+    let dir = fs::canonicalize(std::env::temp_dir())
+        .unwrap()
+        .join(format!("codeless-fs-tree-refused-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("file.md");
+    fs::write(&file, "x\n").unwrap();
+
+    assert!(TreeWatcher::new(&file, |_| {}).is_err());
+    assert!(TreeWatcher::new(&dir.join("missing"), |_| {}).is_err());
+    let _ = fs::remove_dir_all(&dir);
 }
