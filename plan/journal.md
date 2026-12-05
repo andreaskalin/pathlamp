@@ -12,6 +12,39 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-05 (Saturday).** Three weeks after the last session.
+Merged, each verified by the orchestrator (red, ci; stress where
+threads or subprocesses were touched): **agent-hook-recipe** (ext 4;
+its payload checked against real Claude Code 2.1.337 with a headless
+`claude -p` and a dumping hook: `structuredPatch[0].newStart` is the
+hunk's start with up to three context lines, so the first version
+landed above the edit; fixed), **search-reading-place** (release 2;
+`also` in `search.tree`), **tree-watcher** (ext 4), **help-sheet-whole**
+(release 2, P88: no key sheet budget), **mark-keys** (release 2, P87:
+vi marks keys, emacs-like aliases), **commit-show** (git 1, split
+roles; the git runner blame-view will reuse; stress 6 of 10, the
+failures in two older tests, filed), **pane-rows** (tui 12, split
+roles: one row drawer for the toc and history, which now use
+`sanitise`; `codeless-tui` may depend on `codeless-text`),
+**sanitise-line** (release 2, split roles: `sanitise_line`, `is_unsafe`,
+`is_unsafe_in_url`; seven places use them) and **toc-look** (tui 12:
+`▼`/`▶`, heading colours, `…`) and **project-prompt-presets**
+(release 2; it grew `fs.root`, contract row by the orchestrator, after
+its first version resolved a relative preset path from the working
+directory). The full ci on `main` passed with all of them together.
+New: **tui milestone 12, pane looks** (P89, Andreas's comparison with
+markless; Fable's design review in its notes), six release 2 stories
+from an external refactoring review (Antigravity; evaluation in
+release 2's notes, the rest to the backlog), and bug stories for every
+flake met: tree-watch-window-flaky, hostile-home-finish-flaky,
+follow-recipe-broken-pipe, reload-watch-rapid-flaky, plus
+keys-doc-backtick, yank-tag-characters and tree-watch-overflow (ext 4).
+Andreas replaced the "two building worktrees" rule with a disk rule
+(60 GB free), and asked for ready-to-run demos as a habit; today's
+were prepared for his next session. One agent's permission
+check refused an edit to a hands-off file; the orchestrator did not
+make it in its place but asked Andreas, who lifted the hands-off.
+
 **2026-11-15 (Sunday).** The six release 2 bug stories from the
 2026-11-14 demos, two building at a time, each verified by the
 orchestrator (ci, red) and merged: **windows-open-executables** (P85,
