@@ -32,7 +32,7 @@ Updated 2026-11-15, evening.
 
 ## Next (no answer from Andreas needed)
 
-Answered 2026-11-15 (P86), so ready to dispatch, two at a time:
+Answered 2026-11-15 (P86), so ready to dispatch:
 release 2 search-reading-place, then project-prompt-presets (both
 from Andreas's search habits, 2026-11-15); git 1 commit-show (split), then blame-view; code 3 later-answers
 beside tags-provider; ext 3 send-adapters (split); ext 4 tree-watcher.
@@ -80,9 +80,13 @@ Checks and other answers:
 
 * Run cargo and tests as `nice -n 15 taskset -c 0-7,10-31`. CPUs 8
   and 9 are likely faulty. Brief every agent the same.
-* One heavy check at a time per worktree, at most two building
-  worktrees, never two stress or mutants runs at once, never a shared
-  `CARGO_TARGET_DIR`. Check `df` before a wave (40–70 GB a worktree).
+* Disk, not a count, limits worktrees (Andreas, 2026-12-05): check
+  `df -h /` before each new one and keep at least 60 GB free (a
+  worktree's `target/` grows to 40–70 GB); remove a worktree as soon
+  as it is merged. One heavy check at a time per worktree, never two
+  stress or mutants runs at once, never a shared `CARGO_TARGET_DIR`.
+  A timing-sensitive test that fails under load is rerun once before
+  it is treated as a bug.
 * `cargo xtask ci`, `red` and `stress` run the tests in a hostile home
   and remove it after; a binary test starts codeless through
   `crates/codeless/tests/common` (`codeless()`), never a bare `Command`.

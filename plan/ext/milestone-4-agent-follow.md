@@ -35,9 +35,10 @@ Adjustment reports, review findings and milestone-end results are in
 
 ## Stories
 
-* [ ] [Tree watcher](milestone-4-agent-follow/tree-watcher.md) — 5 pts (3 before 2026-11-15)
+* [x] [Tree watcher](milestone-4-agent-follow/tree-watcher.md) — 5 pts (3 before 2026-11-15)
+* [ ] [Changes lost in an event overflow are found again](milestone-4-agent-follow/tree-watch-overflow.md) — 2 pts (found 2026-12-05, tree-watcher)
 * [ ] [Change feed](milestone-4-agent-follow/change-feed.md) — 6 pts (4 before 2026-11-15)
 * [ ] [Follow mode](milestone-4-agent-follow/follow-mode.md) — 4 pts
 * [x] [Recipe: an agent hook that drives codeless](milestone-4-agent-follow/agent-hook-recipe.md) — 2 pts
 
-Total: 17 pts (13 before 2026-11-15)
+Total: 19 pts (17 before tree-watch-overflow; 13 before 2026-11-15)

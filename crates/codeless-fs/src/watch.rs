@@ -48,7 +48,7 @@ pub fn coalesce(events: &[(Duration, PathBuf)], window: Duration) -> Vec<Vec<Pat
 /// The files being watched, shared with the thread that filters by them.
 type Files = Arc<Mutex<HashSet<PathBuf>>>;
 
-fn locked<T>(files: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn locked<T>(files: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     files.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -195,7 +195,7 @@ fn keyed(path: &Path) -> PathBuf {
     }
 }
 
-fn into_io(error: notify::Error) -> io::Error {
+pub(crate) fn into_io(error: notify::Error) -> io::Error {
     if matches!(error.kind, notify::ErrorKind::MaxFilesWatch) {
         return io::Error::other("inotify watch limit reached");
     }

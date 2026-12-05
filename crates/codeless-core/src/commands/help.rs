@@ -130,9 +130,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              come first unless it is `document`, and a command string \
              without a label is under `Other` with the command's \
              summary. `columns` lays the groups that many side by side, \
-             as pairs of table columns. A sheet of more than 53 entries \
-             shows whole groups up to that and says the rest is below; \
-             rows of user bindings are never left out. The key of a row is \
+             as pairs of table columns. The sheet has no limit on \
+             its length: every group is shown whole. The key of a row is \
              a link to the line of its entry in the reference (`#L<n>`), \
              its text still the key. Then the reference under `All keys`: \
              a section per key context, the one named by `context` first, \

@@ -1,10 +1,9 @@
 //! The key sheet of the help, as a pure function of the bindings in
 //! effect (`docs/decisions.md`, P43): grouping, the first key, the
-//! columns, the budget and what a table cell shows.
+//! columns and what a table cell shows.
 
 use codeless_core::help::sheet::{
-    BUDGET, Block, Bound, Labelled, MORE_BELOW, OTHER, Row, Sheet, Text, keys_of, profiles, sheet,
-    table, title_line,
+    Block, Bound, Labelled, OTHER, Row, Sheet, Text, keys_of, profiles, sheet, table, title_line,
 };
 use codeless_model::{Block as DocBlock, BlockKind, Span, SpanKind};
 use codeless_text::TextStore;
@@ -112,7 +111,6 @@ fn a_command_string_has_one_row_under_its_group_in_the_order_of_the_tables() {
         ],
         "no row for an alias, no block for a group without an entry"
     );
-    assert!(!sheet.cut);
     assert!(matches!(sheet.blocks[0].rows[0].text, Text::Label(_)));
 }
 
@@ -176,20 +174,6 @@ fn every_key_of_a_command_is_ranked_by_the_same_rule() {
         "the context's own keys before the ones it falls through to"
     );
     assert_eq!(keys_of("help", &bound, "nothing"), Vec::<String>::new());
-}
-
-#[test]
-fn a_row_of_a_user_binding_says_so() {
-    let bound = [
-        bound("j", "scroll down", "profile:vi"),
-        bound("z", "scroll down", "user"),
-        bound("k", "scroll up", "profile:vi"),
-    ];
-    let rows = &sheet("document", &bound, &groups()).blocks[0].rows;
-    assert_eq!(
-        rows.iter().map(|r| r.user).collect::<Vec<_>>(),
-        [true, false]
-    );
 }
 
 #[test]
@@ -284,81 +268,48 @@ fn sizes(sheet: &Sheet) -> Vec<(&str, usize)> {
         .collect()
 }
 
-#[test]
-fn a_sheet_of_the_budget_or_less_is_whole() {
-    let bound = [
-        many("move", BUDGET - 10, "base"),
-        many("search", 6, "base"),
-        many("session", 4, "base"),
-    ]
-    .concat();
-    let sheet = sheet("document", &bound, &groups());
-    assert_eq!(
-        sizes(&sheet),
-        [("Move", BUDGET - 10), ("Search", 6), ("Session", 4)]
-    );
-    assert!(!sheet.cut);
-}
-
-#[test]
-fn a_sheet_over_the_budget_shows_whole_groups_in_order_up_to_it() {
-    let bound = [
-        many("session", 4, "base"),
-        many("move", BUDGET - 10, "base"),
-        many("search", 6, "base"),
-        many("panes", 5, "base"),
-    ]
-    .concat();
-    let sheet = sheet("document", &bound, &groups());
-    assert_eq!(
-        sizes(&sheet),
-        [("Move", BUDGET - 10), ("Search", 6)],
-        "no part of a group, and no later group that would have fitted"
-    );
-    assert!(sheet.cut);
-}
-
-#[test]
-fn the_rows_of_user_bindings_are_never_cut() {
+/// A sheet of `total` entries, a few of them the user's, in the order
+/// of the groups: the sizes of its blocks, and the table under it.
+fn long_sheet(total: usize, context: &str) -> (Sheet, String) {
     let mut bound = [
-        many("move", BUDGET, "base"),
-        many("search", 6, "base"),
         many("session", 4, "base"),
+        many("move", total - 10, "base"),
+        many("search", 6, "user"),
     ]
     .concat();
-    bound[BUDGET + 2].origin = "user".into();
-    let mut other = held("document", "z", "no.such", "user");
-    other.summary = None;
-    bound.push(other);
-    let sheet = sheet("document", &bound, &groups());
-    assert_eq!(sizes(&sheet), [("Move", BUDGET), ("Search", 1), (OTHER, 1)]);
-    assert_eq!(sheet.blocks[1].rows[0].key, "search2");
-    assert!(sheet.cut);
-}
-
-#[test]
-fn a_sheet_over_the_budget_that_loses_no_row_is_not_cut() {
-    let bound = [many("move", BUDGET, "base"), many("search", 3, "user")].concat();
-    let sheet = sheet("document", &bound, &groups());
-    assert_eq!(sizes(&sheet), [("Move", BUDGET), ("Search", 3)]);
-    assert!(!sheet.cut);
-}
-
-#[test]
-fn the_keys_of_the_context_count_towards_the_budget_and_are_kept() {
-    let mut own = many("panes", 7, "base");
-    for b in &mut own {
-        b.context = "toc".into();
+    for b in &mut bound {
+        if context != "document" && b.keys.starts_with("search") {
+            b.context = context.into();
+        }
     }
-    let bound = [
-        own,
-        many("move", BUDGET - 10, "base"),
-        many("search", 6, "base"),
-    ]
-    .concat();
-    let sheet = sheet("toc", &bound, &groups());
-    assert_eq!(sizes(&sheet), [("toc keys", 7), ("Move", BUDGET - 10)]);
-    assert!(sheet.cut);
+    let sheet = sheet(context, &bound, &groups());
+    let text = table(&sheet, 3, &|_| None);
+    (sheet, text)
+}
+
+#[test]
+fn a_sheet_of_more_than_fifty_three_entries_keeps_every_block_with_all_its_rows() {
+    let (sheet, text) = long_sheet(60, "document");
+    assert_eq!(sizes(&sheet), [("Move", 50), ("Search", 6), ("Session", 4)]);
+    assert!(!text.contains("More keys are in the reference"), "{text}");
+}
+
+#[test]
+fn a_sheet_of_a_hundred_entries_keeps_every_block_with_all_its_rows() {
+    let (sheet, text) = long_sheet(100, "document");
+    assert_eq!(sizes(&sheet), [("Move", 90), ("Search", 6), ("Session", 4)]);
+    assert_eq!(sheet.blocks[2].rows[3].key, "session3");
+    assert!(!text.contains("More keys are in the reference"), "{text}");
+}
+
+#[test]
+fn the_keys_of_the_context_are_first_and_a_long_sheet_still_keeps_the_last_group() {
+    let (sheet, text) = long_sheet(100, "toc");
+    assert_eq!(
+        sizes(&sheet),
+        [("toc keys", 6), ("Move", 90), ("Session", 4)]
+    );
+    assert!(!text.contains("More keys are in the reference"), "{text}");
 }
 
 #[test]
@@ -406,7 +357,6 @@ fn rows(title: &str, keys: &[&str]) -> Block {
             .map(|key| Row {
                 key: (*key).into(),
                 text: Text::Label(format!("does {key}")),
-                user: false,
                 context: "document".into(),
                 command: format!("do {key}"),
             })
@@ -421,7 +371,6 @@ fn three_blocks() -> Sheet {
             rows("Search", &["/"]),
             rows("Panes", &["t", "w"]),
         ],
-        cut: false,
     }
 }
 
@@ -478,7 +427,6 @@ fn the_columns_are_as_low_as_whole_blocks_allow() {
             rows("D", &["9"]),
             rows("E", &["10", "11"]),
         ],
-        cut: false,
     };
     // 16 cells in 3 columns: 6, 5 and 5.
     assert_eq!(table(&sheet, 3, &|_| None).lines().count(), 6 + 1);
@@ -546,18 +494,6 @@ fn every_number_of_columns_holds_the_same_entries_in_the_same_order() {
         let pairs = markdown.lines().next().unwrap().matches('|').count() / 2;
         assert!((2..=columns).contains(&pairs), "{columns} columns: {pairs}");
     }
-}
-
-#[test]
-fn a_cut_sheet_says_under_the_table_that_the_rest_is_below() {
-    let mut sheet = three_blocks();
-    assert!(!table(&sheet, 2, &|_| None).contains(MORE_BELOW));
-    sheet.cut = true;
-    let markdown = table(&sheet, 2, &|_| None);
-    assert!(
-        markdown.ends_with(&format!("| | | `w` | does w |\n\n{MORE_BELOW}\n")),
-        "{markdown}"
-    );
 }
 
 #[test]
