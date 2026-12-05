@@ -108,6 +108,7 @@ No session. Each takes `path`.
 | `fs.stat` | `path` | one entry | nav 3, listing |
 | `fs.classify` | `path` | `text`, `document_kind` | nav 3, classify |
 | `fs.resolve` | `target`, `from` | `path`, `exists`, `anchor`, `pos`, `outside_root` | nav 2, resolve |
+| `fs.root` | `path?` (default the current document's file, else the working directory) | `root`: the project root of `path`, absolute and canonical where it exists, as `search.tree`, `sym.index` and links find it (the nearest ancestor with `.git`, else `CODELESS_ROOT`, else the working directory) | release 2, project-prompt-presets |
 
 `doc.outline`, `doc.links`, `doc.text` and `doc.blocks` are also
 usable in a session without `path`, on the current document (core 2,
