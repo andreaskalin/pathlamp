@@ -108,25 +108,25 @@ Supersedes the 2026-10-28 section where the two differ.
 
 Corrected 2026-11-15.
 
-- [ ] The recipe script, given a fixture payload naming a file and a
+- [x] The recipe script, given a fixture payload naming a file and a
       new text on stdin, runs `codeless ctl nav.goto --json` with one
       JSON object holding that path and the line where the text
       starts (a stub `codeless` on `PATH` captures the arguments); a
       payload that carries the patch's start line gives that line.
-- [ ] A path with a space, a quote, an `=` and a `$`, and a file
+- [x] A path with a space, a quote, an `=` and a `$`, and a file
       named `12`, arrive in the object unchanged, and nothing in the
       payload is run.
-- [ ] Against a running `codeless serve --headless` session, the
+- [x] Against a running `codeless serve --headless` session, the
       script moves the session's current location to the given file
       and line (`nav.history` shows the new entry), exercised through
       `codeless ctl`.
-- [ ] A payload without a file path, or naming a file that does not
+- [x] A payload without a file path, or naming a file that does not
       exist, makes the script exit 0 with no call; a `nav.goto` that
       fails (a binary file, 1003 `fs.binary_file`) leaves the script's
       exit status 0 too, and so does a machine without `jq` or with
       no session running, so the agent is never blocked by the
       viewer.
-- [ ] The recipe works with no `user.follow`/`user.changes` state
+- [x] The recipe works with no `user.follow`/`user.changes` state
       active, proving it needs neither of the other stories at
       runtime.
 
@@ -138,3 +138,44 @@ Corrected 2026-11-15.
 * **Depends on:** none within this milestone; usable independently of
   change-feed and follow-mode.
 * **Model:** sonnet.
+
+## As built
+
+* `scripts/recipes/follow-claude-code.sh`: POSIX `sh`, `set -eu`.
+  Reads the payload with `cat`, extracts each field with `jq -j` and
+  a trailing `x` sentinel (so a newline that ends a path survives
+  command substitution), makes a relative path absolute with `$PWD`,
+  requires `[ -f "$file" ]`, and builds `{path, line}` with
+  `jq -n --arg path … --argjson line …`, then runs
+  `codeless ctl nav.goto --json "$params"`. Line: a positive integer
+  `tool_response.structuredPatch[0].newStart`, else the first match of
+  the first line of `tool_input.new_string` (`grep -nF -e … -- file |
+  head -n 1`), else 1 (so `Write` and a text not found give 1). Every
+  failure exits 0 with no output (no `jq`, no `codeless`, bad JSON,
+  no file, `nav.goto` failing).
+* `docs/configuration.md`: new section "Following an agent" (the
+  script in full, the `settings.json` hook, sessions, the fields it
+  reads, the security note). A test checks that the section holds the
+  script as it is.
+* `.gitlab-ci.yml`: `jq` installed in `linux-glibc`, `linux-musl`
+  (added to its `musl-tools` line) and `linux-no-tree-sitter`.
+* `crates/codeless/tests/follow_recipe.rs`: fake `codeless` on `PATH`
+  records arguments (NUL-separated) and stdin; hostile paths and new
+  texts (spaces, quotes, `=`, `$(…)`, backticks, `;`, `*`, leading `-`,
+  `--json`, newlines, ESC, tab, bidi control) arrive unchanged and no
+  `pwned` file appears; the real binary against `serve --headless`
+  (`nav.history` shows the entry at line 4); no `jq` on `PATH`; no
+  session. The tests fail naming `jq` when it is missing.
+* **Differences from the story.** `nav.goto` does not refuse a binary
+  file today (the 2026-10-28 section said 1003 `fs.binary_file`, which
+  is `dir.enter`/follow); the "nav.goto fails" criterion is tested with
+  a file that exists but is unreadable (`doc.unreadable`, 1003). The
+  "no `user.follow`/`user.changes` state" criterion holds trivially:
+  the script calls only `nav.goto`, and every test runs with neither.
+* **Payloads checked against real Claude Code 2.1.337 on 2026-12-05.**
+  `structuredPatch[0].newStart` is the start of the hunk, which
+  includes up to three leading context lines, so the first version
+  landed up to 3 lines above the edit. The script now goes to
+  `newStart` plus the leading `lines` entries that start with a space
+  (a missing or non-string `lines` gives `newStart`). A `Write` that
+  creates a file has `structuredPatch: []`, so it goes to line 1.
