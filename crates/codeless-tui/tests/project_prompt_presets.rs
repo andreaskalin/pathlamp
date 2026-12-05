@@ -61,8 +61,6 @@ fn project() -> PathBuf {
 }
 
 struct Fixture {
-    /// The project root: `search.tree` takes a relative `path` from the
-    /// working directory, so the tests give it absolute.
     root: PathBuf,
     view: EventLoop,
     finished: Receiver<Published>,
@@ -148,10 +146,11 @@ impl Fixture {
 }
 
 impl Fixture {
-    /// The presets of the story, `untracked` as an absolute path.
+    /// The presets of the story: a relative `path`, which is the
+    /// project's `untracked/` although the test's working directory is
+    /// not the project root.
     fn preset(&self) -> Value {
-        let path = self.root.join("untracked");
-        json!({"kind": "project", "path": path, "ignore": false})
+        json!({"kind": "project", "path": "untracked", "ignore": false})
     }
 }
 
@@ -237,11 +236,25 @@ fn the_prompt_line_shows_the_presets() {
 #[test]
 fn a_key_bound_in_the_configuration_opens_the_preset_prompt() {
     let mut fixture = viewing(
-        "[keys.document]\n\"g u\" = \"prompt.open kind=project path={root}/untracked ignore=false\"\n",
+        "[keys.document]\n\"g u\" = \"prompt.open kind=project path=untracked ignore=false\"\n",
     );
     ok(&mut fixture.view, "keys.feed", json!({"keys": "g u"}));
     fixture.type_and_accept("fn main");
     let event = fixture.wait_finished();
     let files = event.data["result"]["files"].to_string();
+    assert!(files.contains("untracked/notes.sql"), "{files}");
+}
+
+#[test]
+fn an_absolute_path_is_passed_as_it_is() {
+    let mut fixture = viewing("");
+    let path = fixture.root.join("untracked");
+    ok(
+        &mut fixture.view,
+        "prompt.open",
+        json!({"kind": "project", "path": path, "ignore": false}),
+    );
+    fixture.type_and_accept("fn main");
+    let files = fixture.wait_finished().data["result"]["files"].to_string();
     assert!(files.contains("untracked/notes.sql"), "{files}");
 }
