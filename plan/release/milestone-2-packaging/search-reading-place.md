@@ -30,12 +30,12 @@ so that what I opened is not left out of what I search.
 
 ## Acceptance criteria
 
-- [ ] Reading `untracked/notes.md` (gitignored by `untracked/.gitignore`
+- [x] Reading `untracked/notes.md` (gitignored by `untracked/.gitignore`
       holding `*`), a project search for a word in it finds it, and
       still finds the word in tracked files; reading a tracked file,
       the same search does not search `untracked/`.
-- [ ] With `path=` or `ignore=` given, nothing is added.
-- [ ] `node_modules` beside it (also ignored) is not searched: only the
+- [x] With `path=` or `ignore=` given, nothing is added.
+- [x] `node_modules` beside it (also ignored) is not searched: only the
       directory the document lies in is added.
 
 ## Execution notes
