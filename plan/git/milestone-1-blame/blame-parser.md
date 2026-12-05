@@ -141,22 +141,22 @@ The 2026-10-28 adjustment holds except for the following, all in
 
 ## Acceptance criteria
 
-- [ ] Parsing a fixture with two commits, one of them repeated,
+- [x] Parsing a fixture with two commits, one of them repeated,
       yields full metadata (author, timestamp) attached to every
       block for the repeated commit, not just its first appearance.
-- [ ] Parsing a boundary commit's block succeeds and marks it as a
+- [x] Parsing a boundary commit's block succeeds and marks it as a
       boundary, distinct from an unresolved commit id; a block with
       the all-zero id is marked uncommitted.
-- [ ] A header line with a missing field returns a parse error naming
+- [x] A header line with a missing field returns a parse error naming
       the input line (its number and text), not a panic; so does input
       cut off inside a block.
-- [ ] The parsed line ranges for a fixture, whose blocks are not in
+- [x] The parsed line ranges for a fixture, whose blocks are not in
       line order, come out sorted by result line and cover every
       source line exactly once, with no gap and no overlap.
-- [ ] Property test: for any well-formed sequence of blocks built
+- [x] Property test: for any well-formed sequence of blocks built
       from the grammar (including repeated commits), the parser's
       total line count equals the sum of each block's `num-lines`.
-- [ ] `blame_document` on a three-line fixture gives a document of
+- [x] `blame_document` on a three-line fixture gives a document of
       kind `blame` with three `line` blocks whose text is
       `<id> <author> <date> │ <line>`, the author column padded to the
       widest author, the gutter spans classed `blame.id`,
@@ -165,16 +165,16 @@ The 2026-10-28 adjustment holds except for the following, all in
       `text`, the spans of a line cover it from its first byte to its
       last with no gap, and an empty line has an empty code span
       (restated 2026-11-15).
-- [ ] An author name with a raw ESC byte is in the document's text in
+- [x] An author name with a raw ESC byte is in the document's text in
       its caret form, and with it and a CJK author in one fixture the
       `│` of every line is at the same display column
       (`codeless_text::width_of`); an author wider than 20 cells is
       cut to 20 (added 2026-11-15).
-- [ ] `blame_document` with ranges that cover fewer lines than the
+- [x] `blame_document` with ranges that cover fewer lines than the
       text has gives those lines a blank gutter of the same width, and
       with a range past the last line drops it; neither panics (added
       2026-11-15).
-- [ ] Property test: the civil date of any epoch second and zone
+- [x] Property test: the civil date of any epoch second and zone
       offset agrees with a reference computation (round trip through
       days-from-civil), and `1970-01-01` and `2038-01-19` come out
       right.
@@ -185,3 +185,28 @@ The 2026-10-28 adjustment holds except for the following, all in
 * **Commands:** none.
 * **Depends on:** git-crate.
 * **Model:** sonnet.
+
+## As built
+
+* `date.rs`: `parse_zone` (`±HHMM` to minutes east), `civil_date`
+  (Hinnant's `civil_from_days`), `format_date`.
+* `blame.rs`: `parse_incremental(&[u8]) -> Result<Vec<BlameRange>,
+  ParseError>`, sorted by first line. `BlameRange` holds the commit
+  id, `CommitKind` (`Normal`, `Boundary`, `Uncommitted`), the range,
+  the author, mail, author time and zone (minutes), committer time,
+  summary and `previous`. Metadata is kept per commit id, so a block
+  that is only a header and `filename` gets it. The boundary mark is
+  also per commit, so a boundary commit's later blocks are boundary.
+  `ParseError` has the 1-based input line, its text and a message; a
+  block's end is its `filename` line, and input that ends before it
+  errors on the last line.
+* `blame_document(path, &TextStore, &[BlameRange]) -> Document`: kind
+  `blame`, id `git:blame:<path>`, five `text` spans a line (`blame.id`,
+  `blame.author`, `blame.date`, `rule`, code). The id is 8 characters
+  (`00000000` for an uncommitted line); the author column is sanitised
+  and cut/padded by display width, at most 20 cells; the first range
+  that covers a line wins; an empty file has no lines (no blocks).
+* `DocumentKind::Blame` added. `cargo xtask docs` changed no file:
+  the generated reference does not list document kinds.
+* Fixtures in `crates/codeless-git/tests/fixtures/` are git 2.43's own
+  output (see the header of `tests/parse.rs`).

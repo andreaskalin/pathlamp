@@ -1,0 +1,26 @@
+a4febd8879b2f7b701dc1539589898a90b9dc793 2 2 1
+author Bob Builder
+author-mail <a@example.com>
+author-time 1614834367
+author-tz +0000
+committer Bob Builder
+committer-mail <a@example.com>
+committer-time 1614834367
+committer-tz +0000
+summary second
+previous fa302ed6ff79c1f4120afdc09689c2bf9ea56676 g.txt
+filename g.txt
+fa302ed6ff79c1f4120afdc09689c2bf9ea56676 1 1 1
+author Alice
+author-mail <a@example.com>
+author-time 1577930645
+author-tz +0100
+committer Alice
+committer-mail <a@example.com>
+committer-time 1577930645
+committer-tz +0100
+summary first
+boundary
+filename g.txt
+fa302ed6ff79c1f4120afdc09689c2bf9ea56676 3 3 1
+filename g.txt

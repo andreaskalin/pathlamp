@@ -317,7 +317,7 @@ echo "files: $(printf '%s' "$result" | grep -o '"path":' | wc -l)"
 ```text
 # examples/scripts/search-tree.expected
 {"job":"j1","state":"running"}
-{"capped":false,"document":"results:search.tree","files":[{"matches":1,"path":"crates/a/main.rs"},{"matches":1,"path":"crates/b/main.rs"}],"matches":2,"searched":3}
+{"capped":false,"document":"results:search.tree","files":[{"matches":1,"path":"crates/a/main.rs"},{"matches":1,"path":"crates/b/main.rs"}],"matches":2,"searched":3,"skipped_large":0}
 files: 2
 ```
 

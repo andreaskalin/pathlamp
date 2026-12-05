@@ -13,7 +13,48 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Once;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, SystemTime};
+
+/// The directories [`sweep`] removes in the temp directory: what
+/// [`fresh_home`] makes, `codeless-test-home-<pid>`.
+const HOME_PREFIX: &str = "codeless-test-home-";
+
+/// How old a directory must be before the sweep removes it. No test run
+/// lasts a day, so an older one is never another process's, still running.
+const STALE: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Removes the directories in `base` that are named `prefix` and then
+/// digits and dashes, and were last modified more than a day before
+/// `now`. Only real directories go: a symlink, a file or a directory
+/// with another name stays. Errors are ignored, since another process may
+/// sweep the same directory.
+pub fn sweep(base: &Path, prefix: &str, now: SystemTime) {
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(rest) = name.to_str().and_then(|n| n.strip_prefix(prefix)) else {
+            continue;
+        };
+        if rest.is_empty() || !rest.chars().all(|c| c.is_ascii_digit() || c == '-') {
+            continue;
+        }
+        let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
+            continue;
+        };
+        let stale = meta
+            .modified()
+            .ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age > STALE);
+        if meta.is_dir() && stale {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
 
 /// The variables of the reader's environment that the binary reads and
 /// that [`isolate`] removes.
@@ -28,7 +69,11 @@ const REMOVED: [&str; 6] = [
 
 /// A path for a `HOME` that no other call in this process has, and
 /// that does not exist until something writes there.
+///
+/// The first call in a process sweeps the old homes of earlier runs.
 pub fn fresh_home() -> PathBuf {
+    static SWEPT: Once = Once::new();
+    SWEPT.call_once(|| sweep(&std::env::temp_dir(), HOME_PREFIX, SystemTime::now()));
     static NEXT: AtomicU32 = AtomicU32::new(0);
     std::env::temp_dir()
         .join(format!("codeless-test-home-{}", std::process::id()))

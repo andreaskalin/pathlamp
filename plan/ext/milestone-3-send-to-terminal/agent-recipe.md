@@ -71,6 +71,64 @@ config, not designing one from scratch.
 * **Points:** 2 (unchanged).
 * **Model:** sonnet.
 
+## Adjusted (2026-11-15, against the code)
+
+Where this section and the one of 2026-10-28 differ, this one holds.
+
+* **Stale.**
+  * "Does zellij pass the markers": the zellij adapter sends no
+    markers of its own any more; it calls `zellij action paste`
+    (send-adapters, milestone question 4), and what that puts into
+    a pane is shown by send-adapters' ignored test on a real
+    zellij. What is left for a person is Claude Code's side, and
+    the zellij on the host Andreas uses.
+  * The order in the documentation: zellij and tmux first (they are
+    tested against the real tools here), then kitty with its
+    prerequisites and its socket, then wezterm, said to be untried
+    on a real one. The kitty and wezterm part is written by
+    whichever of this story and send-adapters-kitty-wezterm merges
+    second.
+  * Tests that load what the documentation shows exist
+    (`crates/codeless/tests/user_guide.rs`,
+    `scripting_guide.rs`); the recipe's test is written as they are.
+* **New: the documentation says what a send is.** A reader who
+  copies the recipe sends text from files they may not trust into a
+  program that acts on text. The section "Sending to Claude Code"
+  says, in plain words and before the recipe:
+  * what is sent is the file's text, and an agent may follow
+    instructions written in it;
+  * the selection is the source: in a rendered markdown document it
+    holds what the rendering hides, and `user.send dry=true` shows
+    exactly what would be sent;
+  * `submit = true` sends without a look; it is off in the recipe;
+  * the target must be a program that takes a bracketed paste (the
+    agent's prompt, a current bash, zsh or fish). In one that does
+    not, each line of the selection is run as it arrives.
+* **⚠️ What Andreas checks** (blocks this story's merge, not its
+  dispatch), on his zellij and Claude Code, with a selection of
+  three lines:
+  * with `submit = false` the text arrives in the prompt as one
+    input with its line breaks, and nothing is submitted;
+  * `zellij action write --pane-id … 13` after it submits it;
+  * with `submit = true`, where the Enter follows the paste within
+    milliseconds, the Enter submits and is neither lost nor taken
+    into the paste;
+  * what Claude Code shows for a long paste (the text, or a
+    placeholder).
+  The findings replace the `[unverified]` marker in
+  `docs/research/external-scripting.md`, section 2, and the recipe's
+  text says what was found. If the quick Enter is lost, that is a
+  bug story for send-adapters (a pause before the submit), not a
+  change made here.
+* **Files touched:** `docs/configuration.md` (the section "Sending
+  to Claude Code": what a send is, the recipe between markers, how
+  to find the pane, the key, what submit does),
+  `docs/research/external-scripting.md` (the marker replaced by the
+  finding), a test under `crates/codeless/tests/`.
+* **Split roles:** none (documentation and a test).
+* **Points:** 2 (unchanged).
+* **Model:** sonnet.
+
 ## Acceptance criteria
 
 - [ ] The recipe's configuration, read from `docs/configuration.md`
@@ -79,21 +137,26 @@ config, not designing one from scratch.
       `target` values.
 - [ ] `codeless ctl user.send target=zellij template=refactor` against
       the stub `zellij` delivers the rendered `refactor` text as one
-      body, byte for byte what prompt-templates renders for the
-      selection.
-- [ ] With the recipe's `submit = false`, the stub sees no `write 13`
-      after the body; with `submit = true` set in the recipe, it does.
+      body, what prompt-templates renders for the selection.
+- [ ] With the recipe's `submit = false`, the stub sees no `write …
+      13` after the body; with `submit = true` set in the recipe, it
+      does.
 - [ ] Changing `pane_id` in the configuration alone changes the
       `--pane-id` the stub observes.
-- [ ] The documentation names kitty's prerequisites
-      (`allow_remote_control` or `remote_control_password`,
-      `--listen-on`) and how a pane is found for each of the four
-      tools; the research file's section 2 no longer says
-      `[unverified]` about Claude Code's paste handling (⚠️ Andreas).
+- [ ] The key binding the documentation shows, loaded from between
+      its markers, binds `user.send target=zellij template=refactor`
+      to an unmodified key in the `normal` context.
+- [ ] The documentation says the four things under "what a send is"
+      above, names kitty's prerequisites (`allow_remote_control` or
+      `remote_control_password`, `listen_on` or `--listen-on`) and
+      how a pane is found for each of the four tools; the research
+      file's section 2 no longer says `[unverified]` about Claude
+      Code's paste handling (⚠️ Andreas).
 
 ## Execution notes
 
 * **Crates:** none (documentation and a test).
 * **Commands:** none new.
-* **Depends on:** send-adapters, prompt-templates, send-ui.
+* **Depends on:** send-adapters, prompt-templates, send-ui (merged).
+  ⚠️ Andreas's check blocks the merge.
 * **Model:** sonnet.
