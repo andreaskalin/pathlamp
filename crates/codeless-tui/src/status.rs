@@ -236,15 +236,7 @@ pub(crate) fn truncate_left(text: &str, room: usize, ellipsis: &str) -> String {
 /// replaced by U+FFFD: it is drawn on the screen, and it must not be
 /// able to write to the terminal.
 pub(crate) fn clean(text: &str) -> String {
-    text.chars()
-        .map(|c| {
-            let bidi = matches!(
-                c,
-                '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
-            );
-            if c.is_control() || bidi { '\u{fffd}' } else { c }
-        })
-        .collect()
+    codeless_text::sanitise_line(text)
 }
 
 #[cfg(test)]

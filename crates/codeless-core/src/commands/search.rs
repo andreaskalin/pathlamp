@@ -8,7 +8,7 @@ use codeless_model::{
     Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
 use codeless_search::{Direction, Session, find, matching_lines, overlapping, step};
-use codeless_text::{Range, RangeSpec, TextStore, sanitise};
+use codeless_text::{Range, RangeSpec, TextStore, sanitise_line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -453,11 +453,7 @@ pub(super) struct Entry {
 /// replaced, so a line stays on its row, and bidi controls as
 /// everywhere.
 pub(super) fn flat(text: &str) -> String {
-    let flat: String = text
-        .chars()
-        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
-        .collect();
-    sanitise(&flat).into_owned()
+    sanitise_line(text)
 }
 
 /// The `results` document `id` of `entries`: their texts, one per
