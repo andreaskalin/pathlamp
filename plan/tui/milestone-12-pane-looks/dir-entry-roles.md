@@ -39,4 +39,5 @@ so that a pane can draw it without guessing from its text.
 * **Files:** `crates/codeless-model` (the block), `codeless-nav/src/
   directory.rs`, `codeless-core/src/commands/dir.rs` if needed, tests,
   the contract docs (by the orchestrator).
-* **Depends on:** nothing open.
+* **Depends on:** release 2 sanitise-line (both change
+  `display_line`; that one first).
