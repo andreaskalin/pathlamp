@@ -1131,6 +1131,31 @@ before anything of it is read. One difference from matching a whole
 text: a match across a lone CR (an old Mac line break) is not found by
 a pattern that cannot match a line feed.
 
+## A key that searches one part of a project
+
+`prompt.open kind=project` takes the options of `search.tree` (`path`,
+`ignore`, `scope`, `types`, `mode`, `case`, `word`), keeps them while
+the prompt is open and gives them to `search.tree` when you accept, the
+line as the pattern. Bind it to a key and type only the pattern:
+
+```toml
+[keys.document]
+"g u" = "prompt.open kind=project path=untracked ignore=false"
+"g s" = "prompt.open kind=project scope=types types=sql"
+```
+
+The first searches the folder `untracked/` although the ignore rules
+leave it out; the second only the `sql` files. The prompt line says
+what is in force, for example `project (untracked, ignore off): `, so
+you see why the results differ from those of `g /`. A relative `path`
+is taken from the directory codeless was started in. The options are
+refused for any other `kind` (error 1002, naming them).
+
+A tip for the folder of your own notes: put it in a `.ignore` file at
+the root of the project, and keep that file out of git with a line
+`.ignore` in `.git/info/exclude`. Searches by the ignore rules then
+leave the folder out, and the key above still finds in it.
+
 ## Previews
 
 `dir.preview` shows the start of the entry under the cursor of a

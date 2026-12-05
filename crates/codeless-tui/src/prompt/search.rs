@@ -13,7 +13,7 @@
 //!   keystroke would run away from the entry the reader is typing
 //!   towards.
 //! * `project` starts a project search, `search.tree` with the line as
-//!   its pattern and the defaults, when it is accepted; nothing moves
+//!   its pattern and the presets it was opened with, when it is accepted; nothing moves
 //!   before, so there is nothing to put back.
 
 use codeless_core::command::{Context, Error};
@@ -31,6 +31,7 @@ pub(super) fn open(
     ctx: &mut Context<'_, PromptState>,
     kind: PromptKind,
     backward: bool,
+    preset: serde_json::Map<String, Value>,
 ) -> Result<(), Error> {
     let prompt = ctx.state_mut();
     let restart = prompt.open && prompt.kind == PromptKind::Search;
@@ -58,6 +59,7 @@ pub(super) fn open(
     let prompt = ctx.state_mut();
     prompt.origin = None;
     prompt.backward = backward;
+    prompt.preset = preset;
     prompt.pane = pane;
     prompt.applied_text.clear();
     prompt.open(kind);
@@ -117,7 +119,11 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
         let done = match kind {
             PromptKind::Search => ctx.dispatch("search.accept", json!({})),
             PromptKind::Find => ctx.dispatch("pane.find", json!({ "text": line, "name": pane })),
-            PromptKind::Project => ctx.dispatch("search.tree", json!({ "pattern": line })),
+            PromptKind::Project => {
+                let mut params = ctx.state_mut().preset.clone();
+                params.insert("pattern".to_owned(), json!(line));
+                ctx.dispatch("search.tree", Value::Object(params))
+            }
             _ => Ok(json!({})),
         };
         match done {

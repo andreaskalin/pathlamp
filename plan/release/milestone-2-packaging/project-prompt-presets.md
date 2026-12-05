@@ -43,3 +43,23 @@ so that I type only the pattern, and the common search stays as it is.
 * **Contract:** the `prompt.open` row, by the orchestrator.
 * **Depends on:** tree-search-file-size and search-reading-place
   (same search command).
+
+## As built
+
+* `prompt.open` takes `path`, `ignore`, `scope`, `types`, `mode`,
+  `case`, `word` (`crates/codeless-tui/src/prompt.rs`). They are kept
+  in the prompt state while it is open and merged with `pattern` into
+  the `search.tree` call on accept (`prompt/search.rs`). A new open
+  replaces them, so none outlive their prompt.
+* With any other `kind`: error 1002 (`prompt.preset_kind`) naming the
+  options given. An unknown `scope`, `mode` or `case` value is 1005 at
+  open, so the reader learns at the key, not on accept.
+* The line's lead is `project (untracked, ignore off): ` (the values in
+  the order path, ignore, scope, types, mode, case, word; `ignore off`
+  or `ignore on`; `word`); without presets it stays `*`.
+* A relative `path` is `search.tree`'s own: taken from the working
+  directory, not the project root. The docs say so; the tests give an
+  absolute path.
+* Tests: `crates/codeless-tui/tests/project_prompt_presets.rs`. Docs:
+  section "A key that searches one part of a project" in
+  `docs/configuration.md`; `docs/commands.md` regenerated.

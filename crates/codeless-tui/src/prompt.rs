@@ -98,6 +98,9 @@ pub struct PromptState {
     filters: Vec<String>,
     /// The project prompt's history.
     projects: Vec<String>,
+    /// The `search.tree` options the open project prompt was opened
+    /// with; empty for any other prompt.
+    preset: serde_json::Map<String, Value>,
     /// The file finder's history.
     finds: Vec<String>,
     /// The heading finder's history.
@@ -122,9 +125,36 @@ struct Origin {
     position: Option<Position>,
 }
 
+/// The names of the `search.tree` options a project prompt has.
+const PRESETS: [&str; 7] = ["path", "ignore", "scope", "types", "mode", "case", "word"];
+
+/// The presets as the prompt line says them: the values, with `ignore
+/// off` for `ignore=false`.
+fn preset_words(preset: &serde_json::Map<String, Value>) -> String {
+    PRESETS
+        .iter()
+        .filter_map(|name| {
+            let value = preset.get(*name)?;
+            Some(match (*name, value) {
+                ("ignore", Value::Bool(on)) => format!("ignore {}", if *on { "on" } else { "off" }),
+                ("word", Value::Bool(true)) => "word".to_owned(),
+                ("word", _) => "no word".to_owned(),
+                (_, Value::String(text)) => text.clone(),
+                (_, Value::Array(items)) => items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(","),
+                (_, other) => other.to_string(),
+            })
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The open prompt as the view draws it.
 pub(crate) struct PromptLine {
-    lead: &'static str,
+    lead: String,
     text: String,
     cursor: usize,
     candidates: Vec<String>,
@@ -172,13 +202,14 @@ impl PromptState {
     fn line_view(&self) -> Option<PromptLine> {
         self.open.then(|| PromptLine {
             lead: match (self.kind, self.backward) {
-                (PromptKind::Command, _) => ":",
-                (PromptKind::Search, true) => "?",
-                (PromptKind::Search | PromptKind::Find, _) => "/",
-                (PromptKind::Filter, _) => "&",
-                (PromptKind::Project, _) => "*",
-                (PromptKind::Files, _) => ">",
-                (PromptKind::Headings, _) => "#",
+                (PromptKind::Command, _) => ":".to_owned(),
+                (PromptKind::Search, true) => "?".to_owned(),
+                (PromptKind::Search | PromptKind::Find, _) => "/".to_owned(),
+                (PromptKind::Filter, _) => "&".to_owned(),
+                (PromptKind::Project, _) if self.preset.is_empty() => "*".to_owned(),
+                (PromptKind::Project, _) => format!("project ({}): ", preset_words(&self.preset)),
+                (PromptKind::Files, _) => ">".to_owned(),
+                (PromptKind::Headings, _) => "#".to_owned(),
             },
             text: self.text().to_owned(),
             cursor: self.cursor(),
@@ -345,9 +376,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `pane.find` on `prompt.accept`, and a find that matches \
              nothing returns its error and leaves the prompt open. \
              `project` starts a project search on `prompt.accept`: \
-             `search.tree` with the line as its `pattern` and nothing \
-             else, a refusal staying on the status line with the prompt \
-             open. The \
+             `search.tree` with the line as its `pattern`, and the presets \
+             `path`, `ignore`, `scope`, `types`, `mode`, `case` and `word` \
+             given to `prompt.open` as its other options (the prompt line \
+             then names them, as `project (untracked, ignore off): `; \
+             error 1002, prompt.preset_kind, naming them with any other \
+             `kind`), a refusal staying on the status line with the \
+             prompt open. The \
              `prompt` key context is active while a prompt is open. \
              Opening a prompt that is open starts its line again and keeps \
              what was recorded. `files` is the file finder: it records \
@@ -383,6 +418,25 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     "`direction` is for `kind=search`",
                 ));
             }
+            let presets = p.presets();
+            if !presets.is_empty() && kind != PromptKind::Project {
+                let names: Vec<String> = presets.keys().map(|k| format!("`{k}`")).collect();
+                return Err(Error::nothing_to_do(
+                    "prompt.preset_kind",
+                    format!("{} is for `kind=project`", names.join(", ")),
+                ));
+            }
+            check_choice(
+                "scope",
+                p.scope.as_deref(),
+                &["subtree", "types", "text", "visited"],
+            )?;
+            check_choice("mode", p.mode.as_deref(), &["plain", "regex"])?;
+            check_choice(
+                "case",
+                p.case.as_deref(),
+                &["smart", "sensitive", "insensitive"],
+            )?;
             if kind.is_finder() {
                 let mut restored = None;
                 if ctx.state_mut().open && !keeps_origin(ctx.state_mut().kind) {
@@ -400,7 +454,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }
             if kind != PromptKind::Command {
                 let backward = matches!(p.direction, Some(Direction::Back));
-                search::open(ctx, kind, backward)?;
+                search::open(ctx, kind, backward, presets)?;
                 return Ok(Empty {});
             }
             let mut restored = None;
@@ -555,6 +609,51 @@ struct OpenParams {
     kind: Kind,
     /// For `search`: `forward` or `backward`.
     direction: Option<Direction>,
+    /// For `project`: the `search.tree` `path`.
+    path: Option<String>,
+    /// For `project`: the `search.tree` `ignore`.
+    ignore: Option<bool>,
+    /// For `project`: the `search.tree` `scope`.
+    scope: Option<String>,
+    /// For `project`: the `search.tree` `types`.
+    types: Option<Vec<String>>,
+    /// For `project`: the `search.tree` `mode`.
+    mode: Option<String>,
+    /// For `project`: the `search.tree` `case`.
+    case: Option<String>,
+    /// For `project`: the `search.tree` `word`.
+    word: Option<bool>,
+}
+
+impl OpenParams {
+    /// The presets given, as `search.tree` parameters.
+    fn presets(&self) -> serde_json::Map<String, Value> {
+        let mut map = serde_json::Map::new();
+        let mut put = |name: &str, value: Option<Value>| {
+            if let Some(value) = value {
+                map.insert(name.to_owned(), value);
+            }
+        };
+        put("path", self.path.as_ref().map(|v| json!(v)));
+        put("ignore", self.ignore.map(|v| json!(v)));
+        put("scope", self.scope.as_ref().map(|v| json!(v)));
+        put("types", self.types.as_ref().map(|v| json!(v)));
+        put("mode", self.mode.as_ref().map(|v| json!(v)));
+        put("case", self.case.as_ref().map(|v| json!(v)));
+        put("word", self.word.map(|v| json!(v)));
+        map
+    }
+}
+
+/// Whether `value` is one of `allowed`, for the preset `name`.
+fn check_choice(name: &str, value: Option<&str>, allowed: &[&str]) -> Result<(), Error> {
+    match value {
+        Some(value) if !allowed.contains(&value) => Err(Error::invalid_params(
+            "prompt.open_params",
+            format!("`{name}` is one of {}, not `{value}`", allowed.join(", ")),
+        )),
+        _ => Ok(()),
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -879,7 +978,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     let style = |class: &str| cell_style(&view.theme.resolve(class));
     let base = style("status");
     buffer.set_string(0, y, " ".repeat(width), base);
-    let lead = prompt.lead;
+    let lead = &prompt.lead;
     let graphemes: Vec<String> = clean(&prompt.text)
         .graphemes(true)
         .map(str::to_owned)
