@@ -153,8 +153,18 @@ panes").
 
 A mark is a place in a file with a one-letter name. A bookmark is a name
 for a file or a directory of the project, and it is kept for next time.
-Neither has a key in the vi profile, because letters are needed for
-motions. Use the `:` prompt (type the command, then `enter`):
+Marks have keys; bookmarks do not, since a bookmark has a name and not
+one letter. Bookmarks are used at the `:` prompt (type the command,
+then `enter`).
+
+<!-- keys: document -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `m <char>` | set the mark named by the next key, such as `a`, here | `mark.set name={char}` |
+| `' <char>` | jump to the mark named by the next key | `mark.jump name={char}` |
+
+The backtick (`` ` ``) followed by a letter jumps to the mark too, as `'` does.
+Every command is also available at the `:` prompt:
 
 ```bash
 mark.set name=a                     # a mark here
@@ -164,9 +174,9 @@ bookmark.jump name=docs
 ```
 
 A lower-case mark belongs to the file it is set in. An upper-case mark
-works across files. The less profile does have keys: `m a` sets the mark
-and `' a` jumps to it. Bookmarks are listed with `bookmark.list`, and
-how and where they are kept is in `docs/configuration.md`.
+works across files. The emacs profile has the same keys, and also
+`ctrl-x r space a` to set and `ctrl-x r j a` to jump. Bookmarks are
+listed with `bookmark.list`, and how and where they are kept is in `docs/configuration.md`.
 
 ## The panes
 
