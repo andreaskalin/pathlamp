@@ -227,6 +227,42 @@ codeless.
 - [ ] `job.cancel` on a running `git.show` ends it `cancelled` and no
       document appears.
 
+## As built (2026-12-05)
+
+* **codeless-git.** `call::show_call(id)` is the argument list of the
+  2026-11-15 adjustment; `show::parents(text)` reads the `parent` lines
+  of the header (from a first `commit` line to the first empty line),
+  so a blob or a tree, whose output has no `commit` line, has none.
+* **The runner, `commands/git.rs`.** `start(context, command, call,
+  dir, build)`: the directory is a parameter (`directory(context)`
+  gives the rule of "Which directory"), so that blame-view can run in
+  its file's directory whatever is current. Everything runs on the
+  worker: git is found with `spawn::resolve` on `PATH` (none is 1004
+  `git.unavailable`, `reason` `missing`), started with `--no-pager -c
+  core.quotePath=false -c core.fsmonitor=false -C <dir>` and the three
+  variables, stdin closed, 64 MiB a stream, own group; waited for in
+  50 ms slices, `kill_group` on cancel. A nonzero exit is mapped from
+  stderr: `not a git repository` 1004 (`reason` `not_a_repository`,
+  `path`), `no such path` / `does not exist in` / `exists on disk, but
+  not in` 1001 `git.not_tracked`, `bad object` / `unknown revision` /
+  `ambiguous argument` 1001 `git.unknown_commit`, else 1000
+  `git.failed` with `data.stderr` (first 4 KiB, sanitised). `build`
+  turns stdout into the document and the result's extra fields on the
+  worker; the follow-up (`Jobs::after`) takes it from an
+  `Arc<Mutex<Option<_>>>`, calls `Open::jump_derived`, keeps the
+  directory beside the document's id in the `GitDirs` slot (pruned to
+  the open documents) and returns `DocInfo::of` plus the extras, with
+  `truncated: true` only when stdout was cut.
+* **`git.show`, `commands/git_show.rs`.** An empty id, or one that
+  starts with `-`, is -32602 `git.invalid_id` before any job starts.
+  The document is `Document::from_text("git:show:<id>",
+  TextStore::from_bytes(stdout))`; `parents` is the extra field.
+* **Not a file.** `watch::has_file` is false for a path starting
+  `git:`; `Open::insert` (entered, so `doc.opened`) asks `kind ==
+  Directory || has_file`, `Open::note_visit` and
+  `user_context::prepare` ask `has_file`; `user_context::is_file` is
+  gone.
+
 ## Execution notes
 
 * **Crates:** codeless-git, codeless-core.
