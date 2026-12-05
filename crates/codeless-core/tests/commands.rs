@@ -62,6 +62,7 @@ fn every_command_is_registered_once_in_the_session() {
             "fs.list",
             "fs.resolve",
             "fs.stat",
+            "git.show",
             "help.open",
             "job.cancel",
             "job.list",

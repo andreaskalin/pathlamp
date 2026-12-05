@@ -14,6 +14,7 @@ mod editor;
 mod events;
 mod fs;
 mod git;
+mod git_show;
 mod help;
 mod hooks;
 mod job;

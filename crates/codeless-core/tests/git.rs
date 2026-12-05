@@ -1,5 +1,5 @@
-//! The `git` command module is registered, and no `git.*` command is
-//! in the discovery document yet.
+//! The `git` command module is registered, and `git.show` is its only
+//! command in the discovery document so far.
 
 use codeless_core::Session;
 use serde_json::json;
@@ -12,16 +12,14 @@ fn register_all_succeeds_with_the_git_module() {
 }
 
 #[test]
-fn discovery_lists_no_git_command_yet() {
+fn discovery_lists_git_show_and_no_other_git_command() {
     let document = Session::new().dispatch("rpc.discover", json!({})).unwrap();
     let names: Vec<&str> = document["methods"]
         .as_array()
         .unwrap()
         .iter()
         .map(|m| m["name"].as_str().unwrap())
+        .filter(|name| name.starts_with("git."))
         .collect();
-    assert!(
-        names.iter().all(|name| !name.starts_with("git.")),
-        "unexpected git command in {names:?}"
-    );
+    assert_eq!(names, ["git.show"]);
 }
