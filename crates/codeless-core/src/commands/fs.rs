@@ -1,9 +1,10 @@
-//! `fs.*`: queries on the filesystem. Pure: no session state.
+//! `fs.*`: queries on the filesystem. Only `fs.root` reads session state
+//! (the current document).
 
 use std::io;
 use std::path::{Path, PathBuf};
 
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -174,8 +175,50 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             })
         },
     )?;
+    register_root(registry)?;
     register_listing(registry)?;
     register_classify(registry)
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct RootParams {
+    /// The file or directory whose project root is wanted. Omitted: the
+    /// current document, else the working directory.
+    path: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct RootResult {
+    /// The project root, absolute and canonical where it exists.
+    root: String,
+}
+
+fn register_root(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register_with_context(
+        CommandSpec::new(
+            "fs.root",
+            Layer::Primitive,
+            Stability::Unstable,
+            "The project root of `path`: the nearest ancestor containing \
+             `.git`, else `CODELESS_ROOT`, else the directory codeless was \
+             started in, as `search.tree` and `sym.index` find it. Without \
+             `path`, that of the current document, else of the working \
+             directory. Returns `root`, absolute and canonical where it \
+             exists.",
+        ),
+        |context: &mut Context<'_, Open>, p: RootParams| {
+            let root = match p.path {
+                Some(path) => {
+                    let root = project_root(Path::new(&path));
+                    std::fs::canonicalize(&root).unwrap_or(root)
+                }
+                None => default_root(context.state_mut()),
+            };
+            Ok::<RootResult, Error>(RootResult {
+                root: root.to_string_lossy().into_owned(),
+            })
+        },
+    )
 }
 
 /// The key `fs.list` sorts by after directories.

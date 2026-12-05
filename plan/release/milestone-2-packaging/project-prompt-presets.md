@@ -26,7 +26,7 @@ so that I type only the pattern, and the common search stays as it is.
   `"g u" = "prompt.open kind=project path=untracked ignore=false"` and
   `"g s" = "prompt.open kind=project scope=types types=sql"`; and the
   tip: a `.ignore` file kept out of git with `.git/info/exclude`.
-* **Split roles:** none. **Points:** 2. **Model:** sonnet.
+* **Split roles:** none. **Points:** 3. **Model:** sonnet.
 
 ## Acceptance criteria
 
@@ -43,3 +43,28 @@ so that I type only the pattern, and the common search stays as it is.
 * **Contract:** the `prompt.open` row, by the orchestrator.
 * **Depends on:** tree-search-file-size and search-reading-place
   (same search command).
+
+## As built
+
+* `prompt.open` takes `path`, `ignore`, `scope`, `types`, `mode`,
+  `case`, `word` (`crates/codeless-tui/src/prompt.rs`). They are kept
+  in the prompt state while it is open and merged with `pattern` into
+  the `search.tree` call on accept (`prompt/search.rs`). A new open
+  replaces them, so none outlive their prompt.
+* With any other `kind`: error 1002 (`prompt.preset_kind`) naming the
+  options given. An unknown `scope`, `mode` or `case` value is -32602 (invalid params) at
+  open, so the reader learns at the key, not on accept.
+* The line's lead is `project (untracked, ignore off): ` (the values in
+  the order path, ignore, scope, types, mode, case, word; `ignore off`
+  or `ignore on`; `word`); without presets it stays `*`.
+* A relative preset `path` is taken from the project root of the
+  current document: on accept the prompt asks the new command `fs.root`
+  (`crates/codeless-core/src/commands/fs.rs`, reusing `default_root`
+  and `project_root`) and joins it; an absolute path is passed as it
+  is. `search.tree` called directly still resolves from the working
+  directory. Points grew from 2 to 3 with `fs.root`.
+* Tests: `crates/codeless-tui/tests/project_prompt_presets.rs`,
+  `crates/codeless-core/tests/fs_root.rs` and
+  `crates/codeless/tests/fs_root.rs` (`codeless run fs.root`). Docs:
+  section "A key that searches one part of a project" in
+  `docs/configuration.md`; `docs/commands.md` regenerated.

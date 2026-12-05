@@ -472,6 +472,18 @@ Resolves a link `target` written in the file `from` to a path. A relative target
 
 Result: object {anchor, exists, outside_root, path, pos}
 
+### `fs.root`
+
+Layer: primitive · Stability: unstable
+
+The project root of `path`: the nearest ancestor containing `.git`, else `CODELESS_ROOT`, else the directory codeless was started in, as `search.tree` and `sym.index` find it. Without `path`, that of the current document, else of the working directory. Returns `root`, absolute and canonical where it exists.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | no | string | - | The file or directory whose project root is wanted. Omitted: the current document, else the working directory. |
+
+Result: object {root}
+
 ### `fs.stat`
 
 Layer: primitive · Stability: unstable
@@ -1032,12 +1044,19 @@ Result: object {cursor, text}
 
 Layer: view · Stability: unstable
 
-Opens the prompt `kind`, with an empty line. `command` is the `:` prompt: it records the history entry and the view to put back on `prompt.abort`. `search` is the `/` and `?` prompt (`direction` `forward`, the default, or `backward`): it starts a search (`search.start`), each change of the line calls `search.update`, `prompt.accept` is `search.accept` and `prompt.abort` is `search.abort`. `find` and `filter` work on the focused pane (error 1002, pane.no_focus, when none has focus): `filter` calls `pane.filter` as the line changes, and `prompt.abort` clears the filter; `find` calls `pane.find` on `prompt.accept`, and a find that matches nothing returns its error and leaves the prompt open. `project` starts a project search on `prompt.accept`: `search.tree` with the line as its `pattern` and nothing else, a refusal staying on the status line with the prompt open. The `prompt` key context is active while a prompt is open. Opening a prompt that is open starts its line again and keeps what was recorded. `files` is the file finder: it records where the view is as `command` does, starts a fresh walk of the project (`search.files refresh=true`) and lists the files it finds beneath the prompt, a third of the screen's rows at most 10, narrowed by `search.files` as the line changes and growing while the walk runs; the first is selected, `prompt.edit action=select` moves the selection, `prompt.accept` goes to the selected file (`nav.goto`, a jump) and `prompt.abort` puts the view back. The `pick` key context is on top of `prompt` while it is open. `headings` is the heading finder: it works as `files` does, over the headings of the current document (`search.headings`, none for a document without any), the heading the reading position is under selected first, and `prompt.accept` goes to the selected heading's line (`nav.goto`, a jump). `direction` is for `search` only (error 1005 otherwise).
+Opens the prompt `kind`, with an empty line. `command` is the `:` prompt: it records the history entry and the view to put back on `prompt.abort`. `search` is the `/` and `?` prompt (`direction` `forward`, the default, or `backward`): it starts a search (`search.start`), each change of the line calls `search.update`, `prompt.accept` is `search.accept` and `prompt.abort` is `search.abort`. `find` and `filter` work on the focused pane (error 1002, pane.no_focus, when none has focus): `filter` calls `pane.filter` as the line changes, and `prompt.abort` clears the filter; `find` calls `pane.find` on `prompt.accept`, and a find that matches nothing returns its error and leaves the prompt open. `project` starts a project search on `prompt.accept`: `search.tree` with the line as its `pattern`, and the presets `path`, `ignore`, `scope`, `types`, `mode`, `case` and `word` given to `prompt.open` as its other options (the prompt line then names them, as `project (untracked, ignore off): `; error 1002, prompt.preset_kind, naming them with any other `kind`), a refusal staying on the status line with the prompt open. The `prompt` key context is active while a prompt is open. Opening a prompt that is open starts its line again and keeps what was recorded. `files` is the file finder: it records where the view is as `command` does, starts a fresh walk of the project (`search.files refresh=true`) and lists the files it finds beneath the prompt, a third of the screen's rows at most 10, narrowed by `search.files` as the line changes and growing while the walk runs; the first is selected, `prompt.edit action=select` moves the selection, `prompt.accept` goes to the selected file (`nav.goto`, a jump) and `prompt.abort` puts the view back. The `pick` key context is on top of `prompt` while it is open. `headings` is the heading finder: it works as `files` does, over the headings of the current document (`search.headings`, none for a document without any), the heading the reading position is under selected first, and `prompt.accept` goes to the selected heading's line (`nav.goto`, a jump). `direction` is for `search` only (error -32602, invalid params, otherwise).
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
+| `case` | no | string | - | For `project`: the `search.tree` `case`. |
 | `direction` | no | one of `forward`, `back` | - | For `search`: `forward` or `backward`. |
+| `ignore` | no | boolean | - | For `project`: the `search.tree` `ignore`. |
 | `kind` | yes | one of `command`, `search`, `filter`, `find`, `files`, `headings`, `project` | - | Which prompt: `command` is the `:` prompt, `search` the `/` and `?` prompt, `find` and `filter` those of a pane, `project` the one that starts a project search. |
+| `mode` | no | string | - | For `project`: the `search.tree` `mode`. |
+| `path` | no | string | - | For `project`: the `search.tree` `path`. |
+| `scope` | no | string | - | For `project`: the `search.tree` `scope`. |
+| `types` | no | array | - | For `project`: the `search.tree` `types`. |
+| `word` | no | boolean | - | For `project`: the `search.tree` `word`. |
 
 Result: object
 

@@ -61,6 +61,7 @@ fn every_command_is_registered_once_in_the_session() {
             "fs.classify",
             "fs.list",
             "fs.resolve",
+            "fs.root",
             "fs.stat",
             "git.show",
             "help.open",
