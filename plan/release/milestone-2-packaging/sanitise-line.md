@@ -15,13 +15,26 @@ everywhere.
   `codeless-core/src/commands/search.rs` `flat`;
   `codeless-core/src/help/…` `code`), and three keep their own list of
   unsafe characters without the tag characters (`codeless-tui/src/
-  status.rs`, `external.rs`; `codeless-core/src/wire.rs` `encode`, which
+  status.rs` `clean`, which also cleans the breadcrumbs bar's file
+  name and heading (found again by tui 12's pane-rows: U+E0041 reaches
+  the bar raw), `external.rs`; `codeless-core/src/wire.rs` `encode`, which
   escapes C1 and bidi controls but not tags). The toc and history are
   pane-rows' (tui 12).
 * `codeless-text` gains `sanitise_line` (control characters to U+FFFD,
   then `sanitise`) and `is_unsafe(char)` (what `sanitise` replaces,
   plus control characters). The seven places use them; `wire::encode`
   escapes every `is_unsafe` character that is not already escaped.
+* **Adjusted 2026-12-05 (orchestrator, after the red tests).** Two
+  rules, both in `codeless-text`: `is_unsafe` / `sanitise_line` for
+  text shown on a row (the bidi marks LRM, RLM and ALM, U+200E, U+200F,
+  U+061C, pass, as `sanitise` lets them); and a stricter
+  `is_unsafe_in_url(char)` for a URL that `external.rs` opens or
+  copies: `is_unsafe` plus those three marks, so a URL holding one is
+  still refused (security first: an invisible mark in a URL is a
+  spoofing sign; today's behaviour and its tests stay). The frozen
+  oracle under `codeless-tui/src/window_tests/oracle/` keeps its copies
+  (it is frozen on purpose). `help/sheet.rs` `literal` replaces control
+  characters by hand too; it uses `sanitise_line` as well.
 * **Split roles:** yes (sanitising). **Points:** 3. **Model:** opus for
   the tests, sonnet for the implementation.
 

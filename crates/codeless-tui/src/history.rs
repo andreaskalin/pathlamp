@@ -12,7 +12,7 @@
 use ratatui::buffer::Buffer;
 use serde_json::Value;
 
-use crate::style::{cell_style, overlaid};
+use crate::pane_rows::{self, Fold, Look, Row as PaneRow};
 use crate::view::ViewState;
 
 /// The pane's name.
@@ -179,23 +179,26 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
     let visible = history.visible();
     let first = history.first_listed(&visible, body);
     let plain = view.theme.resolve("text");
-    let overlay = view.theme.resolve("cursor.line");
-    for (y, (index, row)) in
-        (1..rows).zip(visible.iter().map(|&i| (i, &history.rows[i])).skip(first))
-    {
-        let style = if index == history.cursor {
-            overlaid(plain, &overlay)
-        } else {
-            plain
-        };
-        let style = cell_style(&style);
-        let name: String = row
-            .name
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .collect();
-        let mark = if index == history.current { '*' } else { ' ' };
-        buffer.set_string(x, y, " ".repeat(room), style);
-        buffer.set_stringn(x, y, format!("{mark}{name}:{}", row.line), room, style);
-    }
+    let list: Vec<PaneRow> = visible
+        .iter()
+        .skip(first)
+        .take(body)
+        .map(|&index| {
+            let row = &history.rows[index];
+            PaneRow {
+                marker: if index == history.current { '*' } else { ' ' },
+                depth: 0,
+                fold: Fold::None,
+                runs: vec![(format!("{}:{}", row.name, row.line), plain)],
+                on: index == history.cursor,
+            }
+        })
+        .collect();
+    let look = Look {
+        glyphs: view.glyphs,
+        folds: false,
+        plain,
+        overlay: view.theme.resolve("cursor.line"),
+    };
+    pane_rows::draw(buffer, x, width, rows, &list, &look);
 }

@@ -17,6 +17,7 @@ codeless-layout.workspace = true
 codeless-nav.workspace = true
 codeless-platform.workspace = true
 codeless-term.workspace = true
+codeless-text.workspace = true
 codeless-theme.workspace = true
 crossterm.workspace = true
 ratatui.workspace = true
