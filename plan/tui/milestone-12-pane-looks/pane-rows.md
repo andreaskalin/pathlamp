@@ -28,12 +28,12 @@ so that their look, clipping and sanitising cannot drift apart.
 
 ## Acceptance criteria
 
-- [ ] The toc and history panes render as before (their existing
+- [x] The toc and history panes render as before (their existing
       `view.render` tests and snapshots pass unchanged).
-- [ ] A heading holding a bidi control (U+202E), a tag character
+- [x] A heading holding a bidi control (U+202E), a tag character
       (U+E0041) and an ESC shows in the toc as `sanitise` shows them,
       never the raw character; the same for a history entry's name.
-- [ ] A pure test of the row drawer: a row deeper than the room, a
+- [x] A pure test of the row drawer: a row deeper than the room, a
       row with a fold glyph in each tier, the cursor row overlaid.
 
 ## Execution notes
@@ -41,3 +41,15 @@ so that their look, clipping and sanitising cannot drift apart.
 * **Files:** `crates/codeless-tui/src/pane_rows.rs` (new), `toc.rs`,
   `history.rs`, `lib.rs`, their tests.
 * **Depends on:** nothing open.
+
+## As built
+
+* `pane_rows::draw` blanks the room of each row in the plain (or
+  cursor-overlaid) style, then writes the marker, the indent, the fold
+  glyph and each run, sanitised with `codeless_text::sanitise`, clipped
+  with `Buffer::set_stringn` so a wide character is never cut by the
+  divider. The cursor overlay is applied to every run's own style.
+* `toc::draw` and `history::draw` build `Row`s and call it; history
+  has `Look::folds` false and `*` as its marker. `codeless-text` is a
+  new normal dependency of `codeless-tui` (the architecture table
+  allows it).
