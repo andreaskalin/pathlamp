@@ -12,6 +12,7 @@ use codeless_nav::{CursorMemory, Heading, HistoryStack, Marks, Stage};
 use codeless_text::Pos;
 
 use super::doc::STDIN;
+use crate::watch::has_file;
 
 /// What a link resolver says about a link's target.
 pub(crate) struct Resolution {
@@ -515,9 +516,7 @@ impl Open {
                 self.documents.push(existing);
             }
             None => {
-                if path != STDIN
-                    && !matches!(document.kind, DocumentKind::Results | DocumentKind::Help)
-                {
+                if document.kind == DocumentKind::Directory || has_file(&path, document.kind) {
                     self.entered.push(path.clone());
                 }
                 self.documents.push(document);
@@ -529,8 +528,8 @@ impl Open {
     /// The files and directories that entered the open set, by any
     /// command, since the last call, oldest first: what `doc.opened` is
     /// published for. A document already open does not enter again; one
-    /// closed and opened again does. Standard input, results and help
-    /// are not entries.
+    /// closed and opened again does. Standard input, results, help and
+    /// a document a git command made are not entries.
     pub(crate) fn take_entered(&mut self) -> Vec<String> {
         std::mem::take(&mut self.entered)
     }
@@ -575,7 +574,8 @@ impl Open {
 
     /// The files that became current since the last call, oldest first.
     /// A visit is a change to a different path whose document is a file
-    /// (not a directory, results or help, and not standard input); every
+    /// (`watch::has_file`: not a directory, results, help, standard
+    /// input or a document a git command made); every
     /// way a document becomes current counts, and moving within one
     /// does not. `Open` does no I/O and has no clock, so the session
     /// stamps and keeps them.
@@ -587,16 +587,10 @@ impl Open {
         if self.current.as_deref() == Some(path) || path == STDIN {
             return;
         }
-        let is_file = self.documents.iter().any(|document| {
-            document.path == path
-                && matches!(
-                    document.kind,
-                    DocumentKind::Markdown
-                        | DocumentKind::Source
-                        | DocumentKind::Table
-                        | DocumentKind::Text
-                )
-        });
+        let is_file = self
+            .documents
+            .iter()
+            .any(|document| document.path == path && has_file(path, document.kind));
         if is_file {
             self.visits.push(path.to_owned());
         }

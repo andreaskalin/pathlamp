@@ -1,0 +1,19 @@
+commit 2d016fcebb92b885b4fd41e867c7b84b9b4386a4
+tree 4af31f0ba194b057a1a0a9c1227465b350a56e72
+parent baa4ca09d74cec52794eab3c96dd2d158c981828
+author Alice <alice@example.com> 1700000100 +0000
+committer Alice <alice@example.com> 1700000100 +0000
+
+    Change two to three
+    
+    The body says parent 0123 here.
+    parent 4567
+
+diff --git a/notes.txt b/notes.txt
+index 814f4a4..4c7442b 100644
+--- a/notes.txt
++++ b/notes.txt
+@@ -1,2 +1,2 @@
+ one
+-two
++three

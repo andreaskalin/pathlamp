@@ -175,7 +175,7 @@ fn a_document_without_headings_has_an_empty_pane() {
 fn the_selection_follows_the_cursor_without_any_toc_command() {
     let mut view = viewing();
     open_toc(&mut view);
-    assert_eq!(selected(&mut view), [">▾ One"]);
+    assert_eq!(selected(&mut view), [">▼ One"]);
     ok(
         &mut view,
         "view.goto",
@@ -185,7 +185,7 @@ fn the_selection_follows_the_cursor_without_any_toc_command() {
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     assert_eq!(selected(&mut view), [">        Six"]);
     ok(&mut view, "view.goto", json!({"target": "top"}));
-    assert_eq!(selected(&mut view), [">▾ One"]);
+    assert_eq!(selected(&mut view), [">▼ One"]);
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn the_selection_follows_while_the_pane_is_closed_and_opened() {
         json!({"target": "line", "value": FIVE_TEXT}),
     );
     open_toc(&mut view);
-    assert_eq!(selected(&mut view), [">▾ Five"]);
+    assert_eq!(selected(&mut view), [">▼ Five"]);
 }
 
 #[test]
@@ -238,7 +238,7 @@ fn collapse_without_a_slug_takes_the_selected_heading() {
     open_toc(&mut view);
     ok(&mut view, "toc.collapse", json!({}));
     let rows = entries(&mut view);
-    assert_eq!(rows[0], ">▸ One");
+    assert_eq!(rows[0], ">▶ One");
     assert_eq!(rows.len(), 3, "{rows:?}");
     assert!(rows[1].ends_with("Five"));
     assert!(rows[2].ends_with("Six"));
@@ -256,7 +256,7 @@ fn a_selection_inside_a_collapsed_heading_shows_on_the_heading() {
         json!({"target": "line", "value": THREE_TEXT}),
     );
     ok(&mut view, "toc.collapse", json!({"slug": "one"}));
-    assert_eq!(selected(&mut view), [">▸ One"]);
+    assert_eq!(selected(&mut view), [">▶ One"]);
 }
 
 #[test]
@@ -313,7 +313,7 @@ fn the_collapse_keys_of_the_pane_run_the_commands() {
     let mut view = viewing();
     open_toc(&mut view);
     ok(&mut view, "keys.feed", json!({"keys": "h"}));
-    assert_eq!(entries(&mut view)[0], ">▸ One");
+    assert_eq!(entries(&mut view)[0], ">▶ One");
     ok(&mut view, "keys.feed", json!({"keys": "l"}));
     assert_eq!(entries(&mut view).len(), 7);
 }
@@ -369,4 +369,81 @@ fn esc_in_the_focused_toc_leaves_focus_on_the_document_with_the_pane_open() {
     let panes = listed(&mut view);
     assert_eq!(panes["focus"], "document");
     assert_eq!(panes["panes"][0]["name"], "toc");
+}
+
+/// The cells of the pane's row that lists `text`: the whole screen row.
+fn pane_row_of(screen: &codeless_tui::Screen, text: &str) -> Option<u16> {
+    (1..14).find(|&y| {
+        let row: String = (0..31).map(|x| screen.buffer[(x, y)].symbol()).collect();
+        row.trim_end().ends_with(text)
+    })
+}
+
+fn rendered(view: &mut EventLoop) -> codeless_tui::Screen {
+    codeless_tui::view::render_screen(
+        view.view_mut(),
+        Size {
+            width: 80,
+            height: 15,
+        },
+    )
+}
+
+#[test]
+fn the_unicode_glyphs_are_the_text_presentation_arrows() {
+    let mut view = viewing();
+    open_toc(&mut view);
+    let rows = entries(&mut view);
+    assert_eq!(rows[0], ">▼ One");
+    ok(&mut view, "toc.collapse", json!({"slug": "one"}));
+    let rows = entries(&mut view);
+    assert_eq!(rows[0], ">▶ One");
+    let all = screen(&mut view).join("\n");
+    assert!(!all.contains('\u{fe0f}'), "no emoji presentation selector");
+}
+
+#[test]
+fn an_entry_is_in_the_style_of_its_headings_level() {
+    let mut view = viewing();
+    open_toc(&mut view);
+    let screen = rendered(&mut view);
+    let fg = |text: &str| {
+        let y = pane_row_of(&screen, text).unwrap_or_else(|| panic!("no row for {text}"));
+        let x = (0..31)
+            .find(|&x| screen.buffer[(x, y)].symbol() == text.chars().next().unwrap().to_string())
+            .unwrap();
+        screen.buffer[(x, y)].fg
+    };
+    let doc_fg = |text: &str| {
+        let (x, y) = (32..80)
+            .flat_map(|x| (1..14).map(move |y| (x, y)))
+            .find(|&(x, y)| {
+                let row: String = (x..x + 3)
+                    .filter(|&c| c < 80)
+                    .map(|c| screen.buffer[(c, y)].symbol())
+                    .collect();
+                row == text
+            })
+            .unwrap_or_else(|| panic!("no document row for {text}"));
+        screen.buffer[(x, y)].fg
+    };
+    let two = fg("Two");
+    assert_eq!(two, fg("Four"), "both are level 2");
+    assert_ne!(two, fg("One"), "level 1 has another colour in `dark`");
+    assert_ne!(two, fg("Three"), "level 3 has another colour in `dark`");
+    assert_ne!(two, ratatui::style::Color::Reset, "heading.2 has a colour");
+    assert_eq!(two, doc_fg("Two"), "as the document draws the heading");
+}
+
+#[test]
+fn a_heading_cut_at_the_edge_ends_in_an_ellipsis() {
+    let text = "# A heading that is a good deal longer than the pane is wide\n\ntext\n";
+    for (glyphs, end) in [(Glyphs::Unicode, "…"), (Glyphs::Ascii, "...")] {
+        let mut view = viewing_with(text, glyphs);
+        open_toc(&mut view);
+        let row = entries(&mut view).remove(0);
+        // 31 columns: the marker, the blank fold column, the text.
+        assert_eq!(row.chars().count(), 31, "{glyphs:?}: {row}");
+        assert!(row.ends_with(end), "{glyphs:?}: {row}");
+    }
 }

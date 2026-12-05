@@ -199,6 +199,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
         folds: false,
         plain,
         overlay: view.theme.resolve("cursor.line"),
+        ellipsis: false,
     };
     pane_rows::draw(buffer, x, width, rows, &list, &look);
 }

@@ -1,0 +1,556 @@
+//! `git.show` through the dispatcher, over a fixture repository built
+//! with the real `git` (see `git_support`).
+//!
+//! A test inside the process cannot set `PATH` or `HOME`, so codeless's
+//! git here reads whatever git configuration the reader has: these
+//! tests assert only what no configuration changes (the parents, the
+//! message, a `+` line, the errors). The comparison with git's own
+//! output under a hostile `~/.gitconfig`, an empty `PATH` and
+//! cancelling a running `git show` are the binary's tests
+//! (`crates/codeless/tests/git_show.rs`).
+//!
+//! Git runs in the directory of the current document's file: each test
+//! first opens `notes.txt` of the fixture. The process's own working
+//! directory is in codeless's repository, where no fixture commit
+//! exists.
+
+#![cfg(unix)]
+
+mod git_support;
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use codeless_core::config_files::{ConfigSpec, load};
+use codeless_core::{EditorEnv, Opener, Session};
+use codeless_layout::{Glyphs, LayoutOptions, render_plain};
+use git_support::{Fixture, fresh_dir};
+use serde_json::{Value, json};
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+fn call(session: &mut Session, method: &str, params: Value) -> Value {
+    session
+        .dispatch(method, params)
+        .unwrap_or_else(|e| panic!("{method}: {e:?}"))
+}
+
+/// A plain session with the fixture's `notes.txt` current.
+fn session_in(fixture: &Fixture) -> Session {
+    let mut session = Session::new();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": fixture.repo.path("notes.txt")}),
+    );
+    session
+}
+
+/// `git.show id=<id>`, and the outcome of its job.
+fn show(session: &mut Session, id: &str) -> Result<Value, codeless_core::command::Error> {
+    let handle = session.dispatch("git.show", json!({ "id": id }))?;
+    assert_eq!(handle["state"], "running", "{handle}");
+    let job = handle["job"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{handle}"))
+        .to_owned();
+    session.wait_job(&job, Some(TIMEOUT))
+}
+
+/// `git.show id=<id>`, which must succeed; its job's result.
+fn shown(session: &mut Session, id: &str) -> Value {
+    show(session, id).unwrap_or_else(|e| panic!("git.show {id}: {e:?}"))
+}
+
+fn doc_text(session: &mut Session, path: &str) -> String {
+    call(session, "doc.text", json!({ "path": path }))["text"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn current_path(session: &mut Session) -> Value {
+    call(session, "doc.info", json!({}))["path"].clone()
+}
+
+fn open_paths(session: &mut Session) -> Vec<String> {
+    call(session, "doc.list", json!({}))["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["path"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+// Criterion 1: the result is the info of a `text` document
+// `git:show:<id>`, current afterwards, whose text is git's output.
+
+#[test]
+fn git_show_is_a_job_that_returns_a_running_handle() {
+    let fixture = Fixture::new("handle");
+    let mut session = session_in(&fixture);
+    let handle = call(&mut session, "git.show", json!({"id": fixture.second}));
+    assert_eq!(handle["state"], "running", "{handle}");
+    let job = handle["job"].as_str().unwrap().to_owned();
+    session.wait_job(&job, Some(TIMEOUT)).unwrap();
+}
+
+#[test]
+fn the_result_is_the_info_of_a_text_document_named_after_the_id_and_it_is_current() {
+    let fixture = Fixture::new("info");
+    let mut session = session_in(&fixture);
+    let result = shown(&mut session, &fixture.second);
+    let path = format!("git:show:{}", fixture.second);
+    assert_eq!(result["path"], path, "{result}");
+    assert_eq!(result["kind"], "text", "{result}");
+    assert!(result["revision"].is_u64(), "{result}");
+    assert!(result["blocks"].as_u64().is_some_and(|n| n > 0), "{result}");
+    assert_ne!(result.get("truncated"), Some(&json!(true)), "{result}");
+    assert_eq!(current_path(&mut session), path);
+    assert_eq!(call(&mut session, "doc.info", json!({}))["kind"], "text");
+}
+
+#[test]
+fn the_document_is_named_after_the_id_as_written() {
+    let fixture = Fixture::new("as-written");
+    let mut session = session_in(&fixture);
+    let result = shown(&mut session, "HEAD~1");
+    assert_eq!(result["path"], "git:show:HEAD~1", "{result}");
+    assert_eq!(
+        result["parents"],
+        json!([fixture.main_change, fixture.side])
+    );
+}
+
+#[test]
+fn the_text_is_git_s_raw_output_with_the_message_and_the_diff() {
+    let fixture = Fixture::new("text");
+    let mut session = session_in(&fixture);
+    shown(&mut session, &fixture.second);
+    let text = doc_text(&mut session, &format!("git:show:{}", fixture.second));
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines[0], format!("commit {}", fixture.second), "{text}");
+    assert!(
+        lines.contains(&format!("parent {}", fixture.root).as_str()),
+        "{text}"
+    );
+    assert!(lines.contains(&"    Change two to three"), "{text}");
+    assert!(lines.contains(&"-two"), "{text}");
+    assert!(lines.contains(&"+three"), "{text}");
+}
+
+#[test]
+fn a_short_id_is_shown_too() {
+    let fixture = Fixture::new("short");
+    let mut session = session_in(&fixture);
+    let short = &fixture.second[..8];
+    let result = shown(&mut session, short);
+    assert_eq!(result["path"], format!("git:show:{short}"));
+    assert_eq!(result["parents"], json!([fixture.root]));
+}
+
+#[test]
+fn showing_the_same_id_again_replaces_the_document_instead_of_adding_one() {
+    let fixture = Fixture::new("again");
+    let mut session = session_in(&fixture);
+    shown(&mut session, &fixture.second);
+    shown(&mut session, &fixture.second);
+    let path = format!("git:show:{}", fixture.second);
+    let paths = open_paths(&mut session);
+    assert_eq!(paths.iter().filter(|p| **p == path).count(), 1, "{paths:?}");
+}
+
+#[test]
+fn git_show_is_listed_in_discovery_with_a_required_id() {
+    let mut session = Session::new();
+    let document = call(&mut session, "rpc.discover", json!({}));
+    let entry = document["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == "git.show")
+        .cloned()
+        .unwrap_or_else(|| panic!("no git.show in discovery"));
+    assert_eq!(
+        entry["x-params-schema"]["required"],
+        json!(["id"]),
+        "{entry}"
+    );
+}
+
+// Criterion 2: the document is not a file.
+
+/// A directory with stub programs and a configuration, removed on drop.
+struct Stubs {
+    dir: PathBuf,
+}
+
+impl Stubs {
+    fn new(name: &str) -> Stubs {
+        let dir = fresh_dir(&format!("stubs-{name}"));
+        fs::create_dir_all(dir.join("bin")).unwrap();
+        Stubs { dir }
+    }
+
+    /// An executable stub `bin/<name>` that writes its arguments to
+    /// `<name>.args` and, for `env`, the `CODELESS_*` variables it was
+    /// given to stdout; its absolute path.
+    fn stub(&self, name: &str) -> String {
+        let path = self.dir.join("bin").join(name);
+        fs::write(
+            &path,
+            format!(
+                "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '{}'\n\
+                 env | grep '^CODELESS_' | sort\n",
+                self.captured_path(name).display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path.display().to_string()
+    }
+
+    fn captured_path(&self, name: &str) -> PathBuf {
+        self.dir.join(format!("{name}.args"))
+    }
+
+    fn ran(&self, name: &str) -> bool {
+        self.captured_path(name).exists()
+    }
+
+    /// A session whose configuration declares `user.env` (the stub
+    /// `env`) and `[open_with.txt]` (the stub `viewer`), whose opener
+    /// is the stub `opener` and whose editor is the stub `editor`, so
+    /// that nothing real is ever started.
+    fn session(&self) -> Session {
+        let env = self.stub("env");
+        let viewer = self.stub("viewer");
+        let opener = self.stub("opener");
+        let editor = self.stub("editor");
+        let config = self.dir.join("config.toml");
+        fs::write(
+            &config,
+            format!(
+                "[commands.env]\nrun = \"{env}\"\nstdin = \"none\"\n\n\
+                 [open_with.txt]\nrun = \"{viewer}\"\n"
+            ),
+        )
+        .unwrap();
+        let mut session = Session::with_config(
+            &[],
+            load(ConfigSpec {
+                file: Some(config),
+                ..ConfigSpec::default()
+            }),
+        );
+        session
+            .state_mut::<Opener>()
+            .expect("the opener slot")
+            .install(vec![opener]);
+        let variables = Arc::new(Mutex::new(
+            [("EDITOR".to_owned(), editor.into())]
+                .into_iter()
+                .collect::<std::collections::HashMap<String, std::ffi::OsString>>(),
+        ));
+        session
+            .state_mut::<EditorEnv>()
+            .expect("the editor environment slot")
+            .install(Box::new(move |name| {
+                variables.lock().unwrap().get(name).cloned()
+            }));
+        session
+    }
+}
+
+impl Drop for Stubs {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[test]
+fn no_doc_opened_is_published_for_the_document() {
+    let fixture = Fixture::new("opened");
+    let mut session = session_in(&fixture);
+    let rx = session.registry().bus().subscribe("doc.opened");
+    shown(&mut session, &fixture.second);
+    let paths: Vec<Value> = rx.try_iter().map(|e| e.data["path"].clone()).collect();
+    assert_eq!(paths, Vec::<Value>::new());
+}
+
+#[test]
+fn the_document_is_not_among_the_visited_files() {
+    let fixture = Fixture::new("visited");
+    let mut session = session_in(&fixture);
+    shown(&mut session, &fixture.second);
+    // Back to a file and on again, so that leaving the document would
+    // also have recorded it.
+    call(
+        &mut session,
+        "nav.goto",
+        json!({"path": fixture.repo.path("notes.txt")}),
+    );
+    let entries = call(&mut session, "nav.visited", json!({}))["entries"].clone();
+    let paths: Vec<&str> = entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["path"].as_str().unwrap())
+        .collect();
+    assert!(
+        paths.contains(&fixture.repo.path("notes.txt").as_str()),
+        "{paths:?}"
+    );
+    assert!(paths.iter().all(|p| !p.starts_with("git:")), "{paths:?}");
+}
+
+#[test]
+fn doc_reload_on_it_is_1003_not_a_file() {
+    let fixture = Fixture::new("reload");
+    let mut session = session_in(&fixture);
+    shown(&mut session, &fixture.second);
+    let path = format!("git:show:{}", fixture.second);
+    for params in [json!({}), json!({ "path": path })] {
+        let error = session.dispatch("doc.reload", params.clone()).unwrap_err();
+        assert_eq!(error.code(), 1003, "{params}: {error:?}");
+        assert_eq!(error.kind(), "doc.not_a_file", "{params}: {error:?}");
+    }
+    assert_eq!(current_path(&mut session), path);
+}
+
+#[test]
+fn the_editor_command_on_it_is_1003_not_a_file_and_nothing_starts() {
+    let fixture = Fixture::new("editor");
+    let stubs = Stubs::new("editor");
+    let mut session = stubs.session();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": fixture.repo.path("notes.txt")}),
+    );
+    shown(&mut session, &fixture.second);
+    let error = session.dispatch("user.open_editor", json!({})).unwrap_err();
+    assert_eq!(error.code(), 1003, "{error:?}");
+    assert_eq!(error.kind(), "doc.not_a_file", "{error:?}");
+    assert!(!stubs.ran("editor"));
+}
+
+#[test]
+fn open_with_on_it_is_1003_not_a_file_and_nothing_starts() {
+    let fixture = Fixture::new("open-with");
+    let stubs = Stubs::new("open-with");
+    let mut session = stubs.session();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": fixture.repo.path("notes.txt")}),
+    );
+    shown(&mut session, &fixture.second);
+    let error = session.dispatch("user.open_with", json!({})).unwrap_err();
+    assert_eq!(error.code(), 1003, "{error:?}");
+    assert_eq!(error.kind(), "doc.not_a_file", "{error:?}");
+    assert!(!stubs.ran("viewer"));
+    assert!(!stubs.ran("opener"));
+}
+
+#[test]
+fn a_user_command_run_on_it_gets_no_file() {
+    let fixture = Fixture::new("user");
+    let stubs = Stubs::new("user");
+    let mut session = stubs.session();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": fixture.repo.path("notes.txt")}),
+    );
+    shown(&mut session, &fixture.second);
+    let handle = call(&mut session, "user.env", json!({}));
+    let job = handle["job"].as_str().unwrap().to_owned();
+    let result = session.wait_job(&job, Some(TIMEOUT)).unwrap();
+    assert_eq!(result["exit"], 0, "{result}");
+    let stdout = result["stdout"].as_str().unwrap();
+    let names: Vec<&str> = stdout
+        .lines()
+        .map(|line| line.split('=').next().unwrap())
+        .collect();
+    assert!(!names.contains(&"CODELESS_FILE"), "{stdout}");
+    assert!(!names.contains(&"CODELESS_LANG"), "{stdout}");
+    assert!(!stdout.contains("git:show:"), "{stdout}");
+}
+
+// Criterion 3: `parents`.
+
+#[test]
+fn parents_lists_the_parent_of_an_ordinary_commit() {
+    let fixture = Fixture::new("parents-one");
+    let mut session = session_in(&fixture);
+    let result = shown(&mut session, &fixture.second);
+    assert_eq!(result["parents"], json!([fixture.root]), "{result}");
+}
+
+#[test]
+fn the_root_commit_has_an_empty_parent_list_not_an_error() {
+    let fixture = Fixture::new("parents-root");
+    let mut session = session_in(&fixture);
+    let result = shown(&mut session, &fixture.root);
+    assert_eq!(result["parents"], json!([]), "{result}");
+    assert_eq!(result["path"], format!("git:show:{}", fixture.root));
+}
+
+#[test]
+fn a_merge_commit_has_two_parents_in_git_s_order() {
+    let fixture = Fixture::new("parents-merge");
+    let mut session = session_in(&fixture);
+    let result = shown(&mut session, &fixture.merge);
+    assert_eq!(
+        result["parents"],
+        json!([fixture.main_change, fixture.side]),
+        "{result}"
+    );
+}
+
+#[test]
+fn a_blob_has_an_empty_parent_list() {
+    let fixture = Fixture::new("parents-blob");
+    let mut session = session_in(&fixture);
+    let id = format!("{}:notes.txt", fixture.second);
+    let result = shown(&mut session, &id);
+    assert_eq!(result["parents"], json!([]), "{result}");
+    assert_eq!(
+        doc_text(&mut session, &format!("git:show:{id}")),
+        "one\nthree\n"
+    );
+}
+
+// Criterion 4: the errors.
+
+#[test]
+fn an_id_git_does_not_know_ends_the_job_with_1001_unknown_commit() {
+    let fixture = Fixture::new("unknown");
+    let mut session = session_in(&fixture);
+    for id in ["no-such-commit", "0123456789abcdef0123456789abcdef01234567"] {
+        let error = show(&mut session, id).unwrap_err();
+        assert_eq!(error.code(), 1001, "{id}: {error:?}");
+        assert_eq!(error.kind(), "git.unknown_commit", "{id}: {error:?}");
+    }
+    assert_eq!(
+        current_path(&mut session),
+        json!(fixture.repo.path("notes.txt"))
+    );
+}
+
+#[test]
+fn an_id_that_starts_with_a_dash_is_refused_at_dispatch_and_writes_nothing() {
+    let fixture = Fixture::new("dash");
+    let mut session = session_in(&fixture);
+    let jobs = call(&mut session, "job.list", json!({}))["jobs"].clone();
+    for id in ["--output=x", "-p", "-"] {
+        let error = session
+            .dispatch("git.show", json!({ "id": id }))
+            .unwrap_err();
+        assert_eq!(error.code(), -32602, "{id}: {error:?}");
+        assert_eq!(error.kind(), "git.invalid_id", "{id}: {error:?}");
+    }
+    assert_eq!(
+        call(&mut session, "job.list", json!({}))["jobs"],
+        jobs,
+        "no job was started"
+    );
+    assert!(!fixture.repo.root().join("x").exists());
+    assert!(!Path::new("x").exists());
+}
+
+#[test]
+fn outside_a_repository_the_job_ends_1004_unavailable_not_a_repository() {
+    let dir = fresh_dir("outside");
+    let file = dir.join("notes.txt");
+    fs::write(&file, "one\n").unwrap();
+    let mut session = Session::new();
+    call(&mut session, "doc.open", json!({ "path": file }));
+    let error = show(&mut session, "HEAD").unwrap_err();
+    assert_eq!(error.code(), 1004, "{error:?}");
+    assert_eq!(error.kind(), "git.unavailable", "{error:?}");
+    assert_eq!(error.data("reason"), Some(&json!("not_a_repository")));
+    let _ = fs::remove_dir_all(dir);
+}
+
+// Criterion 5: open a commit, then its parent, in the same repository.
+
+#[test]
+fn the_commit_of_a_blamed_line_and_then_its_parent_are_both_shown() {
+    let fixture = Fixture::new("chain");
+    let mut session = session_in(&fixture);
+    let blamed = fixture.repo.blame_line("notes.txt", 2);
+    assert_eq!(blamed, fixture.second, "the fixture's line 2 is `three`");
+    let first = shown(&mut session, &blamed);
+    let parent = first["parents"][0]
+        .as_str()
+        .unwrap_or_else(|| panic!("{first}"))
+        .to_owned();
+    assert_eq!(parent, fixture.root);
+    // The current document is `git:show:<id>`, not a file: the parent is
+    // looked up in the repository the first show ran in, not in the
+    // process's working directory.
+    let second = shown(&mut session, &parent);
+    assert_eq!(second["path"], format!("git:show:{parent}"));
+    assert_eq!(second["parents"], json!([]));
+    assert_eq!(current_path(&mut session), format!("git:show:{parent}"));
+    let text = doc_text(&mut session, &format!("git:show:{parent}"));
+    assert!(text.lines().any(|l| l == "    Add notes"), "{text}");
+}
+
+#[test]
+fn from_a_merge_its_second_parent_is_shown_in_the_same_repository() {
+    let fixture = Fixture::new("chain-merge");
+    let mut session = session_in(&fixture);
+    let merge = shown(&mut session, &fixture.merge);
+    let side = merge["parents"][1].as_str().unwrap().to_owned();
+    let result = shown(&mut session, &side);
+    assert_eq!(result["parents"], json!([fixture.second]));
+}
+
+// Criterion 6: a raw ESC byte in the diff is drawn and given in caret
+// form, never as the byte.
+
+#[test]
+fn a_raw_esc_in_the_diff_is_drawn_in_caret_form() {
+    let fixture = Fixture::new("esc-render");
+    let mut session = session_in(&fixture);
+    shown(&mut session, &fixture.escape);
+    let document = session.current_document().unwrap().into_owned();
+    assert_eq!(document.path, format!("git:show:{}", fixture.escape));
+    // The document keeps git's bytes, as a file's document does; it is
+    // drawn and given out sanitised.
+    assert!(document.text.text().contains('\x1b'));
+    let lines = render_plain(&document, 80, &LayoutOptions::default(), Glyphs::Unicode);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("+red ^[[31mALERT^[[0m done")),
+        "{lines:#?}"
+    );
+    assert!(lines.iter().all(|l| !l.contains('\x1b')), "{lines:#?}");
+}
+
+#[test]
+fn doc_text_gives_the_caret_form_and_its_json_has_no_esc_byte() {
+    let fixture = Fixture::new("esc-text");
+    let mut session = session_in(&fixture);
+    shown(&mut session, &fixture.escape);
+    let result = call(
+        &mut session,
+        "doc.text",
+        json!({"path": format!("git:show:{}", fixture.escape)}),
+    );
+    let text = result["text"].as_str().unwrap();
+    assert!(
+        text.lines().any(|l| l == "+red ^[[31mALERT^[[0m done"),
+        "{text}"
+    );
+    assert!(!text.contains('\x1b'), "{text:?}");
+    let wire = serde_json::to_vec(&result).unwrap();
+    assert!(!wire.contains(&0x1b));
+}

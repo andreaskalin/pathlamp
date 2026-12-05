@@ -56,6 +56,6 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [The git crate](milestone-1-blame/git-crate.md) — 1 pt
 * [x] [Parsing incremental blame](milestone-1-blame/blame-parser.md) — 5 pts
 * [ ] [Blame view](milestone-1-blame/blame-view.md) — 6 pts (5 before 2026-11-15)
-* [ ] [Showing a commit](milestone-1-blame/commit-show.md) — 5 pts (4 before 2026-11-15)
+* [x] [Showing a commit](milestone-1-blame/commit-show.md) — 5 pts (4 before 2026-11-15)
 
 Total: 17 pts (15 before the re-check of 2026-11-15)

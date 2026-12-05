@@ -496,6 +496,20 @@ Describes the single path `path` as one `fs.list` entry. A symbolic link is not 
 
 Result: object {error, kind, mtime, name, path, size}
 
+## git
+
+### `git.show`
+
+Layer: primitive · Stability: unstable
+
+Shows the commit `id`, or any object git names so, as a job: it returns the job's handle at once. The job runs `git show --format=raw` in the directory of the current document's file (of a document a git command made, the directory that command ran in; with no document, the working directory), and opens its output, message and diff as git prints them, as the `text` document `git:show:<id>`, current afterwards and replacing one of the same id. The result is the document's info and `parents`, the commit's parent ids, empty for a root commit or an object that is no commit; `truncated` is true when git's output was cut at 64 MiB. An `id` starting with `-` is -32602 `git.invalid_id`; an id git does not know ends the job with 1001 `git.unknown_commit`; no git on PATH, or a directory in no repository, with 1004 `git.unavailable` (`reason` `missing` or `not_a_repository`); any other failure of git with 1000 `git.failed`, whose `stderr` is the start of what git said.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `id` | yes | string | - | What to show: any name git accepts for a commit or another object (a full or short id, `HEAD~1`, `main:notes.txt`). It may not start with `-`. |
+
+Result: object {job, state}
+
 ## help
 
 ### `help.open`

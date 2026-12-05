@@ -9,7 +9,7 @@ use codeless_fs::{Entry, SortKey};
 use codeless_model::{
     Block, Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Span, SpanKind,
 };
-use codeless_text::{Pos, TextStore, sanitise};
+use codeless_text::{Pos, TextStore, sanitise_line};
 
 /// An entry of a directory tree: its children are the listing of the
 /// directory when it is expanded, else empty.
@@ -85,24 +85,13 @@ pub fn directory_document(path: &str, entries: &[Entry]) -> Document {
 }
 
 fn display_line(entry: &Entry, depth: usize) -> String {
-    let flat: String = entry
-        .name
-        .chars()
-        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
-        .collect();
-    let name = sanitise(&flat);
     let mut line = "  ".repeat(depth);
-    line.push_str(&name);
+    line.push_str(&sanitise_line(&entry.name));
     if entry.is_dir_like {
         line.push('/');
     }
     if let Some(error) = &entry.error {
-        let message: String = error
-            .message
-            .chars()
-            .map(|c| if c.is_control() { '\u{fffd}' } else { c })
-            .collect();
-        line.push_str(&format!(" [error: {}]", sanitise(&message)));
+        line.push_str(&format!(" [error: {}]", sanitise_line(&error.message)));
     }
     line
 }

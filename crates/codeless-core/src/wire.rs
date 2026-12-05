@@ -7,6 +7,7 @@
 //! and a socket server frame messages identically.
 
 use codeless_command::Error;
+use codeless_text::is_unsafe;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -100,9 +101,10 @@ fn call(session: &mut Session, request: &mut Map<String, Value>) -> Result<Value
 
 /// Serialises `value` as one line of JSON that is safe to write to a
 /// terminal. serde_json escapes C0 controls but writes DEL, the C1
-/// controls (U+0080–U+009F) and the bidi embedding, override and
-/// isolate characters (U+202A–U+202E, U+2066–U+2069) raw; here they
-/// become `\uXXXX` escapes too. Such characters can only occur inside
+/// controls (U+0080–U+009F), the bidi embedding, override and isolate
+/// characters and the tag characters (U+E0000–U+E007F) raw; here every
+/// `is_unsafe` character becomes a `\uXXXX` escape too (a surrogate pair
+/// above the BMP). Such characters can only occur inside
 /// JSON strings, so the escaping is lossless for a JSON reader.
 ///
 /// Every JSON codeless writes, results and errors alike, goes through
@@ -111,8 +113,11 @@ pub fn encode<T: Serialize + ?Sized>(value: &T) -> String {
     let json = serde_json::to_string(value).expect("a JSON value always serialises");
     let mut out = String::with_capacity(json.len());
     for c in json.chars() {
-        if matches!(c, '\u{7f}'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') {
-            out.push_str(&format!("\\u{:04x}", u32::from(c)));
+        if is_unsafe(c) {
+            let mut units = [0u16; 2];
+            for unit in c.encode_utf16(&mut units) {
+                out.push_str(&format!("\\u{unit:04x}"));
+            }
         } else {
             out.push(c);
         }

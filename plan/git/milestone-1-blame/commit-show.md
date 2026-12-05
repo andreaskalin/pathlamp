@@ -194,38 +194,74 @@ codeless.
 
 ## Acceptance criteria
 
-- [ ] `codeless run git.show id=<fixture-commit> --wait` returns the
+- [x] `codeless run git.show id=<fixture-commit> --wait` returns the
       info of a `text` document `git:show:<id>`, current afterwards,
       whose `doc.text` is what `git show --format=raw --no-color` prints
       for that commit (the message and the diff included), sanitised;
       the same with a `~/.gitconfig` that sets `color.ui = always`,
       `core.pager`, `diff.external` and `log.showSignature = true` (a
       binary test, which sets the child's `HOME`; restated 2026-11-15).
-- [ ] The document is not a file: after `git.show`, no `doc.opened`
+- [x] The document is not a file: after `git.show`, no `doc.opened`
       was published for it, it is not among the visited files,
       `doc.reload`, the editor command and `user.open_with` on it are
       1003 `doc.not_a_file`, and a user command run on it gets no file
       (added 2026-11-15).
-- [ ] The result's `parents` lists the commit's parent id(s); for the
+- [x] The result's `parents` lists the commit's parent id(s); for the
       fixture repository's root commit it is empty; for a merge
       commit it has two.
-- [ ] `git.show id=<some-non-commit-string>` ends its job with error
+- [x] `git.show id=<some-non-commit-string>` ends its job with error
       code 1001 `git.unknown_commit`; `git.show id=--output=x` is
       refused at dispatch with -32602 `git.invalid_id` and no file
       named `x` appears; outside a repository the job ends 1004
       `git.unavailable`, reason `not_a_repository`, and with an empty
       `PATH` reason `missing` (a binary test; restated 2026-11-15).
-- [ ] Given a blame result's commit id for a line, `git.show` on that
+- [x] Given a blame result's commit id for a line, `git.show` on that
       id and then on the id it reports as parent both succeed,
       exercising the "open, then open the parent" chain through
       `codeless ctl ... --wait` against a headless session.
-- [ ] A fixture commit whose diff contains a raw ESC byte:
+- [x] A fixture commit whose diff contains a raw ESC byte:
       `codeless_layout::render_plain` of the session's document shows
       `^[` and `doc.text` returns the caret form, never the byte; the
       JSON of the result escapes it (restated 2026-11-15: `codeless
       render` opens files only).
-- [ ] `job.cancel` on a running `git.show` ends it `cancelled` and no
+- [x] `job.cancel` on a running `git.show` ends it `cancelled` and no
       document appears.
+
+## As built (2026-12-05)
+
+* **codeless-git.** `call::show_call(id)` is the argument list of the
+  2026-11-15 adjustment; `show::parents(text)` reads the `parent` lines
+  of the header (from a first `commit` line to the first empty line),
+  so a blob or a tree, whose output has no `commit` line, has none.
+* **The runner, `commands/git.rs`.** `start(context, command, call,
+  dir, build)`: the directory is a parameter (`directory(context)`
+  gives the rule of "Which directory"), so that blame-view can run in
+  its file's directory whatever is current. Everything runs on the
+  worker: git is found with `spawn::resolve` on `PATH` (none is 1004
+  `git.unavailable`, `reason` `missing`), started with `--no-pager -c
+  core.quotePath=false -c core.fsmonitor=false -C <dir>` and the three
+  variables, stdin closed, 64 MiB a stream, own group; waited for in
+  50 ms slices, `kill_group` on cancel. A nonzero exit is mapped from
+  stderr: `not a git repository` 1004 (`reason` `not_a_repository`,
+  `path`), `no such path` / `does not exist in` / `exists on disk, but
+  not in` 1001 `git.not_tracked`, `bad object` / `unknown revision` /
+  `ambiguous argument` 1001 `git.unknown_commit`, else 1000
+  `git.failed` with `data.stderr` (first 4 KiB, sanitised). `build`
+  turns stdout into the document and the result's extra fields on the
+  worker; the follow-up (`Jobs::after`) takes it from an
+  `Arc<Mutex<Option<_>>>`, calls `Open::jump_derived`, keeps the
+  directory beside the document's id in the `GitDirs` slot (pruned to
+  the open documents) and returns `DocInfo::of` plus the extras, with
+  `truncated: true` only when stdout was cut.
+* **`git.show`, `commands/git_show.rs`.** An empty id, or one that
+  starts with `-`, is -32602 `git.invalid_id` before any job starts.
+  The document is `Document::from_text("git:show:<id>",
+  TextStore::from_bytes(stdout))`; `parents` is the extra field.
+* **Not a file.** `watch::has_file` is false for a path starting
+  `git:`; `Open::insert` (entered, so `doc.opened`) asks `kind ==
+  Directory || has_file`, `Open::note_visit` and
+  `user_context::prepare` ask `has_file`; `user_context::is_file` is
+  gone.
 
 ## Execution notes
 

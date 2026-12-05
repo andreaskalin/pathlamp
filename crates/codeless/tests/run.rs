@@ -408,6 +408,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "fs.resolve",
             "fs.root",
             "fs.stat",
+            "git.show",
             "help.open",
             "hints.cancel",
             "hints.show",

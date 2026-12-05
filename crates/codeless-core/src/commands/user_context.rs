@@ -10,13 +10,13 @@ use std::ffi::OsString;
 use codeless_command::Registry;
 use codeless_ext::Stdin;
 use codeless_ext::context::{Facts, Socket, environment};
-use codeless_model::DocumentKind;
 use codeless_platform::spawn::Input;
 use serde_json::json;
 
 use super::fs::default_root;
 use super::open::Open;
 use super::session::SocketSlot;
+use crate::watch::has_file;
 
 /// The environment changes and the standard input of one run.
 pub(super) struct Prepared {
@@ -35,7 +35,7 @@ pub(super) fn prepare(registry: &mut Registry, stdin: Option<Stdin>) -> Prepared
         Some(open) => {
             let document = open.current();
             let file = document
-                .filter(|document| is_file(document.kind, &document.path))
+                .filter(|document| has_file(&document.path, document.kind))
                 .map(|document| document.path.clone());
             let language = document.and_then(|document| document.language.clone());
             let position = open
@@ -77,13 +77,4 @@ fn input(registry: &mut Registry, stdin: Option<Stdin>) -> Input {
         .and_then(|value| value["text"].as_str().map(str::to_owned))
         .unwrap_or_default();
     Input::Bytes(text.into_bytes())
-}
-
-/// Whether a document of `kind` at `path` is a file on disk: not a
-/// directory, a list, the help, nor standard input.
-fn is_file(kind: DocumentKind, path: &str) -> bool {
-    matches!(
-        kind,
-        DocumentKind::Markdown | DocumentKind::Source | DocumentKind::Text | DocumentKind::Table
-    ) && path != super::doc::STDIN
 }

@@ -28,6 +28,7 @@ use codeless_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
 use codeless_core::{Session, SocketSlot};
+use codeless_text::{is_unsafe_in_url, sanitise_line};
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -236,17 +237,19 @@ impl<'a> Usable<'a> {
     }
 }
 
-/// Decides what `url` may be used for. A URL is usable exactly when the
-/// sanitising of the message line ([`clean`]) leaves it as it is: it
-/// holds no control and no bidirectional-control character. Any other
+/// Decides what `url` may be used for. A URL is usable exactly when it holds
+/// no character [`is_unsafe_in_url`] names: no control character and no
+/// bidirectional control or mark. Any other
 /// is refused, and the error is the form to show: the URL as the
 /// message line would draw it.
 pub(crate) fn vet(url: &str) -> Result<Usable<'_>, String> {
-    let shown = clean(url);
-    if shown == url {
-        Ok(Usable(url))
+    if url.chars().any(is_unsafe_in_url) {
+        Err(sanitise_line(url)
+            .chars()
+            .map(|c| if is_unsafe_in_url(c) { '\u{fffd}' } else { c })
+            .collect())
     } else {
-        Err(shown)
+        Ok(Usable(url))
     }
 }
 

@@ -1,0 +1,102 @@
+//! `show::parents` over output captured from a real `git show
+//! --format=raw --no-color --no-ext-diff --no-textconv
+//! --no-show-signature --end-of-options <id>` (git 2.43), and the
+//! argument list of `call::show_call`.
+//!
+//! The fixtures come from a scratch repository built with
+//! `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1` and fixed
+//! dates: `show-root.raw` is the root commit (no `parent` line),
+//! `show-one-parent.raw` the second commit, whose message body has
+//! lines that read `parent 0123 here.` and `parent 4567` (indented, as
+//! git prints a message), `show-merge.raw` a merge of two parents,
+//! `show-blob.raw` a blob (`HEAD:notes.txt`) and `show-tree.raw` a tree
+//! (`HEAD^{tree}`), for which git prints no commit header.
+
+use codeless_git::call::show_call;
+use codeless_git::show::parents;
+
+const ROOT: &[u8] = include_bytes!("fixtures/show-root.raw");
+const ONE_PARENT: &[u8] = include_bytes!("fixtures/show-one-parent.raw");
+const MERGE: &[u8] = include_bytes!("fixtures/show-merge.raw");
+const BLOB: &[u8] = include_bytes!("fixtures/show-blob.raw");
+const TREE: &[u8] = include_bytes!("fixtures/show-tree.raw");
+
+fn text(bytes: &[u8]) -> &str {
+    std::str::from_utf8(bytes).unwrap()
+}
+
+#[test]
+fn the_root_commit_has_no_parents() {
+    assert_eq!(parents(text(ROOT)), Vec::<String>::new());
+}
+
+#[test]
+fn an_ordinary_commit_has_its_one_parent_and_not_the_lines_of_its_message() {
+    assert_eq!(
+        parents(text(ONE_PARENT)),
+        ["baa4ca09d74cec52794eab3c96dd2d158c981828"]
+    );
+}
+
+#[test]
+fn a_merge_has_both_parents_in_git_s_order() {
+    assert_eq!(
+        parents(text(MERGE)),
+        [
+            "58939bf0d61346d683d128e0172a740633b8a801",
+            "be9d646082bde39eea0b49eb002dcaf1eff0306f",
+        ]
+    );
+}
+
+#[test]
+fn a_blob_or_a_tree_has_no_header_and_so_no_parents() {
+    assert_eq!(parents(text(BLOB)), Vec::<String>::new());
+    assert_eq!(parents(text(TREE)), Vec::<String>::new());
+}
+
+#[test]
+fn a_parent_line_after_the_header_is_not_a_parent() {
+    // The header ends at the first empty line: what follows is the
+    // message and the diff, whatever it says.
+    let output = "commit 1111111111111111111111111111111111111111\n\
+                  tree 2222222222222222222222222222222222222222\n\
+                  author A <a@example.com> 1700000000 +0000\n\
+                  committer A <a@example.com> 1700000000 +0000\n\
+                  \n\
+                  parent 3333333333333333333333333333333333333333\n\
+                  \n\
+                  +parent 4444444444444444444444444444444444444444\n";
+    assert_eq!(parents(output), Vec::<String>::new());
+}
+
+#[test]
+fn empty_output_has_no_parents() {
+    assert_eq!(parents(""), Vec::<String>::new());
+}
+
+#[test]
+fn show_call_switches_off_what_runs_programs_and_ends_options_before_the_id() {
+    assert_eq!(
+        show_call("2d016fce").args,
+        [
+            "show",
+            "--format=raw",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-show-signature",
+            "--end-of-options",
+            "2d016fce",
+        ]
+    );
+}
+
+#[test]
+fn show_call_passes_the_id_as_one_argument_as_written() {
+    for id in ["HEAD", "HEAD~1", "main:notes.txt", "a b", "HEAD^{tree}"] {
+        let call = show_call(id);
+        assert_eq!(call.args.last().map(String::as_str), Some(id), "{id}");
+        assert_eq!(call.args[call.args.len() - 2], "--end-of-options", "{id}");
+    }
+}

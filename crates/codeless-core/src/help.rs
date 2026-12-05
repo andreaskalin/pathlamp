@@ -7,7 +7,7 @@
 //!
 //! Pure: it takes what the two commands returned and does no I/O.
 
-use codeless_text::sanitise;
+use codeless_text::sanitise_line;
 
 pub mod sheet;
 
@@ -263,11 +263,7 @@ fn fallback(context: &str) -> Option<&'static str> {
 /// ends with a backtick or a space is padded, as CommonMark strips one
 /// space from each end.
 fn code(text: &str) -> String {
-    let flat: String = text
-        .chars()
-        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
-        .collect();
-    let shown = sanitise(&flat);
+    let shown = sanitise_line(text);
     let longest = shown
         .split(|c| c != '`')
         .map(str::len)

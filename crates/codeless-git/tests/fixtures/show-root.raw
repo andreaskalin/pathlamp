@@ -1,0 +1,15 @@
+commit baa4ca09d74cec52794eab3c96dd2d158c981828
+tree b8aec9de5833d1454488f7d3616a6408879f522b
+author Alice <alice@example.com> 1700000000 +0000
+committer Alice <alice@example.com> 1700000000 +0000
+
+    Add notes
+
+diff --git a/notes.txt b/notes.txt
+new file mode 100644
+index 0000000..814f4a4
+--- /dev/null
++++ b/notes.txt
+@@ -0,0 +1,2 @@
++one
++two
