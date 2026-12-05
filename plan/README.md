@@ -72,7 +72,7 @@ Milestones per phase:
 | 1 | core 0, core 1, markdown 1, markdown 2, term 1, keys 1, tui 1 |
 | 2 | core 2, nav 1, nav 2, nav 3, keys 2, tui 2, tui 3 |
 | 3 | core 3, core 4, core 5, markdown 3, markdown 4, search 1, term 2, term 3, term 4, keys 3, tui 4, tui 5, tui 6, tui 8, tui 9, tui 11 |
-| 4 | markdown 5, nav 4, nav 5, search 2, search 3, term 5, tui 7, ext 1, ext 2, code 1, release 1, release 2, release 3 |
+| 4 | markdown 5, nav 4, nav 5, search 2, search 3, term 5, tui 7, tui 12, ext 1, ext 2, code 1, release 1, release 2, release 3 |
 | 5 | ext 3, ext 4, code 2, code 5, code 3, git 1, git 2 |
 | 6 | ext 5, code 4, web 1, web 2, tui 10 |
 
