@@ -194,37 +194,37 @@ codeless.
 
 ## Acceptance criteria
 
-- [ ] `codeless run git.show id=<fixture-commit> --wait` returns the
+- [x] `codeless run git.show id=<fixture-commit> --wait` returns the
       info of a `text` document `git:show:<id>`, current afterwards,
       whose `doc.text` is what `git show --format=raw --no-color` prints
       for that commit (the message and the diff included), sanitised;
       the same with a `~/.gitconfig` that sets `color.ui = always`,
       `core.pager`, `diff.external` and `log.showSignature = true` (a
       binary test, which sets the child's `HOME`; restated 2026-11-15).
-- [ ] The document is not a file: after `git.show`, no `doc.opened`
+- [x] The document is not a file: after `git.show`, no `doc.opened`
       was published for it, it is not among the visited files,
       `doc.reload`, the editor command and `user.open_with` on it are
       1003 `doc.not_a_file`, and a user command run on it gets no file
       (added 2026-11-15).
-- [ ] The result's `parents` lists the commit's parent id(s); for the
+- [x] The result's `parents` lists the commit's parent id(s); for the
       fixture repository's root commit it is empty; for a merge
       commit it has two.
-- [ ] `git.show id=<some-non-commit-string>` ends its job with error
+- [x] `git.show id=<some-non-commit-string>` ends its job with error
       code 1001 `git.unknown_commit`; `git.show id=--output=x` is
       refused at dispatch with -32602 `git.invalid_id` and no file
       named `x` appears; outside a repository the job ends 1004
       `git.unavailable`, reason `not_a_repository`, and with an empty
       `PATH` reason `missing` (a binary test; restated 2026-11-15).
-- [ ] Given a blame result's commit id for a line, `git.show` on that
+- [x] Given a blame result's commit id for a line, `git.show` on that
       id and then on the id it reports as parent both succeed,
       exercising the "open, then open the parent" chain through
       `codeless ctl ... --wait` against a headless session.
-- [ ] A fixture commit whose diff contains a raw ESC byte:
+- [x] A fixture commit whose diff contains a raw ESC byte:
       `codeless_layout::render_plain` of the session's document shows
       `^[` and `doc.text` returns the caret form, never the byte; the
       JSON of the result escapes it (restated 2026-11-15: `codeless
       render` opens files only).
-- [ ] `job.cancel` on a running `git.show` ends it `cancelled` and no
+- [x] `job.cancel` on a running `git.show` ends it `cancelled` and no
       document appears.
 
 ## As built (2026-12-05)
