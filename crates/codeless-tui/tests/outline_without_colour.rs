@@ -57,7 +57,7 @@ fn pane_names(viewer: &mut Viewer) -> Vec<String> {
             let name: String = row.chars().skip(1).collect();
             let name = name.trim();
             // The fold glyph of an entry with entries below it.
-            ["▾ ", "▸ "]
+            ["▼ ", "▶ "]
                 .iter()
                 .find_map(|glyph| name.strip_prefix(glyph))
                 .unwrap_or(name)
