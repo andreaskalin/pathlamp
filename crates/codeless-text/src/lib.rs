@@ -14,7 +14,7 @@ mod sanitise;
 mod store;
 mod width;
 
-pub use sanitise::{Piece, is_unsafe, pieces, sanitise, sanitise_line};
+pub use sanitise::{Piece, is_unsafe, is_unsafe_in_url, pieces, sanitise, sanitise_line};
 pub use store::{
     LineEnding, Pos, PosSpec, Range, RangeSpec, Replacement, TextError, TextStore,
     complete_prefix_len,

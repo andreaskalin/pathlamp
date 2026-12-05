@@ -53,3 +53,20 @@ everywhere.
 * **Files:** `crates/codeless-text/src/sanitise.rs`, the seven places
   above, tests.
 * **Before** tui 12's dir-entry-roles (both change `display_line`).
+
+## As built
+
+* `codeless-text`: `sanitise_line`, `is_unsafe` (control characters plus
+  what `sanitise` replaces) and `is_unsafe_in_url` (`is_unsafe` plus
+  LRM, RLM, ALM), exported from the crate root.
+* The seven places use them: `display_line` (name and error message),
+  search `flat`, help `code` and sheet `literal`, status `clean`
+  (status line and breadcrumbs bar), `external.rs` `vet` (with
+  `is_unsafe_in_url`, so a URL with a bidi mark is still refused and
+  shown with U+FFFD), and `wire::encode` (every `is_unsafe` character as
+  `\u`, a surrogate pair above the BMP). `codeless-tui` now depends on
+  `codeless-text`.
+* Left on purpose: the frozen oracle; the toc and history (pane-rows,
+  tui 12); and `codeless-tui/src/yank.rs` `forbidden`, which has its own
+  list (without tag characters) and was not among the seven: a finding
+  for the orchestrator.

@@ -76,15 +76,24 @@ pub fn sanitise(text: &str) -> Cow<'_, str> {
 /// `text` for one row: every control character (tab and newline
 /// included) becomes U+FFFD, and the rest is [`sanitise`]d.
 pub fn sanitise_line(text: &str) -> String {
-    let _ = text;
-    todo!("sanitise-line")
+    let flat: String = text
+        .chars()
+        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+        .collect();
+    sanitise(&flat).into_owned()
 }
 
 /// Whether `c` is a character [`sanitise_line`] replaces: what
 /// [`sanitise`] replaces, plus every control character.
 pub fn is_unsafe(c: char) -> bool {
-    let _ = c;
-    todo!("sanitise-line")
+    c.is_control() || replacement(c, None).is_some()
+}
+
+/// Whether `c` may not appear in a URL that is opened or copied:
+/// [`is_unsafe`], plus the bidi marks LRM, RLM and ALM, which pass on
+/// a row but are a spoofing sign in a URL.
+pub fn is_unsafe_in_url(c: char) -> bool {
+    is_unsafe(c) || matches!(c, '\u{200e}' | '\u{200f}' | '\u{61c}')
 }
 
 /// The sanitised form of `text` as pieces: maximal unchanged runs, and one

@@ -6,7 +6,7 @@
 //! Pure: it takes what `keys.effective`, the label table and
 //! `rpc.discover` gave, and does no I/O.
 
-use codeless_text::sanitise;
+use codeless_text::sanitise_line;
 
 use super::code;
 
@@ -239,12 +239,8 @@ fn literal(text: &str) -> String {
     if !text.contains("\\|") {
         return cell(&code(text));
     }
-    let flat: String = text
-        .chars()
-        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
-        .collect();
     let mut out = String::new();
-    for c in sanitise(&flat).chars() {
+    for c in sanitise_line(text).chars() {
         if c.is_ascii_punctuation() {
             out.push('\\');
         }
