@@ -73,6 +73,20 @@ pub fn sanitise(text: &str) -> Cow<'_, str> {
     }
 }
 
+/// `text` for one row: every control character (tab and newline
+/// included) becomes U+FFFD, and the rest is [`sanitise`]d.
+pub fn sanitise_line(text: &str) -> String {
+    let _ = text;
+    todo!("sanitise-line")
+}
+
+/// Whether `c` is a character [`sanitise_line`] replaces: what
+/// [`sanitise`] replaces, plus every control character.
+pub fn is_unsafe(c: char) -> bool {
+    let _ = c;
+    todo!("sanitise-line")
+}
+
 /// The sanitised form of `text` as pieces: maximal unchanged runs, and one
 /// piece per replaced character.
 pub fn pieces(text: &str) -> impl Iterator<Item = Piece<'_>> {
