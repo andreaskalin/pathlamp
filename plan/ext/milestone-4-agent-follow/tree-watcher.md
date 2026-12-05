@@ -161,26 +161,26 @@ Supersedes the 2026-10-28 section where the two differ.
 
 Corrected 2026-11-15.
 
-- [ ] `TreeWatcher::new` on a fixture tree with `a/`, `a/b/` and
+- [x] `TreeWatcher::new` on a fixture tree with `a/`, `a/b/` and
       `target/` (ignored by a `.gitignore`): once `is_scanning()` is
       false, `watched_directories()` counts the root, `a` and `a/b`
       but not `target`; a file written under `a/b/` is reported
       `created`, the same file rewritten `modified`, and deleted
       `removed`.
-- [ ] Never reported: a file under `target/`; a file matched by a
+- [x] Never reported: a file under `target/`; a file matched by a
       `.gitignore` pattern in a watched directory, when it is
       written, rewritten and removed; a hidden file; a directory.
-- [ ] `a/x/y/` created with `create_dir_all` and a file written into
+- [x] `a/x/y/` created with `create_dir_all` and a file written into
       it at once: the file is reported `created`, and a second file
       written there later is reported too.
-- [ ] Ten writes to one file within a window are one report,
+- [x] Ten writes to one file within a window are one report,
       `modified`; a file created and removed within one window is no
       report; a save by rename over a known file is `modified`.
-- [ ] Differential: in a fixture tree with a nested `.gitignore`, a
+- [x] Differential: in a fixture tree with a nested `.gitignore`, a
       negated pattern, an `.ignore` file and hidden files, the files
       whose write is reported are exactly those
       `walk(root, WalkOptions::default())` lists.
-- [ ] `new` on a path that is not a directory is an error. A
+- [x] `new` on a path that is not a directory is an error. A
       directory watch that fails during the walk leaves the watcher
       running and `unwatched()` gives the reason (a unit test with a
       watch that fails). The kqueue backend is refused with an error
