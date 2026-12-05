@@ -15,7 +15,9 @@ everywhere.
   `codeless-core/src/commands/search.rs` `flat`;
   `codeless-core/src/help/…` `code`), and three keep their own list of
   unsafe characters without the tag characters (`codeless-tui/src/
-  status.rs`, `external.rs`; `codeless-core/src/wire.rs` `encode`, which
+  status.rs` `clean`, which also cleans the breadcrumbs bar's file
+  name and heading (found again by tui 12's pane-rows: U+E0041 reaches
+  the bar raw), `external.rs`; `codeless-core/src/wire.rs` `encode`, which
   escapes C1 and bidi controls but not tags). The toc and history are
   pane-rows' (tui 12).
 * `codeless-text` gains `sanitise_line` (control characters to U+FFFD,
