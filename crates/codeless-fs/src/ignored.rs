@@ -3,6 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+use ignore::Match;
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
+
 /// The outermost directory below `root` that the ignore rules (the
 /// `.gitignore` and `.ignore` files from `root` down, and what hides
 /// dotfiles) leave out and `file` lies in. When the rules leave out
@@ -10,8 +13,53 @@ use std::path::{Path, PathBuf};
 /// `file` is in, unless this is `root`. `None` when a walk of `root`
 /// would list `file`, or when `file` is not under `root`.
 pub fn ignored_ancestor(root: &Path, file: &Path) -> Option<PathBuf> {
-    let _ = (root, file);
-    None
+    let relative = file.strip_prefix(root).ok()?;
+    let names: Vec<_> = relative.components().collect();
+    let (last, directories) = names.split_last()?;
+    // The rules in force at each level, outermost first.
+    let mut rules: Vec<Gitignore> = vec![rules_in(root, true)];
+    let mut at = root.to_path_buf();
+    for name in directories {
+        at.push(name);
+        if left_out(&rules, &at, true) {
+            return Some(at);
+        }
+        rules.push(rules_in(&at, false));
+    }
+    let own = at.join(last);
+    (left_out(&rules, &own, false) && at != root).then_some(at)
+}
+
+/// The rules of the ignore files in `dir`; those of the repository's
+/// `.git/info/exclude` too when `dir` is the root.
+fn rules_in(dir: &Path, root: bool) -> Gitignore {
+    let mut builder = GitignoreBuilder::new(dir);
+    if root {
+        builder.add(dir.join(".git").join("info").join("exclude"));
+    }
+    builder.add(dir.join(".gitignore"));
+    builder.add(dir.join(".ignore"));
+    builder.build().unwrap_or_else(|_| Gitignore::empty())
+}
+
+/// Whether a walk leaves `path` out: hidden, or matched by the nearest
+/// rule that says anything about it.
+fn left_out(rules: &[Gitignore], path: &Path, is_dir: bool) -> bool {
+    if path
+        .file_name()
+        .is_some_and(|name| name.as_encoded_bytes().starts_with(b"."))
+    {
+        return true;
+    }
+    rules
+        .iter()
+        .rev()
+        .find_map(|rules| match rules.matched(path, is_dir) {
+            Match::None => None,
+            Match::Ignore(_) => Some(true),
+            Match::Whitelist(_) => Some(false),
+        })
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
