@@ -1,0 +1,215 @@
+//! `TreeWatcher` on real trees in a temporary directory: one watcher per
+//! test and a few directories each (the machine's inotify limits are
+//! shared with other programs).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+
+use codeless_fs::{Change, ChangeKind, TreeWatcher};
+
+/// How long a test waits for a report or for the first walk to end.
+const WAIT: Duration = Duration::from_secs(10);
+
+struct Fixture {
+    root: PathBuf,
+    rx: Receiver<Vec<Change>>,
+    watcher: Option<TreeWatcher>,
+}
+
+impl Fixture {
+    /// A fresh tree, set up by `build` before the watch starts.
+    fn new(name: &str, build: impl FnOnce(&Path)) -> Fixture {
+        let root = fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!("codeless-fs-tree-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        build(&root);
+        let (tx, rx) = mpsc::channel();
+        let watcher = TreeWatcher::new(&root, move |changes| {
+            let _ = tx.send(changes);
+        })
+        .unwrap();
+        let fixture = Fixture {
+            root,
+            rx,
+            watcher: Some(watcher),
+        };
+        let began = Instant::now();
+        while fixture.watcher().is_scanning() {
+            assert!(began.elapsed() < WAIT, "the first walk did not end");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        fixture
+    }
+
+    fn watcher(&self) -> &TreeWatcher {
+        self.watcher.as_ref().unwrap()
+    }
+
+    fn path(&self, relative: &str) -> PathBuf {
+        self.root.join(relative)
+    }
+
+    fn write(&self, relative: &str, text: &str) -> PathBuf {
+        write(&self.root, relative, text);
+        self.path(relative)
+    }
+
+    /// The changes reported until one for `path` of `kind`, that one
+    /// included.
+    fn until(&self, path: &Path, kind: ChangeKind) -> Vec<Change> {
+        let mut seen = Vec::new();
+        let began = Instant::now();
+        loop {
+            let left = WAIT.checked_sub(began.elapsed()).unwrap_or_else(|| {
+                panic!(
+                    "no {kind:?} for {} within {WAIT:?}; seen {seen:?}",
+                    path.display()
+                )
+            });
+            let Ok(batch) = self.rx.recv_timeout(left) else {
+                continue;
+            };
+            let done = batch
+                .iter()
+                .any(|change| change.path == path && change.kind == kind);
+            seen.extend(batch);
+            if done {
+                return seen;
+            }
+        }
+    }
+
+    /// Writes a file the watcher must report and returns everything
+    /// reported until it is: whatever was done before it has been seen
+    /// by then.
+    fn sentinel(&self, name: &str) -> Vec<Change> {
+        let sentinel = self.write(name, "sentinel\n");
+        self.until(&sentinel, ChangeKind::Created)
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        drop(self.watcher.take());
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn write(root: &Path, relative: &str, text: &str) {
+    let path = root.join(relative);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+fn change(path: &Path, kind: ChangeKind) -> Change {
+    Change {
+        path: path.to_path_buf(),
+        kind,
+    }
+}
+
+fn about<'a>(changes: &'a [Change], path: &Path) -> Vec<&'a Change> {
+    changes.iter().filter(|change| change.path == path).collect()
+}
+
+#[test]
+fn the_tree_but_not_what_it_ignores_is_watched_and_a_file_is_created_modified_and_removed() {
+    let tree = Fixture::new("kinds", |root| {
+        write(root, ".gitignore", "target/\n");
+        fs::create_dir_all(root.join("a/b")).unwrap();
+        fs::create_dir_all(root.join("target")).unwrap();
+    });
+    assert_eq!(tree.watcher().watched_directories(), 3);
+    assert_eq!(tree.watcher().unwatched(), None);
+
+    let file = tree.write("a/b/new.md", "one\n");
+    let seen = tree.until(&file, ChangeKind::Created);
+    assert_eq!(about(&seen, &file), [&change(&file, ChangeKind::Created)]);
+
+    tree.write("a/b/new.md", "two\n");
+    tree.until(&file, ChangeKind::Modified);
+
+    fs::remove_file(&file).unwrap();
+    tree.until(&file, ChangeKind::Removed);
+}
+
+#[test]
+fn ignored_hidden_files_and_directories_are_never_reported() {
+    let tree = Fixture::new("never", |root| {
+        write(root, ".gitignore", "target/\n*.tmp.md\n");
+        fs::create_dir_all(root.join("a")).unwrap();
+        fs::create_dir_all(root.join("target")).unwrap();
+    });
+    assert_eq!(tree.watcher().watched_directories(), 2);
+
+    tree.write("target/out.md", "built\n");
+    let ignored = tree.write("a/draft.tmp.md", "one\n");
+    tree.write("a/draft.tmp.md", "two\n");
+    fs::remove_file(&ignored).unwrap();
+    tree.write(".hidden.md", "secret\n");
+    tree.write("a/.hidden.md", "secret\n");
+    fs::create_dir(tree.path("a/sub")).unwrap();
+
+    let seen = tree.sentinel("a/sentinel.md");
+    assert_eq!(
+        seen,
+        [change(&tree.path("a/sentinel.md"), ChangeKind::Created)]
+    );
+}
+
+#[test]
+fn a_directory_made_with_its_parents_and_written_into_at_once_is_watched() {
+    let tree = Fixture::new("mkdir", |root| {
+        fs::create_dir_all(root.join("a")).unwrap();
+    });
+
+    fs::create_dir_all(tree.path("a/x/y")).unwrap();
+    let first = tree.write("a/x/y/first.md", "one\n");
+    tree.until(&first, ChangeKind::Created);
+
+    let second = tree.write("a/x/y/second.md", "two\n");
+    tree.until(&second, ChangeKind::Created);
+    assert_eq!(tree.watcher().watched_directories(), 4);
+}
+
+#[test]
+fn ten_writes_within_a_window_are_one_report_modified() {
+    let tree = Fixture::new("ten", |root| {
+        write(root, "busy.md", "0\n");
+    });
+    let file = tree.path("busy.md");
+
+    for n in 1..=10 {
+        tree.write("busy.md", &format!("{n}\n"));
+    }
+    let seen = tree.sentinel("sentinel.md");
+    assert_eq!(about(&seen, &file), [&change(&file, ChangeKind::Modified)]);
+}
+
+#[test]
+fn a_file_created_and_removed_within_a_window_is_not_reported() {
+    let tree = Fixture::new("fleeting", |_| {});
+
+    let fleeting = tree.write("fleeting.md", "here\n");
+    fs::remove_file(&fleeting).unwrap();
+    let seen = tree.sentinel("sentinel.md");
+    assert_eq!(about(&seen, &fleeting), Vec::<&Change>::new());
+}
+
+#[test]
+fn a_save_by_rename_over_a_known_file_is_modified() {
+    let tree = Fixture::new("rename", |root| {
+        write(root, "saved.md", "old\n");
+    });
+    let file = tree.path("saved.md");
+
+    let temporary = tree.write("saved.md.new", "new\n");
+    fs::rename(&temporary, &file).unwrap();
+    let seen = tree.sentinel("sentinel.md");
+    assert_eq!(about(&seen, &file), [&change(&file, ChangeKind::Modified)]);
+    assert_eq!(about(&seen, &temporary), Vec::<&Change>::new());
+}
