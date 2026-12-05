@@ -559,7 +559,6 @@ fn the_sheet_has_a_row_for_every_command_string_in_effect_with_its_label() {
     );
     shown.sort();
     assert_eq!(shown, labels, "one row each, nothing cut");
-    assert!(!text(&mut session).contains(codeless_core::help::sheet::MORE_BELOW));
 }
 
 #[test]
@@ -694,52 +693,32 @@ fn opened_for_the_toc_its_own_keys_come_first_and_the_line_names_it() {
 }
 
 #[test]
-fn a_sheet_over_the_budget_shows_whole_groups_says_so_and_keeps_user_bindings() {
+fn a_sheet_of_many_entries_still_lists_every_group_and_says_nothing_is_below() {
     let mut session = Session::new();
-    bind(&mut session, "document", "z", "term.suspend");
-    // Rows of the toc's own, enough to run the sheet over its budget.
-    for (keys, command) in [
-        ("y a", "doc.info"),
-        ("y b", "doc.text"),
-        ("y c", "doc.blocks"),
-    ] {
-        bind(&mut session, "toc", keys, command);
-    }
-    call(&mut session, "help.open", json!({"context": "toc"}));
+    // The vi marks keys, bound as the user's own: two labelled entries
+    // more take the vi sheet to 55, past the old budget of 53.
+    bind(&mut session, "document", "m <char>", "mark.set name={char}");
+    bind(
+        &mut session,
+        "document",
+        "' <char>",
+        "mark.jump name={char}",
+    );
+    call(&mut session, "help.open", json!({}));
     let sheet = sheet(&mut session);
     let entries = sheet.iter().filter(|(key, _)| !key.is_empty()).count();
-    assert!(
-        entries <= codeless_core::help::sheet::BUDGET + 1,
-        "{entries}"
-    );
-    assert_eq!(
-        titles(&sheet),
-        [
-            "toc keys",
-            "Move",
-            "Search",
-            "Links & history",
-            "Panes",
-            "Select",
-            "View",
-            "Session"
-        ],
-        "the session group does not fit whole: only the user's row of it"
-    );
-    let session_rows: Vec<&(String, String)> = sheet
+    assert!(entries > 53, "{entries}");
+    let titles = titles(&sheet);
+    assert!(titles.contains(&"Session"), "{titles:?}");
+    let session_rows: Vec<&str> = sheet
         .iter()
         .skip_while(|(_, title)| title != "Session")
         .skip(1)
+        .map(|(_, text)| text.as_str())
         .collect();
-    assert_eq!(session_rows, [&("z".to_owned(), "suspend".to_owned())]);
+    assert!(session_rows.contains(&"quit"), "{session_rows:?}");
     let text = text(&mut session);
-    let more = codeless_core::help::sheet::MORE_BELOW;
-    let at = text.find(more).expect("the sheet says it was cut");
-    assert!(at < text.find("# All keys").unwrap());
-    assert!(
-        line_of(&text, "session.close").contains("`q`"),
-        "in the reference"
-    );
+    assert!(!text.contains("More keys are in the reference"));
 }
 
 #[test]
