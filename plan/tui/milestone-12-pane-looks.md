@@ -44,7 +44,7 @@ are clearly arrows, and each level has its heading colour.
 
 ## Stories
 
-* [ ] [One way to draw a pane's rows](milestone-12-pane-looks/pane-rows.md) — 3 pts
+* [x] [One way to draw a pane's rows](milestone-12-pane-looks/pane-rows.md) — 3 pts
 * [ ] [The toc's arrows and colours](milestone-12-pane-looks/toc-look.md) — 2 pts
 * [ ] [A directory entry says what it is](milestone-12-pane-looks/dir-entry-roles.md) — 5 pts
 * [ ] [Colours for folders, files and hidden entries](milestone-12-pane-looks/dir-classes.md) — 3 pts
