@@ -30,12 +30,12 @@ so that I type only the pattern, and the common search stays as it is.
 
 ## Acceptance criteria
 
-- [ ] `prompt.open kind=project path=untracked ignore=false`, then a
+- [x] `prompt.open kind=project path=untracked ignore=false`, then a
       typed pattern and `prompt.accept`, starts `search.tree` with those
       options (command test on the virtual client); without options, the
       search is as today.
-- [ ] Options on another `kind` are refused with 1002.
-- [ ] A key bound to it in `[keys.document]` works (one binding test).
+- [x] Options on another `kind` are refused with 1002.
+- [x] A key bound to it in `[keys.document]` works (one binding test).
 
 ## Execution notes
 

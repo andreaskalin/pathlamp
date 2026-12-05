@@ -95,7 +95,7 @@ backlog items):
 * [x] [The tests' homes do not pile up](milestone-2-packaging/test-homes-removed.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [clippy for Windows passes](milestone-2-packaging/windows-clippy-drop.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [A project search covers the ignored folder I am reading in](milestone-2-packaging/search-reading-place.md) — 2 pts (Andreas, 2026-11-15)
-* [ ] [A key that opens the project search with its scope set](milestone-2-packaging/project-prompt-presets.md) — 2 pts (Andreas, 2026-11-15)
+* [x] [A key that opens the project search with its scope set](milestone-2-packaging/project-prompt-presets.md) — 3 pts (2 before `fs.root`, 2026-12-05) (Andreas, 2026-11-15)
 * [x] [The key sheet shows every group](milestone-2-packaging/help-sheet-whole.md) — 1 pt (found 2026-12-05 by mark-keys; P88)
 * [x] [Marks have keys in the vi and emacs profiles](milestone-2-packaging/mark-keys.md) — 1 pt (Andreas, 2026-12-05; P87)
 * [ ] [A key with a backtick reads right in the key reference](milestone-2-packaging/keys-doc-backtick.md) — 1 pt (found 2026-12-05 by mark-keys)
@@ -131,4 +131,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 116 pts (113 before the two stress flakes; 112 before yank-tag-characters; 111 before hostile-home-finish-flaky; 109 before tree-watch-window-flaky; 97 before the refactoring review's six; 96 before keys-doc-backtick; 95 before help-sheet-whole; 94 before mark-keys; 92 before project-prompt-presets; 90 before search-reading-place; 89 before tree search streams; 87 before the two cleanups of 2026-11-15; 86 before hidden-tag-characters; 85 before docs-test-busy; 80 before the 2026-11-15 review stories; 77 before window-property-flaky; 72 before wrap-long-lines; 69 before windows-opener; 61 before the release-builds split of 2026-11-01; 65 before tree-sitter-segfault and reload-window-flaky)
+Total: 117 pts (116 before project-prompt-presets grew; 113 before the two stress flakes; 112 before yank-tag-characters; 111 before hostile-home-finish-flaky; 109 before tree-watch-window-flaky; 97 before the refactoring review's six; 96 before keys-doc-backtick; 95 before help-sheet-whole; 94 before mark-keys; 92 before project-prompt-presets; 90 before search-reading-place; 89 before tree search streams; 87 before the two cleanups of 2026-11-15; 86 before hidden-tag-characters; 85 before docs-test-busy; 80 before the 2026-11-15 review stories; 77 before window-property-flaky; 72 before wrap-long-lines; 69 before windows-opener; 61 before the release-builds split of 2026-11-01; 65 before tree-sitter-segfault and reload-window-flaky)
