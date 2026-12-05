@@ -41,3 +41,15 @@ so that their look, clipping and sanitising cannot drift apart.
 * **Files:** `crates/codeless-tui/src/pane_rows.rs` (new), `toc.rs`,
   `history.rs`, `lib.rs`, their tests.
 * **Depends on:** nothing open.
+
+## As built
+
+* `pane_rows::draw` blanks the room of each row in the plain (or
+  cursor-overlaid) style, then writes the marker, the indent, the fold
+  glyph and each run, sanitised with `codeless_text::sanitise`, clipped
+  with `Buffer::set_stringn` so a wide character is never cut by the
+  divider. The cursor overlay is applied to every run's own style.
+* `toc::draw` and `history::draw` build `Row`s and call it; history
+  has `Look::folds` false and `*` as its marker. `codeless-text` is a
+  new normal dependency of `codeless-tui` (the architecture table
+  allows it).
