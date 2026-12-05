@@ -644,7 +644,7 @@ fn three_columns_of_the_vi_document_keys_are_twenty_three_lines() {
     // Header, divider and 21 rows: the 53 entries and 7 group titles
     // of the vi document keys in three columns. That is more than the
     // 22 document rows of an 80x24 screen hold under the title line and
-    // a blank row; P56 and P74 allow it.
+    // a blank row; the sheet has no budget (P88).
     let mut session = Session::new();
     call(&mut session, "help.open", json!({"columns": 3}));
     let lines = text(&mut session);

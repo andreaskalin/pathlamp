@@ -1102,8 +1102,10 @@ fn f1_from_the_cursor_mode_shows_the_modes_keys_first_and_leaves_the_mode() {
     let rows = rows(&mut view);
     assert!(rows[0].starts_with("Keys: cursor, vi · "), "{}", rows[0]);
     assert!(rows[2].contains("cursor keys"), "{}", rows[2]);
-    let own: Vec<Vec<&str>> = rows[4..]
+    let own: Vec<Vec<&str>> = rows
         .iter()
+        .skip_while(|row| !row.starts_with('─'))
+        .skip(1)
         .map(|row| row.split('│').take(2).map(str::trim).collect())
         .filter(|cells: &Vec<&str>| !cells[0].is_empty())
         .take(4)

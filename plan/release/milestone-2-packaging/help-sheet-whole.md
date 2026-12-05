@@ -41,3 +41,23 @@ so that no key is missing from it because the sheet grew.
   `commands/help.rs`, their tests, `crates/codeless/tests/run.rs`,
   `docs/configuration.md`, `docs/commands.md` (generated).
 * **Blocks:** mark-keys, which merges `main` after this.
+
+## As built
+
+* `BUDGET`, `MORE_BELOW`, `Sheet::cut`, the retain-user-rows loop in
+  `sheet()` and, with them, `Row::user` (it only said "never cut") are
+  gone from `crates/codeless-core/src/help/sheet.rs`; `table` no longer
+  writes a line under the table.
+* `commands/help.rs` and `docs/configuration.md` say the sheet shows
+  every group and a long sheet scrolls; `docs/commands.md` regenerated.
+* Tests: the budget tests of `tests/help_sheet.rs` and `tests/help.rs`
+  were replaced by `a_sheet_of_more_than_fifty_three_entries_...`,
+  `a_sheet_of_a_hundred_entries_...`,
+  `the_keys_of_the_context_are_first_and_a_long_sheet_...` (pure) and
+  `a_sheet_of_many_entries_still_lists_every_group_...` (`help.open`
+  with `m <char>` and `' <char>` bound in the user layer: 55 entries,
+  Session present).
+* Left as it is: `53 + 7` in `crates/codeless/tests/run.rs` is still
+  the vi profile's real count (it is not a budget); mark-keys changes
+  it when it adds the marks keys. Old-text negative assertions ("More
+  keys are in the reference") remain in the new tests.

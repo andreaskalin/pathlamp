@@ -1,10 +1,9 @@
 //! The key sheet of the help, as a pure function of the bindings in
 //! effect (`docs/decisions.md`, P43): grouping, the first key, the
-//! columns, the budget and what a table cell shows.
+//! columns and what a table cell shows.
 
 use codeless_core::help::sheet::{
-    BUDGET, Block, Bound, Labelled, MORE_BELOW, OTHER, Row, Sheet, Text, keys_of, profiles, sheet,
-    table, title_line,
+    Block, Bound, Labelled, OTHER, Row, Sheet, Text, keys_of, profiles, sheet, table, title_line,
 };
 use codeless_model::{Block as DocBlock, BlockKind, Span, SpanKind};
 use codeless_text::TextStore;
@@ -112,7 +111,6 @@ fn a_command_string_has_one_row_under_its_group_in_the_order_of_the_tables() {
         ],
         "no row for an alias, no block for a group without an entry"
     );
-    assert!(!sheet.cut);
     assert!(matches!(sheet.blocks[0].rows[0].text, Text::Label(_)));
 }
 
@@ -176,20 +174,6 @@ fn every_key_of_a_command_is_ranked_by_the_same_rule() {
         "the context's own keys before the ones it falls through to"
     );
     assert_eq!(keys_of("help", &bound, "nothing"), Vec::<String>::new());
-}
-
-#[test]
-fn a_row_of_a_user_binding_says_so() {
-    let bound = [
-        bound("j", "scroll down", "profile:vi"),
-        bound("z", "scroll down", "user"),
-        bound("k", "scroll up", "profile:vi"),
-    ];
-    let rows = &sheet("document", &bound, &groups()).blocks[0].rows;
-    assert_eq!(
-        rows.iter().map(|r| r.user).collect::<Vec<_>>(),
-        [true, false]
-    );
 }
 
 #[test]
@@ -373,7 +357,6 @@ fn rows(title: &str, keys: &[&str]) -> Block {
             .map(|key| Row {
                 key: (*key).into(),
                 text: Text::Label(format!("does {key}")),
-                user: false,
                 context: "document".into(),
                 command: format!("do {key}"),
             })
@@ -388,7 +371,6 @@ fn three_blocks() -> Sheet {
             rows("Search", &["/"]),
             rows("Panes", &["t", "w"]),
         ],
-        cut: false,
     }
 }
 
@@ -445,7 +427,6 @@ fn the_columns_are_as_low_as_whole_blocks_allow() {
             rows("D", &["9"]),
             rows("E", &["10", "11"]),
         ],
-        cut: false,
     };
     // 16 cells in 3 columns: 6, 5 and 5.
     assert_eq!(table(&sheet, 3, &|_| None).lines().count(), 6 + 1);
@@ -513,18 +494,6 @@ fn every_number_of_columns_holds_the_same_entries_in_the_same_order() {
         let pairs = markdown.lines().next().unwrap().matches('|').count() / 2;
         assert!((2..=columns).contains(&pairs), "{columns} columns: {pairs}");
     }
-}
-
-#[test]
-fn a_cut_sheet_says_under_the_table_that_the_rest_is_below() {
-    let mut sheet = three_blocks();
-    assert!(!table(&sheet, 2, &|_| None).contains(MORE_BELOW));
-    sheet.cut = true;
-    let markdown = table(&sheet, 2, &|_| None);
-    assert!(
-        markdown.ends_with(&format!("| | | `w` | does w |\n\n{MORE_BELOW}\n")),
-        "{markdown}"
-    );
 }
 
 #[test]
