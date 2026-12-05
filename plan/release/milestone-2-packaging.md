@@ -93,7 +93,7 @@ backlog items):
 * [x] [clippy for Windows passes](milestone-2-packaging/windows-clippy-drop.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [A project search covers the ignored folder I am reading in](milestone-2-packaging/search-reading-place.md) — 2 pts (Andreas, 2026-11-15)
 * [ ] [A key that opens the project search with its scope set](milestone-2-packaging/project-prompt-presets.md) — 2 pts (Andreas, 2026-11-15)
-* [ ] [The key sheet shows every group](milestone-2-packaging/help-sheet-whole.md) — 1 pt (found 2026-12-05 by mark-keys; P88)
+* [x] [The key sheet shows every group](milestone-2-packaging/help-sheet-whole.md) — 1 pt (found 2026-12-05 by mark-keys; P88)
 * [ ] [Marks have keys in the vi and emacs profiles](milestone-2-packaging/mark-keys.md) — 1 pt (Andreas, 2026-12-05; P87)
 * [ ] [A key with a backtick reads right in the key reference](milestone-2-packaging/keys-doc-backtick.md) — 1 pt (found 2026-12-05 by mark-keys)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)

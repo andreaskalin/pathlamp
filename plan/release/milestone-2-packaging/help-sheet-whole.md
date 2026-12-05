@@ -28,12 +28,12 @@ so that no key is missing from it because the sheet grew.
 
 ## Acceptance criteria
 
-- [ ] A sheet with more than 53 entries (and one with 100) keeps every
+- [x] A sheet with more than 53 entries (and one with 100) keeps every
       block with all its rows, in order; no line says more keys are
       below.
-- [ ] `help.open` in the vi profile, with the marks keys of mark-keys
+- [x] `help.open` in the vi profile, with the marks keys of mark-keys
       bound in the test's own configuration, still lists Session.
-- [ ] No code, constant or text refers to the budget any more.
+- [x] No code, constant or text refers to the budget any more.
 
 ## Execution notes
 
