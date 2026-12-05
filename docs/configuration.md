@@ -115,8 +115,8 @@ without a modifier where there is one, the profile's before the base
 layer's. A key you bound to a command without a label is under `Other`.
 The sheet stands in as many columns as the width allows, one per 26
 columns and at most four, and is laid out again when the terminal is
-resized. With more than 53 entries it shows whole groups up to that and
-says that the rest is below; your own bindings are never left out. Each
+resized. The sheet shows every group, however many entries there are; one
+longer than the screen scrolls like any document. Each
 key on the sheet is a link: click it, or press `f` and its hint, to jump
 to its entry in the reference; `q` returns to the sheet.
 
