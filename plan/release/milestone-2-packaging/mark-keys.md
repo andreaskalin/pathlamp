@@ -35,11 +35,11 @@ so that I do not have to type `mark.set name=a` at the `:` prompt.
 
 ## Acceptance criteria
 
-- [ ] In the vi profile, `keys.feed` of `m a`, a move, then `' a`
+- [x] In the vi profile, `keys.feed` of `m a`, a move, then `' a`
       returns the cursor to the marked place, and so does `` ` a ``.
-- [ ] In the emacs profile, `m a` / `' a` do the same, and so do
+- [x] In the emacs profile, `m a` / `' a` do the same, and so do
       `ctrl-x r space a` / `ctrl-x r j a`.
-- [ ] The keymap lint passes (no new conflicts, every command still
+- [x] The keymap lint passes (no new conflicts, every command still
       reachable unmodified), and the user guide's key tables match
       `keys.effective`.
 
