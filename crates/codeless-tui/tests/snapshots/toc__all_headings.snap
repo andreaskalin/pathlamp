@@ -3,10 +3,10 @@ source: crates/codeless-tui/tests/toc.rs
 expression: pane_text(&mut view)
 ---
 toc
->▾ One
-   ▾ Two
+>▼ One
+   ▼ Two
        Three
        Three B
      Four
- ▾ Five
+ ▼ Five
          Six

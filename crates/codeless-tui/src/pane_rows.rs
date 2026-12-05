@@ -53,6 +53,9 @@ pub(crate) struct Look {
     pub(crate) plain: ThemeStyle,
     /// The cursor row's overlay (`cursor.line`).
     pub(crate) overlay: ThemeStyle,
+    /// Whether a text cut at the pane's edge ends in an ellipsis (`…`,
+    /// `...` in the Ascii tier), so that the cut can be seen.
+    pub(crate) ellipsis: bool,
 }
 
 /// Draws `list` into the body of a pane `width` columns wide (the last
@@ -165,6 +168,7 @@ mod tests {
             folds,
             plain: plain(),
             overlay: overlay(),
+            ellipsis: false,
         }
     }
 
@@ -257,7 +261,7 @@ mod tests {
             row(' ', 0, Fold::None, "leaf"),
         ];
         for (glyphs, open, closed) in [
-            (Glyphs::Unicode, "▾ ", "▸ "),
+            (Glyphs::Unicode, "▼ ", "▶ "),
             (Glyphs::Basic, "- ", "+ "),
             (Glyphs::Ascii, "- ", "+ "),
         ] {
@@ -305,9 +309,49 @@ mod tests {
             row(' ', 0, Fold::None, "abc界界"),
         ];
         let buffer = drawn(8, HEIGHT, &list, &look(Glyphs::Unicode, true));
-        assert_eq!(room(&buffer, 1, 8), " ▾ abcd");
+        assert_eq!(room(&buffer, 1, 8), " ▼ abcd");
         assert_eq!(room(&buffer, 2, 8), "   abc ");
         assert_untouched_outside(&buffer, 8, &[1, 2]);
+    }
+
+    #[test]
+    fn a_text_cut_at_the_edge_ends_in_an_ellipsis_when_the_look_has_one() {
+        let list = [
+            row(' ', 0, Fold::Open, "abcdefghij"),
+            row(' ', 0, Fold::None, "abcde"),
+            row(' ', 0, Fold::None, "abcdef"),
+        ];
+        for (glyphs, cut) in [
+            (Glyphs::Unicode, " ▼ abc…"),
+            (Glyphs::Basic, " - abc…"),
+            (Glyphs::Ascii, " - a..."),
+        ] {
+            let look = Look {
+                ellipsis: true,
+                ..look(glyphs, true)
+            };
+            let buffer = drawn(8, HEIGHT, &list, &look);
+            assert_eq!(room(&buffer, 1, 8), cut, "{glyphs:?}");
+            assert_eq!(room(&buffer, 2, 8), "   abcde", "{glyphs:?}: fits");
+            assert_untouched_outside(&buffer, 8, &[1, 2, 3]);
+        }
+        let buffer = drawn(8, HEIGHT, &list, &look(Glyphs::Unicode, true));
+        assert_eq!(
+            room(&buffer, 1, 8),
+            " ▼ abcd",
+            "no ellipsis without the look"
+        );
+    }
+
+    #[test]
+    fn a_wide_character_cut_at_the_edge_is_replaced_by_the_ellipsis_whole() {
+        let list = [row(' ', 0, Fold::None, "abc界界")];
+        let look = Look {
+            ellipsis: true,
+            ..look(Glyphs::Unicode, true)
+        };
+        let buffer = drawn(8, HEIGHT, &list, &look);
+        assert_eq!(room(&buffer, 1, 8), "   abc…");
     }
 
     #[test]
@@ -350,7 +394,7 @@ mod tests {
             on: false,
         }];
         let buffer = drawn(12, HEIGHT, &list, &look(Glyphs::Unicode, true));
-        assert_eq!(room(&buffer, 1, 12), "   ▾ abcd  ");
+        assert_eq!(room(&buffer, 1, 12), "   ▼ abcd  ");
         let styles: Vec<ThemeStyle> = (X..X + 11).map(|x| theme_style(&buffer[(x, 1)])).collect();
         let expected: Vec<ThemeStyle> = [plain(); 5]
             .into_iter()
@@ -380,8 +424,8 @@ mod tests {
             ..on.clone()
         };
         let buffer = drawn(12, HEIGHT, &[off, on], &look(Glyphs::Unicode, true));
-        assert_eq!(room(&buffer, 1, 12), "   ▸ abcd  ");
-        assert_eq!(room(&buffer, 2, 12), ">  ▸ abcd  ");
+        assert_eq!(room(&buffer, 1, 12), "   ▶ abcd  ");
+        assert_eq!(room(&buffer, 2, 12), ">  ▶ abcd  ");
         let styles = |y: u16| -> Vec<ThemeStyle> {
             (X..X + 11).map(|x| theme_style(&buffer[(x, y)])).collect()
         };

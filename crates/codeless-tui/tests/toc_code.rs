@@ -77,7 +77,7 @@ fn names(rows: &[String]) -> Vec<String> {
         .map(|row| {
             let name: String = row.chars().skip(1).collect();
             let name = name.trim();
-            ["▾ ", "▸ "]
+            ["▼ ", "▶ "]
                 .iter()
                 .find_map(|glyph| name.strip_prefix(glyph))
                 .unwrap_or(name)
@@ -294,7 +294,7 @@ fn a_markdown_document_after_a_source_one_lists_its_headings() {
     std::fs::write(&other, "# One\n\ntext\n\n## Two\n").unwrap();
     viewer.ok("doc.open", json!({"path": other.to_str().unwrap()}));
     assert_eq!(names(&rows(&mut viewer)), ["One", "Two"]);
-    assert!(rows(&mut viewer)[0].contains("▾ One"));
+    assert!(rows(&mut viewer)[0].contains("▼ One"));
 }
 
 #[test]
@@ -356,7 +356,7 @@ fn placed(row: &str) -> (usize, String) {
     let rest: String = row.chars().skip(1).collect();
     let text = rest.trim_start_matches(' ');
     let indent = rest.chars().count() - text.chars().count();
-    match text.strip_prefix("▾ ").or_else(|| text.strip_prefix("▸ ")) {
+    match text.strip_prefix("▼ ").or_else(|| text.strip_prefix("▶ ")) {
         Some(name) => (indent + 2, name.to_owned()),
         None => (indent, text.to_owned()),
     }
@@ -403,7 +403,7 @@ fn the_methods_of_a_python_class_are_indented_under_it_and_fold_with_it() {
         ["Reader", "Writer", "__init__", "write", "close", "main"]
     );
     assert!(
-        rows(&mut viewer)[0].contains("▸ Reader"),
+        rows(&mut viewer)[0].contains("▶ Reader"),
         "{:?}",
         rows(&mut viewer)
     );
