@@ -162,5 +162,12 @@ Design stances:
   words and the document loses no key.
   Demo: `v`, `w`, `v`, `e` `e` `e`, `y` copies three words; `w` is
   "next pane" again.
+* [ ] **Milestone 12 — Pane looks** ([milestone-12-pane-looks.md](milestone-12-pane-looks.md)) — 27 pts
+  Phase 4, from Andreas's comparison with markless (2026-12-05, P89):
+  the directory pane as a quiet tree like the toc, one shared row
+  drawer, the toc's arrows and heading colours, long names cut in the
+  middle or wrapped with `W`.
+  Demo: the directory pane on `crates/` reads as a tree, not a page of
+  links; the toc's arrows are visible and coloured by level.
 
-Total: 213 pts across 11 milestones.
+Total: 240 pts across 12 milestones.

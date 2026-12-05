@@ -22,6 +22,9 @@ two and a half hours of rate-limited waiting
 ⚠️ Andreas: publishing to the AUR and a Homebrew tap needs his
 accounts.
 
+Review findings and other working notes are in
+[notes](milestone-2-packaging/notes.md).
+
 ## Design notes (apply to all stories)
 
 * `cargo-dist` builds the release artifacts; `cargo-zigbuild` handles
@@ -91,8 +94,17 @@ backlog items):
 * [x] [Text a reader cannot see is shown](milestone-2-packaging/hidden-tag-characters.md) — 1 pt (found 2026-11-15, ext 3 re-check; P86)
 * [x] [The tests' homes do not pile up](milestone-2-packaging/test-homes-removed.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [clippy for Windows passes](milestone-2-packaging/windows-clippy-drop.md) — 1 pt (cleanup, 2026-11-15)
-* [ ] [A project search covers the ignored folder I am reading in](milestone-2-packaging/search-reading-place.md) — 2 pts (Andreas, 2026-11-15)
+* [x] [A project search covers the ignored folder I am reading in](milestone-2-packaging/search-reading-place.md) — 2 pts (Andreas, 2026-11-15)
 * [ ] [A key that opens the project search with its scope set](milestone-2-packaging/project-prompt-presets.md) — 2 pts (Andreas, 2026-11-15)
+* [x] [The key sheet shows every group](milestone-2-packaging/help-sheet-whole.md) — 1 pt (found 2026-12-05 by mark-keys; P88)
+* [ ] [Marks have keys in the vi and emacs profiles](milestone-2-packaging/mark-keys.md) — 1 pt (Andreas, 2026-12-05; P87)
+* [ ] [A key with a backtick reads right in the key reference](milestone-2-packaging/keys-doc-backtick.md) — 1 pt (found 2026-12-05 by mark-keys)
+* [ ] [A key runs the same after-steps as a command](milestone-2-packaging/key-turn-settle.md) — 2 pts (refactoring review, 2026-12-05)
+* [ ] [A table's borders measured as the rest of the line](milestone-2-packaging/table-ambiguous-width.md) — 1 pt (refactoring review, 2026-12-05)
+* [ ] [A large paste does not stall the viewer](milestone-2-packaging/paste-scan-linear.md) — 2 pts (refactoring review, 2026-12-05)
+* [ ] [One rule for text shown on one row](milestone-2-packaging/sanitise-line.md) — 3 pts (refactoring review, 2026-12-05)
+* [ ] [One way to find a program on PATH](milestone-2-packaging/platform-which.md) — 2 pts (cleanup, refactoring review, 2026-12-05)
+* [ ] [Small duplicates, second round](milestone-2-packaging/small-duplicates-2.md) — 2 pts (cleanup, refactoring review, 2026-12-05)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)
 
 Packaging (the rename first, before anything is published; ⚠️ the
@@ -114,4 +126,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 94 pts (92 before project-prompt-presets; 90 before search-reading-place; 89 before tree search streams; 87 before the two cleanups of 2026-11-15; 86 before hidden-tag-characters; 85 before docs-test-busy; 80 before the 2026-11-15 review stories; 77 before window-property-flaky; 72 before wrap-long-lines; 69 before windows-opener; 61 before the release-builds split of 2026-11-01; 65 before tree-sitter-segfault and reload-window-flaky)
+Total: 109 pts (97 before the refactoring review's six; 96 before keys-doc-backtick; 95 before help-sheet-whole; 94 before mark-keys; 92 before project-prompt-presets; 90 before search-reading-place; 89 before tree search streams; 87 before the two cleanups of 2026-11-15; 86 before hidden-tag-characters; 85 before docs-test-busy; 80 before the 2026-11-15 review stories; 77 before window-property-flaky; 72 before wrap-long-lines; 69 before windows-opener; 61 before the release-builds split of 2026-11-01; 65 before tree-sitter-segfault and reload-window-flaky)

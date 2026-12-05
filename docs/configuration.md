@@ -115,8 +115,8 @@ without a modifier where there is one, the profile's before the base
 layer's. A key you bound to a command without a label is under `Other`.
 The sheet stands in as many columns as the width allows, one per 26
 columns and at most four, and is laid out again when the terminal is
-resized. With more than 53 entries it shows whole groups up to that and
-says that the rest is below; your own bindings are never left out. Each
+resized. The sheet shows every group, however many entries there are; one
+longer than the screen scrolls like any document. Each
 key on the sheet is a link: click it, or press `f` and its hint, to jump
 to its entry in the reference; `q` returns to the sheet.
 
@@ -1626,6 +1626,157 @@ On Linux and macOS no file is refused for its type.
 
 A declaration `[commands.open_with]` replaces the command altogether
 ([User commands](#user-commands)).
+
+## Following an agent
+
+An agent that edits files while you read can tell codeless where it
+edited, so that the viewer follows it. The recipe below is for Claude
+Code: a hook that runs after each file edit and calls `nav.goto`, an
+ordinary command, through `codeless ctl`. It needs no file watching and
+nothing else of codeless: the jump lands on the edited line.
+
+The script is `scripts/recipes/follow-claude-code.sh` in the
+repository. It is POSIX `sh` and needs [`jq`](https://jqlang.org/),
+which most systems have a package for. Copy it somewhere on your
+machine (this page shows it in full) and make it executable.
+
+```sh
+#!/bin/sh
+# Claude Code PostToolUse hook: after an Edit or Write, tell the running
+# codeless session to go to the edited file and line.
+#
+# Reads the hook's JSON payload on standard input and runs
+#   codeless ctl nav.goto --json '{"path": FILE, "line": LINE}'
+# Needs `jq`. The payload is untrusted text, so nothing from it is ever
+# a shell word that is split, a glob, an option or a KEY=VALUE: values
+# are read into variables, quoted at every use, and reach codeless as
+# one JSON object built by jq.
+#
+# The hook never blocks the agent: whatever goes wrong (no jq, no
+# codeless, no session, a payload without a file, a file codeless
+# will not open) the exit status is 0.
+set -eu
+
+command -v jq >/dev/null 2>&1 || exit 0
+command -v codeless >/dev/null 2>&1 || exit 0
+
+payload=$(cat) || exit 0
+
+# jq -j prints without a newline, and the trailing x keeps the shell
+# from stripping a newline that ends the value.
+field() {
+    printf '%s' "$payload" | jq -j "$1"'
+        | ., "x"' 2>/dev/null || return 1
+}
+
+file=$(field '(.tool_input.file_path | strings) // empty') || exit 0
+file=${file%x}
+[ -n "$file" ] || exit 0
+case $file in
+/*) ;;
+*) file=$PWD/$file ;;
+esac
+[ -f "$file" ] || exit 0
+
+# The line, first from the patch the agent reports, else from where the
+# new text starts in the file, else line 1 (a Write has no new_string).
+# newStart is where the hunk starts, and a hunk begins with up to three
+# lines of context, so the edit is below the leading lines that start
+# with a space. Without a list of lines, it is newStart itself.
+line=$(field '.tool_response.structuredPatch[0] as $h
+    | [$h.newStart? | select(type == "number" and . >= 1 and . == floor)][0] as $start
+    | if $start == null then empty else
+        ($h.lines? | if type == "array" and all(.[]; type == "string") then . else [] end
+            | reduce .[] as $l ({n: 0, done: false};
+                if .done then .
+                elif ($l | startswith(" ")) then .n += 1
+                else .done = true end)
+            | .n) as $context
+        | $start + $context | tostring
+      end') || line=x
+line=${line%x}
+case $line in
+'' | *[!0-9]*) line= ;;
+esac
+
+if [ -z "$line" ]; then
+    new=$(field '(.tool_input.new_string | strings) // empty') || new=x
+    new=${new%x}
+    newline='
+'
+    first=${new%%"$newline"*}
+    if [ -n "$first" ]; then
+        hit=$(grep -nF -e "$first" -- "$file" 2>/dev/null | head -n 1) || hit=
+        case $hit in
+        [0-9]*:*) line=${hit%%:*} ;;
+        esac
+    fi
+fi
+[ -n "$line" ] || line=1
+
+params=$(jq -n --arg path "$file" --argjson line "$line" '{path: $path, line: $line}') || exit 0
+codeless ctl nav.goto --json "$params" >/dev/null 2>&1 || true
+exit 0
+```
+
+Add the hook to Claude Code's `settings.json` (`~/.claude/settings.json`
+for every project, `.claude/settings.json` for one), with the path of
+your copy:
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "/home/you/bin/follow-claude-code.sh" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+**Which session.** The hook is run by Claude Code, not by codeless, so
+it has no `CODELESS_SESSION`. `codeless ctl` then uses the only session
+that is running, wherever it runs: a pane beside the agent, another
+terminal, or a headless one (`codeless serve --headless`). When more
+than one session runs, name the one to follow: set `CODELESS_SOCKET` (or
+add `--session NAME` to the `codeless ctl` line in your copy). See the
+[scripting guide](scripting-guide.md) for how a session is found.
+
+**What the script reads.** From the JSON that Claude Code gives a
+`PostToolUse` hook on standard input:
+
+* `tool_input.file_path`: the file. Without it, or when the file does
+  not exist, the script does nothing.
+* `tool_response.structuredPatch[0].newStart`: where the hunk starts,
+  when it is a positive integer. The hunk begins with up to three lines
+  of context, so the script adds the number of leading `lines` that
+  start with a space, and goes to the first changed line.
+* else `tool_input.new_string` (an `Edit`): the line where its first
+  line is first found in the file.
+* else line 1 (a `Write`, whose text is `tool_input.content`, or a text
+  that is not found).
+
+These field names are what the recipe assumes. They are not verified
+against every version of Claude Code: if a hook does nothing, print the
+payload (for instance `cat > /tmp/payload.json` in a copy of the hook)
+and compare. Other agents with a hook mechanism can use the same script
+if their payload has these fields, or a copy that reads their own.
+
+**The payload is not trusted.** It holds file paths and text an agent
+wrote. The script never lets any of it become a shell word, a glob, an
+option or a `KEY=VALUE`: it reads each value into a quoted variable and
+gives codeless one JSON object that `jq` builds
+(`codeless ctl nav.goto --json '{"path": ..., "line": ...}'`). Keep
+that when you change a copy.
+
+**It never blocks the agent.** Whatever goes wrong (no `jq`, no
+`codeless`, no session, a file codeless cannot open) the script exits 0
+and prints nothing, so that the agent shows no error because of the
+viewer.
 
 ## Inspecting
 

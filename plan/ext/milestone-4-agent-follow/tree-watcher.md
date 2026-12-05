@@ -161,30 +161,66 @@ Supersedes the 2026-10-28 section where the two differ.
 
 Corrected 2026-11-15.
 
-- [ ] `TreeWatcher::new` on a fixture tree with `a/`, `a/b/` and
+- [x] `TreeWatcher::new` on a fixture tree with `a/`, `a/b/` and
       `target/` (ignored by a `.gitignore`): once `is_scanning()` is
       false, `watched_directories()` counts the root, `a` and `a/b`
       but not `target`; a file written under `a/b/` is reported
       `created`, the same file rewritten `modified`, and deleted
       `removed`.
-- [ ] Never reported: a file under `target/`; a file matched by a
+- [x] Never reported: a file under `target/`; a file matched by a
       `.gitignore` pattern in a watched directory, when it is
       written, rewritten and removed; a hidden file; a directory.
-- [ ] `a/x/y/` created with `create_dir_all` and a file written into
+- [x] `a/x/y/` created with `create_dir_all` and a file written into
       it at once: the file is reported `created`, and a second file
       written there later is reported too.
-- [ ] Ten writes to one file within a window are one report,
+- [x] Ten writes to one file within a window are one report,
       `modified`; a file created and removed within one window is no
       report; a save by rename over a known file is `modified`.
-- [ ] Differential: in a fixture tree with a nested `.gitignore`, a
+- [x] Differential: in a fixture tree with a nested `.gitignore`, a
       negated pattern, an `.ignore` file and hidden files, the files
       whose write is reported are exactly those
       `walk(root, WalkOptions::default())` lists.
-- [ ] `new` on a path that is not a directory is an error. A
+- [x] `new` on a path that is not a directory is an error. A
       directory watch that fails during the walk leaves the watcher
       running and `unwatched()` gives the reason (a unit test with a
       watch that fails). The kqueue backend is refused with an error
       that names it (a unit test of the function that decides).
+
+## As built (2026-12-05)
+
+* `crates/codeless-fs/src/tree_watch.rs` (new): `TreeWatcher`,
+  `Change`, `ChangeKind` as fixed in the 2026-11-15 section,
+  re-exported from `codeless_fs`. `new` refuses kqueue (`refuse`, from
+  `RecommendedWatcher::kind()` at run time, no `cfg`), takes the root
+  absolute, errs when it is not a directory, watches it and spawns the
+  thread `codeless-tree-watch`, which owns the `notify` handle so it
+  can watch directories that appear. The thread walks the tree once
+  (`is_scanning()` true until then), then settles one `DEBOUNCE`
+  window after another.
+* The kind rule is `kind_of(known, there)`. A window keeps, per path
+  first named, whether it was known when the window began, so a file
+  found by the walk of a new directory stays `created` when its own
+  event comes in the same window. A file that is still there but now
+  left out by the rules is forgotten without a report. A watched
+  directory that is gone is unwatched with everything under it, and
+  its known files are `removed`.
+* Whether a file counts is asked of the walk: `Listing::of(dir)` walks
+  the directory at depth one with `walk`'s own builder. For that,
+  `walk.rs` gives the crate `builder(root, options)` (the filters,
+  name order, `.git` never entered) and `is_listed_file` (the text
+  check); `walk_typed_while` uses both, unchanged in behaviour. This
+  file was not in the story's file set: a refactor so the two cannot
+  drift, held by the differential test.
+* `watch.rs`: `locked` and `into_io` are `pub(crate)`, nothing else.
+* Tests: `crates/codeless-fs/tests/tree_watch.rs` (eight tests, one
+  watcher each; absence is shown by a sentinel file written last and
+  waited for, not by a sleep) and four unit tests in the module (the
+  kind rule, kqueue refused, other backends taken, a watch that fails
+  through a fake `Watch`).
+* Not handled: `notify`'s rescan flag (an inotify queue overflow) is
+  ignored, so changes lost in an overflow are not reported until the
+  file changes again. Windows (`ReadDirectoryChangesW`, one handle per
+  directory) is not tried here.
 
 ## Execution notes
 

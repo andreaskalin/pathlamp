@@ -85,21 +85,35 @@ pub fn walk_typed_while(
     types: Option<&FileTypes>,
     mut keep_going: impl FnMut() -> bool,
 ) -> impl Iterator<Item = PathBuf> {
-    let mut walker = ignore::WalkBuilder::new(root);
+    let mut walker = builder(root, options);
     if let Some(FileTypes(types)) = types {
         walker.types(types.clone());
     }
+    walker
+        .build()
+        .take_while(move |_| keep_going())
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
+        .map(ignore::DirEntry::into_path)
+        .filter(|path| is_listed_file(path))
+}
+
+/// A walk of `root` with the filters of `options`, in name order, that
+/// never enters `.git`: what [`walk`] reads, files and directories.
+pub(crate) fn builder(root: &Path, options: WalkOptions) -> ignore::WalkBuilder {
+    let mut walker = ignore::WalkBuilder::new(root);
     walker
         .standard_filters(options.ignore)
         .hidden(!options.hidden)
         .git_global(false)
         .require_git(false)
         .sort_by_file_name(Ord::cmp)
-        .filter_entry(|entry| entry.file_name() != ".git")
-        .build()
-        .take_while(move |_| keep_going())
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
-        .map(ignore::DirEntry::into_path)
-        .filter(|path| classify(path).is_ok_and(Class::is_text))
+        .filter_entry(|entry| entry.file_name() != ".git");
+    walker
+}
+
+/// Whether [`walk`] lists the file at `path`, which the walk's filters
+/// let through: it does when the file is text.
+pub(crate) fn is_listed_file(path: &Path) -> bool {
+    classify(path).is_ok_and(Class::is_text)
 }

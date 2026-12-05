@@ -57,9 +57,6 @@ pub enum Text {
 pub struct Row {
     pub key: String,
     pub text: Text,
-    /// Whether a binding of the `user` layer runs it: such a row is
-    /// never cut.
-    pub user: bool,
     /// The key context that holds the binding: the section of the
     /// reference the row's entry is in.
     pub context: String,
@@ -74,22 +71,14 @@ pub struct Block {
     pub rows: Vec<Row>,
 }
 
-/// The sheet: its blocks in order, and whether rows were left out.
+/// The sheet: its blocks in order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Sheet {
     pub blocks: Vec<Block>,
-    pub cut: bool,
 }
-
-/// How many rows one screen holds: a sheet with more shows whole blocks
-/// up to this many.
-pub const BUDGET: usize = 53;
 
 /// The title of the block of command strings without a label.
 pub const OTHER: &str = "Other";
-
-/// The line under a sheet that was cut.
-pub const MORE_BELOW: &str = "More keys are in the reference below.";
 
 /// Where a binding stands among the keys of its command string, the
 /// lowest first: a key of the context itself before one fallen through
@@ -142,7 +131,6 @@ const DOCUMENT: &str = "document";
 /// One command string in effect, before it is a row.
 struct Entry<'a> {
     first: &'a Bound,
-    user: bool,
 }
 
 impl Entry<'_> {
@@ -155,7 +143,6 @@ impl Entry<'_> {
         Row {
             key: self.first.keys.clone(),
             text,
-            user: self.user,
             context: self.first.context.clone(),
             command: self.first.command.clone(),
         }
@@ -175,22 +162,18 @@ impl Entry<'_> {
 /// [`keys_of`]). The keys `context` holds itself are the first block,
 /// unless it is `document`; the others follow as a block per group that
 /// has a row, the rows in the label table's order, and a last block
-/// [`OTHER`] of the command strings without a label. A sheet of more
-/// than [`BUDGET`] rows keeps its blocks, in order, while they fit
-/// whole; of the first that does not and of every later one only the
-/// rows of user bindings stay, and the sheet is `cut` if a row went.
+/// [`OTHER`] of the command strings without a label. The sheet has no limit: every block keeps all its rows, however many
+/// there are.
 pub fn sheet(context: &str, bound: &[Bound], groups: &[(String, String)]) -> Sheet {
     let mut entries: Vec<Entry<'_>> = Vec::new();
     for b in bound {
-        let user = b.origin == USER;
         match entries.iter_mut().find(|e| e.first.command == b.command) {
             Some(entry) => {
-                entry.user |= user;
                 if standing(context, b) < standing(context, entry.first) {
                     entry.first = b;
                 }
             }
-            None => entries.push(Entry { first: b, user }),
+            None => entries.push(Entry { first: b }),
         }
     }
     entries.sort_by_key(Entry::rank);
@@ -208,20 +191,8 @@ pub fn sheet(context: &str, bound: &[Bound], groups: &[(String, String)]) -> She
         blocks.push(block(title, &|e| in_group(e, name)));
     }
     blocks.push(block(OTHER, &|e| !own(e) && !listed(e)));
-    let mut room = (entries.len() > BUDGET).then_some(BUDGET);
-    let over = room.is_some();
-    for block in &mut blocks {
-        room = room.and_then(|room| room.checked_sub(block.rows.len()));
-        if over && room.is_none() {
-            block.rows.retain(|row| row.user);
-        }
-    }
-    let kept: usize = blocks.iter().map(|block| block.rows.len()).sum();
     blocks.retain(|block| !block.rows.is_empty());
-    Sheet {
-        blocks,
-        cut: kept < entries.len(),
-    }
+    Sheet { blocks }
 }
 
 /// How many of the keys that leave the help the title line names.
@@ -298,8 +269,7 @@ fn cells(row: &Row, line_of: &dyn Fn(&Row) -> Option<usize>) -> (String, String)
 }
 
 /// The sheet as markdown: one table with at most `columns` pairs of
-/// columns (key, what it does), and under it [`MORE_BELOW`] when the
-/// sheet was cut. A key is a link `#L<n>` to the line `line_of` gives
+/// columns (key, what it does). A key is a link `#L<n>` to the line `line_of` gives
 /// for its row, its text still the key as a code span. The blocks fill the pairs from the left, each top to
 /// bottom under its title, a strong cell; no block is split, and the
 /// table is as low as that allows. The first row of a markdown table is
@@ -342,9 +312,6 @@ pub fn table(sheet: &Sheet, columns: usize, line_of: &dyn Fn(&Row) -> Option<usi
             out.push_str(&"|---".repeat(2 * pairs.len()));
             out.push_str("|\n");
         }
-    }
-    if sheet.cut {
-        out.push_str(&format!("\n{MORE_BELOW}\n"));
     }
     out
 }

@@ -433,6 +433,7 @@ mod tests {
             jobs[0].script,
             [
                 "rustup toolchain install",
+                "apt-get update -qq && apt-get install -y -qq jq",
                 "cargo install --locked cargo-deny",
                 "cargo xtask ci"
             ]

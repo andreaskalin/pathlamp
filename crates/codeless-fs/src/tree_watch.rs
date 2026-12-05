@@ -1,0 +1,550 @@
+//! Watching a tree for changes, debounced, under the ignore rules.
+//!
+//! A [`TreeWatcher`] watches each directory of a tree that a
+//! [`walk`](crate::walk) enters, one non-recursive watch per directory,
+//! so that what the project ignores (`target/`, `node_modules/`) costs
+//! nothing. [`TreeWatcher::new`] watches the root and returns; a thread
+//! of its own walks the rest, then collects the events of each
+//! [`DEBOUNCE`] window and lists the directories they name with the
+//! walk's own filters. The kind of a change comes from that listing and
+//! the one before, not from the events, whose kinds differ per backend:
+//! a file is created when it was not known and is there, modified when
+//! known and there, removed when known and gone. A directory that
+//! appears is watched and walked, and the files already in it are
+//! created.
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Instant;
+
+use notify::{EventKind, RecommendedWatcher, RecursiveMode};
+
+use crate::walk::{WalkOptions, builder, is_listed_file};
+use crate::watch::{DEBOUNCE, into_io, locked};
+
+/// What happened to a file, as the watcher saw it at the end of a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ChangeKind {
+    Created,
+    Modified,
+    Removed,
+}
+
+/// A file that changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    pub path: PathBuf,
+    pub kind: ChangeKind,
+}
+
+/// What the thread tells the handle.
+struct Status {
+    watched: usize,
+    scanning: bool,
+    unwatched: Option<String>,
+}
+
+/// What the watcher's thread is sent: a path an event named, or the
+/// end.
+enum Message {
+    Touched(PathBuf),
+    Stop,
+}
+
+/// Reports changes to the files under a directory, except what the
+/// project's ignore rules leave out. Dropping it ends the watch.
+pub struct TreeWatcher {
+    status: Arc<Mutex<Status>>,
+    stopping: Arc<AtomicBool>,
+    stop: Sender<Message>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl TreeWatcher {
+    /// Watches `root` and returns; the rest of the tree is walked on the
+    /// watcher's thread. `on_change` is called from that thread, once per
+    /// `DEBOUNCE` window, files only. The error is the root's: not a
+    /// directory, or not watchable, or a system watcher that cannot
+    /// watch a tree.
+    pub fn new(
+        root: &Path,
+        on_change: impl Fn(Vec<Change>) + Send + 'static,
+    ) -> io::Result<TreeWatcher> {
+        refuse(<RecommendedWatcher as notify::Watcher>::kind())?;
+        let root = std::path::absolute(root)?;
+        let metadata = fs::metadata(&root).map_err(|error| {
+            io::Error::new(error.kind(), format!("{}: {error}", root.display()))
+        })?;
+        if !metadata.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotADirectory,
+                format!("{} is not a directory", root.display()),
+            ));
+        }
+        let (tx, rx) = mpsc::channel();
+        let events = tx.clone();
+        let mut notify =
+            notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+                if let Ok(event) = event
+                    && !matches!(event.kind, EventKind::Access(_))
+                {
+                    for path in event.paths {
+                        let _ = events.send(Message::Touched(path));
+                    }
+                }
+            })
+            .map_err(into_io)?;
+        Watch::watch(&mut notify, &root)?;
+        let status = Arc::new(Mutex::new(Status {
+            watched: 1,
+            scanning: true,
+            unwatched: None,
+        }));
+        let stopping = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let status = Arc::clone(&status);
+            let stopping = Arc::clone(&stopping);
+            std::thread::Builder::new()
+                .name("codeless-tree-watch".into())
+                .spawn(move || run(&root, notify, &rx, &status, stopping, on_change))?
+        };
+        Ok(TreeWatcher {
+            status,
+            stopping,
+            stop: tx,
+            thread: Some(thread),
+        })
+    }
+
+    /// How many directories are watched, the root included.
+    pub fn watched_directories(&self) -> usize {
+        locked(&self.status).watched
+    }
+
+    /// True until the first walk has ended.
+    pub fn is_scanning(&self) -> bool {
+        locked(&self.status).scanning
+    }
+
+    /// Why part of the tree is not watched, if so.
+    pub fn unwatched(&self) -> Option<String> {
+        locked(&self.status).unwatched.clone()
+    }
+}
+
+impl Drop for TreeWatcher {
+    fn drop(&mut self) {
+        self.stopping.store(true, Ordering::Relaxed);
+        let _ = self.stop.send(Message::Stop);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// The watcher's thread: the first walk, then one settled window after
+/// another until the stop message.
+fn run(
+    root: &Path,
+    mut notify: RecommendedWatcher,
+    rx: &Receiver<Message>,
+    status: &Mutex<Status>,
+    stopping: Arc<AtomicBool>,
+    on_change: impl Fn(Vec<Change>),
+) {
+    let mut tree = Tree::new(root);
+    tree.stopping = Arc::clone(&stopping);
+    tree.scan(root, &mut notify, &|| !stopping.load(Ordering::Relaxed));
+    publish(&tree, status);
+    while let Ok(Message::Touched(first)) = rx.recv() {
+        let mut touched = vec![first.clone()];
+        let mut seen = HashSet::from([first]);
+        let began = Instant::now();
+        while let Some(left) = DEBOUNCE.checked_sub(began.elapsed()) {
+            match rx.recv_timeout(left) {
+                Ok(Message::Touched(path)) => {
+                    if seen.insert(path.clone()) {
+                        touched.push(path);
+                    }
+                }
+                Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Timeout) => break,
+            }
+        }
+        let changes = tree.settle(&touched, &mut notify);
+        publish(&tree, status);
+        if !changes.is_empty() {
+            on_change(changes);
+        }
+    }
+}
+
+/// Tells the handle what the thread knows, the first walk being over.
+fn publish(tree: &Tree, status: &Mutex<Status>) {
+    let mut status = locked(status);
+    status.watched = tree.watched();
+    status.scanning = false;
+    status.unwatched.clone_from(&tree.unwatched);
+}
+
+/// What the walk and the window need of the system's watcher, so that a
+/// test can make a watch fail.
+trait Watch {
+    fn watch(&mut self, dir: &Path) -> io::Result<()>;
+    fn unwatch(&mut self, dir: &Path);
+}
+
+impl Watch for RecommendedWatcher {
+    fn watch(&mut self, dir: &Path) -> io::Result<()> {
+        notify::Watcher::watch(self, dir, RecursiveMode::NonRecursive).map_err(into_io)
+    }
+
+    fn unwatch(&mut self, dir: &Path) {
+        // The directory may be gone, and its watch with it.
+        let _ = notify::Watcher::unwatch(self, dir);
+    }
+}
+
+/// What the watcher's thread knows of the tree: the directories it
+/// watches and the files it has listed in them.
+struct Tree {
+    dirs: HashSet<PathBuf>,
+    known: HashSet<PathBuf>,
+    unwatched: Option<String>,
+    /// Ends a walk of a directory that appears when the watcher drops.
+    stopping: Arc<AtomicBool>,
+}
+
+impl Tree {
+    /// A tree whose root is watched and nothing listed yet.
+    fn new(root: &Path) -> Tree {
+        Tree {
+            dirs: HashSet::from([root.to_path_buf()]),
+            known: HashSet::new(),
+            unwatched: None,
+            stopping: Arc::default(),
+        }
+    }
+
+    fn watched(&self) -> usize {
+        self.dirs.len()
+    }
+
+    /// Watches the directories under `dir`, which is watched, and lists
+    /// their files; returns the files it did not know. A watch that
+    /// fails ends the walk, and its reason is kept.
+    fn scan(
+        &mut self,
+        dir: &Path,
+        watcher: &mut impl Watch,
+        keep_going: &dyn Fn() -> bool,
+    ) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        for entry in builder(dir, WalkOptions::default()).build() {
+            if !keep_going() {
+                break;
+            }
+            let Ok(entry) = entry else { continue };
+            let Some(file_type) = entry.file_type() else {
+                continue;
+            };
+            if entry.depth() == 0 {
+                continue;
+            }
+            let path = entry.into_path();
+            if file_type.is_dir() {
+                if self.dirs.contains(&path) {
+                    continue;
+                }
+                if let Err(error) = watcher.watch(&path) {
+                    self.cannot_watch(&path, &error);
+                    break;
+                }
+                self.dirs.insert(path);
+            } else if file_type.is_file()
+                && is_listed_file(&path)
+                && self.known.insert(path.clone())
+            {
+                found.push(path);
+            }
+        }
+        found
+    }
+
+    /// The changes made by a window whose events named `touched`, in
+    /// the order they were first named.
+    fn settle(&mut self, touched: &[PathBuf], watcher: &mut impl Watch) -> Vec<Change> {
+        let mut window = Window::default();
+        let mut listings: HashMap<PathBuf, Listing> = HashMap::new();
+        for path in touched {
+            if self.dirs.contains(path) {
+                if path.is_dir() {
+                    continue;
+                }
+                self.forget(path, watcher, &mut window);
+            }
+            let Some(parent) = path.parent() else {
+                continue;
+            };
+            if !self.dirs.contains(parent) {
+                continue;
+            }
+            let listing = listings
+                .entry(parent.to_path_buf())
+                .or_insert_with(|| Listing::of(parent));
+            if listing.dirs.contains(path) {
+                if self.known.remove(path) {
+                    window.note(path, true, Some(false));
+                }
+                if !self.dirs.contains(path) {
+                    self.add(path, watcher, &mut window);
+                }
+                continue;
+            }
+            let listed = listing.files.contains(path);
+            let before = self.known.contains(path);
+            let there = if listed {
+                self.known.insert(path.clone());
+                Some(true)
+            } else {
+                self.known.remove(path);
+                // There, but left out by the rules: not a change to tell.
+                (!is_file(path)).then_some(false)
+            };
+            window.note(path, before, there);
+        }
+        window.changes()
+    }
+
+    /// Watches the directory `dir` that appeared and walks it; the files
+    /// in it are created.
+    fn add(&mut self, dir: &Path, watcher: &mut impl Watch, window: &mut Window) {
+        if let Err(error) = watcher.watch(dir) {
+            self.cannot_watch(dir, &error);
+            return;
+        }
+        self.dirs.insert(dir.to_path_buf());
+        let stopping = Arc::clone(&self.stopping);
+        for file in self.scan(dir, watcher, &|| !stopping.load(Ordering::Relaxed)) {
+            window.note(&file, false, Some(true));
+        }
+    }
+
+    /// Forgets the watched directory `dir`, which is gone, and what is
+    /// under it; the files known there are removed.
+    fn forget(&mut self, dir: &Path, watcher: &mut impl Watch, window: &mut Window) {
+        let gone: Vec<PathBuf> = self
+            .dirs
+            .iter()
+            .filter(|watched| watched.starts_with(dir))
+            .cloned()
+            .collect();
+        for watched in gone {
+            watcher.unwatch(&watched);
+            self.dirs.remove(&watched);
+        }
+        let mut files: Vec<PathBuf> = self
+            .known
+            .iter()
+            .filter(|file| file.starts_with(dir))
+            .cloned()
+            .collect();
+        files.sort();
+        for file in files {
+            self.known.remove(&file);
+            window.note(&file, true, Some(false));
+        }
+    }
+
+    /// Keeps the first reason a directory could not be watched.
+    fn cannot_watch(&mut self, dir: &Path, error: &io::Error) {
+        if self.unwatched.is_none() {
+            self.unwatched = Some(format!("{}: {error}", dir.display()));
+        }
+    }
+}
+
+/// A watched directory's entries as the walk lets them through.
+struct Listing {
+    files: HashSet<PathBuf>,
+    dirs: HashSet<PathBuf>,
+}
+
+impl Listing {
+    /// Lists `dir` at depth one with the walk's filters, whose rules
+    /// include those of the directories above it. A directory that cannot
+    /// be read lists nothing.
+    fn of(dir: &Path) -> Listing {
+        let mut listing = Listing {
+            files: HashSet::new(),
+            dirs: HashSet::new(),
+        };
+        let entries = builder(dir, WalkOptions::default())
+            .max_depth(Some(1))
+            .build()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.depth() == 1);
+        for entry in entries {
+            let Some(file_type) = entry.file_type() else {
+                continue;
+            };
+            let path = entry.into_path();
+            if file_type.is_dir() {
+                listing.dirs.insert(path);
+            } else if file_type.is_file() && is_listed_file(&path) {
+                listing.files.insert(path);
+            }
+        }
+        listing
+    }
+}
+
+/// The files a window touched, in the order first touched, with whether
+/// each was known when the window began and whether it is there at its
+/// end (`None`: there, but not to be told).
+#[derive(Default)]
+struct Window {
+    order: Vec<PathBuf>,
+    before: HashMap<PathBuf, bool>,
+    after: HashMap<PathBuf, Option<bool>>,
+}
+
+impl Window {
+    /// What is known of `path` now; `before` counts only the first time.
+    fn note(&mut self, path: &Path, before: bool, there: Option<bool>) {
+        if !self.before.contains_key(path) {
+            self.before.insert(path.to_path_buf(), before);
+            self.order.push(path.to_path_buf());
+        }
+        self.after.insert(path.to_path_buf(), there);
+    }
+
+    fn changes(self) -> Vec<Change> {
+        self.order
+            .into_iter()
+            .filter_map(|path| {
+                let there = self.after.get(&path).copied().flatten()?;
+                let kind = kind_of(self.before[&path], there)?;
+                Some(Change { path, kind })
+            })
+            .collect()
+    }
+}
+
+/// A regular file is at `path`, links not followed.
+fn is_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file())
+}
+
+/// The kind of change of a file, from whether it was known before the
+/// window and whether it is there after it.
+fn kind_of(known: bool, there: bool) -> Option<ChangeKind> {
+    match (known, there) {
+        (false, true) => Some(ChangeKind::Created),
+        (true, true) => Some(ChangeKind::Modified),
+        (true, false) => Some(ChangeKind::Removed),
+        (false, false) => None,
+    }
+}
+
+/// Refuses a backend that cannot watch a tree by its directories:
+/// kqueue (macOS without C) reports a write to a file only when the file
+/// itself is watched, one descriptor per file.
+fn refuse(kind: notify::WatcherKind) -> io::Result<()> {
+    if kind == notify::WatcherKind::Kqueue {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "the kqueue file watcher cannot watch a tree by its directories",
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn the_kind_comes_from_what_was_known_and_what_is_there() {
+        assert_eq!(kind_of(false, true), Some(ChangeKind::Created));
+        assert_eq!(kind_of(true, true), Some(ChangeKind::Modified));
+        assert_eq!(kind_of(true, false), Some(ChangeKind::Removed));
+        assert_eq!(kind_of(false, false), None);
+    }
+
+    #[test]
+    fn the_kqueue_backend_is_refused_by_name() {
+        let error = refuse(notify::WatcherKind::Kqueue).unwrap_err();
+        assert!(error.to_string().contains("kqueue"), "{error}");
+    }
+
+    #[test]
+    fn the_other_backends_are_taken() {
+        for kind in [
+            notify::WatcherKind::Inotify,
+            notify::WatcherKind::Fsevent,
+            notify::WatcherKind::ReadDirectoryChangesWatcher,
+        ] {
+            assert!(refuse(kind).is_ok(), "{kind:?}");
+        }
+    }
+
+    /// Watches every directory but the one named `fails`.
+    struct Failing {
+        fails: PathBuf,
+    }
+
+    impl Watch for Failing {
+        fn watch(&mut self, dir: &Path) -> io::Result<()> {
+            if dir == self.fails {
+                return Err(io::Error::other("inotify watch limit reached"));
+            }
+            Ok(())
+        }
+
+        fn unwatch(&mut self, _dir: &Path) {}
+    }
+
+    #[test]
+    fn a_watch_that_fails_ends_the_walk_and_leaves_the_rest_running() {
+        let root = fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!("codeless-fs-tree-unit-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for dir in ["a", "b", "c"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        let mut watcher = Failing {
+            fails: root.join("b"),
+        };
+        let mut tree = Tree::new(&root);
+
+        tree.scan(&root, &mut watcher, &|| true);
+        assert_eq!(tree.watched(), 2, "the root and a; neither b nor c");
+        let reason = tree.unwatched.clone().expect("a reason");
+        assert!(reason.contains("inotify watch limit reached"), "{reason}");
+        assert!(
+            reason.contains(&root.join("b").display().to_string()),
+            "{reason}"
+        );
+
+        let file = root.join("a/new.md");
+        fs::write(&file, "x\n").unwrap();
+        assert_eq!(
+            tree.settle(std::slice::from_ref(&file), &mut watcher),
+            [Change {
+                path: file,
+                kind: ChangeKind::Created
+            }]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+}

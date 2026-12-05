@@ -30,12 +30,12 @@ so that what I opened is not left out of what I search.
 
 ## Acceptance criteria
 
-- [ ] Reading `untracked/notes.md` (gitignored by `untracked/.gitignore`
+- [x] Reading `untracked/notes.md` (gitignored by `untracked/.gitignore`
       holding `*`), a project search for a word in it finds it, and
       still finds the word in tracked files; reading a tracked file,
       the same search does not search `untracked/`.
-- [ ] With `path=` or `ignore=` given, nothing is added.
-- [ ] `node_modules` beside it (also ignored) is not searched: only the
+- [x] With `path=` or `ignore=` given, nothing is added.
+- [x] `node_modules` beside it (also ignored) is not searched: only the
       directory the document lies in is added.
 
 ## Execution notes
@@ -44,3 +44,23 @@ so that what I opened is not left out of what I search.
   codeless-fs (asking the ignore rules whether a path is ignored).
 * **Contract:** the `search.tree` row (`also`), by the orchestrator.
 * **Depends on:** tree-search-file-size (same files).
+
+## As built
+
+* `codeless_fs::ignored_ancestor(root, file)` (new `ignored.rs`): walks
+  down from the root, checking each level against the `.gitignore` and
+  `.ignore` files from the root down (and `.git/info/exclude`) and the
+  hidden-file rule, nearest rule first. The first level left out decides:
+  an ancestor directory is the answer; when it is the file itself, the
+  directory the file is in (so `untracked/.gitignore` holding `*` gives
+  `untracked`), unless that is the root.
+* `search.tree` (`commands/search_tree.rs`): with no `path`, no `ignore`
+  and a scope other than `visited`, the current document's ignored
+  ancestor becomes `Files::Walk { also }`. After the project walk (if it
+  was not capped) a second walk of that directory runs with
+  `ignore: false, hidden: true`, binary files still left out by the walk,
+  sharing the cap (the remainder) and the size limit. The job's result has
+  `also` (relative to the project root; absent when none), and the results
+  document ends with `also searched: <dir> (ignored, the document is in it)`.
+* Tests: `crates/codeless-fs/src/ignored.rs` (unit) and
+  `crates/codeless-core/tests/search_reading_place.rs` (through `dispatch`).

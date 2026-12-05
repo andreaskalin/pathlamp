@@ -271,6 +271,25 @@ From an external review (Codex, 2026-10-06).
   (P67). Today `rust-toolchain.toml` and `rust-version = "1.88"`;
   raise both to the current stable, fix new clippy lints, and note
   the MSRV in `docs/releasing.md`. Before publishing; a cleanup story.
+* **Split the largest files** (refactoring review, 2026-12-05):
+  `codeless-tui/src/view.rs` (rendering, session sync and a batched
+  `apply_config` instead of five relayouts on `config.reload`),
+  `codeless-core/src/commands/doc.rs` (file reading and named
+  handlers), the `Open` slot (documents, directories, search),
+  `prompt.rs`, `selection.rs`, `sym.rs`'s candidate lookup; and one
+  reconciliation of the key-context stack in codeless-tui instead of
+  eight `*_applied` flags. Piecewise, by the story that next works in
+  each file.
+* **One language and extension table** (refactoring review,
+  2026-12-05): codeless-source, codeless-highlight and codeless-fs keep
+  separate lists that have drifted. One table, with a test that keeps
+  fs's classification in step. Before the next language is added.
+* **Measured performance items** (refactoring review, 2026-12-05):
+  `nav.follow` parses and weaves the document twice when it has
+  implicit symbol links; `link_code` searches linearly; layout's
+  `assemble` scans earlier tables per block; the keymap lint builds a
+  trie per candidate; the built-in themes are parsed on every call.
+  Measure first; a story for each that shows.
 * **The hooks' event list can drift.** `codeless_ext::hooks::PUBLISHED`
   lists the events published today by hand (ext 1 hooks); a test that
   compares it with what the code publishes would catch a new event

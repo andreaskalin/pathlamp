@@ -126,6 +126,11 @@ struct Searched {
     /// How many files were over `search.max_file_size` and not
     /// searched.
     skipped_large: usize,
+    /// The directory searched besides the project, because the current
+    /// document lies in it and the ignore rules leave it out: its path
+    /// relative to the project root. Absent when none was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    also: Option<String>,
 }
 
 /// A matching line, as `search.progressed` reports it.
@@ -172,6 +177,8 @@ struct Growth {
     capped: bool,
     /// How many files the search did not read for their size.
     skipped_large: usize,
+    /// The ignored directory the search also searched.
+    also: Option<String>,
 }
 
 impl Growth {
@@ -186,6 +193,7 @@ impl Growth {
             file: None,
             capped: false,
             skipped_large: 0,
+            also: None,
         }
     }
 
@@ -230,6 +238,12 @@ impl Growth {
         if self.skipped_large > 0 {
             self.entries.push(Entry {
                 text: skipped_notice(self.skipped_large, self.max_file_size),
+                target: None,
+            });
+        }
+        if let Some(also) = &self.also {
+            self.entries.push(Entry {
+                text: format!("also searched: {also} (ignored, the document is in it)"),
                 target: None,
             });
         }
@@ -286,9 +300,11 @@ pub(crate) fn grow(registry: &mut Registry) {
             let skipped = result["skipped_large"]
                 .as_u64()
                 .map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
-            if result["capped"] == true || skipped > 0 {
+            let also = result["also"].as_str().map(str::to_owned);
+            if result["capped"] == true || skipped > 0 || also.is_some() {
                 growth.capped = result["capped"] == true;
                 growth.skipped_large = skipped;
+                growth.also = also;
                 changed = true;
             }
         }
@@ -488,6 +504,9 @@ enum Files {
         root: PathBuf,
         options: WalkOptions,
         types: Option<FileTypes>,
+        /// An ignored directory under `root` searched too, with the
+        /// ignore rules off.
+        also: Option<PathBuf>,
     },
     /// These files, as they are.
     List(Vec<PathBuf>),
@@ -515,15 +534,40 @@ fn walk(
             root,
             options,
             types,
-        } => tree::search(
-            root,
-            *options,
-            types.as_ref(),
-            matcher,
-            limits,
-            keep_going,
-            |path, lines| progress.borrow_mut().file(relative(base, path), &lines),
-        ),
+            also,
+        } => {
+            let mut searched = tree::search(
+                root,
+                *options,
+                types.as_ref(),
+                matcher,
+                limits,
+                keep_going,
+                |path, lines| progress.borrow_mut().file(relative(base, path), &lines),
+            );
+            if let Some(also) = also.as_ref().filter(|_| !searched.capped) {
+                let left = tree::Limits::new(
+                    limits.cap.saturating_sub(progress.borrow().matches),
+                    limits.max_file_size,
+                );
+                let more = tree::search(
+                    also,
+                    WalkOptions {
+                        ignore: false,
+                        hidden: true,
+                    },
+                    types.as_ref(),
+                    matcher,
+                    left,
+                    keep_going,
+                    |path, lines| progress.borrow_mut().file(relative(base, path), &lines),
+                );
+                searched.files += more.files;
+                searched.capped = more.capped;
+                searched.skipped_large += more.skipped_large;
+            }
+            searched
+        }
         Files::List(paths) => {
             tree::search_list(paths, matcher, limits, keep_going, |path, lines| {
                 progress.borrow_mut().file(relative(base, path), &lines);
@@ -539,6 +583,12 @@ fn walk(
         searched: searched.files,
         capped: searched.capped,
         skipped_large: searched.skipped_large,
+        also: match files {
+            Files::Walk {
+                also: Some(also), ..
+            } => Some(relative(base, also)),
+            _ => None,
+        },
     }
 }
 
@@ -594,15 +644,30 @@ fn files_of(
         }
     };
     let project = base_of(&root);
+    let also = (p.path.is_none() && p.ignore.is_none() && p.scope != ScopeParam::Visited)
+        .then(|| reading_place(open, &root, &project))
+        .flatten();
     Ok((
         Files::Walk {
             root,
             options,
             types,
+            also,
         },
         project.clone(),
         Some(project),
     ))
+}
+
+/// The ignored directory the current document lies in, when it is in
+/// the project searched: what a search with the defaults also searches.
+fn reading_place(open: &Open, root: &Path, project: &Path) -> Option<PathBuf> {
+    let document = open.current()?;
+    let file = std::fs::canonicalize(&document.path).ok()?;
+    if !file.starts_with(root) || !file.starts_with(project) {
+        return None;
+    }
+    codeless_fs::ignored_ancestor(root, &file)
 }
 
 /// Starts `search.tree`: checks `p`, cancels the search running, makes
@@ -763,6 +828,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `search.max_file_size` (default 8 MiB, `0` for no limit) and \
              not searched, `skipped_large`, which a last line of the \
              results document names (`3 files over 8 MiB not searched`). \
+             With the default `path` and `ignore`, when the current \
+             document lies in a directory the ignore rules leave out, \
+             the outermost such directory below the project root is \
+             searched too, with the ignore rules off inside it only; the \
+             result names it as `also` and a line of the results document \
+             says so. \
              Each file is matched line by line; a pattern that can match a \
              newline reads the file whole. Paths are relative to the project root of `path`. \
              No match is a result with no files, not an error. A pattern \
