@@ -641,7 +641,7 @@ fn the_vi_document_sheet_keeps_every_group_and_ends_view_with_mouse_then_record_
 
 #[test]
 fn three_columns_of_the_vi_document_keys_are_twenty_three_lines() {
-    // Header, divider and 21 rows: the 53 entries and 7 group titles
+    // Header, divider and 21 rows: the 55 entries and 7 group titles
     // of the vi document keys in three columns. That is more than the
     // 22 document rows of an 80x24 screen hold under the title line and
     // a blank row; the sheet has no budget (P88).
