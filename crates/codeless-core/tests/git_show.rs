@@ -446,6 +446,7 @@ fn an_id_git_does_not_know_ends_the_job_with_1001_unknown_commit() {
 fn an_id_that_starts_with_a_dash_is_refused_at_dispatch_and_writes_nothing() {
     let fixture = Fixture::new("dash");
     let mut session = session_in(&fixture);
+    let jobs = call(&mut session, "job.list", json!({}))["jobs"].clone();
     for id in ["--output=x", "-p", "-"] {
         let error = session
             .dispatch("git.show", json!({ "id": id }))
@@ -453,7 +454,11 @@ fn an_id_that_starts_with_a_dash_is_refused_at_dispatch_and_writes_nothing() {
         assert_eq!(error.code(), -32602, "{id}: {error:?}");
         assert_eq!(error.kind(), "git.invalid_id", "{id}: {error:?}");
     }
-    assert_eq!(call(&mut session, "job.list", json!({}))["jobs"], json!([]));
+    assert_eq!(
+        call(&mut session, "job.list", json!({}))["jobs"],
+        jobs,
+        "no job was started"
+    );
     assert!(!fixture.repo.root().join("x").exists());
     assert!(!Path::new("x").exists());
 }
