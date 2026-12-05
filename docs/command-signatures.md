@@ -108,6 +108,7 @@ No session. Each takes `path`.
 | `fs.stat` | `path` | one entry | nav 3, listing |
 | `fs.classify` | `path` | `text`, `document_kind` | nav 3, classify |
 | `fs.resolve` | `target`, `from` | `path`, `exists`, `anchor`, `pos`, `outside_root` | nav 2, resolve |
+| `fs.root` | `path?` (default the current document's file, else the working directory) | `root`: the project root of `path`, absolute and canonical where it exists, as `search.tree`, `sym.index` and links find it (the nearest ancestor with `.git`, else `CODELESS_ROOT`, else the working directory) | release 2, project-prompt-presets |
 
 `doc.outline`, `doc.links`, `doc.text` and `doc.blocks` are also
 usable in a session without `path`, on the current document (core 2,
@@ -228,7 +229,7 @@ document, wherever the client draws it (P29).
 | `hints.show` | — | labels | tui 2, link-hints |
 | `hints.type` | `key` (one key per call) | — | tui 2, link-hints |
 | `hints.cancel` | — | — | tui 2, link-hints |
-| `prompt.open` | `kind=command\|search\|filter\|find\|files\|headings\|project` (`project` starts `search.tree` on accept, P68), `direction?` for `search` | — | tui 4, command-prompt |
+| `prompt.open` | `kind=command\|search\|filter\|find\|files\|headings\|project` (`project` starts `search.tree` on accept, P68), `direction?` for `search`; for `project` only, the presets `path?`, `ignore?`, `scope?`, `types?`, `mode?`, `case?`, `word?`, which `search.tree` gets on accept with the line as `pattern`; a relative preset `path` is taken from the project root of the current document, not the working directory (any of them with another `kind` is 1002, naming them) | — | tui 4, command-prompt; release 2, project-prompt-presets |
 | `prompt.edit` | `action` (incl. `complete`, P42; `select` with `direction=next\|prev`, moving a finder's selection, 1002 `prompt.no_list` without a list, P68), `text?`, `direction?` | `text`, `cursor` | tui 4, line-editor |
 | `prompt.complete` | `line`, `cursor` | `prefix`, `candidates[]` | tui 4, completion |
 | `prompt.accept`, `prompt.abort` | — | — ; `prompt.accept` of a `project` prompt gives the `search.tree` job handle (`job`, P75) | tui 4, command-prompt; tui 7, results-view |
