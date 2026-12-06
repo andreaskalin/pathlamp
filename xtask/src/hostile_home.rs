@@ -135,13 +135,14 @@ pub fn apply(command: &mut Command) {
     command.env_remove("CODELESS_CONFIG").env_remove("CODELESS");
 }
 
+/// `finish` removes every home of the process, so the tests that
+/// make one, or finish them, take turns.
+#[cfg(test)]
+pub(crate) static TURN: Mutex<()> = Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// `finish` removes every home of the process, so the tests that
-    /// make one take turns.
-    static TURN: Mutex<()> = Mutex::new(());
 
     #[test]
     fn the_hostile_configuration_declares_a_command_a_key_profile_and_options() {
