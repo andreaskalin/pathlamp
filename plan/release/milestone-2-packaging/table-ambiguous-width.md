@@ -18,10 +18,10 @@ so that the cursor and the mouse land where the text is.
 
 ## Acceptance criteria
 
-- [ ] With `ambiguous_wide` true, a laid-out table's units cover each
+- [x] With `ambiguous_wide` true, a laid-out table's units cover each
       line exactly as `line_width` measures it (a property test over
       tables of random cells, which fails today).
-- [ ] With it false, nothing changes (existing table tests pass).
+- [x] With it false, nothing changes (existing table tests pass).
 
 ## Execution notes
 
