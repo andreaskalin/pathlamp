@@ -7,7 +7,7 @@
 
 use std::fmt;
 use std::fs;
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 use codeless_platform::ipc::Stream;
@@ -137,11 +137,7 @@ impl Client {
 
     /// Sends one line (a newline is added).
     pub fn send_line(&mut self, line: &str) -> io::Result<()> {
-        let mut bytes = Vec::with_capacity(line.len() + 1);
-        bytes.extend_from_slice(line.as_bytes());
-        bytes.push(b'\n');
-        self.writer.write_all(&bytes)?;
-        self.writer.flush()
+        crate::write_line(&mut self.writer, line)
     }
 
     /// Reads one line without its newline; `None` at end of file.
