@@ -101,6 +101,7 @@
 
 mod builder;
 mod code;
+mod directory;
 mod fallback;
 mod heading;
 mod heights;

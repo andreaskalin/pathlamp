@@ -135,11 +135,13 @@ impl Theme {
     /// the style of `class`, and for a linked run the `link` class's
     /// underline over it, and its colour unless `class` has a colour of
     /// its own (`code.inline` keeps its colour and is underlined).
-    /// Bold, italic and strikethrough are the class's.
+    /// Bold, italic and strikethrough are the class's. A run of a `dir`
+    /// class (a directory entry's name) takes the class's style only:
+    /// no link colour, no underline.
     #[must_use]
     pub fn resolve_run(&self, class: &str, linked: bool) -> Style {
         let style = self.resolve(class);
-        if !linked {
+        if !linked || class == "dir" || class.starts_with("dir.") {
             return style;
         }
         let link = self.resolve("link");

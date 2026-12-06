@@ -3,6 +3,8 @@
 //! Nothing is lost and nothing is decorated: no prefixes, markers,
 //! frames or spacing.
 //!
+//! * A `line` block of a directory document's entry is laid out by
+//!   the `directory` module.
 //! * A block with children lays out each child in turn (through the
 //!   block dispatch), each line carrying the child's own id.
 //! * A table lays out one line per non-empty cell, header row first.
@@ -17,12 +19,14 @@
 //!   `html.block` or `text`.
 
 use crate::builder::Builder;
-use crate::{inline, lay_out_block, paragraph};
+use crate::{directory, inline, lay_out_block, paragraph};
 use codeless_model::{Block, BlockKind, SpanKind};
 use codeless_text::graphemes;
 
 pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
-    if !block.children.is_empty() {
+    if block.entry.is_some() && block.kind == BlockKind::Line {
+        directory::lay_out(b, text, block);
+    } else if !block.children.is_empty() {
         for child in &block.children {
             lay_out_block(b, text, child);
         }
