@@ -11,9 +11,14 @@ use codeless_text::TextStore;
 /// shorter text's last when its lines are a prefix of the other's.
 /// `None` when every line is the same in both.
 pub fn first_differing_line(old: &TextStore, new: &TextStore) -> Option<usize> {
-    // Stub: the change-feed story implements it.
-    let _ = (old, new);
-    None
+    let (old_count, new_count) = (old.line_count(), new.line_count());
+    let shared = old_count.min(new_count);
+    for line in 1..=shared {
+        if old.line_text(line) != new.line_text(line) {
+            return Some(line);
+        }
+    }
+    (old_count != new_count).then_some(shared + 1)
 }
 
 #[cfg(test)]
