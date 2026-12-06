@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-use codeless_fs::{Change, ChangeKind, TreeWatcher, WalkOptions, walk};
+use codeless_fs::{Change, ChangeKind, DEBOUNCE, TreeWatcher, WalkOptions, walk};
 
 /// How long a test waits for a report or for the first walk to end.
 const WAIT: Duration = Duration::from_secs(10);
@@ -180,8 +180,36 @@ fn a_directory_made_with_its_parents_and_written_into_at_once_is_watched() {
     assert_eq!(tree.watcher().watched_directories(), 4);
 }
 
+/// Past a window: what follows is in the next one.
+fn next_window() {
+    std::thread::sleep(DEBOUNCE * 2);
+}
+
+/// What holds of ten writes whatever the windows they fall in: the file
+/// is modified once or more, and neither created nor removed.
+fn assert_only_modified(seen: &[Change], file: &Path) {
+    let about = about(seen, file);
+    assert!(!about.is_empty(), "no report for {}", file.display());
+    assert!(
+        about
+            .iter()
+            .all(|change| change.kind == ChangeKind::Modified),
+        "{about:?}"
+    );
+}
+
+/// What holds of a file made and removed whatever the windows: nothing,
+/// or a creation followed by a removal; never a creation alone.
+fn assert_fleeting(seen: &[Change], file: &Path) {
+    let kinds: Vec<ChangeKind> = about(seen, file).iter().map(|c| c.kind).collect();
+    assert!(
+        kinds.is_empty() || kinds == [ChangeKind::Created, ChangeKind::Removed],
+        "{kinds:?}"
+    );
+}
+
 #[test]
-fn ten_writes_within_a_window_are_one_report_modified() {
+fn ten_writes_are_reports_of_modified_whatever_the_windows() {
     let tree = Fixture::new("ten", |root| {
         write(root, "busy.md", "0\n");
     });
@@ -190,18 +218,51 @@ fn ten_writes_within_a_window_are_one_report_modified() {
     for n in 1..=10 {
         tree.write("busy.md", &format!("{n}\n"));
     }
-    let seen = tree.sentinel("sentinel.md");
-    assert_eq!(about(&seen, &file), [&change(&file, ChangeKind::Modified)]);
+    assert_only_modified(&tree.sentinel("sentinel.md"), &file);
 }
 
 #[test]
-fn a_file_created_and_removed_within_a_window_is_not_reported() {
+fn ten_writes_in_windows_of_their_own_are_reports_of_modified() {
+    let tree = Fixture::new("ten-split", |root| {
+        write(root, "busy.md", "0\n");
+    });
+    let file = tree.path("busy.md");
+
+    for n in 1..=10 {
+        tree.write("busy.md", &format!("{n}\n"));
+        next_window();
+    }
+    let seen = tree.sentinel("sentinel.md");
+    assert_only_modified(&seen, &file);
+    assert!(about(&seen, &file).len() > 1, "the windows did not split");
+}
+
+#[test]
+fn a_file_created_and_removed_is_not_reported_alone_as_created() {
     let tree = Fixture::new("fleeting", |_| {});
 
     let fleeting = tree.write("fleeting.md", "here\n");
     fs::remove_file(&fleeting).unwrap();
+    assert_fleeting(&tree.sentinel("sentinel.md"), &fleeting);
+}
+
+#[test]
+fn a_file_created_and_removed_in_windows_of_its_own_is_created_then_removed() {
+    let tree = Fixture::new("fleeting-split", |_| {});
+
+    let fleeting = tree.write("fleeting.md", "here\n");
+    next_window();
+    fs::remove_file(&fleeting).unwrap();
+    next_window();
     let seen = tree.sentinel("sentinel.md");
-    assert_eq!(about(&seen, &fleeting), Vec::<&Change>::new());
+    assert_fleeting(&seen, &fleeting);
+    assert_eq!(
+        about(&seen, &fleeting),
+        [
+            &change(&fleeting, ChangeKind::Created),
+            &change(&fleeting, ChangeKind::Removed)
+        ]
+    );
 }
 
 #[test]

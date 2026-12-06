@@ -547,4 +547,130 @@ mod tests {
         );
         let _ = fs::remove_dir_all(&root);
     }
+
+    /// Watches every directory.
+    struct Quiet;
+
+    impl Watch for Quiet {
+        fn watch(&mut self, _dir: &Path) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn unwatch(&mut self, _dir: &Path) {}
+    }
+
+    /// A scanned tree in a temporary directory, whose window the test
+    /// closes itself: whatever it did before `settle` is one window.
+    fn scanned(name: &str, build: impl FnOnce(&Path)) -> (PathBuf, Tree) {
+        let root = fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!(
+                "codeless-fs-tree-window-{name}-{}",
+                std::process::id()
+            ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        build(&root);
+        let mut tree = Tree::new(&root);
+        tree.scan(&root, &mut Quiet, &|| true);
+        (root, tree)
+    }
+
+    fn settled(tree: &mut Tree, file: &Path) -> Vec<Change> {
+        tree.settle(std::slice::from_ref(&file.to_path_buf()), &mut Quiet)
+    }
+
+    fn change(path: &Path, kind: ChangeKind) -> Change {
+        Change {
+            path: path.to_path_buf(),
+            kind,
+        }
+    }
+
+    #[test]
+    fn many_writes_in_one_window_are_one_modified() {
+        let (root, mut tree) = scanned("writes", |root| {
+            fs::write(root.join("busy.md"), "0\n").unwrap();
+        });
+        let file = root.join("busy.md");
+        for n in 1..=10 {
+            fs::write(&file, format!("{n}\n")).unwrap();
+        }
+        assert_eq!(
+            tree.settle(&[file.clone(), file.clone()], &mut Quiet),
+            [change(&file, ChangeKind::Modified)]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_file_created_and_removed_in_one_window_is_not_reported() {
+        let (root, mut tree) = scanned("fleeting", |_| {});
+        let file = root.join("fleeting.md");
+        fs::write(&file, "here\n").unwrap();
+        fs::remove_file(&file).unwrap();
+        assert_eq!(settled(&mut tree, &file), []);
+        assert!(!tree.known.contains(&file));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_file_created_and_written_in_one_window_is_created() {
+        let (root, mut tree) = scanned("created", |_| {});
+        let file = root.join("new.md");
+        fs::write(&file, "one\n").unwrap();
+        fs::write(&file, "two\n").unwrap();
+        assert_eq!(
+            settled(&mut tree, &file),
+            [change(&file, ChangeKind::Created)]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_known_file_removed_and_made_again_in_one_window_is_modified() {
+        let (root, mut tree) = scanned("again", |root| {
+            fs::write(root.join("saved.md"), "old\n").unwrap();
+        });
+        let file = root.join("saved.md");
+        fs::remove_file(&file).unwrap();
+        fs::write(&file, "new\n").unwrap();
+        assert_eq!(
+            settled(&mut tree, &file),
+            [change(&file, ChangeKind::Modified)]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_known_file_written_and_removed_in_one_window_is_removed() {
+        let (root, mut tree) = scanned("gone", |root| {
+            fs::write(root.join("gone.md"), "old\n").unwrap();
+        });
+        let file = root.join("gone.md");
+        fs::write(&file, "new\n").unwrap();
+        fs::remove_file(&file).unwrap();
+        assert_eq!(
+            settled(&mut tree, &file),
+            [change(&file, ChangeKind::Removed)]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn windows_that_split_report_each_window() {
+        let (root, mut tree) = scanned("split", |_| {});
+        let file = root.join("split.md");
+        fs::write(&file, "one\n").unwrap();
+        assert_eq!(
+            settled(&mut tree, &file),
+            [change(&file, ChangeKind::Created)]
+        );
+        fs::remove_file(&file).unwrap();
+        assert_eq!(
+            settled(&mut tree, &file),
+            [change(&file, ChangeKind::Removed)]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
 }
