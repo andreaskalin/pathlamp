@@ -1,12 +1,74 @@
 //! Cutting a long name in the middle so that its start and end survive.
 
-use crate::width::WidthOptions;
-#[cfg(test)]
-use crate::width::width_of;
+use unicode_segmentation::UnicodeSegmentation;
 
-/// Stub.
-pub fn cut_middle(text: &str, _width: usize, _mark: &str, _options: WidthOptions) -> String {
-    text.to_string()
+use crate::width::{WidthOptions, grapheme_width, graphemes, width_of};
+
+/// Shortens `text` to at most `width` columns by replacing its middle with
+/// `mark`, keeping a start and an end. Never splits a grapheme cluster, so
+/// wide characters stay whole; columns a wide character would overflow are
+/// left unused.
+///
+/// * Text that already fits is returned unchanged.
+/// * The end keeps at least the extension (from the last `.`, when that is
+///   not the first character) if it fits and leaves a column for the start;
+///   otherwise the start and end share the room evenly, the start getting
+///   the odd column.
+/// * If `width` is narrower than `mark`, there is no room for it: the
+///   result is the longest prefix of `text` that fits in `width` columns.
+/// * If `width` leaves room for the mark but not for both a start and an
+///   end, the result is a start and the mark, or just the mark.
+///
+/// The caller chooses `mark`, for example `…` or `..` in Ascii.
+pub fn cut_middle(text: &str, width: usize, mark: &str, options: WidthOptions) -> String {
+    if width_of(text, options) <= width {
+        return text.to_string();
+    }
+    let mark_width = width_of(mark, options);
+    if width < mark_width {
+        return take_prefix(text, width, options).to_string();
+    }
+    let avail = width - mark_width;
+    let ext_width = text
+        .rfind('.')
+        .filter(|&i| i > 0)
+        .map_or(0, |i| width_of(&text[i..], options));
+    let tail_budget = if ext_width > 0 && ext_width < avail {
+        (avail / 2).max(ext_width)
+    } else {
+        avail / 2
+    };
+    let head = take_prefix(text, avail - tail_budget, options);
+    let tail = take_suffix(text, tail_budget, options);
+    format!("{head}{mark}{tail}")
+}
+
+/// The longest prefix of `text` of at most `width` columns.
+fn take_prefix(text: &str, width: usize, options: WidthOptions) -> &str {
+    let mut used = 0;
+    let mut end = 0;
+    for g in graphemes(text) {
+        used += grapheme_width(g, options);
+        if used > width {
+            break;
+        }
+        end += g.len();
+    }
+    &text[..end]
+}
+
+/// The longest suffix of `text` of at most `width` columns.
+fn take_suffix(text: &str, width: usize, options: WidthOptions) -> &str {
+    let mut used = 0;
+    let mut start = text.len();
+    for g in text.graphemes(true).rev() {
+        used += grapheme_width(g, options);
+        if used > width {
+            break;
+        }
+        start -= g.len();
+    }
+    &text[start..]
 }
 
 #[cfg(test)]
@@ -48,7 +110,8 @@ mod tests {
             if width_of(&text, OPT) <= width {
                 prop_assert_eq!(&out, &text);
             } else {
-                let ok = out.match_indices(mark).any(|(i, _)| {
+                let ok = out.char_indices().any(|(i, _)| {
+                    out[i..].starts_with(mark) &&
                     text.starts_with(&out[..i]) && text.ends_with(&out[i + mark.len()..])
                 });
                 prop_assert!(ok, "{out:?} is not start + mark + end of {text:?}");
@@ -88,7 +151,7 @@ mod tests {
     #[test]
     fn wide_characters_are_never_split_or_overflow() {
         let text = "\u{4e00}\u{4e01}\u{4e02}\u{4e03}\u{4e04}\u{4e05}\u{4e06}\u{4e07}";
-        for width in 3..=17 {
+        for width in 3..=15 {
             let out = cut(text, width, "\u{2026}");
             assert!(width_of(&out, OPT) <= width, "{width}: {out}");
             assert!(out.contains('\u{2026}'));
