@@ -23,10 +23,10 @@ so that the reference is not broken markdown.
 
 ## Acceptance criteria
 
-- [ ] The generated reference shows a backtick key as a code span
+- [x] The generated reference shows a backtick key as a code span
       that CommonMark renders as `` ` <char> `` (a test parses the
       generated line back), and every other span is unchanged.
-- [ ] `user_guide.rs`'s `code()` reads a cell fenced with double
+- [x] `user_guide.rs`'s `code()` reads a cell fenced with double
       backticks.
 
 ## Execution notes
@@ -35,3 +35,20 @@ so that the reference is not broken markdown.
   `docs/keys.md` and `docs/commands.md` (generated),
   `crates/codeless/tests/user_guide.rs`.
 * **Depends on:** mark-keys (the binding that shows it).
+
+## As built
+
+* The key cell is written by `keys.effective format=markdown`
+  (`markdown_section` in `crates/codeless-core/src/commands/keys.rs`),
+  not by `xtask docs`, which copies it. So the key and command cells
+  in core use help's `code` (`crates/codeless-core/src/help.rs`, now
+  `pub(crate)`), and every span of `docs/commands.md` goes through a
+  `code_span` in `xtask/src/docs.rs` (xtask cannot depend on core) with
+  the same rule: fence one backtick longer than the longest run, pad
+  with a space when the text starts or ends with a backtick or a space.
+* `code()` in `user_guide.rs` reads any fence length and strips one
+  padding space on each side.
+* Regenerated: only the `mark.jump` row of `docs/keys.md` changed (now
+  `` `' <char>`, `` ` <char> `` ``); `docs/commands.md` is identical.
+* The tests read the generated span back with a small CommonMark reader
+  in the test (no markdown dependency in the workspace).

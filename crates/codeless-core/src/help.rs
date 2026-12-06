@@ -262,7 +262,7 @@ fn fallback(context: &str) -> Option<&'static str> {
 /// longer than any run of backticks in it, and a text that starts or
 /// ends with a backtick or a space is padded, as CommonMark strips one
 /// space from each end.
-fn code(text: &str) -> String {
+pub(crate) fn code(text: &str) -> String {
     let shown = sanitise_line(text);
     let longest = shown
         .split(|c| c != '`')

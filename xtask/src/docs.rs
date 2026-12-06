@@ -63,7 +63,8 @@ fn render_command(out: &mut String, name: &str, method: &Value) {
     let layer = method["x-layer"].as_str().unwrap_or("unknown");
     let stability = method["x-stability"].as_str().unwrap_or("unknown");
     out.push_str(&format!(
-        "\n### `{name}`\n\nLayer: {layer} · Stability: {stability}\n"
+        "\n### {}\n\nLayer: {layer} · Stability: {stability}\n",
+        code_span(name)
     ));
     let description = method["description"].as_str().unwrap_or_default().trim();
     if !description.is_empty() {
@@ -81,11 +82,11 @@ fn render_command(out: &mut String, name: &str, method: &Value) {
             let schema = &param["schema"];
             let default = match schema.get("default") {
                 None | Some(Value::Null) => "-".to_string(),
-                Some(value) => format!("`{}`", cell(&value.to_string())),
+                Some(value) => code_span(&cell(&value.to_string())),
             };
             out.push_str(&format!(
-                "| `{}` | {} | {} | {} | {} |\n",
-                param["name"].as_str().unwrap_or_default(),
+                "| {} | {} | {} | {} | {} |\n",
+                code_span(param["name"].as_str().unwrap_or_default()),
                 if param["required"].as_bool() == Some(true) {
                     "yes"
                 } else {
@@ -99,6 +100,22 @@ fn render_command(out: &mut String, name: &str, method: &Value) {
     }
     let result = &method["result"]["schema"];
     out.push_str(&format!("\nResult: {}\n", shape(result, result, 0)));
+}
+
+/// `text` as a markdown code span, by CommonMark's rule: fenced with a run
+/// of backticks one longer than the longest run in the text, and padded
+/// with a space on each side when the text starts or ends with a backtick or a
+/// space (CommonMark strips one space from each end).
+fn code_span(text: &str) -> String {
+    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(longest + 1);
+    let edge = |c: char| c == '`' || c == ' ';
+    let pad = if text.starts_with(edge) || text.ends_with(edge) {
+        " "
+    } else {
+        ""
+    };
+    format!("{fence}{pad}{text}{pad}{fence}")
 }
 
 /// Text for one table cell: one line, no bare pipe.
@@ -156,7 +173,7 @@ fn type_of(schema: &Value, root: &Value, depth: usize) -> String {
         return "any".into();
     }
     if let Some(values) = constants(schema) {
-        let list: Vec<String> = values.iter().map(|v| format!("`{v}`")).collect();
+        let list: Vec<String> = values.iter().map(|v| code_span(&v.to_string())).collect();
         return format!("one of {}", list.join(", "));
     }
     for key in ["anyOf", "oneOf"] {
@@ -528,6 +545,99 @@ mod tests {
         let text = render_commands(&fixture());
         assert!(text.contains("Result: object {line, top}"), "{text}");
         assert!(text.contains("Result: object\n"), "{text}");
+    }
+
+    /// The text of the first code span of `line`, read by CommonMark's
+    /// rule: a run of N backticks opens it, the next run of exactly N
+    /// closes it, and one space is stripped on each side when both are
+    /// there and the content is not all spaces.
+    fn first_span(line: &str) -> String {
+        let bytes = line.as_bytes();
+        let run_at = |from: usize| bytes[from..].iter().take_while(|b| **b == b'`').count();
+        let mut i = 0;
+        while i < bytes.len() && bytes[i] != b'`' {
+            i += 1;
+        }
+        let n = run_at(i);
+        let start = i + n;
+        let mut j = start;
+        while j < bytes.len() {
+            if bytes[j] == b'`' {
+                let m = run_at(j);
+                if m == n {
+                    let body = &line[start..j];
+                    let padded = body.starts_with(' ')
+                        && body.ends_with(' ')
+                        && !body.trim_matches(' ').is_empty();
+                    return if padded {
+                        &body[1..body.len() - 1]
+                    } else {
+                        body
+                    }
+                    .to_owned();
+                }
+                j += m;
+            } else {
+                j += 1;
+            }
+        }
+        panic!("no code span in {line}");
+    }
+
+    #[test]
+    fn a_span_without_a_backtick_is_in_single_backticks() {
+        assert_eq!(code_span("view.scroll"), "`view.scroll`");
+        assert_eq!(code_span("j"), "`j`");
+    }
+
+    #[test]
+    fn a_lone_backtick_is_fenced_with_two_and_padded() {
+        assert_eq!(code_span("`"), "`` ` ``");
+    }
+
+    #[test]
+    fn a_text_starting_with_a_backtick_is_padded() {
+        assert_eq!(code_span("` a"), "`` ` a ``");
+    }
+
+    #[test]
+    fn a_text_ending_with_a_backtick_is_padded() {
+        assert_eq!(code_span("a `"), "`` a ` ``");
+    }
+
+    #[test]
+    fn a_backtick_inside_is_fenced_without_padding() {
+        assert_eq!(code_span("a`b"), "``a`b``");
+    }
+
+    #[test]
+    fn a_text_with_a_space_at_an_edge_is_padded() {
+        assert_eq!(code_span(" a"), "`  a `");
+        assert_eq!(code_span("a "), "` a  `");
+        assert_eq!(first_span(&code_span(" a ")), " a ");
+    }
+
+    #[test]
+    fn a_run_of_two_backticks_is_fenced_with_three() {
+        assert_eq!(code_span("a``b"), "```a``b```");
+        assert_eq!(code_span("``"), "``` `` ```");
+    }
+
+    #[test]
+    fn every_span_reads_back_as_its_text() {
+        for text in ["j", "`", "` a", "a `", "a`b", "a``b", "``", "` `", "x ` y"] {
+            assert_eq!(first_span(&code_span(text)), text, "{}", code_span(text));
+        }
+    }
+
+    #[test]
+    fn a_default_holding_a_backtick_reads_back_in_the_commands_file() {
+        let mut doc = fixture();
+        doc["methods"][0]["params"][1]["schema"]["default"] = json!("`");
+        let text = render_commands(&doc);
+        let count = text.lines().find(|l| l.starts_with("| `count`")).unwrap();
+        let default = count.split(" | ").nth(3).unwrap();
+        assert_eq!(first_span(default), "\"`\"", "{count}");
     }
 
     #[test]

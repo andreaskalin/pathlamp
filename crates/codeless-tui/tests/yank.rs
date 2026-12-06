@@ -651,6 +651,42 @@ fn every_target_hands_over_clean_text_from_a_document_with_a_hostile_name() {
     }
 }
 
+// Tag characters (U+E0000-U+E007F) are invisible and must not be copied.
+
+/// The yank was refused as 1003 `sel.unsafe_text`, the message names the
+/// code point and not the character, and nothing was copied.
+fn assert_refused_naming(result: Result<Value, Value>, code_point: &str, hidden: char) {
+    let error = result.expect_err("a yank of a tag character must be refused");
+    assert_eq!(error["code"], 1003, "{error}");
+    assert_eq!(error["data"]["kind"], "sel.unsafe_text", "{error}");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains(code_point), "{message:?}");
+    assert!(!message.contains(hidden), "{message:?}");
+    assert!(copied().is_empty(), "a refused yank copied {:?}", copied());
+}
+
+#[test]
+fn a_link_target_holding_a_tag_character_is_refused_naming_its_code_point() {
+    let mut view = linking("[x](https://example.org/a\u{e0041}b)\n");
+    focus_first_link(&mut view);
+    assert_refused_naming(yank(&mut view, "link"), "U+E0041", '\u{e0041}');
+}
+
+#[test]
+fn a_location_with_a_tag_character_in_the_file_name_is_refused() {
+    let mut view = viewing_named("one\ntwo\n", "na\u{e0041}me.txt");
+    assert_refused_naming(yank(&mut view, "location"), "U+E0041", '\u{e0041}');
+}
+
+#[test]
+fn a_multi_line_selection_with_tab_lf_crlf_and_a_bidi_mark_still_copies() {
+    let text = "one\ttwo\nthree\r\nfour \u{200e} five\n";
+    let mut view = viewing_named(text, "marks.txt");
+    set(&mut view, 0, text.len());
+    yank(&mut view, "selection").unwrap();
+    assert_eq!(copied(), [text]);
+}
+
 // Key bindings: the emacs profile.
 
 #[test]
