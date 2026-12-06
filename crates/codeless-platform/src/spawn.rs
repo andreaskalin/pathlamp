@@ -88,7 +88,7 @@ pub fn start(argv: &[String], env: &[(OsString, Option<OsString>)]) -> Result<()
 /// associates with it, and its fixed arguments; the file is added as
 /// the last argument. Empty on Windows, where [`shell_open`] does.
 pub fn opener() -> Vec<String> {
-    opener_for(crate::clipboard::current_os())
+    opener_for(crate::os::current_os())
 }
 
 /// [`opener`] on `os`.
@@ -96,8 +96,8 @@ pub fn opener() -> Vec<String> {
 /// On Windows there is none: [`shell_open`] opens the file, so that no
 /// path ever reaches `cmd.exe`, which would parse it again and run what
 /// follows a `&` as a command of its own.
-pub fn opener_for(os: crate::clipboard::Os) -> Vec<String> {
-    use crate::clipboard::Os;
+pub fn opener_for(os: crate::os::Os) -> Vec<String> {
+    use crate::os::Os;
     let words: &[&str] = match os {
         Os::Unix => &["xdg-open"],
         Os::MacOs => &["open"],
@@ -152,12 +152,8 @@ pub const RUN_BY_OPEN: &[&str] = &[
 /// that `build.js.` or `build.js::$DATA` is `.js`. It runs when it is in
 /// [`RUN_BY_OPEN`] or in `pathext`, compared without regard to case. A
 /// name with no extension never runs.
-pub fn runs_as_program_on(
-    os: crate::clipboard::Os,
-    name: &str,
-    pathext: Option<&str>,
-) -> Option<String> {
-    if os != crate::clipboard::Os::Windows {
+pub fn runs_as_program_on(os: crate::os::Os, name: &str, pathext: Option<&str>) -> Option<String> {
+    if os != crate::os::Os::Windows {
         return None;
     }
     let name = name.split(':').next().unwrap_or_default();
@@ -177,7 +173,7 @@ pub fn runs_as_program_on(
 /// [`runs_as_program_on`] for the file `path` on this platform, with
 /// this process's `PATHEXT`.
 pub fn runs_as_program(path: &Path) -> Option<String> {
-    let os = crate::clipboard::current_os();
+    let os = crate::os::current_os();
     let name = path.file_name()?.to_string_lossy();
     let pathext = std::env::var_os("PATHEXT");
     let pathext = pathext.as_ref().map(|value| value.to_string_lossy());
@@ -417,11 +413,7 @@ impl Running {
         #[cfg(not(unix))]
         {
             let _ = grace;
-            match self.child.kill() {
-                Err(error) if error.kind() == io::ErrorKind::InvalidInput => Ok(()),
-                other => other,
-            }?;
-            self.child.wait().map(drop)
+            self.kill_and_wait()
         }
     }
 
@@ -447,12 +439,19 @@ impl Running {
         #[cfg(not(unix))]
         {
             let _ = grace;
-            match self.child.kill() {
-                Err(error) if error.kind() == io::ErrorKind::InvalidInput => Ok(()),
-                other => other,
-            }?;
-            self.child.wait().map(drop)
+            self.kill_and_wait()
         }
+    }
+
+    /// Ends the program, where there are no signals to ask with, and
+    /// waits for it. One that has already ended is not an error.
+    #[cfg(not(unix))]
+    fn kill_and_wait(&mut self) -> io::Result<()> {
+        match self.child.kill() {
+            Err(error) if error.kind() == io::ErrorKind::InvalidInput => Ok(()),
+            other => other,
+        }?;
+        self.child.wait().map(drop)
     }
 
     /// Waits for it to end and for its streams to close.
@@ -611,11 +610,11 @@ pub fn resolve(program: &str, home: Option<&Path>, path: Option<&OsStr>) -> Opti
         return home
             .filter(|home| home.is_absolute())
             .map(|home| home.join(rest))
-            .filter(|candidate| is_executable(candidate));
+            .filter(|candidate| crate::which::is_executable(candidate));
     }
     let as_written = Path::new(program);
     if as_written.is_absolute() {
-        return is_executable(as_written).then(|| as_written.to_path_buf());
+        return crate::which::is_executable(as_written).then(|| as_written.to_path_buf());
     }
     let mut components = as_written.components();
     let bare = matches!(
@@ -625,24 +624,5 @@ pub fn resolve(program: &str, home: Option<&Path>, path: Option<&OsStr>) -> Opti
     if !bare {
         return None;
     }
-    std::env::split_paths(path?)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(program))
-        .find(|candidate| is_executable(candidate))
-}
-
-/// Whether `path` is a file this process may run.
-fn is_executable(path: &Path) -> bool {
-    let Ok(metadata) = std::fs::metadata(path) else {
-        return false;
-    };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    {
-        metadata.is_file()
-    }
+    crate::which::find_in_dirs(program, path?)
 }
