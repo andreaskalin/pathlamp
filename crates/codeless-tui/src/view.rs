@@ -888,7 +888,11 @@ impl Default for ViewState {
         ViewState {
             size: None,
             area: DocView::default(),
-            dir: DocView::default(),
+            dir: {
+                let mut dir = DocView::default();
+                dir.options.entry_lead = usize::from(crate::dir_pane::NAME_COLUMN);
+                dir
+            },
             margin: DEFAULT_MARGIN,
             glyphs: Glyphs::default(),
             panes: Panes::default(),
@@ -1039,8 +1043,7 @@ impl ViewState {
             self.area.lay_out(Some(self.document_width()));
         }
         if old.map(|(_, dir)| dir) != Some(self.dir_width()) {
-            let width = self.dir_name_width();
-            self.dir.lay_out(width);
+            self.dir.lay_out(self.dir_width());
         }
         self.settle();
     }
@@ -1062,21 +1065,6 @@ impl ViewState {
             .into_iter()
             .find(|(name, _, _)| *name == "dir")
             .map(|(_, width, _)| width.saturating_sub(1))
-    }
-
-    /// The columns the directory's names are laid out in: the pane's
-    /// listing less the marker and the fold column before a name and
-    /// the indent of the deepest entry. The layout wraps every line at
-    /// one width and knows nothing of the indent the pane draws a name
-    /// at, so a name fits the rows it is wrapped to at every level.
-    fn dir_name_width(&self) -> Option<u16> {
-        let deepest = self.dir.entries.values().map(|item| item.depth).max();
-        let lead = usize::from(crate::dir_pane::NAME_COLUMN) + 2 * deepest.unwrap_or(0);
-        self.dir_width().map(|width| {
-            width
-                .saturating_sub(u16::try_from(lead).unwrap_or(u16::MAX))
-                .max(1)
-        })
     }
 
     /// Lays the documents out again after a pane opened, closed or
@@ -1210,8 +1198,7 @@ impl ViewState {
     fn relayout(&mut self) {
         let width = self.size.map(|_| self.document_width());
         self.area.lay_out(width);
-        let width = self.dir_name_width();
-        self.dir.lay_out(width);
+        self.dir.lay_out(self.dir_width());
     }
 
     /// Lays the block `id` of the active view out in `mode` and puts the
