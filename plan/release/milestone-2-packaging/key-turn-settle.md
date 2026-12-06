@@ -23,13 +23,25 @@ does not wait for the next tick.
 
 ## Acceptance criteria
 
-- [ ] A key bound to a command whose job has finished before the key's
+- [x] A key bound to a command whose job has finished before the key's
       turn ends has its follow-up applied when `feed_key` returns, as
       `dispatch` has (a test that fails today).
-- [ ] A key that grows a results document (`search.tree` already
+- [x] A key that grows a results document (`search.tree` already
       collected) shows the grown document when `feed_key` returns.
-- [ ] `cargo xtask stress` passes.
+- [x] `cargo xtask stress` passes.
 
 ## Execution notes
 
 * **Files:** `crates/codeless-core/src/session.rs`, tests.
+
+## As built
+
+* `Session::settle(always_sync)` in `crates/codeless-core/src/session.rs`
+  runs `jobs::follow_up`, `publish_entered`, `run_hooks`, `grow`, then
+  `sync_watch`. `dispatch`, `feed_key`, `key_timeout` and `wait_job` call
+  `settle(true)`; `collect_jobs` calls `settle(false)`, which syncs the
+  watch only when a follow-up ran, as before.
+* Gained: `feed_key` and `key_timeout` now run `follow_up` and `grow`.
+* `wait_job` keeps its own `follow_up` in the wait loop (it must run
+  after each wait); the one in `settle` is then a no-op unless a hook
+  left a follow-up ready, so nothing runs twice in effect.
