@@ -23,9 +23,9 @@ so that a loaded or pinned run does not fail it.
 
 ## Acceptance criteria
 
-- [ ] The debounce rule is tested by construction and passes 50 runs
+- [x] The debounce rule is tested by construction and passes 50 runs
       pinned to one CPU.
-- [ ] `cargo xtask stress` passes the reload-watch tests every run.
+- [x] `cargo xtask stress` passes the reload-watch tests every run.
 
 ## Execution notes
 
