@@ -31,3 +31,18 @@ so that a loaded or pinned run does not fail it.
 
 * **Files:** `crates/codeless-core/tests/reload_watch.rs`, perhaps a
   test seam in `crates/codeless-core/src/watch.rs`.
+
+## As built
+
+* The debounce rule already had a by-construction test: `coalesce` in
+  `crates/codeless-fs/src/watch.rs` is a pure step, tested without a
+  clock in `crates/codeless-fs/tests/watch.rs` (batches, window edge,
+  non-sliding window, property tests). No production change, no seam,
+  so no `red:` commit.
+* `three_rapid_writes_post_and_a_later_write_posts_again` in
+  `crates/codeless-core/tests/reload_watch.rs` now asserts only what
+  holds whatever the windows: at least one post, then (after draining
+  any second window's post) a later write posts again.
+* Not changed (outside this story's files): the same race exists in
+  `three_writes_within_the_window_are_one_report_and_a_later_write_another`
+  in `crates/codeless-fs/tests/watch.rs`.
