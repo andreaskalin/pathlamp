@@ -22,11 +22,11 @@ so that the viewer never freezes on it.
 
 ## Acceptance criteria
 
-- [ ] A 16 MiB paste fed in 4 KiB chunks decodes to the same token as
+- [x] A 16 MiB paste fed in 4 KiB chunks decodes to the same token as
       today within a bound loose enough for a debug build on a loaded
       machine (a test that fails today), including an end marker split
       across two chunks.
-- [ ] The decoder's existing tests and property tests pass unchanged.
+- [x] The decoder's existing tests and property tests pass unchanged.
 
 ## Execution notes
 
