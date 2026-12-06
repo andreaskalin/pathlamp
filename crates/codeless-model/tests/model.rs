@@ -148,6 +148,49 @@ fn json_shape_reads_like_the_architecture_doc() {
 }
 
 #[test]
+fn a_directory_entry_reads_like_the_architecture_doc() {
+    let store = TextStore::from_bytes(b"a/");
+    let r = whole(&store);
+    let mut open = block(BlockKind::Line, r);
+    open.entry = Some(DirEntry {
+        role: EntryRole::Directory,
+        depth: 0,
+        expanded: true,
+        hidden: false,
+        error: None,
+    });
+    let mut failed = block(BlockKind::Line, r);
+    failed.entry = Some(DirEntry {
+        role: EntryRole::Symlink,
+        depth: 2,
+        expanded: false,
+        hidden: true,
+        error: Some("gone".into()),
+    });
+    let plain = block(BlockKind::Line, r);
+    let doc = Document::new(
+        "d",
+        DocumentKind::Directory,
+        "p",
+        1,
+        store,
+        vec![open, failed, plain],
+    );
+    let v = serde_json::to_value(&doc).unwrap();
+    assert_eq!(
+        v["blocks"][0]["entry"],
+        json!({"role": "directory", "depth": 0, "expanded": true})
+    );
+    assert_eq!(
+        v["blocks"][1]["entry"],
+        json!({"role": "symlink", "depth": 2, "hidden": true, "error": "gone"})
+    );
+    assert!(v["blocks"][2].get("entry").is_none());
+    let back: Document = serde_json::from_value(v).unwrap();
+    assert_eq!(back, doc);
+}
+
+#[test]
 fn schema_has_blocks_array() {
     let v = serde_json::to_value(schemars::schema_for!(Document)).unwrap();
     assert_eq!(v["properties"]["blocks"]["type"], "array");

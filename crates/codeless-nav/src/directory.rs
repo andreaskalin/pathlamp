@@ -7,7 +7,8 @@ use std::path::Path;
 
 use codeless_fs::{Entry, SortKey};
 use codeless_model::{
-    Block, Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Span, SpanKind,
+    Block, DirEntry, Document, DocumentKind, EntryRole, INITIAL_REVISION, Link, LinkKind, Span,
+    SpanKind,
 };
 use codeless_text::{Pos, TextStore, sanitise_line};
 
@@ -17,6 +18,8 @@ use codeless_text::{Pos, TextStore, sanitise_line};
 pub struct TreeNode {
     pub entry: Entry,
     pub children: Vec<TreeNode>,
+    /// The entry is an open folder (its children may be none).
+    pub expanded: bool,
 }
 
 impl TreeNode {
@@ -24,6 +27,7 @@ impl TreeNode {
         TreeNode {
             entry,
             children: Vec::new(),
+            expanded: false,
         }
     }
 }
@@ -59,6 +63,7 @@ pub fn filter_tree_with(nodes: &[TreeNode], keep: &dyn Fn(&str) -> bool) -> Vec<
             (keep(&node.entry.name) || !children.is_empty()).then(|| TreeNode {
                 entry: node.entry.clone(),
                 children,
+                expanded: node.expanded,
             })
         })
         .collect()
@@ -413,6 +418,104 @@ mod tests {
         });
         let document = directory_document("/d", &[failed]);
         assert_eq!(document.text.text(), "gone/ [error: no such directory]");
+    }
+
+    /// The kind and text of each span of `block`, and whether it links.
+    fn span_layout(document: &Document, block: &Block) -> Vec<(SpanKind, String, bool)> {
+        let text = document.text.text();
+        block
+            .spans
+            .iter()
+            .map(|s| {
+                assert_eq!(s.text, &text[s.source.start.offset..s.source.end.offset]);
+                (s.kind, s.text.clone(), s.link.is_some())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_indent_and_the_error_are_plain_and_the_name_is_the_link() {
+        let mut failed = entry("gone", true, None);
+        failed.error = Some(codeless_fs::EntryError {
+            code: 1003,
+            message: "denied".into(),
+        });
+        let mut sub = TreeNode::new(entry("sub", true, None));
+        sub.children = vec![TreeNode::new(failed)];
+        let document = tree_document("/d", &[sub]);
+        assert_eq!(document.text.text(), "sub/\n  gone/ [error: denied]");
+        let gone = &document.blocks[0].children[0];
+        assert_eq!(
+            span_layout(&document, gone),
+            [
+                (SpanKind::Text, "  ".to_owned(), false),
+                (SpanKind::Link, "gone/".to_owned(), true),
+                (SpanKind::Text, " [error: denied]".to_owned(), false),
+            ]
+        );
+        assert_eq!(
+            span_layout(&document, &document.blocks[0]),
+            [(SpanKind::Link, "sub/".to_owned(), true)]
+        );
+    }
+
+    #[test]
+    fn each_block_says_what_its_entry_is() {
+        let mut failed = entry("gone", true, None);
+        failed.error = Some(codeless_fs::EntryError {
+            code: 1001,
+            message: "no such directory".into(),
+        });
+        let mut dir_link = entry("to-dir", true, None);
+        dir_link.kind = Kind::Symlink;
+        let mut file_link = entry("to-file", false, None);
+        file_link.kind = Kind::Symlink;
+        let mut sub = TreeNode::new(entry("sub", true, None));
+        sub.children = vec![TreeNode::new(entry(".env", false, None))];
+        sub.expanded = true;
+        let nodes = vec![
+            sub,
+            TreeNode::new(failed),
+            TreeNode::new(dir_link),
+            TreeNode::new(file_link),
+            TreeNode::new(entry("odd/ [error: x]", false, None)),
+        ];
+        let document = tree_document("/d", &nodes);
+        let entries: Vec<DirEntry> = document
+            .blocks
+            .iter()
+            .map(|b| b.entry.clone().expect("an entry"))
+            .collect();
+        let at = |role, depth| DirEntry {
+            role,
+            depth,
+            expanded: false,
+            hidden: false,
+            error: None,
+        };
+        assert_eq!(
+            entries,
+            [
+                DirEntry {
+                    expanded: true,
+                    ..at(EntryRole::Directory, 0)
+                },
+                DirEntry {
+                    error: Some("no such directory".into()),
+                    ..at(EntryRole::Directory, 0)
+                },
+                at(EntryRole::Directory, 0),
+                at(EntryRole::Symlink, 0),
+                at(EntryRole::File, 0),
+            ]
+        );
+        assert_eq!(
+            document.blocks[0].children[0].entry,
+            Some(DirEntry {
+                hidden: true,
+                ..at(EntryRole::File, 1)
+            })
+        );
     }
 
     #[test]
