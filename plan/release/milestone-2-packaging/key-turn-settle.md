@@ -23,12 +23,12 @@ does not wait for the next tick.
 
 ## Acceptance criteria
 
-- [ ] A key bound to a command whose job has finished before the key's
+- [x] A key bound to a command whose job has finished before the key's
       turn ends has its follow-up applied when `feed_key` returns, as
       `dispatch` has (a test that fails today).
-- [ ] A key that grows a results document (`search.tree` already
+- [x] A key that grows a results document (`search.tree` already
       collected) shows the grown document when `feed_key` returns.
-- [ ] `cargo xtask stress` passes.
+- [x] `cargo xtask stress` passes.
 
 ## Execution notes
 
