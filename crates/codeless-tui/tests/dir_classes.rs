@@ -129,3 +129,29 @@ fn a_user_theme_file_without_dir_classes_still_draws_the_listing() {
     assert!(folder.modifier.contains(Modifier::BOLD), "{folder:?}");
     let _ = cell_of(&screen, "file.md");
 }
+
+#[test]
+fn an_expanded_folders_own_line_is_drawn_before_its_entries() {
+    let session = Session::with_extensions(&[codeless_tui::register]);
+    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
+    let root = tree();
+    command(
+        &mut event_loop,
+        "dir.open",
+        json!({ "path": root.to_str().unwrap() }),
+    );
+    command(
+        &mut event_loop,
+        "dir.expand",
+        json!({ "path": root.join("folder").to_str().unwrap() }),
+    );
+    event_loop.draw().unwrap();
+    let screen = render_screen(event_loop.view_mut(), SIZE);
+    let rows = codeless_tui::view::text_lines(&screen.buffer);
+    let shown: Vec<_> = rows[1..rows.len() - 1]
+        .iter()
+        .map(|r| r.trim_end())
+        .filter(|r| !r.is_empty())
+        .collect();
+    assert_eq!(shown, ["folder/", "  inner.md", "file.md"]);
+}

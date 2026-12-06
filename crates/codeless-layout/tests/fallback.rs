@@ -182,4 +182,25 @@ mod directory_entries {
         assert_eq!(class_of(&r, "name"), "dir.error");
         assert_eq!(class_of(&r, " [error: denied]"), "dir.hidden");
     }
+
+    #[test]
+    fn an_entry_with_children_has_its_own_line_before_them() {
+        let mut document = Document::from_text("d", TextStore::from_bytes(b"dir/\n  in"));
+        let child = document.blocks[1].clone();
+        document.blocks.truncate(1);
+        let source = document.blocks[0].source;
+        let block = &mut document.blocks[0];
+        block.spans = vec![
+            Span::new(SpanKind::Link, source, "dir/").with_link(Link::new("p", LinkKind::Explicit)),
+        ];
+        block.entry = Some(entry(EntryRole::Directory, false, false));
+        block.children = vec![child];
+        let laid = layout(&document, 80, &LayoutOptions::default(), Glyphs::Unicode);
+        let texts: Vec<String> = laid
+            .lines
+            .iter()
+            .map(|l| l.runs.iter().map(|r| r.text.as_str()).collect())
+            .collect();
+        assert_eq!(texts, ["dir/", "  in"]);
+    }
 }

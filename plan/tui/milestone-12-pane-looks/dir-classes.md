@@ -56,3 +56,7 @@ so that a listing reads as a tree, not a page of links.
   skips the `dir` classes.
 * An expanded folder's own line is now laid out before its children
   (the fallback laid out only the children of a block that had some).
+* The expanded-folder fix has a layout test (`fallback.rs`, an entry
+  with children has its own line first) and a screen test
+  (`dir_classes.rs`, `dir.expand` then `view.render`); both fail with
+  the fix switched off.
