@@ -17,12 +17,12 @@ so that I can tell `very-long-module-name-for-parser.rs` from
 
 ## Acceptance criteria
 
-- [ ] Property test: for any text and width ≥ 3, the result is at most
+- [x] Property test: for any text and width ≥ 3, the result is at most
       `width` columns, starts with a prefix of the text and ends with a
       suffix of it, and equals the text when the text fits.
-- [ ] `very-long-module-name-for-parser.rs` and `…-printer.rs` at width
+- [x] `very-long-module-name-for-parser.rs` and `…-printer.rs` at width
       26 give different results, both ending in `.rs`.
-- [ ] Wide characters are never split and never overflow the width.
+- [x] Wide characters are never split and never overflow the width.
 
 ## Execution notes
 
