@@ -113,14 +113,22 @@ fn cells(row: &str) -> Vec<&str> {
         .collect()
 }
 
-/// The text between the first pair of backticks of a cell.
+/// The text of a code span that fills a cell, read by CommonMark's rule:
+/// fenced with a run of backticks, one space of padding stripped on each
+/// side when both are there and the text is not all spaces.
 fn code(cell: &str) -> &str {
     let cell = cell.trim();
+    let fence = cell.len() - cell.trim_start_matches('`').len();
     assert!(
-        cell.starts_with('`') && cell.ends_with('`') && cell.len() > 2,
+        fence > 0 && cell.len() > 2 * fence && cell.ends_with(&"`".repeat(fence)),
         "not a code span: {cell}"
     );
-    &cell[1..cell.len() - 1]
+    let text = &cell[fence..cell.len() - fence];
+    if text.starts_with(' ') && text.ends_with(' ') && !text.trim_matches(' ').is_empty() {
+        &text[1..text.len() - 1]
+    } else {
+        text
+    }
 }
 
 /// Every table under a `<!-- keys: CONTEXT -->` comment: the context and

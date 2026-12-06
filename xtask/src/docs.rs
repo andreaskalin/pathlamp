@@ -63,7 +63,8 @@ fn render_command(out: &mut String, name: &str, method: &Value) {
     let layer = method["x-layer"].as_str().unwrap_or("unknown");
     let stability = method["x-stability"].as_str().unwrap_or("unknown");
     out.push_str(&format!(
-        "\n### `{name}`\n\nLayer: {layer} · Stability: {stability}\n"
+        "\n### {}\n\nLayer: {layer} · Stability: {stability}\n",
+        code_span(name)
     ));
     let description = method["description"].as_str().unwrap_or_default().trim();
     if !description.is_empty() {
@@ -81,11 +82,11 @@ fn render_command(out: &mut String, name: &str, method: &Value) {
             let schema = &param["schema"];
             let default = match schema.get("default") {
                 None | Some(Value::Null) => "-".to_string(),
-                Some(value) => format!("`{}`", cell(&value.to_string())),
+                Some(value) => code_span(&cell(&value.to_string())),
             };
             out.push_str(&format!(
-                "| `{}` | {} | {} | {} | {} |\n",
-                param["name"].as_str().unwrap_or_default(),
+                "| {} | {} | {} | {} | {} |\n",
+                code_span(param["name"].as_str().unwrap_or_default()),
                 if param["required"].as_bool() == Some(true) {
                     "yes"
                 } else {
@@ -101,9 +102,18 @@ fn render_command(out: &mut String, name: &str, method: &Value) {
     out.push_str(&format!("\nResult: {}\n", shape(result, result, 0)));
 }
 
-/// `text` as a markdown code span.
+/// `text` as a markdown code span, by CommonMark's rule: fenced with a run
+/// of backticks one longer than the longest run in the text, and padded
+/// with a space on each side when the text starts or ends with a backtick.
 fn code_span(text: &str) -> String {
-    format!("`{text}`")
+    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(longest + 1);
+    let pad = if text.starts_with('`') || text.ends_with('`') {
+        " "
+    } else {
+        ""
+    };
+    format!("{fence}{pad}{text}{pad}{fence}")
 }
 
 /// Text for one table cell: one line, no bare pipe.
@@ -161,7 +171,7 @@ fn type_of(schema: &Value, root: &Value, depth: usize) -> String {
         return "any".into();
     }
     if let Some(values) = constants(schema) {
-        let list: Vec<String> = values.iter().map(|v| format!("`{v}`")).collect();
+        let list: Vec<String> = values.iter().map(|v| code_span(&v.to_string())).collect();
         return format!("one of {}", list.join(", "));
     }
     for key in ["anyOf", "oneOf"] {
@@ -557,7 +567,12 @@ mod tests {
                     let padded = body.starts_with(' ')
                         && body.ends_with(' ')
                         && body.trim_matches(' ') != "";
-                    return if padded { &body[1..body.len() - 1] } else { body }.to_owned();
+                    return if padded {
+                        &body[1..body.len() - 1]
+                    } else {
+                        body
+                    }
+                    .to_owned();
                 }
                 j += m;
             } else {

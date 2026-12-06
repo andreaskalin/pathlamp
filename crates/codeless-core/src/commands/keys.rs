@@ -183,7 +183,7 @@ fn context(name: &str) -> Result<Context, Error> {
 fn markdown_section(context: Context, bindings: &[codeless_keymap::Effective]) -> String {
     let mut rows: Vec<(&str, Vec<String>, Vec<String>)> = Vec::new();
     for e in bindings {
-        let (keys, origin) = (format!("`{}`", e.notation()), e.origin.to_string());
+        let (keys, origin) = (code_span(&e.notation()), e.origin.to_string());
         match rows.iter_mut().find(|r| r.0 == e.command) {
             Some(row) => {
                 row.1.push(keys);
@@ -196,9 +196,9 @@ fn markdown_section(context: Context, bindings: &[codeless_keymap::Effective]) -
     }
     let mut out = format!("## {context}\n\n| Keys | Command | Origin |\n| --- | --- | --- |\n");
     for (command, keys, origins) in rows {
-        let command = command.replace('|', "\\|");
+        let command = code_span(&command.replace('|', "\\|"));
         out.push_str(&format!(
-            "| {} | `{command}` | {} |\n",
+            "| {} | {command} | {} |\n",
             keys.join(", "),
             origins.join(", ")
         ));
@@ -206,9 +206,18 @@ fn markdown_section(context: Context, bindings: &[codeless_keymap::Effective]) -
     out
 }
 
-/// `text` as a markdown code span.
+/// `text` as a markdown code span, by CommonMark's rule: fenced with a run
+/// of backticks one longer than the longest run in the text, and padded
+/// with a space on each side when the text starts or ends with a backtick.
 fn code_span(text: &str) -> String {
-    format!("`{text}`")
+    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(longest + 1);
+    let pad = if text.starts_with('`') || text.ends_with('`') {
+        " "
+    } else {
+        ""
+    };
+    format!("{fence}{pad}{text}{pad}{fence}")
 }
 
 fn sequence(notation: &str) -> Result<Vec<Key>, Error> {
@@ -828,7 +837,12 @@ mod tests {
                     let padded = body.starts_with(' ')
                         && body.ends_with(' ')
                         && !body.trim_matches(' ').is_empty();
-                    return if padded { &body[1..body.len() - 1] } else { body }.to_owned();
+                    return if padded {
+                        &body[1..body.len() - 1]
+                    } else {
+                        body
+                    }
+                    .to_owned();
                 }
                 j += m;
             } else {
@@ -841,7 +855,10 @@ mod tests {
     fn binding(keys: &[&str]) -> codeless_keymap::Effective {
         codeless_keymap::Effective {
             context: Context::Document,
-            keys: keys.iter().map(|k| codeless_keymap::parse(k).unwrap()).collect(),
+            keys: keys
+                .iter()
+                .map(|k| codeless_keymap::parse(k).unwrap())
+                .collect(),
             command: "mark.jump".into(),
             origin: codeless_keymap::Origin::Base,
         }
