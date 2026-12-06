@@ -49,7 +49,7 @@ are clearly arrows, and each level has its heading colour.
 * [x] [A directory entry says what it is](milestone-12-pane-looks/dir-entry-roles.md) — 5 pts
 * [x] [Colours for folders, files and hidden entries](milestone-12-pane-looks/dir-classes.md) — 3 pts
 * [x] [A long name cut in the middle](milestone-12-pane-looks/middle-cut.md) — 2 pts
-* [ ] [The directory pane as a quiet tree](milestone-12-pane-looks/dir-tree-look.md) — 5 pts
+* [x] [The directory pane as a quiet tree](milestone-12-pane-looks/dir-tree-look.md) — 5 pts
 * [ ] [Wrapping the directory pane](milestone-12-pane-looks/dir-wrap.md) — 5 pts
 * [ ] [The full path of the entry under the cursor](milestone-12-pane-looks/dir-path-in-status.md) — 2 pts
 

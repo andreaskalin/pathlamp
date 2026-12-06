@@ -23,10 +23,12 @@
 //! An open pane without focus shows the last listing it showed.
 
 use codeless_core::command::{Context, Error};
+use codeless_layout::Glyphs;
+use codeless_text::{WidthOptions, cut_middle};
 use ratatui::buffer::Buffer;
 use serde_json::json;
 
-use crate::style::{cell_style, overlaid};
+use crate::pane_rows::{self, Fold, Look, Row};
 use crate::view::ViewState;
 
 /// The pane's name.
@@ -95,40 +97,99 @@ pub(crate) fn follow_focus(view: &mut ViewState, id: &str) {
     }
 }
 
+/// What the pane draws of one entry of the listing, from the entry's
+/// `line` block: what the layout does not keep of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Item {
+    /// How many levels down the entry is.
+    pub(crate) depth: usize,
+    /// `Some(open)` for a folder, `None` for anything else.
+    pub(crate) folder: Option<bool>,
+    /// The message of an entry that could not be read or listed.
+    pub(crate) error: Option<String>,
+}
+
 /// Draws the directory pane's view into the body of a pane `width`
 /// columns wide (the last is the divider) starting at column `x`, on the
-/// rows `1..rows`: the listing from its top line, each run in its
-/// class's style, the cursor's row in the `cursor.line` overlay.
+/// rows `1..rows`, as the toc is drawn ([`pane_rows`]): the listing from
+/// its top line, one row to a layout line, a marker for the cursor's
+/// row, two columns of indent a level, the fold glyph of a folder (two
+/// blanks for any other entry), the name in the class the layout gave
+/// it (`dir.*`), cut in the middle when it is wider than the room, and
+/// an unreadable entry's message dim after two spaces. A name that wraps
+/// has its first line drawn as the entry and the others blank.
 pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, rows: u16) {
     let room = usize::from(width.saturating_sub(1));
-    if room == 0 {
+    let body = usize::from(rows.saturating_sub(1));
+    if room == 0 || body == 0 {
         return;
     }
     let shown = view.dir();
-    let overlay = view.theme.resolve("cursor.line");
     let plain = view.theme.resolve("text");
-    let lines = shown.layout.lines.iter().enumerate().skip(shown.top);
-    for (y, (index, line)) in (1..rows).zip(lines) {
-        let on = index == shown.cursor;
-        if on {
-            buffer.set_string(
-                x,
-                y,
-                " ".repeat(room),
-                cell_style(&overlaid(plain, &overlay)),
+    let dim = view.theme.resolve("dir.hidden");
+    let mark = match view.glyphs {
+        Glyphs::Unicode | Glyphs::Basic => "…",
+        Glyphs::Ascii => "..",
+    };
+    let lines = &shown.layout.lines;
+    let list: Vec<Row> = (shown.top..lines.len())
+        .take(body)
+        .map(|index| {
+            let line = &lines[index];
+            let on = index == shown.cursor;
+            let marker = if on { '>' } else { ' ' };
+            let first = index == 0 || lines[index - 1].block != line.block;
+            let blank = Row {
+                marker,
+                depth: 0,
+                fold: Fold::None,
+                runs: Vec::new(),
+                on,
+            };
+            let Some(item) = shown.entries.get(&line.block).filter(|_| first) else {
+                return blank;
+            };
+            let mut named = line.runs.iter().filter(|run| run.link.is_some());
+            let Some(class) = named.next().map(|run| run.class.clone()) else {
+                return blank;
+            };
+            let name: String = line
+                .runs
+                .iter()
+                .filter(|run| run.link.is_some())
+                .map(|run| run.text.as_str())
+                .collect();
+            let style = view.theme.resolve_run(&class, true);
+            let lead = 3 + 2 * item.depth;
+            let name = cut_middle(
+                &name,
+                room.saturating_sub(lead),
+                mark,
+                WidthOptions::default(),
             );
-        }
-        let mut column = x;
-        for run in &line.runs {
-            let left = room.saturating_sub(usize::from(column - x));
-            if left == 0 {
-                break;
+            let mut runs = vec![(name, style)];
+            if let Some(message) = &item.error {
+                runs.push((format!("  {message}"), dim));
             }
-            let mut style = view.theme.resolve_run(&run.class, run.link.is_some());
-            if on {
-                style = overlaid(style, &overlay);
+            Row {
+                marker,
+                depth: item.depth,
+                fold: match item.folder {
+                    None => Fold::None,
+                    Some(true) => Fold::Open,
+                    Some(false) => Fold::Closed,
+                },
+                runs,
+                on,
             }
-            (column, _) = buffer.set_stringn(column, y, &run.text, left, cell_style(&style));
-        }
-    }
+        })
+        .collect();
+    let look = Look {
+        glyphs: view.glyphs,
+        folds: true,
+        plain,
+        overlay: view.theme.resolve("cursor.line"),
+        ellipsis: true,
+    };
+    pane_rows::draw(buffer, x, width, rows, &list, &look);
 }
