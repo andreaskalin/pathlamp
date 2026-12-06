@@ -304,3 +304,17 @@ fn a_name_tier_one_lacks_is_not_found_with_the_job_in_its_data() {
     double.release();
     session.wait_job(&job, None).unwrap();
 }
+
+#[test]
+fn the_same_query_while_its_job_runs_names_that_job_and_starts_nothing() {
+    let scratch = Scratch::new("later-same");
+    let double = Double::held();
+    let mut session = session(&scratch, &double, true, true);
+    let first = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    let second = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(job_of(&second), job_of(&first));
+    assert_eq!(second["state"], "running", "{second}");
+    double.release();
+    session.wait_job(&job_of(&first), None).unwrap();
+    assert_eq!(double.runs(), 1);
+}
