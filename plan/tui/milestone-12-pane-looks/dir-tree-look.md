@@ -64,3 +64,7 @@ so that it is as neat: a marker, indent, fold arrows and clean names.
   `tests/dir_pane.rs` only the `listing()` helper changed (it strips the
   marker and fold arrow); the snapshot `dir_pane__dir_pane_focused.snap`
   changed to the new look (the pane's drawing only).
+* `tests/pane_filter.rs`: a new helper `dir_entries()` (rows without
+  the marker and fold arrows), used only by the dir pane's find test,
+  whose before/after lists would otherwise differ by the moving `>`;
+  `entries()` and the toc tests are unchanged.
