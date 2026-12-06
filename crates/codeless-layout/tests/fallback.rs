@@ -203,4 +203,25 @@ mod directory_entries {
             .collect();
         assert_eq!(texts, ["dir/", "  in"]);
     }
+
+    #[test]
+    fn an_entry_line_wraps_at_the_width_unless_wrap_lines_is_off() {
+        let name = "a-name-much-wider-than-the-width.rs";
+        let mut document = Document::from_text("d", TextStore::from_bytes(name.as_bytes()));
+        let source = document.blocks[0].source;
+        let block = &mut document.blocks[0];
+        block.spans = vec![
+            Span::new(SpanKind::Link, source, name).with_link(Link::new("p", LinkKind::Explicit)),
+        ];
+        block.entry = Some(entry(EntryRole::File, false, false));
+        let rows = |wrap_lines: bool| {
+            let options = LayoutOptions {
+                wrap_lines,
+                ..LayoutOptions::default()
+            };
+            layout(&document, 10, &options, Glyphs::Unicode).lines.len()
+        };
+        assert!(rows(true) > 1, "wrapped by default");
+        assert_eq!(rows(false), 1, "one line to an entry when cut");
+    }
 }
