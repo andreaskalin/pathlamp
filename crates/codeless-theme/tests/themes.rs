@@ -428,7 +428,13 @@ fn a_linked_code_run_keeps_its_colour_and_gains_the_underline() {
 #[test]
 fn a_linked_run_is_underlined_whatever_its_class() {
     for theme in [dark(), light()] {
-        for class in ELEMENT_CLASSES.iter().chain(PLAIN_CLASSES) {
+        // The directory classes are the exception: a listing's names
+        // are links and draw as a tree, not as links.
+        for class in ELEMENT_CLASSES
+            .iter()
+            .chain(PLAIN_CLASSES)
+            .filter(|c| **c != "dir" && !c.starts_with("dir."))
+        {
             assert_ne!(
                 theme.resolve_run(class, true).underline,
                 Underline::None,
