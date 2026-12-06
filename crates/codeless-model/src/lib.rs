@@ -216,6 +216,41 @@ pub struct Block {
     /// highlighter. Absent otherwise.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub guarded: bool,
+    /// For a `line` block of a `directory` document: what the entry is.
+    /// Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<DirEntry>,
+}
+
+/// What an entry of a directory document is, so that a client draws it
+/// from this and never from its text, which a file name can imitate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DirEntry {
+    pub role: EntryRole,
+    /// 0 for the listed directory's own entries, one more per level of
+    /// expanded folder.
+    pub depth: usize,
+    /// An open folder. Absent otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub expanded: bool,
+    /// A dotfile or an ignored entry. Absent otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+    /// The message of an entry that could not be read or listed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// The role of a directory entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum EntryRole {
+    /// A directory, or a link to one: it sorts and expands as one.
+    Directory,
+    /// Any other symbolic link, a dangling one included.
+    Symlink,
+    /// Everything else.
+    File,
 }
 
 impl Block {
@@ -230,6 +265,7 @@ impl Block {
             spans: Vec::new(),
             rows: Vec::new(),
             guarded: false,
+            entry: None,
         }
     }
 }
