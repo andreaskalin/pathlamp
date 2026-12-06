@@ -25,10 +25,10 @@ so that a loaded machine does not fail the suite.
 
 ## Acceptance criteria
 
-- [ ] Unit tests of the window rule feed events into one window by
+- [x] Unit tests of the window rule feed events into one window by
       construction and pass under `cargo xtask stress --packages
       codeless-fs`.
-- [ ] The two integration tests pass with the watcher's window forced
+- [x] The two integration tests pass with the watcher's window forced
       to split (a test that sleeps past `DEBOUNCE` between writes).
 
 ## Execution notes
