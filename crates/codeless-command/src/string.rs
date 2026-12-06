@@ -153,7 +153,7 @@ pub fn parse_command_args(
 }
 
 fn check_method(method: &str, position: usize) -> Result<(), CommandStringError> {
-    if is_valid_method(method) {
+    if crate::Registry::is_valid_name(method) {
         Ok(())
     } else {
         Err(error(
@@ -228,7 +228,7 @@ fn unterminated(input: &str, start: usize) -> CommandStringError {
     error("unterminated quote", start, &input[start..])
 }
 
-fn is_snake(s: &str) -> bool {
+pub(crate) fn is_snake(s: &str) -> bool {
     let mut chars = s.chars();
     chars.next().is_some_and(|c| c.is_ascii_lowercase())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
@@ -236,12 +236,6 @@ fn is_snake(s: &str) -> bool {
 
 fn is_valid_key(key: &str) -> bool {
     is_snake(key)
-}
-
-fn is_valid_method(method: &str) -> bool {
-    method
-        .split_once('.')
-        .is_some_and(|(ns, verb)| is_snake(ns) && is_snake(verb))
 }
 
 /// Writes a command string that [`parse_command_string`] reads back as the

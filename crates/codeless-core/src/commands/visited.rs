@@ -12,7 +12,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{
+    CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
 use codeless_nav::{Visit, Visited};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -36,9 +38,6 @@ struct Entry {
     path: String,
     last_visited_at: u64,
 }
-
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
 
 #[derive(Serialize, JsonSchema)]
 struct Listed {

@@ -7,8 +7,8 @@
 use crate::config_files::{ConfigIssue, ConfigLoad, UserFile};
 use crate::help::code;
 use codeless_command::{
-    CommandInfo, CommandSpec, Context as CommandContext, Error, Layer, RegisterError, Registry,
-    Stability, format_command_string, parse_command_string,
+    CommandInfo, CommandSpec, Context as CommandContext, Empty, Error, Layer, RegisterError,
+    Registry, Stability, format_command_string, parse_command_string,
 };
 use codeless_config::Options;
 use codeless_keymap::{
@@ -167,10 +167,6 @@ impl From<Problem> for LintProblem {
         }
     }
 }
-
-/// The commands with no result return an empty object.
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 fn context(name: &str) -> Result<Context, Error> {
     name.parse().map_err(|_| {

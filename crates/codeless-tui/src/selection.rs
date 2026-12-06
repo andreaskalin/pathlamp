@@ -67,7 +67,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use codeless_core::command::{
-    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use codeless_layout::{Cell, Layout};
 use ratatui::buffer::Buffer;
@@ -565,12 +565,6 @@ struct SetParams {
     /// The selection, in either order; not empty.
     range: RangeParam,
 }
-
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
-
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 #[derive(Serialize, JsonSchema, Clone, Copy)]
 struct Pos {

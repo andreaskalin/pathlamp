@@ -167,7 +167,7 @@ Document
 ├─ tab_width?                     (the tab width the file's `.editorconfig` gives it, 1 to 16; absent when none does, and the client then uses the option `tabs.width`; P49)
 ├─ text: TextStore                 (the file's content; escaped in JSON, sanitised as raw text)
 └─ blocks: [Block]
-     Block { id, kind, source: Range, children | spans | rows }
+     Block { id, kind, source: Range, children | spans | rows, entry? }
         kind: heading(level) | paragraph | list(ordered, start, tight)
             | item(task?) | quote | alert(kind) | code(lang, fence)
             | table(alignments, widths) | rule | image | html | footnote(label) | line
@@ -209,6 +209,21 @@ Document
   `source.long_line_threshold` (bytes) has `guarded: true`, absent
   otherwise: it is never given to the highlighter, and a client can
   say so without measuring the line (P49).
+- **A directory entry says what it is.** Each `line` block of a
+  `directory` document (one entry; an expanded folder's entries are
+  its `children`) carries `entry`: `{ role, depth, expanded?,
+  hidden?, error? }`. `role` is `directory` (a directory or a link to
+  one: it sorts and expands as one), `symlink` (any other link,
+  dangling ones included) or `file` (everything else); `depth` is 0
+  for the listed directory's own entries; `expanded` is true for an
+  open folder and absent otherwise; `hidden` is true for a dotfile
+  (what `dir.toggle_hidden` hides) and absent otherwise; `error` is the message of an
+  entry that could not be read or listed, absent otherwise. The
+  block's link span covers the name only, with a folder's trailing
+  `/`; the indent and the error message are plain spans, and the
+  document's text is as before (P89, tui 12). A client draws the
+  entry from `entry`, never from its text, which a file name can
+  imitate.
 
 ### Links come from providers
 

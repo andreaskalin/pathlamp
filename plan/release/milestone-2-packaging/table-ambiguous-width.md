@@ -18,11 +18,21 @@ so that the cursor and the mouse land where the text is.
 
 ## Acceptance criteria
 
-- [ ] With `ambiguous_wide` true, a laid-out table's units cover each
+- [x] With `ambiguous_wide` true, a laid-out table's units cover each
       line exactly as `line_width` measures it (a property test over
       tables of random cells, which fails today).
-- [ ] With it false, nothing changes (existing table tests pass).
+- [x] With it false, nothing changes (existing table tests pass).
 
 ## Execution notes
 
 * **Files:** `crates/codeless-layout/src/table.rs`, tests.
+
+## As built
+
+* `Row` now holds the `WidthOptions` it measures with (`Row::new`
+  replaces `Row::default()`); `Row::text` uses them for borders,
+  padding and dividers.
+* `Builder::width_options()` (`builder.rs`) exposes the layout's
+  options to `table.rs`; every `Row` in `table.rs` is made from it.
+* Column widths already came from the cells' units, which the builder
+  measures with its options, so no other measurement changed.

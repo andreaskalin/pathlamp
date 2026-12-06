@@ -7,7 +7,7 @@ use std::io;
 use std::path::Path;
 
 use codeless_command::{
-    Bus, CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+    Bus, CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use codeless_fs::{EntryError, ListOptions, SortKey};
 use codeless_model::{Document, DocumentKind, Location};
@@ -28,8 +28,8 @@ struct OpenParams {
 
 #[derive(Serialize, JsonSchema)]
 struct OpenResult {
-    /// The directory document: one `line` block per entry, each with a
-    /// link to the entry.
+    /// The directory document: one `line` block per entry, each with its
+    /// `entry` and a link to the entry over its name.
     document: Document,
 }
 
@@ -66,10 +66,6 @@ struct GoResult {
     /// The new current location, in the directory opened.
     location: Location,
 }
-
-/// `dir.enter` and `dir.up` take no parameters.
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
 
 #[derive(Deserialize, JsonSchema)]
 struct TreeParams {
@@ -122,11 +118,6 @@ struct SiblingParams {
     /// `next` or `prev`.
     direction: Way,
 }
-
-/// `dir.sort`, `dir.toggle_hidden`, `dir.expand`, `dir.collapse` and
-/// `dir.filter` return an empty object.
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 fn key(by: By) -> SortKey {
     match by {
@@ -195,7 +186,10 @@ fn grow(entries: Vec<codeless_fs::Entry>, view: &mut DirView) -> Vec<TreeNode> {
             if node.entry.is_dir_like && view.expanded.contains(&*node.entry.path.to_string_lossy())
             {
                 match list_sorted(&node.entry.path, view) {
-                    Ok(children) => node.children = grow(children, view),
+                    Ok(children) => {
+                        node.children = grow(children, view);
+                        node.expanded = true;
+                    }
                     Err(e) => {
                         node.entry.error = Some(entry_error(&e));
                         view.expanded.remove(&*node.entry.path.to_string_lossy());
@@ -288,8 +282,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              entry. The document has kind `directory` and one `line` block \
              per entry, in `fs.list` order (directories first, natural \
              order; dotfiles left out), over text with one name per line, \
-             a directory's with a trailing `/`. Each line carries a link \
-             to the entry's path, which `nav.follow` opens. A snapshot: \
+             a directory's with a trailing `/`. Each block carries `entry`: \
+             its `role` (`directory`, `symlink` or `file`), `depth`, and \
+             `expanded`, `hidden` (a dotfile) and `error` (the message) \
+             when they apply. Each line's name (with a directory's `/`) is \
+             a link to the entry's path, which `nav.follow` opens; the \
+             indent and an error are plain text. A snapshot: \
              opening a directory that is open already lists it afresh. \
              Opening is not a jump: it adds no history entry, except that \
              an empty history gets the new location as its first. A `path` \
@@ -432,7 +430,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              document's sort and hidden state, is fetched now and only for \
              this directory, and inserted as nested `line` blocks in the \
              entry's block `children`, with the text extended by their \
-             names, indented two spaces per level. The cursor stays on the \
+             names, indented two spaces per level; the entry's `expanded` \
+             is true and theirs have `depth` one more. The cursor stays on the \
              same entry. Expanded directories stay expanded when the \
              document is listed afresh by `dir.sort` or `dir.toggle_hidden`. \
              An entry that cannot be listed (removed since the document \
@@ -659,6 +658,7 @@ fn resize(open: &mut Open, path: Option<&str>, expand: bool) -> Result<Empty, Er
             match list_sorted(&target, &view) {
                 Ok(children) => {
                     node.children = grow(children, &mut view);
+                    node.expanded = true;
                     view.expanded.insert(key);
                 }
                 Err(e) => node.entry.error = Some(entry_error(&e)),
@@ -666,6 +666,7 @@ fn resize(open: &mut Open, path: Option<&str>, expand: bool) -> Result<Empty, Er
         }
     } else {
         node.children.clear();
+        node.expanded = false;
         view.expanded.remove(&key);
     }
     view.nodes = nodes;

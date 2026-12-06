@@ -16,12 +16,12 @@ use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{
+    CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
 use codeless_ext::{Declaration, Declarations, Mode, Stdin, Stdout, merge, parse, parse_duration};
 use codeless_platform::signals;
 use codeless_platform::spawn::{self, Input, Output, RunSpec};
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use super::fs::home_dir;
 use super::{Register, editor, open_with, refresh_discovery, user_context, user_output};
@@ -41,9 +41,6 @@ const KILL_GRACE: Duration = Duration::from_millis(500);
 pub(crate) struct UserCommands {
     declarations: BTreeMap<String, Declaration>,
 }
-
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
 
 /// How the client gives the terminal to a `foreground` program and
 /// takes it back: given the program's run, it releases the terminal,

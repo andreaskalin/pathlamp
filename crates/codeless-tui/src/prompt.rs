@@ -26,7 +26,8 @@
 
 use codeless_core::Session;
 use codeless_core::command::{
-    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability, parse_command_string,
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
+    parse_command_string,
 };
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
@@ -655,12 +656,6 @@ fn check_choice(name: &str, value: Option<&str>, allowed: &[&str]) -> Result<(),
         _ => Ok(()),
     }
 }
-
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
-
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 /// What `prompt.accept` answers.
 #[derive(Serialize, JsonSchema)]

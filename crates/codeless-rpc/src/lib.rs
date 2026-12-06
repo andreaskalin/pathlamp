@@ -385,10 +385,7 @@ fn accept(
 /// the lock, so they never interleave.
 type Writer = Arc<Mutex<Stream>>;
 
-fn lock(writer: &Writer) -> MutexGuard<'_, Stream> {
-    writer.lock().unwrap_or_else(|e| e.into_inner())
-}
-
+/// Writes one line and its newline, then flushes. Shared with the client.
 fn write_line(writer: &mut Stream, line: &str) -> io::Result<()> {
     let mut bytes = Vec::with_capacity(line.len() + 1);
     bytes.extend_from_slice(line.as_bytes());
@@ -412,7 +409,7 @@ fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>, stop: &AtomicBool) -
         match read_bounded_line(&mut reader, &mut line, MAX_REQUEST_LINE)? {
             Line::Eof => return Ok(()),
             Line::TooLong => {
-                write_line(&mut lock(&writer), &request_too_large_response())?;
+                write_line(&mut lock_plain(&writer), &request_too_large_response())?;
                 continue;
             }
             Line::Complete => {}
@@ -443,7 +440,7 @@ fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>, stop: &AtomicBool) -
             }
         };
         if let Some(response) = response {
-            write_line(&mut lock(&writer), &response)?;
+            write_line(&mut lock_plain(&writer), &response)?;
         }
     }
 }
@@ -523,7 +520,7 @@ impl Events {
                         "method": "event",
                         "params": {"name": event.name, "seq": event.seq, "data": event.data},
                     });
-                    let mut writer = lock(&writer);
+                    let mut writer = lock_plain(&writer);
                     // Checked under the writer lock: once `events.unsubscribe`
                     // has replied, nothing more is written for it.
                     if !flag.load(Ordering::SeqCst)
@@ -563,7 +560,7 @@ impl Events {
             .partition(|f| which(&f.pattern));
         self.active = kept;
         {
-            let _writing = lock(&self.writer);
+            let _writing = lock_plain(&self.writer);
             for forwarder in &stopped {
                 forwarder.live.store(false, Ordering::SeqCst);
                 self.bus.unsubscribe(forwarder.subscription);

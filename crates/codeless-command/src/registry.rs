@@ -59,6 +59,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
+use crate::string::is_snake;
 use crate::{Bus, Error};
 
 /// The layer of a command, per the Layers table of `docs/command-api.md`.
@@ -389,12 +390,7 @@ impl Registry {
     /// segments, each a lower-case ASCII letter followed by lower-case
     /// letters, digits or underscores.
     pub fn is_valid_name(name: &str) -> bool {
-        let segment = |s: &str| {
-            let mut chars = s.chars();
-            chars.next().is_some_and(|c| c.is_ascii_lowercase())
-                && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-        };
-        matches!(name.split_once('.'), Some((namespace, verb)) if segment(namespace) && segment(verb))
+        matches!(name.split_once('.'), Some((namespace, verb)) if is_snake(namespace) && is_snake(verb))
     }
 
     /// Every registered command, ordered by name.

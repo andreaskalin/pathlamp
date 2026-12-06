@@ -5,11 +5,13 @@
 
 use std::ffi::OsString;
 
-use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
 use codeless_ext::context::{Facts, Socket, environment};
 use codeless_model::Location;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::doc::DocInfo;
 use super::open::Open;
@@ -49,13 +51,6 @@ pub(crate) struct SocketInfo {
     pub(crate) path: String,
     pub(crate) name: String,
 }
-
-#[derive(Deserialize, JsonSchema)]
-pub(super) struct NoParams {}
-
-/// `session.close` returns an empty object.
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 /// `session.list` lists the sessions running for this user.
 #[derive(Serialize, JsonSchema)]

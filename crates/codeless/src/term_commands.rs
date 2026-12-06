@@ -11,7 +11,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
 use codeless_config::config_file;
 use codeless_core::config_files::{ConfigSpec, load};
 use codeless_core::{Register, Session};
@@ -88,10 +88,6 @@ pub fn session() -> Session {
     session.set_state_dir(codeless_platform::dirs::state_dir());
     session
 }
-
-/// `term.caps` and `term.suspend` take no parameters.
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
 
 /// `term.suspend` returns an empty object once codeless is continued.
 #[derive(Serialize, JsonSchema)]

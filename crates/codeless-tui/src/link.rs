@@ -17,12 +17,12 @@
 //! `view.goto target=result` ([`crate::results`]).
 
 use codeless_core::command::{
-    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+    CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use serde_json::{Value, json};
 
 use crate::motion::Direction;
-use crate::view::{DocView, NoParams, ViewState};
+use crate::view::{DocView, ViewState};
 
 /// The links with a run on a visible layout line, each once, in the
 /// order of their first visible run, with the layout line of it.

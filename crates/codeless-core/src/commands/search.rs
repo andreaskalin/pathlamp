@@ -3,7 +3,7 @@
 //! location to return to is navigation's, so it is captured here and
 //! held next to the session in the [`Open`] state.
 
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
 use codeless_model::{
     Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
@@ -73,9 +73,6 @@ struct UpdateParams {
     /// The pattern as typed so far.
     pattern: String,
 }
-
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
 
 #[derive(Deserialize, JsonSchema)]
 struct StepParams {
