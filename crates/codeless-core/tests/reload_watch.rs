@@ -78,17 +78,23 @@ fn a_rewrite_of_an_opened_file_posts_its_path_and_a_posted_reload_bumps_the_revi
     assert_eq!(info["blocks"], 3);
 }
 
+/// Which windows the three writes fall in is up to the scheduler: a
+/// loaded run may split them across two, and two posts are then right.
+/// That they make one post per window is the debounce rule, tested by
+/// construction in `codeless-fs` (`coalesce`). What holds whatever the
+/// windows: at least one post, and a write after a pause past the
+/// window posts again.
 #[test]
-fn three_rapid_writes_post_once_and_a_later_write_posts_again() {
+fn three_rapid_writes_post_and_a_later_write_posts_again() {
     let (_session, path, rx) = watched("rapid");
     for n in 1..=3 {
         fs::write(&path, format!("# A\n\nwrite {n}\n")).unwrap();
     }
     assert_eq!(posted(&rx, "the three writes"), path);
-    quiet(&rx, "the three writes made more than one post");
+    // Let any post of a second window arrive.
+    while rx.recv_timeout(SETTLE).is_ok() {}
     fs::write(&path, "# A\n\nlater\n").unwrap();
     assert_eq!(posted(&rx, "the write after the window"), path);
-    quiet(&rx, "the later write made more than one post");
 }
 
 #[test]
