@@ -205,6 +205,12 @@ impl<'a> Builder<'a> {
         self.options.wrap_lines
     }
 
+    /// The columns a client draws before a directory entry
+    /// ([`crate::LayoutOptions::entry_lead`]).
+    pub fn entry_lead(&self) -> usize {
+        self.options.entry_lead
+    }
+
     /// Whether a soft break is laid out as a space
     /// ([`crate::LayoutOptions::join_lines`]).
     pub fn joins_lines(&self) -> bool {
@@ -300,6 +306,11 @@ impl<'a> Builder<'a> {
     /// The layout width.
     pub fn width(&self) -> usize {
         self.width
+    }
+
+    /// Change the layout width: wrapping that follows is at `width`.
+    pub fn set_width(&mut self, width: usize) {
+        self.width = width;
     }
 
     /// Wrap the lines of the blocks that follow at the layout width, with
