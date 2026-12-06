@@ -241,6 +241,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let margin = view.effective_margin(height);
             let view = view.active_mut();
             let (old_top, old_cursor) = (view.global_top(), view.global_cursor());
+            let by_entry = matches!(p.unit, Unit::Line) && view.lists_wrapped_entries();
+            let delta = if by_entry {
+                entry_delta(view, count, old_cursor)
+            } else {
+                delta
+            };
             let (old_cursor, delta) = if matches!(p.unit, Unit::Line) {
                 let lines = view.lines_upto(old_top.saturating_add(height));
                 walked_to_margin(old_top, old_cursor, delta, lines, height, margin)
@@ -258,6 +264,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let total = view.lines_upto(cursor.max(top.saturating_add(height)));
             let cursor = kept_in_margin(top, cursor, total, height, margin);
             view.place(top, cursor);
+            if by_entry {
+                let entry = view
+                    .cursor_source_line()
+                    .map_or(cursor, |line| view.locate(line));
+                view.place(top, entry);
+            }
             Ok::<_, Error>(result(view))
         },
     )?;
@@ -415,6 +427,21 @@ fn outline_target(view: &ViewState, p: &GotoParams) -> Option<usize> {
     }
     let line = view.active().cursor_source_line()?;
     Some(view.toc.step(line, signed(p.count, direction)))
+}
+
+/// The rows from the cursor at `cursor` (a global layout line) to the
+/// first row of the entry `count` entries on, or back, in a directory
+/// that wraps: an entry is a source line and takes more than one row,
+/// so a step of a line is a step of an entry.
+fn entry_delta(view: &mut DocView, count: i64, cursor: usize) -> i128 {
+    let line = view.cursor_source_line().unwrap_or(1);
+    let last = view.source_lines.max(1);
+    let target = i128::try_from(line)
+        .expect("a line fits")
+        .saturating_add(i128::from(count))
+        .clamp(1, i128::try_from(last).expect("a line fits"));
+    let target = view.locate(usize::try_from(target).expect("clamped"));
+    i128::try_from(target).expect("a line fits") - i128::try_from(cursor).expect("a line fits")
 }
 
 /// Puts the view on source line `line`: the cursor on the layout line
