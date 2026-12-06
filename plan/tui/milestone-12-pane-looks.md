@@ -51,7 +51,7 @@ are clearly arrows, and each level has its heading colour.
 * [x] [A long name cut in the middle](milestone-12-pane-looks/middle-cut.md) — 2 pts
 * [x] [The directory pane as a quiet tree](milestone-12-pane-looks/dir-tree-look.md) — 5 pts
 * [x] [Wrapping the directory pane](milestone-12-pane-looks/dir-wrap.md) — 5 pts
-* [ ] [The full path of the entry under the cursor](milestone-12-pane-looks/dir-path-in-status.md) — 2 pts
+* [x] [The full path of the entry under the cursor](milestone-12-pane-looks/dir-path-in-status.md) — 2 pts
 * [ ] [A wrapped folder pane uses the room each entry has](milestone-12-pane-looks/dir-wrap-depth.md) — 2 pts (found 2026-12-06 by dir-wrap)
 
 Order: pane-rows, then toc-look; dir-entry-roles, then dir-classes;

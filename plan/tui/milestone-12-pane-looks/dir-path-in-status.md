@@ -15,7 +15,7 @@ so that two names that look alike when cut can be told apart.
 
 ## Acceptance criteria
 
-- [ ] With the pane focused and the cursor on `src/very-long-…-parser.rs`,
+- [x] With the pane focused and the cursor on `src/very-long-…-parser.rs`,
       `view.render`'s status line shows the full relative path; moving
       the cursor updates it; leaving the pane shows the file again.
 
