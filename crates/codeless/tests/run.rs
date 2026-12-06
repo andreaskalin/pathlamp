@@ -493,6 +493,8 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "toc.expand",
             "user.open_editor",
             "user.open_with",
+            "user.send_tmux",
+            "user.send_zellij",
             "view.answer",
             "view.column",
             "view.cursor",

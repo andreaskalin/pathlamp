@@ -24,7 +24,7 @@ use codeless_platform::signals;
 use codeless_platform::spawn::{self, Input, Output, RunSpec};
 
 use super::fs::home_dir;
-use super::{Register, editor, open_with, refresh_discovery, user_context, user_output};
+use super::{Register, editor, open_with, refresh_discovery, send, user_context, user_output};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::jobs::{FollowUp, Handle, Jobs, number};
 
@@ -70,6 +70,8 @@ impl Handoff {
 const SHIPPED: &[(&str, Register)] = &[
     ("user.open_editor", editor::register),
     ("user.open_with", open_with::register),
+    ("user.send_tmux", send::register_tmux),
+    ("user.send_zellij", send::register_zellij),
 ];
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
