@@ -3,17 +3,7 @@
 
 use std::ffi::OsString;
 
-/// The operating system family, as far as the clipboard cares.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Os {
-    /// Linux and the other Unixes, where a graphical session sets
-    /// `DISPLAY` or `WAYLAND_DISPLAY`.
-    Unix,
-    /// macOS: `pbcopy` works with no `DISPLAY`.
-    MacOs,
-    /// Windows: `clip.exe` works with no `DISPLAY`.
-    Windows,
-}
+pub use crate::os::{Os, current_os};
 
 /// What the environment says about where codeless runs. Values are the
 /// raw variables; empty counts as unset.
@@ -51,17 +41,6 @@ pub fn signals_with(os: Os, get: &dyn Fn(&str) -> Option<String>) -> Signals {
         zellij: read("ZELLIJ"),
         tmux: read("TMUX"),
         sty: read("STY"),
-    }
-}
-
-/// The operating system this build runs on.
-pub fn current_os() -> Os {
-    if cfg!(target_os = "macos") {
-        Os::MacOs
-    } else if cfg!(windows) {
-        Os::Windows
-    } else {
-        Os::Unix
     }
 }
 
@@ -305,21 +284,7 @@ pub fn find_on_path(program: &str, path: &std::ffi::OsStr) -> Option<std::path::
     if program.is_empty() || program.contains(['/', '\\']) {
         return None;
     }
-    std::env::split_paths(path)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(program))
-        .find(|candidate| is_executable_file(candidate))
-}
-
-#[cfg(unix)]
-fn is_executable_file(path: &std::path::Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-}
-
-#[cfg(not(unix))]
-fn is_executable_file(path: &std::path::Path) -> bool {
-    std::fs::metadata(path).is_ok_and(|m| m.is_file())
+    crate::which::find_in_dirs(program, path)
 }
 
 /// Why [`copy_native`] did not start a backend.
