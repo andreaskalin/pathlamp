@@ -42,6 +42,7 @@ mod user_output;
 mod visited;
 
 pub use changes::{ChangeSink, TreeWatch, TreeWatcherFactory};
+pub(crate) use changes::{drain as drain_changes, set_factory as set_tree_watcher_factory};
 pub(crate) use config::apply_rules;
 pub(crate) use doc::publish_entered;
 pub use editor::EditorEnv;

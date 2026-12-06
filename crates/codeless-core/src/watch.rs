@@ -107,6 +107,11 @@ impl Watch {
         self.poster.is_some()
     }
 
+    /// Whether the file watcher watches the open file `path`.
+    pub(crate) fn is_watched(&self, path: &str) -> bool {
+        self.watched.contains(path)
+    }
+
     /// Why the open file `path` is not watched; `None` when it is
     /// watched, or is not a file that can be.
     pub(crate) fn failure(&self, path: &str) -> Option<&str> {

@@ -248,10 +248,9 @@ impl Session {
 
     /// Replaces what starts the change feed's tree watcher, which is the
     /// system's own by default: for a test that pushes changes itself,
-    /// or an embedder with a watcher of its own. Stub: the factory is
-    /// dropped until the change-feed story implements the feed.
+    /// or an embedder with a watcher of its own.
     pub fn set_tree_watcher_factory(&mut self, factory: crate::TreeWatcherFactory) {
-        drop(factory);
+        commands::set_tree_watcher_factory(&mut self.registry, factory);
     }
 
     /// Why the open file `path` is not watched for changes, as the
@@ -263,18 +262,20 @@ impl Session {
     }
 
     /// The after-steps that end a turn, whatever started it: the
-    /// follow-ups of the jobs whose results are in run, the documents
+    /// follow-ups of the jobs whose results are in run, the change
+    /// feed publishes the changes its watcher queued, the documents
     /// entered are published, the hooks of the events published run, and
     /// the results documents grow. Then the watch follows the open
     /// documents: always with `always_sync`, otherwise only when a
-    /// follow-up ran (job collection that finished nothing changed no
-    /// document).
+    /// follow-up ran or the feed published (job collection that finished
+    /// nothing changed no document).
     fn settle(&mut self, always_sync: bool) {
         let followed = jobs::follow_up(&mut self.registry);
+        let drained = commands::drain_changes(&mut self.registry);
         commands::publish_entered(&mut self.registry);
         commands::run_hooks(&mut self.registry);
         commands::grow(&mut self.registry);
-        if always_sync || followed {
+        if always_sync || followed || drained {
             self.sync_watch();
         }
     }

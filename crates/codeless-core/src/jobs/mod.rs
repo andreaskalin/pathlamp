@@ -222,6 +222,14 @@ impl Jobs {
         *self.waker.lock().unwrap_or_else(|e| e.into_inner()) = Some(waker);
     }
 
+    /// A handle that calls the waker as it is set now or later, from any
+    /// thread: for a source of wake-ups that is not a job (the change
+    /// feed's tree watcher). Calls nothing while no waker is set.
+    pub(crate) fn waker(&self) -> Arc<dyn Fn() + Send + Sync> {
+        let waker = Arc::clone(&self.waker);
+        Arc::new(move || wake(&waker))
+    }
+
     /// Whether a main loop serves this session: one has set the waker.
     /// A session without (`codeless run`) answers one caller, who may
     /// wait; a command in a session with a loop may not hold it up.

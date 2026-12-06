@@ -16,6 +16,7 @@ use serde_json::json;
 
 use codeless_nav::{Found, Heading};
 
+use super::changes::Changes;
 use super::fallback_root;
 use super::open::Open;
 use super::sym::{Asked, asked};
@@ -85,6 +86,11 @@ struct ReloadInfo {
     /// document is not the current one.
     #[serde(skip_serializing_if = "Option::is_none")]
     stage: Option<&'static str>,
+    /// The first line of the new text that differs from the revision
+    /// before (the shorter text's end when one is a prefix of the
+    /// other). Absent when no line differs, and for standard input.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<usize>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -465,8 +471,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              line number (the last line when the file got shorter). Returns the document's info with \
              `stage` (`exact`, `text`, `heading` or `line`: how the current \
              location was found again, absent when the document is not the \
-             current one) and publishes `doc.reloaded` with the path, the \
-             new revision and the stage. A file that \
+             current one) and `line` (the first line of the new text that \
+             differs from the revision before, the shorter text's end when \
+             one is a prefix of the other; absent when no line differs and \
+             for standard input), and publishes `doc.reloaded` with the \
+             path, the new revision, the stage and the line. A file that \
              cannot be read leaves the document as it was and reports the \
              error of `doc.open`. `-`, and a directory, results or help \
              document, have no file: 1003 `doc.not_a_file`. `-` is standard \
@@ -494,7 +503,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 if !watch::has_file(&path, kind) {
                     return Err(not_a_file(&path));
                 }
-                let document = parse(&path, threshold)?;
+                let document = match parse(&path, threshold) {
+                    Ok(document) => document,
+                    Err(error) => {
+                        if let Some(changes) = context.other_state::<Changes>() {
+                            changes.note_reload(&path, None);
+                        }
+                        return Err(error);
+                    }
+                };
                 replace(context, &bus, document)
             }
         },
@@ -607,6 +624,14 @@ fn replace(
     document: Document,
 ) -> Result<ReloadInfo, Error> {
     let path = document.path.clone();
+    let line = if path == STDIN {
+        None
+    } else {
+        context
+            .state_mut()
+            .get(&path)
+            .and_then(|old| codeless_nav::first_differing_line(&old.text, &document.text))
+    };
     let old_headings = old_headings(context, &path);
     let new_headings = markdown_headings(&document);
     let (document, stage) = context
@@ -616,10 +641,17 @@ fn replace(
     let info = ReloadInfo {
         info: DocInfo::of(document),
         stage: stage.map(codeless_nav::Stage::name),
+        line,
     };
     let mut data = json!({"path": info.info.path, "revision": info.info.revision});
     if let Some(stage) = info.stage {
         data["stage"] = json!(stage);
+    }
+    if let Some(line) = line {
+        data["line"] = json!(line);
+    }
+    if let Some(changes) = context.other_state::<Changes>() {
+        changes.note_reload(&info.info.path, line);
     }
     bus.publish("doc.reloaded", data);
     Ok(info)
@@ -684,6 +716,7 @@ fn reload_stdin(
             .map(|document| ReloadInfo {
                 info: DocInfo::of(document),
                 stage: None,
+                line: None,
             })
             .ok_or_else(|| not_open(STDIN)),
     }
