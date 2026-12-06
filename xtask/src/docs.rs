@@ -104,11 +104,13 @@ fn render_command(out: &mut String, name: &str, method: &Value) {
 
 /// `text` as a markdown code span, by CommonMark's rule: fenced with a run
 /// of backticks one longer than the longest run in the text, and padded
-/// with a space on each side when the text starts or ends with a backtick.
+/// with a space on each side when the text starts or ends with a backtick or a
+/// space (CommonMark strips one space from each end).
 fn code_span(text: &str) -> String {
     let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(longest + 1);
-    let pad = if text.starts_with('`') || text.ends_with('`') {
+    let edge = |c: char| c == '`' || c == ' ';
+    let pad = if text.starts_with(edge) || text.ends_with(edge) {
         " "
     } else {
         ""
@@ -606,6 +608,13 @@ mod tests {
     #[test]
     fn a_backtick_inside_is_fenced_without_padding() {
         assert_eq!(code_span("a`b"), "``a`b``");
+    }
+
+    #[test]
+    fn a_text_with_a_space_at_an_edge_is_padded() {
+        assert_eq!(code_span(" a"), "`  a `");
+        assert_eq!(code_span("a "), "` a  `");
+        assert_eq!(first_span(&code_span(" a ")), " a ");
     }
 
     #[test]

@@ -5,6 +5,7 @@
 //! bound to; `keys.lint` checks the shipped profiles.
 
 use crate::config_files::{ConfigIssue, ConfigLoad, UserFile};
+use crate::help::code;
 use codeless_command::{
     CommandInfo, CommandSpec, Context as CommandContext, Error, Layer, RegisterError, Registry,
     Stability, format_command_string, parse_command_string,
@@ -183,7 +184,7 @@ fn context(name: &str) -> Result<Context, Error> {
 fn markdown_section(context: Context, bindings: &[codeless_keymap::Effective]) -> String {
     let mut rows: Vec<(&str, Vec<String>, Vec<String>)> = Vec::new();
     for e in bindings {
-        let (keys, origin) = (code_span(&e.notation()), e.origin.to_string());
+        let (keys, origin) = (code(&e.notation()), e.origin.to_string());
         match rows.iter_mut().find(|r| r.0 == e.command) {
             Some(row) => {
                 row.1.push(keys);
@@ -196,7 +197,7 @@ fn markdown_section(context: Context, bindings: &[codeless_keymap::Effective]) -
     }
     let mut out = format!("## {context}\n\n| Keys | Command | Origin |\n| --- | --- | --- |\n");
     for (command, keys, origins) in rows {
-        let command = code_span(&command.replace('|', "\\|"));
+        let command = code(&command.replace('|', "\\|"));
         out.push_str(&format!(
             "| {} | {command} | {} |\n",
             keys.join(", "),
@@ -204,20 +205,6 @@ fn markdown_section(context: Context, bindings: &[codeless_keymap::Effective]) -
         ));
     }
     out
-}
-
-/// `text` as a markdown code span, by CommonMark's rule: fenced with a run
-/// of backticks one longer than the longest run in the text, and padded
-/// with a space on each side when the text starts or ends with a backtick.
-fn code_span(text: &str) -> String {
-    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
-    let fence = "`".repeat(longest + 1);
-    let pad = if text.starts_with('`') || text.ends_with('`') {
-        " "
-    } else {
-        ""
-    };
-    format!("{fence}{pad}{text}{pad}{fence}")
 }
 
 fn sequence(notation: &str) -> Result<Vec<Key>, Error> {
@@ -883,14 +870,14 @@ mod tests {
 
     #[test]
     fn a_span_without_a_backtick_is_in_single_backticks() {
-        assert_eq!(code_span("g g"), "`g g`");
+        assert_eq!(code("g g"), "`g g`");
     }
 
     #[test]
     fn a_span_holding_a_backtick_is_fenced_longer_and_padded_at_the_edges() {
-        assert_eq!(code_span("`"), "`` ` ``");
-        assert_eq!(code_span("` a"), "`` ` a ``");
-        assert_eq!(code_span("a `"), "`` a ` ``");
-        assert_eq!(code_span("a``b"), "```a``b```");
+        assert_eq!(code("`"), "`` ` ``");
+        assert_eq!(code("` a"), "`` ` a ``");
+        assert_eq!(code("a `"), "`` a ` ``");
+        assert_eq!(code("a``b"), "```a``b```");
     }
 }
