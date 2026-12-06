@@ -23,12 +23,12 @@ so that I can read a whole name without leaving the pane.
 
 ## Acceptance criteria
 
-- [ ] With the pane focused, `view.wrap` returns `kind: document,
+- [x] With the pane focused, `view.wrap` returns `kind: document,
       enabled: true`, and a long name shows on two rows, the second
       indented under the name; `view.wrap` again cuts it in the middle.
-- [ ] The cursor moves by entry, not by row, in a wrapped pane;
+- [x] The cursor moves by entry, not by row, in a wrapped pane;
       `enter` opens the entry under it.
-- [ ] A fresh directory document is cut even with `view.wrap = true`
+- [x] A fresh directory document is cut even with `view.wrap = true`
       in the configuration. (Moved to dir-tree-look on 2026-12-06,
       which needs it for one row per entry: there, the layout's
       directory lines honour `wrap_lines` and a directory document
