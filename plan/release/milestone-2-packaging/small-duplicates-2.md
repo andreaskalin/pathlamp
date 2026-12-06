@@ -24,9 +24,9 @@ so that a fix cannot miss a copy.
 
 ## Acceptance criteria
 
-- [ ] Each pair above is one function; `cargo xtask ci` passes and
+- [x] Each pair above is one function; `cargo xtask ci` passes and
       `cargo xtask docs` changes nothing.
-- [ ] `scripts::binary` names `codeless.exe` on Windows (a unit test
+- [x] `scripts::binary` names `codeless.exe` on Windows (a unit test
       of the path).
 
 ## Execution notes
