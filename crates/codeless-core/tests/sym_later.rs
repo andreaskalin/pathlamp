@@ -1,0 +1,297 @@
+//! Answers that arrive later: a provider that answers `Later` runs in
+//! a job in a session with a main loop, and its answer comes as the
+//! job's result and as `sym.upgraded`; under `codeless run` it runs in
+//! the calling thread. The provider here is a test double that a test
+//! holds; no external program is started.
+
+mod sym_support;
+
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+
+use codeless_core::Session;
+use codeless_index::{Answer, Hint, Provider, Query, Tier};
+use codeless_model::{SymbolKind, SymbolRole};
+use serde_json::{Value, json};
+
+use sym_support::{Instrumented, Scratch, call, index_root, project};
+
+/// A tier 2 double that answers `Later` and, when run, gives `outcome`
+/// once the test releases it.
+struct Double {
+    outcome: Result<Vec<Hint>, String>,
+    runs: AtomicUsize,
+    open: Mutex<bool>,
+    opened: Condvar,
+}
+
+impl Double {
+    fn new(outcome: Result<Vec<Hint>, String>, open: bool) -> Arc<Double> {
+        Arc::new(Double {
+            outcome,
+            runs: AtomicUsize::new(0),
+            open: Mutex::new(open),
+            opened: Condvar::new(),
+        })
+    }
+
+    /// A double holding every run until [`release`](Self::release),
+    /// whose run finds the definition of `dispatch` in `notes.txt`.
+    fn held() -> Arc<Double> {
+        Double::new(Ok(notes("dispatch")), false)
+    }
+
+    fn release(&self) {
+        *self.open.lock().unwrap() = true;
+        self.opened.notify_all();
+    }
+
+    fn runs(&self) -> usize {
+        self.runs.load(Ordering::SeqCst)
+    }
+}
+
+impl Provider for Double {
+    fn name(&self) -> &'static str {
+        "double"
+    }
+
+    fn tier(&self) -> Tier {
+        Tier::External
+    }
+
+    fn answer(&self, _query: &Query) -> Answer {
+        Answer::Later
+    }
+
+    fn later(&self, _query: &Query) -> Result<Vec<Hint>, String> {
+        self.runs.fetch_add(1, Ordering::SeqCst);
+        let mut open = self.open.lock().unwrap();
+        while !*open {
+            open = self.opened.wait(open).unwrap();
+        }
+        self.outcome.clone()
+    }
+}
+
+/// The definition of `name` on the first line of `notes.txt`.
+fn notes(name: &str) -> Vec<Hint> {
+    vec![Hint {
+        path: "notes.txt".to_owned(),
+        line: 1,
+        col: None,
+        name: name.to_owned(),
+        kind: SymbolKind::Function,
+        role: SymbolRole::Definition,
+    }]
+}
+
+/// The word tier 1 gives in `source` for the fixture's Rust and Python.
+fn tier_one() -> &'static str {
+    if cfg!(feature = "tree-sitter") {
+        "tree-sitter"
+    } else {
+        "scopes"
+    }
+}
+
+/// The fixture project in a session with `double`; served (with a
+/// main loop) when `served`, and indexed when `indexed`.
+fn session(scratch: &Scratch, double: &Arc<Double>, served: bool, indexed: bool) -> Session {
+    let root = project(scratch);
+    let mut session = scratch.session();
+    session.add_symbol_provider(double.clone());
+    if served {
+        session.set_job_waker(|| {});
+    }
+    if indexed {
+        index_root(&mut session, &root);
+    }
+    session
+}
+
+/// Each candidate's file, relative to `root`.
+fn paths(root: &Path, result: &Value) -> Vec<String> {
+    result["candidates"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{result}"))
+        .iter()
+        .map(|symbol| {
+            let path = Path::new(symbol["location"]["path"].as_str().unwrap());
+            path.strip_prefix(root)
+                .unwrap_or_else(|_| panic!("{} is outside the root", path.display()))
+                .display()
+                .to_string()
+        })
+        .collect()
+}
+
+fn job_of(result: &Value) -> String {
+    result["job"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no job in {result}"))
+        .to_owned()
+}
+
+#[test]
+fn a_later_answer_comes_as_the_job_s_result_and_as_sym_upgraded_once() {
+    let scratch = Scratch::new("later-served");
+    let double = Double::held();
+    let mut session = session(&scratch, &double, true, true);
+    let root = scratch.root();
+    let upgraded = session.registry().bus().subscribe("sym.upgraded");
+
+    let first = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(paths(&root, &first), ["src/main.rs", "tools/run.py"]);
+    assert_eq!(first["source"], tier_one(), "{first}");
+    assert_eq!(first["complete"], false, "{first}");
+    assert_eq!(first["state"], "running", "{first}");
+    let job = job_of(&first);
+
+    double.release();
+    let finished = session.wait_job(&job, None).unwrap();
+    assert_eq!(paths(&root, &finished), ["notes.txt"]);
+    assert_eq!(finished["source"], "double", "{finished}");
+    assert_eq!(finished["complete"], true, "{finished}");
+    assert!(finished.get("job").is_none(), "{finished}");
+
+    let events: Vec<_> = upgraded.try_iter().collect();
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0].data["command"], "sym.definition");
+    assert_eq!(events[0].data["query"], json!({"name": "dispatch"}));
+    assert_eq!(events[0].data["result"], finished);
+
+    let again = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(paths(&root, &again), ["notes.txt"]);
+    assert_eq!(again["source"], "double", "{again}");
+    assert!(again.get("job").is_none(), "{again}");
+    assert_eq!(double.runs(), 1, "the kept answer starts nothing");
+}
+
+#[test]
+fn the_kept_answer_is_taken_once_and_another_query_drops_it() {
+    let scratch = Scratch::new("later-kept");
+    let double = Double::new(Ok(notes("dispatch")), true);
+    let mut session = session(&scratch, &double, true, true);
+
+    let first = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    session.wait_job(&job_of(&first), None).unwrap();
+    call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    let third = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(third["state"], "running", "taken once: {third}");
+    session.wait_job(&job_of(&third), None).unwrap();
+    assert_eq!(double.runs(), 2);
+
+    call(&mut session, "sym.search", json!({"name": "display"}));
+    let after_other = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(after_other["state"], "running", "dropped: {after_other}");
+    session.wait_job(&job_of(&after_other), None).unwrap();
+}
+
+#[test]
+fn a_second_query_while_the_job_runs_cancels_it() {
+    let scratch = Scratch::new("later-second");
+    let double = Double::held();
+    let mut session = session(&scratch, &double, true, true);
+    let first = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    let second = call(&mut session, "sym.definition", json!({"name": "display"}));
+    let status = call(&mut session, "job.status", json!({"job": job_of(&first)}));
+    assert_eq!(status["state"], "cancelled", "{status}");
+    double.release();
+    session.wait_job(&job_of(&second), None).unwrap();
+}
+
+#[test]
+fn without_a_loop_the_double_answers_in_the_calling_thread() {
+    let scratch = Scratch::new("later-run");
+    let double = Double::new(Ok(notes("dispatch")), true);
+    let mut session = session(&scratch, &double, false, true);
+    let root = scratch.root();
+    let result = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(paths(&root, &result), ["notes.txt"]);
+    assert_eq!(result["source"], "double", "{result}");
+    assert_eq!(result["complete"], true, "{result}");
+    assert!(result.get("job").is_none(), "{result}");
+    assert!(result.get("state").is_none(), "{result}");
+    assert_eq!(double.runs(), 1);
+}
+
+#[test]
+fn a_failing_double_leaves_tier_one_and_says_why_in_the_job_s_result() {
+    for reason in ["exited with 2", "timed out after 5 s"] {
+        let scratch = Scratch::new("later-fails");
+        let double = Double::new(Err(reason.to_owned()), true);
+        let mut session = session(&scratch, &double, true, true);
+        let root = scratch.root();
+        let upgraded = session.registry().bus().subscribe("sym.upgraded");
+
+        let first = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+        let job = job_of(&first);
+        let finished = session.wait_job(&job, None).unwrap();
+        assert_eq!(paths(&root, &finished), ["src/main.rs", "tools/run.py"]);
+        assert_eq!(finished["source"], tier_one(), "{finished}");
+        assert_eq!(finished["failed"], format!("double: {reason}"));
+        assert_eq!(upgraded.try_iter().count(), 0, "no sym.upgraded");
+
+        let status = call(&mut session, "job.status", json!({"job": job}));
+        assert_eq!(status["state"], "done", "{status}");
+        assert_eq!(status["result"], finished);
+    }
+}
+
+#[test]
+fn with_no_index_the_first_call_starts_both_jobs_and_names_the_double_s() {
+    let scratch = Scratch::new("later-both");
+    let double = Double::held();
+    let source = Instrumented::held();
+    let mut session = session(&scratch, &double, true, false);
+    session.set_symbol_source(source.clone());
+    let root = scratch.root();
+
+    let first = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(first["complete"], false, "{first}");
+    let job = job_of(&first);
+    let jobs = call(&mut session, "job.list", json!({}))["jobs"].clone();
+    let commands: Vec<&str> = jobs
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|j| j["state"] == "running")
+        .map(|j| j["command"].as_str().unwrap())
+        .collect();
+    assert_eq!(commands.len(), 2, "{jobs}");
+    assert!(commands.contains(&"sym.index"), "{jobs}");
+    let named = jobs
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|j| j["job"] == job.as_str())
+        .unwrap();
+    assert_eq!(named["command"], "sym.definition", "{jobs}");
+
+    double.release();
+    let finished = session.wait_job(&job, None).unwrap();
+    assert_eq!(paths(&root, &finished), ["notes.txt"]);
+    assert_eq!(finished["complete"], false, "the index still runs");
+    source.release();
+}
+
+#[test]
+fn a_name_tier_one_lacks_is_not_found_with_the_job_in_its_data() {
+    let scratch = Scratch::new("later-not-found");
+    let double = Double::new(Ok(notes("dispatch")), false);
+    let mut session = session(&scratch, &double, true, true);
+    let error = session
+        .dispatch("sym.definition", json!({"name": "dispatch_more"}))
+        .unwrap_err();
+    assert_eq!((error.code(), error.kind()), (1001, "sym.not_found"));
+    assert_eq!(error.data("complete"), Some(&json!(false)));
+    let job = error
+        .data("job")
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| panic!("no job in {error:?}"))
+        .to_owned();
+    double.release();
+    session.wait_job(&job, None).unwrap();
+}
