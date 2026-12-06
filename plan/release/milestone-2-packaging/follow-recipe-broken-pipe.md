@@ -19,9 +19,17 @@ so that `cargo xtask stress` does not fail at random.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask stress` (or the recipe tests 50 times pinned to one
+- [x] `cargo xtask stress` (or the recipe tests 50 times pinned to one
       CPU) passes the recipe tests every run.
 
 ## Execution notes
 
 * **Files:** `crates/codeless/tests/follow_recipe.rs`.
+
+## As built
+
+`Scratch::run` takes a broken pipe on writing the payload as the
+script not reading it; any other write error still fails the test. The
+tests that need the payload read assert on the calls made, so they
+still fail if it was not read. The recipe tests passed 50 of 50 runs
+pinned to one CPU; no behaviour changed (`xtask red --allow-none`).
