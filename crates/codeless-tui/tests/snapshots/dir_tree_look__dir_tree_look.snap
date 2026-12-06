@@ -1,0 +1,14 @@
+---
+source: crates/codeless-tui/tests/dir_tree_look.rs
+expression: normalised(&shown)
+---
+dir
+> ▼ alpha/
+   ▶ deeper/
+     inner.md
+ ▶ beta/
+ ▶ gone/  <message>
+   .env
+   readme.md
+   very-long-modu…for-parser.rs
+   very-long-modu…or-printer.rs
