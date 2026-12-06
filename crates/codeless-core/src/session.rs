@@ -246,6 +246,14 @@ impl Session {
         self.sync_watch();
     }
 
+    /// Replaces what starts the change feed's tree watcher, which is the
+    /// system's own by default: for a test that pushes changes itself,
+    /// or an embedder with a watcher of its own. Stub: the factory is
+    /// dropped until the change-feed story implements the feed.
+    pub fn set_tree_watcher_factory(&mut self, factory: crate::TreeWatcherFactory) {
+        drop(factory);
+    }
+
     /// Why the open file `path` is not watched for changes, as the
     /// failed watch said it; `None` when it is watched, is not a file,
     /// or nothing watches (no change poster). Retried after every
