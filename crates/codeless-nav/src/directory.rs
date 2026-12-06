@@ -5,12 +5,12 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use codeless_fs::{Entry, SortKey};
+use codeless_fs::{Entry, Kind, SortKey};
 use codeless_model::{
     Block, DirEntry, Document, DocumentKind, EntryRole, INITIAL_REVISION, Link, LinkKind, Span,
     SpanKind,
 };
-use codeless_text::{Pos, TextStore, sanitise_line};
+use codeless_text::{Pos, Range, TextStore, sanitise_line};
 
 /// An entry of a directory tree: its children are the listing of the
 /// directory when it is expanded, else empty.
@@ -34,15 +34,9 @@ impl TreeNode {
 
 /// The visible rows of `nodes` in line order: each entry with its depth.
 pub fn rows(nodes: &[TreeNode]) -> Vec<(usize, &Entry)> {
-    fn walk<'a>(nodes: &'a [TreeNode], depth: usize, out: &mut Vec<(usize, &'a Entry)>) {
-        for node in nodes {
-            out.push((depth, &node.entry));
-            walk(&node.children, depth + 1, out);
-        }
-    }
     let mut out = Vec::new();
-    walk(nodes, 0, &mut out);
-    out
+    node_rows(nodes, 0, &mut out);
+    out.into_iter().map(|(d, n)| (d, &n.entry)).collect()
 }
 
 /// The tree `nodes` narrowed to the entries whose name matches `text`
@@ -89,16 +83,39 @@ pub fn directory_document(path: &str, entries: &[Entry]) -> Document {
     tree_document(path, &nodes)
 }
 
-fn display_line(entry: &Entry, depth: usize) -> String {
-    let mut line = "  ".repeat(depth);
-    line.push_str(&sanitise_line(&entry.name));
+/// The text of an entry's line in three parts: the indent, the name
+/// (with a directory's `/`) and the error, each possibly empty.
+fn display_parts(entry: &Entry, depth: usize) -> [String; 3] {
+    let mut name = sanitise_line(&entry.name);
     if entry.is_dir_like {
-        line.push('/');
+        name.push('/');
     }
-    if let Some(error) = &entry.error {
-        line.push_str(&format!(" [error: {}]", sanitise_line(&error.message)));
+    let error = entry.error.as_ref().map_or_else(String::new, |error| {
+        format!(" [error: {}]", sanitise_line(&error.message))
+    });
+    ["  ".repeat(depth), name, error]
+}
+
+/// What the entry of `node`, `depth` levels down, is.
+fn dir_entry(node: &TreeNode, depth: usize) -> DirEntry {
+    let entry = &node.entry;
+    let role = if entry.is_dir_like {
+        EntryRole::Directory
+    } else if entry.kind == Kind::Symlink {
+        EntryRole::Symlink
+    } else {
+        EntryRole::File
+    };
+    DirEntry {
+        role,
+        depth,
+        expanded: node.expanded,
+        hidden: entry.name.starts_with('.'),
+        error: entry
+            .error
+            .as_ref()
+            .map(|error| sanitise_line(&error.message)),
     }
-    line
 }
 
 fn nest(
@@ -119,22 +136,44 @@ fn nest(
 /// final newline, a directory's with a trailing `/`, each indented two
 /// spaces per level of depth, an entry that failed followed by its
 /// error; control characters in a name (a newline included) are
-/// replaced, so a name stays on its line. Each entry has a `line` block;
-/// an expanded entry's children are nested in its block's `children`.
-/// Each block has one `link` span over the whole line, an explicit link
-/// to the entry's path.
+/// replaced, so a name stays on its line. Each entry has a `line` block
+/// carrying its [`DirEntry`]; an expanded entry's children are nested in
+/// its block's `children`. A block's spans are the indent (plain), a
+/// `link` span over the name, an explicit link to the entry's path, and
+/// the error (plain); an empty part has no span.
 pub fn tree_document(path: &str, nodes: &[TreeNode]) -> Document {
-    let visible = rows(nodes);
-    let lines: Vec<String> = visible.iter().map(|(d, e)| display_line(e, *d)).collect();
+    let mut visible = Vec::new();
+    node_rows(nodes, 0, &mut visible);
+    let parts: Vec<[String; 3]> = visible
+        .iter()
+        .map(|(d, n)| display_parts(&n.entry, *d))
+        .collect();
+    let lines: Vec<String> = parts.iter().map(|p| p.concat()).collect();
     let text = TextStore::from_bytes(lines.join("\n").as_bytes());
     let mut flat = Document::from_text(path, text.clone()).blocks;
     flat.truncate(visible.len());
     let mut with_depth = Vec::new();
-    for (((depth, entry), line), mut block) in visible.into_iter().zip(lines).zip(flat) {
-        let link = Link::new(entry.path.to_string_lossy(), LinkKind::Explicit);
-        block
-            .spans
-            .push(Span::new(SpanKind::Link, block.source, line).with_link(link));
+    for (((depth, node), parts), mut block) in visible.into_iter().zip(parts).zip(flat) {
+        let link = Link::new(node.entry.path.to_string_lossy(), LinkKind::Explicit);
+        let mut start = block.source.start.offset;
+        for (i, part) in parts.into_iter().enumerate() {
+            if part.is_empty() {
+                continue;
+            }
+            let end = start + part.len();
+            let range = Range {
+                start: text.offset_to_pos(start).expect("in the text"),
+                end: text.offset_to_pos(end).expect("in the text"),
+            };
+            let span = if i == 1 {
+                Span::new(SpanKind::Link, range, part).with_link(link.clone())
+            } else {
+                Span::new(SpanKind::Text, range, part)
+            };
+            block.spans.push(span);
+            start = end;
+        }
+        block.entry = Some(dir_entry(node, depth));
         with_depth.push((depth, block));
     }
     let blocks = nest(&mut with_depth.into_iter().peekable(), 0);
@@ -146,6 +185,14 @@ pub fn tree_document(path: &str, nodes: &[TreeNode]) -> Document {
         text,
         blocks,
     )
+}
+
+/// The visible nodes of `nodes` in line order, each with its depth.
+fn node_rows<'a>(nodes: &'a [TreeNode], depth: usize, out: &mut Vec<(usize, &'a TreeNode)>) {
+    for node in nodes {
+        out.push((depth, node));
+        node_rows(&node.children, depth + 1, out);
+    }
 }
 
 /// Sorts `entries` by `key` as a listing does (directories first), then,
@@ -233,8 +280,6 @@ pub fn line_start(document: &Document, line: usize) -> Pos {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-
-    use codeless_fs::Kind;
 
     use super::*;
 
