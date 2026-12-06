@@ -10,10 +10,12 @@
 //! is decoded with [`TextStore::from_latin1`] instead, which replaces
 //! nothing.
 
+mod cut;
 mod sanitise;
 mod store;
 mod width;
 
+pub use cut::cut_middle;
 pub use sanitise::{Piece, is_unsafe, is_unsafe_in_url, pieces, sanitise, sanitise_line};
 pub use store::{
     LineEnding, Pos, PosSpec, Range, RangeSpec, Replacement, TextError, TextStore,

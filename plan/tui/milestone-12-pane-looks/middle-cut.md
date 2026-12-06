@@ -28,3 +28,17 @@ so that I can tell `very-long-module-name-for-parser.rs` from
 
 * **Files:** `crates/codeless-text/src/` (new function), tests.
 * **Depends on:** nothing open.
+
+## As built
+
+* `codeless_text::cut_middle(text, width, mark, options: WidthOptions) -> String`
+  (in `crates/codeless-text/src/cut.rs`); takes `WidthOptions` like the
+  crate's other width functions.
+* Fits: unchanged. Otherwise start + `mark` + end, cut at grapheme
+  boundaries, so a wide character that would overflow leaves its column
+  unused. The end keeps the extension (from the last `.`, not the first
+  character) when it fits with a column to spare for the start; else the
+  start and end share the room, the start getting the odd column.
+* `width` narrower than `mark`: the longest prefix of the text that fits
+  (no mark). `width` equal to the mark's width: just the mark.
+* Not wired into any pane (dir-tree-look does that).
