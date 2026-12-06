@@ -33,6 +33,7 @@
 use codeless_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
+use codeless_text::is_unsafe;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -161,11 +162,13 @@ fn unsafe_text(message: impl Into<String>) -> Error {
     Error::not_permitted("sel.unsafe_text", message)
 }
 
-/// The first character of `text` that may not reach a clipboard: what
-/// `doc.text` replaces (a C0 control other than tab and a line end, a
-/// carriage return with no line feed after it, DEL, a C1 control, a
-/// bidi embedding, override or isolate), and, in text that is one
-/// line, a line end.
+/// The first character of `text` that may not reach a clipboard: any
+/// that `is_unsafe` names, which is the rule `doc.text` replaces by (a
+/// control character, DEL, a C1 control, a bidi embedding, override or
+/// isolate, a tag character), except that a tab is allowed, a line end
+/// is allowed where `lines` is true, and a carriage return is allowed
+/// there only when a line feed follows it. In text that is one line, a
+/// line end is forbidden.
 fn forbidden(text: &str, lines: bool) -> Option<char> {
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -173,9 +176,7 @@ fn forbidden(text: &str, lines: bool) -> Option<char> {
             '\t' => false,
             '\n' => !lines,
             '\r' => !lines || chars.peek() != Some(&'\n'),
-            '\u{0}'..='\u{1f}' | '\u{7f}'..='\u{9f}' => true,
-            '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => true,
-            _ => false,
+            _ => is_unsafe(c),
         };
         if bad {
             return Some(c);
