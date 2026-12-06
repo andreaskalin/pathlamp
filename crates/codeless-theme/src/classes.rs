@@ -2,6 +2,14 @@
 
 /// Every element class a reader sees, in document order of introduction.
 ///
+/// `dir`, `dir.directory`, `dir.file`, `dir.hidden` and `dir.error` are
+/// the classes of a directory document's entries (the quiet tree): the
+/// name of a folder, of a file or a symlink, of a hidden entry (a
+/// dotfile, hidden wins over the role), and of an entry that could not
+/// be read; the message after an entry's name is `dir.hidden` (dim). A
+/// link run in a `dir.*` class takes the class's style only: no link
+/// colour, no underline. `dir` is what the others fall back to.
+///
 /// The last seven are the client's, not layout's: `cursor.line` is an
 /// overlay, not a class of its own: the cursor line's runs keep the style
 /// of their own class, and the modifiers of `cursor.line` (bold) are
@@ -58,6 +66,11 @@ pub const ELEMENT_CLASSES: &[&str] = &[
     "table.header",
     "prefix",
     "html.block",
+    "dir",
+    "dir.directory",
+    "dir.file",
+    "dir.hidden",
+    "dir.error",
     "cursor.line",
     "cursor",
     "selection",
@@ -69,4 +82,4 @@ pub const ELEMENT_CLASSES: &[&str] = &[
 
 /// Classes that are intentionally unstyled in the built-in themes: they
 /// resolve to the terminal's default foreground.
-pub const PLAIN_CLASSES: &[&str] = &["text", "prefix"];
+pub const PLAIN_CLASSES: &[&str] = &["text", "prefix", "dir", "dir.file"];

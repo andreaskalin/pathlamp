@@ -123,6 +123,19 @@ bold = true
 [classes."html.block"]
 fg = "bright-black"
 
+# Directory entries (the quiet tree): folders bold in blue, files plain
+# (`dir` and `dir.file` are unstyled), hidden entries dim, an entry that
+# could not be read in red.
+[classes."dir.directory"]
+fg = "bright-blue"
+bold = true
+
+[classes."dir.hidden"]
+fg = "bright-black"
+
+[classes."dir.error"]
+fg = "red"
+
 [classes."cursor.line"]
 bold = true
 
