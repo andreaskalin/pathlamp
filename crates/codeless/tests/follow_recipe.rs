@@ -111,6 +111,11 @@ impl Scratch {
 
     /// Runs the script with `payload` on its standard input, in
     /// `work`, with `PATH` set to `path_env`.
+    ///
+    /// A broken pipe while writing the payload means the script exited
+    /// before reading it, which it may do (without `jq`, say). The tests
+    /// that need the payload read check the calls made, so they fail on
+    /// their own; this only waits for the script's result.
     fn run(&self, payload: &[u8], path_env: &str) -> Output {
         let mut command = common::command("/bin/sh");
         command
@@ -124,7 +129,13 @@ impl Scratch {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let mut child = command.spawn().unwrap();
-        child.stdin.take().unwrap().write_all(payload).unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        match stdin.write_all(payload) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {}
+            Err(error) => panic!("writing the payload to the script: {error}"),
+        }
+        drop(stdin);
         child.wait_with_output().unwrap()
     }
 
