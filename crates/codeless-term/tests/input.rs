@@ -411,3 +411,72 @@ fn linux_console_function_keys() {
 fn an_escape_before_a_byte_that_is_no_key_drops_both() {
     assert_eq!(decode(b"\x1b\xffj"), vec![Token::Ignored, ch('j')]);
 }
+
+/// A paste of `size` bytes of text, with both markers.
+fn big_paste(size: usize) -> Vec<u8> {
+    let mut bytes = b"\x1b[200~".to_vec();
+    bytes.extend((0..size).map(|i| b'a' + (i % 26) as u8));
+    bytes.extend_from_slice(b"\x1b[201~");
+    bytes
+}
+
+#[test]
+fn a_large_paste_in_small_chunks_decodes_in_linear_time() {
+    // Just under the 16 MiB limit, so the paste is kept, not dropped.
+    let bytes = big_paste(16 * 1024 * 1024 - 64 * 1024);
+    let whole = decode(&bytes);
+    assert_eq!(whole.len(), 1);
+    assert!(matches!(&whole[0], Token::Paste(text) if text.len() == bytes.len() - 12));
+
+    let started = std::time::Instant::now();
+    let mut decoder = Decoder::default();
+    let mut tokens = Vec::new();
+    for chunk in bytes.chunks(4096) {
+        decoder.feed(chunk);
+        tokens.extend(decoder.by_ref());
+    }
+    let took = started.elapsed();
+    assert_eq!(tokens, whole);
+    assert!(
+        took < std::time::Duration::from_secs(10),
+        "decoding took {took:?}"
+    );
+}
+
+#[test]
+fn a_paste_end_split_across_two_reads_is_found_at_every_split() {
+    let end = b"\x1b[201~";
+    for at in 0..=end.len() {
+        let mut decoder = Decoder::default();
+        decoder.feed(b"\x1b[200~hello");
+        decoder.feed(&end[..at]);
+        let mut tokens: Vec<Token> = decoder.by_ref().collect();
+        decoder.feed(&end[at..]);
+        decoder.feed(b"jk");
+        tokens.extend(decoder.by_ref());
+        assert_eq!(
+            tokens,
+            vec![Token::Paste("hello".into()), ch('j'), ch('k')],
+            "split at {at}"
+        );
+    }
+}
+
+proptest! {
+    /// However a paste, with keys around it, is split into reads, it
+    /// decodes to the same tokens.
+    #[test]
+    fn a_paste_decodes_the_same_however_it_is_split(
+        before in "[a-z]{0,3}",
+        body in "[a-z\\x1b\\[0-9~]{0,40}",
+        after in "[a-z]{0,3}",
+        cuts in prop::collection::vec(any::<usize>(), 0..12),
+    ) {
+        let mut bytes = before.into_bytes();
+        bytes.extend_from_slice(b"\x1b[200~");
+        bytes.extend_from_slice(body.as_bytes());
+        bytes.extend_from_slice(b"\x1b[201~");
+        bytes.extend_from_slice(after.as_bytes());
+        prop_assert_eq!(split(&bytes, &cuts), decode(&bytes));
+    }
+}

@@ -31,3 +31,17 @@ so that the viewer never freezes on it.
 ## Execution notes
 
 * **Files:** `crates/codeless-term/src/input/decode.rs`, tests.
+
+## As built
+
+* `Decoder` has a read position (`read`) into its buffer, compacted when
+  half the buffer is read (`consume`), and `scanned`, how far into what
+  is held back the paste's end marker was looked for (`paste_ends`),
+  resuming at the held length less the marker's length less one.
+* Tests in `crates/codeless-term/tests/input.rs`: a paste of 16 MiB less
+  64 KiB (just under `MAX_PASTE`, so it is kept; the limit is checked
+  against the held bytes, marker included, before the last chunk) in
+  4 KiB chunks, bound 10 s; every split of the end marker; a property
+  test that a paste decodes the same however it is split.
+* Measured in a debug build: 349 s before, about 1.6 s after (the test
+  also decodes the paste whole).
