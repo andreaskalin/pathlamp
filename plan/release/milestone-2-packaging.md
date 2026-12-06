@@ -98,7 +98,7 @@ backlog items):
 * [x] [A key that opens the project search with its scope set](milestone-2-packaging/project-prompt-presets.md) — 3 pts (2 before `fs.root`, 2026-12-05) (Andreas, 2026-11-15)
 * [x] [The key sheet shows every group](milestone-2-packaging/help-sheet-whole.md) — 1 pt (found 2026-12-05 by mark-keys; P88)
 * [x] [Marks have keys in the vi and emacs profiles](milestone-2-packaging/mark-keys.md) — 1 pt (Andreas, 2026-12-05; P87)
-* [ ] [A key with a backtick reads right in the key reference](milestone-2-packaging/keys-doc-backtick.md) — 1 pt (found 2026-12-05 by mark-keys)
+* [x] [A key with a backtick reads right in the key reference](milestone-2-packaging/keys-doc-backtick.md) — 1 pt (found 2026-12-05 by mark-keys)
 * [ ] [A key runs the same after-steps as a command](milestone-2-packaging/key-turn-settle.md) — 2 pts (refactoring review, 2026-12-05)
 * [ ] [A table's borders measured as the rest of the line](milestone-2-packaging/table-ambiguous-width.md) — 1 pt (refactoring review, 2026-12-05)
 * [ ] [A large paste does not stall the viewer](milestone-2-packaging/paste-scan-linear.md) — 2 pts (refactoring review, 2026-12-05)

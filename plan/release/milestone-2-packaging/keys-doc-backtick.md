@@ -23,10 +23,10 @@ so that the reference is not broken markdown.
 
 ## Acceptance criteria
 
-- [ ] The generated reference shows a backtick key as a code span
+- [x] The generated reference shows a backtick key as a code span
       that CommonMark renders as `` ` <char> `` (a test parses the
       generated line back), and every other span is unchanged.
-- [ ] `user_guide.rs`'s `code()` reads a cell fenced with double
+- [x] `user_guide.rs`'s `code()` reads a cell fenced with double
       backticks.
 
 ## Execution notes
