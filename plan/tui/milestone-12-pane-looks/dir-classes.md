@@ -34,3 +34,25 @@ so that a listing reads as a tree, not a page of links.
   `crates/codeless-layout` (the run's class), `codeless-theme`'s
   `resolve_run`, tests.
 * **Depends on:** dir-entry-roles.
+
+## As built
+
+* Classes in `ELEMENT_CLASSES`: `dir`, `dir.directory`, `dir.file`,
+  `dir.hidden`, `dir.error`. `dir` and `dir.file` are plain (in
+  `PLAIN_CLASSES`, no entry in the theme files; they resolve by the
+  usual fallback to the text style).
+* Mapping, in `crates/codeless-layout/src/directory.rs`, for a `line`
+  block that has an `entry`: the name (the link span) is `dir.error`
+  when the entry has an error, else `dir.hidden` when hidden (hidden
+  wins over the role, so a hidden folder is dim, not bold), else
+  `dir.directory` for a directory, else `dir.file` (a symlink too). The
+  text after the name (the error message) is `dir.hidden`, dim; the
+  indent stays `text`. The class `dir.error` styles the name of an
+  entry that failed (red), since the five classes have no separate one.
+* Colours: dark, folder bold bright-blue (the dark link blue); light,
+  bold blue; `dir.hidden` bright-black in both; `dir.error` red.
+* `Theme::resolve_run` gives a linked run of a `dir` class that class's
+  style only. The test "a linked run is underlined whatever its class"
+  skips the `dir` classes.
+* An expanded folder's own line is now laid out before its children
+  (the fallback laid out only the children of a block that had some).
