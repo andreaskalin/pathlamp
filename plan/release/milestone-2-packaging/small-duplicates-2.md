@@ -33,3 +33,25 @@ so that a fix cannot miss a copy.
 
 * **Files:** as listed. **Red:** `--allow-none` except the `.exe`
   test.
+
+## As built
+
+* **rpc:** `lock` removed; `lock_plain` is the one lock helper. The
+  client's `send_line` calls the server's `write_line`, so one line
+  framing function. Commit `8409e566`.
+* **NoParams and Empty:** one pair in `codeless-command/src/lib.rs`,
+  used by codeless-core, the `codeless` crate and codeless-tui (the
+  last through `codeless_core::command`). Commits `d970ff03`, `3d7c6b6a`.
+  Doc comments on the shared types are plain comments, so the schemas
+  and `docs/commands.md` do not change. Test-only copies (`window_tests`
+  oracles, `jobs` and `main.rs` test modules) remain.
+* **query setter:** `set` removed; the bool call sites use `set_value`.
+  Commit `c52ec0f7`.
+* **name rule:** `is_valid_method` removed. `Registry::is_valid_name` and
+  the command-string parser share `is_snake`. The two rules were the
+  same. Commit `eea04a26`.
+* **xtask binary path:** `release_binary` and `scripts::binary` are
+  one `built_binary(options, profile)` in `xtask/src/main.rs`. It takes
+  the profile because the two differed (release and debug). It names
+  `codeless.exe` for a Windows target. Red commit `2a20ac60`, fix
+  `fa53d648`.
