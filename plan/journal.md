@@ -12,6 +12,41 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-06 (Sunday).** Andreas asked to start on release 2's bug
+stories, then to run as much in parallel as the disk allowed, until
+the machine shuts down between 20 and 21. Twenty stories merged, each
+verified by the orchestrator (red, full ci; stress where threads or
+the main loop were touched): release 2 **follow-recipe-broken-pipe**,
+**tree-watch-window-flaky**, **hostile-home-finish-flaky** (cause from
+the code: a test helper called `finish()` without `TURN`),
+**yank-tag-characters** (split roles; the red step found that a
+selection is already sanitised by `doc.text`, so the criterion was
+narrowed to link targets and file names), **keys-doc-backtick**
+(core's key table reuses help's `code`), **reload-watch-rapid-flaky**
+(and the same race in `codeless-fs`'s watcher test),
+**table-ambiguous-width**, **paste-scan-linear** (349 s to under 2 s),
+**platform-which**, **small-duplicates-2**, **key-turn-settle**
+(`Session::settle`); tui 12 **middle-cut**, **dir-entry-roles**
+(contract: a block's `entry`; `hidden` narrowed to dotfiles, the
+listing cannot know ignored entries), **dir-classes** (it also fixed an
+expanded folder's own line being dropped), **dir-tree-look**,
+**dir-wrap**, **dir-path-in-status** (via `fs.root`) and
+**dir-wrap-depth** (new, found by dir-wrap); git 1 **blame-view**
+(split roles; the runner gained a fallible `start_with`); ext 4
+**tree-watch-overflow**. Andreas allowed three edits to existing tests
+that permission checks or the briefs stopped: dir-tree-look's
+`listing()` and `dir_entries()` helpers, and `reload.rs`'s comparison
+(the new `line`). Contracts written by the orchestrator: `entry`,
+`view.wrap` for directories, `user.changes`/`user.changed` and
+`doc.reload`'s `line`, `sym.definition`'s later answers,
+`user.send_zellij`/`user.send_tmux`. New stories: tui 12
+dir-wrap-depth (done), release 2 followed-unindexed-message. A busy
+worktree's `target/` reached 60-80 GB; four at once took the disk to
+27 GB free once (incremental caches deleted to recover). Left on
+branches at the end: change-feed (verified but stress), later-answers
+(verified but stress), send-adapters (red step only). Demos in
+`untracked/demos-2026-12-06.md`.
+
 **2026-12-05 (Saturday).** Three weeks after the last session.
 Merged, each verified by the orchestrator (red, ci; stress where
 threads or subprocesses were touched): **agent-hook-recipe** (ext 4;
