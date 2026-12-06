@@ -40,11 +40,12 @@ so that the reference is not broken markdown.
 
 * The key cell is written by `keys.effective format=markdown`
   (`markdown_section` in `crates/codeless-core/src/commands/keys.rs`),
-  not by `xtask docs`, which copies it. So the fix is a `code_span`
-  helper in both places (core cannot depend on xtask): the key cells and
-  command cells in core, every span of `docs/commands.md` in
-  `xtask/src/docs.rs`. Rule: fence one backtick longer than the longest
-  run, pad with a space when the text starts or ends with a backtick.
+  not by `xtask docs`, which copies it. So the key and command cells
+  in core use help's `code` (`crates/codeless-core/src/help.rs`, now
+  `pub(crate)`), and every span of `docs/commands.md` goes through a
+  `code_span` in `xtask/src/docs.rs` (xtask cannot depend on core) with
+  the same rule: fence one backtick longer than the longest run, pad
+  with a space when the text starts or ends with a backtick or a space.
 * `code()` in `user_guide.rs` reads any fence length and strips one
   padding space on each side.
 * Regenerated: only the `mark.jump` row of `docs/keys.md` changed (now
