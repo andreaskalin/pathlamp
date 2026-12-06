@@ -19,11 +19,10 @@ Updated 2026-12-06, evening (machine shut down 20-21).
   `../codeless-wt/`:
   * **change-feed** (ext 4, split roles): red 3 of 3 and ci passed
     (orchestrator); stress was running at shutdown: rerun, merge.
-  * **later-answers** (code 3): implemented; the agent's ci passed,
-    the orchestrator's red and ci were running at shutdown. Still
-    needed: those results, then `cargo xtask stress` (the story asks
-    for it), then merge. Criterion 6 moved to codegraph-provider;
-    its contract row is on `main`.
+  * **later-answers** (code 3): red 2 of 2 and ci passed
+    (orchestrator, after merging `main`). Left: `cargo xtask stress`
+    (the story asks for it), then merge. Criterion 6 moved to
+    codegraph-provider; its contract row is on `main`.
   * **send-adapters** (ext 3, split roles): the red step only (4 red
     commits, not yet checked by the orchestrator: run `xtask red`
     first). Contract rows on `main` (0dab6dc9). Next: the
