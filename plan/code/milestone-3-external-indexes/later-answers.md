@@ -164,8 +164,11 @@ The 2026-10-28 section holds except:
       replaced list and a status message naming the double and the
       count; a single tier 1 candidate that was jumped to is not
       jumped from again.
-- [ ] `codeless ctl sym.definition name=<n> --wait` against a served
-      session with the double prints the upgraded result.
+- [ ] ~~`codeless ctl sym.definition name=<n> --wait` against a served
+      session with the double prints the upgraded result.~~ Moved
+      2026-12-06 to codegraph-provider: the binary cannot load a test
+      double; the first real later provider (a stub `codegraph` on
+      `PATH`) is that story's, and `--wait` needs no change.
 
 ## Execution notes
 
