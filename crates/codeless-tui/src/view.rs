@@ -185,6 +185,25 @@ macro_rules! show_document {
                 Some((link.id.clone(), uri))
             })
             .collect();
+        $view.entries.clear();
+        if kind == "directory" {
+            let mut stack: Vec<_> = document.blocks.iter().collect();
+            while let Some(block) = stack.pop() {
+                if let Some(entry) = &block.entry {
+                    let folder =
+                        serde_json::to_value(entry.role).is_ok_and(|role| role == "directory");
+                    $view.entries.insert(
+                        block.id.clone(),
+                        crate::dir_pane::Item {
+                            depth: entry.depth,
+                            folder: folder.then_some(entry.expanded),
+                            error: entry.error.clone(),
+                        },
+                    );
+                }
+                stack.extend(block.children.iter());
+            }
+        }
         $view.record_layout = Some(Box::new(
             move |block: &str, row: usize, width: usize, tab_width: usize| {
                 let mut stack: Vec<_> = document.blocks.iter().collect();
@@ -307,6 +326,10 @@ pub(crate) struct DocView {
     /// may be a hyperlink to (`codeless_term::hyperlink::candidate`).
     /// Made once, when the document is shown.
     pub(crate) uris: HashMap<String, String>,
+    /// What each entry of a directory document is, by the id of its
+    /// `line` block ([`crate::dir_pane`] draws the listing from it);
+    /// empty for any other document.
+    pub(crate) entries: HashMap<String, crate::dir_pane::Item>,
     /// The id of the focused link, as `Run.link` carries it; cleared
     /// when the document is laid out again.
     pub(crate) focus: Option<String>,
@@ -501,6 +524,7 @@ impl DocView {
         self.column = None;
         self.path = None;
         self.uris.clear();
+        self.entries.clear();
         self.window_layout = None;
         self.measurer = None;
         self.blocks = 0;
@@ -1361,6 +1385,7 @@ pub fn follow(session: &mut Session) {
     match document {
         Some(document) => {
             let glyphs = view.glyphs;
+            let is_directory = view.dir_current;
             let identity = Some((document.id.clone(), document.revision));
             let path = Some(document.path.clone());
             let shown = view.active_mut();
@@ -1370,7 +1395,9 @@ pub fn follow(session: &mut Session) {
             let another = !same;
             if another {
                 shown.options.block_modes.clear();
-                shown.options.wrap_lines = shown.wrap_default();
+                // A directory document starts cut (one row to an entry),
+                // whatever the option `view.wrap` says.
+                shown.options.wrap_lines = shown.wrap_default() && !is_directory;
             } else if revised {
                 // Block ids are index paths: a mode stays with its id
                 // for as long as the new text has a block of it.

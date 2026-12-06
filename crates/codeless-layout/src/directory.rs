@@ -10,9 +10,11 @@
 //! `dir.hidden` (dim). The name keeps its link id: the theme draws a
 //! run of a `dir` class as that class only, with no link look. The
 //! entry's children (the expanded folder's) are laid out after its line.
+//! The line wraps at the width, unless the layout's `wrap_lines` is off:
+//! then it is one line however wide.
 
 use crate::builder::Builder;
-use crate::{lay_out_block, paragraph};
+use crate::{inline, lay_out_block, paragraph};
 use codeless_model::{Block, EntryRole, SpanKind};
 
 pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
@@ -39,7 +41,15 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             span.class = Some("dir.hidden".to_owned());
         }
     }
-    paragraph::lay_out(b, text, &own);
+    if b.wraps_lines() {
+        paragraph::lay_out(b, text, &own);
+    } else {
+        // Cut, not wrapped: one line to an entry, as the layout's
+        // `wrap_lines` says for any `line` block.
+        b.begin(&own.id, own.source.start.offset);
+        inline::spans(b, text, &own.spans);
+        b.end(own.source.end.offset);
+    }
     for child in &block.children {
         lay_out_block(b, text, child);
     }
