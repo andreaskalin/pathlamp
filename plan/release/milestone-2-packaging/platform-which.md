@@ -19,11 +19,11 @@ so that the rule "never from the working directory" cannot drift.
 
 ## Acceptance criteria
 
-- [ ] The existing tests of `resolve`, `find_on_path` and the
+- [x] The existing tests of `resolve`, `find_on_path` and the
       clipboard pass unchanged; a new test runs both callers against a
       `PATH` with a relative entry holding the program, and neither
       finds it.
-- [ ] `cargo clippy` for Windows (`xtask`'s Windows check) passes.
+- [x] `cargo clippy` for Windows (`xtask`'s Windows check) passes.
 
 ## Execution notes
 
