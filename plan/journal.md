@@ -14,7 +14,7 @@ were open then and are done now: the plan's checkboxes and
 
 **2026-12-06 (Sunday).** Andreas asked to start on release 2's bug
 stories, then to run as much in parallel as the disk allowed, until
-the machine shuts down between 20 and 21. Twenty-one stories merged, each
+the machine shuts down between 20 and 21. Twenty-two stories merged, each
 verified by the orchestrator (red, full ci; stress where threads or
 the main loop were touched): release 2 **follow-recipe-broken-pipe**,
 **tree-watch-window-flaky**, **hostile-home-finish-flaky** (cause from
@@ -43,9 +43,9 @@ that permission checks or the briefs stopped: dir-tree-look's
 dir-wrap-depth (done), release 2 followed-unindexed-message. A busy
 worktree's `target/` reached 60-80 GB; four at once took the disk to
 27 GB free once (incremental caches deleted to recover). Last merged:
-ext 4 **change-feed** (split roles; stress 10 of 10). Left on branches
-at the end: later-answers (verified but stress), send-adapters (red
-step only). Demos in
+ext 4 **change-feed** (split roles; stress 10 of 10) and code 3
+**later-answers** (its ctl criterion moved to codegraph-provider).
+Left on a branch at the end: send-adapters (red step, checked). Demos in
 `untracked/demos-2026-12-06.md`.
 
 **2026-12-05 (Saturday).** Three weeks after the last session.

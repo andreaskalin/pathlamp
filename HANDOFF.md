@@ -13,14 +13,10 @@ Updated 2026-12-06, evening (machine shut down 20-21).
 
 ## Now
 
-* Nothing runs. Twenty-one stories merged on 2026-12-06 (change-feed last, stress 10 of 10) (journal);
+* Nothing runs. Twenty-two stories merged on 2026-12-06 (later-answers last, stress 10 of 10) (journal);
   `stress-main` and `verify-main` are worktrees for checks.
-* Two story branches are open, each in its worktree under
+* One story branch is open, each in its worktree under
   `../codeless-wt/`:
-  * **later-answers** (code 3): red 2 of 2 and ci passed
-    (orchestrator, after merging `main`). Left: `cargo xtask stress`
-    (the story asks for it), then merge. Criterion 6 moved to
-    codegraph-provider; its contract row is on `main`.
   * **send-adapters** (ext 3, split roles): the red step only (4 red
     commits; the orchestrator's `xtask red` passed, 4 of 4). Contract rows on `main` (0dab6dc9). Next: the
     implementer (sonnet); it fills the stubs in `codeless-ext`'s
@@ -37,7 +33,7 @@ Updated 2026-12-06, evening (machine shut down 20-21).
    (rules below), results in the milestone's `notes.md`, then the
    demo for Andreas, then tick the milestone. Daytime only.
 3. ext 4 follow-mode (change-feed is merged); release 2
-   followed-unindexed-message (1 pt, after later-answers); code 3
+   followed-unindexed-message (1 pt; later-answers is merged); code 3
    tags-provider, codegraph-provider, call-hierarchy, staleness;
    ext 3 send-ui, send-adapters-kitty-wezterm, agent-recipe.
 4. git 2 (review) needs its adjustment against the code first.
