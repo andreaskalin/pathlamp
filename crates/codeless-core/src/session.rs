@@ -88,15 +88,10 @@ impl Session {
     }
 
     /// Runs one command; see [`Registry::dispatch`]. Then, as after
-    /// every key, job collection and wait, the hooks of the events it
-    /// published run.
+    /// every key, job collection and wait, the turn settles.
     pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {
         let result = self.registry.dispatch(method, params);
-        jobs::follow_up(&mut self.registry);
-        commands::publish_entered(&mut self.registry);
-        commands::run_hooks(&mut self.registry);
-        commands::grow(&mut self.registry);
-        self.sync_watch();
+        self.settle(true);
         result
     }
 
@@ -131,9 +126,7 @@ impl Session {
     /// [`key_timeout`]: Session::key_timeout
     pub fn feed_key(&mut self, key: Key) -> KeyFeed {
         let fed = commands::feed_key(&mut self.registry, key);
-        commands::publish_entered(&mut self.registry);
-        commands::run_hooks(&mut self.registry);
-        self.sync_watch();
+        self.settle(true);
         fed
     }
 
@@ -141,9 +134,7 @@ impl Session {
     /// the pending binding, if the pending sequence is one.
     pub fn key_timeout(&mut self) -> Vec<Ran> {
         let ran = commands::key_timeout(&mut self.registry);
-        commands::publish_entered(&mut self.registry);
-        commands::run_hooks(&mut self.registry);
-        self.sync_watch();
+        self.settle(true);
         ran
     }
 
@@ -263,6 +254,23 @@ impl Session {
         self.registry.state::<Watch>()?.failure(path)
     }
 
+    /// The after-steps that end a turn, whatever started it: the
+    /// follow-ups of the jobs whose results are in run, the documents
+    /// entered are published, the hooks of the events published run, and
+    /// the results documents grow. Then the watch follows the open
+    /// documents: always with `always_sync`, otherwise only when a
+    /// follow-up ran (job collection that finished nothing changed no
+    /// document).
+    fn settle(&mut self, always_sync: bool) {
+        let followed = jobs::follow_up(&mut self.registry);
+        commands::publish_entered(&mut self.registry);
+        commands::run_hooks(&mut self.registry);
+        commands::grow(&mut self.registry);
+        if always_sync || followed {
+            self.sync_watch();
+        }
+    }
+
     /// Records the files that became current (`nav.visited`), and makes
     /// the watched files those of the open file documents; done after
     /// every command, so both hold however a document got in or out of
@@ -287,13 +295,7 @@ impl Session {
     /// runs their follow-ups, and publishes their `job.finished` events.
     pub fn collect_jobs(&mut self) {
         self.jobs().collect();
-        let followed = jobs::follow_up(&mut self.registry);
-        commands::publish_entered(&mut self.registry);
-        commands::run_hooks(&mut self.registry);
-        commands::grow(&mut self.registry);
-        if followed {
-            self.sync_watch();
-        }
+        self.settle(false);
     }
 
     /// Waits on this thread until job `job` finishes, for at most
@@ -310,10 +312,7 @@ impl Session {
                 break outcome;
             }
         };
-        commands::publish_entered(&mut self.registry);
-        commands::run_hooks(&mut self.registry);
-        commands::grow(&mut self.registry);
-        self.sync_watch();
+        self.settle(true);
         outcome
     }
 
