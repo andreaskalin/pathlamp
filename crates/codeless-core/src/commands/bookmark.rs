@@ -11,7 +11,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
 use codeless_model::Location;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -48,12 +50,6 @@ struct SetParams {
 struct NameParams {
     name: String,
 }
-
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
-
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 /// One bookmark, as `bookmark.list` lists it.
 #[derive(Serialize, JsonSchema)]

@@ -12,12 +12,12 @@
 use std::ffi::{OsStr, OsString};
 use std::time::SystemTime;
 
-use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{
+    CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
 use codeless_ext::{Mode, choose};
 use codeless_platform::clipboard::find_on_path;
 use codeless_platform::editor::default_editors;
-use schemars::JsonSchema;
-use serde::Deserialize;
 use serde_json::json;
 
 use super::open::Open;
@@ -53,9 +53,6 @@ impl EditorEnv {
         (self.0)(name).and_then(|value| value.into_string().ok())
     }
 }
-
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
 
 /// Registers `user.open_editor`, and the lookup's slot the first time.
 /// Called again when a declaration of the same name is removed.

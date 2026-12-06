@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use std::io;
 use std::sync::Arc;
 
-use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
 use codeless_model::{Block, Document, DocumentKind, Link, LinkKind, Span, SymbolKind};
 use codeless_text::{Pos, Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
@@ -90,10 +92,6 @@ struct ListResult {
     /// The open documents, the most recently opened last.
     documents: Vec<DocInfo>,
 }
-
-/// `doc.close` returns an empty object.
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 #[derive(Serialize, JsonSchema)]
 struct BlocksResult {
@@ -536,7 +534,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Lists the open documents, the most recently opened last.",
         ),
-        |open: &mut Open, _: super::session::NoParams| {
+        |open: &mut Open, _: NoParams| {
             Ok(ListResult {
                 documents: open.documents().iter().map(DocInfo::of).collect(),
             })

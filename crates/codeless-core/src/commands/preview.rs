@@ -7,21 +7,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{
+    CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
 use codeless_fs::{ListOptions, SortKey};
 use codeless_model::{Document, DocumentKind};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::dir::list_error;
 use super::doc::{long_line_threshold, parse_text, read_prefix};
 use super::open::Open;
 use crate::config_files::ConfigLoad;
 use crate::jobs::{Handle, Jobs, Worker, number};
-
-/// `dir.preview` takes no parameters.
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
 
 /// What a `dir.preview` job finishes with, by `kind`.
 #[derive(Serialize)]

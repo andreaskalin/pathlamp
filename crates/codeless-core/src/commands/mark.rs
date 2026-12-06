@@ -2,7 +2,9 @@
 //! `codeless_nav::Marks`, held in the session's [`Open`] state; `mark.jump`
 //! goes through [`Open::jump`], so it is a jump like `nav.goto` is.
 
-use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
 use codeless_model::Location;
 use codeless_nav::PREVIOUS;
 use schemars::JsonSchema;
@@ -34,12 +36,6 @@ struct NameParams {
     /// A letter, or `'` for the position before the last jump.
     name: String,
 }
-
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
-
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 /// One mark, as `mark.list` lists it.
 #[derive(Serialize, JsonSchema)]

@@ -12,7 +12,9 @@ use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight::Highlights;
 use crate::index::Indexing;
 use crate::jobs::Jobs;
-use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
 use codeless_config::{OptionInfo, Source};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -31,12 +33,6 @@ struct SetParams {
     /// The new value; it must fit the option's schema.
     value: Value,
 }
-
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
-
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 /// One option, as `config.list` lists it.
 #[derive(Serialize, JsonSchema)]
