@@ -24,10 +24,10 @@ so that top-level names do not wrap early because of a deep entry.
 
 ## Acceptance criteria
 
-- [ ] With a folder four levels deep open and wrapping on, a top-level
+- [x] With a folder four levels deep open and wrapping on, a top-level
       name that fits the pane's row is one row, and the deep entry's
       long name wraps under its own first column.
-- [ ] The dir-wrap and dir-tree-look tests pass unchanged; the cursor
+- [x] The dir-wrap and dir-tree-look tests pass unchanged; the cursor
       still moves by entry.
 
 ## Execution notes
