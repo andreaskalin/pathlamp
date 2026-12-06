@@ -566,7 +566,7 @@ mod tests {
                     let body = &line[start..j];
                     let padded = body.starts_with(' ')
                         && body.ends_with(' ')
-                        && body.trim_matches(' ') != "";
+                        && !body.trim_matches(' ').is_empty();
                     return if padded {
                         &body[1..body.len() - 1]
                     } else {
