@@ -62,6 +62,7 @@ fn reload_of_a_changed_file_returns_its_info_with_the_revision_one_higher() {
     assert_eq!(info["stage"], "text", "{info}");
     let mut plain = info.clone();
     plain.as_object_mut().unwrap().remove("stage");
+    plain.as_object_mut().unwrap().remove("line");
     assert_eq!(call(&mut session, "doc.info", json!({"path": path})), plain);
     let blocks = blocks_text(&mut session, &path);
     assert!(blocks.contains("fourth"), "{blocks}");
