@@ -183,7 +183,7 @@ fn the_kept_answer_is_taken_once_and_another_query_drops_it() {
     session.wait_job(&job_of(&third), None).unwrap();
     assert_eq!(double.runs(), 2);
 
-    call(&mut session, "sym.search", json!({"name": "display"}));
+    call(&mut session, "sym.references", json!({"name": "display"}));
     let after_other = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
     assert_eq!(after_other["state"], "running", "dropped: {after_other}");
     session.wait_job(&job_of(&after_other), None).unwrap();
@@ -248,8 +248,17 @@ fn with_no_index_the_first_call_starts_both_jobs_and_names_the_double_s() {
     let mut session = session(&scratch, &double, true, false);
     session.set_symbol_source(source.clone());
     let root = scratch.root();
+    // Tier 1 is the open document's own symbols.
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": scratch.path("src/main.rs")}),
+    );
+    let highlighting = session.highlight(None, None).unwrap();
+    session.wait_job(&highlighting.job, None).unwrap();
 
     let first = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(paths(&root, &first), ["src/main.rs"]);
     assert_eq!(first["complete"], false, "{first}");
     let job = job_of(&first);
     let jobs = call(&mut session, "job.list", json!({}))["jobs"].clone();

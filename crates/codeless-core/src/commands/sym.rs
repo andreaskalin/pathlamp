@@ -27,22 +27,25 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_highlight::resolve_language;
 use codeless_index::{
-    Answered, Match, Query, SourceName, SymbolSource, Tier, merge, rank, source_names,
+    Answered, Match, Provider, Query, SourceName, SymbolSource, Tier, merge, rank, source_names,
 };
 use codeless_model::{Document, DocumentKind, Symbol, SymbolRole};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use super::doc::{current, load, long_line_threshold, parse, read, resolve_lenient};
 use super::fs::{default_root, project_root, resolve_target};
 use super::nav::{START, position};
 use super::open::Open;
-use super::providers::{Providers, Texts, locate};
+use super::providers::{Hints, Providers, Ran, Said, Texts, locate, run_later};
 use super::search::{Entry, flat, results_document};
+use crate::config_files::ConfigLoad;
 use crate::highlight::{Highlights, symbol_source};
 use crate::index::Indexing;
 use crate::jobs::{Handle, Jobs, State, number};
@@ -328,6 +331,18 @@ struct Found {
     complete: bool,
     /// The session has an index of the root.
     indexed: bool,
+    /// The providers whose answer comes later, from a job.
+    later: Vec<Arc<dyn Provider>>,
+}
+
+/// Where the answers of the providers that answer later come from.
+#[derive(Clone, Copy)]
+enum Later<'a> {
+    /// What a later job left for the query, if it is the one asked;
+    /// anything else left for the root is dropped.
+    Take,
+    /// What a later job's providers have just said.
+    Ran(&'a Hints),
 }
 
 /// The sources that had each candidate, by its file, offset and name.
@@ -364,12 +379,13 @@ fn key(symbol: &Symbol) -> (String, usize, String) {
 /// Every provider is asked too, at most `limit` of its hints located,
 /// and the answers merged by tier.
 fn symbols_named(
-    context: &mut Context<'_, Open>,
+    registry: &mut Registry,
     root: &Path,
     name: &str,
     role: SymbolRole,
     matching: Matching,
     limit: usize,
+    later: Later<'_>,
 ) -> Found {
     let wanted = |found: &str, found_role: SymbolRole| {
         found_role == role
@@ -378,9 +394,8 @@ fn symbols_named(
                 Matching::Prefix => found.starts_with(name),
             }
     };
-    let sources = highlights(context).sources();
-    let documents: Vec<(String, u64, Option<SourceName>)> = context
-        .state_mut()
+    let sources = slot::<Highlights>(registry).sources();
+    let documents: Vec<(String, u64, Option<SourceName>)> = slot::<Open>(registry)
         .documents()
         .iter()
         .filter(|document| document.kind == DocumentKind::Source)
@@ -394,7 +409,7 @@ fn symbols_named(
         .collect();
     // An open document answers for itself once its symbols are
     // extracted: they are those of the text the reader sees.
-    let extracted = highlights(context);
+    let extracted = slot::<Highlights>(registry);
     let mut opened = HashSet::new();
     let mut tier_one: Vec<(Option<SourceName>, Symbol)> = Vec::new();
     for (path, revision, source) in &documents {
@@ -407,11 +422,11 @@ fn symbols_named(
 
     // Reading a cache takes longer than a frame: only a session with
     // no loop to hold up does it here.
-    let read_cache = !jobs(context).has_loop();
-    let threshold = long_line_threshold(context);
-    let slot = indexing(context);
-    let job = slot.job();
-    let index = slot.index(root, threshold, read_cache);
+    let has_loop = slot::<Jobs>(registry).has_loop();
+    let threshold = threshold(registry);
+    let indexing = slot::<Indexing>(registry);
+    let job = indexing.job();
+    let index = indexing.index(root, threshold, !has_loop);
     if let Some(index) = &index {
         let matching = match matching {
             Matching::Exact => Match::Exact,
@@ -428,7 +443,8 @@ fn symbols_named(
                 }),
         );
     }
-    let running = job.is_some_and(|job| jobs(context).table().state(job) == Some(State::Running));
+    let running =
+        job.is_some_and(|job| slot::<Jobs>(registry).table().state(job) == Some(State::Running));
 
     let mut answers: Vec<Answered<Symbol>> = Vec::new();
     for (source, symbol) in tier_one {
@@ -450,10 +466,34 @@ fn symbols_named(
         (Matching::Exact, SymbolRole::Definition) => Query::Definitions(name.to_owned()),
         (Matching::Exact, SymbolRole::Reference) => Query::References(name.to_owned()),
     };
-    let asked = providers(context).ask(&query);
+    let providers = slot::<Providers>(registry);
+    let asked = providers.ask(&query, !has_loop);
+    let kept = match later {
+        Later::Take => providers.take(root, &query),
+        Later::Ran(hints) => Some(hints.clone()),
+    };
+    let mut waiting = Vec::new();
     let mut texts = Texts::new(root);
-    let open = context.state_mut();
-    for (provider, hints) in asked {
+    let open = slot::<Open>(registry);
+    for (provider, said) in asked {
+        let hints = match said {
+            Said::Found(hints) => hints,
+            Said::Later => {
+                let given = kept.as_ref().and_then(|kept| {
+                    kept.iter()
+                        .find(|(source, _)| *source == provider.name())
+                        .map(|(_, hints)| hints.clone())
+                });
+                match (given, later) {
+                    (Some(hints), _) => hints,
+                    (None, Later::Ran(_)) => Vec::new(),
+                    (None, Later::Take) => {
+                        waiting.push(provider);
+                        continue;
+                    }
+                }
+            }
+        };
         let hints = hints
             .into_iter()
             .filter(|hint| wanted(&hint.name, hint.role))
@@ -482,6 +522,7 @@ fn symbols_named(
         texts,
         complete: index.is_some() && !running,
         indexed: index.is_some(),
+        later: waiting,
     }
 }
 
@@ -490,12 +531,13 @@ fn symbols_named(
 fn search(context: &mut Context<'_, Open>, p: &SearchParams) -> SearchResult {
     let root = default_root(context.state_mut());
     let mut found = symbols_named(
-        context,
+        context.registry_mut(),
         &root,
         &p.name,
         SymbolRole::Definition,
         p.matching,
         p.limit,
+        Later::Take,
     );
     found.symbols.sort_by(|a, b| {
         (&a.name, &a.location.path, a.location.pos.offset).cmp(&(
@@ -531,6 +573,7 @@ struct NameParams {
 }
 
 /// What a command was asked about with [`NameParams`].
+#[derive(Clone)]
 struct Named {
     name: String,
     /// The file the reader is in: that of the position, else the
@@ -616,6 +659,14 @@ pub(super) struct DefinitionResult {
     complete: bool,
     /// The sources of the candidates, sorted and joined with `+`.
     source: String,
+    /// The job that asks a provider whose answer comes later, while it
+    /// runs: its result is this answer with the provider's, and
+    /// `sym.upgraded` carries it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    job: Option<String>,
+    /// `running`, beside `job`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state: Option<State>,
 }
 
 /// How many candidates `sym.definition` checks against their files.
@@ -721,75 +772,204 @@ fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Definit
     definition_of(context, named)
 }
 
-fn definition_of(
-    context: &mut Context<'_, Open>,
-    Named { name, from, root }: Named,
-) -> Result<DefinitionResult, Error> {
-    let found = symbols_named(
-        context,
-        &root,
-        &name,
-        SymbolRole::Definition,
-        Matching::Exact,
-        usize::MAX,
-    );
+fn definition_of(context: &mut Context<'_, Open>, named: Named) -> Result<DefinitionResult, Error> {
+    let threshold = long_line_threshold(context);
+    let mut found = definitions(context.registry_mut(), &named, Later::Take);
     if !found.indexed {
-        ensure_index(context, &root);
+        ensure_index(context, &named.root);
     }
+    if !found.later.is_empty() {
+        let later = std::mem::take(&mut found.later);
+        let handle = start_later(context, named.clone(), later);
+        found.result.complete = false;
+        found.result.job = Some(handle.job);
+        found.result.state = Some(handle.state);
+    }
+    follow(context, &named.root, found, threshold)
+}
+
+/// What `sym.definition` found, before anything is jumped to.
+struct Definitions {
+    /// The answer, not followed.
+    result: DefinitionResult,
+    checked: Vec<Checked>,
+    /// The candidates beyond those checked.
+    unread: usize,
+    /// The session has an index of the root.
+    indexed: bool,
+    /// The providers whose answer comes later.
+    later: Vec<Arc<dyn Provider>>,
+}
+
+/// The definitions of `named`'s name, ranked and checked, the answers
+/// of the providers that answer later from `later`.
+fn definitions(registry: &mut Registry, named: &Named, later: Later<'_>) -> Definitions {
     let Found {
         symbols: mut candidates,
         origins,
         mut texts,
         complete,
-        ..
-    } = found;
-    rank(&mut candidates, from.as_deref());
+        indexed,
+        later,
+    } = symbols_named(
+        registry,
+        &named.root,
+        &named.name,
+        SymbolRole::Definition,
+        Matching::Exact,
+        usize::MAX,
+        later,
+    );
+    rank(&mut candidates, named.from.as_deref());
     let unread = candidates.len().saturating_sub(READ_AT_MOST);
     candidates.truncate(READ_AT_MOST);
-    let threshold = long_line_threshold(context);
-    let open = context.state_mut();
-    let checked = checked(open, &mut texts, candidates);
+    let checked = checked(slot::<Open>(registry), &mut texts, candidates);
     let source = origins.source(checked.iter().map(|candidate| &candidate.symbol));
-    let name = flat(&name);
+    let name = flat(&named.name);
+    Definitions {
+        result: DefinitionResult {
+            candidates: checked
+                .iter()
+                .map(|candidate| Symbol {
+                    name: name.clone(),
+                    ..candidate.symbol.clone()
+                })
+                .collect(),
+            name,
+            followed: false,
+            complete,
+            source,
+            job: None,
+            state: None,
+        },
+        checked,
+        unread,
+        indexed,
+        later,
+    }
+}
+
+/// Jumps to what `found` has: its one candidate, else a `results`
+/// document of them, which becomes current; nothing with no document
+/// open. No candidate is 1001 `sym.not_found`, with `complete` and any
+/// later job in its data.
+fn follow(
+    context: &mut Context<'_, Open>,
+    root: &Path,
+    found: Definitions,
+    threshold: usize,
+) -> Result<DefinitionResult, Error> {
+    let Definitions {
+        mut result,
+        checked,
+        unread,
+        ..
+    } = found;
+    let name = &result.name;
     if checked.is_empty() {
-        let message = if complete {
+        let message = if result.complete {
             format!("no definition of `{name}`")
+        } else if result.job.is_some() {
+            format!("no definition of `{name}` yet: an external index is still asked")
         } else {
             format!("no definition of `{name}` yet: the project is not indexed")
         };
-        return Err(Error::not_found("sym.not_found", message)
-            .with_data("name", name.into())
-            .with_data("complete", complete.into()));
+        let mut error = Error::not_found("sym.not_found", message)
+            .with_data("name", name.as_str().into())
+            .with_data("complete", result.complete.into());
+        if let Some(job) = result.job {
+            error = error.with_data("job", job.into());
+        }
+        return Err(error);
     }
+    let open = context.state_mut();
     // With no document there is nowhere to jump from: the result is
     // the answer.
-    let followed = open.current().is_some() && checked.len() == 1 && unread == 0;
-    if followed {
+    result.followed = open.current().is_some() && checked.len() == 1 && unread == 0;
+    if result.followed {
         let at = &checked[0].symbol.location;
         let document = load(open, threshold, &at.path)?;
         let pos =
             position(&document.text, None, Some(at.pos.line), Some(at.pos.col))?.unwrap_or(START);
         open.jump(document, pos);
     } else if open.current().is_some() {
-        let entries = entries(&checked, &root, unread, None);
+        let entries = entries(&checked, root, unread, None);
         open.jump_derived(results_document(
             format!("results:sym.definition:{name}"),
             &entries,
         ));
     }
-    Ok(DefinitionResult {
-        candidates: checked
-            .into_iter()
-            .map(|candidate| Symbol {
-                name: name.clone(),
-                ..candidate.symbol
-            })
-            .collect(),
-        name,
-        followed,
-        complete,
-        source,
-    })
+    Ok(result)
+}
+
+/// Starts the job that asks the providers of `later` for the
+/// definitions of `named`'s name; a later job already running is
+/// cancelled. When it ends, its follow-up keeps their answer for the
+/// same query asked again, merges it with the files' own, publishes
+/// `sym.upgraded` with the result and makes it the job's. A job whose
+/// providers all failed ends `done`, its result the answer as it stands
+/// with the reasons in `failed`.
+fn start_later(
+    context: &mut Context<'_, Open>,
+    named: Named,
+    later: Vec<Arc<dyn Provider>>,
+) -> Handle {
+    let query = Query::Definitions(named.name.clone());
+    let ran: Arc<Mutex<Option<Ran>>> = Arc::default();
+    let left = Arc::clone(&ran);
+    let asked = query.clone();
+    let handle = jobs(context).spawn(
+        "sym.definition",
+        Box::new(move |_| {
+            let said = run_later(&later, &asked);
+            *left.lock().unwrap_or_else(|e| e.into_inner()) = Some(said);
+            Ok(Value::Null)
+        }),
+    );
+    let Some(started) = number(&handle.job) else {
+        return handle;
+    };
+    if let Some(before) = providers(context).started(started) {
+        jobs(context).cancel(before);
+    }
+    jobs(context).after(
+        started,
+        Box::new(move |registry, _| {
+            slot::<Providers>(registry).finished(started);
+            let ran = ran
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take()
+                .unwrap_or_default();
+            upgraded(registry, &named, query, ran)
+        }),
+    );
+    handle
+}
+
+/// The result of a later job that `ran`: see [`start_later`].
+fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran) -> Value {
+    let Ran { hints, failed } = ran;
+    let answered = failed.is_none() || !hints.is_empty();
+    if answered {
+        slot::<Providers>(registry).keep(named.root.clone(), query, hints.clone());
+    }
+    let found = definitions(registry, named, Later::Ran(&hints));
+    let mut result = serde_json::to_value(&found.result).unwrap_or(Value::Null);
+    if answered {
+        registry.bus().publish(
+            "sym.upgraded",
+            json!({
+                "command": "sym.definition",
+                "query": {"name": found.result.name},
+                "result": result,
+            }),
+        );
+    }
+    if let (Some(failed), Value::Object(fields)) = (failed, &mut result) {
+        fields.insert("failed".to_owned(), failed.into());
+    }
+    result
 }
 
 /// The lines of a `results` document of `checked`: each is `path:line:
@@ -842,12 +1022,13 @@ fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Referen
     let last = indexing(context).last_root();
     let Named { name, from, root } = named(context.state_mut(), p, last.as_deref())?;
     let found = symbols_named(
-        context,
+        context.registry_mut(),
         &root,
         &name,
         SymbolRole::Reference,
         Matching::Exact,
         usize::MAX,
+        Later::Take,
     );
     if !found.indexed {
         ensure_index(context, &root);
@@ -901,6 +1082,23 @@ fn providers<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Providers {
     context
         .other_state::<Providers>()
         .expect("the providers slot is inserted at registration")
+}
+
+/// The option `long_line_threshold`, as
+/// [`long_line_threshold`] gives it, for code with the registry only.
+fn threshold(registry: &mut Registry) -> usize {
+    registry
+        .state_mut::<ConfigLoad>()
+        .map_or(ConfigLoad::DEFAULT_LONG_LINE_THRESHOLD, |config| {
+            config.long_line_threshold()
+        })
+}
+
+/// The slot of type `T`, which registration inserts.
+fn slot<T: 'static>(registry: &mut Registry) -> &mut T {
+    registry
+        .state_mut::<T>()
+        .expect("the slot is inserted at registration")
 }
 
 fn jobs<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Jobs {
@@ -1002,7 +1200,18 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              Control and bidi characters in the name are replaced \
              wherever it is returned. No definition is 1001 \
              `sym.not_found`, with `complete` in its data. `source` names \
-             the sources of the candidates, as for `sym.search`.",
+             the sources of the candidates, as for `sym.search`. A \
+             provider whose answer comes later, because it runs a \
+             program, is asked in a job in a served session: the result \
+             is what the others have, `complete` false, with the job's \
+             `job` and `state`, and no definition yet is 1001 with `job` \
+             in its data. When the job ends, its result is the answer \
+             with the provider's, which `sym.upgraded` carries too, and \
+             the same query asked next takes it without starting the \
+             program again; a second query while the job runs cancels \
+             it. A provider that fails leaves the answer as it was, the \
+             reason in the job's result as `failed`. Under `codeless \
+             run` the provider answers in the calling thread.",
         ),
         |context: &mut Context<'_, Open>, p: NameParams| definition(context, &p),
     )?;

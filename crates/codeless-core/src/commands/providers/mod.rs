@@ -21,10 +21,35 @@ use codeless_text::{PosSpec, TextStore};
 use super::open::Open;
 use super::search::flat;
 
-/// The providers every `sym.*` command asks beside the files.
+/// The providers every `sym.*` command asks beside the files, and what
+/// the providers that answer later have said.
 #[derive(Default)]
 pub(crate) struct Providers {
     added: Vec<Arc<dyn Provider>>,
+    /// The finished answer of the last later job of each root, until a
+    /// query for the root takes it or drops it.
+    kept: HashMap<PathBuf, (Query, Hints)>,
+    /// The later job that runs, if any.
+    running: Option<u64>,
+}
+
+/// The hints of the providers that answered later, by name.
+pub(super) type Hints = Vec<(&'static str, Vec<Hint>)>;
+
+/// What a provider said to a query.
+pub(super) enum Said {
+    /// The hints it has: none when it cannot answer.
+    Found(Vec<Hint>),
+    /// Its answer comes later, from [`Provider::later`].
+    Later,
+}
+
+/// What a later job's providers said.
+#[derive(Default)]
+pub(super) struct Ran {
+    pub(super) hints: Hints,
+    /// Why some gave no answer, each as `<provider>: <reason>`.
+    pub(super) failed: Option<String>,
 }
 
 impl Providers {
@@ -33,20 +58,64 @@ impl Providers {
         self.added.push(provider);
     }
 
-    /// Every provider with the hints it has for `query`: none when it
-    /// cannot answer, or answers later.
-    pub(super) fn ask(&self, query: &Query) -> Vec<(Arc<dyn Provider>, Vec<Hint>)> {
+    /// Every provider with what it says to `query`. With `now`, as in
+    /// a session with no main loop to hold up, one that answers later
+    /// runs here, and one that fails finds nothing.
+    pub(super) fn ask(&self, query: &Query, now: bool) -> Vec<(Arc<dyn Provider>, Said)> {
         self.added
             .iter()
             .map(|provider| {
-                let hints = match provider.answer(query) {
-                    Answer::Found(hints) => hints,
-                    Answer::None | Answer::Later => Vec::new(),
+                let said = match provider.answer(query) {
+                    Answer::Found(hints) => Said::Found(hints),
+                    Answer::None => Said::Found(Vec::new()),
+                    Answer::Later if now => Said::Found(provider.later(query).unwrap_or_default()),
+                    Answer::Later => Said::Later,
                 };
-                (Arc::clone(provider), hints)
+                (Arc::clone(provider), said)
             })
             .collect()
     }
+
+    /// The kept answer to `query` in the project at `root`, once: any
+    /// query for the root drops what is kept for it.
+    pub(super) fn take(&mut self, root: &Path, query: &Query) -> Option<Hints> {
+        self.kept
+            .remove(root)
+            .and_then(|(kept, hints)| (kept == *query).then_some(hints))
+    }
+
+    /// Keeps the answer of a later job to `query` in the project at
+    /// `root`, for the same query asked again.
+    pub(super) fn keep(&mut self, root: PathBuf, query: Query, hints: Hints) {
+        self.kept.insert(root, (query, hints));
+    }
+
+    /// Notes that the later job `number` runs; returns the one that ran
+    /// before it, to be cancelled.
+    pub(super) fn started(&mut self, number: u64) -> Option<u64> {
+        self.running.replace(number)
+    }
+
+    /// Notes that the later job `number` has finished.
+    pub(super) fn finished(&mut self, number: u64) {
+        if self.running == Some(number) {
+            self.running = None;
+        }
+    }
+}
+
+/// Runs every provider of `later` on `query`, as a later job's worker.
+pub(super) fn run_later(later: &[Arc<dyn Provider>], query: &Query) -> Ran {
+    let mut ran = Ran::default();
+    let mut failed = Vec::new();
+    for provider in later {
+        match provider.later(query) {
+            Ok(hints) => ran.hints.push((provider.name(), hints)),
+            Err(reason) => failed.push(format!("{}: {reason}", provider.name())),
+        }
+    }
+    ran.failed = (!failed.is_empty()).then(|| failed.join("; "));
+    ran
 }
 
 /// The texts of the files of one project, each read once: what
