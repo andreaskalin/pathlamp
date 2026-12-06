@@ -33,3 +33,15 @@ does not wait for the next tick.
 ## Execution notes
 
 * **Files:** `crates/codeless-core/src/session.rs`, tests.
+
+## As built
+
+* `Session::settle(always_sync)` in `crates/codeless-core/src/session.rs`
+  runs `jobs::follow_up`, `publish_entered`, `run_hooks`, `grow`, then
+  `sync_watch`. `dispatch`, `feed_key`, `key_timeout` and `wait_job` call
+  `settle(true)`; `collect_jobs` calls `settle(false)`, which syncs the
+  watch only when a follow-up ran, as before.
+* Gained: `feed_key` and `key_timeout` now run `follow_up` and `grow`.
+* `wait_job` keeps its own `follow_up` in the wait loop (it must run
+  after each wait); the one in `settle` is then a no-op unless a hook
+  left a follow-up ready, so nothing runs twice in effect.
