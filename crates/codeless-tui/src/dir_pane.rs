@@ -111,6 +111,8 @@ pub(crate) struct Item {
     pub(crate) folder: Option<bool>,
     /// The message of an entry that could not be read or listed.
     pub(crate) error: Option<String>,
+    /// The entry's path as the listing links to it: absolute.
+    pub(crate) path: Option<std::path::PathBuf>,
 }
 
 /// Draws the directory pane's view into the body of a pane `width`

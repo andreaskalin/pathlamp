@@ -198,6 +198,11 @@ macro_rules! show_document {
                             depth: entry.depth,
                             folder: folder.then_some(entry.expanded),
                             error: entry.error.clone(),
+                            path: block
+                                .spans
+                                .iter()
+                                .find_map(|span| span.link.as_ref())
+                                .map(|link| std::path::PathBuf::from(&link.target)),
                         },
                     );
                 }
@@ -808,6 +813,9 @@ pub struct ViewState {
     pub(crate) history: History,
     /// What the breadcrumbs bar shows ([`crate::breadcrumbs`]).
     pub(crate) crumbs: Crumbs,
+    /// The project root of the last directory document shown, for the
+    /// status line's path of the entry under the pane's cursor.
+    pub(crate) project_root: Option<std::path::PathBuf>,
     /// The keys typed and not yet resolved, as the keymap shows them.
     pub(crate) pending: String,
     /// Whether the `hints` context is on the session's key stack.
@@ -887,6 +895,7 @@ impl Default for ViewState {
             toc: Toc::default(),
             history: History::default(),
             crumbs: Crumbs::default(),
+            project_root: None,
             pending: String::new(),
             hints_applied: false,
             ask_applied: false,
@@ -948,6 +957,23 @@ impl ViewState {
     /// document.
     pub(crate) fn dir_shown(&self) -> bool {
         self.dir_current && self.panes.is_focused(crate::dir_pane::NAME)
+    }
+
+    /// The path of the entry under the directory pane's cursor, relative
+    /// to the project root, while the pane shows the directory.
+    pub(crate) fn dir_entry_path(&self) -> Option<String> {
+        if !self.dir_shown() {
+            return None;
+        }
+        let shown = self.dir();
+        let block = &shown.layout.lines.get(shown.cursor)?.block;
+        let path = shown.entries.get(block)?.path.as_deref()?;
+        let relative = self
+            .project_root
+            .as_deref()
+            .and_then(|root| path.strip_prefix(root).ok())
+            .unwrap_or(path);
+        Some(relative.to_string_lossy().into_owned())
     }
 
     /// The document area's view, whatever is current.
@@ -1381,6 +1407,11 @@ pub fn follow(session: &mut Session) {
     }
     let moved = crate::search_mode::classify(session);
     let document = session.current_document().map(std::borrow::Cow::into_owned);
+    let root = document
+        .as_ref()
+        .filter(|d| serde_json::to_value(d.kind).is_ok_and(|kind| kind == "directory"))
+        .and_then(|d| session.dispatch("fs.root", json!({ "path": d.path })).ok())
+        .and_then(|answer| answer["root"].as_str().map(std::path::PathBuf::from));
     let location = session.current_location();
     let line = location.map_or(1, |l| l.pos.line);
     let offset = location.map(|l| l.pos.offset);
@@ -1393,6 +1424,9 @@ pub fn follow(session: &mut Session) {
     let mut placed = false;
     let view = view_state(session);
     view.shown = Some(generation);
+    if root.is_some() {
+        view.project_root = root;
+    }
     let kind_is = |name: &str| {
         document
             .as_ref()
