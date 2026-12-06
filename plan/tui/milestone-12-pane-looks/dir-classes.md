@@ -22,11 +22,11 @@ so that a listing reads as a tree, not a page of links.
 
 ## Acceptance criteria
 
-- [ ] `view.render` of a directory document (document area) shows a
+- [x] `view.render` of a directory document (document area) shows a
       folder's name bold in the theme's folder colour, a file plain, a
       dotfile dim, and no underlined cell.
-- [ ] A theme file without `dir.*` classes still loads and draws.
-- [ ] The theme lint (or class-list test) knows the five classes.
+- [x] A theme file without `dir.*` classes still loads and draws.
+- [x] The theme lint (or class-list test) knows the five classes.
 
 ## Execution notes
 
