@@ -29,8 +29,9 @@ pub(crate) struct Providers {
     /// The finished answer of the last later job of each root, until a
     /// query for the root takes it or drops it.
     kept: HashMap<PathBuf, (Query, Hints)>,
-    /// The later job that runs, if any.
-    running: Option<u64>,
+    /// The later job that runs, if any: its number, and the root and
+    /// query it answers.
+    running: Option<(u64, PathBuf, Query)>,
 }
 
 /// The hints of the providers that answered later, by name.
@@ -90,15 +91,30 @@ impl Providers {
         self.kept.insert(root, (query, hints));
     }
 
-    /// Notes that the later job `number` runs; returns the one that ran
-    /// before it, to be cancelled.
-    pub(super) fn started(&mut self, number: u64) -> Option<u64> {
-        self.running.replace(number)
+    /// The later job noted as answering `query` in the project at
+    /// `root`, if it is the last one started.
+    pub(super) fn running(&self, root: &Path, query: &Query) -> Option<u64> {
+        self.running
+            .as_ref()
+            .filter(|(_, at, asked)| at == root && asked == query)
+            .map(|(number, ..)| *number)
+    }
+
+    /// Notes that the later job `number` answers `query` in the project
+    /// at `root`; returns the one that ran before it, to be cancelled.
+    pub(super) fn started(&mut self, number: u64, root: PathBuf, query: Query) -> Option<u64> {
+        self.running
+            .replace((number, root, query))
+            .map(|(number, ..)| number)
     }
 
     /// Notes that the later job `number` has finished.
     pub(super) fn finished(&mut self, number: u64) {
-        if self.running == Some(number) {
+        if self
+            .running
+            .as_ref()
+            .is_some_and(|(running, ..)| *running == number)
+        {
             self.running = None;
         }
     }

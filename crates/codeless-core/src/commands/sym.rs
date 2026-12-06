@@ -48,7 +48,7 @@ use super::search::{Entry, flat, results_document};
 use crate::config_files::ConfigLoad;
 use crate::highlight::{Highlights, symbol_source};
 use crate::index::Indexing;
-use crate::jobs::{Handle, Jobs, State, number};
+use crate::jobs::{Handle, Jobs, State, id, number};
 use crate::links::Known;
 use crate::symbols::{Definition, Outline, Source};
 
@@ -903,8 +903,9 @@ fn follow(
 }
 
 /// Starts the job that asks the providers of `later` for the
-/// definitions of `named`'s name; a later job already running is
-/// cancelled. When it ends, its follow-up keeps their answer for the
+/// definitions of `named`'s name, unless one is running for that
+/// query, whose handle is returned; a later job running for another
+/// query is cancelled. When it ends, its follow-up keeps their answer for the
 /// same query asked again, merges it with the files' own, publishes
 /// `sym.upgraded` with the result and makes it the job's. A job whose
 /// providers all failed ends `done`, its result the answer as it stands
@@ -915,6 +916,15 @@ fn start_later(
     later: Vec<Arc<dyn Provider>>,
 ) -> Handle {
     let query = Query::Definitions(named.name.clone());
+    let running = providers(context).running(&named.root, &query);
+    if let Some(running) = running
+        && jobs(context).table().state(running) == Some(State::Running)
+    {
+        return Handle {
+            job: id(running),
+            state: State::Running,
+        };
+    }
     let ran: Arc<Mutex<Option<Ran>>> = Arc::default();
     let left = Arc::clone(&ran);
     let asked = query.clone();
@@ -929,7 +939,8 @@ fn start_later(
     let Some(started) = number(&handle.job) else {
         return handle;
     };
-    if let Some(before) = providers(context).started(started) {
+    let root = named.root.clone();
+    if let Some(before) = providers(context).started(started, root, query.clone()) {
         jobs(context).cancel(before);
     }
     jobs(context).after(
@@ -1208,8 +1219,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              in its data. When the job ends, its result is the answer \
              with the provider's, which `sym.upgraded` carries too, and \
              the same query asked next takes it without starting the \
-             program again; a second query while the job runs cancels \
-             it. A provider that fails leaves the answer as it was, the \
+             program again; the same query while the job runs gets its \
+             handle, another one cancels it. A provider that fails leaves the answer as it was, the \
              reason in the job's result as `failed`. Under `codeless \
              run` the provider answers in the calling thread.",
         ),
