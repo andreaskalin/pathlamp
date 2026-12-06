@@ -272,7 +272,7 @@ Corrected 2026-11-15.
       as the current document, one line per entry linking to
       `path:line`; a second `user.changes` refreshes it in place
       without a history entry.
-- [ ] A file write inside the project root produces one `user.changed`
+- [x] A file write inside the project root produces one `user.changed`
       event (a second connection subscribed to it) carrying the file's
       `path`, `kind` `modified` and `line` 1 for a file not open; a
       file deleted, `kind` `removed` and no `line`.

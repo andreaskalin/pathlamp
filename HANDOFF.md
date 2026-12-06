@@ -13,12 +13,10 @@ Updated 2026-12-06, evening (machine shut down 20-21).
 
 ## Now
 
-* Nothing runs. Twenty stories merged on 2026-12-06 (journal);
+* Nothing runs. Twenty-one stories merged on 2026-12-06 (change-feed last, stress 10 of 10) (journal);
   `stress-main` and `verify-main` are worktrees for checks.
-* Three story branches are open, each in its worktree under
+* Two story branches are open, each in its worktree under
   `../codeless-wt/`:
-  * **change-feed** (ext 4, split roles): red 3 of 3 and ci passed
-    (orchestrator); stress was running at shutdown: rerun, merge.
   * **later-answers** (code 3): red 2 of 2 and ci passed
     (orchestrator, after merging `main`). Left: `cargo xtask stress`
     (the story asks for it), then merge. Criterion 6 moved to
@@ -39,7 +37,7 @@ Updated 2026-12-06, evening (machine shut down 20-21).
    and **git 1**: `cargo-mutants` on each milestone's changed crates
    (rules below), results in the milestone's `notes.md`, then the
    demo for Andreas, then tick the milestone. Daytime only.
-3. ext 4 follow-mode (after change-feed); release 2
+3. ext 4 follow-mode (change-feed is merged); release 2
    followed-unindexed-message (1 pt, after later-answers); code 3
    tags-provider, codegraph-provider, call-hierarchy, staleness;
    ext 3 send-ui, send-adapters-kitty-wezterm, agent-recipe.
