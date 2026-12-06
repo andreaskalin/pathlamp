@@ -50,11 +50,23 @@ struct Status {
     unwatched: Option<String>,
 }
 
-/// What the watcher's thread is sent: a path an event named, or the
-/// end.
+/// What the watcher's thread is sent: a path an event named, a rescan
+/// asked for by an event, or the end.
 enum Message {
     Touched(PathBuf),
+    Rescan,
     Stop,
+}
+
+/// Sends what `event` tells the watcher's thread; access is not a
+/// change.
+fn forward(event: notify::Event, events: &Sender<Message>) {
+    if matches!(event.kind, EventKind::Access(_)) {
+        return;
+    }
+    for path in event.paths {
+        let _ = events.send(Message::Touched(path));
+    }
 }
 
 /// Reports changes to the files under a directory, except what the
@@ -91,12 +103,8 @@ impl TreeWatcher {
         let events = tx.clone();
         let mut notify =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-                if let Ok(event) = event
-                    && !matches!(event.kind, EventKind::Access(_))
-                {
-                    for path in event.paths {
-                        let _ = events.send(Message::Touched(path));
-                    }
+                if let Ok(event) = event {
+                    forward(event, &events);
                 }
             })
             .map_err(into_io)?;
@@ -152,7 +160,7 @@ impl Drop for TreeWatcher {
 /// another until the stop message.
 fn run(
     root: &Path,
-    mut notify: RecommendedWatcher,
+    mut watcher: impl Watch,
     rx: &Receiver<Message>,
     status: &Mutex<Status>,
     stopping: Arc<AtomicBool>,
@@ -160,28 +168,55 @@ fn run(
 ) {
     let mut tree = Tree::new(root);
     tree.stopping = Arc::clone(&stopping);
-    tree.scan(root, &mut notify, &|| !stopping.load(Ordering::Relaxed));
+    tree.scan(root, &mut watcher, &|| !stopping.load(Ordering::Relaxed));
     publish(&tree, status);
-    while let Ok(Message::Touched(first)) = rx.recv() {
-        let mut touched = vec![first.clone()];
-        let mut seen = HashSet::from([first]);
+    while let Ok(first) = rx.recv() {
+        let mut events = Events::default();
+        if !events.take(first) {
+            return;
+        }
         let began = Instant::now();
         while let Some(left) = DEBOUNCE.checked_sub(began.elapsed()) {
             match rx.recv_timeout(left) {
-                Ok(Message::Touched(path)) => {
-                    if seen.insert(path.clone()) {
-                        touched.push(path);
+                Ok(message) => {
+                    if !events.take(message) {
+                        return;
                     }
                 }
-                Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => break,
             }
         }
-        let changes = tree.settle(&touched, &mut notify);
+        let changes = tree.settle(&events.touched, events.rescan, &mut watcher);
         publish(&tree, status);
         if !changes.is_empty() {
             on_change(changes);
         }
+    }
+}
+
+/// The messages of one window: the paths named, in the order first
+/// named, and whether a rescan was asked for.
+#[derive(Default)]
+struct Events {
+    touched: Vec<PathBuf>,
+    seen: HashSet<PathBuf>,
+    rescan: bool,
+}
+
+impl Events {
+    /// Takes `message` into the window; false for the end.
+    fn take(&mut self, message: Message) -> bool {
+        match message {
+            Message::Touched(path) => {
+                if self.seen.insert(path.clone()) {
+                    self.touched.push(path);
+                }
+            }
+            Message::Rescan => self.rescan = true,
+            Message::Stop => return false,
+        }
+        true
     }
 }
 
@@ -278,8 +313,14 @@ impl Tree {
     }
 
     /// The changes made by a window whose events named `touched`, in
-    /// the order they were first named.
-    fn settle(&mut self, touched: &[PathBuf], watcher: &mut impl Watch) -> Vec<Change> {
+    /// the order they were first named; with `rescan`, also those found
+    /// by listing every watched directory again.
+    fn settle(
+        &mut self,
+        touched: &[PathBuf],
+        _rescan: bool,
+        watcher: &mut impl Watch,
+    ) -> Vec<Change> {
         let mut window = Window::default();
         let mut listings: HashMap<PathBuf, Listing> = HashMap::new();
         for path in touched {
@@ -539,7 +580,7 @@ mod tests {
         let file = root.join("a/new.md");
         fs::write(&file, "x\n").unwrap();
         assert_eq!(
-            tree.settle(std::slice::from_ref(&file), &mut watcher),
+            tree.settle(std::slice::from_ref(&file), false, &mut watcher),
             [Change {
                 path: file,
                 kind: ChangeKind::Created
@@ -577,7 +618,7 @@ mod tests {
     }
 
     fn settled(tree: &mut Tree, file: &Path) -> Vec<Change> {
-        tree.settle(std::slice::from_ref(&file.to_path_buf()), &mut Quiet)
+        tree.settle(std::slice::from_ref(&file.to_path_buf()), false, &mut Quiet)
     }
 
     fn change(path: &Path, kind: ChangeKind) -> Change {
@@ -597,7 +638,7 @@ mod tests {
             fs::write(&file, format!("{n}\n")).unwrap();
         }
         assert_eq!(
-            tree.settle(&[file.clone(), file.clone()], &mut Quiet),
+            tree.settle(&[file.clone(), file.clone()], false, &mut Quiet),
             [change(&file, ChangeKind::Modified)]
         );
         let _ = fs::remove_dir_all(&root);
@@ -671,6 +712,166 @@ mod tests {
             settled(&mut tree, &file),
             [change(&file, ChangeKind::Removed)]
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Watches every directory and keeps which.
+    #[derive(Default)]
+    struct Recording {
+        watched: Vec<PathBuf>,
+    }
+
+    impl Watch for Recording {
+        fn watch(&mut self, dir: &Path) -> io::Result<()> {
+            self.watched.push(dir.to_path_buf());
+            Ok(())
+        }
+
+        fn unwatch(&mut self, _dir: &Path) {}
+    }
+
+    /// A window with no event but the rescan flag.
+    fn rescanned(tree: &mut Tree, watcher: &mut impl Watch) -> Vec<Change> {
+        let mut changes = tree.settle(&[], true, watcher);
+        changes.sort_by(|a, b| a.path.cmp(&b.path));
+        changes
+    }
+
+    #[test]
+    fn an_event_with_the_rescan_flag_asks_for_a_rescan() {
+        let (tx, rx) = mpsc::channel();
+        forward(
+            notify::Event::new(EventKind::Other).set_flag(notify::event::Flag::Rescan),
+            &tx,
+        );
+        drop(tx);
+        let messages: Vec<Message> = rx.iter().collect();
+        assert!(
+            matches!(messages[..], [Message::Rescan]),
+            "{} messages",
+            messages.len()
+        );
+    }
+
+    #[test]
+    fn a_rescan_reports_each_change_whose_events_were_lost() {
+        let (root, mut tree) = scanned("rescan", |root| {
+            fs::create_dir_all(root.join("sub")).unwrap();
+            fs::write(root.join("kept.md"), "kept\n").unwrap();
+            fs::write(root.join("changed.md"), "old\n").unwrap();
+            fs::write(root.join("gone.md"), "gone\n").unwrap();
+            fs::write(root.join("sub/changed.md"), "old\n").unwrap();
+            fs::write(root.join("sub/gone.md"), "gone\n").unwrap();
+        });
+        fs::write(root.join("changed.md"), "new and longer\n").unwrap();
+        fs::write(root.join("sub/changed.md"), "new and longer\n").unwrap();
+        fs::write(root.join("new.md"), "new\n").unwrap();
+        fs::write(root.join("sub/new.md"), "new\n").unwrap();
+        fs::remove_file(root.join("gone.md")).unwrap();
+        fs::remove_file(root.join("sub/gone.md")).unwrap();
+        assert_eq!(
+            rescanned(&mut tree, &mut Quiet),
+            [
+                change(&root.join("changed.md"), ChangeKind::Modified),
+                change(&root.join("gone.md"), ChangeKind::Removed),
+                change(&root.join("new.md"), ChangeKind::Created),
+                change(&root.join("sub/changed.md"), ChangeKind::Modified),
+                change(&root.join("sub/gone.md"), ChangeKind::Removed),
+                change(&root.join("sub/new.md"), ChangeKind::Created),
+            ]
+        );
+        assert_eq!(rescanned(&mut tree, &mut Quiet), [], "nothing twice");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_directory_made_during_the_lost_events_is_watched_after_a_rescan() {
+        let (root, mut tree) = scanned("rescan-dir", |_| {});
+        let dir = root.join("fresh");
+        fs::create_dir_all(dir.join("deeper")).unwrap();
+        fs::write(dir.join("a.md"), "a\n").unwrap();
+        fs::write(dir.join("deeper/b.md"), "b\n").unwrap();
+        let mut watcher = Recording::default();
+        assert_eq!(
+            rescanned(&mut tree, &mut watcher),
+            [
+                change(&dir.join("a.md"), ChangeKind::Created),
+                change(&dir.join("deeper/b.md"), ChangeKind::Created),
+            ]
+        );
+        assert_eq!(watcher.watched, [dir.clone(), dir.join("deeper")]);
+
+        let later = dir.join("deeper/later.md");
+        fs::write(&later, "later\n").unwrap();
+        assert_eq!(
+            settled(&mut tree, &later),
+            [change(&later, ChangeKind::Created)]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_rescan_reports_a_file_whose_size_or_time_changed_and_no_other() {
+        let (root, mut tree) = scanned("stamps", |root| {
+            for name in ["same.md", "sized.md", "timed.md"] {
+                fs::write(root.join(name), "text\n").unwrap();
+            }
+        });
+        fs::write(root.join("sized.md"), "longer text\n").unwrap();
+        let timed = fs::File::options()
+            .write(true)
+            .open(root.join("timed.md"))
+            .unwrap();
+        timed
+            .set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1))
+            .unwrap();
+        drop(timed);
+        assert_eq!(
+            rescanned(&mut tree, &mut Quiet),
+            [
+                change(&root.join("sized.md"), ChangeKind::Modified),
+                change(&root.join("timed.md"), ChangeKind::Modified),
+            ]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_rescan_message_is_settled_by_the_watchers_thread() {
+        let (root, _) = scanned("rescan-thread", |root| {
+            fs::write(root.join("first.md"), "first\n").unwrap();
+        });
+        let (tx, rx) = mpsc::channel();
+        let (reports, reported) = mpsc::channel();
+        let thread = {
+            let root = root.clone();
+            std::thread::spawn(move || {
+                let status = Mutex::new(Status {
+                    watched: 1,
+                    scanning: true,
+                    unwatched: None,
+                });
+                run(&root, Quiet, &rx, &status, Arc::default(), |changes| {
+                    let _ = reports.send(changes);
+                });
+            })
+        };
+        let wait = std::time::Duration::from_secs(10);
+        // A report shows the first walk is over.
+        let first = root.join("first.md");
+        tx.send(Message::Touched(first.clone())).unwrap();
+        assert_eq!(
+            reported.recv_timeout(wait).unwrap(),
+            [change(&first, ChangeKind::Modified)]
+        );
+        fs::remove_file(&first).unwrap();
+        tx.send(Message::Rescan).unwrap();
+        assert_eq!(
+            reported.recv_timeout(wait).unwrap(),
+            [change(&first, ChangeKind::Removed)]
+        );
+        tx.send(Message::Stop).unwrap();
+        thread.join().unwrap();
         let _ = fs::remove_dir_all(&root);
     }
 }
