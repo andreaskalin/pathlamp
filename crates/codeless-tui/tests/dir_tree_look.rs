@@ -172,7 +172,7 @@ fn the_pane_draws_the_tree_with_arrows_a_marker_and_middle_cuts() {
     insta::assert_snapshot!("dir_tree_look", normalised(&shown));
 
     let find = |word: &str| shown.iter().find(|row| row.contains(word)).unwrap();
-    assert!(find("alpha/").starts_with("> ▼ alpha/"), "marker, open");
+    assert!(find("alpha/").starts_with(">▼ alpha/"), "marker, open");
     assert!(
         find("deeper/").starts_with("   ▶ deeper/"),
         "closed, a level in"
@@ -251,9 +251,34 @@ fn the_ascii_tier_draws_minus_and_plus_and_two_dots() {
     let mut view = pane(Glyphs::Ascii);
     let shown = rows(&screen(&mut view));
     let find = |word: &str| shown.iter().find(|row| row.contains(word)).unwrap();
-    assert!(find("alpha/").starts_with("> - alpha/"), "{shown:?}");
+    assert!(find("alpha/").starts_with(">- alpha/"), "{shown:?}");
     assert!(find("beta/").starts_with(" + beta/"), "{shown:?}");
     let parser = find("parser.rs");
     assert!(parser.contains("..") && !parser.contains('…'), "{parser}");
     assert!(shown.iter().all(|row| row.is_ascii()), "{shown:?}");
+}
+
+#[test]
+fn a_fresh_directory_is_cut_whatever_the_option_view_wrap_says() {
+    let session = Session::with_extensions(&[codeless_tui::register]);
+    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
+    dispatch(
+        &mut event_loop,
+        "config.set",
+        json!({"name": "view.wrap", "value": true}),
+    );
+    let root = tree();
+    event_loop
+        .open(root.join("readme.md").to_str().unwrap(), Glyphs::Unicode)
+        .unwrap();
+    dispatch(&mut event_loop, "pane.toggle", json!({"name": "dir"}));
+    event_loop.draw().unwrap();
+    let shown = rows(&screen(&mut event_loop));
+    let at = |word: &str| shown.iter().position(|row| row.contains(word)).unwrap();
+    assert_eq!(at("printer.rs"), at("parser.rs") + 1, "{shown:?}");
+    assert_eq!(
+        at("readme.md") + 1,
+        at("parser.rs"),
+        "no row to spare: {shown:?}"
+    );
 }

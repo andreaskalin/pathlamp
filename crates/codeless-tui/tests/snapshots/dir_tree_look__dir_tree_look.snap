@@ -3,7 +3,7 @@ source: crates/codeless-tui/tests/dir_tree_look.rs
 expression: normalised(&shown)
 ---
 dir
-> ▼ alpha/
+>▼ alpha/
    ▶ deeper/
      inner.md
  ▶ beta/
