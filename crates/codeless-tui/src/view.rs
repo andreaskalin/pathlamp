@@ -162,7 +162,7 @@ macro_rules! show_document {
         let kind = serde_json::to_value(document.kind).unwrap_or_default();
         $view.own_tab_width = document.tab_width.map(usize::from);
         $view.reach = None;
-        $view.source = kind == "source" || kind == "text";
+        $view.source = kind == "source" || kind == "text" || kind == "blame";
         $view.help = kind == "help";
         $view.text = Some(crate::selection::Source::new(document.text.text()));
         let directory = std::path::absolute(&document.path)
