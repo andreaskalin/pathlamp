@@ -728,7 +728,10 @@ fn sibling(open: &mut Open, threshold: usize, way: Way) -> Result<Location, Erro
     };
     if matches!(
         document.kind,
-        DocumentKind::Directory | DocumentKind::Results | DocumentKind::Help
+        DocumentKind::Directory
+            | DocumentKind::Results
+            | DocumentKind::Help
+            | DocumentKind::Blame
     ) {
         return Err(not_a_file());
     }
