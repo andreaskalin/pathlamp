@@ -63,6 +63,7 @@ fn every_command_is_registered_once_in_the_session() {
             "fs.resolve",
             "fs.root",
             "fs.stat",
+            "git.blame",
             "git.show",
             "help.open",
             "job.cancel",
