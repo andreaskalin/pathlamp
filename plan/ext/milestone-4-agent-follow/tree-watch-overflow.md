@@ -26,11 +26,11 @@ not missing from the change feed.
 
 ## Acceptance criteria
 
-- [ ] A test that injects an event with the rescan flag (the fake
+- [x] A test that injects an event with the rescan flag (the fake
       backend tree-watcher's unit tests use) after changing, creating
       and removing files without events gets one report per file, of
       the right kind.
-- [ ] A directory created during the lost events is watched after the
+- [x] A directory created during the lost events is watched after the
       rescan, and a later write in it is reported.
 
 ## Execution notes
