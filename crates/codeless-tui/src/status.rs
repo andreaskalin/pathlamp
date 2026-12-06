@@ -8,6 +8,9 @@
 //! `view.goto target=percent` goes back to). It is a function of the
 //! view state and nothing else.
 //!
+//! While the directory pane has focus the path is that of the entry under
+//! its cursor, relative to the project root.
+//!
 //! The row is drawn in the `status` class, reversed by the built-in
 //! themes; the pending keys in `status.pending`, the message in
 //! `status.message` and the position in `status.position`. One blank
@@ -86,7 +89,12 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
         put(buffer, x, y, position, style("status.position"));
     }
 
-    let path = area.path.as_deref().map(clean).unwrap_or_default();
+    let entry = view.dir_entry_path();
+    let path = entry
+        .as_deref()
+        .or(area.path.as_deref())
+        .map(clean)
+        .unwrap_or_default();
     let message = view.message.as_deref().map(clean).unwrap_or_default();
     let glyph = ellipsis(view.glyphs);
     let left = |room: usize| fit(&path, &view.pending, &message, room, glyph);

@@ -373,7 +373,10 @@ fn visited(open: &Open) -> Vec<PathBuf> {
         open.get(path).is_some_and(|d| {
             matches!(
                 d.kind,
-                DocumentKind::Results | DocumentKind::Help | DocumentKind::Directory
+                DocumentKind::Results
+                    | DocumentKind::Help
+                    | DocumentKind::Directory
+                    | DocumentKind::Blame
             )
         })
     };

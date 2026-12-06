@@ -498,6 +498,18 @@ Result: object {error, kind, mtime, name, path, size}
 
 ## git
 
+### `git.blame`
+
+Layer: primitive · Stability: unstable
+
+Blames the file `path`, the current document's file when omitted, as a job: it returns the job's handle at once. The job runs `git blame --incremental` in the file's directory (with `--ignore-revs-file` when the repository root has a `.git-blame-ignore-revs`) and opens the result as the `blame` document `git:blame:<absolute path>`, current afterwards and replacing an earlier blame of the same file: one line block per line of the file, with the commit's short id, the author and the author date in front of it. A line not committed yet shows `00000000 Not Committed Yet`. The result is the document's info. No `doc.opened` is published for it. With no `path` and no document, the error is 1001 `doc.no_current`; standard input, a directory or a generated document is 1003 `doc.not_a_file`; a file git does not track ends the job with 1001 `git.not_tracked`; no git on PATH, or a file in no repository, with 1004 `git.unavailable` (`reason` `missing` or `not_a_repository`); any other failure of git with 1000 `git.failed`.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | no | string | - | The file to blame; the current document when omitted. |
+
+Result: object {job, state}
+
 ### `git.show`
 
 Layer: primitive · Stability: unstable

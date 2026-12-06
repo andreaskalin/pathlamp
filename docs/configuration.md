@@ -1849,6 +1849,43 @@ changes.limit = 500
 A declaration `[commands.changes]` replaces the command altogether
 ([User commands](#user-commands)).
 
+## Git
+
+`git.blame` shows who last changed each line of a file. It is a job: it
+runs `git blame` in the file's directory when you ask for it, and opens
+the result as a `blame` document, `git:blame:<absolute path>`, with the
+file's own line numbers. In front of each line are the commit's short
+id, the author and the author date (`YYYY-MM-DD`), as `git blame` shows
+them; a line not committed yet shows `00000000 Not Committed Yet`. The
+code keeps its syntax highlighting. The gutter is drawn in the theme
+classes `blame.id`, `blame.author` and `blame.date`, and the separator
+in `rule`.
+
+```bash
+codeless run git.blame path=src/main.rs --wait
+```
+
+What it needs: a `git` program on `PATH` (without one the job ends with
+1004 `git.unavailable`, reason `missing`) and a file that git tracks,
+in a repository (otherwise 1004 with reason `not_a_repository`, or 1001
+`git.not_tracked`).
+
+**Reformatting commits.** When the repository root has a
+`.git-blame-ignore-revs` file, its commit ids are skipped, so that a
+mass reformatting does not take over the lines it touched. Git's own
+`blame.ignoreRevsFile` setting still applies. If that setting names a
+file the repository does not have, git fails and the error is 1000
+`git.failed` with git's message.
+
+**What git runs.** codeless runs git only when you ask for it
+(`git.blame`, `git.show`), never when it opens a file; that is the trust
+of typing `git blame` yourself. The calls switch off what an option
+can: no pager, no `textconv` driver, no external diff, no signature
+program, and `core.fsmonitor=false`. A repository's own `filter`
+driver is not switched off, and git runs it when it blames a file with
+uncommitted changes. Do not blame files in a repository you do not
+trust.
+
 ## Inspecting
 
 ```bash
