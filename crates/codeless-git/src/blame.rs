@@ -339,9 +339,21 @@ pub fn blame_document(path: &str, file_text: &TextStore, ranges: &[BlameRange]) 
 /// absolute path of `.git-blame-ignore-revs` at `root` when
 /// `ignore_revs` says that file exists, then `--` and the file's name.
 pub fn blame_call(path: &Path, root: &Path, ignore_revs: bool) -> GitCall {
-    // Stub for the red step of blame-view.
-    let _ = (path, root, ignore_revs);
-    GitCall { args: Vec::new() }
+    let mut args: Vec<String> = ["blame", "--incremental", "--no-textconv"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    if ignore_revs {
+        let file = root.join(".git-blame-ignore-revs");
+        args.push(format!("--ignore-revs-file={}", file.display()));
+    }
+    args.push("--".to_owned());
+    args.push(
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    );
+    GitCall { args }
 }
 
 #[cfg(test)]
