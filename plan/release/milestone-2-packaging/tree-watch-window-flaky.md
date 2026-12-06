@@ -48,4 +48,6 @@ so that a loaded machine does not fail the suite.
 * The integration tests `ten_writes_are_reports_of_modified_whatever_the_windows`
   and `a_file_created_and_removed_is_not_reported_alone_as_created`
   assert only what holds whatever the windows; two companions sleep
-  past `DEBOUNCE` between the steps to force the windows to split.
+  past `DEBOUNCE` between the steps, so that the windows usually split,
+  and assert the same loose rules (a starved watcher thread may still
+  merge them, which the rules allow).

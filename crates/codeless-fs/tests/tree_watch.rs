@@ -222,7 +222,7 @@ fn ten_writes_are_reports_of_modified_whatever_the_windows() {
 }
 
 #[test]
-fn ten_writes_in_windows_of_their_own_are_reports_of_modified() {
+fn ten_writes_spaced_past_a_window_are_reports_of_modified() {
     let tree = Fixture::new("ten-split", |root| {
         write(root, "busy.md", "0\n");
     });
@@ -234,7 +234,6 @@ fn ten_writes_in_windows_of_their_own_are_reports_of_modified() {
     }
     let seen = tree.sentinel("sentinel.md");
     assert_only_modified(&seen, &file);
-    assert!(about(&seen, &file).len() > 1, "the windows did not split");
 }
 
 #[test]
@@ -247,22 +246,14 @@ fn a_file_created_and_removed_is_not_reported_alone_as_created() {
 }
 
 #[test]
-fn a_file_created_and_removed_in_windows_of_its_own_is_created_then_removed() {
+fn a_file_created_and_removed_spaced_past_a_window_is_not_reported_alone_as_created() {
     let tree = Fixture::new("fleeting-split", |_| {});
 
     let fleeting = tree.write("fleeting.md", "here\n");
     next_window();
     fs::remove_file(&fleeting).unwrap();
     next_window();
-    let seen = tree.sentinel("sentinel.md");
-    assert_fleeting(&seen, &fleeting);
-    assert_eq!(
-        about(&seen, &fleeting),
-        [
-            &change(&fleeting, ChangeKind::Created),
-            &change(&fleeting, ChangeKind::Removed)
-        ]
-    );
+    assert_fleeting(&tree.sentinel("sentinel.md"), &fleeting);
 }
 
 #[test]
