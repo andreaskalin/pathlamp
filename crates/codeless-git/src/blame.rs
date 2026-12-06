@@ -1,5 +1,6 @@
 //! Parsing `git blame --incremental` output into a `blame` document.
 
+use crate::call::GitCall;
 use crate::date::{format_date, parse_zone};
 use codeless_model::{Block, BlockKind, Document, DocumentKind, INITIAL_REVISION, Span, SpanKind};
 use codeless_text::{
@@ -7,6 +8,7 @@ use codeless_text::{
 };
 use std::collections::HashMap;
 use std::fmt;
+use std::path::Path;
 
 /// What kind of commit a blamed range belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -329,4 +331,89 @@ pub fn blame_document(path: &str, file_text: &TextStore, ranges: &[BlameRange]) 
         store,
         blocks,
     )
+}
+
+/// The call that blames the file `path` (absolute) of the work tree
+/// whose root is `root`, run in the file's directory: `blame
+/// --incremental --no-textconv`, then `--ignore-revs-file=` and the
+/// absolute path of `.git-blame-ignore-revs` at `root` when
+/// `ignore_revs` says that file exists, then `--` and the file's name.
+pub fn blame_call(path: &Path, root: &Path, ignore_revs: bool) -> GitCall {
+    // Stub for the red step of blame-view.
+    let _ = (path, root, ignore_revs);
+    GitCall { args: Vec::new() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(call: &GitCall) -> Vec<&str> {
+        call.args.iter().map(String::as_str).collect()
+    }
+
+    #[test]
+    fn blame_call_without_an_ignore_file_blames_the_file_name_incrementally() {
+        let call = blame_call(
+            Path::new("/w/repo/src/main.rs"),
+            Path::new("/w/repo"),
+            false,
+        );
+        assert_eq!(
+            args(&call),
+            ["blame", "--incremental", "--no-textconv", "--", "main.rs"]
+        );
+    }
+
+    #[test]
+    fn blame_call_names_the_ignore_revs_file_at_the_root_by_its_absolute_path_when_it_exists() {
+        let call = blame_call(Path::new("/w/repo/src/main.rs"), Path::new("/w/repo"), true);
+        assert_eq!(
+            args(&call),
+            [
+                "blame",
+                "--incremental",
+                "--no-textconv",
+                "--ignore-revs-file=/w/repo/.git-blame-ignore-revs",
+                "--",
+                "main.rs",
+            ]
+        );
+    }
+
+    #[test]
+    fn blame_call_flags_the_ignore_file_exactly_when_it_exists() {
+        for root_file in [
+            Path::new("/w/repo/a.txt"),
+            Path::new("/w/repo/deep/er/b.rs"),
+        ] {
+            let with = blame_call(root_file, Path::new("/w/repo"), true);
+            let without = blame_call(root_file, Path::new("/w/repo"), false);
+            let flagged = |call: &GitCall| {
+                call.args
+                    .iter()
+                    .filter(|a| a.starts_with("--ignore-revs-file"))
+                    .count()
+            };
+            assert_eq!(flagged(&with), 1, "{with:?}");
+            assert_eq!(flagged(&without), 0, "{without:?}");
+            // Everything else is the same, in the same order.
+            let rest: Vec<&String> = with
+                .args
+                .iter()
+                .filter(|a| !a.starts_with("--ignore-revs-file"))
+                .collect();
+            assert_eq!(rest, without.args.iter().collect::<Vec<_>>());
+            assert!(!without.args.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_file_name_that_looks_like_an_option_comes_after_the_double_dash() {
+        let call = blame_call(Path::new("/w/repo/-p"), Path::new("/w/repo"), false);
+        let args = args(&call);
+        assert_eq!(args.last(), Some(&"-p"), "{args:?}");
+        let dash = args.iter().position(|a| *a == "--");
+        assert_eq!(dash, Some(args.len() - 2), "{args:?}");
+    }
 }
