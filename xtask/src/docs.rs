@@ -101,6 +101,11 @@ fn render_command(out: &mut String, name: &str, method: &Value) {
     out.push_str(&format!("\nResult: {}\n", shape(result, result, 0)));
 }
 
+/// `text` as a markdown code span.
+fn code_span(text: &str) -> String {
+    format!("`{text}`")
+}
+
 /// Text for one table cell: one line, no bare pipe.
 fn cell(text: &str) -> String {
     text.split_whitespace()
@@ -528,6 +533,87 @@ mod tests {
         let text = render_commands(&fixture());
         assert!(text.contains("Result: object {line, top}"), "{text}");
         assert!(text.contains("Result: object\n"), "{text}");
+    }
+
+    /// The text of the first code span of `line`, read by CommonMark's
+    /// rule: a run of N backticks opens it, the next run of exactly N
+    /// closes it, and one space is stripped on each side when both are
+    /// there and the content is not all spaces.
+    fn first_span(line: &str) -> String {
+        let bytes = line.as_bytes();
+        let run_at = |from: usize| bytes[from..].iter().take_while(|b| **b == b'`').count();
+        let mut i = 0;
+        while i < bytes.len() && bytes[i] != b'`' {
+            i += 1;
+        }
+        let n = run_at(i);
+        let start = i + n;
+        let mut j = start;
+        while j < bytes.len() {
+            if bytes[j] == b'`' {
+                let m = run_at(j);
+                if m == n {
+                    let body = &line[start..j];
+                    let padded = body.starts_with(' ')
+                        && body.ends_with(' ')
+                        && body.trim_matches(' ') != "";
+                    return if padded { &body[1..body.len() - 1] } else { body }.to_owned();
+                }
+                j += m;
+            } else {
+                j += 1;
+            }
+        }
+        panic!("no code span in {line}");
+    }
+
+    #[test]
+    fn a_span_without_a_backtick_is_in_single_backticks() {
+        assert_eq!(code_span("view.scroll"), "`view.scroll`");
+        assert_eq!(code_span("j"), "`j`");
+    }
+
+    #[test]
+    fn a_lone_backtick_is_fenced_with_two_and_padded() {
+        assert_eq!(code_span("`"), "`` ` ``");
+    }
+
+    #[test]
+    fn a_text_starting_with_a_backtick_is_padded() {
+        assert_eq!(code_span("` a"), "`` ` a ``");
+    }
+
+    #[test]
+    fn a_text_ending_with_a_backtick_is_padded() {
+        assert_eq!(code_span("a `"), "`` a ` ``");
+    }
+
+    #[test]
+    fn a_backtick_inside_is_fenced_without_padding() {
+        assert_eq!(code_span("a`b"), "``a`b``");
+    }
+
+    #[test]
+    fn a_run_of_two_backticks_is_fenced_with_three() {
+        assert_eq!(code_span("a``b"), "```a``b```");
+        assert_eq!(code_span("``"), "``` `` ```");
+    }
+
+    #[test]
+    fn every_span_reads_back_as_its_text() {
+        for text in ["j", "`", "` a", "a `", "a`b", "a``b", "``", "` `", "x ` y"] {
+            assert_eq!(first_span(&code_span(text)), text, "{}", code_span(text));
+        }
+    }
+
+    #[test]
+    fn a_default_holding_a_backtick_reads_back_in_the_commands_file() {
+        let mut doc = fixture();
+        doc["methods"][0]["params"][1]["schema"]["default"] = json!("`");
+        let text = render_commands(&doc);
+        let count = text.lines().find(|l| l.starts_with("| `count`")).unwrap();
+        let default = count.split(" | ").nth(3).unwrap();
+        assert_eq!(first_span(default), "\"`\"", "{count}");
     }
 
     #[test]

@@ -359,3 +359,11 @@ fn typed_examples_are_in_the_script_and_its_expected_output() {
     }
     assert!(commands >= 2 && outputs >= 2);
 }
+
+#[test]
+fn code_reads_a_cell_fenced_with_double_backticks() {
+    assert_eq!(code("`j`"), "j");
+    assert_eq!(code("`` ` ``"), "`");
+    assert_eq!(code("`` ` <char> ``"), "` <char>");
+    assert_eq!(code("``a`b``"), "a`b");
+}
