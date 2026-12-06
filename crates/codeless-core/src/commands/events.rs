@@ -7,9 +7,9 @@
 //! dispatcher came from somewhere without a socket (`codeless run`, a
 //! key binding), so it is `1004`.
 
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{CommandSpec, Empty, Error, Layer, RegisterError, Registry, Stability};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 /// `events.subscribe` takes the event-name patterns to receive.
 #[derive(Deserialize, JsonSchema)]
@@ -26,10 +26,6 @@ struct UnsubscribeParams {
     #[allow(dead_code)]
     patterns: Option<Vec<String>>,
 }
-
-/// Both commands return an empty object.
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 fn no_connection(command: &str) -> Error {
     Error::unavailable(

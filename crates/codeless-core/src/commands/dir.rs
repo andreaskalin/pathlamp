@@ -7,7 +7,7 @@ use std::io;
 use std::path::Path;
 
 use codeless_command::{
-    Bus, CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+    Bus, CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use codeless_fs::{EntryError, ListOptions, SortKey};
 use codeless_model::{Document, DocumentKind, Location};
@@ -67,10 +67,6 @@ struct GoResult {
     location: Location,
 }
 
-/// `dir.enter` and `dir.up` take no parameters.
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
-
 #[derive(Deserialize, JsonSchema)]
 struct TreeParams {
     /// The entry: absolute, or relative to the open directory. Omitted:
@@ -122,11 +118,6 @@ struct SiblingParams {
     /// `next` or `prev`.
     direction: Way,
 }
-
-/// `dir.sort`, `dir.toggle_hidden`, `dir.expand`, `dir.collapse` and
-/// `dir.filter` return an empty object.
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 fn key(by: By) -> SortKey {
     match by {

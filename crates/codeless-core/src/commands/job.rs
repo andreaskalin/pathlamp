@@ -8,7 +8,7 @@
 //! connection thread or a process with no loop (`codeless run --wait`)
 //! may wait.
 
-use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -31,9 +31,6 @@ struct WaitParams {
     #[allow(dead_code)]
     timeout_ms: Option<u64>,
 }
-
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
 
 /// One entry of `job.list`.
 #[derive(Serialize, JsonSchema)]

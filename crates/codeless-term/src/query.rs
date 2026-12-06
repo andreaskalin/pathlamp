@@ -300,7 +300,7 @@ impl Engine {
         match reply {
             Reply::PrimaryAttributes(attributes) => {
                 if attributes.contains(&DA1_CLIPBOARD) {
-                    set(&mut report.caps.osc52, &mut report.sources.osc52, true);
+                    set_value(&mut report.caps.osc52, &mut report.sources.osc52, true);
                 }
                 query.primary_attributes = Some(attributes);
             }
@@ -321,7 +321,7 @@ impl Engine {
                         _ => None,
                     };
                     if let Some(supported) = supported {
-                        set(
+                        set_value(
                             &mut report.caps.synchronized_output,
                             &mut report.sources.synchronized_output,
                             supported,
@@ -359,14 +359,6 @@ impl Engine {
             QueryState::Pending
         };
         report
-    }
-}
-
-/// Sets a field a reply decided, unless the user overrode it.
-fn set(field: &mut bool, source: &mut Source, value: bool) {
-    if *source != Source::Override {
-        *field = value;
-        *source = Source::Query;
     }
 }
 

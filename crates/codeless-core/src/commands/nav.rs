@@ -2,7 +2,9 @@
 //! those moves. The history itself is `codeless_nav::HistoryStack`,
 //! held in the session's [`Open`] state next to the location it records.
 
-use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
 use codeless_model::{Document, DocumentKind, Link, LinkKind, Location};
 use codeless_text::{Pos, PosSpec, TextStore};
 use schemars::JsonSchema;
@@ -122,10 +124,6 @@ impl FollowResult {
     }
 }
 
-/// `nav.history` takes no parameters.
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
-
 /// One step of the path from the project root, as `nav.breadcrumbs`
 /// lists it.
 #[derive(Serialize, JsonSchema)]
@@ -150,10 +148,6 @@ struct Breadcrumbs {
     /// The headings enclosing the cursor, outermost first.
     heading_trail: Vec<TrailHeading>,
 }
-
-/// `nav.update` returns an empty object.
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry

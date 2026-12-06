@@ -36,3 +36,16 @@ pub use registry::{
 pub use string::{
     CommandStringError, format_command_string, parse_command_args, parse_command_string,
 };
+
+// Shared parameter and result types for commands that take or return
+// nothing. Plain comments, not doc comments: a doc comment would become
+// the schema description, and the generated command reference must not
+// change.
+
+// A command that takes no parameters.
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+pub struct NoParams {}
+
+// A command that returns an empty object.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+pub struct Empty {}

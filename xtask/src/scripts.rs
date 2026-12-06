@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::{Options, cargo};
+use crate::{Options, built_binary, cargo};
 
 const SCRIPTS_DIR: &str = "examples/scripts";
 
@@ -66,14 +66,7 @@ pub(crate) fn binary(options: &Options) -> Option<PathBuf> {
     if !cargo(options, &["build", "-p", "codeless"], true) {
         return None;
     }
-    let target_dir =
-        std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| PathBuf::from("target"), PathBuf::from);
-    let mut path = options.root.join(target_dir);
-    if let Some(triple) = &options.target {
-        path.push(triple);
-    }
-    path.extend(["debug", "codeless"]);
-    Some(path)
+    Some(built_binary(options, "debug"))
 }
 
 fn run_script(script: &Path, bin_dir: &Path, timeout: Duration, n: usize) -> Result<(), String> {

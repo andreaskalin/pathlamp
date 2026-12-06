@@ -10,7 +10,9 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use codeless_command::{
+    CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
 use codeless_search::history::{self, Entry};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -118,9 +120,6 @@ fn relative(root: &Path, path: &Path) -> String {
         Err(_) => path.to_string_lossy().into_owned(),
     }
 }
-
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
 
 #[derive(Deserialize, JsonSchema)]
 struct RecallParams {

@@ -43,7 +43,9 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use codeless_core::Session;
-use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_core::command::{
+    CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
 use codeless_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, Run, TableStage, layout};
 use codeless_term::Background;
 use codeless_term::mouse::Reporting;
@@ -51,7 +53,7 @@ use codeless_theme::{Style, Theme};
 use ratatui::buffer::{Buffer, Cell, CellWidth};
 use ratatui::layout::Rect;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::breadcrumbs::Crumbs;
@@ -1705,9 +1707,6 @@ pub fn text_lines(buffer: &Buffer) -> Vec<String> {
         })
         .collect()
 }
-
-#[derive(Deserialize, JsonSchema)]
-pub(crate) struct NoParams {}
 
 #[derive(Serialize, JsonSchema)]
 struct RenderResult {

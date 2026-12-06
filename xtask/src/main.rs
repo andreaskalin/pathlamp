@@ -502,7 +502,7 @@ fn size(options: &Options) -> Result<(), String> {
         if !succeeded(&mut size_command(options, defaults)) {
             return Err("size".into());
         }
-        let path = release_binary(options);
+        let path = built_binary(options, "release");
         let bytes = std::fs::metadata(&path)
             .map_err(|e| format!("size: {}: {e}", path.display()))?
             .len();
@@ -536,21 +536,23 @@ fn size_command(options: &Options, defaults: bool) -> Command {
     command
 }
 
-/// Where `cargo build --release` puts the `codeless` binary: under
-/// `CARGO_TARGET_DIR` (relative to the root) or the root's `target`,
-/// and the target triple where one is given.
-fn release_binary(options: &Options) -> PathBuf {
+/// Where `cargo build` puts the `codeless` binary for `profile` (`debug`
+/// or `release`): under `CARGO_TARGET_DIR` (relative to the root) or the
+/// root's `target`, then the target triple where one is given. The name
+/// is `codeless.exe` for a Windows target: the triple's, or the host's
+/// when no triple is given.
+fn built_binary(options: &Options, profile: &str) -> PathBuf {
     let mut path = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| options.root.join("target"), |dir| options.root.join(dir));
     if let Some(target) = &options.target {
         path.push(target);
     }
-    path.push("release");
-    path.push(if cfg!(windows) {
-        "codeless.exe"
-    } else {
-        "codeless"
-    });
+    path.push(profile);
+    let windows = options
+        .target
+        .as_deref()
+        .map_or(cfg!(windows), |target| target.contains("windows"));
+    path.push(if windows { "codeless.exe" } else { "codeless" });
     path
 }
 
@@ -814,7 +816,7 @@ mod tests {
         } else {
             "codeless"
         };
-        let path = release_binary(&options);
+        let path = built_binary(&options, "release");
         assert!(
             path.ends_with(Path::new("x86_64-unknown-linux-musl/release").join(name)),
             "{path:?}"
@@ -822,8 +824,20 @@ mod tests {
     }
 
     #[test]
+    fn the_binary_is_codeless_exe_for_a_windows_target() {
+        let options =
+            parse_options(["--target".to_string(), "x86_64-pc-windows-msvc".into()].into_iter())
+                .unwrap();
+        let path = built_binary(&options, "debug");
+        assert!(
+            path.ends_with(Path::new("x86_64-pc-windows-msvc/debug/codeless.exe")),
+            "{path:?}"
+        );
+    }
+
+    #[test]
     fn size_measures_the_binary_in_the_release_directory() {
-        let path = release_binary(&options());
+        let path = built_binary(&options(), "release");
         let name = if cfg!(windows) {
             "codeless.exe"
         } else {
