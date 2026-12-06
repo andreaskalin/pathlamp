@@ -104,6 +104,7 @@ use crate::map::Unit;
 use crate::wrap::is_space;
 use crate::{BlockMode, FrozenRegion, Glyphs, TableLayout, TableStage, fallback, inline};
 use codeless_model::{Alignment, Block, BlockKind, Span};
+use codeless_text::WidthOptions;
 
 /// One rendered cell: runs and units from column 0.
 #[derive(Default)]
@@ -242,7 +243,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         let (start, end) = cells_source(row, at);
         let height = rows[i].iter().map(Vec::len).max().unwrap_or(1);
         for k in 0..height {
-            let mut line = Row::default();
+            let mut line = Row::new(b.width_options());
             for (c, cell) in rows[i].iter().enumerate() {
                 if c > 0 {
                     line.text(g.bar, "table.border");
@@ -269,7 +270,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
                 .map(|w| g.dash.repeat(w + 2))
                 .collect::<Vec<_>>()
                 .join(g.cross);
-            let mut line = Row::default();
+            let mut line = Row::new(b.width_options());
             line.text(&divider, "table.border");
             b.table_line(id, 0, line.runs, line.units, end, next.max(end));
         }
@@ -311,7 +312,7 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
                 label.get(k).unwrap_or(&empty),
                 value.get(k).unwrap_or(&empty),
             );
-            let mut line = Row::default();
+            let mut line = Row::new(b.width_options());
             line.cell(l);
             line.text(&" ".repeat(label_width - l.width), "text");
             line.text(" ", "text");
@@ -406,7 +407,7 @@ fn cells_source(row: &[Vec<Span>], at: usize) -> (usize, usize) {
 /// A cell's spans as runs and units, laid out like a paragraph that
 /// never wraps.
 fn render_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Rendered {
-    let mut row = Row::default();
+    let mut row = Row::new(b.width_options());
     for (i, line) in cell_lines(b.scratch(usize::MAX), text, id, spans)
         .into_iter()
         .enumerate()
@@ -456,17 +457,26 @@ fn cell_lines(mut sb: Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Vec<
 }
 
 /// A line being put together from cells and unmapped text.
-#[derive(Default)]
 struct Row {
+    width: WidthOptions,
     runs: Vec<crate::Run>,
     units: Vec<Unit>,
     col: usize,
 }
 
 impl Row {
+    fn new(width: WidthOptions) -> Self {
+        Row {
+            width,
+            runs: Vec::new(),
+            units: Vec::new(),
+            col: 0,
+        }
+    }
+
     /// Text that is not from the source.
     fn text(&mut self, text: &str, class: &str) {
-        let width = codeless_text::width_of(text, Default::default());
+        let width = codeless_text::width_of(text, self.width);
         if width == 0 {
             return;
         }
