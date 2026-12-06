@@ -868,7 +868,10 @@ changes are collected for 100 ms after the first, so a save made of
 several writes, or an agent rewriting a file line by line, is one
 reload. There is no option for the window. The reload is a
 `doc.reload`, as a script would run it, and publishes `doc.reloaded`
-with the `path`, the new `revision` and the `stage`. The reading position, the
+with the `path`, the new `revision`, the `stage` and the `line`: the
+first line of the new text that differs from the text before (the
+line after the shorter text's last when one is a prefix of the other),
+left out when no line differs. The reading position, the
 history and the marks in the file keep their place: each is found
 again by its offset when the text around it is unchanged, else by the
 text of its line when that line occurs once, as a whole line, in the
@@ -1803,6 +1806,48 @@ that when you change a copy.
 `codeless`, no session, a file codeless cannot open) the script exits 0
 and prints nothing, so that the agent shows no error because of the
 viewer.
+
+### The change feed
+
+Without a hook, codeless can watch the project itself. `codeless ctl
+user.changes state=start` watches the project root of the current
+document (else of the working directory) and returns once the root is
+watched; the tree is walked in the background, and `scanning` in the
+result is true until that has ended. Files the project's ignore rules
+match (`.gitignore`, hidden files, `target/`) are not watched.
+`state=stop` stops the feed and keeps what it found.
+
+Each change is published as a `user.changed` event with the `path`, the
+`kind` (`created`, `modified` or `removed`) and the `line`. For a file
+that is not open the line is 1. For an open document it is the line its
+reload found (`doc.reload`'s `line`), and the event comes after
+`doc.reloaded` of that file, whichever of the two the session saw
+first: a change to a document that is reloaded by its file watcher
+waits for that reload, and a document that is not watched, or whose
+reload has not come in a second, is reloaded by the feed itself. A
+`removed` file has no line. Writes to one path in one 100 ms window are
+one change. A client follows along with `events.subscribe
+patterns=["user.changed"]`, and a `[hooks."user.changed"]` runs a
+program for each.
+
+`codeless ctl user.changes`, with no `state`, returns the changes, most
+recent first, and opens them as `results:user.changes`, one line per
+change linking to `path:line`; calling it again refreshes that list in
+place. The result also says `watching`, and `unwatched` with the reason
+when the watcher could not watch part of the tree (for instance, a
+directory beyond the system's limit of watches). A root that cannot be
+watched at all is 1004 `changes.unwatchable`. The feed keeps nothing
+between runs.
+
+The list holds the last 200 changes; the option `changes.limit` (at
+least 1) sets how many, and the oldest drop off first.
+
+```toml
+changes.limit = 500
+```
+
+A declaration `[commands.changes]` replaces the command altogether
+([User commands](#user-commands)).
 
 ## Git
 

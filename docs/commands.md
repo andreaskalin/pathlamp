@@ -383,13 +383,13 @@ Result: object {document}
 
 Layer: session · Stability: unstable
 
-Reads an open document's file again and replaces the document with the result, one revision higher; without `path`, the current one. The kind and the tab width are detected again. Every location in it, the current one, the history entries and the marks, is found again in the new text: by its offset when the text around it is unchanged, else by the text of its line when that occurs once, else by its heading, else by its line number (the last line when the file got shorter). Returns the document's info with `stage` (`exact`, `text`, `heading` or `line`: how the current location was found again, absent when the document is not the current one) and publishes `doc.reloaded` with the path, the new revision and the stage. A file that cannot be read leaves the document as it was and reports the error of `doc.open`. `-`, and a directory, results or help document, have no file: 1003 `doc.not_a_file`. `-` is standard input: while a stream of it is open (`doc.open` of `-` in a session that reads it as it arrives) this takes what has arrived since, and does nothing, publishes nothing, when nothing has; with no stream open it is 1003 `doc.not_a_file`. The file watcher posts this command when an open file changes, and the reader of standard input when more of it has arrived.
+Reads an open document's file again and replaces the document with the result, one revision higher; without `path`, the current one. The kind and the tab width are detected again. Every location in it, the current one, the history entries and the marks, is found again in the new text: by its offset when the text around it is unchanged, else by the text of its line when that occurs once, else by its heading, else by its line number (the last line when the file got shorter). Returns the document's info with `stage` (`exact`, `text`, `heading` or `line`: how the current location was found again, absent when the document is not the current one) and `line` (the first line of the new text that differs from the revision before, the shorter text's end when one is a prefix of the other; absent when no line differs and for standard input), and publishes `doc.reloaded` with the path, the new revision, the stage and the line. A file that cannot be read leaves the document as it was and reports the error of `doc.open`. `-`, and a directory, results or help document, have no file: 1003 `doc.not_a_file`. `-` is standard input: while a stream of it is open (`doc.open` of `-` in a session that reads it as it arrives) this takes what has arrived since, and does nothing, publishes nothing, when nothing has; with no stream open it is 1003 `doc.not_a_file`. The file watcher posts this command when an open file changes, and the reader of standard input when more of it has arrived.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `path` | no | string | - | An open document. Omitted: the current document. |
 
-Result: object {blocks, kind, path, revision, stage}
+Result: object {blocks, kind, line, path, revision, stage}
 
 ### `doc.text`
 
@@ -1552,6 +1552,18 @@ Expands the heading `slug` in the table of contents, default the heading selecte
 Result: object
 
 ## user
+
+### `user.changes`
+
+Layer: session · Stability: unstable
+
+The change feed. `state=start` starts watching the project root of the current document, else of the working directory, and returns once the root is watched; `state=stop` stops it and keeps the entries. Every call returns `watching`, `scanning` (true until the tree has been walked once), `unwatched` (why part of the tree is not watched, when the watcher says so) and `entries`, the changes most recent first: `path`, `kind` (`created`, `modified` or `removed`) and `line`, at most the option `changes.limit`, the oldest dropping off. With no `state` it also opens `results:user.changes` as the current document, one line per entry linking to `path:line`, refreshed in place when it is already current. While watching, each change is published as `user.changed` (`path`, `kind`, `line`: 1 for a file that is not open, the line its reload found for an open document, published after that `doc.reloaded`; none for `removed`). Files the project's ignore rules match make no change. 1004 `changes.unwatchable` when the root cannot be watched. A declaration `[commands.changes]` replaces this command.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `state` | no | one of `start`, `stop` | - | `start` or `stop` the feed; omitted: list the entries and open them as `results:user.changes`. |
+
+Result: object {entries, scanning, unwatched, watching}
 
 ### `user.open_editor`
 

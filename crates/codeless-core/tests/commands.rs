@@ -118,6 +118,7 @@ fn every_command_is_registered_once_in_the_session() {
             "sym.search",
             "text.fuzzy",
             "text.search",
+            "user.changes",
             "user.open_editor",
             "user.open_with"
         ]

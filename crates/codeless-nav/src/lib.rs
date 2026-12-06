@@ -18,6 +18,7 @@
 
 mod anchor;
 mod breadcrumbs;
+mod changed_line;
 mod complete;
 mod directory;
 mod implicit;
@@ -29,6 +30,7 @@ use codeless_model::Location;
 
 pub use anchor::{Heading, Stage, anchor_of, re_anchor, re_anchor_location};
 pub use breadcrumbs::{Segment, segments};
+pub use changed_line::first_differing_line;
 pub use complete::complete_path;
 pub use directory::{
     CursorMemory, TreeNode, cursor_after_relist, directory_document, entry_line, filter_tree,
