@@ -21,12 +21,12 @@ so that it is as neat: a marker, indent, fold arrows and clean names.
 
 ## Acceptance criteria
 
-- [ ] `view.render` of the pane on a fixture tree (nested folders, an
+- [x] `view.render` of the pane on a fixture tree (nested folders, an
       open and a closed one, a dotfile, an unreadable folder, the
       parser/printer pair) matches the agreed look: `▼`/`▶`, `>` on the
       cursor row, middle cuts, no underline, the error message dim.
-- [ ] The Ascii tier shows `-`/`+` and `..`.
-- [ ] `dir.*` commands and `enter` on an entry behave as before (their
+- [x] The Ascii tier shows `-`/`+` and `..`.
+- [x] `dir.*` commands and `enter` on an entry behave as before (their
       tests pass unchanged).
 
 ## Execution notes
