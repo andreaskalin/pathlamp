@@ -114,6 +114,7 @@ impl Indexing {
         else {
             return;
         };
+        let waited = asked.clone();
         asked.jobs.retain(|awaited| awaited != job);
         let later = event.data["command"] != "sym.index";
         let result = &event.data["result"];
@@ -122,8 +123,8 @@ impl Indexing {
             Some("done") if later && asked.followed => {
                 Some(Due::Tell(upgraded(&asked.command, result, 0)))
             }
-            Some("done") if later => Some(Due::Upgrade(asked.clone())),
-            Some("done") => Some(Due::Reask(asked.clone())),
+            Some("done") if later => Some(Due::Upgrade(waited)),
+            Some("done") => Some(Due::Reask(waited)),
             Some("error") => {
                 let message = event.data["error"]["message"]
                     .as_str()
