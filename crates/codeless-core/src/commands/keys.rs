@@ -5,6 +5,7 @@
 //! bound to; `keys.lint` checks the shipped profiles.
 
 use crate::config_files::{ConfigIssue, ConfigLoad, UserFile};
+use crate::help::code;
 use codeless_command::{
     CommandInfo, CommandSpec, Context as CommandContext, Error, Layer, RegisterError, Registry,
     Stability, format_command_string, parse_command_string,
@@ -183,7 +184,7 @@ fn context(name: &str) -> Result<Context, Error> {
 fn markdown_section(context: Context, bindings: &[codeless_keymap::Effective]) -> String {
     let mut rows: Vec<(&str, Vec<String>, Vec<String>)> = Vec::new();
     for e in bindings {
-        let (keys, origin) = (format!("`{}`", e.notation()), e.origin.to_string());
+        let (keys, origin) = (code(&e.notation()), e.origin.to_string());
         match rows.iter_mut().find(|r| r.0 == e.command) {
             Some(row) => {
                 row.1.push(keys);
@@ -196,9 +197,9 @@ fn markdown_section(context: Context, bindings: &[codeless_keymap::Effective]) -
     }
     let mut out = format!("## {context}\n\n| Keys | Command | Origin |\n| --- | --- | --- |\n");
     for (command, keys, origins) in rows {
-        let command = command.replace('|', "\\|");
+        let command = code(&command.replace('|', "\\|"));
         out.push_str(&format!(
-            "| {} | `{command}` | {} |\n",
+            "| {} | {command} | {} |\n",
             keys.join(", "),
             origins.join(", ")
         ));
@@ -802,5 +803,81 @@ mod tests {
         let result = lint_result(report).ok().unwrap();
         assert!(result.errors.is_empty());
         assert_eq!(result.info.len(), 1);
+    }
+
+    /// The text of the first code span of `line`, read by CommonMark's
+    /// rule: a run of N backticks opens it, the next run of exactly N
+    /// closes it, and one space is stripped on each side when both are
+    /// there and the content is not all spaces.
+    fn first_span(line: &str) -> String {
+        let bytes = line.as_bytes();
+        let run_at = |from: usize| bytes[from..].iter().take_while(|b| **b == b'`').count();
+        let open = line.find('`').expect("a code span");
+        let n = run_at(open);
+        let start = open + n;
+        let mut j = start;
+        while j < bytes.len() {
+            if bytes[j] == b'`' {
+                let m = run_at(j);
+                if m == n {
+                    let body = &line[start..j];
+                    let padded = body.starts_with(' ')
+                        && body.ends_with(' ')
+                        && !body.trim_matches(' ').is_empty();
+                    return if padded {
+                        &body[1..body.len() - 1]
+                    } else {
+                        body
+                    }
+                    .to_owned();
+                }
+                j += m;
+            } else {
+                j += 1;
+            }
+        }
+        panic!("no code span in {line}");
+    }
+
+    fn binding(keys: &[&str]) -> codeless_keymap::Effective {
+        codeless_keymap::Effective {
+            context: Context::Document,
+            keys: keys
+                .iter()
+                .map(|k| codeless_keymap::parse(k).unwrap())
+                .collect(),
+            command: "mark.jump".into(),
+            origin: codeless_keymap::Origin::Base,
+        }
+    }
+
+    #[test]
+    fn a_key_with_a_backtick_reads_back_in_the_key_table() {
+        for keys in [&["`"][..], &["`", "a"], &["m", "`"], &["a"]] {
+            let notation = binding(keys).notation();
+            let table = markdown_section(Context::Document, &[binding(keys)]);
+            let row = table.lines().last().unwrap();
+            let cell = row.trim_start_matches("| ").split(" | ").next().unwrap();
+            assert_eq!(first_span(cell), notation, "{row}");
+        }
+    }
+
+    #[test]
+    fn a_key_without_a_backtick_stays_in_single_backticks() {
+        let table = markdown_section(Context::Document, &[binding(&["g", "g"])]);
+        assert!(table.contains("| `g g` | `mark.jump` |"), "{table}");
+    }
+
+    #[test]
+    fn a_span_without_a_backtick_is_in_single_backticks() {
+        assert_eq!(code("g g"), "`g g`");
+    }
+
+    #[test]
+    fn a_span_holding_a_backtick_is_fenced_longer_and_padded_at_the_edges() {
+        assert_eq!(code("`"), "`` ` ``");
+        assert_eq!(code("` a"), "`` ` a ``");
+        assert_eq!(code("a `"), "`` a ` ``");
+        assert_eq!(code("a``b"), "```a``b```");
     }
 }
