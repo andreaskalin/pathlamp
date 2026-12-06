@@ -87,6 +87,12 @@ pub enum Pending {
 #[derive(Debug)]
 pub struct Decoder {
     buffer: Vec<u8>,
+    /// Where in `buffer` what is held back starts: what is before it
+    /// is decoded, and is dropped now and then, not per token.
+    read: usize,
+    /// How far into what is held back a paste's end marker has been
+    /// looked for, so that each read does not start over.
+    scanned: usize,
     paste_limit: usize,
     skip: Option<Skip>,
     mouse: MouseAggregator,
@@ -114,6 +120,8 @@ impl Decoder {
     pub fn with_paste_limit(limit: usize) -> Decoder {
         Decoder {
             buffer: Vec::new(),
+            read: 0,
+            scanned: 0,
             paste_limit: limit,
             skip: None,
             mouse: MouseAggregator::default(),
@@ -125,6 +133,38 @@ impl Decoder {
         self.buffer.extend_from_slice(bytes);
     }
 
+    /// What is held back.
+    fn held(&self) -> &[u8] {
+        &self.buffer[self.read..]
+    }
+
+    /// Takes `used` bytes off the front of what is held back. The
+    /// buffer is compacted once the bytes read are half of it, so that
+    /// a stream of small tokens costs time in proportion to its size.
+    fn consume(&mut self, used: usize) {
+        self.read += used;
+        self.scanned = 0;
+        if self.read == self.buffer.len() {
+            self.buffer.clear();
+            self.read = 0;
+        } else if self.read > self.buffer.len() / 2 {
+            self.buffer.drain(..self.read);
+            self.read = 0;
+        }
+    }
+
+    /// Whether what is held back, which starts with a paste's start
+    /// marker, holds its end marker. Looks only at what was not
+    /// looked at before, backing up for a marker split across reads.
+    fn paste_ends(&mut self) -> bool {
+        let from = self.scanned.max(PASTE_START.len());
+        let found = find(&self.held()[from..], PASTE_END).is_some();
+        if !found {
+            self.scanned = self.held().len().saturating_sub(PASTE_END.len() - 1);
+        }
+        found
+    }
+
     /// What is held back, waiting for more bytes.
     pub fn pending(&self) -> Pending {
         match self.skip {
@@ -132,7 +172,7 @@ impl Decoder {
             Some(Skip::CsiTail) => return Pending::Sequence,
             None => {}
         }
-        match self.buffer.as_slice() {
+        match self.held() {
             [] => Pending::Nothing,
             [ESC] => Pending::Escape,
             held if held.starts_with(PASTE_START) => Pending::Paste,
@@ -147,7 +187,7 @@ impl Decoder {
         match self.pending() {
             Pending::Nothing | Pending::Paste => return None,
             Pending::Escape => {
-                self.buffer.clear();
+                self.consume(self.held().len());
                 return Some(Token::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
             }
             Pending::Sequence => {}
@@ -155,7 +195,8 @@ impl Decoder {
         if self.skip.take().is_some() {
             return Some(Token::Ignored);
         }
-        let held = std::mem::take(&mut self.buffer);
+        let held = self.held().to_vec();
+        self.consume(held.len());
         if let [ESC, _] = held[..]
             && let Step::Done(token @ Token::Key(_), _) = alt(&held)
         {
@@ -175,7 +216,7 @@ impl Decoder {
             Some(Skip::CsiTail) => {
                 let mut used = 0;
                 let mut done = false;
-                for &byte in &self.buffer {
+                for &byte in self.held() {
                     match byte {
                         0x20..=0x3f => used += 1,
                         0x40..=0x7e => {
@@ -189,19 +230,19 @@ impl Decoder {
                         }
                     }
                 }
-                self.buffer.drain(..used);
+                self.consume(used);
                 done
             }
-            Some(Skip::Paste) => match find(&self.buffer, PASTE_END) {
+            Some(Skip::Paste) => match find(self.held(), PASTE_END) {
                 Some(at) => {
-                    self.buffer.drain(..at + PASTE_END.len());
+                    self.consume(at + PASTE_END.len());
                     true
                 }
                 None => {
                     // Keep what may be the start of the end marker.
                     let keep = PASTE_END.len() - 1;
-                    let drop = self.buffer.len().saturating_sub(keep);
-                    self.buffer.drain(..drop);
+                    let drop = self.held().len().saturating_sub(keep);
+                    self.consume(drop);
                     false
                 }
             },
@@ -219,24 +260,25 @@ impl Iterator for Decoder {
     /// The next complete token, or `None` when what is left is empty
     /// or incomplete.
     fn next(&mut self) -> Option<Token> {
-        if !self.skip() || self.buffer.is_empty() {
+        if !self.skip() || self.held().is_empty() {
             return None;
         }
-        match step(&self.buffer) {
+        if self.held().starts_with(PASTE_START) && !self.paste_ends() {
+            if self.held().len() <= self.paste_limit {
+                return None;
+            }
+            self.consume(PASTE_START.len());
+            self.skip = Some(Skip::Paste);
+            return Some(Token::Ignored);
+        }
+        match step(self.held()) {
             Step::Done(token, used) => {
-                self.buffer.drain(..used);
+                self.consume(used);
                 Some(token)
             }
             Step::Mouse(report, used) => {
-                self.buffer.drain(..used);
+                self.consume(used);
                 Some(self.mouse.feed(report).map_or(Token::Ignored, Token::Mouse))
-            }
-            Step::Incomplete
-                if self.buffer.starts_with(PASTE_START) && self.buffer.len() > self.paste_limit =>
-            {
-                self.buffer.drain(..PASTE_START.len());
-                self.skip = Some(Skip::Paste);
-                Some(Token::Ignored)
             }
             Step::Incomplete => None,
         }
