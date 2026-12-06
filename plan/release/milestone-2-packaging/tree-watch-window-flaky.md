@@ -36,3 +36,18 @@ so that a loaded machine does not fail the suite.
 * **Files:** `crates/codeless-fs/src/tree_watch.rs` (tests, perhaps a
   test seam for the window), `crates/codeless-fs/tests/tree_watch.rs`.
 * **Before** ext 4 tree-watch-overflow (same file).
+
+## As built
+
+* No production change, so no red commit. `Tree::settle` already is
+  the window: it takes the paths one window touched. Unit tests in
+  `tree_watch.rs` call it once after doing the file operations, with a
+  no-op `Watch`, so a window is one by construction (many writes, create
+  then remove, create then write, remove then make again, write then
+  remove, and two windows in a row).
+* The integration tests `ten_writes_are_reports_of_modified_whatever_the_windows`
+  and `a_file_created_and_removed_is_not_reported_alone_as_created`
+  assert only what holds whatever the windows; two companions sleep
+  past `DEBOUNCE` between the steps, so that the windows usually split,
+  and assert the same loose rules (a starved watcher thread may still
+  merge them, which the rules allow).
