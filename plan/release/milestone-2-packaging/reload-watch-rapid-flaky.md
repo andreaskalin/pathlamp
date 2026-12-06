@@ -31,3 +31,23 @@ so that a loaded or pinned run does not fail it.
 
 * **Files:** `crates/codeless-core/tests/reload_watch.rs`, perhaps a
   test seam in `crates/codeless-core/src/watch.rs`.
+
+## As built
+
+* The debounce rule already had a by-construction test: `coalesce` in
+  `crates/codeless-fs/src/watch.rs` is a pure step, tested without a
+  clock in `crates/codeless-fs/tests/watch.rs` (batches, window edge,
+  non-sliding window, property tests). No production change, no seam,
+  so no `red:` commit.
+* `three_rapid_writes_post_and_a_later_write_posts_again` in
+  `crates/codeless-core/tests/reload_watch.rs` now asserts only what
+  holds whatever the windows: at least one post, then (after draining
+  any second window's post) a later write posts again.
+* The same race in `crates/codeless-fs/tests/watch.rs` is fixed the
+  same way: `three_writes_are_reported_and_a_later_write_is_reported_again`
+  (was `three_writes_within_the_window_are_one_report_and_a_later_write_another`)
+  asserts at least one report, drains a second window's report, then a
+  later write reports again. `an_atomic_rename_save_is_a_change` no
+  longer asserts exactly one report per save: a rename can raise more
+  than one event for the file, and a loaded run can put them in two
+  windows, so it drains instead.

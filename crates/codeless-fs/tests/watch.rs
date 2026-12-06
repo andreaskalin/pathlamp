@@ -176,8 +176,13 @@ fn a_write_to_a_watched_file_is_reported_with_its_path() {
     quiet(&rx, "after the one write");
 }
 
+/// Which windows the three writes fall in is up to the scheduler: a
+/// loaded run may split them across two, and two reports are then
+/// right. One report per window is `coalesce`'s rule, tested by
+/// construction above. What holds whatever the windows: at least one
+/// report, and a write after a pause past the window reports again.
 #[test]
-fn three_writes_within_the_window_are_one_report_and_a_later_write_another() {
+fn three_writes_are_reported_and_a_later_write_is_reported_again() {
     let dir = scratch("three");
     let file = dir.join("a.md");
     write(&file, "0\n");
@@ -187,7 +192,8 @@ fn three_writes_within_the_window_are_one_report_and_a_later_write_another() {
         write(&file, &format!("{n}\n"));
     }
     assert_eq!(reported(&rx, "the three writes"), vec![file.clone()]);
-    quiet(&rx, "the three writes made more than one report");
+    // Let any report of a second window arrive.
+    while rx.recv_timeout(SETTLE).is_ok() {}
     write(&file, "4\n");
     assert_eq!(reported(&rx, "the write after the window"), vec![file]);
 }
@@ -206,7 +212,10 @@ fn an_atomic_rename_save_is_a_change() {
         write(&temp, &format!("new {n}\n"));
         fs::rename(&temp, &file).unwrap();
         assert_eq!(reported(&rx, "the renamed save"), vec![file.clone()]);
-        quiet(&rx, "the save made more than one report");
+        // A rename may raise more than one event for the file, and a
+        // loaded run may put them in two windows, so a second report is
+        // not an error; let it arrive before the next save.
+        while rx.recv_timeout(SETTLE).is_ok() {}
     }
 }
 
