@@ -103,7 +103,7 @@ backlog items):
 * [ ] [A table's borders measured as the rest of the line](milestone-2-packaging/table-ambiguous-width.md) — 1 pt (refactoring review, 2026-12-05)
 * [ ] [A large paste does not stall the viewer](milestone-2-packaging/paste-scan-linear.md) — 2 pts (refactoring review, 2026-12-05)
 * [x] [One rule for text shown on one row](milestone-2-packaging/sanitise-line.md) — 3 pts (refactoring review, 2026-12-05)
-* [ ] [Copied text holds no hidden tag characters](milestone-2-packaging/yank-tag-characters.md) — 1 pt (found 2026-12-05 by sanitise-line)
+* [x] [Copied text holds no hidden tag characters](milestone-2-packaging/yank-tag-characters.md) — 1 pt (found 2026-12-05 by sanitise-line)
 * [ ] [One way to find a program on PATH](milestone-2-packaging/platform-which.md) — 2 pts (cleanup, refactoring review, 2026-12-05)
 * [ ] [Small duplicates, second round](milestone-2-packaging/small-duplicates-2.md) — 2 pts (cleanup, refactoring review, 2026-12-05)
 * [x] [The tree watcher's window tests do not race the clock](milestone-2-packaging/tree-watch-window-flaky.md) — 2 pts (found 2026-12-05)

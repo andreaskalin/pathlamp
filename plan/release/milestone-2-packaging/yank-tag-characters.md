@@ -25,17 +25,29 @@ so that hidden instructions are never pasted along with what I see.
 
 ## Acceptance criteria
 
-- [ ] A yank of text that holds U+E0041 and is not sanitised before
+- [x] A yank of text that holds U+E0041 and is not sanitised before
       the copy (a link target, a location's file name) is refused with
       1003 `sel.unsafe_text` naming `U+E0041`, and nothing reaches the
       clipboard (the stub clipboard records none). A selection or a
       line is not refused: it is copied from `doc.text`, which already
       shows a tag character as U+FFFD, so what is copied is what is
       seen (adjusted 2026-12-06 by the red step, which found it).
-- [ ] Tab, LF and CRLF in a multi-line copy still copy; a bidi mark
+- [x] Tab, LF and CRLF in a multi-line copy still copy; a bidi mark
       (U+200E) still copies, as `is_unsafe` allows it.
 
 ## Execution notes
 
 * **Files:** `crates/codeless-tui/src/yank.rs`, tests.
 * **Depends on:** sanitise-line (`is_unsafe`).
+
+## As built
+
+`forbidden` in `crates/codeless-tui/src/yank.rs` refuses what
+`codeless_text::is_unsafe` names, tag characters among them; tab is
+always allowed, and a line end (LF, or CR before LF) only where the
+copy may hold lines. The red step (one agent) found that a selection
+and a line are copied from `doc.text`, which already shows a tag
+character as U+FFFD, so the refusal is tested where the text is not
+sanitised: a link target and a location's file name. The implementer
+(a second agent) changed no test; neither oracle of the copy rule
+needed a change.
