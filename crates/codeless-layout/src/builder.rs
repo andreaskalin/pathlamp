@@ -217,6 +217,11 @@ impl<'a> Builder<'a> {
         self.options.code_line_numbers
     }
 
+    /// How display width is measured ([`crate::LayoutOptions::width`]).
+    pub fn width_options(&self) -> codeless_text::WidthOptions {
+        self.options.width
+    }
+
     /// The glyph set markers, bars and frames are drawn with.
     pub fn set_glyphs(&mut self, glyphs: Glyphs) {
         self.glyphs = glyphs;
