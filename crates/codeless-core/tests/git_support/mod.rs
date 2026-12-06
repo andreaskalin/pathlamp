@@ -114,12 +114,20 @@ impl Repo {
     /// Runs git in the work tree, which must succeed; its stdout.
     pub fn git_bytes(&self, args: &[&str]) -> Vec<u8> {
         let date = format!("{} +0000", 1_700_000_000 + 100 * u64::from(self.commits));
+        self.git_with(
+            args,
+            &[("GIT_AUTHOR_DATE", &date), ("GIT_COMMITTER_DATE", &date)],
+        )
+    }
+
+    /// Runs git in the work tree with `env` set, which must succeed; its
+    /// stdout.
+    fn git_with(&self, args: &[&str], env: &[(&str, &str)]) -> Vec<u8> {
         let output = git_command()
             .arg("-C")
             .arg(self.root())
             .args(args)
-            .env("GIT_AUTHOR_DATE", &date)
-            .env("GIT_COMMITTER_DATE", &date)
+            .envs(env.iter().copied())
             .output()
             .unwrap_or_else(|e| panic!("git {args:?}: {e}"));
         assert!(
@@ -144,6 +152,24 @@ impl Repo {
     pub fn commit(&mut self, message: &str) -> String {
         self.git(&["add", "-A"]);
         self.git(&["commit", "-q", "--allow-empty", "-m", message]);
+        self.commits += 1;
+        self.head()
+    }
+
+    /// Commits everything in the work tree with `message`, written by
+    /// `author` (any bytes git keeps, a raw ESC among them) at `date`,
+    /// in git's `<seconds> <zone>` form, as both author and committer
+    /// date; the new commit's full id.
+    pub fn commit_as(&mut self, message: &str, author: &str, date: &str) -> String {
+        self.git(&["add", "-A"]);
+        self.git_with(
+            &["commit", "-q", "--allow-empty", "-m", message],
+            &[
+                ("GIT_AUTHOR_NAME", author),
+                ("GIT_AUTHOR_DATE", date),
+                ("GIT_COMMITTER_DATE", date),
+            ],
+        );
         self.commits += 1;
         self.head()
     }
@@ -238,5 +264,82 @@ impl Fixture {
             merge,
             escape,
         }
+    }
+}
+
+/// `src/main.rs` as Alice wrote it in [`BlameFixture`].
+pub const MAIN_RS_ALICE: &str = "fn main() {\n    let x = 1;\n    println!(\"{x}\");\n}\n";
+
+/// `src/main.rs` after Bob changed its second line: the committed file.
+pub const MAIN_RS: &str = "fn main() {\n    let x = 2;\n    println!(\"{x}\");\n}\n";
+
+/// `fmt.txt` before the reformatting commit.
+pub const FMT_BEFORE: &str = "alpha  beta\ngamma  delta\nkeep\n";
+
+/// `fmt.txt` after the reformatting commit: the committed file.
+pub const FMT_AFTER: &str = "alpha beta\ngamma delta\nkeep\n";
+
+/// The author of [`BlameFixture`]'s `escape` commit: a raw ESC byte
+/// starts an SGR sequence inside the name (git keeps it there; it
+/// trims such bytes only at the ends).
+pub const ESCAPE_AUTHOR: &str = "Eve \x1b[31mRed";
+
+/// The fixture repository of the blame tests, its commits oldest first,
+/// each by its own author at a date of its own:
+///
+/// * `alice`: "Add main" by `Alice`, `1700000000 +0000`
+///   (2023-11-14): adds `src/main.rs` ([`MAIN_RS_ALICE`]) and `fmt.txt`
+///   ([`FMT_BEFORE`]). The root commit.
+/// * `bob`: "Change x" by `Bob`, `1710000000 +0900` (2024-03-09 in UTC,
+///   2024-03-10 in Bob's zone, which is the date git blame shows):
+///   changes line 2 of `src/main.rs` ([`MAIN_RS`]).
+/// * `format`: "Reformat" by `Carol`, `1720000000 +0000` (2024-07-03):
+///   collapses the double spaces of lines 1 and 2 of `fmt.txt`
+///   ([`FMT_AFTER`]).
+/// * `escape`: "Add escape" by [`ESCAPE_AUTHOR`], `1730000000 +0000`
+///   (2024-10-27): adds `escape.txt` ([`ESCAPE_LINE`], a raw ESC in
+///   the line too). `HEAD`.
+///
+/// There is no `.git-blame-ignore-revs` until [`BlameFixture::ignore_format`]
+/// writes one.
+pub struct BlameFixture {
+    pub repo: Repo,
+    pub alice: String,
+    pub bob: String,
+    pub format: String,
+    pub escape: String,
+}
+
+impl BlameFixture {
+    pub fn new(name: &str) -> BlameFixture {
+        let mut repo = Repo::new(name);
+        repo.write("src/main.rs", MAIN_RS_ALICE.as_bytes());
+        repo.write("fmt.txt", FMT_BEFORE.as_bytes());
+        let alice = repo.commit_as("Add main", "Alice", "1700000000 +0000");
+        repo.write("src/main.rs", MAIN_RS.as_bytes());
+        let bob = repo.commit_as("Change x", "Bob", "1710000000 +0900");
+        repo.write("fmt.txt", FMT_AFTER.as_bytes());
+        let format = repo.commit_as("Reformat", "Carol", "1720000000 +0000");
+        repo.write("escape.txt", ESCAPE_LINE);
+        let escape = repo.commit_as("Add escape", ESCAPE_AUTHOR, "1730000000 +0000");
+        BlameFixture {
+            repo,
+            alice,
+            bob,
+            format,
+            escape,
+        }
+    }
+
+    /// Writes `.git-blame-ignore-revs` at the root of the work tree,
+    /// listing the `format` commit; it is left uncommitted.
+    pub fn ignore_format(&self) {
+        let list = format!("# formatting only\n{}\n", self.format);
+        self.repo.write(".git-blame-ignore-revs", list.as_bytes());
+    }
+
+    /// The first 8 characters of `id`, as the blame gutter shows them.
+    pub fn short(id: &str) -> &str {
+        &id[..8]
     }
 }

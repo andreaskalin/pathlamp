@@ -80,6 +80,7 @@ fn methods_are_every_command_sorted_by_name() {
             "fs.resolve",
             "fs.root",
             "fs.stat",
+            "git.blame",
             "git.show",
             "help.open",
             "job.cancel",

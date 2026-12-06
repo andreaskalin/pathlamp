@@ -67,14 +67,16 @@ pub(crate) fn is_token_line(block: &Block) -> bool {
 /// whitespace as they are; wrapped hard at the width when the layout
 /// wraps lines), each grapheme in its span's style. What lies between
 /// the spans (the escape sequences) is not shown, and so maps to the
-/// text after it, as markup delimiters do.
+/// text after it, as markup delimiters do. A span's own class (the
+/// gutter of a `blame` document) is the class of its runs.
 fn line_spans(b: &mut Builder<'_>, text: &str, block: &Block) {
     b.begin(&block.id, block.source.start.offset);
     for span in &block.spans {
         let (start, end) = (span.source.start.offset, span.source.end.offset);
+        let class = span.class.as_deref().unwrap_or("text");
         let mut at = start;
         for g in graphemes(&text[start..end]) {
-            b.push_styled(g, at..at + g.len(), "text", None, span.style.as_ref());
+            b.push_styled(g, at..at + g.len(), class, None, span.style.as_ref());
             at += g.len();
         }
     }
