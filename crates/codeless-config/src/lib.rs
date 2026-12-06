@@ -167,6 +167,9 @@ pub const DEFAULT_MAX_FILE_SIZE: u64 = 8 * 1024 * 1024;
 /// The default of `search.result_cap`.
 pub const DEFAULT_RESULT_CAP: u64 = 5_000;
 
+/// The default of `changes.limit`.
+pub const DEFAULT_CHANGES_LIMIT: u64 = 200;
+
 /// The default of `hooks.rate_limit`: runs of one hook a second.
 pub const DEFAULT_HOOK_RATE_LIMIT: u64 = 20;
 
@@ -300,6 +303,14 @@ impl Options {
              finds, at least 1: it stops at the first one beyond, its \
              result says `capped`, and its results document ends with a \
              line that says so. Read when a search starts.",
+        );
+        options.register(
+            "changes.limit",
+            NonZeroU64::new(DEFAULT_CHANGES_LIMIT).expect("the default is not zero"),
+            "How many changes the change feed (`user.changes`) keeps, at \
+             least 1: the oldest drop off first, so a long agent run does \
+             not grow the list without bound. Read when a change is \
+             recorded.",
         );
         options.register(
             "search.max_file_size",
