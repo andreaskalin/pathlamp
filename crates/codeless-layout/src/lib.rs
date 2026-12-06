@@ -294,6 +294,11 @@ pub struct LayoutOptions {
     /// chopped and scrolled sideways by the client). The `view.wrap`
     /// option. Part of what makes a layout reusable.
     pub wrap_lines: bool,
+    /// The columns a client draws before a directory entry's indent
+    /// (the directory pane's marker and fold glyph): a wrapped entry's
+    /// name is wrapped at the width less these and its own indent.
+    /// 0 by default.
+    pub entry_lead: usize,
 }
 
 impl Default for LayoutOptions {
@@ -307,6 +312,7 @@ impl Default for LayoutOptions {
             join_lines: true,
             code_line_numbers: false,
             wrap_lines: true,
+            entry_lead: 0,
         }
     }
 }
