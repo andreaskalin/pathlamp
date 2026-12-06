@@ -19,7 +19,7 @@
 
 use codeless_core::Session;
 use codeless_core::command::{
-    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -316,9 +316,6 @@ struct MoveResult {
     /// The entry the cursor is on, from 0.
     index: usize,
 }
-
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 /// An open pane as `pane.list` and `view.info` report it.
 #[derive(Serialize, JsonSchema)]
@@ -670,7 +667,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              whether it has focus, the name of the pane with focus (or \
              `document`) and the key context that implies.",
         ),
-        |view: &mut ViewState, _: crate::view::NoParams| Ok::<_, Error>(list(view)),
+        |view: &mut ViewState, _: NoParams| Ok::<_, Error>(list(view)),
     )?;
     registry.register_with_state(
         CommandSpec::new(

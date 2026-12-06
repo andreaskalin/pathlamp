@@ -6,9 +6,11 @@
 //! ([`ViewState::attach`]: the document is laid out again when the width
 //! changed) and the next present is a full redraw.
 
-use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_core::command::{
+    CommandSpec, Empty, Error, Layer, RegisterError, Registry, Stability,
+};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::view::{Size, ViewState};
 
@@ -19,9 +21,6 @@ struct ResizeParams {
     /// Rows, at least 1.
     height: u16,
 }
-
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 /// Registers `view.resize`.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {

@@ -32,10 +32,12 @@ use std::sync::mpsc::Receiver;
 
 use codeless_core::Session;
 use codeless_core::command::Event as Published;
-use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_core::command::{
+    CommandSpec, Empty, Error, Layer, RegisterError, Registry, Stability,
+};
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::pane_rows::{self, Fold, Look, Row};
@@ -258,9 +260,6 @@ struct SlugParams {
     /// the pane has selected.
     slug: Option<String>,
 }
-
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 fn change(view: &mut ViewState, slug: Option<String>, collapse: bool) -> Result<Empty, Error> {
     let slug = match slug {

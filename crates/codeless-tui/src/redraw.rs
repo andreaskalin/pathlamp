@@ -7,10 +7,8 @@
 //! path every resize takes.
 
 use codeless_core::command::{
-    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 /// Whether `view.redraw` ran since the loop last looked.
@@ -23,12 +21,6 @@ impl Requested {
         std::mem::take(&mut self.0)
     }
 }
-
-#[derive(Deserialize, JsonSchema)]
-struct NoParams {}
-
-#[derive(Serialize, JsonSchema)]
-struct Empty {}
 
 /// Registers `view.redraw`.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {

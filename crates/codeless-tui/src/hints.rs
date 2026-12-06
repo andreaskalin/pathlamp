@@ -21,14 +21,14 @@ use std::collections::HashMap;
 
 use codeless_core::Session;
 use codeless_core::command::{
-    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+    CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::link::visible_links;
-use crate::view::{NoParams, ViewState};
+use crate::view::ViewState;
 
 /// The hint alphabet unless the client says otherwise: the home row,
 /// letters only, the same on a Nordic keyboard as on a US one.
