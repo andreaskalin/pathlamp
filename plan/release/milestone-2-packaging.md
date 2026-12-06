@@ -108,7 +108,7 @@ backlog items):
 * [ ] [Small duplicates, second round](milestone-2-packaging/small-duplicates-2.md) — 2 pts (cleanup, refactoring review, 2026-12-05)
 * [ ] [The tree watcher's window tests do not race the clock](milestone-2-packaging/tree-watch-window-flaky.md) — 2 pts (found 2026-12-05)
 * [ ] [The test homes' clean-up test does not race other tests](milestone-2-packaging/hostile-home-finish-flaky.md) — 1 pt (found 2026-12-05)
-* [ ] [The hook recipe's tests do not race the script's early exit](milestone-2-packaging/follow-recipe-broken-pipe.md) — 1 pt (found 2026-12-05)
+* [x] [The hook recipe's tests do not race the script's early exit](milestone-2-packaging/follow-recipe-broken-pipe.md) — 1 pt (found 2026-12-05)
 * [ ] [The reload-watch debounce test does not race the clock](milestone-2-packaging/reload-watch-rapid-flaky.md) — 2 pts (found 2026-12-05)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)
 
