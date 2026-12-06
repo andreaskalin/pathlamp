@@ -24,3 +24,18 @@ so that two names that look alike when cut can be told apart.
 * **Files:** `crates/codeless-tui/src/status.rs`, `dir_pane.rs`,
   tests.
 * **Depends on:** dir-tree-look.
+
+## As built
+
+* Each directory entry's `Item` (`dir_pane.rs`) keeps the target of its
+  block's first link: the entry's absolute path.
+* The project root is `fs.root` for the directory document's path,
+  dispatched in `view::follow` whenever a directory is current and kept
+  in `ViewState::project_root`. A failed `fs.root` leaves the last root
+  (or none: then the absolute path is shown).
+* `ViewState::dir_entry_path` gives the entry under the pane's cursor,
+  relative to the root, while `dir_shown`; `status::draw` uses it in
+  place of the area's path and so cleans it (`clean`) and cuts it from
+  the left as before. Leaving the pane makes `dir_shown` false, so the
+  file shows again.
+* Tests: `tests/dir_path_in_status.rs`.
