@@ -46,7 +46,7 @@ are clearly arrows, and each level has its heading colour.
 
 * [x] [One way to draw a pane's rows](milestone-12-pane-looks/pane-rows.md) — 3 pts
 * [x] [The toc's arrows and colours](milestone-12-pane-looks/toc-look.md) — 2 pts
-* [ ] [A directory entry says what it is](milestone-12-pane-looks/dir-entry-roles.md) — 5 pts
+* [x] [A directory entry says what it is](milestone-12-pane-looks/dir-entry-roles.md) — 5 pts
 * [ ] [Colours for folders, files and hidden entries](milestone-12-pane-looks/dir-classes.md) — 3 pts
 * [x] [A long name cut in the middle](milestone-12-pane-looks/middle-cut.md) — 2 pts
 * [ ] [The directory pane as a quiet tree](milestone-12-pane-looks/dir-tree-look.md) — 5 pts

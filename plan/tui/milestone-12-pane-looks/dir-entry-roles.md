@@ -25,13 +25,13 @@ so that a pane can draw it without guessing from its text.
 
 ## Acceptance criteria
 
-- [ ] `doc.blocks` (or the command that returns blocks) of a directory
+- [x] `doc.blocks` (or the command that returns blocks) of a directory
       document gives each entry its role, `expanded` for an open
       folder, `hidden` for `.gitignore`, `error` with the message for
       an unreadable folder, and its depth.
-- [ ] A file named `odd/ [error: x]` (as far as the file system
+- [x] A file named `odd/ [error: x]` (as far as the file system
       allows) is a `file`, not a folder or an error.
-- [ ] `doc.links` of the document lists one link per entry whose range
+- [x] `doc.links` of the document lists one link per entry whose range
       is the name only; `doc.text` is as before.
 
 ## Execution notes
