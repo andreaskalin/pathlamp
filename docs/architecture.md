@@ -216,8 +216,8 @@ Document
   one: it sorts and expands as one), `symlink` (any other link,
   dangling ones included) or `file` (everything else); `depth` is 0
   for the listed directory's own entries; `expanded` is true for an
-  open folder and absent otherwise; `hidden` is true for a dotfile or
-  an ignored entry and absent otherwise; `error` is the message of an
+  open folder and absent otherwise; `hidden` is true for a dotfile
+  (what `dir.toggle_hidden` hides) and absent otherwise; `error` is the message of an
   entry that could not be read or listed, absent otherwise. The
   block's link span covers the name only, with a folder's trailing
   `/`; the indent and the error message are plain spans, and the
