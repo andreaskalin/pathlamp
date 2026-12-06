@@ -149,6 +149,19 @@ fn entries(view: &mut EventLoop) -> Vec<String> {
         .collect()
 }
 
+/// The dir pane's entries as [`entries`] reads them, without the
+/// marker (which moves with the cursor) and the fold arrows.
+fn dir_entries(view: &mut EventLoop) -> Vec<String> {
+    entries(view)
+        .iter()
+        .map(|row| {
+            row.trim_start_matches(['>', ' ', '▼', '▶'])
+                .trim_end()
+                .to_owned()
+        })
+        .collect()
+}
+
 fn open(view: &mut EventLoop, name: &str) {
     ok(view, "pane.open", json!({"name": name}));
 }
@@ -208,7 +221,7 @@ fn the_dir_pane_must_have_focus_for_filter_and_find() {
 fn finding_in_the_dir_pane_moves_the_cursor_and_keeps_the_list_whole() {
     let (mut view, _) = dir_view();
     open(&mut view, "dir");
-    let whole = entries(&mut view);
+    let whole = dir_entries(&mut view);
     let cursor = ok(&mut view, "view.cursor", json!({}));
     let found = ok(
         &mut view,
@@ -217,7 +230,7 @@ fn finding_in_the_dir_pane_moves_the_cursor_and_keeps_the_list_whole() {
     );
     assert!(found["location"]["pos"]["line"].is_u64(), "{found}");
     assert_ne!(ok(&mut view, "view.cursor", json!({})), cursor);
-    assert_eq!(entries(&mut view), whole);
+    assert_eq!(dir_entries(&mut view), whole);
 }
 
 #[test]
