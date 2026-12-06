@@ -22,8 +22,7 @@ Updated 2026-12-06, evening (machine shut down 20-21).
     (the story asks for it), then merge. Criterion 6 moved to
     codegraph-provider; its contract row is on `main`.
   * **send-adapters** (ext 3, split roles): the red step only (4 red
-    commits, not yet checked by the orchestrator: run `xtask red`
-    first). Contract rows on `main` (0dab6dc9). Next: the
+    commits; the orchestrator's `xtask red` passed, 4 of 4). Contract rows on `main` (0dab6dc9). Next: the
     implementer (sonnet); it fills the stubs in `codeless-ext`'s
     `send.rs` and core's `commands/send.rs`, adds `codeless-text` to
     `codeless-ext` and the `[send]` table in `codeless-config`.
