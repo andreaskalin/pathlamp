@@ -264,12 +264,15 @@ viewer.
   (`path?`, default the current document; `-`, a directory or a
   generated document is 1003 `doc.not_a_file`). It starts the job
   through commit-show's `git::start` in the file's directory; the
-  builder reads the file on the worker after git ends, parses, builds
+  worker reads the file just before git runs (`git::start_with`: a
+  `before` step on the worker, then the build from its result and
+  git's output; either may fail and ends the job with its error:
+  1003 `doc.unreadable` / 1001 `doc.not_found` from the read, 1000
+  `git.failed` for output the parser rejects), builds
   `blame_document`, then sets the document's `path` to its id
   `git:blame:<absolute path>` (otherwise `jump_derived` would replace
   the file's own document) and its `language` from
-  `detect_language`. A parse or read failure in the builder gives
-  blank gutters rather than an error (`Build` cannot fail). `Blame`
+  `detect_language`. `Blame`
   joins the kind lists (`watch::has_file`, `dir`, `search_tree`,
   `doc::markdown_of`, `has_no_outline`) and `highlight::units` has a
   `blame_unit` over each block's last span. `doc::resolve` is
@@ -278,7 +281,7 @@ viewer.
   `blame.id`, `blame.author`, `blame.date` in both themes.
 * `docs/configuration.md` has a "Git" section; `docs/commands.md` is
   regenerated.
-* `crates/codeless-core/tests/git.rs`
-  (`discovery_lists_git_show_and_no_other_git_command`) is stale now
-  and fails; it is a test the red step did not change and was left
-  alone.
+* Tests added after review: `tests/git.rs`'s discovery test now lists
+  `git.blame` and `git.show` (orchestrator's edit), and
+  `tests/git_blame_unreadable.rs` covers an unreadable tracked file
+  (1003 `doc.unreadable`, no document).
