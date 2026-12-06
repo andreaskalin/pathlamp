@@ -505,8 +505,10 @@ name = "codeless-tui"
 version = "0.1.0"
 dependencies = [
  "codeless-core",
+ "codeless-index",
  "codeless-keymap",
  "codeless-layout",
+ "codeless-model",
  "codeless-nav",
  "codeless-platform",
  "codeless-term",
