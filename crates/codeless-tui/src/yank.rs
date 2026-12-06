@@ -294,4 +294,22 @@ mod tests {
             assert_eq!(forbidden(&format!("a{c}b"), true), None, "{c:?}");
         }
     }
+
+    #[test]
+    fn tag_characters_are_forbidden_at_each_end_of_their_range() {
+        for c in ['\u{e0000}', '\u{e0041}', '\u{e007f}'] {
+            assert_eq!(forbidden(&format!("a{c}b"), true), Some(c), "{c:?}");
+            assert_eq!(forbidden(&format!("a{c}b"), false), Some(c), "{c:?}");
+        }
+        for c in ['\u{dffff}', '\u{e0080}'] {
+            assert_eq!(forbidden(&format!("a{c}b"), true), None, "{c:?}");
+        }
+    }
+
+    #[test]
+    fn a_bidi_mark_and_zero_width_characters_are_not_forbidden() {
+        for c in ['\u{200e}', '\u{200f}', '\u{61c}', '\u{200b}', '\u{200d}'] {
+            assert_eq!(forbidden(&format!("a{c}b"), true), None, "{c:?}");
+        }
+    }
 }
