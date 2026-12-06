@@ -169,7 +169,13 @@ fn the_files_have_no_absolute_path_and_no_declared_user_command() {
         // The shipped `user.*` commands are listed; a reader's own are not.
         for heading in text.lines().filter(|l| l.starts_with("### `user.")) {
             assert!(
-                ["### `user.open_editor`", "### `user.open_with`"].contains(&heading),
+                [
+                    "### `user.open_editor`",
+                    "### `user.open_with`",
+                    "### `user.send_tmux`",
+                    "### `user.send_zellij`",
+                ]
+                .contains(&heading),
                 "{name}: a user command: {heading}"
             );
         }
