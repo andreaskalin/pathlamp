@@ -29,7 +29,11 @@ so that I can read a whole name without leaving the pane.
 - [ ] The cursor moves by entry, not by row, in a wrapped pane;
       `enter` opens the entry under it.
 - [ ] A fresh directory document is cut even with `view.wrap = true`
-      in the configuration.
+      in the configuration. (Moved to dir-tree-look on 2026-12-06,
+      which needs it for one row per entry: there, the layout's
+      directory lines honour `wrap_lines` and a directory document
+      starts unwrapped. This story ticks it when its toggle is
+      tested.)
 
 ## Execution notes
 

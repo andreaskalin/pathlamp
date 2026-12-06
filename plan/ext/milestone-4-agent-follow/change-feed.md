@@ -93,6 +93,14 @@ so that I can see what changed without polling the filesystem myself.
   * `codeless-ext` was listed; nothing pure is needed, so the crate is
     not touched. Composition is `codeless-core`'s (`architecture.md`,
     Crates: "Rules").
+* **Adjusted 2026-12-06 (orchestrator):** since release 2
+  key-turn-settle, `Session::dispatch`, `feed_key`, `key_timeout`,
+  `collect_jobs` and `wait_job` all end in one private
+  `Session::settle(always_sync)`; the drain is one call there, before
+  `publish_entered`, and `settle`'s watch sync also runs when the
+  drain published. The tree watcher rescans after an overflow
+  (ext 4 tree-watch-overflow); its reports reach the feed as any
+  other window's.
 * **Files touched:** `crates/codeless-core/src/commands/changes.rs`
   (new: the `Changes` slot, `user.changes`, the event, the line),
   `commands/mod.rs`, `jobs/mod.rs` (`waker()`),
@@ -184,6 +192,14 @@ Supersedes the 2026-10-28 section where the two differ.
     does not edit `session.rs`.
   * *No state file.* The feed keeps nothing between runs, so the
     private-file helper of release 2 is not involved.
+* **Adjusted 2026-12-06 (orchestrator):** since release 2
+  key-turn-settle, `Session::dispatch`, `feed_key`, `key_timeout`,
+  `collect_jobs` and `wait_job` all end in one private
+  `Session::settle(always_sync)`; the drain is one call there, before
+  `publish_entered`, and `settle`'s watch sync also runs when the
+  drain published. The tree watcher rescans after an overflow
+  (ext 4 tree-watch-overflow); its reports reach the feed as any
+  other window's.
 * **Files touched:** `crates/codeless-core/src/commands/changes.rs`
   (new), `commands/mod.rs`, `commands/user.rs` (`SHIPPED`),
   `commands/doc.rs` (`replace`, the reload's result),
@@ -239,8 +255,12 @@ Corrected 2026-11-15.
       has ended there, and equal texts have none.
 - [ ] A file matched by the project's ignore rules produces no event
       and no entry (the real watcher).
-- [ ] Ten writes to the same path within the debounce window produce
-      exactly one event for that path (the real watcher).
+- [ ] Ten writes to the same path produce one or more `modified`
+      events for that path and none of another kind (the real
+      watcher; adjusted 2026-12-06: which windows the writes fall in
+      is the scheduler's, and the window rule itself is tested by
+      construction in `codeless-fs`, release 2
+      tree-watch-window-flaky).
 - [ ] With `changes.limit = 2`, a third change evicts the oldest of
       the previous two from `user.changes`'s result.
 - [ ] Before `state=start`, and after `state=stop`, a file change
