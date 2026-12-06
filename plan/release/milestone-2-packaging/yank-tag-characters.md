@@ -25,9 +25,13 @@ so that hidden instructions are never pasted along with what I see.
 
 ## Acceptance criteria
 
-- [ ] `sel.copy` (or the yank command) of a selection holding U+E0041
-      is refused with 1003 `sel.unsafe_text` naming `U+E0041`, and
-      nothing reaches the clipboard (the stub clipboard records none).
+- [ ] A yank of text that holds U+E0041 and is not sanitised before
+      the copy (a link target, a location's file name) is refused with
+      1003 `sel.unsafe_text` naming `U+E0041`, and nothing reaches the
+      clipboard (the stub clipboard records none). A selection or a
+      line is not refused: it is copied from `doc.text`, which already
+      shows a tag character as U+FFFD, so what is copied is what is
+      seen (adjusted 2026-12-06 by the red step, which found it).
 - [ ] Tab, LF and CRLF in a multi-line copy still copy; a bidi mark
       (U+200E) still copies, as `is_unsafe` allows it.
 
