@@ -35,3 +35,19 @@ so that the reference is not broken markdown.
   `docs/keys.md` and `docs/commands.md` (generated),
   `crates/codeless/tests/user_guide.rs`.
 * **Depends on:** mark-keys (the binding that shows it).
+
+## As built
+
+* The key cell is written by `keys.effective format=markdown`
+  (`markdown_section` in `crates/codeless-core/src/commands/keys.rs`),
+  not by `xtask docs`, which copies it. So the fix is a `code_span`
+  helper in both places (core cannot depend on xtask): the key cells and
+  command cells in core, every span of `docs/commands.md` in
+  `xtask/src/docs.rs`. Rule: fence one backtick longer than the longest
+  run, pad with a space when the text starts or ends with a backtick.
+* `code()` in `user_guide.rs` reads any fence length and strips one
+  padding space on each side.
+* Regenerated: only the `mark.jump` row of `docs/keys.md` changed (now
+  `` `' <char>`, `` ` <char> `` ``); `docs/commands.md` is identical.
+* The tests read the generated span back with a small CommonMark reader
+  in the test (no markdown dependency in the workspace).
