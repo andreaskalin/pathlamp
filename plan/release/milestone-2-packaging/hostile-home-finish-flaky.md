@@ -24,9 +24,9 @@ so that `cargo xtask ci` does not fail at random.
 
 ## Acceptance criteria
 
-- [ ] The cause is named in the story's "As built", with the run that
+- [x] The cause is named in the story's "As built", with the run that
       showed it.
-- [ ] The xtask tests pass 50 runs in a loop pinned to one CPU.
+- [x] The xtask tests pass 50 runs in a loop pinned to one CPU.
 
 ## Execution notes
 
