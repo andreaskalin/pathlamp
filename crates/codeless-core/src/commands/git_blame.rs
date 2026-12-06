@@ -4,10 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
-use codeless_command::{CommandSpec, Context, Layer, RegisterError, Registry, Stability};
+use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_fs::project_root_of;
 use codeless_git::blame::{blame_call, blame_document, parse_incremental};
-use codeless_text::TextStore;
+use codeless_text::sanitise;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Map;
@@ -74,23 +74,29 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let ignore_revs = root.join(".git-blame-ignore-revs").is_file();
             let call = blame_call(&file, &root, ignore_revs);
             let id = format!("git:blame:{path}");
-            git::start(
+            let before_path = path.clone();
+            git::start_with(
                 context,
                 "git.blame",
                 call,
                 dir,
-                Box::new(move |stdout| {
-                    let text = read(&path).unwrap_or_else(|_| TextStore::from_bytes(b""));
-                    let ranges = parse_incremental(stdout).unwrap_or_default();
+                move || read(&before_path),
+                move |text, stdout| {
+                    let ranges = parse_incremental(stdout).map_err(|e| {
+                        Error::internal(
+                            "git.failed",
+                            format!("git blame: {}", sanitise(&e.to_string())),
+                        )
+                    })?;
                     let mut document = blame_document(&path, &text, &ranges);
                     document.path = id;
                     document.language =
                         codeless_source::detect_language(&path, text.text()).map(str::to_owned);
-                    Built {
+                    Ok(Built {
                         document,
                         extra: Map::new(),
-                    }
-                }),
+                    })
+                },
             )
         },
     )
