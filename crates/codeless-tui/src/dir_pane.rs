@@ -34,6 +34,10 @@ use crate::view::ViewState;
 /// The pane's name.
 pub(crate) const NAME: &str = "dir";
 
+/// The column a name starts at before its level's indent: the marker
+/// column and the two of the fold glyph.
+pub(crate) const NAME_COLUMN: u16 = 3;
+
 /// What follows focus moving onto the pane: the file's directory is
 /// made current (`dir.up`), or, when a directory is current already,
 /// the area hands it to the pane.
@@ -116,8 +120,10 @@ pub(crate) struct Item {
 /// row, two columns of indent a level, the fold glyph of a folder (two
 /// blanks for any other entry), the name in the class the layout gave
 /// it (`dir.*`), cut in the middle when it is wider than the room, and
-/// an unreadable entry's message dim after two spaces. A name that wraps
-/// has its first line drawn as the entry and the others blank.
+/// an unreadable entry's message dim after two spaces. While the
+/// directory wraps (`view.wrap`), a name is drawn whole instead: its
+/// first row as the entry, the others hanging under the name, with no
+/// marker and no fold glyph, and the cursor's overlay on all of them.
 pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, rows: u16) {
     let room = usize::from(width.saturating_sub(1));
     let body = usize::from(rows.saturating_sub(1));
@@ -132,13 +138,19 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
         Glyphs::Ascii => "..",
     };
     let lines = &shown.layout.lines;
+    let wrapped = shown.wraps_lines();
+    let cursor_block = lines.get(shown.cursor).map(|line| &line.block);
     let list: Vec<Row> = (shown.top..lines.len())
         .take(body)
         .map(|index| {
             let line = &lines[index];
-            let on = index == shown.cursor;
-            let marker = if on { '>' } else { ' ' };
             let first = index == 0 || lines[index - 1].block != line.block;
+            let on = if wrapped {
+                cursor_block == Some(&line.block)
+            } else {
+                index == shown.cursor
+            };
+            let marker = if on && first { '>' } else { ' ' };
             let blank = Row {
                 marker,
                 depth: 0,
@@ -146,7 +158,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
                 runs: Vec::new(),
                 on,
             };
-            let Some(item) = shown.entries.get(&line.block).filter(|_| first) else {
+            let Some(item) = shown.entries.get(&line.block).filter(|_| first || wrapped) else {
                 return blank;
             };
             let mut named = line.runs.iter().filter(|run| run.link.is_some());
@@ -160,21 +172,25 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
                 .map(|run| run.text.as_str())
                 .collect();
             let style = view.theme.resolve_run(&class, true);
-            let lead = 3 + 2 * item.depth;
-            let name = cut_middle(
-                &name,
-                room.saturating_sub(lead),
-                mark,
-                WidthOptions::default(),
-            );
+            let lead = usize::from(NAME_COLUMN) + 2 * item.depth;
+            let name = if wrapped {
+                name
+            } else {
+                cut_middle(
+                    &name,
+                    room.saturating_sub(lead),
+                    mark,
+                    WidthOptions::default(),
+                )
+            };
             let mut runs = vec![(name, style)];
-            if let Some(message) = &item.error {
+            if let Some(message) = item.error.as_ref().filter(|_| first) {
                 runs.push((format!("  {message}"), dim));
             }
             Row {
                 marker,
                 depth: item.depth,
-                fold: match item.folder {
+                fold: match item.folder.filter(|_| first) {
                     None => Fold::None,
                     Some(true) => Fold::Open,
                     Some(false) => Fold::Closed,

@@ -484,6 +484,12 @@ impl DocView {
         self.options.wrap_lines
     }
 
+    /// Whether the document is a directory whose names wrap: an entry
+    /// takes more than one row, so the cursor moves by entry.
+    pub(crate) fn lists_wrapped_entries(&self) -> bool {
+        self.options.wrap_lines && !self.entries.is_empty()
+    }
+
     /// Shows the document from the top, with the record view off; it is
     /// laid out at the next [`DocView::lay_out`]. [`show_document!`]
     /// has set the document.
@@ -1007,7 +1013,7 @@ impl ViewState {
             self.area.lay_out(Some(self.document_width()));
         }
         if old.map(|(_, dir)| dir) != Some(self.dir_width()) {
-            let width = self.dir_width();
+            let width = self.dir_name_width();
             self.dir.lay_out(width);
         }
         self.settle();
@@ -1030,6 +1036,21 @@ impl ViewState {
             .into_iter()
             .find(|(name, _, _)| *name == "dir")
             .map(|(_, width, _)| width.saturating_sub(1))
+    }
+
+    /// The columns the directory's names are laid out in: the pane's
+    /// listing less the marker and the fold column before a name and
+    /// the indent of the deepest entry. The layout wraps every line at
+    /// one width and knows nothing of the indent the pane draws a name
+    /// at, so a name fits the rows it is wrapped to at every level.
+    fn dir_name_width(&self) -> Option<u16> {
+        let deepest = self.dir.entries.values().map(|item| item.depth).max();
+        let lead = usize::from(crate::dir_pane::NAME_COLUMN) + 2 * deepest.unwrap_or(0);
+        self.dir_width().map(|width| {
+            width
+                .saturating_sub(u16::try_from(lead).unwrap_or(u16::MAX))
+                .max(1)
+        })
     }
 
     /// Lays the documents out again after a pane opened, closed or
@@ -1163,7 +1184,7 @@ impl ViewState {
     fn relayout(&mut self) {
         let width = self.size.map(|_| self.document_width());
         self.area.lay_out(width);
-        let width = self.dir_width();
+        let width = self.dir_name_width();
         self.dir.lay_out(width);
     }
 
