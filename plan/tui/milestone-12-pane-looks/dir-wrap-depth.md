@@ -36,3 +36,26 @@ so that top-level names do not wrap early because of a deep entry.
   (the option), `crates/codeless-tui/src/view.rs`, `dir_pane.rs`,
   tests.
 * **Depends on:** dir-wrap.
+
+## As built
+
+* `LayoutOptions::entry_lead` (the red stub's field, only its doc
+  comment kept) is the columns the client draws before an entry's
+  indent. In `codeless-layout`'s `directory` module a wrapped entry is
+  laid out at the width less `entry_lead`, with its indent (the text
+  spans before the name) as a prefix of every row: the real indent on
+  the first row, the same number of spaces on the continuation rows.
+  So the name wraps at the width less `entry_lead` and its own indent,
+  and hangs under its first column. The indent had to become a prefix:
+  as leading whitespace of the line the wrapper drops it when the
+  name's first word does not fit after it.
+* A continuation row therefore carries an unmapped `text` prefix run
+  (spaces) and then the name's link runs; every row maps into the
+  entry's own source line. The pane reads only the link runs, so it
+  draws continuation rows as before. With `wrap_lines` off nothing
+  changes.
+* `Builder` got `set_width` and `entry_lead` (`builder.rs`, not in the
+  story's file list: the directory module needs both).
+* The tui sets `entry_lead = dir_pane::NAME_COLUMN` on the directory
+  view and lays it out at `dir_width()`; `ViewState::dir_name_width`
+  is gone. Moving by entry (`motion.rs`) needed no change.
