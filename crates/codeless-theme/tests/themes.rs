@@ -437,3 +437,42 @@ fn a_linked_run_is_underlined_whatever_its_class() {
         }
     }
 }
+
+#[test]
+fn the_directory_classes_are_in_the_vocabulary_and_styled_in_both_themes() {
+    for class in [
+        "dir",
+        "dir.directory",
+        "dir.file",
+        "dir.hidden",
+        "dir.error",
+    ] {
+        assert!(ELEMENT_CLASSES.contains(&class), "{class}");
+    }
+    for theme in [dark(), light()] {
+        let folder = theme.resolve("dir.directory");
+        assert!(folder.bold && folder.fg.is_some(), "{}", theme.name());
+        assert_eq!(theme.resolve("dir.file"), Default::default());
+        assert!(theme.resolve("dir.hidden").fg.is_some());
+        assert!(!theme.resolve("dir.hidden").bold);
+        assert!(theme.resolve("dir.error").fg.is_some());
+    }
+}
+
+#[test]
+fn a_directory_run_takes_its_class_only_and_no_link_look() {
+    for theme in [dark(), light()] {
+        for class in ["dir.directory", "dir.file", "dir.hidden", "dir.error"] {
+            assert_eq!(
+                theme.resolve_run(class, true),
+                theme.resolve(class),
+                "{class} in {}",
+                theme.name()
+            );
+        }
+        assert_eq!(
+            theme.resolve_run("dir.file", true).underline,
+            Underline::None
+        );
+    }
+}

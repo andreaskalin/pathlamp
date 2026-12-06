@@ -87,3 +87,99 @@ fn a_line_block_of_token_spans_lays_out_as_the_line_without_spans() {
         "    indented  line   with   gaps and more than ten columns"
     );
 }
+
+/// A `line` block of a directory document (P89): the classes of the
+/// entry's role, hidden flag and error, and the link id on the name.
+mod directory_entries {
+    use codeless_layout::{Glyphs, LayoutOptions, layout};
+    use codeless_model::{Block, DirEntry, Document, EntryRole, Link, LinkKind, Span, SpanKind};
+    use codeless_text::TextStore;
+
+    fn entry(role: EntryRole, hidden: bool, error: bool) -> DirEntry {
+        DirEntry {
+            role,
+            depth: 0,
+            expanded: false,
+            hidden,
+            error: error.then(|| "denied".to_owned()),
+        }
+    }
+
+    /// `(text, class, linked)` of the runs of one entry line `name`
+    /// (and ` [error: denied]` after it for an error).
+    fn runs(entry: DirEntry) -> Vec<(String, String, bool)> {
+        let name = if entry.role == EntryRole::Directory {
+            "name/"
+        } else {
+            "name"
+        };
+        let message = entry.error.as_ref().map(|_| " [error: denied]");
+        let text = format!("  {name}{}", message.unwrap_or(""));
+        let mut document = Document::from_text("d", TextStore::from_bytes(text.as_bytes()));
+        let source = document.blocks[0].source;
+        let at = |from: usize, to: usize| {
+            let mut range = source;
+            range.start.offset = from;
+            range.end.offset = to;
+            range
+        };
+        let name_end = 2 + name.len();
+        let mut spans = vec![
+            Span::new(SpanKind::Text, at(0, 2), "  "),
+            Span::new(SpanKind::Link, at(2, name_end), name)
+                .with_link(Link::new("p", LinkKind::Explicit)),
+        ];
+        if let Some(message) = message {
+            spans.push(Span::new(SpanKind::Text, at(name_end, text.len()), message));
+        }
+        let block: &mut Block = &mut document.blocks[0];
+        block.spans = spans;
+        block.entry = Some(entry);
+        layout(&document, 80, &LayoutOptions::default(), Glyphs::Unicode).lines[0]
+            .runs
+            .iter()
+            .map(|r| (r.text.clone(), r.class.clone(), r.link.is_some()))
+            .collect()
+    }
+
+    fn class_of(runs: &[(String, String, bool)], text: &str) -> String {
+        runs.iter().find(|r| r.0 == text).unwrap().1.clone()
+    }
+
+    #[test]
+    fn a_directory_a_file_and_a_symlink_name_take_their_role_class() {
+        let dir = runs(entry(EntryRole::Directory, false, false));
+        assert_eq!(class_of(&dir, "name/"), "dir.directory");
+        assert!(
+            dir.iter().find(|r| r.0 == "name/").unwrap().2,
+            "still a link"
+        );
+        assert_eq!(class_of(&dir, "  "), "text");
+        for role in [EntryRole::File, EntryRole::Symlink] {
+            assert_eq!(
+                class_of(&runs(entry(role, false, false)), "name"),
+                "dir.file"
+            );
+        }
+    }
+
+    #[test]
+    fn a_hidden_name_is_dir_hidden_whatever_its_role() {
+        for role in [EntryRole::Directory, EntryRole::File] {
+            let r = runs(entry(role, true, false));
+            let name = if role == EntryRole::Directory {
+                "name/"
+            } else {
+                "name"
+            };
+            assert_eq!(class_of(&r, name), "dir.hidden");
+        }
+    }
+
+    #[test]
+    fn an_errored_entry_has_its_name_and_message_in_error_classes() {
+        let r = runs(entry(EntryRole::File, true, true));
+        assert_eq!(class_of(&r, "name"), "dir.error");
+        assert_eq!(class_of(&r, " [error: denied]"), "dir.hidden");
+    }
+}
