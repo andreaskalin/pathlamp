@@ -554,6 +554,12 @@ fn release_binary(options: &Options) -> PathBuf {
     path
 }
 
+/// Stub for the red step: the path of the `codeless` binary built for
+/// `profile`, to be made to name `codeless.exe` for a Windows target.
+fn built_binary(options: &Options, _profile: &str) -> PathBuf {
+    release_binary(options)
+}
+
 /// What `size` prints of one build.
 fn size_line(label: &str, bytes: u64) -> String {
     let mebibytes = bytes as f64 / (1024.0 * 1024.0);
@@ -817,6 +823,18 @@ mod tests {
         let path = release_binary(&options);
         assert!(
             path.ends_with(Path::new("x86_64-unknown-linux-musl/release").join(name)),
+            "{path:?}"
+        );
+    }
+
+    #[test]
+    fn the_binary_is_codeless_exe_for_a_windows_target() {
+        let options =
+            parse_options(["--target".to_string(), "x86_64-pc-windows-msvc".into()].into_iter())
+                .unwrap();
+        let path = built_binary(&options, "debug");
+        assert!(
+            path.ends_with(Path::new("x86_64-pc-windows-msvc/debug/codeless.exe")),
             "{path:?}"
         );
     }
