@@ -1,14 +1,14 @@
 ---
 source: crates/codeless-tui/tests/dir_pane.rs
-expression: "rows[..13].join(\"\\n\")"
+expression: "rows[1..14].join(\"\\n\")"
 ---
 dir                            │# B
-alpha/                         │
-beta/                          │The file b.
-gamma/                         │
-a.md                           │
-b.md                           │
-long.txt                       │
+ ▶ alpha/                      │
+ ▶ beta/                       │The file b.
+ ▶ gamma/                      │
+   a.md                        │
+>  b.md                        │
+   long.txt                    │
                                │
                                │
                                │

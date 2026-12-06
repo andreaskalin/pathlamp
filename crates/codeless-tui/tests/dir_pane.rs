@@ -111,14 +111,20 @@ fn screen(event_loop: &mut EventLoop) -> Vec<String> {
 }
 
 /// The pane's listing: the first 31 columns of the rows below its
-/// title (which sits below the breadcrumbs bar), trailing blanks
+/// title (which sits below the breadcrumbs bar), the marker and the
+/// fold arrow (the quiet tree's) and the blanks around the name
 /// trimmed, empty rows left out.
 fn listing(event_loop: &mut EventLoop) -> Vec<String> {
     screen(event_loop)
         .iter()
         .skip(2)
         .take(12)
-        .map(|row| row.chars().take(31).collect::<String>().trim().to_owned())
+        .map(|row| {
+            let row: String = row.chars().take(31).collect();
+            row.trim_start_matches(['>', ' ', '▼', '▶'])
+                .trim_end()
+                .to_owned()
+        })
         .filter(|row| !row.is_empty())
         .collect()
 }
