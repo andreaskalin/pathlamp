@@ -208,37 +208,37 @@ viewer.
 
 ## Acceptance criteria
 
-- [ ] `codeless run git.blame path=<fixture-file> --wait` returns
+- [x] `codeless run git.blame path=<fixture-file> --wait` returns
       the info of a document of kind `blame` whose `blocks` equals the
       fixture file's line count (restated 2026-11-15: the info, not
       the document), and `doc.list` then has it current under the
       id `git:blame:<absolute path>`; without `path` it blames the
       current document, and with none open returns 1001
       `doc.no_current`.
-- [ ] Each line's gutter text carries the short id, author and
+- [x] Each line's gutter text carries the short id, author and
       `YYYY-MM-DD` date of the fixture commit that last changed it,
       and a line edited in the working tree but not committed shows
       `00000000 Not Committed Yet`.
-- [ ] The tokens `Session::highlight` publishes for the blame
+- [x] The tokens `Session::highlight` publishes for the blame
       document of a `.rs` fixture are those of the file opened as a
       source document, each moved to its line's code span, and none
       overlaps a gutter span (restated 2026-11-15: `codeless render`
       opens files only).
-- [ ] The layout of a blame line has its gutter runs in the classes
+- [x] The layout of a blame line has its gutter runs in the classes
       `blame.id`, `blame.author`, `blame.date` and `rule` and its code
       in `text`, with the same position map as the same line without
       classes; a `line` block of coloured input (P58) is laid out as
       before (added 2026-11-15).
-- [ ] `blame_call` adds `--ignore-revs-file=.git-blame-ignore-revs`
+- [x] `blame_call` adds `--ignore-revs-file=.git-blame-ignore-revs`
       exactly when the file exists at the repository root; a fixture
       whose reformatting commit is listed there blames its lines to
       the commit before it.
-- [ ] `git.blame` on a file outside any git repository ends its job
+- [x] `git.blame` on a file outside any git repository ends its job
       with error code 1004, `data.kind` `git.unavailable`, `data.reason`
       `not_a_repository` (`--wait` prints the error, `job.status` shows
       `error`); with an empty `PATH` the reason is `missing`; an
       untracked file inside a repository is 1001 `git.not_tracked`.
-- [ ] `job.cancel` on a running `git.blame` ends it `cancelled` and
+- [x] `job.cancel` on a running `git.blame` ends it `cancelled` and
       opens no document; `view.render` of a blame document whose
       author name contains a raw ESC byte shows `^[`, never the byte,
       and so does `codeless_layout::render_plain` of it; no
@@ -252,3 +252,36 @@ viewer.
 * **Commands:** `git.blame` (new).
 * **Depends on:** blame-parser, commit-show (the runner).
 * **Model:** sonnet.
+
+## As built
+
+* `codeless-git`: `blame_call(path, root, ignore_revs)` builds `blame
+  --incremental --no-textconv [--ignore-revs-file=<root>/.git-blame-ignore-revs]
+  -- <file name>`.
+* `codeless-layout`: `fallback.rs::line_spans` draws each run in its
+  span's class, `text` when it has none; the position map is unchanged.
+* `codeless-core`: `commands/git_blame.rs` registers `git.blame`
+  (`path?`, default the current document; `-`, a directory or a
+  generated document is 1003 `doc.not_a_file`). It starts the job
+  through commit-show's `git::start` in the file's directory; the
+  worker reads the file just before git runs (`git::start_with`: a
+  `before` step on the worker, then the build from its result and
+  git's output; either may fail and ends the job with its error:
+  1003 `doc.unreadable` / 1001 `doc.not_found` from the read, 1000
+  `git.failed` for output the parser rejects), builds
+  `blame_document`, then sets the document's `path` to its id
+  `git:blame:<absolute path>` (otherwise `jump_derived` would replace
+  the file's own document) and its `language` from
+  `detect_language`. `Blame`
+  joins the kind lists (`watch::has_file`, `dir`, `search_tree`,
+  `doc::markdown_of`, `has_no_outline`) and `highlight::units` has a
+  `blame_unit` over each block's last span. `doc::resolve` is
+  `pub(super)` now.
+* `codeless-tui`: `view.source` also for `blame`. `codeless-theme`:
+  `blame.id`, `blame.author`, `blame.date` in both themes.
+* `docs/configuration.md` has a "Git" section; `docs/commands.md` is
+  regenerated.
+* Tests added after review: `tests/git.rs`'s discovery test now lists
+  `git.blame` and `git.show` (orchestrator's edit), and
+  `tests/git_blame_unreadable.rs` covers an unreadable tracked file
+  (1003 `doc.unreadable`, no document).

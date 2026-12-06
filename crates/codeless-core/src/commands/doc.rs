@@ -711,7 +711,10 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
 /// Whether a document of `kind` has no headings: plain text and a table
 /// are not parsed as markdown to look for them (P62).
 fn has_no_outline(kind: DocumentKind) -> bool {
-    matches!(kind, DocumentKind::Text | DocumentKind::Table)
+    matches!(
+        kind,
+        DocumentKind::Text | DocumentKind::Table | DocumentKind::Blame
+    )
 }
 
 fn no_headings() -> OutlineResult {
@@ -847,7 +850,7 @@ pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, E
             let document = current(open)?;
             if matches!(
                 document.kind,
-                DocumentKind::Directory | DocumentKind::Results
+                DocumentKind::Directory | DocumentKind::Results | DocumentKind::Blame
             ) {
                 return Ok(document.clone());
             }
@@ -1011,7 +1014,7 @@ fn start_detection(
 
 /// The absolute path of an existing file, symlinks resolved. Errors as
 /// [`read`] does.
-fn resolve(path: &str) -> Result<String, Error> {
+pub(super) fn resolve(path: &str) -> Result<String, Error> {
     std::fs::canonicalize(path)
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(|e| io_error(path, &e))

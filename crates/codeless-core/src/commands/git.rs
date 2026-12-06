@@ -29,6 +29,7 @@ use serde_json::{Map, Value};
 
 use super::doc::DocInfo;
 use super::fs::home_dir;
+use super::git_blame;
 use super::git_show;
 use super::open::Open;
 use crate::jobs::{Handle, Jobs, number};
@@ -65,7 +66,8 @@ pub(super) type Build = Box<dyn FnOnce(&[u8]) -> Built + Send>;
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(GitDirs::default())?;
-    git_show::register(registry)
+    git_show::register(registry)?;
+    git_blame::register(registry)
 }
 
 /// The directory a git call made from the session's state runs in: for
@@ -105,6 +107,28 @@ pub(super) fn start(
     dir: PathBuf,
     build: Build,
 ) -> Result<Handle, Error> {
+    start_with(
+        context,
+        command,
+        call,
+        dir,
+        || Ok(()),
+        move |(), stdout| Ok(build(stdout)),
+    )
+}
+
+/// Like [`start`], for a call whose document needs more than git's
+/// output: `before` runs first on the worker, just before git, and
+/// gives what `build` takes beside the output. An error from either
+/// ends the job with that error and opens nothing.
+pub(super) fn start_with<P: Send + 'static>(
+    context: &mut Context<'_, Open>,
+    command: &str,
+    call: GitCall,
+    dir: PathBuf,
+    before: impl FnOnce() -> Result<P, Error> + Send + 'static,
+    build: impl FnOnce(P, &[u8]) -> Result<Built, Error> + Send + 'static,
+) -> Result<Handle, Error> {
     let built: Arc<Mutex<Option<Built>>> = Arc::default();
     let left = Arc::clone(&built);
     let name = command.to_owned();
@@ -115,12 +139,13 @@ pub(super) fn start(
     let handle = jobs.spawn(
         command,
         Box::new(move |worker| {
+            let prepared = before()?;
             let finished = run(&call, &worker_dir, || worker.is_cancelled())
                 .map_err(|stopped| stopped.into_error(&name))?;
             if finished.code != Some(0) {
                 return Err(failure(&finished, &worker_dir));
             }
-            let mut done = build(&finished.stdout.bytes);
+            let mut done = build(prepared, &finished.stdout.bytes)?;
             if finished.stdout.truncated {
                 done.extra.insert("truncated".to_owned(), Value::Bool(true));
             }

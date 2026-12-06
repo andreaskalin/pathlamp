@@ -187,6 +187,9 @@ pub(crate) fn has_file(path: &str, kind: DocumentKind) -> bool {
         && !path.starts_with("git:")
         && !matches!(
             kind,
-            DocumentKind::Directory | DocumentKind::Results | DocumentKind::Help
+            DocumentKind::Directory
+                | DocumentKind::Results
+                | DocumentKind::Help
+                | DocumentKind::Blame
         )
 }

@@ -660,6 +660,9 @@ fn units(document: &Document, threshold: usize) -> Vec<Unit> {
     if document.kind == DocumentKind::Source {
         return source_unit(document).into_iter().collect();
     }
+    if document.kind == DocumentKind::Blame {
+        return blame_unit(document, threshold).into_iter().collect();
+    }
     let mut blocks = Vec::new();
     code_blocks(&document.blocks, &mut blocks);
     let store = &document.text;
@@ -704,6 +707,30 @@ fn source_unit(document: &Document) -> Option<Unit> {
         language,
         doc_lines: (0..lines.len()).collect(),
         guarded: document.blocks.iter().map(|block| block.guarded).collect(),
+        lines,
+    })
+}
+
+/// A `blame` document's code as one unit in the file's language: the
+/// last span of each `line` block, which is the file's line without the
+/// gutter. `None` without a language the highlighter knows. A line
+/// longer than `threshold` bytes is guarded.
+fn blame_unit(document: &Document, threshold: usize) -> Option<Unit> {
+    let language = resolve_language(document.language.as_deref()?)?;
+    let lines: Vec<Range<usize>> = document
+        .blocks
+        .iter()
+        .map(|block| {
+            block.spans.last().map_or_else(
+                || block.source.end.offset..block.source.end.offset,
+                |span| span.source.start.offset..span.source.end.offset,
+            )
+        })
+        .collect();
+    (!lines.is_empty()).then(|| Unit {
+        language,
+        doc_lines: (0..lines.len()).collect(),
+        guarded: lines.iter().map(|r| r.len() > threshold).collect(),
         lines,
     })
 }
