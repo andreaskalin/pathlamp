@@ -252,3 +252,33 @@ viewer.
 * **Commands:** `git.blame` (new).
 * **Depends on:** blame-parser, commit-show (the runner).
 * **Model:** sonnet.
+
+## As built
+
+* `codeless-git`: `blame_call(path, root, ignore_revs)` builds `blame
+  --incremental --no-textconv [--ignore-revs-file=<root>/.git-blame-ignore-revs]
+  -- <file name>`.
+* `codeless-layout`: `fallback.rs::line_spans` draws each run in its
+  span's class, `text` when it has none; the position map is unchanged.
+* `codeless-core`: `commands/git_blame.rs` registers `git.blame`
+  (`path?`, default the current document; `-`, a directory or a
+  generated document is 1003 `doc.not_a_file`). It starts the job
+  through commit-show's `git::start` in the file's directory; the
+  builder reads the file on the worker after git ends, parses, builds
+  `blame_document`, then sets the document's `path` to its id
+  `git:blame:<absolute path>` (otherwise `jump_derived` would replace
+  the file's own document) and its `language` from
+  `detect_language`. A parse or read failure in the builder gives
+  blank gutters rather than an error (`Build` cannot fail). `Blame`
+  joins the kind lists (`watch::has_file`, `dir`, `search_tree`,
+  `doc::markdown_of`, `has_no_outline`) and `highlight::units` has a
+  `blame_unit` over each block's last span. `doc::resolve` is
+  `pub(super)` now.
+* `codeless-tui`: `view.source` also for `blame`. `codeless-theme`:
+  `blame.id`, `blame.author`, `blame.date` in both themes.
+* `docs/configuration.md` has a "Git" section; `docs/commands.md` is
+  regenerated.
+* `crates/codeless-core/tests/git.rs`
+  (`discovery_lists_git_show_and_no_other_git_command`) is stale now
+  and fails; it is a test the red step did not change and was left
+  alone.
