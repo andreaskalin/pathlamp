@@ -99,6 +99,108 @@ so that I see what changed without switching to a separate diff view.
   column and the reload path were not counted.
 * **Model:** opus (cross-cutting: core, config, tui).
 
+## Adjusted (2026-12-07, against the code)
+
+The 2026-10-28 section stands where this does not change it.
+
+* **Blocked: git would run on opening a file.** P86 (Andreas,
+  2026-11-15, git 1's question 7) decided that git runs only when the
+  reader asks for it, never on opening a file, and the "What git
+  runs" paragraph of `docs/configuration.md` says so to readers.
+  The reason: a repository's own configuration can name a `filter`
+  driver, a program git runs for a file whose stat changed, and the
+  directory may come from an archive or another person. `git diff
+  HEAD -- <file>` runs that driver as `git blame` does. git 1's notes
+  left it "for git 2's adjustment to settle". **Question 6 of the
+  notes' re-check** asks Andreas; the recommended answer, which this
+  section assumes, is (a): marks only in a repository the reader has
+  asked git about in this session.
+* **What that means in the code (answer a).** A slot in
+  `commands/git.rs` keeps the work-tree roots of the git commands
+  that succeeded in this session (`git.status`, `git.diff`,
+  `git.blame`, `git.show`: the runner's follow-up, `git::open`, adds
+  `codeless_fs::project_root_of(dir, dir)`); nothing is stored on
+  disk. A file document whose root is in the set gets marks; when a
+  root joins the set, the open documents under it get theirs. The
+  review flow starts with `git.status` or `git.diff`, so the marks
+  appear exactly when the reader is reviewing.
+* **When the job starts: a per-turn check, not a hook in `doc.rs`.**
+  Documents enter the open set by many paths (`doc.open`,
+  `nav.follow`, the `sym.*` jumps, the file watcher's reload), and
+  only some are commands with the jobs slot at hand.
+  `Session::settle` (`crates/codeless-core/src/session.rs`) already
+  runs per-turn steps (`drain_changes`, `run_hooks`, `grow`,
+  `record_visits`). One more, `commands::git_marks::sync`, compares
+  the open file documents (`has_file`, kind `source`, `text` or
+  `markdown`; see question 10) and their revisions with the marks
+  held or asked, and starts a `git.marks` job for each document whose
+  revision has none, cancelling the job of an older revision of the
+  same path. So `doc.open` and `doc.reload` themselves are not
+  touched. This is the main loop's per-turn work: **split roles**.
+* **The job.** Its worker runs what diff-document's worker runs for
+  one file (the status call first, then the diff; a rename diffed
+  against its old path, so a renamed file is not all added; with
+  `HEAD` unborn, or for an untracked file, every line `added`, as
+  `git.diff` shows it; status with `--untracked-files=no` would miss
+  that, so it is the same call), shared from `commands/git_diff.rs`,
+  not copied. Then `codeless_git::diff::marks`. The job's result is
+  `{path, revision, marks}` with `marks` as runs (`{start, end,
+  kind}`, lines from 1, end included), since a result is copied into
+  `job.status` and every `finished` event and a new file of 10 000
+  lines would otherwise be 10 000 entries. The job is not a command;
+  its name `git.marks` makes it publish `git.finished` (the jobs
+  module publishes `<namespace>.finished`), with the result in the
+  event's data. A failure ends the job with its error, which the tui
+  ignores.
+* **The `Marks` slot is not needed.** The tui takes the marks from the
+  `git.finished` event's data, as `tokens.rs` takes chunks from
+  `doc.progressed`; a client that missed it asks `job.status`. The
+  core keeps only what it asked for which revision (to start each job
+  once).
+* **The tui.** A new `crates/codeless-tui/src/marks.rs` subscribes to
+  `git.*` events inside the process (as `tokens.rs::listen` does for
+  `doc.*`; a finished job already wakes the loop, so no thread of its
+  own) and keeps the runs by path and revision; `gutter.rs` draws the
+  column; `view.rs` makes the layout narrower when the document shown
+  has marks for its revision and lays it out again when that changes,
+  as `set_line_numbers` does, keeping the top line. The column: one
+  cell before the line numbers, or the cell and a space when numbers
+  are off; a continuation row is blank. In a markdown document (if
+  question 10 is answered yes) a row is marked when a source line it
+  shows begins on it and is marked; `changed` beats `added` beats
+  `removed` when several are. The window's frozen oracle
+  (`src/window_tests/oracle/`) is not edited: its property test shows
+  no document with marks.
+* **The option.** `git.marks` (new, boolean, default `true`) in
+  `crates/codeless-config/src/lib.rs` beside `view.line_numbers`;
+  `false` starts no job and draws no column. With answer (b) to
+  question 6, its default is `false` and the set of asked roots goes.
+* **Files touched now:** `crates/codeless-git/src/diff.rs` (`marks`,
+  `Mark`, the runs); `crates/codeless-core/src/commands/git.rs` (the
+  roots asked), `commands/git_diff.rs` (the shared worker step),
+  `commands/git_marks.rs` (new: the job and `sync`),
+  `commands/mod.rs`, `session.rs` (one line in `settle`);
+  `crates/codeless-config/src/lib.rs` (the option);
+  `crates/codeless-theme/src/classes.rs`, `themes/dark.toml`,
+  `light.toml` (`diff.changed`); `crates/codeless-tui/src/marks.rs`
+  (new), `gutter.rs`, `view.rs`, `lib.rs`; tests
+  `crates/codeless-git/tests/marks.rs`,
+  `crates/codeless-core/tests/git_marks.rs`,
+  `crates/codeless-tui/tests/git_marks.rs` (new, `view.render`);
+  `docs/configuration.md` (the option, and "What git runs"),
+  `docs/commands.md` regenerated if the option list is in it.
+* **Split roles: yes** (2026-12-07; was none): the per-turn step in
+  `Session::settle` is the main loop's. Opus writes the tests, the
+  orchestrator checks them red, opus implements. The orchestrator
+  also reviews the gating (no git before the reader asked; the
+  option off starts nothing) as security-sensitive design, and runs
+  `cargo xtask stress` before merging (a job per open document).
+* **Points 5 → 6:** the roots asked, the per-turn check, the rename-
+  aware shared worker step and the runs. Not over 8; not split (the
+  tui part cannot be tested without the core's job, and the core's
+  job alone shows nothing).
+* **Model:** opus.
+
 ## Acceptance criteria
 
 - [ ] Property test: for any generated hunk list, `marks` gives one
@@ -111,9 +213,19 @@ so that I see what changed without switching to a separate diff view.
       one deleted line starts a `git.marks` job (`job.list` names it),
       whose result lists the three marks at the right lines with the
       right kinds; `git.finished` is published with the job.
+      Corrected 2026-12-07 (answer a to question 6): after a
+      `git.status` in the fixture repository; the marks are runs
+      `{start, end, kind}`.
 - [ ] Opening a fixture file with no uncommitted changes gives a job
       whose result has no marks; opening a file outside a repository,
-      or with `git.marks = false`, starts no job.
+      or with `git.marks = false`, starts no job. Added 2026-12-07:
+      opening a file in a repository no git command has run in during
+      the session starts no job (answer a to question 6); a
+      `git.status` there then starts one for each file of it already
+      open.
+- [ ] A renamed file (`git mv`, then one line edited) has one mark,
+      not every line marked added; an untracked file has every line
+      `added` (added 2026-12-07).
 - [ ] After editing the fixture file on disk and `doc.reload`, a new
       job for the new revision reports the new marks, and the tui
       draws those, never the old revision's.
@@ -128,5 +240,6 @@ so that I see what changed without switching to a separate diff view.
   codeless-tui, codeless-theme.
 * **Commands:** none (a job `git.marks` without a command; the option
   `git.marks`).
-* **Depends on:** diff-document.
-* **Model:** opus.
+* **Depends on:** diff-document (its worker step and parser);
+  question 6 of the notes' re-check answered.
+* **Model:** opus; split roles (2026-12-07).
