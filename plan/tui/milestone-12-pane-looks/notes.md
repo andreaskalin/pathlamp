@@ -53,3 +53,28 @@ line. The toc keeps its end cut, marked with `…`.
 **Later, not in this milestone:** the size/date column (C); the
 results list in the same look (it is a document-area view today; the
 `results` pane body is not drawn by `pane::draw`).
+
+## Mutants, 2026-12-07
+
+Run on `main` at 9c665818 (in the `verify-main` worktree), `-j 2`, an
+empty `XDG_CONFIG_HOME`; the milestone's code found as for git 1 (the
+nine story branches' own commits, `git blame` at HEAD). codeless-core
+ran with `--features tree-sitter`, skipping `fs_root.rs`'s
+working-directory test (the copy has no `.git`).
+
+| crate | found | caught | missed | unviable |
+|---|---|---|---|---|
+| codeless-text | 42 | 39 | 3 | 0 |
+| codeless-theme | 5 | 5 | 0 | 0 |
+| codeless-nav | 16 | 9 | 0 | 7 |
+| codeless-layout | 12 | 11 | 1 | 0 |
+| codeless-core | 4 | 2 | 0 | 2 |
+| codeless-tui | 78 | 72 | 6 | 0 |
+| codeless-model | 0 | | | |
+
+The 10 survivors: `cut.rs`'s `cut_middle` at the edges of the
+extension rule, `directory.rs`'s laid-out `children`, the early return
+of the panes' `draw` (`pane_rows.rs`, `dir_pane.rs`), `mark_cut` with a
+wide character, and the history pane's current entry. Story
+tui-12-mutants adds their tests; the milestone is ticked after it and
+the demo.

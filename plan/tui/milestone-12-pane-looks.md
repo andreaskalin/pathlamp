@@ -53,9 +53,10 @@ are clearly arrows, and each level has its heading colour.
 * [x] [Wrapping the directory pane](milestone-12-pane-looks/dir-wrap.md) — 5 pts
 * [x] [The full path of the entry under the cursor](milestone-12-pane-looks/dir-path-in-status.md) — 2 pts
 * [x] [A wrapped folder pane uses the room each entry has](milestone-12-pane-looks/dir-wrap-depth.md) — 2 pts (found 2026-12-06 by dir-wrap)
+* [ ] [tui 12's surviving mutants](milestone-12-pane-looks/tui-12-mutants.md) — 2 pts (milestone-end mutants, 2026-12-07)
 
 Order: pane-rows, then toc-look; dir-entry-roles, then dir-classes;
 middle-cut beside them; dir-tree-look needs pane-rows, dir-entry-roles,
 dir-classes and middle-cut; dir-wrap and dir-path-in-status after it.
 
-Total: 29 pts (27 before dir-wrap-depth)
+Total: 31 pts (29 before tui-12-mutants, 27 before dir-wrap-depth)
