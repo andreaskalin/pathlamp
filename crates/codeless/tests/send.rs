@@ -621,12 +621,14 @@ fn a_target_changed_in_the_user_file_takes_effect_after_config_reload() {
     scratch.clear_seen();
     scratch.config("");
     scratch.call(&["config.reload"]);
-    assert_refused(
-        &scratch,
-        &["user.send_zellij", "text=three"],
-        1004,
-        "send.no_target",
-    );
+    // The two sends above stay in job.list (P19), so the refusal
+    // leaves the list as it was rather than empty.
+    let jobs = scratch.jobs();
+    let error = scratch.refused(&["user.send_zellij", "text=three"]);
+    assert_eq!(error["code"], 1004, "{error}");
+    assert_eq!(error["data"]["kind"], "send.no_target", "{error}");
+    assert_eq!(scratch.jobs(), jobs);
+    assert_eq!(scratch.seen(), []);
 }
 
 // Criterion 10: a declaration replaces the shipped command.
