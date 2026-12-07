@@ -37,6 +37,25 @@ agent's waiting script in a shared scratch folder, so agents now keep
 their scripts in folders of their own and take
 `/tmp/claude-1000/codeless-mutants.lock` for each mutants run (the
 wait for stress is `pgrep -f '[t]arget/debug/xtask stress'`).
+In the afternoon and evening, Andreas present: ext-4-mutants (19
+killed, 3 argued equivalent; stress 9 of 10, a `serve.rs` sigterm test
+failed once under load and then passed 20 of 20); ext 3 **send-ui**
+and **send-adapters-kitty-wezterm** (merged before his kitty check, at
+his word; an existing test helper edit kept with his leave); code 3
+**tags-provider** and **codegraph-provider** (stress 10 of 10; tests
+use a stub codegraph only); release 2 **tags-pattern-bounded** (found
+by the review of tags-provider: the lookup ran on the main loop with a
+naive substring search over an untrusted `tags` file),
+**query-test-path-independent** (a test failed when the checkout's
+path held "kitty") and **followed-unindexed-message** (contract:
+`sym.definition`'s `waiting_for`); git 2 adjusted against the code
+(opus; questions 6 to 10 answered, P90, P91; status-refresh filed)
+and **changed-files** (split roles; the link target `:1:1`, not `:1`,
+with his leave). Contract rows by the orchestrator: `user.follow`,
+`user.send`, `user.send_kitty`, `user.send_wezterm`, `git.status`,
+`waiting_for`. agent-recipe is verified and waits for his check; ext 4
+milestone-end mutants ran (22 survivors). He pushed `main` at
+00aeb723.
 
 **2026-12-06 (Sunday).** Andreas asked to start on release 2's bug
 stories, then to run as much in parallel as the disk allowed, until

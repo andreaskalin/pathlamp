@@ -522,6 +522,16 @@ Shows the commit `id`, or any object git names so, as a job: it returns the job'
 
 Result: object {job, state}
 
+### `git.status`
+
+Layer: primitive · Stability: unstable
+
+Lists the changed files of the work tree as a job: it returns the job's handle at once. The job runs `git status --porcelain=v1 -z --untracked-files=all` in the directory of the current document's file (of a document a git command made, the directory that command ran in; with no document, the working directory), and opens the `results` document `results:git.status`, current afterwards and replacing the last one: a line for each changed file in git's order, its two status columns as git prints them and the path from the repository's root (`R  old -> new` for a rename), linking to the file's absolute path, but for a deleted file, whose line links nowhere; with no change, the one line `no changes`. The result is the document's info and `entries`, each with the absolute `path`, `status` (`added`, `modified`, `deleted`, `renamed`, `untracked` or `conflicted`), `old_path` for a rename, `staged` and `unstaged`; `truncated` is true when git's output was cut at 64 MiB. No git on PATH, or a directory in no repository, ends the job with 1004 `git.unavailable` (`reason` `missing` or `not_a_repository`); any other failure of git with 1000 `git.failed`.
+
+No parameters.
+
+Result: object {job, state}
+
 ## help
 
 ### `help.open`

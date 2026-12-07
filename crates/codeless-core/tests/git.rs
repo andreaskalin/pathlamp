@@ -1,5 +1,5 @@
-//! The `git` command module is registered, and `git.show` is its only
-//! command in the discovery document so far.
+//! The `git` command module is registered, and `git.blame`, `git.show`
+//! and `git.status` are its commands in the discovery document so far.
 
 use codeless_core::Session;
 use serde_json::json;
@@ -12,7 +12,7 @@ fn register_all_succeeds_with_the_git_module() {
 }
 
 #[test]
-fn discovery_lists_git_blame_and_git_show_and_no_other_git_command() {
+fn discovery_lists_git_blame_git_show_and_git_status_and_no_other_git_command() {
     let document = Session::new().dispatch("rpc.discover", json!({})).unwrap();
     let names: Vec<&str> = document["methods"]
         .as_array()
@@ -21,5 +21,5 @@ fn discovery_lists_git_blame_and_git_show_and_no_other_git_command() {
         .map(|m| m["name"].as_str().unwrap())
         .filter(|name| name.starts_with("git."))
         .collect();
-    assert_eq!(names, ["git.blame", "git.show"]);
+    assert_eq!(names, ["git.blame", "git.show", "git.status"]);
 }

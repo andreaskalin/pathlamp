@@ -82,6 +82,7 @@ fn methods_are_every_command_sorted_by_name() {
             "fs.stat",
             "git.blame",
             "git.show",
+            "git.status",
             "help.open",
             "job.cancel",
             "job.list",
