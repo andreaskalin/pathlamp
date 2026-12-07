@@ -253,3 +253,29 @@ fn run_doc_links_lists_symbol_links_from_the_cache_and_none_without_one() {
     assert_eq!(symbol_targets(&with), ["sym:dispatch", "sym:display"]);
     assert_eq!(with["complete"], true);
 }
+
+#[test]
+fn run_sym_definition_answers_from_a_tags_file_in_the_root() {
+    let sandbox = project();
+    sandbox.write("lib/two.txt", "one\nfn sharper() {}\n");
+    sandbox.write(
+        "tags",
+        "!_TAG_FILE_SORTED\t1\t/0=unsorted, 1=sorted, 2=foldcase/\n\
+         dispatch\tlib/two.txt\t/^fn sharper() {}$/;\"\tf\n\
+         sharper\tlib/two.txt\t/^fn sharper() {}$/;\"\tf\n",
+    );
+    let result = sandbox.run(&["sym.definition", "name=sharper"]);
+    assert_eq!(result["source"], "tags", "{result}");
+    assert_eq!(candidates(&sandbox, &result), ["lib/two.txt:2"]);
+    // The entry of a name the line does not hold is no candidate: the
+    // indexed answer of `dispatch` stays.
+    sandbox.run(&["sym.index", "--wait"]);
+    let result = sandbox.run(&["sym.definition", "name=dispatch"]);
+    assert_ne!(result["source"], "tags", "{result}");
+    assert_eq!(
+        candidates(&sandbox, &result),
+        ["src/main.rs:1", "tools/run.py:1"]
+    );
+    let references = sandbox.run(&["sym.references", "name=sharper"]);
+    assert_ne!(references["source"], "tags", "{references}");
+}

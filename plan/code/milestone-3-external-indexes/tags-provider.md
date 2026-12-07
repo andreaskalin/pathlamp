@@ -119,24 +119,24 @@ Re-checked against the code. The 2026-10-28 section holds except:
 
 ## Acceptance criteria
 
-- [ ] A fixture project with a sorted `tags` file of ten entries
+- [x] A fixture project with a sorted `tags` file of ten entries
       answers `sym.definition name=<one of them>` with the entry's
       location, `source: "tags"`, without running any subprocess; an
       entry with a line-number address and one with a pattern address
       both locate; an entry whose pattern no longer matches any line
       of its file is not a candidate.
-- [ ] `sym.search name=<prefix> match=prefix` on the same project
+- [x] `sym.search name=<prefix> match=prefix` on the same project
       lists the entries that start with the prefix from the tags
       file, merged with the index's by the milestone's rule, `limit`
       kept.
-- [ ] An unsorted fixture (`!_TAG_FILE_SORTED 0`) gives the same
+- [x] An unsorted fixture (`!_TAG_FILE_SORTED 0`) gives the same
       answers by one pass; a file with no header is read as unsorted;
       an unsorted file over the limit of question 16 gives no answer
       and no error.
-- [ ] With no `tags` file in the root, `sym.definition` answers from
+- [x] With no `tags` file in the root, `sym.definition` answers from
       tier 1 with no error, and `sym.references` never names `tags`
       in `source`, tags file or not.
-- [ ] Property test: binary-searching a generated sorted tags file of
+- [x] Property test: binary-searching a generated sorted tags file of
       any size for any of its names finds every entry of that name,
       and for any name not in the file reports none, never a false
       positive; a tags file whose lines are arbitrary bytes, a line
@@ -150,3 +150,20 @@ Re-checked against the code. The 2026-10-28 section holds except:
   commands; `source` may say `tags`).
 * **Depends on:** provider-interface.
 * **Model:** sonnet.
+
+## As built (2026-12-07)
+
+* `Providers::ask` takes the root (`ask(root, query, now)`), so a
+  provider made per root is possible; the one call in `sym.rs`
+  changed. Later stories meet this signature.
+* Pattern addresses are resolved in the reader (`Hint` has no
+  pattern): a literal match of the pattern's text (no regular
+  expression) against a file under the tags file's directory
+  (canonical, links followed) of at most 2 MiB; `locate` still checks
+  every candidate.
+* A case-folded file (`!_TAG_FILE_SORTED 2`) is read as unsorted; an
+  unsorted file over 8 MiB gives no answer and no error.
+* The `codeless run` case in `crates/codeless/tests/sym_definition.rs`
+  was written after the implementation, so it has no red commit.
+* Verified by the orchestrator: ci, clippy (both feature sets), deny,
+  red 2 of 2.
