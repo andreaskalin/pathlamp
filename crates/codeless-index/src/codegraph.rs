@@ -90,3 +90,37 @@ pub fn parse_query(text: &str) -> Result<Vec<Hint>, String> {
     }
     Ok(hints)
 }
+
+/// Which way a call question goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    /// What calls the function.
+    Callers,
+    /// What the function calls.
+    Callees,
+}
+
+/// The arguments, after the program's name, that ask for the callers
+/// or callees of `name` in the project at `root`; `None` when `name`
+/// is not an identifier.
+pub fn calls_args(direction: Direction, name: &str, root: &str) -> Option<Vec<String>> {
+    let _ = (direction, name, root);
+    None
+}
+
+/// What `callers --json` or `callees --json` listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    /// One definition per node whose kind is in the table.
+    pub hints: Vec<Hint>,
+    /// How many more the program counted than it listed.
+    pub unlisted: usize,
+}
+
+/// What `callers --json` or `callees --json` printed. An error is why
+/// the text is no answer: it is no JSON object, as when the symbol is
+/// not found, or it has no list.
+pub fn parse_calls(direction: Direction, text: &str) -> Result<Listed, String> {
+    let _ = (direction, text);
+    Err("not read yet".to_owned())
+}

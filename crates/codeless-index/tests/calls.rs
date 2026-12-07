@@ -64,9 +64,18 @@ fn the_innermost_function_around_an_offset_is_the_enclosing_one() {
         function("inner", 20, 40),
         function("later", 100, 120),
     ];
-    assert_eq!(enclosing(&symbols, 25).map(|s| s.name.as_str()), Some("inner"));
-    assert_eq!(enclosing(&symbols, 50).map(|s| s.name.as_str()), Some("outer"));
-    assert_eq!(enclosing(&symbols, 0).map(|s| s.name.as_str()), Some("outer"));
+    assert_eq!(
+        enclosing(&symbols, 25).map(|s| s.name.as_str()),
+        Some("inner")
+    );
+    assert_eq!(
+        enclosing(&symbols, 50).map(|s| s.name.as_str()),
+        Some("outer")
+    );
+    assert_eq!(
+        enclosing(&symbols, 0).map(|s| s.name.as_str()),
+        Some("outer")
+    );
 }
 
 #[test]
@@ -163,7 +172,11 @@ fn a_definition_with_no_extent_has_no_callees_and_two_definitions_each_have_thei
 
 #[test]
 fn the_calls_in_a_function_nested_in_the_one_asked_are_its_callees_too() {
-    let symbols = [function("run", 0, 100), function("helper", 20, 40), call("x", 30)];
+    let symbols = [
+        function("run", 0, 100),
+        function("helper", 20, 40),
+        call("x", 30),
+    ];
     let calls = callees_in(&symbols, "run");
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].within.name, "run");
