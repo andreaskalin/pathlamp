@@ -410,6 +410,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "fs.stat",
             "git.blame",
             "git.show",
+            "git.status",
             "help.open",
             "hints.cancel",
             "hints.show",
