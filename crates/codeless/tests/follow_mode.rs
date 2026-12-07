@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const SESSION: &str = "follow-mode";
