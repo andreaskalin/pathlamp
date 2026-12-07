@@ -40,9 +40,10 @@ Adjustment reports, review findings and milestone-end results are in
 ## Stories
 
 * [ ] [Changed files](milestone-2-review/changed-files.md) — 3 pts
+* [ ] [Status again, in the right repository](milestone-2-review/status-refresh.md) — 2 pts (found 2026-12-07 by changed-files' tests)
 * [ ] [Diff as a document](milestone-2-review/diff-document.md) — 7 pts (6 before 2026-12-07)
 * [ ] [How a diff looks](milestone-2-review/diff-look.md) — 2 pts (3 before 2026-12-07)
 * [ ] [Moving between hunks](milestone-2-review/hunk-navigation.md) — 3 pts
 * [ ] [Change marks in the gutter](milestone-2-review/gutter-marks.md) — 6 pts (5 before 2026-12-07)
 
-Total: 21 pts (20 before the re-check of 2026-12-07)
+Total: 23 pts (20 before the re-check of 2026-12-07, 21 without status-refresh)
