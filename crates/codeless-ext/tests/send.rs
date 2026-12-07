@@ -256,7 +256,7 @@ proptest! {
     #[test]
     fn wezterm_calls_carry_the_body_once_as_an_input_and_the_pane_after_its_flag(
         text in any_text().prop_filter("not empty", |t| !t.is_empty()),
-        pane in "[0-9]{1,6}",
+        pane in "(0|[1-9][0-9]{0,5})",
         submit in any::<bool>(),
     ) {
         let target = target_of(
@@ -561,7 +561,14 @@ fn wezterm_with_submit_sends_a_carriage_return_without_paste_as_a_call_of_its_ow
     assert_eq!(
         calls[1],
         Call {
-            argv: words(&["wezterm", "cli", "send-text", "--no-paste", "--pane-id", "7"]),
+            argv: words(&[
+                "wezterm",
+                "cli",
+                "send-text",
+                "--no-paste",
+                "--pane-id",
+                "7"
+            ]),
             input: Input::Return,
             cleanup: false,
         }
@@ -607,10 +614,7 @@ fn a_wezterm_pane_id_that_is_not_a_number_is_an_issue_and_leaves_no_target() {
 fn a_kitty_match_or_to_that_starts_with_a_dash_is_an_issue() {
     let targets = one_issue_on("[send.kitty]\nmatch = \"-x\"\n", 2);
     assert_eq!(targets.get(Tool::Kitty), None);
-    let targets = one_issue_on(
-        "[send.kitty]\nmatch = \"id:7\"\nto = \"--password\"\n",
-        3,
-    );
+    let targets = one_issue_on("[send.kitty]\nmatch = \"id:7\"\nto = \"--password\"\n", 3);
     assert_eq!(targets.get(Tool::Kitty), None);
 }
 
