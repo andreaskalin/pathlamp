@@ -386,6 +386,19 @@ impl Registry {
         self.commands.remove(name).is_some()
     }
 
+    /// Replaces the parameter schema of the registered command `name`
+    /// (and with it the parameter names `dispatch` accepts); `false`
+    /// when there is no such command. For a command whose parameter
+    /// values depend on what a configuration names.
+    pub fn set_params_schema(&mut self, name: &str, schema: Value) -> bool {
+        let Some(command) = self.commands.get_mut(name) else {
+            return false;
+        };
+        command.known_params = declared_params(&schema);
+        command.info.params_schema = schema;
+        true
+    }
+
     /// Whether `name` is a valid command name: `namespace.verb`, two
     /// segments, each a lower-case ASCII letter followed by lower-case
     /// letters, digits or underscores.

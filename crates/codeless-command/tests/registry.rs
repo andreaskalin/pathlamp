@@ -474,3 +474,29 @@ fn an_unregistered_command_is_unknown_and_its_name_is_free_again() {
         .unwrap();
     assert_eq!(registry.dispatch("test.echo", json!({})), Ok(json!(7)));
 }
+
+#[test]
+fn a_replaced_params_schema_is_the_one_described_and_decides_the_known_names() {
+    let mut registry = echo_registry();
+    let schema = json!({
+        "type": "object",
+        "properties": {"text": {"type": "string", "enum": ["a", "b"]}, "extra": {}}
+    });
+    assert!(registry.set_params_schema("test.echo", schema.clone()));
+    assert_eq!(
+        registry.command("test.echo").unwrap().params_schema(),
+        &schema
+    );
+    // `extra` is now a known name, not an unknown parameter.
+    assert!(
+        registry
+            .dispatch("test.echo", json!({"text": "a", "extra": 1}))
+            .is_ok()
+    );
+}
+
+#[test]
+fn replacing_the_schema_of_no_command_is_false() {
+    let mut registry = echo_registry();
+    assert!(!registry.set_params_schema("test.nothing", json!({})));
+}
