@@ -268,6 +268,12 @@ are asked again below (questions 6 and 7), not overturned here.
      (`codeless-theme` `style.rs`, `theme.rs`, `lib.rs`;
      `codeless-term` `sgr.rs`, `degrade.rs`, `frame.rs`;
      `codeless-tui` `style.rs`), which shares no file with it.
+  1a. **status-refresh** (2 pts, sonnet, no split roles; found
+     2026-12-07 by changed-files' tests), after changed-files and
+     before diff-document, alone: `directory` in `commands/git.rs`
+     looks up `GitDirs` for any document, so `git.status` run from
+     `results:git.status` stays in its repository, and the status call
+     gets `--no-ahead-behind` (`call.rs`, `status.rs`).
   2. **diff-document** (7 pts, split roles: opus tests, opus
      implementation), after changed-files has merged. Files: see the
      story; it is the widest (`codeless-git` `diff.rs`, `call.rs`,
