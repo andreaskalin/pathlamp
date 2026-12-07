@@ -56,7 +56,7 @@ so that the tree watcher, the change feed and follow mode's pause are pinned.
 
 ## Acceptance criteria
 
-- [ ] A test for each survivor, or a reason in "As built" that it is
+- [x] A test for each survivor, or a reason in "As built" that it is
       equivalent or not worth its run time; `cargo mutants` scoped to
       the survivors' functions misses none of the others.
 
