@@ -9,40 +9,40 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars come from `python3 plan/status.py`, never from
 here.
 
-Updated 2026-12-06, evening (machine shut down 20-21).
+Updated 2026-12-07, afternoon.
 
 ## Now
 
-* Nothing runs. Twenty-two stories merged on 2026-12-06 (later-answers last, stress 10 of 10) (journal);
-  `stress-main` and `verify-main` are worktrees for checks.
-* One story branch is open, each in its worktree under
-  `../codeless-wt/`:
-  * **send-adapters** (ext 3, split roles): the red step only (4 red
-    commits; the orchestrator's `xtask red` passed, 4 of 4). Contract rows on `main` (0dab6dc9). Next: the
-    implementer (sonnet); it fills the stubs in `codeless-ext`'s
-    `send.rs` and core's `commands/send.rs`, adds `codeless-text` to
-    `codeless-ext` and the `[send]` table in `codeless-config`.
-* `main` is ahead of `origin/main` (GitLab) by about 240 commits.
+* Merged on 2026-12-07 (journal): ext 3 send-adapters, ext 4
+  follow-mode, git-1-mutants, tui-12-mutants, serde-json-advisories.
+  `verify-main` and `stress-main` are worktrees for checks.
+* Running: **ext-4-mutants** (sonnet, tests only) in
+  `../codeless-wt/ext-4-mutants`: the 22 survivors of ext 4's
+  milestone-end run (notes, "Mutants, 2026-12-07"). The orchestrator
+  verifies it (ci; stress, since it adds watcher and timing tests) and
+  merges it.
+* `main` is ahead of `origin/main` (GitLab) by about 270 commits.
   Only Andreas pushes (`ssh-add` first, or `SSH_AUTH_SOCK= git push`).
 
 ## Next (no answer from Andreas needed)
 
-1. Finish the three branches above, in that order.
-2. Milestone ends, now that every story of each is merged: **tui 12**
-   and **git 1**: `cargo-mutants` on each milestone's changed crates
-   (rules below), results in the milestone's `notes.md`, then the
-   demo for Andreas, then tick the milestone. Daytime only.
-3. ext 4 follow-mode (change-feed is merged); release 2
-   followed-unindexed-message (1 pt; later-answers is merged); code 3
-   tags-provider, codegraph-provider, call-hierarchy, staleness;
-   ext 3 send-ui, send-adapters-kitty-wezterm, agent-recipe.
+1. Finish ext-4-mutants.
+2. Milestone ticks, once Andreas has seen the demos: **git 1** and
+   **tui 12** have every story merged and a clean mutants proof;
+   **ext 4** after ext-4-mutants.
+3. release 2 followed-unindexed-message (1 pt); code 3 tags-provider,
+   codegraph-provider, call-hierarchy, staleness; ext 3 send-ui,
+   send-adapters-kitty-wezterm, agent-recipe.
 4. git 2 (review) needs its adjustment against the code first.
 
 ## Waiting on Andreas
 
-* **The demos of 2026-12-06**: `untracked/demos-2026-12-06.md` (the
-  quiet-tree directory pane, `W` wrapping it, blame, a large paste,
-  the backtick key). The demos of 2026-12-05 are still open too.
+* **The demos**: `untracked/demos-2026-12-07.md` (sending to zellij
+  and tmux; follow mode, tried headless; the viewer's redraw, real
+  keys and mouse, and his agent pane need his eyes);
+  `untracked/demos-2026-12-06.md` (the quiet-tree directory pane, `W`,
+  blame, a large paste, the backtick key), which closes git 1 and
+  tui 12; the demos of 2026-12-05.
 * **Decision to confirm**: a selection with a tag character copies
   as U+FFFD (what is shown) and is not refused; only link targets and
   file names are refused (yank-tag-characters). Say if selections
@@ -63,7 +63,8 @@ Updated 2026-12-06, evening (machine shut down 20-21).
 * **Accounts**: crates.io (the private GitHub account, never
   `andreaskalin-rs`), the AUR, a Homebrew tap.
 * **ext 3 checks on his setup**: Claude Code's paste and trailing
-  Enter, kitty remote control, `zellij action paste`.
+  Enter, kitty remote control; the zellij version on his remote host
+  (send-adapters was checked on zellij 0.45.1).
 * **Small choices**: bookmark keys (P87); the finder's several
   matches (backlog). **Push** `main`.
 
@@ -102,7 +103,13 @@ Updated 2026-12-06, evening (machine shut down 20-21).
 * Stop an agent before checking its worktree; kill by PID only.
 * cargo-mutants: `-j 2`, `CARGO_PROFILE_DEV_DEBUG=0`, one crate a run,
   `--test-package codeless` where the binary's tests cover a library.
-  No stress, soak or mutants runs overnight.
+  A milestone's code is the lines still at HEAD (`git blame`) that came
+  from its story branches' own commits, given as `--in-diff`.
+  codeless-core skips `fs_root.rs`'s working-directory test (the copy
+  has no `.git`). Each run takes `flock
+  /tmp/claude-1000/codeless-mutants.lock` and waits while `pgrep -f
+  '[t]arget/debug/xtask stress'` finds one; agents keep scripts in
+  folders of their own. No stress, soak or mutants runs overnight.
 
 ## Where to find more
 
