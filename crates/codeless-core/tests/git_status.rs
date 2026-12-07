@@ -17,7 +17,7 @@
 //! changed file in git's order, `XY path` with the two status columns
 //! as git prints them and the path relative to the repository's root;
 //! each line but a deleted file's links to the file's absolute path,
-//! `%` escaped as `%25`, then `:1`; and `entries[]` with the file's
+//! `%` escaped as `%25`, then `:1:1`; and `entries[]` with the file's
 //! absolute `path`, `status`, `staged` and `unstaged` (and `old_path`
 //! for a rename only).
 
@@ -104,9 +104,10 @@ fn target_on(session: &mut Session, line: usize) -> Option<String> {
         .map(|(_, _, target)| target)
 }
 
-/// The link target of `path`, an absolute path: `%` escaped, then `:1`.
+/// The link target of `path`, an absolute path: `%` escaped, then
+/// `:1:1`, so a name ending in `:<digits>` stays the name.
 fn target(path: &str) -> String {
-    format!("{}:1", path.replace('%', "%25"))
+    format!("{}:1:1", path.replace('%', "%25"))
 }
 
 fn current_path(session: &mut Session) -> Value {
@@ -291,8 +292,8 @@ fn a_file_named_like_a_line_number_or_with_a_percent_opens_as_itself() {
     listed(&mut session);
     assert_eq!(lines(&mut session), ["?? a:2", "?? p%41.txt"]);
     let found = links(&mut session);
-    assert_eq!(found[0].2, format!("{}:1", repo.path("a:2")));
-    assert_eq!(found[1].2, format!("{}:1", repo.path("p%2541.txt")));
+    assert_eq!(found[0].2, format!("{}:1:1", repo.path("a:2")));
+    assert_eq!(found[1].2, format!("{}:1:1", repo.path("p%2541.txt")));
 
     let followed = call(&mut session, "nav.follow", json!({ "link": found[0].1 }));
     assert_eq!(followed["location"]["path"], repo.path("a:2"), "{followed}");

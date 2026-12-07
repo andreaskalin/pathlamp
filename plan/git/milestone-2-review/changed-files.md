@@ -128,8 +128,10 @@ The 2026-10-28 section and the decisions of 2026-10-31 (P82) and
     `%` escaped as `%25` (`commands/sym.rs` around line 1011). A
     file named `notes:12` would otherwise open `notes` at line 12.
     The target is the absolute path with `%` escaped, followed by
-    `:1` so that what comes before is always the path; a test names
-    a file `a:2` and one with `%`.
+    `:1:1` so that what comes before is always the path (corrected
+    2026-12-07 by Andreas, from `:1`: the target parser tries
+    `name:line:col` first, so `a:2:1` was `a` at line 2); a test
+    names a file `a:2` and one with `%`.
   * **A deleted file.** Its line (`D  gone.rs`, ` D gone.rs`) has
     nothing to open: it has no link (`target: None`), so Enter on it
     does what it does on any line without a link (question 8 of the
@@ -169,7 +171,8 @@ The 2026-10-28 section and the decisions of 2026-10-31 (P82) and
       info of a `results` document `results:git.status` with three
       lines in git's two-column form, each linking to the file's
       absolute path (corrected 2026-12-07: `%` escaped as `%25` and
-      `:1` after it, so that a file named `a:2` opens `a:2`), and
+      `:1:1` after it, so that a file named `a:2` opens `a:2`;
+      `:1:1`, not `:1`, corrected again 2026-12-07), and
       `entries[]` with the matching `status`, `staged` and
       `unstaged`; the document is current afterwards.
 - [ ] A renamed file (staged with `git mv`, then a further edit)

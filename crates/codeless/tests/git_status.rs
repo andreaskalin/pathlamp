@@ -143,9 +143,9 @@ impl Sandbox {
     }
 
     /// The link target of `relative`: its absolute path, `%` escaped as
-    /// `%25`, then `:1`.
+    /// `%25`, then `:1:1` (a name ending in `:<digits>` stays the name).
     fn target(&self, relative: &str) -> String {
-        format!("{}:1", self.repo.path(relative).replace('%', "%25"))
+        format!("{}:1:1", self.repo.path(relative).replace('%', "%25"))
     }
 }
 
