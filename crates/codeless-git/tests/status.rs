@@ -324,7 +324,11 @@ fn a_header_with_different_is_a_branch_with_a_commit_and_the_entries_stay() {
         parse_porcelain(output),
         Status {
             unborn: false,
-            entries: vec![entry(" M", "a"), renamed("RM", "new", "old"), entry("??", "b")],
+            entries: vec![
+                entry(" M", "a"),
+                renamed("RM", "new", "old"),
+                entry("??", "b")
+            ],
         }
     );
 }

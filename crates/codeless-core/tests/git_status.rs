@@ -592,7 +592,7 @@ fn two_repositories() -> (Repo, Repo) {
 
 #[test]
 fn listing_again_from_the_list_asks_the_repository_the_list_is_about() {
-    let (a, b) = two_repositories();
+    let (a, _b) = two_repositories();
     let mut session = session_at(&a, "a-other.txt");
     listed(&mut session);
     assert_eq!(lines(&mut session), [" M a-file.txt"]);
@@ -627,7 +627,12 @@ fn a_branch_ahead_of_its_upstream_lists_its_changes_as_any_other() {
     upstream.write("f.txt", b"one\n");
     upstream.commit("First");
     let clone = Repo::new("ahead-clone");
-    clone.git(&["remote", "add", "origin", &upstream.root().display().to_string()]);
+    clone.git(&[
+        "remote",
+        "add",
+        "origin",
+        &upstream.root().display().to_string(),
+    ]);
     clone.git(&["pull", "-q", "origin", "main"]);
     clone.git(&["branch", "--set-upstream-to=origin/main", "main"]);
     let mut clone = clone;
