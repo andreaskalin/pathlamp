@@ -1,7 +1,9 @@
 //! The provider `codegraph`: a `.codegraph/` directory in the project
 //! root and a `codegraph` program on `PATH` (P82). It answers the
 //! definitions of an identifier by running `codegraph query NAME --json
-//! --path ROOT --limit 200`, and only that: the program is never given a
+//! --path ROOT --limit 200`, and its callers and callees by `codegraph
+//! callers NAME ...` and `codegraph callees NAME ...` with the same
+//! options, and only those: the program is never given a
 //! name that is not an identifier, never looked for anywhere but the
 //! absolute directories of `PATH`, never run with the session's
 //! environment, and never left running past its time. The index is
@@ -20,7 +22,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use codeless_ext::context::{Facts, environment};
-use codeless_index::codegraph::{parse_query, query_args};
+use codeless_index::codegraph::{Direction, calls_args, parse_calls, parse_query, query_args};
 use codeless_index::{Answer, Hint, Provider, Query, Tier};
 use codeless_platform::spawn::{self, Input, Output, RunSpec};
 
@@ -68,17 +70,25 @@ impl Provider for Codegraph {
 
     fn answer(&self, query: &Query) -> Answer {
         match query {
-            Query::Definitions(name) if self.args(name).is_some() => Answer::Later,
+            Query::Definitions(name) | Query::Callers(name) | Query::Callees(name)
+                if self.args(query, name).is_some() =>
+            {
+                Answer::Later
+            }
             _ => Answer::None,
         }
     }
 
     fn later(&self, query: &Query) -> Result<Vec<Hint>, String> {
-        let Query::Definitions(name) = query else {
-            return Ok(Vec::new());
+        self.later_counted(query).map(|(hints, _)| hints)
+    }
+
+    fn later_counted(&self, query: &Query) -> Result<(Vec<Hint>, usize), String> {
+        let (Query::Definitions(name) | Query::Callers(name) | Query::Callees(name)) = query else {
+            return Ok((Vec::new(), 0));
         };
         let args = self
-            .args(name)
+            .args(query, name)
             .ok_or_else(|| "the name is not an identifier".to_owned())?;
         let mut running = spawn::run(RunSpec {
             program: self.program.clone(),
@@ -113,20 +123,32 @@ impl Provider for Codegraph {
         }
         let text = String::from_utf8(finished.stdout.bytes)
             .map_err(|_| "the output is not UTF-8".to_owned())?;
-        let hints = parse_query(&text)?;
-        // The query is fuzzy: only the nodes of the name asked for are
-        // definitions of it.
-        Ok(hints
-            .into_iter()
-            .filter(|hint| hint.name == *name)
-            .collect())
+        let direction = match query {
+            Query::Callers(_) => Direction::Callers,
+            Query::Callees(_) => Direction::Callees,
+            _ => {
+                // The query is fuzzy: only the nodes of the name asked
+                // for are definitions of it.
+                let hints = parse_query(&text)?;
+                let named = hints.into_iter().filter(|hint| hint.name == *name);
+                return Ok((named.collect(), 0));
+            }
+        };
+        let listed = parse_calls(direction, &text)?;
+        Ok((listed.hints, listed.unlisted))
     }
 }
 
 impl Codegraph {
-    /// The arguments for `name`, when it is an identifier.
-    fn args(&self, name: &str) -> Option<Vec<String>> {
-        query_args(name, self.root.to_str()?)
+    /// The arguments that ask for `query` about `name`, when it is an
+    /// identifier.
+    fn args(&self, query: &Query, name: &str) -> Option<Vec<String>> {
+        let root = self.root.to_str()?;
+        match query {
+            Query::Callers(_) => calls_args(Direction::Callers, name, root),
+            Query::Callees(_) => calls_args(Direction::Callees, name, root),
+            _ => query_args(name, root),
+        }
     }
 }
 

@@ -90,3 +90,99 @@ pub fn parse_query(text: &str) -> Result<Vec<Hint>, String> {
     }
     Ok(hints)
 }
+
+/// Which way a call question goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    /// What calls the function.
+    Callers,
+    /// What the function calls.
+    Callees,
+}
+
+/// The arguments, after the program's name, that ask for the callers
+/// or callees of `name` in the project at `root`; `None` when `name`
+/// is not an identifier.
+pub fn calls_args(direction: Direction, name: &str, root: &str) -> Option<Vec<String>> {
+    let subcommand = match direction {
+        Direction::Callers => "callers",
+        Direction::Callees => "callees",
+    };
+    is_identifier(name).then(|| {
+        [
+            subcommand,
+            name,
+            "--json",
+            "--path",
+            root,
+            "--limit",
+            &LIMIT.to_string(),
+        ]
+        .map(str::to_owned)
+        .to_vec()
+    })
+}
+
+/// What `callers --json` or `callees --json` listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    /// One definition per node whose kind is in the table.
+    pub hints: Vec<Hint>,
+    /// How many more the program counted than it listed.
+    pub unlisted: usize,
+}
+
+/// A caller or callee: a node without the `node` wrapper of `query`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Peer {
+    kind: String,
+    name: String,
+    file_path: String,
+    start_line: usize,
+}
+
+/// The whole output: the lists are the union over every definition of
+/// the name, cut at the limit.
+#[derive(Deserialize)]
+struct CallsOutput {
+    callers: Option<Vec<Peer>>,
+    callees: Option<Vec<Peer>>,
+    total: Option<usize>,
+    truncated: Option<bool>,
+}
+
+/// What `callers --json` or `callees --json` printed. An error is why
+/// the text is no answer: it is no JSON object, as when the symbol is
+/// not found, or it has no list.
+pub fn parse_calls(direction: Direction, text: &str) -> Result<Listed, String> {
+    let output: CallsOutput = serde_json::from_str(text)
+        .map_err(|error| format!("the output is not a list of calls: {error}"))?;
+    let (peers, word) = match direction {
+        Direction::Callers => (output.callers, "callers"),
+        Direction::Callees => (output.callees, "callees"),
+    };
+    let peers = peers.ok_or_else(|| format!("the output has no `{word}` list"))?;
+    let counted = peers.len();
+    let mut hints = Vec::new();
+    for peer in peers {
+        if peer.start_line == 0 {
+            return Err(format!("the node `{}` starts at line 0", peer.name));
+        }
+        if let Some(kind) = kind_of(&peer.kind) {
+            hints.push(Hint {
+                path: peer.file_path,
+                line: peer.start_line,
+                col: None,
+                name: peer.name,
+                kind,
+                role: SymbolRole::Definition,
+            });
+        }
+    }
+    let unlisted = match (output.truncated, output.total) {
+        (Some(true), Some(total)) => total.saturating_sub(counted),
+        _ => 0,
+    };
+    Ok(Listed { hints, unlisted })
+}
