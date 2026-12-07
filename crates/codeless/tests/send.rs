@@ -148,6 +148,7 @@ impl Scratch {
             .env_remove("TMUX")
             .env_remove("ZELLIJ")
             .env_remove("ZELLIJ_SESSION_NAME")
+            .env_remove("KITTY_LISTEN_ON")
             .current_dir(self.path("work"));
         command
     }
@@ -222,6 +223,19 @@ impl Server {
     }
 
     fn start_on(scratch: &Scratch, path: &str) -> Server {
+        Server::start_with(scratch, path, &[])
+    }
+
+    /// Like [`start`](Server::start), with `env` set for the server.
+    fn start_with_env(scratch: &Scratch, env: &[(&str, &str)]) -> Server {
+        Server::start_with(
+            scratch,
+            &format!("{}:/usr/bin:/bin", scratch.path("bin").display()),
+            env,
+        )
+    }
+
+    fn start_with(scratch: &Scratch, path: &str, env: &[(&str, &str)]) -> Server {
         let config = scratch.path("config").join("config.toml");
         if !config.exists() {
             scratch.config("");
@@ -239,6 +253,7 @@ impl Server {
                 path,
             )
             .env("CODELESS_CONFIG", &config)
+            .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .spawn()
@@ -658,4 +673,232 @@ fn a_declaration_named_send_zellij_replaces_the_shipped_command_until_it_is_remo
         argv(&["zellij", "action", "paste"]),
         "{seen:?}"
     );
+}
+
+// ext 3, send-adapters-kitty-wezterm: kitty and wezterm, with stubs
+// named `kitten` and `wezterm`; no real kitty or wezterm runs here.
+
+const KITTY: &str = "[send.kitty]\nmatch = \"id:7\"\nto = \"unix:/tmp/kitty\"\n";
+
+#[test]
+fn kitty_with_to_is_one_send_text_with_the_body_on_its_input_and_nothing_else() {
+    let scratch = Scratch::new();
+    scratch.stub("kitten", "");
+    scratch.config(KITTY);
+    let _server = Server::start(&scratch);
+    let result = scratch.send("user.send_kitty", "line one\nline two");
+    assert_eq!(result["exit"], 0, "{result}");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        scratch.seen(),
+        [Seen {
+            argv: argv(&[
+                "kitten",
+                "@",
+                "--to",
+                "unix:/tmp/kitty",
+                "send-text",
+                "--match",
+                "id:7",
+                "--bracketed-paste",
+                "enable",
+                "--stdin"
+            ]),
+            input: "line one\nline two".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn kitty_without_to_but_with_kitty_listen_on_passes_no_to_and_kitten_reads_the_variable() {
+    let scratch = Scratch::new();
+    scratch.stub("kitten", "echo \"listen=$KITTY_LISTEN_ON\" >&2");
+    scratch.config("[send.kitty]\nmatch = \"id:7\"\n");
+    let _server = Server::start_with_env(&scratch, &[("KITTY_LISTEN_ON", "unix:/tmp/env-kitty")]);
+    let result = scratch.send("user.send_kitty", "hi");
+    assert_eq!(result["stderr"], "listen=unix:/tmp/env-kitty\n", "{result}");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        scratch.seen(),
+        [Seen {
+            argv: argv(&[
+                "kitten",
+                "@",
+                "send-text",
+                "--match",
+                "id:7",
+                "--bracketed-paste",
+                "enable",
+                "--stdin"
+            ]),
+            input: "hi".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn kitty_with_neither_to_nor_kitty_listen_on_is_1004_send_kitty_no_socket_and_starts_nothing() {
+    let scratch = Scratch::new();
+    scratch.stub("kitten", "");
+    scratch.config("[send.kitty]\nmatch = \"id:7\"\n");
+    let _server = Server::start(&scratch);
+    let error = assert_refused(
+        &scratch,
+        &["user.send_kitty", "text=hi"],
+        1004,
+        "send.kitty_no_socket",
+    );
+    let message = error["message"].to_string();
+    assert!(message.contains("`to`"), "{message}");
+    assert!(message.contains("KITTY_LISTEN_ON"), "{message}");
+}
+
+#[test]
+fn wezterm_is_one_paste_with_the_body_on_its_input() {
+    let scratch = Scratch::new();
+    scratch.stub("wezterm", "");
+    scratch.config("[send.wezterm]\npane_id = 7\n");
+    let _server = Server::start(&scratch);
+    let result = scratch.send("user.send_wezterm", "-hi\nthere");
+    assert_eq!(result["exit"], 0, "{result}");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        scratch.seen(),
+        [Seen {
+            argv: argv(&["wezterm", "cli", "send-text", "--pane-id", "7"]),
+            input: "-hi\nthere".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn with_submit_a_carriage_return_follows_kitty_and_wezterm_as_a_call_of_its_own() {
+    let scratch = Scratch::new();
+    scratch.stub("kitten", "");
+    scratch.stub("wezterm", "");
+    scratch.config(
+        "[send.kitty]\nmatch = \"id:7\"\nto = \"unix:/tmp/kitty\"\nsubmit = true\n\
+         [send.wezterm]\npane_id = 7\nsubmit = true\n",
+    );
+    let _server = Server::start(&scratch);
+
+    scratch.send("user.send_kitty", "x");
+    let seen = scratch.seen_n(2);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(scratch.seen().len(), 2, "{seen:?}");
+    assert_eq!(seen[0].input, "x");
+    assert_eq!(
+        seen[1],
+        Seen {
+            argv: argv(&[
+                "kitten",
+                "@",
+                "--to",
+                "unix:/tmp/kitty",
+                "send-text",
+                "--match",
+                "id:7",
+                "--stdin"
+            ]),
+            input: "\r".to_owned(),
+        }
+    );
+
+    scratch.clear_seen();
+    scratch.send("user.send_wezterm", "x");
+    let seen = scratch.seen_n(2);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(scratch.seen().len(), 2, "{seen:?}");
+    assert_eq!(
+        seen[1],
+        Seen {
+            argv: argv(&[
+                "wezterm",
+                "cli",
+                "send-text",
+                "--no-paste",
+                "--pane-id",
+                "7"
+            ]),
+            input: "\r".to_owned(),
+        }
+    );
+}
+
+#[test]
+fn without_submit_no_call_follows_kitty_or_wezterm() {
+    let scratch = Scratch::new();
+    scratch.stub("kitten", "");
+    scratch.stub("wezterm", "");
+    scratch.config(&format!(
+        "{KITTY}submit = false\n[send.wezterm]\npane_id = 7\nsubmit = false\n"
+    ));
+    let _server = Server::start(&scratch);
+    scratch.send("user.send_kitty", "x");
+    scratch.send("user.send_wezterm", "x");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(scratch.seen().len(), 2, "{:?}", scratch.seen());
+}
+
+#[test]
+fn what_reaches_kitten_and_wezterm_is_the_body_made_safe() {
+    let scratch = Scratch::new();
+    scratch.stub("kitten", "");
+    scratch.stub("wezterm", "");
+    scratch.config(&format!("{KITTY}[send.wezterm]\npane_id = 7\n"));
+    let _server = Server::start(&scratch);
+    scratch.send("user.send_kitty", "a\u{1b}b");
+    scratch.send("user.send_wezterm", "a\u{1b}b");
+    let seen = scratch.seen_n(2);
+    assert_eq!(seen[0].input, "a^[b", "{seen:?}");
+    assert_eq!(seen[1].input, "a^[b", "{seen:?}");
+}
+
+#[test]
+fn kitty_and_wezterm_without_a_target_or_text_start_nothing() {
+    let scratch = Scratch::new();
+    scratch.stub("kitten", "");
+    scratch.stub("wezterm", "");
+    scratch.config("[send.wezterm]\nsubmit = true\n");
+    let _server = Server::start(&scratch);
+    for method in ["user.send_kitty", "user.send_wezterm"] {
+        assert_refused(&scratch, &[method, "text=hi"], 1004, "send.no_target");
+    }
+    scratch.config(&format!("{KITTY}[send.wezterm]\npane_id = 7\n"));
+    scratch.call(&["config.reload"]);
+    for method in ["user.send_kitty", "user.send_wezterm"] {
+        assert_refused(&scratch, &[method, "text="], 1002, "send.empty");
+    }
+}
+
+#[test]
+fn kitten_and_wezterm_that_are_not_on_path_are_1004_user_program_missing() {
+    let scratch = Scratch::new();
+    scratch.config(&format!("{KITTY}[send.wezterm]\npane_id = 7\n"));
+    let _server = Server::start_on(&scratch, &scratch.path("bin").display().to_string());
+    for method in ["user.send_kitty", "user.send_wezterm"] {
+        assert_refused(&scratch, &[method, "text=hi"], 1004, "user.program_missing");
+    }
+}
+
+#[test]
+fn a_declaration_named_send_kitty_replaces_the_shipped_command_until_it_is_removed() {
+    let scratch = Scratch::new();
+    scratch.stub("kitten", "");
+    scratch.stub("mine", "");
+    scratch.config(&format!(
+        "{KITTY}[commands.send_kitty]\nrun = \"mine --declared\"\nstdin = \"none\"\n"
+    ));
+    let _server = Server::start(&scratch);
+    let result = scratch.call(&["user.send_kitty", "--wait"]);
+    assert_eq!(result["exit"], 0, "{result}");
+    let seen = scratch.seen_n(1);
+    assert_eq!(seen[0].argv, argv(&["mine", "--declared"]), "{seen:?}");
+
+    scratch.clear_seen();
+    scratch.config(KITTY);
+    scratch.call(&["config.reload"]);
+    scratch.send("user.send_kitty", "shipped");
+    let seen = scratch.seen_n(1);
+    assert_eq!(seen[0].argv[..2], argv(&["kitten", "@"]), "{seen:?}");
 }

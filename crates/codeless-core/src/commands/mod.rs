@@ -70,6 +70,7 @@ pub(crate) use open_with::apply as apply_open_with;
 pub(crate) use preview::Previews;
 pub(crate) use providers::Providers;
 pub(crate) use search_tree::grow;
+pub use send::SendEnv;
 pub use session::SocketSlot;
 pub(crate) use session::{Closed, SocketInfo};
 pub(crate) use user::apply as apply_user_commands;

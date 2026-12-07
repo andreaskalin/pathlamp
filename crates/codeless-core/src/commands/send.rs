@@ -29,6 +29,7 @@ use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use super::editor::Lookup;
 use super::fs::default_root;
 use super::open::Open;
 use super::refresh_discovery;
@@ -66,6 +67,24 @@ struct Params {
     text: String,
 }
 
+/// The slot for the lookup of `KITTY_LISTEN_ON`, by default the
+/// process's environment. A test replaces it, so that it neither sets
+/// its own environment nor depends on the one it was started in.
+pub struct SendEnv(Lookup);
+
+impl Default for SendEnv {
+    fn default() -> Self {
+        SendEnv(Box::new(|name| std::env::var_os(name)))
+    }
+}
+
+impl SendEnv {
+    /// Makes `lookup` the one the commands read the variables through.
+    pub fn install(&mut self, lookup: Lookup) {
+        self.0 = lookup;
+    }
+}
+
 /// Registers `user.send_<tool>`, and the targets' slot the first time.
 /// Called again when a declaration of the same name is removed.
 fn register_tool(
@@ -86,6 +105,9 @@ fn register_tool(
 fn ensure_slot(registry: &mut Registry) -> Result<(), RegisterError> {
     if registry.state::<SendTargets>().is_none() {
         registry.insert_state(SendTargets::default())?;
+    }
+    if registry.state::<SendEnv>().is_none() {
+        registry.insert_state(SendEnv::default())?;
     }
     Ok(())
 }

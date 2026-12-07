@@ -24,7 +24,7 @@ pub mod wire;
 pub use codeless_command as command;
 pub use codeless_fs::{Change, ChangeKind};
 pub use commands::{
-    ChangeSink, EditorEnv, Handoff, Handover, KeyFeed, Opener, Ran, Register, SocketSlot,
+    ChangeSink, EditorEnv, Handoff, Handover, KeyFeed, Opener, Ran, Register, SendEnv, SocketSlot,
     TreeWatch, TreeWatcherFactory,
 };
 pub use config_files::{ConfigIssue, ConfigLoad};

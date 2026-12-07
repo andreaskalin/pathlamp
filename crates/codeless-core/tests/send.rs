@@ -11,8 +11,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use codeless_core::Session;
 use codeless_core::config_files::{ConfigSpec, load};
+use codeless_core::{SendEnv, Session};
 use serde_json::{Value, json};
 
 /// A configuration directory, removed when dropped.
@@ -59,6 +59,22 @@ impl Drop for Config {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.dir);
     }
+}
+
+/// A session over `text` whose `KITTY_LISTEN_ON` is `listen_on`, and
+/// no other variable is set.
+fn session_with_listen_on(config: &Config, text: &str, listen_on: Option<&str>) -> Session {
+    let mut session = config.session(text);
+    let listen_on = listen_on.map(std::ffi::OsString::from);
+    session
+        .state_mut::<SendEnv>()
+        .expect("the send environment slot")
+        .install(Box::new(move |name| {
+            (name == "KITTY_LISTEN_ON")
+                .then(|| listen_on.clone())
+                .flatten()
+        }));
+    session
 }
 
 /// The lines of the issues in the user file; it must hold all of them.
@@ -185,6 +201,128 @@ fn the_shipped_commands_are_listed_once_and_a_declaration_replaces_one_until_rem
     assert_eq!(discovered(&mut session, "user.send_tmux"), 1);
     assert_eq!(
         error_kind(&mut session, "user.send_tmux", json!({"text": "hi"})),
+        (1004, "send.no_target".to_owned())
+    );
+}
+
+// ext 3, send-adapters-kitty-wezterm.
+
+#[test]
+fn the_kitty_and_wezterm_tables_are_no_issue() {
+    let config = Config::new("kw-clean");
+    let session = config.session(
+        "[send.kitty]\nmatch = \"id:7\"\nto = \"unix:/tmp/kitty\"\nsubmit = true\n\
+         [send.wezterm]\npane_id = 7\n",
+    );
+    assert_eq!(session.config_issues(), []);
+}
+
+#[test]
+fn a_wezterm_pane_id_that_is_not_a_number_is_an_issue_and_wezterm_has_no_target() {
+    let config = Config::new("kw-number");
+    let mut session = config.session("[send.wezterm]\npane_id = \"seven\"\n");
+    assert_eq!(issue_lines(&config, &session), [Some(2)]);
+    assert_eq!(
+        error_kind(&mut session, "user.send_wezterm", json!({"text": "hi"})),
+        (1004, "send.no_target".to_owned())
+    );
+}
+
+#[test]
+fn a_kitty_target_that_starts_with_a_dash_is_an_issue_and_kitty_has_no_target() {
+    let config = Config::new("kw-dash");
+    let mut session =
+        config.session("[send.kitty]\nmatch = \"-x\"\n\n[send.wezterm]\npane_id = 1\n");
+    assert_eq!(issue_lines(&config, &session), [Some(2)]);
+    assert_eq!(
+        error_kind(&mut session, "user.send_kitty", json!({"text": "hi"})),
+        (1004, "send.no_target".to_owned())
+    );
+}
+
+#[test]
+fn no_kitty_or_wezterm_table_is_1004_send_no_target() {
+    let config = Config::new("kw-none");
+    let mut session = config.session("");
+    for method in ["user.send_kitty", "user.send_wezterm"] {
+        assert_eq!(
+            error_kind(&mut session, method, json!({"text": "hi"})),
+            (1004, "send.no_target".to_owned()),
+            "{method}"
+        );
+    }
+}
+
+#[test]
+fn kitty_with_neither_to_nor_kitty_listen_on_is_1004_send_kitty_no_socket_naming_both() {
+    let config = Config::new("kw-socket");
+    let mut session = session_with_listen_on(&config, "[send.kitty]\nmatch = \"id:7\"\n", None);
+    let error = session
+        .dispatch("user.send_kitty", json!({"text": "hi"}))
+        .expect_err("nothing is started");
+    assert_eq!((error.code(), error.kind()), (1004, "send.kitty_no_socket"));
+    let message = error.to_string();
+    assert!(message.contains("`to`"), "{message}");
+    assert!(message.contains("KITTY_LISTEN_ON"), "{message}");
+    assert_eq!(
+        session.dispatch("job.list", json!({})).unwrap()["jobs"],
+        json!([])
+    );
+
+    // An empty variable is none.
+    let mut session = session_with_listen_on(&config, "[send.kitty]\nmatch = \"id:7\"\n", Some(""));
+    assert_eq!(
+        error_kind(&mut session, "user.send_kitty", json!({"text": "hi"})),
+        (1004, "send.kitty_no_socket".to_owned())
+    );
+}
+
+#[test]
+fn an_empty_text_is_refused_before_the_socket_is_looked_for() {
+    let config = Config::new("kw-empty");
+    let mut session = session_with_listen_on(&config, "[send.kitty]\nmatch = \"id:7\"\n", None);
+    assert_eq!(
+        error_kind(&mut session, "user.send_kitty", json!({"text": ""})),
+        (1002, "send.empty".to_owned())
+    );
+}
+
+#[test]
+fn the_schema_of_user_send_lists_kitty_and_wezterm_when_they_are_configured() {
+    let config = Config::new("kw-schema");
+    let mut session = config.session(
+        "[send.kitty]\nmatch = \"id:7\"\nto = \"unix:/tmp/k\"\n[send.wezterm]\npane_id = 7\n",
+    );
+    let methods = session.dispatch("rpc.discover", json!({})).unwrap();
+    let entry = methods["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == "user.send")
+        .unwrap()
+        .clone();
+    let schema = entry["params"].to_string();
+    for name in ["kitty", "wezterm"] {
+        assert!(schema.contains(&format!("\"{name}\"")), "{name}: {schema}");
+    }
+}
+
+#[test]
+fn a_declaration_named_send_kitty_replaces_the_shipped_command_until_it_is_removed() {
+    let config = Config::new("kw-declared");
+    let mut session = config.session("[commands.send_kitty]\nrun = \"true\"\n");
+    assert_eq!(session.config_issues(), []);
+    for name in ["user.send_kitty", "user.send_wezterm"] {
+        assert_eq!(discovered(&mut session, name), 1, "{name}");
+    }
+    let handle = session.dispatch("user.send_kitty", json!({})).unwrap();
+    assert_eq!(handle["state"], "running", "{handle}");
+
+    config.write("");
+    session.dispatch("config.reload", json!({})).unwrap();
+    assert_eq!(discovered(&mut session, "user.send_kitty"), 1);
+    assert_eq!(
+        error_kind(&mut session, "user.send_kitty", json!({"text": "hi"})),
         (1004, "send.no_target".to_owned())
     );
 }
