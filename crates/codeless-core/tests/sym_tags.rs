@@ -227,19 +227,20 @@ fn an_unsorted_file_over_the_limit_gives_no_answer_and_no_error() {
         tags.push_str(&format!("filler\tlib/ten.txt\t1;\"\tf\t{filler}\n"));
     }
     let (root, mut session) = with_tags(&scratch, &tags);
-    // Tier 1 answers what it has.
-    let result = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
-    assert_eq!(result["source"], tier_one(), "{result}");
-    assert_eq!(
-        places(&root, &result["candidates"]),
-        ["src/main.rs:1:4", "tools/run.py:1:5"]
-    );
+    // Tier 1 answers what it has. (Searched first: a result opened by
+    // a definition is the current document.)
     let search = call(
         &mut session,
         "sym.search",
         json!({"name": "disp", "match": "prefix"}),
     );
     assert_eq!(search["source"], tier_one(), "{search}");
+    let result = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(result["source"], tier_one(), "{result}");
+    assert_eq!(
+        places(&root, &result["candidates"]),
+        ["src/main.rs:1:4", "tools/run.py:1:5"]
+    );
     // Where tags would have answered, there is no answer.
     let error = session
         .dispatch("sym.definition", json!({"name": "tag_1"}))
@@ -276,14 +277,15 @@ fn a_tags_file_rebuilt_or_removed_during_the_session_is_read_anew() {
     let first = call(&mut session, "sym.definition", json!({"name": "tag_1"}));
     assert_eq!(places(&root, &first["candidates"]), ["lib/ten.txt:1:4"]);
     // The same size and a later time: still noticed.
+    write(&root, "lib/two.txt", "\nfn tag_1() {}\n");
     write_at(
         &root,
         "tags",
-        &format!("{SORTED}tag_1\tlib/ten.txt\t2;\"\tf\n"),
+        &format!("{SORTED}tag_1\tlib/two.txt\t2;\"\tf\n"),
         WRITTEN + 10,
     );
     let second = call(&mut session, "sym.definition", json!({"name": "tag_1"}));
-    assert_eq!(places(&root, &second["candidates"]), ["lib/ten.txt:2:4"]);
+    assert_eq!(places(&root, &second["candidates"]), ["lib/two.txt:2:4"]);
     // A name the first file lacked and the third has; a longer file.
     write_at(&root, "tags", &ten(SORTED, false), WRITTEN + 20);
     let third = call(&mut session, "sym.definition", json!({"name": "tag_3"}));

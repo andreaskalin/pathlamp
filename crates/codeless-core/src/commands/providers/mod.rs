@@ -18,6 +18,8 @@ use codeless_index::{Answer, Hint, Provider, Query};
 use codeless_model::{Location, Symbol};
 use codeless_text::{PosSpec, TextStore};
 
+mod tags;
+
 use super::open::Open;
 use super::search::flat;
 
@@ -26,6 +28,8 @@ use super::search::flat;
 #[derive(Default)]
 pub(crate) struct Providers {
     added: Vec<Arc<dyn Provider>>,
+    /// The `tags` files of the projects asked about.
+    tags: tags::Tags,
     /// The finished answer of the last later job of each root, until a
     /// query for the root takes it or drops it.
     kept: HashMap<PathBuf, (Query, Hints)>,
@@ -59,12 +63,21 @@ impl Providers {
         self.added.push(provider);
     }
 
-    /// Every provider with what it says to `query`. With `now`, as in
-    /// a session with no main loop to hold up, one that answers later
-    /// runs here, and one that fails finds nothing.
-    pub(super) fn ask(&self, query: &Query, now: bool) -> Vec<(Arc<dyn Provider>, Said)> {
+    /// Every provider with what it says to `query` in the project at
+    /// the canonical `root`: the added ones, and `tags` when the root
+    /// has such a file. With `now`, as in a session with no main loop
+    /// to hold up, one that answers later runs here, and one that
+    /// fails finds nothing.
+    pub(super) fn ask(
+        &mut self,
+        root: &Path,
+        query: &Query,
+        now: bool,
+    ) -> Vec<(Arc<dyn Provider>, Said)> {
+        let tags = self.tags.of(root);
         self.added
             .iter()
+            .chain(&tags)
             .map(|provider| {
                 let said = match provider.answer(query) {
                     Answer::Found(hints) => Said::Found(hints),
