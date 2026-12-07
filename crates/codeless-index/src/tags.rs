@@ -184,22 +184,59 @@ impl Pattern {
         }
     }
 
-    fn matches(&self, line: &[u8], _budget: &mut usize) -> Option<bool> {
-        Some(self.plain(line))
-    }
-
-    fn plain(&self, line: &[u8]) -> bool {
-        match (self.from_start, self.to_end) {
+    /// Whether `line` matches, paying `line.len() + 1` of `budget` for
+    /// it. `None` when the answer is not given: the pattern is longer
+    /// than [`LONGEST_PATTERN`], or the line costs more than what is
+    /// left, which is then used up.
+    fn matches(&self, line: &[u8], budget: &mut usize) -> Option<bool> {
+        if self.text.len() > LONGEST_PATTERN {
+            return None;
+        }
+        let cost = line.len() + 1;
+        if cost > *budget {
+            *budget = 0;
+            return None;
+        }
+        *budget -= cost;
+        Some(match (self.from_start, self.to_end) {
             (true, true) => line == self.text,
             (true, false) => line.starts_with(&self.text),
             (false, true) => line.ends_with(&self.text),
-            (false, false) => {
-                self.text.is_empty()
-                    || line
-                        .windows(self.text.len())
-                        .any(|window| window == self.text)
+            (false, false) => self.contained_in(line),
+        })
+    }
+
+    /// Whether the pattern is a substring of `line`, in time linear in
+    /// the line (Knuth-Morris-Pratt).
+    fn contained_in(&self, line: &[u8]) -> bool {
+        let text = &self.text;
+        if text.is_empty() {
+            return true;
+        }
+        let mut fail = vec![0usize; text.len()];
+        let mut k = 0;
+        for i in 1..text.len() {
+            while k > 0 && text[i] != text[k] {
+                k = fail[k - 1];
+            }
+            if text[i] == text[k] {
+                k += 1;
+            }
+            fail[i] = k;
+        }
+        let mut k = 0;
+        for &byte in line {
+            while k > 0 && byte != text[k] {
+                k = fail[k - 1];
+            }
+            if byte == text[k] {
+                k += 1;
+                if k == text.len() {
+                    return true;
+                }
             }
         }
+        false
     }
 }
 

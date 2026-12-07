@@ -78,3 +78,19 @@ so that the viewer stays responsive on a project I did not write.
   and `THIRD-PARTY.md` only if `memchr` is added.
 * **Crates:** `codeless-index`.
 * **Depends on:** tags-provider (merged, 58aba893).
+
+## As built
+
+* `Pattern::matches` in `crates/codeless-index/src/tags.rs` takes a
+  byte budget and answers `Option<bool>`: `None` (unresolved, not an
+  error) for a pattern over `LONGEST_PATTERN` (512 bytes), or for a
+  line that costs (`len + 1`) more than what is left, which uses the
+  budget up. `hints` shares one `SCAN_BUDGET` (8 MiB) over all the
+  candidates of a call; entries with a line number are unaffected.
+* The unanchored search is now Knuth-Morris-Pratt, linear in the line,
+  with no new dependency (`memchr` not added).
+* Tests: unit tests and two property tests in `tags.rs`; hostile and
+  ordinary-pattern tests in `crates/codeless-index/tests/tags_hostile.rs`.
+  The hostile test (1000 entries, 10 KiB patterns, a 2 MiB line) did
+  not finish in 20 s before; after, it takes about 5 s in a debug
+  build, nearly all of it parsing the 10 MB tags file, not matching.
