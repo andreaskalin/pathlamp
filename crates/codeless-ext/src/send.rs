@@ -5,10 +5,27 @@
 //! Pure: configuration text comes in, argument vectors and inputs come
 //! out. Starting the programs belongs to `codeless-core`.
 //!
-//! Stub of the red step (ext 3, send-adapters): the shapes the tests
-//! need, no behaviour.
+//! A body is a paste into another program's input, so it is made safe
+//! whoever gave it: it is never split, it is one argument after `--` or
+//! one call's input, and the target comes from the reader's own
+//! configuration only (the project being read has no layer).
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use toml::de::{DeTable, DeValue};
 
 use crate::Issue;
+use crate::declare::{in_file_order, line_of};
+
+/// The top-level table that holds the targets (`[send.<tool>]`) and the
+/// templates (`[send.templates.<name>]`, which are not read here).
+const SEND_TABLE: &str = "send";
+
+/// The table of the instruction templates, skipped here.
+const TEMPLATES: &str = "templates";
+
+/// The tools whose tables a later story reads; they are no issue here.
+const LATER_TOOLS: [&str; 2] = ["kitty", "wezterm"];
 
 /// The most bytes a body may have.
 pub const MAX_BYTES: usize = 65536;
@@ -19,9 +36,27 @@ pub struct Body(String);
 
 impl Body {
     /// The body of `text`.
+    ///
+    /// The text is [`sanitise`](codeless_text::sanitise)d, so no escape
+    /// sequence and no control character but tab and line feed is left,
+    /// then a carriage return and line feed become a line feed, and the
+    /// Unicode tag characters (U+E0000 to U+E007F, which a terminal may
+    /// not show) become U+FFFD. Making a body of a body's text changes
+    /// nothing.
     pub fn new(text: &str) -> Body {
-        let _ = text;
-        Body(String::new())
+        let sanitised = codeless_text::sanitise(text).replace("\r\n", "\n");
+        Body(
+            sanitised
+                .chars()
+                .map(|c| {
+                    if ('\u{e0000}'..='\u{e007f}').contains(&c) {
+                        '\u{fffd}'
+                    } else {
+                        c
+                    }
+                })
+                .collect(),
+        )
     }
 
     pub fn as_str(&self) -> &str {
@@ -56,8 +91,62 @@ impl Targets {
     /// file's replacing an earlier's per tool; returns the problems
     /// found, with their lines.
     pub fn apply(&mut self, file: &str) -> Vec<Issue> {
-        let _ = file;
-        Vec::new()
+        let mut issues = Vec::new();
+        let Ok(root) = DeTable::parse(file) else {
+            return issues;
+        };
+        let Some((key, value)) = root
+            .get_ref()
+            .iter()
+            .find(|(key, _)| key.get_ref() == SEND_TABLE)
+        else {
+            return issues;
+        };
+        let mut problem = |at: usize, message: String| {
+            issues.push(Issue {
+                line: line_of(file, at),
+                message,
+            })
+        };
+        let DeValue::Table(tools) = value.get_ref() else {
+            problem(
+                key.span().start,
+                format!("`{SEND_TABLE}` must be a table of `[{SEND_TABLE}.<tool>]` tables"),
+            );
+            return issues;
+        };
+        let mut found = Vec::new();
+        for (key, value) in in_file_order(tools) {
+            let name = key.get_ref().as_ref();
+            if name == TEMPLATES || LATER_TOOLS.contains(&name) {
+                continue;
+            }
+            let Some(tool) = Tool::named(name) else {
+                problem(
+                    key.span().start,
+                    format!(
+                        "`{SEND_TABLE}.{name}` is not a tool to send to: write `{SEND_TABLE}.zellij` \
+                         or `{SEND_TABLE}.tmux`"
+                    ),
+                );
+                continue;
+            };
+            let DeValue::Table(fields) = value.get_ref() else {
+                problem(
+                    key.span().start,
+                    format!("`{SEND_TABLE}.{name}` must be a table"),
+                );
+                continue;
+            };
+            found.push((tool, table(tool, fields, &mut problem)));
+        }
+        for (tool, target) in found {
+            self.by_tool.retain(|(t, _)| *t != tool);
+            if let Some(target) = target {
+                self.by_tool.push((tool, target));
+            }
+        }
+        issues
     }
 
     /// The target of `tool`; none when its table is missing or has no
@@ -92,6 +181,146 @@ pub struct Call {
 /// The calls of one send of `body` to `target` through `tool`, in
 /// order. `buffer` names tmux's paste buffer for this send.
 pub fn calls(tool: Tool, target: &Target, body: &Body, buffer: &str) -> Vec<Call> {
-    let _ = (tool, target, body, buffer);
-    Vec::new()
+    let pane = target.target.as_str();
+    let call = |words: &[&str], input: Input, cleanup: bool| Call {
+        argv: words.iter().map(|w| (*w).to_owned()).collect(),
+        input,
+        cleanup,
+    };
+    let plain = |words: &[&str]| call(words, Input::Nothing, false);
+    match tool {
+        Tool::Zellij => {
+            let mut calls = vec![plain(&[
+                "zellij",
+                "action",
+                "paste",
+                "--pane-id",
+                pane,
+                "--",
+                body.as_str(),
+            ])];
+            if target.submit {
+                calls.push(plain(&[
+                    "zellij",
+                    "action",
+                    "write",
+                    "--pane-id",
+                    pane,
+                    "13",
+                ]));
+            }
+            calls
+        }
+        Tool::Tmux => {
+            let mut calls = vec![
+                call(
+                    &["tmux", "load-buffer", "-b", buffer, "-"],
+                    Input::Body(body.clone()),
+                    false,
+                ),
+                plain(&["tmux", "paste-buffer", "-p", "-d", "-b", buffer, "-t", pane]),
+            ];
+            if target.submit {
+                calls.push(plain(&["tmux", "send-keys", "-t", pane, "Enter"]));
+            }
+            calls.push(call(
+                &["tmux", "delete-buffer", "-b", buffer],
+                Input::Nothing,
+                true,
+            ));
+            calls
+        }
+    }
+}
+
+/// A name for one send's tmux paste buffer, new each time: tmux's
+/// buffers are the server's, shared by every send into it.
+pub fn buffer_name() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    format!(
+        "codeless-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+impl Tool {
+    /// The tool a table is named for.
+    fn named(name: &str) -> Option<Tool> {
+        [Tool::Zellij, Tool::Tmux]
+            .into_iter()
+            .find(|tool| tool.table() == name)
+    }
+
+    /// The name of the tool's `[send.<tool>]` table.
+    pub fn table(self) -> &'static str {
+        match self {
+            Tool::Zellij => "zellij",
+            Tool::Tmux => "tmux",
+        }
+    }
+
+    /// The key that names the pane in the tool's table.
+    pub fn pane_key(self) -> &'static str {
+        match self {
+            Tool::Zellij => "pane_id",
+            Tool::Tmux => "pane",
+        }
+    }
+}
+
+/// The target of `tool` in its `fields`; none, with an issue, when the
+/// pane is not one the tool takes.
+fn table(
+    tool: Tool,
+    fields: &DeTable<'_>,
+    problem: &mut impl FnMut(usize, String),
+) -> Option<Target> {
+    let pane_key = tool.pane_key();
+    let mut pane = None;
+    let mut submit = false;
+    for (key, value) in in_file_order(fields) {
+        let at = key.span().start;
+        match key.get_ref().as_ref() {
+            name if name == pane_key => match value.get_ref() {
+                DeValue::String(text) => match pane_error(tool, text) {
+                    Some(why) => problem(at, format!("`{pane_key}` {why}")),
+                    None => pane = Some(text.to_string()),
+                },
+                _ => problem(at, format!("`{pane_key}` must be a string")),
+            },
+            "submit" => match value.get_ref() {
+                DeValue::Boolean(on) => submit = *on,
+                _ => problem(at, "`submit` must be true or false".to_owned()),
+            },
+            other => problem(
+                at,
+                format!("`{other}` is not a key of a send table: write `{pane_key}` or `submit`"),
+            ),
+        }
+    }
+    pane.map(|target| Target { target, submit })
+}
+
+/// Why `pane` is no pane of `tool`, or none.
+fn pane_error(tool: Tool, pane: &str) -> Option<&'static str> {
+    if pane.starts_with('-') {
+        return Some("must not start with `-`: the tool would read it as an option");
+    }
+    if pane.is_empty() || pane.chars().any(char::is_control) {
+        return Some("must be a pane, not empty and with no control character");
+    }
+    if tool == Tool::Zellij && !is_zellij_pane(pane) {
+        return Some("must be `terminal_N`, `plugin_N` or `N`, with N a number");
+    }
+    None
+}
+
+/// Whether `pane` is `terminal_N`, `plugin_N` or `N`.
+fn is_zellij_pane(pane: &str) -> bool {
+    let number = pane
+        .strip_prefix("terminal_")
+        .or_else(|| pane.strip_prefix("plugin_"))
+        .unwrap_or(pane);
+    !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
 }

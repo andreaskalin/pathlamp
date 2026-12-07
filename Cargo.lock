@@ -293,6 +293,7 @@ name = "codeless-ext"
 version = "0.1.0"
 dependencies = [
  "codeless-command",
+ "codeless-text",
  "proptest",
  "serde_json",
  "toml",
