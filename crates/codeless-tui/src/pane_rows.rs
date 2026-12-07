@@ -549,6 +549,20 @@ mod tests {
         assert_eq!(room(&buffer, 1, 10), "   ab界  …");
     }
 
+    #[test]
+    fn an_ellipsis_wider_than_the_room_left_for_the_text_is_clipped_to_it() {
+        let look = Look {
+            ellipsis: true,
+            ..look(Glyphs::Ascii, true)
+        };
+        // Room 4: the marker and the fold column take 3, one is left
+        // for the text, and `...` is clipped to it, not into the divider.
+        let list = [row(' ', 0, Fold::None, "abcdefgh")];
+        let buffer = drawn(5, HEIGHT, &list, &look);
+        assert_eq!(room(&buffer, 1, 5), "   .");
+        assert_untouched_outside(&buffer, 5, &[1]);
+    }
+
     /// Whether a terminal would act on `c`: what `sanitise` replaces.
     fn hostile(c: char) -> bool {
         c.is_control()
