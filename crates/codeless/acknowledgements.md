@@ -181,7 +181,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | serde_core | 1.0.229 | MIT OR Apache-2.0 |
 | serde_derive | 1.0.229 | MIT OR Apache-2.0 |
 | serde_derive_internals | 0.30.0 | MIT OR Apache-2.0 |
-| serde_json | 1.0.151 | MIT OR Apache-2.0 |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 |
 | serde_spanned | 1.1.1 | MIT OR Apache-2.0 |
 | serial2 | 0.2.38 | BSD-2-Clause OR Apache-2.0 |
 | shared_library | 0.1.9 | Apache-2.0/MIT |
@@ -694,7 +694,7 @@ AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ````
 
-### adler2 2.0.1, allocator-api2 0.2.21, anyhow 1.0.104, dyn-clone 1.0.20, fastrand 2.5.0, finl_unicode 1.5.0, indoc 2.0.7, itoa 1.0.18, linux-raw-sys 0.12.1, once_cell 1.21.4, portable-atomic 1.15.0, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.3, rustix 1.1.5, rustversion 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.30.0, serde_json 1.0.151, syn 2.0.119, syn 3.0.6, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, unicode-ident 1.0.26, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wit-bindgen 0.57.1, zmij 1.0.23
+### adler2 2.0.1, allocator-api2 0.2.21, anyhow 1.0.104, dyn-clone 1.0.20, fastrand 2.5.0, finl_unicode 1.5.0, indoc 2.0.7, itoa 1.0.18, linux-raw-sys 0.12.1, once_cell 1.21.4, portable-atomic 1.15.0, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.3, rustix 1.1.5, rustversion 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.30.0, serde_json 1.0.157, syn 2.0.119, syn 3.0.6, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, unicode-ident 1.0.26, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wit-bindgen 0.57.1, zmij 1.0.23
 
 ````text
 Permission is hereby granted, free of charge, to any
@@ -785,7 +785,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ````
 
-### allocator-api2 0.2.21, anyhow 1.0.104, dyn-clone 1.0.20, finl_unicode 1.5.0, indoc 2.0.7, itoa 1.0.18, libc 0.2.189, litrs 1.0.0, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.3, rustversion 1.0.23, ryu 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.30.0, serde_json 1.0.151, syn 2.0.119, syn 3.0.6, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, unicode-ident 1.0.26, vte 0.15.0
+### allocator-api2 0.2.21, anyhow 1.0.104, dyn-clone 1.0.20, finl_unicode 1.5.0, indoc 2.0.7, itoa 1.0.18, libc 0.2.189, litrs 1.0.0, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.3, rustversion 1.0.23, ryu 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.30.0, serde_json 1.0.157, syn 2.0.119, syn 3.0.6, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, unicode-ident 1.0.26, vte 0.15.0
 
 ````text
                               Apache License

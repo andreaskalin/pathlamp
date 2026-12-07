@@ -142,32 +142,37 @@ Supersedes the 2026-10-28 section where the two differ.
 
 Corrected 2026-11-15.
 
-- [ ] `codeless ctl user.follow state=start` (with no feed running
+- [x] `codeless ctl user.follow state=start` (with no feed running
       before) followed by a fixture file change moves the session's
       current location to that file at line 1 (`nav.history` shows a
       new entry); a second change to the same file, now open, a line
       inserted above its third line, moves it to line 3 of the new
       text.
-- [ ] Three files changed in one batch give one new history entry,
+- [x] Three files changed in one batch give one new history entry,
       at the last of them; a batch whose last change is `removed`
       goes to the last that is not, and a batch of only removed
       files moves nothing.
-- [ ] After `user.follow state=pause`, a subsequent fixture file change
+- [x] After `user.follow state=pause`, a subsequent fixture file change
       is recorded by `user.changes` but does not move the current
       location; `user.follow state=resume` resumes on the next change.
-- [ ] A key fed with `keys.feed` while following pauses it
+- [x] A key fed with `keys.feed` while following pauses it
       (`user.follow` with no `state` reports `paused: true`), and so
       does a key given to `Session::feed_key`; a change after it
       does not move the location; `codeless ctl nav.history` does
       not pause.
-- [ ] `nav.back` after two followed jumps returns to the location
+- [x] `nav.back` after two followed jumps returns to the location
       before follow mode started, then `nav.forward` to the first
       jump (ordinary history entries, not a special mode).
-- [ ] `user.follow state=stop` followed by a fixture change leaves the
+- [x] `user.follow state=stop` followed by a fixture change leaves the
       location unchanged, while `user.changes` still lists the change;
       `pause` without `start` is 1002 `follow.not_following`.
-- [ ] A change to a file that cannot be opened leaves the location
+- [x] A change to a file that cannot be opened leaves the location
       where it was, and the next change is followed.
+- [x] A mouse gesture that did something (a click that moved or
+      selected, a wheel tick that scrolled) while following pauses it:
+      the viewer dispatches `user.follow state=pause` for it
+      (`crates/codeless-tui/src/mouse.rs`; milestone question 8,
+      answered yes). Added 2026-12-07; points 4 → 5.
 
 ## Execution notes
 
@@ -175,3 +180,23 @@ Corrected 2026-11-15.
 * **Commands:** adds user.follow.
 * **Depends on:** change-feed (merged first).
 * **Model:** sonnet.
+
+## As built (2026-12-07)
+
+* `commands/changes.rs`: the feed's drain returns what it published
+  (`Vec<Published>`), which this story's adjustment assumed;
+  `commands::drain_changes` runs it, then `follow::act`, and still
+  returns a bool, so `session.rs` and `runtime.rs` are unchanged.
+* The mouse (milestone question 8, yes): after a gesture that ran a
+  command, `mouse.rs` dispatches `user.follow state=pause` when
+  following and not paused; a right click or a click on the status row
+  does not pause.
+* A file that cannot be opened is tested as one gone by the time of the
+  jump.
+* `user.follow`'s row in `docs/command-signatures.md` was added by the
+  orchestrator on `main` (cb267cae).
+* Verified by the orchestrator: ci, clippy (both feature sets), deny,
+  red 1 of 1, stress 10 of 10; after merging send-adapters' `main`, ci
+  again (all tests pass; `cargo deny` then failed on serde_json's
+  RUSTSEC-2026-0649 and -0650, published 2026-12-07 and on `main` too,
+  fixed apart).

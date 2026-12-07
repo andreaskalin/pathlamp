@@ -42,6 +42,45 @@ fn the_zone_moves_the_date_across_midnight() {
 }
 
 #[test]
+fn century_and_four_century_years_are_leap_only_every_400_years() {
+    // 1900 and 2100 have no 29 February; 1600, 2000 and 2400 have one.
+    for (epoch, date) in [
+        (-2_203_977_600, "1900-02-28"),
+        (-2_203_891_200, "1900-03-01"),
+        (-2_208_988_800, "1900-01-01"),
+        (951_782_400, "2000-02-29"),
+        (951_868_800, "2000-03-01"),
+        (978_220_800, "2000-12-31"),
+        (4_107_456_000, "2100-02-28"),
+        (4_107_542_400, "2100-03-01"),
+        (-11_670_998_400, "1600-02-29"),
+        (13_574_563_200, "2400-02-29"),
+    ] {
+        assert_eq!(format_date(epoch, 0), date, "{epoch}");
+    }
+}
+
+#[test]
+fn dates_before_1970_count_back_from_the_epoch() {
+    assert_eq!(civil_date(-1, 0), (1969, 12, 31));
+    assert_eq!(civil_date(-86_400, 0), (1969, 12, 31));
+    assert_eq!(civil_date(-86_401, 0), (1969, 12, 30));
+    assert_eq!(civil_date(-310_521_600, 0), (1960, 2, 29));
+}
+
+#[test]
+fn a_zone_s_hours_weigh_60_minutes_each_and_its_minutes_one() {
+    assert_eq!(parse_zone("+0130"), Some(90));
+    assert_eq!(parse_zone("-0130"), Some(-90));
+    assert_eq!(parse_zone("+0059"), Some(59));
+    assert_eq!(parse_zone("-0059"), Some(-59));
+    assert_eq!(parse_zone("+0100"), Some(60));
+    assert_eq!(parse_zone("+1400"), Some(840));
+    assert_eq!(parse_zone("+0060"), None);
+    assert_eq!(parse_zone("+0159"), Some(119));
+}
+
+#[test]
 fn zones_as_git_prints_them() {
     assert_eq!(parse_zone("+0100"), Some(60));
     assert_eq!(parse_zone("-0530"), Some(-330));

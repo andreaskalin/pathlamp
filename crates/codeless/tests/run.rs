@@ -492,6 +492,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "toc.collapse",
             "toc.expand",
             "user.changes",
+            "user.follow",
             "user.open_editor",
             "user.open_with",
             "user.send_tmux",
