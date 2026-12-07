@@ -38,17 +38,17 @@ so that a worktree named after a feature does not fail the suite.
 
 ## Acceptance criteria
 
-- [ ] The test passes from a checkout whose path contains "kitty" (for
+- [x] The test passes from a checkout whose path contains "kitty" (for
       example a worktree or a copy named `kitty-check`; `CARGO_MANIFEST_DIR`
       then holds it), and from the usual path.
-- [ ] The assertion looks for text that the reply holds and the path
+- [x] The assertion looks for text that the reply holds and the path
       cannot, and its message shows the screen.
-- [ ] It still fails if the late reply were turned into text. Shown
+- [x] It still fails if the late reply were turned into text. Shown
       once, by hand: in a scratch copy, make the reader type the
       version reply's text after the deadline (or feed the same text
       as keys with `send_keys` before the `j`), see the test red on
       this assertion, and revert. Say in "As built" what was done.
-- [ ] No other test or file changes; `cargo xtask ci` passes.
+- [x] No other test or file changes; `cargo xtask ci` passes.
 
 ## Execution notes
 
@@ -77,3 +77,5 @@ so that a worktree named after a feature does not fail the suite.
   and only `a_reply_after_the_deadline_is_discarded_and_never_a_key`
   was run there: `1 passed; 0 failed`. The worktree was removed with
   `git worktree remove --force`.
+
+Verified by the orchestrator (2026-12-07): the query tests and fmt after merging main; the agent's full ci (574 ok). The late reply typed as text is caught by the test (it times out at the `j` step) rather than by the status-row assertion itself.
