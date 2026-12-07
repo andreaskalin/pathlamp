@@ -1,4 +1,5 @@
-//! `user.send_zellij` and `user.send_tmux`: a text sent as a bracketed
+//! `user.send_zellij`, `user.send_tmux`, `user.send_kitty` and
+//! `user.send_wezterm`: a text sent as a bracketed
 //! paste to the pane `[send.<tool>]` names, through the tool's own
 //! remote-control program. The targets are read by `codeless-ext` from
 //! every configuration file, the later layer replacing per tool, and
@@ -23,12 +24,13 @@
 use std::path::Path;
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use codeless_ext::send::{Body, MAX_BYTES, Targets, Tool, buffer_name, calls};
+use codeless_ext::send::{Body, MAX_BYTES, Targets, Tool, buffer_name, calls_to};
 use codeless_ext::templates::{Fill, Templates, render};
 use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use super::editor::Lookup;
 use super::fs::default_root;
 use super::open::Open;
 use super::refresh_discovery;
@@ -66,6 +68,31 @@ struct Params {
     text: String,
 }
 
+/// The slot for the lookup of `KITTY_LISTEN_ON`, by default the
+/// process's environment. A test replaces it, so that it neither sets
+/// its own environment nor depends on the one it was started in.
+pub struct SendEnv(Lookup);
+
+impl Default for SendEnv {
+    fn default() -> Self {
+        SendEnv(Box::new(|name| std::env::var_os(name)))
+    }
+}
+
+impl SendEnv {
+    /// Makes `lookup` the one the commands read the variables through.
+    pub fn install(&mut self, lookup: Lookup) {
+        self.0 = lookup;
+    }
+
+    /// The variable `name`, when it is set, UTF-8 and not empty.
+    fn get(&self, name: &str) -> Option<String> {
+        (self.0)(name)
+            .and_then(|value| value.into_string().ok())
+            .filter(|value| !value.is_empty())
+    }
+}
+
 /// Registers `user.send_<tool>`, and the targets' slot the first time.
 /// Called again when a declaration of the same name is removed.
 fn register_tool(
@@ -86,6 +113,9 @@ fn register_tool(
 fn ensure_slot(registry: &mut Registry) -> Result<(), RegisterError> {
     if registry.state::<SendTargets>().is_none() {
         registry.insert_state(SendTargets::default())?;
+    }
+    if registry.state::<SendEnv>().is_none() {
+        registry.insert_state(SendEnv::default())?;
     }
     Ok(())
 }
@@ -127,6 +157,47 @@ pub(super) fn register_tmux(registry: &mut Registry) -> Result<(), RegisterError
          `send.no_target` without a `[send.tmux]` table with a usable `pane`, 1004 \
          `user.program_missing` when `tmux` is not on PATH; 1005 `user.timeout` when the send \
          takes over 10 s.",
+    )
+}
+
+/// Registers `user.send_kitty`.
+pub(super) fn register_kitty(registry: &mut Registry) -> Result<(), RegisterError> {
+    register_tool(
+        registry,
+        Tool::Kitty,
+        "user.send_kitty",
+        "Sends `text` to the kitty windows `[send.kitty] match` names (`id:N`; a pattern may match \
+         more than one window), as a bracketed paste: `kitten @ [--to ADDR] send-text --match \
+         MATCH --bracketed-paste enable --stdin`, the text on its input. kitty is reached over a \
+         socket only: ADDR is `[send.kitty] to`, or, when that is not written, `kitten` reads \
+         `KITTY_LISTEN_ON` itself and no `--to` is passed. The text is made safe first: no \
+         escape sequence and no control character but tab and line feed reaches the window. With \
+         `submit = true` a carriage return follows as a call of its own. Returns a job handle; \
+         the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended \
+         the send, and a nonzero exit is not an error. Error 1002 `send.empty`; 1003 \
+         `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` without a `[send.kitty]` \
+         table with a usable `match`, 1004 `send.kitty_no_socket` with neither `to` nor \
+         `KITTY_LISTEN_ON` (nothing is started), 1004 `user.program_missing` when `kitten` is \
+         not on PATH; 1005 `user.timeout` when the send takes over 10 s.",
+    )
+}
+
+/// Registers `user.send_wezterm`.
+pub(super) fn register_wezterm(registry: &mut Registry) -> Result<(), RegisterError> {
+    register_tool(
+        registry,
+        Tool::Wezterm,
+        "user.send_wezterm",
+        "Sends `text` to the wezterm pane `[send.wezterm] pane_id` names (a number), as a paste: \
+         `wezterm cli send-text --pane-id N`, the text on its input. The text is made safe \
+         first: no escape sequence and no control character but tab and line feed reaches the \
+         pane. With `submit = true` a carriage return follows as `wezterm cli send-text \
+         --no-paste --pane-id N`, a call of its own. Returns a job handle; the job's result is \
+         `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a \
+         nonzero exit is not an error. Error 1002 `send.empty`; 1003 `send.too_long` (data: \
+         `bytes`, `limit`); 1004 `send.no_target` without a `[send.wezterm]` table with a usable \
+         `pane_id`, 1004 `user.program_missing` when `wezterm` is not on PATH; 1005 \
+         `user.timeout` when the send takes over 10 s.",
     )
 }
 
@@ -223,11 +294,29 @@ fn send(
         .cloned()
         .ok_or_else(|| no_target(name, tool))?;
     let body = checked(name, text)?;
+    let socket = ctx.state_mut().targets.socket(tool).map(str::to_owned);
+    if tool == Tool::Kitty && socket.is_none() && !listen_on_is_set(ctx.registry_mut()) {
+        return Err(Error::unavailable(
+            "send.kitty_no_socket",
+            format!(
+                "`{name}`: kitty is reached over a socket only; write `to` in `[send.kitty]` \
+                 or set `KITTY_LISTEN_ON` where codeless runs (`kitten` would otherwise talk to \
+                 this terminal)"
+            ),
+        ));
+    }
     run_calls(
         ctx.registry_mut(),
-        calls(tool, &target, &body, &buffer_name()),
+        calls_to(tool, &target, &body, &buffer_name(), socket.as_deref()),
         name,
     )
+}
+
+/// Whether `KITTY_LISTEN_ON` names a socket, for `kitten` to read.
+fn listen_on_is_set(registry: &Registry) -> bool {
+    registry
+        .state::<SendEnv>()
+        .is_some_and(|env| env.get("KITTY_LISTEN_ON").is_some())
 }
 
 const SEND: &str = "user.send";

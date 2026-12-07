@@ -538,3 +538,32 @@ fn an_escape_in_a_template_arrives_as_caret_bracket_and_dry_says_the_same() {
     let seen = scratch.seen_n(1);
     assert_eq!(seen[0].argv.last().unwrap(), "a^[[201~b");
 }
+
+// ext 3, send-adapters-kitty-wezterm: the other two targets.
+
+#[test]
+fn target_kitty_and_target_wezterm_reach_their_own_stubs() {
+    let scratch = Scratch::new();
+    scratch.stub("kitten", "");
+    scratch.stub("wezterm", "");
+    scratch.config(
+        "[send.kitty]\nmatch = \"id:7\"\nto = \"unix:/tmp/kitty\"\n[send.wezterm]\npane_id = 7\n",
+    );
+    let _server = Server::start(&scratch);
+    let (selection, line) = select(&scratch);
+    let result = scratch.call(&["user.send", "target=kitty", "template=explain"]);
+    assert_eq!(result["target"], "kitty", "{result}");
+    let seen = scratch.seen_n(1);
+    assert_eq!(seen[0].argv[..2], argv(&["kitten", "@"]), "{seen:?}");
+    assert_eq!(seen[0].input, rendered("explain", &selection, line));
+
+    scratch.clear_seen();
+    scratch.call(&["user.send", "target=wezterm", "template=explain"]);
+    let seen = scratch.seen_n(1);
+    assert_eq!(
+        seen[0].argv,
+        argv(&["wezterm", "cli", "send-text", "--pane-id", "7"]),
+        "{seen:?}"
+    );
+    assert_eq!(seen[0].input, rendered("explain", &selection, line));
+}

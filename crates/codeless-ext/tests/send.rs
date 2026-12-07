@@ -1,8 +1,9 @@
 //! Sending to a terminal, the pure part: the body as it may leave
-//! codeless (`Body`), the calls of zellij and tmux, and the
-//! `[send.<tool>]` tables (ext 3, send-adapters).
+//! codeless (`Body`), the calls of zellij, tmux, kitty and wezterm,
+//! and the `[send.<tool>]` tables (ext 3, send-adapters and
+//! send-adapters-kitty-wezterm).
 
-use codeless_ext::send::{Body, Call, Input, MAX_BYTES, Target, Targets, Tool, calls};
+use codeless_ext::send::{Body, Call, Input, MAX_BYTES, Target, Targets, Tool, calls, calls_to};
 use proptest::prelude::*;
 
 /// The nine bidi embedding, override and isolate characters.
@@ -103,18 +104,21 @@ fn tmux_pane() -> impl Strategy<Value = String> {
     "[%@$A-Za-z0-9_][A-Za-z0-9_.:%@$]{0,12}"
 }
 
-/// Checks the shape of `calls` and returns how often the body went out.
+/// Checks the shape of `calls`: the body went out once, every flag in
+/// `flags` is followed by its one value, and every other word is one of
+/// `fixed`.
 fn check_calls(
     tool: Tool,
     calls: &[Call],
     body: &Body,
-    target: &str,
-    flag: &str,
+    flags: &[(&str, &str)],
     fixed: &[&str],
 ) -> Result<(), TestCaseError> {
     let program = match tool {
         Tool::Zellij => "zellij",
         Tool::Tmux => "tmux",
+        Tool::Kitty => "kitten",
+        Tool::Wezterm => "wezterm",
     };
     let mut bodies = 0;
     prop_assert!(!calls.is_empty(), "no calls");
@@ -128,9 +132,9 @@ fn check_calls(
                 prop_assert_eq!(call.argv[i + 1].as_str(), body.as_str());
                 bodies += 1;
                 i += 2;
-            } else if word == flag {
+            } else if let Some((flag, value)) = flags.iter().find(|(flag, _)| *flag == word) {
                 prop_assert!(i + 1 < call.argv.len(), "{} without a value", flag);
-                prop_assert_eq!(call.argv[i + 1].as_str(), target);
+                prop_assert_eq!(call.argv[i + 1].as_str(), *value);
                 i += 2;
             } else {
                 prop_assert!(
@@ -158,6 +162,22 @@ fn check_calls(
     Ok(())
 }
 
+fn kitty_match() -> impl Strategy<Value = String> {
+    prop_oneof![
+        "id:[0-9]{1,6}",
+        "(title|cwd|env):[A-Za-z0-9 ._:=/]{1,16}",
+        "[A-Za-z0-9][A-Za-z0-9 ._:=/]{0,16}",
+    ]
+}
+
+fn kitty_socket() -> impl Strategy<Value = Option<String>> {
+    prop::option::of(prop_oneof![
+        "unix:/tmp/[a-z0-9]{1,8}",
+        "tcp:localhost:[0-9]{4}",
+        "unix:@[a-z]{1,8}"
+    ])
+}
+
 proptest! {
     #[test]
     fn zellij_calls_carry_the_body_once_after_a_double_dash_and_the_pane_after_its_flag(
@@ -175,8 +195,7 @@ proptest! {
             Tool::Zellij,
             &calls,
             &body,
-            &pane,
-            "--pane-id",
+            &[("--pane-id", &pane)],
             &["action", "paste", "write", "13"],
         )?;
     }
@@ -197,12 +216,61 @@ proptest! {
             Tool::Tmux,
             &calls,
             &body,
-            &pane,
-            "-t",
+            &[("-t", &pane)],
             &[
                 "load-buffer", "paste-buffer", "delete-buffer", "send-keys", "-b", BUFFER, "-",
                 "-p", "-d", "Enter",
             ],
+        )?;
+    }
+}
+
+proptest! {
+    #[test]
+    fn kitty_calls_carry_the_body_once_as_an_input_the_match_and_the_socket_after_their_flags(
+        text in any_text().prop_filter("not empty", |t| !t.is_empty()),
+        pattern in kitty_match(),
+        socket in kitty_socket(),
+        submit in any::<bool>(),
+    ) {
+        let to = socket.as_ref().map(|to| format!("to = \"{to}\"\n")).unwrap_or_default();
+        let target = target_of(
+            Tool::Kitty,
+            &format!("[send.kitty]\nmatch = \"{pattern}\"\n{to}submit = {submit}\n"),
+        );
+        let body = Body::new(&text);
+        let calls = calls_to(Tool::Kitty, &target, &body, BUFFER, socket.as_deref());
+        let mut flags = vec![("--match", pattern.as_str())];
+        if let Some(to) = &socket {
+            flags.push(("--to", to.as_str()));
+        }
+        check_calls(
+            Tool::Kitty,
+            &calls,
+            &body,
+            &flags,
+            &["@", "send-text", "--bracketed-paste", "enable", "--stdin"],
+        )?;
+    }
+
+    #[test]
+    fn wezterm_calls_carry_the_body_once_as_an_input_and_the_pane_after_its_flag(
+        text in any_text().prop_filter("not empty", |t| !t.is_empty()),
+        pane in "(0|[1-9][0-9]{0,5})",
+        submit in any::<bool>(),
+    ) {
+        let target = target_of(
+            Tool::Wezterm,
+            &format!("[send.wezterm]\npane_id = {pane}\nsubmit = {submit}\n"),
+        );
+        let body = Body::new(&text);
+        let calls = calls(Tool::Wezterm, &target, &body, BUFFER);
+        check_calls(
+            Tool::Wezterm,
+            &calls,
+            &body,
+            &[("--pane-id", &pane)],
+            &["cli", "send-text", "--no-paste"],
         )?;
     }
 }
@@ -399,4 +467,159 @@ fn the_templates_table_is_skipped_without_an_issue() {
     ]);
     assert_eq!(issues, [vec![]]);
     assert_eq!(targets.get(Tool::Zellij), None);
+}
+
+// kitty and wezterm (ext 3, send-adapters-kitty-wezterm).
+
+#[test]
+fn kitty_is_one_send_text_with_the_body_on_its_input_marked_as_a_paste() {
+    let body = Body::new("a\u{1b}b");
+    let target = target("id:7", false);
+    assert_eq!(
+        calls_to(Tool::Kitty, &target, &body, BUFFER, Some("unix:/tmp/kitty")),
+        [Call {
+            argv: words(&[
+                "kitten",
+                "@",
+                "--to",
+                "unix:/tmp/kitty",
+                "send-text",
+                "--match",
+                "id:7",
+                "--bracketed-paste",
+                "enable",
+                "--stdin"
+            ]),
+            input: Input::Body(body.clone()),
+            cleanup: false,
+        }]
+    );
+    assert_eq!(body.as_str(), "a^[b");
+    assert_eq!(
+        calls_to(Tool::Kitty, &target, &body, BUFFER, None)[0].argv,
+        words(&[
+            "kitten",
+            "@",
+            "send-text",
+            "--match",
+            "id:7",
+            "--bracketed-paste",
+            "enable",
+            "--stdin"
+        ])
+    );
+}
+
+#[test]
+fn kitty_with_submit_sends_a_carriage_return_as_a_call_of_its_own() {
+    let body = Body::new("x");
+    let calls = calls_to(
+        Tool::Kitty,
+        &target("id:7", true),
+        &body,
+        BUFFER,
+        Some("unix:/tmp/kitty"),
+    );
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert_eq!(
+        calls[1],
+        Call {
+            argv: words(&[
+                "kitten",
+                "@",
+                "--to",
+                "unix:/tmp/kitty",
+                "send-text",
+                "--match",
+                "id:7",
+                "--stdin"
+            ]),
+            input: Input::Return,
+            cleanup: false,
+        }
+    );
+}
+
+#[test]
+fn wezterm_is_one_paste_with_the_body_on_its_input() {
+    let body = Body::new("line one\nline two");
+    assert_eq!(
+        calls(Tool::Wezterm, &target("7", false), &body, BUFFER),
+        [Call {
+            argv: words(&["wezterm", "cli", "send-text", "--pane-id", "7"]),
+            input: Input::Body(body.clone()),
+            cleanup: false,
+        }]
+    );
+}
+
+#[test]
+fn wezterm_with_submit_sends_a_carriage_return_without_paste_as_a_call_of_its_own() {
+    let body = Body::new("x");
+    let calls = calls(Tool::Wezterm, &target("7", true), &body, BUFFER);
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert_eq!(
+        calls[1],
+        Call {
+            argv: words(&[
+                "wezterm",
+                "cli",
+                "send-text",
+                "--no-paste",
+                "--pane-id",
+                "7"
+            ]),
+            input: Input::Return,
+            cleanup: false,
+        }
+    );
+}
+
+#[test]
+fn the_kitty_and_wezterm_tables_give_their_targets_and_kitty_its_socket() {
+    let (targets, issues) = applied(&[
+        "[send.kitty]\nmatch = \"id:7\"\nto = \"unix:/tmp/kitty\"\nsubmit = true\n\n\
+         [send.wezterm]\npane_id = 7\n",
+    ]);
+    assert_eq!(issues, [vec![]]);
+    assert_eq!(targets.get(Tool::Kitty), Some(&target("id:7", true)));
+    assert_eq!(targets.socket(Tool::Kitty), Some("unix:/tmp/kitty"));
+    assert_eq!(targets.get(Tool::Wezterm), Some(&target("7", false)));
+    assert_eq!(targets.socket(Tool::Wezterm), None);
+    assert_eq!(Tool::named("kitty"), Some(Tool::Kitty));
+    assert_eq!(Tool::named("wezterm"), Some(Tool::Wezterm));
+}
+
+#[test]
+fn a_kitty_table_without_to_has_no_socket_and_a_later_file_replaces_it_whole() {
+    let (targets, _) = applied(&["[send.kitty]\nmatch = \"id:7\"\n"]);
+    assert_eq!(targets.socket(Tool::Kitty), None);
+    let (targets, _) = applied(&[
+        "[send.kitty]\nmatch = \"id:7\"\nto = \"unix:/tmp/a\"\n",
+        "[send.kitty]\nmatch = \"id:8\"\n",
+    ]);
+    assert_eq!(targets.get(Tool::Kitty), Some(&target("id:8", false)));
+    assert_eq!(targets.socket(Tool::Kitty), None);
+}
+
+#[test]
+fn a_wezterm_pane_id_that_is_not_a_number_is_an_issue_and_leaves_no_target() {
+    for value in ["\"abc\"", "\"-1\"", "-1", "1.5", "true", "\"\"", "\"7 8\""] {
+        let targets = one_issue_on(&format!("[send.wezterm]\npane_id = {value}\n"), 2);
+        assert_eq!(targets.get(Tool::Wezterm), None, "{value}");
+    }
+}
+
+#[test]
+fn a_kitty_match_or_to_that_starts_with_a_dash_is_an_issue() {
+    let targets = one_issue_on("[send.kitty]\nmatch = \"-x\"\n", 2);
+    assert_eq!(targets.get(Tool::Kitty), None);
+    let targets = one_issue_on("[send.kitty]\nmatch = \"id:7\"\nto = \"--password\"\n", 3);
+    assert_eq!(targets.get(Tool::Kitty), None);
+}
+
+#[test]
+fn a_kitty_key_the_table_does_not_have_is_an_issue_on_its_line() {
+    one_issue_on("[send.kitty]\nmatch = \"id:7\"\npane = \"1\"\n", 3);
+    one_issue_on("[send.wezterm]\npane_id = 1\nto = \"unix:/x\"\n", 3);
 }
