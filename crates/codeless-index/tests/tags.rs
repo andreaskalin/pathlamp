@@ -137,7 +137,7 @@ fn a_pattern_that_matches_no_line_is_no_entry() {
     let scratch = project(SORTED, &sorted_all());
     assert!(scratch.open().lookup("gone").is_empty());
     scratch.write("src/main.rs", "nothing of it\n");
-    assert!(scratch.open().lookup("dispatch").is_empty());
+    assert!(scratch.open().lookup("display").is_empty());
 }
 
 #[test]

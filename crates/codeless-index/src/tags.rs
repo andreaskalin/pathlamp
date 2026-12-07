@@ -1,24 +1,341 @@
-//! A ctags `tags` file, read as a symbol source.
+//! A ctags `tags` file as a source of definitions.
+//!
+//! The extended format is read: header lines `!_TAG_...`, then one
+//! line a tag, `name<TAB>file<TAB>address;"<TAB>fields`, the address a
+//! line number or an ex pattern (`/^text$/`, with `\/` and `\\`).
+//! A file that says `!_TAG_FILE_SORTED 1` is searched by bytes with a
+//! bisection that reads one block a step, so a file of any size costs
+//! about forty reads; any other file is read once from its start, and
+//! not at all when it is larger than [`TagsFile::UNSORTED_LIMIT`].
+//! (`libreadtags` is the reference of the algorithm, not a source.)
+//!
+//! Nothing in the file is trusted: a line that is not valid text, or
+//! longer than a block, is skipped, and a pattern is looked for only
+//! in a file under the tags file's own directory, with every link and
+//! `..` followed. The caller still finds the name on the line before
+//! it is a candidate (`Provider`).
 
-use std::io;
-use std::path::Path;
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+use codeless_model::{SymbolKind, SymbolRole};
 
 use crate::{Hint, Stamp};
 
+/// The longest line that is read; a longer one is skipped.
+const BLOCK: usize = 64 << 10;
+/// The most entries of one name a lookup gives.
+const MOST_OF_A_NAME: usize = 200;
+/// The most entries one query looks at before it gives up.
+const MOST_LOOKED_AT: usize = 1000;
+/// The largest source file that is read to match a pattern.
+const LARGEST_SOURCE: u64 = 2 << 20;
+/// The most header lines read.
+const MOST_HEADERS: usize = 200;
+const HEADER: &[u8] = b"!_TAG_";
+
 /// An extended-format `tags` file.
 pub struct TagsFile {
+    path: PathBuf,
     stamp: Stamp,
+    sorted: bool,
+    program: Option<String>,
+    /// Where the first line after the header starts.
+    data: u64,
+}
+
+/// What a line read gave.
+enum Line {
+    /// The line, without its newline, is in the buffer.
+    Text,
+    /// The line is longer than a block and was skipped.
+    Long,
+}
+
+/// Lines of a file, one block at a time, from any offset.
+struct Lines {
+    file: File,
+    buf: Vec<u8>,
+    start: usize,
+    end: usize,
+    /// The file offset of `buf[start]`.
+    offset: u64,
+}
+
+impl Lines {
+    fn new(file: File) -> Lines {
+        Lines {
+            file,
+            buf: vec![0; BLOCK],
+            start: 0,
+            end: 0,
+            offset: 0,
+        }
+    }
+
+    fn seek(&mut self, offset: u64) -> io::Result<()> {
+        self.file.seek(SeekFrom::Start(offset))?;
+        self.start = 0;
+        self.end = 0;
+        self.offset = offset;
+        Ok(())
+    }
+
+    /// The next line into `out`; `None` at the end of the file.
+    fn next(&mut self, out: &mut Vec<u8>) -> io::Result<Option<Line>> {
+        out.clear();
+        let mut long = false;
+        let mut any = false;
+        loop {
+            if self.start == self.end {
+                let read = match self.file.read(&mut self.buf) {
+                    Ok(read) => read,
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(e),
+                };
+                if read == 0 {
+                    return Ok(any.then_some(if long { Line::Long } else { Line::Text }));
+                }
+                self.start = 0;
+                self.end = read;
+            }
+            any = true;
+            let chunk = &self.buf[self.start..self.end];
+            let newline = chunk.iter().position(|&b| b == b'\n');
+            let part = &chunk[..newline.unwrap_or(chunk.len())];
+            if !long {
+                if out.len() + part.len() > BLOCK {
+                    long = true;
+                    out.clear();
+                } else {
+                    out.extend_from_slice(part);
+                }
+            }
+            let used = newline.map_or(chunk.len(), |at| at + 1);
+            self.start += used;
+            self.offset += used as u64;
+            if newline.is_some() {
+                return Ok(Some(if long { Line::Long } else { Line::Text }));
+            }
+        }
+    }
+}
+
+/// The name of a tag line: what comes before the first tab.
+fn name_of(line: &[u8]) -> &[u8] {
+    line.split(|&b| b == b'\t').next().unwrap_or(line)
+}
+
+/// How an entry says where the definition is.
+enum Address {
+    Line(usize),
+    Pattern(Pattern),
+}
+
+/// An ex pattern, as `ctags` writes it.
+struct Pattern {
+    text: Vec<u8>,
+    from_start: bool,
+    to_end: bool,
+}
+
+impl Pattern {
+    /// The pattern between its delimiters, `raw`.
+    fn new(raw: &str) -> Pattern {
+        let from_start = raw.starts_with('^');
+        let body = raw.strip_prefix('^').unwrap_or(raw);
+        let to_end = body.ends_with('$') && !body.ends_with("\\$");
+        let body = if to_end {
+            &body[..body.len() - 1]
+        } else {
+            body
+        };
+        let mut text = Vec::with_capacity(body.len());
+        let mut chars = body.chars();
+        while let Some(c) = chars.next() {
+            if c == '\\' {
+                match chars.next() {
+                    Some(next @ ('\\' | '/' | '?' | '$')) => {
+                        let mut buf = [0; 4];
+                        text.extend_from_slice(next.encode_utf8(&mut buf).as_bytes());
+                    }
+                    Some(next) => {
+                        text.push(b'\\');
+                        let mut buf = [0; 4];
+                        text.extend_from_slice(next.encode_utf8(&mut buf).as_bytes());
+                    }
+                    None => text.push(b'\\'),
+                }
+            } else {
+                let mut buf = [0; 4];
+                text.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+            }
+        }
+        Pattern {
+            text,
+            from_start,
+            to_end,
+        }
+    }
+
+    fn matches(&self, line: &[u8]) -> bool {
+        match (self.from_start, self.to_end) {
+            (true, true) => line == self.text,
+            (true, false) => line.starts_with(&self.text),
+            (false, true) => line.ends_with(&self.text),
+            (false, false) => {
+                self.text.is_empty()
+                    || line
+                        .windows(self.text.len())
+                        .any(|window| window == self.text)
+            }
+        }
+    }
+}
+
+/// One tag line, parsed.
+struct Entry {
+    name: String,
+    file: String,
+    address: Address,
+    /// From a `line:` field.
+    line: Option<usize>,
+    kind: SymbolKind,
+}
+
+impl Entry {
+    fn parse(line: &[u8]) -> Option<Entry> {
+        let line = std::str::from_utf8(line).ok()?;
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let mut parts = line.splitn(3, '\t');
+        let name = parts.next().filter(|name| !name.is_empty())?;
+        let file = parts.next().filter(|file| !file.is_empty())?;
+        let rest = parts.next()?;
+        let (address, after) = parse_address(rest)?;
+        let mut line = None;
+        let mut long = None;
+        let mut letter = None;
+        let fields = after.strip_prefix(";\"").unwrap_or(after);
+        for field in fields.split('\t').filter(|field| !field.is_empty()) {
+            match field.split_once(':') {
+                Some(("kind", value)) => long = Some(kind_named(value)),
+                Some(("line", value)) => line = value.parse().ok().filter(|&n| n > 0),
+                Some(_) => {}
+                None if field.chars().count() == 1 => letter = Some(kind_letter(field)),
+                None => {}
+            }
+        }
+        Some(Entry {
+            name: name.to_owned(),
+            file: file.to_owned(),
+            address,
+            line,
+            kind: long.or(letter).unwrap_or(SymbolKind::Variable),
+        })
+    }
+}
+
+/// The address at the start of `rest` and what follows it.
+fn parse_address(rest: &str) -> Option<(Address, &str)> {
+    let first = rest.chars().next()?;
+    if first.is_ascii_digit() {
+        let end = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let number: usize = rest[..end].parse().ok().filter(|&n| n > 0)?;
+        return Some((Address::Line(number), &rest[end..]));
+    }
+    if first != '/' && first != '?' {
+        return None;
+    }
+    let mut escaped = false;
+    for (at, c) in rest.char_indices().skip(1) {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == first {
+            let pattern = Pattern::new(&rest[1..at]);
+            return Some((Address::Pattern(pattern), &rest[at + 1..]));
+        }
+    }
+    None
+}
+
+/// What a kind named in full is, as the vocabulary has it.
+fn kind_named(name: &str) -> SymbolKind {
+    match name {
+        "function" | "func" | "procedure" | "subroutine" => SymbolKind::Function,
+        "method" => SymbolKind::Method,
+        "class" | "struct" | "union" | "enum" | "object" => SymbolKind::Class,
+        "interface" | "trait" | "protocol" => SymbolKind::Interface,
+        "type" | "typedef" | "alias" => SymbolKind::Type,
+        "macro" | "define" => SymbolKind::Macro,
+        "constant" | "const" | "enumerator" => SymbolKind::Constant,
+        "module" | "namespace" | "package" => SymbolKind::Module,
+        _ => SymbolKind::Variable,
+    }
+}
+
+/// What a kind of one letter is; anything else is a variable.
+fn kind_letter(letter: &str) -> SymbolKind {
+    match letter {
+        "f" => SymbolKind::Function,
+        "m" => SymbolKind::Method,
+        "c" | "s" | "g" | "u" => SymbolKind::Class,
+        "i" => SymbolKind::Interface,
+        "t" => SymbolKind::Type,
+        "d" => SymbolKind::Macro,
+        "e" | "C" => SymbolKind::Constant,
+        "n" | "p" | "M" => SymbolKind::Module,
+        _ => SymbolKind::Variable,
+    }
 }
 
 impl TagsFile {
-    /// The largest unsorted file that is read, in bytes.
+    /// The largest file that is read whole, in bytes: the limit for a
+    /// file that is not sorted, which is read from its start to its end
+    /// on every query.
     pub const UNSORTED_LIMIT: u64 = 8 << 20;
 
     /// Reads the header of the file at `path`.
     pub fn open(path: &Path) -> io::Result<TagsFile> {
-        let _ = path;
+        let file = File::open(path)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "not a regular file",
+            ));
+        }
+        let mut lines = Lines::new(file);
+        let mut line = Vec::new();
+        let mut sorted = false;
+        let mut program = None;
+        let mut data = 0;
+        for _ in 0..MOST_HEADERS {
+            match lines.next(&mut line)? {
+                Some(Line::Text) if line.starts_with(HEADER) => {
+                    data = lines.offset;
+                    let text = String::from_utf8_lossy(&line);
+                    let mut fields = text.split('\t');
+                    match (fields.next(), fields.next()) {
+                        (Some("!_TAG_FILE_SORTED"), Some(value)) => sorted = value == "1",
+                        (Some("!_TAG_PROGRAM_NAME"), Some(value)) => program = Some(value.into()),
+                        _ => {}
+                    }
+                }
+                _ => break,
+            }
+        }
         Ok(TagsFile {
-            stamp: Stamp { mtime: 0, size: 0 },
+            path: path.to_owned(),
+            stamp: Stamp::of(&metadata),
+            sorted,
+            program,
+            data,
         })
     }
 
@@ -27,31 +344,181 @@ impl TagsFile {
         self.stamp
     }
 
-    /// Whether the file is read by binary search.
+    /// Whether the file is read by bisection: it says it is sorted by
+    /// bytes. No header, and a case-folded sort, are not.
     pub fn sorted(&self) -> bool {
-        false
+        self.sorted
     }
 
     /// Whether a query can be answered: false for a file that has to
-    /// be read whole and is too large for that.
+    /// be read whole and is larger than [`UNSORTED_LIMIT`].
+    ///
+    /// [`UNSORTED_LIMIT`]: TagsFile::UNSORTED_LIMIT
     pub fn searchable(&self) -> bool {
-        false
+        self.sorted || self.stamp.size <= TagsFile::UNSORTED_LIMIT
     }
 
-    /// The `!_TAG_PROGRAM_NAME` of the header, if any.
+    /// The `!_TAG_PROGRAM_NAME` of the header, if it has one.
     pub fn program(&self) -> Option<&str> {
-        None
+        self.program.as_deref()
     }
 
-    /// The entries named exactly `name`.
+    /// The definitions named exactly `name`. Nothing when the file
+    /// cannot be read.
     pub fn lookup(&self, name: &str) -> Vec<Hint> {
-        let _ = name;
-        Vec::new()
+        if name.is_empty() {
+            return Vec::new();
+        }
+        self.find(name, true, MOST_OF_A_NAME).unwrap_or_default()
     }
 
-    /// The entries whose name starts with `text`, `limit` at most.
+    /// The definitions whose name starts with `text`, `limit` at most.
     pub fn prefix(&self, text: &str, limit: usize) -> Vec<Hint> {
-        let _ = (text, limit);
-        Vec::new()
+        self.find(text, false, limit).unwrap_or_default()
     }
+
+    fn find(&self, target: &str, exact: bool, limit: usize) -> io::Result<Vec<Hint>> {
+        if limit == 0 || !self.searchable() {
+            return Ok(Vec::new());
+        }
+        let target = target.as_bytes();
+        let matches = |name: &[u8]| {
+            if exact {
+                name == target
+            } else {
+                name.starts_with(target)
+            }
+        };
+        let mut lines = Lines::new(File::open(&self.path)?);
+        let mut entries = Vec::new();
+        let mut line = Vec::new();
+        if self.sorted {
+            let from = self.first_at_or_after(&mut lines, target)?;
+            lines.seek(from)?;
+            while entries.len() < MOST_LOOKED_AT {
+                match lines.next(&mut line)? {
+                    None => break,
+                    Some(Line::Long) => {}
+                    Some(Line::Text) => {
+                        if !matches(name_of(&line)) {
+                            break;
+                        }
+                        entries.extend(Entry::parse(&line));
+                    }
+                }
+            }
+        } else {
+            while let Some(read) = lines.next(&mut line)? {
+                if matches!(read, Line::Text)
+                    && !line.starts_with(HEADER)
+                    && matches(name_of(&line))
+                {
+                    entries.extend(Entry::parse(&line));
+                    if entries.len() >= MOST_LOOKED_AT {
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(self.hints(entries, limit))
+    }
+
+    /// The offset of the first line whose name is not before `target`,
+    /// by bisection over the sorted data.
+    fn first_at_or_after(&self, lines: &mut Lines, target: &[u8]) -> io::Result<u64> {
+        let mut low = self.data;
+        let mut high = self.stamp.size;
+        let mut line = Vec::new();
+        // The line at `at`, and where it ends; a line too long or at
+        // the end counts as before the target.
+        let mut before = |lines: &mut Lines, at: u64| -> io::Result<(bool, u64)> {
+            lines.seek(at)?;
+            let read = lines.next(&mut line)?;
+            let is_before = match read {
+                Some(Line::Text) => name_of(&line) < target,
+                _ => true,
+            };
+            Ok((is_before, lines.offset))
+        };
+        while low < high {
+            let mid = low + (high - low) / 2;
+            lines.seek(mid)?;
+            lines.next(&mut Vec::new())?;
+            let next = lines.offset;
+            if next >= high {
+                let (is_before, end) = before(lines, low)?;
+                if is_before {
+                    low = end;
+                } else {
+                    high = low;
+                }
+            } else {
+                let (is_before, end) = before(lines, next)?;
+                if is_before {
+                    low = end;
+                } else {
+                    high = next;
+                }
+            }
+        }
+        Ok(low)
+    }
+
+    /// The hints of `entries`, `limit` at most: those with a line, and
+    /// those whose pattern matches a line of a file under the tags
+    /// file's directory.
+    fn hints(&self, entries: Vec<Entry>, limit: usize) -> Vec<Hint> {
+        let dir = self.path.parent().unwrap_or(Path::new(""));
+        let root = std::fs::canonicalize(if dir.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            dir
+        })
+        .ok();
+        let mut sources: HashMap<String, Option<Vec<u8>>> = HashMap::new();
+        let mut hints = Vec::new();
+        for entry in entries {
+            if hints.len() >= limit {
+                break;
+            }
+            let line = match (&entry.address, entry.line) {
+                (_, Some(line)) => Some(line),
+                (Address::Line(line), None) => Some(*line),
+                (Address::Pattern(pattern), None) => root.as_deref().and_then(|root| {
+                    let text = sources
+                        .entry(entry.file.clone())
+                        .or_insert_with(|| read_under(root, dir, &entry.file))
+                        .as_deref()?;
+                    text.split(|&b| b == b'\n')
+                        .position(|line| pattern.matches(line.strip_suffix(b"\r").unwrap_or(line)))
+                        .map(|at| at + 1)
+                }),
+            };
+            if let Some(line) = line {
+                hints.push(Hint {
+                    path: entry.file,
+                    line,
+                    col: None,
+                    name: entry.name,
+                    kind: entry.kind,
+                    role: SymbolRole::Definition,
+                });
+            }
+        }
+        hints
+    }
+}
+
+/// The text of `file`, named relative to `dir`, when it is a regular
+/// file of at most [`LARGEST_SOURCE`] bytes under the canonical `root`.
+fn read_under(root: &Path, dir: &Path, file: &str) -> Option<Vec<u8>> {
+    let path = std::fs::canonicalize(dir.join(file)).ok()?;
+    if !path.starts_with(root) {
+        return None;
+    }
+    let metadata = path.metadata().ok()?;
+    if !metadata.is_file() || metadata.len() > LARGEST_SOURCE {
+        return None;
+    }
+    std::fs::read(path).ok()
 }

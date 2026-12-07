@@ -10,6 +10,8 @@
 //!   file per root, safe to delete at any time.
 //! * A [`Provider`] is a source of symbols beside the files, such as an
 //!   external index, ranked by [`Tier`]; [`merge`] joins the answers.
+//!   A [`TagsFile`] reads a ctags `tags` file, which a provider answers
+//!   from.
 //!
 //! The crate reads no environment: the cache directory is an argument.
 //! Walking the tree and reading its files is the caller's.
