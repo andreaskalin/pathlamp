@@ -376,6 +376,9 @@ pub struct KeyFeed {
 /// Feeds one key to the session's keys state, as `keys.feed` does for
 /// each of its keys, and runs what it resolves to through `registry`.
 pub(crate) fn feed_key(registry: &mut Registry, key: Key) -> KeyFeed {
+    if let Some(follow) = registry.state_mut::<super::follow::Follow>() {
+        follow.key();
+    }
     let fed = resolve(keys_state(registry), key);
     let counted = counted_commands(registry, &fed.resolutions);
     let mut dispatch = |method: &str, params| registry.dispatch(method, params);
@@ -747,6 +750,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |ctx: &mut CommandContext<'_, KeysState>, p: FeedParams| {
             let keys = sequence(&p.keys)?;
+            if !keys.is_empty()
+                && let Some(follow) = ctx.other_state::<super::follow::Follow>()
+            {
+                follow.key();
+            }
             let mut dispatched = Vec::new();
             for key in keys {
                 for resolution in resolve(ctx.state_mut(), key).resolutions {
