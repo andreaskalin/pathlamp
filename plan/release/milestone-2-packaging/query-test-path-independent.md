@@ -1,0 +1,57 @@
+# The late-reply test does not depend on the checkout's path
+
+As a maintainer
+I want `a_reply_after_the_deadline_is_discarded_and_never_a_key` to pass
+from a checkout under any path
+so that a worktree named after a feature does not fail the suite.
+
+## Refinement
+
+* **Found 2026-12-07** by send-adapters-kitty-wezterm, whose worktree
+  is `.../send-adapters-kw` on the branch of that name, run from a
+  checkout whose path contained "kitty": the test
+  `a_reply_after_the_deadline_is_discarded_and_never_a_key`
+  (`crates/codeless/tests/query.rs`, ~line 253) failed.
+* **Cause (read 2026-12-07).** After the late replies and one `j`, the
+  test asserts that the last row of the screen does not contain
+  `"kitty"`. The last row is the status line, which shows the path of
+  the file being viewed. The file is `prompt.md` under the checkout
+  (`file()`, built from `CARGO_MANIFEST_DIR`), so a path with "kitty"
+  in it puts the word in the row.
+* **What the check means.** The late replies are `VERSION`
+  (`ESC P > | kitty(0.35.2) ESC \`), `DA1` and `DA2`. A reply read
+  after the deadline must be dropped, not turned into keys or text. The
+  `"kitty"` check was to catch the text of the version reply (`kitty(
+  0.35.2)`) showing up on screen, as if typed. The `top == 6` check
+  beside it already catches replies read as keys (`k`, `i`, `t`,
+  digits).
+* **Fix:** assert on something that cannot come from the path: the
+  version number that only the reply holds, `0.35.2`, which is also a
+  fragment of the reply that would show if typed. Better, derive the
+  marker from the `VERSION` constant so the two cannot drift, and say in
+  a comment what the row is checked for. As an alternative, view a file
+  under a fixed scratch name in a temporary directory, so that the path
+  is known; the marker is simpler and keeps `file()` as it is.
+* **Split roles:** none. It changes one assertion of a test.
+  **Points:** 1. **Model:** haiku (mechanical), sonnet if it also
+  derives the marker from the constant.
+
+## Acceptance criteria
+
+- [ ] The test passes from a checkout whose path contains "kitty" (for
+      example a worktree or a copy named `kitty-check`; `CARGO_MANIFEST_DIR`
+      then holds it), and from the usual path.
+- [ ] The assertion looks for text that the reply holds and the path
+      cannot, and its message shows the screen.
+- [ ] It still fails if the late reply were turned into text. Shown
+      once, by hand: in a scratch copy, make the reader type the
+      version reply's text after the deadline (or feed the same text
+      as keys with `send_keys` before the `j`), see the test red on
+      this assertion, and revert. Say in "As built" what was done.
+- [ ] No other test or file changes; `cargo xtask ci` passes.
+
+## Execution notes
+
+* **Files:** `crates/codeless/tests/query.rs` (the test only).
+* **Crates:** `codeless`.
+* **Depends on:** nothing.
