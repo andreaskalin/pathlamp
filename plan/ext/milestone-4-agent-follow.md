@@ -40,5 +40,6 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Change feed](milestone-4-agent-follow/change-feed.md) — 6 pts (4 before 2026-11-15)
 * [x] [Follow mode](milestone-4-agent-follow/follow-mode.md) — 5 pts (4 before 2026-12-07, question 8 yes)
 * [x] [Recipe: an agent hook that drives codeless](milestone-4-agent-follow/agent-hook-recipe.md) — 2 pts
+* [ ] [ext 4's surviving mutants](milestone-4-agent-follow/ext-4-mutants.md) — 3 pts (milestone-end mutants, 2026-12-07)
 
-Total: 19 pts (17 before tree-watch-overflow; 13 before 2026-11-15)
+Total: 22 pts (19 before ext-4-mutants; 17 before tree-watch-overflow; 13 before 2026-11-15)

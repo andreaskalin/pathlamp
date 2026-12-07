@@ -298,3 +298,33 @@ Each story carries its own section. What applies to the milestone:
 * **Points:** 13, unchanged in total: change-feed 5 → tree-watcher 3
   + change-feed 4, follow-mode 5 → 4, agent-hook-recipe 3 → 2.
   Models: sonnet for all four.
+
+## Mutants, 2026-12-07
+
+Run on `main` at 4de9552b (in the `verify-main` worktree), `-j 2`, an
+empty `XDG_CONFIG_HOME`. The milestone's code is the lines still in
+`main` that came from the five stories' own commits (the commits of
+each story branch, `git blame` at HEAD), as for git 1. codeless-core
+ran with `--features tree-sitter` and with one test skipped,
+`fs_root.rs`'s `without_a_path_or_document_the_root_is_that_of_the_working_directory`:
+cargo-mutants copies the tree without `.git`, so that test cannot pass
+in the copy. No other baseline test failed.
+
+| crate | found | caught | missed | unviable |
+|---|---|---|---|---|
+| codeless-fs | 64 | 52 | 6 | 6 |
+| codeless-nav | 7 | 7 | 0 | 0 |
+| codeless-tui | 7 | 6 | 1 | 0 |
+| codeless-core | 80 | 47 | 15 | 18 |
+| codeless-config, xtask | 0 | | | |
+
+The 22 survivors: `tree_watch.rs` (the `unwatched` reason, `Drop`
+stopping the thread, `unwatch`, the `&&` in `Tree::scan`, `forget`,
+`is_file`), core's `commands/changes.rs` (`TreeWatcher::unwatched`
+passed on; the reload hold in `note_reload`; `arm_timer`; the revision
+in `list`; the held-change order in `drain`; `decide`'s hold boundary),
+`drain_changes` and `Session::settle` (when the watch is synced), and
+the tui's `pause_following`. They say that the feed's timing (the
+hold, the timer) and the watcher's clean-up and its "not watched"
+message are checked by what happens, not at their boundaries. Story
+ext-4-mutants adds their tests; the milestone is ticked after it.
