@@ -1,0 +1,144 @@
+//! The provider `codegraph`: a `.codegraph/` directory in the project
+//! root and a `codegraph` program on `PATH` (P82). It answers the
+//! definitions of an identifier by running `codegraph query NAME --json
+//! --path ROOT --limit 200`, and only that: the program is never given a
+//! name that is not an identifier, never looked for anywhere but the
+//! absolute directories of `PATH`, never run with the session's
+//! environment, and never left running past its time. The index is
+//! codegraph's own: codeless opens nothing in `.codegraph/`, writes
+//! nothing there and starts no scan.
+//!
+//! A run takes longer than a frame, so the provider answers
+//! [`Answer::Later`]: in a session with a main loop it is a job, with no
+//! loop it runs in the calling thread. Whatever goes wrong (the program
+//! is gone, fails, runs too long or prints what is not a list of nodes)
+//! is no answer, with the reason for `failed`.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use codeless_ext::context::{Facts, environment};
+use codeless_index::codegraph::{parse_query, query_args};
+use codeless_index::{Answer, Hint, Provider, Query, Tier};
+use codeless_platform::spawn::{self, Input, Output, RunSpec};
+
+use super::super::user::{Waited, wait_for};
+
+/// The program's name, looked up on `PATH`.
+const PROGRAM: &str = "codegraph";
+
+/// How long one run has.
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The most output kept of the program's standard output: a longer one
+/// is no answer.
+const OUTPUT_LIMIT: usize = 1 << 20;
+
+/// The provider of the canonical `root`, if it has a `.codegraph/`
+/// directory of its own (not a link to anywhere else) and the program
+/// is found on `PATH`.
+pub(super) fn of(root: &Path) -> Option<Arc<dyn Provider>> {
+    let index = std::fs::symlink_metadata(root.join(".codegraph")).ok()?;
+    if !index.is_dir() {
+        return None;
+    }
+    let path = std::env::var_os("PATH");
+    let program = spawn::resolve(PROGRAM, None, path.as_deref())?;
+    Some(Arc::new(Codegraph {
+        root: root.to_owned(),
+        program,
+    }))
+}
+
+struct Codegraph {
+    root: PathBuf,
+    program: PathBuf,
+}
+
+impl Provider for Codegraph {
+    fn name(&self) -> &'static str {
+        "codegraph"
+    }
+
+    fn tier(&self) -> Tier {
+        Tier::External
+    }
+
+    fn answer(&self, query: &Query) -> Answer {
+        match query {
+            Query::Definitions(name) if self.args(name).is_some() => Answer::Later,
+            _ => Answer::None,
+        }
+    }
+
+    fn later(&self, query: &Query) -> Result<Vec<Hint>, String> {
+        let Query::Definitions(name) = query else {
+            return Ok(Vec::new());
+        };
+        let args = self
+            .args(name)
+            .ok_or_else(|| "the name is not an identifier".to_owned())?;
+        let mut running = spawn::run(RunSpec {
+            program: self.program.clone(),
+            args,
+            env: child_environment(),
+            stdin: Input::Closed,
+            stdout: Output::Capture,
+            stderr: Output::Capture,
+            limit: OUTPUT_LIMIT,
+            own_group: true,
+        })
+        .map_err(|error| format!("could not start: {error}"))?;
+        match wait_for(&mut running, Some(Instant::now() + TIMEOUT), || false)
+            .map_err(|error| format!("waiting for the program: {error}"))?
+        {
+            Waited::Ended => {}
+            Waited::Overdue | Waited::Cancelled => {
+                return Err(format!("timed out after {} s", TIMEOUT.as_secs()));
+            }
+        }
+        let finished = running
+            .wait()
+            .map_err(|error| format!("waiting for the program: {error}"))?;
+        match (finished.code, finished.signal) {
+            (Some(0), _) => {}
+            (Some(code), _) => return Err(format!("exited with status {code}")),
+            (None, Some(signal)) => return Err(format!("ended by signal {signal}")),
+            (None, None) => return Err("ended without a status".to_owned()),
+        }
+        if finished.stdout.truncated {
+            return Err("printed more than 1 MiB".to_owned());
+        }
+        let text = String::from_utf8(finished.stdout.bytes)
+            .map_err(|_| "the output is not UTF-8".to_owned())?;
+        let hints = parse_query(&text)?;
+        // The query is fuzzy: only the nodes of the name asked for are
+        // definitions of it.
+        Ok(hints
+            .into_iter()
+            .filter(|hint| hint.name == *name)
+            .collect())
+    }
+}
+
+impl Codegraph {
+    /// The arguments for `name`, when it is an identifier.
+    fn args(&self, name: &str) -> Option<Vec<String>> {
+        query_args(name, self.root.to_str()?)
+    }
+}
+
+/// The program's environment changes: every context variable of a user
+/// command removed, so it never sees the session's socket or position,
+/// and `DO_NOT_TRACK` set, so that reading a file here never makes it
+/// send usage data the reader did not ask for.
+fn child_environment() -> Vec<(OsString, Option<OsString>)> {
+    let mut env: Vec<(OsString, Option<OsString>)> = environment(&Facts::default())
+        .into_iter()
+        .map(|(name, value)| (OsString::from(name), value.map(OsString::from)))
+        .collect();
+    env.push((OsString::from("DO_NOT_TRACK"), Some(OsString::from("1"))));
+    env
+}

@@ -70,6 +70,74 @@ matters in a long diff.
 * **Points 2 → 3:** the outline of a diff document joins the story.
 * **Model:** sonnet.
 
+## Adjusted (2026-12-07, against the code)
+
+* **What exists now.** As on 2026-10-28, checked again:
+  `crates/codeless-tui/src/motion.rs` (`enum Target` has no `Hunk`
+  yet; `outline_target` steps through the outline the client holds,
+  `view.toc.step(line, count)`, when the target is `heading` and
+  `view.active().source`); `toc::refresh` asks `doc.outline` for every
+  document the view shows; `target=result` is the precedent for a
+  target that is an error at the ends (1002 `view.no_result`).
+  `commands/doc.rs`: `doc.outline` answers `has_no_outline` kinds with
+  no headings, a `source` document through `definitions_as_headings`,
+  anything else by parsing its text as markdown. diff-document puts
+  `Diff` in `has_no_outline`; this story replaces that with the hunks.
+* **What the 2026-10-28 section got wrong or left open.**
+  * *"`outline_target` once its `source` condition also admits a
+    diff document; `view.rs` (a `diff` flag beside `source`)".* Right,
+    and only that: `view.source` must not include `diff`, since it
+    also turns on the line-number gutter, which would number the
+    diff's own lines (diff-document's Adjusted). The flag `diff` is
+    set where `source` is (`view.rs` about line 165), and
+    `outline_target` admits `source || diff`.
+  * *`git.show`'s document is a diff of many files* (diff-document,
+    2026-12-07). One level for everything would list `@@` lines of
+    different files with nothing to tell them apart. Recommended,
+    without a contract change: in a diff of more than one file, each
+    file's `diff --git` line is a level-1 heading whose text is the
+    file's path (the new one for a rename) and its hunks are level 2;
+    in a diff of one file (every `git.diff`) the hunks are level 1, as
+    the criteria say. `target=hunk` steps over the `@@` lines only,
+    across files; `target=heading` steps over both levels, as it does
+    in markdown.
+  * *The hunk header's text reaches the terminal.* The text after the
+    second `@@` is a line of the file (git's function context), and
+    the contents pane draws each heading's text. The pane sanitises
+    what it draws (`crates/codeless-tui/src/pane_rows.rs`), so nothing
+    is new in the mechanism, but git's output now reaches the terminal
+    by a second path, which by the guide's trigger, as the 2026-10-28
+    notes applied it to changed-files, is reason to split roles. A
+    criterion is added for it.
+  * *Tests "with a diff document the test builds through
+    `codeless_git` directly".* The tui does not depend on
+    `codeless-git` (not even for tests). The tui's tests build a
+    fixture repository with `git_support::Repo` (included with
+    `#[path]`, as `crates/codeless-tui/tests/git_blame.rs` does) and
+    run `git.diff --wait`.
+  * The `slug` of a hunk heading: the `@@` line made a slug as a
+    markdown heading's is (`codeless_markdown`'s slugger), unique by
+    the same `-1`, `-2` suffixes `definitions_as_headings` uses.
+    `kind` is absent.
+* **Files touched now:** `crates/codeless-tui/src/motion.rs`
+  (`Target::Hunk`, its errors), `view.rs` (the `diff` flag),
+  `crates/codeless-core/src/commands/doc.rs` (`doc.outline` of a
+  `diff` document; `Diff` out of `has_no_outline`), possibly
+  `crates/codeless-git/src/diff.rs` (the headings from the parsed
+  sections, if the builder keeps them; otherwise from the blocks'
+  classes); tests `crates/codeless-core/tests/git_diff_outline.rs`
+  (new), `crates/codeless-tui/tests/hunk_motion.rs` (new),
+  `crates/codeless/tests/git_diff.rs` (the `ctl` line);
+  `docs/commands.md` regenerated (the `view.goto` and `doc.outline`
+  descriptions).
+* **Split roles: yes** (2026-12-07; was none): the hunk header's
+  context, a line of the file, is drawn in the contents pane. Opus
+  writes the tests, the orchestrator checks them red, sonnet
+  implements.
+* **Points 3**, unchanged (the levels for many files and the escape
+  test are small).
+* **Model:** sonnet (implementation), opus (tests).
+
 ## Acceptance criteria
 
 - [ ] `doc.outline` of a `diff` document with three hunks lists three
@@ -86,6 +154,14 @@ matters in a long diff.
 - [ ] `view.goto target=hunk` against a current `text` document (not a
       diff), and against a diff document of one notice line, returns
       error code 1002 `view.no_hunk`.
+- [ ] A hunk whose header's context (after the second `@@`) holds a
+      raw ESC byte is listed in the contents pane with `^[`, never the
+      byte, in `view.render` (added 2026-12-07).
+- [ ] `doc.outline` of the `diff` document `git.show` makes of a commit
+      that changes two files lists each file as a level-1 heading
+      (its path) with its hunks as level-2 headings under it;
+      `target=hunk` steps from the last hunk of the first file to the
+      first hunk of the second (added 2026-12-07).
 - [ ] `codeless ctl view.goto target=hunk direction=next` against a
       running session with a diff open moves the reported cursor
       position to the next hunk's `@@` line, exercised through the
@@ -97,4 +173,4 @@ matters in a long diff.
 * **Commands:** `view.goto` (the `hunk` target); `doc.outline` for a
   diff document.
 * **Depends on:** diff-document.
-* **Model:** sonnet.
+* **Model:** sonnet; split roles, opus writes the tests (2026-12-07).

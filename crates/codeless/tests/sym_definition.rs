@@ -279,3 +279,166 @@ fn run_sym_definition_answers_from_a_tags_file_in_the_root() {
     let references = sandbox.run(&["sym.references", "name=sharper"]);
     assert_ne!(references["source"], "tags", "{references}");
 }
+
+/// What `codegraph query --json` prints, as a stub of these tests:
+/// the method `dispatch` on line 3 of `lib/graph.txt`, which tier 1 does
+/// not index.
+const GRAPH_ANSWER: &str = "[{\"node\": {\"id\": \"method:dispatch\", \"kind\": \"method\", \
+    \"name\": \"dispatch\", \"qualifiedName\": \"Graph::dispatch\", \
+    \"filePath\": \"lib/graph.txt\", \"language\": \"rust\", \"startLine\": 3, \
+    \"endLine\": 3, \"startColumn\": 4, \"endColumn\": 40, \
+    \"updatedAt\": 1700000000000}, \"score\": 99.0}]";
+
+/// A stub `codegraph` that records each call in `<sandbox>/stub/calls.log`
+/// and prints [`GRAPH_ANSWER`], with the project's `lib/graph.txt`; the
+/// real program is never on its `PATH`, which is returned (the stub's
+/// directory and the system's).
+#[cfg(unix)]
+fn graph_stub(sandbox: &Sandbox) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let stub = sandbox.0.join("stub");
+    fs::create_dir_all(stub.join("bin")).unwrap();
+    let program = stub.join("bin/codegraph");
+    fs::write(
+        &program,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\ncat <<'EOF'\n{GRAPH_ANSWER}\nEOF\n",
+            stub.join("calls.log").display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    sandbox.write(
+        "lib/graph.txt",
+        "// graph\nimpl Graph {\n    pub fn dispatch() {}\n}\n",
+    );
+    format!("{}:/usr/bin:/bin", stub.join("bin").display())
+}
+
+fn stub_calls(sandbox: &Sandbox) -> Vec<String> {
+    fs::read_to_string(sandbox.0.join("stub/calls.log"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn run_with_path(sandbox: &Sandbox, path: &str, args: &[&str]) -> Value {
+    let mut command = sandbox.codeless(&[&["run"], args].concat());
+    let output = command.env("PATH", path).output().unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn run_sym_definition_answers_from_codegraph_with_the_stub_on_path_and_the_directory_in_the_root() {
+    let sandbox = project();
+    let path = graph_stub(&sandbox);
+    fs::create_dir_all(sandbox.root().join(".codegraph")).unwrap();
+    run_with_path(&sandbox, &path, &["sym.index", "--wait"]);
+    let result = run_with_path(&sandbox, &path, &["sym.definition", "name=dispatch"]);
+    assert_eq!(result["source"], "codegraph", "{result}");
+    assert_eq!(result["complete"], true, "{result}");
+    assert!(result.get("job").is_none(), "{result}");
+    assert_eq!(candidates(&sandbox, &result), ["lib/graph.txt:3"]);
+    assert_eq!(
+        stub_calls(&sandbox),
+        [format!(
+            "query dispatch --json --path {} --limit 200",
+            sandbox.root().display()
+        )]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn run_sym_definition_runs_no_codegraph_without_the_directory_or_without_the_program() {
+    let sandbox = project();
+    let path = graph_stub(&sandbox);
+    run_with_path(&sandbox, &path, &["sym.index", "--wait"]);
+    // The program is there, the directory is not.
+    let result = run_with_path(&sandbox, &path, &["sym.definition", "name=dispatch"]);
+    assert_ne!(result["source"], "codegraph", "{result}");
+    // The directory is there, the program is not on `PATH`.
+    fs::create_dir_all(sandbox.root().join(".codegraph")).unwrap();
+    let empty = sandbox.0.join("empty-bin");
+    fs::create_dir_all(&empty).unwrap();
+    let result = run_with_path(
+        &sandbox,
+        empty.to_str().unwrap(),
+        &["sym.definition", "name=dispatch"],
+    );
+    assert_ne!(result["source"], "codegraph", "{result}");
+    assert!(
+        result["candidates"]
+            .as_array()
+            .is_some_and(|c| !c.is_empty())
+    );
+    assert!(
+        stub_calls(&sandbox).is_empty(),
+        "{:?}",
+        stub_calls(&sandbox)
+    );
+}
+
+/// A running `codeless serve --headless` with the stub first on its
+/// `PATH`, killed on drop.
+#[cfg(unix)]
+struct Served(std::process::Child);
+
+#[cfg(unix)]
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn ctl_sym_definition_wait_prints_the_upgraded_result_of_a_served_session_with_the_stub() {
+    use std::os::unix::net::UnixStream;
+    use std::time::{Duration, Instant};
+
+    let sandbox = project();
+    let path = graph_stub(&sandbox);
+    fs::create_dir_all(sandbox.root().join(".codegraph")).unwrap();
+    let mut serve =
+        sandbox.codeless(&["serve", "--headless", "--session", "t1", "--size", "100x30"]);
+    let child = serve
+        .env("PATH", &path)
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut server = Served(child);
+    let socket = sandbox.0.join("run/codeless/t1.sock");
+    let give_up = Instant::now() + Duration::from_secs(20);
+    while UnixStream::connect(&socket).is_err() {
+        assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+        assert!(Instant::now() < give_up, "timed out waiting for the socket");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let ctl = |args: &[&str]| {
+        let mut command = sandbox.codeless(&[&["ctl", "--session", "t1"], args].concat());
+        let output = command.env("PATH", &path).output().unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    ctl(&["sym.index", "--wait"]);
+    let result = ctl(&["sym.definition", "name=dispatch", "--wait"]);
+    assert_eq!(result["source"], "codegraph", "{result}");
+    assert_eq!(result["complete"], true, "{result}");
+    assert_eq!(candidates(&sandbox, &result), ["lib/graph.txt:3"]);
+    assert_eq!(stub_calls(&sandbox).len(), 1, "{:?}", stub_calls(&sandbox));
+}

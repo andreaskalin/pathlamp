@@ -171,3 +171,269 @@ it is not repeated here. What applies to this milestone:
   Models: sonnet for changed-files, diff-look and hunk-navigation;
   opus for diff-document (the parser, the builder, the highlighting
   branch) and gutter-marks (cross-cutting: core, config, tui).
+
+## Re-checked 2026-12-07 (against the code, before the first dispatch)
+
+Each story file has an "Adjusted (2026-12-07, against the code)"
+section. The 2026-10-28 adjustment and Andreas's answers of
+2026-10-31 (questions 1 to 5, P82) stand except where this section
+says one of them meets a later decision or a fact of the code; those
+are asked again below (questions 6 and 7), not overturned here.
+
+* **What changed under the milestone since 2026-10-28.** Git 1 is
+  built and merged (its stories ticked; the milestone tick waits for
+  Andreas's look at the demo). What git 2 reuses:
+  * The runner in `crates/codeless-core/src/commands/git.rs`: `start`
+    (one call, stdout to a document on the worker, a follow-up on the
+    main thread that opens it with `jump_derived`), `start_with` (a
+    `before` step on the worker), `directory` (where a git command
+    runs, from the current document; for a document a git command
+    made, where that one ran, kept in `GitDirs`), `failure` (stderr to
+    1004 `git.unavailable`, 1001 `git.not_tracked`, 1001
+    `git.unknown_commit`, else 1000 `git.failed`). git is found on
+    `PATH` only and runs with `--no-pager -c core.quotePath=false -c
+    core.fsmonitor=false -C <dir>`, `GIT_OPTIONAL_LOCKS=0`,
+    `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C`; each stream is cut at 64 MiB
+    (`truncated: true`).
+  * `codeless-git` is pure (`blame.rs`, `call.rs`, `date.rs`,
+    `show.rs`); `DocumentKind::Blame` and its place in the kind lists
+    (`watch::has_file`, `dir.rs`, `search_tree.rs`,
+    `doc.rs::markdown_of`, `has_no_outline`) and in
+    `highlight.rs::units` (`blame_unit`, over each block's last span);
+    a document a git command makes has its id as its `path`.
+  * Layout draws a `line` block's spans in their classes
+    (`codeless-layout/src/fallback.rs::line_spans`, since blame-view).
+  * The fixture repository `crates/codeless-core/tests/git_support/`
+    (`Repo`), which the binary's and the tui's tests include with
+    `#[path]`.
+  * P86 (2026-11-15): git runs only when the reader asks, never on
+    opening a file; the flags that switch off what a repository can
+    make git run; 64 MiB a stream.
+* **What the 2026-10-28 adjustment had wrong** (checked against the
+  code and, for git, with git 2.43 in a scratch repository):
+  1. *A renamed file's diff.* `git diff HEAD -- <new path>` shows the
+     file as new, all lines added: the path limits the diff before
+     renames are found. Git finds the rename only with both paths
+     (`git diff -M HEAD -- <old> <new>`), and `git status -- <path>`
+     loses it the same way. `git.diff` and the marks job now run
+     `git status --porcelain=v1 -z --branch --untracked-files=all`
+     for the whole work tree first and take the old path from it
+     (diff-document). So diff-document uses changed-files's parser
+     and comes after it; they no longer run side by side.
+  2. *A deleted file.* `git.diff`'s path is canonicalised
+     (`doc::resolve`), which fails for a path that no longer exists:
+     a deleted file could not be diffed. Resolved leniently now.
+  3. *A repository with no commit.* `git diff HEAD` fails there with
+     `fatal: bad revision 'HEAD'` (1000 `git.failed`). The status
+     call's `--branch` header (`## No commits yet on main`) says so,
+     and every file is then shown as added.
+  4. *Background colours do not exist.* Question 2's answer (a
+     background tint) needs `bg` in the theme's `Style`, which the
+     theme file schema rejects by design ("foreground colour only,
+     never a background — an explicit, permanent rule ported from
+     markless", markdown 2's themes story), and `codeless-term` writes
+     no background at all. Question 7.
+  5. *`tokens::paint` replaces a cell's style.* It sets only the
+     foreground and the modifiers; diff-look needs no tui code.
+  6. *`codeless render` of a diff document.* It opens files only (git
+     1 learned the same); the criteria use the published tokens,
+     `codeless_layout::render_plain` and `view.render`.
+  7. *Tests that build a diff document "through `codeless_git`
+     directly" in the tui.* The tui does not depend on `codeless-git`;
+     its tests use the fixture repository and `git.diff --wait`.
+  8. *Removed lines in the highlighting unit.* Interleaved with the
+     added lines, a removed line that opens a string colours what
+     follows wrongly, and the tui keeps a document's tokens by the
+     offset of each chunk's first span (`tokens.rs::Held::class_at`),
+     so interleaved units would hide each other. Removed lines are
+     not tokenised; one unit per hunk holds its context and added
+     lines.
+  9. *Marks on every open.* Question 4's answer (a core job on every
+     open and reload) runs git when no one asked, which P86 later
+     ruled out. Question 6.
+  10. *A `diff` flag "beside `source`".* `view.source` also turns on
+      line numbers, which on a diff would number the diff's own
+      lines. `diff` is a flag of its own; `outline_target` admits
+      both.
+* **Dispatch order** (at most two building worktrees on this
+  machine):
+  1. **changed-files** (3 pts, split roles: opus tests, sonnet
+     implementation). Files: `crates/codeless-git/src/status.rs`
+     (new), `call.rs`, `lib.rs`; core `commands/git.rs` (one line),
+     `commands/git_status.rs` (new); tests
+     `crates/codeless-core/tests/git_status.rs`, `tests/git.rs`,
+     `crates/codeless/tests/git_status.rs`; `docs/configuration.md`.
+     Beside it: nothing of this milestone with answer (a) to question
+     7; with answer (b), the new "background colours" story
+     (`codeless-theme` `style.rs`, `theme.rs`, `lib.rs`;
+     `codeless-term` `sgr.rs`, `degrade.rs`, `frame.rs`;
+     `codeless-tui` `style.rs`), which shares no file with it.
+  1a. **status-refresh** (2 pts, sonnet, no split roles; found
+     2026-12-07 by changed-files' tests), after changed-files and
+     before diff-document, alone: `directory` in `commands/git.rs`
+     looks up `GitDirs` for any document, so `git.status` run from
+     `results:git.status` stays in its repository, and the status call
+     gets `--no-ahead-behind` (`call.rs`, `status.rs`).
+  2. **diff-document** (7 pts, split roles: opus tests, opus
+     implementation), after changed-files has merged. Files: see the
+     story; it is the widest (`codeless-git` `diff.rs`, `call.rs`,
+     `show.rs`, `lib.rs`; `codeless-model`; core `git.rs`,
+     `git_diff.rs`, `git_show.rs`, `doc.rs`, `dir.rs`,
+     `search_tree.rs`, `watch.rs`, `highlight.rs`; the theme's class
+     list and files). Nothing beside it.
+  3. **diff-look** (2 pts, sonnet) beside **hunk-navigation** (3 pts,
+     split roles: opus tests, sonnet implementation). diff-look: the
+     two theme files, a theme test, `crates/codeless-tui/tests/
+     diff_look.rs`, `docs/configuration.md`. hunk-navigation: tui
+     `motion.rs`, `view.rs` (one line); core `commands/doc.rs`;
+     tests `crates/codeless-core/tests/git_diff_outline.rs`,
+     `crates/codeless-tui/tests/hunk_motion.rs`,
+     `crates/codeless/tests/git_diff.rs`. They share no file but
+     the generated `docs/commands.md`: after the second merge, run
+     `cargo xtask docs` instead of merging it by hand.
+  4. **gutter-marks** (6 pts, split roles: opus tests, opus
+     implementation), alone, after question 6 is answered and
+     hunk-navigation has merged (both edit `view.rs`; it also edits
+     the theme files diff-look edits). Files: see the story; it
+     touches `session.rs` (`settle`).
+* **Contract edits for the orchestrator** (contracts are open below
+  1.0; the orchestrator makes them and reports):
+  * Before changed-files, `docs/command-signatures.md`, the
+    `git.status` row: result "a job; its result the info of the
+    `results` document `results:git.status` and `entries[]` (`path`,
+    `status`: `added`, `modified`, `deleted`, `renamed`, `untracked`
+    or `conflicted`, `old_path?` for a rename, `staged`, `unstaged`),
+    and `truncated` when git's output was cut", the parameter column
+    "—" unchanged.
+  * Before diff-document:
+    * the `git.diff` row: parameters "`path?` (default the current
+      document's file; on a `diff` document, its file)"; result "a
+      job; its result the info of the `diff` document
+      `git:diff:<absolute path>`, `old_path` for a rename, and
+      `truncated` when git's output was cut";
+    * the `git.show` row: "the info of the `diff` document
+      (`git:show:<id>`) and `parents`" instead of "the `text`
+      document";
+    * the document model: `DocumentKind::Diff` (anticipated as
+      "Later: `diff`"). When diff-document merges, `docs/architecture.md`
+      line 184 moves `diff` out of "Later" with "(a unified diff, one
+      `line` block a diff line, classed by what the line is; git 2)".
+    * When diff-look merges: the `diff.*` classes in the "Git" section
+      of `docs/configuration.md`, as blame's classes are there.
+  * Before hunk-navigation:
+    * the `view.goto` row (line 213): "error 1002 `view.no_hunk` for
+      `target=hunk` at the first or last hunk and in a document with
+      none";
+    * the `hunk` row of the target table (line 88): "The next or
+      previous hunk (`@@` line) of a `diff` document";
+    * the `doc.outline` row (line 103): "a `diff` document's headings
+      are its hunks; in a diff of more than one file, the files at
+      level 1 and their hunks at level 2".
+  * Before gutter-marks: none of the contract files. The job name
+    `git.marks`, the option `git.marks` and the "What git runs"
+    paragraph are `docs/configuration.md`'s, written by the story.
+* **Split roles:** changed-files, diff-document, hunk-navigation
+  (git's text reaches the terminal: file names, the diff, the hunk
+  headers' context in the contents pane) and gutter-marks (the
+  per-turn step in `Session::settle`, the main loop). diff-look:
+  none. The orchestrator also reviews gutter-marks's gating as
+  security-sensitive design and runs `cargo xtask stress` before
+  merging it.
+* **Points 20 → 21:** diff-document 6 → 7, diff-look 3 → 2 (with
+  answer (a) to question 7; with (b) 3, plus a new 5-point story),
+  gutter-marks 5 → 6, changed-files 3 and hunk-navigation 3
+  unchanged. No story is over 8; none is split. The totals in the
+  track README (20) and in `plan/README.md` are the orchestrator's to
+  change.
+* **New questions for Andreas** (numbered on from the five of
+  2026-10-28; recommended answer in brackets; each names what it
+  blocks):
+  6. **Should opening a file run git, for the change marks?**
+     Background: gutter-marks (`plan/git/milestone-2-review/
+     gutter-marks.md`) shows `+`, `~` and `-` beside changed lines of
+     an ordinary file view. To know them, codeless runs `git diff`
+     for the file. On 2026-10-31 you took "a job on every open and
+     reload" (question 4, P82); on 2026-11-15 you took "git runs only
+     when the reader asks, never on opening a file" (git 1's question
+     7, P86), because a repository's own configuration can name a
+     `filter` program that git runs on such a diff, and a directory
+     from an archive or another person is not yours. The two
+     answers conflict. Options: (a) marks only in a repository you
+     have asked git about in this session: after a `git.status`,
+     `git.diff`, `git.blame` or `git.show` there, opening or reloading
+     a file in it also runs `git diff`, and files already open get
+     their marks then; nothing is remembered after the session; the
+     option `git.marks = false` turns marks off. Reviewing starts
+     with `git.status` or `git.diff`, so the marks are there when you
+     review. (b) The option `git.marks` defaults to off; turning it on
+     is your consent for every repository. (c) Marks on every open,
+     as decided on 2026-10-31, and the documentation's "never on
+     opening a file" changes. [(a)] Blocks gutter-marks only.
+     **Answered 2026-12-07:** (a), only in a repository the reader has
+     asked git about this session: the recommended answer (P90 in
+     `docs/decisions.md`, refining P86).
+  7. **Background colours for added and removed lines?** Background:
+     diff-look (`plan/git/milestone-2-review/diff-look.md`) was to
+     give added and removed lines a dim green or red background, as
+     GitHub and `delta` do (question 2, P82). That needs a background
+     colour in themes, and the themes story of markdown 2 made
+     "foreground colour only, never a background" an explicit,
+     permanent rule ported from markless (a background chosen for a
+     dark terminal is wrong on a light one, and it fights the
+     terminal's own colours); the code holds to it in the theme, the
+     tui and the terminal writer. Options: (a) keep the rule: the `+`
+     or `-` cell of a changed line is a solid green or red block
+     (reverse video, which is an attribute, not a background), added
+     lines' code keeps its syntax colours, removed lines are drawn
+     all in red without syntax colours, as `git diff --color` draws
+     them; diff-look shrinks to 2 points. (b) Lift the rule: a new
+     story (about 5 points) gives themes and the terminal writer
+     background colours (with fallbacks down to no colour), then
+     diff-look tints whole lines as planned. [(a); (b) stays possible
+     later as its own theme story.] Blocks diff-look.
+     **Answered 2026-12-07:** (a), keep the foreground-only rule: the
+     `+` or `-` cell of a changed line is a reversed block, added
+     lines keep their syntax colours, removed lines are red (P91 in
+     `docs/decisions.md`).
+  8. **A deleted file in the change list.** Background: `git.status`
+     (changed-files) lists each changed file as a line that opens the
+     file on Enter. A deleted file has nothing to open. Options: its
+     line links nowhere, and `git.diff path=<that path>` shows what
+     was deleted [yes]; or Enter on it opens its diff, which needs a
+     results line to run a command rather than open a path (no such
+     link exists today). Blocks changed-files (one criterion).
+     **Answered 2026-12-07:** yes: a deleted file's line links nowhere,
+     and `git.diff path=<that path>` shows what was deleted.
+  9. **`git.diff` on a diff document refreshes it.** Background: a
+     diff document (`git:diff:<path>`) is a snapshot; when the agent
+     keeps writing, the reader wants the new diff. `doc.reload` does
+     not apply to generated documents. Proposal: `git.diff` with no
+     `path`, while a diff document is current, diffs its file again
+     and replaces it [yes]. Blocks nothing; part of diff-document.
+     **Answered 2026-12-07:** yes: `git.diff` with no `path`, while a
+     diff document is current, diffs its file again and replaces it.
+  10. **Change marks in markdown files.** Background: marks are drawn
+      per source line. A markdown file is shown rendered, so a row
+      can show several source lines and a source line can wrap to
+      several rows; markdown has no line-number gutter. Proposal:
+      marks in markdown too, a row marked by the source lines that
+      begin on it, the strongest kind winning (`~` over `+` over
+      `-`) [yes, in gutter-marks, which stays 6 points]; or source
+      and text files only in this milestone, markdown later. Blocks
+      gutter-marks's markdown part only.
+      **Answered 2026-12-07:** yes: marks in markdown too, a row marked
+      by the source lines that begin on it, the strongest kind winning;
+      gutter-marks stays 6 points.
+* **⚠️ Human dependencies:** none blocking. The milestone header has
+  no ⚠️. Two things want Andreas's eyes, not decisions: how the diff
+  looks on his chain (kitty → Eternal Terminal → zellij), which the
+  milestone's demo file shows, and whether the marks column feels
+  right while reading (it appears when marks arrive and the text
+  shifts one or two columns).
+* **Known and not this milestone's.** `spawn::resolve("git", …)` does
+  not find `git.exe` on Windows (term 5's Windows stories). A diff's
+  hunk is highlighted from a fresh state, so a hunk that starts
+  inside a block comment is coloured wrongly. A change list of
+  thousands of untracked files makes a large job result; a cap is a
+  bug story if it shows in use. A diff document does not follow the
+  file; question 9 is the way to refresh it.
