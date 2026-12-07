@@ -110,6 +110,7 @@ fn user_methods(session: &mut Session) -> Vec<String> {
                     | "user.follow"
                     | "user.open_editor"
                     | "user.open_with"
+                    | "user.send"
                     | "user.send_tmux"
                     | "user.send_zellij"
             )

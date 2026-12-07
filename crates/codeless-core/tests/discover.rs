@@ -139,6 +139,7 @@ fn methods_are_every_command_sorted_by_name() {
             "user.follow",
             "user.open_editor",
             "user.open_with",
+            "user.send",
             "user.send_tmux",
             "user.send_zellij"
         ]
