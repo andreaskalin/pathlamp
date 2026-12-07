@@ -18,6 +18,7 @@ mod fs;
 mod git;
 mod git_blame;
 mod git_show;
+mod git_status;
 mod help;
 mod hooks;
 mod job;

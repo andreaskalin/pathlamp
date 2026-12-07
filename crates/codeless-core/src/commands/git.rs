@@ -31,6 +31,7 @@ use super::doc::DocInfo;
 use super::fs::home_dir;
 use super::git_blame;
 use super::git_show;
+use super::git_status;
 use super::open::Open;
 use crate::jobs::{Handle, Jobs, number};
 use crate::watch::has_file;
@@ -67,7 +68,8 @@ pub(super) type Build = Box<dyn FnOnce(&[u8]) -> Built + Send>;
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(GitDirs::default())?;
     git_show::register(registry)?;
-    git_blame::register(registry)
+    git_blame::register(registry)?;
+    git_status::register(registry)
 }
 
 /// The directory a git call made from the session's state runs in: for

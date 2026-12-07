@@ -128,8 +128,10 @@ The 2026-10-28 section and the decisions of 2026-10-31 (P82) and
     `%` escaped as `%25` (`commands/sym.rs` around line 1011). A
     file named `notes:12` would otherwise open `notes` at line 12.
     The target is the absolute path with `%` escaped, followed by
-    `:1` so that what comes before is always the path; a test names
-    a file `a:2` and one with `%`.
+    `:1:1` so that what comes before is always the path (corrected
+    2026-12-07 by Andreas, from `:1`: the target parser tries
+    `name:line:col` first, so `a:2:1` was `a` at line 2); a test
+    names a file `a:2` and one with `%`.
   * **A deleted file.** Its line (`D  gone.rs`, ` D gone.rs`) has
     nothing to open: it has no link (`target: None`), so Enter on it
     does what it does on any line without a link (question 8 of the
@@ -167,30 +169,31 @@ The 2026-10-28 section and the decisions of 2026-10-31 (P82) and
 
 ## Acceptance criteria
 
-- [ ] `codeless run git.status --wait` against a fixture repository
+- [x] `codeless run git.status --wait` against a fixture repository
       with one modified, one staged and one untracked file returns the
       info of a `results` document `results:git.status` with three
       lines in git's two-column form, each linking to the file's
       absolute path (corrected 2026-12-07: `%` escaped as `%25` and
-      `:1` after it, so that a file named `a:2` opens `a:2`), and
+      `:1:1` after it, so that a file named `a:2` opens `a:2`;
+      `:1:1`, not `:1`, corrected again 2026-12-07), and
       `entries[]` with the matching `status`, `staged` and
       `unstaged`; the document is current afterwards.
-- [ ] A renamed file (staged with `git mv`, then a further edit)
+- [x] A renamed file (staged with `git mv`, then a further edit)
       reports `renamed` with `old_path` and the new path, its line
       `R  old -> new` linking to the new path.
-- [ ] `git.status` on a repository with no changes returns a document
+- [x] `git.status` on a repository with no changes returns a document
       with the one notice line `no changes` and empty `entries`, not
       an error; a new file in a new directory is listed by its own
       path, not as the directory.
-- [ ] `git.status` outside any git repository ends its job with error
+- [x] `git.status` outside any git repository ends its job with error
       code 1004, `data.kind` `git.unavailable`; a file name containing
       a raw ESC byte is shown with `^[` in `view.render`.
-- [ ] Property test: for any generated list of entries, formatted as
+- [x] Property test: for any generated list of entries, formatted as
       `git status --porcelain=v1 -z` formats them (renames as two
       records), the parser returns the same list; with a `--branch`
       header record first (`## main`, `## No commits yet on main`) it
       also returns whether `HEAD` is unborn (added 2026-12-07).
-- [ ] A deleted file is listed (`D  gone.rs` staged, ` D gone.rs`
+- [x] A deleted file is listed (`D  gone.rs` staged, ` D gone.rs`
       not) with `status` `deleted` and a line that links nowhere
       (added 2026-12-07).
 
@@ -201,3 +204,20 @@ The 2026-10-28 section and the decisions of 2026-10-31 (P82) and
 * **Depends on:** git 1 (the runner). Before diff-document, which
   uses its parser (2026-12-07; was: parallel to it).
 * **Model:** sonnet; split roles, opus writes the tests (2026-12-07).
+
+## As built (2026-12-07)
+
+* Split roles: opus wrote the tests (3 red commits), sonnet
+  implemented without editing them. The orchestrator changed the link
+  target in two tests and the criterion from `:1` to `:1:1` with
+  Andreas's leave: the target parser reads `name:line:col` first, so
+  a file named `a:2` linked as `a:2:1` opened `a` at line 2.
+* `entries[].path` and `old_path` are absolute; untracked is
+  `staged: false, unstaged: true`; `T` is `modified`, unmerged pairs
+  `conflicted`, `C` (copy) `added`. Lines are sanitised in caret form
+  before `flat`.
+* Re-running `git.status` while its list is current runs in the
+  working directory: git 2 status-refresh.
+* Verified by the orchestrator: ci, clippy (both feature sets), deny,
+  red 3 of 3. No stress: no thread or main-loop code; git runs through
+  git 1's job runner.

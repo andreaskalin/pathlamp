@@ -9,3 +9,4 @@ pub mod blame;
 pub mod call;
 pub mod date;
 pub mod show;
+pub mod status;

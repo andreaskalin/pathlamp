@@ -39,7 +39,7 @@ Adjustment reports, review findings and milestone-end results are in
 
 ## Stories
 
-* [ ] [Changed files](milestone-2-review/changed-files.md) — 3 pts
+* [x] [Changed files](milestone-2-review/changed-files.md) — 3 pts
 * [ ] [Status again, in the right repository](milestone-2-review/status-refresh.md) — 2 pts (found 2026-12-07 by changed-files' tests)
 * [ ] [Diff as a document](milestone-2-review/diff-document.md) — 7 pts (6 before 2026-12-07)
 * [ ] [How a diff looks](milestone-2-review/diff-look.md) — 2 pts (3 before 2026-12-07)
