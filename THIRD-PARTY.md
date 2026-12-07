@@ -157,7 +157,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | serde_core | 1.0.229 | MIT OR Apache-2.0 |
 | serde_derive | 1.0.229 | MIT OR Apache-2.0 |
 | serde_derive_internals | 0.30.0 | MIT OR Apache-2.0 |
-| serde_json | 1.0.151 | MIT OR Apache-2.0 |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 |
 | serde_spanned | 1.1.1 | MIT OR Apache-2.0 |
 | serial2 | 0.2.38 | BSD-2-Clause OR Apache-2.0 |
 | shared_library | 0.1.9 | Apache-2.0/MIT |
