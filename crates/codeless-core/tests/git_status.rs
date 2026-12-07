@@ -573,3 +573,50 @@ fn git_status_is_listed_in_discovery_with_no_required_parameter() {
     let required = &entry["x-params-schema"]["required"];
     assert!(required.is_null() || required == &json!([]), "{entry}");
 }
+
+// status-refresh: the list is made again in the repository it is about.
+
+/// Repositories `a` (a file changed) and `b` (clean) and the process's
+/// working directory is neither (the repository of the tests).
+fn two_repositories() -> (Repo, Repo) {
+    let mut a = Repo::new("refresh-a");
+    a.write("a-file.txt", b"one\n");
+    a.write("a-other.txt", b"one\n");
+    a.commit("Add files");
+    a.write("a-file.txt", b"one\ntwo\n");
+    let mut b = Repo::new("refresh-b");
+    b.write("b-file.txt", b"one\n");
+    b.commit("Add file");
+    (a, b)
+}
+
+#[test]
+fn listing_again_from_the_list_asks_the_repository_the_list_is_about() {
+    let (a, b) = two_repositories();
+    let mut session = session_at(&a, "a-other.txt");
+    listed(&mut session);
+    assert_eq!(lines(&mut session), [" M a-file.txt"]);
+    assert_eq!(current_path(&mut session), ID);
+    listed(&mut session);
+    assert_eq!(lines(&mut session), [" M a-file.txt"]);
+    a.write("a-other.txt", b"one\ntwo\n");
+    listed(&mut session);
+    assert_eq!(lines(&mut session), [" M a-file.txt", " M a-other.txt"]);
+}
+
+#[test]
+fn the_entry_follows_the_latest_document_a_list_for_b_stays_b_s() {
+    let (a, b) = two_repositories();
+    b.write("b-file.txt", b"one\ntwo\n");
+    let mut session = session_at(&a, "a-other.txt");
+    listed(&mut session);
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": b.path("b-file.txt")}),
+    );
+    listed(&mut session);
+    assert_eq!(lines(&mut session), [" M b-file.txt"]);
+    listed(&mut session);
+    assert_eq!(lines(&mut session), [" M b-file.txt"]);
+}
