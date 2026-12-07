@@ -111,7 +111,7 @@ backlog items):
 * [x] [The hook recipe's tests do not race the script's early exit](milestone-2-packaging/follow-recipe-broken-pipe.md) — 1 pt (found 2026-12-05)
 * [x] [The reload-watch debounce test does not race the clock](milestone-2-packaging/reload-watch-rapid-flaky.md) — 2 pts (found 2026-12-05)
 * [ ] [The status line says why more definitions may come](milestone-2-packaging/followed-unindexed-message.md) — 1 pt (found 2026-12-06 by later-answers)
-* [ ] [A tags pattern is matched in bounded time](milestone-2-packaging/tags-pattern-bounded.md) — 2 pts (found 2026-12-07 by the review of tags-provider)
+* [x] [A tags pattern is matched in bounded time](milestone-2-packaging/tags-pattern-bounded.md) — 2 pts (found 2026-12-07 by the review of tags-provider)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)
 
 Packaging (the rename first, before anything is published; ⚠️ the
