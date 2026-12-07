@@ -56,7 +56,7 @@ so that the tree watcher, the change feed and follow mode's pause are pinned.
 
 ## Acceptance criteria
 
-- [ ] A test for each survivor, or a reason in "As built" that it is
+- [x] A test for each survivor, or a reason in "As built" that it is
       equivalent or not worth its run time; `cargo mutants` scoped to
       the survivors' functions misses none of the others.
 
@@ -67,3 +67,94 @@ so that the tree watcher, the change feed and follow mode's pause are pinned.
   codeless-tui (`mouse.rs` tests).
 * **Depends on:** nothing open.
 * **Model:** sonnet.
+
+## As built
+
+Tests only; no bug found, so no `red:` commit (the tests pin existing
+behaviour and pass at once; `cargo xtask red` needs `--allow-none`).
+Each test's mutants were checked by the scoped `cargo mutants` runs
+below, which is the same as applying them by hand.
+
+* `crates/codeless-fs/src/tree_watch.rs` (new tests in its test
+  module):
+  * `Tree::forget`, a directory that is gone: it and the directories
+    under it are unwatched (`sub`, `sub/deeper`, not `subway`), the
+    files known under it are removed, the rest is kept, through
+    `settle` and through a rescan. Kills `forget -> ()` (line 460).
+  * `scan` lists a regular text file and neither a symlink to it nor a
+    binary file (an extensionless file with a NUL byte), the two cases
+    that tell `&&` from `||` (line 313).
+  * A known file that became binary is there but not a change to tell,
+    through `settle` and through a rescan. Kills `is_file -> false`
+    (line 578).
+  * `Watch::unwatch` on a real `notify` watcher: an event arrives while
+    the directory is watched, and none for a file written after it is
+    let go. Kills `unwatch -> ()` (line 253).
+* `crates/codeless-fs/tests/tree_watch_unwatched.rs`: a subdirectory
+  the process cannot read (mode 000) cannot be watched, and the real
+  `TreeWatcher::unwatched` names it; a tree without one says `None`.
+  Kills `unwatched -> None` (line 153). The test returns at once when
+  permissions do not bind the process (root).
+* `crates/codeless-fs/tests/tree_watch_drop.rs`: the closure given to
+  the watcher owns a guard that sleeps 200 ms when the watcher's
+  thread ends; dropping the watcher must have waited for it. Kills
+  `Drop::drop -> ()` (line 159).
+* `crates/codeless-core/tests/changes_edges.rs`, on the change feed's
+  fake tree watcher (a real one only for the first test):
+  * the system watcher on a tree with a directory it cannot read: the
+    feed's `unwatched` names it, and is absent for a whole tree. Kills
+    the three `TreeWatch for TreeWatcher::unwatched` mutants
+    (`None`, `Some("")`, `Some("xyzzy")`, `changes.rs:79`).
+  * a reload noted, then 550 ms of sleep (more than a quarter of the
+    two holds a note is kept, less than the hold), then another
+    document's reload, then the change of the first: the change still
+    gets the first reload's line (3). Kills `note_reload` at 161:49
+    (`+` to `-`), 161:56 (`*` to `/`) and 161:60 (`>` to `==` and `<`).
+    The sleep only needs to be exceeded, so a loaded machine can only
+    lengthen it; the other side is the hold of one second, 450 ms away.
+  * a change to an open watched document with no reload is held, and
+    the loop is woken once the hold is over, after which the change
+    publishes with the line the feed's own reload found (the wake is
+    waited for with a timeout that only bounds a failure). Kills
+    `arm_timer -> ()` (line 195). A change to a file not open is
+    published at once and no wake follows within 1.5 s. Kills
+    `delete !` at 468.
+  * `[modified, removed]` for one path in one window: the removal does
+    not pass the change that waits for its reload, and they publish in
+    that order. Kills `== -> !=` at 449.
+  * two lists with a change between: the results document's revision is
+    one more. Kills `+ -> *` at 414.
+  * with every file watch failing and counted (a retry per sync), a
+    change that follow mode acts on opens a document and the watch has
+    been tried for it when the turn settles, with no command after;
+    `collect_jobs` with nothing published does not try again. Kills
+    `delete !` in `drain_changes` and `|| -> &&` in `Session::settle`
+    (`session.rs` has no change).
+
+Equivalent mutants, with no test:
+
+* `changes.rs:161:60` (`>` to `>=`) in `note_reload` and
+  `changes.rs:495:45` (`<` to `<=`) in `decide`: they differ only when
+  two `Instant`s are equal to the nanosecond (`noted.at + 2 * HOLD ==
+  now`, `arrived.elapsed() == HOLD`). No test can make a clock stop
+  there; the hold has no clock seam, and adding one is a change to the
+  feed's code, not a test.
+* `mouse.rs:524:53` (`&&` to `||` in `pause_following`): the only
+  extra dispatch the mutant makes is `user.follow state=pause` when not
+  following (an error `follow.not_following`, which is ignored) or when
+  already paused (sets `paused` to what it is); the session settles
+  with the same watch afterwards. Nothing observable differs, through
+  the viewer or the session. The cases that matter (a gesture while
+  following pauses; one while not following leaves it as it is) are
+  tested by `mouse_follow.rs`.
+
+Proof, scoped `cargo mutants -j 2` (`--output` under
+`/tmp/claude-1000/e4m`): codeless-fs `tree_watch.rs`: "57 mutants
+tested in 2m: 52 caught, 5 unviable". codeless-core (`changes.rs`,
+`commands/mod.rs`, `session.rs`, `-F` on the survivors' functions,
+`--features tree-sitter`, with `without_a_path_or_document_the_root_is_that_of_the_working_directory`
+skipped): "31 mutants tested in 8m: 2 missed, 27 caught, 2 unviable",
+the two missed being `changes.rs:161:60 >=` and `495:45 <=`. codeless-tui
+`mouse.rs` (`pause_following`): "4 mutants tested in 5m: 1 missed, 3
+caught", the one missed being `mouse.rs:524:53`. The three are argued
+above.
