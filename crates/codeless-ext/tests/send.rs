@@ -1,0 +1,402 @@
+//! Sending to a terminal, the pure part: the body as it may leave
+//! codeless (`Body`), the calls of zellij and tmux, and the
+//! `[send.<tool>]` tables (ext 3, send-adapters).
+
+use codeless_ext::send::{Body, Call, Input, MAX_BYTES, Target, Targets, Tool, calls};
+use proptest::prelude::*;
+
+/// The nine bidi embedding, override and isolate characters.
+const BIDI: [char; 9] = [
+    '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}', '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}',
+    '\u{2069}',
+];
+
+/// Characters a body must not keep, and some it must, mixed into
+/// arbitrary text more often than `any::<char>()` would.
+fn interesting_char() -> impl Strategy<Value = char> {
+    prop_oneof![
+        3 => any::<char>(),
+        1 => prop::sample::select(vec![
+            '\u{1b}', '\r', '\n', '\t', '\u{7f}', '\u{80}', '\u{9b}', '\u{9f}', '\u{0}', '\u{7}',
+            '\u{8}', '\u{202a}', '\u{202e}', '\u{2066}', '\u{2069}', '\u{e0000}', '\u{e0041}',
+            '\u{e007f}', '\u{fffd}', '^', '[', '~', '2', '0', '1',
+        ]),
+        1 => (0xe0000u32..=0xe007f).prop_map(|c| char::from_u32(c).unwrap()),
+    ]
+}
+
+fn any_text() -> impl Strategy<Value = String> {
+    prop::collection::vec(interesting_char(), 0..60).prop_map(|cs| cs.into_iter().collect())
+}
+
+fn is_forbidden(c: char) -> bool {
+    (c.is_control() && c != '\t' && c != '\n')
+        || BIDI.contains(&c)
+        || ('\u{e0000}'..='\u{e007f}').contains(&c)
+}
+
+// Criterion 1: what a body may hold.
+
+proptest! {
+    #[test]
+    fn a_body_holds_no_control_but_tab_and_line_feed_no_bidi_control_and_no_tag_character(
+        text in any_text()
+    ) {
+        let body = Body::new(&text);
+        let bad: Vec<char> = body.as_str().chars().filter(|&c| is_forbidden(c)).collect();
+        prop_assert!(bad.is_empty(), "{:?} kept {:?}", body.as_str(), bad);
+        prop_assert!(!body.as_str().contains('\u{1b}'), "ESC in {:?}", body.as_str());
+        prop_assert!(!body.as_str().contains("\u{1b}[201~"), "paste end in {:?}", body.as_str());
+    }
+
+    #[test]
+    fn making_a_body_of_a_body_s_text_changes_nothing(text in any_text()) {
+        let body = Body::new(&text);
+        prop_assert_eq!(Body::new(body.as_str()), body);
+    }
+
+    #[test]
+    fn letters_digits_spaces_tabs_and_line_feeds_are_unchanged(text in "[A-Za-z0-9 \t\n]{1,80}") {
+        let body = Body::new(&text);
+        prop_assert_eq!(body.as_str(), text.as_str());
+    }
+}
+
+#[test]
+fn an_esc_a_bare_carriage_return_and_cr_lf_are_made_visible_or_a_line_feed() {
+    assert_eq!(Body::new("a\u{1b}[201~\r\nb\rc").as_str(), "a^[[201~\nb^Mc");
+}
+
+#[test]
+fn a_tag_character_becomes_the_replacement_character() {
+    assert_eq!(
+        Body::new("a\u{e0041}\u{e0000}b\u{e007f}").as_str(),
+        "a\u{fffd}\u{fffd}b\u{fffd}"
+    );
+}
+
+#[test]
+fn the_limit_is_65536_bytes() {
+    assert_eq!(MAX_BYTES, 65536);
+}
+
+// Criterion 2: the calls carry the body once and whole, the target
+// once after its flag, and otherwise only fixed words.
+
+const BUFFER: &str = "codeless-test-1";
+
+fn target_of(tool: Tool, file: &str) -> Target {
+    let mut targets = Targets::default();
+    let issues = targets.apply(file);
+    assert!(issues.is_empty(), "{file}: {issues:?}");
+    targets
+        .get(tool)
+        .cloned()
+        .unwrap_or_else(|| panic!("{file}: no target for {tool:?}"))
+}
+
+fn zellij_pane() -> impl Strategy<Value = String> {
+    ("(terminal_|plugin_)?", "[0-9]{1,6}").prop_map(|(prefix, n)| format!("{prefix}{n}"))
+}
+
+fn tmux_pane() -> impl Strategy<Value = String> {
+    "[%@$A-Za-z0-9_][A-Za-z0-9_.:%@$]{0,12}"
+}
+
+/// Checks the shape of `calls` and returns how often the body went out.
+fn check_calls(
+    tool: Tool,
+    calls: &[Call],
+    body: &Body,
+    target: &str,
+    flag: &str,
+    fixed: &[&str],
+) -> Result<(), TestCaseError> {
+    let program = match tool {
+        Tool::Zellij => "zellij",
+        Tool::Tmux => "tmux",
+    };
+    let mut bodies = 0;
+    prop_assert!(!calls.is_empty(), "no calls");
+    for call in calls {
+        prop_assert_eq!(call.argv.first().map(String::as_str), Some(program));
+        let mut i = 1;
+        while i < call.argv.len() {
+            let word = call.argv[i].as_str();
+            if word == "--" {
+                prop_assert_eq!(i + 2, call.argv.len(), "the body ends {:?}", &call.argv);
+                prop_assert_eq!(call.argv[i + 1].as_str(), body.as_str());
+                bodies += 1;
+                i += 2;
+            } else if word == flag {
+                prop_assert!(i + 1 < call.argv.len(), "{} without a value", flag);
+                prop_assert_eq!(call.argv[i + 1].as_str(), target);
+                i += 2;
+            } else {
+                prop_assert!(
+                    fixed.contains(&word),
+                    "{:?} is not one of {}'s fixed words in {:?}",
+                    word,
+                    program,
+                    &call.argv
+                );
+                i += 1;
+            }
+        }
+        if let Input::Body(input) = &call.input {
+            prop_assert_eq!(input, body);
+            bodies += 1;
+        }
+    }
+    prop_assert_eq!(
+        bodies,
+        1,
+        "the body went out {} times in {:?}",
+        bodies,
+        calls
+    );
+    Ok(())
+}
+
+proptest! {
+    #[test]
+    fn zellij_calls_carry_the_body_once_after_a_double_dash_and_the_pane_after_its_flag(
+        text in any_text().prop_filter("not empty", |t| !t.is_empty()),
+        pane in zellij_pane(),
+        submit in any::<bool>(),
+    ) {
+        let target = target_of(
+            Tool::Zellij,
+            &format!("[send.zellij]\npane_id = \"{pane}\"\nsubmit = {submit}\n"),
+        );
+        let body = Body::new(&text);
+        let calls = calls(Tool::Zellij, &target, &body, BUFFER);
+        check_calls(
+            Tool::Zellij,
+            &calls,
+            &body,
+            &pane,
+            "--pane-id",
+            &["action", "paste", "write", "13"],
+        )?;
+    }
+
+    #[test]
+    fn tmux_calls_carry_the_body_once_as_an_input_and_the_pane_after_its_flag(
+        text in any_text().prop_filter("not empty", |t| !t.is_empty()),
+        pane in tmux_pane(),
+        submit in any::<bool>(),
+    ) {
+        let target = target_of(
+            Tool::Tmux,
+            &format!("[send.tmux]\npane = \"{pane}\"\nsubmit = {submit}\n"),
+        );
+        let body = Body::new(&text);
+        let calls = calls(Tool::Tmux, &target, &body, BUFFER);
+        check_calls(
+            Tool::Tmux,
+            &calls,
+            &body,
+            &pane,
+            "-t",
+            &[
+                "load-buffer", "paste-buffer", "delete-buffer", "send-keys", "-b", BUFFER, "-",
+                "-p", "-d", "Enter",
+            ],
+        )?;
+    }
+}
+
+// The calls themselves (criteria 3, 4 and 6 at this level).
+
+fn words(words: &[&str]) -> Vec<String> {
+    words.iter().map(|w| (*w).to_owned()).collect()
+}
+
+fn target(text: &str, submit: bool) -> Target {
+    Target {
+        target: text.to_owned(),
+        submit,
+    }
+}
+
+#[test]
+fn zellij_is_one_paste_with_the_body_one_argument_after_a_double_dash() {
+    let body = Body::new("-hi there");
+    assert_eq!(
+        calls(Tool::Zellij, &target("terminal_3", false), &body, BUFFER),
+        [Call {
+            argv: words(&[
+                "zellij",
+                "action",
+                "paste",
+                "--pane-id",
+                "terminal_3",
+                "--",
+                "-hi there"
+            ]),
+            input: Input::Nothing,
+            cleanup: false,
+        }]
+    );
+}
+
+#[test]
+fn zellij_with_submit_writes_a_carriage_return_after_the_paste() {
+    let body = Body::new("x");
+    let calls = calls(Tool::Zellij, &target("7", true), &body, BUFFER);
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert_eq!(
+        calls[1],
+        Call {
+            argv: words(&["zellij", "action", "write", "--pane-id", "7", "13"]),
+            input: Input::Nothing,
+            cleanup: false,
+        }
+    );
+}
+
+#[test]
+fn tmux_loads_a_named_buffer_from_its_input_pastes_and_deletes_it_and_cleans_up_on_failure() {
+    let body = Body::new("line one\nline two");
+    let calls = calls(Tool::Tmux, &target("%3", false), &body, BUFFER);
+    let main: Vec<&Call> = calls.iter().filter(|c| !c.cleanup).collect();
+    let cleanup: Vec<&Call> = calls.iter().filter(|c| c.cleanup).collect();
+    assert_eq!(
+        main,
+        [
+            &Call {
+                argv: words(&["tmux", "load-buffer", "-b", BUFFER, "-"]),
+                input: Input::Body(body.clone()),
+                cleanup: false,
+            },
+            &Call {
+                argv: words(&["tmux", "paste-buffer", "-p", "-d", "-b", BUFFER, "-t", "%3"]),
+                input: Input::Nothing,
+                cleanup: false,
+            },
+        ]
+    );
+    assert_eq!(
+        cleanup,
+        [&Call {
+            argv: words(&["tmux", "delete-buffer", "-b", BUFFER]),
+            input: Input::Nothing,
+            cleanup: true,
+        }]
+    );
+}
+
+#[test]
+fn tmux_with_submit_sends_enter_to_the_pane_after_the_paste() {
+    let body = Body::new("x");
+    let calls = calls(Tool::Tmux, &target("%3", true), &body, BUFFER);
+    let main: Vec<&Call> = calls.iter().filter(|c| !c.cleanup).collect();
+    assert_eq!(main.len(), 3, "{calls:?}");
+    assert_eq!(
+        main[2],
+        &Call {
+            argv: words(&["tmux", "send-keys", "-t", "%3", "Enter"]),
+            input: Input::Nothing,
+            cleanup: false,
+        }
+    );
+}
+
+// The tables (criterion 9 at this level).
+
+fn applied(files: &[&str]) -> (Targets, Vec<Vec<codeless_ext::Issue>>) {
+    let mut targets = Targets::default();
+    let issues = files.iter().map(|file| targets.apply(file)).collect();
+    (targets, issues)
+}
+
+#[test]
+fn a_table_gives_its_target_and_submit_is_off_by_default() {
+    let (targets, issues) = applied(&[
+        "[send.zellij]\npane_id = \"terminal_3\"\n\n[send.tmux]\npane = \"%3\"\nsubmit = true\n",
+    ]);
+    assert_eq!(issues, [vec![]]);
+    assert_eq!(
+        targets.get(Tool::Zellij),
+        Some(&target("terminal_3", false))
+    );
+    assert_eq!(targets.get(Tool::Tmux), Some(&target("%3", true)));
+}
+
+#[test]
+fn zellij_accepts_terminal_n_plugin_n_and_n() {
+    for pane in ["terminal_3", "plugin_12", "0", "42"] {
+        let (targets, issues) = applied(&[&format!("[send.zellij]\npane_id = \"{pane}\"\n")]);
+        assert_eq!(issues, [vec![]], "{pane}");
+        assert_eq!(
+            targets.get(Tool::Zellij),
+            Some(&target(pane, false)),
+            "{pane}"
+        );
+    }
+}
+
+#[test]
+fn no_table_or_no_target_is_no_target() {
+    let (targets, _) = applied(&["[send.tmux]\nsubmit = true\n"]);
+    assert_eq!(targets.get(Tool::Tmux), None);
+    assert_eq!(targets.get(Tool::Zellij), None);
+}
+
+#[test]
+fn a_later_file_replaces_an_earlier_one_per_tool() {
+    let (targets, _) = applied(&[
+        "[send.zellij]\npane_id = \"terminal_1\"\n[send.tmux]\npane = \"%1\"\n",
+        "[send.zellij]\npane_id = \"terminal_2\"\nsubmit = true\n",
+    ]);
+    assert_eq!(targets.get(Tool::Zellij), Some(&target("terminal_2", true)));
+    assert_eq!(targets.get(Tool::Tmux), Some(&target("%1", false)));
+}
+
+/// The one issue of `file`, which must be on `line`.
+fn one_issue_on(file: &str, line: usize) -> Targets {
+    let (targets, issues) = applied(&[file]);
+    assert_eq!(issues[0].len(), 1, "{file}: {issues:?}");
+    assert_eq!(issues[0][0].line, line, "{file}: {issues:?}");
+    targets
+}
+
+#[test]
+fn a_submit_that_is_not_true_or_false_is_an_issue_on_its_line() {
+    one_issue_on(
+        "[send.zellij]\npane_id = \"terminal_3\"\nsubmit = \"later\"\n",
+        3,
+    );
+}
+
+#[test]
+fn a_key_the_table_does_not_have_is_an_issue_on_its_line() {
+    one_issue_on("[send.tmux]\npane = \"%3\"\n\ncolour = \"red\"\n", 4);
+    one_issue_on("[send.zellij]\npane = \"terminal_3\"\n", 2);
+}
+
+#[test]
+fn a_target_that_starts_with_a_dash_is_an_issue_and_leaves_no_target() {
+    let targets = one_issue_on("[send.tmux]\npane = \"-t%3\"\n", 2);
+    assert_eq!(targets.get(Tool::Tmux), None);
+    let targets = one_issue_on("[send.zellij]\n\npane_id = \"-3\"\n", 3);
+    assert_eq!(targets.get(Tool::Zellij), None);
+}
+
+#[test]
+fn a_zellij_pane_id_of_another_shape_is_an_issue_and_leaves_no_target() {
+    for pane in ["pane_3", "terminal_", "terminal_x", "3a", "", "terminal 3"] {
+        let targets = one_issue_on(&format!("[send.zellij]\npane_id = \"{pane}\"\n"), 2);
+        assert_eq!(targets.get(Tool::Zellij), None, "{pane}");
+    }
+}
+
+#[test]
+fn the_templates_table_is_skipped_without_an_issue() {
+    let (targets, issues) = applied(&[
+        "[send.templates.mine]\ntext = \"do {selection}\"\n[send.templates.other]\nwhatever = 1\n",
+    ]);
+    assert_eq!(issues, [vec![]]);
+    assert_eq!(targets.get(Tool::Zellij), None);
+}

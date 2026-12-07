@@ -110,7 +110,7 @@ Result: object {options}
 
 Layer: session · Stability: unstable
 
-Reads the base, profile and user files and `CODELESS` again; values set with `config.set` are kept. Returns `failures`, one per problem found with `file` (for `CODELESS` or `--set`, that name), `line` and `message`; a file that is broken falls back to the layer below for the options it does not set validly. The `[keys.<context>]` tables of the user file replace the whole `user` keymap layer, and a problem in them is a failure too; a key sequence half typed resolves against the bindings it started with. The `[commands.<name>]` tables of every file replace the whole set of `user.*` commands, before the key tables are read, so a key may name a command added; `rpc.discover` lists the new set. The `[hooks."<event>"]` tables of every file replace the whole set of hooks, and the `[open_with.<ext>]` tables the whole set of open-with rules. The symbol rules (`rules/<language>.toml`) and, in a build with the `tree-sitter` feature, the tags queries (`queries/<language>/tags.scm`) are read again; a query the build refuses is a failure too and the bundled one stays; when the files are not those in effect, each open source document's highlighting job is started again, so that its outline has the new rules once `sym.upgraded` is published (until then it is empty), and the index is of other rules, so `sym.search` is not complete until `sym.index` has run. Otherwise session state and open documents are untouched.
+Reads the base, profile and user files and `CODELESS` again; values set with `config.set` are kept. Returns `failures`, one per problem found with `file` (for `CODELESS` or `--set`, that name), `line` and `message`; a file that is broken falls back to the layer below for the options it does not set validly. The `[keys.<context>]` tables of the user file replace the whole `user` keymap layer, and a problem in them is a failure too; a key sequence half typed resolves against the bindings it started with. The `[commands.<name>]` tables of every file replace the whole set of `user.*` commands, before the key tables are read, so a key may name a command added; `rpc.discover` lists the new set. The `[hooks."<event>"]` tables of every file replace the whole set of hooks, and the `[open_with.<ext>]` tables the whole set of open-with rules, and the `[send.<tool>]` tables the targets of `user.send_zellij` and `user.send_tmux`. The symbol rules (`rules/<language>.toml`) and, in a build with the `tree-sitter` feature, the tags queries (`queries/<language>/tags.scm`) are read again; a query the build refuses is a failure too and the bundled one stays; when the files are not those in effect, each open source document's highlighting job is started again, so that its outline has the new rules once `sym.upgraded` is published (until then it is empty), and the index is of other rules, so `sym.search` is not complete until `sym.index` has run. Otherwise session state and open documents are untouched.
 
 No parameters.
 
@@ -1596,6 +1596,30 @@ Opens the file `path` (default the current document's file) in the program that 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `path` | no | string | - | The file; default the current document's file. Resolved as `nav.goto` resolves one. |
+
+Result: object {job, state}
+
+### `user.send_tmux`
+
+Layer: session · Stability: unstable
+
+Sends `text` to the tmux pane `[send.tmux] pane` names, as a bracketed paste: `tmux load-buffer` of a buffer of its own, the text on its input, then `tmux paste-buffer -p -d`, which deletes the buffer; when the paste fails the buffer is deleted by a call of its own. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the pane. With `submit = true` an Enter follows as a call of its own. A pane whose program has not turned bracketed paste on runs each line. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` without a `[send.tmux]` table with a usable `pane`, 1004 `user.program_missing` when `tmux` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `text` | yes | string | - | The text to send, as a bracketed paste. Made safe first: no escape sequence and no control character but tab and line feed reaches the pane. |
+
+Result: object {job, state}
+
+### `user.send_zellij`
+
+Layer: session · Stability: unstable
+
+Sends `text` to the zellij pane `[send.zellij] pane_id` names (`terminal_N`, `plugin_N` or `N`), as a bracketed paste: `zellij action paste`, the text one argument. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the pane. With `submit = true` a carriage return follows as a call of its own. A pane whose program has not turned bracketed paste on runs each line. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` without a `[send.zellij]` table with a usable `pane_id`, 1004 `user.program_missing` when `zellij` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `text` | yes | string | - | The text to send, as a bracketed paste. Made safe first: no escape sequence and no control character but tab and line feed reaches the pane. |
 
 Result: object {job, state}
 

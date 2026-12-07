@@ -35,6 +35,7 @@ mod search_files;
 mod search_headings;
 mod search_history;
 mod search_tree;
+mod send;
 mod session;
 mod sym;
 mod text;

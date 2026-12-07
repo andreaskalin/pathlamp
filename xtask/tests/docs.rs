@@ -174,6 +174,8 @@ fn the_files_have_no_absolute_path_and_no_declared_user_command() {
                     "### `user.follow`",
                     "### `user.open_editor`",
                     "### `user.open_with`",
+                    "### `user.send_tmux`",
+                    "### `user.send_zellij`",
                 ]
                 .contains(&heading),
                 "{name}: a user command: {heading}"

@@ -19,14 +19,16 @@ use std::time::{Duration, Instant};
 use codeless_command::{
     CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
+use codeless_ext::send::{Call, Input as CallInput};
 use codeless_ext::{Declaration, Declarations, Mode, Stdin, Stdout, merge, parse, parse_duration};
 use codeless_platform::signals;
-use codeless_platform::spawn::{self, Input, Output, RunSpec};
+use codeless_platform::spawn::{self, Finished, Input, Output, RunSpec, Running};
+use serde_json::Value;
 
 use super::fs::home_dir;
-use super::{Register, editor, open_with, refresh_discovery, user_context, user_output};
+use super::{Register, editor, open_with, refresh_discovery, send, user_context, user_output};
 use crate::config_files::{ConfigIssue, ConfigLoad};
-use crate::jobs::{FollowUp, Handle, Jobs, number};
+use crate::jobs::{FollowUp, Handle, Jobs, Worker, number};
 
 /// How long a worker waits for its program before it looks at the
 /// cancellation flag and the clock again.
@@ -35,6 +37,10 @@ const SLICE: Duration = Duration::from_millis(50);
 /// How long a program has to end after it is asked to, before it is
 /// made to.
 const KILL_GRACE: Duration = Duration::from_millis(500);
+
+/// How long the calls of one send have together, from the first one's
+/// start to the last one's end.
+const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The declarations in effect, by command name (`user.<name>`).
 #[derive(Default)]
@@ -72,6 +78,8 @@ const SHIPPED: &[(&str, Register)] = &[
     ("user.follow", super::follow::register),
     ("user.open_editor", editor::register),
     ("user.open_with", open_with::register),
+    ("user.send_tmux", send::register_tmux),
+    ("user.send_zellij", send::register_zellij),
 ];
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
@@ -92,6 +100,7 @@ pub(crate) fn apply(registry: &mut Registry) {
             .expect("the configuration slot is inserted at registration"),
     );
     install(registry, declared);
+    send::apply(registry);
 }
 
 /// `config.reload`: replaces the user commands with those the files,
@@ -307,6 +316,21 @@ impl Run {
             stdout: self.stdout,
             timeout: self.timeout.clone(),
         })
+    }
+
+    /// How the output of a program that is run `async` with `stdout`
+    /// ignored is made into a result: `exit`, `stdout`, `stderr` and
+    /// `truncated`.
+    fn output_only() -> user_output::Interpreter {
+        Run {
+            argv: Vec::new(),
+            mode: Mode::Async,
+            stdin: None,
+            stdout: Stdout::Ignore,
+            timeout: None,
+        }
+        .output()
+        .0
     }
 
     /// The program as written, for an error.
@@ -549,27 +573,10 @@ fn start(
     let handle = jobs.spawn(
         &name,
         Box::new(move |worker| {
-            let deadline = timeout.as_ref().map(|(_, limit)| Instant::now() + *limit);
-            let mut running = running;
-            loop {
-                // The program is ended with everything it started when the
-                // job is cancelled or its time is up; a slice at a time, so
-                // that neither waits for the program.
-                let overdue = deadline.is_some_and(|d| Instant::now() >= d);
-                if worker.is_cancelled() || overdue {
-                    running.kill_group(KILL_GRACE).map_err(wait_failed)?;
-                    return Err(match timeout {
-                        Some((written, _)) if overdue => timed_out(&command, written),
-                        _ => {
-                            Error::cancelled("job.cancelled", format!("`{command}` was cancelled"))
-                        }
-                    });
-                }
-                if running.wait_timeout(SLICE).map_err(wait_failed)? {
-                    break;
-                }
-            }
-            let finished = running.wait().map_err(wait_failed)?;
+            let limit = timeout
+                .as_ref()
+                .map(|(written, limit)| (Instant::now() + *limit, written.as_str()));
+            let finished = await_program(worker, running, limit, &command)?;
             Ok(output.result(finished))
         }),
     );
@@ -577,6 +584,152 @@ fn start(
         jobs.after(number, wrap(number, follow));
     }
     Ok(handle)
+}
+
+/// Waits for `running` a slice at a time, so that neither a
+/// cancellation nor the end of its time (`limit`: when, and as written)
+/// waits for it. A program that is cancelled or over its time is ended
+/// with everything it started: 1005, `job.cancelled` or `user.timeout`,
+/// for a job of `command`.
+fn await_program(
+    worker: &Worker,
+    mut running: Running,
+    limit: Option<(Instant, &str)>,
+    command: &str,
+) -> Result<Finished, Error> {
+    loop {
+        let overdue = limit.is_some_and(|(deadline, _)| Instant::now() >= deadline);
+        if worker.is_cancelled() || overdue {
+            running.kill_group(KILL_GRACE).map_err(wait_failed)?;
+            return Err(match limit {
+                Some((_, written)) if overdue => timed_out(command, written.to_owned()),
+                _ => Error::cancelled("job.cancelled", format!("`{command}` was cancelled")),
+            });
+        }
+        if running.wait_timeout(SLICE).map_err(wait_failed)? {
+            return running.wait().map_err(wait_failed);
+        }
+    }
+}
+
+/// A call of a send, ready to start.
+struct Step {
+    spec: RunSpec,
+    /// The program as written, for an error.
+    program: String,
+    cleanup: bool,
+}
+
+/// Runs the `calls` of one send, in order, as a job of `command`: the
+/// third entry point beside [`run_composed`] and [`run_rule`], for a
+/// command that gives a program bytes it was handed and runs two or
+/// three programs one after the other. Each is found on the main
+/// thread, so one that is not there is 1004 at once, and starts with
+/// the environment of a user command ([`user_context`]); the first
+/// starts on the main thread, the rest on the job's worker. A call that
+/// exits nonzero (or by a signal) ends the send: the job's result is its
+/// own, and the calls after it do not start, except a call marked
+/// `cleanup`, which runs only then, and only when the failed call was
+/// not the first: the first is the one that makes what a cleanup call
+/// removes. The whole send has ten seconds, and
+/// then the running program is ended with its group: 1005
+/// `user.timeout`; `job.cancel` does the same.
+pub(super) fn run_calls(
+    registry: &mut Registry,
+    calls: Vec<Call>,
+    command: &str,
+) -> Result<Handle, Error> {
+    let name = command.to_owned();
+    let begun = Instant::now();
+    let prepared = user_context::prepare(registry, None);
+    let mut steps = Vec::new();
+    for call in calls {
+        let shape = Run {
+            argv: call.argv,
+            mode: Mode::Async,
+            stdin: None,
+            stdout: Stdout::Ignore,
+            timeout: None,
+        };
+        let (resolved, args) = program(&shape, &name)?;
+        steps.push(Step {
+            spec: RunSpec {
+                program: resolved,
+                args,
+                env: prepared.env.clone(),
+                stdin: match call.input {
+                    CallInput::Nothing => Input::Closed,
+                    CallInput::Body(body) => Input::Bytes(body.as_str().as_bytes().to_vec()),
+                    CallInput::Return => Input::Bytes(b"\r".to_vec()),
+                },
+                stdout: Output::Capture,
+                stderr: Output::Capture,
+                limit: user_output::STREAM_LIMIT,
+                own_group: true,
+            },
+            program: shape.written_program(),
+            cleanup: call.cleanup,
+        });
+    }
+    let mut steps = steps.into_iter();
+    let first = steps
+        .next()
+        .ok_or_else(|| Error::internal("user.no_calls", format!("`{name}` has nothing to run")))?;
+    let running = spawn::run(first.spec)
+        .map_err(|error| missing(&name, &first.program, format!("`{name}`: {error}")))?;
+    let jobs = registry
+        .state_mut::<Jobs>()
+        .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
+    let first_cleanup = first.cleanup;
+    let command = name.clone();
+    Ok(jobs.spawn(
+        &name,
+        Box::new(move |worker| {
+            let written = format!("{} s", SEND_TIMEOUT.as_secs());
+            let limit = Some((begun + SEND_TIMEOUT, written.as_str()));
+            let mut running = running;
+            let mut cleanup = first_cleanup;
+            let mut failed = None;
+            let mut result = Value::Null;
+            let mut started = 1;
+            loop {
+                let finished = await_program(worker, running, limit, &command)?;
+                let ok = finished.code == Some(0);
+                let value = Run::output_only().result(finished);
+                if !cleanup {
+                    if ok {
+                        result = value;
+                    } else if failed.is_none() {
+                        failed = Some(value);
+                    }
+                }
+                // After a failure only cleanup runs, and only when it was
+                // not the first call that failed.
+                let next = match (failed.is_some(), started > 1) {
+                    (false, _) => steps.find(|step| !step.cleanup),
+                    (true, true) => steps.find(|step| step.cleanup),
+                    (true, false) => None,
+                };
+                let Some(next) = next else {
+                    break;
+                };
+                cleanup = next.cleanup;
+                started += 1;
+                running = match spawn::run(next.spec) {
+                    Ok(running) => running,
+                    Err(_) if cleanup => break,
+                    Err(error) => {
+                        return Err(missing(
+                            &command,
+                            &next.program,
+                            format!("`{command}`: {error}"),
+                        ));
+                    }
+                };
+            }
+            Ok(failed.unwrap_or(result))
+        }),
+    ))
 }
 
 /// Error 1004, `user.program_missing`.

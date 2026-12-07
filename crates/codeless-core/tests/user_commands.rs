@@ -106,7 +106,12 @@ fn user_methods(session: &mut Session) -> Vec<String> {
         .filter(|n| {
             !matches!(
                 *n,
-                "user.changes" | "user.follow" | "user.open_editor" | "user.open_with"
+                "user.changes"
+                    | "user.follow"
+                    | "user.open_editor"
+                    | "user.open_with"
+                    | "user.send_tmux"
+                    | "user.send_zellij"
             )
         })
         .map(str::to_owned)

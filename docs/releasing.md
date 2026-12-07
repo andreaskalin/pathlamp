@@ -42,9 +42,9 @@ of the workspace with dependencies first.
 codeless-command
 codeless-fs
 codeless-keymap
-codeless-ext
 codeless-platform
 codeless-text
+codeless-ext
 codeless-config
 codeless-model
 codeless-search

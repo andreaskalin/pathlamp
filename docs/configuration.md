@@ -1656,6 +1656,100 @@ On Linux and macOS no file is refused for its type.
 A declaration `[commands.open_with]` replaces the command altogether
 ([User commands](#user-commands)).
 
+## Sending to a terminal
+
+`user.send_zellij` and `user.send_tmux` hand a text to a pane of another
+terminal session, such as the one where a coding agent runs, by the
+multiplexer's own remote-control program. Their parameter is `text`:
+
+```
+codeless ctl user.send_zellij text="Explain this function"
+```
+
+The text goes in as one bracketed paste, so the program in the pane
+sees it as pasted text and not as typed keys. It is not sent for you to
+read back: the job's result is the program's `exit`, `stdout` and
+`stderr`, and a nonzero exit shows in the status line as
+`user.send_zellij: exit <n>: <what it said>`. No key is bound to them.
+
+Where it goes is named in your own configuration, in a table for each
+tool; there is no default, and a tool with no table, or a table without
+its pane, is 1004 (`send.no_target`) and starts nothing:
+
+```toml
+[send.zellij]
+pane_id = "terminal_3"   # terminal_N, plugin_N or N
+submit  = false          # true: press Enter after the text
+
+[send.tmux]
+pane = "%3"              # a pane id, or any target tmux takes for -t
+submit = false
+```
+
+How a pane is named differs by tool. In zellij it is `terminal_N`,
+`plugin_N` or `N`, where N is the number that `$ZELLIJ_PANE_ID` holds
+in that pane. In tmux it is what `-t` takes, most often the pane id
+`$TMUX_PANE` holds in that pane (`%3`). The target is read from the
+base, profile and user files only, never from a file being read, and a
+later layer's table replaces an earlier one's for the same tool;
+`config.reload` reads them again. A value that starts with `-` (a tool
+would read it as an option), a zellij `pane_id` of another shape, a
+`submit` that is not `true` or `false` and a key a table does not have
+are reported with their file and line (`config.sources` shows them), and
+a pane that is not valid leaves the tool with no target. The tables
+`[send.templates.*]` are not read here.
+
+What is sent is the text made safe, whoever gave it: no escape
+sequence and no control character but tab and line feed reaches the
+pane (an ESC arrives as the two characters `^[`, so the end marker of a
+bracketed paste cannot be sent), a carriage return and line feed is one
+line feed, and the Unicode tag characters U+E0000 to U+E007F, which a
+terminal does not show, arrive as U+FFFD. The text is never split or
+put through a shell: it is one argument of the tool, after `--`, or its
+input. An empty text is 1002 (`send.empty`); a text over 65536 bytes,
+counted after it is made safe, is 1003 (`send.too_long`, with `bytes`
+and `limit` in its data); a tool that is not on `PATH` is 1004
+(`user.program_missing`). Nothing is started in these cases.
+
+The calls of one send are:
+
+| Tool | Calls |
+|---|---|
+| zellij | `zellij action paste --pane-id ID -- TEXT` |
+| tmux | `tmux load-buffer -b NAME -` with the text as input, then `tmux paste-buffer -p -d -b NAME -t PANE` |
+
+`NAME` starts with `codeless-` and is new for each send, so two sends at
+once cannot paste each other's text; `paste-buffer -d` deletes the buffer,
+and when the paste fails codeless deletes it with `tmux delete-buffer`.
+The tool runs with the context variables a user command gets
+([User commands](#user-commands)) over codeless's environment, so
+`ZELLIJ_SESSION_NAME` and `TMUX` reach it: to reach a session that
+codeless was not started in, set them where codeless runs. A call that
+exits nonzero ends the send, and the job's result is that call's. The
+whole send has ten seconds; then the tool is ended with everything it
+started (1005, `user.timeout`), and `job.cancel` ends it too.
+
+With `submit = true`, a last call follows the text, once the paste has
+gone in: `zellij action write --pane-id ID 13` (a carriage return) or
+`tmux send-keys -t PANE Enter`. It is off by default, so that you read
+what is in the pane before it is run.
+
+A bracketed paste is text only to a program that asked for it. A pane
+whose program has not turned bracketed paste on (`ESC [ ? 2004 h`), such
+as a plain shell read-line without it, gets no markers: tmux's `-p` and
+zellij's `paste` mark the paste only for a pane that asked, and codeless
+cannot ask a pane. **There each line of the text is run as if you had
+typed it and pressed Enter.** In tested versions (tmux 3.8, zellij
+0.45.1) a pane that never turned the mode on read `line one`, then the
+next line, with a carriage return (tmux) or a line feed (zellij) between
+them and no markers. Send only to a pane whose program you know turns
+the mode on; coding agents' prompts do.
+
+A declaration `[commands.send_zellij]` or `[commands.send_tmux]`
+replaces the command altogether ([User commands](#user-commands)); when
+it is removed and the configuration read again, the shipped command is
+back.
+
 ## Following an agent
 
 An agent that edits files while you read can tell codeless where it
