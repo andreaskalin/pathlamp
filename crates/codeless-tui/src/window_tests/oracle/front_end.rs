@@ -48,7 +48,7 @@ use codeless_core::runtime::{self, FrontEnd, Mouse, Runtime};
 use codeless_core::{Ran, Session};
 use codeless_layout::Glyphs;
 use codeless_term::suspend;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::window_tests::oracle::redraw::Requested;
 use crate::window_tests::oracle::view::{self, ViewState};
@@ -99,8 +99,8 @@ impl FrontEnd for Client {
                 error.message()
             };
             view.set_message(Some(message.to_owned()));
-        } else if followed_unindexed(ran) {
-            view_of(session).set_message(Some(FOLLOWED_UNINDEXED.to_owned()));
+        } else if let Some(told) = followed_unindexed(ran) {
+            view_of(session).set_message(Some(told));
         } else if external(ran) {
             // The external URL policy told what it did (`crate::window_tests::oracle::external`).
         } else if let Some(told) = toggled(ran) {
@@ -210,14 +210,33 @@ const NO_NAME_AT_LINE_START: &str = "no identifier at the line's start: use the 
 /// complete.
 const FOLLOWED_UNINDEXED: &str = "not indexed yet: there may be more definitions";
 
-/// Whether a key's last command was a `sym.definition` that followed
-/// its one candidate while the project was not indexed: the reader is
-/// at a definition, and there may be others.
-fn followed_unindexed(ran: &[Ran]) -> bool {
-    matches!(ran.last(), Some((command, Ok(result)))
-        if command.split_whitespace().next() == Some("sym.definition")
-            && result["followed"] == true
-            && result["complete"] == false)
+/// What is said when a key's last command was a `sym.definition` that
+/// followed its one candidate on an answer that was not complete: the
+/// reader is at a definition, and there may be others. The answer says
+/// what it waits for: the index, or the providers still looking.
+fn followed_unindexed(ran: &[Ran]) -> Option<String> {
+    let (command, Ok(result)) = ran.last()? else {
+        return None;
+    };
+    if command.split_whitespace().next() != Some("sym.definition")
+        || result["followed"] != true
+        || result["complete"] != false
+    {
+        return None;
+    }
+    let waiting: Vec<&str> = result["waiting_for"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if waiting.is_empty() || waiting.contains(&"index") {
+        return Some(FOLLOWED_UNINDEXED.to_owned());
+    }
+    Some(format!(
+        "{} still looking: there may be more definitions",
+        waiting.join(" and ")
+    ))
 }
 
 /// Whether a key's last command followed a link to an external URL:

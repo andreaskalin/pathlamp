@@ -113,6 +113,12 @@ struct Fixture {
 /// double, the column cursor on the call of `helper` on line 4, and
 /// `other.rs` as given.
 fn fixture(other: &str) -> Fixture {
+    fixture_of(other, true)
+}
+
+/// As [`fixture`], and the project is indexed before the key only when
+/// `indexed`.
+fn fixture_of(other: &str, indexed: bool) -> Fixture {
     static RUNS: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
         "codeless-tui-reask-later-{}-{}",
@@ -142,12 +148,14 @@ fn fixture(other: &str) -> Fixture {
         double,
         finished,
     };
-    ok(
-        &mut f.view,
-        "sym.index",
-        json!({"path": dir.to_str().unwrap()}),
-    );
-    f.until_finished(1);
+    if indexed {
+        ok(
+            &mut f.view,
+            "sym.index",
+            json!({"path": dir.to_str().unwrap()}),
+        );
+        f.until_finished(1);
+    }
     // The highlighting job of the file brings its symbols.
     loop {
         let jobs = ok(&mut f.view, "job.list", json!({}));
@@ -304,4 +312,33 @@ fn a_single_candidate_jumped_to_is_not_jumped_from() {
         "{}",
         f.status()
     );
+}
+
+#[test]
+fn a_definition_followed_with_the_index_complete_names_the_provider_still_looking() {
+    let mut f = fixture(OTHER_CALLS);
+    f.ask();
+    assert_eq!(f.here(), ("main.rs".to_owned(), 1));
+    let status = f.status();
+    assert!(
+        status.contains("double still looking: there may be more definitions"),
+        "{status}"
+    );
+    assert!(!status.contains("not indexed yet"), "{status}");
+    f.double.release();
+    f.until_finished(1);
+}
+
+#[test]
+fn a_definition_followed_with_the_index_running_says_it_is_not_indexed_yet() {
+    let mut f = fixture_of(OTHER_CALLS, false);
+    f.ask();
+    assert_eq!(f.here(), ("main.rs".to_owned(), 1));
+    let status = f.status();
+    assert!(
+        status.contains("not indexed yet: there may be more definitions"),
+        "{status}"
+    );
+    f.double.release();
+    f.until_finished(2);
 }

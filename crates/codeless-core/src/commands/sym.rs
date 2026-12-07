@@ -667,6 +667,10 @@ pub(super) struct DefinitionResult {
     /// `running`, beside `job`.
     #[serde(skip_serializing_if = "Option::is_none")]
     state: Option<State>,
+    /// What the answer still waits for while it is not `complete`:
+    /// `index`, then the name of each provider whose later job runs.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    waiting_for: Vec<String>,
 }
 
 /// How many candidates `sym.definition` checks against their files.
@@ -780,6 +784,10 @@ fn definition_of(context: &mut Context<'_, Open>, named: Named) -> Result<Defini
     }
     if !found.later.is_empty() {
         let later = std::mem::take(&mut found.later);
+        found
+            .result
+            .waiting_for
+            .extend(later.iter().map(|provider| provider.name().to_owned()));
         let handle = start_later(context, named.clone(), later);
         found.result.complete = false;
         found.result.job = Some(handle.job);
@@ -841,6 +849,11 @@ fn definitions(registry: &mut Registry, named: &Named, later: Later<'_>) -> Defi
             source,
             job: None,
             state: None,
+            waiting_for: if complete {
+                Vec::new()
+            } else {
+                vec!["index".to_owned()]
+            },
         },
         checked,
         unread,

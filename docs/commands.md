@@ -1391,7 +1391,7 @@ Goes to the definition of a name: `name`, or the identifier at a position (`line
 | `name` | no | string | - | The name. Omitted: the identifier at the position. |
 | `path` | no | string | - | The file of the position. Omitted: the current document. |
 
-Result: object {candidates, complete, followed, job, name, source, state}
+Result: object {candidates, complete, followed, job, name, source, state, waiting_for}
 
 ### `sym.index`
 
