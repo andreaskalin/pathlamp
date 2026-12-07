@@ -1267,8 +1267,11 @@ already keeps.
   (`/^fn main() {$/`) as the address. A pattern that matches no line
   of its file any more is not a candidate, and every entry is checked
   against the file it names, which must be inside the project, as the
-  index's answers are. Emacs's `TAGS` format and the JSON output of
-  Universal Ctags are not read.
+  index's answers are. A pattern longer than 512 bytes is not matched,
+  and one question compares at most 8 MiB of source lines against
+  patterns; the entries left are not candidates, so a hostile file
+  cannot stall the viewer. Emacs's `TAGS` format and the JSON output
+  of Universal Ctags are not read.
 * A file whose header says `!_TAG_FILE_SORTED 1` (what Universal and
   Exuberant Ctags write by default) is searched without reading it
   whole, so a large file costs nothing. A file with no header, or
