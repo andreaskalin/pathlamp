@@ -359,3 +359,28 @@ holds only what changed since.
   stories teach `resolve` the executable extensions. The tests need
   the `git` program (2.24 or later for `--end-of-options`); the flags
   above were tried against git 2.43.
+
+## Mutants, 2026-12-07
+
+Run on `main` at 9c665818 (in the `verify-main` worktree), `-j 2`, an
+empty `XDG_CONFIG_HOME`. The milestone's code is the lines still in
+`main` that came from the four stories' own commits (the commits of
+each story branch, `git blame` at HEAD), as for ext 2. codeless-core
+ran with `--features tree-sitter` and with one test skipped,
+`fs_root.rs`'s `without_a_path_or_document_the_root_is_that_of_the_working_directory`:
+cargo-mutants copies the tree without `.git`, so that test cannot pass
+in the copy.
+
+| crate | found | caught | missed | unviable |
+|---|---|---|---|---|
+| codeless-git | 156 | 144 | 8 | 4 |
+| codeless-core | 53 | 35 | 8 | 10 |
+| codeless-layout | 3 | 3 | 0 | 0 |
+| codeless-model, codeless-theme, codeless-tui | 0 | | | |
+
+The 16 survivors: `date.rs` (`civil_date` across century boundaries,
+`parse_zone`'s hours against minutes), `blame.rs` (`is_hex_id`, the
+`committer-time` header), core's `commands/git.rs` (the two stream
+limits; `directory`, the root from a directory or a file) and
+`highlight.rs` (`blame_unit`'s threshold). Story git-1-mutants adds
+their tests; the milestone is ticked after it and the demo.

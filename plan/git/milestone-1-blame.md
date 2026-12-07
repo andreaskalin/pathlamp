@@ -57,5 +57,6 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Parsing incremental blame](milestone-1-blame/blame-parser.md) — 5 pts
 * [x] [Blame view](milestone-1-blame/blame-view.md) — 6 pts (5 before 2026-11-15)
 * [x] [Showing a commit](milestone-1-blame/commit-show.md) — 5 pts (4 before 2026-11-15)
+* [ ] [git 1's surviving mutants](milestone-1-blame/git-1-mutants.md) — 2 pts (milestone-end mutants, 2026-12-07)
 
-Total: 17 pts (15 before the re-check of 2026-11-15)
+Total: 19 pts (17 before git-1-mutants, 15 before the re-check of 2026-11-15)
