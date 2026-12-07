@@ -31,8 +31,10 @@ use std::sync::{Arc, Mutex};
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_highlight::resolve_language;
+use codeless_index::codegraph::Direction;
 use codeless_index::{
-    Answered, Match, Provider, Query, SourceName, SymbolSource, Tier, merge, rank, source_names,
+    Answered, Hint, Index, Match, Provider, Query, SourceName, SymbolSource, Tier, merge, rank,
+    source_names,
 };
 use codeless_model::{Document, DocumentKind, Symbol, SymbolRole};
 use schemars::JsonSchema;
@@ -51,6 +53,8 @@ use crate::index::Indexing;
 use crate::jobs::{Handle, Jobs, State, id, number};
 use crate::links::Known;
 use crate::symbols::{Definition, Outline, Source};
+
+mod calls;
 
 #[derive(Deserialize, JsonSchema)]
 struct OutlineParams {
@@ -371,6 +375,56 @@ fn key(symbol: &Symbol) -> (String, usize, String) {
     )
 }
 
+/// The open `source` documents, each with its revision and the symbol
+/// source that reads its language.
+fn open_documents(registry: &mut Registry) -> Vec<(String, u64, Option<SourceName>)> {
+    let sources = slot::<Highlights>(registry).sources();
+    slot::<Open>(registry)
+        .documents()
+        .iter()
+        .filter(|document| document.kind == DocumentKind::Source)
+        .map(|document| {
+            let source = document
+                .language
+                .as_deref()
+                .and_then(|language| sources.which(language));
+            (document.path.clone(), document.revision, source)
+        })
+        .collect()
+}
+
+/// The session's index of the project at the canonical `root`, if it
+/// has one, and whether a `sym.index` job runs. Reading a cache takes
+/// longer than a frame: only a session with no loop to hold up does it
+/// here.
+fn index_of(registry: &mut Registry, root: &Path) -> (Option<Arc<Index>>, bool) {
+    let has_loop = slot::<Jobs>(registry).has_loop();
+    let threshold = threshold(registry);
+    let indexing = slot::<Indexing>(registry);
+    let job = indexing.job();
+    let index = indexing.index(root, threshold, !has_loop);
+    let running =
+        job.is_some_and(|job| slot::<Jobs>(registry).table().state(job) == Some(State::Running));
+    (index, running)
+}
+
+/// The candidates tier 1 found, as one answer per symbol source.
+fn tier_one_answers(tier_one: Vec<(Option<SourceName>, Symbol)>) -> Vec<Answered<Symbol>> {
+    let mut answers: Vec<Answered<Symbol>> = Vec::new();
+    for (source, symbol) in tier_one {
+        let source = source.map_or("none", SourceName::as_str);
+        match answers.iter_mut().find(|answer| answer.source == source) {
+            Some(answer) => answer.candidates.push(symbol),
+            None => answers.push(Answered {
+                tier: Tier::Files,
+                source,
+                candidates: vec![symbol],
+            }),
+        }
+    }
+    answers
+}
+
 /// The symbols of `role` called `name`, as `matching` compares names,
 /// in the project at the canonical `root`. Tier 1 is those of the open
 /// documents whose highlighting jobs have extracted them, and at most
@@ -394,19 +448,7 @@ fn symbols_named(
                 Matching::Prefix => found.starts_with(name),
             }
     };
-    let sources = slot::<Highlights>(registry).sources();
-    let documents: Vec<(String, u64, Option<SourceName>)> = slot::<Open>(registry)
-        .documents()
-        .iter()
-        .filter(|document| document.kind == DocumentKind::Source)
-        .map(|document| {
-            let source = document
-                .language
-                .as_deref()
-                .and_then(|language| sources.which(language));
-            (document.path.clone(), document.revision, source)
-        })
-        .collect();
+    let documents = open_documents(registry);
     // An open document answers for itself once its symbols are
     // extracted: they are those of the text the reader sees.
     let extracted = slot::<Highlights>(registry);
@@ -420,13 +462,7 @@ fn symbols_named(
         }
     }
 
-    // Reading a cache takes longer than a frame: only a session with
-    // no loop to hold up does it here.
-    let has_loop = slot::<Jobs>(registry).has_loop();
-    let threshold = threshold(registry);
-    let indexing = slot::<Indexing>(registry);
-    let job = indexing.job();
-    let index = indexing.index(root, threshold, !has_loop);
+    let (index, running) = index_of(registry, root);
     if let Some(index) = &index {
         let matching = match matching {
             Matching::Exact => Match::Exact,
@@ -443,21 +479,8 @@ fn symbols_named(
                 }),
         );
     }
-    let running =
-        job.is_some_and(|job| slot::<Jobs>(registry).table().state(job) == Some(State::Running));
 
-    let mut answers: Vec<Answered<Symbol>> = Vec::new();
-    for (source, symbol) in tier_one {
-        let source = source.map_or("none", SourceName::as_str);
-        match answers.iter_mut().find(|answer| answer.source == source) {
-            Some(answer) => answer.candidates.push(symbol),
-            None => answers.push(Answered {
-                tier: Tier::Files,
-                source,
-                candidates: vec![symbol],
-            }),
-        }
-    }
+    let mut answers = tier_one_answers(tier_one);
     let query = match (matching, role) {
         (Matching::Prefix, _) => Query::Search {
             prefix: name.to_owned(),
@@ -466,56 +489,22 @@ fn symbols_named(
         (Matching::Exact, SymbolRole::Definition) => Query::Definitions(name.to_owned()),
         (Matching::Exact, SymbolRole::Reference) => Query::References(name.to_owned()),
     };
-    let providers = slot::<Providers>(registry);
-    let asked = providers.ask(root, &query, !has_loop);
-    let kept = match later {
-        Later::Take => providers.take(root, &query),
-        Later::Ran(hints) => Some(hints.clone()),
-    };
-    let mut waiting = Vec::new();
-    let mut texts = Texts::new(root);
-    let open = slot::<Open>(registry);
-    for (provider, said) in asked {
-        let hints = match said {
-            Said::Found(hints) => hints,
-            Said::Later => {
-                let given = kept.as_ref().and_then(|kept| {
-                    kept.iter()
-                        .find(|(source, _)| *source == provider.name())
-                        .map(|(_, hints)| hints.clone())
-                });
-                match (given, later) {
-                    (Some(hints), _) => hints,
-                    (None, Later::Ran(_)) => Vec::new(),
-                    (None, Later::Take) => {
-                        waiting.push(provider);
-                        continue;
-                    }
-                }
-            }
-        };
-        let hints = hints
-            .into_iter()
-            .filter(|hint| wanted(&hint.name, hint.role))
-            .take(limit.min(READ_AT_MOST))
-            .collect();
-        answers.push(Answered {
-            tier: provider.tier(),
-            source: provider.name(),
-            candidates: locate(open, &mut texts, hints),
-        });
-    }
+    let wanted_hint = |hint: &Hint| wanted(&hint.name, hint.role);
+    let Heard {
+        texts,
+        waiting,
+        unlisted,
+    } = ask_providers(
+        registry,
+        root,
+        &query,
+        limit,
+        later,
+        &wanted_hint,
+        &mut answers,
+    );
 
-    let merged = merge(answers, key);
-    let mut origins = Origins::default();
-    let symbols = merged
-        .candidates
-        .into_iter()
-        .map(|candidate| {
-            origins.0.insert(key(&candidate.item), candidate.sources);
-            candidate.item
-        })
-        .collect();
+    let (symbols, origins, _) = merged(answers, &unlisted);
     Found {
         symbols,
         origins,
@@ -524,6 +513,103 @@ fn symbols_named(
         indexed: index.is_some(),
         later: waiting,
     }
+}
+
+/// What the providers said, located.
+struct Heard {
+    /// The texts read to locate the hints.
+    texts: Texts,
+    /// The providers whose answer comes later, from a job.
+    waiting: Vec<Arc<dyn Provider>>,
+    /// How many more some providers counted than they listed.
+    unlisted: HashMap<&'static str, usize>,
+}
+
+/// Asks every provider of the project at the canonical `root` the
+/// `query`, locates the hints that `wanted` accepts, at most `limit`
+/// of each provider's, and adds each provider's candidates to
+/// `answers`.
+fn ask_providers(
+    registry: &mut Registry,
+    root: &Path,
+    query: &Query,
+    limit: usize,
+    later: Later<'_>,
+    wanted: &dyn Fn(&Hint) -> bool,
+    answers: &mut Vec<Answered<Symbol>>,
+) -> Heard {
+    let has_loop = slot::<Jobs>(registry).has_loop();
+    let providers = slot::<Providers>(registry);
+    let asked = providers.ask(root, query, !has_loop);
+    let kept = match later {
+        Later::Take => providers.take(root, query),
+        Later::Ran(hints) => Some(hints.clone()),
+    };
+    let mut waiting = Vec::new();
+    let mut unlisted = HashMap::new();
+    let mut texts = Texts::new(root);
+    let open = slot::<Open>(registry);
+    for (provider, said) in asked {
+        let (hints, more) = match said {
+            Said::Found(hints, more) => (hints, more),
+            Said::Later => {
+                let given = kept.as_ref().and_then(|kept| {
+                    kept.iter()
+                        .find(|(source, ..)| *source == provider.name())
+                        .map(|(_, hints, more)| (hints.clone(), *more))
+                });
+                match (given, later) {
+                    (Some(given), _) => given,
+                    (None, Later::Ran(_)) => (Vec::new(), 0),
+                    (None, Later::Take) => {
+                        waiting.push(provider);
+                        continue;
+                    }
+                }
+            }
+        };
+        if more > 0 {
+            unlisted.insert(provider.name(), more);
+        }
+        let hints = hints
+            .into_iter()
+            .filter(|hint| wanted(hint))
+            .take(limit.min(READ_AT_MOST))
+            .collect();
+        answers.push(Answered {
+            tier: provider.tier(),
+            source: provider.name(),
+            candidates: locate(open, &mut texts, hints),
+        });
+    }
+    Heard {
+        texts,
+        waiting,
+        unlisted,
+    }
+}
+
+/// The candidates of `answers` merged by tier, with the sources of
+/// each, and how many more the providers whose candidates are in the
+/// answer counted than they listed.
+fn merged(
+    answers: Vec<Answered<Symbol>>,
+    unlisted: &HashMap<&'static str, usize>,
+) -> (Vec<Symbol>, Origins, usize) {
+    let merged = merge(answers, key);
+    let mut origins = Origins::default();
+    let mut given: HashSet<&'static str> = HashSet::new();
+    let symbols = merged
+        .candidates
+        .into_iter()
+        .map(|candidate| {
+            given.extend(candidate.sources.iter().copied());
+            origins.0.insert(key(&candidate.item), candidate.sources);
+            candidate.item
+        })
+        .collect();
+    let more = given.iter().filter_map(|source| unlisted.get(source)).sum();
+    (symbols, origins, more)
 }
 
 /// The definitions `p` asks for, of the project of the current
@@ -788,7 +874,8 @@ fn definition_of(context: &mut Context<'_, Open>, named: Named) -> Result<Defini
             .result
             .waiting_for
             .extend(later.iter().map(|provider| provider.name().to_owned()));
-        let handle = start_later(context, named.clone(), later);
+        let query = Query::Definitions(named.name.clone());
+        let handle = start_later(context, named.clone(), query, later);
         found.result.complete = false;
         found.result.job = Some(handle.job);
         found.result.state = Some(handle.state);
@@ -915,20 +1002,20 @@ fn follow(
     Ok(result)
 }
 
-/// Starts the job that asks the providers of `later` for the
-/// definitions of `named`'s name, unless one is running for that
-/// query, whose handle is returned; a later job running for another
-/// query is cancelled. When it ends, its follow-up keeps their answer for the
-/// same query asked again, merges it with the files' own, publishes
-/// `sym.upgraded` with the result and makes it the job's. A job whose
-/// providers all failed ends `done`, its result the answer as it stands
-/// with the reasons in `failed`.
+/// Starts the job that asks the providers of `later` the `query` about
+/// `named`'s name, unless one is running for that query, whose handle
+/// is returned; a later job running for another query is cancelled.
+/// When it ends, its follow-up keeps their answer for the same query
+/// asked again, merges it with the files' own, publishes `sym.upgraded`
+/// with the result and makes it the job's. A job whose providers all
+/// failed ends `done`, its result the answer as it stands with the
+/// reasons in `failed`.
 fn start_later(
     context: &mut Context<'_, Open>,
     named: Named,
+    query: Query,
     later: Vec<Arc<dyn Provider>>,
 ) -> Handle {
-    let query = Query::Definitions(named.name.clone());
     let running = providers(context).running(&named.root, &query);
     if let Some(running) = running
         && jobs(context).table().state(running) == Some(State::Running)
@@ -942,7 +1029,7 @@ fn start_later(
     let left = Arc::clone(&ran);
     let asked = query.clone();
     let handle = jobs(context).spawn(
-        "sym.definition",
+        command_of(&query),
         Box::new(move |_| {
             let said = run_later(&later, &asked);
             *left.lock().unwrap_or_else(|e| e.into_inner()) = Some(said);
@@ -971,21 +1058,48 @@ fn start_later(
     handle
 }
 
+/// The command a later job's `query` belongs to.
+fn command_of(query: &Query) -> &'static str {
+    match query {
+        Query::Callers(_) => "sym.callers",
+        Query::Callees(_) => "sym.callees",
+        _ => "sym.definition",
+    }
+}
+
 /// The result of a later job that `ran`: see [`start_later`].
 fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran) -> Value {
     let Ran { hints, failed } = ran;
     let answered = failed.is_none() || !hints.is_empty();
     if answered {
-        slot::<Providers>(registry).keep(named.root.clone(), query, hints.clone());
+        slot::<Providers>(registry).keep(named.root.clone(), query.clone(), hints.clone());
     }
-    let found = definitions(registry, named, Later::Ran(&hints));
-    let mut result = serde_json::to_value(&found.result).unwrap_or(Value::Null);
+    let (mut result, name) = match &query {
+        Query::Callers(_) | Query::Callees(_) => {
+            let direction = match query {
+                Query::Callers(_) => Direction::Callers,
+                _ => Direction::Callees,
+            };
+            let found = calls::answer(registry, named, direction, Later::Ran(&hints));
+            (
+                serde_json::to_value(&found.result).unwrap_or(Value::Null),
+                found.result.name,
+            )
+        }
+        _ => {
+            let found = definitions(registry, named, Later::Ran(&hints));
+            (
+                serde_json::to_value(&found.result).unwrap_or(Value::Null),
+                found.result.name,
+            )
+        }
+    };
     if answered {
         registry.bus().publish(
             "sym.upgraded",
             json!({
-                "command": "sym.definition",
-                "query": {"name": found.result.name},
+                "command": command_of(&query),
+                "query": {"name": name},
                 "result": result,
             }),
         );
@@ -1316,7 +1430,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 Asked::Other(_) => Outline::complete(&[], Source::None),
             })
         },
-    )
+    )?;
+    calls::register(registry)
 }
 
 #[cfg(test)]

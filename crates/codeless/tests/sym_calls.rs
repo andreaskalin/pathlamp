@@ -283,7 +283,7 @@ fn ctl_sym_callers_wait_prints_the_codegraph_result_with_the_count_of_the_rest()
             None
         ]
     );
-    let last = &result["document"]["blocks"][2];
-    assert!(last.to_string().contains("not listed: 3 more"), "{last}");
+    let text = result["document"]["text"]["text"].as_str().unwrap();
+    assert!(text.ends_with("\nnot listed: 3 more"), "{text}");
     assert_eq!(sandbox.stub_calls().len(), 1, "{:?}", sandbox.stub_calls());
 }

@@ -1378,6 +1378,36 @@ Result: object {sessions}
 
 ## sym
 
+### `sym.callees`
+
+Layer: session · Stability: unstable
+
+Lists what a function calls, one level: `name`, or the identifier at a position, as `sym.callers` takes it. The `document` is a `results` document `results:sym.callees:<name>`. From the files (tier 1) a callee is a call inside the extent of a definition of the name, one line per call site, `path:line: <text>`, in the order of the source, and a definition with no extent, as every one the scope rules read, has none. A provider that knows the call graph answers with one line per called function, its definition. Everything else, the job, `complete`, `waiting_for`, `failed`, `source` and the line `no callees of <name>`, is as for `sym.callers`; the two are not symmetric on the same data.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `col` | no | integer | - | The position's 1-based column; needs `line`. Default 1. |
+| `line` | no | integer | - | The position's 1-based line. Omitted: the session cursor in the current document, the start of the file `path` names. |
+| `name` | no | string | - | The name. Omitted: the identifier at the position. |
+| `path` | no | string | - | The file of the position. Omitted: the current document. |
+
+Result: object {complete, document, job, name, source, state, waiting_for}
+
+### `sym.callers`
+
+Layer: session · Stability: unstable
+
+Lists what calls a function, one level: `name`, or the identifier at a position (`line` and `col` in the file `path`, default the current document), or with no parameters the identifier at the session cursor, found as `sym.definition` finds it; none there is 1002 `sym.no_identifier`. The `document` is a `results` document `results:sym.callers:<name>`: one line per caller, a link `nav.follow` opens, ranked as `sym.definition` ranks, and it becomes the current document, a jump; with no document open, as under `codeless run`, nothing is opened and the result is the answer. From the files (tier 1) a caller is a call of the name, matched by name alone, inside a function or method whose extent a tree-sitter grammar knows, so a common name lists the calls of unrelated functions that share it: one line per call site, `path:line: in <caller>: <text>`, a call outside any function and a file read by the scope rules, which have no extents, giving none. A provider that knows the call graph (`codegraph`, in a project with a `.codegraph/` directory and the program on `PATH`) answers with one line per calling function, its definition; its answer replaces the files' when it has any, and a cut-off one ends with `not listed: <n> more`. It runs a program, so a served session asks it in a job, as `sym.definition` does: the result is the files' answer with `complete` false and the job's `job` and `state`, and the job's result, which `sym.upgraded` carries too, is the answer with the provider's; `waiting_for` says what is awaited, and a provider that fails leaves the answer as it was, the reason in the job's result as `failed`. Under `codeless run` it answers in the calling thread. No caller is a document with the one line `no callers of <name>` and no link, not an error. `complete` is false while the project is not indexed, as for `sym.references`. `source` names the sources of the lines, as for `sym.search`; `none` for no line.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `col` | no | integer | - | The position's 1-based column; needs `line`. Default 1. |
+| `line` | no | integer | - | The position's 1-based line. Omitted: the session cursor in the current document, the start of the file `path` names. |
+| `name` | no | string | - | The name. Omitted: the identifier at the position. |
+| `path` | no | string | - | The file of the position. Omitted: the current document. |
+
+Result: object {complete, document, job, name, source, state, waiting_for}
+
 ### `sym.definition`
 
 Layer: session · Stability: unstable

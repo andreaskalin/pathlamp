@@ -86,12 +86,12 @@ def helper(counter):
 /// The same shape in a language with no grammar: the scope tier reads
 /// it, and has no extents.
 const COUNTER_JL: &str = "\
-function bump(c)
+function jbump(c)
     c.n += 1
 end
 
-function run(c)
-    bump(c)
+function jrun(c)
+    jbump(c)
 end
 ";
 
@@ -158,14 +158,6 @@ impl Fixture {
             json!({"path": self.scratch.path("tools/counter.py")}),
         );
         session
-    }
-}
-
-fn tier_one() -> &'static str {
-    if cfg!(feature = "tree-sitter") {
-        "tree-sitter"
-    } else {
-        "scopes"
     }
 }
 
@@ -358,11 +350,11 @@ fn a_language_the_scope_tier_reads_has_no_extents_and_so_no_callers() {
         "doc.open",
         json!({"path": fixture.scratch.path("tools/counter.jl")}),
     );
-    let result = call(&mut session, "sym.callers", json!({"name": "bump"}));
+    let result = call(&mut session, "sym.callers", json!({"name": "jbump"}));
     assert_eq!(targets(&result), [None], "{result}");
-    assert_eq!(lines(&mut session), ["no callers of bump"]);
+    assert_eq!(lines(&mut session), ["no callers of jbump"]);
     assert_eq!(result["source"], "none", "{result}");
-    let result = call(&mut session, "sym.callees", json!({"name": "run"}));
+    let result = call(&mut session, "sym.callees", json!({"name": "jrun"}));
     assert_eq!(targets(&result), [None], "{result}");
     assert_eq!(result["source"], "none", "{result}");
 }
@@ -561,6 +553,9 @@ mod from_codegraph {
         ));
         let other = call(&mut session, "sym.callees", json!({"name": "bump"}));
         assert_eq!(other["state"], "running", "{other}");
+        let job = other["job"].as_str().unwrap().to_owned();
+        let finished = session.wait_job(&job, None).unwrap();
+        assert_eq!(finished["source"], "codegraph", "{finished}");
         assert_eq!(fixture.calls().len(), 2);
     }
 }

@@ -1302,8 +1302,9 @@ answer stays. With no setting and nothing to install for codeless:
 neither the directory nor the program means no `codegraph` and no
 process started.
 
-* What is run is `codegraph query NAME --json --path ROOT --limit 200`,
-  with `ROOT` the project's root, and nothing else. `NAME` reaches it
+* What is run is `codegraph query NAME --json --path ROOT --limit 200`
+  (for `sym.callers` and `sym.callees`, `callers` or `callees` in place
+  of `query`), with `ROOT` the project's root, and nothing else. `NAME` reaches it
   only when it is an identifier (letters, digits and `_`); any other
   name is answered by the files alone. The program is found in the
   absolute directories of `PATH` only, never in the project, and has no
@@ -1330,11 +1331,44 @@ process started.
   (`daemon.pid`, `daemon.sock`, `daemon.log`).
 * On Windows npm installs the program as `codegraph.cmd`, which is not
   found: there is no `codegraph` provider, and the files answer.
-* `sym.references` and `sym.search` do not use it yet.
+* `sym.references` and `sym.search` do not use it yet; `sym.callers`
+  and `sym.callees` do (below).
 
 ```bash
 codeless run sym.definition name=dispatch
 ```
+
+## Callers and callees
+
+`sym.callers` lists what calls a function and `sym.callees` what it
+calls, one level each (no callers of callers). The answer is a list
+like `sym.references`', which a client can open, follow and mark, and
+the name is read as there: `name=`, or the identifier at a position.
+They have no key yet.
+
+```bash
+codeless run sym.callers name=bump
+codeless ctl sym.callees name=run --wait
+```
+
+* From the files alone, with the tree-sitter grammars (the default
+  build), a call of the name whose innermost function or method is `f`
+  is "`f` calls the name": each line is `path:line: in f: <the line>`,
+  one per call site. `sym.callees` is the reverse: the call sites
+  inside the extent of a definition of the name, `path:line: <the
+  line>`. This is as accurate as `sym.references`: by name alone, so a
+  common name lists the calls of every function that shares it. A call
+  outside any function, and a file the scope rules read (they know no
+  extents), give nothing.
+* A project with a `.codegraph/` directory and `codegraph` on `PATH`
+  (see above) answers precisely: one line per calling or called
+  function, its definition, `source` saying `codegraph`. Its answer
+  replaces the files' when it has any; an answer with no entries leaves
+  the files'. A list cut at 200 ends with `not listed: N more`. As for
+  definitions, a viewer shows the files' answer first and the job's
+  upgraded one follows; `ctl ... --wait` prints that.
+* Nothing known gives a list with the one line `no callers of <name>`
+  (or `no callees of <name>`).
 
 ## User commands
 

@@ -110,6 +110,8 @@ fn every_command_is_registered_once_in_the_session() {
             "session.close",
             "session.info",
             "session.list",
+            "sym.callees",
+            "sym.callers",
             "sym.definition",
             "sym.index",
             "sym.outline",
