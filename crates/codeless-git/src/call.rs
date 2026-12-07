@@ -32,5 +32,14 @@ pub fn show_call(id: &str) -> GitCall {
 /// The call that lists the changed files of the whole work tree, with
 /// the branch header that says whether `HEAD` exists.
 pub fn status_call() -> GitCall {
-    todo!()
+    let args = [
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--branch",
+        "--untracked-files=all",
+    ];
+    GitCall {
+        args: args.into_iter().map(str::to_owned).collect(),
+    }
 }
