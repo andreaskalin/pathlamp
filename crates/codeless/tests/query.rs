@@ -52,6 +52,14 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
     }
 }
 
+/// The version number in a version reply: `0.35.2` in `kitty(0.35.2)`.
+fn version_number(reply: &[u8]) -> &str {
+    let text = std::str::from_utf8(reply).unwrap();
+    let start = text.find('(').unwrap() + 1;
+    let end = text.find(')').unwrap();
+    &text[start..end]
+}
+
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     find(haystack, needle).is_some()
 }
@@ -276,8 +284,12 @@ fn a_reply_after_the_deadline_is_discarded_and_never_a_key() {
         (info != start).then_some(info)
     });
     assert_eq!(moved["top"], 6, "{moved}");
+    // The status row shows the path of the file, which depends on where
+    // the checkout is, so it is checked for the version number only the
+    // late reply holds, never for a word of the path.
+    let version = version_number(VERSION);
     assert!(
-        !harness.screen().rows().last().unwrap().contains("kitty"),
+        !harness.screen().rows().last().unwrap().contains(version),
         "{}",
         harness.screen()
     );
