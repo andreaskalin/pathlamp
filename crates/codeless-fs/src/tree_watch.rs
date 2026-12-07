@@ -978,4 +978,139 @@ mod tests {
         thread.join().unwrap();
         let _ = fs::remove_dir_all(&root);
     }
+
+    /// Watches every directory and keeps which, and which were let go.
+    #[derive(Default)]
+    struct Logging {
+        watched: Vec<PathBuf>,
+        unwatched: Vec<PathBuf>,
+    }
+
+    impl Watch for Logging {
+        fn watch(&mut self, dir: &Path) -> io::Result<()> {
+            self.watched.push(dir.to_path_buf());
+            Ok(())
+        }
+
+        fn unwatch(&mut self, dir: &Path) {
+            self.unwatched.push(dir.to_path_buf());
+        }
+    }
+
+    #[test]
+    fn a_directory_that_is_gone_is_unwatched_with_those_under_it_and_its_files_are_removed() {
+        let (root, mut tree) = scanned("forget", |root| {
+            fs::create_dir_all(root.join("sub/deeper")).unwrap();
+            fs::create_dir_all(root.join("subway")).unwrap();
+            fs::write(root.join("sub/a.md"), "a\n").unwrap();
+            fs::write(root.join("sub/deeper/b.md"), "b\n").unwrap();
+            fs::write(root.join("subway/c.md"), "c\n").unwrap();
+        });
+        assert_eq!(tree.watched(), 4);
+        fs::remove_dir_all(root.join("sub")).unwrap();
+        let mut watcher = Logging::default();
+        let mut changes = tree.settle(&[root.join("sub")], false, &mut watcher);
+        changes.sort_by(|a, b| a.path.cmp(&b.path));
+        assert_eq!(
+            changes,
+            [
+                change(&root.join("sub/a.md"), ChangeKind::Removed),
+                change(&root.join("sub/deeper/b.md"), ChangeKind::Removed),
+            ]
+        );
+        watcher.unwatched.sort();
+        assert_eq!(
+            watcher.unwatched,
+            [root.join("sub"), root.join("sub/deeper")]
+        );
+        assert_eq!(tree.watched(), 2, "the root and subway");
+        assert!(tree.known.contains_key(&root.join("subway/c.md")));
+        assert!(!tree.known.contains_key(&root.join("sub/a.md")));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_directory_gone_during_lost_events_is_unwatched_by_a_rescan() {
+        let (root, mut tree) = scanned("forget-rescan", |root| {
+            fs::create_dir_all(root.join("sub")).unwrap();
+            fs::write(root.join("sub/a.md"), "a\n").unwrap();
+        });
+        fs::remove_dir_all(root.join("sub")).unwrap();
+        let mut watcher = Logging::default();
+        assert_eq!(
+            rescanned(&mut tree, &mut watcher),
+            [change(&root.join("sub/a.md"), ChangeKind::Removed)]
+        );
+        assert_eq!(watcher.unwatched, [root.join("sub")]);
+        assert_eq!(tree.watched(), 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_walk_lists_a_regular_text_file_and_neither_a_link_nor_a_binary_file() {
+        let (root, tree) = scanned("scan-kinds", |root| {
+            fs::write(root.join("text.md"), "text\n").unwrap();
+            fs::write(root.join("binary"), b"\0\x01\x02").unwrap();
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(root.join("text.md"), root.join("link.md")).unwrap();
+        });
+        let mut known: Vec<&PathBuf> = tree.known.keys().collect();
+        known.sort();
+        assert_eq!(known, [&root.join("text.md")]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_known_file_that_became_binary_is_there_but_not_a_change_to_tell() {
+        let (root, mut tree) = scanned("became-binary", |root| {
+            fs::write(root.join("was"), "text\n").unwrap();
+        });
+        let file = root.join("was");
+        fs::write(&file, b"\0\x01\x02").unwrap();
+        assert_eq!(settled(&mut tree, &file), []);
+        assert!(!tree.known.contains_key(&file));
+        let _ = fs::remove_dir_all(&root);
+        let (root, mut tree) = scanned("became-binary-rescan", |root| {
+            fs::write(root.join("was"), "text\n").unwrap();
+        });
+        fs::write(root.join("was"), b"\0\x01\x02").unwrap();
+        assert_eq!(rescanned(&mut tree, &mut Quiet), []);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_watch_that_is_let_go_reports_no_more_events() {
+        let root = fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!("codeless-fs-tree-unwatch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let mut watcher =
+            notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+                if let Ok(event) = event {
+                    let _ = tx.send(event.paths);
+                }
+            })
+            .unwrap();
+        Watch::watch(&mut watcher, &root).unwrap();
+        let wait = std::time::Duration::from_secs(10);
+        let first = root.join("first.md");
+        fs::write(&first, "1\n").unwrap();
+        loop {
+            let paths = rx.recv_timeout(wait).expect("an event while watched");
+            if paths.contains(&first) {
+                break;
+            }
+        }
+
+        Watch::unwatch(&mut watcher, &root);
+        let second = root.join("second.md");
+        fs::write(&second, "2\n").unwrap();
+        let quiet = std::time::Duration::from_millis(400);
+        while let Ok(paths) = rx.recv_timeout(quiet) {
+            assert!(!paths.contains(&second), "an event after the unwatch");
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
 }

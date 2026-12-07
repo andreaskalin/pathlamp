@@ -101,18 +101,162 @@ the file with.
 * **Points 8 → 6:** the theme and the painting went to diff-look.
 * **Model:** opus.
 
+## Adjusted (2026-12-07, against the code)
+
+The 2026-10-28 section and the decisions of P82 and P86 stand; this
+holds what changed since and what was wrong.
+
+* **What exists now and is reused.** Git 1's runner
+  (`commands/git.rs`: `start`, `start_with`, `directory`, `failure`,
+  `GitDirs`), `git.blame`'s path handling
+  (`commands/git_blame.rs`: `path?`, `-` and directories 1003
+  `doc.not_a_file`, the current document through `has_file`; the
+  worker reads the file in `before`; the document's `path` is set to
+  its id so that `jump_derived` does not replace the file's own
+  document), the `Blame` entries of the kind lists
+  (`watch::has_file`, `commands/dir.rs` about line 731,
+  `commands/search_tree.rs` about 379, `commands/doc.rs::markdown_of`
+  and `has_no_outline`) and of `highlight.rs::units` (`blame_unit`,
+  the pattern for the `Diff` branch). Layout draws each span in its
+  class since blame-view (`codeless-layout/src/fallback.rs::line_spans`),
+  so classed spans need no layout change. changed-files's status
+  parser (`codeless_git::status`), which this story now uses.
+* **Wrong in the 2026-10-28 section (checked with git 2.43):**
+  1. *"`git diff HEAD -- <new path>` shows the rename header."* It
+     does not: the path limits the diff before renames are found, so
+     a renamed file shows as a new file, all lines added. Git finds
+     the rename only with both paths given: `git diff -M HEAD -- <old>
+     <new>`. The old path comes from the status of the work tree.
+  2. *A deleted file.* `doc::resolve` canonicalises, so `git.diff
+     path=<deleted file>` fails with 1001 `doc.not_found` before git
+     runs. A path that no longer exists is resolved leniently here
+     (its directory canonicalised, the name kept), and git is asked.
+  3. *A repository with no commit.* `git diff HEAD` fails with
+     `fatal: bad revision 'HEAD'`, which `failure` turns into 1000
+     `git.failed`. With `HEAD` unborn every file is new.
+  4. *"`git ls-files --error-unmatch` for an untracked file."* Not
+     needed with (1)–(3) solved by one status call first.
+* **The job, as it now runs.** Two git calls on the worker, in
+  order: `status --porcelain=v1 -z --branch --untracked-files=all`
+  in the file's directory (the whole work tree, since a rename's old
+  path may be anywhere), parsed with changed-files's parser; then by
+  the file's entry:
+  * untracked (`??`), or any file while `HEAD` is unborn: no second
+    call; the document is the file's text as one hunk of added lines
+    (`diff_document_added`);
+  * renamed (`R`): `diff --no-color --no-ext-diff --no-textconv -M
+    HEAD -- <old> <new>`; the result's `old_path` is the entry's;
+  * anything else, a deleted file included: the same call with the
+    one path; empty output is the `no changes` document.
+  The runner today runs one call per job. `commands/git.rs` gains the
+  way to run a second call from the worker (making `run` usable from
+  `build`, or a `start_with` whose `build` is given a runner); the
+  error mapping is shared. `--no-textconv` is added to 2026-10-28's
+  arguments (P86: everything a flag can switch off is).
+* **The shape, made precise.** Each diff line is one `line` block.
+  A line of a hunk has two `text` spans covering it: its marker
+  (`+`, `-` or a space) classed `diff.added.marker`,
+  `diff.removed.marker` or `diff.context.marker`, then its code
+  classed `diff.added`, `diff.removed` or `diff.context` (empty on an
+  empty line, as blame's last span). A header line (`diff --git`,
+  `index`, `---`, `+++`, `rename from`, `new file mode`, `Binary
+  files ...`, git's `\ No newline at end of file`) is one span
+  classed `diff.meta`; an `@@` line one span classed `diff.hunk`.
+  The split lets diff-look style a marker apart from the code, and
+  lets the highlighting unit take each line's last span, as
+  `blame_unit` does. The eight classes join `ELEMENT_CLASSES` and both
+  theme files here, foreground only (diff-look restyles them).
+* **Highlighting.** The 2026-10-28 section put removed lines in the
+  unit "like the others". Mixed into one stream with the added lines,
+  a removed line that opens a string or a comment colours the added
+  lines after it wrongly, and the tui keeps the token spans of a
+  document by the offset of each chunk's first span
+  (`codeless-tui/src/tokens.rs::Held::class_at`), so two units whose
+  lines interleave would hide each other's tokens. So: one unit per
+  hunk, of its context and added lines (the new file's lines, in
+  order); removed lines are in no unit and are drawn in their
+  class's colour, as `git diff --color` draws them. This holds
+  whatever question 7 of the notes' re-check (how a changed line
+  looks) decides: tokens on removed lines would need a unit of their
+  own whose lines interleave with the new side's, and so a change to
+  `class_at`; that is a backlog item if it is missed. A hunk that
+  starts inside a multi-line comment or string is coloured from a
+  fresh state: a known limit, as for a fence.
+* **The criteria that used `codeless render`.** `codeless render`
+  opens files only (git 1 learned this, blame-view's 2026-11-15
+  section). The token criterion is now on the tokens the highlighting
+  job publishes (`doc.progressed`, as blame-view's test does), the
+  ESC criterion on `codeless_layout::render_plain` of the session's
+  document, `doc.text` and `view.render` on the virtual client.
+* **`git.show`.** Its output can hold many files: the parser returns
+  the file sections (`diff --git` to the next), each with its header
+  lines and hunks; `git.diff`'s output is one section (two paths for
+  a rename, still one section). The commit header and message lines
+  before the first section are `diff.meta` and `diff.context` (one
+  span each, no marker). The kind becomes `diff`, the id stays
+  `git:show:<id>`, `parents` and `truncated` as before. The existing
+  tests that say `text` (`crates/codeless-core/tests/git_show.rs`,
+  `crates/codeless/tests/git_show.rs`) are changed in the red commit.
+* **`git.diff` with no path on a diff document** diffs that
+  document's file again (its id is `git:diff:<absolute path>`): the
+  way to refresh a diff after the agent wrote more (question 9 of the
+  notes' re-check). On any other generated document it is 1003
+  `doc.not_a_file`, as `git.blame`.
+* **The kind lists.** `Diff` joins `has_file`'s generated kinds (its
+  `git:` rule covers the path already), `dir.rs`, `search_tree.rs`,
+  `markdown_of` and `has_no_outline` (hunk-navigation replaces the
+  last with an outline of hunks). The tui's `view.source` does not
+  gain `diff`: line numbers would number the diff's own lines, not
+  the file's; hunk-navigation adds a `diff` flag.
+* **Files touched now:** `crates/codeless-git/src/diff.rs` (new:
+  `parse`, `Hunk`, the file sections, `diff_document`,
+  `diff_document_added`), `call.rs` (`diff_call`), `show.rs` (the
+  commit header and message as diff lines), `lib.rs`;
+  `crates/codeless-model/src/lib.rs` (`DocumentKind::Diff`);
+  `crates/codeless-core/src/commands/git.rs` (the second call, one
+  registration line), `commands/git_diff.rs` (new),
+  `commands/git_show.rs`, `commands/doc.rs` (`has_no_outline`,
+  `markdown_of`, a lenient resolve for a deleted path),
+  `commands/dir.rs`, `commands/search_tree.rs`, `watch.rs`,
+  `highlight.rs`; `crates/codeless-theme/src/classes.rs`,
+  `themes/dark.toml`, `themes/light.toml`; tests
+  `crates/codeless-git/tests/diff.rs`,
+  `crates/codeless-core/tests/git_diff.rs`,
+  `crates/codeless-core/tests/git_show.rs`,
+  `crates/codeless-core/tests/git.rs` (discovery),
+  `crates/codeless/tests/git_diff.rs`, `git_show.rs`,
+  `crates/codeless-tui/tests/git_diff.rs` (the ESC on screen);
+  `docs/configuration.md` (the Git section); `docs/commands.md`
+  regenerated.
+* **Split roles: yes.** The diff's text is drawn (the sanitising
+  trigger): opus writes the tests, the orchestrator checks them red,
+  opus implements without editing them.
+* **Points 6 → 7:** the status call first and the second call in a
+  job, the rename, deleted and unborn cases, the marker spans and the
+  multi-file parse of `git.show` were not counted. Not over 8; not
+  split (`git.show` as a diff shares the parser and the builder, and
+  a story of its own would edit the same files after this one).
+* **Model:** opus (tests and implementation).
+
 ## Acceptance criteria
 
 - [ ] `codeless run git.diff path=<fixture-file> --wait` against a
       fixture with a known single-hunk change returns the info of a
       `diff` document `git:diff:<absolute path>`, current afterwards,
       with exactly one `diff.hunk` block and as many `diff.added` and
-      `diff.removed` blocks as the fixture has; without `path` it
-      diffs the current document.
-- [ ] `codeless render` of the diff of a `.rs` fixture shows the
-      added, removed and context lines' code with the same token
-      classes as those lines viewed as a source document, and no token
-      on a marker, a `@@` line or a header line.
+      `diff.removed` blocks as the fixture has (corrected 2026-12-07:
+      a hunk line's block is the span of its marker, classed
+      `diff.added.marker` and so on, then the span of its code,
+      classed `diff.added`, `diff.removed` or `diff.context`); without
+      `path` it diffs the current document, and on a diff document
+      that document's file again.
+- [ ] The tokens the highlighting job publishes for the diff of a
+      `.rs` fixture put on the added and context lines' code the same
+      token classes as those lines have in the file opened as a
+      source document, and no token on a removed line, a marker, a
+      `@@` line or a header line (corrected 2026-12-07: `codeless
+      render` opens files only; removed lines are not tokenised, see
+      Adjusted 2026-12-07).
 - [ ] A multi-hunk fixture change produces one `diff.hunk` block per
       hunk, in file order, and the pure parser gives each hunk's old
       and new start and length as the `@@` line says.
@@ -121,9 +265,17 @@ the file with.
       an unchanged file a document with the one notice line `no
       changes`; a staged change is shown (HEAD is the base); an
       untracked file is shown as one hunk of added lines; a renamed
-      file's result carries `old_path`.
-- [ ] An added line containing a raw ESC byte: `codeless render` shows
-      `^[` and `doc.text` the caret form, never the byte.
+      file's result carries `old_path`. Added 2026-12-07: a renamed
+      file (`git mv`, then one line edited) shows the `rename from`
+      and `rename to` header and a hunk of that one line, not the
+      whole file as added; a deleted file (the path no longer exists)
+      shows one hunk of removed lines; in a repository with no commit,
+      a file is shown as one hunk of added lines, not an error.
+- [ ] An added line containing a raw ESC byte:
+      `codeless_layout::render_plain` of the session's document and
+      `view.render` on the virtual client show `^[`, and `doc.text`
+      the caret form, never the byte (corrected 2026-12-07:
+      `codeless render` opens files only).
 - [ ] `git.show` of a fixture commit now returns a `diff` document
       whose header and message lines are `diff.meta` and
       `diff.context` and whose hunks are classed as above; `parents`
@@ -138,5 +290,6 @@ the file with.
   codeless-core, codeless-theme.
 * **Commands:** `git.diff` (new); `git.show`'s document gets the
   `diff` kind.
-* **Depends on:** git 1. Parallel to changed-files.
-* **Model:** opus.
+* **Depends on:** git 1; changed-files (its status parser), since
+  2026-12-07.
+* **Model:** opus; split roles (opus tests, opus implementation).

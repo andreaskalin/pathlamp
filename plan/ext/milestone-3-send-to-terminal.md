@@ -47,7 +47,7 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Adapters for terminals](milestone-3-send-to-terminal/send-adapters.md) — 6 pts (5 before 2026-11-15)
 * [x] [Instruction templates](milestone-3-send-to-terminal/prompt-templates.md) — 3 pts
 * [x] [Choosing target and template](milestone-3-send-to-terminal/send-ui.md) — 4 pts (3 before 2026-11-15)
-* [ ] [Adapters for kitty and wezterm](milestone-3-send-to-terminal/send-adapters-kitty-wezterm.md) — 3 pts (split out of Adapters for terminals on 2026-11-15)
+* [x] [Adapters for kitty and wezterm](milestone-3-send-to-terminal/send-adapters-kitty-wezterm.md) — 3 pts (split out of Adapters for terminals on 2026-11-15)
 * [ ] [Recipe for Claude Code](milestone-3-send-to-terminal/agent-recipe.md) — 2 pts
 
 Total: 18 pts (13 before 2026-11-15)

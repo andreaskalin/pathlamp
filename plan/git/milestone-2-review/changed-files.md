@@ -74,14 +74,104 @@ so that I know where to look after an agent has run.
   are drawn (through `flat`).
 * **Points 3**, unchanged. **Model:** sonnet.
 
+## Adjusted (2026-12-07, against the code)
+
+The 2026-10-28 section and the decisions of 2026-10-31 (P82) and
+2026-11-15 (P86) stand; this holds only what changed since.
+
+* **What exists now and is reused.** Git 1 is built:
+  `crates/codeless-core/src/commands/git.rs` has the runner (`start`
+  for one call whose stdout becomes a document; `start_with` with a
+  `before` step on the worker), the follow-up that opens the document
+  with `jump_derived` and keeps the call's directory in `GitDirs`,
+  `directory(context)` (the directory a git command runs in, from the
+  current document), and `failure` (git's stderr to 1004
+  `git.unavailable`, 1001 `git.not_tracked`, 1001
+  `git.unknown_commit`, else 1000 `git.failed`). A call is a
+  `codeless_git::call::GitCall { args }`; the runner adds `--no-pager
+  -c core.quotePath=false -c core.fsmonitor=false -C <dir>` and the
+  environment (P86). Streams are cut at 64 MiB and the result then
+  says `truncated: true`. The fixture helper is
+  `crates/codeless-core/tests/git_support/mod.rs` (`Repo`), which the
+  binary's and the tui's tests include with `#[path]`.
+* **Stale.**
+  * "`commands/search.rs` (visibility of `results_document`, `Entry`,
+    `flat`)": they are `pub(super)` and every command module is a
+    sibling under `commands/`, so `changes.rs`, `sym.rs`, `nav.rs`
+    and `search_tree.rs` use them already. No visibility change.
+  * The root. `sym.rs::default_root` moved to
+    `commands/fs.rs::default_root` (the project root of the current
+    document, else of the working directory). For `git.status` the
+    directory is `git::directory(context)` (so that `git.status` run
+    from a `git:show:` or `git:diff:` document runs where that one
+    ran), and the root, for making porcelain paths absolute, is
+    `codeless_fs::project_root_of(dir, dir)`. Porcelain v1 paths are
+    relative to the repository root whatever the directory (git's
+    manual: `status.relativePaths` is not respected), so the call can
+    run in `dir`.
+* **What the story got wrong or left open.**
+  * **The `--branch` header.** diff-document and gutter-marks need to
+    know whether `HEAD` exists: in a repository with no commit yet,
+    `git diff HEAD` fails with `fatal: bad revision 'HEAD'` (checked
+    with git 2.43), which `failure` would report as 1000
+    `git.failed`. They also need the status of one file to find a
+    rename's old path (see diff-document). So the parser in
+    `codeless-git/src/status.rs` reads the `## ` header record that
+    `--branch` adds (`## main`, `## main...origin/main [ahead 1]`,
+    `## No commits yet on main`) and returns it beside the entries
+    (`Status { unborn: bool, entries }`), and the call is
+    `status --porcelain=v1 -z --branch --untracked-files=all`.
+    `git.status` shows no line for the header and adds no field for
+    it; the parser's round-trip property covers it.
+  * **A link target is not a bare path.** A results line's target is
+    read as `nav.follow` reads one: `path:line:col` at the end, and
+    `%` escaped as `%25` (`commands/sym.rs` around line 1011). A
+    file named `notes:12` would otherwise open `notes` at line 12.
+    The target is the absolute path with `%` escaped, followed by
+    `:1` so that what comes before is always the path; a test names
+    a file `a:2` and one with `%`.
+  * **A deleted file.** Its line (`D  gone.rs`, ` D gone.rs`) has
+    nothing to open: it has no link (`target: None`), so Enter on it
+    does what it does on any line without a link (question 8 of the
+    notes' re-check). `git.diff path=<deleted file>` shows what was
+    deleted (diff-document).
+  * **How large a result gets.** `entries[]` is in the job's result,
+    which `job.status` and every `job.finished` carry. A repository
+    with an unignored build directory lists every file in it under
+    `--untracked-files=all`. Not limited in this story; the document
+    has every line. If it proves a problem in use, a cap is a bug
+    story (release 2), not a silent truncation here.
+  * **What git runs.** `git status` runs a repository's `filter`
+    driver for files whose stat changed, as `git blame` does; it runs
+    only when the reader asks (P86), so the "Git" section of
+    `docs/configuration.md` names `git.status` beside `git.blame` and
+    `git.show` in "What git runs".
+* **Files touched now:** `crates/codeless-git/src/status.rs` (new),
+  `call.rs` (`status_call`), `lib.rs`;
+  `crates/codeless-core/src/commands/git.rs` (one registration line),
+  `commands/git_status.rs` (new);
+  `crates/codeless-core/tests/git_status.rs`,
+  `crates/codeless/tests/git_status.rs` (new);
+  `crates/codeless-core/tests/git.rs` (the discovery test that lists
+  the `git.*` commands); `docs/configuration.md` (the Git section);
+  `docs/commands.md` regenerated (`cargo xtask docs`).
+* **Split roles: yes.** File names from git reach the terminal (through
+  `flat` and layout), the sanitising trigger: opus writes the tests,
+  the orchestrator checks them red, sonnet implements without editing
+  them.
+* **Points 3**, unchanged (the header record and the target escape are
+  small). **Model:** sonnet (implementation), opus (tests).
+
 ## Acceptance criteria
 
 - [ ] `codeless run git.status --wait` against a fixture repository
       with one modified, one staged and one untracked file returns the
       info of a `results` document `results:git.status` with three
       lines in git's two-column form, each linking to the file's
-      absolute path, and `entries[]` with the matching `status`,
-      `staged` and `unstaged`; the document is current afterwards.
+      absolute path (corrected 2026-12-07: `%` escaped as `%25` and
+      `:1` after it, so that a file named `a:2` opens `a:2`), and
+      `entries[]` with the matching `status`, `staged` and
+      `unstaged`; the document is current afterwards.
 - [ ] A renamed file (staged with `git mv`, then a further edit)
       reports `renamed` with `old_path` and the new path, its line
       `R  old -> new` linking to the new path.
@@ -94,11 +184,17 @@ so that I know where to look after an agent has run.
       a raw ESC byte is shown with `^[` in `view.render`.
 - [ ] Property test: for any generated list of entries, formatted as
       `git status --porcelain=v1 -z` formats them (renames as two
-      records), the parser returns the same list.
+      records), the parser returns the same list; with a `--branch`
+      header record first (`## main`, `## No commits yet on main`) it
+      also returns whether `HEAD` is unborn (added 2026-12-07).
+- [ ] A deleted file is listed (`D  gone.rs` staged, ` D gone.rs`
+      not) with `status` `deleted` and a line that links nowhere
+      (added 2026-12-07).
 
 ## Execution notes
 
 * **Crates:** codeless-git, codeless-core.
 * **Commands:** `git.status` (new).
-* **Depends on:** git 1 (the runner). Parallel to diff-document.
-* **Model:** sonnet.
+* **Depends on:** git 1 (the runner). Before diff-document, which
+  uses its parser (2026-12-07; was: parallel to it).
+* **Model:** sonnet; split roles, opus writes the tests (2026-12-07).

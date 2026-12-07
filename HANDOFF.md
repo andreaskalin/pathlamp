@@ -70,6 +70,11 @@ Updated 2026-12-07, afternoon.
 
 ## Known, not yet a story
 
+* `crates/codeless/tests/serve.rs`
+  `sigterm_ends_the_server_whose_socket_file_was_replaced_and_leaves_the_replacement`
+  failed once in a stress run (2026-12-07, exit 1 for 0, three builds
+  running), then passed 20 of 20 pinned to one CPU. A second failure
+  makes it a release 2 bug story.
 * macOS, unconfirmed: notify's kqueue may miss an in-place write to an
   open file (ext 4's re-check, from reading notify 8.2.1's source).
 

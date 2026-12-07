@@ -24,9 +24,6 @@ const SEND_TABLE: &str = "send";
 /// The table of the instruction templates, skipped here.
 const TEMPLATES: &str = "templates";
 
-/// The tools whose tables a later story reads; they are no issue here.
-const LATER_TOOLS: [&str; 2] = ["kitty", "wezterm"];
-
 /// The most bytes a body may have.
 pub const MAX_BYTES: usize = 65536;
 
@@ -69,12 +66,14 @@ impl Body {
 pub enum Tool {
     Zellij,
     Tmux,
+    Kitty,
+    Wezterm,
 }
 
 /// A tool's configured target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
-    /// zellij's `pane_id`, tmux's `pane`.
+    /// zellij's and wezterm's `pane_id`, tmux's `pane`, kitty's `match`.
     pub target: String,
     /// Whether an Enter follows the body.
     pub submit: bool,
@@ -83,7 +82,7 @@ pub struct Target {
 /// The targets of the tools, from every layer's `[send.<tool>]`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Targets {
-    by_tool: Vec<(Tool, Target)>,
+    by_tool: Vec<(Tool, Target, Option<String>)>,
 }
 
 impl Targets {
@@ -118,15 +117,15 @@ impl Targets {
         let mut found = Vec::new();
         for (key, value) in in_file_order(tools) {
             let name = key.get_ref().as_ref();
-            if name == TEMPLATES || LATER_TOOLS.contains(&name) {
+            if name == TEMPLATES {
                 continue;
             }
             let Some(tool) = Tool::named(name) else {
                 problem(
                     key.span().start,
                     format!(
-                        "`{SEND_TABLE}.{name}` is not a tool to send to: write `{SEND_TABLE}.zellij` \
-                         or `{SEND_TABLE}.tmux`"
+                        "`{SEND_TABLE}.{name}` is not a tool to send to: write `{SEND_TABLE}.zellij`, \
+                         `{SEND_TABLE}.tmux`, `{SEND_TABLE}.kitty` or `{SEND_TABLE}.wezterm`"
                     ),
                 );
                 continue;
@@ -141,12 +140,20 @@ impl Targets {
             found.push((tool, table(tool, fields, &mut problem)));
         }
         for (tool, target) in found {
-            self.by_tool.retain(|(t, _)| *t != tool);
-            if let Some(target) = target {
-                self.by_tool.push((tool, target));
+            self.by_tool.retain(|(t, _, _)| *t != tool);
+            if let Some((target, socket)) = target {
+                self.by_tool.push((tool, target, socket));
             }
         }
         issues
+    }
+
+    /// The socket of `tool`'s table (kitty's `to`).
+    pub fn socket(&self, tool: Tool) -> Option<&str> {
+        self.by_tool
+            .iter()
+            .find(|(t, _, _)| *t == tool)
+            .and_then(|(_, _, socket)| socket.as_deref())
     }
 
     /// The target of `tool`; none when its table is missing or has no
@@ -154,8 +161,8 @@ impl Targets {
     pub fn get(&self, tool: Tool) -> Option<&Target> {
         self.by_tool
             .iter()
-            .find(|(t, _)| *t == tool)
-            .map(|(_, target)| target)
+            .find(|(t, _, _)| *t == tool)
+            .map(|(_, target, _)| target)
     }
 }
 
@@ -181,6 +188,17 @@ pub struct Call {
 /// The calls of one send of `body` to `target` through `tool`, in
 /// order. `buffer` names tmux's paste buffer for this send.
 pub fn calls(tool: Tool, target: &Target, body: &Body, buffer: &str) -> Vec<Call> {
+    calls_to(tool, target, body, buffer, None)
+}
+
+/// Like [`calls`], with kitty's socket `to` (`--to`) when there is one.
+pub fn calls_to(
+    tool: Tool,
+    target: &Target,
+    body: &Body,
+    buffer: &str,
+    to: Option<&str>,
+) -> Vec<Call> {
     let pane = target.target.as_str();
     let call = |words: &[&str], input: Input, cleanup: bool| Call {
         argv: words.iter().map(|w| (*w).to_owned()).collect(),
@@ -230,6 +248,48 @@ pub fn calls(tool: Tool, target: &Target, body: &Body, buffer: &str) -> Vec<Call
             ));
             calls
         }
+        Tool::Kitty => {
+            let mut head = vec!["kitten", "@"];
+            if let Some(to) = to {
+                head.extend(["--to", to]);
+            }
+            let send_text = |tail: &[&str], input: Input| {
+                let mut words = head.clone();
+                words.extend(["send-text", "--match", pane]);
+                words.extend(tail);
+                call(&words, input, false)
+            };
+            let mut calls = vec![send_text(
+                &["--bracketed-paste", "enable", "--stdin"],
+                Input::Body(body.clone()),
+            )];
+            if target.submit {
+                calls.push(send_text(&["--stdin"], Input::Return));
+            }
+            calls
+        }
+        Tool::Wezterm => {
+            let mut calls = vec![call(
+                &["wezterm", "cli", "send-text", "--pane-id", pane],
+                Input::Body(body.clone()),
+                false,
+            )];
+            if target.submit {
+                calls.push(call(
+                    &[
+                        "wezterm",
+                        "cli",
+                        "send-text",
+                        "--no-paste",
+                        "--pane-id",
+                        pane,
+                    ],
+                    Input::Return,
+                    false,
+                ));
+            }
+            calls
+        }
     }
 }
 
@@ -246,7 +306,7 @@ pub fn buffer_name() -> String {
 
 impl Tool {
     /// Every tool a send goes through.
-    pub const ALL: [Tool; 2] = [Tool::Zellij, Tool::Tmux];
+    pub const ALL: [Tool; 4] = [Tool::Zellij, Tool::Tmux, Tool::Kitty, Tool::Wezterm];
 
     /// The tool a table is named for.
     pub fn named(name: &str) -> Option<Tool> {
@@ -258,6 +318,8 @@ impl Tool {
         match self {
             Tool::Zellij => "zellij",
             Tool::Tmux => "tmux",
+            Tool::Kitty => "kitty",
+            Tool::Wezterm => "wezterm",
         }
     }
 
@@ -266,29 +328,60 @@ impl Tool {
         match self {
             Tool::Zellij => "pane_id",
             Tool::Tmux => "pane",
+            Tool::Kitty => "match",
+            Tool::Wezterm => "pane_id",
         }
     }
 }
 
-/// The target of `tool` in its `fields`; none, with an issue, when the
-/// pane is not one the tool takes.
+/// The target of `tool` in its `fields`, and kitty's socket; none, with
+/// an issue, when the pane is not one the tool takes.
 fn table(
     tool: Tool,
     fields: &DeTable<'_>,
     problem: &mut impl FnMut(usize, String),
-) -> Option<Target> {
+) -> Option<(Target, Option<String>)> {
     let pane_key = tool.pane_key();
     let mut pane = None;
+    let mut socket = None;
+    let mut bad_socket = false;
     let mut submit = false;
     for (key, value) in in_file_order(fields) {
         let at = key.span().start;
         match key.get_ref().as_ref() {
-            name if name == pane_key => match value.get_ref() {
-                DeValue::String(text) => match pane_error(tool, text) {
+            name if name == pane_key => match (tool, value.get_ref()) {
+                (Tool::Wezterm, DeValue::Integer(number)) => match number.as_str().parse::<u64>() {
+                    Ok(number) => pane = Some(number.to_string()),
+                    Err(_) => problem(at, format!("`{pane_key}` must be a number, 0 or more")),
+                },
+                (_, DeValue::String(text)) => match pane_error(tool, text) {
                     Some(why) => problem(at, format!("`{pane_key}` {why}")),
                     None => pane = Some(text.to_string()),
                 },
-                _ => problem(at, format!("`{pane_key}` must be a string")),
+                _ => problem(
+                    at,
+                    format!(
+                        "`{pane_key}` must be {}",
+                        if tool == Tool::Wezterm {
+                            "a number"
+                        } else {
+                            "a string"
+                        }
+                    ),
+                ),
+            },
+            "to" if tool == Tool::Kitty => match value.get_ref() {
+                DeValue::String(text) => match address_error(text) {
+                    Some(why) => {
+                        bad_socket = true;
+                        problem(at, format!("`to` {why}"));
+                    }
+                    None => socket = Some(text.to_string()),
+                },
+                _ => {
+                    bad_socket = true;
+                    problem(at, "`to` must be a string".to_owned());
+                }
             },
             "submit" => match value.get_ref() {
                 DeValue::Boolean(on) => submit = *on,
@@ -296,11 +389,28 @@ fn table(
             },
             other => problem(
                 at,
-                format!("`{other}` is not a key of a send table: write `{pane_key}` or `submit`"),
+                format!(
+                    "`{other}` is not a key of a send table: write `{pane_key}`{} or `submit`",
+                    if tool == Tool::Kitty { ", `to`" } else { "" }
+                ),
             ),
         }
     }
-    pane.map(|target| Target { target, submit })
+    // A `to` that is not usable leaves no target: a send without it would
+    // go to the socket the environment names, not the one written.
+    pane.filter(|_| !bad_socket)
+        .map(|target| (Target { target, submit }, socket))
+}
+
+/// Why `address` is no address kitty is reached at, or none.
+fn address_error(address: &str) -> Option<&'static str> {
+    if address.starts_with('-') {
+        return Some("must not start with `-`: the tool would read it as an option");
+    }
+    if address.is_empty() || address.chars().any(char::is_control) {
+        return Some("must be an address, not empty and with no control character");
+    }
+    None
 }
 
 /// Why `pane` is no pane of `tool`, or none.
@@ -311,10 +421,15 @@ fn pane_error(tool: Tool, pane: &str) -> Option<&'static str> {
     if pane.is_empty() || pane.chars().any(char::is_control) {
         return Some("must be a pane, not empty and with no control character");
     }
-    if tool == Tool::Zellij && !is_zellij_pane(pane) {
-        return Some("must be `terminal_N`, `plugin_N` or `N`, with N a number");
+    match tool {
+        Tool::Zellij if !is_zellij_pane(pane) => {
+            Some("must be `terminal_N`, `plugin_N` or `N`, with N a number")
+        }
+        Tool::Wezterm if !pane.bytes().all(|b| b.is_ascii_digit()) => {
+            Some("must be a number, 0 or more")
+        }
+        _ => None,
     }
-    None
 }
 
 /// Whether `pane` is `terminal_N`, `plugin_N` or `N`.

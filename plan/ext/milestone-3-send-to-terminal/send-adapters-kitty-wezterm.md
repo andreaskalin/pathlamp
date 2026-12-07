@@ -65,32 +65,32 @@ the errors. This story adds two tools to them.
 
 ## Acceptance criteria
 
-- [ ] With `[send.kitty] match = "id:7"` and `to =
+- [x] With `[send.kitty] match = "id:7"` and `to =
       "unix:/tmp/kitty"`, the stub `kitten` is called as `@ --to
       unix:/tmp/kitty send-text --match id:7 --bracketed-paste
       enable --stdin` with the body on its input and nothing else;
       with no `to` and `KITTY_LISTEN_ON` set, the same without
       `--to`.
-- [ ] With neither, `user.send_kitty` is 1004 `send.kitty_no_socket`,
+- [x] With neither, `user.send_kitty` is 1004 `send.kitty_no_socket`,
       its message naming `to` and `KITTY_LISTEN_ON`, and the stub is
       not called.
-- [ ] With `[send.wezterm] pane_id = 7`, the stub `wezterm` is called
+- [x] With `[send.wezterm] pane_id = 7`, the stub `wezterm` is called
       as `cli send-text --pane-id 7` with the body on its input; a
       `pane_id` that is not a number is a configuration issue.
-- [ ] With `submit = true` a second call follows for each: `kitten @
+- [x] With `submit = true` a second call follows for each: `kitten @
       … send-text --match id:7 --stdin`, and `wezterm cli send-text
       --no-paste --pane-id 7`, each with one carriage return on its
       input; with `submit = false` none.
-- [ ] The property test of the calls in send-adapters covers the
+- [x] The property test of the calls in send-adapters covers the
       two tools: the body once and whole on one call's input, the
       target one argument after its flag. The body a stub receives
       for `text="a\u{1b}b"` is `a^[b`.
-- [ ] `user.send target=kitty` reaches the stub `kitten`, and
+- [x] `user.send target=kitty` reaches the stub `kitten`, and
       `rpc.discover` lists `kitty` and `wezterm` among `user.send`'s
       targets when they are configured.
-- [ ] A declaration `[commands.send_kitty]` replaces the shipped
+- [x] A declaration `[commands.send_kitty]` replaces the shipped
       command.
-- [ ] The documentation names kitty's prerequisites
+- [x] The documentation names kitty's prerequisites
       (`allow_remote_control` or `remote_control_password`,
       `listen_on` or `--listen-on`), says that a match can reach
       more than one window, and says that the wezterm adapter was
@@ -104,3 +104,28 @@ the errors. This story adds two tools to them.
   questions 5 and 6; the orchestrator's contract rows. ⚠️ Andreas's
   check of kitty remote control blocks the merge, not the dispatch.
 * **Model:** sonnet.
+
+## As built (2026-12-07)
+
+* `Tool::{Kitty, Wezterm}`, `calls_to(…, socket)` and
+  `Targets::socket`; `Target` and `calls` are unchanged. The silent
+  skip of `[send.kitty]` and `[send.wezterm]` is gone.
+* A `to` that is not a string, is empty or starts with `-` is an issue
+  and leaves kitty without a target (else a send would go to
+  `KITTY_LISTEN_ON`'s socket unasked). An empty `KITTY_LISTEN_ON`
+  counts as unset. wezterm's `pane_id` is a TOML integer of 0 or more,
+  or a digit string.
+* `SendEnv` (core), modelled on `EditorEnv`, replaces the
+  `KITTY_LISTEN_ON` lookup in tests.
+* `Scratch::codeless` in `crates/codeless/tests/send.rs` removes
+  `KITTY_LISTEN_ON`, so a reader's own kitty cannot reach the stubs:
+  an edit to an existing test helper, kept with Andreas's leave
+  (2026-12-07).
+* `crates/codeless/tests/query.rs` fails when the checkout's path
+  contains "kitty" (the status line shows it): release 2
+  query-test-path-independent. Verified from a worktree path without
+  it.
+* ⚠️ Merged before Andreas's check on a real kitty, at his word
+  (2026-12-07); his result goes here.
+* Verified by the orchestrator: ci, clippy (both feature sets), deny,
+  red 2 of 2.

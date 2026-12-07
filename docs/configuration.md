@@ -1741,8 +1741,9 @@ A declaration `[commands.open_with]` replaces the command altogether
 
 ## Sending to a terminal
 
-`user.send_zellij` and `user.send_tmux` hand a text to a pane of another
-terminal session, such as the one where a coding agent runs, by the
+`user.send_zellij`, `user.send_tmux`, `user.send_kitty` and
+`user.send_wezterm` hand a text to a pane or window of another terminal
+session, such as the one where a coding agent runs, by the terminal's or
 multiplexer's own remote-control program. Their parameter is `text`:
 
 ```
@@ -1767,12 +1768,23 @@ submit  = false          # true: press Enter after the text
 [send.tmux]
 pane = "%3"              # a pane id, or any target tmux takes for -t
 submit = false
+
+[send.kitty]
+match = "id:7"           # the windows to send to, as kitty's --match
+to = "unix:/tmp/kitty"   # the socket; not needed when KITTY_LISTEN_ON is set
+submit = false
+
+[send.wezterm]
+pane_id = 7              # a number, $WEZTERM_PANE in that pane
+submit = false
 ```
 
 How a pane is named differs by tool. In zellij it is `terminal_N`,
 `plugin_N` or `N`, where N is the number that `$ZELLIJ_PANE_ID` holds
 in that pane. In tmux it is what `-t` takes, most often the pane id
-`$TMUX_PANE` holds in that pane (`%3`). The target is read from the
+`$TMUX_PANE` holds in that pane (`%3`). In kitty it is `match`, most
+often `id:N` with the number `$KITTY_WINDOW_ID` holds in that window (or
+`kitten @ ls` shows); in wezterm it is `pane_id`, a number. The target is read from the
 base, profile and user files only, never from a file being read, and a
 later layer's table replaces an earlier one's for the same tool;
 `config.reload` reads them again. A value that starts with `-` (a tool
@@ -1800,6 +1812,8 @@ The calls of one send are:
 |---|---|
 | zellij | `zellij action paste --pane-id ID -- TEXT` |
 | tmux | `tmux load-buffer -b NAME -` with the text as input, then `tmux paste-buffer -p -d -b NAME -t PANE` |
+| kitty | `kitten @ [--to ADDR] send-text --match MATCH --bracketed-paste enable --stdin` with the text as input |
+| wezterm | `wezterm cli send-text --pane-id N` with the text as input |
 
 `NAME` starts with `codeless-` and is new for each send, so two sends at
 once cannot paste each other's text; `paste-buffer -d` deletes the buffer,
@@ -1828,7 +1842,37 @@ next line, with a carriage return (tmux) or a line feed (zellij) between
 them and no markers. Send only to a pane whose program you know turns
 the mode on; coding agents' prompts do.
 
-A declaration `[commands.send_zellij]` or `[commands.send_tmux]`
+**kitty** has to be set up first, and is reached over a socket only:
+
+* Remote control must be allowed in `kitty.conf`: `allow_remote_control
+  yes` (or `socket-only`), or `remote_control_password` with a password
+  that allows `send-text` (codeless does not pass a password).
+* kitty must listen on a socket: `listen_on unix:/tmp/kitty` in
+  `kitty.conf` (kitty adds its process id to the name), or `kitty
+  --listen-on unix:/tmp/kitty`. Name it as `to` in `[send.kitty]`, or
+  set `KITTY_LISTEN_ON` where codeless runs; kitty sets it in the
+  windows it starts, so codeless started in a kitty window finds it
+  there, but then it names the window's own kitty.
+* With neither `to` nor `KITTY_LISTEN_ON`, the command is 1004
+  (`send.kitty_no_socket`) and starts nothing: `kitten` would otherwise
+  talk to the terminal codeless draws on. A `to` that starts with `-` is
+  reported, and leaves kitty with no target.
+* The text is marked as a paste whatever the window's program has asked
+  for (`--bracketed-paste enable`), and is sent as is: not read for
+  escapes. `--match` sends to every window it matches. `id:N` is one
+  window; a title pattern may match more than one, and then each of them
+  gets the text.
+* With `submit = true` the carriage return is `kitten @ ... send-text
+  --match MATCH --stdin`.
+
+**wezterm**: `wezterm cli send-text --pane-id N` sends the text as a
+paste; with `submit = true` a carriage return follows, as `wezterm cli
+send-text --no-paste --pane-id N`. This adapter was written from
+wezterm's documentation and has not been tried on a real wezterm until
+someone has; the tests use a stub program.
+
+A declaration `[commands.send_zellij]`, `[commands.send_tmux]`,
+`[commands.send_kitty]` or `[commands.send_wezterm]`
 replaces the command altogether ([User commands](#user-commands)); when
 it is removed and the configuration read again, the shipped command is
 back.

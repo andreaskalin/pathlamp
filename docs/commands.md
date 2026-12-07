@@ -1391,7 +1391,7 @@ Goes to the definition of a name: `name`, or the identifier at a position (`line
 | `name` | no | string | - | The name. Omitted: the identifier at the position. |
 | `path` | no | string | - | The file of the position. Omitted: the current document. |
 
-Result: object {candidates, complete, followed, job, name, source, state}
+Result: object {candidates, complete, followed, job, name, source, state, waiting_for}
 
 ### `sym.index`
 
@@ -1613,11 +1613,35 @@ Sends the selection, put in a template, to a terminal: renders the template with
 
 Result: object {bytes, job, lines, state, target, template, text, warnings}
 
+### `user.send_kitty`
+
+Layer: session · Stability: unstable
+
+Sends `text` to the kitty windows `[send.kitty] match` names (`id:N`; a pattern may match more than one window), as a bracketed paste: `kitten @ [--to ADDR] send-text --match MATCH --bracketed-paste enable --stdin`, the text on its input. kitty is reached over a socket only: ADDR is `[send.kitty] to`, or, when that is not written, `kitten` reads `KITTY_LISTEN_ON` itself and no `--to` is passed. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the window. With `submit = true` a carriage return follows as a call of its own. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` without a `[send.kitty]` table with a usable `match`, 1004 `send.kitty_no_socket` with neither `to` nor `KITTY_LISTEN_ON` (nothing is started), 1004 `user.program_missing` when `kitten` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `text` | yes | string | - | The text to send, as a bracketed paste. Made safe first: no escape sequence and no control character but tab and line feed reaches the pane. |
+
+Result: object {job, state}
+
 ### `user.send_tmux`
 
 Layer: session · Stability: unstable
 
 Sends `text` to the tmux pane `[send.tmux] pane` names, as a bracketed paste: `tmux load-buffer` of a buffer of its own, the text on its input, then `tmux paste-buffer -p -d`, which deletes the buffer; when the paste fails the buffer is deleted by a call of its own. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the pane. With `submit = true` an Enter follows as a call of its own. A pane whose program has not turned bracketed paste on runs each line. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` without a `[send.tmux]` table with a usable `pane`, 1004 `user.program_missing` when `tmux` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `text` | yes | string | - | The text to send, as a bracketed paste. Made safe first: no escape sequence and no control character but tab and line feed reaches the pane. |
+
+Result: object {job, state}
+
+### `user.send_wezterm`
+
+Layer: session · Stability: unstable
+
+Sends `text` to the wezterm pane `[send.wezterm] pane_id` names (a number), as a paste: `wezterm cli send-text --pane-id N`, the text on its input. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the pane. With `submit = true` a carriage return follows as `wezterm cli send-text --no-paste --pane-id N`, a call of its own. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` without a `[send.wezterm]` table with a usable `pane_id`, 1004 `user.program_missing` when `wezterm` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
