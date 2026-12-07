@@ -318,3 +318,61 @@ fn the_same_query_while_its_job_runs_names_that_job_and_starts_nothing() {
     session.wait_job(&job_of(&first), None).unwrap();
     assert_eq!(double.runs(), 1);
 }
+
+/// The fixture project, not indexed, with the highlighting of
+/// `src/main.rs` done: tier 1 is that document's own symbols, and the
+/// index job is held by the returned source.
+fn unindexed(scratch: &Scratch, double: Option<&Arc<Double>>) -> (Session, Arc<Instrumented>) {
+    let _ = project(scratch);
+    let mut session = scratch.session();
+    if let Some(double) = double {
+        session.add_symbol_provider(double.clone());
+    }
+    session.set_job_waker(|| {});
+    let source = Instrumented::held();
+    session.set_symbol_source(source.clone());
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": scratch.path("src/main.rs")}),
+    );
+    let highlighting = session.highlight(None, None).unwrap();
+    session.wait_job(&highlighting.job, None).unwrap();
+    (session, source)
+}
+
+#[test]
+fn the_result_says_what_the_answer_waits_for() {
+    // Only the index.
+    let scratch = Scratch::new("later-waits-index");
+    let (mut held, source) = unindexed(&scratch, None);
+    let result = call(&mut held, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(result["complete"], false, "{result}");
+    assert_eq!(result["waiting_for"], json!(["index"]), "{result}");
+    source.release();
+
+    // Only the provider's later job.
+    let scratch = Scratch::new("later-waits-double");
+    let double = Double::held();
+    let mut session = session(&scratch, &double, true, true);
+    let result = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(result["waiting_for"], json!(["double"]), "{result}");
+    double.release();
+    let finished = session.wait_job(&job_of(&result), None).unwrap();
+    assert_eq!(finished["complete"], true, "{finished}");
+    assert!(finished.get("waiting_for").is_none(), "{finished}");
+
+    // Both, the index first.
+    let scratch = Scratch::new("later-waits-both");
+    let double = Double::held();
+    let (mut session, source) = unindexed(&scratch, Some(&double));
+    let result = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(
+        result["waiting_for"],
+        json!(["index", "double"]),
+        "{result}"
+    );
+    double.release();
+    session.wait_job(&job_of(&result), None).unwrap();
+    source.release();
+}
