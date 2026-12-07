@@ -195,6 +195,43 @@ fn a_bad_time_or_zone_is_an_error() {
     );
 }
 
+#[test]
+fn the_committer_time_is_kept_apart_from_the_author_time() {
+    let text = format!(
+        "{FIRST} 1 1 1\nauthor A\nauthor-mail <a>\nauthor-time 100\nauthor-tz +0000\n\
+         committer-time 200\nsummary s\nfilename f\n"
+    );
+    let ranges = parse_incremental(text.as_bytes()).unwrap();
+    assert_eq!(
+        (ranges[0].author_time, ranges[0].committer_time),
+        (100, 200)
+    );
+}
+
+#[test]
+fn a_bad_committer_time_is_an_error() {
+    let text = format!("{FIRST} 1 1 1\nauthor A\ncommitter-time later\nsummary s\nfilename f\n");
+    assert_eq!(parse_incremental(text.as_bytes()).unwrap_err().line, 3);
+}
+
+#[test]
+fn only_a_full_hex_id_starts_a_header() {
+    // Inside a block a line that merely looks like a header is a
+    // header-less key, which git blame's parser ignores: a 40-character
+    // word that is not hex, and a hex word that is not 40 or 64 long.
+    let not_hex = "g".repeat(40);
+    for key in [not_hex.as_str(), "deadbeef", &"a".repeat(41)] {
+        let text = format!("{FIRST} 1 1 1\nauthor A\n{key} 1 1 1\nsummary s\nfilename f\n");
+        let ranges = parse_incremental(text.as_bytes())
+            .unwrap_or_else(|e| panic!("{key:?} is no header: {e}"));
+        assert_eq!(ranges.len(), 1, "{key:?}");
+    }
+    // A 64-character id (sha-256 repositories) is one.
+    let long = "b".repeat(64);
+    let text = format!("{long} 1 1 1\nauthor A\nfilename f\n");
+    assert_eq!(parse_incremental(text.as_bytes()).unwrap()[0].commit, long);
+}
+
 fn sha(i: usize) -> String {
     format!("{:040x}", i + 1)
 }
