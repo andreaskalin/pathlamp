@@ -55,3 +55,25 @@ so that a worktree named after a feature does not fail the suite.
 * **Files:** `crates/codeless/tests/query.rs` (the test only).
 * **Crates:** `codeless`.
 * **Depends on:** nothing.
+
+## As built
+
+* **Change.** The late-reply check in
+  `a_reply_after_the_deadline_is_discarded_and_never_a_key` now asserts
+  that the status row does not contain the version number, `0.35.2`,
+  taken from the `VERSION` constant by a small helper `version_number`.
+  Before: `!...contains("kitty")`. After: `!...contains(version)`. A
+  comment says what the row is checked for.
+* **Bug catch, by hand (scratch edit, not committed).** The fixed test
+  file was saved, then `harness.send_keys("kitty(0.35.2)")` was added
+  after the three late replies and before the `j`, to feed the version
+  reply's text as keys. The test went red at the `j` wait ("timed out
+  waiting for the j key"), not at the status-row assertion: the typed
+  letters changed the view, so the assertion was never reached. So the
+  status-row assertion itself was not seen to fail this way. The file
+  was then restored from the saved copy.
+* **Path independence.** After the commit, a detached worktree named
+  `kitty-path-check` was made from the commit (path contains "kitty"),
+  and only `a_reply_after_the_deadline_is_discarded_and_never_a_key`
+  was run there: `1 passed; 0 failed`. The worktree was removed with
+  `git worktree remove --force`.
