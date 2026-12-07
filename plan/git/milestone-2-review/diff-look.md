@@ -122,6 +122,8 @@ at a glance what changed.
   and the binary test goes. With (b): 3, plus the new 5-point story.
 * **Model:** sonnet (haiku would do for the theme lines; the tui test
   needs the fixture and the job).
+* Question 7 answered 2026-12-07: (a), keep the foreground-only rule
+  (P91 in `docs/decisions.md`). The story is no longer blocked by it.
 
 ## Acceptance criteria
 

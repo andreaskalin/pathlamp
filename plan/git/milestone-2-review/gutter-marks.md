@@ -200,6 +200,12 @@ The 2026-10-28 section stands where this does not change it.
   tui part cannot be tested without the core's job, and the core's
   job alone shows nothing).
 * **Model:** opus.
+* Question 6 answered 2026-12-07: (a), marks only in a repository the
+  reader has asked git about in this session (P90 in
+  `docs/decisions.md`). The story is no longer blocked by it.
+* Question 10 answered 2026-12-07: yes, marks in markdown too; a row
+  is marked by the source lines that begin on it, the strongest kind
+  winning. The markdown branch in the section above stands.
 
 ## Acceptance criteria
 

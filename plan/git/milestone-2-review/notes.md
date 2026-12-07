@@ -363,6 +363,9 @@ are asked again below (questions 6 and 7), not overturned here.
      is your consent for every repository. (c) Marks on every open,
      as decided on 2026-10-31, and the documentation's "never on
      opening a file" changes. [(a)] Blocks gutter-marks only.
+     **Answered 2026-12-07:** (a), only in a repository the reader has
+     asked git about this session: the recommended answer (P90 in
+     `docs/decisions.md`, refining P86).
   7. **Background colours for added and removed lines?** Background:
      diff-look (`plan/git/milestone-2-review/diff-look.md`) was to
      give added and removed lines a dim green or red background, as
@@ -382,6 +385,10 @@ are asked again below (questions 6 and 7), not overturned here.
      background colours (with fallbacks down to no colour), then
      diff-look tints whole lines as planned. [(a); (b) stays possible
      later as its own theme story.] Blocks diff-look.
+     **Answered 2026-12-07:** (a), keep the foreground-only rule: the
+     `+` or `-` cell of a changed line is a reversed block, added
+     lines keep their syntax colours, removed lines are red (P91 in
+     `docs/decisions.md`).
   8. **A deleted file in the change list.** Background: `git.status`
      (changed-files) lists each changed file as a line that opens the
      file on Enter. A deleted file has nothing to open. Options: its
@@ -389,12 +396,16 @@ are asked again below (questions 6 and 7), not overturned here.
      was deleted [yes]; or Enter on it opens its diff, which needs a
      results line to run a command rather than open a path (no such
      link exists today). Blocks changed-files (one criterion).
+     **Answered 2026-12-07:** yes: a deleted file's line links nowhere,
+     and `git.diff path=<that path>` shows what was deleted.
   9. **`git.diff` on a diff document refreshes it.** Background: a
      diff document (`git:diff:<path>`) is a snapshot; when the agent
      keeps writing, the reader wants the new diff. `doc.reload` does
      not apply to generated documents. Proposal: `git.diff` with no
      `path`, while a diff document is current, diffs its file again
      and replaces it [yes]. Blocks nothing; part of diff-document.
+     **Answered 2026-12-07:** yes: `git.diff` with no `path`, while a
+     diff document is current, diffs its file again and replaces it.
   10. **Change marks in markdown files.** Background: marks are drawn
       per source line. A markdown file is shown rendered, so a row
       can show several source lines and a source line can wrap to
@@ -404,6 +415,9 @@ are asked again below (questions 6 and 7), not overturned here.
       `-`) [yes, in gutter-marks, which stays 6 points]; or source
       and text files only in this milestone, markdown later. Blocks
       gutter-marks's markdown part only.
+      **Answered 2026-12-07:** yes: marks in markdown too, a row marked
+      by the source lines that begin on it, the strongest kind winning;
+      gutter-marks stays 6 points.
 * **⚠️ Human dependencies:** none blocking. The milestone header has
   no ⚠️. Two things want Andreas's eyes, not decisions: how the diff
   looks on his chain (kitty → Eternal Terminal → zellij), which the
