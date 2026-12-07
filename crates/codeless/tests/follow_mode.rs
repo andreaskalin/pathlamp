@@ -142,14 +142,17 @@ fn socket(scratch: &Scratch) -> PathBuf {
         .join(format!("{SESSION}.sock"))
 }
 
-/// The location the session is at: its path and line, from 1.
-fn here(scratch: &Scratch) -> (String, u64) {
+/// The location the session is at: its path and line, from 1; `None`
+/// while the history is empty.
+fn here(scratch: &Scratch) -> Option<(String, u64)> {
     let history = scratch.ctl(&["nav.history"]);
-    let at = &history["entries"][history["index"].as_u64().unwrap() as usize]["location"];
-    (
-        at["path"].as_str().unwrap().to_owned(),
-        at["pos"]["line"].as_u64().unwrap() + 1,
-    )
+    let at = history["entries"]
+        .as_array()?
+        .get(usize::try_from(history["index"].as_u64()?).ok()?)?;
+    Some((
+        at["location"]["path"].as_str()?.to_owned(),
+        at["location"]["pos"]["line"].as_u64()?,
+    ))
 }
 
 #[test]
@@ -159,7 +162,7 @@ fn follow_jumps_to_a_changed_file_at_line_1_and_then_to_the_changed_line() {
     let started = scratch.ctl(&["user.follow", "state=start"]);
     assert_eq!(started["following"], true, "{started}");
     until("the walk to end", || {
-        (scratch.ctl(&["user.changes"])["scanning"] == false).then_some(())
+        (scratch.ctl(&["user.changes", "state=start"])["scanning"] == false).then_some(())
     });
     let before = scratch.ctl(&["nav.history"])["entries"]
         .as_array()
@@ -168,7 +171,7 @@ fn follow_jumps_to_a_changed_file_at_line_1_and_then_to_the_changed_line() {
     let b = scratch.path("b.txt");
     scratch.write("b.txt", "b changed\nsecond\nthird\n");
     until("the jump to b.txt", || {
-        (here(&scratch) == (b.clone(), 1)).then_some(())
+        (here(&scratch) == Some((b.clone(), 1))).then_some(())
     });
     assert_eq!(
         scratch.ctl(&["nav.history"])["entries"]
@@ -180,6 +183,6 @@ fn follow_jumps_to_a_changed_file_at_line_1_and_then_to_the_changed_line() {
     );
     scratch.write("b.txt", "b changed\nsecond\ninserted\nthird\n");
     until("the jump to line 3", || {
-        (here(&scratch) == (b.clone(), 3)).then_some(())
+        (here(&scratch) == Some((b.clone(), 3))).then_some(())
     });
 }
