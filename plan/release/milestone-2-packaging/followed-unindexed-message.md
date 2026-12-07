@@ -15,7 +15,12 @@ so that it does not claim the project is not indexed when it is.
   yet") or the later provider ("<source> still looking"), from the
   result's `complete` and `job`. The frozen copy in
   `src/window_tests/oracle/` follows.
-* **Split roles:** none. **Points:** 1. **Model:** sonnet.
+* **Contract, 2026-12-07 (orchestrator):** `sym.definition`'s result
+  gains `waiting_for` (`docs/command-signatures.md`): `index` while
+  `sym.index` runs, then the name of each provider whose later job
+  runs; given whenever `complete` is false. The message reads it. So
+  the story also touches `commands/sym.rs`; points went 1 → 2.
+* **Split roles:** none. **Points:** 2 (1 before 2026-12-07). **Model:** sonnet.
 
 ## Acceptance criteria
 
@@ -27,5 +32,5 @@ so that it does not claim the project is not indexed when it is.
 ## Execution notes
 
 * **Files:** `crates/codeless-tui/src/front_end.rs`, the oracle copy,
-  tests.
+  `crates/codeless-core/src/commands/sym.rs`, tests.
 * **Depends on:** code 3 later-answers.
