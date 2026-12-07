@@ -55,7 +55,7 @@ https://discuss.kakoune.com/t/shell-quoting-argument-bug/1697
 |---|---|---|
 | kitty | `kitten @ send-text --match 'title:^claude' --stdin` | `--match field:query`; fields include id, title, pid, cwd, cmdline, env, var, state, neighbor, recent |
 | tmux | `tmux load-buffer -b x -` then `paste-buffer -p -d -b x -t %3` then `send-keys -t %3 Enter` | `-t` pane; `$TMUX_PANE` |
-| zellij | `zellij action write-chars --pane-id terminal_3 "..."` | focused pane if no `--pane-id` |
+| zellij | `zellij action paste --pane-id terminal_3 -- "..."` (bracketed; `write-chars` is not) | focused pane if no `--pane-id`; codeless always gives one |
 | wezterm | `wezterm cli send-text --pane-id N` (`--no-paste` available) | `$WEZTERM_PANE`, `$WEZTERM_UNIX_SOCKET` |
 
 - **kitty setup.** Needs `allow_remote_control` or
@@ -70,9 +70,27 @@ https://discuss.kakoune.com/t/shell-quoting-argument-bug/1697
 - **Submitting.** Send the body as a bracketed paste, then `\r` as a
   separate call. How Claude Code treats pasted input is
   **[unverified]**; the only source was a third-party PR.
-- **tmux details.** `-p` on `paste-buffer` and `-` for stdin on
-  `load-buffer` are from search summaries and memory **[partly
-  unverified]**.
+- **tmux details, confirmed** against a real tmux (3.8; 3.7c lists the
+  same flags) by the ignored tests of `cargo xtask mux-smoke`:
+  `load-buffer -b NAME -` reads the buffer from standard input;
+  `paste-buffer -p -d -b NAME -t PANE` pastes it, marks the paste with
+  `ESC [ 200 ~` and `ESC [ 201 ~` when the pane's program has turned
+  bracketed paste on, and deletes the buffer (`list-buffers` shows none
+  of codeless's afterwards). Without `-r`, each line feed of the buffer
+  arrives as a carriage return. A pane whose program never turned the
+  mode on got the text with no markers at all: `line one^Mline two`
+  under `cat -v`, so a program that reads lines runs each of them.
+  `send-keys -t PANE Enter` is the submit.
+- **zellij, confirmed** against zellij 0.45.1 by the same tests:
+  `zellij action paste --pane-id terminal_N -- TEXT` ("paste text to the
+  terminal, using bracketed paste mode") is one call that writes the
+  markers itself, so codeless writes no escape sequence into another
+  pane; the text is one argument after `--`, so a text that starts with
+  `-` is text. A pane that had turned the mode on read the text between
+  `^[[200~` and `^[[201~`, line breaks as carriage returns. A pane that
+  never did read the text with no markers and its line feed as it was
+  (`line one\nline two`), so a line-reading program runs each line.
+  `zellij action write --pane-id terminal_N 13` is the submit.
 
 Sources: https://sw.kovidgoyal.net/kitty/remote-control/,
 https://sw.kovidgoyal.net/kitty/rc_protocol/,

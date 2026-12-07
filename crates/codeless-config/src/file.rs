@@ -53,6 +53,12 @@ const HOOKS_TABLE: &str = "hooks";
 /// and reports on itself. Nothing under it is an option.
 const OPEN_WITH_TABLE: &str = "open_with";
 
+/// The top-level table that holds the terminals to send text to
+/// (`[send.<tool>]`) and the instruction templates
+/// (`[send.templates.<name>]`), which `codeless-ext` reads from the same
+/// file and reports on itself. Nothing under it is an option.
+const SEND_TABLE: &str = "send";
+
 /// The file a table is applied from.
 struct Origin<'a> {
     layer: FileLayer,
@@ -67,7 +73,7 @@ impl Options {
     /// reported and skipped while every other value applies. The
     /// `[keys.<context>]` tables are not options and are skipped silently;
     /// a plain value under `keys` is an option. Nothing under `commands`
-    /// is an option either, nor is anything under `open_with`; under
+    /// is an option either, nor is anything under `open_with` or `send`; under
     /// `hooks`, as under `keys`, a sub-table is a hook and is skipped.
     ///
     /// The values are recorded as read from the file at `path`, as its
@@ -105,7 +111,9 @@ impl Options {
                 continue;
             }
             if prefix.is_empty()
-                && (key.get_ref() == COMMANDS_TABLE || key.get_ref() == OPEN_WITH_TABLE)
+                && (key.get_ref() == COMMANDS_TABLE
+                    || key.get_ref() == OPEN_WITH_TABLE
+                    || key.get_ref() == SEND_TABLE)
             {
                 continue;
             }

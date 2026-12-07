@@ -137,7 +137,9 @@ fn methods_are_every_command_sorted_by_name() {
             "text.search",
             "user.changes",
             "user.open_editor",
-            "user.open_with"
+            "user.open_with",
+            "user.send_tmux",
+            "user.send_zellij"
         ]
     );
 }
