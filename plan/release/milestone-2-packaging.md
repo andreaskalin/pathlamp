@@ -110,7 +110,7 @@ backlog items):
 * [x] [The test homes' clean-up test does not race other tests](milestone-2-packaging/hostile-home-finish-flaky.md) — 1 pt (found 2026-12-05)
 * [x] [The hook recipe's tests do not race the script's early exit](milestone-2-packaging/follow-recipe-broken-pipe.md) — 1 pt (found 2026-12-05)
 * [x] [The reload-watch debounce test does not race the clock](milestone-2-packaging/reload-watch-rapid-flaky.md) — 2 pts (found 2026-12-05)
-* [ ] [The status line says why more definitions may come](milestone-2-packaging/followed-unindexed-message.md) — 2 pts (1 before 2026-12-07; found 2026-12-06 by later-answers)
+* [x] [The status line says why more definitions may come](milestone-2-packaging/followed-unindexed-message.md) — 2 pts (1 before 2026-12-07; found 2026-12-06 by later-answers)
 * [x] [A tags pattern is matched in bounded time](milestone-2-packaging/tags-pattern-bounded.md) — 2 pts (found 2026-12-07 by the review of tags-provider)
 * [x] [The late-reply test does not depend on the checkout's path](milestone-2-packaging/query-test-path-independent.md) — 1 pt (found 2026-12-07 by send-adapters-kitty-wezterm)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)
